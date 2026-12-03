@@ -57,7 +57,7 @@ fn name_matching_source(
 }
 
 ///|
-fn name_matching_offset(fixture : EmissionFixture) -> Int {
+fn name_matching_offset(fixture : EmissionFixture) -> Int32 {
   match fixture {
     Watermark(value) => value.state.name_offset
     Window(value) => value.state.name_offset

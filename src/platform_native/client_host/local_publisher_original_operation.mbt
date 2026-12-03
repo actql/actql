@@ -260,8 +260,8 @@ pub fn NativeLocalHostConnection::bind_original_run_publisher(
   definition : @publication.PublicationContract,
   installation_file : String,
   store : @publication_store.Store,
-  journal_operation? : NativeLocalStoreOperation? = None,
-  sdk_policy? : NativeLocalRunPolicyBinding? = None,
+  journal_operation~ : NativeLocalStoreOperation? = None,
+  sdk_policy~ : NativeLocalRunPolicyBinding? = None,
 ) -> Result[NativeLocalPublisherBinding, NativeLocalPublisherBindingIssue] {
   guard operation.bridge is Some(original) &&
     store.matches_original_operation(original) else {

@@ -1,7 +1,7 @@
 ///|
 fn assert_local_body_identity(
   empty : Bool,
-  index : Int,
+  index : Int32,
   expected_text : String,
   expected_cid : String,
 ) -> Unit raise {
@@ -22,27 +22,36 @@ fn assert_local_body_identity(
         None
       },
     )
-    let identity = identify_program_sources(
-      bind_program_sources(ops, refs, bindings, 10000000).unwrap(),
+    let identity = @pipeline_check_context.identify_program_sources(
+      @pipeline_check_context.bind_program_sources(
+        ops, refs, bindings, 10000000,
+      ).unwrap(),
       identity_limits(),
     ).unwrap()
-    let stage = program_identity_stage_at(identity, index).unwrap()
-    let before = program_identity_usage(identity)
-    assert_eq(stage_identity_local_body_cid(stage), expected_cid)
-    assert_eq(program_identity_usage(identity), before)
+    let stage = @pipeline_check_context.program_identity_stage_at(
+      identity, index,
+    ).unwrap()
+    let before = @pipeline_check_context.program_identity_usage(identity)
+    assert_eq(
+      @pipeline_check_context.stage_identity_local_body_cid(stage),
+      expected_cid,
+    )
+    assert_eq(@pipeline_check_context.program_identity_usage(identity), before)
     let text = @encode.writer(10000, 1000, 100)
     @program_refs.emit_stage_semantics(
-      @program_refs.stage_definition_semantics(stage_identity_definition(stage)),
+      @program_refs.stage_definition_semantics(
+        @pipeline_check_context.stage_identity_definition(stage),
+      ),
       text,
     )
     assert_eq(@encode.finish(text), expected_text)
     assert_not_eq(
-      stage_identity_local_body_cid(stage),
-      stage_identity_definition_cid(stage),
+      @pipeline_check_context.stage_identity_local_body_cid(stage),
+      @pipeline_check_context.stage_identity_definition_cid(stage),
     )
     assert_not_eq(
-      stage_identity_local_body_cid(stage),
-      program_identity_definition_cid(identity),
+      @pipeline_check_context.stage_identity_local_body_cid(stage),
+      @pipeline_check_context.program_identity_definition_cid(identity),
     )
   }
 }

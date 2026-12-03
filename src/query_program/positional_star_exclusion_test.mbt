@@ -2,7 +2,7 @@
 test "positional star exclusion retains the anonymous column" {
   let source = "SELECT 0 AS a UNION ALL (FROM t |> SELECT x AS kept, -x |> SELECT * EXCEPT (kept)) ORDER BY a"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -51,7 +51,7 @@ test "independent named exclusion uses ordinary evaluated column projection" {
 ///|
 test "exclusion removes every duplicate authored alias and retains anonymous ordinal" {
   let source = "SELECT 0 AS a UNION ALL (FROM t |> SELECT x AS v, -x AS `V`, x + 10 |> SELECT * EXCEPT (v)) ORDER BY a"
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -79,7 +79,7 @@ test "named exclusion composes with stars filters ordinals windows and aggregate
       "SELECT 0 AS a UNION ALL (FROM t |> SELECT x AS kept, ROW_NUMBER() OVER (ORDER BY x) |> SELECT * EXCEPT (kept) |> ORDER BY 1 DESC |> LIMIT 1) ORDER BY a",
       "SELECT 0 AS a UNION ALL (SELECT COUNT(x) AS kept, SUM(x) FROM t |> SELECT * EXCEPT (kept)) ORDER BY a",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -101,7 +101,7 @@ test "named exclusion composes with stars filters ordinals windows and aggregate
 ///|
 test "exclusion cannot address private names or absent named columns" {
   let head = "SELECT 0 AS a UNION ALL (FROM t |> SELECT x AS kept, -x |> SELECT * EXCEPT ("
-  let accepted = compile(
+  let accepted = @query_program.compile(
     @query.parse_query(head + "kept)) ORDER BY a", syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -112,7 +112,7 @@ test "exclusion cannot address private names or absent named columns" {
   )
   for excluded in ["aql_set_anonymous_4", "`AQL_SET_ANONYMOUS_3`", "missing"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(head + excluded + ")) ORDER BY a", syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -122,7 +122,7 @@ test "exclusion cannot address private names or absent named columns" {
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         head + "kept) |> SELECT * EXCEPT (kept)) ORDER BY a",
         syntax_limits(),
@@ -141,7 +141,7 @@ test "excluded aliases and earlier ranges do not survive the new scope" {
       receiver +
       ") ORDER BY a"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -152,7 +152,7 @@ test "excluded aliases and earlier ranges do not survive the new scope" {
   }
   let dropped = "SELECT 0 AS a UNION ALL (FROM t |> SELECT x AS v, -x AS `V`, x + 10 |> SELECT * EXCEPT (v) |> ORDER BY v) ORDER BY a"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(dropped, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -165,7 +165,7 @@ test "excluded aliases and earlier ranges do not survive the new scope" {
 test "retained duplicate aliases stay ambiguous after another column is excluded" {
   let source = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS v, -x AS `V`, x + 10 AS dropped |> SELECT * EXCEPT (dropped) |> ORDER BY v) ORDER BY a, b"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

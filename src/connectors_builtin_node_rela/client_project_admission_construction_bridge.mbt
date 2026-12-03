@@ -50,7 +50,7 @@ pub fn client_project_connections_admission_construction_capacity(
 #export_name("clientProjectCatalogRelationDeclarationConstructionCapacity")
 pub fn client_project_catalog_relation_declaration_construction_capacity(
   catalog : @publication_host.ClientProjectCatalog,
-  index : Int,
+  index : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard catalog.at(index) is Some((_, wire)) else { return None }
   client_project_admission_capacity(

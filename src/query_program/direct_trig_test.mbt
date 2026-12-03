@@ -30,7 +30,7 @@ test "direct trig SQL spellings match independent complete checked Programs" {
       )
       for spelling in [name, name.to_upper(), mixed, "`" + mixed + "`"] {
         let source = "SELECT " + spelling + "(" + operand + ") AS value"
-        let actual = compile(
+        let actual = @query_program.compile(
           @query.parse_query(source, syntax_limits()).unwrap(),
           { ..fixture_context(), inputs: [], },
           construction_limits(),
@@ -71,7 +71,7 @@ test "atan2 Programs match independent ordered canonical controls" {
     )
     for spelling in ["atan2", "ATAN2", "AtAn2", "`AtAn2`"] {
       let source = "SELECT " + spelling + "(" + arguments + ") AS value"
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -92,7 +92,7 @@ fn direct_trig_assert_query_rejected(expression : String) -> Unit raise {
     Err(_) => ()
     Ok(parsed) =>
       match
-        compile(
+        @query_program.compile(
           parsed,
           { ..fixture_context(), inputs: [], },
           construction_limits(),
@@ -151,7 +151,7 @@ test "direct trig Programs retain Number parameter validation for every operand"
     ] {
     let arguments = if name == "ATAN2" { ["@p,1", "1,@p"] } else { ["@p"] }
     for args in arguments {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT " + name + "(" + args + ") AS value",
           syntax_limits(),

@@ -2,18 +2,18 @@
 test "unified source lowers Graph to the ordinary keyed Program" {
   let source = "WITH n AS (SELECT 1 AS id), g AS (GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node PROPERTIES (id)))) FROM GRAPH g |> MATCH WALK (a:Node) |> SELECT a.id"
   let context = { ..test_context(), inputs: [], captured_stage: None, }
-  let result = lower(source, Text, Some(context)).unwrap()
+  let result = @source_frontend.lower(source, Text, Some(context)).unwrap()
   assert_true(result.document.contains("\"graph\""))
   assert_true(result.document.contains("\"match_nodes\""))
   assert_true(!result.document.contains("\"graph\":{\"nodes\""))
-  assert_true(lower(source, Sql, Some(context)) is Ok(_))
+  assert_true(@source_frontend.lower(source, Sql, Some(context)) is Ok(_))
 }
 
 ///|
 test "unified dependency checkpoint keeps logical Relation WITH and explicit Results" {
   let context = { ..test_context(), inputs: [], captured_stage: None, }
   let source = "WITH n AS (SELECT 2 AS id) FROM n |> RESULT original |> WHERE id > 0 |> RESULT active"
-  let result = lower(source, Text, Some(context)).unwrap()
+  let result = @source_frontend.lower(source, Text, Some(context)).unwrap()
   assert_true(result.document.contains("\"original\""))
   assert_true(result.document.contains("\"active\""))
   assert_true(!result.document.contains("\"graph\""))
@@ -23,9 +23,9 @@ test "unified dependency checkpoint keeps logical Relation WITH and explicit Res
 ///|
 test "unified dependency checkpoint preserves the public query parser" {
   let source = "SELECT id FROM records"
-  assert_true(parse_query(source, Sql) is Ok(_))
-  assert_true(parse_query(source, Text) is Ok(_))
-  assert_true(parse_query(source, Json) is Err(InvalidFormat))
+  assert_true(@source_frontend.parse_query(source, Sql) is Ok(_))
+  assert_true(@source_frontend.parse_query(source, Text) is Ok(_))
+  assert_true(@source_frontend.parse_query(source, Json) is Err(InvalidFormat))
 }
 
 ///|
@@ -36,7 +36,9 @@ test "unified dependency checkpoint has no retired constructor fallback" {
       "WITH g AS (graph(nodes: n)) FROM GRAPH g |> MATCH WALK (a) |> SELECT a.id",
       "WITH g AS (OP graph {}) FROM GRAPH g |> MATCH WALK (a) |> SELECT a.id",
     ] {
-    assert_true(lower(source, Text, Some(context)) is Err(QuerySyntax(_)))
+    assert_true(
+      @source_frontend.lower(source, Text, Some(context)) is Err(QuerySyntax(_)),
+    )
   }
 }
 
@@ -50,7 +52,12 @@ test "unified Graph equality WITH lowers to its independent complete Program" {
   let context = { ..test_context(), inputs: [], captured_stage: None, }
   let source = unified_graph_prefix() +
     ", same AS (FROM g |> graphs_equal(with: g)) FROM same |> SELECT equal"
-  let actual = lower(source, Text, Some(context), source_path="equality.aql").unwrap()
+  let actual = @source_frontend.lower(
+    source,
+    Text,
+    Some(context),
+    source_path="equality.aql",
+  ).unwrap()
   // Independently authored from the current Graph equality contract and WITH
   // naming rules, not from serialized lowerer output or legacy SGA dispatch.
   let expected = @program.parse(
@@ -102,7 +109,12 @@ test "unified Graph equality rejects malformed producer syntax at exact authored
       ", same AS (FROM g |> " +
       call +
       ") FROM same |> SELECT equal"
-    guard lower(source, Text, Some(context), source_path="invalid-equality.aql")
+    guard @source_frontend.lower(
+        source,
+        Text,
+        Some(context),
+        source_path="invalid-equality.aql",
+      )
       is Err(QuerySyntax(diagnostic)) else {
       fail("malformed equality producer syntax must be rejected")
     }
@@ -135,7 +147,8 @@ test "unified Graph equality retains unresolved producer and invalid argument re
       ", same AS (FROM g |> " +
       call +
       ") FROM same |> SELECT equal"
-    guard lower(source, Text, Some(context)) is Err(QueryLowering(actual)) else {
+    guard @source_frontend.lower(source, Text, Some(context))
+      is Err(QueryLowering(actual)) else {
       fail("invalid equality arguments must retain a lowerer rejection")
     }
     assert_true(
@@ -147,7 +160,9 @@ test "unified Graph equality retains unresolved producer and invalid argument re
       msg=call,
     )
     // These lowerer issues carry no location; do not fabricate a column span.
-    assert_true(unknown_column_origin(QueryLowering(actual)) is None)
+    assert_true(
+      @source_frontend.unknown_column_origin(QueryLowering(actual)) is None,
+    )
   }
 }
 
@@ -157,11 +172,11 @@ test "unified dependency separates invalid Mean arguments from a complete genera
   let source = unified_graph_prefix() +
     ", combined AS (mean_graphs(with: [g, g])) FROM GRAPH combined |> MATCH WALK (a:Node) |> SELECT a.id"
   assert_true(
-    lower(source, Text, Some(context))
+    @source_frontend.lower(source, Text, Some(context))
     is Err(QueryLowering(@query.InvalidQuery)),
   )
   // The complete generator lowers through the same public source boundary.
   let complete = unified_graph_prefix() +
     ", combined AS (mean_graphs(with: [g, g], weights: [1, 1], support: {nodes: 1, edges: 1}, properties: {nodes: {id: 'exact_equal'}, edges: {}})) FROM GRAPH combined |> MATCH WALK (a:Node) |> SELECT a.id"
-  assert_true(lower(complete, Text, Some(context)) is Ok(_))
+  assert_true(@source_frontend.lower(complete, Text, Some(context)) is Ok(_))
 }

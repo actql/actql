@@ -4,7 +4,7 @@ test "unused WITH expression reaches the common pipeline type checker" {
     "WITH unused AS (SELECT 1 + 'text' AS invalid) SELECT 1 AS id",
     syntax_limits(),
   ).unwrap()
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     parsed,
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -14,9 +14,9 @@ test "unused WITH expression reaches the common pipeline type checker" {
     is Err(
       BindingPreparation(
         LocalProgram(
-          Pipeline(0, { kind: Operation(Expression(TypeMismatch(_))), .. })
-        )
-      )
+          Pipeline(0, { kind: Operation(Expression(TypeMismatch(_))), .. }),
+        ),
+      ),
     ),
   )
 }
@@ -32,21 +32,21 @@ test "ordinary compilation drops failed nested diagnostic snapshots" {
     let context = pair_context()
     let limits = construction_limits()
     assert_true(
-      compile_with_source(query, context, limits)
+      @query_program.compile_with_source(query, context, limits)
       is Err(
         BindingPreparationSource(
           LocalProgram(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
           | SourceProgram(
-            Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
+            Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. })),
           ),
-          _
-        )
+          _,
+        ),
       ),
     )
     for
       ordinary in [
-        compile(query, context, limits),
-        compile_query_script(script, context, limits),
+        @query_program.compile(query, context, limits),
+        @query_program.compile_query_script(script, context, limits),
       ] {
       assert_true(
         ordinary
@@ -54,9 +54,9 @@ test "ordinary compilation drops failed nested diagnostic snapshots" {
           BindingPreparation(
             LocalProgram(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
             | SourceProgram(
-              Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
-            )
-          )
+              Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. })),
+            ),
+          ),
         ),
       )
     }
@@ -67,10 +67,10 @@ test "ordinary compilation drops failed nested diagnostic snapshots" {
           BindingPreparation(
             LocalProgram(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
             | SourceProgram(
-              Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
-            )
-          )
-        )
+              Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. })),
+            ),
+          ),
+        ),
       ),
     )
     assert_true(
@@ -92,11 +92,12 @@ test "unused WITH Source requires its actual Catalog registration" {
   ).unwrap()
   let admitted = source_member_context()
   assert_true(
-    compile_query_script(parsed, admitted, construction_limits()) is Ok(_),
+    @query_program.compile_query_script(parsed, admitted, construction_limits())
+    is Ok(_),
   )
   // Keeping the exact schema but removing the Catalog must not fabricate an
   // admitted SourceViewInput. No provider execution is available in this API.
-  let missing = compile_query_script(
+  let missing = @query_program.compile_query_script(
     parsed,
     { ..admitted, source_catalog: None, },
     construction_limits(),
@@ -113,7 +114,7 @@ test "unused WITH Source requires its actual Catalog registration" {
 
 ///|
 test "unused WITH field resolution still fails before demand selection" {
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH unused AS (SELECT missing FROM objects) SELECT 1 AS id",
       syntax_limits(),
@@ -129,7 +130,7 @@ test "unused Graph duplicate key remains a conditional value obligation" {
   // Static checking cannot turn these duplicate rows into unique keys. Their
   // runtime obligation remains with the common Graph owner. Demand elimination
   // and its zero-I/O public acceptance are a separate connection step.
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH n AS (SELECT 1 AS id UNION ALL SELECT 1 AS id), unused AS (GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES))) SELECT 1 AS answer",
       syntax_limits(),

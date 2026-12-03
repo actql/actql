@@ -1,8 +1,8 @@
 ///|
 fn limits(
-  bytes? : Int = 10000,
-  nodes? : Int = 1000,
-  depth? : Int = 100,
+  bytes~ : Int32 = 10000,
+  nodes~ : Int32 = 1000,
+  depth~ : Int32 = 100,
 ) -> ParseLimits {
   { max_input_bytes: bytes, max_nodes: nodes, max_depth: depth, }
 }
@@ -11,7 +11,7 @@ fn limits(
 fn resumable_parse(
   text : String,
   bound : ParseLimits,
-  data_keys? : Bool = false,
+  data_keys~ : Bool = false,
 ) -> Result[ParsedSource, ParseError] raise {
   let parser = start_json_parse(
     text,

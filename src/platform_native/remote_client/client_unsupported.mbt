@@ -76,7 +76,7 @@ pub fn acknowledge_retained_output_report(
   _client : @http.Client,
   _url : String,
   _key : String,
-  checkpoint? : (String) -> Unit = fn(_) {  },
+  checkpoint~ : (String) -> Unit = fn(_) {  },
 ) -> Result[Unit, NativeRemoteClientIssue] {
   ignore(checkpoint)
   Err(UnsupportedTarget)
@@ -126,7 +126,7 @@ pub fn acknowledge_retained_effect_checkpoint(
   _url : String,
   _request : @remote.DispatchRequest,
   _limits : @checkpoint.WireLimits,
-  checkpoint? : (String) -> Unit = fn(_) {  },
+  checkpoint~ : (String) -> Unit = fn(_) {  },
 ) -> Result[Unit, NativeRemoteClientIssue] {
   ignore(checkpoint)
   Err(UnsupportedTarget)

@@ -51,14 +51,14 @@ fn github_read_request_inventory() -> @execution.PreparationRepresentationUnits?
 // SAME RowRun must grow to the returned quantity before every projection.
 #export_name("githubSourceReadConstructionCapacity")
 pub fn github_source_read_construction_capacity(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  pages : Int,
-  max_subjects : Int,
-  response_bytes : Int,
-  header_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  pages : Int32,
+  max_subjects : Int32,
+  response_bytes : Int32,
+  header_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   github_read_prefix_construction_capacity(
     max_bytes, max_nodes, max_depth, max_rows, pages, max_subjects, response_bytes,
@@ -72,15 +72,15 @@ pub fn github_source_read_construction_capacity(
 /// own native rows. Keep the next request's original construction as well.
 #export_name("githubSourceReadPrefixConstructionCapacity")
 pub fn github_source_read_prefix_construction_capacity(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  pages : Int,
-  max_subjects : Int,
-  response_bytes : Int,
-  header_bytes : Int,
-  responses : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  pages : Int32,
+  max_subjects : Int32,
+  response_bytes : Int32,
+  header_bytes : Int32,
+  responses : Int32,
 ) -> @execution.ExecutionCapacity? {
   if responses == 0 && response_bytes != 0 {
     return None
@@ -93,15 +93,15 @@ pub fn github_source_read_prefix_construction_capacity(
 
 ///|
 fn github_read_prefix_construction_capacity(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  pages : Int,
-  max_subjects : Int,
-  response_bytes : Int,
-  header_bytes : Int,
-  responses : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  pages : Int32,
+  max_subjects : Int32,
+  response_bytes : Int32,
+  header_bytes : Int32,
+  responses : Int32,
 ) -> @execution.ExecutionCapacity? {
   if max_bytes < 1 ||
     max_nodes < 1 ||
@@ -118,9 +118,9 @@ fn github_read_prefix_construction_capacity(
     header_bytes > 2147483647 / 12 {
     return None
   }
-  let bytes = Int::max(1, response_bytes)
-  let nodes = Int::min(max_nodes, bytes)
-  let body_pages = Int::max(1, responses)
+  let bytes = Int32::max(1, response_bytes)
+  let nodes = Int32::min(max_nodes, bytes)
+  let body_pages = Int32::max(1, responses)
   // No next request can pass the unchanged original page ceiling. A request
   // can already be prepared before the following response is received.
   let pages = if responses < pages { responses + 1 } else { pages }
@@ -210,7 +210,7 @@ fn github_read_prefix_construction_capacity(
       nodes,
       nodes,
       nodes,
-      Int::min(nodes, max_depth),
+      Int32::min(nodes, max_depth),
     )
     is Some(index) else {
     return None

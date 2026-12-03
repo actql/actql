@@ -3,13 +3,14 @@
 /// Source/indexed parser trees and encode/hash writers are separate dependencies.
 /// The installed Environment, its Strings and keys remain borrowed. This is a
 /// conservative simultaneous logical-owner quote, not an allocator measurement.
+#derive(Eq, Debug)
 pub(all) struct ClosedValuesPolicyOwnerLayout {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Map[String, scalar] coexistence including one old backing at growth. Each
@@ -32,7 +33,7 @@ fn closed_values_policy_map_layout(n : Int64) -> (Int64, Int64, Int64) {
 /// components use less. No component may add arbitrary nested data to this
 /// quote: its existing closed canonical reader remains authoritative.
 pub fn closed_values_policy_owner_layout(
-  original_policy_fields : Int,
+  original_policy_fields : Int32,
 ) -> ClosedValuesPolicyOwnerLayout? {
   if original_policy_fields < 0 {
     return None

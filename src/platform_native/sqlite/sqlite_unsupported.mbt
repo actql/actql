@@ -17,7 +17,7 @@ struct Database {
 ///|
 pub fn Database::client_run_definition_schema(
   _self : Database,
-) -> Result[Int, NativeSqliteIssue] {
+) -> Result[Int32, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -65,7 +65,7 @@ pub fn Database::close_checked(
 ///|
 pub fn load_library(
   _path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Library, NativeSqliteIssue] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(InvalidLimit)
@@ -77,8 +77,8 @@ pub fn load_library(
 pub fn load_current_component_with_custody(
   _path : String,
   heap_bytes : Int64,
-  diagnostic_ceiling : Int,
-  command_member? : @filesystem.NativeObservedComponentMember? = None,
+  diagnostic_ceiling : Int32,
+  command_member~ : @filesystem.NativeObservedComponentMember? = None,
 ) -> Result[Library, NativeSqliteLibraryLoadError] {
   ignore(command_member)
   if heap_bytes < 4096L || heap_bytes > 2147483647L || diagnostic_ceiling <= 0 {
@@ -101,12 +101,12 @@ pub fn Library::version(_self : Library) -> String {
 }
 
 ///|
-pub fn Library::diagnostic_ceiling(_self : Library) -> Int? {
+pub fn Library::diagnostic_ceiling(_self : Library) -> Int32? {
   None
 }
 
 ///|
-pub fn Database::diagnostic_ceiling(_self : Database) -> Int? {
+pub fn Database::diagnostic_ceiling(_self : Database) -> Int32? {
   None
 }
 
@@ -536,7 +536,7 @@ pub fn Database::read_capacity(
 ///|
 pub fn Database::client_read_evidence_schema(
   _self : Database,
-) -> Result[Int, NativeSqliteIssue] {
+) -> Result[Int32, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
 

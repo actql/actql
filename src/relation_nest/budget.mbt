@@ -6,9 +6,9 @@ priv suberror Stop {
 ///|
 priv struct Budget {
   limits : Limits
-  mut work : Int
-  mut text : Int
-  mut nodes : Int
+  mut work : Int32
+  mut text : Int32
+  mut nodes : Int32
 }
 
 ///|
@@ -33,7 +33,11 @@ fn[T] decoded(
 }
 
 ///|
-fn spend(b : Budget, source : @decode.Cursor, n? : Int = 1) -> Unit raise Stop {
+fn spend(
+  b : Budget,
+  source : @decode.Cursor,
+  n~ : Int32 = 1,
+) -> Unit raise Stop {
   if n < 0 || n > b.work {
     fail(source, BudgetExceeded)
   }
@@ -123,7 +127,7 @@ fn contract_preflight(
   b : Budget,
   source : @decode.Cursor,
   root : @contract.Contract,
-  depth? : Int = 0,
+  depth~ : Int32 = 0,
 ) -> Unit raise Stop {
   let work = [(root, depth)]
   while work.pop() is Some((c, depth)) {

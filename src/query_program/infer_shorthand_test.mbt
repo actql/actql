@@ -30,7 +30,9 @@ fn infer_shorthand_environment() -> @check.CheckEnvironment {
 }
 
 ///|
-fn infer_shorthand_context(environment : @check.CheckEnvironment) -> Context {
+fn infer_shorthand_context(
+  environment : @check.CheckEnvironment,
+) -> @query_program.Context {
   let source = @wire.admit(
     @source.parse_json(
       (
@@ -65,7 +67,7 @@ fn infer_shorthand_source(input : String) -> String {
 test "same-name mixed and quoted INFER inputs normalize to the same checked Program" {
   let environment = infer_shorthand_environment()
   let context = infer_shorthand_context(environment)
-  let expanded = compile_query_script(
+  let expanded = @query_program.compile_query_script(
     @query.parse_query_script(
       infer_shorthand_source("text = text, n = n, SELECT = `SELECT`"),
       syntax_limits(),
@@ -84,7 +86,7 @@ test "same-name mixed and quoted INFER inputs normalize to the same checked Prog
     input in [
       "text, n, `SELECT`", "text, n = n, `SELECT`", "`TeXt`, N, `SELECT`",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(infer_shorthand_source(input), syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -104,7 +106,7 @@ test "INFER shorthand retains closed input schema and typed field refusals" {
       ("text, n", @evidence.MissingInputRole("SELECT")),
       ("text, n, `SELECT`, id", @evidence.UnknownInputRole("id")),
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(infer_shorthand_source(input), syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -121,7 +123,7 @@ test "INFER shorthand retains closed input schema and typed field refusals" {
     }
   }
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         infer_shorthand_source("text, TEXT = text, n, `SELECT`"),
         syntax_limits(),
@@ -132,7 +134,7 @@ test "INFER shorthand retains closed input schema and typed field refusals" {
     is Err(DuplicateOutput),
   )
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         infer_shorthand_source("absent, n, `SELECT`"),
         syntax_limits(),
@@ -152,7 +154,7 @@ test "INFER shorthand wrong types are rejected by the existing ModelTask checker
       old="|> INFER",
       new="|> SET n = text |> INFER",
     )
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(
       text,
       syntax_limits(),
@@ -184,13 +186,13 @@ test "INFER shorthand wrong types are rejected by the existing ModelTask checker
 test "unknown shorthand references retain original UTF-8 diagnostic ranges" {
   let environment = infer_member_environment()
   let text = "/*😀é*/\r\nFROM tickets |> ASSERT UNIQUE BY (id) |> INFER `model-task:risk-score.v1` ITEM KEY (id) INPUT (missing) KEEP (*) AS assessment"
-  guard compile(
+  guard @query_program.compile(
       @query.parse_query(text, syntax_limits(), source_path="original.sql").unwrap(),
       infer_input_field_context(environment),
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("unknown reference")
   }

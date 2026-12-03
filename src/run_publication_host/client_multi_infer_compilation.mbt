@@ -7,11 +7,11 @@ pub fn issue_prepared_client_multi_infer_compilation(
   components : Array[ClientInferPlanGraph],
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   issue_prepared_client_multi_infer_compilation_owned(
     value, components, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
@@ -26,11 +26,11 @@ pub fn observe_prepared_client_multi_infer_plan_encoding(
   components : Array[ClientInferPlanGraph],
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   nodes_out~ : Ref[Int64],
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   nodes_out.val = 0L
@@ -51,7 +51,7 @@ pub fn observe_prepared_client_multi_infer_plan_encoding(
 ///|
 fn[T] client_multi_infer_required_profiles(
   contract : T,
-  content_contract? : T? = None,
+  content_contract~ : T? = None,
 ) -> Array[(String, T)] {
   let profiles = [("actql-infer/0.1", contract)]
   if content_contract is Some(original) {
@@ -66,12 +66,12 @@ fn issue_prepared_client_multi_infer_compilation_owned(
   components : Array[ClientInferPlanGraph],
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  plan_encoding_nodes_out? : Ref[Int64]? = None,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   // Retain the same singular Content original when the composed compiler has
   // one. Multiple components remain in their original infer graphs; a singular

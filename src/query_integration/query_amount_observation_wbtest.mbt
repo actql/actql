@@ -1,7 +1,7 @@
 ///|
 fn query_amount_setup(
   nullable : Bool,
-  ceiling? : Int = 100,
+  ceiling~ : Int32 = 100,
 ) -> (@query.QuerySequence, @planning.QueryRequirement, @mock.MockQueryIssuer) raise {
   let checked = query_checked_program_fixture(
     catalog=Some(

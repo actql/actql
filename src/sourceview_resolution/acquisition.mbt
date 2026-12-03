@@ -3,12 +3,12 @@ pub enum AcquisitionIssue {
   InvalidLimits
   ForeignRequests
   WorkLimit
-  PartialCorrelation(Int)
-  MissingKeyedConsumer(Int)
-  InvalidKeyedConsumer(Int, SourceUse)
-  Mode(Int, ModeIssue)
-  Request(Int, RequestIssue)
-  Binding(Int, RequestParameterIssue)
+  PartialCorrelation(Int32)
+  MissingKeyedConsumer(Int32)
+  InvalidKeyedConsumer(Int32, SourceUse)
+  Mode(Int32, ModeIssue)
+  Request(Int32, RequestIssue)
+  Binding(Int32, RequestParameterIssue)
 }
 
 ///|
@@ -22,10 +22,10 @@ struct PipelineRequests {
   uses : PipelineUses
   parameters : RequestParameters
   entries : Array[AcquisitionRequest]
-  work : Int
-  pairs : Int
-  nodes : Int
-  text : Int
+  work : Int32
+  pairs : Int32
+  nodes : Int32
+  text : Int32
 }
 
 ///|
@@ -34,7 +34,7 @@ priv suberror AcquisitionStop {
 }
 
 ///|
-fn acquisition_charge(b : Budget, n : Int) -> Unit raise AcquisitionStop {
+fn acquisition_charge(b : Budget, n : Int32) -> Unit raise AcquisitionStop {
   if n > b.work {
     raise AcquisitionStop(WorkLimit)
   }
@@ -174,19 +174,21 @@ pub fn pipeline_requests_parameters(v : PipelineRequests) -> RequestParameters {
 }
 
 ///|
-pub fn pipeline_requests_count(v : PipelineRequests) -> Int {
+pub fn pipeline_requests_count(v : PipelineRequests) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn pipeline_request_at(
   v : PipelineRequests,
-  i : Int,
+  i : Int32,
 ) -> AcquisitionRequest? {
   v.entries.get(i)
 }
 
 ///|
-pub fn pipeline_requests_usage(v : PipelineRequests) -> (Int, Int, Int, Int) {
+pub fn pipeline_requests_usage(
+  v : PipelineRequests,
+) -> (Int32, Int32, Int32, Int32) {
   (v.work, v.pairs, v.nodes, v.text)
 }

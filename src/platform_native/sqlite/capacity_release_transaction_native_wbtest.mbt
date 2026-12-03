@@ -202,8 +202,8 @@ test "fenced caller transaction refuses capacity changes but retains original ro
 #borrow(database)
 extern "C" fn capacity_test_finish_fault(
   database : Database,
-  commit_fault : Int,
-  rollback_fault : Int,
+  commit_fault : Int32,
+  rollback_fault : Int32,
 ) -> Unit = "actql_native_sqlite_test_capacity_finish_fault"
 
 ///|
@@ -313,7 +313,7 @@ test "ordinal capacity exhaustion preserves the primary when cleanup is unconfir
 
 ///|
 #borrow(database)
-extern "C" fn capacity_test_refuse_insert(database : Database) -> Int = "actql_native_sqlite_test_refuse_capacity_insert"
+extern "C" fn capacity_test_refuse_insert(database : Database) -> Int32 = "actql_native_sqlite_test_refuse_capacity_insert"
 
 ///|
 test "real capacity body refusal keeps its whole SQLite reason after failed rollback" {

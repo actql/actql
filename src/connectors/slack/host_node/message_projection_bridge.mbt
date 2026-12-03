@@ -2,15 +2,15 @@
 #export_name("slackCoalesceMessageOriginals")
 pub fn slack_coalesce_message_originals(
   history : @catalog.SlackMessageHistory,
-  replies : Array[@catalog.SlackMessageReplies],
-  max_rows : Int,
-  max_occurrences : Int,
-  max_work : Int,
-  max_comparison_nodes : Int,
-  max_comparison_depth : Int,
-  max_comparison_text_bytes : Int,
+  replies : FixedArray[@catalog.SlackMessageReplies],
+  max_rows : Int32,
+  max_occurrences : Int32,
+  max_work : Int32,
+  max_comparison_nodes : Int32,
+  max_comparison_depth : Int32,
+  max_comparison_text_bytes : Int32,
 ) -> Result[@catalog.SlackMessageProjection, @catalog.SlackMessagePageIssue] {
-  @catalog.coalesce_slack_message_originals(history, replies, {
+  @catalog.coalesce_slack_message_originals_view(history, replies[:], {
     max_rows,
     max_occurrences,
     max_work,
@@ -26,7 +26,7 @@ pub fn slack_coalesce_message_originals(
 #export_name("slackMessageProjectionRowCount")
 pub fn slack_message_projection_row_count(
   original : @catalog.SlackMessageProjection,
-) -> Int {
+) -> Int32 {
   @catalog.slack_message_projection_row_count(original)
 }
 
@@ -34,12 +34,16 @@ pub fn slack_message_projection_row_count(
 #export_name("slackMessageProjectionRowsWire")
 pub fn slack_message_projection_rows_wire(
   original : @catalog.SlackMessageProjection,
-  names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  names : FixedArray[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.SlackMessagePageIssue] {
-  @catalog.slack_message_projection_rows_wire(
-    original, names, max_bytes, max_nodes, max_depth,
+  @catalog.slack_message_projection_rows_wire_view(
+    original,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
   )
 }

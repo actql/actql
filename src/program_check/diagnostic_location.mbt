@@ -1,12 +1,13 @@
 ///|
 /// An origin is a document domain, not a file name or preparation phase.
+#derive(Eq, Debug)
 pub(all) enum DiagnosticOrigin {
   ProgramDocument
   CheckEnvironment
   SuppliedValues
   CapacityEvidence
   CheckConfiguration
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum DiagnosticPosition {
@@ -14,6 +15,7 @@ priv enum DiagnosticPosition {
   Parsed(@source.ParseError)
   Located(Array[@decode.PathSegment], @source.Span)
   Retained(String)
+  LocatedFixed(FixedArray[@decode.PathSegment], @source.Span)
 }
 
 ///|
@@ -93,8 +95,8 @@ pub fn diagnostic_take_count_parameter(
   guard value.cause
     is Source(
       SourceView(
-        Context(Stages(RowCapacity(InvalidTakeCountBinding(original, name))))
-      )
+        Context(Stages(RowCapacity(InvalidTakeCountBinding(original, name)))),
+      ),
     ) &&
     physical_equal(original, program) else {
     return None
@@ -123,7 +125,7 @@ pub fn diagnostic_location(value : CheckDiagnostic) -> DiagnosticLocation? {
   }
   let position = match value.cause {
     Program(Parse(error)) => Parsed(error)
-    Program(Decode(error)) => Located(error.path, error.span)
+    Program(Decode(error)) => LocatedFixed(error.path, error.span)
     Program(Structure(_, path~, span~)) => Located(path, span)
     Program(RetentionLimit(_, source_path~)) => Retained(source_path)
     Source(UnsupportedBindings(cursor) | UnsupportedEffects(cursor)) =>
@@ -148,10 +150,10 @@ pub fn diagnostic_location(value : CheckDiagnostic) -> DiagnosticLocation? {
       if issue.kind == @decode.InvalidLimits {
         return None
       }
-      Located(issue.path, issue.span)
+      LocatedFixed(issue.path, issue.span)
     }
     Source(
-      Registration(Declarations(InvalidValue(cursor) | InvalidMetadata(cursor)))
+      Registration(Declarations(InvalidValue(cursor) | InvalidMetadata(cursor))),
     ) => Cursor(cursor)
     Source(Declarations(@stages.Declarations(issue))) =>
       match parameter_issue_position(issue) {
@@ -218,12 +220,15 @@ pub fn diagnostic_expression_range(
 ///|
 fn parameter_issue_position(issue : @parameters.Issue) -> DiagnosticPosition? {
   match issue {
-    @parameters.Decode(error) => Some(Located(error.path, error.span))
-    @parameters.Contract(Decode(error)) => Some(Located(error.path, error.span))
+    @parameters.Decode(error) => Some(LocatedFixed(error.path, error.span))
+    @parameters.Contract(Decode(error)) =>
+      Some(LocatedFixed(error.path, error.span))
     @parameters.Contract(ContractIssue(_, path~, span~)) =>
       Some(Located(path, span))
-    @parameters.Value(Decode(error)) => Some(Located(error.path, error.span))
-    @parameters.Value(ValueIssue(_, path~, span~)) => Some(Located(path, span))
+    @parameters.Value(Decode(error)) =>
+      Some(LocatedFixed(error.path, error.span))
+    @parameters.Value(ValueIssue(_, path~, span~)) =>
+      Some(LocatedFixed(path, span))
     @parameters.ParameterIssue(_, path~, span~) => Some(Located(path, span))
     @parameters.InvalidLimits
     | @parameters.Contract(InvalidLimits)
@@ -232,7 +237,7 @@ fn parameter_issue_position(issue : @parameters.Issue) -> DiagnosticPosition? {
 }
 
 ///|
-pub fn diagnostic_alternative_count(value : CheckDiagnostic) -> Int {
+pub fn diagnostic_alternative_count(value : CheckDiagnostic) -> Int32 {
   match value.cause {
     Program(Alternatives(..)) => 2
     _ => 0
@@ -244,7 +249,7 @@ pub fn diagnostic_alternative_count(value : CheckDiagnostic) -> Int {
 /// Neither alternative is promoted to a successful parse or primary failure.
 pub fn diagnostic_alternative_at(
   value : CheckDiagnostic,
-  index : Int,
+  index : Int32,
 ) -> (@syntax.Format, DiagnosticLocation)? {
   guard value.cause is Program(Alternatives(json~, yaml~)) else { return None }
   match index {
@@ -259,7 +264,7 @@ pub fn diagnostic_location_source_path(value : DiagnosticLocation) -> String {
   match value.position {
     Cursor(cursor) => @decode.cursor_span(cursor).source_path
     Parsed(error) => error.source_path
-    Located(_, span) => span.source_path
+    Located(_, span) | LocatedFixed(_, span) => span.source_path
     Retained(path) => path
   }
 }
@@ -272,7 +277,7 @@ pub fn diagnostic_location_position(
   match value.position {
     Cursor(cursor) => @source.Source(@decode.cursor_span(cursor))
     Parsed(error) => error.location
-    Located(_, span) => @source.Source(span)
+    Located(_, span) | LocatedFixed(_, span) => @source.Source(span)
     Retained(_) => @source.Unavailable
   }
 }
@@ -285,8 +290,9 @@ pub fn diagnostic_location_path(
 ) -> Array[@decode.PathSegment]? {
   match value.position {
     Cursor(cursor) => Some(@decode.cursor_path(cursor))
-    Parsed(error) => error.path.map(path => path.copy())
+    Parsed(error) => error.path.map(Array::from_fixed_array)
     Located(path, _) => Some(path.copy())
+    LocatedFixed(path, _) => Some(Array::from_fixed_array(path))
     Retained(_) => None
   }
 }
@@ -316,10 +322,10 @@ pub fn diagnostic_undeclared_parameter(value : CheckDiagnostic) -> String? {
       {
         kind: Operation(
           Expression(UnknownParameter(name))
-          | UnknownParameter(name)
+          | UnknownParameter(name),
         ),
         ..
-      }
+      },
     ) => Some(name)
     _ => None
   }

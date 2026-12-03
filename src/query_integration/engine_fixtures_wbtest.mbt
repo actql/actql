@@ -4,7 +4,7 @@
 fn typed_receiver(
   owner : @lower.BoundPrepared,
   source : String,
-  target? : @pipeline.Target = Step(1),
+  target~ : @pipeline.Target = Step(1),
 ) -> @lower.BoundPrepared {
   let pipeline = @pipeline.check_with_evidence(
     input_cursor(source),
@@ -129,7 +129,7 @@ fn run_limits() -> @execution.SequenceRunLimits {
 ///|
 fn prepared_sequence(
   owner : @lower.BoundPrepared,
-  prefix_end? : Int? = None,
+  prefix_end~ : Int32? = None,
 ) -> @lower.PreparedSequence {
   let limits : @lower.SequenceLimits = {
     max_steps: 100,
@@ -163,7 +163,7 @@ fn registered_relation_contracts() -> @execution.RegisteredRelationContracts rai
 ///|
 fn sequence_fragment_context(
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   rows : Int64,
 ) -> @execution.FragmentRuntimeContext raise {
   let logical : @lower.FragmentRowLimits = {

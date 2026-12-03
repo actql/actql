@@ -16,10 +16,10 @@ priv struct IdentityStream {
   values : Array[@value.CheckedValue]
   writer : @encode.Writer
   mut phase : IdentityStreamPhase
-  mut index : Int
+  mut index : Int32
   mut wire : @value.WireEmitCursor?
   mut piece : String
-  mut offset : Int
+  mut offset : Int32
 }
 
 ///|

@@ -7,7 +7,7 @@ test "checked operation keys retain producer provenance instead of input asserti
     max_name_bytes: 1000,
   }
   let cases : Array[
-    (@relation.Operation, String, @relation_evidence.KeyOrigin, Int),
+    (@relation.Operation, String, @relation_evidence.KeyOrigin, Int32),
   ] = [
     (Group, "{\"by\":[\"a\"],\"aggregates\":{}}", GroupResult, 1),
     (Distinct, "[\"a\"]", DistinctResult, 1),

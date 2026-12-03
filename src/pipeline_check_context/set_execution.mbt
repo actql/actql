@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SetRowsRule {
   AdmitBothInputs
   CompareCompleteTypedRows
@@ -6,7 +7,7 @@ pub(all) enum SetRowsRule {
   BoundOutputByLeftInput
   RetainIdentityAndCompleteness
   RequireComparisonResources
-} derive(Eq, Debug)
+}
 
 ///|
 /// Semantics over exact captured operand occurrences. These checks neither
@@ -23,16 +24,17 @@ pub struct SetRowsCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SetComparisonResource {
   ComparisonWork
   RetainedComparisonState
   InputAndTemporaryBytes
-} derive(Eq, Debug)
+}
 
 ///|
 /// The selected physical implementation must bind enforceable finite limits for
 /// every category before execution. Logical output row limits do not suffice.
-pub fn set_resource_requirement_count(check : SetRowsCheck) -> Int {
+pub fn set_resource_requirement_count(check : SetRowsCheck) -> Int32 {
   if check.rule == RequireComparisonResources {
     3
   } else {
@@ -43,7 +45,7 @@ pub fn set_resource_requirement_count(check : SetRowsCheck) -> Int {
 ///|
 pub fn set_resource_requirement_at(
   check : SetRowsCheck,
-  index : Int,
+  index : Int32,
 ) -> SetComparisonResource? {
   if check.rule != RequireComparisonResources {
     return None

@@ -1,6 +1,6 @@
 ///|
 test "Pipe AGGREGATE resolves input ranges before closing their scope" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair AS before |> SET x = y |> AGGREGATE SUM(x) AS current_value, SUM(before.x) AS original_value GROUP BY before.x |> SELECT x, current_value, original_value",
       syntax_limits(),
@@ -56,14 +56,17 @@ test "Pipe AGGREGATE rejects old input ranges with and without private slots" {
       " |> AGGREGATE COUNT(*) AS n GROUP BY before.x |> SELECT before.x, n",
       syntax_limits(),
     ).unwrap()
-    assert_true(compile(query, pair_context(), construction_limits()) is Err(_))
+    assert_true(
+      @query_program.compile(query, pair_context(), construction_limits())
+      is Err(_),
+    )
   }
 }
 
 ///|
 test "global SUM retains the original range after SET and DROP" {
   for operation in ["SET x = y", "DROP x"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "FROM pair AS before |> " +
         operation +
@@ -102,7 +105,7 @@ test "SQL JOIN grouping retains only grouped qualified slots and aliases" {
       "SELECT l.x AS bucket, COUNT(*) AS n FROM t AS l JOIN t AS r ON l.x = r.x JOIN t AS s ON r.x = s.x GROUP BY bucket HAVING bucket > 0 ORDER BY n + 1",
       "SELECT l.x + 1 AS bucket, COUNT(*) AS n FROM t AS l JOIN t AS r ON l.x = r.x JOIN t AS s ON r.x = s.x GROUP BY bucket HAVING bucket > 0 ORDER BY bucket",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(query, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -121,7 +124,7 @@ test "SQL JOIN grouping retains only grouped qualified slots and aliases" {
       "SELECT l.x, COUNT(*) AS n FROM t AS l JOIN t AS r ON l.x = r.x JOIN t AS s ON r.x = s.x GROUP BY l.x HAVING r.y > 0",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(query, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -133,7 +136,7 @@ test "SQL JOIN grouping retains only grouped qualified slots and aliases" {
 
 ///|
 test "Pipe JOIN aggregation projects keys after physical grouping" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM t AS l |> JOIN t AS r ON l.x = r.x |> JOIN t AS s ON r.x = s.x |> AGGREGATE COUNT(*) AS n GROUP BY l.x |> SELECT x, n",
       syntax_limits(),
@@ -207,7 +210,7 @@ test "authored public grouping sources pass ordinary script admission and checki
         "\"fields\":[\"id\",\"n\"]",
       ),
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       context,
       construction_limits(),

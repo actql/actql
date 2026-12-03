@@ -36,13 +36,13 @@ pub fn prepare_local_source_publication(
   host : LocalComputeHost,
   capture : @acquisition_host.NativeHostSourceCapture,
   account : @authorization.AdmittedAccountConfiguration,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  max_workspace_slots : Int,
+  max_work : Int32,
+  max_workspace_slots : Int32,
 ) -> Result[LocalSourcePublicationPreparation, LocalSourcePublicationIssue] {
   if !physical_equal(configuration.plan, host.plan) {
     return Err(ForeignCompute)
@@ -77,8 +77,8 @@ pub fn prepare_local_source_publication(
 ///|
 pub fn LocalSourcePublicationPreparation::advance(
   self : LocalSourcePublicationPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), LocalSourcePublicationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), LocalSourcePublicationIssue] {
   self.scan.advance(quantum).map_err(issue => Source(issue))
 }
 

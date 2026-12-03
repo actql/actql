@@ -18,7 +18,7 @@ test "same original continuation advances all Catalog readers then original full
           } else {
             limits.compilation.artifacts.depth
           },
-        }).unwrap(),
+        }),
       )
     }
     let original = @program_check.prepare_parsed_check_input(
@@ -28,7 +28,7 @@ test "same original continuation advances all Catalog readers then original full
       evidence,
       limits,
       source_catalog=catalog,
-    ).unwrap()
+    )
     let prelude = @program_check.observe_parsed_check_prelude(original).0.unwrap()
     let registry_input = @program_check.prepare_parsed_catalog_input(prelude).unwrap()
     let owner = @program_check.observe_parsed_check_registry(registry_input).0.unwrap()

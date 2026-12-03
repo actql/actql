@@ -4,7 +4,7 @@
 /// value neither combines authored literals nor authorizes an Effect send.
 pub struct EffectPlanRow {
   terminal : EffectPlanTerminal
-  source_row_index : Int
+  source_row_index : Int32
   priv selector : EffectPlanProjectedSelector
   fields : Array[(String, @json.CanonicalValue)]
 }
@@ -16,6 +16,7 @@ priv enum EffectPlanProjectedSelector {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanRowIssue {
   InvalidLimits
   InvalidRow
@@ -23,7 +24,7 @@ pub(all) enum EffectPlanRowIssue {
   MissingSelector
   InvalidTupleComponent(String)
   MissingSourceField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The field-only projection borrows canonical row values for every change.
@@ -31,7 +32,7 @@ pub(all) enum EffectPlanRowIssue {
 pub fn effect_plan_row_field_only_construction_count(
   terminal : EffectPlanTerminal,
   literals : EffectMappingLiterals,
-) -> Int? {
+) -> Int32? {
   let count = terminal.field_map.length()
   if terminal.checked_changes != count ||
     effect_mapping_literal_count(literals) != 0 {
@@ -47,9 +48,9 @@ pub fn effect_plan_row_field_only_construction_count(
 pub fn project_effect_plan_row(
   terminal : EffectPlanTerminal,
   source_row : @json.CanonicalValue,
-  source_row_index : Int,
-  max_fields : Int,
-  max_work : Int,
+  source_row_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[EffectPlanRow, EffectPlanRowIssue] {
   if source_row_index < 0 || max_fields < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -121,7 +122,7 @@ pub fn effect_plan_row_terminal(value : EffectPlanRow) -> EffectPlanTerminal {
 }
 
 ///|
-pub fn effect_plan_row_source_index(value : EffectPlanRow) -> Int {
+pub fn effect_plan_row_source_index(value : EffectPlanRow) -> Int32 {
   value.source_row_index
 }
 
@@ -148,14 +149,14 @@ pub fn emit_effect_plan_row_selector(
 }
 
 ///|
-pub fn effect_plan_row_field_count(value : EffectPlanRow) -> Int {
+pub fn effect_plan_row_field_count(value : EffectPlanRow) -> Int32 {
   value.fields.length()
 }
 
 ///|
 pub fn effect_plan_row_field_at(
   value : EffectPlanRow,
-  index : Int,
+  index : Int32,
 ) -> (String, @json.CanonicalValue)? {
   value.fields.get(index)
 }
@@ -167,13 +168,14 @@ priv enum EffectPlanChangeValue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanChangeIssue {
   InvalidLimits
   ForeignLiterals
   IncompleteChanges
   WorkLimit
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Combine the checked AoA row projection with the same static rule's admitted
@@ -182,12 +184,12 @@ pub(all) enum EffectPlanChangeIssue {
 pub fn effect_plan_row_intended_changes_wire(
   row : EffectPlanRow,
   literals : EffectMappingLiterals,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_encode? : ((Int, Int, Int) -> Bool)? = None,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_encode~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, EffectPlanChangeIssue] {
   if max_fields < 0 ||
     max_work < 0 ||

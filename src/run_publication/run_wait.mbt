@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunWaitIssue {
   InvalidState
   InvalidSince
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunWaitUntil {
   Stable
   Final
-} derive(Eq, Debug)
+}
 
 ///|
 /// Observe only the existing Run projection. Readiness grants no authority,
@@ -16,9 +18,9 @@ pub(all) enum RunWaitUntil {
 pub fn run_wait_ready(
   wire : String,
   since : Int64?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Bool, RunWaitIssue] {
   run_wait_ready_until(wire, since, Stable, max_bytes, max_nodes, max_depth)
 }
@@ -31,9 +33,9 @@ pub fn run_wait_ready_until(
   wire : String,
   since : Int64?,
   until : RunWaitUntil,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Bool, RunWaitIssue] {
   if since is Some(revision) && !valid_observation_revision(revision) {
     return Err(InvalidSince)
@@ -77,7 +79,7 @@ pub fn run_wait_ready_until(
           | Running
           | WaitingCheckpoint
           | Resuming
-          | NeedsReconciliation
+          | NeedsReconciliation,
         ) => false
         None => return Err(InvalidState)
       }

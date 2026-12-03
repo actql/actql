@@ -5,7 +5,7 @@ pub(all) enum NativeDemandIssue {
   InvalidLayout
   InvalidResultCount
   InputRepresentationRequired
-  Operand(Int, Bool, NativeValueIssue)
+  Operand(Int32, Bool, NativeValueIssue)
   Predicate(NativeValueIssue)
 }
 
@@ -13,16 +13,16 @@ pub(all) enum NativeDemandIssue {
 /// Exact measurements for the compiled single eager comparison. RHS bytes are
 /// per occurrence (repeated rows times); no RHS is demanded for an empty scan.
 pub(all) struct NativeDemandUsage {
-  rows : Int
+  rows : Int32
   field_bytes : Int64
-  rhs_bytes : Int?
-  true_rows : Int
-  false_rows : Int
-  null_rows : Int
+  rhs_bytes : Int32?
+  true_rows : Int32
+  false_rows : Int32
+  null_rows : Int32
   predicate_bytes : Int64
-  physical_work : Int
-  physical_bytes : Int
-  physical_nodes : Int
+  physical_work : Int32
+  physical_bytes : Int32
+  physical_nodes : Int32
 }
 
 ///|
@@ -35,10 +35,10 @@ struct NativeDemandMeasurement {
 
 ///|
 priv struct ComparisonDemand {
-  mut rows : Int
+  mut rows : Int32
   mut field_bytes : Int64
-  mut rhs_bytes : Int?
-  mut null_rows : Int
+  mut rhs_bytes : Int32?
+  mut null_rows : Int32
 }
 
 ///|
@@ -74,12 +74,12 @@ fn accumulate_comparison_demand(
 ///|
 /// Canonical per-value facts of one complete operand column.
 priv struct ComparisonDemandFacts {
-  rows : Int
-  bytes : Int
-  nodes : Int
-  null_rows : Int
-  value_bytes_bound : Int
-  depth : Int
+  rows : Int32
+  bytes : Int32
+  nodes : Int32
+  null_rows : Int32
+  value_bytes_bound : Int32
+  depth : Int32
 }
 
 ///|
@@ -144,7 +144,7 @@ fn apply_comparison_demand_facts(
 ///|
 fn finish_comparison_demand(
   state : ComparisonDemand,
-  true_rows : Int,
+  true_rows : Int32,
   budget : NativeValueBudget,
   physical : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[NativeDemandUsage, NativeDemandIssue] {
@@ -181,7 +181,7 @@ fn finish_comparison_demand(
 fn measure_demand_scalar(
   budget : NativeValueBudget,
   value : ParameterValue,
-) -> Result[Int, NativeValueIssue] {
+) -> Result[Int32, NativeValueIssue] {
   if budget.work == 0 {
     return Err(MeasurementWork)
   }

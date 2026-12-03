@@ -27,8 +27,8 @@ fn retained_compute_effect_retention() -> @publication.PublicationContract {
 ///|
 fn retained_compute_acquired_evidence(
   owner : @resident.ResidentSourceCompute,
-  policy? : String = "sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf",
-  max_bytes? : Int = 65536,
+  policy~ : String = "sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf",
+  max_bytes~ : Int32 = 65536,
 ) -> Result[
   (@host.ClientEffectAcquiredEvidence, (String, String)),
   @resident.ResidentEffectSourceEvidenceIssue,
@@ -91,8 +91,8 @@ fn retained_compute_run(
 
 ///|
 fn retained_compute_selection(
-  bundle_cid? : String = retained_compute_cid("a"),
-  budget_cid? : String = retained_compute_cid("3"),
+  bundle_cid~ : String = retained_compute_cid("a"),
+  budget_cid~ : String = retained_compute_cid("3"),
 ) -> @host.ClientValuesSiteSelection {
   {
     site_key: "retained-native",
@@ -224,7 +224,7 @@ fn retained_compute_effect_limits() -> @host.ClientEffectComputationLimits {
 
 ///|
 fn retained_compute_effect_materials(
-  provider? : Bool = false,
+  provider~ : Bool = false,
 ) -> (@host.ClientEffectRunMaterials, @host.ClientRequestIdentity) raise {
   let (wire_environment, environment_cid, document) = if provider {
     resident_provider_environment()
@@ -338,14 +338,14 @@ fn retained_compute_effect_materials(
 ///|
 fn retained_compute_case(
   cancel_before_start : Bool,
-  through_runtime? : Bool = false,
-  effect? : Bool = false,
-  through_saved_effect? : Bool = false,
-  expire_at_start? : Bool = false,
-  probe_proposals? : Bool = false,
-  provider? : Bool = false,
-  deny_provider? : Bool = false,
-  checkpoint_custody? : Bool = false,
+  through_runtime~ : Bool = false,
+  effect~ : Bool = false,
+  through_saved_effect~ : Bool = false,
+  expire_at_start~ : Bool = false,
+  probe_proposals~ : Bool = false,
+  provider~ : Bool = false,
+  deny_provider~ : Bool = false,
+  checkpoint_custody~ : Bool = false,
 ) -> Unit raise {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     return
@@ -1066,7 +1066,7 @@ fn retained_compute_case(
         converted_output=root_output,
       )
       is Err(
-        @strategy.CapturedEffectLocalResultExportIssue::Export(ForeignMaterial)
+        @strategy.CapturedEffectLocalResultExportIssue::Export(ForeignMaterial),
       ),
     )
     for index in 0..<@strategy.captured_effect_local_result_count(inputs) {

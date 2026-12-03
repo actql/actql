@@ -6,15 +6,15 @@
 ///|
 fn original_capture_profile_before_row_workspace(
   metadata : @catalog.RangeConstructionMetadata,
-  capture_bytes : Int,
-  capture_nodes : Int,
-  capture_depth : Int,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  recovery_bytes : Int,
-  recovery_nodes : Int,
-  recovery_depth : Int,
+  capture_bytes : Int32,
+  capture_nodes : Int32,
+  capture_depth : Int32,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  recovery_bytes : Int32,
+  recovery_nodes : Int32,
+  recovery_depth : Int32,
   clear : Bool,
 ) -> Array[@execution.ExecutionCapacity]? {
   if capture_bytes < 1 ||
@@ -39,9 +39,9 @@ fn original_capture_profile_before_row_workspace(
   // These are the SAME explicit limits supplied to recover_*_range_requests.
   // The binding's byte limit belongs to outgoing request construction; it
   // does not cap the independent incoming effects/recovery forests.
-  let b = Int::min(wire.to_int(), recovery_bytes)
-  let n = Int::min(nodes.to_int(), recovery_nodes)
-  let binding_bytes = Int::min(wire.to_int(), metadata.limits.max_bytes)
+  let b = Int32::min(wire.to_int(), recovery_bytes)
+  let n = Int32::min(nodes.to_int(), recovery_nodes)
+  let binding_bytes = Int32::min(wire.to_int(), metadata.limits.max_bytes)
   let (_, entry_bytes) = sheets_range_capture_normalization_inputs(
     binding_bytes, b, clear,
   )
@@ -57,7 +57,7 @@ fn original_capture_profile_before_row_workspace(
     entry_bytes.to_int64(),
     metadata_text_units,
   ).to_int()
-  let entry_nodes = Int::min(n, entry_bytes)
+  let entry_nodes = Int32::min(n, entry_bytes)
   // Fresh metadata has no Preview values: columns, fixed coordinates, the
   // immutable target and (clear only) the already bounded marker vector.
   // A target JSON node consumes at least one original encoded byte. Its

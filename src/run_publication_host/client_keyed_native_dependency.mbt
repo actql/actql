@@ -28,13 +28,13 @@ pub fn client_keyed_lookup_native_dependency_bodies(
   lookup : ClientKeyedLookupInput,
   retention : @publication.PublicationContract,
   limits : @publication.CapturedEffectDependencyLimits,
-  max_nodes : Int,
-  max_depth : Int,
-  physical_source? : (String, String)? = None,
-  before_body? : ((Int, Int, Int) -> Bool)? = None,
-  before_emit? : ((Int, Int, Int, Bool) -> Bool)? = None,
-  before_tables? : ((Int, Int64, Int64) -> Bool)? = None,
-  before_measure? : ((Int, Int) -> Bool)? = None,
+  max_nodes : Int32,
+  max_depth : Int32,
+  physical_source~ : (String, String)? = None,
+  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_emit~ : ((Int32, Int32, Int32, Bool) -> Bool)? = None,
+  before_tables~ : ((Int32, Int64, Int64) -> Bool)? = None,
+  before_measure~ : ((Int32, Int32) -> Bool)? = None,
 ) -> Result[
   Array[@publication.CapturedEffectDependencyBody],
   ClientEffectDependencyCaptureIssue,
@@ -73,15 +73,15 @@ fn keyed_lookup_native_dependency_bodies_from_original(
   completed : ClientKeyedNativeCompletion,
   retention : @publication.PublicationContract,
   limits : @publication.CapturedEffectDependencyLimits,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
   physical_source : (String, String)?,
-  before_body : ((Int, Int, Int) -> Bool)?,
-  serial? : KeyedDependencySerialFunding? = None,
-  retain_catalog? : Bool = true,
-  before_emit? : ((Int, Int, Int, Bool) -> Bool)? = None,
-  before_tables? : ((Int, Int64, Int64) -> Bool)? = None,
-  before_measure? : ((Int, Int) -> Bool)? = None,
+  before_body : ((Int32, Int32, Int32) -> Bool)?,
+  serial~ : KeyedDependencySerialFunding? = None,
+  retain_catalog~ : Bool = true,
+  before_emit~ : ((Int32, Int32, Int32, Bool) -> Bool)? = None,
+  before_tables~ : ((Int32, Int64, Int64) -> Bool)? = None,
+  before_measure~ : ((Int32, Int32) -> Bool)? = None,
 ) -> Result[
   Array[@publication.CapturedEffectDependencyBody],
   ClientEffectDependencyCaptureIssue,
@@ -132,7 +132,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     .unwrap_or(false)
   }
   fn fund_tables(
-    entries : Int,
+    entries : Int32,
     keys : Int64,
     wires : Int64,
   ) -> Result[Unit, ClientEffectDependencyCaptureIssue] {
@@ -171,7 +171,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     body : @publication.CapturedEffectDependencyBody,
     key : String,
     wire : String,
-    bytes : Int,
+    bytes : Int32,
     input_units : Int64,
     keeps_input : Bool,
   ) -> Result[Unit, ClientEffectDependencyCaptureIssue] {
@@ -196,7 +196,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     kind : String,
     cid : String,
     wire : String,
-    wire_usage : (Int, Int, Int)?,
+    wire_usage : (Int32, Int32, Int32)?,
     scope : NativeLookupAppendScope,
   ) -> Unit raise NativeLookupDependencyStop {
     require_native_lookup_dependency(fund_key(kind, cid))
@@ -292,7 +292,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
   }
   fn receive_policy_body(
     body : @publication.CapturedEffectDependencyBody,
-    bytes : Int,
+    bytes : Int32,
   ) -> Result[Unit, @checked.LocalDependencyBodyIssue] {
     let kind = @publication.captured_effect_dependency_body_kind(body)
     let cid = @publication.captured_effect_dependency_body_cid(body)
@@ -337,13 +337,13 @@ fn keyed_lookup_native_dependency_bodies_from_original(
   fn emit(
     kind : String,
     cid : String,
-    live_keys : Int,
-    emitter_depth : Int,
+    live_keys : Int32,
+    emitter_depth : Int32,
     produce : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
   ) -> Unit raise NativeLookupDependencyStop {
     if emit_funding is Some(prepare) {
       if before_measure is Some(fund) {
-        if !fund(live_keys, Int::min(max_depth, emitter_depth)) {
+        if !fund(live_keys, Int32::min(max_depth, emitter_depth)) {
           raise NativeLookupDependencyStop(ConstructionRefused)
         }
         if !original_current() {

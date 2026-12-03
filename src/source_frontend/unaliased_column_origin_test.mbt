@@ -10,13 +10,18 @@ test "unaliased unknown columns retain the original failed occurrence" {
       ("SELECT id, missing FROM records", 11, 18),
       ("/* missing */ SELECT missing", 21, 28),
     ] {
-    for format in [Format::Sql, Format::Text] {
+    for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
       let issue = match
-        lower(text, format, Some(test_context()), source_path="submitted.sql") {
+        @source_frontend.lower(
+          text,
+          format,
+          Some(test_context()),
+          source_path="submitted.sql",
+        ) {
         Err(issue) => issue
         Ok(_) => fail("unknown reference must be rejected")
       }
-      guard unknown_column_origin(issue) is Some(origin) else {
+      guard @source_frontend.unknown_column_origin(issue) is Some(origin) else {
         fail("the unaliased projection discarded its authored origin: " + text)
       }
       assert_eq(@origin.kind(origin), @origin.Authored)

@@ -21,16 +21,16 @@ extern "C" fn reader_read_available_ffi(reader : Reader) -> Bool = "actql_native
 #borrow(path)
 extern "C" fn acquire_current_root_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
 ) -> ScopedReadAcquisition = "actql_native_filesystem_acquire_current_root"
 
 ///|
 #borrow(path)
 extern "C" fn acquire_current_private_root_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
 ) -> ScopedReadAcquisition = "actql_native_filesystem_acquire_current_private_root"
 
 ///|
@@ -38,7 +38,7 @@ extern "C" fn acquire_current_private_root_ffi(
 extern "C" fn acquire_scoped_child_root_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
 ) -> ScopedReadAcquisition = "actql_native_filesystem_acquire_scoped_child_root"
 
 ///|
@@ -46,7 +46,7 @@ extern "C" fn acquire_scoped_child_root_ffi(
 extern "C" fn acquire_scoped_reader_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
   device : UInt64,
   inode : UInt64,
   size : Int64,
@@ -54,7 +54,7 @@ extern "C" fn acquire_scoped_reader_ffi(
 
 ///|
 #borrow(result)
-extern "C" fn acquisition_status_ffi(result : ScopedReadAcquisition) -> Int = "actql_native_filesystem_acquisition_status"
+extern "C" fn acquisition_status_ffi(result : ScopedReadAcquisition) -> Int32 = "actql_native_filesystem_acquisition_status"
 
 ///|
 #borrow(result)
@@ -72,8 +72,8 @@ extern "C" fn acquisition_reader_ffi(result : ScopedReadAcquisition) -> Reader =
 
 ///|
 fn scoped_read_refusal(
-  status : Int,
-  reader? : Bool = false,
+  status : Int32,
+  reader~ : Bool = false,
 ) -> NativeFilesystemIssue {
   if status == -4 {
     CapacityExceeded
@@ -107,7 +107,7 @@ pub fn Root::require_current_original_read(
 /// before encoding or Root acquisition; a rejected Root retains original custody.
 pub fn open_root_in_current_read_context_with_custody(
   path : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[Root, NativeRootOpenFailure] {
   open_current_root_with_custody(path, diagnostic_ceiling, private_root=false)
 }
@@ -118,7 +118,7 @@ pub fn open_root_in_current_read_context_with_custody(
 /// no context, capacity, filesystem permission or installation authority.
 pub fn open_private_root_in_current_read_context_with_custody(
   path : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[Root, NativeRootOpenFailure] {
   open_current_root_with_custody(path, diagnostic_ceiling, private_root=true)
 }
@@ -126,7 +126,7 @@ pub fn open_private_root_in_current_read_context_with_custody(
 ///|
 fn open_current_root_with_custody(
   path : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
   private_root~ : Bool,
 ) -> Result[Root, NativeRootOpenFailure] {
   if diagnostic_ceiling <= 0 {

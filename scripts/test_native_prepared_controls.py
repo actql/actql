@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -42,6 +43,15 @@ class PreparedManagedControls(unittest.TestCase):
         record = json.loads(prepared.stdout)
         if record['status'] != 'review-source-only' or record['installed_supplier']:
             raise RuntimeError('Preparation is not an installed supplier')
+        spec = importlib.util.spec_from_file_location(
+            'scoped_read_source', PROVIDER / 'prepare_scoped_read.py')
+        assert spec is not None and spec.loader is not None
+        source = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(source)
+        runtime_originals = source.scoped_runtime_originals()
+        if any(record['outputs'].get(name) != identity
+               for name, identity in runtime_originals.items()):
+            raise RuntimeError('Selected scoped runtime source differs from its original')
         cls.executable = cls.directory / 'prepared-controls'
         fixture = PROVIDER / 'fixtures/scoped_read.c'
         # Exact finite stock-File metadata belongs only to this diagnostic.
@@ -55,7 +65,7 @@ class PreparedManagedControls(unittest.TestCase):
         command = [compiler, '-std=c11', '-O0', '-fwrapv', '-fno-strict-aliasing',
             '-ffunction-sections', '-fdata-sections', '-pthread', '-I' + str(stage),
             *['-D' + value for value in definitions], str(fixture),
-            *[str(stage / (name + '.c')) for name in ('backtrace', 'env', 'runtime', 'sync_io', 'utf')],
+            *[str(stage / name) for name in runtime_originals],
             str(stage / 'libmoonbitrun.o'), str(stage / 'libbacktrace.a'),
             '-Wl,--gc-sections', '-lm', '-ldl', '-o', str(cls.executable)]
         cls.invoke('compile', command)

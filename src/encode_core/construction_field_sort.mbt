@@ -11,10 +11,10 @@ fn construction_field_order(
   writer : Writer,
   left : String,
   right : String,
-) -> Int raise EncodeFailure {
+) -> Int32 raise EncodeFailure {
   construction_work_step(writer, left.length())
   construction_work_step(writer, right.length())
-  let count = Int::min(left.length(), right.length())
+  let count = Int32::min(left.length(), right.length())
   for index in 0..<count {
     if left[index] < right[index] {
       return -1
@@ -35,8 +35,8 @@ fn construction_field_order(
 ///|
 fn[T] sift_construction_fields(
   values : Array[(String, T)],
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
   writer : Writer,
 ) -> Unit raise EncodeFailure {
   let mut root = start

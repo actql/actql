@@ -3,16 +3,16 @@
 extern "C" fn submitted_test_remove_record(
   database : @sqlite.Database,
   namespace_bytes : Bytes,
-  namespace_length : Int,
+  namespace_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
 ) -> Bool = "actql_native_sqlite_test_remove_journal_record"
 
 ///|
 fn submitted_test_setup(
   name : String,
-  max_records? : Int = 8,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_records~ : Int32 = 8,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> (
   @sqlite.Database,
   NativeClientRunJournal,
@@ -43,7 +43,7 @@ fn submitted_test_setup(
 #borrow(database)
 extern "C" fn submitted_test_fail_commit_after(
   database : @sqlite.Database,
-  skip : Int,
+  skip : Int32,
   reply_lost : Bool,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_after"
 

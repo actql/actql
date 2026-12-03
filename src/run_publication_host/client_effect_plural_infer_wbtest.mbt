@@ -1,6 +1,6 @@
 ///|
 fn plural_effect_infer_fixture(
-  inline_models? : Bool = false,
+  inline_models~ : Bool = false,
 ) -> (
   PreparedClientEffectComputation,
   ClientEffectAllowedRun,

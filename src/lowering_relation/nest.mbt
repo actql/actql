@@ -31,22 +31,23 @@ priv struct PreparedNestReference {
 
 ///|
 /// One node in the registered finite expansion of a nest occurrence.
+#derive(Eq)
 priv struct PreparedNestExpansionNode {
   role : String
   operation : String
-  inputs : Int
+  inputs : Int32
   source_node : Bool
-} derive(Eq)
+}
 
 ///|
-fn nest_generated_role_id(step : Int, role : String) -> String {
+fn nest_generated_role_id(step : Int32, role : String) -> String {
   "nest_" + role + "_" + step.to_string()
 }
 
 ///|
 fn prepare_source_nest_expansion(
   owner : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   checked : @nest.CheckedNest,
 ) -> Array[PreparedNestExpansionNode] {
   let ordered = match
@@ -171,7 +172,7 @@ fn prepare_nest_expansion(
 ///|
 fn nest_expansion_reference_count(
   expansion : Array[PreparedNestExpansionNode],
-) -> Int {
+) -> Int32 {
   let mut count = 0
   for node in expansion {
     count += node.inputs
@@ -203,7 +204,7 @@ fn nest_schema_has_references(schema : @schema.Schema) -> Bool {
 /// authored guard once; execution never reopens author source.
 struct PreparedNestKernel {
   owner : BoundPrepared
-  step : Int
+  step : Int32
   checked : @nest.CheckedNest
   keys : Array[PreparedNestKey]
   fields : Array[PreparedNestField]
@@ -216,6 +217,7 @@ struct PreparedNestKernel {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NestIssue {
   InvalidNestLimits
   MissingNestNode
@@ -224,16 +226,16 @@ pub(all) enum NestIssue {
   NestOrderFailure(@pipeline.IssueKind)
   MissingNestParameter(String)
   InvalidNestParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_nest_kernel(
   owner : BoundPrepared,
-  step : Int,
-  max_entries~ : Int,
-  max_name_bytes~ : Int,
-  max_work~ : Int,
-) -> Result[(PreparedNestKernel, Int, Int, Int), NestIssue] {
+  step : Int32,
+  max_entries~ : Int32,
+  max_name_bytes~ : Int32,
+  max_work~ : Int32,
+) -> Result[(PreparedNestKernel, Int32, Int32, Int32), NestIssue] {
   if max_entries < 0 || max_name_bytes < 0 || max_work < 0 {
     return Err(InvalidNestLimits)
   }
@@ -415,7 +417,7 @@ pub fn nest_kernel_owner(value : PreparedNestKernel) -> BoundPrepared {
 }
 
 ///|
-pub fn nest_kernel_step(value : PreparedNestKernel) -> Int {
+pub fn nest_kernel_step(value : PreparedNestKernel) -> Int32 {
   value.step
 }
 
@@ -430,40 +432,40 @@ pub fn nest_kernel_checked(value : PreparedNestKernel) -> @nest.CheckedNest {
 }
 
 ///|
-pub fn nest_kernel_key_count(value : PreparedNestKernel) -> Int {
+pub fn nest_kernel_key_count(value : PreparedNestKernel) -> Int32 {
   value.keys.length()
 }
 
 ///|
 pub fn nest_kernel_key_at(
   value : PreparedNestKernel,
-  index : Int,
+  index : Int32,
 ) -> PreparedNestKey? {
   value.keys.get(index)
 }
 
 ///|
-pub fn nest_kernel_field_count(value : PreparedNestKernel) -> Int {
+pub fn nest_kernel_field_count(value : PreparedNestKernel) -> Int32 {
   value.fields.length()
 }
 
 ///|
 pub fn nest_kernel_field_at(
   value : PreparedNestKernel,
-  index : Int,
+  index : Int32,
 ) -> PreparedNestField? {
   value.fields.get(index)
 }
 
 ///|
-pub fn nest_kernel_order_count(value : PreparedNestKernel) -> Int {
+pub fn nest_kernel_order_count(value : PreparedNestKernel) -> Int32 {
   value.order.length()
 }
 
 ///|
 pub fn nest_kernel_order_at(
   value : PreparedNestKernel,
-  index : Int,
+  index : Int32,
 ) -> PreparedNestOrder? {
   value.order.get(index)
 }

@@ -1,5 +1,5 @@
 ///|
-fn record_stopped_input(values : Array[Int], value : Int) -> Bool {
+fn record_stopped_input(values : Array[Int32], value : Int32) -> Bool {
   values.push(value)
   true
 }
@@ -56,8 +56,8 @@ test "managed input stop slices revocation without dropping input custody" {
 test "managed input stop counts absent handles and both phase boundaries" {
   for count in [62, 63] {
     let cursor = local_managed_input_stop()
-    let bridges : Array[Ref[Int?]] = Array::makei(count, _ => Ref(None))
-    let imports : Array[Ref[Int?]] = []
+    let bridges : Array[Ref[Int32?]] = Array::makei(count, _ => Ref(None))
+    let imports : Array[Ref[Int32?]] = []
     let calls = Ref(0)
     assert_eq(
       advance_local_managed_input_stop(

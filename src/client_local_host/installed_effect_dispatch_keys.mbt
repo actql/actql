@@ -13,9 +13,9 @@ pub fn retain_installed_effect_dispatch_key_construction(
   invocation : @publication.PublicationContract,
   preview : @publication.EffectPreviewIdentity,
   scope : @effect.LogicalRequestScope,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) && physical_equal(original, owner) else {
     return Err(ForeignOriginal)
@@ -129,8 +129,8 @@ pub fn retain_installed_effect_dispatch_key_construction(
 // original selected codec backing, unchanged by this text-only extension.
 fn installed_effect_command_dispatch_key_capacity(
   rows : Int64,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if rows < 1L {
     return None

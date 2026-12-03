@@ -6,8 +6,8 @@ fn row_acquisition_body(
   specification : Json?,
   request : Json,
   limits : RowDeclarationLimits,
-  max_work : Int,
-) -> Result[(Json, Int), RowDeclarationIssue] {
+  max_work : Int32,
+) -> Result[(Json, Int32), RowDeclarationIssue] {
   let fields = [
     ("default_mode", Json::string("snapshot")),
     ("request_schema", request),

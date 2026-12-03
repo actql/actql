@@ -5,10 +5,10 @@
 let portable_model_raw_descriptor_limit = 2048
 
 ///|
-let portable_model_raw_prefix_limit : Int = 4 * 71 + 512 + 5
+let portable_model_raw_prefix_limit : Int32 = 4 * 71 + 512 + 5
 
 ///|
-fn portable_model_raw_plaintext_limit(bytes : Int) -> Int {
+fn portable_model_raw_plaintext_limit(bytes : Int32) -> Int32 {
   portable_model_raw_descriptor_limit + 1 + 4 * ((bytes + 2) / 3)
 }
 
@@ -20,7 +20,7 @@ fn portable_model_raw_original(
   StoredPortableModelMember,
   StoredRunConfiguration,
   @buffers.BufferSlot,
-  Int,
+  Int32,
 )? {
   guard !record.pending &&
     !record.closing &&
@@ -45,9 +45,9 @@ fn portable_model_raw_original(
 /// The installed Store has a one MiB per-record limit, including AES envelope.
 pub fn portable_model_raw_bound(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-) -> Int {
+  handle : Int32,
+  compute : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.compute == compute &&
@@ -66,11 +66,11 @@ pub fn portable_model_raw_bound(
 ///|
 pub fn reserve_portable_model_raw(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-  physical_ticket : Int,
+  handle : Int32,
+  compute : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   let bound = portable_model_raw_bound(nonce, handle, compute)
   if bound <= 0 {
     return bound
@@ -102,7 +102,7 @@ pub fn reserve_portable_model_raw(
 // Co-count those bounded writers, both canonical views, and the Base64,
 // UTF-16, UTF-8 and framing overlap. Only the descriptor and bound save
 // remain after the call returns. The input/output buffers are already paid.
-fn portable_model_raw_workspace(plaintext : Int) -> (Int64, Int64)? {
+fn portable_model_raw_workspace(plaintext : Int32) -> (Int64, Int64)? {
   let descriptor = portable_model_raw_descriptor_limit
   guard @publication.run_evidence_admission_construction_inventory(
       descriptor, 40, 2,
@@ -147,10 +147,10 @@ fn portable_model_raw_workspace(plaintext : Int) -> (Int64, Int64)? {
 /// No Store acknowledgment or decoder can run from this projection alone.
 pub fn produce_portable_model_raw(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     portable_model_raw_original(value, record)
@@ -227,10 +227,10 @@ fn fill_portable_model_raw(
   capture : @host.ClientModelRawCaptureRegistration,
   sdk : StoredSDKRunConfiguration,
   attempt : String,
-  http_status : Int,
+  http_status : Int32,
   at : String,
-  plaintext : Int,
-) -> Int {
+  plaintext : Int32,
+) -> Int32 {
   guard @buffers.filled_payload_input_bytes(value.pool, input) is Some(bytes) else {
     return -33
   }

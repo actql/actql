@@ -2,20 +2,20 @@
 test "deep arrays use explicit frames and bounded structural paths" {
   let depth = 10000
   let text = "[".repeat(depth) + "0" + "]".repeat(depth)
-  let mut node = parse_json(text, limits(nodes=depth + 1, depth~)).unwrap()
+  let mut node = @source_value.parse_json(text, limits(nodes=depth + 1, depth~)).unwrap()
   for _ in 0..<depth {
     guard node.value is Array(items) else { fail("expected nested array") }
     assert_eq(items.length(), 1)
     node = items[0]
   }
   assert_true(node.value is Number(0.0))
-  guard parse_json(text, limits(depth=depth - 1)) is Err(error) else {
+  guard @source_value.parse_json(text, limits(depth=depth - 1)) is Err(error) else {
     fail("expected depth failure")
   }
   assert_eq(error.issue, DepthLimit)
   assert_eq(error.path.unwrap().length(), depth - 1)
   let malformed = "[".repeat(depth) + "?"
-  guard parse_json(malformed, limits(depth~)) is Err(error) else {
+  guard @source_value.parse_json(malformed, limits(depth~)) is Err(error) else {
     fail("expected token failure")
   }
   assert_eq(error.issue, UnexpectedToken)
@@ -34,7 +34,7 @@ test "wide objects preserve order and detect late duplicates using key admission
     text.write_string("\"k" + index.to_string() + "\":0")
   }
   let prefix = text.to_string()
-  guard parse_json(prefix + "}", limits(nodes=count + 1)).unwrap().value
+  guard @source_value.parse_json(prefix + "}", limits(nodes=count + 1)).unwrap().value
     is Object(fields) else {
     fail("expected wide object")
   }

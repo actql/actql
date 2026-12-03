@@ -84,9 +84,9 @@ pub fn restore_client_run_observation_originals(
   definition : @publication.PublicationContract,
   prepared_wire : String,
   authorization_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientRunObservationOriginals, ClientRunObservationOriginalsIssue] {
   let prepared = match
     @publication.admit_run_evidence_value(
@@ -159,7 +159,7 @@ pub fn bind_client_run_observation_plan(
 /// codec retains ownership of the exact envelope and the plan's Run binding.
 pub(all) struct ClientRunObservationPlanViewInput[E] {
   value : @canonical.CanonicalValue
-  geometry : (Int, Int, Int)
+  geometry : (Int32, Int32, Int32)
   reserve_map : () -> Result[Unit, E]
   reserve_binding : (
     @publication.RunEvidenceValue,
@@ -171,11 +171,11 @@ pub(all) struct ClientRunObservationPlanViewInput[E] {
 pub(all) struct ClientRunObservationCodec[E] {
   fields : (String) -> Result[@decode.Cursor, E]
   compiled_plan_input : (String) -> Result[
-    (@canonical.CanonicalValue, (Int, Int, Int)),
+    (@canonical.CanonicalValue, (Int32, Int32, Int32)),
     E,
   ]
   plan_view_input : (String) -> Result[ClientRunObservationPlanViewInput[E], E]
-  write_limit : (Int64, Int64) -> Result[Int, E]
+  write_limit : (Int64, Int64) -> Result[Int32, E]
   malformed : E
   foreign : E
   encoding : E
@@ -189,7 +189,7 @@ fn[E] write_run_observation_strings(
   last_key : String,
   last : String,
   plan : String?,
-  write_limit : (Int64, Int64) -> Result[Int, E],
+  write_limit : (Int64, Int64) -> Result[Int32, E],
   encoding : E,
   capacity : E,
 ) -> Result[String, E] {
@@ -254,7 +254,7 @@ pub fn[E] write_client_run_observation_plan(
 ///|
 fn[E] write_run_observation_plan(
   plan : ClientRunObservationPlan,
-  write_limit : (Int64, Int64) -> Result[Int, E],
+  write_limit : (Int64, Int64) -> Result[Int32, E],
   encoding : E,
   capacity : E,
 ) -> Result[String, E] {
@@ -286,7 +286,7 @@ pub fn[E] write_client_run_observation_originals(
 ///|
 fn[E] write_run_observation_originals(
   original : ClientRunObservationOriginals,
-  write_limit : (Int64, Int64) -> Result[Int, E],
+  write_limit : (Int64, Int64) -> Result[Int32, E],
   encoding : E,
   capacity : E,
 ) -> Result[String, E] {
@@ -332,7 +332,7 @@ fn ClientRunObservationPlan::view_logical_map(
 ///|
 pub fn[E] admit_client_run_observation_plan_input(
   wire : String,
-  input : (@canonical.CanonicalValue, (Int, Int, Int)),
+  input : (@canonical.CanonicalValue, (Int32, Int32, Int32)),
   malformed : E,
 ) -> Result[@publication.PublicationContract, E] {
   let (value, (bytes, nodes, depth)) = input
@@ -445,7 +445,7 @@ pub fn[E] read_client_run_observation_plan(
 ///|
 /// Length of the optional canonical field's source span. An escaped key or a
 /// differently ordered envelope cannot select this extra constructor.
-pub fn client_run_observation_plan_source_span(wire : String) -> Int? {
+pub fn client_run_observation_plan_source_span(wire : String) -> Int32? {
   let marker = ",\"plan\":\""
   guard wire.find(marker) is Some(begin) &&
     wire.find("\",\"prepared\":\"") is Some(end) &&
@@ -460,9 +460,9 @@ pub fn[E] read_client_run_observation_originals(
   definition : @publication.PublicationContract,
   wire : String,
   program : String?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   codec : ClientRunObservationCodec[E],
   evidence_issue : (ClientRunObservationOriginalsIssue) -> E,
 ) -> Result[ClientRunObservationOriginals, E] {
@@ -526,7 +526,7 @@ pub fn[E] read_client_run_observation_originals(
 ///|
 pub fn client_run_observation_cursor(
   wire : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@decode.Cursor, ClientRunObservationOriginalsIssue] {
   if wire.length() > max_bytes {
     return Err(Encoding)
@@ -551,18 +551,22 @@ pub fn client_run_observation_cursor(
 ///|
 pub fn client_run_observation_plan_payload(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
-  (@canonical.CanonicalValue, (Int, Int, Int)),
+  (@canonical.CanonicalValue, (Int32, Int32, Int32)),
   ClientRunObservationOriginalsIssue,
 ] {
   let input = @utf8.encode(wire)
   if input.length() == 0 || input.length() > max_bytes {
     return Err(Encoding)
   }
-  let limits = (input.length(), Int::min(input.length(), max_nodes), max_depth)
+  let limits = (
+    input.length(),
+    Int32::min(input.length(), max_nodes),
+    max_depth,
+  )
   let source = match
     @source.parse_json_bytes_preserving(input, {
       max_input_bytes: limits.0,
@@ -591,9 +595,9 @@ pub fn client_run_observation_plan_payload(
 ///|
 pub fn[E] client_run_observation_plan_view_payload(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   malformed : E,
 ) -> Result[ClientRunObservationPlanViewInput[E], E] {
   match
@@ -611,9 +615,9 @@ pub fn[E] client_run_observation_plan_view_payload(
 
 ///|
 fn portable_run_observation_codec(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> ClientRunObservationCodec[ClientRunObservationOriginalsIssue] {
   {
     fields: wire => client_run_observation_cursor(wire, max_bytes),
@@ -652,10 +656,10 @@ pub fn ClientRunObservationOriginals::wire(
 pub fn restore_client_run_observation_originals_wire(
   definition : @publication.PublicationContract,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  program? : String? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  program~ : String? = None,
 ) -> Result[ClientRunObservationOriginals, ClientRunObservationOriginalsIssue] {
   if max_bytes < 1 || max_bytes > 131072 || max_nodes < 1 || max_depth < 1 {
     return Err(Encoding)

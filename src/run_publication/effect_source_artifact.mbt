@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectSourceArtifactIssue {
   EffectSourceWrongContract
   EffectSourceInvalidBinding
@@ -6,7 +7,7 @@ pub(all) enum EffectSourceArtifactIssue {
   EffectSourceCapacity
   EffectSourceEncoding
   EffectSourceContract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Issue the private Artifact for a completed checked Stage Result export.
@@ -20,11 +21,11 @@ pub fn issue_effect_source_artifact(
   store_authority_cid : String,
   logical_result_cid : String,
   result_schema_cid : String,
-  row_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((@encode.EncodingConstructionGeometry) -> Bool)? = None,
+  row_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((@encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[PublicationContract, EffectSourceArtifactIssue] {
   issue_effect_relation_source_artifact(
     invocation,
@@ -54,10 +55,10 @@ pub fn issue_effect_table_input_artifact(
   store_authority_cid : String,
   logical_result_cid : String,
   result_schema_cid : String,
-  row_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  row_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectSourceArtifactIssue] {
   issue_effect_relation_source_artifact(
     invocation,
@@ -83,11 +84,11 @@ fn issue_effect_relation_source_artifact(
   store_authority_cid : String,
   logical_result_cid : String,
   result_schema_cid : String,
-  row_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((@encode.EncodingConstructionGeometry) -> Bool)? = None,
+  row_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((@encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[PublicationContract, EffectSourceArtifactIssue] {
   if invocation.name != "run_invocation" ||
     retention.name != "result_retention_policy" {
@@ -195,7 +196,7 @@ fn issue_effect_relation_source_artifact(
 ///|
 priv enum EffectSourceArtifactField {
   Text(String)
-  Count(Int)
+  Count(Int32)
   EmptyArray
 }
 
@@ -223,9 +224,9 @@ fn measure_effect_source_artifact_fields(
 ///|
 fn build_effect_source_artifact_material(
   fields : Array[(String, EffectSourceArtifactField)],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @json.CanonicalValue raise {
   let material = @json.start_material(max_bytes, max_nodes, max_depth)
   defer @json.cancel_material(material)
@@ -330,7 +331,7 @@ pub fn effect_source_artifact_construction_inventory(
 /// Initial scratch for the closed Source Artifact and one original Result
 /// name. Its fixed object/empty array and scalar emitter precede body funding.
 pub fn effect_source_artifact_measurement_inventory(
-  source_name_units : Int,
+  source_name_units : Int32,
 ) -> EffectPreviewIdentityConstructionInventory? {
   guard @canonical.nfc_lf_construction_extent(source_name_units) is Some(name) &&
     effectful_publication_measurement_construction_inventory(2)

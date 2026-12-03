@@ -40,7 +40,7 @@ pub fn admit_local_signing_credential_use_json(LocalSigningCredentialGrant, Stri
 
 pub fn admit_local_signing_public_key_json(String, String) -> Result[LocalSigningPublicKey, LocalSigningPublicKeyIssue]
 
-pub fn authorize_credential_use(RemoteCredentialUse, Int64, Bool, String, String, String, String, Int, String, String, String, String, String, String, Int, String) -> Result[Unit, RemoteCredentialIssue]
+pub fn authorize_credential_use(RemoteCredentialUse, Int64, Bool, String, String, String, String, Int32, String, String, String, String, String, String, Int32, String) -> Result[Unit, RemoteCredentialIssue]
 
 pub fn authorize_installation_preparation_credential_use(InstallationPreparationCredentialUse, Int64, Bool, InstallationPreparationCredentialScope) -> Result[Unit, RemoteCredentialIssue]
 
@@ -64,7 +64,7 @@ pub fn credential_grant_signature_preimage(RemoteCredentialGrant) -> Result[Byte
 
 pub fn credential_signature_envelope_grant(RemoteCredentialSignatureEnvelope) -> RemoteCredentialGrant
 
-pub fn credential_signature_envelope_projection(RemoteCredentialSignatureEnvelope) -> Array[String]
+pub fn credential_signature_envelope_projection(RemoteCredentialSignatureEnvelope) -> FixedArray[String]
 
 pub fn credential_use_cid(RemoteCredentialUse) -> String
 
@@ -78,7 +78,7 @@ pub fn local_credential_grant_cid(LocalCredentialGrant) -> String
 
 pub fn local_credential_grant_json(LocalCredentialGrant) -> Result[String, RemoteCredentialIssue]
 
-pub fn local_credential_grant_limits(LocalCredentialGrant) -> (Int, Int64)
+pub fn local_credential_grant_limits(LocalCredentialGrant) -> (Int32, Int64)
 
 pub fn local_credential_grant_scope(LocalCredentialGrant) -> LocalCredentialScope
 
@@ -88,13 +88,13 @@ pub fn local_credential_use_cid(LocalCredentialUse) -> String
 
 pub fn local_credential_use_json(LocalCredentialUse) -> Result[String, RemoteCredentialIssue]
 
-pub fn local_credential_use_projection(LocalCredentialUse) -> (String, String, Int)
+pub fn local_credential_use_projection(LocalCredentialUse) -> (String, String, Int32)
 
 pub fn local_preparation_credential_grant_cid(LocalPreparationCredentialGrant) -> String
 
 pub fn local_preparation_credential_grant_json(LocalPreparationCredentialGrant) -> Result[String, RemoteCredentialIssue]
 
-pub fn local_preparation_credential_grant_limits(LocalPreparationCredentialGrant) -> (Int, Int64)
+pub fn local_preparation_credential_grant_limits(LocalPreparationCredentialGrant) -> (Int32, Int64)
 
 pub fn local_preparation_credential_grant_scope(LocalPreparationCredentialGrant) -> LocalPreparationCredentialScope
 
@@ -102,7 +102,7 @@ pub fn local_preparation_credential_use_cid(LocalPreparationCredentialUse) -> St
 
 pub fn local_preparation_credential_use_json(LocalPreparationCredentialUse) -> Result[String, RemoteCredentialIssue]
 
-pub fn local_preparation_credential_use_projection(LocalPreparationCredentialUse) -> (String, String, Int)
+pub fn local_preparation_credential_use_projection(LocalPreparationCredentialUse) -> (String, String, Int32)
 
 pub fn local_preparation_fence_cid(LocalPreparationFenceIdentity) -> String
 
@@ -114,7 +114,7 @@ pub fn local_signing_credential_grant_cid(LocalSigningCredentialGrant) -> String
 
 pub fn local_signing_credential_grant_json(LocalSigningCredentialGrant) -> Result[String, RemoteCredentialIssue]
 
-pub fn local_signing_credential_grant_limits(LocalSigningCredentialGrant) -> (Int, Int64)
+pub fn local_signing_credential_grant_limits(LocalSigningCredentialGrant) -> (Int32, Int64)
 
 pub fn local_signing_credential_grant_scope(LocalSigningCredentialGrant) -> LocalSigningCredentialScope
 
@@ -122,37 +122,37 @@ pub fn local_signing_credential_use_cid(LocalSigningCredentialUse) -> String
 
 pub fn local_signing_credential_use_json(LocalSigningCredentialUse) -> Result[String, RemoteCredentialIssue]
 
-pub fn local_signing_credential_use_projection(LocalSigningCredentialUse) -> (String, String, Int)
+pub fn local_signing_credential_use_projection(LocalSigningCredentialUse) -> (String, String, Int32)
 
-pub fn[Material] prepare_credential_authentication_request(RemoteCredentialUse, RemoteCredentialGrant, Material, String, String, String, Bytes, Int, Int64) -> Result[CredentialAuthenticationRequest[Material], RemoteCredentialIssue]
+pub fn[Material] prepare_credential_authentication_request(RemoteCredentialUse, RemoteCredentialGrant, Material, String, String, String, Bytes, Int32, Int64) -> Result[CredentialAuthenticationRequest[Material], RemoteCredentialIssue]
 
 pub fn prepare_credential_signature_envelope(RemoteCredentialGrant, String, String) -> Result[RemoteCredentialSignatureEnvelope, RemoteCredentialIssue]
 
-pub fn prepare_credential_use(RemoteCredentialGrant, String, Int64, Int, Bool, String, String, String, String, Int, String, String, String, String, String, String, Int, String) -> Result[RemoteCredentialUse, RemoteCredentialIssue]
+pub fn prepare_credential_use(RemoteCredentialGrant, String, Int64, Int32, Bool, String, String, String, String, Int32, String, String, String, String, String, String, Int32, String) -> Result[RemoteCredentialUse, RemoteCredentialIssue]
 
-pub fn prepare_grant(String, String, String, String, String, Int, String, String, String, String, String, String, Int, String, Int64, Int) -> Result[RemoteCredentialGrant, RemoteCredentialIssue]
+pub fn prepare_grant(String, String, String, String, String, Int32, String, String, String, String, String, String, Int32, String, Int64, Int32) -> Result[RemoteCredentialGrant, RemoteCredentialIssue]
 
-pub fn prepare_installation_preparation_credential_grant(String, InstallationPreparationCredentialScope, Int64, Int) -> Result[InstallationPreparationCredentialGrant, RemoteCredentialIssue]
+pub fn prepare_installation_preparation_credential_grant(String, InstallationPreparationCredentialScope, Int64, Int32) -> Result[InstallationPreparationCredentialGrant, RemoteCredentialIssue]
 
 pub fn prepare_installation_preparation_credential_signature_envelope(InstallationPreparationCredentialGrant, String, String) -> Result[InstallationPreparationCredentialSignatureEnvelope, RemoteCredentialIssue]
 
-pub fn prepare_installation_preparation_credential_use(InstallationPreparationCredentialGrant, String, Int64, Int, Bool, InstallationPreparationCredentialScope) -> Result[InstallationPreparationCredentialUse, RemoteCredentialIssue]
+pub fn prepare_installation_preparation_credential_use(InstallationPreparationCredentialGrant, String, Int64, Int32, Bool, InstallationPreparationCredentialScope) -> Result[InstallationPreparationCredentialUse, RemoteCredentialIssue]
 
 pub fn prepare_installation_preparation_subject(InstallationPreparationSubjectFields) -> Result[InstallationPreparationSubject, RemoteCredentialIssue]
 
-pub fn prepare_local_credential_grant(String, LocalCredentialScope, Int64, Int) -> Result[LocalCredentialGrant, RemoteCredentialIssue]
+pub fn prepare_local_credential_grant(String, LocalCredentialScope, Int64, Int32) -> Result[LocalCredentialGrant, RemoteCredentialIssue]
 
-pub fn prepare_local_credential_use(LocalCredentialGrant, String, Int64, Int, Bool, LocalCredentialScope) -> Result[LocalCredentialUse, RemoteCredentialIssue]
+pub fn prepare_local_credential_use(LocalCredentialGrant, String, Int64, Int32, Bool, LocalCredentialScope) -> Result[LocalCredentialUse, RemoteCredentialIssue]
 
-pub fn prepare_local_preparation_credential_grant(String, LocalPreparationCredentialScope, Int64, Int) -> Result[LocalPreparationCredentialGrant, RemoteCredentialIssue]
+pub fn prepare_local_preparation_credential_grant(String, LocalPreparationCredentialScope, Int64, Int32) -> Result[LocalPreparationCredentialGrant, RemoteCredentialIssue]
 
-pub fn prepare_local_preparation_credential_use(LocalPreparationCredentialGrant, String, Int64, Int, Bool, LocalPreparationCredentialScope) -> Result[LocalPreparationCredentialUse, RemoteCredentialIssue]
+pub fn prepare_local_preparation_credential_use(LocalPreparationCredentialGrant, String, Int64, Int32, Bool, LocalPreparationCredentialScope) -> Result[LocalPreparationCredentialUse, RemoteCredentialIssue]
 
 pub fn prepare_local_preparation_fence_identity(LocalPreparationFenceFields) -> Result[LocalPreparationFenceIdentity, RemoteCredentialIssue]
 
-pub fn prepare_local_signing_credential_grant(String, LocalSigningCredentialScope, Int64, Int) -> Result[LocalSigningCredentialGrant, RemoteCredentialIssue]
+pub fn prepare_local_signing_credential_grant(String, LocalSigningCredentialScope, Int64, Int32) -> Result[LocalSigningCredentialGrant, RemoteCredentialIssue]
 
-pub fn prepare_local_signing_credential_use(LocalSigningCredentialGrant, String, Int64, Int, Bool, LocalSigningCredentialScope) -> Result[LocalSigningCredentialUse, RemoteCredentialIssue]
+pub fn prepare_local_signing_credential_use(LocalSigningCredentialGrant, String, Int64, Int32, Bool, LocalSigningCredentialScope) -> Result[LocalSigningCredentialUse, RemoteCredentialIssue]
 
 pub fn prepare_local_signing_public_key(Bytes) -> Result[LocalSigningPublicKey, LocalSigningPublicKeyIssue]
 
@@ -165,21 +165,23 @@ type CredentialAuthenticationOperation[Material]
 
 type CredentialAuthenticationRequest[Material]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CredentialGrantConstructionProfile {
   grant : @source_value.ParseLimits
-  cid_units : Int
-  signature_units : Int
-  signature_preimage_prefix_units : Int
-} derive(Eq, @debug.Debug)
+  cid_units : Int32
+  signature_units : Int32
+  signature_preimage_prefix_units : Int32
+}
 
 type InstallationPreparationCredentialGrant
 pub fn InstallationPreparationCredentialGrant::cid(Self) -> String
 pub fn InstallationPreparationCredentialGrant::expires_unix_ms(Self) -> Int64
 pub fn InstallationPreparationCredentialGrant::issuer_authority(Self) -> String
-pub fn InstallationPreparationCredentialGrant::max_uses(Self) -> Int
+pub fn InstallationPreparationCredentialGrant::max_uses(Self) -> Int32
 pub fn InstallationPreparationCredentialGrant::original_wire(Self) -> Result[String, RemoteCredentialIssue]
 pub fn InstallationPreparationCredentialGrant::scope(Self) -> InstallationPreparationCredentialScope
 
+#derive(Eq, @debug.Debug)
 pub(all) struct InstallationPreparationCredentialScope {
   subject : InstallationPreparationSubject
   metadata_occurrence_id : String
@@ -188,7 +190,7 @@ pub(all) struct InstallationPreparationCredentialScope {
   request_method : String
   request_path : String
   resource_origin : String
-} derive(Eq, @debug.Debug)
+}
 
 type InstallationPreparationCredentialSignatureEnvelope
 pub fn InstallationPreparationCredentialSignatureEnvelope::grant(Self) -> InstallationPreparationCredentialGrant
@@ -197,13 +199,15 @@ pub fn InstallationPreparationCredentialSignatureEnvelope::projection(Self) -> (
 type InstallationPreparationCredentialUse
 pub fn InstallationPreparationCredentialUse::cid(Self) -> String
 pub fn InstallationPreparationCredentialUse::original_wire(Self) -> Result[String, RemoteCredentialIssue]
-pub fn InstallationPreparationCredentialUse::projection(Self) -> (String, String, String, Int)
+pub fn InstallationPreparationCredentialUse::projection(Self) -> (String, String, String, Int32)
 
-type InstallationPreparationSubject derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug)
+type InstallationPreparationSubject
 pub fn InstallationPreparationSubject::cid(Self) -> String
 pub fn InstallationPreparationSubject::fields(Self) -> InstallationPreparationSubjectFields
 pub fn InstallationPreparationSubject::original_wire(Self) -> String
 
+#derive(Eq, @debug.Debug)
 pub(all) struct InstallationPreparationSubjectFields {
   account_configuration_cid : String
   account_id : String
@@ -214,12 +218,13 @@ pub(all) struct InstallationPreparationSubjectFields {
   installation_request_id : String
   principal : String
   runtime_bundle_cid : String
-  site_generation : Int
+  site_generation : Int32
   site_key : String
-} derive(Eq, @debug.Debug)
+}
 
 type LocalCredentialGrant
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LocalCredentialScope {
   account_configuration_cid : String
   account_id : String
@@ -242,12 +247,13 @@ pub(all) struct LocalCredentialScope {
   run_invocation_cid : String
   submission_scope_cid : String
   unit_definition_cid : String
-} derive(Eq, @debug.Debug)
+}
 
 type LocalCredentialUse
 
 type LocalPreparationCredentialGrant
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LocalPreparationCredentialScope {
   account_configuration_cid : String
   account_id : String
@@ -268,22 +274,25 @@ pub(all) struct LocalPreparationCredentialScope {
   run_invocation_cid : String
   submission_scope_cid : String
   unit_definition_cid : String
-} derive(Eq, @debug.Debug)
+}
 
 type LocalPreparationCredentialUse
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LocalPreparationFenceFields {
   client_request_intent_cid : String
   client_request_scope_cid : String
   operation_occurrence_cid : String
   run_invocation_cid : String
   unit_definition_cid : String
-} derive(Eq, @debug.Debug)
+}
 
-type LocalPreparationFenceIdentity derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug)
+type LocalPreparationFenceIdentity
 
 type LocalSigningCredentialGrant
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LocalSigningCredentialScope {
   account_configuration_cid : String
   account_id : String
@@ -306,7 +315,7 @@ pub(all) struct LocalSigningCredentialScope {
   submission_scope_cid : String
   unit_definition_cid : String
   purpose : LocalSigningPurpose
-} derive(Eq, @debug.Debug)
+}
 
 type LocalSigningCredentialUse
 
@@ -315,26 +324,29 @@ pub fn LocalSigningPublicKey::cid(Self) -> String
 pub fn LocalSigningPublicKey::json(Self) -> String
 pub fn LocalSigningPublicKey::raw32(Self) -> Result[Bytes, LocalSigningPublicKeyIssue]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalSigningPublicKeyIssue {
   InvalidPublicKey
   PublicKeyEncoding
   PublicKeyIdentityMismatch
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalSigningPurpose {
   ReviewerProof
   HostAttestation
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteCredentialGrant
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteCredentialIssue {
   InvalidCredentialGrant
   InvalidCredentialSignature
   CredentialGrantIdentityMismatch
   CredentialGrantInactive
   CredentialUseCollision
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteCredentialSignatureEnvelope
 

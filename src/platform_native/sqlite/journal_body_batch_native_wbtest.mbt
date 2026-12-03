@@ -1,5 +1,5 @@
 ///|
-extern "C" fn batch_sql_counter(tag : Int) -> Int64 = "actql_native_timing_counter_value"
+extern "C" fn batch_sql_counter(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
 
 ///|
 fn native_test_batch(

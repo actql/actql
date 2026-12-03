@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ProgramCheckPreparationPhase {
   BindingInitial
   BindingQuoted
@@ -40,7 +41,7 @@ priv enum ProgramCheckPreparationPhase {
   PreparationRejected
   CompilationQuoted
   DebugCompilationInspecting
-  DebugCompilationQuoted(Int)
+  DebugCompilationQuoted(Int32)
   CompilationComplete
   CompilationFailed
   SourceRegistrationQuoted
@@ -119,7 +120,7 @@ priv enum ProgramCheckPreparationPhase {
   Transferred
   Failed
   Retired
-} derive(Eq)
+}
 
 ///|
 priv struct ProgramCheckArguments {
@@ -192,7 +193,7 @@ struct ClientProgramCheckPreparation[I, P] {
   // Last original read Usage observation, never another work allowance.
   mut topology_observed_work : Int64
   mut topology_quoted_phase : @stage_results.LocalProgramReadPhase
-  mut topology_quoted_stage : Int
+  mut topology_quoted_stage : Int32
   mut topology_quoted_constructor : Int64
   mut topology_replaced_bytes : Int64
   base_retained : Int64
@@ -244,15 +245,12 @@ pub fn[I, P] begin_program_check_preparation(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : @checked.CheckLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
-) -> Result[
-  ClientProgramCheckPreparation[I, P],
-  ClientProgramCheckPreparationIssue,
-] {
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
+) -> ClientProgramCheckPreparation[I, P] raise ClientProgramCheckPreparationIssue {
   let (base_retained, base_execution) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(
@@ -263,17 +261,15 @@ pub fn[I, P] begin_program_check_preparation(
       base_execution, program_check_initial_control_bytes, 1L,
     )
     is Some(e) else {
-    return Err(Overflow)
+    raise Overflow
   }
   match @resources.reserve_working_preparation_phase(capacity, input, r, e) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
-  Ok(
-    new_program_check_preparation(
-      capacity, input, program, environment, supplied, evidence, limits, source_catalog,
-      source_preparation, base_retained, base_execution,
-    ),
+  new_program_check_preparation(
+    capacity, input, program, environment, supplied, evidence, limits, source_catalog,
+    source_preparation, base_retained, base_execution,
   )
 }
 
@@ -370,41 +366,33 @@ pub fn[I, P] begin_effect_program_check_preparation(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : @publication_host.ClientEffectComputationLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
-) -> Result[
-  ClientProgramCheckPreparation[I, P],
-  ClientProgramCheckPreparationIssue,
-] {
-  match
-    begin_program_check_preparation(
-      capacity,
-      input,
-      program,
-      environment,
-      supplied,
-      evidence,
-      limits.program.checking,
-      source_catalog~,
-      source_preparation~,
-    ) {
-    Err(issue) => Err(issue)
-    Ok(owner) => {
-      owner.effect_limits = Some(limits)
-      Ok(owner)
-    }
-  }
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
+) -> ClientProgramCheckPreparation[I, P] raise ClientProgramCheckPreparationIssue {
+  let owner = begin_program_check_preparation(
+    capacity,
+    input,
+    program,
+    environment,
+    supplied,
+    evidence,
+    limits.program.checking,
+    source_catalog~,
+    source_preparation~,
+  )
+  owner.effect_limits = Some(limits)
+  owner
 }
 
 ///|
 fn[I, P] current_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
-  guard owner.input is Some(input) else { return Err(WrongPhase) }
+) -> Unit raise ClientProgramCheckPreparationIssue {
+  guard owner.input is Some(input) else { raise WrongPhase }
   match
     @resources.check_working_preparation_capacity_current(owner.capacity, input) {
-    Err(issue) => Err(Capacity(issue))
-    Ok(_) => Ok(())
+    Err(issue) => raise Capacity(issue)
+    Ok(_) => ()
   }
 }
 
@@ -468,25 +456,25 @@ fn[I, P] transfer_program_check_input(
 /// preserves spent work. No backing/parent/physical ACK is issued.
 pub fn[I, P] clear_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.busy {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.work is Some(work) {
     match @resources.finish_preparation_phase_work64(work) {
-      Err(issue) => return Err(Work(issue))
+      Err(issue) => raise Work(issue)
       Ok(_) => owner.work = None
     }
   }
   if owner.topology_work is Some(work) {
     match @resources.finish_preparation_phase_work_continuation64(work) {
-      Err(issue) => return Err(Work(issue))
+      Err(issue) => raise Work(issue)
       Ok(_) => owner.topology_work = None
     }
   }
   if owner.policy_subject_work is Some(work) {
     match @resources.finish_preparation_phase_work_continuation64(work) {
-      Err(issue) => return Err(Work(issue))
+      Err(issue) => raise Work(issue)
       Ok(_) => owner.policy_subject_work = None
     }
   }
@@ -500,5 +488,4 @@ pub fn[I, P] clear_program_check_preparation(
   if !transferred {
     owner.phase = Retired
   }
-  Ok(())
 }

@@ -26,7 +26,7 @@ fn required(matches : @argparse.Matches, name : String) -> String {
 }
 
 ///|
-fn required_int(matches : @argparse.Matches, name : String) -> Int {
+fn required_int(matches : @argparse.Matches, name : String) -> Int32 {
   @string.from_str(required(matches, name)) catch {
     _ => abort("invalid integer option --" + name)
   }
@@ -92,7 +92,7 @@ fn entry_for(entries : Array[StoreEntry], request_cid : String) -> StoreEntry? {
 fn upsert_entry(
   entries : Array[StoreEntry],
   request : @transfer.RemoteTransferRequest,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[StoreEntry, StoreSiteIssue] {
   match entry_for(entries, @transfer.request_cid(request)) {
     Some(value) => Ok(value)
@@ -131,14 +131,14 @@ fn admitted_request(
   request : @https.NativeHttpsRequest,
   expected_peer : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   phase : String,
   source_grant_cid : String,
   destination_grant_cid : String,
   route_capability_cid : String,
   clock : @clock.NativeTrustedClock,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_bytes : Int64,
 ) -> Result[@transfer.RemoteTransferRequest, StoreSiteIssue] {
   if !peer_matches(request, expected_peer) {
@@ -185,7 +185,7 @@ fn response_bytes(body : String) -> Result[Bytes, StoreSiteIssue] {
 fn upload_reply(
   request : @transfer.RemoteTransferRequest,
   kind : @transfer.RemoteTransferStoreUploadReplyKind,
-  next_chunk : Int,
+  next_chunk : Int32,
   sealed_object : Bool,
 ) -> Result[Bytes, StoreSiteIssue] {
   match
@@ -341,7 +341,7 @@ fn admit_upload_object(
   root : @filesystem.Root,
   entries : Array[StoreEntry],
   request : @transfer.RemoteTransferRequest,
-  max_entries : Int,
+  max_entries : Int32,
   max_bytes : Int64,
   max_objects : Int64,
 ) -> Result[Bytes, StoreSiteIssue] {
@@ -463,7 +463,7 @@ fn advance_store_use(
   request : @transfer.RemoteTransferRequest,
   use_id : String,
   record : @transfer.RemoteTransferStoreUseRecord,
-  index : Int,
+  index : Int32,
   confirmed_bytes : Int64,
 ) -> Result[Unit, StoreSiteIssue] {
   let transition = match
@@ -481,7 +481,7 @@ fn advance_store_use(
 fn recover_entries(
   journal : @journal.Journal,
   entries : Array[StoreEntry],
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[Unit, StoreSiteIssue] {
   let mut after = ""
   while true {
@@ -616,7 +616,7 @@ fn main {
                 request.request_method() == "PUT" &&
                 parts.length() == 7 &&
                 parts[5] == "chunks" {
-                let index : Int = @string.from_str(parts[6].to_owned()) catch {
+                let index : Int32 = @string.from_str(parts[6].to_owned()) catch {
                   _ => -1
                 }
                 if !peer_matches(request, source_fingerprint) ||
@@ -724,7 +724,7 @@ fn main {
                 } else if request.request_method() == "GET" &&
                   parts.length() == 8 &&
                   parts[6] == "chunks" {
-                  let index : Int = @string.from_str(parts[7].to_owned()) catch {
+                  let index : Int32 = @string.from_str(parts[7].to_owned()) catch {
                     _ => -1
                   }
                   let result = match
@@ -732,7 +732,7 @@ fn main {
                     Err(issue) => Err(issue)
                     Ok(record) => {
                       let state = @transfer.store_use_record_projection(record)
-                      let confirmed : Int = @string.from_str(state[3]) catch {
+                      let confirmed : Int32 = @string.from_str(state[3]) catch {
                         _ => -1
                       }
                       if confirmed != index {

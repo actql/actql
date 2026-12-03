@@ -153,7 +153,7 @@ fn owned_credential_grant_cid(grant : NativeOwnedCredentialGrant) -> String {
 fn owned_grant_matches_scope(
   grant : NativeOwnedCredentialGrant,
   scope : NativeOwnedCredentialScope,
-) -> (Int, Int64)? {
+) -> (Int32, Int64)? {
   match (grant, scope) {
     (SigningGrant(value), SigningScope(current)) =>
       if @credential.local_signing_credential_grant_scope(value) == current &&
@@ -222,7 +222,7 @@ fn prepare_owned_credential_use(
   grant : NativeOwnedCredentialGrant,
   use_id : String,
   now : Int64,
-  used_count : Int,
+  used_count : Int32,
   revoked : Bool,
   scope : NativeOwnedCredentialScope,
 ) -> Result[NativeOwnedCredentialUse, @credential.RemoteCredentialIssue] {

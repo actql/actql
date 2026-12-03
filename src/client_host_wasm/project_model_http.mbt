@@ -1,7 +1,7 @@
 ///|
 priv struct StoredProjectModelHttpTask {
-  mut parent : Int
-  mut host_current : Int?
+  mut parent : Int32
+  mut host_current : Int32?
   capacity : @resources.CapacityReservation
   documents : Array[@buffers.BufferBorrow]
   mut _tls_ca : (String, String)?
@@ -19,7 +19,7 @@ priv struct StoredProjectModelHttpTask {
 }
 
 ///|
-fn project_model_http_task_capacity(bytes : Int) -> Int64? {
+fn project_model_http_task_capacity(bytes : Int32) -> Int64? {
   // Root, 14 root values, and 3 + 4 + 2 + 2 nested values.
   guard @decode.preserving_json_admission_construction_inventory(bytes, 26, 2)
     is Some(parser) &&
@@ -157,9 +157,9 @@ fn installed_portable_model_tls_ca(
 fn prepare_original_project_model_http_task(
   value : Instance,
   record : StoredOriginalMetadata,
-  handle : Int,
+  handle : Int32,
   slot : @buffers.BufferSlot,
-) -> Int {
+) -> Int32 {
   guard @buffers.buffer_length(value.pool, slot) is Some(bytes) &&
     project_model_http_task_capacity(bytes) is Some(prefix) else {
     return -4
@@ -403,8 +403,8 @@ fn prepare_original_project_model_http_task(
 // live Project chain pinned by the Run configuration.
 fn installed_portable_model_task(
   value : Instance,
-  handle : Int,
-  current : Int,
+  handle : Int32,
+  current : Int32,
 ) -> StoredProjectModelHttpTask? {
   guard value.original_metadata.get(handle) is Some(record) &&
     record.kind == 13 &&
@@ -437,7 +437,7 @@ fn installed_portable_model_task(
 fn close_original_project_model_http_task(
   value : Instance,
   original : StoredProjectModelHttpTask,
-) -> Int {
+) -> Int32 {
   original._configured = None
   original.execution = None
   original.source_policy = None

@@ -7,7 +7,7 @@ test "quoted reserved output lowers to the independent ordinary Program and comm
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query("SELECT 1 AS `ROWS`", syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -28,7 +28,7 @@ test "quoted manual row aliases reach the ordinary common Program checker" {
       "WITH result_rows AS (SELECT 1 AS id) FROM result_rows |> AS `ROWS` |> SELECT `ROWS`.id",
       "WITH result_rows AS (SELECT 1 AS x) FROM result_rows |> UNPIVOT(v FOR k IN(x)) AS `ROWS` |> SELECT `ROWS`.v AS id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

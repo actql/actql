@@ -55,7 +55,7 @@ fn client_local_effect_approval_object(
 fn client_effect_approval_selection_text(
   fields : @decode.ObjectView,
   name : String,
-  bound : Int,
+  bound : Int32,
 ) -> String? {
   guard client_checkpoint_text(fields, name) is Some(value) &&
     !value.is_empty() &&

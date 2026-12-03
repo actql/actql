@@ -1,19 +1,21 @@
 ///|
 /// Bounds for reusing the checker's existing Catalog admission before query
 /// name binding. These are preparation bounds, not execution capacity.
+#derive(Eq, Debug)
 pub(all) struct SourceCatalogLimits {
-  max_work : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SourceCatalogUsage {
-  work : Int
-  bytes : Int
-  nodes : Int
-} derive(Eq, Debug)
+  work : Int32
+  bytes : Int32
+  nodes : Int32
+}
 
 ///|
 // Retain the selected checker and the Catalog owner it actually admitted.
@@ -23,7 +25,7 @@ pub struct PreparedSourceCatalog {
   catalog : @environment.SourceRequestContracts
   references : @environment.CatalogReferences
   usage : SourceCatalogUsage
-  depth_limit : Int
+  depth_limit : Int32
   require_reuse : Bool
 }
 
@@ -35,7 +37,7 @@ pub struct PreparedSourceCatalog {
 pub fn prepare_source_catalog(
   environment : CheckEnvironment,
   limits : SourceCatalogLimits,
-) -> Result[PreparedSourceCatalog, EnvironmentFailure] {
+) -> PreparedSourceCatalog raise EnvironmentFailure {
   prepare_source_catalog_with_reader(environment, limits, prepare_environment)
 }
 
@@ -47,7 +49,7 @@ pub fn prepare_source_catalog_with_contents_limits(
   environment : CheckEnvironment,
   limits : SourceCatalogLimits,
   contents_limits : @environment.Limits,
-) -> Result[PreparedSourceCatalog, EnvironmentFailure] {
+) -> PreparedSourceCatalog raise EnvironmentFailure {
   prepare_source_catalog_with_reader(environment, limits, (wire, budget) => {
     prepare_environment_with_contents_limits(
       wire,
@@ -65,17 +67,15 @@ fn prepare_source_catalog_with_reader(
     @environment.SourceRequestContracts,
     @environment.CatalogReferences,
   ) raise EnvironmentFailure,
-) -> Result[PreparedSourceCatalog, EnvironmentFailure] {
+) -> PreparedSourceCatalog raise EnvironmentFailure {
   let budget = IdentityBudget::{
     work: limits.max_work,
     bytes: limits.max_bytes,
     nodes: limits.max_nodes,
     depth: limits.max_depth,
   }
-  let (catalog, references) = read(environment.wire, budget) catch {
-    failure => return Err(failure)
-  }
-  Ok({
+  let (catalog, references) = read(environment.wire, budget)
+  {
     environment,
     catalog,
     references,
@@ -86,7 +86,7 @@ fn prepare_source_catalog_with_reader(
     },
     depth_limit: limits.max_depth,
     require_reuse: false,
-  })
+  }
 }
 
 ///|
@@ -145,7 +145,7 @@ pub fn source_catalog_usage(
 // original admitted ceiling, not a post-hoc observed depth inferred from usage.
 fn source_catalog_replay_fits(
   usage : SourceCatalogUsage,
-  depth_limit : Int,
+  depth_limit : Int32,
   budget : IdentityBudget,
 ) -> Bool {
   budget.work >= usage.work &&
@@ -205,7 +205,7 @@ pub fn source_catalog_replay_limits(
 // the legacy fresh-reader path without partially debiting the caller's budget.
 fn source_catalog_replay_accounting(
   usage : SourceCatalogUsage,
-  depth_limit : Int,
+  depth_limit : Int32,
   budget : IdentityBudget,
   require_reuse : Bool,
 ) -> Bool raise EnvironmentFailure {
@@ -226,7 +226,7 @@ fn source_catalog_replay_accounting(
 /// Catalog. This does not authorize a fresh interpretation or replace replay.
 pub fn source_catalog_closed_values_dependencies(
   prepared : PreparedSourceCatalog,
-  max_work : Int,
+  max_work : Int32,
 ) -> @environment.ClosedValuesCatalogDependencies? {
   if !@environment.closed_values_policy_shape(prepared.environment.wire) ||
     @environment.source_request_usage(prepared.catalog).2 != 0 ||

@@ -17,7 +17,7 @@ test "Host initial carrier keeps one zero-byte identity until its selected Sourc
   )
   assert_false(@resources.preparation_capacity_reservation_retired(capacity))
   assert_true(close_host_initialization_preparation(owner) is Err(WrongPhase))
-  let next : @resources.PreparationCapacity[Array[Int], Array[String]] = @resources.continue_preparation_capacity(
+  let next : @resources.PreparationCapacity[Array[Int32], Array[String]] = @resources.continue_preparation_capacity(
     capacity, input,
   ).unwrap()
   @resources.reserve_working_preparation_phase(next, input, 100L, 20L).unwrap()

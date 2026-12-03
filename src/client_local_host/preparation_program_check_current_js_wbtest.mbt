@@ -3,8 +3,8 @@
 // construct no Source, provider kernel, Host, permission or physical output.
 extern "js" fn closed_module_test_original(
   loader : PublicationTestLoader,
-  input : () -> Array[Int],
-  limits : () -> Array[Int64],
+  input : () -> Array[Int32],
+  limits : () -> FixedArray[Int64],
   current : () -> Unit,
 ) -> @resources.OriginalNodeManagedRunReference =
   #|(loader,input,limits,current) => {
@@ -17,11 +17,11 @@ fn catalog_current_fixture(
   current : () -> Unit,
   entries : Array[@context.StageCapacityInput],
 ) -> (
-  ClientProgramCheckPreparation[Array[Int], Array[Int]],
-  @resources.PreparationCapacity[Array[Int], Array[Int]],
-  Array[Int],
-  @resources.NodePreparationAdmission[Array[Int]],
-) {
+  ClientProgramCheckPreparation[Array[Int32], Array[Int32]],
+  @resources.PreparationCapacity[Array[Int32], Array[Int32]],
+  Array[Int32],
+  @resources.NodePreparationAdmission[Array[Int32]],
+) raise ClientProgramCheckPreparationIssue {
   let input = [1]
   // Actual existing preparation-purpose Node original. Program and callback
   // backing are borrowed component inputs, not a physical prelude supplier.
@@ -35,7 +35,7 @@ fn catalog_current_fixture(
     original, input,
   ).unwrap()
   let ledger = @resources.start_node_preparation_admission(initial).unwrap()
-  let capacity : @resources.PreparationCapacity[Array[Int], Array[Int]] = @resources.reserve_preparation_capacity(
+  let capacity : @resources.PreparationCapacity[Array[Int32], Array[Int32]] = @resources.reserve_preparation_capacity(
     ledger,
     input,
     73L,
@@ -50,7 +50,7 @@ fn catalog_current_fixture(
     None,
     entries,
     @publication_host.client_standard_program_preparation_limits().checking,
-  ).unwrap()
+  )
   (owner, capacity, input, initial)
 }
 
@@ -69,26 +69,33 @@ test "actual original binder current boundaries reject synchronous controller re
     [],
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
-    if prepare_program_check_input(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_input(owner)) catch { issue => Err(issue) })
+      is Err(WrongPhase) {
       flags.val += 1
     }
   })
   let before = calls.val
-  prepare_program_check_input(owner).unwrap()
+  prepare_program_check_input(owner)
   // Observer backing then actual binder growth are distinct boundaries, with
   // no added check-current call inside either original allocation operation.
   assert_eq(calls.val - before, 2)
   assert_eq(flags.val, 4)
   let next = calls.val
-  let prepared = take_program_check_input(owner).unwrap()
+  let prepared = take_program_check_input(owner)
   assert_eq(calls.val - next, 1)
   assert_eq(flags.val, 6)
   assert_eq(prepared.program.id, "p")
-  assert_true(take_program_check_input(owner) is Err(WrongPhase))
-  clear_program_check_preparation(owner).unwrap()
+  let refused = Ok(take_program_check_input(owner)) catch {
+    issue => Err(issue)
+  }
+  assert_true(refused is Err(WrongPhase))
+  clear_program_check_preparation(owner)
   assert_true(
     @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
   )
@@ -113,7 +120,10 @@ test "actual original current callback cannot allocate changed evidence under th
     entries,
   )
   armed.val = true
-  assert_true(prepare_program_check_input(owner) is Err(ChangedInputs))
+  assert_true(
+    (Ok(prepare_program_check_input(owner)) catch { issue => Err(issue) })
+    is Err(ChangedInputs),
+  )
   assert_eq(calls.val, 2)
   assert_true(
     owner.phase == Failed && owner.check_input is None && owner.work is None,
@@ -127,7 +137,7 @@ test "actual original current callback cannot allocate changed evidence under th
     1L,
   ).unwrap()
   assert_eq(@resources.finish_preparation_phase_work64(unused), Ok(0L))
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_true(
     @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
   )
@@ -152,7 +162,7 @@ test "actual stopping original refuses before binder observation without replaci
   let count = calls.val
   stop.val = true
   assert_true(
-    prepare_program_check_input(owner)
+    (Ok(prepare_program_check_input(owner)) catch { issue => Err(issue) })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   assert_eq(calls.val - count, 1)
@@ -166,6 +176,6 @@ test "actual stopping original refuses before binder observation without replaci
     @resources.preparation_capacity_working_extents(capacity, input),
     Ok(before),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   // No callback reset, new original, parent retirement or physical cleanup ACK.
 }

@@ -39,7 +39,7 @@ pub fn native_remote_application_output_cleanup_pending(NativeRemoteApplicationO
 
 pub fn native_remote_application_program_definition_cid(@physical_strategy_example.Application) -> String
 
-pub fn native_remote_application_task_count(@physical_strategy_example.Application) -> Int
+pub fn native_remote_application_task_count(@physical_strategy_example.Application) -> Int32
 
 pub fn open_native_remote_application_run(@physical_strategy_example.Application, @execution_query.CapturedInputSource, @physical_resources.LedgerLimits, Int64, Bool, @host_native.NativeComputeImportLimits, Int64, Int64, library? : @native.Library?, database_path? : String) -> Result[NativeRemoteApplicationRun, NativeRemoteApplicationRunIssue]
 
@@ -92,7 +92,7 @@ pub(all) struct NativeRemoteApplicationOutputIntent {
   transfer_attempt : String
   transfer_route : @remote_transfer.RemoteTransferRoute
   destination_site_key : String
-  destination_site_generation : Int
+  destination_site_generation : Int32
   transfer_max_bytes : Int64
   transfer_expires_unix_ms : Int64
   source_grant_cid : String
@@ -156,19 +156,19 @@ type NativeRemoteApplicationSite
 pub fn NativeRemoteApplicationSite::acknowledge_output_plan(Self, @remote_site_protocol.RemoteOutputPlan) -> Result[Unit, NativeRemoteApplicationSiteIssue]
 pub fn NativeRemoteApplicationSite::acknowledge_output_result(Self, NativeRemoteApplicationOutputResult) -> Result[Unit, NativeRemoteApplicationSiteIssue]
 pub fn NativeRemoteApplicationSite::close(Self) -> Result[Bool, NativeRemoteApplicationSiteIssue]
-pub fn NativeRemoteApplicationSite::execute_output(Self, @remote_site_protocol.RemotePollOutput, @publication_store.Store, Int) -> Result[NativeRemoteApplicationOutputResult, NativeRemoteApplicationOutputIssue]
+pub fn NativeRemoteApplicationSite::execute_output(Self, @remote_site_protocol.RemotePollOutput, @publication_store.Store, Int32) -> Result[NativeRemoteApplicationOutputResult, NativeRemoteApplicationOutputIssue]
 pub fn NativeRemoteApplicationSite::inspect_observed_output_facts(Self, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion) -> Result[@remote_runtime.NativeRemoteOutputFacts, NativeRemoteApplicationSiteIssue]
-pub fn NativeRemoteApplicationSite::open_observed_output_manifest_reader(Self, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, Int) -> Result[@remote_runtime.NativeRemoteOutputManifestReader, NativeRemoteApplicationSiteIssue]
-pub fn NativeRemoteApplicationSite::open_observed_output_reader(Self, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, Int) -> Result[@remote_runtime.NativeRemoteOutputReader, NativeRemoteApplicationSiteIssue]
+pub fn NativeRemoteApplicationSite::open_observed_output_manifest_reader(Self, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, Int32) -> Result[@remote_runtime.NativeRemoteOutputManifestReader, NativeRemoteApplicationSiteIssue]
+pub fn NativeRemoteApplicationSite::open_observed_output_reader(Self, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, Int32) -> Result[@remote_runtime.NativeRemoteOutputReader, NativeRemoteApplicationSiteIssue]
 pub fn NativeRemoteApplicationSite::output_cleanup_pending(Self) -> Bool
-pub fn NativeRemoteApplicationSite::persist_observed_output_payload(Self, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, @publication_payload.PublicationPayloadRequest, @publication_store.Store, Int) -> Result[@publication_store.NativePublicationPayloadInfo, @remote_standard_host.NativeRemoteStandardPayloadFailure]
+pub fn NativeRemoteApplicationSite::persist_observed_output_payload(Self, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, @publication_payload.PublicationPayloadRequest, @publication_store.Store, Int32) -> Result[@publication_store.NativePublicationPayloadInfo, @remote_standard_host.NativeRemoteStandardPayloadFailure]
 pub fn NativeRemoteApplicationSite::poll(Self) -> Result[@remote_agent.NativeRemoteAgentOutcome, NativeRemoteApplicationSiteIssue]
 pub fn NativeRemoteApplicationSite::prepare_observed_output_plan(Self, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, NativeRemoteApplicationOutputIntent) -> Result[NativeRemoteApplicationOutputPlan, NativeRemoteApplicationOutputPlanIssue]
 pub fn NativeRemoteApplicationSite::prepare_remote_output_plan(Self, @remote_site_protocol.RemotePollOutput) -> Result[@remote_site_protocol.RemoteOutputPlan, NativeRemoteApplicationOutputIssue]
 pub fn NativeRemoteApplicationSite::retains_dispatch_resources(Self) -> Bool
 pub fn NativeRemoteApplicationSite::retry_output_cleanup(Self) -> Bool
-pub fn NativeRemoteApplicationSite::send_observed_output_direct(Self, String, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, @remote_transfer.RemoteTransferRequest, Int) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteApplicationSiteIssue]
-pub fn NativeRemoteApplicationSite::send_observed_output_store(Self, String, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, @remote_transfer.RemoteTransferRequest, Int) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteApplicationSiteIssue]
+pub fn NativeRemoteApplicationSite::send_observed_output_direct(Self, String, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, @remote_transfer.RemoteTransferRequest, Int32) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteApplicationSiteIssue]
+pub fn NativeRemoteApplicationSite::send_observed_output_store(Self, String, @remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, @remote_transfer.RemoteTransferRequest, Int32) -> Result[@remote_transfer.RemoteTransferRecord, NativeRemoteApplicationSiteIssue]
 
 pub(all) enum NativeRemoteApplicationSiteIssue {
   Host(@remote_standard_host.NativeRemoteStandardHostIssue)
@@ -179,7 +179,7 @@ pub(all) enum NativeRemoteApplicationSiteIssue {
 
 pub(all) struct NativeRemoteApplicationTaskProfile {
   task_key : String
-  expected_task : Int
+  expected_task : Int32
   output : @remote_standard_host.NativeRemoteStandardTaskLimits
 }
 

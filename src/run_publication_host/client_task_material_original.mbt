@@ -1,5 +1,5 @@
 ///|
-const CLIENT_TASK_MATERIAL_SLOT_BYTES : Int = 131072
+const CLIENT_TASK_MATERIAL_SLOT_BYTES : Int32 = 131072
 
 ///|
 const CLIENT_TASK_MATERIAL_NAMESPACE : String = "client_task_run_materials"
@@ -138,7 +138,7 @@ pub fn client_task_material_original_cid(
 // focused controls count actual work; public callers always use the real hash.
 fn task_material_original_cid_bytes(
   bytes : Bytes,
-  digest? : (Bytes) -> String = @sha.hex,
+  digest~ : (Bytes) -> String = @sha.hex,
 ) -> Result[String, ClientJournalEncodingIssue] {
   if bytes.length() == 0 ||
     bytes.length() > @remote.REMOTE_RUN_MATERIALS_MAX_BYTES {
@@ -177,7 +177,7 @@ fn task_material_original_chunk_bytes(
   let chunks : Array[(String, String)] = []
   let mut start = 0
   while start < bytes.length() {
-    let mut end = Int::min(start + 131072, bytes.length())
+    let mut end = Int32::min(start + 131072, bytes.length())
     // A UTF-8 continuation byte cannot begin the next physical row.
     while end < bytes.length() && task_material_continuation(bytes[end]) {
       end -= 1
@@ -202,7 +202,7 @@ fn task_material_continuation(value : Byte) -> Bool {
 ///|
 // Called after strict UTF-8 decoding. A nonfinal chunk must leave no room
 // for the next complete scalar, which is exactly where the splitter stops.
-fn task_material_maximal_chunk(length : Int, next : Bytes) -> Bool {
+fn task_material_maximal_chunk(length : Int32, next : Bytes) -> Bool {
   let available = 131072 - length
   if available >= 4 || available >= next.length() {
     return false
@@ -239,7 +239,7 @@ fn[E] read_task_material_original_details(
   cid : String,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
-  digest? : (Bytes) -> String = @sha.hex,
+  digest~ : (Bytes) -> String = @sha.hex,
 ) -> Result[(String, Array[(String, String)]), E] {
   let original : ClientTaskMaterialsOriginal[Unit]? = None
   read_task_material_original_details_with_original(
@@ -259,8 +259,8 @@ fn[Plan, E] read_task_material_original_details_with_original(
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
   original : ClientTaskMaterialsOriginal[Plan]?,
-  digest? : (Bytes) -> String = @sha.hex,
-  fund_workspace? : ((Int64) -> Result[Unit, E])? = None,
+  digest~ : (Bytes) -> String = @sha.hex,
+  fund_workspace~ : ((Int64) -> Result[Unit, E])? = None,
 ) -> Result[(String, Array[(String, String)]), E] {
   read_task_material_original_slots(
     key,
@@ -275,8 +275,8 @@ fn[Plan, E] read_task_material_original_details_with_original(
 
 ///|
 fn client_task_material_original_read_workspace(
-  total : Int,
-  count : Int,
+  total : Int32,
+  count : Int32,
 ) -> Int64? {
   guard total >= 0 &&
     total <= @remote.REMOTE_RUN_MATERIALS_MAX_BYTES &&
@@ -311,12 +311,12 @@ pub fn client_task_material_read_keys(key : String) -> Array[String] {
 fn[Plan, E] read_task_material_original_slots(
   key : String,
   cid : String,
-  read_slot : (Int, String) -> Result[ClientJournalPhysicalRow?, E],
+  read_slot : (Int32, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
   original : ClientTaskMaterialsOriginal[Plan]?,
-  digest? : (Bytes) -> String = @sha.hex,
-  saved_wire? : String? = None,
-  fund_workspace? : ((Int64) -> Result[Unit, E])? = None,
+  digest~ : (Bytes) -> String = @sha.hex,
+  saved_wire~ : String? = None,
+  fund_workspace~ : ((Int64) -> Result[Unit, E])? = None,
 ) -> Result[(String, Array[(String, String)]), E] {
   if fund_workspace is Some(fund) {
     guard client_task_material_original_read_workspace(0, 0) is Some(bytes) else {
@@ -449,9 +449,9 @@ fn[E] read_saved_task_material_original(
   key : String,
   cid : String,
   original_wire : String?,
-  read_slot : (Int, String) -> Result[ClientJournalPhysicalRow?, E],
+  read_slot : (Int32, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
-  digest? : (Bytes) -> String = @sha.hex,
+  digest~ : (Bytes) -> String = @sha.hex,
 ) -> Result[String, E] {
   let original : ClientTaskMaterialsOriginal[Unit]? = None
   read_task_material_original_slots(

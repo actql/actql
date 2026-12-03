@@ -41,10 +41,11 @@ pub fn value(Value) -> Int64
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidValue
   Overflow
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum JournalKeyCapacityWrite {
   UpdateExact
@@ -68,7 +69,8 @@ pub(all) enum JournalReservationTotalsIssue {
   TotalsOverflow
 }
 
-type Value derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug)
+type Value
 
 // Type aliases
 

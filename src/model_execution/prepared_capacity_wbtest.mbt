@@ -38,7 +38,7 @@ fn prepared_capacity_test_cursor(wire : String) -> @decode.Cursor {
 
 ///|
 fn prepared_capacity_test_rows(
-  empty? : Bool = false,
+  empty~ : Bool = false,
 ) -> @relation.PreparedInferRows raise {
   let pipeline = @pipeline.check(
     prepared_capacity_test_cursor(

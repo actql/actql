@@ -1,7 +1,7 @@
 ///|
 // Explicit constructor DATA only. These tests issue no Request, grant or Run.
 fn confirmation_recipe_profile(
-  count : Int,
+  count : Int32,
 ) -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ] {
@@ -17,9 +17,9 @@ fn confirmation_recipe_profile(
 
 ///|
 fn confirmation_recipe_capacities(
-  count : Int,
-  stored_bytes? : Int = 4096,
-  defer_ledger_codec? : Bool = false,
+  count : Int32,
+  stored_bytes~ : Int32 = 4096,
+  defer_ledger_codec~ : Bool = false,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   installed_standard_create_request_recipe_capacities(
     Some(confirmation_recipe_profile(count)),

@@ -23,15 +23,17 @@ pub fn bind_duckdb_dispatch_plan(@physical_host_dispatch.DispatchDriver, DuckDBD
 
 pub fn bind_resident_table(DuckDBResidentStore, @physical_strategy_host.ResidentTable) -> DuckDBResidentTable?
 
-pub fn borrow_configured_resident_inputs(StrategyComputeHostConfiguration, DuckDBResidentStore, Array[@physical_strategy_host.ResidentTable], Int, Int, Int) -> Result[DuckDBResidentInputs, @physical_strategy_host.RunIssue]
+pub fn borrow_configured_resident_inputs(StrategyComputeHostConfiguration, DuckDBResidentStore, Array[@physical_strategy_host.ResidentTable], Int32, Int32, Int32) -> Result[DuckDBResidentInputs, @physical_strategy_host.RunIssue]
 
-pub fn borrow_resident_table(@physical_strategy_host.CapturedDAG, DuckDBResidentStore, @physical_strategy_host.ResidentTable, Int, Int, Int, Int, input_index? : Int, view_name? : String) -> Result[@physical_strategy_host.ResidentRead, @physical_strategy_host.RunIssue]
+pub fn borrow_resident_table(@physical_strategy_host.CapturedDAG, DuckDBResidentStore, @physical_strategy_host.ResidentTable, Int32, Int32, Int32, Int32, input_index? : Int32, view_name? : String) -> Result[@physical_strategy_host.ResidentRead, @physical_strategy_host.RunIssue]
 
 pub fn cancel_resident_inputs(DuckDBResidentInputs) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn captured_duckdb_attempt(CapturedDuckDBTask) -> @compute.DuckDBComputeAttempt
 
 pub fn captured_duckdb_cleanup_sql(@physical_strategy_host.CapturedDAG, CapturedDuckDBTask) -> Result[Array[String], @physical_strategy_host.RunIssue]
+
+pub fn captured_duckdb_cleanup_sql_fixed(@physical_strategy_host.CapturedDAG, CapturedDuckDBTask) -> Result[FixedArray[String], @physical_strategy_host.RunIssue]
 
 pub fn captured_duckdb_completed_output(CapturedDuckDBTask) -> Result[@execution_relation.CompletedOutput, @physical_strategy_host.RunIssue]
 
@@ -45,9 +47,9 @@ pub fn[T] captured_managed_duckdb_execution(CapturedManagedDuckDBTask[T]) -> @ph
 
 pub fn[T] captured_managed_duckdb_input(CapturedManagedDuckDBTask[T]) -> @execution_relation.ManagedProducerRead[T]
 
-pub fn[T] captured_managed_duckdb_input_at(CapturedManagedDuckDBTask[T], Int) -> @execution_relation.ManagedProducerRead[T]?
+pub fn[T] captured_managed_duckdb_input_at(CapturedManagedDuckDBTask[T], Int32) -> @execution_relation.ManagedProducerRead[T]?
 
-pub fn[T] captured_managed_duckdb_input_count(CapturedManagedDuckDBTask[T]) -> Int
+pub fn[T] captured_managed_duckdb_input_count(CapturedManagedDuckDBTask[T]) -> Int32
 
 pub fn[T] captured_managed_duckdb_inputs(CapturedManagedDuckDBTask[T]) -> Array[@execution_relation.ManagedProducerRead[T]]
 
@@ -71,9 +73,9 @@ pub fn configure_duckdb_compute(@physical_host_dispatch.DispatchDriver, @connect
 
 pub fn configure_duckdb_retained_output(DuckDBDispatchModule, Int64, Int64?) -> Result[Unit, DuckDBDispatchIssue]
 
-pub fn[T] configure_managed_strategy_compute_host(@physical_strategy_host.CapturedDAG, Int, @connector_sdk.ManagedFixedComputeChoice[T], @connector_sdk.PreparedManagedCompute[T, @adapter.ManagedFixedQuery[T]], @execution_relation.CompletionPreparation, @execution_relation.ManagedExecutionProfile, @compute.DuckDBComputeLimits, @adapter.TransportColumnLimits, Int64, Int, Array[(Int, Int64)]) -> Result[ManagedStrategyComputeHostConfiguration[T], @physical_strategy_host.RunIssue]
+pub fn[T] configure_managed_strategy_compute_host(@physical_strategy_host.CapturedDAG, Int32, @connector_sdk.ManagedFixedComputeChoice[T], @connector_sdk.PreparedManagedCompute[T, @adapter.ManagedFixedQuery[T]], @execution_relation.CompletionPreparation, @execution_relation.ManagedExecutionProfile, @compute.DuckDBComputeLimits, @adapter.TransportColumnLimits, Int64, Int32, Array[(Int32, Int64)]) -> Result[ManagedStrategyComputeHostConfiguration[T], @physical_strategy_host.RunIssue]
 
-pub fn configure_strategy_compute_host(@physical_strategy_host.CapturedDAG, Int, ComputeHostConfiguration, output_file_bytes? : Int64) -> StrategyComputeHostConfiguration
+pub fn configure_strategy_compute_host(@physical_strategy_host.CapturedDAG, Int32, ComputeHostConfiguration, output_file_bytes? : Int64) -> StrategyComputeHostConfiguration
 
 pub fn configured_compute_limits(ComputeHostConfiguration) -> @compute.DuckDBComputeLimits
 
@@ -85,7 +87,7 @@ pub fn[T] configured_managed_strategy_duration(ManagedStrategyComputeHostConfigu
 
 pub fn[T] configured_managed_strategy_limits(ManagedStrategyComputeHostConfiguration[T]) -> @compute.DuckDBComputeLimits
 
-pub fn[T] configured_managed_strategy_max_index_cells(ManagedStrategyComputeHostConfiguration[T]) -> Int
+pub fn[T] configured_managed_strategy_max_index_cells(ManagedStrategyComputeHostConfiguration[T]) -> Int32
 
 pub fn[T] configured_managed_strategy_output_file_bytes(ManagedStrategyComputeHostConfiguration[T]) -> Int64
 
@@ -99,13 +101,13 @@ pub fn[T] configured_managed_strategy_transport(ManagedStrategyComputeHostConfig
 
 pub fn configured_strategy_compute_configuration(StrategyComputeHostConfiguration) -> ComputeHostConfiguration
 
-pub fn configured_strategy_compute_graph(StrategyComputeHostConfiguration) -> (@physical_strategy_host.CapturedDAG, Int)
+pub fn configured_strategy_compute_graph(StrategyComputeHostConfiguration) -> (@physical_strategy_host.CapturedDAG, Int32)
 
 pub fn configured_strategy_compute_ledger(StrategyComputeHostConfiguration) -> @physical_resources.Ledger
 
 pub fn configured_strategy_compute_transport(StrategyComputeHostConfiguration) -> @adapter.TransportColumnLimits
 
-pub fn configured_strategy_managed_index_cells(StrategyComputeHostConfiguration) -> Int?
+pub fn configured_strategy_managed_index_cells(StrategyComputeHostConfiguration) -> Int32?
 
 pub fn configured_strategy_output_file_bytes(StrategyComputeHostConfiguration) -> Int64?
 
@@ -121,17 +123,17 @@ pub fn duckdb_dispatch_original_preparation(DuckDBDispatchModule) -> DuckDBDispa
 
 pub fn duckdb_dispatch_registration(DuckDBDispatchModule) -> @connector_sdk.CapabilityRegistration
 
-pub fn duckdb_dispatch_rejection(DuckDBDispatchModule, Int, resident? : Bool) -> String?
+pub fn duckdb_dispatch_rejection(DuckDBDispatchModule, Int32, resident? : Bool) -> String?
 
-pub fn duckdb_dispatch_work_slots() -> Int
+pub fn duckdb_dispatch_work_slots() -> Int32
 
 pub fn duckdb_resident_estimates_installed(DuckDBDispatchModule) -> Bool
 
-pub fn estimate_duckdb_installed_offers(DuckDBDispatchModule, Int, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], DuckDBEstimateIssue]
+pub fn estimate_duckdb_installed_offers(DuckDBDispatchModule, Int32, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], DuckDBEstimateIssue]
 
-pub fn estimate_duckdb_module_offers(DuckDBEstimateModule, Int, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], DuckDBEstimateIssue]
+pub fn estimate_duckdb_module_offers(DuckDBEstimateModule, Int32, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], DuckDBEstimateIssue]
 
-pub fn estimate_duckdb_task_offer(@physical_strategy_host.CapturedDAG, Int, @connector_sdk.CapabilityRegistration, Array[@physical_cost.SerialEstimateLine], @physical_strategy_host.PhysicalEnvelope, Int, resident? : @physical_strategy_host.ResidentProfile, resident_copy_bytes? : Int64, retained_output? : (Int64, Int64?)) -> Result[@physical_strategy_host.TaskOffer, @physical_strategy_host.SearchIssue]
+pub fn estimate_duckdb_task_offer(@physical_strategy_host.CapturedDAG, Int32, @connector_sdk.CapabilityRegistration, Array[@physical_cost.SerialEstimateLine], @physical_strategy_host.PhysicalEnvelope, Int32, resident? : @physical_strategy_host.ResidentProfile, resident_copy_bytes? : Int64, retained_output? : (Int64, Int64?)) -> Result[@physical_strategy_host.TaskOffer, @physical_strategy_host.SearchIssue]
 
 pub fn install_duckdb_dispatch_estimates(DuckDBDispatchModule, DuckDBEstimateModule) -> Result[Unit, DuckDBEstimateIssue]
 
@@ -139,31 +141,31 @@ pub fn install_duckdb_resident_estimates(DuckDBDispatchModule, @physical_strateg
 
 pub fn install_duckdb_resource_estimate_policy(DuckDBDispatchModule, DuckDBResourceEstimatePolicy) -> Result[Unit, DuckDBEstimateIssue]
 
-pub fn managed_duckdb_failure_progress_action_code(ManagedDuckDBFailureProgress) -> Int
+pub fn managed_duckdb_failure_progress_action_code(ManagedDuckDBFailureProgress) -> Int32
 
-pub fn managed_duckdb_failure_retry_progress_action_code(ManagedDuckDBFailureRetryProgress, Bool, Bool) -> Int
+pub fn managed_duckdb_failure_retry_progress_action_code(ManagedDuckDBFailureRetryProgress, Bool, Bool) -> Int32
 
 pub fn preparation_failure(@adapter.NativeQueryIssue) -> @physical_strategy_host.RunIssue
 
-pub fn prepare_duckdb_dispatch(DuckDBDispatchModule, Int, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest) -> Result[@physical_host_dispatch.DispatchWork, DuckDBDispatchIssue]
+pub fn prepare_duckdb_dispatch(DuckDBDispatchModule, Int32, @physical_strategy_host.StrategyRevision, @connector_sdk.FixedComputeRequest) -> Result[@physical_host_dispatch.DispatchWork, DuckDBDispatchIssue]
 
 pub fn prepare_duckdb_dispatch_module(@physical_host_dispatch.DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, Array[@execution_relation.CompletionPreparation], DuckDBDispatchLimits) -> Result[DuckDBDispatchModule, DuckDBDispatchIssue]
 
 pub fn prepare_duckdb_dispatch_plan(@physical_strategy.CheckedDAG, @physical_resources.Ledger, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration, Array[@execution_relation.CompletionPreparation], DuckDBDispatchLimits, retained_output? : (Int64, Int64?)?) -> Result[DuckDBDispatchPreparation, DuckDBDispatchIssue]
 
-pub fn prepare_duckdb_estimate_module(DuckDBDispatchModule, Array[@physical_cost.RateSchedule], Array[@physical_strategy_host.PhysicalEnvelope], Int) -> Result[DuckDBEstimateModule, DuckDBEstimateIssue]
+pub fn prepare_duckdb_estimate_module(DuckDBDispatchModule, Array[@physical_cost.RateSchedule], Array[@physical_strategy_host.PhysicalEnvelope], Int32) -> Result[DuckDBEstimateModule, DuckDBEstimateIssue]
 
 pub fn prepare_duckdb_estimate_settings(DuckDBDispatchModule, DuckDBEstimateSettings) -> Result[DuckDBEstimateModule, DuckDBEstimateIssue]
 
-pub fn prepare_duckdb_managed_dispatch(DuckDBDispatchModule, Array[@execution_relation.ManagedCompletedOutput[Int]], @execution_relation.ManagedObligations, Int64) -> Result[ManagedStrategyComputeHostConfiguration[Int]?, DuckDBDispatchIssue]
+pub fn prepare_duckdb_managed_dispatch(DuckDBDispatchModule, Array[@execution_relation.ManagedCompletedOutput[Int32]], @execution_relation.ManagedObligations, Int64) -> Result[ManagedStrategyComputeHostConfiguration[Int32]?, DuckDBDispatchIssue]
 
 pub fn prepare_duckdb_resource_estimate_settings(DuckDBDispatchModule, DuckDBResourceEstimateSettings) -> Result[DuckDBResourceEstimatePolicy, DuckDBEstimateIssue]
 
-pub fn prepare_resident_inputs(@physical_strategy_host.CapturedDAG, DuckDBResidentStore, Int, Array[@physical_strategy_host.ResidentTable], @connector_sdk.FixedComputeChoice, @connector_sdk.PreparedCompute[@adapter.FixedCompute], Int, Int, Int) -> Result[DuckDBResidentInputs, @physical_strategy_host.RunIssue]
+pub fn prepare_resident_inputs(@physical_strategy_host.CapturedDAG, DuckDBResidentStore, Int32, Array[@physical_strategy_host.ResidentTable], @connector_sdk.FixedComputeChoice, @connector_sdk.PreparedCompute[@adapter.FixedCompute], Int32, Int32, Int32) -> Result[DuckDBResidentInputs, @physical_strategy_host.RunIssue]
 
 pub fn prepare_resident_store(@physical_strategy_host.ResidentEnvironment) -> DuckDBResidentStore
 
-pub fn prepare_resident_table(@physical_strategy_host.CapturedDAG, DuckDBResidentStore, Int, Int64, Int, Int, Int) -> Result[@physical_strategy_host.ResidentTable, @physical_strategy_host.RunIssue]
+pub fn prepare_resident_table(@physical_strategy_host.CapturedDAG, DuckDBResidentStore, Int32, Int64, Int32, Int32, Int32) -> Result[@physical_strategy_host.ResidentTable, @physical_strategy_host.RunIssue]
 
 pub fn record_managed_duckdb_execution_cleanup_confirmed(ManagedDuckDBFailureProgress) -> Bool
 
@@ -183,7 +185,7 @@ pub fn record_managed_duckdb_output_retry_attempted(ManagedDuckDBFailureRetryPro
 
 pub fn[T] refresh_captured_managed_duckdb_cleanup(CapturedManagedDuckDBTask[T]) -> Result[Bool, @physical_resources.LedgerIssue]
 
-pub fn resident_input_scan_reuse(DuckDBResidentInputs, Int, @execution_relation.ProducerRead) -> @execution_relation.RetainedScanReuse?
+pub fn resident_input_scan_reuse(DuckDBResidentInputs, Int32, @execution_relation.ProducerRead) -> @execution_relation.RetainedScanReuse?
 
 pub fn resident_inputs_read_plans(DuckDBResidentInputs) -> Array[@compute.DuckDBResidentRead]
 
@@ -197,9 +199,9 @@ pub fn resident_table_import(DuckDBResidentTable) -> @adapter.ResidentImport?
 
 pub fn[T] settle_captured_managed_duckdb_task(CapturedManagedDuckDBTask[T], Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 
-pub fn start_captured_duckdb_task(@physical_strategy_host.CapturedDAG, Int, @connector_sdk.FixedComputeChoice, @connector_sdk.PreparedCompute[@adapter.FixedCompute], @execution_relation.CompletionPreparation, @compute.DuckDBComputeLimits, @adapter.TransportColumnLimits, Int64, Int64, (@compute.DuckDBComputeAttempt) -> Bool, resident? : DuckDBResidentInputs, retained_storage? : (Int64, () -> Bool), auxiliary_retention_bytes? : Int64) -> Result[CapturedDuckDBTask, @physical_strategy_host.RunIssue]
+pub fn start_captured_duckdb_task(@physical_strategy_host.CapturedDAG, Int32, @connector_sdk.FixedComputeChoice, @connector_sdk.PreparedCompute[@adapter.FixedCompute], @execution_relation.CompletionPreparation, @compute.DuckDBComputeLimits, @adapter.TransportColumnLimits, Int64, Int64, (@compute.DuckDBComputeAttempt) -> Bool, resident? : DuckDBResidentInputs, retained_storage? : (Int64, () -> Bool), auxiliary_retention_bytes? : Int64) -> Result[CapturedDuckDBTask, @physical_strategy_host.RunIssue]
 
-pub fn[T] start_captured_managed_duckdb_task(@physical_strategy_host.CapturedDAG, Int, @connector_sdk.ManagedFixedComputeChoice[T], @connector_sdk.PreparedManagedCompute[T, @adapter.ManagedFixedQuery[T]], @execution_relation.CompletionPreparation, @execution_relation.ManagedExecutionProfile, @compute.DuckDBComputeLimits, @connector_sdk.ExecutionCapacity, Array[(Int, Int64)], () -> Bool, (@execution_relation.ManagedOutputValueReceipt) -> Bool, () -> Bool) -> Result[CapturedManagedDuckDBTask[T], @physical_strategy_host.RunIssue]
+pub fn[T] start_captured_managed_duckdb_task(@physical_strategy_host.CapturedDAG, Int32, @connector_sdk.ManagedFixedComputeChoice[T], @connector_sdk.PreparedManagedCompute[T, @adapter.ManagedFixedQuery[T]], @execution_relation.CompletionPreparation, @execution_relation.ManagedExecutionProfile, @compute.DuckDBComputeLimits, @connector_sdk.ExecutionCapacity, Array[(Int32, Int64)], () -> Bool, (@execution_relation.ManagedOutputValueReceipt) -> Bool, () -> Bool) -> Result[CapturedManagedDuckDBTask[T], @physical_strategy_host.RunIssue]
 
 pub fn start_configured_compute_host(ComputeHostConfiguration, (@compute.DuckDBComputeAttempt) -> Bool) -> Result[@compute.DuckDBComputeAttempt, @compute.DuckDBComputeIssue]
 
@@ -243,7 +245,7 @@ pub(all) struct DuckDBDispatchLimits {
   capacity : @connector_sdk.FixedComputeCapacity
   query : @adapter.NativeQueryLimits
   join_validation : @execution_relation.FixedJoinValidationLimits
-  candidate_work : Int
+  candidate_work : Int32
   execution : @compute.DuckDBComputeLimits
   transport : @adapter.TransportColumnLimits
 }
@@ -263,7 +265,7 @@ type DuckDBEstimateModule
 pub(all) struct DuckDBEstimateSettings {
   schedules : Array[@physical_cost.RateSchedule]
   capacities : Array[@physical_strategy_host.PhysicalEnvelope]
-  max_work : Int
+  max_work : Int32
 }
 
 type DuckDBResidentInputs

@@ -1,5 +1,5 @@
 ///|
-fn source_graph_domain(program : CheckedProgram, step : Int) -> String {
+fn source_graph_domain(program : CheckedProgram, step : Int32) -> String {
   guard @pipeline.step_at(program.units[0].pipeline, step).unwrap().output
     is @carrier.GraphValue(graph) else {
     abort("expected current Graph")
@@ -8,7 +8,7 @@ fn source_graph_domain(program : CheckedProgram, step : Int) -> String {
 }
 
 ///|
-fn source_graph_steps(name : String, derived? : Bool = false) -> String {
+fn source_graph_steps(name : String, derived~ : Bool = false) -> String {
   (if derived {
     "{\"from\":\"" + name + "\",\"filter\":\"id > 0\",\"as\":\"derived\"},"
   } else {

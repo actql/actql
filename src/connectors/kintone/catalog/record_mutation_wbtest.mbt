@@ -11,7 +11,7 @@ fn mutation_limits() -> RecordMutationLimits {
 }
 
 ///|
-fn mutation_row(id : String, revision? : String = "9007199254740993") -> String {
+fn mutation_row(id : String, revision~ : String = "9007199254740993") -> String {
   "{\"$id\":{\"type\":\"__ID__\",\"value\":\"" +
   id +
   "\"},\"$revision\":{\"type\":\"__REVISION__\",\"value\":\"" +

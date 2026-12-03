@@ -13,6 +13,7 @@ priv struct ActionSet {
 }
 
 ///|
+#derive(Eq)
 priv enum ApplyPhase {
   AdmitNodeActions
   AdmitEdgeActions
@@ -24,7 +25,7 @@ priv enum ApplyPhase {
   AppendRecord
   TargetSnapshot
   ApplyFinished
-} derive(Eq)
+}
 
 ///|
 /// One provisional builder from the existing Graph storage owner. No result is
@@ -54,10 +55,10 @@ struct ApplyPreparation {
   mut builder : @storage.Builder?
   mut result : @storage.Storage?
   mut phase : ApplyPhase
-  mut base_cursor : Int
-  mut add_cursor : Int
-  mut remove_cursor : Int
-  mut update_cursor : Int
+  mut base_cursor : Int32
+  mut add_cursor : Int32
+  mut remove_cursor : Int32
+  mut update_cursor : Int32
 }
 
 ///|
@@ -111,8 +112,8 @@ pub fn prepare_apply(
   delta : @decode.Cursor,
   limits : Limits,
   storage_limits : @storage.Limits,
-  reference_issuer? : @value.ReferenceIssuer? = None,
-  output_builder? : @storage.Builder? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
+  output_builder~ : @storage.Builder? = None,
 ) -> Result[ApplyPreparation, Issue] {
   prepare_apply_source(
     Stored(base),
@@ -134,8 +135,8 @@ pub fn prepare_apply_view(
   delta : @decode.Cursor,
   limits : Limits,
   storage_limits : @storage.Limits,
-  reference_issuer? : @value.ReferenceIssuer? = None,
-  output_builder? : @storage.Builder? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
+  output_builder~ : @storage.Builder? = None,
 ) -> Result[ApplyPreparation, Issue] {
   prepare_apply_source(
     Viewed(base, graph),
@@ -157,8 +158,8 @@ pub fn start_apply(
   delta : @decode.Cursor,
   limits : Limits,
   storage_limits : @storage.Limits,
-  reference_issuer? : @value.ReferenceIssuer? = None,
-  output_builder? : @storage.Builder? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
+  output_builder~ : @storage.Builder? = None,
 ) -> Result[ApplyPreparation, Issue] {
   prepare_apply_source(
     Stored(base),
@@ -181,8 +182,8 @@ pub fn start_apply_view(
   delta : @decode.Cursor,
   limits : Limits,
   storage_limits : @storage.Limits,
-  reference_issuer? : @value.ReferenceIssuer? = None,
-  output_builder? : @storage.Builder? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
+  output_builder~ : @storage.Builder? = None,
 ) -> Result[ApplyPreparation, Issue] {
   prepare_apply_source(
     Viewed(base, graph),
@@ -204,7 +205,7 @@ fn prepare_apply_source(
   reference_issuer~ : @value.ReferenceIssuer?,
   output_builder~ : @storage.Builder?,
   defer_actions~ : Bool,
-  admitted_base? : ApplyBasePreparation? = None,
+  admitted_base~ : ApplyBasePreparation? = None,
 ) -> Result[ApplyPreparation, Issue] {
   if !valid_limits(limits) {
     return Err(InvalidLimits)
@@ -342,7 +343,7 @@ fn prepare_apply_source(
 ///|
 fn decoded_record(
   body : @decode.Cursor?,
-  index : Int,
+  index : Int32,
   edge : Bool,
 ) -> @decode.Cursor? {
   guard body is Some(body) &&
@@ -386,7 +387,7 @@ pub fn apply_uses_output_builder(
 ///|
 pub fn advance_apply(
   value : ApplyPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ApplyPoll, Issue] {
   if quantum < 1 {
     return Err(InvalidLimits)
@@ -571,7 +572,7 @@ pub fn advance_apply(
         } else {
           @snapshot.node_count(snapshot)
         }
-        let mut selected : (Int, DeltaAction)? = None
+        let mut selected : (Int32, DeltaAction)? = None
         for
           (kind, action) in [
             (0, actions.add.get(value.add_cursor)),

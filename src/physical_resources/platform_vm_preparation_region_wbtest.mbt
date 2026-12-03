@@ -6,14 +6,14 @@ fn platform_vm_request_fixture() -> (
   Ledger,
   SharedCapacity,
   PlatformVMWorkingCapacity,
-  BackedExecutionRegion[Ref[Int], Ref[Int]],
-  BackedExecutionDelegation[Ref[Int], Ref[Int]],
-  BackedExecutionReadUse[Ref[Int], Ref[Int]],
-  BackedExecutionLiveAccess[Ref[Int], Ref[Int], Ref[Int]],
-  BackedPreparationAdmission[Ref[Int]],
-  Ref[Int],
-  Ref[Int],
-  Ref[Int],
+  BackedExecutionRegion[Ref[Int32], Ref[Int32]],
+  BackedExecutionDelegation[Ref[Int32], Ref[Int32]],
+  BackedExecutionReadUse[Ref[Int32], Ref[Int32]],
+  BackedExecutionLiveAccess[Ref[Int32], Ref[Int32], Ref[Int32]],
+  BackedPreparationAdmission[Ref[Int32]],
+  Ref[Int32],
+  Ref[Int32],
+  Ref[Int32],
 ) {
   let root = create_ledger({
     planning_work: 64,
@@ -37,7 +37,7 @@ fn platform_vm_request_fixture() -> (
   let provider = Ref(1)
   let child = Ref(2)
   let input = Ref(3)
-  let region : BackedExecutionRegion[Ref[Int], Ref[Int]] = issue_platform_vm_preparation_region(
+  let region : BackedExecutionRegion[Ref[Int32], Ref[Int32]] = issue_platform_vm_preparation_region(
     working, provider,
   ).unwrap()
   let ticket = reserve_backed_execution_delegation(
@@ -74,14 +74,14 @@ fn platform_vm_request_fixture() -> (
 ///|
 fn finish_platform_vm_request_fixture(
   working : PlatformVMWorkingCapacity,
-  region : BackedExecutionRegion[Ref[Int], Ref[Int]],
-  ticket : BackedExecutionDelegation[Ref[Int], Ref[Int]],
-  read : BackedExecutionReadUse[Ref[Int], Ref[Int]],
-  access : BackedExecutionLiveAccess[Ref[Int], Ref[Int], Ref[Int]],
-  initial : BackedPreparationAdmission[Ref[Int]],
-  provider : Ref[Int],
-  child : Ref[Int],
-  input : Ref[Int],
+  region : BackedExecutionRegion[Ref[Int32], Ref[Int32]],
+  ticket : BackedExecutionDelegation[Ref[Int32], Ref[Int32]],
+  read : BackedExecutionReadUse[Ref[Int32], Ref[Int32]],
+  access : BackedExecutionLiveAccess[Ref[Int32], Ref[Int32], Ref[Int32]],
+  initial : BackedPreparationAdmission[Ref[Int32]],
+  provider : Ref[Int32],
+  child : Ref[Int32],
+  input : Ref[Int32],
 ) -> Unit raise {
   let frame = backed_preparation_original_frame(initial, input).unwrap()
   let ledger = frame.ledger.unwrap()
@@ -124,14 +124,14 @@ test "platform Request admission grows canonical reservation and resize before s
   ) = platform_vm_request_fixture()
   assert_eq(shared_capacity_usage(capacity).allocated, 4096L)
   let repeated : Result[
-    BackedExecutionRegion[Ref[Int], Ref[Int]],
+    BackedExecutionRegion[Ref[Int32], Ref[Int32]],
     BackedExecutionIssue,
   ] = issue_platform_vm_preparation_region(working, provider)
   assert_true(repeated is Err(DuplicateChild))
   let frame = backed_preparation_original_frame(initial, input).unwrap()
   let ledger = start_backed_preparation_admission(initial, input).unwrap()
   assert_true(physical_equal(ledger, frame.ledger.unwrap()))
-  let prefix : PreparationCapacity[Ref[Int], Unit] = reserve_preparation_capacity_inventory(
+  let prefix : PreparationCapacity[Ref[Int32], Unit] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     128L,
@@ -235,7 +235,7 @@ test "platform Request original admission and body borrowers retain failed clean
     is Err(ForeignOriginal),
   )
   let ledger = start_backed_preparation_admission(initial, input).unwrap()
-  let prefix : PreparationCapacity[Ref[Int], Ref[Int]] = reserve_preparation_capacity_inventory(
+  let prefix : PreparationCapacity[Ref[Int32], Ref[Int32]] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     128L,

@@ -16,8 +16,8 @@ fn identity_fixture_preparation(
 ///|
 fn completed_identity(
   preparation : ElementIdentityPreparation,
-  quantum : Int,
-) -> Result[(@value.CheckedValue?, Int), Issue] raise {
+  quantum : Int32,
+) -> Result[(@value.CheckedValue?, Int32), Issue] raise {
   for _ in 0..<10000 {
     match advance_element_identity(preparation, quantum) {
       ElementIdentityContinue(work~) => assert_true(work > 0 && work <= quantum)

@@ -18,7 +18,7 @@ fn checkpoint_reconciliation_limits() -> @checkpoint.WireLimits {
 
 ///|
 fn checkpoint_reconciliation_fixture(
-  unknown? : Bool = true,
+  unknown~ : Bool = true,
 ) -> CheckpointReconciliationFixture {
   let (allowed, definition, body) = checkpoint_binding_fixture()
   let owner = allowed.compilation.owner

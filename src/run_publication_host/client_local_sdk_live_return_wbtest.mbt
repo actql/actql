@@ -21,21 +21,21 @@ test "live return observes the same bounded Run between exclusive clock checks" 
     calls.push("header")
     Ok(Some({ key, revision: 7L, body_bytes: 229L, }))
   }
-  let first : Result[Unit, ClientLocalSDKLiveReturnIssue[Int]] = observe_client_local_sdk_live_return(
+  let first : Result[Unit, ClientLocalSDKLiveReturnIssue[Int32]] = observe_client_local_sdk_live_return(
     original, current, observe,
   )
   assert_true(first is Ok(_))
   assert_eq(calls, ["clock", "header", "clock"])
   calls.clear()
   now.val = 1000L
-  let expired : Result[Unit, ClientLocalSDKLiveReturnIssue[Int]] = observe_client_local_sdk_live_return(
+  let expired : Result[Unit, ClientLocalSDKLiveReturnIssue[Int32]] = observe_client_local_sdk_live_return(
     original, current, observe,
   )
   assert_true(expired is Err(Expired))
   assert_eq(calls, ["clock"])
   calls.clear()
   now.val = 999L
-  let after : Result[Unit, ClientLocalSDKLiveReturnIssue[Int]] = observe_client_local_sdk_live_return(
+  let after : Result[Unit, ClientLocalSDKLiveReturnIssue[Int32]] = observe_client_local_sdk_live_return(
     original,
     current,
     target => {
@@ -47,7 +47,7 @@ test "live return observes the same bounded Run between exclusive clock checks" 
   assert_eq(calls, ["clock", "header", "clock"])
   calls.clear()
   now.val = 999L
-  let changed : Result[Unit, ClientLocalSDKLiveReturnIssue[Int]] = observe_client_local_sdk_live_return(
+  let changed : Result[Unit, ClientLocalSDKLiveReturnIssue[Int32]] = observe_client_local_sdk_live_return(
     original,
     current,
     _ => {

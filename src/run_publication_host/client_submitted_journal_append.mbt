@@ -47,9 +47,9 @@ pub fn client_submitted_journal_append_usage(
 /// A compatibility indexer must derive these values from the original bounded
 /// inventory; ordinary append may only advance its retained original.
 pub fn client_submitted_journal_usage_body(
-  count : Int,
+  count : Int32,
   retained_bytes : Int64,
-  max_records : Int,
+  max_records : Int32,
 ) -> Result[Bytes, ClientJournalDecodingIssue] {
   if max_records < 1 ||
     count < 0 ||
@@ -66,8 +66,8 @@ pub fn client_submitted_journal_usage_body(
 /// projection neither adopts missing metadata nor commits a quota update.
 pub fn client_submitted_journal_usage(
   row : ClientJournalPhysicalRow,
-  count : Int,
-  max_records : Int,
+  count : Int32,
+  max_records : Int32,
 ) -> Result[Int64, ClientJournalDecodingIssue] {
   // Same count:bytes spelling; the selected Int count and nonnegative Int64
   // usage bound the text before decoding, independently of fresh admission.
@@ -109,7 +109,7 @@ pub fn[E] prepare_client_submitted_journal_append(
   reference : ClientSubmissionReferenceRecord,
   intent : ClientSubmittedIntent,
   validity : SubmissionEpochValidity,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_submission : (ClientJournalPhysicalRow) -> Result[
@@ -121,16 +121,16 @@ pub fn[E] prepare_client_submitted_journal_append(
     E,
   ],
   custody_lost : E,
-  before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+  before_decode_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  usage? : (() -> Result[ClientJournalPhysicalRow?, E])? = None,
-  before_construction? : ((Int, Int, Int) -> Result[
+  usage~ : (() -> Result[ClientJournalPhysicalRow?, E])? = None,
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[
   ClientSubmittedJournalAppendPlan,
   ClientSubmittedJournalAppendIssue[E],
@@ -162,7 +162,7 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
   reference : ClientSubmissionReferenceRecord,
   intent : ClientSubmittedIntent,
   validity : SubmissionEpochValidity,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_submission : (ClientJournalPhysicalRow) -> Result[
@@ -175,19 +175,19 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
   ],
   custody_lost : E,
   task_original : ClientTaskMaterialsOriginal[Plan]?,
-  before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+  before_decode_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  usage? : (() -> Result[ClientJournalPhysicalRow?, E])? = None,
-  before_construction? : ((Int, Int, Int) -> Result[
+  usage~ : (() -> Result[ClientJournalPhysicalRow?, E])? = None,
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,
-  max_retained_intent_bytes? : Int64 = 67108864L,
-  missing_observation? : E? = None,
-  fresh_store_usage? : Bool = false,
-  preparation_problem? : (String, String)? = None,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
+  missing_observation~ : E? = None,
+  fresh_store_usage~ : Bool = false,
+  preparation_problem~ : (String, String)? = None,
 ) -> Result[
   ClientSubmittedJournalAppendPlan,
   ClientSubmittedJournalAppendIssue[E],

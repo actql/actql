@@ -16,7 +16,7 @@ pub fn published_command_targets(
 fn published_command_targets_from_root(
   environment : @program_check.CheckEnvironment,
   root : @decode.Cursor,
-  admission? : PublicationEnvironmentAdmission? = None,
+  admission~ : PublicationEnvironmentAdmission? = None,
 ) -> Result[@query_program.CommandTargetPublication?, PublicationIssue] {
   try {
     let object = @decode.closed_object(root, [

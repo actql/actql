@@ -6,16 +6,16 @@ struct CapturedFileLocator {
   read : @execution.SuppliedRelationRead
   resource : @value.ReferenceValue
   version : String
-  max_path_units : Int
-  mut column : Int
-  mut resource_column : Int?
-  mut version_column : Int?
-  mut path_column : Int?
-  mut row : Int
+  max_path_units : Int32
+  mut column : Int32
+  mut resource_column : Int32?
+  mut version_column : Int32?
+  mut path_column : Int32?
+  mut row : Int32
   mut candidate_version : String?
   mut candidate_path : String?
   mut found : String?
-  mut offset : Int
+  mut offset : Int32
   mut closed : Bool
 }
 
@@ -32,7 +32,7 @@ pub fn start_captured_file_locator(
   read : @execution.SuppliedRelationRead,
   resource : @value.ReferenceValue,
   version : String,
-  max_path_units : Int,
+  max_path_units : Int32,
 ) -> CapturedFileLocator? {
   if !captured_source_available(source) ||
     !@execution.supplied_relation_read_available(read) ||
@@ -89,8 +89,8 @@ fn captured_file_locator_fail(
 ///|
 fn captured_file_locator_text(
   read : @execution.SuppliedRelationRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> String? {
   match @execution.supplied_relation_read_cell(read, row, column) {
     Some(@value.Text(text)) => Some(text)

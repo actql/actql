@@ -22,7 +22,7 @@ pub fn prepare_call_settlement_journal_write(
     Unit,
     @publication_host.ClientJournalDecodingIssue,
   ],
-  before_index : (Int) -> Bool,
+  before_index : (Int32) -> Bool,
   absent : (@publication_host.ClientJournalPhysicalKey) -> Bool,
 ) -> Result[ModelCallSettlementJournalWrite?, @model.ModelCallEntryJournalIssue] {
   guard active.run_binding is Some(run) &&

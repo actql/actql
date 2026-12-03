@@ -4,7 +4,7 @@ priv struct GenerateArrayArguments {
   children : Array[@lower.Expression]
   values : Array[Value]
   roots : Array[ExpressionRootLease?]
-  mut index : Int
+  mut index : Int32
 }
 
 ///|
@@ -14,10 +14,10 @@ priv struct GenerateArrayState {
   root : ExpressionRootLease?
   start : Int64
   step : Int64
-  count : Int
+  count : Int32
   mut current : Int64
-  mut index : Int
-  mut bytes : Int
+  mut index : Int32
+  mut bytes : Int32
   mut builder : @admitted.ArrayBuilder?
 }
 
@@ -90,7 +90,7 @@ fn start_generate_array(
 ///|
 // The int64 wire value is a quoted decimal. Count its sign and digits without
 // building a temporary String or taking the absolute value of MIN_INT64.
-fn signed64_wire_bytes(value : Int64) -> Int {
+fn signed64_wire_bytes(value : Int64) -> Int32 {
   let mut tail = value
   let mut bytes = if value < 0L { 4 } else { 3 }
   while tail >= 10L || tail <= -10L {

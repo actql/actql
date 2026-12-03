@@ -3,7 +3,7 @@
 ///|
 fn composition_receiver(
   source : @lower.BoundPrepared,
-  source_step : Int,
+  source_step : Int32,
   vectors : Bool,
 ) -> @lower.BoundPrepared {
   let body = if vectors {
@@ -69,9 +69,9 @@ fn composition_storage_limits() -> @storage.Limits {
 fn composition_roundtrip(
   source_owner : @lower.BoundPrepared,
   source : @execution.CompletedOutput,
-  source_step : Int,
+  source_step : Int32,
   vectors : Bool,
-  quantum : Int,
+  quantum : Int32,
 ) -> (@lower.BoundPrepared, @execution.CompletedOutput) raise {
   let owner = composition_receiver(source_owner, source_step, vectors)
   let sequence = graph_order_prepared_sequence(owner)

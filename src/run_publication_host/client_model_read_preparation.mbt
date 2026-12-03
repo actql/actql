@@ -72,11 +72,12 @@ struct ClientModelReadPreparation {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientModelReadPreparationIssue {
   ForeignRun
   InvalidBootstrap
   Resource(@resources.OriginalReadIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // The existing Run owner reserves bootstrap before this call, including this
@@ -88,10 +89,10 @@ pub fn begin_client_model_read_scope(
   plan : ClientInferPlanGraph,
   ledger : @resources.Ledger,
   bootstrap : @resources.CapacityReservation,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  model_limits? : @resources.LedgerLimits? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  model_limits~ : @resources.LedgerLimits? = None,
 ) -> Result[ClientModelReadScope, ClientModelReadPreparationIssue] {
   // No Run authentication or binding allocation precedes the funded envelope.
   if !@resources.original_read_bootstrap_available(ledger, bootstrap) {
@@ -129,7 +130,7 @@ pub fn bind_client_model_read_scope(
   plan : ClientInferPlanGraph,
   ledger : @resources.Ledger,
   identity : @resources.OriginalLedgerIdentity,
-  model_limits? : @resources.LedgerLimits? = None,
+  model_limits~ : @resources.LedgerLimits? = None,
 ) -> Result[ClientModelReadScope, ClientModelReadPreparationIssue] {
   if !client_compiled_run_has_infer(compiled, plan) ||
     check_client_compiled_run_definition(compiled, definition) is Err(_) {
@@ -353,7 +354,7 @@ pub fn client_model_read_preparation_available(
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
   execution_bytes : Int64,
-  retained_bytes? : Int64 = 0L,
+  retained_bytes~ : Int64 = 0L,
 ) -> Bool {
   if value.consumer is Some(consumer) {
     return client_model_read_origin_matches(value, compiled, definition, plan) &&

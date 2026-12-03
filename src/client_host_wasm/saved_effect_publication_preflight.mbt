@@ -1,9 +1,9 @@
 ///|
 priv struct StoredSavedEffectPublicationPreflight {
-  source : Int
+  source : Int32
   mut capacity : @resources.CapacityReservation?
   mut prepared : @host.ClientEffectSavedFilePublication?
-  mut publisher : Int?
+  mut publisher : Int32?
   mut request_attempted : Bool
   mut request_allowed : Bool
 }
@@ -24,7 +24,7 @@ fn prepare_saved_effect_publication_preflight(
   record : StoredPublicationPreflight,
   origin : StoredSavedEffectPublicationPreflight,
   current : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if value.closing || record.closing {
     return -5
   }
@@ -112,7 +112,7 @@ fn saved_effect_publication_preflight_current(
   value : Instance,
   origin : StoredSavedEffectPublicationPreflight,
   account : @authorization.AdmittedAccountConfiguration,
-) -> Int {
+) -> Int32 {
   guard origin.prepared is Some(_) &&
     value.submissions.get(origin.source) is Some(source) &&
     value.run_configurations.get(source.configuration) is Some(configuration) &&
@@ -128,9 +128,9 @@ fn install_saved_effect_preflight_publisher(
   value : Instance,
   child : StoredPublisher,
   origin : StoredSavedEffectPublicationPreflight,
-  current_handle : Int,
+  current_handle : Int32,
   current : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard origin.prepared is Some(prepared) &&
     origin.publisher is None &&
     child.borrow is Ok(borrow) &&
@@ -169,12 +169,12 @@ fn install_saved_effect_preflight_publisher(
 ///|
 fn authorize_saved_effect_preflight_request(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   child : StoredPublisher,
   origin : StoredSavedEffectPublicationPreflight,
   port : @publication.PublicationPublisherPort,
   current : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard origin.prepared is Some(prepared) else { return -33 }
   if origin.request_attempted {
     guard origin.request_allowed && origin.publisher == Some(handle) else {
@@ -215,8 +215,8 @@ fn authorize_saved_effect_preflight_request(
 ///|
 fn select_saved_effect_publication(
   value : Instance,
-  source : Int,
-) -> (Int, StoredSavedEffectPublicationPreflight)? {
+  source : Int32,
+) -> (Int32, StoredSavedEffectPublicationPreflight)? {
   let mut selected = None
   for handle, preflight in value.publication_preflights {
     if preflight.closing || !preflight.produced {
@@ -244,7 +244,7 @@ fn prepare_saved_effect_publication(
   record : StoredPublication,
   effect : StoredSavedEffectPublicationPreflight,
   account : @authorization.AdmittedAccountConfiguration,
-) -> Int {
+) -> Int32 {
   if value.closing || record.closing {
     return -5
   }
@@ -304,7 +304,7 @@ fn prepare_saved_effect_commit(
   committed_at : String,
 ) -> Result[
   (@publication.PublicationContract, @publication.PublicationCommitPreparation),
-  Int,
+  Int32,
 ] {
   guard effect.prepared is Some(original) &&
     record.saved_effect_commit_capacity is None else {
@@ -368,15 +368,15 @@ fn prepare_saved_effect_commit(
 ///|
 fn authorize_saved_effect_publication(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   child : StoredPublisher,
   origin : StoredSavedEffectPublicationPreflight,
   port : @publication.PublicationPublisherPort,
-  configuration : Int,
+  configuration : Int32,
   current : StoredRunConfiguration,
-  stage : Int,
-  publication : Int,
-) -> Int {
+  stage : Int32,
+  publication : Int32,
+) -> Int32 {
   guard stage == 1 else { return -3 }
   guard origin.prepared is Some(prepared) &&
     origin.publisher == Some(handle) &&

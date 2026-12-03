@@ -2,7 +2,7 @@
 
 ///|
 // Original UUID spelling bound, shared by validation and construction DATA.
-pub fn clear_marker_text_units() -> Int {
+pub fn clear_marker_text_units() -> Int32 {
   36
 }
 
@@ -33,7 +33,7 @@ fn check_clear_marker(marker : String) -> Bool {
 
 ///|
 fn clear_marker_value(range : GridRange, marker : String) -> Json {
-  { "marker": marker.to_json(), "range": range_json_value(range) }
+  { "marker": Json(marker), "range": range_json_value(range) }
 }
 
 ///|
@@ -87,11 +87,11 @@ pub fn clear_request_document(range : GridRange, marker_value : String) -> Json 
       {
         "updateCells": {
           "range": {
-            "sheetId": range.sheet_id.to_json(),
-            "startRowIndex": range.start_row.to_json(),
-            "endRowIndex": range.end_row.to_json(),
-            "startColumnIndex": range.start_column.to_json(),
-            "endColumnIndex": range.end_column.to_json(),
+            "sheetId": Json(range.sheet_id),
+            "startRowIndex": Json(range.start_row),
+            "endRowIndex": Json(range.end_row),
+            "startColumnIndex": Json(range.start_column),
+            "endColumnIndex": Json(range.end_column),
           },
           "rows": [],
           "fields": "userEnteredValue",
@@ -101,8 +101,8 @@ pub fn clear_request_document(range : GridRange, marker_value : String) -> Json 
         "createDeveloperMetadata": {
           "developerMetadata": {
             "metadataKey": "actql_request",
-            "metadataValue": marker_value.to_json(),
-            "location": { "sheetId": range.sheet_id.to_json() },
+            "metadataValue": Json(marker_value),
+            "location": { "sheetId": Json(range.sheet_id) },
             "visibility": "DOCUMENT",
           },
         },
@@ -115,7 +115,7 @@ pub fn clear_request_document(range : GridRange, marker_value : String) -> Json 
 /// Require the complete atomic acknowledgement and the original range marker.
 /// No empty-cell observation, nearby marker or HTTP status alone settles a Run.
 pub fn classify_clear(
-  status : Int,
+  status : Int32,
   body : Bytes,
   spreadsheet_id : String,
   range : GridRange,

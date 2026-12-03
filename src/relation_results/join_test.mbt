@@ -1,7 +1,7 @@
 ///|
 fn joined_pipeline(
   kind : String,
-  suffix? : String = "",
+  suffix~ : String = "",
 ) -> @pipeline.CheckedPipeline {
   @pipeline.check(
     cursor(

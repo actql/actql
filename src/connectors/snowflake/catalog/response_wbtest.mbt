@@ -17,8 +17,8 @@ fn test_limits() -> ResponseLimits {
 fn test_body(
   columns : String,
   data : String,
-  partitions? : String = "[{\"rowCount\":1}]",
-  total? : String = "1",
+  partitions~ : String = "[{\"rowCount\":1}]",
+  total~ : String = "1",
 ) -> Bytes {
   @utf8.encode(
     "{\"statementHandle\":\"536fad38-b564-4dc5-9892-a4543504df6c\",\"sqlState\":\"00000\",\"resultSetMetaData\":{\"format\":\"jsonv2\",\"numRows\":" +
@@ -41,7 +41,7 @@ fn text_column() -> String {
 }
 
 ///|
-fn fixed_column(precision : Int, scale : Int) -> String {
+fn fixed_column(precision : Int32, scale : Int32) -> String {
   "[{\"name\":\"ACTIVE_USERS\",\"type\":\"FIXED\",\"nullable\":false,\"precision\":" +
   precision.to_string() +
   ",\"scale\":" +

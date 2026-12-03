@@ -5,9 +5,9 @@
 // RowInput/evidence-member construction is a separate, later observed term;
 // this fixed frontier cannot be used as a substitute for that term.
 fn request_whole_source_route_frontier_bytes(
-  count : Int,
+  count : Int32,
   scanned_inputs : Int64,
-  select_query? : Bool = false,
+  select_query~ : Bool = false,
 ) -> Int64? {
   if count <= 0 || scanned_inputs < count.to_int64() {
     return None

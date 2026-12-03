@@ -25,7 +25,7 @@ fn table_write_publication(
 fn table_write_publication_from_root(
   environment : @program_check.CheckEnvironment,
   root : @decode.Cursor,
-  admission? : PublicationEnvironmentAdmission? = None,
+  admission~ : PublicationEnvironmentAdmission? = None,
 ) -> Array[@query_program.TableWriteBinding] raise PublicationStop {
   if source_publication_text(root, "environmentCid") !=
     @program_check.checking_environment_cid(environment) {

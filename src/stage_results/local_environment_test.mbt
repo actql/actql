@@ -19,21 +19,31 @@ test "Local preparation uses snapshot schemas before constructing pipelines and 
     let program = @parameters.program(source)
     let limits = local_program_limits()
     assert_true(
-      prepare_local_source(program, None, max_parameters=0, limits)
+      @stage_results.prepare_local_source(
+        program,
+        None,
+        max_parameters=0,
+        limits,
+      )
       is Err(Program(Pipeline(0, _))),
     )
     let environment = local_environment_fixture()
-    let prepared = prepare_local_source(
+    let prepared = @stage_results.prepare_local_source(
       program,
       None,
       max_parameters=0,
       limits,
       environment=Some(environment),
     ).unwrap()
-    let wiring = local_source_wiring(prepared)
-    let last = wiring_stage_at(wiring, @syntax.stage_count(program) - 1).unwrap()
+    let wiring = @stage_results.local_source_wiring(prepared)
+    let last = @stage_results.wiring_stage_at(
+      wiring,
+      @syntax.stage_count(program) - 1,
+    ).unwrap()
     let output = @pipeline.output_schema(
-      @collection.pipeline(@parameters.collection(stage_port_source(last))),
+      @collection.pipeline(
+        @parameters.collection(@stage_results.stage_port_source(last)),
+      ),
     ).unwrap()
     assert_true(
       @contract.type_equal(
@@ -45,22 +55,24 @@ test "Local preparation uses snapshot schemas before constructing pipelines and 
         100,
       ),
     )
-    let registrations = wiring_local_environment(wiring).unwrap()
+    let registrations = @stage_results.wiring_local_environment(wiring).unwrap()
     assert_true(
       physical_equal(@local.program_environment(registrations), environment),
     )
     assert_true(
       physical_equal(
         @local.environment_program(registrations),
-        local_source_source(prepared),
+        @stage_results.local_source_source(prepared),
       ),
     )
     for i in 0..<@syntax.stage_count(program) {
-      let attached = wiring_reconciled_input_at(wiring, i).unwrap()
+      let attached = @stage_results.wiring_reconciled_input_at(wiring, i).unwrap()
       assert_true(
         physical_equal(
           @local.reconciled_stage(attached),
-          stage_port_source(wiring_stage_at(wiring, i).unwrap()),
+          @stage_results.stage_port_source(
+            @stage_results.wiring_stage_at(wiring, i).unwrap(),
+          ),
         ),
       )
       assert_true(
@@ -69,9 +81,9 @@ test "Local preparation uses snapshot schemas before constructing pipelines and 
           @local.program_environment_stage(registrations, i).unwrap(),
         ),
       )
-      assert_true(wiring_local_input_at(wiring, i) is None)
+      assert_true(@stage_results.wiring_local_input_at(wiring, i) is None)
     }
-    let used = local_source_usage(prepared)
+    let used = @stage_results.local_source_usage(prepared)
     let exact = {
       ..limits,
       max_work: used.work,
@@ -79,7 +91,7 @@ test "Local preparation uses snapshot schemas before constructing pipelines and 
       max_text_bytes: used.text_bytes,
     }
     assert_true(
-      prepare_local_source(
+      @stage_results.prepare_local_source(
         program,
         None,
         max_parameters=0,
@@ -95,7 +107,7 @@ test "Local preparation uses snapshot schemas before constructing pipelines and 
         { ..exact, max_text_bytes: used.text_bytes - 1, },
       ] {
       assert_true(
-        prepare_local_source(
+        @stage_results.prepare_local_source(
           program,
           None,
           max_parameters=0,
@@ -106,19 +118,27 @@ test "Local preparation uses snapshot schemas before constructing pipelines and 
       )
     }
     assert_true(
-      prepare_local_program(source, limits, environment=Some(registrations))
+      @stage_results.prepare_local_program(
+        source,
+        limits,
+        environment=Some(registrations),
+      )
       is Err(ForeignEnvironmentSource),
     )
-    assert_true(wiring_reconciled_input_at(wiring, -1) is None)
+    assert_true(@stage_results.wiring_reconciled_input_at(wiring, -1) is None)
     assert_true(
-      wiring_reconciled_input_at(wiring, @syntax.stage_count(program)) is None,
+      @stage_results.wiring_reconciled_input_at(
+        wiring,
+        @syntax.stage_count(program),
+      )
+      is None,
     )
   }
   let invalid = @parameters.program(
     local_program_source(true, untyped=true, bad_later=true),
   )
   assert_true(
-    prepare_local_source(
+    @stage_results.prepare_local_source(
       invalid,
       None,
       max_parameters=0,

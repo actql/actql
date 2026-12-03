@@ -1,20 +1,20 @@
 ///|
 pub type ClientNodeDeliveryEvidenceUsage = (
   String,
-  Array[Double],
-  (Array[Double]) -> Result[
+  FixedArray[Double],
+  (FixedArray[Double]) -> Result[
     @publication_host.ClientJournalPhysicalInventory,
-    Int,
+    Int32,
   ],
-) -> Result[@publication_host.ClientJournalPhysicalInventory, Int]
+) -> Result[@publication_host.ClientJournalPhysicalInventory, Int32]
 
 ///|
 pub type ClientNodeDeliveryEvidenceReserve = (
   String,
   String,
-  Array[Double],
+  FixedArray[Double],
   Bool,
-  (Array[Double]) -> Array[Double],
+  (FixedArray[Double]) -> FixedArray[Double],
 ) -> Bool
 
 ///|
@@ -28,7 +28,7 @@ pub type ClientNodeDeliveryWriteVote = (
 ) -> Bool
 
 ///|
-pub type ClientNodeDeliveryStageRows = ((ClientNodeDeliveryWriteVote) -> Bool) -> Array[
+pub type ClientNodeDeliveryStageRows = ((ClientNodeDeliveryWriteVote) -> Bool) -> FixedArray[
   Double,
 ]
 
@@ -46,11 +46,22 @@ fn client_node_delivery_words(values : Array[Int64]) -> Array[Double] {
 }
 
 ///|
+fn client_node_delivery_capacity_pair(
+  first : Int64,
+  second : Int64,
+) -> FixedArray[Double] {
+  let words = FixedArray::make(4, 0.0)
+  set_node_values_payload_capacity_word(words, 0, first)
+  set_node_values_payload_capacity_word(words, 2, second)
+  words
+}
+
+///|
 fn client_node_delivery_reservation_successor(
   reservation : @publication_host.ClientPublicationReadEvidenceReservation,
   maximum_reservations : Int64,
-  words : Array[Double],
-) -> Array[Double] {
+  words : FixedArray[Double],
+) -> FixedArray[Double] {
   guard reservation.insert_required &&
     words.length() == 8 &&
     client_node_submission_nonnegative_word64(words[0], words[1]) is Some(bytes) &&
@@ -73,12 +84,16 @@ fn client_node_delivery_reservation_successor(
     ) else {
     return []
   }
-  client_node_delivery_words([
+  let successor = FixedArray::make(8, 0.0)
+  set_node_values_payload_capacity_word(
+    successor,
+    0,
     bytes + reservation.amount.reserved_bytes,
-    objects + 1L,
-    count + 1L,
-    total + 1L,
-  ])
+  )
+  set_node_values_payload_capacity_word(successor, 2, objects + 1L)
+  set_node_values_payload_capacity_word(successor, 4, count + 1L)
+  set_node_values_payload_capacity_word(successor, 6, total + 1L)
+  successor
 }
 
 ///|
@@ -86,24 +101,28 @@ fn client_node_delivery_observe_evidence(
   observe : ClientNodeDeliveryEvidenceUsage,
   scope : String,
   limits : @publication_host.ClientJournalPhysicalInventory,
-) -> Result[@publication_host.ClientJournalPhysicalInventory, Int] {
-  observe(scope, client_node_delivery_words([limits.rows, limits.body_bytes]), words => {
-    guard words.length() == 4 &&
-      client_node_submission_nonnegative_word64(words[0], words[1])
-      is Some(rows) &&
-      client_node_submission_nonnegative_word64(words[2], words[3])
-      is Some(body_bytes) else {
-      return Err(2)
-    }
-    Ok({ rows, body_bytes, })
-  })
+) -> Result[@publication_host.ClientJournalPhysicalInventory, Int32] {
+  observe(
+    scope,
+    client_node_delivery_capacity_pair(limits.rows, limits.body_bytes),
+    words => {
+      guard words.length() == 4 &&
+        client_node_submission_nonnegative_word64(words[0], words[1])
+        is Some(rows) &&
+        client_node_submission_nonnegative_word64(words[2], words[3])
+        is Some(body_bytes) else {
+        return Err(2)
+      }
+      Ok({ rows, body_bytes, })
+    },
+  )
 }
 
 ///|
 fn client_node_delivery_stage_rows(
   offer : ClientNodeDeliveryStageRows,
   mutations : Array[@publication_host.ClientJournalPhysicalMutation],
-) -> Result[Array[Int64], Int] {
+) -> Result[Array[Int64], Int32] {
   let applied = offer(put => {
     for mutation in mutations {
       let expected = mutation.expected_revision
@@ -154,9 +173,9 @@ pub fn client_stage_node_values_sdk_first_delivery(
   principal : String,
   purpose : String,
   attempt_id : String,
-  max_bytes : Int,
-  max_results : Int,
-  max_reservations : Int,
+  max_bytes : Int32,
+  max_results : Int32,
+  max_reservations : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   observe_usage : ClientNodeDeliveryEvidenceUsage,
   reserve : ClientNodeDeliveryEvidenceReserve,
@@ -164,7 +183,7 @@ pub fn client_stage_node_values_sdk_first_delivery(
   current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalNodeValuesSDKDelivery?,
-  @client_local_run.LocalSDKReadDeliveryIssue[Int],
+  @client_local_run.LocalSDKReadDeliveryIssue[Int32],
 ] {
   let maximum = max_reservations.to_int64()
   let prepared = @client_local_run.prepare_local_node_values_sdk_first_delivery(
@@ -198,10 +217,10 @@ pub fn client_stage_node_values_sdk_first_delivery(
       if !reserve(
           key.namespace_name,
           key.key,
-          client_node_delivery_words([
+          client_node_delivery_capacity_pair(
             reservation.amount.reserved_bytes,
             reservation.amount.reserved_objects,
-          ]),
+          ),
           reservation.insert_required,
           words => {
             client_node_delivery_reservation_successor(

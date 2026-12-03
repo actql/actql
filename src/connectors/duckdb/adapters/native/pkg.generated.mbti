@@ -21,20 +21,22 @@ type Database
 pub fn Database::begin_transaction(Self) -> Result[Unit, NativeDuckDBIssue]
 pub fn Database::close(Self) -> Unit
 pub fn Database::commit_transaction(Self) -> Result[Unit, NativeDuckDBIssue]
-pub fn Database::prepare_stream_query(Self, String, Int, Int64, Int, Int) -> Result[Query, NativeDuckDBIssue]
+pub fn Database::prepare_stream_query(Self, String, Int32, Int64, Int32, Int32) -> Result[Query, NativeDuckDBIssue]
 pub fn Database::query_i64(Self, String) -> Result[Int64, NativeDuckDBIssue]
 pub fn Database::rollback_transaction(Self) -> Result[Unit, NativeDuckDBIssue]
-pub fn Database::stream_query(Self, String, Int, Int64, Int, Int) -> Result[Query, NativeDuckDBIssue]
+pub fn Database::stream_query(Self, String, Int32, Int64, Int32, Int32) -> Result[Query, NativeDuckDBIssue]
 
 type Library
 pub fn Library::open_database(Self, NativeDuckDBOpenLimits, path? : String) -> Result[Database, NativeDuckDBIssue]
 pub fn Library::version(Self) -> String
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NativeDuckDBChunk {
-  row_count : Int
+  row_count : Int32
   columns_json : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeDuckDBIssue {
   UnsupportedTarget
   InvalidLimits
@@ -43,32 +45,34 @@ pub(all) enum NativeDuckDBIssue {
   Query(String)
   CapacityExceeded
   Closed
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NativeDuckDBOpenLimits {
   memory_bytes : Int64
-  threads : Int
+  threads : Int32
   external_access : Bool
   read_only : Bool
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeDuckDBParameter {
   NullValue
   BooleanValue(Bool)
   DoubleValue(Double)
   TextValue(String)
-  DecimalValue(String, Int, Int)
-  DateValue(Int)
+  DecimalValue(String, Int32, Int32)
+  DateValue(Int32)
   TimestampValue(Int64)
-} derive(Eq, @debug.Debug)
+}
 
 type Query
-pub fn Query::bind_parameter(Self, Int, NativeDuckDBParameter) -> Result[Unit, NativeDuckDBIssue]
+pub fn Query::bind_parameter(Self, Int32, NativeDuckDBParameter) -> Result[Unit, NativeDuckDBIssue]
 pub fn Query::close(Self) -> Bool
 pub fn Query::execute(Self) -> Result[Unit, NativeDuckDBIssue]
 pub fn Query::fields_json(Self) -> Result[String, NativeDuckDBIssue]
 pub fn Query::next(Self) -> Result[NativeDuckDBChunk?, NativeDuckDBIssue]
-pub fn Query::parameter_count(Self) -> Int
+pub fn Query::parameter_count(Self) -> Int32
 
 // Type aliases
 

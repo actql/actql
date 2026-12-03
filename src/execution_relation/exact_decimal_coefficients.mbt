@@ -16,7 +16,7 @@ fn decimal_coefficient_magnitude(
 
 ///|
 // Quantization requests at most 38 powers, explicit division at most 76.
-fn decimal_scale_power(exponent : Int) -> @bigint.BigInt {
+fn decimal_scale_power(exponent : Int32) -> @bigint.BigInt {
   let ten = @bigint.BigInt::from_int(10)
   let mut factor = @bigint.BigInt::from_int(1)
   for _i = 0; _i < exponent; _i = _i + 1 {

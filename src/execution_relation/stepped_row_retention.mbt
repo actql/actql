@@ -6,7 +6,7 @@ priv struct SteppedRowRetention {
   names : Array[String]
   output : ValueBudget
   workspace : RowWorkspace
-  mut column : Int
+  mut column : Int32
   mut name : Bool
   mut measure : SteppedValueMeasure?
   mut closed : Bool

@@ -19,7 +19,7 @@ test "quoted output names use the same authored field identity in declarations a
       @check.check_parsed(expected, check_environment(), None, check_limits())
       is Checked(_),
     )
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -46,12 +46,12 @@ test "canonical quoted aliases remain usable through SQL and Pipe output scopes"
         "FROM pair |> SELECT x AS `é` |> RENAME `é` AS `line\\nname` |> WHERE `line\\nname` > 0 |> ORDER BY `line\\nname`",
       ),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
     ).unwrap()
-    let baseline = compile(
+    let baseline = @query_program.compile(
       @query.parse_query(control, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -71,7 +71,7 @@ test "canonical identifier collisions cannot create two output aliases" {
       "SELECT x AS `é`, y AS `e\\u0301` FROM pair", "SELECT x AS `line\\nname`, y AS `line\\rname` FROM pair",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -85,7 +85,7 @@ test "canonical identifier collisions cannot create two output aliases" {
 ///|
 test "canonical quoted spelling cannot restore a retired range alias" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM pair AS `e\\u0301` |> AS `current` |> SELECT `é`.x",
         syntax_limits(),

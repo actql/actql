@@ -23,7 +23,7 @@ pub(all) enum CapturedClientResultTransformationIssue {
 fn captured_client_result_selection_matches(
   selection : ClientResultTransformation,
   run : @strategy.CapturedDAG,
-  result : Int,
+  result : Int32,
 ) -> Bool {
   let graph = @strategy.captured_dag_graph(run)
   guard selection.result == result &&
@@ -41,10 +41,10 @@ fn captured_client_result_selection_matches(
 pub fn start_captured_client_result_transformation(
   selection : ClientResultTransformation,
   run : @strategy.CapturedDAG,
-  result : Int,
+  result : Int32,
   limits : PublicationOutputExportLimits,
   converted_output? : @execution.CompletedOutput,
-  max_pins? : Int = 0,
+  max_pins~ : Int32 = 0,
 ) -> Result[
   CapturedClientResultTransformation,
   CapturedClientResultTransformationIssue,
@@ -64,10 +64,10 @@ pub fn start_captured_client_result_transformation(
 ///|
 fn captured_result_publication_binding(
   run : @strategy.CapturedDAG,
-  result : Int,
+  result : Int32,
   definition? : @publication.PublicationContract,
 ) -> Result[
-  (Int, @execution.ManagedResultOccurrence, @publication.PublicationContract),
+  (Int32, @execution.ManagedResultOccurrence, @publication.PublicationContract),
   CapturedClientResultTransformationIssue,
 ] {
   let graph = @strategy.captured_dag_graph(run)
@@ -96,10 +96,10 @@ fn captured_result_publication_binding(
 /// managed representation must instead provide its exact re-admission bridge.
 pub fn start_captured_result_publication_export(
   run : @strategy.CapturedDAG,
-  result : Int,
+  result : Int32,
   limits : PublicationOutputExportLimits,
   converted_output? : @execution.CompletedOutput,
-  max_pins? : Int = 0,
+  max_pins~ : Int32 = 0,
 ) -> Result[
   CapturedClientResultTransformation,
   CapturedClientResultTransformationIssue,
@@ -208,12 +208,12 @@ pub fn start_captured_result_publication_export(
 pub fn[T] start_captured_managed_result_transformation(
   selection : ClientResultTransformation,
   run : @strategy.CapturedDAG,
-  result : Int,
+  result : Int32,
   managed : @execution.ManagedCompletedOutput[T],
   bridge : @execution.ManagedPublicationBridge[T],
   output : @execution.CompletedOutput,
   limits : PublicationOutputExportLimits,
-  max_pins? : Int = 0,
+  max_pins~ : Int32 = 0,
 ) -> Result[
   CapturedClientResultTransformation,
   CapturedClientResultTransformationIssue,
@@ -237,12 +237,12 @@ pub fn[T] start_captured_managed_result_transformation(
 /// this Run's exact Result and verify the live bridge's completed generation.
 pub fn[T] start_captured_managed_result_publication_export(
   run : @strategy.CapturedDAG,
-  result : Int,
+  result : Int32,
   managed : @execution.ManagedCompletedOutput[T],
   bridge : @execution.ManagedPublicationBridge[T],
   output : @execution.CompletedOutput,
   limits : PublicationOutputExportLimits,
-  max_pins? : Int = 0,
+  max_pins~ : Int32 = 0,
   definition? : @publication.PublicationContract,
 ) -> Result[
   CapturedClientResultTransformation,
@@ -306,9 +306,9 @@ pub fn[T] start_captured_managed_result_publication_export(
 ///|
 pub fn CapturedClientResultTransformation::advance(
   self : CapturedClientResultTransformation,
-  quantum : Int,
-  before_metadata? : ((@execution.ExecutionCapacity) -> Bool)? = None,
-) -> Result[(Bool, Int), CapturedClientResultTransformationIssue] {
+  quantum : Int32,
+  before_metadata~ : ((@execution.ExecutionCapacity) -> Bool)? = None,
+) -> Result[(Bool, Int32), CapturedClientResultTransformationIssue] {
   if self.borrow is None {
     return Err(InvalidState)
   }
@@ -322,7 +322,7 @@ pub fn CapturedClientResultTransformation::advance(
 /// same slice when the transformation is ready.
 pub fn CapturedClientResultTransformation::advance_and_finish(
   self : CapturedClientResultTransformation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[PublicationOutputExport?, CapturedClientResultTransformationIssue] {
   self
   .advance(quantum)
@@ -340,8 +340,8 @@ pub fn CapturedClientResultTransformation::advance_and_finish(
 /// this delta before interpreting the semantic refusal or cancelling custody.
 pub fn CapturedClientResultTransformation::advance_progress(
   self : CapturedClientResultTransformation,
-  quantum : Int,
-) -> (Bool, Int, CapturedClientResultTransformationIssue?) {
+  quantum : Int32,
+) -> (Bool, Int32, CapturedClientResultTransformationIssue?) {
   if self.borrow is None {
     return (false, 0, Some(InvalidState))
   }
@@ -377,7 +377,7 @@ pub fn captured_client_result_transformation_retained(
 ///|
 pub fn CapturedClientResultTransformation::finish(
   self : CapturedClientResultTransformation,
-  handoff? : Ref[PublicationOutputExport?]? = None,
+  handoff~ : Ref[PublicationOutputExport?]? = None,
 ) -> Result[PublicationOutputExport, CapturedClientResultTransformationIssue] {
   guard self.borrow is Some(borrow) && self.finish_handoff is None else {
     return Err(InvalidState)

@@ -62,7 +62,9 @@ test "cross join lowering rejects invalid preparation limits" {
 }
 
 ///|
-fn cross_join_parameter_owner(value : Int) -> @lowering_relation.BoundPrepared {
+fn cross_join_parameter_owner(
+  value : Int32,
+) -> @lowering_relation.BoundPrepared {
   let declarations = @parameter.read_declarations(
     Some(cursor("{\"cap\":{\"type\":\"number\",\"nullable\":false}}")),
     { max_parameters: 1, max_nodes: 10, max_depth: 10, max_text_bytes: 100, },

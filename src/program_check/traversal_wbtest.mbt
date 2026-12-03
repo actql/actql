@@ -1,9 +1,9 @@
 ///|
 fn local_traversal_capacity_fixture(
   environment : @environment.WireEnvironment,
-  operation_name? : String = "traverse",
-  step? : Int = 3,
-  proofs? : Array[@wire.ProgramProofClaim] = [],
+  operation_name~ : String = "traverse",
+  step~ : Int32 = 3,
+  proofs~ : Array[@wire.ProgramProofClaim] = [],
 ) -> @host.HostSources raise @encode.EncodeFailure {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {

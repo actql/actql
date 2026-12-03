@@ -9,13 +9,13 @@ test "whole Source dispatch uses its exact Plan graph and existing Run Ledger" {
     text=document,
     environment=Some(pure_provider_environment(declaration)),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("unfiltered whole Source must check")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -170,7 +170,7 @@ test "source-free dispatch reads its retained Request Plan without a captured So
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
@@ -215,7 +215,7 @@ test "source-free Result placement refuses foreign missing and retired originals
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),

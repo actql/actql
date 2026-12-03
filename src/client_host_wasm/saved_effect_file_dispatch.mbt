@@ -1,17 +1,17 @@
 ///|
-const SAVED_EFFECT_FILE_DISPATCH_KIND : Int = 22
+const SAVED_EFFECT_FILE_DISPATCH_KIND : Int32 = 22
 
 ///|
-const SAVED_EFFECT_FILE_DISPATCH_FIELD_KIND : Int = 23
+const SAVED_EFFECT_FILE_DISPATCH_FIELD_KIND : Int32 = 23
 
 ///|
-const SAVED_EFFECT_FILE_DISPATCH_HEADER : Int = 237
+const SAVED_EFFECT_FILE_DISPATCH_HEADER : Int32 = 237
 
 ///|
 priv struct StoredSavedEffectFileDispatch {
-  parent : Int
-  application : Int
-  index : Int
+  parent : Int32
+  application : Int32
+  index : Int32
   capacity : @resources.CapacityReservation
   original : @host.ClientEffectSavedFileDispatch
   mut operation_attempted : Bool
@@ -22,7 +22,7 @@ fn produce_saved_effect_file_dispatch(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   let candidate = match
@@ -78,7 +78,7 @@ fn produce_saved_effect_file_dispatch(
     }
     grow_to(needed)
   }
-  let fund = (bytes : Int, nodes : Int, _) => {
+  let fund = (bytes : Int32, nodes : Int32, _) => {
     guard @host.client_protocol_metadata_construction_bytes(
         bytes,
         nodes.to_int64(),
@@ -267,7 +267,7 @@ fn observe_saved_effect_file_dispatch(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   guard record.append_plan is EffectFileDispatch(dispatch) &&
     value.submissions.get(dispatch.application) is Some(holder) &&
     holder.append_plan is EffectApplication(_) &&
@@ -332,7 +332,7 @@ fn produce_saved_effect_file_dispatch_field(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   guard saved_effect_decision_parent(
@@ -379,18 +379,18 @@ fn produce_saved_effect_file_dispatch_field(
 }
 
 ///|
-fn saved_effect_file_dispatch_kind(kind : Int) -> Bool {
+fn saved_effect_file_dispatch_kind(kind : Int32) -> Bool {
   kind == SAVED_EFFECT_FILE_DISPATCH_KIND ||
   kind == SAVED_EFFECT_FILE_DISPATCH_FIELD_KIND
 }
 
 ///|
 priv struct SavedEffectDispatchEntry {
-  parent : Int
+  parent : Int32
   holder : StoredSubmissionProjection
   input : Bytes
-  application : Int
-  index : Int
+  application : Int32
+  index : Int32
   previous : @host.ClientEffectSavedFileTerminal?
 }
 
@@ -399,7 +399,7 @@ fn select_saved_effect_file_dispatch(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[SavedEffectDispatchEntry, Int] {
+) -> Result[SavedEffectDispatchEntry, Int32] {
   if saved_effect_decision_parent(value, record, SAVED_EFFECT_APPLICATION_KIND)
     is Some((parent, holder, input)) &&
     holder.append_plan is EffectApplication(application) {
@@ -447,10 +447,10 @@ fn select_saved_effect_file_dispatch(
 ///|
 fn require_saved_effect_file_prefix(
   value : Instance,
-  last : Int,
-  physical : Int,
-  check : () -> Result[Unit, Int],
-) -> Result[Unit, Int] {
+  last : Int32,
+  physical : Int32,
+  check : () -> Result[Unit, Int32],
+) -> Result[Unit, Int32] {
   let mut parent = Some(last)
   while parent is Some(handle) {
     guard value.submissions.get(handle) is Some(holder) &&

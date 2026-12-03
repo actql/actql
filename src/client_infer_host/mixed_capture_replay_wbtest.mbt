@@ -3,12 +3,12 @@
 // The second observation is an authored current-version fixture, not evidence
 // of a new installed provider/profile or a conversion of the first record.
 fn mixed_capture_replay_fixture(
-  nullable? : Bool = false,
-  input_known? : Bool = false,
-  output_known? : Bool = false,
-  metadata_kind? : String = "nonempty",
-  changed_field? : String? = None,
-) -> (@publication.ModelCaptureBundleRead, Array[String], Ref[Int]) raise {
+  nullable~ : Bool = false,
+  input_known~ : Bool = false,
+  output_known~ : Bool = false,
+  metadata_kind~ : String = "nonempty",
+  changed_field~ : String? = None,
+) -> (@publication.ModelCaptureBundleRead, Array[String], Ref[Int32]) raise {
   let calls = Ref(0)
   let original = contract_capacity_start(calls, 2, 133072L)
   assert_true(fixture_finish(original) is Complete(_, ..))

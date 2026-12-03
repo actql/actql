@@ -1,9 +1,9 @@
 ///|
 // Independent declared Source facts, not keys inferred from the supplied pages.
 fn source_relation_keys_declaration(
-  drop_key? : Bool = false,
-  scores? : Bool = false,
-  keys? : Bool = true,
+  drop_key~ : Bool = false,
+  scores~ : Bool = false,
+  keys~ : Bool = true,
 ) -> @row_host.RowDeclaration {
   let schema_wire = if drop_key {
     "{\"id\":{\"nullable\":false,\"type\":\"number\"},\"payload\":{\"nullable\":false,\"type\":\"number\"}}"
@@ -62,9 +62,9 @@ fn source_relation_keys_declaration(
 ///|
 fn source_relation_keys_requirement(
   declaration : @row_host.RowDeclaration,
-  drop_key? : Bool = false,
-  scores? : Bool = false,
-  keys? : Bool = true,
+  drop_key~ : Bool = false,
+  scores~ : Bool = false,
+  keys~ : Bool = true,
 ) -> @planning.QueryRequirement raise {
   let (schemas, capabilities) = @row_host.row_declaration_evidence_members(
     declaration,
@@ -143,8 +143,8 @@ fn source_relation_keys_requirement(
 ///|
 fn source_relation_keys_run(
   nonce : String,
-  drop_key? : Bool = false,
-  scores? : Bool = false,
+  drop_key~ : Bool = false,
+  scores~ : Bool = false,
 ) -> (@row_host.RowRun, @resources.Ledger) raise {
   let declaration = source_relation_keys_declaration(drop_key~, scores~)
   let requirement = source_relation_keys_requirement(
@@ -248,9 +248,9 @@ test "SourceView key rejects identical duplicate pages even when the filter remo
       is Err(
         Evidence(
           Attempt(
-            Residual(Execution(Execution(InputKey(0, DuplicateKey(0, 1)))))
-          )
-        )
+            Residual(Execution(Execution(InputKey(0, DuplicateKey(0, 1))))),
+          ),
+        ),
       ),
     )
     row_page_assert_closed(run, ledger)
@@ -277,8 +277,8 @@ test "dropping the input key cannot discard the original SourceView validation o
     @row_host.capture_row_run(run)
     is Err(
       Evidence(
-        Attempt(Residual(Execution(Execution(InputKey(0, DuplicateKey(0, 1))))))
-      )
+        Attempt(Residual(Execution(Execution(InputKey(0, DuplicateKey(0, 1)))))),
+      ),
     ),
   )
   row_page_assert_closed(run, ledger)

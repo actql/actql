@@ -1,6 +1,6 @@
 // Optional DATA on the SAME failed advance; never a new error, execution or
 // cleanup owner. Only the original Core getter can select the closed reason.
-import {runtimeIsError, runtimeIsBoxedSome, runtimeField, runtimeOptionalField, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeIsError, runtimeField, runtimeOptionalField, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 
 import type {prepareLocalRetainedOutput} from './retained-output.mjs';
 
@@ -84,8 +84,7 @@ export function checkedLocalManagedAdvance<Value extends SynchronousResult>(moon
           Object.getOwnPropertyDescriptor(error as object, 'code')?.value === 'MoonBitHostFailure') {
         const projectCapture = moon.strategyModule_local_ManagedAdvanceCaptureWork;
         if (typeof projectCapture === 'function') {
-          const captureOption = Reflect.apply(projectCapture, moon, [result]);
-          const capture = runtimeIsBoxedSome(captureOption) ? runtimeField(captureOption, 0) : undefined;
+          const capture = runtimeUnboxedReferenceOption(Reflect.apply(projectCapture, moon, [result]));
           if (Array.isArray(capture) && capture.length === 2) {
             const step = Object.getOwnPropertyDescriptor(capture, '0')?.value;
             const workLimit = Object.getOwnPropertyDescriptor(capture, '1')?.value;

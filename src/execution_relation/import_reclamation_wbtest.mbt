@@ -1,7 +1,7 @@
 ///|
 fn buffered_bridge_reclamation_fixture() -> (
-  ManagedProducerBridge[Int],
-  ManagedCompletedOutput[Int],
+  ManagedProducerBridge[Int32],
+  ManagedCompletedOutput[Int32],
 ) raise {
   let owner = capture_fixture()
   let source = managed_read_fixture(owner, Ref(true), row_count=24)
@@ -33,7 +33,7 @@ fn buffered_bridge_reclamation_fixture() -> (
 }
 
 ///|
-fn private_import_row_entries(buffer : AdmittedRowBuffer) -> Int {
+fn private_import_row_entries(buffer : AdmittedRowBuffer) -> Int32 {
   buffer.rows.fold(init=buffer.rows.length(), (count, row) => {
     count + row.length()
   }) +
@@ -119,7 +119,7 @@ test "bridge handoff revocation never clears transferred immutable rows" {
 
 ///|
 fn buffered_completed_import_fixture(
-  reverse? : Bool = false,
+  reverse~ : Bool = false,
 ) -> (CompletedOutputImport, CompletedOutput) raise {
   let owner = capture_fixture()
   let (source, _) = retained_fixture(owner, Ref(true), row_count=24)

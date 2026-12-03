@@ -17,7 +17,7 @@ extern "C" fn sha256_ready_ffi(hash : Sha256Hasher) -> Bool = "actql_native_sign
 extern "C" fn sha256_update_ffi(
   hash : Sha256Hasher,
   bytes : Bytes,
-  length : Int,
+  length : Int32,
 ) -> Bool = "actql_native_signature_sha256_update"
 
 ///|
@@ -28,8 +28,8 @@ extern "C" fn sha256_finish_ffi(hash : Sha256Hasher) -> Bytes = "actql_native_si
 #borrow(path)
 extern "C" fn load_library_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
 ) -> Library = "actql_native_signature_load_library"
 
 ///|
@@ -52,7 +52,7 @@ pub fn Library::require_current(
 
 ///|
 #borrow(library)
-extern "C" fn library_close_ffi(library : Library) -> Int = "actql_native_signature_library_close"
+extern "C" fn library_close_ffi(library : Library) -> Int32 = "actql_native_signature_library_close"
 
 ///|
 #borrow(hash)
@@ -89,13 +89,13 @@ pub fn Sha256Hasher::close_checked(
 
 ///|
 #borrow(library)
-extern "C" fn library_diagnostic_ceiling_ffi(library : Library) -> Int = "actql_native_signature_library_diagnostic_ceiling"
+extern "C" fn library_diagnostic_ceiling_ffi(library : Library) -> Int32 = "actql_native_signature_library_diagnostic_ceiling"
 
 ///|
 /// Read the positive ceiling installed on this original ready Library.
 /// Legacy omission and unavailable handles return None. This immutable fact
 /// neither reserves memory nor grants signing/read permission or cleanup ACK.
-pub fn Library::diagnostic_ceiling(self : Library) -> Int? {
+pub fn Library::diagnostic_ceiling(self : Library) -> Int32? {
   let ceiling = library_diagnostic_ceiling_ffi(self)
   if ceiling > 0 {
     Some(ceiling)
@@ -113,21 +113,21 @@ extern "C" fn library_error_ffi(library : Library) -> Bytes = "actql_native_sign
 extern "C" fn verify_ed25519_ffi(
   library : Library,
   public_key : Bytes,
-  public_key_length : Int,
+  public_key_length : Int32,
   message : Bytes,
-  message_length : Int,
+  message_length : Int32,
   signature : Bytes,
-  signature_length : Int,
-) -> Int = "actql_native_signature_verify_ed25519"
+  signature_length : Int32,
+) -> Int32 = "actql_native_signature_verify_ed25519"
 
 ///|
 #borrow(library, private_key, message)
 extern "C" fn sign_ed25519_ffi(
   library : Library,
   private_key : Bytes,
-  private_key_length : Int,
+  private_key_length : Int32,
   message : Bytes,
-  message_length : Int,
+  message_length : Int32,
 ) -> Bytes = "actql_native_signature_sign_ed25519"
 
 ///|
@@ -135,10 +135,10 @@ extern "C" fn sign_ed25519_ffi(
 extern "C" fn ed25519_public_key_raw32_ffi(
   library : Library,
   public_key : Bytes,
-  public_key_length : Int,
+  public_key_length : Int32,
   output : Bytes,
-  output_length : Int,
-) -> Int = "actql_native_signature_ed25519_public_key_raw32"
+  output_length : Int32,
+) -> Int32 = "actql_native_signature_ed25519_public_key_raw32"
 
 ///|
 /// Comparison-only public key projection using the selected Library.
@@ -221,16 +221,16 @@ fn library_message(library : Library) -> String {
 
 ///|
 #borrow(library)
-extern "C" fn random_bytes_ffi(library : Library, length : Int) -> Bytes = "actql_native_signature_random_bytes"
+extern "C" fn random_bytes_ffi(library : Library, length : Int32) -> Bytes = "actql_native_signature_random_bytes"
 
 ///|
 #borrow(library, key, message)
 extern "C" fn hmac_sha256_ffi(
   library : Library,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   message : Bytes,
-  message_length : Int,
+  message_length : Int32,
 ) -> Bytes = "actql_native_signature_hmac_sha256"
 
 ///|
@@ -239,14 +239,14 @@ extern "C" fn equal_tag_ffi(
   library : Library,
   expected : Bytes,
   supplied : Bytes,
-) -> Int = "actql_native_signature_equal_tag"
+) -> Int32 = "actql_native_signature_equal_tag"
 
 ///|
 /// Physical randomness for retained Host keys and nonces. This does not create
 /// an epoch, admission fact, credential or permission by itself.
 pub fn Library::random_bytes(
   self : Library,
-  length : Int,
+  length : Int32,
 ) -> Result[Bytes, NativeSignatureIssue] {
   if length < 1 || length > 4096 {
     return Err(InvalidInput)
@@ -327,7 +327,7 @@ pub fn Sha256Hasher::finish_hex(
   if digest.length() != 32 {
     return Err(Verification("SHA-256 finalization failed"))
   }
-  let builder = StringBuilder(size_hint=64)
+  let builder = StringBuilder(capacity=64)
   for byte in digest {
     let part = byte.to_hex()
     if part.length() == 1 {
@@ -343,7 +343,7 @@ pub fn Sha256Hasher::finish_hex(
 /// Omission preserves legacy behavior; this bound issues no funding/authority.
 pub fn load_library(
   path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Library, NativeSignatureIssue] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(InvalidInput)
@@ -406,12 +406,12 @@ pub fn Library::verify_ed25519(
 extern "C" fn private_cipher_ffi(
   library : Library,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   aad : Bytes,
-  aad_length : Int,
+  aad_length : Int32,
   input : Bytes,
-  input_length : Int,
-  encrypt : Int,
+  input_length : Int32,
+  encrypt : Int32,
 ) -> Bytes = "actql_native_private_evidence_cipher"
 
 ///|

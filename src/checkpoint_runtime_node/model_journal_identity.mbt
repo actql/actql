@@ -5,7 +5,7 @@
 fn model_journal_closed(
   value : Json,
   required : Array[String],
-  optional? : Array[String] = [],
+  optional~ : Array[String] = [],
 ) -> Unit raise ModelBridgeFailure {
   guard value is Object(fields) else {
     raise ModelBridgeFailed("InvalidModelJournalObject")

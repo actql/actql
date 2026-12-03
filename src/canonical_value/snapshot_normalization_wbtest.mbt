@@ -1,5 +1,5 @@
 ///|
-fn snapshot_normalization_depth(cp : Int) -> Int {
+fn snapshot_normalization_depth(cp : Int32) -> Int32 {
   match lookup_int(canonical_decomposition_keys, cp) {
     None => 1
     Some(index) => {
@@ -23,7 +23,7 @@ test "snapshot normalization pinned recursive expansion proof" {
   let mut deepest = 0
   let mut largest_utf16_ratio = 0L
   for cp in canonical_decomposition_keys {
-    let values : Array[Int] = []
+    let values : Array[Int32] = []
     append_canonical_decomposition(cp, values)
     assert_true(values.length() <= 4)
     let mut units = 0L
@@ -49,7 +49,7 @@ test "snapshot normalization pinned recursive expansion proof" {
   assert_eq(canonical_decomposition_max_scalar_expansion, 4L)
   assert_eq(canonical_decomposition_max_utf16_expansion, 4L)
   for cp in [0xAC00, 0xAC01, 0xD7A3] {
-    let values : Array[Int] = []
+    let values : Array[Int32] = []
     append_canonical_decomposition(cp, values)
     assert_true(values.length() <= 3)
   }

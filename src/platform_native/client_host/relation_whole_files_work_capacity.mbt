@@ -31,7 +31,7 @@ let native_whole_model_start_control_bytes : Int64 = @execution.preparation_repr
 pub fn native_relation_whole_files_work_control_capacity(
   sources : Array[NativeRelationFileWholeSource],
   graph : @strategy.CheckedDAG,
-  model? : Bool = false,
+  model~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   let count = sources.length()
   if count <= 0 {
@@ -123,7 +123,7 @@ pub fn native_relation_whole_files_work_control_capacity(
 pub fn native_relation_whole_files_entry_read_capacity(
   sources : Array[NativeRelationFileWholeSource],
   graph : @strategy.CheckedDAG,
-  model? : Bool = false,
+  model~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   guard native_relation_whole_files_work_control_capacity(
       sources,

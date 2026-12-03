@@ -3,13 +3,13 @@
 /// custody does not replace current Source or Effect authorization.
 pub fn prepared_client_effect_publication_policy_bodies(
   value : PreparedClientEffectComputation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((Int, Int, Int) -> Bool)? = None,
-  retained_body_keys? : Map[String, String]? = None,
-  retain_catalog? : Bool = true,
-  before_measure? : ((Int, Int) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  retained_body_keys~ : Map[String, String]? = None,
+  retain_catalog~ : Bool = true,
+  before_measure~ : ((Int32, Int32) -> Bool)? = None,
 ) -> Result[Array[(String, String, String)], @checked.LocalDependencyBodyIssue] {
   guard prepared_client_effect_publication_data_policy_cid(value) is Some(cid) else {
     return Err(MissingDependency)
@@ -36,10 +36,10 @@ pub fn prepared_client_effect_publication_policy_bodies(
 /// authorize read/egress or replace unknown provenance with public.
 pub fn prepared_client_publication_policy_bodies(
   value : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((Int, Int, Int) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[Array[(String, String, String)], @checked.LocalDependencyBodyIssue] {
   guard prepared_client_publication_data_policy_cid(value) is Some(cid) else {
     return Err(MissingDependency)
@@ -59,23 +59,23 @@ pub fn prepared_client_publication_policy_bodies(
 fn checked_client_publication_policy_bodies(
   program : @checked.CheckedProgram,
   cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  retain_catalog? : Bool = false,
-  before_body? : ((Int, Int, Int) -> Bool)? = None,
-  retained_body_keys? : Map[String, String]? = None,
-  admitted_body? : ((@publication.CapturedEffectDependencyBody, Int) -> Result[
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retain_catalog~ : Bool = false,
+  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  retained_body_keys~ : Map[String, String]? = None,
+  admitted_body~ : ((@publication.CapturedEffectDependencyBody, Int32) -> Result[
     Unit,
     @checked.LocalDependencyBodyIssue,
   ])? = None,
-  before_emit? : ((Int, Int, Int) -> Bool)? = None,
-  before_catalog_emit? : ((Int, Int, Int) -> Bool)? = None,
-  before_measure? : ((Int, Int) -> Bool)? = None,
-  current? : (() -> Bool)? = None,
+  before_emit~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_catalog_emit~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_measure~ : ((Int32, Int32) -> Bool)? = None,
+  current~ : (() -> Bool)? = None,
 ) -> Result[Array[(String, String, String)], @checked.LocalDependencyBodyIssue] {
-  let remaining = Int::min(max_bytes, 16777216)
-  let mut work = Int::min(max_nodes, 4096)
+  let remaining = Int32::min(max_bytes, 16777216)
+  let mut work = Int32::min(max_nodes, 4096)
   let count = @checked.unit_count(program)
   if count > work {
     return Err(BudgetExceeded)
@@ -124,25 +124,25 @@ fn checked_client_publication_policy_bodies(
 fn checked_client_source_policy_bodies(
   program : @checked.CheckedProgram,
   policy : @checked.PublicationSourcePolicy,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : Int,
-  retain_catalog? : Bool = false,
-  retained_body_keys? : Map[String, String]? = None,
-  before_body? : ((Int, Int, Int) -> Bool)? = None,
-  admitted_body? : ((@publication.CapturedEffectDependencyBody, Int) -> Result[
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : Int32,
+  retain_catalog~ : Bool = false,
+  retained_body_keys~ : Map[String, String]? = None,
+  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  admitted_body~ : ((@publication.CapturedEffectDependencyBody, Int32) -> Result[
     Unit,
     @checked.LocalDependencyBodyIssue,
   ])? = None,
-  before_emit? : ((Int, Int, Int) -> Bool)? = None,
-  before_catalog_emit? : ((Int, Int, Int) -> Bool)? = None,
-  before_measure? : ((Int, Int) -> Bool)? = None,
-  current? : (() -> Bool)? = None,
+  before_emit~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_catalog_emit~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_measure~ : ((Int32, Int32) -> Bool)? = None,
+  current~ : (() -> Bool)? = None,
 ) -> Result[Array[(String, String, String)], @checked.LocalDependencyBodyIssue] {
   let mut remaining_work = work
   let cid = policy.cid
-  let mut remaining = Int::min(max_bytes, 16777216)
+  let mut remaining = Int32::min(max_bytes, 16777216)
   let bodies : Array[(String, String, String)] = []
   let seen : Map[String, Bool] = Map([])
   let emit_funding = if before_emit is Some(_) {
@@ -152,10 +152,10 @@ fn checked_client_source_policy_bodies(
   }
   fn retain(
     identity : String,
-    live_keys : Int,
-    emitter_depth : Int,
+    live_keys : Int32,
+    emitter_depth : Int32,
     emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
-    receive : ((@publication.CapturedEffectDependencyBody, Int) -> Result[
+    receive : ((@publication.CapturedEffectDependencyBody, Int32) -> Result[
       Unit,
       @checked.LocalDependencyBodyIssue,
     ])?,
@@ -170,7 +170,7 @@ fn checked_client_source_policy_bodies(
     }
     if emit_funding is Some(prepare) {
       if before_measure is Some(fund) {
-        if !fund(live_keys, Int::min(max_depth, emitter_depth)) {
+        if !fund(live_keys, Int32::min(max_depth, emitter_depth)) {
           return Err(BudgetExceeded)
         }
         if current is Some(available) && !available() {
@@ -404,11 +404,11 @@ fn checked_client_source_policy_bodies(
         [admitted[0]],
         0,
         {
-          max_entries: Int::min(max_nodes, 4096),
-          max_total_bytes: Int::min(max_bytes, 16777216),
+          max_entries: Int32::min(max_nodes, 4096),
+          max_total_bytes: Int32::min(max_bytes, 16777216),
           // The dependency graph keeps its own existing depth ceiling.
-          max_depth: Int::min(max_depth, 64),
-          max_references: Int::min(max_nodes, 4096),
+          max_depth: Int32::min(max_depth, 64),
+          max_references: Int32::min(max_nodes, 4096),
         },
       ) {
       Ok(_) => ()
@@ -418,7 +418,7 @@ fn checked_client_source_policy_bodies(
         | @publication.EntryLimit
         | @publication.ByteLimit
         | @publication.ReferenceLimit
-        | @publication.DepthLimit
+        | @publication.DepthLimit,
       ) => return Err(BudgetExceeded)
       Err(_) => return Err(ForeignBody)
     }
@@ -432,9 +432,9 @@ fn checked_client_source_policy_bodies(
 /// never synthesized from a CID or copied from unrelated installations.
 pub fn client_compiled_run_publication_policy_bodies(
   value : ClientCompiledRun,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[(String, String, String)], @checked.LocalDependencyBodyIssue] {
   if value.compilation is Effects(_) {
     return Err(ForeignBody)
@@ -468,17 +468,17 @@ pub fn client_compiled_run_publication_policy_bodies(
 /// issues execution, access, Store custody or a physical cleanup receipt.
 fn capture_checked_client_catalog_dependency(
   program : @checked.CheckedProgram,
-  stage : Int,
+  stage : Int32,
   kind : String,
   identity : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body : ((Int, Int, Int) -> Bool)?,
-  before_emit? : ((Int, Int, Int) -> Bool)? = None,
-  current? : (() -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((Int32, Int32, Int32) -> Bool)?,
+  before_emit~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  current~ : (() -> Bool)? = None,
 ) -> Result[
-  (@publication.CapturedEffectDependencyBody, Int),
+  (@publication.CapturedEffectDependencyBody, Int32),
   @checked.LocalDependencyBodyIssue,
 ] {
   let mut bytes = 0

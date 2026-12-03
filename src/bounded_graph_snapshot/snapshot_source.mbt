@@ -12,16 +12,16 @@ pub fn take_output(value : Preparation) -> Result[String, Issue] {
 }
 
 ///|
-pub fn edge_key_at(value : Snapshot, index : Int) -> String? {
+pub fn edge_key_at(value : Snapshot, index : Int32) -> String? {
   @sort.key_component_at(value.edge_sort, index, 0)
 }
 
 ///|
 fn source_definition_index(
   source : SnapshotSource,
-  index : Int,
+  index : Int32,
   edge~ : Bool,
-) -> Int? {
+) -> Int32? {
   match source {
     Stored(storage) =>
       if edge {
@@ -47,7 +47,7 @@ fn source_definition_index(
 fn source_element_definition(
   source : SnapshotSource,
   graph : @carrier.Graph,
-  index : Int,
+  index : Int32,
   edge~ : Bool,
 ) -> @carrier.GraphNodeDefinition? {
   let profile = @carrier.graph_definition(graph)
@@ -65,7 +65,7 @@ fn source_element_definition(
 fn source_properties(
   source : SnapshotSource,
   graph : @carrier.Graph,
-  index : Int,
+  index : Int32,
   edge~ : Bool,
 ) -> @carrier.Knowledge? {
   source_element_definition(source, graph, index, edge~).map(
@@ -77,7 +77,7 @@ fn source_properties(
 fn source_property_keys(
   source : SnapshotSource,
   graph : @carrier.Graph,
-  index : Int,
+  index : Int32,
   edge~ : Bool,
 ) -> Result[Array[@value.CheckedValue], Issue] {
   guard source_element_definition(source, graph, index, edge~)
@@ -114,7 +114,7 @@ fn source_property_keys(
 ///|
 fn source_property_order_key(
   source : SnapshotSource,
-  index : Int,
+  index : Int32,
   edge~ : Bool,
 ) -> Result[String, Issue] {
   let key = match source {
@@ -145,7 +145,7 @@ fn source_property_order_key(
 ///|
 fn source_property_edge_identity(
   source : SnapshotSource,
-  index : Int,
+  index : Int32,
 ) -> @value.CheckedValue? {
   match source {
     Stored(storage) => @storage.edge_identity(storage, index)

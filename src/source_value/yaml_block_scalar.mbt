@@ -8,7 +8,7 @@ priv struct ScalarLine {
 ///|
 fn Parser::yaml_block_scalar(
   self : Parser,
-  parent_indent : Int,
+  parent_indent : Int32,
 ) -> String raise ParseAbort {
   let folded = self.yaml_take() == 0x3e
   let mut indicator = 0

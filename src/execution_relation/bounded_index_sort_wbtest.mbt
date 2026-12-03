@@ -1,8 +1,8 @@
 ///|
 fn start_bounded_index_sort(
   control : @bounded.Control,
-  count : Int,
-  compare : (Int, Int) -> Result[Int, RowIssue],
+  count : Int32,
+  compare : (Int32, Int32) -> Result[Int32, RowIssue],
 ) -> BoundedIndexSort? {
   start_bounded_index_sort_stepped(control, count, (left, right) => {
     compare(left, right).map(value => Some(value))

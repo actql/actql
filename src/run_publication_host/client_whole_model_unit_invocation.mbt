@@ -46,11 +46,11 @@ pub fn issue_client_whole_model_unit_invocation(
   call : ClientInferCallScope,
   model : @publication.CapturedEffectDependencyBody,
   outcome : @execution.CompletedRelationExportReceipt,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   original_current : () -> Bool,
-  fund_controls : (Int) -> Bool,
+  fund_controls : (Int32) -> Bool,
   fund_body : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[ClientWholeLocalUnitInvocation, ClientEffectLocalInvocationIssue] {
   let compiled = scope.origin.compiled

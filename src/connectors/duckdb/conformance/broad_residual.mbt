@@ -12,7 +12,7 @@ pub fn broad_residual(
   registry_json : String,
   values_json : String,
   fragment_json : String,
-  output_rows : Int,
+  output_rows : Int32,
 ) -> String {
   guard value.captured is Some(input) else { return "null" }
   try {

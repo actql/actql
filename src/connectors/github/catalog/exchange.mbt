@@ -28,9 +28,10 @@ pub fn request_headers() -> Array[(String, String)] {
 
 ///|
 /// A bounded header observation as the common exchange returns it.
+#derive(Eq, Debug)
 pub(all) struct HeaderObservation {
   entries : Array[(String, String)]
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn header_value(headers : HeaderObservation, name : String) -> String? {
@@ -62,12 +63,13 @@ fn decimal(text : String) -> Int64? {
 /// What a rate-limit observation lets the next step do. `retry_after_seconds`
 /// and `reset_epoch_seconds` are the provider's own basis; the connector never
 /// waits on them itself.
+#derive(Eq, Debug)
 pub(all) struct RateLimitBasis {
   retry_after_seconds : Int64?
   reset_epoch_seconds : Int64?
   remaining : Int64?
   resource : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn rate_limit_basis(headers : HeaderObservation) -> RateLimitBasis {
@@ -86,6 +88,7 @@ pub fn rate_limit_basis(headers : HeaderObservation) -> RateLimitBasis {
 /// rate limits as 429 or 403; a 403 is a rate limit only when its headers say
 /// so (`retry-after`, or no remaining quota). Every other 401/403 is an
 /// authorization denial.
+#derive(Eq, Debug)
 pub(all) enum ExchangeFailure {
   RateLimited(RateLimitBasis)
   PermissionDenied
@@ -93,12 +96,12 @@ pub(all) enum ExchangeFailure {
   Gone
   Unprocessable
   ProviderUnavailable
-  Unexpected(Int)
-} derive(Eq, Debug)
+  Unexpected(Int32)
+}
 
 ///|
 pub fn classify_failure(
-  status : Int,
+  status : Int32,
   headers : HeaderObservation,
 ) -> ExchangeFailure {
   let basis = rate_limit_basis(headers)

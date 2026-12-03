@@ -1,23 +1,25 @@
 ///|
 pub(all) struct InferLimits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-  max_tokens : Int
-  max_key_fields : Int
-  max_input_roles : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+  max_tokens : Int32
+  max_key_fields : Int32
+  max_input_roles : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct InferUsage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-  tokens : Int
-} derive(Eq, Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+  tokens : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InferIssueKind {
   InvalidLimits
   BudgetExceeded
@@ -39,7 +41,7 @@ pub(all) enum InferIssueKind {
   Syntax(@expression_syntax.Issue)
   Expression(@typing.IssueKind)
   Guard(@relation.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct InferIssue {
@@ -48,10 +50,11 @@ pub struct InferIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InferResultMode {
   Outcomes
   Fail
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct InferKeyBinding {
@@ -87,10 +90,10 @@ struct CheckedInfer {
 ///|
 priv struct InferBudget {
   limits : InferLimits
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
-  mut tokens : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
+  mut tokens : Int32
 }
 
 ///|
@@ -110,7 +113,7 @@ fn[T] infer_fail(
 fn infer_spend(
   b : InferBudget,
   source : @decode.Cursor,
-  count? : Int = 1,
+  count~ : Int32 = 1,
 ) -> Unit raise InferStop {
   if count < 0 || count > b.work {
     infer_fail(source, BudgetExceeded)
@@ -179,25 +182,25 @@ pub fn infer_key_witness(value : CheckedInfer) -> KeyedRelation {
 }
 
 ///|
-pub fn infer_key_count(value : CheckedInfer) -> Int {
+pub fn infer_key_count(value : CheckedInfer) -> Int32 {
   value.keys.length()
 }
 
 ///|
 /// Authored key order is distinct from canonical schema and processing order.
-pub fn infer_key_at(value : CheckedInfer, index : Int) -> InferKeyBinding? {
+pub fn infer_key_at(value : CheckedInfer, index : Int32) -> InferKeyBinding? {
   value.keys.get(index)
 }
 
 ///|
-pub fn infer_input_binding_count(value : CheckedInfer) -> Int {
+pub fn infer_input_binding_count(value : CheckedInfer) -> Int32 {
   value.bindings.length()
 }
 
 ///|
 pub fn infer_input_binding_at(
   value : CheckedInfer,
-  index : Int,
+  index : Int32,
 ) -> InferInputBinding? {
   value.bindings.get(index)
 }

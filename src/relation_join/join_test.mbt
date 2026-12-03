@@ -219,7 +219,7 @@ fn row() -> @schema.Schema {
 }
 
 ///|
-fn checked(kind : String, extra? : String = "") -> @relation_join.CheckedJoin {
+fn checked(kind : String, extra~ : String = "") -> @relation_join.CheckedJoin {
   @relation_join.check(
     cursor(
       "{\"with\":\"r\",\"kind\":\"" + kind + "\",\"on\":\"id\"" + extra + "}",

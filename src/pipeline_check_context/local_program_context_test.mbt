@@ -34,7 +34,7 @@ fn local_program_context_source_limits() -> @stage_results.LocalProgramLimits {
 test "parsed Local Program connects three Stage imports and rejects a late invalid consumer" {
   let program = local_source_program_fixture(third_stage=true)
   let env = prepared_environment_fixture(capacity_profile(false))
-  let materials : Array[Array[CapacityMaterial]] = []
+  let materials : Array[Array[@pipeline_check_context.CapacityMaterial]] = []
   // The second Stage imports the first Result twice; those visits retain
   // separate ownership. The third Stage also visits that complete chain.
   for count in [1, 3, 4] {
@@ -47,7 +47,7 @@ test "parsed Local Program connects three Stage imports and rejects a late inval
   }
   let caps = local_context_limits()
   let source_caps = local_program_context_source_limits()
-  let selected = prepare_local_program_context(
+  let selected = @pipeline_check_context.prepare_local_program_context(
     program,
     None,
     env,
@@ -57,10 +57,10 @@ test "parsed Local Program connects three Stage imports and rejects a late inval
     max_parameters=1,
   ).unwrap()
   let identity = prepared_selected_identity(selected, max_stages=3)
-  assert_eq(program_identity_stage_count(identity), 3)
+  assert_eq(@pipeline_check_context.program_identity_stage_count(identity), 3)
   for stage in 0..<3 {
     assert_eq(
-      program_identity_producer_count(identity, stage),
+      @pipeline_check_context.program_identity_producer_count(identity, stage),
       Some([1, 3, 4][stage]),
     )
   }
@@ -69,7 +69,7 @@ test "parsed Local Program connects three Stage imports and rejects a late inval
     consumers: [@capacity.Join(step=0, output=0)],
   }
   assert_true(
-    prepare_local_program_context(
+    @pipeline_check_context.prepare_local_program_context(
       program,
       None,
       env,
@@ -81,7 +81,7 @@ test "parsed Local Program connects three Stage imports and rejects a late inval
     is Err(Context(Stages(Capacity(2, 2, _)))),
   )
   // Rejected later preparation cannot mutate the already-owned successful result.
-  assert_eq(program_identity_stage_count(identity), 3)
+  assert_eq(@pipeline_check_context.program_identity_stage_count(identity), 3)
 }
 
 ///|
@@ -93,11 +93,16 @@ test "parsed Local Program reaches owned identity preparation without caller-cre
   // This single scalar pipeline has no acquired sources or capacity claims.
   // The material is explicit and does not default missing claims for other ops.
   let materials = [
-    [CapacityMaterial::{ sources: empty_capacity_sources(), consumers: [], }],
+    [
+      @pipeline_check_context.CapacityMaterial::{
+        sources: empty_capacity_sources(),
+        consumers: [],
+      },
+    ],
   ]
   let caps = local_context_limits()
   let source_caps = local_program_context_source_limits()
-  let selected = prepare_local_program_context(
+  let selected = @pipeline_check_context.prepare_local_program_context(
     program,
     None,
     env,
@@ -106,7 +111,11 @@ test "parsed Local Program reaches owned identity preparation without caller-cre
     caps,
     max_parameters=1,
   ).unwrap()
-  let wiring = result_wiring(reconciled_wiring(policy_context(selected)))
+  let wiring = @pipeline_check_context.result_wiring(
+    @pipeline_check_context.reconciled_wiring(
+      @pipeline_check_context.policy_context(selected),
+    ),
+  )
   assert_true(
     physical_equal(
       @stages.program(@stage_results.wiring_source(wiring)),
@@ -114,8 +123,8 @@ test "parsed Local Program reaches owned identity preparation without caller-cre
     ),
   )
   let identity = prepared_selected_identity(selected, max_stages=1)
-  assert_eq(program_identity_stage_count(identity), 1)
-  let used = selected_policy_usage(selected)
+  assert_eq(@pipeline_check_context.program_identity_stage_count(identity), 1)
+  let used = @pipeline_check_context.selected_policy_usage(selected)
   let exact = {
     ..caps,
     stages: {
@@ -125,7 +134,7 @@ test "parsed Local Program reaches owned identity preparation without caller-cre
     },
   }
   assert_true(
-    prepare_local_program_context(
+    @pipeline_check_context.prepare_local_program_context(
       program,
       None,
       env,
@@ -145,7 +154,7 @@ test "parsed Local Program reaches owned identity preparation without caller-cre
       },
     ] {
     assert_true(
-      prepare_local_program_context(
+      @pipeline_check_context.prepare_local_program_context(
         program,
         None,
         env,
@@ -158,7 +167,7 @@ test "parsed Local Program reaches owned identity preparation without caller-cre
     )
   }
   assert_true(
-    prepare_local_program_context(
+    @pipeline_check_context.prepare_local_program_context(
       program,
       None,
       env,
@@ -173,7 +182,7 @@ test "parsed Local Program reaches owned identity preparation without caller-cre
     text.replace(old=",\"default\":2", new=""),
   )
   assert_true(
-    prepare_local_program_context(
+    @pipeline_check_context.prepare_local_program_context(
       missing,
       None,
       env,
@@ -188,7 +197,7 @@ test "parsed Local Program reaches owned identity preparation without caller-cre
     text.replace(old="id + $n", new="missing + $n"),
   )
   assert_true(
-    prepare_local_program_context(
+    @pipeline_check_context.prepare_local_program_context(
       bad,
       None,
       env,

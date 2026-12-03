@@ -1,12 +1,13 @@
 ///|
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   value_limits : @value.Limits
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   InvalidContractIdentity
@@ -16,16 +17,17 @@ pub(all) enum Issue {
   InvalidPropertyOrder
   EncodingLimit
   KeyOrder(@value.KeyOrderIssue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq)
 priv enum Phase {
   Nodes
   NodeProperties
   Edges
   EdgeProperties
   Finished
-} derive(Eq)
+}
 
 ///|
 struct Builder {

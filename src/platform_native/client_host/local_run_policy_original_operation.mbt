@@ -218,7 +218,7 @@ pub fn NativeLocalJournalCapture::accept_policy_run_in_original_read(
   definition : @publication.PublicationContract,
   original : @host.ClientLocalRunPolicyOriginal,
   now : Double,
-  managed? : @local.ClientInstalledManagedRun? = None,
+  managed~ : @local.ClientInstalledManagedRun? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -259,7 +259,7 @@ pub fn NativeLocalJournalCapture::accept_issued_policy_run_in_original_read(
   retention : @publication.PublicationContract,
   issued_at : String,
   now : Double,
-  managed? : @local.ClientInstalledManagedRun? = None,
+  managed~ : @local.ClientInstalledManagedRun? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
   let original = match
     binding.issued_policy_original(
@@ -346,7 +346,7 @@ pub fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_re
   retention : @publication.PublicationContract,
   issued_at : String,
   now : Double,
-  source_free? : Bool = false,
+  source_free~ : Bool = false,
 ) -> Result[
   Result[
     NativeClientSubmittedIntentRecord,

@@ -202,7 +202,7 @@ test "cold decoded capture refines escaped record Strings on one original Read a
   }
   let envelope = envelope.stringify()
   let input = [197]
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let expected_work : Ref[@resources.PreparationPhaseWorkContinuation64?] = Ref(
     None,
   )

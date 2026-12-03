@@ -67,7 +67,7 @@ test "selected configuration groups fund every original before comparing and sto
 test "configuration without a manifest groups only the selected files" {
   let files = [("first", b"a"), ("second", b"b")]
   for count in [0, 2] {
-    let positions : Array[Int] = []
+    let positions : Array[Int32] = []
     let keys : Array[String] = []
     let checked = check_client_journal_retained_configuration(
       Some((_, guards) => {

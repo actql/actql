@@ -13,9 +13,9 @@ fn source_acquisition_fixture(
   steps : String,
   result : String,
   supplied : String,
-  branch? : Bool = false,
-  reverse_request_fields? : Bool = false,
-) -> PipelineRequests {
+  branch~ : Bool = false,
+  reverse_request_fields~ : Bool = false,
+) -> @sourceview_resolution.PipelineRequests {
   let input = if reverse_request_fields {
     "{\"connector\":\"crm/main\",\"resource\":\"r\",\"request\":{\"tenant\":null,\"id\":{\"$param\":\"p\"}}}"
   } else {
@@ -40,10 +40,16 @@ fn source_acquisition_fixture(
     stage_bodies=Some(body),
   )
   let source = @inputs.source(inputs)
-  let resolved = resolve(inputs, source_acquisition_catalog(), caps()).unwrap()
-  let prepared = prepare_pipeline_inputs(resolved, 1000000).unwrap()
+  let resolved = @sourceview_resolution.resolve(
+    inputs,
+    source_acquisition_catalog(),
+    caps(),
+  ).unwrap()
+  let prepared = @sourceview_resolution.prepare_pipeline_inputs(
+    resolved, 1000000,
+  ).unwrap()
   let stage = registered_stage(source, [
-    pipeline_input_at(prepared, 0, 0).unwrap(),
+    @sourceview_resolution.pipeline_input_at(prepared, 0, 0).unwrap(),
   ])
   let operations = @stages.collect_operations(
     source,
@@ -56,7 +62,7 @@ fn source_acquisition_fixture(
       max_direct_text_bytes: 1000000,
     },
   ).unwrap()
-  let attachment = attach_pipeline_inputs(
+  let attachment = @sourceview_resolution.attach_pipeline_inputs(
     prepared,
     @stages.operations_stage_at(operations, 0).unwrap(),
     1000000,
@@ -68,14 +74,24 @@ fn source_acquisition_fixture(
     max_text_bytes: 1000000,
     max_depth: 100,
   }).unwrap()
-  let uses = collect_pipeline_uses(attachment, results, 1000000).unwrap()
-  let context = prepare_requests(resolved, request_slots(inputs), 1000000).unwrap()
-  let parameters = prepare_request_parameters(
+  let uses = @sourceview_resolution.collect_pipeline_uses(
+    attachment, results, 1000000,
+  ).unwrap()
+  let context = @sourceview_resolution.prepare_requests(
+    resolved,
+    request_slots(inputs),
+    1000000,
+  ).unwrap()
+  let parameters = @sourceview_resolution.prepare_request_parameters(
     context,
     supplied_values(inputs, supplied),
     1000000,
   ).unwrap()
-  check_pipeline_requests(uses, parameters, request_caps()).unwrap()
+  @sourceview_resolution.check_pipeline_requests(
+    uses,
+    parameters,
+    request_caps(),
+  ).unwrap()
 }
 
 ///|
@@ -85,32 +101,59 @@ test "Source acquisition retains unfiltered select sort original request before 
     "sorted", "{\"p\":7}",
   )
   assert_true(
-    derive_query_acquisition(requests, 0, 1000000) is Err(UnsupportedShape),
+    @sourceview_resolution.derive_query_acquisition(requests, 0, 1000000)
+    is Err(UnsupportedShape),
   )
-  let acquisition = derive_source_acquisition(requests, 0, 1000000).unwrap()
-  assert_true(physical_equal(source_acquisition_owner(acquisition), requests))
-  assert_eq(source_acquisition_input(acquisition), @pipeline.Input(0))
-  assert_eq(source_acquisition_source_index(acquisition), 0)
-  guard pipeline_request_at(requests, 0) is Some(Direct(mode, request)) else {
-    fail("expected original Direct request")
-  }
-  assert_true(physical_equal(source_acquisition_mode(acquisition), mode))
-  assert_true(physical_equal(source_acquisition_request(acquisition), request))
+  let acquisition = @sourceview_resolution.derive_source_acquisition(
+    requests, 0, 1000000,
+  ).unwrap()
   assert_true(
     physical_equal(
-      source_acquisition_pipeline(acquisition),
+      @sourceview_resolution.source_acquisition_owner(acquisition),
+      requests,
+    ),
+  )
+  assert_eq(
+    @sourceview_resolution.source_acquisition_input(acquisition),
+    @pipeline.Input(0),
+  )
+  assert_eq(
+    @sourceview_resolution.source_acquisition_source_index(acquisition),
+    0,
+  )
+  guard @sourceview_resolution.pipeline_request_at(requests, 0)
+    is Some(Direct(mode, request)) else {
+    fail("expected original Direct request")
+  }
+  assert_true(
+    physical_equal(
+      @sourceview_resolution.source_acquisition_mode(acquisition),
+      mode,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @sourceview_resolution.source_acquisition_request(acquisition),
+      request,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @sourceview_resolution.source_acquisition_pipeline(acquisition),
       @collection.pipeline(
         @stages.collection(
-          attached_pipeline_stage(
-            pipeline_uses_attachment(pipeline_requests_uses(requests)),
+          @sourceview_resolution.attached_pipeline_stage(
+            @sourceview_resolution.pipeline_uses_attachment(
+              @sourceview_resolution.pipeline_requests_uses(requests),
+            ),
           ),
         ),
       ),
     ),
   )
   assert_eq(
-    parameterized_request_wire(
-      source_acquisition_request(acquisition),
+    @sourceview_resolution.parameterized_request_wire(
+      @sourceview_resolution.source_acquisition_request(acquisition),
       1000,
       100,
       10,
@@ -120,16 +163,24 @@ test "Source acquisition retains unfiltered select sort original request before 
   let changed = source_acquisition_fixture(
     "[{\"select\":[\"id\"],\"as\":\"selected\"}]", "selected", "{\"p\":8}",
   )
-  let changed_acquisition = derive_source_acquisition(changed, 0, 1000000).unwrap()
+  let changed_acquisition = @sourceview_resolution.derive_source_acquisition(
+    changed, 0, 1000000,
+  ).unwrap()
   assert_false(
-    physical_equal(source_acquisition_owner(changed_acquisition), requests),
+    physical_equal(
+      @sourceview_resolution.source_acquisition_owner(changed_acquisition),
+      requests,
+    ),
   )
   assert_false(
-    physical_equal(source_acquisition_request(changed_acquisition), request),
+    physical_equal(
+      @sourceview_resolution.source_acquisition_request(changed_acquisition),
+      request,
+    ),
   )
   assert_eq(
-    parameterized_request_wire(
-      source_acquisition_request(changed_acquisition),
+    @sourceview_resolution.parameterized_request_wire(
+      @sourceview_resolution.source_acquisition_request(changed_acquisition),
       1000,
       100,
       10,
@@ -142,13 +193,14 @@ test "Source acquisition retains unfiltered select sort original request before 
 test "Source acquisition captures direct and shared input without changing Query exclusivity" {
   let direct = source_acquisition_fixture("[]", "remote", "{\"p\":7}")
   assert_eq(
-    source_acquisition_input(
-      derive_source_acquisition(direct, 0, 1000000).unwrap(),
+    @sourceview_resolution.source_acquisition_input(
+      @sourceview_resolution.derive_source_acquisition(direct, 0, 1000000).unwrap(),
     ),
     @pipeline.Input(0),
   )
   assert_true(
-    derive_query_acquisition(direct, 0, 1000000) is Err(UnsupportedShape),
+    @sourceview_resolution.derive_query_acquisition(direct, 0, 1000000)
+    is Err(UnsupportedShape),
   )
   let shared = source_acquisition_fixture(
     "[{\"filter\":{\"literal\":true},\"as\":\"filtered\"},{\"select\":[\"id\"],\"as\":\"selected\"}]",
@@ -156,19 +208,31 @@ test "Source acquisition captures direct and shared input without changing Query
     "{\"p\":7}",
     branch=true,
   )
-  assert_eq(pipeline_use_count(pipeline_requests_uses(shared), 0), Some(2))
-  assert_true(
-    derive_query_acquisition(shared, 0, 1000000) is Err(UnsupportedShape),
+  assert_eq(
+    @sourceview_resolution.pipeline_use_count(
+      @sourceview_resolution.pipeline_requests_uses(shared),
+      0,
+    ),
+    Some(2),
   )
-  assert_true(derive_source_acquisition(shared, 0, 1000000) is Ok(_))
+  assert_true(
+    @sourceview_resolution.derive_query_acquisition(shared, 0, 1000000)
+    is Err(UnsupportedShape),
+  )
+  assert_true(
+    @sourceview_resolution.derive_source_acquisition(shared, 0, 1000000)
+    is Ok(_),
+  )
   let query = source_acquisition_fixture(
     "[{\"filter\":{\"literal\":true},\"as\":\"filtered\"},{\"select\":[\"id\"],\"as\":\"selected\"}]",
     "selected", "{\"p\":7}",
   )
-  assert_true(derive_query_acquisition(query, 0, 1000000) is Ok(_))
+  assert_true(
+    @sourceview_resolution.derive_query_acquisition(query, 0, 1000000) is Ok(_),
+  )
   assert_eq(
-    source_acquisition_input(
-      derive_source_acquisition(query, 0, 1000000).unwrap(),
+    @sourceview_resolution.source_acquisition_input(
+      @sourceview_resolution.derive_source_acquisition(query, 0, 1000000).unwrap(),
     ),
     @pipeline.Input(0),
   )
@@ -177,20 +241,33 @@ test "Source acquisition captures direct and shared input without changing Query
 ///|
 test "Source acquisition charges exact original input lookup and refuses missing source" {
   let requests = source_acquisition_fixture("[]", "remote", "{\"p\":7}")
-  let acquisition = derive_source_acquisition(requests, 0, 1000000).unwrap()
-  let work = source_acquisition_work(acquisition)
+  let acquisition = @sourceview_resolution.derive_source_acquisition(
+    requests, 0, 1000000,
+  ).unwrap()
+  let work = @sourceview_resolution.source_acquisition_work(acquisition)
   assert_eq(work, 14)
-  assert_true(derive_source_acquisition(requests, 0, work) is Ok(_))
   assert_true(
-    derive_source_acquisition(requests, 0, work - 1) is Err(WorkLimit),
-  )
-  assert_true(derive_source_acquisition(requests, 0, 0) is Err(WorkLimit))
-  assert_true(derive_source_acquisition(requests, 0, -1) is Err(InvalidLimits))
-  assert_true(
-    derive_source_acquisition(requests, -1, work) is Err(UnsupportedMode),
+    @sourceview_resolution.derive_source_acquisition(requests, 0, work) is Ok(_),
   )
   assert_true(
-    derive_source_acquisition(requests, 1, work) is Err(UnsupportedMode),
+    @sourceview_resolution.derive_source_acquisition(requests, 0, work - 1)
+    is Err(WorkLimit),
+  )
+  assert_true(
+    @sourceview_resolution.derive_source_acquisition(requests, 0, 0)
+    is Err(WorkLimit),
+  )
+  assert_true(
+    @sourceview_resolution.derive_source_acquisition(requests, 0, -1)
+    is Err(InvalidLimits),
+  )
+  assert_true(
+    @sourceview_resolution.derive_source_acquisition(requests, -1, work)
+    is Err(UnsupportedMode),
+  )
+  assert_true(
+    @sourceview_resolution.derive_source_acquisition(requests, 1, work)
+    is Err(UnsupportedMode),
   )
 }
 
@@ -199,10 +276,12 @@ test "Source original Request document retains its exact writer bytes without re
   let requests = source_acquisition_fixture(
     "[{\"select\":[\"id\"],\"as\":\"selected\"}]", "selected", "{\"p\":7}",
   )
-  let source = derive_source_acquisition(requests, 0, 1000000).unwrap()
-  let request = source_acquisition_request(source)
+  let source = @sourceview_resolution.derive_source_acquisition(
+    requests, 0, 1000000,
+  ).unwrap()
+  let request = @sourceview_resolution.source_acquisition_request(source)
   let expected = "{\"id\":7,\"tenant\":null}"
-  let document = parameterized_request_document(
+  let document = @sourceview_resolution.parameterized_request_document(
     request,
     expected.length(),
     100,
@@ -211,11 +290,16 @@ test "Source original Request document retains its exact writer bytes without re
   assert_eq(@encode.document_text(document), expected)
   assert_eq(@encode.document_bytes(document), expected.length())
   assert_true(
-    parameterized_request_document(request, expected.length() - 1, 100, 20)
+    @sourceview_resolution.parameterized_request_document(
+      request,
+      expected.length() - 1,
+      100,
+      20,
+    )
     is Err(Encoding(_)),
   )
   assert_eq(
-    parameterized_request_wire(request, 1000, 100, 20).unwrap(),
+    @sourceview_resolution.parameterized_request_wire(request, 1000, 100, 20).unwrap(),
     expected,
   )
 }
@@ -228,17 +312,19 @@ test "Source publication Request preimage uses canonical fields without changing
     "{\"p\":7}",
     reverse_request_fields=true,
   )
-  let source = derive_source_acquisition(requests, 0, 1000000).unwrap()
-  let request = source_acquisition_request(source)
-  let first = parameterized_request_field_at(request, 0).unwrap()
-  let second = parameterized_request_field_at(request, 1).unwrap()
+  let source = @sourceview_resolution.derive_source_acquisition(
+    requests, 0, 1000000,
+  ).unwrap()
+  let request = @sourceview_resolution.source_acquisition_request(source)
+  let first = @sourceview_resolution.parameterized_request_field_at(request, 0).unwrap()
+  let second = @sourceview_resolution.parameterized_request_field_at(request, 1).unwrap()
   let expected = "{\"id\":7,\"tenant\":null}"
-  let document = parameterized_request_canonical_document(
+  let document = @sourceview_resolution.parameterized_request_canonical_document(
     request, 1000, 100, 20,
   ).unwrap()
   assert_eq(@encode.document_text(document), expected)
   assert_eq(
-    parameterized_request_wire(request, 1000, 100, 20).unwrap(),
+    @sourceview_resolution.parameterized_request_wire(request, 1000, 100, 20).unwrap(),
     "{\"tenant\":null,\"id\":7}",
   )
   assert_true(
@@ -254,9 +340,15 @@ test "Source publication Request preimage uses canonical fields without changing
   )
 
   assert_true(
-    physical_equal(first, parameterized_request_field_at(request, 0).unwrap()),
+    physical_equal(
+      first,
+      @sourceview_resolution.parameterized_request_field_at(request, 0).unwrap(),
+    ),
   )
   assert_true(
-    physical_equal(second, parameterized_request_field_at(request, 1).unwrap()),
+    physical_equal(
+      second,
+      @sourceview_resolution.parameterized_request_field_at(request, 1).unwrap(),
+    ),
   )
 }

@@ -9,7 +9,7 @@ test "original SQL aggregate default frames pass common checking" {
         " OVER (" +
         window +
         ") AS x FROM t"
-      let program = compile(
+      let program = @query_program.compile(
         @query.parse_query(sql, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -42,7 +42,7 @@ test "aggregate default frames keep authored peers without inventing position ev
     ] {
     let sql = input + "SELECT " + expression + " AS x FROM t"
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(sql, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

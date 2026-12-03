@@ -2,9 +2,9 @@
 // Original logical Node preparation only. No SDK snapshot, provider or physical
 // cleanup is supplied by these explicit component fixture boundaries.
 fn request_handoff_fixture() -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramJsonPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramJsonPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let input = [1]
   let parent = begin_request_preparation(
@@ -31,8 +31,8 @@ fn request_handoff_fixture() -> (
 
 ///|
 fn request_handoff_fixture_cleanup(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
 ) -> Unit raise {
   // Only after the taken DATA's lexical consumer and synchronous aliases have
   // unwound. This explicit fixture invokes the existing original Resource

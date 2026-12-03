@@ -5,7 +5,7 @@ fn compile_with_set(text : String) -> @program.Program raise {
     Err(_) => fail("syntax: " + text)
   }
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -66,7 +66,7 @@ test "WITH set uses shared alignment duplicate and bounded ordering owners" {
     ),
   )
   // One hidden expression slot is reused by both terms, then projected away.
-  assert_eq(ordered.split("\"aql_set_sort_1\":").length(), 2)
+  assert_eq(ordered.split("\"aql_set_sort_1\":").count(), 2)
   assert_true(
     ordered.contains(
       "\"sort\":[{\"dir\":\"asc\",\"field\":\"aql_set_sort_1\",\"nulls\":\"first\"},{\"dir\":\"desc\",\"field\":\"aql_set_sort_1\",\"nulls\":\"last\"}]",
@@ -84,7 +84,7 @@ test "WITH sets reject shape scope nested publication and incompatible types" {
       "WITH e AS (SELECT 1 AS x UNION ALL SELECT 2 AS y ORDER BY y + 1) FROM e |> SELECT x",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -103,7 +103,7 @@ test "WITH sets reject shape scope nested publication and incompatible types" {
   )
   // The same common Append type rejection now precedes demand/publication.
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         "WITH e AS (SELECT 1 AS x UNION ALL SELECT 'wrong' AS x) FROM e |> SELECT x",
         syntax_limits(),
@@ -119,10 +119,10 @@ test "WITH sets reject shape scope nested publication and incompatible types" {
             {
               kind: Append(IncompatibleContracts(@schema.Unqualified("x"), [])),
               ..
-            }
-          )
-        )
-      )
+            },
+          ),
+        ),
+      ),
     ),
   )
   let query = @query.parse_query_script(
@@ -130,10 +130,11 @@ test "WITH sets reject shape scope nested publication and incompatible types" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(query, { ..fixture_context(), inputs: [], }, {
-      ..construction_limits(),
-      max_expression_work: 1,
-    })
+    @query_program.compile_query_script(
+      query,
+      { ..fixture_context(), inputs: [], },
+      { ..construction_limits(), max_expression_work: 1, },
+    )
     is Err(Expression(_)),
   )
 }

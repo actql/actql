@@ -87,7 +87,7 @@ fn[P] finish_managed_verified_output_active(
   let checked = apply_managed_output_facts(
     port.stream,
     facts,
-    (_ : Int, _ : ManagedColumnMeasurement) => true,
+    (_ : Int32, _ : ManagedColumnMeasurement) => true,
     None,
   )
   match checked {

@@ -23,9 +23,9 @@ priv struct BodyAdmission {
 
 ///|
 priv enum BodyPoll {
-  BodyContinue(work~ : Int)
-  BodyComplete(@value.CheckedValue, @decode.Cursor, work~ : Int)
-  BodyFailed(Issue, work~ : Int)
+  BodyContinue(work~ : Int32)
+  BodyComplete(@value.CheckedValue, @decode.Cursor, work~ : Int32)
+  BodyFailed(Issue, work~ : Int32)
 }
 
 ///|
@@ -55,7 +55,7 @@ fn retire_body_chunks(chunks : Array[String]) -> Unit {
 /// indexes, JSON construction, per-object name/sort indexes and their nested
 /// continuations. Text retention remains separately bounded by identity bytes.
 /// This preparation admission is not a machine proof of total Graph memory.
-fn body_workspace_slots(limits : Limits) -> Int? {
+fn body_workspace_slots(limits : Limits) -> Int32? {
   guard checked_add(limits.max_identity_nodes, limits.max_identity_nodes)
     is Some(n2) &&
     checked_add(n2, n2) is Some(n4) &&
@@ -75,7 +75,7 @@ fn body_workspace_slots(limits : Limits) -> Int? {
 /// Decode only wire bytes emitted by the admitted snapshot owner. Each stage
 /// uses the existing data owner and reports actual resumed work; no quantum
 /// accounting is deferred to later polls after a synchronous tree traversal.
-fn advance_body(body : BodyAdmission, quantum : Int) -> BodyPoll {
+fn advance_body(body : BodyAdmission, quantum : Int32) -> BodyPoll {
   let mut used = 0
   while used < quantum {
     match body.phase {

@@ -1,10 +1,10 @@
 ///|
 fn initial_from_compiled(
   text : String,
-  context : Context,
+  context : @query_program.Context,
 ) -> @program.Program raise {
   with_demand_program(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -26,7 +26,7 @@ test "initial JOIN rejects Graph before a later explicit row bridge" {
       "g CROSS JOIN r MAX_OUTPUT_ROWS 10 |> node_rows() |> SELECT node_key"
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -46,7 +46,7 @@ test "initial JOIN rejects Graph before a later explicit row bridge" {
 }
 
 ///|
-fn initial_from_vector_context() -> Context {
+fn initial_from_vector_context() -> @query_program.Context {
   let input =
     #|{"values":{"schema":{"id":{"type":"number","nullable":false},"embedding":{"type":"vector","dimensions":2,"nullable":false}},"rows":[{"id":1,"embedding":[1,0]}]},"as":"candidates"}
   {
@@ -97,7 +97,7 @@ test "initial JOIN does not discard Vectors or Events before their bridge" {
       " |> SELECT " +
       field
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(invalid, syntax_limits()).unwrap(),
         initial_from_vector_context(),
         construction_limits(),
@@ -113,8 +113,8 @@ test "initial Relation JOIN stays in the prefix before a typed Carrier call" {
   let text = "WITH r AS (SELECT 9 AS tag) FROM candidates AS c CROSS JOIN r MAX_OUTPUT_ROWS 10 |> to_vectors(id: c.id, vector: c.embedding) |> vectors() |> SELECT id"
   let actual = initial_from_compiled(text, initial_from_vector_context())
   let body = semantic(actual)
-  assert_eq(body.split("\"cross_join\":").length(), 2)
-  assert_eq(body.split("\"to_vectors\":").length(), 2)
+  assert_eq(body.split("\"cross_join\":").count(), 2)
+  assert_eq(body.split("\"to_vectors\":").count(), 2)
   assert_true(body.contains("\"fields\":[\"id\"]"))
   let prefix = text
     .strip_suffix(" |> vectors() |> SELECT id")
@@ -147,7 +147,7 @@ test "initial Relation JOIN stays in the prefix before a typed Carrier call" {
       pooled + " |> SELECT id",
       prefix + " |> vectors() |> DROP id |> SELECT id",
     ] {
-    let result = compile_query_script(
+    let result = @query_program.compile_query_script(
       @query.parse_query_script(invalid, syntax_limits()).unwrap(),
       initial_from_vector_context(),
       construction_limits(),
@@ -209,7 +209,7 @@ test "three initial JOIN forms retain the same logical Values and nullable outpu
   for program in programs {
     assert_eq(@program.stage_count(program), 1)
     let body = semantic(program)
-    assert_eq(body.split("\"join\":").length(), 2)
+    assert_eq(body.split("\"join\":").count(), 2)
     assert_true(body.contains("\"fields\":[\"id\",\"amount\",\"tag\"]"))
     assert_true(body.contains("\"max_output_rows\":10"))
   }

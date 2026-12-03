@@ -135,12 +135,12 @@ pub fn start_original_model_execution(
   fixed_request_cid : String,
   limits : ModelExecutionLimits,
   call_scope : @publication_host.ClientInferCallScope,
-  dispatch_admission? : @publication_host.ClientInferDispatchAdmission? = None,
-  quantity_capacity? : ModelQuantityCapacity? = None,
-  physical_preflight? : ModelPhysicalPreflight? = None,
-  egress_admission? : @publication_host.ClientInferEgressAdmission? = None,
-  durable_calls? : Bool = false,
-  send_mask? : Array[Bool]? = None,
+  dispatch_admission~ : @publication_host.ClientInferDispatchAdmission? = None,
+  quantity_capacity~ : ModelQuantityCapacity? = None,
+  physical_preflight~ : ModelPhysicalPreflight? = None,
+  egress_admission~ : @publication_host.ClientInferEgressAdmission? = None,
+  durable_calls~ : Bool = false,
+  send_mask~ : Array[Bool]? = None,
 ) -> Result[ModelExecution, ModelExecutionIssue] {
   start_model_owned(
     rows,

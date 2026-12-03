@@ -1,6 +1,6 @@
 ///|
 fn payload_replay_fixture(
-  max_batch_bytes? : Int = 10000,
+  max_batch_bytes~ : Int32 = 10000,
 ) -> (PublicationOutputExport, @payload.PublicationPayloadRequest) {
   let parent = retry_export(max_batch_bytes~)
   let (run, invocation, retention) = storage_binding_context()

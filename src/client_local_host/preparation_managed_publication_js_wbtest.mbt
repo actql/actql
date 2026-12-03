@@ -8,7 +8,7 @@ fn managed_publication_duplicate_fixture(
   let initial = request_parent_fixture(input)
   let ledger = @resources.start_node_preparation_admission(initial).unwrap()
   let capacity : @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     @publication_host.PreparedClientProgram,
   ] = @resources.reserve_preparation_capacity(
     ledger,
@@ -86,7 +86,7 @@ test "managed Run publication uses the actual generic Request Plan and original 
       ),
     ),
   )
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   let prepared = parent.compiled_program.unwrap()
   reserve_request_program_plan(parent, input).unwrap()
   let plan = request_program_installed_plan(prepared)
@@ -159,13 +159,13 @@ test "managed source-free Tasks bind original invocation before execution and pu
   let text =
     #|{"version":"actql/0.1","id":"managed-tasks-publication","stages":[{"id":"first","inputs":{},"steps":[{"as":"v","values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":7}]}}],"results":{"rows":{"from":"v","fields":["id"]}}},{"id":"second","inputs":{"x":{"result":{"stage":"first","result":"rows"}}},"steps":[{"as":"out","select":["id"]}],"results":{"rows":{"from":"out","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"second","result":"rows"}}}}
   let (parent, child, _, input) = registration_parent_fixture(text~)
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("original Tasks Program must check")
   }
   let compiled_prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   let prepared = continue_request_program_preparation(parent, input).unwrap()
   assert_true(physical_equal(prepared, compiled_prepared))
   prepare_request_program_module_body(
@@ -176,7 +176,7 @@ test "managed source-free Tasks bind original invocation before execution and pu
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   guard plan.compilation is Some(@publication_host.Tasks(artifact)) else {
     fail("the actual installed Plan must retain Tasks compilation")
@@ -241,13 +241,13 @@ test "same authored Unicode sort Program reserves publication on its original ch
   let text =
     #|{"version":"actql/0.1","id":"root.normal_source_free","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":2,"label":"東京"},{"id":1,"label":"é"}]},"as":"rows"},{"from":"rows","sort":[{"field":"id","dir":"asc","nulls":"first"}],"as":"ordered"}],"results":{"rows":{"from":"ordered","fields":["id","label"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let (parent, child, _, input) = registration_parent_fixture(text~)
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("same authored Unicode sort Program must check")
   }
   let compiled_prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   let prepared = continue_request_program_preparation(parent, input).unwrap()
   assert_true(physical_equal(prepared, compiled_prepared))
   prepare_request_program_module_body(
@@ -258,7 +258,7 @@ test "same authored Unicode sort Program reserves publication on its original ch
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=false,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   let compiled = match plan.compilation.unwrap() {
     @publication_host.Values(artifact) =>
@@ -443,13 +443,13 @@ test "same original Request publishes nested Array Result without flat leaf proo
   let text =
     #|{"version":"actql/0.1","id":"fixture.query_pair","stages":[{"id":"main","inputs":{},"steps":[{"as":"aql_source_free","values":{"schema":{"aql_source_free_unit":{"type":"boolean","nullable":false}},"rows":[{"aql_source_free_unit":true}]}},{"from":"aql_source_free","derive":{"aql_query_expr_0":{"array":[{"literal":2},{"literal":1},{"literal":2}]}}},{"select":[{"items":"aql_query_expr_0"}],"as":"aql_gen_0"}],"results":{"rows":{"from":"aql_gen_0","fields":["items"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let (parent, child, _, input) = registration_parent_fixture(text~)
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("authored nested Array Program must check")
   }
   let compiled_prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   let prepared = continue_request_program_preparation(parent, input).unwrap()
   assert_true(physical_equal(prepared, compiled_prepared))
   prepare_request_program_module_body(
@@ -460,7 +460,7 @@ test "same original Request publishes nested Array Result without flat leaf proo
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=false,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   let compiled = match plan.compilation.unwrap() {
     @publication_host.Values(artifact) =>
@@ -655,13 +655,13 @@ test "recursive Struct Results preserve repeated occurrences reentry and cancell
     }
     true
   })
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("authored nested Array Program must check")
   }
   let compiled_prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   let prepared = continue_request_program_preparation(parent, input).unwrap()
   assert_true(physical_equal(prepared, compiled_prepared))
   prepare_request_program_module_body(
@@ -672,7 +672,7 @@ test "recursive Struct Results preserve repeated occurrences reentry and cancell
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=false,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   let compiled = match plan.compilation.unwrap() {
     @publication_host.Values(artifact) =>

@@ -9,8 +9,8 @@ struct ClientInstalledEffectContentPreparation {
   definition : @publication.PublicationContract
   component : @publication_host.ClientSerializationPlanGraph
   provider : @local.ManagedProvider
-  reference_nodes : Int
-  reference_bytes : Int
+  reference_nodes : Int32
+  reference_bytes : Int32
 }
 
 ///|

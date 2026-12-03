@@ -1,5 +1,5 @@
 ///|
-fn construction_limits() -> Limits {
+fn construction_limits() -> @query_program.Limits {
   let source : @builder.Limits = {
     source: { max_input_bytes: 10000, max_nodes: 10000, max_depth: 100, },
     tree: {
@@ -48,7 +48,7 @@ test "query-only context refuses Graph lowering without a current definition" {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
       exact_unresolved_relation(
-        compile(query, fixture_context(), construction_limits()),
+        @query_program.compile(query, fixture_context(), construction_limits()),
         [("g", false)],
       ),
     )
@@ -56,7 +56,7 @@ test "query-only context refuses Graph lowering without a current definition" {
 }
 
 ///|
-fn fixture_context() -> Context {
+fn fixture_context() -> @query_program.Context {
   let declaration = @wire.admit(
     @source.parse_json(
       (
@@ -90,7 +90,7 @@ fn fixture_context() -> Context {
 }
 
 ///|
-fn values_context() -> Context {
+fn values_context() -> @query_program.Context {
   let step = @wire.admit(
     @source.parse_json(
       (
@@ -165,8 +165,8 @@ fn check_limits() -> @check.CheckLimits {
 
 ///|
 fn check_environment(
-  numeric? : Bool = false,
-  veca? : Bool = false,
+  numeric~ : Bool = false,
+  veca~ : Bool = false,
 ) -> @check.CheckEnvironment {
   let cid = "sha256:04185e37572a0a791a18909c4bc09da47f393976a9b6bb940ed9658a0497de07"
   let wire = @environment.read(
@@ -205,7 +205,11 @@ test "independent SQL and Pipe pair enters the same admitted Program" {
       "FROM orders |> WHERE status = 'open' |> SELECT id, customer_id, amount |> ORDER BY amount DESC, id ASC;",
     ] {
     let parsed = @query.parse_query(text, syntax_limits()).unwrap()
-    let compiled = compile(parsed, fixture_context(), construction_limits()).unwrap()
+    let compiled = @query_program.compile(
+      parsed,
+      fixture_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(semantic(compiled), semantic(expected))
   }
 }
@@ -219,7 +223,11 @@ test "query pair reaches the ordinary Program checker" {
       "SELECT DISTINCT amount AS x FROM orders ORDER BY x",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, fixture_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      fixture_context(),
+      construction_limits(),
+    ).unwrap()
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
       Checked(_) => ()
@@ -238,7 +246,8 @@ test "query Program construction rejects unresolved scope and output conflicts" 
     ] {
     let parsed = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(parsed, fixture_context(), construction_limits()) is Err(_),
+      @query_program.compile(parsed, fixture_context(), construction_limits())
+      is Err(_),
       msg=text,
     )
   }
@@ -253,7 +262,8 @@ test "FROM-only selection and derived fields enter Program admission" {
     ] {
     let parsed = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(parsed, fixture_context(), construction_limits()) is Ok(_),
+      @query_program.compile(parsed, fixture_context(), construction_limits())
+      is Ok(_),
       msg=text,
     )
   }
@@ -262,7 +272,7 @@ test "FROM-only selection and derived fields enter Program admission" {
 ///|
 test "SELECT aliases preserve input snapshot and use private slots for replacements" {
   let context = fixture_context()
-  let swapped = compile(
+  let swapped = @query_program.compile(
     @query.parse_query(
       "SELECT amount AS status, status AS original FROM orders",
       syntax_limits(),
@@ -275,7 +285,7 @@ test "SELECT aliases preserve input snapshot and use private slots for replaceme
       "\"select\":[{\"status\":\"amount\"},{\"original\":\"status\"}]",
     ),
   )
-  let replaced = compile(
+  let replaced = @query_program.compile(
     @query.parse_query(
       "SELECT amount + 1 AS amount FROM orders",
       syntax_limits(),
@@ -297,7 +307,7 @@ test "SELECT aliases preserve input snapshot and use private slots for replaceme
 
 ///|
 test "non-output ORDER BY stays hidden and output aliases take precedence" {
-  let hidden = compile(
+  let hidden = @query_program.compile(
     @query.parse_query(
       "SELECT id FROM orders ORDER BY amount DESC",
       syntax_limits(),
@@ -314,7 +324,7 @@ test "non-output ORDER BY stays hidden and output aliases take precedence" {
   assert_true(wire.contains("\"select\":[\"id\"]"))
   assert_true(wire.contains("\"fields\":[\"id\"]"))
   assert_true(wire.contains("\"steps\":[{\"from\":\"orders\",\"sort\""))
-  let alias_over_input = compile(
+  let alias_over_input = @query_program.compile(
     @query.parse_query(
       "SELECT amount AS status FROM orders ORDER BY status, id",
       syntax_limits(),
@@ -326,7 +336,7 @@ test "non-output ORDER BY stays hidden and output aliases take precedence" {
   assert_true(wire.contains("\"sort\":[{\"dir\":\"asc\",\"field\":\"amount\""))
   assert_true(wire.contains("\"field\":\"id\""))
   assert_true(wire.contains("\"select\":[{\"status\":\"amount\"}]"))
-  let qualified_input = compile(
+  let qualified_input = @query_program.compile(
     @query.parse_query(
       "SELECT amount AS status FROM orders AS o ORDER BY o.status",
       syntax_limits(),
@@ -361,7 +371,7 @@ test "ORDER and LIMIT require a total order witness for tied source keys" {
     "SELECT id FROM orders ORDER BY status LIMIT 1",
     syntax_limits(),
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     { ..context, inputs: [input], },
     construction_limits(),
@@ -380,7 +390,8 @@ test "WHERE and peer SELECT expressions cannot use new SELECT aliases" {
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(query, fixture_context(), construction_limits()) is Err(_),
+      @query_program.compile(query, fixture_context(), construction_limits())
+      is Err(_),
       msg=text,
     )
   }
@@ -390,14 +401,20 @@ test "WHERE and peer SELECT expressions cannot use new SELECT aliases" {
 test "OVER uses the input scope and lowers through ordinary Program admission" {
   let text = "SELECT id AS renamed, ROW_NUMBER() OVER (PARTITION BY status ORDER BY id) AS pos FROM orders ORDER BY renamed"
   let query = @query.parse_query(text, syntax_limits()).unwrap()
-  let program = compile(query, values_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   let pipe = @query.parse_query(
     "FROM orders |> SELECT id AS renamed, ROW_NUMBER() OVER (PARTITION BY status ORDER BY id) AS pos |> ORDER BY renamed",
     syntax_limits(),
   ).unwrap()
   assert_eq(
     semantic(program),
-    semantic(compile(pipe, values_context(), construction_limits()).unwrap()),
+    semantic(
+      @query_program.compile(pipe, values_context(), construction_limits()).unwrap(),
+    ),
   )
   let wire = semantic(program)
   assert_true(
@@ -418,7 +435,8 @@ test "OVER uses the input scope and lowers through ordinary Program admission" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(invalid, values_context(), construction_limits()) is Err(_),
+    @query_program.compile(invalid, values_context(), construction_limits())
+    is Err(_),
   )
 }
 
@@ -426,7 +444,11 @@ test "OVER uses the input scope and lowers through ordinary Program admission" {
 test "Pipe analytic resolves a changed input snapshot" {
   let text = "FROM orders AS before |> SET amount = amount + 1 |> SELECT before.amount AS old_amount, amount, ROW_NUMBER() OVER (ORDER BY amount) AS pos"
   let query = @query.parse_query(text, syntax_limits()).unwrap()
-  let program = compile(query, fixture_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"analytic\""))
   assert_true(wire.contains("\"old_amount\""))
@@ -441,7 +463,8 @@ test "Pipe analytic resolves a changed input snapshot" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(sibling, fixture_context(), construction_limits()) is Err(_),
+    @query_program.compile(sibling, fixture_context(), construction_limits())
+    is Err(_),
   )
 }
 
@@ -449,7 +472,11 @@ test "Pipe analytic resolves a changed input snapshot" {
 test "OVER frame aggregate is not a group or final ORDER BY" {
   let text = "SELECT id, COUNT(amount) OVER (PARTITION BY status ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running FROM orders"
   let query = @query.parse_query(text, syntax_limits()).unwrap()
-  let program = compile(query, values_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(
     wire.contains(
@@ -474,7 +501,11 @@ test "analytic SUM and AVG require the selected numeric profile" {
       function_name +
       "(amount) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running FROM orders"
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, values_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      values_context(),
+      construction_limits(),
+    ).unwrap()
     let wire = semantic(program)
     assert_true(wire.contains("\"analytic\""), msg=text)
     match
@@ -500,9 +531,13 @@ test "analytic SUM and AVG require the selected numeric profile" {
 test "matching OVER windows share one analytic operation" {
   let text = "SELECT id, ROW_NUMBER() OVER (PARTITION BY status ORDER BY id) AS pos, LAG(amount, 2) OVER (PARTITION BY status ORDER BY id) AS previous FROM orders"
   let query = @query.parse_query(text, syntax_limits()).unwrap()
-  let program = compile(query, values_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
-  assert_eq(wire.split("\"analytic\":").length(), 2)
+  assert_eq(wire.split("\"analytic\":").count(), 2)
   assert_true(wire.contains("\"pos\":{\"fn\":\"row_number\"}"))
   assert_true(
     wire.contains(
@@ -516,19 +551,19 @@ test "matching OVER windows share one analytic operation" {
     Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
   }
   let default_frame_text = "SELECT FIRST_VALUE(amount) OVER (ORDER BY id) AS first_amount, LAST_VALUE(amount) OVER (ORDER BY id) AS last_amount, COUNT(*) OVER (ORDER BY id) AS rows_seen, COUNTIF(amount > 0) OVER (ORDER BY id) AS positive_rows FROM orders"
-  let defaults = compile(
+  let defaults = @query_program.compile(
     @query.parse_query(default_frame_text, syntax_limits()).unwrap(),
     values_context(),
     construction_limits(),
   ).unwrap()
   let default_wire = semantic(defaults)
-  assert_eq(default_wire.split("\"analytic\":").length(), 2)
+  assert_eq(default_wire.split("\"analytic\":").count(), 2)
   assert_false(default_wire.contains("\"frame\":"))
   assert_true(
     @check.check_parsed(defaults, check_environment(), None, check_limits())
     is Checked(_),
   )
-  let count_if = compile(
+  let count_if = @query_program.compile(
     @query.parse_query(
       "SELECT COUNTIF(amount > 0) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running FROM orders",
       syntax_limits(),
@@ -550,7 +585,8 @@ test "matching OVER windows share one analytic operation" {
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(query, values_context(), construction_limits()) is Err(_),
+      @query_program.compile(query, values_context(), construction_limits())
+      is Err(_),
       msg=text,
     )
   }
@@ -560,7 +596,11 @@ test "matching OVER windows share one analytic operation" {
       "SELECT COUNT(*) OVER (ORDER BY id ROWS BETWEEN 2 FOLLOWING AND 1 FOLLOWING) AS running FROM orders",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, values_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      values_context(),
+      construction_limits(),
+    ).unwrap()
     assert_true(
       @check.check_parsed(program, check_environment(), None, check_limits())
       is Rejected(_),
@@ -575,7 +615,11 @@ test "Pipe EXTEND resolves every expression against its input snapshot" {
     "FROM orders |> EXTEND amount + 1 AS adjusted, amount + 2 AS next |> SELECT id, adjusted, next",
     syntax_limits(),
   ).unwrap()
-  let program = compile(accepted, fixture_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    accepted,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"derive\":{\"adjusted\""))
   assert_true(wire.contains("\"next\":{\"add\""))
@@ -590,12 +634,13 @@ test "Pipe EXTEND resolves every expression against its input snapshot" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(invalid, fixture_context(), construction_limits()) is Err(_),
+    @query_program.compile(invalid, fixture_context(), construction_limits())
+    is Err(_),
   )
 }
 
 ///|
-fn pair_context() -> Context {
+fn pair_context() -> @query_program.Context {
   let step = @wire.admit(
     @source.parse_json(
       (
@@ -634,7 +679,11 @@ test "Pipe SET keeps old range slots and evaluates replacements together" {
     "FROM pair AS before |> SET x = y, y = x |> SELECT before.x AS old_x, before.y AS old_y, x, y",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, pair_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    pair_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"aql_pipe_set_2\":{\"field\":\"y\"}"))
   assert_true(wire.contains("\"aql_pipe_set_3\":{\"field\":\"x\"}"))
@@ -654,7 +703,7 @@ test "Pipe SET keeps old range slots and evaluates replacements together" {
 ///|
 test "Pipe DROP and RENAME separate current names from old range snapshots" {
   let context = pair_context()
-  let retained = compile(
+  let retained = @query_program.compile(
     @query.parse_query(
       "FROM pair AS before |> DROP x |> SELECT before.x AS old_x, y",
       syntax_limits(),
@@ -672,11 +721,12 @@ test "Pipe DROP and RENAME separate current names from old range snapshots" {
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(query, pair_context(), construction_limits()) is Err(_),
+      @query_program.compile(query, pair_context(), construction_limits())
+      is Err(_),
       msg=text,
     )
   }
-  let renamed = compile(
+  let renamed = @query_program.compile(
     @query.parse_query(
       "FROM pair AS before |> RENAME x AS z |> SELECT z AS new_x, before.x AS old_x",
       syntax_limits(),
@@ -689,14 +739,14 @@ test "Pipe DROP and RENAME separate current names from old range snapshots" {
       "\"select\":[{\"new_x\":\"x\"},{\"old_x\":\"x\"}]",
     ),
   )
-  let implicit = compile(
+  let implicit = @query_program.compile(
     @query.parse_query("FROM pair |> DROP x", syntax_limits()).unwrap(),
     pair_context(),
     construction_limits(),
   ).unwrap()
   assert_true(semantic(implicit).contains("\"drop\":[\"x\"]"))
   assert_true(semantic(implicit).contains("\"from\":\"pair\""))
-  let old_order = compile(
+  let old_order = @query_program.compile(
     @query.parse_query(
       "FROM pair AS before |> SET x = y |> SELECT x |> ORDER BY before.x",
       syntax_limits(),
@@ -707,7 +757,7 @@ test "Pipe DROP and RENAME separate current names from old range snapshots" {
   let old_wire = semantic(old_order)
   assert_true(old_wire.contains("\"sort\":[{\"dir\":\"asc\",\"field\":\"x\""))
   assert_true(old_wire.contains("\"select\":[{\"x\":\"aql_pipe_set_2\"}]"))
-  let alias_order = compile(
+  let alias_order = @query_program.compile(
     @query.parse_query(
       "FROM pair AS before |> SET x = y |> SELECT x |> ORDER BY x",
       syntax_limits(),
@@ -736,7 +786,11 @@ test "Pipe AGGREGATE sees replaced top-level fields and closes old ranges" {
     "FROM pair AS before |> SET x = y |> AGGREGATE COUNT(*) AS n GROUP BY x |> SELECT x, n",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, pair_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    pair_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"by\":[\"aql_pipe_set_2\"]"))
   assert_true(wire.contains("\"select\":[{\"x\":\"aql_pipe_set_2\"},\"n\"]"))
@@ -754,12 +808,13 @@ test "Pipe AGGREGATE sees replaced top-level fields and closes old ranges" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(old_range, pair_context(), construction_limits()) is Err(_),
+    @query_program.compile(old_range, pair_context(), construction_limits())
+    is Err(_),
   )
 }
 
 ///|
-fn set_context() -> Context {
+fn set_context() -> @query_program.Context {
   let left = @wire.admit(
     @source.parse_json(
       (
@@ -821,7 +876,11 @@ test "SQL set operations align positions before existing row-set kernels" {
       operator +
       " SELECT c, d FROM right_rows"
     let parsed = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(parsed, set_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      parsed,
+      set_context(),
+      construction_limits(),
+    ).unwrap()
     let wire = semantic(program)
     assert_true(wire.contains(expected), msg=text)
     assert_true(wire.contains("\"select\":[{\"a\":\"c\"},{\"b\":\"d\"}]"))
@@ -840,12 +899,16 @@ test "captured set terms share one checked acquisition stage" {
     "SELECT id FROM orders WHERE amount > 1 UNION ALL SELECT id FROM orders WHERE amount > 1",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, fixture_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
-  assert_eq(wire.split("\"id\":\"aql_set_capture_0\"").length(), 2)
+  assert_eq(wire.split("\"id\":\"aql_set_capture_0\"").count(), 2)
   assert_true(wire.contains("\"result\":\"source\""))
   assert_true(wire.contains("\"append\":{\"with\":\"r\"}"))
-  assert_eq(wire.split("\"gt\":").length(), 2)
+  assert_eq(wire.split("\"gt\":").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) | NeedsInputs(_) => ()
@@ -855,12 +918,12 @@ test "captured set terms share one checked acquisition stage" {
     "SELECT id FROM orders WHERE amount > 1 UNION ALL SELECT id FROM orders WHERE status = 'open'",
     syntax_limits(),
   ).unwrap()
-  let preserved = compile(
+  let preserved = @query_program.compile(
     distinct_predicates,
     fixture_context(),
     construction_limits(),
   ).unwrap()
-  assert_eq(semantic(preserved).split("\"gt\":").length(), 2)
+  assert_eq(semantic(preserved).split("\"gt\":").count(), 2)
 }
 
 ///|
@@ -869,7 +932,11 @@ test "BY NAME aligns selected names and retains checker type rejection" {
     "SELECT a, b FROM left_rows UNION DISTINCT BY NAME SELECT d AS b, c AS a FROM right_rows",
     syntax_limits(),
   ).unwrap()
-  let program = compile(valid, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    valid,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"select\":[{\"b\":\"d\"},{\"a\":\"c\"}]"))
   match
@@ -882,7 +949,11 @@ test "BY NAME aligns selected names and retains checker type rejection" {
     "SELECT a, b FROM left_rows UNION DISTINCT BY NAME SELECT d AS a, c AS b FROM right_rows",
     syntax_limits(),
   ).unwrap()
-  let wrong = compile(incompatible, set_context(), construction_limits()).unwrap()
+  let wrong = @query_program.compile(
+    incompatible,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   match @check.check_parsed(wrong, check_environment(), None, check_limits()) {
     Rejected(_) => ()
     _ => fail("BY NAME must not promote mismatched column contracts")
@@ -899,8 +970,12 @@ test "SQL and Pipe set expressions share checked Program meaning" {
     "FROM left_rows |> SELECT a, b |> UNION ALL (SELECT c, d FROM right_rows)",
     syntax_limits(),
   ).unwrap()
-  let standard = compile(sql, set_context(), construction_limits()).unwrap()
-  let piped = compile(pipe, set_context(), construction_limits()).unwrap()
+  let standard = @query_program.compile(
+    sql,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
+  let piped = @query_program.compile(pipe, set_context(), construction_limits()).unwrap()
   assert_eq(semantic(standard), semantic(piped))
   match @check.check_parsed(piped, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -919,12 +994,16 @@ test "three SQL and Pipe set terms keep authored order and one final limit" {
     "FROM left_rows |> SELECT a, b |> UNION ALL (SELECT c, d FROM right_rows) |> UNION ALL (SELECT a, b FROM left_rows) |> ORDER BY a DESC |> LIMIT 4",
     syntax_limits(),
   ).unwrap()
-  let standard = compile(sql, set_context(), construction_limits()).unwrap()
-  let piped = compile(pipe, set_context(), construction_limits()).unwrap()
+  let standard = @query_program.compile(
+    sql,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
+  let piped = @query_program.compile(pipe, set_context(), construction_limits()).unwrap()
   assert_eq(semantic(standard), semantic(piped))
   let wire = semantic(standard)
-  assert_eq(wire.split("\"append\":").length(), 3)
-  assert_eq(wire.split("\"take\":").length(), 2)
+  assert_eq(wire.split("\"append\":").count(), 3)
+  assert_eq(wire.split("\"take\":").count(), 2)
   match
     @check.check_parsed(standard, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -939,14 +1018,20 @@ test "source-free equijoin enters the ordinary checker" {
     "SELECT l.a AS a, r.d AS d FROM left_rows AS l INNER JOIN right_rows AS r ON l.a = r.c",
     syntax_limits(),
   ).unwrap()
-  let program = compile(parsed, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    parsed,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   let piped = @query.parse_query(
     "FROM left_rows AS l |> INNER JOIN right_rows AS r ON l.a = r.c |> SELECT l.a AS a, r.d AS d",
     syntax_limits(),
   ).unwrap()
   assert_eq(
     semantic(program),
-    semantic(compile(piped, set_context(), construction_limits()).unwrap()),
+    semantic(
+      @query_program.compile(piped, set_context(), construction_limits()).unwrap(),
+    ),
   )
   let implicit_alias = @query.parse_query(
     "SELECT l.a AS a, r.d AS d FROM left_rows l INNER JOIN right_rows r ON l.a = r.c",
@@ -955,7 +1040,11 @@ test "source-free equijoin enters the ordinary checker" {
   assert_eq(
     semantic(program),
     semantic(
-      compile(implicit_alias, set_context(), construction_limits()).unwrap(),
+      @query_program.compile(
+        implicit_alias,
+        set_context(),
+        construction_limits(),
+      ).unwrap(),
     ),
   )
   let wire = semantic(program)
@@ -979,10 +1068,16 @@ test "JOIN computes SELECT expressions once after matching rows" {
     "FROM left_rows AS l |> JOIN right_rows AS r ON l.a = r.c |> SELECT l.a + r.c AS total, r.d AS label",
     syntax_limits(),
   ).unwrap()
-  let program = compile(sql, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    sql,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(
     semantic(program),
-    semantic(compile(pipe, set_context(), construction_limits()).unwrap()),
+    semantic(
+      @query_program.compile(pipe, set_context(), construction_limits()).unwrap(),
+    ),
   )
   let wire = semantic(program)
   assert_true(wire.contains("\"derive\":{\"total\":{\"add\""))
@@ -998,20 +1093,23 @@ test "JOIN computes SELECT expressions once after matching rows" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(missing_alias, set_context(), construction_limits())
+    @query_program.compile(missing_alias, set_context(), construction_limits())
     is Err(UnsupportedJoin),
   )
   let unknown = @query.parse_query(
     "SELECT l.a + r.missing AS total FROM left_rows AS l JOIN right_rows AS r ON l.a = r.c",
     syntax_limits(),
   ).unwrap()
-  assert_true(compile(unknown, set_context(), construction_limits()) is Err(_))
+  assert_true(
+    @query_program.compile(unknown, set_context(), construction_limits())
+    is Err(_),
+  )
   let reversed = @query.parse_query(
     "SELECT r.c - l.a AS gap FROM left_rows AS l JOIN right_rows AS r ON l.a = r.c",
     syntax_limits(),
   ).unwrap()
   let reordered = semantic(
-    compile(reversed, set_context(), construction_limits()).unwrap(),
+    @query_program.compile(reversed, set_context(), construction_limits()).unwrap(),
   )
   assert_true(reordered.contains("\"aql_join_input_5\":\"right.c\""))
   assert_true(reordered.contains("\"aql_join_input_6\":\"left.a\""))
@@ -1074,7 +1172,11 @@ test "JOIN DISTINCT compares only the selected output row" {
     "SELECT DISTINCT l.a AS a FROM left_rows AS l JOIN right_rows AS r ON l.a = r.c",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_selected_distinct_result(program)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
@@ -1094,10 +1196,16 @@ test "LEFT JOIN WHERE filters null-extended rows after matching" {
     "FROM left_rows AS l |> LEFT JOIN right_rows AS r ON l.a = r.c |> WHERE r.c IS NULL |> SELECT l.a AS a",
     syntax_limits(),
   ).unwrap()
-  let program = compile(sql, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    sql,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(
     semantic(program),
-    semantic(compile(pipe, set_context(), construction_limits()).unwrap()),
+    semantic(
+      @query_program.compile(pipe, set_context(), construction_limits()).unwrap(),
+    ),
   )
   let wire = semantic(program)
   assert_true(wire.contains("\"join\":{\"kind\":\"left\""))
@@ -1120,7 +1228,11 @@ test "JOIN output ordering and LIMIT use selected aliases" {
       "FROM left_rows AS l |> LEFT JOIN right_rows AS r ON l.a = r.c |> SELECT l.a AS y, r.d AS detail |> ORDER BY y DESC |> LIMIT 2",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, set_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      set_context(),
+      construction_limits(),
+    ).unwrap()
     let wire = semantic(program)
     assert_true(wire.contains("\"sort\":[{\"dir\":\"desc\",\"field\":\"y\""))
     assert_true(wire.contains("\"from\":\"aql_join_taken_12\""))
@@ -1141,7 +1253,11 @@ test "JOIN orders by hidden input without exposing it or weakening DISTINCT" {
       "FROM left_rows AS l |> CROSS JOIN right_rows AS r |> SELECT l.a AS x |> ORDER BY r.d DESC, x DESC |> LIMIT 3",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, set_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      set_context(),
+      construction_limits(),
+    ).unwrap()
     let wire = semantic(program)
     assert_true(wire.contains("aql_join_sort_"))
     assert_true(wire.contains("\"from\":\"aql_join_visible_13\""))
@@ -1158,7 +1274,8 @@ test "JOIN orders by hidden input without exposing it or weakening DISTINCT" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(distinct, set_context(), construction_limits()) is Err(InvalidQuery),
+    @query_program.compile(distinct, set_context(), construction_limits())
+    is Err(InvalidQuery),
   )
 }
 
@@ -1168,10 +1285,14 @@ test "Pipe WHERE before JOIN filters the left seed before null extension" {
     "FROM left_rows AS l |> WHERE l.a > 1 |> LEFT JOIN right_rows AS r ON l.a = r.c |> SELECT l.a AS a, r.d AS d",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"aql_join_prefiltered_4\""))
-  assert_eq(wire.split("\"filter\":").length(), 2)
+  assert_eq(wire.split("\"filter\":").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -1186,7 +1307,10 @@ test "Pipe WHERE before JOIN cannot see the right relation" {
     "FROM left_rows AS l |> WHERE r.c > 1 |> LEFT JOIN right_rows AS r ON l.a = r.c |> SELECT l.a AS a",
     syntax_limits(),
   ).unwrap()
-  assert_true(compile(query, set_context(), construction_limits()) is Err(_))
+  assert_true(
+    @query_program.compile(query, set_context(), construction_limits())
+    is Err(_),
+  )
 }
 
 ///|
@@ -1195,7 +1319,11 @@ test "Pipe WHERE before JOIN filters a subquery stage" {
     "FROM (SELECT a, b FROM left_rows) AS l |> WHERE l.a > 1 |> LEFT JOIN (SELECT c, d FROM right_rows) AS r ON l.a = r.c |> SELECT l.a AS a, r.d AS d",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(
     wire.contains("\"filter\":{\"gt\":[{\"field\":\"a\"},{\"literal\":1}]}"),
@@ -1214,7 +1342,11 @@ test "CTE JOIN body shares scalar projection and post-join filter lowering" {
     "WITH base AS (SELECT a, b FROM left_rows), other AS (SELECT a, b FROM base), matched AS (SELECT l.a + r.a AS total FROM base AS l JOIN other AS r ON l.a = r.a WHERE r.a > 0) SELECT total FROM matched",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(
     wire.contains(
@@ -1243,7 +1375,11 @@ test "CTE JOIN DISTINCT publishes the deduplicated Stage Result" {
       "WITH base AS (SELECT a FROM left_rows), other AS (SELECT a FROM base), matched AS (SELECT DISTINCT l.a AS a FROM base AS l JOIN other AS r ON l.a = r.a) SELECT a FROM matched",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, set_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      set_context(),
+      construction_limits(),
+    ).unwrap()
     assert_selected_distinct_result(program)
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
@@ -1264,7 +1400,11 @@ test "CTE JOIN uses the same hidden ORDER and visible Result projection" {
     let parsed = @query.parse_query(text, syntax_limits())
     assert_true(parsed is Ok(_), msg=text)
     let query = parsed.unwrap()
-    let program = compile(query, set_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      set_context(),
+      construction_limits(),
+    ).unwrap()
     let wire = semantic(program)
     if text.contains("r.b DESC") {
       assert_true(
@@ -1288,7 +1428,11 @@ test "FULL Values join refuses to invent stable row identities" {
     "SELECT l.a AS a, r.d AS d FROM left_rows AS l FULL JOIN right_rows AS r ON l.a = r.c",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Rejected(error) => {
@@ -1308,13 +1452,17 @@ test "one CTE lowers to a shared checked Stage Result" {
     "WITH chosen AS (SELECT a, b FROM left_rows WHERE a > 1) SELECT a FROM chosen",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_eq(@program.stage_count(program), 1)
   assert_true(
     wire.contains("\"filter\":{\"gt\":[{\"field\":\"a\"},{\"literal\":1}]}"),
   )
-  assert_eq(wire.split("\"values\"").length(), 2)
+  assert_eq(wire.split("\"values\"").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -1327,9 +1475,13 @@ test "one CTE lowers to a shared checked Stage Result" {
   ).unwrap()
   // A nonrecursive CTE sees the outer producer in its body; its own name is
   // bound only for the following query. This is not a recursive reference.
-  let shadow_program = compile(shadow, set_context(), construction_limits()).unwrap()
+  let shadow_program = @query_program.compile(
+    shadow,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(@program.stage_count(shadow_program), 1)
-  assert_eq(semantic(shadow_program).split("\"values\"").length(), 2)
+  assert_eq(semantic(shadow_program).split("\"values\"").count(), 2)
   match
     @check.check_parsed(
       shadow_program,
@@ -1346,17 +1498,21 @@ test "one CTE lowers to a shared checked Stage Result" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(recursive, set_context(), construction_limits())
+    @query_program.compile(recursive, set_context(), construction_limits())
     is Err(UnresolvedRelation(_)),
   )
   let reused = @query.parse_query(
     "WITH chosen AS (SELECT a, b FROM left_rows WHERE a > 0) SELECT l.a AS a, r.b AS right_b FROM chosen AS l JOIN chosen AS r ON l.a = r.a",
     syntax_limits(),
   ).unwrap()
-  let joined = compile(reused, set_context(), construction_limits()).unwrap()
+  let joined = @query_program.compile(
+    reused,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(@program.stage_count(joined), 1)
   assert_true(
-    compile(reused, set_context(), {
+    @query_program.compile(reused, set_context(), {
       ..construction_limits(),
       max_join_output_rows: 0L,
     })
@@ -1371,7 +1527,11 @@ test "one CTE lowers to a shared checked Stage Result" {
     "WITH chosen AS (SELECT a, b FROM left_rows) SELECT a FROM chosen AS l JOIN chosen AS r USING (a)",
     syntax_limits(),
   ).unwrap()
-  let using_program = compile(using_join, set_context(), construction_limits()).unwrap()
+  let using_program = @query_program.compile(
+    using_join,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_true(
     semantic(using_program).contains("\"left\":\"a\",\"right\":\"a\""),
   )
@@ -1394,7 +1554,11 @@ test "CTE chain references prior declarations without source substitution" {
     "WITH first AS (SELECT a, b FROM left_rows), second AS (SELECT a, b FROM first WHERE a > 1) SELECT a FROM second",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(@program.stage_count(program), 1)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
@@ -1407,7 +1571,7 @@ test "CTE chain references prior declarations without source substitution" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(forward, set_context(), construction_limits())
+    @query_program.compile(forward, set_context(), construction_limits())
     is Err(UnresolvedRelation(_)),
   )
 }
@@ -1418,7 +1582,11 @@ test "CTE branches share one checked producer and reject unchecked declarations"
     "WITH base AS (SELECT a, b FROM left_rows), first AS (SELECT a FROM base WHERE a = 1), second AS (SELECT a FROM base WHERE a = 2) SELECT l.a AS left_a, r.a AS right_a FROM first AS l JOIN second AS r ON l.a = r.a",
     syntax_limits(),
   ).unwrap()
-  let program = compile(branched, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    branched,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(@program.stage_count(program), 1)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
@@ -1430,7 +1598,11 @@ test "CTE branches share one checked producer and reject unchecked declarations"
     "WITH unused AS (SELECT a FROM left_rows), selected AS (SELECT a FROM left_rows WHERE a > 1) SELECT a FROM selected",
     syntax_limits(),
   ).unwrap()
-  let unused_program = compile(unused, set_context(), construction_limits()).unwrap()
+  let unused_program = @query_program.compile(
+    unused,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_true(
     @check.check_parsed(
       unused_program,
@@ -1440,7 +1612,7 @@ test "CTE branches share one checked producer and reject unchecked declarations"
     )
     is Checked(_),
   )
-  assert_eq(semantic(unused_program).split("\"values\"").length(), 2)
+  assert_eq(semantic(unused_program).split("\"values\"").count(), 2)
   assert_true(
     semantic(unused_program).contains(
       "\"filter\":{\"gt\":[{\"field\":\"a\"},{\"literal\":1}]}",
@@ -1457,7 +1629,8 @@ test "CTE branches share one checked producer and reject unchecked declarations"
       Err(_) => ()
       Ok(query) =>
         assert_true(
-          compile(query, set_context(), construction_limits()) is Err(_),
+          @query_program.compile(query, set_context(), construction_limits())
+          is Err(_),
           msg=text,
         )
     }
@@ -1474,8 +1647,16 @@ test "SQL and Pipe FROM subqueries reuse the ordinary checked Stage Result" {
     "FROM (SELECT id FROM orders WHERE status = 'open') AS s |> SELECT s.id",
     syntax_limits(),
   ).unwrap()
-  let sql_program = compile(sql, fixture_context(), construction_limits()).unwrap()
-  let pipe_program = compile(pipe, fixture_context(), construction_limits()).unwrap()
+  let sql_program = @query_program.compile(
+    sql,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
+  let pipe_program = @query_program.compile(
+    pipe,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(sql_program), semantic(pipe_program))
   assert_eq(@program.stage_count(sql_program), 1)
   match
@@ -1488,7 +1669,7 @@ test "SQL and Pipe FROM subqueries reuse the ordinary checked Stage Result" {
     "WITH chosen AS (SELECT s.id FROM (SELECT id FROM orders) AS s) SELECT id FROM chosen",
     syntax_limits(),
   ).unwrap()
-  let inside_program = compile(
+  let inside_program = @query_program.compile(
     inside_cte,
     fixture_context(),
     construction_limits(),
@@ -1509,7 +1690,7 @@ test "SQL and Pipe FROM subqueries reuse the ordinary checked Stage Result" {
     "WITH aql_query_source_0 AS (SELECT id FROM orders) SELECT s.id FROM (SELECT id FROM aql_query_source_0) AS s",
     syntax_limits(),
   ).unwrap()
-  let collision_program = compile(
+  let collision_program = @query_program.compile(
     collision,
     fixture_context(),
     construction_limits(),
@@ -1530,7 +1711,7 @@ test "SQL and Pipe FROM subqueries reuse the ordinary checked Stage Result" {
     "SELECT s.id FROM (SELECT id FROM orders ORDER BY id LIMIT 2) AS s",
     syntax_limits(),
   ).unwrap()
-  let ordered_program = compile(
+  let ordered_program = @query_program.compile(
     ordered,
     fixture_context(),
     construction_limits(),
@@ -1555,10 +1736,14 @@ test "named JOIN subquery reuses an earlier checked CTE result" {
     "WITH base AS (SELECT id FROM orders) SELECT l.id AS left_id, r.id AS right_id FROM base AS l JOIN (SELECT id FROM base WHERE id = 'a') AS r ON l.id = r.id",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, values_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(@program.stage_count(program), 1)
   let wire = semantic(program)
-  assert_eq(wire.split("\"values\"").length(), 2)
+  assert_eq(wire.split("\"values\"").count(), 2)
   assert_true(
     wire.contains(
       "\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":\"a\"}]}",
@@ -1578,10 +1763,14 @@ test "CTE join body consumes prior checked results without source replay" {
     "WITH base AS (SELECT id FROM orders), chosen AS (SELECT id FROM base WHERE id = 'a'), matched AS (SELECT l.id AS id FROM base AS l JOIN chosen AS r ON l.id = r.id) SELECT id FROM matched",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, values_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(@program.stage_count(program), 1)
   let wire = semantic(program)
-  assert_eq(wire.split("\"values\"").length(), 2)
+  assert_eq(wire.split("\"values\"").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -1594,13 +1783,13 @@ test "CTE join body consumes prior checked results without source replay" {
     "WITH base AS (SELECT id FROM orders), matched AS (SELECT l.id AS id FROM orders AS l JOIN base AS r ON l.id = r.id) SELECT id FROM matched",
     syntax_limits(),
   ).unwrap()
-  let outer_program = compile(
+  let outer_program = @query_program.compile(
     outer_query,
     values_context(),
     construction_limits(),
   ).unwrap()
   assert_eq(@program.stage_count(outer_program), 1)
-  assert_eq(semantic(outer_program).split("\"values\"").length(), 2)
+  assert_eq(semantic(outer_program).split("\"values\"").count(), 2)
   assert_true(
     @check.check_parsed(
       outer_program,
@@ -1616,7 +1805,8 @@ test "CTE join body consumes prior checked results without source replay" {
     ] {
     let rejected = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(rejected, values_context(), construction_limits()) is Err(_),
+      @query_program.compile(rejected, values_context(), construction_limits())
+      is Err(_),
     )
   }
 }
@@ -1627,7 +1817,11 @@ test "FULL CTE join retains keyed input identity for common closure" {
     "WITH chosen AS (SELECT id, customer_id FROM orders) SELECT l.id AS left_id, r.id AS right_id FROM chosen AS l FULL JOIN chosen AS r ON l.customer_id = r.customer_id",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, fixture_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -1638,7 +1832,7 @@ test "FULL CTE join retains keyed input identity for common closure" {
     "WITH chosen AS (SELECT id, customer_id FROM orders) SELECT customer_id FROM chosen AS l FULL JOIN chosen AS r USING (customer_id)",
     syntax_limits(),
   ).unwrap()
-  let using_program = compile(
+  let using_program = @query_program.compile(
     using_query,
     fixture_context(),
     construction_limits(),
@@ -1661,14 +1855,14 @@ test "FULL CTE join retains keyed input identity for common closure" {
     "WITH all_rows AS (SELECT id, customer_id FROM orders), subset AS (SELECT id, customer_id FROM all_rows WHERE id = 'one') SELECT customer_id, l.id AS left_id, r.id AS right_id FROM subset AS l FULL JOIN all_rows AS r USING (customer_id)",
     syntax_limits(),
   ).unwrap()
-  let right_only_program = compile(
+  let right_only_program = @query_program.compile(
     right_only,
     fixture_context(),
     construction_limits(),
   ).unwrap()
   let right_only_wire = semantic(right_only_program)
   assert_true(right_only_wire.contains("\"coalesce\""))
-  assert_eq(right_only_wire.split("\"carrier\":\"relation\"").length(), 2)
+  assert_eq(right_only_wire.split("\"carrier\":\"relation\"").count(), 2)
   assert_true(
     right_only_wire.contains(
       "\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":\"one\"}]}",
@@ -1690,14 +1884,22 @@ test "FULL CTE join retains keyed input identity for common closure" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(duplicate_alias, fixture_context(), construction_limits())
+    @query_program.compile(
+      duplicate_alias,
+      fixture_context(),
+      construction_limits(),
+    )
     is Err(DuplicateOutput),
   )
   let unkeyed = @query.parse_query(
     "WITH chosen AS (SELECT a, b FROM left_rows) SELECT l.a AS left_a, r.a AS right_a FROM chosen AS l FULL JOIN chosen AS r ON l.a = r.a",
     syntax_limits(),
   ).unwrap()
-  let unkeyed_program = compile(unkeyed, set_context(), construction_limits()).unwrap()
+  let unkeyed_program = @query_program.compile(
+    unkeyed,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_true(
     @check.check_parsed(
       unkeyed_program,
@@ -1715,7 +1917,11 @@ test "JOIN USING binds both checked keys and rejects ambiguous columns" {
     "SELECT l.a AS a, r.b AS right_b FROM left_rows AS l INNER JOIN left_rows AS r USING (a)",
     syntax_limits(),
   ).unwrap()
-  let program = compile(using_query, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    using_query,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"left\":\"a\",\"right\":\"a\""))
   match
@@ -1729,7 +1935,7 @@ test "JOIN USING binds both checked keys and rejects ambiguous columns" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(ambiguous, set_context(), construction_limits())
+    @query_program.compile(ambiguous, set_context(), construction_limits())
     is Err(AmbiguousColumn),
   )
   let unknown = @query.parse_query(
@@ -1737,14 +1943,19 @@ test "JOIN USING binds both checked keys and rejects ambiguous columns" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(unknown, set_context(), construction_limits()) is Err(UnknownColumn),
+    @query_program.compile(unknown, set_context(), construction_limits())
+    is Err(UnknownColumn),
   )
   let alias_collision = @query.parse_query(
     "SELECT l.a FROM left_rows AS l INNER JOIN left_rows AS l ON l.a = l.a",
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(alias_collision, set_context(), construction_limits())
+    @query_program.compile(
+      alias_collision,
+      set_context(),
+      construction_limits(),
+    )
     is Err(AmbiguousRelation),
   )
 }
@@ -1756,7 +1967,8 @@ test "outer JOIN refuses a non-equality ON instead of moving it to WHERE" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, set_context(), construction_limits()) is Err(UnsupportedJoin),
+    @query_program.compile(query, set_context(), construction_limits())
+    is Err(UnsupportedJoin),
   )
 }
 
@@ -1766,10 +1978,14 @@ test "SQL exact BY NAME and positional shape reject mismatched outputs" {
     "SELECT a, b FROM left_rows UNION ALL BY NAME SELECT b, a FROM left_rows",
     syntax_limits(),
   ).unwrap()
-  let program = compile(named, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    named,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"append\":{\"with\":"))
-  assert_eq(wire.split("\"values\":").length(), 3)
+  assert_eq(wire.split("\"values\":").count(), 3)
   for
     text in [
       "SELECT a, b FROM left_rows UNION ALL BY NAME SELECT c, d FROM right_rows",
@@ -1777,7 +1993,8 @@ test "SQL exact BY NAME and positional shape reject mismatched outputs" {
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(query, set_context(), construction_limits()) is Err(_),
+      @query_program.compile(query, set_context(), construction_limits())
+      is Err(_),
       msg=text,
     )
   }
@@ -1785,7 +2002,7 @@ test "SQL exact BY NAME and positional shape reject mismatched outputs" {
 
 ///|
 test "ordered collection aggregates retain literal and order contracts" {
-  let source_free = compile(
+  let source_free = @query_program.compile(
     @query.parse_query(
       "SELECT STRING_AGG(b, '|' ORDER BY a DESC) AS labels FROM left_rows",
       syntax_limits(),
@@ -1799,7 +2016,7 @@ test "ordered collection aggregates retain literal and order contracts" {
     NeedsInputs(_) => fail("source-free collection should be bounded")
     Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
   }
-  let unkeyed_array = compile(
+  let unkeyed_array = @query_program.compile(
     @query.parse_query(
       "SELECT ARRAY_AGG(DISTINCT a IGNORE NULLS ORDER BY a DESC) AS ids FROM left_rows",
       syntax_limits(),
@@ -1833,7 +2050,7 @@ test "ordered collection aggregates retain literal and order contracts" {
       base.inputs[1],
     ],
   }
-  let keyed_array = compile(
+  let keyed_array = @query_program.compile(
     @query.parse_query(
       "SELECT ARRAY_AGG(DISTINCT a IGNORE NULLS ORDER BY a DESC) AS ids FROM left_rows",
       syntax_limits(),
@@ -1850,7 +2067,7 @@ test "ordered collection aggregates retain literal and order contracts" {
     NeedsInputs(_) => fail("deduplicated array input should be bounded")
     Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
   }
-  let pipe_array = compile(
+  let pipe_array = @query_program.compile(
     @query.parse_query(
       "FROM left_rows |> AGGREGATE ARRAY_AGG(DISTINCT a IGNORE NULLS ORDER BY a DESC) AS ids",
       syntax_limits(),
@@ -1864,7 +2081,7 @@ test "ordered collection aggregates retain literal and order contracts" {
     NeedsInputs(_) => fail("Pipe collection should be bounded")
     Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
   }
-  let changed_pipe = compile(
+  let changed_pipe = @query_program.compile(
     @query.parse_query(
       "FROM left_rows |> SET a = a |> AGGREGATE ARRAY_AGG(DISTINCT a IGNORE NULLS ORDER BY a DESC) AS ids",
       syntax_limits(),
@@ -1881,7 +2098,7 @@ test "ordered collection aggregates retain literal and order contracts" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(unbounded_string, set_context(), {
+    @query_program.compile(unbounded_string, set_context(), {
       ..construction_limits(),
       max_collection_bytes: 0L,
     })
@@ -1891,13 +2108,13 @@ test "ordered collection aggregates retain literal and order contracts" {
     "SELECT customer_id, ARRAY_AGG(DISTINCT id IGNORE NULLS ORDER BY id) AS ids FROM orders GROUP BY customer_id",
     syntax_limits(),
   ).unwrap()
-  let array_program = compile(
+  let array_program = @query_program.compile(
     array_query,
     fixture_context(),
     construction_limits(),
   ).unwrap()
   assert_true(
-    compile(array_query, fixture_context(), {
+    @query_program.compile(array_query, fixture_context(), {
       ..construction_limits(),
       max_collection_items: 0L,
     })
@@ -1929,7 +2146,7 @@ test "ordered collection aggregates retain literal and order contracts" {
     "SELECT customer_id, STRING_AGG(status, '|' ORDER BY id) AS statuses FROM orders GROUP BY customer_id",
     syntax_limits(),
   ).unwrap()
-  let string_program = compile(
+  let string_program = @query_program.compile(
     string_query,
     fixture_context(),
     construction_limits(),
@@ -1958,7 +2175,7 @@ test "ordered collection aggregates retain literal and order contracts" {
 
 ///|
 test "DISTINCT compares projected fields and refuses inaccessible source order" {
-  let accepted = compile(
+  let accepted = @query_program.compile(
     @query.parse_query(
       "SELECT DISTINCT amount AS x FROM orders ORDER BY x",
       syntax_limits(),
@@ -1974,10 +2191,10 @@ test "DISTINCT compares projected fields and refuses inaccessible source order" 
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(rejected, fixture_context(), construction_limits())
+    @query_program.compile(rejected, fixture_context(), construction_limits())
     is Err(InvalidQuery),
   )
-  let selected_expression = compile(
+  let selected_expression = @query_program.compile(
     @query.parse_query(
       "SELECT DISTINCT amount + 1 AS x FROM orders ORDER BY amount+1",
       syntax_limits(),
@@ -1988,7 +2205,7 @@ test "DISTINCT compares projected fields and refuses inaccessible source order" 
   let wire = semantic(selected_expression)
   assert_true(wire.contains("\"distinct\":[\"x\"]"))
   assert_true(wire.contains("\"sort\":[{\"dir\":\"asc\",\"field\":\"x\""))
-  let parenthesized = compile(
+  let parenthesized = @query_program.compile(
     @query.parse_query(
       "SELECT DISTINCT amount + 1 AS x FROM orders ORDER BY (amount + 1)",
       syntax_limits(),
@@ -2002,7 +2219,11 @@ test "DISTINCT compares projected fields and refuses inaccessible source order" 
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(different_call, fixture_context(), construction_limits())
+    @query_program.compile(
+      different_call,
+      fixture_context(),
+      construction_limits(),
+    )
     is Err(InvalidQuery),
   )
 }
@@ -2025,14 +2246,18 @@ test "source-free Values context enters the same query Program path" {
     "SELECT id, customer_id, amount FROM orders WHERE status = 'open' ORDER BY amount DESC, id ASC",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, generated, construction_limits()).unwrap()
+  let program = @query_program.compile(query, generated, construction_limits()).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"inputs\":{}"))
   assert_true(wire.contains("\"values\":{\"rows\":["))
   assert_true(wire.contains("\"fields\":[\"id\",\"customer_id\",\"amount\"]"))
   let wrong = { ..input, name: "other", }
   assert_true(
-    compile(query, { ..context, inputs: [wrong], }, construction_limits())
+    @query_program.compile(
+      query,
+      { ..context, inputs: [wrong], },
+      construction_limits(),
+    )
     is Err(InvalidContext),
   )
 }
@@ -2045,7 +2270,7 @@ test "captured source is read once before the downstream query task" {
       "SELECT id FROM orders WHERE amount > 10", "FROM orders |> WHERE amount > 10 |> SELECT id",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, context, construction_limits()).unwrap()
+    let program = @query_program.compile(query, context, construction_limits()).unwrap()
     let wire = semantic(program)
     assert_true(wire.contains("\"id\":\"capture\""))
     assert_true(
@@ -2092,7 +2317,7 @@ test "source-free SELECT star preserves direct Values publication" {
     visible_fields: ["id"],
   }
   let query = @query.parse_query("SELECT * FROM orders", syntax_limits()).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     { ..context, inputs: [input], },
     construction_limits(),
@@ -2121,7 +2346,7 @@ test "SELECT star keeps typed nested fields and refuses unknown source schema" {
     visible_fields: ["id", "items", "v"],
   }
   let query = @query.parse_query("SELECT * FROM orders", syntax_limits()).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     { ..context, inputs: [input], },
     construction_limits(),
@@ -2147,7 +2372,7 @@ test "SELECT star keeps typed nested fields and refuses unknown source schema" {
     source: Captured(unknown_source),
     visible_fields: [],
   }
-  let unresolved = compile(
+  let unresolved = @query_program.compile(
     query,
     { ..context, inputs: [unknown], },
     construction_limits(),
@@ -2160,7 +2385,7 @@ test "SELECT star keeps typed nested fields and refuses unknown source schema" {
 
 ///|
 test "GROUP BY and HAVING resolve SELECT names in the GoogleSQL scope" {
-  let grouped = compile(
+  let grouped = @query_program.compile(
     @query.parse_query(
       "SELECT amount AS status, COUNT(*) AS n FROM orders GROUP BY status HAVING n > 1",
       syntax_limits(),
@@ -2183,7 +2408,7 @@ test "GROUP BY and HAVING resolve SELECT names in the GoogleSQL scope" {
     Checked(_) => ()
     _ => fail("grouped query failed the ordinary checker")
   }
-  let shadowed = compile(
+  let shadowed = @query_program.compile(
     @query.parse_query(
       "SELECT status AS amount, COUNT(*) AS n FROM orders GROUP BY amount HAVING amount = 'open'",
       syntax_limits(),
@@ -2199,7 +2424,7 @@ test "GROUP BY and HAVING resolve SELECT names in the GoogleSQL scope" {
     Checked(_) => ()
     _ => fail("shadowed group alias failed the ordinary checker")
   }
-  let derived = compile(
+  let derived = @query_program.compile(
     @query.parse_query(
       "SELECT amount + 1 AS bucket, COUNT(DISTINCT customer_id) AS n FROM orders GROUP BY bucket",
       syntax_limits(),
@@ -2218,7 +2443,7 @@ test "GROUP BY and HAVING resolve SELECT names in the GoogleSQL scope" {
   assert_true(
     wire.contains("\"select\":[{\"bucket\":\"aql_group_key_0\"},\"n\"]"),
   )
-  let parenthesized_key = compile(
+  let parenthesized_key = @query_program.compile(
     @query.parse_query(
       "SELECT amount + 1 AS bucket, COUNT(*) AS n FROM orders GROUP BY (amount + 1)",
       syntax_limits(),
@@ -2241,7 +2466,7 @@ test "declared query parameters reach checking and binding on every Program path
     "SELECT id FROM orders WHERE amount = @p",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, context, construction_limits()).unwrap()
+  let program = @query_program.compile(query, context, construction_limits()).unwrap()
   assert_true(
     semantic(program).contains("\"params\":{\"p\":{\"type\":\"number\"}}"),
   )
@@ -2275,7 +2500,11 @@ test "declared query parameters reach checking and binding on every Program path
     )
     is Rejected(_),
   )
-  let undeclared = compile(query, values_context(), construction_limits()).unwrap()
+  let undeclared = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   assert_true(
     @check.check_parsed(
       undeclared,
@@ -2296,7 +2525,7 @@ test "declared query parameters reach checking and binding on every Program path
     } else {
       set_context()
     }
-    let program = compile(
+    let program = @query_program.compile(
       query,
       { ..base, parameter_declarations: Some(declared), },
       construction_limits(),
@@ -2324,7 +2553,11 @@ test "quoted column and alias spelling does not change name matching" {
       "SELECT `ID` FROM orders", "SELECT o.`ID` FROM orders AS o", "SELECT `id` AS answer FROM orders ORDER BY `ANSWER`",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, fixture_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      fixture_context(),
+      construction_limits(),
+    ).unwrap()
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
       NeedsInputs(_) => ()
@@ -2338,7 +2571,11 @@ test "quoted column and alias spelling does not change name matching" {
   ).unwrap()
   assert_true(
     exact_unresolved_relation(
-      compile(relation_case, fixture_context(), construction_limits()),
+      @query_program.compile(
+        relation_case,
+        fixture_context(),
+        construction_limits(),
+      ),
       [("ORDERS", true)],
     ),
   )
@@ -2366,7 +2603,8 @@ test "quoted column and alias spelling does not change name matching" {
   }
   let ambiguous = @query.parse_query("SELECT `ID` FROM dual", syntax_limits()).unwrap()
   assert_true(
-    compile(ambiguous, context, construction_limits()) is Err(AmbiguousColumn),
+    @query_program.compile(ambiguous, context, construction_limits())
+    is Err(AmbiguousColumn),
   )
 }
 
@@ -2376,7 +2614,11 @@ test "ORDER BY reuses selected expressions and hides computed input sort slots" 
     "SELECT id FROM orders ORDER BY amount + 1",
     syntax_limits(),
   ).unwrap()
-  let hidden_program = compile(hidden, fixture_context(), construction_limits()).unwrap()
+  let hidden_program = @query_program.compile(
+    hidden,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(hidden_program)
   assert_true(wire.contains("\"derive\":{\"aql_query_sort_"))
   assert_true(wire.contains("\"fields\":[\"id\"]"))
@@ -2395,7 +2637,7 @@ test "ORDER BY reuses selected expressions and hides computed input sort slots" 
     "SELECT DISTINCT amount AS x FROM orders ORDER BY amount",
     syntax_limits(),
   ).unwrap()
-  let distinct_program = compile(
+  let distinct_program = @query_program.compile(
     distinct,
     fixture_context(),
     construction_limits(),
@@ -2418,7 +2660,7 @@ test "ORDER BY reuses selected expressions and hides computed input sort slots" 
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(forbidden, fixture_context(), construction_limits())
+    @query_program.compile(forbidden, fixture_context(), construction_limits())
     is Err(InvalidQuery),
   )
 }
@@ -2450,7 +2692,7 @@ test "ORDER BY expression resolves SELECT aliases before input columns" {
       "SELECT x AS y FROM t ORDER BY t.y + 1",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, context, construction_limits()).unwrap()
+    let program = @query_program.compile(query, context, construction_limits()).unwrap()
     assert_true(
       @check.check_parsed(program, check_environment(), None, check_limits())
       is Checked(_),
@@ -2466,7 +2708,8 @@ test "grouped SELECT rejects nongrouped field and invalid aggregate form" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, fixture_context(), construction_limits()) is Err(_),
+    @query_program.compile(query, fixture_context(), construction_limits())
+    is Err(_),
   )
   for
     text in [
@@ -2479,7 +2722,11 @@ test "grouped SELECT rejects nongrouped field and invalid aggregate form" {
     "SELECT COUNT(*) FROM orders",
     syntax_limits(),
   ).unwrap()
-  let program = compile(unnamed, fixture_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    unnamed,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(anonymous_result_fields(program), ["f0_"])
   // Position 1 is the grouped input value; position 2 is an aggregate and
   // must still be rejected by ordinary grouping admission.
@@ -2488,7 +2735,7 @@ test "grouped SELECT rejects nongrouped field and invalid aggregate form" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(ordinal, fixture_context(), construction_limits())
+    @query_program.compile(ordinal, fixture_context(), construction_limits())
     is Err(UnsupportedGrouping),
   )
 }
@@ -2503,8 +2750,16 @@ test "SQL GROUP BY and Pipe AGGREGATE use the same checked Program" {
     "FROM orders |> WHERE amount > 0 |> AGGREGATE COUNT(*) AS n GROUP BY id |> SELECT id, n",
     syntax_limits(),
   ).unwrap()
-  let expected = compile(sql, fixture_context(), construction_limits()).unwrap()
-  let actual = compile(pipe, fixture_context(), construction_limits()).unwrap()
+  let expected = @query_program.compile(
+    sql,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
+  let actual = @query_program.compile(
+    pipe,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(actual), semantic(expected))
   match @check.check_parsed(actual, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -2525,7 +2780,8 @@ test "Pipe projection permits following operations after SET" {
         syntax_limits(),
       ).unwrap()
       assert_true(
-        compile(query, pair_context(), construction_limits()) is Ok(_),
+        @query_program.compile(query, pair_context(), construction_limits())
+        is Ok(_),
       )
     }
   }
@@ -2539,6 +2795,9 @@ test "ORDER BY reuses one of several equal selected expressions" {
       "FROM pair |> SET x = x |> SELECT x + 1 AS a, x + 1 AS b |> ORDER BY a",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    assert_true(compile(query, pair_context(), construction_limits()) is Ok(_))
+    assert_true(
+      @query_program.compile(query, pair_context(), construction_limits())
+      is Ok(_),
+    )
   }
 }

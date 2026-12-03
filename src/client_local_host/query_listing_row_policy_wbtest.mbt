@@ -139,18 +139,18 @@ test "ordinary listing101 residual uses the original finite policy while explici
         }
         Ok((false, _)) => ()
         Err(
-          @row_source_host.Residual(@connector.Execution(@execution.InputSet))
+          @row_source_host.Residual(@connector.Execution(@execution.InputSet)),
         ) => {
           refused = true
           break
         }
         Err(
-          @row_source_host.Residual(@connector.Execution(@execution.InputLimit))
+          @row_source_host.Residual(@connector.Execution(@execution.InputLimit)),
         ) => fail("original residual InputLimit")
         Err(
           @row_source_host.Residual(
-            @connector.Execution(@execution.Rows(step, row_issue))
-          )
+            @connector.Execution(@execution.Rows(step, row_issue)),
+          ),
         ) => {
           let detail = match row_issue {
             @execution.OwnerMismatch => "OwnerMismatch"
@@ -174,8 +174,8 @@ test "ordinary listing101 residual uses the original finite policy while explici
         }
         Err(
           @row_source_host.Residual(
-            @connector.Execution(@execution.Capture(step, _))
-          )
+            @connector.Execution(@execution.Capture(step, _)),
+          ),
         ) => fail("original residual Capture step=" + step.to_string())
         Err(@row_source_host.Residual(@connector.Execution(_))) =>
           fail("original residual other Execution")

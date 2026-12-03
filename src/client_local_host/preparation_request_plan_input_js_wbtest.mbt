@@ -28,7 +28,7 @@ test "Request Plan input retains the actual compiler across the real module and 
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   assert_eq(parent.program_plan_quote.unwrap(), quote)
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
@@ -84,15 +84,19 @@ test "Request Plan input holds failed constructor DATA and charged debit until t
   assert_true(
     closed_module_test_catch(() => {
       ignore(
-        prepare_request_program_module_body(
-          parent,
-          input,
-          request_program_module_contracts(),
-          manifests=request_program_module_manifests(),
-          compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-          retained_output=true,
-          provider_factory=_ => closed_module_test_throw(),
-        ),
+        Ok(
+          prepare_request_program_module_body(
+            parent,
+            input,
+            request_program_module_contracts(),
+            manifests=request_program_module_manifests(),
+            compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+            retained_output=true,
+            provider_factory=_ => closed_module_test_throw(),
+          ),
+        ) catch {
+          issue => Err(issue)
+        },
       )
     }),
   )

@@ -80,7 +80,7 @@ test "kintone original App declaration seals only the API ID conditional key" {
 
 ///|
 fn kintone_read_preparation(
-  original? : @kintone_host.RecordDeclaration = kintone_original_declaration(),
+  original~ : @kintone_host.RecordDeclaration = kintone_original_declaration(),
 ) -> @kintone_host.PreparedRecordRead raise {
   let declaration = @kintone_host.record_declaration(original)
   let (schemas, capabilities) = @row_host.row_declaration_evidence_members(
@@ -173,7 +173,7 @@ fn kintone_borrow(
   prepared : @kintone_host.PreparedRecordRead,
   run : @row_host.RowRun,
   stopped : Ref[Bool],
-  checks : Ref[Int],
+  checks : Ref[Int32],
 ) -> @kintone_host.RecordRead {
   let read = @kintone_host.borrow_record_read(
     prepared,

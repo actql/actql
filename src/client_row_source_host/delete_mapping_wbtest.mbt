@@ -10,7 +10,7 @@ fn delete_mapping_limits() -> RowDeclarationLimits {
 }
 
 ///|
-fn delete_mapping_declaration(id_nullable? : Bool = false) -> RowDeclaration {
+fn delete_mapping_declaration(id_nullable~ : Bool = false) -> RowDeclaration {
   generate_row_declaration(
     "original-delete",
     "fixture",
@@ -253,11 +253,11 @@ test "DELETE Mapping is admitted by the existing shape and permission Owner only
     }
   })
   let base = object([
-    ("version", "actql-check-environment/0.1".to_json()),
+    ("version", Json("actql-check-environment/0.1")),
     (
       "connector_manifest",
       object([
-        ("version", "actql-connectors/0.1".to_json()),
+        ("version", Json("actql-connectors/0.1")),
         ("connectors", Json::array([@json.parse(original.manifest_entry)])),
       ]),
     ),
@@ -280,7 +280,7 @@ test "DELETE Mapping is admitted by the existing shape and permission Owner only
   for name, value in fields {
     entries.push((name, value))
   }
-  entries.push(("evidence_bundle_cid", evidence_cid.to_json()))
+  entries.push(("evidence_bundle_cid", Json(evidence_cid)))
   let environment_body = object(entries)
   let limits : @environment.Limits = {
     max_bytes: 100000,

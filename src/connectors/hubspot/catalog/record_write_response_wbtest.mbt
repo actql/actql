@@ -45,7 +45,7 @@ fn write_response_request(
 fn write_response_project(
   request : RecordBatchRequest,
   wire : String,
-  status? : Int = 200,
+  status~ : Int32 = 200,
 ) -> Result[RecordWriteResponse, RecordWriteResponseIssue] {
   project_record_write_success(
     request,

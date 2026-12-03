@@ -4,7 +4,6 @@
 /// Pure borrowed-string geometry for one actual full Relation restore plus
 /// DeclarationJson export. The installing parent reserves this SAME opaque
 /// quantity before invoking either constructor; this port performs neither.
-#export_name("clientProgramRelationRestoreConstructionCapacity")
 pub fn client_program_relation_restore_construction_capacity(
   connector_id : String,
   registration : String,
@@ -39,4 +38,35 @@ pub fn client_program_relation_restore_construction_capacity(
     retained_bytes: 0L,
     workspace_bytes: 0L,
   })
+}
+
+///|
+#export_name("clientProgramRelationRestoreConstructionCapacity")
+pub fn client_program_relation_restore_construction_capacity__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : FixedArray[String],
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : FixedArray[String],
+  js_arg_7 : FixedArray[String?],
+  js_arg_8 : FixedArray[String?],
+  js_arg_9 : FixedArray[String?],
+  js_arg_10 : FixedArray[String?],
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_relation_restore_construction_capacity(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    Array::from_fixed_array(js_arg_9),
+    Array::from_fixed_array(js_arg_10),
+  )
+  js_boundary_export_result
 }

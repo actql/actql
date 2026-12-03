@@ -6,10 +6,10 @@
 /// node count. These quantities describe one current document, not all future
 /// Task documents, semantic acceptance, a tariff or physical backing.
 pub fn yaml_literal_construction_extent(
-  input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  lines : Int,
+  input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  lines : Int32,
 ) -> JsonLiteralConstructionExtent? {
   if lines < 1 || lines.to_int64() > input_bytes.to_int64() + 1L {
     return None
@@ -18,7 +18,7 @@ pub fn yaml_literal_construction_extent(
     is Some(common) else {
     return None
   }
-  let depth = Int::min(max_nodes, max_depth).to_int64() + 1L
+  let depth = Int32::min(max_nodes, max_depth).to_int64() + 1L
   let count = lines.to_int64()
   // One YamlFrame plus its start/end Point, optional key tuple/Some and
   // current span/Point alternatives: 9H/16R/24W per active depth. The common

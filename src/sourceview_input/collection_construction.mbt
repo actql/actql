@@ -4,12 +4,13 @@
 /// A failed reader returns only its typed issue; its partially constructed
 /// owners remain covered until that call returns. Original Source/tree/names
 /// and supplied Limits are borrowed and separately backed by their owner.
+#derive(Eq, Debug)
 pub(all) struct CollectionConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
   returned_utf16_units : Int64
   temporary_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn collection_geometry_fits(g : CollectionConstructionGeometry) -> Bool {
@@ -72,7 +73,7 @@ pub fn collect_construction_inventory(
   // These are construction-prefix bounds, not new logical row/input caps.
   let declarations = Int64::min(g.remotes.to_int64(), work)
   let keys = Int64::min(
-    Int::min(g.order_terms, limits.max_order_keys).to_int64(),
+    Int32::min(g.order_terms, limits.max_order_keys).to_int64(),
     work,
   )
   let order_arrays = Int64::min(
@@ -112,7 +113,7 @@ pub fn collect_construction_inventory(
   // Preflight charges every child/field before constructing the later maps
   // or order reader. A wide input that exceeds work refuses before that map;
   // retain its actual bounded constructor prefix rather than a policy maximum.
-  let fields = fn(n : Int) { Int::min(n, limits.max_work) }
+  let fields = fn(n : Int32) { Int32::min(n, limits.max_work) }
   let root_depth = if remote { g.max_path_segments - 9L } else { 0L }
   let child = @decode.indexed_child_construction_extent()
   let field = @decode.indexed_field_construction_extent()
@@ -282,7 +283,7 @@ pub fn collect_construction_inventory(
   guard view is Some(view) else { return None }
   let normalization = if names > 0L {
     @canonical.nfc_lf_construction_scratch_extent(
-      Int::min(g.max_normalization_utf16, limits.max_work),
+      Int32::min(g.max_normalization_utf16, limits.max_work),
     )
   } else {
     None

@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Direction {
   Incoming
   Outgoing
   Both
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum Count {
@@ -12,6 +13,7 @@ pub enum Count {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +26,7 @@ pub(all) enum IssueKind {
   UnsupportedGraphOperation
   IncompatibleGraphDomains
   UnionDefinitionIdentityMismatch(String)
-  UnionKeyIdentityMismatch(String, Int)
+  UnionKeyIdentityMismatch(String, Int32)
   UnknownDeltaField(String)
   UntypedDeltaField(String)
   InvalidDeltaType
@@ -46,7 +48,7 @@ pub(all) enum IssueKind {
   ContractMismatch(@alignment.IssueKind)
   UnknownParameter(String)
   IncompatibleParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -59,25 +61,26 @@ pub struct Issue {
 
 ///|
 pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-} derive(Eq, Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+}
 
 ///|
 priv struct Budget {
   limits : Limits
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
 }
 
 ///|
@@ -103,14 +106,14 @@ fn[T] decoded(result : Result[T, @decode.Issue]) -> T raise Stop {
       raise Stop({
         source: None,
         kind: Decode(e.kind),
-        path: e.path.copy(),
+        path: Array::from_fixed_array(e.path),
         span: e.span,
       })
   }
 }
 
 ///|
-fn spend(b : Budget, c : @decode.Cursor, n : Int) -> Unit raise Stop {
+fn spend(b : Budget, c : @decode.Cursor, n : Int32) -> Unit raise Stop {
   if n > b.work {
     fail(c, BudgetExceeded)
   }
@@ -163,7 +166,7 @@ fn scan(b : Budget, source : @decode.Cursor) -> Unit raise Stop {
 fn count(
   c : @decode.Cursor,
   parameters : Map[String, @contract.Contract],
-  minimum? : Int64 = 1L,
+  minimum~ : Int64 = 1L,
 ) -> Count raise Stop {
   if @decode.view(c) is NumberValue(number) {
     guard @scalar.read_safe_integer(number) is Some(n) && n >= minimum else {

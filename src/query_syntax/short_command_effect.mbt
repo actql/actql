@@ -8,8 +8,8 @@ pub(all) struct ShortCommandEffectClause {
   id : Array[NamePart]
   id_expression : Expression
   input : Array[(NamePart, Expression)]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|

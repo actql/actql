@@ -7,13 +7,14 @@ priv enum ShortestCost {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ShortestCandidateIssue {
   InvalidShortestCost
   ShortestCandidateInputUnavailable
   ShortestCandidateWorkLimit
   InvalidShortestCandidateCursor
   SelectedShortestOverrange
-} derive(Eq, Debug)
+}
 
 ///|
 fn shortest_cost_add(
@@ -47,7 +48,7 @@ fn shortest_cost_add(
 fn shortest_edge_weight(
   source : GraphReadSource,
   checked : @graph_type.CheckedShortest,
-  edge : Int,
+  edge : Int32,
 ) -> Result[Double, ShortestCandidateIssue] {
   if @graph_type.shortest_weight(checked) is None {
     return Ok(1.0)
@@ -67,7 +68,7 @@ fn shortest_edge_weight(
 }
 
 ///|
-fn shortest_cost_compare(left : ShortestCost, right : ShortestCost) -> Int {
+fn shortest_cost_compare(left : ShortestCost, right : ShortestCost) -> Int32 {
   match (left, right) {
     (OverrangeShortestCost, OverrangeShortestCost) => 0
     (OverrangeShortestCost, _) => 1
@@ -105,17 +106,17 @@ priv struct ShortestComparison {
   left : ShortestCandidate
   right : ShortestCandidate
   mut phase : ShortestComparisonPhase
-  mut index : Int
-  mut identity_unit : Int
-  mut work_remaining : Int
+  mut index : Int32
+  mut identity_unit : Int32
+  mut work_remaining : Int32
   mut terminal : Bool
 }
 
 ///|
 priv enum ShortestComparisonPoll {
-  ShortestComparisonContinue(Int)
-  ShortestComparisonComplete(Int, Int)
-  ShortestComparisonFailed(ShortestCandidateIssue, Int)
+  ShortestComparisonContinue(Int32)
+  ShortestComparisonComplete(Int32, Int32)
+  ShortestComparisonFailed(ShortestCandidateIssue, Int32)
 }
 
 ///|
@@ -123,7 +124,7 @@ fn prepare_shortest_comparison(
   source : GraphReadSource,
   left : ShortestCandidate,
   right : ShortestCandidate,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ShortestComparison, ShortestCandidateIssue] {
   if max_work < 0 ||
     left.path.nodes.is_empty() ||
@@ -155,7 +156,7 @@ fn cleanup_shortest_comparison(cursor : ShortestComparison) -> Unit {
 ///|
 fn advance_shortest_comparison(
   cursor : ShortestComparison,
-  quantum : Int,
+  quantum : Int32,
 ) -> ShortestComparisonPoll {
   if cursor.terminal || quantum < 1 {
     return ShortestComparisonFailed(InvalidShortestCandidateCursor, 0)

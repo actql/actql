@@ -4,34 +4,35 @@
 /// fund each constructor and its overlapping retained owners before issuance.
 /// Extents include complete self-identity fields. Aggregate maxima may combine
 /// dimensions from different occurrences and are conservative, not identities.
+#derive(Eq, Debug)
 pub(all) struct ClientStaticPlanViewConstruction {
-  step_count : Int
-  input_port_count : Int
-  output_port_count : Int
-  max_stage_producers : Int
-  max_step_ports : Int
+  step_count : Int32
+  input_port_count : Int32
+  output_port_count : Int32
+  max_stage_producers : Int32
+  max_step_ports : Int32
   source_field_count : Int64
-  max_source_fields : Int
+  max_source_fields : Int32
   quoted_text_bytes : Int64
-  max_quoted_text_bytes : Int
+  max_quoted_text_bytes : Int32
   ports_wire_bytes : Int64
   steps_wire_bytes : Int64
-  max_step : (Int, Int, Int)
-  step_key : (Int, Int, Int)
-  port_key : (Int, Int, Int)
-  carrier_contract : (Int, Int, Int)
-  max_port : (Int, Int, Int)
-  map_body : (Int, Int, Int)
-  map_sealed : (Int, Int, Int)
-  view : (Int, Int, Int)
-} derive(Eq, Debug)
+  max_step : (Int32, Int32, Int32)
+  step_key : (Int32, Int32, Int32)
+  port_key : (Int32, Int32, Int32)
+  carrier_contract : (Int32, Int32, Int32)
+  max_port : (Int32, Int32, Int32)
+  map_body : (Int32, Int32, Int32)
+  map_sealed : (Int32, Int32, Int32)
+  view : (Int32, Int32, Int32)
+}
 
 ///|
 fn interactive_geometry_max(
-  a : (Int, Int, Int),
-  b : (Int, Int, Int),
-) -> (Int, Int, Int) {
-  (Int::max(a.0, b.0), Int::max(a.1, b.1), Int::max(a.2, b.2))
+  a : (Int32, Int32, Int32),
+  b : (Int32, Int32, Int32),
+) -> (Int32, Int32, Int32) {
+  (Int32::max(a.0, b.0), Int32::max(a.1, b.1), Int32::max(a.2, b.2))
 }
 
 ///|
@@ -53,7 +54,7 @@ fn interactive_geometry_text(
 fn interactive_geometry_number(
   w : @encode.Writer,
   key : String,
-  value : Int,
+  value : Int32,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.key(w, key)
   @encode.number_value(w, value.to_double())
@@ -72,8 +73,8 @@ fn interactive_geometry_boolean(
 ///|
 fn interactive_geometry_step_key(
   w : @encode.Writer,
-  stage : Int,
-  occurrence : Int,
+  stage : Int32,
+  occurrence : Int32,
   input_only : Bool,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(w)
@@ -113,7 +114,7 @@ fn interactive_geometry_step_key(
 fn interactive_geometry_port_key(
   w : @encode.Writer,
   role : String,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Unit raise {
   @encode.begin_object(w)
   interactive_geometry_text(w, "version", "actql-logical-port-key/0.1")
@@ -129,10 +130,10 @@ fn interactive_geometry_port_key(
 fn interactive_geometry_port(
   w : @encode.Writer,
   role : String,
-  ordinal : Int,
+  ordinal : Int32,
   kind : String,
-  stage : Int,
-  source_input : Int?,
+  stage : Int32,
+  source_input : Int32?,
 ) -> Unit raise {
   @encode.begin_object(w)
   interactive_geometry_text(w, "port_id", interactive_geometry_cid)
@@ -163,7 +164,7 @@ fn interactive_geometry_port(
 ///|
 fn interactive_geometry_map(
   w : @encode.Writer,
-  steps : (Int, Int, Int),
+  steps : (Int32, Int32, Int32),
   complete : Bool,
 ) -> Unit raise {
   @encode.begin_object(w)
@@ -183,7 +184,7 @@ fn interactive_geometry_map(
 ///|
 fn interactive_geometry_view(
   w : @encode.Writer,
-  map : (Int, Int, Int),
+  map : (Int32, Int32, Int32),
   inspect_installed : Bool,
   debug_entry : Bool,
   entry_breakpoint_profile : Bool,
@@ -235,13 +236,13 @@ fn interactive_geometry_view(
 pub fn measure_client_compiled_run_static_plan_view(
   compiled : ClientCompiledRun,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  inspect_installed? : Bool = false,
-  debug_entry? : Bool = false,
-  entry_breakpoint_profile? : Bool = false,
-  before_carrier_measurement? : ((@carrier.Carrier) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  inspect_installed~ : Bool = false,
+  debug_entry~ : Bool = false,
+  entry_breakpoint_profile~ : Bool = false,
+  before_carrier_measurement~ : ((@carrier.Carrier) -> Bool)? = None,
 ) -> Result[ClientStaticPlanViewConstruction, ClientCompiledRunPlanIssue] {
   if !client_compiled_run_matches(compiled, prepared) {
     return Err(ForeignCompilation)
@@ -266,13 +267,13 @@ pub fn measure_client_compiled_run_static_plan_view(
 pub fn measure_client_pure_compilation_static_plan_view(
   compilation : ClientRunCompilation,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  inspect_installed? : Bool = false,
-  debug_entry? : Bool = false,
-  entry_breakpoint_profile? : Bool = false,
-  before_carrier_measurement? : ((@carrier.Carrier) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  inspect_installed~ : Bool = false,
+  debug_entry~ : Bool = false,
+  entry_breakpoint_profile~ : Bool = false,
+  before_carrier_measurement~ : ((@carrier.Carrier) -> Bool)? = None,
 ) -> Result[ClientStaticPlanViewConstruction, ClientCompiledRunPlanIssue] {
   match client_pure_compilation_original_plan(prepared, compilation) {
     Err(issue) => return Err(issue)
@@ -293,13 +294,13 @@ pub fn measure_client_pure_compilation_static_plan_view(
 ///|
 fn measure_client_static_plan_view(
   prepared : PreparedClientProgram,
-  b : Int,
-  n : Int,
-  d : Int,
+  b : Int32,
+  n : Int32,
+  d : Int32,
   inspect_installed : Bool,
   debug_entry : Bool,
-  entry_breakpoint_profile? : Bool = false,
-  before_carrier_measurement? : ((@carrier.Carrier) -> Bool)? = None,
+  entry_breakpoint_profile~ : Bool = false,
+  before_carrier_measurement~ : ((@carrier.Carrier) -> Bool)? = None,
 ) -> Result[ClientStaticPlanViewConstruction, ClientInteractivePlanIssue] {
   if b <= 0 || n <= 0 || d <= 0 {
     return Err(InvalidReadLimits)
@@ -330,7 +331,7 @@ fn measure_client_static_plan_view(
       }
       let count = @pipeline.step_count(pipeline)
       let occurrences = if count == 0 { 1 } else { count }
-      max_producers = Int::max(max_producers, occurrences)
+      max_producers = Int32::max(max_producers, occurrences)
       for occurrence in 0..<occurrences {
         if remaining < 1 {
           return Err(InvalidReadLimits)
@@ -357,7 +358,7 @@ fn measure_client_static_plan_view(
         if input_count >= 2147483647 {
           return Err(InvalidReadLimits)
         }
-        max_ports = Int::max(max_ports, input_count + 1)
+        max_ports = Int32::max(max_ports, input_count + 1)
         let ports = @encode.measuring_writer(b, n, d)
         @encode.begin_array(ports)
         for ordinal in 0..<(input_count + 1) {
@@ -461,7 +462,7 @@ fn measure_client_static_plan_view(
                 return Err(InvalidReadLimits)
               }
               quoted_total += bytes.to_int64()
-              quoted_max = Int::max(quoted_max, bytes)
+              quoted_max = Int32::max(quoted_max, bytes)
             }
             if index == 2147483647 {
               return Err(InvalidReadLimits)
@@ -469,7 +470,7 @@ fn measure_client_static_plan_view(
             index += 1
           }
           fields_total += index.to_int64()
-          fields_max = Int::max(fields_max, index)
+          fields_max = Int32::max(fields_max, index)
           if value.binding_name is Some(name) {
             @encode.string_value(names, name)
             guard @encode.quoted_string_construction_extent(name)
@@ -482,7 +483,7 @@ fn measure_client_static_plan_view(
               return Err(InvalidReadLimits)
             }
             quoted_total += bytes.to_int64()
-            quoted_max = Int::max(quoted_max, bytes)
+            quoted_max = Int32::max(quoted_max, bytes)
           }
         }
         @encode.end_array(names)

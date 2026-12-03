@@ -15,7 +15,7 @@ pub fn admit(@carrier_contract.Carrier, Limits) -> Result[CheckedContract, Issue
 
 pub fn admit_graph(@carrier_contract.Graph, Limits) -> Result[CheckedContract, Issue]
 
-pub fn bytes(CheckedContract) -> Int
+pub fn bytes(CheckedContract) -> Int32
 
 pub fn cid(CheckedContract) -> String
 
@@ -33,17 +33,17 @@ pub fn graph_read_retained_extent(GraphReadConstructionInventory) -> @decode_sha
 
 pub fn law_cid() -> String
 
-pub fn measure(@carrier_contract.Carrier, Limits) -> Result[(Int, Int, Int), Issue]
+pub fn measure(@carrier_contract.Carrier, Limits) -> Result[(Int32, Int32, Int32), Issue]
 
-pub fn nodes(CheckedContract) -> Int
+pub fn nodes(CheckedContract) -> Int32
 
 pub fn observe_graph_read_construction(@decode_core.Cursor) -> GraphReadConstructionInventory
 
-pub fn observe_read_cursor_usage(@decode_core.Cursor, Limits, max_contract_work~ : Int) -> (Result[CheckedContract, ReadIssue], Int)
+pub fn observe_read_cursor_usage(@decode_core.Cursor, Limits, max_contract_work~ : Int32) -> (Result[CheckedContract, ReadIssue], Int32)
 
 pub fn read_cursor(@decode_core.Cursor, Limits) -> Result[CheckedContract, ReadIssue]
 
-pub fn read_cursor_usage(@decode_core.Cursor, Limits, max_contract_work~ : Int) -> Result[(CheckedContract, Int), ReadIssue]
+pub fn read_cursor_usage(@decode_core.Cursor, Limits, max_contract_work~ : Int32) -> Result[(CheckedContract, Int32), ReadIssue]
 
 pub fn stringify(CheckedContract, Limits) -> String raise @encode_core.EncodeFailure
 
@@ -56,18 +56,20 @@ pub struct GraphReadConstructionInventory {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   IncompleteGraph
   BudgetExceeded
-} derive(Eq, @debug.Debug)
-
-pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
 }
 
+pub(all) struct Limits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ReadIssue {
   InvalidLimits
   InvalidBody
@@ -76,7 +78,7 @@ pub(all) enum ReadIssue {
   InvalidStructure
   NonCanonicalLabels
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

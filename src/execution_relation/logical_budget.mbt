@@ -8,9 +8,9 @@ priv struct LogicalBudget {
   growth : WorkspaceGrowth?
   root_result_bytes : Int64?
   all_expression_roots : Bool
-  host_bytes : Int
-  host_nodes : Int
-  host_depth : Int
+  host_bytes : Int32
+  host_nodes : Int32
+  host_depth : Int32
   mut work : Int64
   mut rows : Int64
   mut live : Int64
@@ -29,6 +29,7 @@ priv struct LogicalRoot {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LogicalBudgetIssue {
   InvalidLogicalLimits
   FailedLogicalBudget
@@ -37,17 +38,17 @@ pub(all) enum LogicalBudgetIssue {
   LiveValueLimit
   InvalidRootLifetime
   ValueMeasure(LogicalMeasureIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn logical_budget(
   limits : LogicalLimits,
-  host_bytes : Int,
-  host_nodes : Int,
-  host_depth : Int,
-  root_result_bytes? : Int64? = None,
-  all_expression_roots? : Bool = false,
-  growth? : WorkspaceGrowth? = None,
+  host_bytes : Int32,
+  host_nodes : Int32,
+  host_depth : Int32,
+  root_result_bytes~ : Int64? = None,
+  all_expression_roots~ : Bool = false,
+  growth~ : WorkspaceGrowth? = None,
 ) -> Result[LogicalBudget, LogicalBudgetIssue] {
   match validate_logical_limits(limits) {
     Err(e) => return Err(e)
@@ -203,7 +204,7 @@ fn reserve_logical_root(
   b : LogicalBudget,
   bytes : Int64,
   text_capacity : Int64?,
-  workspace_bytes? : Int64? = None,
+  workspace_bytes~ : Int64? = None,
 ) -> Result[LogicalRoot, LogicalBudgetIssue] {
   if b.failed {
     return Err(FailedLogicalBudget)

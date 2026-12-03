@@ -14,6 +14,7 @@ struct RunPublicationAdmission {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunPublicationAdmissionIssue {
   RunAdmissionWrongEvidence
   RunAdmissionWrongPlan
@@ -26,7 +27,7 @@ pub(all) enum RunPublicationAdmissionIssue {
   RunAdmissionInvalidLifetime
   RunAdmissionEncoding
   RunAdmissionContract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind the admitted publication evidence to an already checked Program.
@@ -58,22 +59,24 @@ pub fn admit_checked_run_publication(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunProgramBindingIssue {
   RunProgramWrongDefinition
   RunProgramForeignPlan
   RunProgramForeignTemplate
   RunProgramForeignRun
   RunProgramInvalidLifetime
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPreviewRunBindingIssue {
   PreviewRunWrongInvocation
   PreviewRunForeignTemplate
   PreviewRunForeignRun
   PreviewRunForeignPlan
   PreviewRunForeignInvocation
-} derive(Eq, Debug)
+}
 
 ///|
 /// Admit the exact authority that permits a Run to start. A syntactically
@@ -359,10 +362,10 @@ pub fn issue_run_definition(
   input_artifact_set_cid : String,
   created_at : String,
   valid_until : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  body_work? : ((Int) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, RunPublicationAdmissionIssue] {
   if created_at >= valid_until || valid_until > admission.expires_at {
     return Err(RunAdmissionInvalidLifetime)
@@ -454,9 +457,9 @@ pub fn measure_run_definition_body(
   input_artifact_set_cid : String,
   created_at : String,
   valid_until : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodingConstructionGeometry, RunPublicationAdmissionIssue] {
   if created_at >= valid_until || valid_until > admission.expires_at {
     return Err(RunAdmissionInvalidLifetime)
@@ -489,7 +492,7 @@ pub fn measure_fresh_source_free_run_definition_body(
   run_id : String,
   created_at : String,
   valid_until : String,
-  body_work? : ((Int) -> Bool)? = None,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[@encode.EncodingConstructionGeometry, RunPublicationAdmissionIssue] {
   if template.name != "bound_invocation_template" ||
     plan.name != "compiled_plan" ||
@@ -531,10 +534,10 @@ fn measure_run_definition_body_inputs(
   input_artifact_set_cid : String,
   created_at : String,
   valid_until : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  body_work? : ((Int) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[@encode.EncodingConstructionGeometry, RunPublicationAdmissionIssue] {
   let writer = try {
     match body_work {
@@ -585,13 +588,14 @@ pub fn run_definition_has_empty_initial_input_artifact_set(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunLocalResultEvidenceIssue {
   ForeignRun
   ForeignInvocation
   ForeignObservation
   ForeignRetention
   MissingScope
-} derive(Eq, Debug)
+}
 
 ///|
 /// Resolve local Result evidence references from the admitted Run, its exact

@@ -8,17 +8,22 @@ fn prefix_text() -> String {
 ///|
 test "generated check-only prefix preserves its Cursor without admitting a Program" {
   let source = generated_source(prefix_text(), limits())
-  let prefix = admit_generated_prefix(source, limits()).unwrap()
-  assert_true(physical_equal(prefix_body(prefix), @builder.cursor(source)))
-  assert_eq(prefix_stages(prefix).length(), 1)
-  assert_eq(result_names(prefix_stages(prefix)[0]), [])
-  guard admit_generated_source(source, limits())
+  let prefix = @stage_syntax.admit_generated_prefix(source, limits()).unwrap()
+  assert_true(
+    physical_equal(@stage_syntax.prefix_body(prefix), @builder.cursor(source)),
+  )
+  assert_eq(@stage_syntax.prefix_stages(prefix).length(), 1)
+  assert_eq(
+    @stage_syntax.result_names(@stage_syntax.prefix_stages(prefix)[0]),
+    [],
+  )
+  guard @stage_syntax.admit_generated_source(source, limits())
     is Err(Structure(EmptyDeclarations, path~, ..)) else {
     fail("ordinary complete Program admission remains strict")
   }
   assert_eq(path, [Key("stages"), Index(0), Key("results")])
   assert_true(
-    parse(prefix_text(), limits(), format=Json)
+    @stage_syntax.parse(prefix_text(), limits(), format=Json)
     is Err(Structure(EmptyDeclarations, ..)),
   )
 }
@@ -38,21 +43,27 @@ test "prefix envelope retains strict declarations and forbids publication roots"
       ),
     ] {
     assert_true(
-      admit_generated_prefix(generated_source(text, limits()), limits())
+      @stage_syntax.admit_generated_prefix(
+        generated_source(text, limits()),
+        limits(),
+      )
       is Err(Structure(PrefixPublication, ..)),
     )
   }
   let absent = prefix_text().replace(old="\"inputs\":{},", new="")
-  guard admit_generated_prefix(generated_source(absent, limits()), limits())
+  guard @stage_syntax.admit_generated_prefix(
+      generated_source(absent, limits()),
+      limits(),
+    )
     is Err(Decode(issue)) else {
     fail("input envelope remains required")
   }
   assert_eq(issue.kind, @wire.MissingField)
   assert_true(
-    admit_generated_prefix(generated_source(prefix_text(), limits()), {
-      ..limits(),
-      max_stages: 0,
-    })
+    @stage_syntax.admit_generated_prefix(
+      generated_source(prefix_text(), limits()),
+      { ..limits(), max_stages: 0, },
+    )
     is Err(Structure(StageLimit, ..)),
   )
 }
@@ -64,7 +75,10 @@ test "only the last Stage may remain an open prefix" {
     old="\"stages\":[",
     new="\"stages\":[" + open_stage + ",",
   )
-  guard admit_generated_prefix(generated_source(text, limits()), limits())
+  guard @stage_syntax.admit_generated_prefix(
+      generated_source(text, limits()),
+      limits(),
+    )
     is Err(Structure(EmptyDeclarations, path~, ..)) else {
     fail("earlier Stage is still a complete capture definition")
   }
@@ -74,12 +88,12 @@ test "only the last Stage may remain an open prefix" {
 ///|
 test "prefix reuse enforces actual retained input and Stage limits" {
   let source = generated_source(prefix_text(), limits())
-  let prefix = admit_generated_prefix(source, limits()).unwrap()
-  assert_true(validate_prefix_reuse(prefix, limits()) is Ok(_))
-  let used = prefix_usage(prefix)
+  let prefix = @stage_syntax.admit_generated_prefix(source, limits()).unwrap()
+  assert_true(@stage_syntax.validate_prefix_reuse(prefix, limits()) is Ok(_))
+  let used = @stage_syntax.prefix_usage(prefix)
   assert_eq(used.stages, 1)
   assert_true(
-    validate_prefix_reuse(prefix, {
+    @stage_syntax.validate_prefix_reuse(prefix, {
       ..limits(),
       source: {
         ..limits().source,
@@ -89,7 +103,7 @@ test "prefix reuse enforces actual retained input and Stage limits" {
     is Err(RetentionLimit(InputBytes, ..)),
   )
   assert_true(
-    validate_prefix_reuse(prefix, { ..limits(), max_stages: 0, })
+    @stage_syntax.validate_prefix_reuse(prefix, { ..limits(), max_stages: 0, })
     is Err(RetentionLimit(Stages, ..)),
   )
 }

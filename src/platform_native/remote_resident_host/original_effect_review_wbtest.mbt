@@ -89,12 +89,12 @@ fn original_review_codec_checkpoint(
 fn original_review_codec_read(
   wire : String,
   checkpoint : @checkpoint.SealedCheckpoint,
-  run? : String = "sha256:" + "a".repeat(64),
-  unit? : String = "unit",
-  binding? : String = "original input",
-  authority? : String = "original authority",
-  request? : Array[(String, String)] = original_review_codec_request(),
-  max_bytes? : Int = 4096,
+  run~ : String = "sha256:" + "a".repeat(64),
+  unit~ : String = "unit",
+  binding~ : String = "original input",
+  authority~ : String = "original authority",
+  request~ : Array[(String, String)] = original_review_codec_request(),
+  max_bytes~ : Int32 = 4096,
 ) -> Result[OriginalEffectReviewFields, ResidentEffectOriginalReviewIssue] {
   original_effect_review_fields(
     wire,

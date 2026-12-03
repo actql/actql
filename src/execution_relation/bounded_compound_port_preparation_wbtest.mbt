@@ -19,8 +19,8 @@ priv enum CompoundPortPoll {
 ///|
 /// Real checked and lowered fixtures preserve exact ordered input bindings.
 fn compound_port_fixture(
-  kind : Int,
-  name_bytes : Int,
+  kind : Int32,
+  name_bytes : Int32,
 ) -> (@bounded.Control, CompoundPortKernel, Array[ProducerRead]) raise {
   match kind {
     0 => {
@@ -61,7 +61,7 @@ fn compound_port_fixture(
 ///|
 fn compound_port_advance(
   active : CompoundPortKernel,
-  quantum : Int,
+  quantum : Int32,
 ) -> CompoundPortPoll {
   match active {
     CompoundJoin(value) =>
@@ -129,7 +129,7 @@ fn compound_port_cursor(
 }
 
 ///|
-fn compound_port_totals(active : CompoundPortKernel) -> (Int, Int) {
+fn compound_port_totals(active : CompoundPortKernel) -> (Int32, Int32) {
   match active {
     CompoundJoin(value) =>
       (value.state.control.remaining, value.state.workspace.peak)
@@ -204,7 +204,7 @@ fn compound_port_cleanup(active : CompoundPortKernel) -> Bool {
 ///|
 /// Targets occur twice, output schema names once. Literal UTF-8 byte counts
 /// are independent of provider measurements and successful execution.
-fn compound_port_exact_bytes(kind : Int) -> Int {
+fn compound_port_exact_bytes(kind : Int32) -> Int32 {
   match kind {
     0 => 2 * 6 + 1 + 1 + 1
     1 => 2 * 6 + 2 + 3 + 5
@@ -216,7 +216,7 @@ fn compound_port_exact_bytes(kind : Int) -> Int {
 }
 
 ///|
-fn compound_port_expected(kind : Int) -> Array[String] {
+fn compound_port_expected(kind : Int32) -> Array[String] {
   match kind {
     0 => ["{\"k\":1,\"l\":10,\"r\":20}"]
     1 =>
@@ -244,8 +244,8 @@ fn compound_port_expected(kind : Int) -> Array[String] {
 }
 
 ///|
-fn check_compound_port_boundary(kind : Int) -> Unit raise {
-  let mut baseline : (Int64, (Int, Int))? = None
+fn check_compound_port_boundary(kind : Int32) -> Unit raise {
+  let mut baseline : (Int64, (Int32, Int32))? = None
   for quantum in [1, 7, 256] {
     for short in [false, true] {
       let (_, active, inputs) = compound_port_fixture(
@@ -371,7 +371,7 @@ test "bounded compound completion preparation preserves long Unicode schema name
   let name = "é😀".repeat(32)
   // Two six-byte targets, k and l, then 32 two-plus-four-byte pairs.
   let exact = 2 * 6 + 1 + 1 + 32 * (2 + 4)
-  let mut baseline : (Int64, (Int, Int))? = None
+  let mut baseline : (Int64, (Int32, Int32))? = None
   for quantum in [1, 7, 256] {
     for short in [false, true] {
       let (_, execution, inputs) = bounded_join_fixture(

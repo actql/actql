@@ -6,8 +6,8 @@ struct ManagedComputedView[T] {
   schema : @schema.Schema
   budget : ValueBudget
   measurement : FixedInputGuardBudget
-  ceiling : Int
-  mut row : Int
+  ceiling : Int32
+  mut row : Int32
   mut open : Bool
   mut reading : Bool
   mut issue : ManagedOutputValueIssue?
@@ -19,11 +19,11 @@ struct ManagedComputedView[T] {
 /// ledger, which the output issuer must still enforce for every column.
 pub fn[T] prepare_managed_computed_view(
   plan : ManagedViewPlan[T],
-  rows : Array[Int],
-  max_cells : Int,
-  max_metadata_work : Int,
+  rows : Array[Int32],
+  max_cells : Int32,
+  max_metadata_work : Int32,
   values : ValueLimits,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   measurement : FixedInputGuardMeasureLimits,
 ) -> Result[ManagedComputedView[T], ManagedComputedViewIssue] {
   if max_value_bytes < 0 ||
@@ -89,8 +89,8 @@ pub fn[T] managed_computed_view_schema(
 /// values or an out-of-range column. Not proof of actual native execution.
 pub fn[T] managed_computed_view_source_column(
   value : ManagedComputedView[T],
-  column : Int,
-) -> Int? {
+  column : Int32,
+) -> Int32? {
   managed_view_plan_column(value.selection.plan, column)
 }
 
@@ -109,7 +109,7 @@ pub fn[T] cancel_managed_computed_view(value : ManagedComputedView[T]) -> Bool {
 /// order. Checked values must carry this exact output field contract.
 pub fn[T] append_managed_computed_view(
   value : ManagedComputedView[T],
-  read : (Int) -> @admitted.CheckedValue?,
+  read : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[Unit, ManagedComputedViewIssue] {
   if !value.open || value.reading {
     return Err(Closed)
@@ -130,7 +130,7 @@ pub fn[T] append_managed_computed_view(
 ///|
 fn[T] append_managed_computed_view_row(
   value : ManagedComputedView[T],
-  read : (Int) -> @admitted.CheckedValue?,
+  read : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[Unit, ManagedComputedViewIssue] {
   if !charge_node(value.budget, 1) {
     return Err(Values(Admission(CaptureLimit)))
@@ -208,7 +208,7 @@ fn[T] append_managed_computed_view_row(
       ..prior,
       bytes: prior.bytes + usage.0,
       nodes: prior.nodes + usage.1,
-      max_value_bytes: Int::max(prior.max_value_bytes, usage.0),
+      max_value_bytes: Int32::max(prior.max_value_bytes, usage.0),
       null_rows: prior.null_rows + (if null { 1 } else { 0 }),
       admitted_depth: budget.depth,
     }

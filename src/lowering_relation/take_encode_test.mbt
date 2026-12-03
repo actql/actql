@@ -62,8 +62,8 @@ test "take binds retained parameter values and rejects invalid ranges before row
         is Err(
           @lowering_relation.KernelFailure(
             1,
-            @lowering_relation.InvalidTakeCount
-          )
+            @lowering_relation.InvalidTakeCount,
+          ),
         ),
       )
     }

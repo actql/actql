@@ -19,7 +19,7 @@ test "UNNEST JOIN retains nullable object receivers ranges and explicit bounds" 
       "SELECT p.id, e.code, position, k.key FROM parents p JOIN (SELECT 2 AS first_key) first ON p.id = first.first_key MAX_OUTPUT_ROWS 10 CROSS JOIN UNNEST(p.items) e WITH OFFSET position LEFT JOIN (SELECT 20 AS key) k ON e.code = k.key MAX_OUTPUT_ROWS 10 ORDER BY p.id, position",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let actual = compile(
+    let actual = @query_program.compile(
       query,
       joined_unnest_star_context(),
       construction_limits(),
@@ -47,7 +47,7 @@ test "UNNEST JOIN does not revive projected ranges or remove array admission" {
     match query {
       Err(_) => assert_true(text.contains("MAX_OUTPUT_ROWS 0"))
       Ok(query) => {
-        let actual = compile(
+        let actual = @query_program.compile(
           query,
           joined_unnest_star_context(),
           construction_limits(),
@@ -79,7 +79,7 @@ test "UNNEST JOIN continuation preserves sequential SQL and Pipe admission" {
       "FROM UNNEST(@items) element WITH OFFSET position |> JOIN (SELECT 2 AS key) k ON element = k.key MAX_OUTPUT_ROWS 10 |> SELECT element, position, k.key |> ORDER BY position",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let actual = compile(
+    let actual = @query_program.compile(
       query,
       {
         ..fixture_context(),
@@ -112,7 +112,7 @@ test "UNNEST FULL JOIN retains the common identity premises" {
     parameter_declarations: Some(unnest_parameters()),
   }
   let supplied = Some(unnest_value_cursor("{\"items\":[2,null,2]}"))
-  let unkeyed = compile(
+  let unkeyed = @query_program.compile(
     @query.parse_query(
       "SELECT element, position, k.key FROM UNNEST(@items) element WITH OFFSET position FULL JOIN (SELECT 2 AS key UNION ALL SELECT 3 AS key) k ON element = k.key MAX_OUTPUT_ROWS 10 ORDER BY position NULLS LAST, k.key",
       syntax_limits(),
@@ -129,7 +129,7 @@ test "UNNEST FULL JOIN retains the common identity premises" {
       )
     _ => fail("FULL must not manufacture identity evidence after expansion")
   }
-  let keyed = compile_query_script(
+  let keyed = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH keys AS (FROM (SELECT 2 AS key UNION ALL SELECT 3 AS key) keys_input |> ASSERT UNIQUE BY (key)) FROM UNNEST(@items) element WITH OFFSET position |> ASSERT UNIQUE BY (position) |> FULL JOIN keys k ON element = k.key MAX_OUTPUT_ROWS 10 |> SELECT element, position, k.key |> ORDER BY position NULLS LAST, k.key",
       syntax_limits(),

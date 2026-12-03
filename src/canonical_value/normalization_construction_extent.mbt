@@ -4,6 +4,7 @@
 /// representation units, not byte prices, an allocator/RSS claim or a grant.
 /// The pinned JS concat and non-JS UInt16-buffer recipes have the same bound;
 /// their different backing overlaps are justified separately below.
+#derive(Eq, Debug)
 pub(all) struct NormalizationConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
@@ -12,7 +13,7 @@ pub(all) struct NormalizationConstructionExtent {
   // A retained-output bound, not an additional scratch charge. This lets
   // callers inventory all returned keys without copying the Unicode rule.
   max_output_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bound the existing Unicode 16 NFC constructor, followed by LF folding.
@@ -20,7 +21,7 @@ pub(all) struct NormalizationConstructionExtent {
 /// One original input is normalized at a time. A caller retaining multiple
 /// returned Strings must also retain their cumulative text and references.
 pub fn nfc_lf_construction_extent(
-  max_input_utf16_units : Int,
+  max_input_utf16_units : Int32,
 ) -> NormalizationConstructionExtent? {
   if max_input_utf16_units < 0 {
     return None
@@ -94,7 +95,7 @@ let nfc_output_utf16_expansion : Int64 = canonical_decomposition_max_utf16_expan
 /// Strings, arrays and controls remain here. The output bound is still exposed
 /// for correspondence; it is not additional scratch storage.
 pub fn nfc_lf_construction_scratch_extent(
-  max_input_utf16_units : Int,
+  max_input_utf16_units : Int32,
 ) -> NormalizationConstructionExtent? {
   guard nfc_lf_construction_extent(max_input_utf16_units) is Some(value) else {
     return None

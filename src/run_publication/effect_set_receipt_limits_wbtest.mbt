@@ -72,7 +72,7 @@ test "Set closure usage includes every original entry without retaining their tr
     512,
     16,
   ).unwrap()
-  let bytes = Int::max(
+  let bytes = Int32::max(
     @utf8.encode(first.wire).length(),
     @utf8.encode(second.wire).length(),
   )

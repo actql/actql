@@ -16,7 +16,7 @@ fn property_rows_terminal(
 fn property_rows_column(
   output : @execution.CompletedOutput,
   name : String,
-) -> Int {
+) -> Int32 {
   for column in 0..<@execution.completed_column_count(output) {
     if @execution.completed_column_name(output, column) == Some(name) {
       return column
@@ -33,8 +33,8 @@ fn property_rows_value_limits() -> @execution.ValueLimits {
 ///|
 fn property_rows_resource_boundary(
   edge : Bool,
-  selected? : Bool = false,
-  labelled? : Bool = false,
+  selected~ : Bool = false,
+  labelled~ : Bool = false,
 ) -> Unit raise {
   let nodes = keyed_source_owner(
     "{\"person_key\":{\"type\":\"number\",\"nullable\":false}}", "[{\"person_key\":1}]",

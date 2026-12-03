@@ -15,27 +15,54 @@ test "original Source route preserves exclusive Query and selects whole input wi
       "{\"p\":7}",
       branch=shared,
     )
-    let original = derive_source_acquisition(requests, 0, 1000000).unwrap()
-    match select_source_acquisition_route(requests, 0, 1000000).unwrap() {
+    let original = @sourceview_resolution.derive_source_acquisition(
+      requests, 0, 1000000,
+    ).unwrap()
+    match
+      @sourceview_resolution.select_source_acquisition_route(
+        requests, 0, 1000000,
+      ).unwrap() {
       QueryRoute(query) => {
         assert_true(expected_query)
-        assert_true(physical_equal(query_acquisition_owner(query), requests))
-        assert_eq(query_acquisition_capture(query), @pipeline.Step(1))
+        assert_true(
+          physical_equal(
+            @sourceview_resolution.query_acquisition_owner(query),
+            requests,
+          ),
+        )
+        assert_eq(
+          @sourceview_resolution.query_acquisition_capture(query),
+          @pipeline.Step(1),
+        )
       }
       WholeInputRoute(actual) => {
         assert_false(expected_query)
-        assert_true(physical_equal(source_acquisition_owner(actual), requests))
-        assert_eq(source_acquisition_input(actual), @pipeline.Input(0))
+        assert_true(
+          physical_equal(
+            @sourceview_resolution.source_acquisition_owner(actual),
+            requests,
+          ),
+        )
+        assert_eq(
+          @sourceview_resolution.source_acquisition_input(actual),
+          @pipeline.Input(0),
+        )
       }
     }
-    assert_true(source_acquisition_route(original, 0) is Err(WorkLimit))
-    assert_true(source_acquisition_route(original, -1) is Err(InvalidLimits))
     assert_true(
-      select_source_acquisition_route(requests, 0, 0)
+      @sourceview_resolution.source_acquisition_route(original, 0)
+      is Err(WorkLimit),
+    )
+    assert_true(
+      @sourceview_resolution.source_acquisition_route(original, -1)
+      is Err(InvalidLimits),
+    )
+    assert_true(
+      @sourceview_resolution.select_source_acquisition_route(requests, 0, 0)
       is Err(QueryShape(WorkLimit)),
     )
     assert_true(
-      select_source_acquisition_route(requests, 0, -1)
+      @sourceview_resolution.select_source_acquisition_route(requests, 0, -1)
       is Err(QueryShape(InvalidLimits)),
     )
   }

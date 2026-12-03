@@ -5,10 +5,10 @@ fn attach_fragment_budgets(
   contracts : RegisteredRelationContracts,
   sequence : @lower.PreparedSequence,
   contexts : Array[FragmentRuntimeContext],
-  budgets : Map[Int, LogicalBudget],
+  budgets : Map[Int32, LogicalBudget],
   control : ControlBudget,
   metadata : RowWorkspace,
-  query_times? : Map[Int, @publication.QueryEvaluationTime]? = None,
+  query_times~ : Map[Int32, @publication.QueryEvaluationTime]? = None,
 ) -> Result[Unit, SequenceRunIssue] {
   if contexts.length() > @lower.sequence_count(sequence) ||
     !reserve_slots(metadata, contexts.length()) {

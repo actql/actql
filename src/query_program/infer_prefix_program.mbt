@@ -2,7 +2,7 @@
 // All inferred-key prefixes in one compilation share this allowance. Checking
 // binds existing evidence; it neither acquires inputs nor invokes a ModelTask.
 priv struct InferPrefixBudget {
-  mut remaining_work : Int
+  mut remaining_work : Int32
 }
 
 ///|
@@ -22,7 +22,7 @@ priv struct InferPrefixProjection {
 ///|
 fn InferPrefixBudget::spend(
   self : InferPrefixBudget,
-  used : Int,
+  used : Int32,
   origin : @origin.Origin,
 ) -> Unit raise Abort {
   if used < 0 || used > self.remaining_work {

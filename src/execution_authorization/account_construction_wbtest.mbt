@@ -69,7 +69,7 @@ test "prepared Account retains beyond old one MiB and preserves deny and wire re
 
 ///|
 test "prepared Account overlap quote follows same-outcome skip and exact mixed conflict" {
-  let last_request = fn(count : Int) {
+  let last_request = fn(count : Int32) {
     let latest : Ref[AccountConfigurationConstruction?] = Ref(None)
     let wire = account_inventory_wire(
       Array::makei(count, account_inventory_entry),

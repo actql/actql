@@ -5,10 +5,10 @@
 /// The timestamp input loan is retained until this output finishes cleanup.
 pub fn produce_publication_observed_run_state(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) &&
     value.publications.get(record.publication) is Some(parent) &&
@@ -37,7 +37,7 @@ pub fn produce_publication_observed_run_state(
         closing: false,
         origin: ComputePublicationPreflight({ prepared: Some(preflight), .. }),
         ..
-      }
+      },
     ) &&
     parent.observation_checked &&
     !parent.observation_failed &&

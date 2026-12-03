@@ -1,45 +1,50 @@
 ///|
 /// Immutable accounting DATA only. No provider, child, Ledger, reservation,
 /// borrow, launch/stop/settle permission or journal lookup key is exported.
+#derive(Eq, Debug)
 pub(all) struct BackedExecutionCumulativeData {
-  planning_work : Int
-  attempts : Int
+  planning_work : Int32
+  attempts : Int32
   transferred_bytes : Int64
   uncertain_transfer_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Current occupation of the same child. These counters may decrease after
 /// actual retirement; none is spent work or a transferable allowance.
+#derive(Eq, Debug)
 pub(all) struct BackedExecutionOccupationData {
-  holdings : Int
-  reserved_attempts : Int
-  live_reservations : Int
-  live_delegations : Int
-} derive(Eq, Debug)
+  holdings : Int32
+  reserved_attempts : Int32
+  live_reservations : Int32
+  live_delegations : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BackedExecutionReadUseData {
   NotIssued
   Pending
   Closing
   Retired
-} derive(Eq, Debug)
+}
 
 ///|
 /// This is the exact remaining original provisioning reservation, not another
 /// byte charge and not the shared allocation's already reserved backing.
+#derive(Eq, Debug)
 pub(all) struct BackedExecutionProvisionData {
   transfer_bytes : Int64
   retained_bytes : Int64
   execution_bytes : Int64
   open : Bool
   cleanup_pending : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 /// Fixed-size, scalar-only projection. None final usage stays unobserved.
 /// Even a closed logical reservation does not acknowledge physical retirement.
+#derive(Eq, Debug)
 pub(all) struct BackedExecutionOriginalData {
   allocation_bytes : Int64
   extent : BackedExecutionExtent
@@ -52,7 +57,7 @@ pub(all) struct BackedExecutionOriginalData {
   region_closing : Bool
   read_use : BackedExecutionReadUseData
   final_usage : LedgerUsage?
-} derive(Eq, Debug)
+}
 
 ///|
 /// A read-only validated DATA observation, not nominal original custody.
@@ -62,9 +67,10 @@ pub struct UnresolvedBackedExecutionOriginal {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BackedExecutionDataIssue {
   InvalidData
-} derive(Eq, Debug)
+}
 
 ///|
 fn backed_unresolved_limits_valid(limits : LedgerLimits) -> Bool {

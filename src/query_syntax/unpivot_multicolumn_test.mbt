@@ -2,13 +2,13 @@
 // Grouped input/output positions remain explicit in the public syntax tree.
 test "multi-column UNPIVOT retains grouped input and output positions" {
   for modifier in ["", "INCLUDE NULLS ", "EXCLUDE NULLS "] {
-    let query = parse_query(
+    let query = @query_syntax.parse_query(
       "FROM wide |> UNPIVOT " +
       modifier +
       "((amount,note) FOR month IN ((jan_amount,jan_note) AS 'Jan',(feb_amount,`feb note`) AS 'Feb'))",
       query_limits(),
     ).unwrap()
-    guard operation_at(query, 0) is Some(Unpivot(clause)) else {
+    guard @query_syntax.operation_at(query, 0) is Some(Unpivot(clause)) else {
       fail("the tuple must remain one authored UNPIVOT")
     }
     assert_eq(clause.value_columns.map(column => column.value), [
@@ -35,7 +35,8 @@ test "multi-column UNPIVOT refuses unequal tuple arity" {
       "FROM wide |> UNPIVOT(amount FOR month IN ((jan_amount,jan_note)))",
     ] {
     assert_true(
-      parse_query(text, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(text, query_limits())
+      is Err({ issue: Syntax(_), .. }),
       msg=text,
     )
   }
@@ -43,13 +44,13 @@ test "multi-column UNPIVOT refuses unequal tuple arity" {
 
 ///|
 test "FROM postfix preserves multi-column UNPIVOT" {
-  let query = parse_query(
+  let query = @query_syntax.parse_query(
     "SELECT id,amount,note,month FROM wide UNPIVOT ((amount,note) FOR month IN ((jan_amount,jan_note) AS 'Jan',(feb_amount,feb_note) AS 'Feb')) ORDER BY id,month",
     query_limits(),
   ).unwrap()
-  assert_eq(query_binding_count(query), 1)
-  let body = query_binding_at(query, 0).unwrap().query
-  guard operation_at(body, 0) is Some(Unpivot(clause)) else {
+  assert_eq(@query_syntax.query_binding_count(query), 1)
+  let body = @query_syntax.query_binding_at(query, 0).unwrap().query
+  guard @query_syntax.operation_at(body, 0) is Some(Unpivot(clause)) else {
     fail("the FROM postfix retains a tuple UNPIVOT before SELECT")
   }
   assert_eq(clause.value_columns.map(column => column.value), ["amount", "note"])

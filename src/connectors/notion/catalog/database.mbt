@@ -1,16 +1,17 @@
 ///|
 /// Structural admission bounds, not a physical reservation or installation.
 pub(all) struct NotionDatabaseLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_data_sources : Int
-  max_properties : Int
-  max_identity_bytes : Int
-  max_name_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_data_sources : Int32
+  max_properties : Int32
+  max_identity_bytes : Int32
+  max_name_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionDatabaseIssue {
   InvalidLimits
   BudgetExceeded
@@ -20,7 +21,7 @@ pub(all) enum NotionDatabaseIssue {
   InvalidSelection
   ForeignDatabase
   InvalidProperty(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original database discovery only. No implicit first-table selection, token,
@@ -50,7 +51,7 @@ pub struct NotionDataSourceCatalog {
   id : String
   response_sha256 : String
   priv database : NotionDatabaseCatalog
-  priv source_index : Int
+  priv source_index : Int32
   priv original : @decode.Cursor
   priv properties : Array[NotionPropertyMetadata]
   priv raw : Bytes
@@ -115,7 +116,7 @@ fn database_cursor(
 ///|
 fn metadata_text(
   cursor : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
   nonempty : Bool,
 ) -> Result[String, NotionDatabaseIssue] {
   guard @decode.text(cursor) is Ok(text) else { return Err(InvalidResponse) }
@@ -193,7 +194,7 @@ pub fn project_notion_database(
 }
 
 ///|
-pub fn notion_database_source_count(value : NotionDatabaseCatalog) -> Int {
+pub fn notion_database_source_count(value : NotionDatabaseCatalog) -> Int32 {
   value.sources.length()
 }
 
@@ -209,7 +210,7 @@ pub fn notion_database_original(
 /// are valid and are not selectors. No mutable backing array escapes.
 pub fn notion_database_source_at(
   value : NotionDatabaseCatalog,
-  index : Int,
+  index : Int32,
 ) -> (String, String)? {
   if index < 0 || index >= value.sources.length() {
     None
@@ -221,7 +222,7 @@ pub fn notion_database_source_at(
 ///|
 pub fn project_notion_data_source(
   database : NotionDatabaseCatalog,
-  source_index : Int,
+  source_index : Int32,
   bytes : Bytes,
   limits : NotionDatabaseLimits,
 ) -> Result[NotionDataSourceCatalog, NotionDatabaseIssue] {
@@ -342,7 +343,7 @@ pub fn notion_data_source_matches_database(
 ///|
 pub fn notion_data_source_selected_index(
   value : NotionDataSourceCatalog,
-) -> Int {
+) -> Int32 {
   value.source_index
 }
 
@@ -356,14 +357,14 @@ pub fn notion_data_source_original(
 ///|
 pub fn notion_data_source_property_count(
   value : NotionDataSourceCatalog,
-) -> Int {
+) -> Int32 {
   value.properties.length()
 }
 
 ///|
 pub fn notion_data_source_property_at(
   value : NotionDataSourceCatalog,
-  index : Int,
+  index : Int32,
 ) -> NotionPropertyMetadata? {
   if index < 0 || index >= value.properties.length() {
     None
@@ -384,9 +385,9 @@ pub fn notion_property_definition(
 /// Bounded ordinary metadata projection; not a logical schema or installation.
 pub fn notion_database_metadata_wire(
   value : NotionDatabaseCatalog,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionDatabaseIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -422,9 +423,9 @@ pub fn notion_database_metadata_wire(
 ///|
 pub fn notion_data_source_metadata_wire(
   value : NotionDataSourceCatalog,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionDatabaseIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

@@ -18,8 +18,8 @@ fn ranking_name_bind(
 ///|
 fn ranking_name_source(
   names : Array[String],
-  unused? : Int? = None,
-  scored? : Bool = false,
+  unused~ : Int32? = None,
+  scored~ : Bool = false,
 ) -> @lower.BoundPrepared {
   let number = @value_contract.primitive(
     @value_contract.NumberType,
@@ -90,7 +90,7 @@ fn ranking_name_owner(
   groups : Array[String],
   candidate : String,
   rank : String,
-  tie? : String? = None,
+  tie~ : String? = None,
 ) -> @lower.BoundPrepared {
   let produced = @pipeline.ProducedInput(
     @pipeline.produced_input(
@@ -141,7 +141,7 @@ fn ranking_name_output(
   candidate : String,
   rank : String,
   empty : Bool,
-  unused? : Int? = None,
+  unused~ : Int32? = None,
 ) -> @execution.CompletedOutput raise {
   let output = @execution.prepare_admitted_output(
     source,

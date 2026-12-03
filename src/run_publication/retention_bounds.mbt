@@ -53,9 +53,9 @@ pub fn result_retention_bounds_equal(
 pub fn issue_result_retention_for_data_policy(
   original : PublicationContract,
   effective_data_policy_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(InvalidLimits)
@@ -119,9 +119,9 @@ fn emit_result_retention_for_data_policy(
 pub fn result_retention_policy_construction_geometry(
   original : PublicationContract,
   policy : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodingConstructionGeometry?, PublicationContractIssue] {
   if original.name != "result_retention_policy" || !valid_contract_cid(policy) {
     return Err(InvalidObject)

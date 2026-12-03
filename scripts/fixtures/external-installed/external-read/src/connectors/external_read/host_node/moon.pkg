@@ -3,5 +3,6 @@ supported_targets = "js"
 pkgtype(kind: "foreign_library")
 
 import {
+  "moonbitlang/core/json" @json,
   "actql/actql/source_value" @source,
 }

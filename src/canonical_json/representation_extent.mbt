@@ -3,6 +3,7 @@
 /// reservation. Shared values are counted per occurrence. Backing slots use
 /// the current backend's actual capacity, including unused slots. A Host must
 /// account for its adopted node, text, array and control layouts separately.
+#derive(Eq, Debug)
 pub(all) struct CanonicalRepresentationExtent {
   nodes : Int64
   strings : Int64
@@ -12,13 +13,13 @@ pub(all) struct CanonicalRepresentationExtent {
   array_backing_slots : Int64
   object_backing_slots : Int64
   max_frame_slots : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum RepresentationFrame {
-  Value(CanonicalValue, Int)
-  ArrayNext(FrozenArray[CanonicalValue], Int, Int)
-  ObjectNext(FrozenArray[(String, CanonicalValue)], Int, Int)
+  Value(CanonicalValue, Int32)
+  ArrayNext(FrozenArray[CanonicalValue], Int32, Int32)
+  ObjectNext(FrozenArray[(String, CanonicalValue)], Int32, Int32)
 }
 
 ///|
@@ -28,12 +29,12 @@ priv enum RepresentationFrame {
 /// separately from retained representation facts.
 pub fn representation_extent(
   value : CanonicalValue,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
-) -> Result[CanonicalRepresentationExtent, CanonicalFailure] {
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
+) -> CanonicalRepresentationExtent raise CanonicalFailure {
   if max_nodes < 1 || max_depth < 0 || max_utf16_units < 0 {
-    return Err(InputLimit)
+    raise InputLimit
   }
   let pending = [Value(value, 0)]
   let mut extent : CanonicalRepresentationExtent = {
@@ -50,7 +51,7 @@ pub fn representation_extent(
     match frame {
       Value(value, depth) => {
         if extent.nodes >= max_nodes.to_int64() {
-          return Err(InputLimit)
+          raise InputLimit
         }
         extent = { ..extent, nodes: extent.nodes + 1L, }
         match value {
@@ -58,7 +59,7 @@ pub fn representation_extent(
           String(text) => {
             if text.length().to_int64() >
               max_utf16_units.to_int64() - extent.text_utf16_units {
-              return Err(InputLimit)
+              raise InputLimit
             }
             extent = {
               ..extent,
@@ -69,7 +70,7 @@ pub fn representation_extent(
           }
           Array(items) => {
             if depth >= max_depth {
-              return Err(InputLimit)
+              raise InputLimit
             }
             extent = {
               ..extent,
@@ -81,7 +82,7 @@ pub fn representation_extent(
           }
           Object(fields) => {
             if depth >= max_depth {
-              return Err(InputLimit)
+              raise InputLimit
             }
             extent = {
               ..extent,
@@ -103,7 +104,7 @@ pub fn representation_extent(
           let (name, child) = fields.values[index]
           if name.length().to_int64() >
             max_utf16_units.to_int64() - extent.text_utf16_units {
-            return Err(InputLimit)
+            raise InputLimit
           }
           extent = {
             ..extent,
@@ -122,5 +123,5 @@ pub fn representation_extent(
       ),
     }
   }
-  Ok(extent)
+  extent
 }

@@ -2,13 +2,13 @@
 // Structural scratch entries only: bounded integer records, parse/power state,
 // quotient/remainder, rounded coefficient and formatter result. These entries
 // are neither a physical byte reservation nor a cleanup acknowledgement.
-const DECIMAL_QUANTIZE_SLOTS : Int = 32
+const DECIMAL_QUANTIZE_SLOTS : Int32 = 32
 
 ///|
 fn quantize_coefficient(
   value : @admitted.DecimalValue,
-  precision : Int,
-  scale : Int,
+  precision : Int32,
+  scale : Int32,
   mode : String,
 ) -> String? {
   let negative = value.coefficient[0] == '-'

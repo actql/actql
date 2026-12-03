@@ -65,7 +65,7 @@ fn consumer_owner(producer : @lower.BoundPrepared) -> @lower.BoundPrepared {
 // typed numeric key, not a scalar identity or an endpoint-derived edge tuple.
 fn lifecycle_fixture_identity(
   definition : String,
-  key : Int,
+  key : Int32,
 ) -> @value.CheckedValue {
   @value.admit(
     @contract.primitive(@contract.JsonType, nullable=false),
@@ -109,7 +109,7 @@ fn number(value : Double) -> @value.CheckedValue {
 }
 
 ///|
-fn text(value : String, nullable? : Bool = false) -> @value.CheckedValue {
+fn text(value : String, nullable~ : Bool = false) -> @value.CheckedValue {
   @value.admit(
     @contract.primitive(@contract.StringType, nullable~),
     cursor("\"" + value + "\""),

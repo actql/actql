@@ -5,10 +5,10 @@
 ///|
 fn local_client_source_publication_case(
   race : Bool,
-  cancel_before_start? : Bool = false,
-  delivery_handoff? : Bool = false,
-  original_normalization? : Bool = false,
-  source_completion? : Bool = false,
+  cancel_before_start~ : Bool = false,
+  delivery_handoff~ : Bool = false,
+  original_normalization~ : Bool = false,
+  source_completion~ : Bool = false,
 ) -> Unit raise {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     abort("Native Client Source acceptance requires its actual DuckDB fixture")

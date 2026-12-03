@@ -4,11 +4,11 @@
 ///|
 fn metadata_fields_json(fields : ObjectMetadataFields) -> Json {
   let result : Map[String, Json] = {
-    "bucket": fields.bucket.to_json(),
-    "name": fields.name.to_json(),
-    "generation": fields.generation.to_string().to_json(),
-    "metageneration": fields.metageneration.to_string().to_json(),
-    "size": fields.size.to_string().to_json(),
+    "bucket": Json(fields.bucket),
+    "name": Json(fields.name),
+    "generation": Json(fields.generation.to_string()),
+    "metageneration": Json(fields.metageneration.to_string()),
+    "size": Json(fields.size.to_string()),
   }
   for
     (key, value) in [
@@ -20,13 +20,13 @@ fn metadata_fields_json(fields : ObjectMetadataFields) -> Json {
       ("crc32c", fields.crc32c),
     ] {
     if value is Some(value) {
-      result[key] = value.to_json()
+      result[key] = Json(value)
     }
   }
   if fields.metadata is Some(entries) {
     let metadata : Map[String, Json] = Map([])
     for (key, value) in entries {
-      metadata[key] = value.to_json()
+      metadata[key] = Json(value)
     }
     result["metadata"] = Json::object(metadata)
   }
@@ -74,7 +74,7 @@ pub fn admit_object_mutation_request(
 pub fn object_mutation_projection_json(
   binding : ObjectMutationBinding,
   request : ObjectMutationRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectRequestIssue] {
   if admit_object_mutation_request(binding, request) is Err(issue) {
     return Err(issue)
@@ -87,23 +87,25 @@ pub fn object_mutation_projection_json(
     None => Json::null()
   }
   let behavior = match object_mutation_protocol_behavior(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   let projection : Json = {
     "origin": "https://storage.googleapis.com",
-    "method": request.verb.to_json(),
-    "path": request.path.to_json(),
-    "request_cid": request.cid.to_json(),
-    "original_response_sha256": request.original.response_sha256.to_json(),
+    "method": Json(request.verb),
+    "path": Json(request.path),
+    "request_cid": Json(request.cid),
+    "original_response_sha256": Json(request.original.response_sha256),
     "before": metadata_fields_json(object_mutation_before(request)),
     "after": after,
     "protocol_behavior": behavior,
-    "operation": (match binding.kind {
-      PatchMetadata => "gcs:object:metadata:update"
-      DeleteObject => "gcs:object:delete"
-    }).to_json(),
-    "has_body": (binding.kind == PatchMetadata).to_json(),
+    "operation": Json(
+      match binding.kind {
+        PatchMetadata => "gcs:object:metadata:update"
+        DeleteObject => "gcs:object:delete"
+      },
+    ),
+    "has_body": Json(binding.kind == PatchMetadata),
   }
   mutation_json(projection, max_bytes, binding.limits.metadata)
 }
@@ -137,7 +139,7 @@ pub fn object_mutation_body_for(
 pub fn object_metadata_patch_effect_target_json(
   binding : ObjectMutationBinding,
   request : ObjectMutationRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectRequestIssue] {
   if admit_object_mutation_request(binding, request) is Err(issue) {
     return Err(issue)
@@ -173,13 +175,13 @@ pub fn object_metadata_patch_effect_target_json(
   let after : Map[String, Json] = Map([])
   if content_type is Some(_) {
     before["content_type"] = match fields.content_type {
-      Some(text) => text.to_json()
+      Some(text) => Json(text)
       None => Json::null()
     }
     guard effective.content_type is Some(text) else {
       return Err(InvalidChanges)
     }
-    after["content_type"] = text.to_json()
+    after["content_type"] = Json(text)
   }
   if metadata is Some(_) || fields.metadata is None {
     before["metadata"] = match fields.metadata {
@@ -187,7 +189,7 @@ pub fn object_metadata_patch_effect_target_json(
       Some(entries) => {
         let values : Map[String, Json] = Map([])
         for (name, value) in entries {
-          values[name] = value.to_json()
+          values[name] = Json(value)
         }
         { "$json": Json::object(values) }
       }
@@ -197,18 +199,18 @@ pub fn object_metadata_patch_effect_target_json(
     }
     let values : Map[String, Json] = Map([])
     for (name, value) in entries {
-      values[name] = value.to_json()
+      values[name] = Json(value)
     }
     after["metadata"] = { "$json": Json::object(values) }
   }
   mutation_json(
     {
-      "identity": fields.name.to_json(),
-      "versionCid": ("sha256:" + request.original.response_sha256).to_json(),
+      "identity": Json(fields.name),
+      "versionCid": Json("sha256:" + request.original.response_sha256),
       "before": Json::object(before),
       "after": Json::object(after),
       "value": changes,
-      "requestCid": request.cid.to_json(),
+      "requestCid": Json(request.cid),
       "protocol_behavior": "assign_original_request_marker:actql-request",
     },
     max_bytes,
@@ -223,7 +225,7 @@ pub fn object_metadata_patch_effect_target_json(
 pub fn object_delete_effect_target_json(
   binding : ObjectMutationBinding,
   request : ObjectMutationRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectRequestIssue] {
   if admit_object_mutation_request(binding, request) is Err(issue) {
     return Err(issue)
@@ -244,23 +246,23 @@ pub fn object_delete_effect_target_json(
     Some(entries) => {
       let values : Map[String, Json] = Map([])
       for (name, value) in entries {
-        values[name] = value.to_json()
+        values[name] = Json(value)
       }
       { "$json": Json::object(values) }
     }
   }
   mutation_json(
     {
-      "identity": fields.name.to_json(),
-      "versionCid": ("sha256:" + request.original.response_sha256).to_json(),
+      "identity": Json(fields.name),
+      "versionCid": Json("sha256:" + request.original.response_sha256),
       "before": {
-        "name": fields.name.to_json(),
+        "name": Json(fields.name),
         "content_type": fields.content_type
-        .map(value => value.to_json())
+        .map(value => Json(value))
         .unwrap_or(Json::null()),
         "metadata": metadata,
       },
-      "requestCid": request.cid.to_json(),
+      "requestCid": Json(request.cid),
     },
     max_bytes,
     binding.limits.metadata,

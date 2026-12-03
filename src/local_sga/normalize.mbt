@@ -1,6 +1,7 @@
 ///|
 /// A normalization copy reads the admitted typed key, not the presentation
 /// identity. Each definition, key component and property is a cancellable step.
+#derive(Eq)
 priv enum NormalizePhase {
   MeasureNodes
   MeasureEdges
@@ -16,34 +17,34 @@ priv enum NormalizePhase {
   EdgeProperty
   CommitEdge
   Finish
-} derive(Eq)
+}
 
 ///|
 priv struct NormalizeState {
   source : GraphReadSource
   profile : @carrier.GraphDefinition
   owner : @lower.BoundPrepared
-  step : Int
+  step : Int32
   limits : @storage.Limits
   storage_bytes : Int64
   available : () -> Bool
-  node_count : Int
-  edge_count : Int
+  node_count : Int32
+  edge_count : Int32
   mut output : @graph.OutputBuilder?
   mut phase : NormalizePhase
-  mut definition : Int
-  mut width : Int
-  mut index : Int
-  mut column : Int
-  mut node_definition : Int
-  mut edge_definition : Int
-  mut source_node : Int
-  mut target_node : Int
+  mut definition : Int32
+  mut width : Int32
+  mut index : Int32
+  mut column : Int32
+  mut node_definition : Int32
+  mut edge_definition : Int32
+  mut source_node : Int32
+  mut target_node : Int32
   mut keys : Array[@value.CheckedValue]
   mut source_keys : Array[@value.CheckedValue]
   mut target_keys : Array[@value.CheckedValue]
   mut properties : Array[@value.CheckedValue]
-  mut control_work_remaining : Int?
+  mut control_work_remaining : Int32?
 }
 
 ///|
@@ -61,6 +62,7 @@ pub enum NormalizePoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NormalizeIssue {
   InvalidNormalizeKernel
   NormalizeInputUnavailable
@@ -68,10 +70,10 @@ pub(all) enum NormalizeIssue {
   NormalizeWorkspaceLimit
   NormalizeOutput(@graph.Issue)
   NormalizeExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
-fn normalize_add(left : Int, right : Int) -> Int? {
+fn normalize_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -80,7 +82,7 @@ fn normalize_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn normalize_width(values : Array[Int]) -> Int? {
+fn normalize_width(values : Array[Int32]) -> Int32? {
   let mut total = 0
   for value in values {
     guard normalize_add(total, value) is Some(next) else { return None }
@@ -92,7 +94,7 @@ fn normalize_width(values : Array[Int]) -> Int? {
 ///|
 fn normalize_body_step(
   state : NormalizeState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@graph.Completed, NormalizeIssue] {
   let mut used = 0
@@ -122,7 +124,7 @@ fn normalize_body_step(
             is Some(width) else {
             return @bounded.Failed(NormalizeWorkspaceLimit, progress, used)
           }
-          state.width = Int::max(state.width, width)
+          state.width = Int32::max(state.width, width)
           state.definition += 1
         }
       }
@@ -155,7 +157,7 @@ fn normalize_body_step(
             is Some(width) else {
             return @bounded.Failed(NormalizeWorkspaceLimit, progress, used)
           }
-          state.width = Int::max(state.width, width)
+          state.width = Int32::max(state.width, width)
           state.definition += 1
         }
       }
@@ -417,7 +419,7 @@ fn normalize_body_step(
 ///|
 fn normalize_step(
   state : NormalizeState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@graph.Completed, NormalizeIssue] {
   if @bounded.stop_requested(reader) is Some(reason) {
@@ -429,7 +431,7 @@ fn normalize_step(
       if remaining < 1 {
         return @bounded.Failed(NormalizeControlWorkLimit, 0, 0)
       }
-      Int::min(quantum, remaining)
+      Int32::min(quantum, remaining)
     }
   }
   let result = normalize_body_step(state, bounded_quantum, reader)
@@ -462,12 +464,12 @@ fn cleanup_normalize_state(state : NormalizeState) -> Bool {
 pub fn start_normalize_view(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[NormalizeExecution, NormalizeIssue] {
   if control_work_limit is Some(limit) && limit < 0 {
     return Err(NormalizeControlWorkLimit)
@@ -523,7 +525,7 @@ pub fn start_normalize_view(
 ///|
 pub fn advance_normalize(
   value : NormalizeExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[NormalizePoll, NormalizeIssue] {
   guard value.token is Some(token) else {
     return Err(NormalizeExecutionIssue(@bounded.Terminal))

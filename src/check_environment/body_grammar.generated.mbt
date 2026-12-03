@@ -16,7 +16,7 @@ fn pushdown_expression_contract_cid() -> String {
 }
 
 ///|
-fn pushdown_operation_limit() -> Int {
+fn pushdown_operation_limit() -> Int32 {
   5
 }
 

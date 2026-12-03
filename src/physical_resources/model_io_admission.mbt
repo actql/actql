@@ -4,10 +4,10 @@
 // never a provider name, configuration, CID or caller-constructed packet.
 pub struct ModelIoAdmission[T] {
   mut installation : T?
-  active_limit : Int
-  unsettled_limit : Int
-  mut active : Int
-  mut unsettled : Int
+  active_limit : Int32
+  unsettled_limit : Int32
+  mut active : Int32
+  mut unsettled : Int32
   duties : Array[ModelIoTicket[T]]
   mut closing : Bool
   priv mut access_issued : Bool
@@ -22,12 +22,13 @@ pub struct ModelIoTicket[T] {
   mut origin : OriginalLedgerIdentity?
   mut reservation : Reservation?
   mut census : Holding?
-  slot : Int
-  attempt : Int
+  slot : Int32
+  attempt : Int32
   mut active : Bool
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelIoAdmissionIssue {
   InvalidLimits
   ForeignInstallation
@@ -42,7 +43,7 @@ pub(all) enum ModelIoAdmissionIssue {
   CleanupPending
   TicketRetired
   Resource(LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // Counts use the current ModelResponseProfile's independently declared
@@ -52,8 +53,8 @@ pub(all) enum ModelIoAdmissionIssue {
 // factory, profile/body admission or authority is issued by these functions.
 pub fn[T] issue_model_io_admission(
   installation : T,
-  active_slots : Int,
-  unsettled_slots : Int,
+  active_slots : Int32,
+  unsettled_slots : Int32,
 ) -> Result[ModelIoAdmission[T], ModelIoAdmissionIssue] {
   if active_slots < 1 ||
     active_slots > 4 ||
@@ -86,7 +87,7 @@ fn[T] model_io_installation_matches(
 pub fn[T] model_io_admission_counts(
   value : ModelIoAdmission[T],
   installation : T,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   if model_io_installation_matches(value, installation) {
     Some((value.active, value.unsettled))
   } else {
@@ -100,8 +101,8 @@ pub fn[T] claim_model_io_admission(
   installation : T,
   origin : OriginalLedgerIdentity,
   reservation : Reservation,
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[ModelIoTicket[T], ModelIoAdmissionIssue] {
   match
     check_model_io_claim(
@@ -140,8 +141,8 @@ fn[T] check_model_io_claim(
   installation : T,
   origin : OriginalLedgerIdentity,
   reservation : Reservation,
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[Unit, ModelIoAdmissionIssue] {
   if !model_io_installation_matches(value, installation) {
     return Err(ForeignInstallation)
@@ -188,8 +189,8 @@ pub fn[T] claim_model_io_for_owned_ledger(
   installation : T,
   ledger : Ledger,
   reservation : Reservation,
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[ModelIoTicket[T], ModelIoAdmissionIssue] {
   guard ledger.original_inventory is Some(original) else {
     return Err(ForeignTicket)
@@ -210,8 +211,8 @@ fn[T] check_model_io_ticket(
   installation : T,
   origin : OriginalLedgerIdentity,
   ticket : ModelIoTicket[T],
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[Unit, ModelIoAdmissionIssue] {
   if !model_io_installation_matches(value, installation) {
     return Err(ForeignInstallation)
@@ -252,8 +253,8 @@ pub fn[T] settle_model_io_after_owner_ack(
   installation : T,
   origin : OriginalLedgerIdentity,
   ticket : ModelIoTicket[T],
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[Unit, ModelIoAdmissionIssue] {
   match
     check_model_io_ticket(value, installation, origin, ticket, slot, attempt) {
@@ -278,8 +279,8 @@ pub fn[T] settle_model_io_for_owned_ledger_after_owner_ack(
   installation : T,
   ledger : Ledger,
   ticket : ModelIoTicket[T],
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[Unit, ModelIoAdmissionIssue] {
   guard ticket.origin is Some(original) else { return Err(TicketRetired) }
   if !physical_equal(original.ledger, ledger) {
@@ -299,8 +300,8 @@ pub fn[T] settle_model_holding_after_owner_ack(
   installation : T,
   origin : OriginalLedgerIdentity,
   ticket : ModelIoTicket[T],
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[Unit, ModelIoAdmissionIssue] {
   match
     check_model_io_ticket(value, installation, origin, ticket, slot, attempt) {
@@ -342,8 +343,8 @@ pub fn[T] settle_model_holding_for_owned_ledger_after_owner_ack(
   installation : T,
   ledger : Ledger,
   ticket : ModelIoTicket[T],
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[Unit, ModelIoAdmissionIssue] {
   guard ticket.origin is Some(original) else { return Err(TicketRetired) }
   if !physical_equal(original.ledger, ledger) {

@@ -13,17 +13,18 @@ pub fn author_orderable(@value_contract.Contract) -> Bool
 
 pub fn read(@decode_core.Cursor) -> Result[Key, Issue]
 
-pub fn read_construction_extent(Int, Int64) -> @decode_shape.CollectionConstructionExtent?
+pub fn read_construction_extent(Int32, Int64) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn read_retained_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Direction {
   Asc
   Desc
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Issue {
   kind : IssueKind
@@ -31,10 +32,11 @@ pub struct Issue {
   diagnostic : @decode_core.Issue?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidOrder
   Decode(@decode_core.IssueKind)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Key {
   field : String
@@ -43,13 +45,14 @@ pub struct Key {
   explicit_nulls : Bool
   source : @decode_core.Cursor
   field_source : @decode_core.Cursor
-  work : Int
+  work : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NullPlacement {
   First
   Last
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

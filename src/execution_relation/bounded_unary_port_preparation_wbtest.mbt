@@ -20,8 +20,8 @@ priv enum UnaryPortPoll {
 /// Each input is produced by the real checker and lowerer. Completion
 /// preparation is never replaced with manually assembled internal state.
 fn unary_port_fixture(
-  kind : Int,
-  name_bytes : Int,
+  kind : Int32,
+  name_bytes : Int32,
 ) -> (@bounded.Control, UnaryPortKernel, CompletedOutput) raise {
   match kind {
     0 => {
@@ -91,7 +91,10 @@ fn unary_port_fixture(
 }
 
 ///|
-fn unary_port_advance(active : UnaryPortKernel, quantum : Int) -> UnaryPortPoll {
+fn unary_port_advance(
+  active : UnaryPortKernel,
+  quantum : Int32,
+) -> UnaryPortPoll {
   match active {
     UnaryGroup(value) =>
       match advance_bounded_group_execution(value, quantum).unwrap() {
@@ -154,7 +157,7 @@ fn unary_port_cursor(active : UnaryPortKernel) -> TrustedOutputPreparation? {
 }
 
 ///|
-fn unary_port_totals(active : UnaryPortKernel) -> (Int, Int) {
+fn unary_port_totals(active : UnaryPortKernel) -> (Int32, Int32) {
   match active {
     UnaryGroup(value) =>
       (value.state.control.remaining, value.state.workspace.peak)
@@ -228,7 +231,7 @@ fn unary_port_cleanup(active : UnaryPortKernel) -> Bool {
 }
 
 ///|
-fn unary_port_names(kind : Int) -> Array[String] {
+fn unary_port_names(kind : Int32) -> Array[String] {
   match kind {
     0 => ["k", "m"]
     1 => ["n", "present"]
@@ -242,7 +245,7 @@ fn unary_port_names(kind : Int) -> Array[String] {
 }
 
 ///|
-fn unary_port_expected(kind : Int) -> Array[String] {
+fn unary_port_expected(kind : Int32) -> Array[String] {
   match kind {
     0 => ["{\"k\":1,\"m\":1}"]
     1 => ["{\"n\":2,\"present\":1}"]
@@ -268,7 +271,7 @@ fn unary_port_expected(kind : Int) -> Array[String] {
 ///|
 /// Each literal ASCII target occurs twice; each schema name occurs once.
 /// These byte expectations are not measured from a successful execution.
-fn unary_port_exact_bytes(kind : Int) -> Int {
+fn unary_port_exact_bytes(kind : Int32) -> Int32 {
   match kind {
     0 => 2 * 7 + 1 + 1
     1 => 2 * 7 + 1 + 7
@@ -282,8 +285,8 @@ fn unary_port_exact_bytes(kind : Int) -> Int {
 }
 
 ///|
-fn check_unary_port_boundary(kind : Int) -> Unit raise {
-  let mut baseline : (Int64, (Int, Int))? = None
+fn check_unary_port_boundary(kind : Int32) -> Unit raise {
+  let mut baseline : (Int64, (Int32, Int32))? = None
   for quantum in [1, 7, 256] {
     for short in [false, true] {
       let (_, active, source) = unary_port_fixture(
@@ -425,7 +428,7 @@ test "bounded unary completion preparation cancels inside every name phase" {
 
 ///|
 fn unary_unicode_group(
-  name_bytes : Int,
+  name_bytes : Int32,
 ) -> (@bounded.Control, BoundedGroupExecution, CompletedOutput, String) raise {
   // U+00E9 uses two UTF-8 bytes, U+1F600 uses four. Neither value content
   // nor the schema spelling is normalized by completion preparation.
@@ -447,7 +450,7 @@ fn unary_unicode_group(
 ///|
 test "bounded unary completion preparation retains long Unicode names across quanta" {
   let exact_bytes = 2 * 7 + 1 + 32 * (2 + 4)
-  let mut baseline : (Int64, Int)? = None
+  let mut baseline : (Int64, Int32)? = None
   for quantum in [1, 7, 256] {
     for short in [false, true] {
       let (_, value, source, name) = unary_unicode_group(

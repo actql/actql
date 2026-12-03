@@ -78,7 +78,8 @@ test('portable Base64 import belongs only to canonical Bytes admission', t => {
 test('numeric Owner review retains unreviewed math, I/O and source-code refusal', t => {
   const f = fixture(t);
   f.put('root', 'moon.pkg', manifest + 'import { "actql/actql/scalar_numeric_kernel" }');
-  for (const path of ['moonbitlang/core/math', 'moonbitlang/core/env', 'vendor/neutral/numeric']) {
+  for (const path of ['moonbitlang/core/math', 'moonbitlang/core/env', 'moonbitlang/core/async',
+    'moonbitlang/core/async/stdio', 'vendor/neutral/numeric']) {
     f.put('scalar_numeric_kernel', 'moon.pkg', manifest + `import { "${path}" @math }`);
     assert.throws(f.check, /UnreviewedExternal: scalar_numeric_kernel/);
   }
@@ -338,6 +339,43 @@ test('raw multiline support keeps misplaced prefixes and unknown attributes clos
   ]) {
     f.put('root', 'main.mbt', source);
     assert.throws(f.check, /CoreForeignOrUnknownAttribute/);
+  }
+});
+
+test('Core accepts the literal derive forms in the pinned MoonBit sources', t => {
+  const f = fixture(t);
+  for (const traits of ['Eq', 'Debug', 'Eq, Debug', 'Debug, Eq', 'Eq, Hash']) {
+    f.put('root', 'main.mbt', `#derive(${traits})\nstruct Value { value : Int }`);
+    assert.deepEqual(f.check().packages, ['root']);
+  }
+  for (const traits of ['"Eq"', 'Eq, @env.Debug', 'Eq(foo)', 'Eq, Eq', 'Eq, Debug, Hash']) {
+    f.put('root', 'main.mbt', `#derive(${traits})\nstruct Value { value : Int }`);
+    assert.throws(f.check, /CoreForeignOrUnknownAttribute/);
+  }
+});
+
+test('the pinned prelude does not grant Core access to process streams', t => {
+  const f = fixture(t);
+  for (const name of ['stdin', 'stdout', 'stderr', 'eprintln']) {
+    f.put('root', 'main.mbt', `fn host_access() { ignore(${name}) }`);
+    assert.throws(f.check, /CoreEnvironmentAccess/);
+  }
+});
+
+test('only the legacy map package retains its exact warning directive when copied', t => {
+  const f = fixture(t);
+  const warning = 'warnings = "-20"\n';
+  f.put('root', 'moon.pkg', manifest + 'import { "actql/actql/map_capacity" }');
+  f.put('map_capacity', 'moon.pkg', manifest + warning);
+  const copied = join(f.root, 'copied-map-capacity');
+  assert.deepEqual(copyProductionCore(f.root, copied, ['root']).packages, ['map_capacity', 'root']);
+  assert.equal(readFileSync(join(copied, 'src', 'map_capacity', 'moon.pkg'), 'utf8'), manifest + '\n' + warning);
+  f.put('root', 'moon.pkg', manifest + warning);
+  assert.throws(f.check, /UnknownManifestDirective: warnings/);
+  for (const directive of ['warnings = "-21"\n', warning + warning]) {
+    f.put('root', 'moon.pkg', manifest + 'import { "actql/actql/map_capacity" }');
+    f.put('map_capacity', 'moon.pkg', manifest + directive);
+    assert.throws(f.check, /UnknownManifest(?:Syntax|Directive)/);
   }
 });
 

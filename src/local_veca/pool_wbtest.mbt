@@ -1,11 +1,11 @@
 ///|
 fn pool_relation_carrier(
-  text_keys? : Bool = false,
-  text_group? : Bool = false,
-  dimensions? : Int = 2,
-  group_name? : String = "group",
-  id_name? : String = "id",
-  vector_name? : String = "embedding",
+  text_keys~ : Bool = false,
+  text_group~ : Bool = false,
+  dimensions~ : Int32 = 2,
+  group_name~ : String = "group",
+  id_name~ : String = "id",
+  vector_name~ : String = "embedding",
 ) -> @carrier.Carrier {
   @carrier.relation(
     @carrier.rows(
@@ -54,12 +54,12 @@ fn pool_relation_carrier(
 
 ///|
 fn pool_producer_owner(
-  text_keys? : Bool = false,
-  text_group? : Bool = false,
-  dimensions? : Int = 2,
-  group_name? : String = "group",
-  id_name? : String = "id",
-  vector_name? : String = "embedding",
+  text_keys~ : Bool = false,
+  text_group~ : Bool = false,
+  dimensions~ : Int32 = 2,
+  group_name~ : String = "group",
+  id_name~ : String = "id",
+  vector_name~ : String = "embedding",
 ) -> @lower.BoundPrepared {
   bind(
     @pipeline.check_carriers(
@@ -100,9 +100,9 @@ fn pool_producer_owner(
 ///|
 fn pool_owner(
   producer : @lower.BoundPrepared,
-  reduction? : String = "sum",
-  output_id? : String = "",
-  group_name? : String = "group",
+  reduction~ : String = "sum",
+  output_id~ : String = "",
+  group_name~ : String = "group",
 ) -> @lower.BoundPrepared {
   let output = if output_id == "" {
     ""
@@ -262,7 +262,7 @@ fn finish_pool_execution(execution : PoolExecution) -> @records.Completed {
 ///|
 fn pool_field(
   storage : @storage.Storage,
-  record : Int,
+  record : Int32,
   expected : String,
 ) -> @value.CheckedValue {
   let count = @storage.record_field_count(storage, record).unwrap()

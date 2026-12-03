@@ -27,8 +27,8 @@ pub fn write_target_object_cid(value : WriteTargetIdentity) -> String {
 /// template cannot appoint a different org, resource, or target set.
 pub fn single_write_member_footprint(
   requests : Array[SingleWriteRequest],
-  max_rows : Int,
-  max_identity_bytes : Int,
+  max_rows : Int32,
+  max_identity_bytes : Int32,
 ) -> Result[
   (String, String, String, String, String, Array[String]),
   WriteCollectionRequestIssue,
@@ -108,10 +108,10 @@ pub fn single_write_member_footprint(
 }
 
 ///|
-let write_target_digest_nodes : Int = 64
+let write_target_digest_nodes : Int32 = 64
 
 ///|
-let write_target_digest_depth : Int = 2
+let write_target_digest_depth : Int32 = 2
 
 ///|
 /// The original target digest's private hashing writer. Borrowed field text
@@ -125,7 +125,7 @@ pub fn write_target_digest_construction_inventory() -> @encode.HashWriterConstru
 ///|
 fn write_target_digest(
   fields : Array[(String, String)],
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, WriteCollectionRequestIssue] {
   let writer = @encode.hashing_writer(
     max_bytes, write_target_digest_nodes, write_target_digest_depth,
@@ -151,7 +151,7 @@ fn write_target_digest(
 /// defines the provider boundary even for creates without an existing record.
 pub fn write_projection_boundary_cid(
   projection : WriteProjection,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> Result[String, WriteCollectionRequestIssue] {
   if max_identity_bytes < 1 {
     return Err(InvalidLimits)
@@ -174,8 +174,8 @@ pub fn write_projection_boundary_cid(
 pub fn prepare_write_target_identity(
   projection : WriteProjection,
   target : WriteTargetValue,
-  max_target_bytes : Int,
-  max_identity_bytes : Int,
+  max_target_bytes : Int32,
+  max_identity_bytes : Int32,
 ) -> Result[WriteTargetIdentity, WriteCollectionRequestIssue] {
   if max_target_bytes < 1 || max_identity_bytes < 1 {
     return Err(InvalidLimits)
@@ -251,8 +251,8 @@ fn write_target_matches_preview_correlation(
   projection : WriteProjection,
   target : WriteTargetValue,
   correlation_wire : String,
-  max_target_bytes : Int,
-  max_identity_bytes : Int,
+  max_target_bytes : Int32,
+  max_identity_bytes : Int32,
 ) -> Result[Bool, WriteCollectionRequestIssue] {
   if max_identity_bytes < 1 || max_target_bytes < 1 {
     return Err(InvalidLimits)

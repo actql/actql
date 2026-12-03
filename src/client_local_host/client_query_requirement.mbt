@@ -25,8 +25,8 @@ fn installed_local_query_material_limits() -> @planning.QueryMaterialLimits {
 /// checking and the later captured computation. This issues no provider grant.
 pub fn prepare_local_query_requirement(
   prepared : @publication_host.PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -46,8 +46,8 @@ pub fn prepare_local_query_requirement(
 ///|
 pub fn prepare_effect_local_query_requirement(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -69,8 +69,8 @@ pub fn prepare_effect_local_query_requirement(
 /// prefix. Missing or foreign context is never replaced by the legacy path.
 pub fn prepare_local_query_requirement_at_query_time(
   prepared : @publication_host.PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   original : @publication_host.ClientQueryTimePreparation,
   request : @publication_host.ClientRequestIdentity,
   installed_contracts : ClientInstalledSequenceContracts,
@@ -93,8 +93,8 @@ pub fn prepare_local_query_requirement_at_query_time(
 ///|
 pub fn prepare_effect_local_query_requirement_at_query_time(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   original : @publication_host.ClientQueryTimePreparation,
   request : @publication_host.ClientRequestIdentity,
   installed_contracts : ClientInstalledSequenceContracts,
@@ -117,13 +117,13 @@ pub fn prepare_effect_local_query_requirement_at_query_time(
 ///|
 fn prepare_local_query_requirement_owned(
   prepared : ClientLocalSequenceOwner,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  query_time? : (
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
@@ -185,7 +185,7 @@ fn prepare_local_query_requirement_owned(
 // not observed DATA, capacity or permission. Other Sources keep their selection.
 fn installed_local_query_guard_rows(
   query : @sourceviews.QueryAcquisition,
-) -> Int? {
+) -> Int32? {
   guard @sourceviews.pipeline_request_at(
       @sourceviews.query_acquisition_owner(query),
       @sourceviews.query_acquisition_source_index(query),
@@ -250,17 +250,17 @@ fn installed_local_query_requirement_limits(
 // from these counts. Both schema traversals coexist; a request collection may
 // be wider. Keep the former default as a conservative floor, not eligibility.
 fn installed_local_query_field_bound(
-  input : Int,
-  output : Int,
-  request : Int,
-) -> Int? {
+  input : Int32,
+  output : Int32,
+  request : Int32,
+) -> Int32? {
   guard input >= 0 && output >= 0 && request >= 0 else { return None }
   let schemas = input.to_int64() + output.to_int64()
   guard schemas <= 2147483647L else { return None }
   Some(
-    Int::max(
+    Int32::max(
       installed_local_query_material_limits().max_fields,
-      Int::max(schemas.to_int(), request),
+      Int32::max(schemas.to_int(), request),
     ),
   )
 }

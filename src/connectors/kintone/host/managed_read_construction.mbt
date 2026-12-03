@@ -27,9 +27,9 @@ pub fn managed_record_construction_capacity(
   original : RecordDeclaration,
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,
-  pairs : Int,
-  per_page : Int,
-  max_request_bytes : Int,
+  pairs : Int32,
+  per_page : Int32,
+  max_request_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   if pages.max_bytes <= 0 ||
     pages.max_nodes <= 0 ||
@@ -64,7 +64,7 @@ pub fn managed_record_construction_capacity(
   }
   // Every retained cursor aliases original page text. Its request copies are
   // bounded by both the actual page ceiling and the request producer's guard.
-  let cursor = Int::min(pages.max_bytes, max_request_bytes).to_int64()
+  let cursor = Int32::min(pages.max_bytes, max_request_bytes).to_int64()
   let app = original.catalog.app_id.length().to_int64()
   if name_units > (9223372036854775807L - 128L - 3L * names) / 6L - app - cursor {
     return None
@@ -114,7 +114,7 @@ pub fn managed_record_construction_capacity(
 ///|
 fn managed_record_form_inventory(
   original : RecordDeclaration,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.FormFieldLimits,
 ) -> @execution.PreparationRepresentationUnits? {
   if body_bytes < 0 ||
@@ -126,13 +126,13 @@ fn managed_record_form_inventory(
     limits.max_name_units <= 0 {
     return None
   }
-  let b = Int::max(1, body_bytes)
-  let nodes = Int::min(b, limits.max_nodes)
-  let depth = Int::min(nodes, limits.max_depth)
+  let b = Int32::max(1, body_bytes)
+  let nodes = Int32::min(b, limits.max_nodes)
+  let depth = Int32::min(nodes, limits.max_depth)
   // The metadata inventory's error path also uses this actual-body bound;
   // an unused configured depth cannot manufacture an enormous parser tree.
   let bounded = { ..limits, max_depth: depth, }
-  let fields = Int::min(nodes, limits.max_fields).to_int64()
+  let fields = Int32::min(nodes, limits.max_fields).to_int64()
   let observed_paths = fields * depth.to_int64() + fields
   guard @catalog.form_construction_geometry(original.catalog) is Some(g) &&
     record_read_form_inventory(b, bounded) is Some(form) &&
@@ -177,7 +177,7 @@ fn managed_record_form_inventory(
 /// response borrow; this quote neither copies nor charges their wire storage.
 pub fn managed_record_form_construction_inventory(
   read : ManagedRecordRead,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.FormFieldLimits,
 ) -> @execution.PreparationRepresentationUnits? {
   if read.retired || read.failed || !read.needs_form {
@@ -190,11 +190,11 @@ pub fn managed_record_form_construction_inventory(
 fn managed_record_page_inventory(
   original : RecordDeclaration,
   names : Array[String],
-  columns : Int,
-  body_bytes : Int,
+  columns : Int32,
+  body_bytes : Int32,
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,
-  pairs : Int,
+  pairs : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if body_bytes < 0 ||
     pages.max_bytes <= 0 ||
@@ -214,14 +214,14 @@ fn managed_record_page_inventory(
     columns < 0 {
     return None
   }
-  let b = Int::max(1, body_bytes)
-  let raw_nodes = Int::min(b, pages.max_nodes)
+  let b = Int32::max(1, body_bytes)
+  let raw_nodes = Int32::min(b, pages.max_nodes)
   let raw = raw_nodes.to_int64()
-  let depth = Int::min(raw_nodes, pages.max_depth)
-  let nodes = Int::min(raw_nodes, values.max_nodes)
+  let depth = Int32::min(raw_nodes, pages.max_depth)
+  let nodes = Int32::min(raw_nodes, values.max_nodes)
   let n = nodes.to_int64()
-  let rows = Int::min(raw_nodes, pages.max_rows).to_int64()
-  let cells = Int::min(raw_nodes, pages.max_cells).to_int64()
+  let rows = Int32::min(raw_nodes, pages.max_rows).to_int64()
+  let cells = Int32::min(raw_nodes, pages.max_cells).to_int64()
   let selected = names.length().to_int64()
   guard @catalog.selected_form_construction_geometry(original.catalog, names)
     is Some(g) else {
@@ -424,7 +424,7 @@ fn managed_record_page_inventory(
 /// No new parser, fake observed geometry, contract or acquisition is run here.
 pub fn managed_record_page_construction_inventory(
   read : ManagedRecordRead,
-  body_bytes : Int,
+  body_bytes : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if read.retired || read.failed || read.needs_form || read.terminal_page {
     return None
@@ -448,7 +448,7 @@ pub fn managed_record_page_construction_inventory(
 pub fn managed_record_response_construction_capacity(
   read : ManagedRecordRead,
   previous : @execution.ExecutionCapacity,
-  body_bytes : Int,
+  body_bytes : Int32,
   is_form : Bool,
   form_limits : @catalog.FormFieldLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -505,6 +505,6 @@ pub fn managed_record_identity_units(
 ///|
 /// Exact original declared width, including the physical id. declare_records
 /// has already constructed this bounded schema; no schema/vector is copied.
-pub fn managed_record_column_count(original : RecordDeclaration) -> Int {
+pub fn managed_record_column_count(original : RecordDeclaration) -> Int32 {
   original.names.length() + 1
 }

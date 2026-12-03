@@ -1,20 +1,9 @@
 {
   "version": "actql-native-map-layout-profile/0.1",
-  "compiler": "v0.10.12+1634b282e (2026-09-07)",
-  "archives": {
-    "darwin-arm64": {
-      "url": "https://cli.moonbitlang.com/binaries/0.10.12%2B1634b282e/moonbit-darwin-aarch64.tar.gz",
-      "sha256": "6ddad0d536e85d22e23d69567211e9dbc6534fa9366cee5d276a37275917e07e"
-    },
-    "linux-x64": {
-      "url": "https://cli.moonbitlang.com/binaries/0.10.12%2B1634b282e/moonbit-linux-x86_64.tar.gz",
-      "sha256": "9bbda7d342fa39654a65c23805e5ff5a3915a26b36627a2565a6b1a99d099e01"
-    }
-  },
   "sources": {
-    "include/moonbit.h": "c713a6a0f3f5f73508099bc5678ca3c1171ea988da01fb8463cfd98469a7fd8d",
-    "include/moonbit_runtime.h": "965b08c86c2d1fe40cf5c6ec0f42a0d3897f19f5212c840cf63af52c71d5dffb",
-    "lib/runtime/runtime.c": "1f4e1bc297835605be01298370f1bff7d0f8ec2a23c86371bb20db89356e2369"
+    "include/moonbit.h": "36196f493a6457c381ea4d391f289216ffb8aa44032271c62e19e238b7e0ccea",
+    "include/moonbit_runtime.h": "b13838093287d9979f8fb29e6f4b4e9a1c56cacfc945a1e42f0d49c8fe292885",
+    "lib/runtime/runtime.c": "be462b73946e28981ce792a0b214fef7cdd74847f89f0f86d990f677038ec693"
   },
   "supported": [
     "darwin-arm64",
@@ -90,12 +79,12 @@
   },
   "platformBinaries": {
     "darwin-arm64": {
-      "bin/moonc": "28e6884086ef5d8c48d7f5c72d8d142f340a31e70fd751faea4078559ba1a77c",
-      "bin/moon": "c7b628ac125b9fb478566fa789837fe1d689c5e5c56199df00fd7657ead9e243"
+      "bin/moonc": "6bd7ed44d32d83f615e32fb339e6fb77cdbab2fad9819ea2bc8f4952ecb1631d",
+      "bin/moon": "8decae57f59d04752453e6f36743c3b6fce265aaec4e4c9fe4d0df47f9593062"
     },
     "linux-x64": {
-      "bin/moonc": "a1fe6384cda566b33addc2082ab55845a712bd6b5f8a74244371a92b8afa7b36",
-      "bin/moon": "ebf6f42b9c1667cbd1e3bff5cf7fb091f1250a3eea417724e5b1a80de49783a9"
+      "bin/moonc": "7906a2bde979fad1ff9894f350ffb1be81466318d2e4304a2ed5e59402e34126",
+      "bin/moon": "d67a95d0f7d7264bd3275eae58b4f6f5b9b0272f36abb26f849245e046eca438"
     }
   },
   "arrayElements": {

@@ -12,7 +12,7 @@ fn sf_initialization_test_limits() -> DescribeLimits {
 ///|
 fn sf_initialization_test_quote(
   body : String,
-  max_fields? : Int = 1000,
+  max_fields~ : Int32 = 1000,
 ) -> @execution.ExecutionCapacity {
   let bytes = @utf8.encode(body).length()
   @salesforce_host.initialization_construction_capacity(

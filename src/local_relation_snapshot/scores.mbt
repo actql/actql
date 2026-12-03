@@ -99,7 +99,7 @@ fn emit_scores(
 }
 
 ///|
-pub fn score_count(value : Snapshot) -> Int {
+pub fn score_count(value : Snapshot) -> Int32 {
   match value.scores {
     Some(scores) => scores.length()
     None => 0
@@ -113,7 +113,7 @@ pub fn score_source(value : Snapshot) -> @decode.Cursor? {
 }
 
 ///|
-pub fn score_at(value : Snapshot, index : Int) -> (String, ScoreDeclaration)? {
+pub fn score_at(value : Snapshot, index : Int32) -> (String, ScoreDeclaration)? {
   match value.scores {
     Some(scores) => scores.get(index)
     None => None

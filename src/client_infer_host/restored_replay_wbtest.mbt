@@ -2,7 +2,7 @@
 fn restored_replay_fixture() -> (
   @publication.ModelCaptureBundleRead,
   String,
-  Ref[Int],
+  Ref[Int32],
 ) raise {
   let (original, saved, calls) = replay_fixture_original()
   let stream = @model.start_model_capture_export(saved, capture_export_limits()).unwrap()

@@ -4,11 +4,11 @@
 // merely equality of policy values. Arithmetic context is not wire candidates.
 fn original_prepare_publication_row_artifact(
   unit : BuiltUnit,
-  index : Int,
+  index : Int32,
   host : @host.Witness,
   budget : IdentityBudget,
-  proofs? : Array[ReidentifiedStep]? = None,
-  on_body_preparation? : (() -> Unit)? = None,
+  proofs~ : Array[ReidentifiedStep]? = None,
+  on_body_preparation~ : (() -> Unit)? = None,
 ) -> @wire.LimitClaim raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   guard unit.publication_rows.get(index) is Some(selected) else {

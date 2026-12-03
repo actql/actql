@@ -168,7 +168,7 @@ fn graph_contract_original(
 pub fn measure(
   input : @carrier.Carrier,
   limits : Limits,
-) -> Result[(Int, Int, Int), Issue] {
+) -> Result[(Int32, Int32, Int32), Issue] {
   let graph = match graph_contract_original(input, limits) {
     Ok(graph) => graph
     Err(issue) => return Err(issue)
@@ -225,7 +225,7 @@ fn read_definition(
   edge : Bool,
   budget : ReadBudget,
   limits : Limits,
-  validation_work : Ref[Int],
+  validation_work : Ref[Int32],
 ) -> (@carrier.GraphNodeDefinition, (String, String)?) raise ReadStop {
   charge_nodes(budget, 1)
   let names = [
@@ -392,8 +392,8 @@ pub fn read_cursor(
 pub fn read_cursor_usage(
   root : @decode.Cursor,
   limits : Limits,
-  max_contract_work~ : Int,
-) -> Result[(CheckedContract, Int), ReadIssue] {
+  max_contract_work~ : Int32,
+) -> Result[(CheckedContract, Int32), ReadIssue] {
   let (result, used) = observe_read_cursor_usage(
     root,
     limits,
@@ -408,8 +408,8 @@ pub fn read_cursor_usage(
 pub fn observe_read_cursor_usage(
   root : @decode.Cursor,
   limits : Limits,
-  max_contract_work~ : Int,
-) -> (Result[CheckedContract, ReadIssue], Int) {
+  max_contract_work~ : Int32,
+) -> (Result[CheckedContract, ReadIssue], Int32) {
   let validation_work = Ref(max_contract_work)
   let result = read_cursor_metered(
     root, limits, max_contract_work, validation_work,
@@ -421,8 +421,8 @@ pub fn observe_read_cursor_usage(
 fn read_cursor_metered(
   root : @decode.Cursor,
   limits : Limits,
-  max_contract_work : Int,
-  validation_work : Ref[Int],
+  max_contract_work : Int32,
+  validation_work : Ref[Int32],
 ) -> Result[CheckedContract, ReadIssue] {
   if limits.max_bytes < 0 ||
     limits.max_nodes < 0 ||

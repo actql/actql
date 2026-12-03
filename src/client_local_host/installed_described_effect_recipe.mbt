@@ -13,35 +13,35 @@ pub fn installed_described_effect_recipe_capacities(
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
   capture_original : Array[@execution.ExecutionCapacity]?,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  row_input_bytes : Int,
-  row_input_nodes : Int,
-  row_input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  row_input_bytes : Int32,
+  row_input_nodes : Int32,
+  row_input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
   target_reads : Bool,
-  target_request_bytes : Int,
-  target_response_bytes : Int,
-  metadata_request_bytes : Int,
-  metadata_response_bytes : Int,
-  secret_bytes : Int,
-  secret_prefix_units : Int,
-  header_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  target_request_bytes : Int32,
+  target_response_bytes : Int32,
+  metadata_request_bytes : Int32,
+  metadata_response_bytes : Int32,
+  secret_bytes : Int32,
+  secret_prefix_units : Int32,
+  header_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum? : Int = 1,
-  metadata_on_child? : Bool = false,
-  control_wire_bytes? : Int? = None,
-  host_input_bytes? : Int? = None,
-  defer_ledger_codec? : Bool = false,
-  metadata_occurrences? : Int = 3,
-  target_occurrences? : Int = 3,
-  target_on_child? : Bool = false,
-  cold_includes_request? : Bool = false,
+  response_read_quantum~ : Int32 = 1,
+  metadata_on_child~ : Bool = false,
+  control_wire_bytes~ : Int32? = None,
+  host_input_bytes~ : Int32? = None,
+  defer_ledger_codec~ : Bool = false,
+  metadata_occurrences~ : Int32 = 3,
+  target_occurrences~ : Int32 = 3,
+  target_on_child~ : Bool = false,
+  cold_includes_request~ : Bool = false,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   guard original is Some(entries) &&
     entries.length() == 4 &&
@@ -206,13 +206,13 @@ pub fn installed_described_effect_recipe_capacities(
   // capture/apply/resume Describe grants are distinct original occurrences;
   // grant construction completes before the HTTP await. This does not alter
   // the declared physical-attempt/transfer inventory or refund consumed work.
-  for _ in 0..<Int::min(3, metadata_occurrences) {
+  for _ in 0..<Int32::min(3, metadata_occurrences) {
     guard standard_create_sequence_pair_capacity(controls, grant) is Some(next) else {
       return Err(Unsupported)
     }
     controls = next
   }
-  let metadata_extra = Int::max(0, metadata_occurrences - 3)
+  let metadata_extra = Int32::max(0, metadata_occurrences - 3)
   let target_extra = if target_reads { target_occurrences - 3 } else { 0 }
   if metadata_extra > 0 || target_extra > 0 {
     // Original Grant/auth/purpose records remain for EACH actual occurrence.

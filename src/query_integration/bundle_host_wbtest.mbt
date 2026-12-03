@@ -6,7 +6,7 @@ test "Compute-only bundle executes a shared captured DAG through common Host dis
   let manifest : Array[
     @connector.CapabilityBundle[
       Unit,
-      (Unit, Int, @strategy.StrategyRevision, @connector.FixedComputeRequest) -> Result[
+      (Unit, Int32, @strategy.StrategyRevision, @connector.FixedComputeRequest) -> Result[
         @connector.SynchronousCompute,
         @local_connector.LocalModuleIssue,
       ],

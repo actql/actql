@@ -48,10 +48,10 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
   read : @arena.InstalledArenaOriginalRead,
   crypto : @crypto.Library,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
-  metadata_retained? : Int64 = 0L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
+  metadata_retained~ : Int64 = 0L,
 ) -> NativeLocalJournalCapture {
   {
     session,
@@ -98,10 +98,10 @@ pub fn prepare_native_local_initial_journal_capture_with_original_resources(
   material : NativeLocalInitialSigningMaterial,
   policy : @host.ClientLocalSigningBootstrapPolicy,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
-  metadata_retained? : Int64 = 0L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
+  metadata_retained~ : Int64 = 0L,
 ) -> NativeLocalJournalCapture {
   let capture = prepare_native_local_journal_capture_with_original_resources(
     session,
@@ -123,7 +123,7 @@ fn[T] NativeLocalJournalOriginalResources::stage(
   self : NativeLocalJournalOriginalResources,
   phase : @arena.InstalledArenaLocalHostPhase,
   operation : () -> Result[T, NativeLocalAdoptionIssue],
-  cleanup? : Bool = false,
+  cleanup~ : Bool = false,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   if self.active_phase is Some(_) || self.interrupted {
     return Err(OriginalResourceScopePending)

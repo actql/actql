@@ -1,7 +1,7 @@
 ///|
 test "imported validation visits do not become consumer Unit operation roots" {
   let (identity, wiring, _) = prepared_identity_fixture(unused_operation=true)
-  let contracts = collect_core_contracts(identity, {
+  let contracts = @pipeline_check_context.collect_core_contracts(identity, {
     max_work: 10000000,
     max_roots: 1000,
     max_bodies: 100,
@@ -19,11 +19,18 @@ test "imported validation visits do not become consumer Unit operation roots" {
         ),
       ),
     )
-    for visit in 0..<program_identity_producer_count(identity, stage).unwrap() {
-      let pipeline = program_identity_producer_at(identity, stage, visit).unwrap()
+    for
+      visit in 0..<@pipeline_check_context.program_identity_producer_count(
+        identity, stage,
+      ).unwrap() {
+      let pipeline = @pipeline_check_context.program_identity_producer_at(
+        identity, stage, visit,
+      ).unwrap()
       let owned = physical_equal(pipeline, authored)
       assert_eq(
-        program_identity_producer_is_local(identity, stage, visit),
+        @pipeline_check_context.program_identity_producer_is_local(
+          identity, stage, visit,
+        ),
         Some(owned),
       )
       if owned {
@@ -32,8 +39,8 @@ test "imported validation visits do not become consumer Unit operation roots" {
         imported += 1
       }
       let mut roots = 0
-      for i in 0..<core_contract_root_count(contracts) {
-        if core_contract_root_at(contracts, i).unwrap().site
+      for i in 0..<@pipeline_check_context.core_contract_root_count(contracts) {
+        if @pipeline_check_context.core_contract_root_at(contracts, i).unwrap().site
           is OperationTransferRules(s, v, _) &&
           s == stage &&
           v == visit {
@@ -45,7 +52,16 @@ test "imported validation visits do not become consumer Unit operation roots" {
   }
   assert_eq(local_visits, 2)
   assert_true(imported > 0)
-  assert_true(program_identity_producer_is_local(identity, -1, 0) is None)
-  assert_true(program_identity_producer_is_local(identity, 0, -1) is None)
-  assert_true(program_identity_producer_is_local(identity, 2, 0) is None)
+  assert_true(
+    @pipeline_check_context.program_identity_producer_is_local(identity, -1, 0)
+    is None,
+  )
+  assert_true(
+    @pipeline_check_context.program_identity_producer_is_local(identity, 0, -1)
+    is None,
+  )
+  assert_true(
+    @pipeline_check_context.program_identity_producer_is_local(identity, 2, 0)
+    is None,
+  )
 }

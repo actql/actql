@@ -175,7 +175,7 @@ which must be funded before evaluating that query. Neither function issues
 capacity, authorization or an installation original. For the accepted minimum,
 the diagnostic page (8192 bytes, 512 nodes, depth 8, two rows, one path item),
 and the maximum accepted page/path shape, the independently authored full
-caller totals are 222539, 23076038 and 296410790 logical bytes. The larger bound
+caller totals are 222563, 23084238 and 296541870 logical bytes. The larger bound
 does not imply that any installed envelope can admit it.
 
 ## Explicit scoped diagnostic

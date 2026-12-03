@@ -13,10 +13,10 @@ fn issued_seal_test_value(wire : String) -> @json.CanonicalValue {
 ///|
 fn issued_seal_test_start(
   wire : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  workspace : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  workspace : Int32,
 ) -> Result[PublicationSealPreparation, PublicationContractIssue] {
   let value = issued_seal_test_value(wire)
   let usage = try {

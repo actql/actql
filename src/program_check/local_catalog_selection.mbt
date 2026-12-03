@@ -4,14 +4,14 @@
 // currentness, Source permission or body emission is granted by this cursor.
 struct CheckedLocalCatalogSelection {
   program : CheckedProgram
-  unit : Int
+  unit : Int32
   section : @environment.Section
   self_field : String?
   role : String
   identity : String
-  count : Int
-  mut next : Int
-  mut selected : Int?
+  count : Int32
+  mut next : Int32
+  mut selected : Int32?
   mut closed : Bool
 }
 
@@ -33,7 +33,7 @@ fn local_catalog_selection_role(
 ///|
 pub fn begin_checked_local_catalog_selection(
   program : CheckedProgram,
-  unit : Int,
+  unit : Int32,
   role : String,
   identity : String,
 ) -> Result[CheckedLocalCatalogSelection, LocalDependencyBodyIssue] {
@@ -57,7 +57,7 @@ pub fn begin_checked_local_catalog_selection(
 ///|
 pub fn checked_local_catalog_selection_remaining(
   value : CheckedLocalCatalogSelection,
-) -> Int {
+) -> Int32 {
   value.count - value.next
 }
 
@@ -66,8 +66,8 @@ pub fn checked_local_catalog_selection_remaining(
 /// its independent 4096 guard; actual managed owners select this DATA path.
 pub fn advance_checked_local_catalog_selection(
   value : CheckedLocalCatalogSelection,
-  visits : Int,
-  work? : ((Int) -> Bool)? = None,
+  visits : Int32,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[Unit, LocalDependencyBodyIssue] {
   if value.closed || visits < 0 || visits > value.count - value.next {
     return Err(BudgetExceeded)
@@ -147,7 +147,7 @@ pub fn advance_checked_local_catalog_selection(
 ///|
 pub fn checked_local_catalog_selection_geometry(
   value : CheckedLocalCatalogSelection,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   guard !value.closed &&
     value.next == value.count &&
     value.selected is Some(index) &&
@@ -165,9 +165,9 @@ pub fn checked_local_catalog_selection_geometry(
 ///|
 pub fn finish_checked_local_catalog_selection(
   value : CheckedLocalCatalogSelection,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CheckedLocalDependencyBody, LocalDependencyBodyIssue] {
   if value.closed || value.next != value.count {
     return Err(BudgetExceeded)
@@ -196,10 +196,10 @@ pub fn finish_checked_local_catalog_selection(
 // Caller already owns fixed/depth controls and its actual scoped Work.
 pub fn census_checked_local_catalog_selection(
   value : CheckedLocalCatalogSelection,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> Result[CheckedLocalDependencyCensus, LocalDependencyBodyIssue] {
   if value.closed || value.next != value.count {
     return Err(BudgetExceeded)

@@ -1,6 +1,6 @@
 ///|
-fn join_property_context() -> Context {
-  let inputs : Array[Input] = []
+fn join_property_context() -> @query_program.Context {
+  let inputs : Array[@query_program.Input] = []
   for
     (name, fields, body) in [
       (
@@ -77,7 +77,7 @@ test "JOIN property independent JSON passes ordinary checking" {
 
 ///|
 test "JOIN property SQL matches the complete independent Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT l.payload.score FROM objects AS l JOIN others AS r ON l.id = r.id",
       syntax_limits(),
@@ -91,7 +91,7 @@ test "JOIN property SQL matches the complete independent Program" {
 
 ///|
 test "JOIN property Pipe matches the complete independent Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM objects AS l |> JOIN others AS r ON l.id = r.id |> SELECT l.payload.score",
       syntax_limits(),
@@ -105,7 +105,7 @@ test "JOIN property Pipe matches the complete independent Program" {
 
 ///|
 fn checked_join_property(source : String) -> String raise {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     join_property_context(),
     construction_limits(),
@@ -153,14 +153,14 @@ test "JOIN property ORDER reuses only the same resolved receiver" {
     if same_receiver {
       // Bare input payload and qualified l.payload resolve to the same slot.
       // Reuse its selected score; no additional ORDER property is evaluated.
-      assert_eq(body.split("\"property\":").length(), 2)
+      assert_eq(body.split("\"property\":").count(), 2)
       assert_false(body.contains("aql_join_sort_"))
       assert_true(
         body.contains("\"field\":\"original_score\",\"nulls\":\"last\""),
       )
     } else {
       // The output payload alias selects right.other, a different receiver.
-      assert_eq(body.split("\"property\":").length(), 3)
+      assert_eq(body.split("\"property\":").count(), 3)
       assert_true(body.contains("aql_join_visible"))
     }
     assert_true(
@@ -171,7 +171,7 @@ test "JOIN property ORDER reuses only the same resolved receiver" {
   let reused = checked_join_property(
     "SELECT l.payload.score AS a, l.payload.score AS b FROM objects AS l JOIN others AS r ON l.id = r.id ORDER BY l.payload.score NULLS LAST",
   )
-  assert_eq(reused.split("\"property\":").length(), 3)
+  assert_eq(reused.split("\"property\":").count(), 3)
   assert_false(reused.contains("aql_join_sort_"))
   assert_true(reused.contains("\"field\":\"a\",\"nulls\":\"last\""))
 }
@@ -192,7 +192,7 @@ test "JOIN property missing members and scalar receivers use common checking" {
       "SELECT l.payload.missing FROM objects AS l JOIN others AS r ON l.id = r.id",
       "SELECT l.id.score FROM objects AS l JOIN others AS r ON l.id = r.id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_property_context(),
       construction_limits(),
@@ -220,7 +220,7 @@ test "JOIN property preserves ambiguity and removed DISTINCT input diagnostics" 
         "ordering",
       ),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_property_context(),
       construction_limits(),

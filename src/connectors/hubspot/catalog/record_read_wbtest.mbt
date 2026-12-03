@@ -28,7 +28,7 @@ fn read_target(
   prepare_record_target(
     catalog,
     key,
-    @utf8.encode(value.to_json().stringify()),
+    @utf8.encode(Json(value).stringify()),
     write_limits(),
   ).unwrap()
 }
@@ -36,26 +36,26 @@ fn read_target(
 ///|
 fn read_row(
   id : String,
-  key? : String = "key",
-  amount? : String = "9007199254740993.01",
-  updated? : String = "2026-10-17T00:00:00.000Z",
+  key~ : String = "key",
+  amount~ : String = "9007199254740993.01",
+  updated~ : String = "2026-10-17T00:00:00.000Z",
 ) -> Json {
   {
-    "id": id.to_json(),
+    "id": Json(id),
     "archived": false,
-    "updatedAt": updated.to_json(),
+    "updatedAt": Json(updated),
     "properties": {
-      "amount": amount.to_json(),
-      "external_key": key.to_json(),
+      "amount": Json(amount),
+      "external_key": Json(key),
       "hs_lastmodifieddate": "2026-10-17T00:00:00.000Z",
     },
   }
 }
 
 ///|
-fn read_response(rows : Array[Json], status? : String = "COMPLETE") -> Bytes {
+fn read_response(rows : Array[Json], status~ : String = "COMPLETE") -> Bytes {
   @utf8.encode(
-    ({ "status": status.to_json(), "results": rows.to_json() } : Json).stringify(),
+    ({ "status": Json(status), "results": Json(rows) } : Json).stringify(),
   )
 }
 

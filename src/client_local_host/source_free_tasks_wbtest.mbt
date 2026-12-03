@@ -241,8 +241,8 @@ test "source-free multi-task current loss after the first completed task retains
 
 ///|
 fn source_free_tasks_boundary_counts(
-  quantum : Int,
-) -> (Int, Int, Array[String]) raise {
+  quantum : Int32,
+) -> (Int32, Int32, Array[String]) raise {
   let prepared = source_free_tasks_original_union()
   let assets = @publication_host.client_local_product_assets()
   let asset_contracts = prepare_installed_sequence_contracts(

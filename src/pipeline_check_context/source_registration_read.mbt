@@ -2,6 +2,7 @@
 /// Semantic progress DATA only. No phase implies capacity, current permission
 /// or physical retirement. The caller backs each original constructor before
 /// advancing and keeps every returned/borrowed owner alive until real release.
+#derive(Eq, Debug)
 pub(all) enum SourceRegistrationPhase {
   RegistrationCollect
   RegistrationSelect
@@ -11,16 +12,16 @@ pub(all) enum SourceRegistrationPhase {
   RegistrationFailed
   RegistrationTransferred
   RegistrationRetired
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct SourceRegistrationArguments {
   source : @stages.Source
   catalog : @environment.SourceRequestContracts
   limits : @local_inputs.Limits
-  max_inputs : Int
-  max_views : Int
-  max_order_keys : Int
+  max_inputs : Int32
+  max_views : Int32
+  max_order_keys : Int32
 }
 
 ///|
@@ -33,7 +34,7 @@ priv enum SourceRegistrationState {
     Result[
       (@sourceviews.PipelineInputs, @local_inputs.ProgramEnvironmentInputs),
       SourceRegistrationIssue,
-    ]
+    ],
   )
   RegistrationHandedOff
   RegistrationCleared
@@ -60,18 +61,18 @@ struct SourceRegistrationRead {
   mut arguments : SourceRegistrationArguments?
   mut collected : @source_inputs.Inputs?
   mut collection_construction : SourceCollectionConstruction?
-  mut collection_work : Int
-  mut selection_work : Int
-  mut pipeline_work : Int
+  mut collection_work : Int32
+  mut selection_work : Int32
+  mut pipeline_work : Int32
   mut resolution_construction : SourceResolutionConstruction?
-  mut local_initial_work : Int?
+  mut local_initial_work : Int32?
   mut local_child : @local_inputs.LocalEnvironmentPreparation?
   mut local_index_usage : @refs.Usage?
   mut local_index_inspection_work : Int64?
-  mut local_groups_work : Int?
-  mut local_snapshot_work : Int?
-  mut local_tail_work : Int?
-  mut local_snapshot_emission : (Int, (Int, Int, Int)?)?
+  mut local_groups_work : Int32?
+  mut local_snapshot_work : Int32?
+  mut local_tail_work : Int32?
+  mut local_snapshot_emission : (Int32, (Int32, Int32, Int32)?)?
   mut state : SourceRegistrationState
 }
 
@@ -80,9 +81,9 @@ pub fn begin_source_registration(
   source : @stages.Source,
   catalog : @environment.SourceRequestContracts,
   limits : @local_inputs.Limits,
-  max_inputs~ : Int,
-  max_views~ : Int,
-  max_order_keys~ : Int,
+  max_inputs~ : Int32,
+  max_views~ : Int32,
+  max_order_keys~ : Int32,
 ) -> Result[SourceRegistrationRead, SourceRegistrationIssue] {
   if limits.max_work < 0 ||
     limits.max_nodes < 0 ||
@@ -152,7 +153,7 @@ pub fn source_registration_collected_inputs(
 /// retain their own existing work conventions; no missing failure cost is zero.
 pub fn source_registration_collection_work(
   read : SourceRegistrationRead,
-) -> Int {
+) -> Int32 {
   read.collection_work
 }
 
@@ -160,14 +161,18 @@ pub fn source_registration_collection_work(
 /// New selection work ONLY. The resolver's inherited completed collection
 /// prefix is excluded; success/failure/clear never debit or refund it again.
 /// Later pipeline/Local costs remain their distinct original pass conventions.
-pub fn source_registration_selection_work(read : SourceRegistrationRead) -> Int {
+pub fn source_registration_selection_work(
+  read : SourceRegistrationRead,
+) -> Int32 {
   read.selection_work
 }
 
 ///|
 /// New pipeline-registration work ONLY. Completed resolution remains its
 /// semantic inherited prefix, not another debit. Local costs remain separate.
-pub fn source_registration_pipeline_work(read : SourceRegistrationRead) -> Int {
+pub fn source_registration_pipeline_work(
+  read : SourceRegistrationRead,
+) -> Int32 {
   read.pipeline_work
 }
 
@@ -315,7 +320,7 @@ pub fn source_registration_local_index_usage(
 /// No inherited Index work, second loop or replacement zero enters this fact.
 pub fn source_registration_local_groups_work(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   read.local_groups_work
 }
 
@@ -324,14 +329,14 @@ pub fn source_registration_local_groups_work(
 /// transfer or clear. Missing/full-reader/Connector work is never filled by0.
 pub fn source_registration_local_snapshot_emission(
   read : SourceRegistrationRead,
-) -> (Int, (Int, Int, Int)?)? {
+) -> (Int32, (Int32, Int32, Int32)?)? {
   read.local_snapshot_emission
 }
 
 ///|
 pub fn observe_source_registration_local_snapshot_construction(
   read : SourceRegistrationRead,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   read.local_child.bind(
     @local_inputs.observe_local_environment_snapshot_construction,
   )
@@ -340,7 +345,7 @@ pub fn observe_source_registration_local_snapshot_construction(
 ///|
 pub fn source_registration_local_snapshot_construction_geometry(
   read : SourceRegistrationRead,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   read.local_child.bind(
     @local_inputs.local_environment_snapshot_construction_geometry,
   )

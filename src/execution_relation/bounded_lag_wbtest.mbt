@@ -1,8 +1,8 @@
 ///|
 fn bounded_lag_fixture(
-  max_work? : Int = 100000,
-  max_entries? : Int = 10000,
-  singleton? : Bool = false,
+  max_work~ : Int32 = 100000,
+  max_entries~ : Int32 = 10000,
+  singleton~ : Bool = false,
 ) -> (@bounded.Control, BoundedBindingRowsExecution) raise {
   let owner = lag_input_owner("1")
   let rows = if singleton { [lag_rows()[0]] } else { lag_rows() }

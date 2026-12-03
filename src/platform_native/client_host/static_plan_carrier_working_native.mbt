@@ -73,7 +73,7 @@ fn native_static_plan_carrier_measurement_working(
 // measured under the same original Read before this quote is consumed.
 fn native_static_plan_carrier_codec_layout(
   data : @host.ClientCarrierMeasurementConstruction,
-  geometry : (Int, Int, Int),
+  geometry : (Int32, Int32, Int32),
 ) -> @local.ClientStaticPlanCodecLayout? {
   let (bytes, nodes, depth) = geometry
   if bytes < 1 || nodes < 1 || depth < 0 {

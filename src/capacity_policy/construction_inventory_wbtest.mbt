@@ -14,7 +14,10 @@ test "policy constructor inventory bounds all optional original scalar fields" {
   let wire = @encode.finish(writer)
   assert_true(wire.length() <= inventory.source_wire_bytes_upper)
   assert_eq(values.length(), inventory.map_entries_upper)
-  assert_eq(values.capacity(), inventory.map_backing_slots_upper)
+  assert_eq(
+    @map_capacity.map_bucket_capacity(values),
+    inventory.map_backing_slots_upper,
+  )
   let mut units = "version".length() + "actql-capacity-host-policy/0.1".length()
   for field in fields {
     units += field.length()
@@ -25,7 +28,7 @@ test "policy constructor inventory bounds all optional original scalar fields" {
   assert_eq(units, inventory.source_text_utf16_upper)
   // Reconcile retained logical owners with actual Map occupancy/capacity.
   let n = values.length().to_int64()
-  let capacity = values.capacity().to_int64()
+  let capacity = @map_capacity.map_bucket_capacity(values).to_int64()
   assert_true(inventory.record_headers >= 4L + 3L * n)
   assert_true(inventory.reference_slots >= 4L + 5L * n)
   assert_true(inventory.scalar_words >= 5L + 5L * n + capacity)

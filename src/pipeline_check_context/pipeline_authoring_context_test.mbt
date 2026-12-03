@@ -1,10 +1,10 @@
 ///|
 fn authoring_context_fixture(
-  ordered? : Bool = false,
+  ordered~ : Bool = false,
 ) -> (
-  PipelineAuthoringClosure,
-  PipelineOrderPreparation,
-  CapacityStageLimits,
+  @pipeline_check_context.PipelineAuthoringClosure,
+  @pipeline_check_context.PipelineOrderPreparation,
+  @pipeline_check_context.CapacityStageLimits,
   @wire.Limits,
 ) raise {
   let pipeline = unbound_profile_pipeline(
@@ -17,13 +17,13 @@ fn authoring_context_fixture(
   )
   let profiles = authoring_profile_proof(pipeline)
   let capacity = authoring_capacity()
-  let resource = resolve_authoring_values_resources(
+  let resource = @pipeline_check_context.resolve_authoring_values_resources(
     profiles,
     0,
     capacity,
     values_publication_limits(),
   ).unwrap()
-  let authoring = close_pipeline_authoring(
+  let authoring = @pipeline_check_context.close_pipeline_authoring(
     profiles,
     capacity,
     [resource],
@@ -48,7 +48,7 @@ fn authoring_context_fixture(
     max_work: 10000,
     max_text_bytes: 10000,
   }).unwrap()
-  let orders = prepare_pipeline_orders(
+  let orders = @pipeline_check_context.prepare_pipeline_orders(
     orders,
     max_work=100000,
     max_text_bytes=100000,
@@ -70,24 +70,38 @@ fn authoring_context_fixture(
 ///|
 test "authoring capacity context retains actual unbound orders and Values applications" {
   let (authoring, orders, limits, metadata) = authoring_context_fixture()
-  let checked = prepare_pipeline_authoring_context(
+  let checked = @pipeline_check_context.prepare_pipeline_authoring_context(
     authoring, orders, limits, metadata,
   ).unwrap()
   assert_true(
-    physical_equal(pipeline_authoring_context_source(checked), authoring),
+    physical_equal(
+      @pipeline_check_context.pipeline_authoring_context_source(checked),
+      authoring,
+    ),
   )
   assert_true(
-    physical_equal(pipeline_authoring_context_orders(checked), orders),
+    physical_equal(
+      @pipeline_check_context.pipeline_authoring_context_orders(checked),
+      orders,
+    ),
   )
-  let context = pipeline_authoring_context_pipeline(checked)
+  let context = @pipeline_check_context.pipeline_authoring_context_pipeline(
+    checked,
+  )
   assert_true(
-    physical_equal(checked_orders(context), prepared_pipeline_orders(orders)),
+    physical_equal(
+      @pipeline_check_context.checked_orders(context),
+      @pipeline_check_context.prepared_pipeline_orders(orders),
+    ),
   )
   assert_true(
-    physical_equal(checked_results(context), prepared_pipeline_results(orders)),
+    physical_equal(
+      @pipeline_check_context.checked_results(context),
+      @pipeline_check_context.prepared_pipeline_results(orders),
+    ),
   )
-  assert_eq(expression_requirement_count(context), 0)
-  let closure = checked_capacity(context)
+  assert_eq(@pipeline_check_context.expression_requirement_count(context), 0)
+  let closure = @pipeline_check_context.checked_capacity(context)
   let coverage = @capacity.application_closure_at(closure, 0).unwrap()
   let applications = @capacity.source_coverage_program(
     @capacity.application_coverage_sources(coverage),
@@ -101,19 +115,27 @@ test "authoring capacity context retains actual unbound orders and Values applic
   assert_true(
     physical_equal(
       @program.checked_pipeline(bound),
-      @results.pipeline(prepared_pipeline_results(orders)),
+      @results.pipeline(
+        @pipeline_check_context.prepared_pipeline_results(orders),
+      ),
     ),
   )
   // Missing x still cannot be projected as execution-ready expression values.
   assert_true(
-    check_parameter_bindings(context, max_work=100000, max_text_bytes=100000)
+    @pipeline_check_context.check_parameter_bindings(
+      context,
+      max_work=100000,
+      max_text_bytes=100000,
+    )
     is Err(_),
   )
-  let (work, bytes, nodes) = pipeline_authoring_context_usage(checked)
-  assert_true(work > pipeline_authoring_work(authoring))
+  let (work, bytes, nodes) = @pipeline_check_context.pipeline_authoring_context_usage(
+    checked,
+  )
+  assert_true(work > @pipeline_check_context.pipeline_authoring_work(authoring))
   assert_true(bytes > 0 && nodes > 0)
   assert_true(
-    prepare_pipeline_authoring_context(
+    @pipeline_check_context.prepare_pipeline_authoring_context(
       authoring,
       orders,
       { ..limits, max_work: work, },
@@ -122,7 +144,7 @@ test "authoring capacity context retains actual unbound orders and Values applic
     is Ok(_),
   )
   assert_true(
-    prepare_pipeline_authoring_context(
+    @pipeline_check_context.prepare_pipeline_authoring_context(
       authoring,
       orders,
       { ..limits, max_work: work - 1, },
@@ -131,10 +153,12 @@ test "authoring capacity context retains actual unbound orders and Values applic
     is Err(_),
   )
   assert_true(
-    prepare_pipeline_authoring_context(authoring, orders, limits, {
-      ..metadata,
-      max_bytes: 0,
-    })
+    @pipeline_check_context.prepare_pipeline_authoring_context(
+      authoring,
+      orders,
+      limits,
+      { ..metadata, max_bytes: 0, },
+    )
     is Err(Values(_)),
   )
 }
@@ -144,11 +168,13 @@ test "authoring capacity context rejects foreign order owners before preparing e
   let (authoring, orders, limits, metadata) = authoring_context_fixture()
   let (_, foreign, _, _) = authoring_context_fixture()
   assert_true(
-    prepare_pipeline_authoring_context(authoring, foreign, limits, metadata)
+    @pipeline_check_context.prepare_pipeline_authoring_context(
+      authoring, foreign, limits, metadata,
+    )
     is Err(ForeignOrders),
   )
   assert_true(
-    prepare_pipeline_authoring_context(
+    @pipeline_check_context.prepare_pipeline_authoring_context(
       authoring,
       orders,
       { ..limits, max_work: 0, },
@@ -157,7 +183,7 @@ test "authoring capacity context rejects foreign order owners before preparing e
     is Err(BudgetExceeded),
   )
   assert_true(
-    prepare_pipeline_authoring_context(
+    @pipeline_check_context.prepare_pipeline_authoring_context(
       authoring,
       orders,
       { ..limits, max_work: -1, },
@@ -171,7 +197,7 @@ test "authoring capacity context rejects foreign order owners before preparing e
 test "authoring capacity context does not erase unconnected input obligations" {
   let pipeline = base(true)
   let profiles = authoring_profile_proof(pipeline)
-  let authoring = close_pipeline_authoring(
+  let authoring = @pipeline_check_context.close_pipeline_authoring(
     profiles,
     authoring_capacity(),
     [],
@@ -185,14 +211,16 @@ test "authoring capacity context does not erase unconnected input obligations" {
     max_work: 10000,
     max_text_bytes: 10000,
   }).unwrap()
-  let orders = prepare_pipeline_orders(
+  let orders = @pipeline_check_context.prepare_pipeline_orders(
     orders,
     max_work=100000,
     max_text_bytes=100000,
   ).unwrap()
   let (_, _, limits, metadata) = authoring_context_fixture()
   assert_true(
-    prepare_pipeline_authoring_context(authoring, orders, limits, metadata)
+    @pipeline_check_context.prepare_pipeline_authoring_context(
+      authoring, orders, limits, metadata,
+    )
     is Err(UnsupportedInputs),
   )
 }
@@ -202,12 +230,15 @@ test "authoring ordered context uses only its original producer and exact work b
   let (authoring, orders, limits, metadata) = authoring_context_fixture(
     ordered=true,
   )
-  let checked = prepare_pipeline_authoring_context(
+  let checked = @pipeline_check_context.prepare_pipeline_authoring_context(
     authoring, orders, limits, metadata,
   ).unwrap()
-  assert_eq(pipeline_authoring_context_order_count(checked), 2)
+  assert_eq(
+    @pipeline_check_context.pipeline_authoring_context_order_count(checked),
+    2,
+  )
   for index in 0..<2 {
-    let (step, owner, obligation, resolution) = pipeline_authoring_context_order_at(
+    let (step, owner, obligation, resolution) = @pipeline_check_context.pipeline_authoring_context_order_at(
       checked, index,
     ).unwrap()
     assert_eq(step, 3 + index)
@@ -225,11 +256,17 @@ test "authoring ordered context uses only its original producer and exact work b
       },
     )
   }
-  assert_true(pipeline_authoring_context_order_at(checked, -1) is None)
-  assert_true(pipeline_authoring_context_order_at(checked, 2) is None)
-  let work = pipeline_authoring_context_usage(checked).0
   assert_true(
-    prepare_pipeline_authoring_context(
+    @pipeline_check_context.pipeline_authoring_context_order_at(checked, -1)
+    is None,
+  )
+  assert_true(
+    @pipeline_check_context.pipeline_authoring_context_order_at(checked, 2)
+    is None,
+  )
+  let work = @pipeline_check_context.pipeline_authoring_context_usage(checked).0
+  assert_true(
+    @pipeline_check_context.prepare_pipeline_authoring_context(
       authoring,
       orders,
       { ..limits, max_work: work, },
@@ -238,7 +275,7 @@ test "authoring ordered context uses only its original producer and exact work b
     is Ok(_),
   )
   assert_true(
-    prepare_pipeline_authoring_context(
+    @pipeline_check_context.prepare_pipeline_authoring_context(
       authoring,
       orders,
       { ..limits, max_work: work - 1, },
@@ -248,7 +285,9 @@ test "authoring ordered context uses only its original producer and exact work b
   )
   let (_, foreign, _, _) = authoring_context_fixture(ordered=true)
   assert_true(
-    prepare_pipeline_authoring_context(authoring, foreign, limits, metadata)
+    @pipeline_check_context.prepare_pipeline_authoring_context(
+      authoring, foreign, limits, metadata,
+    )
     is Err(ForeignOrders),
   )
 }

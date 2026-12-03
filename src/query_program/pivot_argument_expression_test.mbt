@@ -7,7 +7,7 @@ test "PIVOT aggregate expression preserves referenced-column consumption" {
       fail("PIVOT argument expression syntax refusal: " + reason)
     Err(_) => fail("unexpected PIVOT expression syntax failure")
   }
-  let program = compile(
+  let program = @query_program.compile(
     query,
     { ..values_context(), inputs: [], },
     construction_limits(),
@@ -54,7 +54,11 @@ test "PIVOT aggregate expression keeps multiple consumed input columns" {
     Err(_) => fail("unexpected expression syntax failure")
   }
   let program = match
-    compile(query, { ..values_context(), inputs: [], }, construction_limits()) {
+    @query_program.compile(
+      query,
+      { ..values_context(), inputs: [], },
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail(source + ": UnknownColumn")
     Err(UnsupportedProjection) => fail(source + ": UnsupportedProjection")
@@ -83,7 +87,11 @@ test "PIVOT aggregate expression keeps literal without consumed columns" {
     Err(_) => fail("unexpected expression syntax failure")
   }
   let program = match
-    compile(query, { ..values_context(), inputs: [], }, construction_limits()) {
+    @query_program.compile(
+      query,
+      { ..values_context(), inputs: [], },
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail(source + ": UnknownColumn")
     Err(UnsupportedProjection) => fail(source + ": UnsupportedProjection")
@@ -112,7 +120,11 @@ test "PIVOT aggregate expression keeps nullable property arithmetic" {
     Err(_) => fail("unexpected expression syntax failure")
   }
   let program = match
-    compile(query, aggregate_property_order_context(), construction_limits()) {
+    @query_program.compile(
+      query,
+      aggregate_property_order_context(),
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail(source + ": UnknownColumn")
     Err(UnsupportedProjection) => fail(source + ": UnsupportedProjection")
@@ -141,7 +153,11 @@ test "PIVOT aggregate expression keeps nullable property alone" {
     Err(_) => fail("unexpected expression syntax failure")
   }
   let program = match
-    compile(query, aggregate_property_order_context(), construction_limits()) {
+    @query_program.compile(
+      query,
+      aggregate_property_order_context(),
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail(source + ": UnknownColumn")
     Err(UnsupportedProjection) => fail(source + ": UnsupportedProjection")
@@ -170,7 +186,11 @@ test "PIVOT aggregate expression keeps immutable range consumption" {
     Err(_) => fail("unexpected expression syntax failure")
   }
   let program = match
-    compile(query, { ..values_context(), inputs: [], }, construction_limits()) {
+    @query_program.compile(
+      query,
+      { ..values_context(), inputs: [], },
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail(source + ": UnknownColumn")
     Err(UnsupportedProjection) => fail(source + ": UnsupportedProjection")
@@ -205,7 +225,7 @@ test "PIVOT expression retains the existing parameter declaration path" {
       max_text_bytes: 10000,
     },
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT 1 AS amount,'A' AS axis |> PIVOT(SUM(amount + @offset) FOR axis IN('A'))",
       syntax_limits(),
@@ -229,7 +249,7 @@ test "PIVOT scalar expression matches a complete independently authored Program"
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM orders |> PIVOT(SUM(amount + 1) FOR status IN ('open' AS opened,'closed'))",
       syntax_limits(),

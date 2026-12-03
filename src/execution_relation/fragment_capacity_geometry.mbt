@@ -3,7 +3,7 @@
 // child/intermediate. Number/Boolean/Null payloads are bounded immediate
 // cells; a scalar result alone cannot establish this constructor fact.
 // Reuse the original typed node table, never sampled rows or authored SQL.
-fn bounded_primitive_fragment_nodes(context : FragmentRuntimeContext) -> Int? {
+fn bounded_primitive_fragment_nodes(context : FragmentRuntimeContext) -> Int32? {
   let request = context.fragment.candidate.material.request.request
   let roots = @lower.fragment_pipeline_roots(
     @lower.fragment_request_pipeline(request),
@@ -44,7 +44,11 @@ fn bounded_primitive_fragment_nodes(context : FragmentRuntimeContext) -> Int? {
 }
 
 ///|
-fn bounded_alias_node_sum(left : Int?, right : Int?, extra : Int) -> Int? {
+fn bounded_alias_node_sum(
+  left : Int32?,
+  right : Int32?,
+  extra : Int32,
+) -> Int32? {
   guard left is Some(left) &&
     right is Some(right) &&
     left <= 2147483647 - right &&
@@ -60,8 +64,8 @@ fn bounded_alias_node_sum(left : Int?, right : Int?, extra : Int) -> Int? {
 fn bounded_inline_condition_nodes(
   expression : @lower.Expression,
   ordered : Bool,
-  index : Int,
-) -> Int? {
+  index : Int32,
+) -> Int32? {
   match @lower.expression_contract(expression).shape {
     @contract.Number | @contract.Boolean => ()
     _ => return None
@@ -99,8 +103,8 @@ fn bounded_inline_condition_nodes(
 fn bounded_output_alias_nodes(
   expression : @lower.Expression,
   ordered : Bool,
-  index : Int,
-) -> Int? {
+  index : Int32,
+) -> Int32? {
   match @lower.expression_contract(expression).shape {
     @contract.Number | @contract.Boolean | @contract.Text(_) => ()
     _ => return None
@@ -142,7 +146,9 @@ fn bounded_output_alias_nodes(
 /// IF chooses one of those values, without making a Text or value-tree copy.
 /// Every branch is checked, including unselected branches. This is a physical
 /// constructor fact, not a new execution, permission or liveness capability.
-pub fn bounded_binding_alias_node_count(kernel : @lower.PreparedKernel) -> Int? {
+pub fn bounded_binding_alias_node_count(
+  kernel : @lower.PreparedKernel,
+) -> Int32? {
   guard (
       @lower.kernel_body(kernel) is @lower.SnapshotMap(_) ||
       @lower.kernel_body(kernel) is @lower.OrderedBindings(_)
@@ -190,7 +196,7 @@ fn bounded_borrowed_text_operand(expression : @lower.Expression) -> Bool {
 ///|
 fn bounded_text_equality_fragment_nodes(
   context : FragmentRuntimeContext,
-) -> Int? {
+) -> Int32? {
   guard @lower.kernel_body(context.kernel) is @lower.Filter(predicate) &&
     @lower.expression_contract(predicate).shape is @contract.Boolean &&
     @lower.expression_view_entries(predicate) == 0 &&
@@ -475,8 +481,8 @@ fn bounded_leaf_fragment_capacity(
 // can be tested without constructing a counterfeit checked kernel.
 fn bounded_leaf_prior_slot_supported(
   ordered : Bool,
-  index : Int,
-  slot : Int,
+  index : Int32,
+  slot : Int32,
 ) -> Bool {
   ordered && slot >= 0 && slot < index
 }

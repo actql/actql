@@ -262,14 +262,14 @@ pub fn application_program_identity(
 }
 
 ///|
-fn core_application_compute_count(app : Application) -> Int {
+fn core_application_compute_count(app : Application) -> Int32 {
   app.generated.length()
 }
 
 ///|
 fn core_application_task_reference(
   app : Application,
-  task : Int,
+  task : Int32,
 ) -> @strategy.CheckedTaskReference raise {
   match @strategy.prepare_checked_task_reference(app.graph, task, 20, 1000) {
     Ok(reference) => reference
@@ -297,7 +297,7 @@ fn core_application_task_output_matches(
 /// projection neither runs the Local evaluator nor recreates task completion.
 fn core_application_task_content_read(
   app : Application,
-  task : Int,
+  task : Int32,
   descriptor : @execution.RetainedCompletionDescriptor,
 ) -> @execution.RetainedContentRead raise {
   guard task > 0 && app.generated.get(task - 1) is Some(generated) else {
@@ -333,7 +333,7 @@ fn core_application_task_content_read(
 ///|
 fn core_application_task_completion_preparation(
   app : Application,
-  task : Int,
+  task : Int32,
 ) -> @execution.CompletionPreparation raise {
   guard task > 0 && app.generated.get(task - 1) is Some(generated) else {
     fail("invalid completion task")
@@ -345,9 +345,9 @@ fn core_application_task_completion_preparation(
 /// Bind a checked port only. This does not start or resume the consumer task.
 fn core_application_bind_readmitted_output(
   app : Application,
-  producer : Int,
-  consumer : Int,
-  input : Int,
+  producer : Int32,
+  consumer : Int32,
+  input : Int32,
   output : @execution.CompletedOutput,
 ) -> @execution.ProducerRead raise {
   let mut connected = false
@@ -382,7 +382,7 @@ fn core_application_bind_readmitted_output(
 // Bounded diagnostic hashing, not a transferable completion or publication grant.
 fn core_application_output_cid(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> String? {
   output_cid_with_limits(run, task, {
     max_columns: 10,
@@ -397,7 +397,7 @@ fn core_application_output_cid(
 fn core_application_profile_output_cid(
   app : Application,
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> String? {
   if !physical_equal(app.graph, @strategy.captured_dag_graph(run)) {
     return None
@@ -414,7 +414,7 @@ fn core_application_profile_output_cid(
 ///|
 fn output_cid_with_limits(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   limits : @execution.RowWireLimits,
 ) -> String? {
   guard @strategy.captured_task_target(run, task) is Some(target) &&
@@ -522,10 +522,10 @@ pub fn application_native_retained_strategy_dispatch(
   local_import_ms : Int64,
   local_export_ms : Int64,
   resident : Bool,
-  local_task_ms? : Array[Int64] = [],
-  native_task_ms? : Array[Int64] = [],
+  local_task_ms~ : Array[Int64] = [],
+  native_task_ms~ : Array[Int64] = [],
   resident_estimates? : NativeResidentEstimateProfile,
-  local_eligible? : Bool = true,
+  local_eligible~ : Bool = true,
 ) -> @dbhost.StrategyHostDispatch raise {
   create_application_strategy_dispatch(
     app,
@@ -623,7 +623,7 @@ fn core_application_retained_local_dispatch(
   file_work_ms : Int64,
   local_import_ms : Int64,
   local_export_ms : Int64,
-  native_task_ms : Array[Int64],
+  native_task_ms : ArrayView[Int64],
   resident : Bool,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
   @dbhost.dispatch_installation(
@@ -649,8 +649,8 @@ fn core_application_retained_task_estimate_dispatch(
   file_work_ms : Int64,
   local_import_ms : Int64,
   local_export_ms : Int64,
-  local_task_ms : Array[Int64],
-  native_task_ms : Array[Int64],
+  local_task_ms : ArrayView[Int64],
+  native_task_ms : ArrayView[Int64],
   local_eligible : Bool,
   resident : Bool,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
@@ -677,13 +677,13 @@ fn create_application_strategy_dispatch(
   native_fixed_ms : Int64,
   resident : Bool,
   retained : (Int64, Int64?)?,
-  local_import_ms? : Int64? = None,
-  local_export_ms? : Int64? = None,
-  local_task_ms? : Array[Int64] = [],
-  native_task_ms? : Array[Int64] = [],
+  local_import_ms~ : Int64? = None,
+  local_export_ms~ : Int64? = None,
+  local_task_ms~ : ArrayView[Int64] = [],
+  native_task_ms~ : ArrayView[Int64] = [],
   resident_estimates? : NativeResidentEstimateProfile,
-  local_eligible? : Bool = true,
-  managed_output? : Bool = false,
+  local_eligible~ : Bool = true,
+  managed_output~ : Bool = false,
 ) -> @dbhost.StrategyHostDispatch raise {
   if !physical_equal(@strategy.captured_dag_graph(run), app.graph) {
     fail("foreign graph")

@@ -41,7 +41,7 @@ fn member_case_require_checked(
 test "member case probe independent exact machine control" {
   let expected = member_case_control()
   member_case_require_checked(expected, "independent machine control")
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT payload.score AS value, id FROM objects",
       syntax_limits(),
@@ -88,7 +88,7 @@ test "member case binding retains authored local Relation schema types" {
     text in [
       "SELECT payload.SCORE AS value, id FROM objects", "FROM objects |> SELECT `objects`.`payload`.`ScOrE` AS value, id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -101,7 +101,7 @@ test "member case binding retains authored local Relation schema types" {
 test "member case probe unquoted source preserves declared field name" {
   let expected = member_case_control()
   member_case_require_checked(expected, "independent machine control")
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT payload.SCORE AS value, id FROM objects",
       syntax_limits(),
@@ -119,7 +119,7 @@ test "member case probe unquoted source preserves declared field name" {
 test "member case probe quoted qualified source preserves declared field name" {
   let expected = member_case_control()
   member_case_require_checked(expected, "independent machine control")
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT `objects`.`payload`.`SCORE` AS value, id FROM objects",
       syntax_limits(),
@@ -137,7 +137,7 @@ test "member case probe quoted qualified source preserves declared field name" {
 test "member case probe computed receiver preserves declared field name" {
   let expected = member_case_control()
   member_case_require_checked(expected, "independent machine control")
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT (COALESCE(payload, payload)).SCORE AS value, id FROM objects",
       syntax_limits(),
@@ -162,7 +162,7 @@ test "member case binding retains aliases qualified receivers and current Pipe s
       "SELECT payload.SCORE AS score, COUNT(*) AS n FROM objects GROUP BY payload.SCORE ORDER BY score",
       "SELECT id, LAG(payload.SCORE) OVER (ORDER BY id) AS previous FROM objects ORDER BY id",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..analytic_property_context(),
@@ -174,7 +174,7 @@ test "member case binding retains aliases qualified receivers and current Pipe s
     assert_false(semantic(program).contains("\"name\":\"SCORE\""))
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM objects AS original |> SELECT id |> SELECT original.payload.SCORE AS score",
         syntax_limits(),
@@ -207,7 +207,7 @@ test "member case binding refuses folded ambiguity without changing JSON machine
       "SELECT payload.score AS value FROM objects", "SELECT payload.`SCORE` AS value FROM objects",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         context,
         construction_limits(),
@@ -236,11 +236,11 @@ test "member case binding refuses folded ambiguity without changing JSON machine
           Program(
             Pipeline(
               _,
-              { kind: Operation(Expression(UnknownField("SCORE"))), .. }
-            )
-          )
-        )
-      )
+              { kind: Operation(Expression(UnknownField("SCORE"))), .. },
+            ),
+          ),
+        ),
+      ),
     ),
   )
 }
@@ -266,7 +266,7 @@ test "member case binding uses declared mixed spelling for parameter receivers" 
     ..implicit_property_context(),
     parameter_declarations: Some(declarations),
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT (@p).sCoRe AS value FROM objects WHERE FALSE",
       syntax_limits(),

@@ -1,28 +1,29 @@
 ///|
 /// Structural dimensions retained by the original envelope construction.
 /// Container shapes only: no expression/type/schema acceptance or permission.
+#derive(Eq, Debug)
 pub(all) struct ProgramPreparationData {
-  operations : Int
-  effect_members : Int
-  results : Int
-  external_inputs : Int
-  initial_fields : Int
-  possible_growth : Int
-  projected_fields : Int
-  max_label_utf16 : Int
+  operations : Int32
+  effect_members : Int32
+  results : Int32
+  external_inputs : Int32
+  initial_fields : Int32
+  possible_growth : Int32
+  projected_fields : Int32
+  max_label_utf16 : Int32
   may_contain_expression_syntax : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ProgramPreparationState {
-  mut operations : Int
-  mut effect_members : Int
-  mut results : Int
-  mut external_inputs : Int
-  mut initial_fields : Int
-  mut possible_growth : Int
-  mut projected_fields : Int
-  mut max_label_utf16 : Int
+  mut operations : Int32
+  mut effect_members : Int32
+  mut results : Int32
+  mut external_inputs : Int32
+  mut initial_fields : Int32
+  mut possible_growth : Int32
+  mut projected_fields : Int32
+  mut max_label_utf16 : Int32
   mut may_contain_expression_syntax : Bool
 }
 
@@ -43,7 +44,7 @@ fn preparation_schema(
   state : ProgramPreparationState,
 ) -> Unit {
   if preparation_member(root, "schema") is Some(schema) {
-    state.initial_fields = Int::max(
+    state.initial_fields = Int32::max(
       state.initial_fields,
       @wire.object_length(schema).unwrap_or(0),
     )
@@ -63,7 +64,10 @@ fn preparation_step(
     let (key, value) = @wire.field_at(step, index).unwrap()
     if key == "as" {
       if @wire.text(value) is Ok(label) {
-        state.max_label_utf16 = Int::max(state.max_label_utf16, label.length())
+        state.max_label_utf16 = Int32::max(
+          state.max_label_utf16,
+          label.length(),
+        )
       }
       continue
     }
@@ -98,7 +102,7 @@ fn preparation_step(
       if key == "rename" {
         for field in 0..<@wire.object_length(value).unwrap() {
           if @wire.text(@wire.field_at(value, field).unwrap().1) is Ok(label) {
-            state.max_label_utf16 = Int::max(
+            state.max_label_utf16 = Int32::max(
               state.max_label_utf16,
               label.length(),
             )
@@ -106,7 +110,7 @@ fn preparation_step(
         }
       }
     } else if @wire.array_length(value) is Some(count) {
-      state.projected_fields = Int::max(state.projected_fields, count)
+      state.projected_fields = Int32::max(state.projected_fields, count)
       // Object specifications can introduce named fields; flat projection
       // arrays merely repeat an existing width, not width * step count.
       if count > 0 &&
@@ -116,7 +120,7 @@ fn preparation_step(
           let specification = @wire.element_at(value, item).unwrap()
           if preparation_member(specification, "as") is Some(output_name) &&
             @wire.text(output_name) is Ok(label) {
-            state.max_label_utf16 = Int::max(
+            state.max_label_utf16 = Int32::max(
               state.max_label_utf16,
               label.length(),
             )

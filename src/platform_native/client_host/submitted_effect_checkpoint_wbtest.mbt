@@ -3,11 +3,11 @@ fn submitted_effect_checkpoint_artifact(
   database : @sqlite.Database,
   allowed : @host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
-  unit? : String = @host.client_effect_compilation_unit_id(allowed.compilation),
-  requirements? : Array[@checkpoint.CheckpointRequirement] = [
+  unit~ : String = @host.client_effect_compilation_unit_id(allowed.compilation),
+  requirements~ : Array[@checkpoint.CheckpointRequirement] = [
     EffectScopeApproved,
   ],
-  deadline? : String = "2026-10-11T00:00:00.000Z",
+  deadline~ : String = "2026-10-11T00:00:00.000Z",
 ) -> @checkpoint.PersistedCheckpoint raise {
   let artifact = @checkpoint.seal_checkpoint(
     {
@@ -90,8 +90,8 @@ fn submitted_effect_checkpoint_wait(
   allowed : @host.ClientEffectAllowedRun,
   persisted : @checkpoint.PersistedCheckpoint,
   revision : Int64,
-  unknown? : Array[String] = [],
-  current? : () -> Bool = () => true,
+  unknown~ : Array[String] = [],
+  current~ : () -> Bool = () => true,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   journal.wait_effect_checkpoint(
     request,

@@ -141,7 +141,7 @@ pub fn client_program_advance_relation_sample_debug_entry(
   principal : String,
   connection : String,
   command : String,
-  revision : Int,
+  revision : Int32,
 ) -> Result[Unit, @client_local_host.InstalledRelationSampleStartIssue] {
   guard account.state is @authorization.Admitted(original) else {
     return Err(
@@ -186,7 +186,7 @@ pub fn client_program_relation_sample_debug_entry_runnable(
   profile : @client_local_host.ClientCheckedRelationSampleProfile,
   owner : @client_local_host.ClientInstalledManagedRun,
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  start_revision : Int,
+  start_revision : Int32,
 ) -> Result[Bool, @client_local_host.InstalledRelationSampleStartIssue] {
   @client_local_host.installed_relation_sample_debug_entry_runnable(
     profile,
@@ -202,9 +202,9 @@ pub fn client_program_relation_sample_debug_task_pause(
   profile : @client_local_host.ClientCheckedRelationSampleProfile,
   owner : @client_local_host.ClientInstalledManagedRun,
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  start_revision : Int,
+  start_revision : Int32,
 ) -> Result[
-  (Int, String, String, Int),
+  (Int32, String, String, Int32),
   @client_local_host.InstalledRelationSampleStartIssue,
 ] {
   @client_local_host.installed_relation_sample_debug_task_pause(
@@ -221,13 +221,13 @@ pub fn client_program_relation_sample_debug_next_input(
   profile : @client_local_host.ClientCheckedRelationSampleProfile,
   owner : @client_local_host.ClientInstalledManagedRun,
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  start_revision : Int,
-  control_revision : Int,
-  pause_generation : Int,
+  start_revision : Int32,
+  control_revision : Int32,
+  pause_generation : Int32,
   next_step_id : String,
-  input : Int,
-  max_work : Int,
-) -> Result[(String, String, String, Int, Int)?, String] {
+  input : Int32,
+  max_work : Int32,
+) -> Result[(String, String, String, Int32, Int32)?, String] {
   @client_local_host.installed_relation_sample_debug_next_input(
     profile,
     owner,
@@ -278,11 +278,11 @@ pub fn client_program_resume_relation_sample_debug_task(
   account : AuthorizationAccount,
   principal : String,
   connection : String,
-  start_revision : Int,
-  control_revision : Int,
+  start_revision : Int32,
+  control_revision : Int32,
   step_id : String,
   next_step_id : String,
-  committed_generation : Int,
+  committed_generation : Int32,
   step : Bool,
 ) -> Result[Unit, @client_local_host.InstalledRelationSampleStartIssue] {
   guard account.state is @authorization.Admitted(original) else {

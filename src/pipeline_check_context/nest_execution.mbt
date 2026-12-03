@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NestExecutionRule {
   AdmitAttachedValues
   PreserveNestedDependencies
-} derive(Eq, Debug)
+}
 
 ///|
 /// Future enforcement over the exact parent and child inputs. This is neither

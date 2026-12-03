@@ -1,10 +1,10 @@
 ///|
 fn relation_restore_test_inventory(
   schemas : Array[String],
-  requests? : Array[String?] = [],
-  facts? : Array[String?] = [],
-  acquisitions? : Array[String?] = [],
-  identities? : Array[String?] = [],
+  requests~ : Array[String?] = [],
+  facts~ : Array[String?] = [],
+  acquisitions~ : Array[String?] = [],
+  identities~ : Array[String?] = [],
 ) -> @execution.PreparationRepresentationUnits? {
   let count = schemas.length()
   let empty : Array[String?] = Array::make(count, None)

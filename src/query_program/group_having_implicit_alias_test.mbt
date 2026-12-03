@@ -19,7 +19,7 @@ test "GROUP HAVING implicit aliases have an independent complete Program" {
     _ => fail("ordinary grouping and filter read the evaluated nullable key")
   }
   let actual = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT payload.score, COUNT(*) AS n FROM objects GROUP BY payload.score HAVING score > 10 ORDER BY score",
         syntax_limits(),
@@ -42,7 +42,7 @@ test "GROUP HAVING implicit aliases resolve implicit grouping names" {
   let expected = independent_group_property_program()
   for path in ["payload.score", "objects.payload.score", "(payload).score"] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT " + path + ", COUNT(*) AS n FROM objects GROUP BY score",
           syntax_limits(),
@@ -60,7 +60,7 @@ test "GROUP HAVING implicit aliases resolve implicit grouping names" {
 }
 
 ///|
-fn group_having_collision_context() -> Context {
+fn group_having_collision_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       (
@@ -110,7 +110,7 @@ test "GROUP HAVING implicit aliases beat input collisions without changing quali
       Rejected(error) => raise @check.diagnostic_cause(error)
       _ => fail("qualified and alias predicates read different checked values")
     }
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT payload.score, COUNT(*) AS n FROM colliding GROUP BY score, colliding.score HAVING " +
         condition +
@@ -134,7 +134,7 @@ test "GROUP HAVING implicit aliases retain quoted names and hidden aggregate inp
       "SELECT objects.payload.score, COUNT(*) AS n FROM objects GROUP BY score HAVING COUNT(score) > 1 AND n > 0 ORDER BY score",
       "SELECT payload.score, COUNT(*) AS n FROM objects WHERE FALSE GROUP BY score HAVING score > 10 ORDER BY score",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
@@ -148,7 +148,7 @@ test "GROUP HAVING implicit aliases retain quoted names and hidden aggregate inp
           "implicit aliases retain the existing property and aggregate contracts",
         )
     }
-    assert_eq(semantic(actual).split("\"property\":").length() - 1, 1)
+    assert_eq(semantic(actual).split("\"property\":").count() - 1, 1)
   }
 }
 
@@ -159,7 +159,7 @@ test "GROUP HAVING implicit aliases retain CTE and qualified JOIN scopes" {
       "WITH summary AS (SELECT payload.score, COUNT(*) AS n FROM objects GROUP BY score HAVING score > 10) SELECT score, n FROM summary ORDER BY score",
       "SELECT l.payload.score, COUNT(*) AS n FROM objects AS l JOIN objects AS r ON l.id = r.id MAX_OUTPUT_ROWS 10 GROUP BY score HAVING score > 10 ORDER BY score",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
@@ -175,7 +175,7 @@ test "GROUP HAVING implicit aliases retain CTE and qualified JOIN scopes" {
       Rejected(error) => raise @check.diagnostic_cause(error)
       _ => fail("scoped grouping passes only the qualified left property slot")
     }
-    assert_eq(semantic(actual).split("\"property\":").length() - 1, 1)
+    assert_eq(semantic(actual).split("\"property\":").count() - 1, 1)
   }
 }
 
@@ -187,7 +187,7 @@ test "GROUP HAVING implicit aliases reject ambiguity and ungrouped receivers" {
       "SELECT payload.score, COUNT(*) AS score FROM objects GROUP BY score",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -204,7 +204,7 @@ test "GROUP HAVING implicit aliases reject ambiguity and ungrouped receivers" {
       "SELECT payload.score, COUNT(*) AS n FROM objects GROUP BY score HAVING other.score > 10",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -250,7 +250,7 @@ test "GROUP HAVING implicit aliases compare implicit object receivers in their o
       ("payload.score + 1 > 12", 3),
       ("objects.payload.score + 1 > 12", 2),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT payload.score + 1 AS bucket, (@wrapper).payload, COUNT(*) AS n FROM objects GROUP BY objects.payload.score + 1 HAVING " +
         condition +
@@ -278,8 +278,8 @@ test "GROUP HAVING implicit aliases compare implicit object receivers in their o
         )
     }
     let body = semantic(actual)
-    assert_eq(body.split("\"property\":").length() - 1, property_count)
-    assert_eq(body.split("\"$param\":").length() - 1, 1)
+    assert_eq(body.split("\"property\":").count() - 1, property_count)
+    assert_eq(body.split("\"$param\":").count() - 1, 1)
   }
 }
 
@@ -321,7 +321,7 @@ fn group_having_collision_bound_cte(
     },
   )
   let condition = if qualified { "colliding.score > 10" } else { "score > 10" }
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH colliding AS (SELECT 1 AS id, 100 AS score, @a AS payload UNION ALL SELECT 2 AS id, 0 AS score, @b AS payload) SELECT payload.score, COUNT(*) AS n FROM colliding GROUP BY score, colliding.score HAVING " +
       condition +

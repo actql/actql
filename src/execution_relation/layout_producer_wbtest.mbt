@@ -181,7 +181,7 @@ test "producer conversion accounts source coexistence and rejects receiver limit
     }
     assert_true(test_row_output(source).rows[0][0] is Number(1))
   }
-  let calls : Array[Int] = []
+  let calls : Array[Int32] = []
   let limits = {
     ..run_limits(),
     input_values: {

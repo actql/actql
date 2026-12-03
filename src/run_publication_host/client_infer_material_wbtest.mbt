@@ -42,8 +42,8 @@ test "Infer template binds the registered profile rather than the task contract"
     @canonical.object_field(profiles[0], "contract_cid")
     is Some(
       @canonical.String(
-        "sha256:34f1a37cbaea973964f4cf84ca3806b2492df545b718042ad8057604c95cb6dd"
-      )
+        "sha256:34f1a37cbaea973964f4cf84ca3806b2492df545b718042ad8057604c95cb6dd",
+      ),
     ),
   )
   let identity = prepared_client_identity(prepared)

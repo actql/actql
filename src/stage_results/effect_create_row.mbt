@@ -5,6 +5,7 @@ priv enum EffectCreateChangeValue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectCreateRowIssue {
   InvalidLimits
   InvalidRow
@@ -14,7 +15,7 @@ pub(all) enum EffectCreateRowIssue {
   RejectedNull(String)
   MissingLiteral(String)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Project a result-backed create from its checked row mapping and admitted
@@ -24,11 +25,11 @@ pub fn effect_create_row_intended_changes_wire(
   terminal : EffectCreateRowTerminal,
   literals : EffectMappingLiterals,
   source_row : @json.CanonicalValue,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, EffectCreateRowIssue] {
   if max_fields < 0 ||
     max_work < 0 ||

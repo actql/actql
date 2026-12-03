@@ -1,6 +1,7 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionConsumer {
-  DerivedField(String, Int?)
+  DerivedField(String, Int32?)
   RowFilter
   RowAssertion
   AggregateFilter(String)
@@ -8,26 +9,26 @@ pub(all) enum ExpressionConsumer {
   AnalyticFilter(String)
   AnalyticArgument(String)
   AnalyticDefault(String)
-  SequencePredicate(Int)
+  SequencePredicate(Int32)
   GraphMatchPredicate
   GraphSubgraphEdgePredicate
-  GraphTraverseEdgePredicate(Int)
-  GraphTraverseNodePredicate(Int)
+  GraphTraverseEdgePredicate(Int32)
+  GraphTraverseNodePredicate(Int32)
   GraphNodeSelectorPredicate
   GraphTargetSelectorPredicate
-  InferInput(Int)
-} derive(Eq, Debug)
+  InferInput(Int32)
+}
 
 ///|
 /// An earlier root in the same owning slot collection, not a caller predicate.
 pub struct ExpressionFilter {
-  slot : Int
+  slot : Int32
   expression : @typing.TypedExpression
 }
 
 ///|
 pub struct ExpressionSlot {
-  step : Int
+  step : Int32
   expression : @typing.TypedExpression
   consumer : ExpressionConsumer
   filter : ExpressionFilter?
@@ -37,22 +38,23 @@ pub struct ExpressionSlot {
 struct ExpressionSlots {
   pipeline : CheckedPipeline
   entries : Array[ExpressionSlot]
-  work : Int
+  work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionSlotIssue {
   InvalidLimits
   WorkLimit
   SlotLimit
-  InvalidBindings(Int)
-} derive(Eq, Debug)
+  InvalidBindings(Int32)
+}
 
 ///|
 priv struct SlotCollector {
   entries : Array[ExpressionSlot]
-  mut remaining : Int
-  max_slots : Int
+  mut remaining : Int32
+  max_slots : Int32
 }
 
 ///|
@@ -71,10 +73,10 @@ fn slot_tick(c : SlotCollector) -> Unit raise SlotFailure {
 ///|
 fn slot_add(
   c : SlotCollector,
-  step : Int,
+  step : Int32,
   expression : @typing.TypedExpression?,
   consumer : ExpressionConsumer,
-  filter? : ExpressionFilter? = None,
+  filter~ : ExpressionFilter? = None,
 ) -> Unit raise SlotFailure {
   slot_tick(c)
   if expression is Some(expression) {
@@ -88,7 +90,7 @@ fn slot_add(
 ///|
 fn slot_predicate(
   c : SlotCollector,
-  step : Int,
+  step : Int32,
   predicate : @graph.CheckedPredicate?,
   consumer : ExpressionConsumer,
 ) -> Unit raise SlotFailure {
@@ -98,7 +100,7 @@ fn slot_predicate(
 ///|
 fn slot_aggregate(
   c : SlotCollector,
-  step : Int,
+  step : Int32,
   operation : @relation.CheckedOperation,
   aggregate : @relation.CheckedAggregate,
   analytic : Bool,
@@ -141,7 +143,7 @@ fn slot_aggregate(
 ///|
 fn slot_relation(
   c : SlotCollector,
-  step : Int,
+  step : Int32,
   operation : @relation.CheckedOperation,
 ) -> Unit raise SlotFailure {
   let before = c.entries.length()
@@ -243,8 +245,8 @@ fn slot_relation(
 /// include non-expression Parameter operands or recursively visit producers.
 pub fn collect_expression_slots(
   pipeline : CheckedPipeline,
-  max_work~ : Int,
-  max_slots~ : Int,
+  max_work~ : Int32,
+  max_slots~ : Int32,
 ) -> Result[ExpressionSlots, ExpressionSlotIssue] {
   if max_work < 0 || max_slots < 0 {
     return Err(InvalidLimits)
@@ -363,19 +365,19 @@ pub fn expression_slots_pipeline(slots : ExpressionSlots) -> CheckedPipeline {
 }
 
 ///|
-pub fn expression_slot_count(slots : ExpressionSlots) -> Int {
+pub fn expression_slot_count(slots : ExpressionSlots) -> Int32 {
   slots.entries.length()
 }
 
 ///|
 pub fn expression_slot_at(
   slots : ExpressionSlots,
-  index : Int,
+  index : Int32,
 ) -> ExpressionSlot? {
   slots.entries.get(index)
 }
 
 ///|
-pub fn expression_slots_work(slots : ExpressionSlots) -> Int {
+pub fn expression_slots_work(slots : ExpressionSlots) -> Int32 {
   slots.work
 }

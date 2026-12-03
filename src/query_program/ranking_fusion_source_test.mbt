@@ -82,7 +82,7 @@ test "nested RRF peer resolves its nearest binding without retaining the outer b
   let text = "WITH r AS (SELECT 99 AS id, 1 AS position), fused AS (WITH l AS (SELECT 1 AS id, 1 AS position), r AS (SELECT 2 AS id, 1 AS position) FROM l |> merge_rankings(with: [r, r], by: [], candidate: id, rank: position, k: 3, score_policy: {rrf: {rank_constant: 1, weights: [1, 2, 3], rank_window: 2}})) SELECT id, score, rank FROM fused ORDER BY rank"
   let actual = ranking_fusion_program(text)
   assert_true(!semantic(actual).contains("\"literal\":99"))
-  assert_eq(semantic(actual).split("\"merge_rankings\":").length(), 2)
+  assert_eq(semantic(actual).split("\"merge_rankings\":").count(), 2)
 }
 
 ///|
@@ -90,7 +90,7 @@ test "repeated RRF input references share the original installed Values once" {
   let text = "WITH ranking AS (SELECT x AS id, 1 AS position FROM pair), fused AS (FROM ranking |> merge_rankings(with: [ranking, ranking], by: [], candidate: id, rank: position, k: 3, score_policy: {rrf: {rank_constant: 1, weights: [1, 2, 3], rank_window: 2}})) SELECT id, score, rank FROM fused ORDER BY rank"
   let actual = @frontend.lower(text, Sql, Some(pair_context())).unwrap().program.unwrap()
   ranking_fusion_checked(actual)
-  assert_eq(semantic(actual).split("\"values\":").length(), 2)
+  assert_eq(semantic(actual).split("\"values\":").count(), 2)
   let body = with_carrier_argument(actual, "merge_rankings")
   let operands = body.split("\"with\":[").collect()[1].split("]").collect()[0]
     .split("\"")
@@ -135,9 +135,9 @@ test "RRF list cannot be replaced by strings or a weight-count-changing default"
       QueryLowering(
         BindingPreparation(
           SourceProgram(Program(Pipeline(_, issue)))
-          | LocalProgram(Pipeline(_, issue))
-        )
-      )
+          | LocalProgram(Pipeline(_, issue)),
+        ),
+      ),
     ) => assert_true(issue.kind is Vector(InvalidBody))
     _ => fail("common ranking owner must reject a wrong weight count")
   }
@@ -157,9 +157,9 @@ test "score fusion retains its common missing-declaration refusal" {
         QueryLowering(
           BindingPreparation(
             SourceProgram(Program(Pipeline(_, issue)))
-            | LocalProgram(Pipeline(_, issue))
-          )
-        )
+            | LocalProgram(Pipeline(_, issue)),
+          ),
+        ),
       ) => assert_true(issue.kind is Vector(MissingScoreContract))
       _ =>
         fail("raw scores cannot fabricate an authenticated ranking declaration")

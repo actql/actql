@@ -19,9 +19,9 @@ test "recursive snapshot one byte short refuses before constructor and exact fit
     is Err(
       Capacity(
         @resources.PreparationCapacityIssue::Resource(
-          @resources.LedgerIssue::RetentionLimit
-        )
-      )
+          @resources.LedgerIssue::RetentionLimit,
+        ),
+      ),
     ),
   )
   assert_eq(value.retained_quote, 1000000L)

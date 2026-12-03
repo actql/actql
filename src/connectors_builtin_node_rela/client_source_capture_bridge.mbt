@@ -2,7 +2,6 @@
 
 ///|
 /// Host-private Source custody; no provider read or completed Run is created.
-#export_name("clientProgramExportSourceOriginalRead")
 pub fn client_program_export_source_original_read(
   read : @execution.SuppliedRelationRead,
 ) -> Result[
@@ -60,7 +59,6 @@ pub fn client_program_source_capture_export_descriptor(
 }
 
 ///|
-#export_name("clientProgramSourceCaptureExportRows")
 pub fn client_program_source_capture_export_rows(
   value : @client_local_host.ClientSourceCaptureExport,
 ) -> Array[String] {
@@ -68,7 +66,6 @@ pub fn client_program_source_capture_export_rows(
 }
 
 ///|
-#export_name("clientProgramRestoreSourceCapture")
 pub fn client_program_restore_source_capture(
   requirement : @planning.QueryRequirement,
   saved_requirement_cid : String,
@@ -132,7 +129,7 @@ pub fn client_program_source_capture_source(
 #export_name("clientProgramCloseSourceCapture")
 pub fn client_program_close_source_capture(
   value : @client_local_host.ClientAccountedSourceCapture,
-  quantum : Int?,
+  quantum : Int32?,
 ) -> Bool {
   @client_local_host.close_accounted_client_source_capture(
     value,
@@ -145,7 +142,7 @@ pub fn client_program_close_source_capture(
 pub fn client_program_source_capture_retain_task(
   value : @client_local_host.ClientAccountedSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, @client_local_host.ClientSourceCaptureIssue] {
   @client_local_host.retain_accounted_client_source_capture_task(
     value, dag, task,
@@ -161,7 +158,6 @@ pub fn client_program_source_capture_cleanup_pending(
 }
 
 ///|
-#export_name("clientProgramSourceCaptureUsage")
 pub fn client_program_source_capture_usage(
   value : @client_local_host.ClientAccountedSourceCapture,
 ) -> Array[Int64] {
@@ -174,7 +170,6 @@ pub fn client_program_source_capture_usage(
 }
 
 ///|
-#export_name("clientProgramExportQuerySourceOriginalRead")
 pub fn client_program_export_query_source_original_read(
   read : @execution.SuppliedRelationRead,
   requirement : @planning.QueryRequirement,
@@ -216,4 +211,126 @@ pub fn client_program_identify_query_captured_effect_source_relation(
     return Err(@query.Unavailable)
   }
   identify_installed_captured_source(source, 16777216, columns~)
+}
+
+///|
+#export_name("clientProgramExportSourceOriginalRead")
+pub fn client_program_export_source_original_read__js(
+  js_arg_0 : @execution.SuppliedRelationRead,
+) -> Result[
+  (String, String, FixedArray[String]),
+  @client_row_source_host.RowOriginalCaptureIssue,
+] {
+  let js_boundary_export_result = client_program_export_source_original_read(
+    js_arg_0,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let (js_boundary_field_2, js_boundary_field_3, js_boundary_field_4) = js_boundary_success_0
+          (
+            js_boundary_field_2,
+            js_boundary_field_3,
+            FixedArray::from_array(js_boundary_field_4[:]),
+          )
+        },
+      )
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramSourceCaptureExportRows")
+pub fn client_program_source_capture_export_rows__js(
+  js_arg_0 : @client_local_host.ClientSourceCaptureExport,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_source_capture_export_rows(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramRestoreSourceCapture")
+pub fn client_program_restore_source_capture__js(
+  js_arg_0 : @planning.QueryRequirement,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : @resources.Ledger?,
+  js_arg_7 : @client_local_host.ClientInstalledCaptureCapacity,
+  js_arg_8 : () -> Bool,
+  js_arg_9 : @admitted.ReferenceIssuer?,
+  js_arg_10 : (String, String, FixedArray[String])?,
+) -> Result[
+  @client_local_host.ClientAccountedSourceCapture,
+  @client_local_host.ClientSourceCaptureIssue,
+] {
+  let js_boundary_export_result = client_program_restore_source_capture(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    match js_arg_10 {
+      Some(js_boundary_present_0) =>
+        Some(
+          {
+            let (js_boundary_field_1, js_boundary_field_2, js_boundary_field_3) = js_boundary_present_0
+            (
+              js_boundary_field_1,
+              js_boundary_field_2,
+              Array::from_fixed_array(js_boundary_field_3),
+            )
+          },
+        )
+      None => None
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramSourceCaptureUsage")
+pub fn client_program_source_capture_usage__js(
+  js_arg_0 : @client_local_host.ClientAccountedSourceCapture,
+) -> FixedArray[Int64] {
+  let js_boundary_export_result = client_program_source_capture_usage(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramExportQuerySourceOriginalRead")
+pub fn client_program_export_query_source_original_read__js(
+  js_arg_0 : @execution.SuppliedRelationRead,
+  js_arg_1 : @planning.QueryRequirement,
+) -> Result[
+  (String, String, FixedArray[String]),
+  @client_row_source_host.RowOriginalCaptureIssue,
+] {
+  let js_boundary_export_result = client_program_export_query_source_original_read(
+    js_arg_0, js_arg_1,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let (js_boundary_field_2, js_boundary_field_3, js_boundary_field_4) = js_boundary_success_0
+          (
+            js_boundary_field_2,
+            js_boundary_field_3,
+            FixedArray::from_array(js_boundary_field_4[:]),
+          )
+        },
+      )
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
 }

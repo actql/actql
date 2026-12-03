@@ -6,9 +6,9 @@ fn backed_request_initial_fixture(
   limits : @resources.LedgerLimits,
 ) -> (
   @resources.Ledger,
-  @resources.BackedExecutionLiveAccess[Ref[Int], Ref[Int], Array[Int]],
-  @resources.BackedPreparationAdmission[Array[Int]],
-  Array[Int],
+  @resources.BackedExecutionLiveAccess[Ref[Int32], Ref[Int32], Array[Int32]],
+  @resources.BackedPreparationAdmission[Array[Int32]],
+  Array[Int32],
 ) {
   let bytes = limits.retained_bytes + limits.execution_bytes
   let root = @resources.create_ledger({
@@ -53,10 +53,10 @@ fn backed_request_initial_fixture(
 ///|
 fn backed_request_fixture() -> (
   @resources.Ledger,
-  @resources.BackedExecutionLiveAccess[Ref[Int], Ref[Int], Array[Int]],
-  @resources.BackedPreparationAdmission[Array[Int]],
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  @resources.BackedExecutionLiveAccess[Ref[Int32], Ref[Int32], Array[Int32]],
+  @resources.BackedPreparationAdmission[Array[Int32]],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
 ) {
   let limits = client_local_preparation_initial_limits(
     client_local_resource_policy(),
@@ -92,7 +92,7 @@ test "portable backed Request keeps original compiler body Run and pending physi
   let frame = @resources.backed_preparation_original_frame(initial, input).unwrap()
   let (environment, publication) = backed_request_publication()
   reserve_request_snapshot(parent, input, 64L, 32L).unwrap()
-  parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql).unwrap()
+  parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql)
   |> ignore
   lower_request_published_query(
     parent,
@@ -101,7 +101,7 @@ test "portable backed Request keeps original compiler body Run and pending physi
     environment,
     None,
     public_primary=true,
-  ).unwrap()
+  )
   |> ignore
   prepare_request_original_computation_check(
     parent,
@@ -111,8 +111,8 @@ test "portable backed Request keeps original compiler body Run and pending physi
     [],
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
-  finish_request_computation_preparation(parent, input).unwrap()
+  )
+  finish_request_computation_preparation(parent, input)
   let prepared = parent.compiled_program.unwrap()
   let original_capacity = parent.program_capacity.unwrap()
   let assets = @publication_host.client_local_product_assets()
@@ -137,7 +137,7 @@ test "portable backed Request keeps original compiler body Run and pending physi
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   assert_true(
     physical_equal(parent.program_capacity.unwrap(), original_capacity),
@@ -178,7 +178,9 @@ test "portable backed Request failed syntax retains original child and actual AC
   let frame = @resources.backed_preparation_original_frame(initial, input).unwrap()
   reserve_request_snapshot(parent, input, 64L, 32L).unwrap()
   assert_true(
-    parse_request_query_syntax(parent, input, "SELECT (", @frontend.Sql)
+    (Ok(parse_request_query_syntax(parent, input, "SELECT (", @frontend.Sql)) catch {
+      issue => Err(issue)
+    })
     is Err(_),
   )
   assert_true(
@@ -333,7 +335,11 @@ test "backed Request demand retains exact funded snapshot and refuses unfunded s
   assert_eq(retained.reserved_retention_bytes, controls + data)
   assert_eq(retained.reserved_execution_bytes, data)
   assert_true(
-    parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql)
+    (Ok(
+      parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Request(Capacity(_))),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), retained)

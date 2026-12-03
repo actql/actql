@@ -14,8 +14,8 @@ priv struct DeltaTransferBody {
   previous : DeltaEvidence
   op : @relation.CheckedOperation
   mut step : DeltaTransferStep
-  mut index : Int
-  mut count : Int
+  mut index : Int32
+  mut count : Int32
   mut overwritten : Map[String, Bool]?
   mut fields : Map[String, @graph_contract.CheckedContract]?
   mut iterator : Iter[(String, @graph_contract.CheckedContract)]?

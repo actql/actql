@@ -2,9 +2,9 @@
 /// An already evaluated test in the owning site's stage/producer visit.
 /// Slot indices are local coordinates, not Fragment roots or semantic IDs.
 pub struct TextDemandTest {
-  slot : Int
+  slot : Int32
   expression : @typing.TypedExpression
-  node_index : Int
+  node_index : Int32
   kind : @typing.DemandTestKind
 }
 
@@ -14,7 +14,7 @@ pub struct TextDemandTest {
 /// The cap includes the filter prefix and is checked before allocating tests.
 pub fn text_bound_demand_tests(
   v : TextBoundResolution,
-  max_tests~ : Int,
+  max_tests~ : Int32,
 ) -> Result[Array[TextDemandTest], @typing.DemandIssue] {
   if max_tests < 0 {
     return Err(@typing.InvalidLimits)

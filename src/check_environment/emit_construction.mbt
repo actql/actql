@@ -3,7 +3,7 @@
 // of its output sink. Input tree/key Strings are borrowed. Pending node count
 // comes from the original emission geometry, never a configured limit.
 fn wire_traversal_construction_extent(
-  pending_nodes : Int,
+  pending_nodes : Int32,
 ) -> @shape.CollectionConstructionExtent {
   let n = pending_nodes.to_int64()
   let child = @decode.indexed_child_construction_extent()
@@ -31,7 +31,7 @@ fn wire_traversal_construction_extent(
 /// Input strings/tree are borrowed. Returned CID strings can coexist with one
 /// writer; caller-retained full hashes have their own inventory. Not a tariff.
 pub fn wire_hash_construction_extent(
-  nodes : Int,
+  nodes : Int32,
 ) -> RegistryConstructionExtent? {
   if nodes < 1 {
     return None
@@ -52,9 +52,9 @@ pub fn wire_hash_construction_extent(
 /// A pending stack has one parent frame per open container plus its next Visit;
 /// actual node count also bounds it. No CID/hash/UTF8/parser/schema is included.
 pub fn wire_text_construction_extent(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> RegistryConstructionExtent? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(text) else {

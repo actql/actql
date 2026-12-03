@@ -7,11 +7,11 @@ pub fn issue_local_result_durable_binding(
   account : @authorization.AdmittedAccountConfiguration,
   material_generation_cid : String,
   store_authority_cid : String,
-  observed_byte_count : Int,
+  observed_byte_count : Int32,
   physical_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, LocalResultPublicationIssue] {
   match validate_local_result_publication_current(value, account) {
     Err(issue) => return Err(issue)

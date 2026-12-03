@@ -214,7 +214,7 @@ fn local_commit_original_publication(
   operation : @local_host.NativeLocalStoreOperation,
   publisher : @local_host.NativeLocalPublisherBinding,
   pending : @local_publication.NativePreparedCapturedRunPublication,
-  evidence_entries : Int,
+  evidence_entries : Int32,
 ) -> String raise ClientStop {
   // The existing Journal fence owns the parent Read, while each Store method
   // owns its individual SQL exchange. No whole-publication Store flight.

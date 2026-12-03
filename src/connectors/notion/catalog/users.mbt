@@ -1,16 +1,17 @@
 ///|
 pub(all) struct NotionUserListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_cursor_bytes : Int
-  max_identity_bytes : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_cursor_bytes : Int32
+  max_identity_bytes : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionUserListIssue {
   InvalidLimits
   BudgetExceeded
@@ -19,7 +20,7 @@ pub(all) enum NotionUserListIssue {
   DuplicateUser
   InvalidCell(String)
   InvalidSelection(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One checked vendor page, not a token, workspace issuer, complete Source,
@@ -34,7 +35,7 @@ pub struct NotionUserListPage {
 /// Cross-page identity DATA of one provider reader. Its selected reader
 /// capacity accounts for the map and original bounded ID strings.
 pub struct NotionUserListIdentityProgress {
-  priv max_rows : Int
+  priv max_rows : Int32
   priv seen : Map[String, Bool]
 }
 
@@ -256,7 +257,7 @@ fn notion_user_id(row : Array[@admitted.CheckedValue]) -> String {
 
 ///|
 pub fn prepare_notion_user_list_identity_progress(
-  max_rows : Int,
+  max_rows : Int32,
 ) -> Result[NotionUserListIdentityProgress, NotionUserListIssue] {
   if max_rows < 1 {
     return Err(InvalidLimits)
@@ -286,7 +287,7 @@ pub fn track_notion_user_list_page_identities(
 }
 
 ///|
-pub fn notion_user_list_row_count(page : NotionUserListPage) -> Int {
+pub fn notion_user_list_row_count(page : NotionUserListPage) -> Int32 {
   page.rows.length()
 }
 
@@ -311,10 +312,10 @@ fn write_notion_user_list_metadata(
 /// original scalar facts. The measuring writer retains no metadata JSON.
 pub fn notion_user_list_checked_metadata(
   page : NotionUserListPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, String?), NotionUserListIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, String?), NotionUserListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
@@ -336,9 +337,9 @@ pub fn notion_user_list_checked_metadata(
 ///|
 pub fn notion_user_list_metadata_wire(
   page : NotionUserListPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionUserListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -361,15 +362,15 @@ pub fn notion_user_list_metadata_wire(
 pub fn notion_user_list_rows_wire(
   page : NotionUserListPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionUserListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let columns = notion_user_list_column_names()
-  let selected : Array[(String, Int)] = []
+  let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
       return Err(InvalidSelection(name))
@@ -403,9 +404,9 @@ pub fn notion_user_list_rows_wire(
 
 ///|
 pub fn notion_user_list_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionUserListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

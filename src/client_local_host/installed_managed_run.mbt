@@ -4,15 +4,15 @@
 priv enum ClientInstalledManagedRunOriginal {
   PureManaged(
     @resources.PreparedRunAdmission[@publication_host.PreparedClientProgram],
-    @publication_host.PreparedClientProgram
+    @publication_host.PreparedClientProgram,
   )
   PlannedEffectManaged(
     @resources.PreparedRunAdmission[ClientInstalledEffectManagedPlan],
-    ClientInstalledEffectManagedPlan
+    ClientInstalledEffectManagedPlan,
   )
   PreparationContentManaged(
     @resources.PreparedRunAdmission[@publication_host.PreparedClientProgram],
-    @publication_host.PreparedClientProgram
+    @publication_host.PreparedClientProgram,
   )
 }
 
@@ -36,7 +36,7 @@ struct ClientInstalledManagedRun {
   mut source_free_captured : @strategy.CapturedDAG?
   mut source_free_opening : Bool
   mut effect_debug_map : ClientInstalledEffectDebugMap?
-  mut sample_start_journal_bytes : Int
+  mut sample_start_journal_bytes : Int32
   mut publication_invocation_started : Bool
   mut publication_definition : @publication.PublicationContract?
   mut publication_invocation : @publication.PublicationContract?
@@ -183,7 +183,7 @@ pub(all) enum ClientInstalledManagedRunIssue {
   SerializationPrefix(ClientSerializationPrefixIssue)
   MetadataCapacityUnavailable
   // Original step ordinal and selected work ceiling, not measured demand.
-  RuntimeFragmentWorkLimit(Int, Int)
+  RuntimeFragmentWorkLimit(Int32, Int32)
 }
 
 ///|
@@ -207,11 +207,11 @@ fn installed_managed_run_shape_supported(
 fn installed_managed_owner_shape_supported(
   owner : ClientLocalSequenceOwner,
   mock_model : Bool,
-  model? : @publication_host.ClientInferPlanGraph? = None,
-  model_graphs? : Array[@publication_host.ClientInferPlanGraph]? = None,
-  model_occurrence? : @publication_host.ClientInferOccurrence? = None,
-  model_occurrences? : Array[@publication_host.ClientInferOccurrence]? = None,
-  content? : ClientInstalledEffectContentPreparation? = None,
+  model~ : @publication_host.ClientInferPlanGraph? = None,
+  model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
+  model_occurrence~ : @publication_host.ClientInferOccurrence? = None,
+  model_occurrences~ : Array[@publication_host.ClientInferOccurrence]? = None,
+  content~ : ClientInstalledEffectContentPreparation? = None,
 ) -> Bool {
   let graph = installed_managed_owner_graph(owner)
   let captured = @strategy.graph_captured_prefix(graph)
@@ -387,15 +387,15 @@ fn source_free_installed_managed_preparation_owned(
   fragment_body : String?,
   ordered_body : String?,
   mock_model : Bool,
-  model? : @publication_host.ClientInferPlanGraph? = None,
-  model_graphs? : Array[@publication_host.ClientInferPlanGraph]? = None,
-  content? : ClientInstalledEffectContentPreparation? = None,
-  source_free_max_work? : Int? = None,
-  query_time? : (
+  model~ : @publication_host.ClientInferPlanGraph? = None,
+  model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
+  content~ : ClientInstalledEffectContentPreparation? = None,
+  source_free_max_work~ : Int32? = None,
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
-  compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
+  compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
 ) -> Result[
   ClientInstalledManagedSourceFreePreparation,
   ClientInstalledManagedRunIssue,
@@ -512,12 +512,12 @@ pub fn prepare_installed_managed_source_free_with_contracts(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  source_free_max_work? : Int? = None,
-  query_time? : (
+  source_free_max_work~ : Int32? = None,
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
-  compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
+  compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
 ) -> Result[
   ClientInstalledManagedSourceFreePreparation,
   ClientInstalledManagedRunIssue,
@@ -556,7 +556,7 @@ fn configure_installed_source_free_preparation(
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  work_policy? : @local_driver.LocalWorkPolicy = Unspecified,
+  work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
 ) -> Result[
   ClientInstalledManagedSourceFreePreparation,
   ClientInstalledManagedRunIssue,
@@ -835,8 +835,8 @@ fn prepare_installed_managed_acquisitions_owned(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  direct_occurrences? : @publication_host.ClientDirectAcquisitionOccurrences? = None,
-  query_time? : (
+  direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
@@ -979,7 +979,7 @@ fn new_installed_managed_run_owned(
   preparation : ClientInstalledManagedRunOriginal,
   request : @publication_host.ClientRequestIdentity,
   ledger : @resources.Ledger,
-  captured? : ClientInstalledManagedCapturePlan? = None,
+  captured~ : ClientInstalledManagedCapturePlan? = None,
 ) -> ClientInstalledManagedRun {
   let value : ClientInstalledManagedRun = {
     original: None,
@@ -1162,7 +1162,7 @@ fn check_installed_managed_run_binding(
 /// a Source-only child conversion, or a getter for a public bare Ledger.
 pub fn begin_installed_managed_run_source_read(
   value : ClientInstalledManagedRun,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[ClientInstalledSourceRead, ClientInstalledManagedRunIssue] {
   begin_installed_managed_run_source_read_owned(value, occurrence, None)
 }
@@ -1170,9 +1170,9 @@ pub fn begin_installed_managed_run_source_read(
 ///|
 pub fn begin_installed_managed_run_source_read_at(
   value : ClientInstalledManagedRun,
-  stage : Int,
-  input : Int,
-  task : Int,
+  stage : Int32,
+  input : Int32,
+  task : Int32,
 ) -> Result[ClientInstalledSourceRead, ClientInstalledManagedRunIssue] {
   begin_installed_managed_run_source_read_owned(
     value,
@@ -1184,8 +1184,8 @@ pub fn begin_installed_managed_run_source_read_at(
 ///|
 fn begin_installed_managed_run_source_read_owned(
   value : ClientInstalledManagedRun,
-  occurrence : Int,
-  expected : (Int, Int, Int)?,
+  occurrence : Int32,
+  expected : (Int32, Int32, Int32)?,
 ) -> Result[ClientInstalledSourceRead, ClientInstalledManagedRunIssue] {
   let ledger = match require_installed_managed_run(value) {
     Err(issue) => return Err(issue)
@@ -1425,8 +1425,8 @@ pub fn open_installed_managed_source_free_host(
   fragment_body : String?,
   ordered_body : String?,
   retained_output : Bool,
-  backing? : @resources.Ledger? = None,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  backing~ : @resources.Ledger? = None,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> Result[
@@ -1468,7 +1468,7 @@ fn open_installed_managed_source_free_host_original(
   fragment_body : String?,
   ordered_body : String?,
   retained_output : Bool,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> Result[
@@ -1666,7 +1666,7 @@ pub fn retire_installed_managed_run(
 ///|
 /// Array-only canonical Resource writer, scoped snapshot, returned String
 /// and its fixed JS handoff. The Journal separately funds hashing and storage.
-pub fn installed_debug_ledger_wire_backing() -> Int {
+pub fn installed_debug_ledger_wire_backing() -> Int32 {
   let writer = @encode.text_writer_live_key_inventory(2048, 0, 8).unwrap()
   @execution.preparation_representation_cost({
     record_headers: writer.record_headers + 24L,
@@ -1682,7 +1682,7 @@ pub fn installed_debug_ledger_wire_backing() -> Int {
 ///|
 /// Co-count the admitted JSON tree, scalar original and canonical comparison
 /// on the caller's already bounded recovery Read, before starting the Node child.
-pub fn installed_debug_ledger_read_backing() -> Int {
+pub fn installed_debug_ledger_read_backing() -> Int32 {
   let read = program_artifact_parse_layout((2048, 64, 8)).unwrap()
   let peak = @execution.compose_preparation_representation([
     read.value,
@@ -1795,7 +1795,7 @@ fn retire_installed_managed_run_impl(
 pub fn prepared_installed_managed_publication_limits(
   value : ClientInstalledManagedSourceFreePreparation,
   prepared : @publication_host.PreparedClientProgram,
-  max_payload_bytes : Int,
+  max_payload_bytes : Int32,
 ) -> @publication_host.PublicationOutputExportLimits? {
   guard value.owner is Pure(original) && physical_equal(original, prepared) else {
     return None
@@ -1814,7 +1814,7 @@ pub fn prepared_installed_managed_publication_limits(
 pub fn installed_managed_publication_limits(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
-  max_payload_bytes : Int,
+  max_payload_bytes : Int32,
 ) -> @publication_host.PublicationOutputExportLimits? {
   guard require_installed_managed_run(value) is Ok(_) else { return None }
   if value.captured_preparation is Some(plan) {

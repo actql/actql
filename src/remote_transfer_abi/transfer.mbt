@@ -7,8 +7,8 @@ pub fn transfer_admit_envelope_json(
   body : String,
   request_cid : String,
   manifest_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[@transfer.RemoteTransferRequest, @transfer.RemoteTransferIssue] {
   @transfer.admit_transfer_admission_envelope_json(
@@ -28,32 +28,32 @@ pub fn transfer_request_cid(
 #export_name("transferRequestProjection")
 pub fn transfer_request_projection(
   request : @transfer.RemoteTransferRequest,
-) -> Array[String] {
-  @transfer.request_projection(request)
+) -> FixedArray[String] {
+  FixedArray::from_array(@transfer.request_projection(request))
 }
 
 ///|
 #export_name("transferRequestJournalKey")
 pub fn transfer_request_journal_key(
   request : @transfer.RemoteTransferRequest,
-) -> Array[String] {
-  @transfer.request_journal_key(request)
+) -> FixedArray[String] {
+  FixedArray::from_array(@transfer.request_journal_key(request))
 }
 
 ///|
 #export_name("transferChunkCids")
 pub fn transfer_chunk_cids(
   request : @transfer.RemoteTransferRequest,
-) -> Array[String] {
-  @transfer.request_chunk_cids(request)
+) -> FixedArray[String] {
+  @transfer.request_chunk_cids_fixed(request)
 }
 
 ///|
 #export_name("transferChunkByteLengths")
 pub fn transfer_chunk_byte_lengths(
   request : @transfer.RemoteTransferRequest,
-) -> Array[Int64] {
-  @transfer.request_chunk_byte_lengths(request)
+) -> FixedArray[Int64] {
+  @transfer.request_chunk_byte_lengths_fixed(request)
 }
 
 ///|
@@ -85,8 +85,8 @@ pub fn transfer_record_durable_json(
 #export_name("transferAdmitDurableJson")
 pub fn transfer_admit_durable_json(
   body : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[
   @transfer.DurableRemoteTransferRecord,
@@ -112,7 +112,7 @@ pub fn transfer_restore_durable(
 #export_name("transferDurableRevision")
 pub fn transfer_durable_revision(
   durable : @transfer.DurableRemoteTransferRecord,
-) -> Int {
+) -> Int32 {
   @transfer.durable_remote_transfer_record_revision(durable)
 }
 
@@ -193,7 +193,7 @@ pub fn transfer_transition_durable_json(
 #export_name("transferTransitionExpectedRevision")
 pub fn transfer_transition_expected_revision(
   transition : @transfer.RemoteTransferTransition,
-) -> Int {
+) -> Int32 {
   @transfer.remote_transfer_transition_expected_revision(transition)
 }
 
@@ -223,7 +223,9 @@ pub fn transfer_record_is_destination_committed(
 
 ///|
 #export_name("transferRecordRevision")
-pub fn transfer_record_revision(record : @transfer.RemoteTransferRecord) -> Int {
+pub fn transfer_record_revision(
+  record : @transfer.RemoteTransferRecord,
+) -> Int32 {
   @transfer.record_revision(record)
 }
 
@@ -237,7 +239,9 @@ pub fn transfer_record_request(
 
 ///|
 #export_name("transferDirectProgress")
-pub fn transfer_direct_progress(record : @transfer.RemoteTransferRecord) -> Int {
+pub fn transfer_direct_progress(
+  record : @transfer.RemoteTransferRecord,
+) -> Int32 {
   match @transfer.direct_transfer_progress(record) {
     @transfer.DirectTransferStart => 0
     @transfer.DirectTransferCopying => 1

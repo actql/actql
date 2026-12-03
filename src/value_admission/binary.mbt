@@ -6,7 +6,7 @@ pub struct BinaryValue {
 }
 
 ///|
-fn base64_digit(code : Int) -> Int {
+fn base64_digit(code : Int32) -> Int32 {
   if code >= 65 && code <= 90 {
     code - 65
   } else if code >= 97 && code <= 122 {
@@ -25,7 +25,7 @@ fn base64_digit(code : Int) -> Int {
 ///|
 // A complete quad is always present. Padding belongs only at the end and
 // unused low bits must be zero, so distinct wire Strings never alias a value.
-fn binary_quad_valid(wire : String, offset : Int) -> Bool {
+fn binary_quad_valid(wire : String, offset : Int32) -> Bool {
   let a = base64_digit(wire[offset].to_int())
   let b = base64_digit(wire[offset + 1].to_int())
   if a < 0 || b < 0 {
@@ -49,7 +49,7 @@ fn binary_quad_valid(wire : String, offset : Int) -> Bool {
 ///|
 /// Construct BYTES from an original immutable byte sequence. Fund the whole
 /// canonical representation before the encoder allocates it.
-pub fn bytes_value(bytes : Bytes, max_wire_bytes : Int) -> Value? {
+pub fn bytes_value(bytes : Bytes, max_wire_bytes : Int32) -> Value? {
   let size = (bytes.length().to_int64() + 2L) / 3L * 4L
   guard size <= max_wire_bytes.to_int64() else { return None }
   Some(Binary({ wire: encode_canonical_base64(bytes), }))
@@ -64,7 +64,7 @@ pub fn encode_canonical_base64(bytes : BytesView) -> String {
 
 ///|
 /// Decode canonical padded Base64 within the caller's checked byte limit.
-pub fn decode_canonical_base64(wire : StringView, max_bytes : Int) -> Bytes? {
+pub fn decode_canonical_base64(wire : StringView, max_bytes : Int32) -> Bytes? {
   let size = wire.length()
   guard max_bytes >= 0 &&
     size % 4 == 0 &&
@@ -86,7 +86,7 @@ pub fn bytes_wire_text(value : BinaryValue) -> String {
 
 ///|
 /// The number of original bytes, excluding the wire padding.
-pub fn bytes_count(value : BinaryValue) -> Int {
+pub fn bytes_count(value : BinaryValue) -> Int32 {
   let size = value.wire.length()
   if size == 0 {
     return 0
@@ -103,7 +103,7 @@ pub fn bytes_count(value : BinaryValue) -> Int {
 
 ///|
 /// Observe one original byte without copying or decoding the whole value.
-pub fn bytes_at(value : BinaryValue, index : Int) -> Byte? {
+pub fn bytes_at(value : BinaryValue, index : Int32) -> Byte? {
   if index < 0 || index >= bytes_count(value) {
     return None
   }

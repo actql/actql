@@ -99,7 +99,7 @@ test "structural read constructor enforces admitted bounds and same Request thro
     wire,
   ) => total + @scalar.admit_utf8_length(wire, 1000000).unwrap())
   let input = [7]
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let active = Ref(false)
   let fenced = Ref(false)
   let owner = begin_request_preparation(

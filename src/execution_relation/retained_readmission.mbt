@@ -18,9 +18,9 @@ struct TrustedRetainedReadmission[P] {
 ///|
 /// Explicit compatibility policy. Row cardinality is never a metadata limit.
 pub(all) struct RetainedReadmissionMetadataPolicy {
-  producer_inputs : Int?
-  schema_columns : Int?
-  name_bytes : Int?
+  producer_inputs : Int32?
+  schema_columns : Int32?
+  name_bytes : Int32?
 }
 
 ///|
@@ -35,10 +35,10 @@ priv enum RetainedReadmissionFactsOrigin {
 struct RetainedReadmissionFacts {
   origin : RetainedReadmissionFactsOrigin
   schema : @schema.Schema
-  rows : Int
-  producer_inputs : Int
-  schema_columns : Int
-  binding_entries : Int
+  rows : Int32
+  producer_inputs : Int32
+  schema_columns : Int32
+  binding_entries : Int32
 }
 
 ///|
@@ -68,7 +68,7 @@ pub fn retained_readmission_facts_control_bytes() -> Int64 {
 }
 
 ///|
-fn retained_readmission_identifier_bytes(value : String) -> Int? {
+fn retained_readmission_identifier_bytes(value : String) -> Int32? {
   let mut bytes = 0
   let mut offset = 0
   while offset < value.length() {
@@ -86,8 +86,8 @@ fn retained_readmission_identifier_bytes(value : String) -> Int? {
 fn check_retained_readmission_metadata(
   schema : @schema.Schema,
   identifier : String,
-  inputs : Int,
-  columns : Int,
+  inputs : Int32,
+  columns : Int32,
   policy : RetainedReadmissionMetadataPolicy,
 ) -> Result[Unit, TrustedOutputIssue] {
   if (policy.producer_inputs is Some(input_limit) && input_limit < 0) ||
@@ -161,7 +161,7 @@ pub fn retained_input_facts(
 pub fn prepare_retained_readmission_facts(
   preparation : CompletionPreparation,
   expected : RetainedCompletionDescriptor,
-  saved_rows : Int,
+  saved_rows : Int32,
   policy : RetainedReadmissionMetadataPolicy,
 ) -> Result[RetainedReadmissionFacts, TrustedOutputIssue] {
   if expected.registry_cid != preparation.contracts.registry_cid ||
@@ -219,28 +219,28 @@ pub fn prepare_retained_readmission_facts(
 }
 
 ///|
-pub fn retained_readmission_rows(value : RetainedReadmissionFacts) -> Int {
+pub fn retained_readmission_rows(value : RetainedReadmissionFacts) -> Int32 {
   value.rows
 }
 
 ///|
 pub fn retained_readmission_producer_inputs(
   value : RetainedReadmissionFacts,
-) -> Int {
+) -> Int32 {
   value.producer_inputs
 }
 
 ///|
 pub fn retained_readmission_schema_columns(
   value : RetainedReadmissionFacts,
-) -> Int {
+) -> Int32 {
   value.schema_columns
 }
 
 ///|
 pub fn retained_readmission_binding_entries(
   value : RetainedReadmissionFacts,
-) -> Int {
+) -> Int32 {
   value.binding_entries
 }
 
@@ -322,10 +322,10 @@ pub fn[P] readmit_trusted_retained_output(
 /// independently. Equal digests are data evidence, never a custody grant.
 pub(all) struct RetainedLogicalRelationIdentity {
   relation_cid : String
-  relation_bytes : Int
+  relation_bytes : Int32
   schema_cid : String
-  schema_bytes : Int
-  rows : Int
+  schema_bytes : Int32
+  rows : Int32
 }
 
 ///|
@@ -339,7 +339,7 @@ pub fn[P] readmit_trusted_retained_relation(
   expected : RetainedLogicalRelationIdentity,
   wire : RowWireLimits,
   schema_limits : RelationSchemaIdentityLimits,
-  work : (Int) -> Bool,
+  work : (Int32) -> Bool,
   proof : P,
   verify : (P) -> AdmittedOutputRows?,
 ) -> Result[CompletedOutput, TrustedOutputIssue] {

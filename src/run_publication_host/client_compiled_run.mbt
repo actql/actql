@@ -235,9 +235,9 @@ pub fn with_client_infer_result_policy(
   value : ClientCompiledRun,
   cid : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientCompiledRun, ClientCompiledRunIssue] {
   guard value.compilation is Tasks(_) &&
     !client_compiled_run_infers(value).is_empty() else {
@@ -259,9 +259,9 @@ pub fn with_client_source_free_result_policy(
   value : ClientCompiledRun,
   cid : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientCompiledRun, ClientCompiledRunIssue] {
   if value.compilation is Effects(_) ||
     prepared_client_has_checked_sources(value.owner) {
@@ -296,9 +296,9 @@ pub fn client_compiled_run_source_free_result_policy_body(
 /// an authority to publish the output. No new policy is issued here.
 pub fn client_compiled_run_evaluation_policy_body(
   value : ClientCompiledRun,
-  max_bytes? : Int = 16384,
-  max_nodes? : Int = 1024,
-  max_depth? : Int = 20,
+  max_bytes~ : Int32 = 16384,
+  max_nodes~ : Int32 = 1024,
+  max_depth~ : Int32 = 20,
 ) -> (String, String, String)? {
   guard client_compiled_run_infer_observation_policy(value) is Some(cid) else {
     return None
@@ -358,7 +358,7 @@ pub fn client_compiled_run_evaluation_policy_body(
 pub fn client_compiled_run_result_transformation(
   value : ClientCompiledRun,
   owner : PreparedClientProgram,
-  result : Int,
+  result : Int32,
 ) -> Result[ClientResultTransformation?, ClientCompiledRunIssue] {
   if !client_compiled_run_matches(value, owner) ||
     @strategy.graph_result_occurrence(owner.graph, result) is None {
@@ -406,7 +406,7 @@ pub fn issue_client_task_compiled_run(
   execution_context_cid : String,
   host_policy_cid : String,
   expires_at : String,
-  body_work? : ((Int) -> Bool)? = None,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[ClientCompiledRun, ClientCompiledRunIssue] {
   if !physical_equal(owner, compilation.owner) {
     return Err(ForeignOwner)
@@ -465,7 +465,7 @@ fn issue_client_compiled_run(
   execution_context_cid : String,
   host_policy_cid : String,
   expires_at : String,
-  body_work? : ((Int) -> Bool)? = None,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[ClientCompiledRun, ClientCompiledRunIssue] {
   let (prepared, authorization) = match
     issue_client_allowed_run_evidence(
@@ -546,7 +546,7 @@ pub fn check_client_compiled_run_definition(
 fn check_client_compiled_run_definition_owned(
   value : ClientCompiledRun,
   definition : @publication.PublicationContract,
-  bind? : (ClientCompiledRun, @publication.PublicationContract) -> Result[
+  bind~ : (ClientCompiledRun, @publication.PublicationContract) -> Result[
     ClientCompiledRunDefinitionBinding?,
     ClientCompiledRunIssue,
   ] = bind_client_compiled_run_definition,
@@ -656,7 +656,7 @@ pub fn issue_client_compiled_run_definition(
   run_id : String,
   created_at : String,
   valid_until : String,
-  body_work? : ((Int) -> Bool)? = None,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[@publication.PublicationContract, ClientCompiledRunIssue] {
   let definition = match
     @publication.issue_run_definition(
@@ -699,9 +699,9 @@ pub fn issue_client_compiled_values_invocation(
   value : ClientCompiledRun,
   definition : @publication.PublicationContract,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -724,9 +724,9 @@ pub fn issue_client_compiled_source_free_task_invocation(
   value : ClientCompiledRun,
   definition : @publication.PublicationContract,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -752,9 +752,9 @@ pub fn issue_client_compiled_source_free_invocation(
   value : ClientCompiledRun,
   definition : @publication.PublicationContract,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -785,9 +785,9 @@ pub fn issue_client_compiled_task_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -829,9 +829,9 @@ pub fn issue_client_compiled_multi_task_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -878,9 +878,9 @@ pub fn issue_client_compiled_captured_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,

@@ -15,8 +15,8 @@ struct AdmittedOutputRowCursor {
   buffer : AdmittedRowBuffer
   workspace : RowWorkspace
   mut scope : SlotScope?
-  mut read : ((Int) -> RelationCell?)?
-  mut column : Int
+  mut read : ((Int32) -> RelationCell?)?
+  mut column : Int32
   mut cells : Array[@admitted.Value]
   mut presence_cells : Array[@admitted.Value?]?
   mut recheck : @admitted.RecheckCursor?
@@ -26,18 +26,19 @@ struct AdmittedOutputRowCursor {
 }
 
 ///|
+#derive(Eq, Debug)
 pub enum AdmittedOutputRowIssue {
   OutputRowCapture(CaptureIssue)
   OutputRowWorkspace
-} derive(Eq, Debug)
+}
 
 ///|
 /// Reserve the temporary row before reading. The existing output buffer stays
 /// exclusively held across every yield, including contract rechecking.
 pub fn start_admitted_output_row(
   output : AdmittedOutput,
-  max_workspace_slots : Int,
-  read : (Int) -> @admitted.Value?,
+  max_workspace_slots : Int32,
+  read : (Int32) -> @admitted.Value?,
 ) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue] {
   start_admitted_output_row_state(
     output,
@@ -52,8 +53,8 @@ pub fn start_admitted_output_row(
 /// unavailable coordinate is not an absent cell, and NULL remains a value.
 pub fn start_admitted_presence_output_row(
   output : AdmittedOutput,
-  max_workspace_slots : Int,
-  read : (Int) -> RelationCell?,
+  max_workspace_slots : Int32,
+  read : (Int32) -> RelationCell?,
 ) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue] {
   start_admitted_output_row_state(output, max_workspace_slots, read, true)
 }
@@ -61,8 +62,8 @@ pub fn start_admitted_presence_output_row(
 ///|
 fn start_admitted_output_row_state(
   output : AdmittedOutput,
-  max_workspace_slots : Int,
-  read : (Int) -> RelationCell?,
+  max_workspace_slots : Int32,
+  read : (Int32) -> RelationCell?,
   allow_presence : Bool,
 ) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue] {
   start_admitted_buffer_row_state(
@@ -76,8 +77,8 @@ fn start_admitted_output_row_state(
 ///|
 fn start_admitted_buffer_row_state(
   buffer : AdmittedRowBuffer,
-  max_workspace_slots : Int,
-  read : (Int) -> RelationCell?,
+  max_workspace_slots : Int32,
+  read : (Int32) -> RelationCell?,
   allow_presence : Bool,
 ) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue] {
   if !buffer.open || buffer.reading {
@@ -316,7 +317,7 @@ pub fn cleanup_admitted_output_row(cursor : AdmittedOutputRowCursor) -> Bool {
 /// This does not grant access to provisional cells or completion authority.
 pub fn admitted_output_row_workspace_usage(
   cursor : AdmittedOutputRowCursor,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (cursor.workspace.live, cursor.workspace.peak)
 }
 

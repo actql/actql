@@ -9,7 +9,7 @@ priv struct SearchOperandBounds {
   closure : @capacity.ApplicationClosure
   candidates : Array[Array[@capacity.TargetMembership]]
   selected : Array[@step_bounds.TargetRows?]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -20,9 +20,9 @@ fn collect_search_operand_bounds(
   site : OperationRequirementSite,
   left : @pipeline.Target,
   right : @pipeline.Target,
-  initial_work : Int,
-  max_work : Int,
-  max_candidates : Int,
+  initial_work : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
 ) -> Result[SearchOperandBounds, SearchOperandIssue] {
   let mut work = initial_work
   let spend = fn() -> Bool {
@@ -94,7 +94,7 @@ fn collect_search_operand_bounds(
           Err(
             @step_bounds.WrongUnit
             | @step_bounds.UnrelatedBound
-            | @step_bounds.MissingProducer
+            | @step_bounds.MissingProducer,
           ) => ()
           Err(@step_bounds.WorkLimit) => return Err(BudgetExceeded)
           Err(_) => return Err(ForeignEvidence)

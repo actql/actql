@@ -9,9 +9,9 @@ fn append_original_record() -> ClientSubmittedJournalEncoding {
 ///|
 fn append_plan(
   rows : Array[(String, ClientJournalPhysicalRow)],
-  intent? : ClientSubmittedIntent = append_original_record().intent,
-  validity? : SubmissionEpochValidity = @request_scope.Admissible,
-  max_records? : Int = 1024,
+  intent~ : ClientSubmittedIntent = append_original_record().intent,
+  validity~ : SubmissionEpochValidity = @request_scope.Admissible,
+  max_records~ : Int32 = 1024,
 ) -> Result[
   ClientSubmittedJournalAppendPlan,
   ClientSubmittedJournalAppendIssue[String],
@@ -170,7 +170,7 @@ test "full inventory refuses a different fresh reference but preserves retained 
 ///|
 test "selected nested Run validator failure is preserved without validating unrelated submissions" {
   let rows = saved_snapshot_rows(saved_submission_ready)
-  let later_validations : Array[Int] = []
+  let later_validations : Array[Int32] = []
   let result = prepare_client_submitted_journal_append(
     append_original_record().reference,
     append_original_record().intent,

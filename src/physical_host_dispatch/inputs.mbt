@@ -4,11 +4,11 @@
 /// to identify ports. The bounded handle array does not copy retained row data.
 pub fn prepare_dispatch_inputs(
   driver : DispatchDriver,
-  task : Int,
+  task : Int32,
   revision : @strategy.StrategyRevision,
   capacity : @connector.FixedComputeCapacity,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@connector.FixedComputeRequest, DispatchIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(Candidate(InvalidLimits))

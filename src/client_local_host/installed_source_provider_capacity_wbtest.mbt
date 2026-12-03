@@ -100,7 +100,7 @@ test "native JSON completion shrinks only its same real Source reservation" {
   }).unwrap()
   let input = [1]
   let owner : @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     (Unit, @source_publication.PreparedPublishedQueryEnvironment),
   ] = @resources.reserve_preparation_capacity(
     ledger,

@@ -6,7 +6,7 @@ fn scalar_receiver_seed() -> String {
 }
 
 ///|
-fn scalar_receiver_context() -> Context {
+fn scalar_receiver_context() -> @query_program.Context {
   {
     ..fixture_context(),
     inputs: [
@@ -53,7 +53,7 @@ test "scalar and OFFSET range receivers take precedence over parent columns" {
       "FROM parents p |> CROSS JOIN UNNEST(p.items) `ELEMENT` WITH OFFSET `POSITION` |> WHERE `element` > 0 |> SELECT `element` AS element, p.element AS original, `position` AS position, p.position AS original_position |> ORDER BY position",
     ] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         scalar_receiver_context(),
         construction_limits(),
@@ -72,7 +72,7 @@ test "scalar and OFFSET range receivers take precedence over parent columns" {
 test "scalar range precedence does not survive a SELECT scope replacement" {
   let source = "FROM parents p |> CROSS JOIN UNNEST(p.items) element WITH OFFSET position |> SELECT p.element AS original |> WHERE element > 0"
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       scalar_receiver_context(),
       construction_limits(),
@@ -84,7 +84,7 @@ test "scalar range precedence does not survive a SELECT scope replacement" {
 ///|
 test "scalar receiver slots survive JOIN remapping and pre-JOIN predicates" {
   let source = "FROM parents p |> CROSS JOIN UNNEST(p.items) element WITH OFFSET position |> WHERE position = 0 |> JOIN (SELECT 2 AS key) k ON element = k.key MAX_OUTPUT_ROWS 3 |> WHERE position = 0 |> SELECT element, p.element AS original, position, p.position AS original_position |> ORDER BY position"
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     scalar_receiver_context(),
     construction_limits(),
@@ -108,7 +108,7 @@ test "scalar receiver GROUP keys retain actual values without reviving other ran
       "SELECT element + 1 AS next, COUNT(*) AS n FROM parents p CROSS JOIN UNNEST(p.items) element WITH OFFSET position GROUP BY element + 1 ORDER BY next NULLS LAST",
       "FROM parents p |> CROSS JOIN UNNEST(p.items) element WITH OFFSET position |> AGGREGATE COUNT(*) AS n GROUP BY element |> ORDER BY element NULLS LAST",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       scalar_receiver_context(),
       construction_limits(),

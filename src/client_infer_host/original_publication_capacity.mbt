@@ -86,7 +86,7 @@ pub fn release_original_infer_publication_capacity(
 pub fn original_infer_capture_inventory_capacity(
   active : Execution,
   capacity : @model.OriginalModelPublicationCapacity,
-) -> Result[(Int, Int64, Int64), Issue] {
+) -> Result[(Int32, Int64, Int64), Issue] {
   guard original_infer_publication_owner_current(active) &&
     active.model is Some(model) &&
     active.call_scope is Some(scope) &&

@@ -19,7 +19,7 @@ priv suberror LocalInstallationPreparationStop {
 fn initialize_local_installation_originals(
   database : @sqlite.Database,
   adoption : Bytes,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
+  bootstrap~ : NativeClientJournalBootstrapAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   match check_empty_local_installation_originals(database, bootstrap~) {
     Err(issue) => return Err(issue)
@@ -31,7 +31,7 @@ fn initialize_local_installation_originals(
 ///|
 fn check_empty_local_installation_originals(
   database : @sqlite.Database,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
+  bootstrap~ : NativeClientJournalBootstrapAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for
     table in [
@@ -65,7 +65,7 @@ fn check_empty_local_installation_originals(
 fn insert_local_installation_control(
   database : @sqlite.Database,
   body : Bytes,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
+  bootstrap~ : NativeClientJournalBootstrapAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   match
     insert_bootstrap_journal_value(
@@ -168,7 +168,7 @@ fn local_installation_payload(
 fn local_installation_packet(
   host : NativeLocalHostConnection,
   payload : Bytes,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
   local_installation_packet_in_transaction(
     host.database,
@@ -183,7 +183,7 @@ fn local_installation_packet_in_transaction(
   database : @sqlite.Database,
   crypto : @crypto.Library,
   payload : Bytes,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
   // The initializer and established Host use the same original epoch key and
   // exact packet encoding. Existing callers and their refusal order are intact.
@@ -210,8 +210,8 @@ fn local_installation_packet_in_transaction(
 fn read_local_installation_authenticated_payload(
   host : NativeLocalHostConnection,
   packet : Bytes,
-  signing_original? : NativeLocalInitialSigningOriginal? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  signing_original~ : NativeLocalInitialSigningOriginal? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
   let (payload, tag) = match local_installation_packet_data(packet) {
     Err(issue) => return Err(issue)
@@ -262,8 +262,8 @@ fn authenticate_local_installation_payload(
   host : NativeLocalHostConnection,
   payload : Bytes,
   tag : Bytes,
-  signing_original? : NativeLocalInitialSigningOriginal? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  signing_original~ : NativeLocalInitialSigningOriginal? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if payload.length() > 2048 || tag.length() != 32 {
     return Err(CustodyLost)
@@ -311,8 +311,8 @@ fn read_local_installation_projection(
   host : NativeLocalHostConnection,
   file : NativeLocalSelectedFile,
   packet : Bytes,
-  capture? : NativeLocalJournalCapture? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
   try {
     let payload = read_local_installation_authenticated_payload(
@@ -368,9 +368,9 @@ fn read_local_installation_projection(
 ///|
 fn NativeLocalHostConnection::installation_custody(
   self : NativeLocalHostConnection,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
-) -> Result[(Int, Int64), NativeLocalAdoptionIssue] {
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+) -> Result[(Int32, Int64), NativeLocalAdoptionIssue] {
   let database = self.database
   let reads = operations.map(value => value.reads)
   try {
@@ -505,8 +505,8 @@ fn NativeLocalHostConnection::installation_original_locked(
   selection : NativeLocalPreparationInstallationSelection,
   adopt : Bool,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[@filesystem.PrivateFileProjection, NativeClientRunJournalIssue] {
   match (capture, operations) {
     (None, None) => ()

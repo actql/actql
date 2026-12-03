@@ -3,14 +3,14 @@
 extern "C" fn generate_ed25519_ffi(
   library : Library,
   private_der : Bytes,
-  private_length : Int,
+  private_length : Int32,
   public_der : Bytes,
-  public_length : Int,
-) -> Int = "actql_native_signature_generate_ed25519"
+  public_length : Int32,
+) -> Int32 = "actql_native_signature_generate_ed25519"
 
 ///|
 #borrow(bytes)
-extern "C" fn clear_key_der_ffi(bytes : Bytes, length : Int) -> Unit = "actql_native_signature_clear_key_der"
+extern "C" fn clear_key_der_ffi(bytes : Bytes, length : Int32) -> Unit = "actql_native_signature_clear_key_der"
 
 ///|
 /// Fresh physical material from the same explicitly selected Library. The

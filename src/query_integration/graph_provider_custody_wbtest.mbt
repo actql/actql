@@ -175,7 +175,7 @@ test "selected normalize_graph copies a keyed Graph in bounded steps and keeps i
         }
         @local_sga.NormalizeFailed(
           @local_sga.NormalizeOutput(
-            @graphs.Storage(@graph_storage.WorkspaceLimit)
+            @graphs.Storage(@graph_storage.WorkspaceLimit),
           ),
           ..
         ) => {

@@ -61,7 +61,7 @@ fn policy_wire_text(
 fn policy_wire_int(
   object : @decode.ObjectView,
   name : String,
-) -> Int raise PolicyWireStop {
+) -> Int32 raise PolicyWireStop {
   let value = policy_wire_decoded(
     @decode.safe_integer(policy_wire_decoded(@decode.required(object, name))),
   )

@@ -62,10 +62,10 @@ pub fn measure_client_allowed_run_evidence_bodies(
   execution_context_cid : String,
   host_policy_cid : String,
   expires_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  body_work? : ((Int) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[
   (@encode.EncodingConstructionGeometry, @encode.EncodingConstructionGeometry),
   ClientAllowedRunEvidenceIssue,
@@ -142,7 +142,7 @@ pub fn issue_client_allowed_run_evidence(
   execution_context_cid : String,
   host_policy_cid : String,
   expires_at : String,
-  body_work? : ((Int) -> Bool)? = None,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
   ClientAllowedRunEvidenceIssue,

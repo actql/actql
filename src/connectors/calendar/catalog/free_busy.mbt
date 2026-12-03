@@ -1,16 +1,17 @@
 ///|
 pub(all) struct CalendarFreeBusyLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_calendars : Int
-  max_rows : Int
-  max_request_bytes : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_calendars : Int32
+  max_rows : Int32
+  max_request_bytes : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarFreeBusyIssue {
   InvalidLimits
   InvalidQuery
@@ -20,7 +21,7 @@ pub(all) enum CalendarFreeBusyIssue {
   CalendarRejected(String)
   InvalidInterval
   InvalidSelection(String)
-} derive(Eq, Debug)
+}
 
 ///|
 // This is a checked vendor request, not an Account, Source or egress grant.
@@ -242,7 +243,7 @@ pub fn project_calendar_free_busy(
         ] {
         // Admission accounts each retained cell, even a repeated calendar ID.
         let cursor = match
-          @decode.admit_raw_json(text.to_json(), @decode.cursor_span(cursor), {
+          @decode.admit_raw_json(Json(text), @decode.cursor_span(cursor), {
             max_nodes: 1,
             max_depth: 1,
             max_string_bytes: limits.max_bytes,
@@ -271,7 +272,7 @@ pub fn project_calendar_free_busy(
 }
 
 ///|
-pub fn calendar_free_busy_row_count(page : CalendarFreeBusyPage) -> Int {
+pub fn calendar_free_busy_row_count(page : CalendarFreeBusyPage) -> Int32 {
   page.rows.length()
 }
 
@@ -292,12 +293,12 @@ pub fn calendar_free_busy_column_names() -> Array[String] {
 pub fn calendar_free_busy_rows_wire(
   page : CalendarFreeBusyPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CalendarFreeBusyIssue] {
   let columns = calendar_free_busy_column_names()
-  let selected : Array[(String, Int)] = []
+  let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
       return Err(InvalidSelection(name))
@@ -336,9 +337,9 @@ pub fn calendar_free_busy_rows_wire(
 
 ///|
 pub fn calendar_free_busy_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CalendarFreeBusyIssue] {
   let fields = calendar_free_busy_column_names().map(name => {
     (

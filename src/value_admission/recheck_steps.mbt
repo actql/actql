@@ -2,17 +2,17 @@
 /// One pending unit of a resumable runtime recheck: a node still to check, or
 /// the next child of a container whose own node was already checked.
 priv enum RecheckFrame {
-  CheckNode(Value, @contract.Contract, Int)
-  ArrayItems(Array[Value], @contract.Contract, Int, Int)
-  ObjectFields(Array[(String, Value)], @contract.Contract, Int, Int)
-  ObjectName(Array[(String, Value)], @contract.Contract, Int, Int, Int)
-  JsonNode(Value, Int)
-  JsonItems(Array[Value], Int, Int)
-  JsonFields(Array[(String, Value)], Int, Int)
-  JsonName(Array[(String, Value)], Int, Int, Int)
-  VectorItems(Array[Double], Int)
-  TextUnits(String, @contract.TextLimits, Int, Int64, Int64)
-  TextEnumeration(String, @contract.TextLimits, Int, Int)
+  CheckNode(Value, @contract.Contract, Int32)
+  ArrayItems(Array[Value], @contract.Contract, Int32, Int32)
+  ObjectFields(Array[(String, Value)], @contract.Contract, Int32, Int32)
+  ObjectName(Array[(String, Value)], @contract.Contract, Int32, Int32, Int32)
+  JsonNode(Value, Int32)
+  JsonItems(Array[Value], Int32, Int32)
+  JsonFields(Array[(String, Value)], Int32, Int32)
+  JsonName(Array[(String, Value)], Int32, Int32, Int32)
+  VectorItems(Array[Double], Int32)
+  TextUnits(String, @contract.TextLimits, Int32, Int64, Int64)
+  TextEnumeration(String, @contract.TextLimits, Int32, Int32)
 }
 
 ///|
@@ -34,7 +34,7 @@ struct RecheckCursor {
 ///|
 pub enum RecheckPoll {
   RecheckContinue
-  RecheckComplete(CheckedValue, Int, Int)
+  RecheckComplete(CheckedValue, Int32, Int32)
   RecheckFailed
 }
 
@@ -84,7 +84,7 @@ pub fn cancel_recheck_runtime_value(cursor : RecheckCursor) -> Unit {
 /// Retained continuations only, not value nodes or borrowed payload bytes.
 /// One poll can grow the frame stack by at most one: callers reserve that
 /// extra slot before advancing, then release unused capacity afterwards.
-pub fn recheck_pending_frames(cursor : RecheckCursor) -> Int {
+pub fn recheck_pending_frames(cursor : RecheckCursor) -> Int32 {
   cursor.stack.length()
 }
 
@@ -152,7 +152,7 @@ pub fn advance_recheck_runtime_value(cursor : RecheckCursor) -> RecheckPoll {
       }
       let (name, child) = values[field_index]
       let mut index = offset
-      let end = offset + Int::min(64, name.length() - offset)
+      let end = offset + Int32::min(64, name.length() - offset)
       // Fields is opaque: every contract constructor/admitter checks NFC/LF.
       // Exact equality therefore reuses that name evidence without applying
       // identifier normalization to any child data String. Delay both child
@@ -257,7 +257,7 @@ fn recheck_node_step(
   cursor : RecheckCursor,
   value : Value,
   contract : @contract.Contract,
-  depth : Int,
+  depth : Int32,
 ) -> Bool {
   let budget = cursor.budget
   if budget.nodes == 0 {
@@ -326,7 +326,7 @@ fn recheck_text_units(
   cursor : RecheckCursor,
   value : String,
   bounds : @contract.TextLimits,
-  offset : Int,
+  offset : Int32,
   characters : Int64,
   bytes : Int64,
 ) -> Bool {
@@ -362,12 +362,12 @@ fn recheck_text_units(
 fn recheck_text_fragment(
   budget : RecheckBudget,
   value : String,
-  offset : Int,
-) -> (Int, Int64, Int64)? {
+  offset : Int32,
+) -> (Int32, Int64, Int64)? {
   let mut index = offset
   let mut count = 0L
   let mut byte_count = 0L
-  let end = offset + Int::min(64, value.length() - offset)
+  let end = offset + Int32::min(64, value.length() - offset)
   while index < end {
     let unit = value[index].to_int()
     let mut units = 1
@@ -406,7 +406,7 @@ fn recheck_text_fragment(
 fn recheck_json_step(
   cursor : RecheckCursor,
   value : Value,
-  depth : Int,
+  depth : Int32,
 ) -> Bool {
   let budget = cursor.budget
   match value {

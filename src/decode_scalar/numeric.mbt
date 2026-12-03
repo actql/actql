@@ -35,7 +35,7 @@ pub fn read_finite_number(value : Double) -> Double? {
 }
 
 ///|
-pub fn read_int32(value : Double) -> Int? {
+pub fn read_int32(value : Double) -> Int32? {
   match read_safe_integer(value) {
     Some(value) if value >= -2147483648L && value <= 2147483647L =>
       Some(value.to_int())
@@ -69,11 +69,12 @@ pub fn read_hex_uint64(text : String) -> UInt64? {
 
 ///|
 /// Local errors for canonical signed decimal Int64 text, not the Decimal type.
+#derive(Eq, Debug)
 pub(all) enum DecimalIssue {
   InvalidSyntax
   NonCanonical
   RangeExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// Check syntax, canonical spelling, then Int64 range before arithmetic.

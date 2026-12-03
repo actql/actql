@@ -27,7 +27,7 @@ struct PipelineAuthoringContext {
   material : ValuesCapacityMaterial
   context : PipelineContext
   order_links : Array[AuthoringOrderLink]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -186,7 +186,7 @@ pub fn pipeline_authoring_context_pipeline(
 ///|
 pub fn pipeline_authoring_context_usage(
   value : PipelineAuthoringContext,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.work, value.material.metadata_bytes, value.material.metadata_nodes)
 }
 
@@ -195,15 +195,15 @@ pub fn pipeline_authoring_context_usage(
 /// resolution. They confer no execution-value or authority facts.
 pub fn pipeline_authoring_context_order_count(
   value : PipelineAuthoringContext,
-) -> Int {
+) -> Int32 {
   value.order_links.length()
 }
 
 ///|
 pub fn pipeline_authoring_context_order_at(
   value : PipelineAuthoringContext,
-  index : Int,
-) -> (Int, @pipeline.OperationObligations, Int, @pipeline.ContextualOrder)? {
+  index : Int32,
+) -> (Int32, @pipeline.OperationObligations, Int32, @pipeline.ContextualOrder)? {
   value.order_links
   .get(index)
   .map(link => {

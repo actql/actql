@@ -14,7 +14,7 @@ fn bounded_asof_input_available(input : BoundedAsOfInput) -> Bool {
 }
 
 ///|
-fn bounded_asof_input_count(input : BoundedAsOfInput) -> Int {
+fn bounded_asof_input_count(input : BoundedAsOfInput) -> Int32 {
   match input {
     RelationInput(value) => producer_read_row_count(value)
     EventsInput(value) =>
@@ -25,8 +25,8 @@ fn bounded_asof_input_count(input : BoundedAsOfInput) -> Int {
 ///|
 fn bounded_asof_input_cell(
   input : BoundedAsOfInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   match input {
     RelationInput(value) => producer_read_cell(value, row, column)
@@ -67,14 +67,14 @@ priv struct BoundedAsOfState {
   right : ProducerRead
   kernel : @lower.PreparedAsOfJoin
   left_schema : @schema.Schema
-  mut left_time : Int
-  mut right_time : Int
-  keys : Array[(Int, Int)]
-  identities : Array[Int]
-  ties : Array[Int]
-  columns : Array[(Bool, Int)]
+  mut left_time : Int32
+  mut right_time : Int32
+  keys : Array[(Int32, Int32)]
+  identities : Array[Int32]
+  ties : Array[Int32]
+  columns : Array[(Bool, Int32)]
   mut metadata_index : Int64
-  mut metadata_left : Int
+  mut metadata_left : Int32
   mut metadata_lookup : ChargedRowMetadataLookup?
   output_schema : @schema.Schema
   kind : @join.Kind
@@ -83,7 +83,7 @@ priv struct BoundedAsOfState {
   left_timestamp : Bool
   right_timestamp : Bool
   search_ceiling : Int64
-  output_ceiling : Int
+  output_ceiling : Int32
   engine : @bounded.Control
   control : ControlBudget
   workspace : RowWorkspace
@@ -95,31 +95,31 @@ priv struct BoundedAsOfState {
   mut port : TrustedOutputPort[Unit]?
   mut port_preparation : TrustedOutputPreparation?
   mut phase : BoundedAsOfPhase
-  mut identity_field : Int
-  mut identity_row : Int
+  mut identity_field : Int32
+  mut identity_row : Int32
   mut sort : BoundedIndexSort?
-  mut identity_order : Array[Int]
-  mut ordered_left : Array[Int]
-  mut unique_index : Int
+  mut identity_order : Array[Int32]
+  mut ordered_left : Array[Int32]
+  mut unique_index : Int32
   mut left_clocks : Array[Int64]
   mut right_clocks : Array[Int64]
-  mut clock_row : Int
-  mut ordered_index : Int
-  mut left_row : Int
-  mut right_row : Int
-  mut key_index : Int
-  mut tie_index : Int
+  mut clock_row : Int32
+  mut ordered_index : Int32
+  mut left_row : Int32
+  mut right_row : Int32
+  mut key_index : Int32
+  mut tie_index : Int32
   comparison : BoundedCompleteValueComparison
-  mut sort_pair_left : Int
-  mut sort_pair_right : Int
-  mut sort_compare_index : Int
+  mut sort_pair_left : Int32
+  mut sort_pair_right : Int32
+  mut sort_compare_index : Int32
   mut visited : Int64
-  mut best : Int?
+  mut best : Int32?
   mut best_distance : Int64
-  mut best_tied_with : Int?
-  mut candidate : Int
-  mut emitted : Int
-  mut column : Int
+  mut best_tied_with : Int32?
+  mut candidate : Int32
+  mut emitted : Int32
+  mut column : Int32
   mut output_row : Array[Value]
   mut checked_row : Array[@admitted.Value]
   mut output_recheck : @admitted.RecheckCursor?
@@ -158,8 +158,8 @@ pub enum BoundedAsOfJoinPoll {
 ///|
 fn bounded_asof_failure(
   issue : BoundedAsOfJoinIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedAsOfJoinIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -235,11 +235,11 @@ fn bounded_asof_inputs_available(state : BoundedAsOfState) -> Bool {
 ///|
 fn bounded_asof_compare_columns_step(
   state : BoundedAsOfState,
-  first : Int,
-  second : Int,
-  columns : Array[Int],
+  first : Int32,
+  second : Int32,
+  columns : Array[Int32],
   nulls_last : Bool,
-) -> Result[Int?, RowIssue] {
+) -> Result[Int32?, RowIssue] {
   if state.sort_pair_left == -1 {
     state.sort_pair_left = first
     state.sort_pair_right = second
@@ -293,7 +293,7 @@ fn bounded_asof_compare_columns_step(
 ///|
 fn bounded_asof_start_sort(
   state : BoundedAsOfState,
-  compare : (Int, Int) -> Result[Int?, RowIssue],
+  compare : (Int32, Int32) -> Result[Int32?, RowIssue],
 ) -> Bool {
   let count = bounded_asof_input_count(state.left)
   if count > (state.workspace.limit - state.workspace.live) / 2 ||
@@ -331,7 +331,7 @@ fn bounded_asof_next_left(state : BoundedAsOfState) -> Unit {
 ///|
 fn bounded_asof_step(
   state : BoundedAsOfState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedAsOfJoinIssue] {
   let mut used = 0
@@ -1007,12 +1007,12 @@ pub fn start_bounded_asof_join(
   generated : GeneratedSequence,
   left : ProducerRead,
   right : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedAsOfJoinExecution, BoundedAsOfJoinIssue] {
   let owner = @lower.sequence_owner(generated.sequence)
   guard generated_sequence_step_count(generated) == 1 &&
@@ -1044,12 +1044,12 @@ pub fn start_bounded_asof_join_events(
   generated : GeneratedSequence,
   left : @managed_carrier.ProducerView,
   right : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedAsOfJoinExecution, BoundedAsOfJoinIssue] {
   let owner = @lower.sequence_owner(generated.sequence)
   let prepared = @lower.bound_preparation(owner)
@@ -1094,12 +1094,12 @@ fn start_bounded_asof_join_input(
   right : ProducerRead,
   left_schema : @schema.Schema,
   trusted_inputs : Array[TrustedOutputInput],
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedAsOfJoinExecution, BoundedAsOfJoinIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -1299,7 +1299,7 @@ fn start_bounded_asof_join_input(
 ///|
 pub fn advance_bounded_asof_join(
   value : BoundedAsOfJoinExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedAsOfJoinPoll, BoundedAsOfJoinIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

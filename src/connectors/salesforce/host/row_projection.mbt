@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SalesforceReadPreparationIssue {
   ForeignSource
   InvalidInputSchema
   UnexpectedPrefilter
   Undeclared(@catalog.DeclarationUseIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One exact checked source and a broad provider projection. Selection,
@@ -19,7 +20,7 @@ struct SalesforceReadPreparation {
 /// An unsupported expression retains the broad query and the full residual.
 fn exact_int_prefilter(
   owner : @lower.BoundPrepared,
-  filter_index : Int,
+  filter_index : Int32,
   plan : @catalog.ReadProjection,
 ) -> @catalog.ReadProjection? {
   guard @lower.lower_expression(owner, filter_index, 0, {

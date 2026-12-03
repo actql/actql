@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CommandTargetIssue {
   InvalidLimit
   WorkLimit
   MissingCommand(String)
   InvalidCommand(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CommandTarget {
@@ -13,7 +14,7 @@ pub struct CommandTarget {
   command_id : String
   contract_cid : String
   resource_kind : String
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -44,7 +45,7 @@ pub fn command_target_resource_kind(value : CommandTarget) -> String {
 }
 
 ///|
-pub fn command_target_work(value : CommandTarget) -> Int {
+pub fn command_target_work(value : CommandTarget) -> Int32 {
   value.work
 }
 
@@ -55,7 +56,7 @@ pub fn command_target_work(value : CommandTarget) -> Int {
 pub fn select_command_target(
   contents : CatalogContents,
   reference : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[CommandTarget, CommandTargetIssue] {
   select_command_target_parts(contents, reference, max_work, false).map(v => v.0)
 }
@@ -66,7 +67,7 @@ pub fn select_command_target(
 fn select_command_target_parts(
   contents : CatalogContents,
   reference : String,
-  max_work : Int,
+  max_work : Int32,
   published : Bool,
 ) -> Result[(CommandTarget, @decode.Cursor?), CommandTargetIssue] {
   if max_work < 0 {

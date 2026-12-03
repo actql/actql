@@ -79,7 +79,7 @@ pub fn prepare_sort_take() -> Scenario raise {
 
 ///|
 #export_name("prepareSubset")
-pub fn prepare_subset(mode : Int) -> Scenario raise {
+pub fn prepare_subset(mode : Int32) -> Scenario raise {
   let (run, issuer) = captured_graph_fixture(numeric_dag=true)
   let installed = @conformance.configure_subset(
     run,
@@ -108,7 +108,7 @@ pub fn close_subset(scenario : Scenario) -> Unit {
 
 ///|
 #export_name("outputRows")
-pub fn output_rows(output : @execution.CompletedOutput) -> Int {
+pub fn output_rows(output : @execution.CompletedOutput) -> Int32 {
   @execution.completed_row_count(output)
 }
 

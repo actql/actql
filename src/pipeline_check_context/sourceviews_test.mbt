@@ -1,7 +1,7 @@
 ///|
 fn sourceview_policy_fixture(
   profile : String,
-  uninterpreted_facts? : Bool = false,
+  uninterpreted_facts~ : Bool = false,
 ) -> (@environment.WireEnvironment, @snapshot.EnvironmentSnapshot) {
   let (original, snapshot) = sourceview_snapshot_fixture(uninterpreted_facts~)
   if profile == "{}" {
@@ -89,13 +89,13 @@ test "reconciled Program inputs retain SourceView registrations and the same env
   )
   let views = remote[0]
   let snapshots = evidence.unwrap()
-  let wired = attach_result_wiring(
+  let wired = @pipeline_check_context.attach_result_wiring(
     stages,
     wiring,
     max_work=1000000,
     max_text_bytes=1000000,
   ).unwrap()
-  let result = attach_reconciled_inputs(
+  let result = @pipeline_check_context.attach_reconciled_inputs(
     wired,
     snapshots,
     locals,
@@ -104,10 +104,15 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     max_text_bytes=1000000,
     max_local_input_nodes=100000,
   ).unwrap()
-  assert_true(physical_equal(reconciled_sourceviews(result).unwrap(), views))
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.reconciled_sourceviews(result).unwrap(),
+      views,
+    ),
+  )
   check_source_contract_inventory(result, views)
   let source = @stages.operations_source(
-    @stages.bound_operations(stage_operations(stages)),
+    @stages.bound_operations(@pipeline_check_context.stage_operations(stages)),
   )
   let binding_declarations = @binding_declarations.prepare(
     @stages.program(source),
@@ -122,8 +127,10 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     max_pairs: 1000,
     values: { max_nodes: 10000, max_depth: 100, max_text_bytes: 100000, },
   }
-  let requests = check_source_requests(result, slots, request_limits).unwrap()
-  let pushdowns = source_request_pushdowns(requests).unwrap()
+  let requests = @pipeline_check_context.check_source_requests(
+    result, slots, request_limits,
+  ).unwrap()
+  let pushdowns = @pipeline_check_context.source_request_pushdowns(requests).unwrap()
   let selected_view = @environment.source_request_member(
     @sourceviews.selected_contract(
       @sourceviews.pipeline_input_source(views, 0, 0).unwrap(),
@@ -145,58 +152,70 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     @environment.pushdown_envelope(selected_pushdown.contract),
   ).unwrap()
   assert_eq(@environment.catalog_body_dependency_count(dependencies), 1)
-  assert_true(physical_equal(source_request_inputs(requests), result))
-  assert_true(physical_equal(source_request_slots(requests), slots))
-  let parameters = source_request_parameters(requests).unwrap()
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.source_request_inputs(requests),
+      result,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.source_request_slots(requests),
+      slots,
+    ),
+  )
+  let parameters = @pipeline_check_context.source_request_parameters(requests).unwrap()
   assert_true(
     physical_equal(
       @sourceviews.request_parameter_values(parameters),
       @references.bound_values(
-        @stages.bound_program_index(stage_operations(stages)),
+        @stages.bound_program_index(
+          @pipeline_check_context.stage_operations(stages),
+        ),
       ),
     ),
   )
   assert_eq(
     @sourceviews.pipeline_requests_count(
-      source_request_stage(requests, 0).unwrap(),
+      @pipeline_check_context.source_request_stage(requests, 0).unwrap(),
     ),
     1,
   )
   assert_eq(
     @sourceviews.pipeline_requests_count(
-      source_request_stage(requests, 1).unwrap(),
+      @pipeline_check_context.source_request_stage(requests, 1).unwrap(),
     ),
     0,
   )
   assert_true(
     @sourceviews.pipeline_request_at(
-      source_request_stage(requests, 0).unwrap(),
+      @pipeline_check_context.source_request_stage(requests, 0).unwrap(),
       0,
     )
     is Some(@sourceviews.Direct(_, _)),
   )
-  assert_true(source_request_stage(requests, 2) is None)
+  assert_true(@pipeline_check_context.source_request_stage(requests, 2) is None)
   for i in 0..<2 {
-    let joined = source_request_joins(requests, i).unwrap()
+    let joined = @pipeline_check_context.source_request_joins(requests, i).unwrap()
     assert_eq(@sourceviews.keyed_join_count(joined), 0)
-    let facts = source_request_keyed_facts(requests, i).unwrap()
+    let facts = @pipeline_check_context.source_request_keyed_facts(requests, i).unwrap()
     assert_eq(@sourceviews.keyed_facts_count(facts), 0)
     assert_true(physical_equal(@sourceviews.keyed_facts_joins(facts), joined))
     assert_true(
       physical_equal(
         @sourceviews.keyed_facts_owner(facts),
-        source_request_facts(requests).unwrap(),
+        @pipeline_check_context.source_request_facts(requests).unwrap(),
       ),
     )
     assert_true(
       physical_equal(
         @sourceviews.keyed_joins_requests(joined),
-        source_request_stage(requests, i).unwrap(),
+        @pipeline_check_context.source_request_stage(requests, i).unwrap(),
       ),
     )
   }
-  assert_true(source_request_joins(requests, 2) is None)
-  let (request_work, request_pairs, request_nodes, request_text) = source_request_usage(
+  assert_true(@pipeline_check_context.source_request_joins(requests, 2) is None)
+  let (request_work, request_pairs, request_nodes, request_text) = @pipeline_check_context.source_request_usage(
     requests,
   )
   let exact_requests : @sourceviews.RequestLimits = {
@@ -209,40 +228,63 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     },
   }
   let row_inputs : Array[Array[@program.TargetRows]] = [[], []]
-  let rows = check_source_row_bounds(requests, row_inputs, request_work + 2).unwrap()
+  let rows = @pipeline_check_context.check_source_row_bounds(
+    requests,
+    row_inputs,
+    request_work + 2,
+  ).unwrap()
   row_inputs.clear()
-  assert_true(physical_equal(source_rows_requests(rows), requests))
-  assert_eq(source_rows_work(rows), request_work + 2)
+  assert_true(
+    physical_equal(@pipeline_check_context.source_rows_requests(rows), requests),
+  )
+  assert_eq(@pipeline_check_context.source_rows_work(rows), request_work + 2)
   for i in 0..<2 {
     assert_true(
       physical_equal(
-        @sourceviews.keyed_rows_facts(source_rows_stage(rows, i).unwrap()),
-        source_request_keyed_facts(requests, i).unwrap(),
+        @sourceviews.keyed_rows_facts(
+          @pipeline_check_context.source_rows_stage(rows, i).unwrap(),
+        ),
+        @pipeline_check_context.source_request_keyed_facts(requests, i).unwrap(),
       ),
     )
   }
-  assert_true(source_rows_stage(rows, 2) is None)
+  assert_true(@pipeline_check_context.source_rows_stage(rows, 2) is None)
   assert_true(
-    check_source_row_bounds(requests, [[], []], request_work + 1)
+    @pipeline_check_context.check_source_row_bounds(
+      requests,
+      [[], []],
+      request_work + 1,
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    check_source_row_bounds(requests, [[]], request_work + 2)
+    @pipeline_check_context.check_source_row_bounds(
+      requests,
+      [[]],
+      request_work + 2,
+    )
     is Err(StageCountMismatch),
   )
   assert_true(
-    check_source_row_bounds(requests, [[], []], -1) is Err(InvalidLimits),
+    @pipeline_check_context.check_source_row_bounds(requests, [[], []], -1)
+    is Err(InvalidLimits),
   )
-  assert_true(check_source_requests(result, slots, exact_requests) is Ok(_))
   assert_true(
-    check_source_requests(result, slots, {
+    @pipeline_check_context.check_source_requests(result, slots, exact_requests)
+    is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.check_source_requests(result, slots, {
       ..exact_requests,
       max_work: request_work - 1,
     })
     is Err(_),
   )
   assert_true(
-    check_source_requests(result, slots, { ..exact_requests, max_work: -1, })
+    @pipeline_check_context.check_source_requests(result, slots, {
+      ..exact_requests,
+      max_work: -1,
+    })
     is Err(InvalidLimits),
   )
   let foreign_source = @stages.prepare(@stages.program(source), {
@@ -257,7 +299,9 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     { max_work: 1000000, max_slots: 1000, },
   ).unwrap()
   assert_true(
-    check_source_requests(result, foreign_slots, request_limits)
+    @pipeline_check_context.check_source_requests(
+      result, foreign_slots, request_limits,
+    )
     is Err(ForeignSource),
   )
   assert_true(
@@ -267,15 +311,17 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     ),
   )
   for i in 0..<2 {
-    let attached = reconciled_sourceview_stage(result, i).unwrap()
-    let uses = reconciled_sourceview_uses(result, i).unwrap()
+    let attached = @pipeline_check_context.reconciled_sourceview_stage(
+      result, i,
+    ).unwrap()
+    let uses = @pipeline_check_context.reconciled_sourceview_uses(result, i).unwrap()
     assert_true(
       physical_equal(@sourceviews.pipeline_uses_attachment(uses), attached),
     )
     assert_true(
       physical_equal(
         @sourceviews.pipeline_uses_results(uses),
-        stage_results(stages),
+        @pipeline_check_context.stage_results(stages),
       ),
     )
     assert_eq(
@@ -296,11 +342,15 @@ test "reconciled Program inputs retain SourceView registrations and the same env
       ),
     )
   }
-  assert_true(reconciled_sourceview_stage(result, -1) is None)
-  assert_true(reconciled_sourceview_stage(result, 2) is None)
-  let usage = reconciled_usage(result)
+  assert_true(
+    @pipeline_check_context.reconciled_sourceview_stage(result, -1) is None,
+  )
+  assert_true(
+    @pipeline_check_context.reconciled_sourceview_stage(result, 2) is None,
+  )
+  let usage = @pipeline_check_context.reconciled_usage(result)
   let prior = @local_inputs.program_environment_usage(snapshots)
-  let (wired_work, wired_text) = wired_usage(wired)
+  let (wired_work, wired_text) = @pipeline_check_context.wired_usage(wired)
   let mut expected_work = wired_work +
     prior.work +
     @sourceviews.pipeline_inputs_work(views)
@@ -313,12 +363,12 @@ test "reconciled Program inputs retain SourceView registrations and the same env
         @local_inputs.reconciled_inputs(locals[i]),
       ).work
     expected_work += @sourceviews.pipeline_attachment_work(
-        reconciled_sourceview_stage(result, i).unwrap(),
+        @pipeline_check_context.reconciled_sourceview_stage(result, i).unwrap(),
       ) -
       @sourceviews.pipeline_inputs_work(views) -
       @stages.collection_work(stage)
     expected_work += @sourceviews.pipeline_uses_work(
-      reconciled_sourceview_uses(result, i).unwrap(),
+      @pipeline_check_context.reconciled_sourceview_uses(result, i).unwrap(),
     )
   }
   assert_eq(usage, {
@@ -327,7 +377,7 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     local_input_nodes: prior.nodes,
   })
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       locals,
@@ -339,7 +389,7 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     is Ok(_),
   )
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       locals,
@@ -351,7 +401,7 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     is Err(BudgetExceeded),
   )
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       locals,
@@ -382,7 +432,7 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     1000000,
   ).unwrap()
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       locals,
@@ -406,7 +456,7 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     1000000,
   ).unwrap()
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       locals,
@@ -427,7 +477,7 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     1000000,
   ).unwrap()
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       locals,
@@ -449,7 +499,7 @@ test "reconciled Program inputs retain SourceView registrations and the same env
     1000000,
   ).unwrap()
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       locals,
@@ -462,5 +512,10 @@ test "reconciled Program inputs retain SourceView registrations and the same env
   )
   remote.clear()
   locals.clear()
-  assert_true(physical_equal(reconciled_sourceviews(result).unwrap(), views))
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.reconciled_sourceviews(result).unwrap(),
+      views,
+    ),
+  )
 }

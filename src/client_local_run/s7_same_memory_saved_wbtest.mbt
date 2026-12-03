@@ -60,7 +60,7 @@ fn s7_memory_stage_run(
   reference : @host.ClientSubmissionReferenceRecord,
   intent : @host.ClientSubmittedIntent,
   plan : LocalRunPlan,
-  local_policy_original? : @host.ClientLocalRunPolicyOriginal? = None,
+  local_policy_original~ : @host.ClientLocalRunPolicyOriginal? = None,
 ) -> Unit raise {
   let port = @memory_test.funded_memory_port()
   assert_true(
@@ -497,7 +497,7 @@ fn s7_original_submission_wire(source_text : String) -> String {
 ///|
 fn s7_submission_original(
   input_wire : String,
-  authority? : String = "sha256:" + "b".repeat(64),
+  authority~ : String = "sha256:" + "b".repeat(64),
 ) -> (@host.ClientSubmittedIntent, @host.ClientSubmissionReferenceRecord) {
   let intent = @host.prepare_client_submitted_intent(
     input_wire, 65536, 8192, 64,
@@ -521,8 +521,8 @@ fn s7_submission_original(
 fn s7_prepare_submitted_input(
   input_wire : String,
   environment : @checked.CheckEnvironment,
-  values_max_rows : Int?,
-  connection? : String = "python.local",
+  values_max_rows : Int32?,
+  connection~ : String = "python.local",
 ) -> Result[@input.LocalSubmittedPreparation, @input.LocalPreparationIssue] {
   @input.prepare_local_submitted_input(
     input_wire,
@@ -535,9 +535,9 @@ fn s7_prepare_submitted_input(
 ///|
 fn prepare_s7_memory_submission(
   source_text : String,
-  values_max_rows : Int?,
-  connection? : String = "python.local",
-  authority? : String = "sha256:" + "b".repeat(64),
+  values_max_rows : Int32?,
+  connection~ : String = "python.local",
+  authority~ : String = "sha256:" + "b".repeat(64),
 ) -> (
   @memory_test.MemoryJournal,
   @host.ClientSubmittedIntent,
@@ -599,9 +599,9 @@ fn exercise_original_s7_memory_saved(
   expected_storage : String,
   expected_fields : Array[String],
   expected_schema : String,
-  unordered? : Bool = false,
-  lose_publication_ack? : Bool = false,
-  lose_delivery_ack? : Bool = false,
+  unordered~ : Bool = false,
+  lose_publication_ack~ : Bool = false,
+  lose_delivery_ack~ : Bool = false,
 ) -> String raise {
   let (memory, keys, scope) = s7_memory_publish_sdk_original(
     source_text, expected_rows, expected_storage, expected_fields, expected_schema,
@@ -773,8 +773,8 @@ fn s7_memory_serialize_payload(
 
 ///|
 fn check_s7_original_compat13_saved(
-  lose_publication_ack? : Bool = false,
-  lose_delivery_ack? : Bool = false,
+  lose_publication_ack~ : Bool = false,
+  lose_delivery_ack~ : Bool = false,
 ) -> Unit raise {
   let text =
     #|SELECT n FROM UNNEST([1,2,2,3]) AS n EXCEPT DISTINCT SELECT n FROM UNNEST([2,4]) AS n ORDER BY n

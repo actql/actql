@@ -1,29 +1,30 @@
 ///|
 /// Original constructor quantities only. This does not collect/admit inputs,
 /// normalize text, interpret order, resolve a Catalog or issue backing.
+#derive(Eq, Debug)
 pub(all) struct CollectionConstructionGeometry {
-  stages : Int
-  inputs : Int
-  remotes : Int
-  max_stage_fields : Int
-  max_input_fields : Int
-  max_remote_fields : Int
-  max_remote_nodes : Int
-  max_request_fields : Int
-  max_meta_fields : Int
-  max_scan_fields : Int
-  max_duplicates_fields : Int
-  max_duplicates_items : Int
-  max_first_fields : Int
-  normalization_calls : Int
+  stages : Int32
+  inputs : Int32
+  remotes : Int32
+  max_stage_fields : Int32
+  max_input_fields : Int32
+  max_remote_fields : Int32
+  max_remote_nodes : Int32
+  max_request_fields : Int32
+  max_meta_fields : Int32
+  max_scan_fields : Int32
+  max_duplicates_fields : Int32
+  max_duplicates_items : Int32
+  max_first_fields : Int32
+  normalization_calls : Int32
   normalization_utf16 : Int64
-  max_normalization_utf16 : Int
-  order_owners : Int
-  order_terms : Int
-  max_order_fields : Int
+  max_normalization_utf16 : Int32
+  order_owners : Int32
+  order_terms : Int32
+  max_order_fields : Int32
   max_path_segments : Int64
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct CollectionQuantityScan {
@@ -52,7 +53,7 @@ fn collection_quantity_child(
 }
 
 ///|
-fn collection_quantity_fields(value : @decode.Cursor?) -> Int {
+fn collection_quantity_fields(value : @decode.Cursor?) -> Int32 {
   value.map(at => @decode.object_length(at).unwrap_or(0)).unwrap_or(0)
 }
 
@@ -100,7 +101,7 @@ pub fn observe_collect_construction_geometry(
       scan.work += 1L
       let stage = @stages.stage_at(source, s).unwrap()
       let root = @stage.stage_body(stage)
-      stage_fields = Int::max(
+      stage_fields = Int32::max(
         stage_fields,
         @decode.object_length(root).unwrap_or(0),
       )
@@ -111,14 +112,14 @@ pub fn observe_collect_construction_geometry(
           scan.work += 2L
           let (_, at) = @decode.field_at(slots, i).unwrap()
           let fields = @decode.object_length(at).unwrap_or(0)
-          input_fields = Int::max(input_fields, fields)
+          input_fields = Int32::max(input_fields, fields)
           if collection_quantity_child(at, "connector", scan) is Some(_) ||
             collection_quantity_child(at, "resource", scan) is Some(_) {
             remotes += 1
-            remote_fields = Int::max(remote_fields, fields)
+            remote_fields = Int32::max(remote_fields, fields)
             let geometry = @decode.observe_subtree_construction_geometry(at)
             scan.work += geometry.work
-            remote_nodes = Int::max(remote_nodes, geometry.nodes)
+            remote_nodes = Int32::max(remote_nodes, geometry.nodes)
             // root/stages/index/inputs/name, then at most duplicates/
             // first_by_order/order_by/index/field. Opaque descendants are not
             // decoded. A shared source root avoids repeated ancestry walks.
@@ -131,23 +132,23 @@ pub fn observe_collect_construction_geometry(
                 if size > 0 {
                   normalization_calls += 1
                   normalization_utf16 += size.to_int64()
-                  normalization_max = Int::max(normalization_max, size)
+                  normalization_max = Int32::max(normalization_max, size)
                 }
               }
             }
-            request_fields = Int::max(
+            request_fields = Int32::max(
               request_fields,
               collection_quantity_fields(
                 collection_quantity_child(at, "request", scan),
               ),
             )
-            meta_fields = Int::max(
+            meta_fields = Int32::max(
               meta_fields,
               collection_quantity_fields(
                 collection_quantity_child(at, "meta", scan),
               ),
             )
-            scan_fields = Int::max(
+            scan_fields = Int32::max(
               scan_fields,
               collection_quantity_fields(
                 collection_quantity_child(at, "scan", scan),
@@ -155,17 +156,17 @@ pub fn observe_collect_construction_geometry(
             )
             if collection_quantity_child(at, "duplicates", scan)
               is Some(duplicates) {
-              duplicates_items = Int::max(
+              duplicates_items = Int32::max(
                 duplicates_items,
                 @decode.array_length(duplicates).unwrap_or(0),
               )
-              duplicates_fields = Int::max(
+              duplicates_fields = Int32::max(
                 duplicates_fields,
                 @decode.object_length(duplicates).unwrap_or(0),
               )
               if collection_quantity_child(duplicates, "first_by_order", scan)
                 is Some(first) {
-                first_fields = Int::max(
+                first_fields = Int32::max(
                   first_fields,
                   @decode.object_length(first).unwrap_or(0),
                 )
@@ -178,7 +179,7 @@ pub fn observe_collect_construction_geometry(
                     for j in 0..<n {
                       scan.work += 2L
                       let term = @decode.element_at(terms, j).unwrap()
-                      order_fields = Int::max(
+                      order_fields = Int32::max(
                         order_fields,
                         @decode.object_length(term).unwrap_or(0),
                       )

@@ -1,8 +1,8 @@
 ///|
-extern "C" fn prepare_fixture_pipes_ffi() -> Int = "actql_live_fixture_prepare_pipes"
+extern "C" fn prepare_fixture_pipes_ffi() -> Int32 = "actql_live_fixture_prepare_pipes"
 
 ///|
-fn prepare_fixture_pipes() -> Result[Unit, Int] {
+fn prepare_fixture_pipes() -> Result[Unit, Int32] {
   let status = prepare_fixture_pipes_ffi()
   if status == 0 {
     Ok(())
@@ -12,16 +12,16 @@ fn prepare_fixture_pipes() -> Result[Unit, Int] {
 }
 
 ///|
-extern "C" fn fixture_pipe(ordinal : Int) -> Int = "actql_live_fixture_pipe"
+extern "C" fn fixture_pipe(ordinal : Int32) -> Int32 = "actql_live_fixture_pipe"
 
 ///|
-extern "C" fn fixture_pid() -> Int = "actql_live_fixture_pid"
+extern "C" fn fixture_pid() -> Int32 = "actql_live_fixture_pid"
 
 ///|
-extern "C" fn close_fixture_pipes_ffi() -> Int = "actql_live_fixture_close_pipes"
+extern "C" fn close_fixture_pipes_ffi() -> Int32 = "actql_live_fixture_close_pipes"
 
 ///|
-fn close_fixture_pipes() -> Result[Unit, Int] {
+fn close_fixture_pipes() -> Result[Unit, Int32] {
   let status = close_fixture_pipes_ffi()
   if status == 0 {
     Ok(())
@@ -34,7 +34,7 @@ fn close_fixture_pipes() -> Result[Unit, Int] {
 /// Actual borrowed pipes enter the same Native/Common issuer before spawn.
 /// No process, child mapping or VM is launched or admitted by this fixture.
 fn exercise_pre_spawn_channel(
-  count : Ref[Int],
+  count : Ref[Int32],
   host : @bootstrap.NativeHostBootstrap[LiveOriginal],
   original : LiveOriginal,
   page : Int64,

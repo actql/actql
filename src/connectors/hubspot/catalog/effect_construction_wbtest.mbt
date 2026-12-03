@@ -1,5 +1,5 @@
 ///|
-fn effect_page_limits(bytes : Int) -> ObjectPageLimits {
+fn effect_page_limits(bytes : Int32) -> ObjectPageLimits {
   {
     max_bytes: bytes,
     max_nodes: 3000,

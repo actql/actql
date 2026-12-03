@@ -38,8 +38,8 @@ fn policy() -> @policy.Policy {
 ///|
 fn pipeline(
   inputs : Array[(String, @pipeline.InputContract)],
-  parameters? : @parameter.Declarations? = None,
-  steps? : String = "[]",
+  parameters~ : @parameter.Declarations? = None,
+  steps~ : String = "[]",
 ) -> @pipeline.CheckedPipeline {
   @pipeline.check_with_evidence(
     cursor(steps),
@@ -60,8 +60,8 @@ fn pipeline(
 ///|
 fn base(
   keyed : Bool,
-  parameters? : @parameter.Declarations? = None,
-  steps? : String = "[]",
+  parameters~ : @parameter.Declarations? = None,
+  steps~ : String = "[]",
 ) -> @pipeline.CheckedPipeline {
   let rows = @carrier.relation(
     @carrier.typed_rows(
@@ -135,7 +135,7 @@ fn empty_capacity_sources() -> @host.HostSources {
 ///|
 fn capacity(
   p : @pipeline.CheckedPipeline,
-  capacity_policy? : @policy.Policy = policy(),
+  capacity_policy~ : @policy.Policy = policy(),
 ) -> @capacity.ApplicationCoverage {
   @capacity.prepare_application_coverage(
     p,

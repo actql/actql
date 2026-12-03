@@ -21,15 +21,16 @@ struct CheckedDegree {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DiagnosticObligation {
   AdmitDiagnosticGraph
   ResolveDiagnosticResources
   EnforceDiagnosticRelationRows
   BindDiagnosticThreshold(String)
-} derive(Eq, Debug)
+}
 
 ///|
-pub fn graph_bounds_pending_count(value : CheckedGraphBounds) -> Int {
+pub fn graph_bounds_pending_count(value : CheckedGraphBounds) -> Int32 {
   let mut count = 3
   for bound in [value.max_nodes, value.max_edges, value.max_degree] {
     if bound is Some(Parameter(_)) {
@@ -42,7 +43,7 @@ pub fn graph_bounds_pending_count(value : CheckedGraphBounds) -> Int {
 ///|
 pub fn graph_bounds_pending_at(
   value : CheckedGraphBounds,
-  index : Int,
+  index : Int32,
 ) -> DiagnosticObligation? {
   if index < 3 {
     return diagnostic_pending_at(index)
@@ -60,20 +61,20 @@ pub fn graph_bounds_pending_at(
 }
 
 ///|
-pub fn degree_pending_count(_ : CheckedDegree) -> Int {
+pub fn degree_pending_count(_ : CheckedDegree) -> Int32 {
   3
 }
 
 ///|
 pub fn degree_pending_at(
   _ : CheckedDegree,
-  index : Int,
+  index : Int32,
 ) -> DiagnosticObligation? {
   diagnostic_pending_at(index)
 }
 
 ///|
-fn diagnostic_pending_at(index : Int) -> DiagnosticObligation? {
+fn diagnostic_pending_at(index : Int32) -> DiagnosticObligation? {
   match index {
     0 => Some(AdmitDiagnosticGraph)
     1 => Some(ResolveDiagnosticResources)

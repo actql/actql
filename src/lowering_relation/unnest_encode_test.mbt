@@ -56,14 +56,14 @@ test "unnest lowers its normalized outer and explicit index contract" {
     Err(
       @lowering_relation.KernelFailure(
         _,
-        @lowering_relation.KernelBudgetExceeded
-      )
+        @lowering_relation.KernelBudgetExceeded,
+      ),
     ) => fail("kernel budget")
     Err(
       @lowering_relation.KernelFailure(
         _,
-        @lowering_relation.InvalidKernelWiring
-      )
+        @lowering_relation.InvalidKernelWiring,
+      ),
     ) => fail("kernel wiring")
     Err(_) => fail("sequence preparation")
   }
@@ -94,8 +94,8 @@ test "unnest lowers its normalized outer and explicit index contract" {
       is Err(
         @lowering_relation.KernelFailure(
           0,
-          @lowering_relation.KernelBudgetExceeded
-        )
+          @lowering_relation.KernelBudgetExceeded,
+        ),
       ),
     )
   }
@@ -112,14 +112,14 @@ test "unnest omits an absent index and normalizes omitted outer to false" {
     Err(
       @lowering_relation.KernelFailure(
         _,
-        @lowering_relation.KernelBudgetExceeded
-      )
+        @lowering_relation.KernelBudgetExceeded,
+      ),
     ) => fail("kernel budget")
     Err(
       @lowering_relation.KernelFailure(
         _,
-        @lowering_relation.InvalidKernelWiring
-      )
+        @lowering_relation.InvalidKernelWiring,
+      ),
     ) => fail("kernel wiring")
     Err(_) => fail("sequence preparation")
   }

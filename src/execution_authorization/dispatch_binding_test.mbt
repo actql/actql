@@ -1,7 +1,7 @@
 ///|
 test "dispatch binding preserves denial and exact delegated context" {
   let configuration = delegating()
-  let allowed = bind_dispatch_authorization(
+  let allowed = @execution_authorization.bind_dispatch_authorization(
     configuration,
     tuple("customers", "read"),
     Activation,
@@ -9,13 +9,16 @@ test "dispatch binding preserves denial and exact delegated context" {
     cid("b"),
   ).unwrap()
   assert_eq(
-    dispatch_authorization_action(allowed),
-    runtime_action_for(
-      evaluate_account(configuration, tuple("customers", "read")),
+    @execution_authorization.dispatch_authorization_action(allowed),
+    @execution_authorization.runtime_action_for(
+      @execution_authorization.evaluate_account(
+        configuration,
+        tuple("customers", "read"),
+      ),
     ).unwrap(),
   )
   assert_true(
-    dispatch_authorization_matches(
+    @execution_authorization.dispatch_authorization_matches(
       allowed,
       configuration,
       tuple("customers", "read"),
@@ -25,7 +28,7 @@ test "dispatch binding preserves denial and exact delegated context" {
     ),
   )
   assert_true(
-    !dispatch_authorization_matches(
+    !@execution_authorization.dispatch_authorization_matches(
       allowed,
       configuration,
       tuple("payroll", "read"),
@@ -34,7 +37,7 @@ test "dispatch binding preserves denial and exact delegated context" {
       cid("b"),
     ),
   )
-  let request = prepare_decision_request(
+  let request = @execution_authorization.prepare_decision_request(
     delegated_match("customers"),
     configuration_cid=configuration.configuration_cid(),
     boundary=Activation,
@@ -42,11 +45,11 @@ test "dispatch binding preserves denial and exact delegated context" {
     context_cid=cid("b"),
     answering_authorities=["approver-a"],
   ).unwrap()
-  let permit = admit_host_answer(
+  let permit = @execution_authorization.admit_host_answer(
     request,
     Permit({ subject: request.subject(), authority: "approver-a", }, []),
   ).unwrap()
-  let delegated = bind_dispatch_authorization(
+  let delegated = @execution_authorization.bind_dispatch_authorization(
     configuration,
     tuple("customers", "write"),
     Activation,
@@ -54,9 +57,12 @@ test "dispatch binding preserves denial and exact delegated context" {
     cid("b"),
     delegated_action=Some(permit),
   ).unwrap()
-  assert_eq(dispatch_authorization_action(delegated), permit)
+  assert_eq(
+    @execution_authorization.dispatch_authorization_action(delegated),
+    permit,
+  )
   assert_true(
-    bind_dispatch_authorization(
+    @execution_authorization.bind_dispatch_authorization(
       configuration,
       tuple("customers", "write"),
       Activation,
@@ -67,7 +73,7 @@ test "dispatch binding preserves denial and exact delegated context" {
     is Ok(_),
   )
   assert_true(
-    bind_dispatch_authorization(
+    @execution_authorization.bind_dispatch_authorization(
       configuration,
       tuple("payroll", "write"),
       Activation,
@@ -78,7 +84,7 @@ test "dispatch binding preserves denial and exact delegated context" {
     is Err(Denied),
   )
   assert_true(
-    bind_dispatch_authorization(
+    @execution_authorization.bind_dispatch_authorization(
       configuration,
       tuple("customers", "write"),
       Activation,
@@ -89,7 +95,7 @@ test "dispatch binding preserves denial and exact delegated context" {
     is Err(ForeignDecision),
   )
   assert_true(
-    bind_dispatch_authorization(
+    @execution_authorization.bind_dispatch_authorization(
       configuration,
       tuple("customers", "write"),
       Acquisition,
@@ -100,7 +106,7 @@ test "dispatch binding preserves denial and exact delegated context" {
     is Err(ForeignDecision),
   )
   assert_true(
-    bind_dispatch_authorization(
+    @execution_authorization.bind_dispatch_authorization(
       configuration,
       tuple("customers", "write"),
       Activation,

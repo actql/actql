@@ -1,7 +1,9 @@
 ///|
 // Actual Core zero-byte reservations/delegations, with Ref physical originals.
 // No Native mapping, worker, IO or physical stop acknowledgement is simulated.
-fn backed_count_only_child_snapshot(kind : Int) -> (Ledger, LedgerUsage) raise {
+fn backed_count_only_child_snapshot(
+  kind : Int32,
+) -> (Ledger, LedgerUsage) raise {
   let child = create_ledger(backed_test_limits()).unwrap()
   match kind {
     0 => reserve_attempt(child, 0L, 0L, 0L).unwrap() |> ignore

@@ -8,7 +8,7 @@ extern "C" fn register_local_journal_capture_roots_ffi(
       @sqlite.Library,
       @crypto.Library,
       Double,
-      Int,
+      Int32,
       Int64,
     ) -> NativeLocalJournalCapture,
   ],
@@ -26,9 +26,9 @@ extern "C" fn register_local_journal_capture_roots_ffi(
     (NativeLocalJournalCapture) -> NativeLocalJournalOpenFailure?,
   ],
   cleanup_ack : FuncRef[(NativeLocalJournalCapture) -> Bool],
-  operation : FuncRef[(NativeLocalJournalCaptureReply) -> Int],
-  issue : FuncRef[(NativeLocalJournalCaptureReply) -> Int],
-  original_issue : FuncRef[(NativeLocalJournalCapture) -> Int],
+  operation : FuncRef[(NativeLocalJournalCaptureReply) -> Int32],
+  issue : FuncRef[(NativeLocalJournalCaptureReply) -> Int32],
+  original_issue : FuncRef[(NativeLocalJournalCapture) -> Int32],
 ) -> Unit = "actql_native_control_register_local_journal_roots"
 
 ///|
@@ -41,7 +41,7 @@ extern "C" fn register_local_journal_original_roots_ffi(
       @arena.InstalledArenaOriginalRead,
       @crypto.Library,
       Double,
-      Int,
+      Int32,
       Int64,
     ) -> NativeLocalJournalCapture,
   ],

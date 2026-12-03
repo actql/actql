@@ -22,33 +22,34 @@ import {
   "actql/actql/value_admission",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonbitlang/core/ref",
 }
 
 // Values
 pub fn abort_row_run(RowRun) -> Unit
 
-pub fn accept_charged_relation_document(RowRun, RowPageCharge, RowAcquisition, RelationTargetDocument, Int) -> Result[Int, RowHostIssue]
+pub fn accept_charged_relation_document(RowRun, RowPageCharge, RowAcquisition, RelationTargetDocument, Int32) -> Result[Int32, RowHostIssue]
 
-pub fn accept_charged_relation_input_document(RowRun, RowPageCharge, RowInputAcquisition, RelationTargetDocument, Int) -> Result[Int, RowHostIssue]
+pub fn accept_charged_relation_input_document(RowRun, RowPageCharge, RowInputAcquisition, RelationTargetDocument, Int32) -> Result[Int32, RowHostIssue]
 
-pub fn accept_charged_row_run_page(RowRun, RowPageCharge, Bytes) -> Result[Int, RowHostIssue]
+pub fn accept_charged_row_run_page(RowRun, RowPageCharge, Bytes) -> Result[Int32, RowHostIssue]
 
-pub fn accept_charged_row_run_projected_page(RowRun, RowPageCharge, RowSourceProjectedJsonPage) -> Result[Int, RowHostIssue]
+pub fn accept_charged_row_run_projected_page(RowRun, RowPageCharge, RowSourceProjectedJsonPage) -> Result[Int32, RowHostIssue]
 
-pub fn accept_charged_row_run_values(RowRun, RowPageCharge, Array[String], Array[Array[@value_admission.CheckedValue]]) -> Result[Int, RowHostIssue]
+pub fn accept_charged_row_run_values(RowRun, RowPageCharge, Array[String], Array[Array[@value_admission.CheckedValue]]) -> Result[Int32, RowHostIssue]
 
-pub fn accept_keyed_row_page(RowSourceRead, Bytes) -> Result[Int, RowSourceIssue]
+pub fn accept_keyed_row_page(RowSourceRead, Bytes) -> Result[Int32, RowSourceIssue]
 
-pub fn accept_local_csv_whole_response(LocalCsvWholeResponse, Bytes) -> Result[Int, LocalCsvWholeResponseIssue]
+pub fn accept_local_csv_whole_response(LocalCsvWholeResponse, Bytes) -> Result[Int32, LocalCsvWholeResponseIssue]
 
-pub fn accept_row_run_page(RowRun, Bytes) -> Result[Int, RowHostIssue]
+pub fn accept_row_run_page(RowRun, Bytes) -> Result[Int32, RowHostIssue]
 
-pub fn accept_row_run_values(RowRun, Array[String], Array[Array[@value_admission.CheckedValue]]) -> Result[Int, RowHostIssue]
+pub fn accept_row_run_values(RowRun, Array[String], Array[Array[@value_admission.CheckedValue]]) -> Result[Int32, RowHostIssue]
 
-pub fn admit_relation_document(Bytes, RowPageLimits, Int) -> Result[RelationDocument, RowSourceIssue]
+pub fn admit_relation_document(Bytes, RowPageLimits, Int32) -> Result[RelationDocument, RowSourceIssue]
 
-pub fn admit_relation_target_document(RowDeclaration, String, Array[String], Array[String]?, String, Array[String], Bytes, RowPageLimits, Int) -> Result[RelationTargetDocument, RowSourceIssue]
+pub fn admit_relation_target_document(RowDeclaration, String, Array[String], Array[String]?, String, Array[String], Bytes, RowPageLimits, Int32) -> Result[RelationTargetDocument, RowSourceIssue]
 
 pub fn admit_relation_target_key(RelationOrderedTargetDocument, @decode_core.Cursor) -> Result[RelationTargetKey, RowSourceIssue]
 
@@ -58,25 +59,25 @@ pub fn admit_row_acquisition_contracts(String, String) -> Result[@query_planning
 
 pub fn admit_row_source_get_read(Bytes, String?, RowSourceGetReadLimits) -> Result[RowSourceGetRead, RowSourceGetReadIssue]
 
-pub fn advance_keyed_row_page(RowSourceRead, Int) -> Result[RowKeyedPagePoll, RowSourceIssue]
+pub fn advance_keyed_row_page(RowSourceRead, Int32) -> Result[RowKeyedPagePoll, RowSourceIssue]
 
-pub fn advance_row_capture(RowRun, Int) -> Result[(Bool, Int64), RowHostIssue]
+pub fn advance_row_capture(RowRun, Int32) -> Result[(Bool, Int64), RowHostIssue]
 
-pub fn advance_row_capture_cleanup(RowRun, Int) -> Result[Bool, RowHostIssue]
+pub fn advance_row_capture_cleanup(RowRun, Int32) -> Result[Bool, RowHostIssue]
 
-pub fn advance_row_run_keyed_page(RowRun, Int) -> Result[RowKeyedPagePoll, RowHostIssue]
+pub fn advance_row_run_keyed_page(RowRun, Int32) -> Result[RowKeyedPagePoll, RowHostIssue]
 
-pub fn advance_row_run_listing_page(RowRun, Int, Int64) -> Result[RowListingPagePoll, RowHostIssue]
+pub fn advance_row_run_listing_page(RowRun, Int32, Int64) -> Result[RowListingPagePoll, RowHostIssue]
 
-pub fn advance_row_source_cursor_progress(RowSourceCursorProgress, Int, Int, RowSourceProjectedJsonPage, RowSourceProjectedJsonPage) -> Result[Bool, RowSourceCursorIssue]
+pub fn advance_row_source_cursor_progress(RowSourceCursorProgress, Int32, Int32, RowSourceProjectedJsonPage, RowSourceProjectedJsonPage) -> Result[Bool, RowSourceCursorIssue]
 
-pub fn advance_row_source_cursor_progress_from_provider_page(RowSourceCursorProgress, Int, Int, Int, String?) -> Result[Bool, RowSourceCursorIssue]
+pub fn advance_row_source_cursor_progress_from_provider_page(RowSourceCursorProgress, Int32, Int32, Int32, String?) -> Result[Bool, RowSourceCursorIssue]
 
 pub fn begin_charged_row_run_keyed_page(RowRun, RowPageCharge, Bytes) -> Result[Unit, RowHostIssue]
 
 pub fn begin_charged_row_run_listing_page(RowRun, RowPageCharge, Bytes, Int64) -> Result[Unit, RowHostIssue]
 
-pub fn begin_declared_keyed_row_read(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, @sourceview_resolution.KeyedRowRequest, String, RowDeclaredView, RowPageLimits, Int, @execution_relation.ValueLimits, @sourceview_resolution.RequestLimits, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[RowSourceRead, RowSourceIssue]
+pub fn begin_declared_keyed_row_read(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, @sourceview_resolution.KeyedRowRequest, String, RowDeclaredView, RowPageLimits, Int32, @execution_relation.ValueLimits, @sourceview_resolution.RequestLimits, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[RowSourceRead, RowSourceIssue]
 
 pub fn begin_keyed_row_page(RowSourceRead, Bytes) -> Result[Unit, RowSourceIssue]
 
@@ -88,7 +89,7 @@ pub fn begin_local_csv_whole_response(LocalCsvWholeResponse) -> Result[Unit, Loc
 
 pub fn begin_row_capture(RowRun) -> Result[Unit, RowHostIssue]
 
-pub fn begin_row_run(RowRun, Int, Int, Int, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]
+pub fn begin_row_run(RowRun, Int32, Int32, Int32, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]
 
 pub fn begin_row_run_keyed_page(RowRun, Bytes) -> Result[Unit, RowHostIssue]
 
@@ -98,7 +99,7 @@ pub fn begin_row_run_listing_request(RowRun, String?, Int64) -> Result[Unit, Row
 
 pub fn begin_row_run_response_attempt(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]
 
-pub fn begin_row_run_with_page_limits(RowRun, RowPageLimits, Int, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]
+pub fn begin_row_run_with_page_limits(RowRun, RowPageLimits, Int32, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]
 
 pub fn bind_declared_file_read_profile(RowDeclaration, String, RowDeclaration, String, DeclaredFileReadFields) -> Result[RowDeclaration, RowMappingIssue]
 
@@ -106,9 +107,9 @@ pub fn bind_installed_row_read_profile(RowDeclaration, String) -> Result[RowDecl
 
 pub fn bind_row_run_response_borrow_cleanup(RowRunResponseBorrow, () -> Bool) -> Result[Unit, RowHostIssue]
 
-pub fn borrow_row_captured_input_originals(Array[RowCapturedInput], @physical_resources.Ledger, Int) -> RowCapturedInputs?
+pub fn borrow_row_captured_input_originals(Array[RowCapturedInput], @physical_resources.Ledger, Int32) -> RowCapturedInputs?
 
-pub fn borrow_row_captured_inputs(Array[RowSourceCapture], @physical_resources.Ledger, Int) -> RowCapturedInputs?
+pub fn borrow_row_captured_inputs(Array[RowSourceCapture], @physical_resources.Ledger, Int32) -> RowCapturedInputs?
 
 pub fn borrow_row_input_run_responses(RowRun, RowInputAcquisition) -> Result[RowRunResponseBorrow, RowHostIssue]
 
@@ -128,13 +129,13 @@ pub fn check_native_row_input_original(RowRun, RowInputAcquisition) -> Result[Un
 
 pub fn[R, S] check_project_mock_writable_collections(Array[R], Array[ProjectMockWriteDeclaration], Array[S], (R) -> String, (R) -> Array[String], (S) -> Array[R], (S) -> Array[ProjectMockWriteDeclaration]) -> Bool
 
-pub fn check_relation_target_update(RelationTargetDocument, RelationTargetRow, String, String, Int) -> Result[Unit, RowSourceIssue]
+pub fn check_relation_target_update(RelationTargetDocument, RelationTargetRow, String, String, Int32) -> Result[Unit, RowSourceIssue]
 
 pub fn check_row_acquisition_original(RowAcquisition, RowDeclaration, @query_planning.QueryRequirement) -> Result[Unit, RowHostIssue]
 
-pub fn check_row_capture_compute_binding(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int) -> Bool
+pub fn check_row_capture_compute_binding(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int32) -> Bool
 
-pub fn check_row_capture_compute_original(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int) -> Bool
+pub fn check_row_capture_compute_original(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int32) -> Bool
 
 pub fn check_row_input_acquisition_declaration(RowInputAcquisition, RowDeclaration) -> Result[Unit, RowHostIssue]
 
@@ -142,7 +143,7 @@ pub fn check_row_input_acquisition_original(RowInputAcquisition, RowDeclaration,
 
 pub fn check_row_input_capture_run(RowSourceCapture, RowRun) -> Result[Unit, RowHostIssue]
 
-pub fn check_row_input_compute_binding(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int) -> Result[Unit, RowHostIssue]
+pub fn check_row_input_compute_binding(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int32) -> Result[Unit, RowHostIssue]
 
 pub fn check_row_keyed_acquisition_original(RowKeyedAcquisition, RowDeclaration) -> Result[Unit, RowHostIssue]
 
@@ -154,7 +155,7 @@ pub fn cleanup_row_capture(RowRun) -> Result[Bool, RowHostIssue]
 
 pub fn close_accounted_row_run(RowRun) -> Result[Unit, RowHostIssue]
 
-pub fn close_restored_row_original_input(RowRestoredOriginalInput, Int) -> Bool
+pub fn close_restored_row_original_input(RowRestoredOriginalInput, Int32) -> Bool
 
 pub fn close_row_run(RowRun) -> Unit
 
@@ -166,7 +167,7 @@ pub fn consume_row_run_observation_charge(RowRun, RowPageCharge) -> Result[Unit,
 
 pub fn consume_row_run_response_charge(RowRun, RowPageCharge) -> Result[Unit, RowHostIssue]
 
-pub fn declared_file_read_profile_construction_inventory(RowDeclaration, RowDeclaration, DeclaredFileReadFields, prior_profiles? : Int) -> @execution_relation.PreparationRepresentationUnits?
+pub fn declared_file_read_profile_construction_inventory(RowDeclaration, RowDeclaration, DeclaredFileReadFields, prior_profiles? : Int32) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn declared_row_view(String, String, String, Array[String], String, String) -> RowDeclaredView
 
@@ -178,7 +179,7 @@ pub fn discard_relation_target_row_original(RelationTargetRow) -> Bool
 
 pub fn emit_relation_target_key(RelationTargetKey, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn encode_local_csv_page(Bytes, Array[String], Array[Bool], Array[String], Int, Int, Int, Int) -> Result[String, LocalCsvPageIssue]
+pub fn encode_local_csv_page(Bytes, Array[String], Array[Bool], Array[String], Int32, Int32, Int32, Int32) -> Result[String, LocalCsvPageIssue]
 
 pub fn ensure_row_run_response_transfer_capacity(RowRunResponseBorrow, Int64) -> Result[Unit, RowHostIssue]
 
@@ -222,7 +223,7 @@ pub fn keyed_row_capacity_matches(RowKeyedCapacity, @lowering_relation.BoundPrep
 
 pub fn keyed_row_capacity_target(RowKeyedCapacity, RowDeclaration) -> Result[(String, Array[String]), RowHostIssue]
 
-pub fn keyed_row_capture_dimensions(RowKeyedSourceCapture) -> (Int, Int)
+pub fn keyed_row_capture_dimensions(RowKeyedSourceCapture) -> (Int32, Int32)
 
 pub fn keyed_row_capture_export_construction_capacity(RowKeyedSourceCapture) -> @execution_relation.ExecutionCapacity?
 
@@ -234,7 +235,7 @@ pub fn keyed_row_capture_read(RowKeyedSourceCapture) -> Result[@execution_relati
 
 pub fn keyed_row_read_facts(RowSourceRead) -> @sourceview_resolution.KeyedSourceFacts?
 
-pub fn keyed_row_read_usage(RowSourceRead) -> (Int, Int64, Int64)
+pub fn keyed_row_read_usage(RowSourceRead) -> (Int32, Int64, Int64)
 
 pub fn local_csv_page_issue_code(LocalCsvPageIssue) -> String
 
@@ -250,9 +251,9 @@ pub fn local_file_declaration_export(RowDeclaration) -> Result[String, RowHostIs
 
 pub fn local_file_declaration_export_capacity(RowDeclaration) -> Result[@execution_relation.ExecutionCapacity, RowHostIssue]
 
-pub fn local_file_max_csv_views() -> Int
+pub fn local_file_max_csv_views() -> Int32
 
-pub fn local_file_source_specification_construction_capacity(String, String, LocalFileSourceDeclarationLimits, Int) -> Result[Int64, RowHostIssue]
+pub fn local_file_source_specification_construction_capacity(String, String, LocalFileSourceDeclarationLimits, Int32) -> Result[Int64, RowHostIssue]
 
 pub fn local_file_store_declaration_wires(RowDeclaration) -> (String, String, String)?
 
@@ -278,13 +279,13 @@ pub fn prepare_keyed_row_acquisition(@lowering_relation.BoundPrepared, @sourcevi
 
 pub fn prepare_keyed_row_capacity(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, RowDeclaration, RowKeyedLimits) -> Result[RowKeyedCapacity, RowHostIssue]
 
-pub fn prepare_local_csv_table(String, @decode_core.Cursor, Int, Int) -> Result[LocalCsvTable?, LocalCsvTableIssue]
+pub fn prepare_local_csv_table(String, @decode_core.Cursor, Int32, Int32) -> Result[LocalCsvTable?, LocalCsvTableIssue]
 
-pub fn prepare_local_csv_whole_response(RowRunResponseBorrow, RowDeclaration, LocalCsvTable, LocalCsvPageTransport, Int) -> Result[LocalCsvWholeResponse, LocalCsvWholeResponseIssue]
+pub fn prepare_local_csv_whole_response(RowRunResponseBorrow, RowDeclaration, LocalCsvTable, LocalCsvPageTransport, Int32) -> Result[LocalCsvWholeResponse, LocalCsvWholeResponseIssue]
 
-pub fn prepare_local_file_source_declaration(String, String, Bool, LocalFileSourceDeclarationLimits, Array[RowRelationViewSpec], csv_classification? : (Int, @check_environment.DataClassification)?) -> Result[PreparedLocalFileSourceDeclaration, RowHostIssue]
+pub fn prepare_local_file_source_declaration(String, String, Bool, LocalFileSourceDeclarationLimits, Array[RowRelationViewSpec], csv_classification? : (Int32, @check_environment.DataClassification)?) -> Result[PreparedLocalFileSourceDeclaration, RowHostIssue]
 
-pub fn prepare_project_mock_write_declarations(Json, RowDeclaration) -> Result[Array[ProjectMockWriteDeclaration], RowMappingIssue]
+pub fn prepare_project_mock_write_declarations(@json.Json, RowDeclaration) -> Result[Array[ProjectMockWriteDeclaration], RowMappingIssue]
 
 pub fn prepare_relation_document_contract(RowDeclaration, String, String, RowPageLimits) -> Result[RelationDocumentPreparedContract, RowMappingIssue]
 
@@ -292,13 +293,13 @@ pub fn prepare_relation_document_key_contract(RowDeclaration, String, Array[Stri
 
 pub fn prepare_relation_row_write_mapping(RowDeclaration, String, String, RowRelationWriteSpec, Array[RowMappingSource], RowDeclarationLimits) -> Result[RowMapping, RowMappingIssue]
 
-pub fn prepare_relation_target_delete(RelationTargetDocument, RelationTargetRow, String, Int) -> Result[Bytes, RowSourceIssue]
+pub fn prepare_relation_target_delete(RelationTargetDocument, RelationTargetRow, String, Int32) -> Result[Bytes, RowSourceIssue]
 
 pub fn prepare_relation_target_insert(RelationDocument, RelationDocumentPreparedContract, Array[String], Array[String]?, String, String) -> Result[Bytes, RowSourceIssue]
 
 pub fn prepare_relation_target_insert_with_key(RelationDocument, RelationDocumentPreparedKey, Array[String], Array[String]?, String, String) -> Result[Bytes, RowSourceIssue]
 
-pub fn prepare_relation_target_update(RelationTargetDocument, RelationTargetRow, String, String, Int) -> Result[Bytes, RowSourceIssue]
+pub fn prepare_relation_target_update(RelationTargetDocument, RelationTargetRow, String, String, Int32) -> Result[Bytes, RowSourceIssue]
 
 pub fn prepare_row_acquisition(RowDeclaration, @query_planning.QueryRequirement, String, String, listing_policy? : @capacity_policy.Policy?) -> Result[RowAcquisition, RowHostIssue]
 
@@ -316,7 +317,7 @@ pub fn prepare_row_mapping(RowDeclaration, String, String, Array[RowMappingSourc
 
 pub fn prepare_row_source(@query_planning.QueryRequirement, RowDeclaration) -> Result[RowSourcePreparation, RowSourceIssue]
 
-pub fn prepare_row_source_cursor_progress(Int, Int, Int, Int) -> Result[RowSourceCursorProgress, RowSourceCursorIssue]
+pub fn prepare_row_source_cursor_progress(Int32, Int32, Int32, Int32) -> Result[RowSourceCursorProgress, RowSourceCursorIssue]
 
 pub fn prepare_row_update_mapping(RowDeclaration, String, String, Array[RowMappingSource]) -> Result[RowMapping, RowMappingIssue]
 
@@ -324,9 +325,9 @@ pub fn project_local_csv_relation_view(String, Array[String], Array[Bool], Array
 
 pub fn project_mock_row_page_limits() -> RowPageLimits
 
-pub fn project_mock_row_selection(Json, RowDeclaredView) -> Result[ProjectMockRowSelection, RowHostIssue]
+pub fn project_mock_row_selection(@json.Json, RowDeclaredView) -> Result[ProjectMockRowSelection, RowHostIssue]
 
-pub fn project_relation_declaration_input(Json, Int, Int, Int) -> Result[String, RowHostIssue]
+pub fn project_relation_declaration_input(@json.Json, Int32, Int32, Int32) -> Result[String, RowHostIssue]
 
 pub fn project_relation_declaration_wire_input(String) -> Result[String, RowHostIssue]
 
@@ -338,15 +339,15 @@ pub fn project_relation_target_document_with_key(RelationDocument, RowDeclaratio
 
 pub fn project_row_declaration(String, String, String, String, String, Array[String], Array[RowDeclaredView], Array[String], String, String) -> Result[RowDeclaration, RowDeclarationIssue]
 
-pub fn project_row_source_json_page(Bytes, Array[String], Bool, Array[String], Int, Int, Int, Int, Int) -> Result[RowSourceJsonPage, RowSourceJsonPageIssue]
+pub fn project_row_source_json_page(Bytes, Array[String], Bool, Array[String], Int32, Int32, Int32, Int32, Int32) -> Result[RowSourceJsonPage, RowSourceJsonPageIssue]
 
-pub fn project_row_source_typed_json_page(Bytes, Array[String], Bool, Array[String], Int, Int, Int, Int, Int) -> Result[RowSourceProjectedJsonPage, RowSourceJsonPageIssue]
+pub fn project_row_source_typed_json_page(Bytes, Array[String], Bool, Array[String], Int32, Int32, Int32, Int32, Int32) -> Result[RowSourceProjectedJsonPage, RowSourceJsonPageIssue]
 
 pub fn relation_document_construction_inventory(RowPageLimits, Array[RelationDocumentProjectionConstruction]) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn relation_document_key_metadata_capacity(RowDeclaration, String, RowPageLimits, Int) -> @execution_relation.ExecutionCapacity?
+pub fn relation_document_key_metadata_capacity(RowDeclaration, String, RowPageLimits, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn relation_document_key_metadata_construction_inventory(RowPageLimits, Int) -> @execution_relation.PreparationRepresentationUnits?
+pub fn relation_document_key_metadata_construction_inventory(RowPageLimits, Int32) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn relation_document_key_prepared_contract(RelationDocumentPreparedKey) -> RelationDocumentPreparedContract
 
@@ -364,7 +365,7 @@ pub fn relation_document_projection_retained_inventory(RelationDocumentProjectio
 
 pub fn relation_document_raw_construction_inventory(RowPageLimits) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn relation_document_text_contract_nodes(@value_contract.Contract) -> Int?
+pub fn relation_document_text_contract_nodes(@value_contract.Contract) -> Int32?
 
 pub fn relation_document_usage(RelationDocument) -> RelationDocumentUsage?
 
@@ -376,15 +377,15 @@ pub fn relation_restore_construction_inventory(String, String, String, String, A
 
 pub fn relation_target_before(RelationTargetRow) -> String?
 
-pub fn relation_target_insert_workspace_inventory(RelationDocumentPreparedContract, Int, Int, Int) -> @execution_relation.PreparationRepresentationUnits?
+pub fn relation_target_insert_workspace_inventory(RelationDocumentPreparedContract, Int32, Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn relation_target_key_wire_workspace_inventory(RelationDocumentPreparedKey, Int) -> @execution_relation.PreparationRepresentationUnits?
+pub fn relation_target_key_wire_workspace_inventory(RelationDocumentPreparedKey, Int32) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn relation_target_ordered_insert_workspace_inventory(RelationDocumentPreparedKey, Int, Int, Int) -> @execution_relation.PreparationRepresentationUnits?
+pub fn relation_target_ordered_insert_workspace_inventory(RelationDocumentPreparedKey, Int32, Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn relation_target_row_count(RelationTargetDocument) -> Int?
+pub fn relation_target_row_count(RelationTargetDocument) -> Int32?
 
-pub fn relation_target_row_identity(RelationTargetDocument, Int) -> String?
+pub fn relation_target_row_identity(RelationTargetDocument, Int32) -> String?
 
 pub fn relation_target_text(RelationTargetRow, String) -> String?
 
@@ -392,9 +393,9 @@ pub fn relation_target_text_bytes(RelationTargetRow, String) -> Bytes?
 
 pub fn relation_target_version(RelationTargetRow) -> String?
 
-pub fn relation_target_write_wire_construction(@value_contract.Contract, RowPageLimits, Int, Int, deleting~ : Bool) -> RelationTargetWriteWireConstruction?
+pub fn relation_target_write_wire_construction(@value_contract.Contract, RowPageLimits, Int32, Int32, deleting~ : Bool) -> RelationTargetWriteWireConstruction?
 
-pub fn restore_project_mock_relation_declaration(String, Json, Int, Int, Int) -> Result[RowDeclaration, RowHostIssue]
+pub fn restore_project_mock_relation_declaration(String, @json.Json, Int32, Int32, Int32) -> Result[RowDeclaration, RowHostIssue]
 
 pub fn restore_relation_row_declaration(String, String, String, String, String?) -> Result[RowDeclaration, RowHostIssue]
 
@@ -412,21 +413,21 @@ pub fn restored_row_original_read(RowRestoredOriginalInput) -> @execution_relati
 
 pub fn retain_keyed_row_run(RowRun) -> Result[RowKeyedSourceCapture, RowHostIssue]
 
-pub fn retain_row_capture_task(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int) -> Result[Unit, RowHostIssue]
+pub fn retain_row_capture_task(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int32) -> Result[Unit, RowHostIssue]
 
-pub fn retain_row_captured_input_originals(Array[RowCapturedInput], @physical_resources.Ledger, Int) -> RowCapturedInputs?
+pub fn retain_row_captured_input_originals(Array[RowCapturedInput], @physical_resources.Ledger, Int32) -> RowCapturedInputs?
 
-pub fn retain_row_captured_inputs(Array[RowSourceCapture], @physical_resources.Ledger, Int) -> RowCapturedInputs?
+pub fn retain_row_captured_inputs(Array[RowSourceCapture], @physical_resources.Ledger, Int32) -> RowCapturedInputs?
 
 pub fn retire_local_csv_whole_response(LocalCsvWholeResponse, Int64?) -> Result[Unit, LocalCsvWholeResponseIssue]
 
 pub fn retire_row_run_response_workspace(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]
 
-pub fn row_acquisition_column_contract(RowAcquisition, Int) -> @value_contract.Contract?
+pub fn row_acquisition_column_contract(RowAcquisition, Int32) -> @value_contract.Contract?
 
 pub fn row_acquisition_columns(RowAcquisition) -> Array[String]
 
-pub fn row_acquisition_contracts_construction_capacity(Int, Int) -> @execution_relation.ExecutionCapacity?
+pub fn row_acquisition_contracts_construction_capacity(Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn row_acquisition_execution_capacity(RowAcquisition) -> Int64
 
@@ -436,7 +437,7 @@ pub fn row_acquisition_listing_capacity(RowAcquisition, @execution_relation.Exec
 
 pub fn row_acquisition_listing_report_bounds(RowAcquisition) -> Result[(Int64, Int64), RowSourceIssue]
 
-pub fn row_acquisition_max_rows(RowAcquisition) -> Int
+pub fn row_acquisition_max_rows(RowAcquisition) -> Int32
 
 pub fn row_acquisition_provider_capacity(RowAcquisition, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
 
@@ -454,13 +455,13 @@ pub fn row_capture_original_prefix_requirement(RowSourceCapture, @physical_resou
 
 pub fn row_capture_original_read(RowSourceCapture) -> @execution_relation.SuppliedRelationRead?
 
-pub fn row_capture_schema_columns(RowSourceCapture, @execution_query.CapturedInputSource) -> Int?
+pub fn row_capture_schema_columns(RowSourceCapture, @execution_query.CapturedInputSource) -> Int32?
 
 pub fn row_capture_source(RowSourceCapture) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
 
-pub fn row_captured_input_at(RowCapturedInputs, Int) -> RowSourceCapture?
+pub fn row_captured_input_at(RowCapturedInputs, Int32) -> RowSourceCapture?
 
-pub fn row_captured_input_requirement_at(RowCapturedInputs, Int) -> @query_planning.QueryRequirement?
+pub fn row_captured_input_requirement_at(RowCapturedInputs, Int32) -> @query_planning.QueryRequirement?
 
 pub fn row_captured_input_source(RowCapturedInput) -> @execution_query.CapturedInputSource?
 
@@ -468,19 +469,19 @@ pub fn row_captured_input_source_original(RowCapturedInput) -> @sourceview_resol
 
 pub fn row_captured_inputs_borrowed_available(RowCapturedInputs, @physical_resources.Ledger) -> Bool
 
-pub fn row_captured_inputs_construction_inventory(Int) -> @execution_relation.PreparationRepresentationUnits?
+pub fn row_captured_inputs_construction_inventory(Int32) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn row_captured_inputs_count(RowCapturedInputs) -> Int
+pub fn row_captured_inputs_count(RowCapturedInputs) -> Int32
 
 pub fn row_captured_inputs_live(RowCapturedInputs, @physical_resources.Ledger) -> Bool
 
-pub fn row_captured_inputs_source_at(RowCapturedInputs, Int) -> @execution_query.CapturedInputSource?
+pub fn row_captured_inputs_source_at(RowCapturedInputs, Int32) -> @execution_query.CapturedInputSource?
 
-pub fn row_captured_inputs_source_original_at(RowCapturedInputs, Int) -> @sourceview_resolution.SourceAcquisition?
+pub fn row_captured_inputs_source_original_at(RowCapturedInputs, Int32) -> @sourceview_resolution.SourceAcquisition?
 
-pub fn row_captured_inputs_source_same_original(RowCapturedInputs, Int, @execution_query.CapturedInputSource) -> Bool
+pub fn row_captured_inputs_source_same_original(RowCapturedInputs, Int32, @execution_query.CapturedInputSource) -> Bool
 
-pub fn row_captures_original_keyed_child_available(RowCapturedInputs, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, Int, prefix? : @physical_resources.Reservation?) -> Bool
+pub fn row_captures_original_keyed_child_available(RowCapturedInputs, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, Int32, prefix? : @physical_resources.Reservation?) -> Bool
 
 pub fn row_captures_original_keyed_lookup_dependents_retired(RowCapturedInputs, @physical_resources.Ledger, @physical_resources.Reservation, prefix? : @physical_resources.Reservation?) -> Bool
 
@@ -488,7 +489,7 @@ pub fn row_captures_original_keyed_prefix_dependents_retired(RowCapturedInputs, 
 
 pub fn row_captures_original_keyed_preparation_available(RowCapturedInputs, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, prefix? : @physical_resources.Reservation?) -> Bool
 
-pub fn row_captures_original_keyed_serialization_available(RowCapturedInputs, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, @physical_resources.Reservation, Int) -> Bool
+pub fn row_captures_original_keyed_serialization_available(RowCapturedInputs, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, @physical_resources.Reservation, Int32) -> Bool
 
 pub fn row_captures_original_prefix_available(RowCapturedInputs, @physical_resources.Ledger, prefix? : @physical_resources.Reservation?) -> Bool
 
@@ -508,9 +509,9 @@ pub fn row_declaration_view(RowDeclaration, String) -> RowDeclaredView?
 
 pub fn row_input_acquisition_capacity(RowInputAcquisition, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
 
-pub fn row_input_acquisition_column_contract(RowInputAcquisition, Int) -> @value_contract.Contract?
+pub fn row_input_acquisition_column_contract(RowInputAcquisition, Int32) -> @value_contract.Contract?
 
-pub fn row_input_acquisition_column_count(RowInputAcquisition) -> Int
+pub fn row_input_acquisition_column_count(RowInputAcquisition) -> Int32
 
 pub fn row_input_acquisition_columns(RowInputAcquisition) -> Array[String]
 
@@ -522,7 +523,7 @@ pub fn row_input_acquisition_limits(RowInputAcquisition) -> RowInputLimits
 
 pub fn row_input_acquisition_matches_source(RowInputAcquisition, @sourceview_resolution.SourceAcquisition) -> Bool
 
-pub fn row_input_acquisition_max_rows(RowInputAcquisition) -> Int
+pub fn row_input_acquisition_max_rows(RowInputAcquisition) -> Int32
 
 pub fn row_input_acquisition_request_wire(RowInputAcquisition) -> Result[String, RowHostIssue]
 
@@ -534,7 +535,7 @@ pub fn row_input_acquisition_target_resource(RowInputAcquisition) -> String
 
 pub fn row_input_capture_identity(RowInputAcquisition) -> Array[String]?
 
-pub fn row_input_capture_schema_geometry(RowInputAcquisition) -> (Int, Int, Int, Int)?
+pub fn row_input_capture_schema_geometry(RowInputAcquisition) -> (Int32, Int32, Int32, Int32)?
 
 pub fn row_keyed_acquisition_resource(RowKeyedAcquisition) -> String
 
@@ -570,9 +571,9 @@ pub fn row_source_cursor_has_next(RowSourceCursorProgress) -> Bool
 
 pub fn row_source_cursor_next(RowSourceCursorProgress) -> Result[String, RowSourceCursorIssue]
 
-pub fn row_source_cursor_remaining_rows(RowSourceCursorProgress, Int, Int) -> Result[Int, RowSourceCursorIssue]
+pub fn row_source_cursor_remaining_rows(RowSourceCursorProgress, Int32, Int32) -> Result[Int32, RowSourceCursorIssue]
 
-pub fn row_source_cursor_request_rows(RowSourceCursorProgress, Int, Int, Int?) -> Result[Int, RowSourceCursorIssue]
+pub fn row_source_cursor_request_rows(RowSourceCursorProgress, Int32, Int32, Int32?) -> Result[Int32, RowSourceCursorIssue]
 
 pub fn row_source_get_page_construction_capacity(RowSourceGetRead) -> @execution_relation.ExecutionCapacity?
 
@@ -584,11 +585,11 @@ pub fn row_source_get_read_construction_capacity(RowSourceGetReadLimits) -> @exe
 
 pub fn row_source_get_read_construction_inventory(RowSourceGetReadLimits) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn row_source_get_read_metadata(RowSourceGetRead) -> Result[(String, Bool, Int, Int, Int), RowSourceGetReadIssue]
+pub fn row_source_get_read_metadata(RowSourceGetRead) -> Result[(String, Bool, Int32, Int32, Int32), RowSourceGetReadIssue]
 
 pub fn row_source_get_read_original_wire(RowSourceGetRead) -> Result[String, RowSourceGetReadIssue]
 
-pub fn row_source_get_read_page(RowSourceGetRead, Int, Int, String?) -> Result[RowSourceGetPageRequest, RowSourceGetReadIssue]
+pub fn row_source_get_read_page(RowSourceGetRead, Int32, Int32, String?) -> Result[RowSourceGetPageRequest, RowSourceGetReadIssue]
 
 pub fn row_source_get_request_construction_capacity(@execution_relation.ExecutionCapacity, Array[@execution_relation.ExecutionCapacity]) -> @execution_relation.ExecutionCapacity?
 
@@ -598,7 +599,7 @@ pub fn row_source_json_page_next_cursor(RowSourceJsonPage) -> Result[String, Row
 
 pub fn row_source_json_page_original(RowSourceJsonPage) -> RowSourceProjectedJsonPage
 
-pub fn row_source_json_page_row_count(RowSourceJsonPage) -> Int
+pub fn row_source_json_page_row_count(RowSourceJsonPage) -> Int32
 
 pub fn row_source_json_page_rows_wire(RowSourceJsonPage) -> String
 
@@ -610,11 +611,11 @@ pub fn row_source_typed_json_page_has_next_cursor(RowSourceProjectedJsonPage) ->
 
 pub fn row_source_typed_json_page_next_cursor(RowSourceProjectedJsonPage) -> Result[String, RowSourceJsonPageIssue]
 
-pub fn row_source_typed_json_page_row_count(RowSourceProjectedJsonPage) -> Int
+pub fn row_source_typed_json_page_row_count(RowSourceProjectedJsonPage) -> Int32
 
 pub fn row_update_mapping_construction_capacity(RowDeclaration, String, String, String) -> @execution_relation.ExecutionCapacity?
 
-pub fn single_relation_declaration_construction_inventory(Int, Int, Int, Int, Int, Int, Int, Int, RowDeclarationLimits) -> @execution_relation.PreparationRepresentationUnits?
+pub fn single_relation_declaration_construction_inventory(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, RowDeclarationLimits) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn start_accounted_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]
 
@@ -628,7 +629,7 @@ pub fn start_accounted_row_input_acquisition(RowInputAcquisition, @execution_rel
 
 pub fn start_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]
 
-pub fn start_original_accounted_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, Int, Int64, Int64, (RowAttempt) -> Bool, prefix? : @physical_resources.Reservation?) -> Result[RowRun, RowHostIssue]
+pub fn start_original_accounted_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, Int32, Int64, Int64, (RowAttempt) -> Bool, prefix? : @physical_resources.Reservation?) -> Result[RowRun, RowHostIssue]
 
 pub fn start_row_acquisition(RowAcquisition, String, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]
 
@@ -648,6 +649,7 @@ pub(all) struct DeclaredFileReadFields {
   key_path : Array[String]
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalCsvPageIssue {
   InvalidLocalCsvLimits
   InvalidLocalCsvColumns
@@ -664,7 +666,7 @@ pub(all) enum LocalCsvPageIssue {
   LocalCsvFieldLimit
   LocalCsvRowsLimit
   LocalFilesPageBytesLimit
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct LocalCsvPageTransport {
   transfer_bytes : Int64
@@ -679,23 +681,24 @@ pub(all) struct LocalCsvTable {
   keys : Array[String]
   view : RowRelationViewSpec
 }
-pub fn LocalCsvTable::observed_extent_transport(Self, LocalCsvPageTransport, Int, Int64) -> (LocalCsvPageTransport, Int)?
+pub fn LocalCsvTable::observed_extent_transport(Self, LocalCsvPageTransport, Int32, Int64) -> (LocalCsvPageTransport, Int32)?
 pub fn LocalCsvTable::page_transport(Self, Int64, Int64, Int64, Int64) -> LocalCsvPageTransport?
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalCsvTableIssue {
   InvalidLocalCsvResource
   InvalidLocalCsvPath
   InvalidLocalCsvColumns
   InvalidLocalCsvKey
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct LocalCsvTableMetadataGeometry {
-  width : Int
-  key_count : Int
+  width : Int32
+  key_count : Int32
   field_text_units : Int64
   key_text_units : Int64
-  schema_bytes : Int
-  facts_bytes : Int
+  schema_bytes : Int32
+  facts_bytes : Int32
 }
 
 pub struct LocalCsvWholeResponse {
@@ -708,14 +711,14 @@ pub(all) enum LocalCsvWholeResponseIssue {
 }
 
 pub(all) struct LocalFileSourceDeclarationLimits {
-  max_files : Int
-  max_entries : Int
-  max_pages : Int
-  max_attempts : Int
-  max_listing_bytes : Int
-  max_duration_ms : Int
-  max_path_bytes : Int
-  max_page_bytes : Int
+  max_files : Int32
+  max_entries : Int32
+  max_pages : Int32
+  max_attempts : Int32
+  max_listing_bytes : Int32
+  max_duration_ms : Int32
+  max_path_bytes : Int32
+  max_page_bytes : Int32
 }
 
 pub struct LocalFileStoreTargetIdentity {
@@ -756,22 +759,23 @@ type RelationDocumentPreparedKey
 
 pub(all) struct RelationDocumentProjectionConstruction {
   original : @value_contract.Contract
-  items_path_depth : Int
-  key_path_depth : Int?
-  writable_fields : Int
+  items_path_depth : Int32
+  key_path_depth : Int32?
+  writable_fields : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RelationDocumentUsage {
-  raw_bytes : Int
-  raw_nodes : Int
-  raw_depth : Int
-  raw_text_bytes : Int
-  projection_attempts : Int
-  projections : Int
+  raw_bytes : Int32
+  raw_nodes : Int32
+  raw_depth : Int32
+  raw_text_bytes : Int32
+  projection_attempts : Int32
+  projections : Int32
   projected_rows : Int64
   projected_cells : Int64
-  remaining_work : Int
-} derive(Eq, @debug.Debug)
+  remaining_work : Int32
+}
 
 type RelationOrderedTargetDocument
 
@@ -786,7 +790,7 @@ pub struct RelationTargetRow {
 }
 
 pub struct RelationTargetWriteWireConstruction {
-  change_limits : (Int, Int, Int)
+  change_limits : (Int32, Int32, Int32)
   encoded_change_bytes : Int64
   replacement_bytes : Int64
   value_writer_cost : Int64
@@ -831,6 +835,7 @@ pub struct RowDeclaration {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RowDeclarationIssue {
   InvalidConnectorId
   InvalidRegistration
@@ -839,15 +844,16 @@ pub(all) enum RowDeclarationIssue {
   UnsupportedType(String)
   DuplicateName(String)
   OutputLimit
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RowDeclarationLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_views : Int
-  max_fields : Int
-} derive(Eq, @debug.Debug)
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_views : Int32
+  max_fields : Int32
+}
 
 pub struct RowDeclaredView {
   resource : String
@@ -874,11 +880,12 @@ pub(all) enum RowEvidenceIssue {
   Artifact(@query_planning.QueryArtifactIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RowField {
   name : String
   value_type : String
   nullable : Bool
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum RowHostIssue {
   InvalidSpecification
@@ -905,7 +912,7 @@ pub(all) enum RowHostIssue {
 type RowInputAcquisition
 
 pub(all) struct RowInputLimits {
-  max_rows : Int
+  max_rows : Int32
   page : RowPageLimits
   retention : @execution_relation.ValueLimits
   wire : @execution_relation.RowWireLimits
@@ -923,15 +930,15 @@ pub(all) struct RowKeyedLimits {
 }
 
 pub enum RowKeyedPagePoll {
-  KeyedPageContinue(work~ : Int)
-  KeyedPageComplete(rows~ : Int, work~ : Int)
+  KeyedPageContinue(work~ : Int32)
+  KeyedPageComplete(rows~ : Int32, work~ : Int32)
 }
 
 type RowKeyedSourceCapture
 
 pub enum RowListingPagePoll {
-  ListingPageContinue(work~ : Int)
-  ListingPageComplete(rows~ : Int, work~ : Int)
+  ListingPageContinue(work~ : Int32)
+  ListingPageComplete(rows~ : Int32, work~ : Int32)
 }
 
 pub struct RowMapping {
@@ -943,6 +950,7 @@ pub struct RowMapping {
   omittable : Array[String]
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RowMappingIssue {
   InvalidSpecification
   NotWritable(String)
@@ -952,13 +960,14 @@ pub(all) enum RowMappingIssue {
   MissingRequiredField(String)
   InvalidNullBehavior(String)
   OutputLimit
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RowMappingSource {
   target : String
   field : String
   null_behavior : String
-} derive(Eq, @debug.Debug)
+}
 
 type RowObservation
 
@@ -974,12 +983,13 @@ pub(all) enum RowOriginalCaptureIssue {
 
 type RowPageCharge
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RowPageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-} derive(Eq, @debug.Debug)
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+}
 
 pub(all) struct RowRelationViewSpec {
   resource : String
@@ -991,19 +1001,21 @@ pub(all) struct RowRelationViewSpec {
   acquisition_wire : String?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RowRelationWriteKind {
   RelationCreate
   RelationUpdate
   RelationKeyUpsert(native_identity~ : String, update_permission~ : String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RowRelationWriteSpec {
   kind : RowRelationWriteKind
   writable_fields : Array[String]
   required_fields : Array[String]
   permission : String
   approval : String
-} derive(Eq, @debug.Debug)
+}
 
 pub enum RowResponseSelection {
   QueryResponse(RowAcquisition)
@@ -1020,6 +1032,7 @@ pub struct RowRunResponseBorrow {
 
 type RowSourceCapture
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RowSourceCursorIssue {
   InvalidLimits
   ProgressMismatch
@@ -1030,7 +1043,7 @@ pub(all) enum RowSourceCursorIssue {
   CursorCycle
   ForeignPage
   NoNextCursor
-} derive(Eq, @debug.Debug)
+}
 
 type RowSourceCursorProgress
 
@@ -1048,6 +1061,7 @@ type RowSourceGetPageRequest
 
 type RowSourceGetRead
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RowSourceGetReadIssue {
   InvalidLimits
   InvalidRead
@@ -1058,19 +1072,20 @@ pub(all) enum RowSourceGetReadIssue {
   InvalidHeader
   InvalidCursor
   ForeignRead
-} derive(Eq, @debug.Debug)
-
-pub(all) struct RowSourceGetReadLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_path_bytes : Int
-  max_query_pairs : Int
-  max_query_value_units : Int
-  max_header_name_bytes : Int
-  max_header_value_bytes : Int
 }
 
+pub(all) struct RowSourceGetReadLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_path_bytes : Int32
+  max_query_pairs : Int32
+  max_query_value_units : Int32
+  max_header_name_bytes : Int32
+  max_header_value_bytes : Int32
+}
+
+#derive(@debug.Debug)
 pub(all) enum RowSourceIssue {
   ForeignSource
   UndeclaredSource
@@ -1095,17 +1110,18 @@ pub(all) enum RowSourceIssue {
   KeyedIncomplete
   KeyedCardinality
   KeyedLimit(String)
-} derive(@debug.Debug)
+}
 
 type RowSourceJsonPage
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RowSourceJsonPageIssue {
   InvalidLimits
   InvalidPage
   InvalidItems
   InvalidCursor
   NoNextCursor
-} derive(Eq, @debug.Debug)
+}
 
 type RowSourcePreparation
 
@@ -1113,23 +1129,25 @@ type RowSourceProjectedJsonPage
 
 type RowSourceRead
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RowViewSpec {
   resource : String
   resource_kind : String
   fields : Array[RowField]
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RowWriteSpec {
   resource : String
   resource_kind : String
   primary_identity : String?
-  collection_identity : Json?
+  collection_identity : @json.Json?
   fields : Array[RowField]
   create_fields : Array[String]
   required_fields : Array[String]
   permission : String
   approval : String
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

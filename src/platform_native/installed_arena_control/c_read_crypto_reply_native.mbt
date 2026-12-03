@@ -9,7 +9,7 @@ priv enum ReadCryptoReplyIssue {
 /// Transport DATA retains the same component and partial Library. Neither an
 /// operation reply nor releasing it acknowledges Read/domain/parent retirement.
 struct InstalledArenaReadCryptoReply {
-  operation : Int
+  operation : Int32
   host : InstalledArenaHost
   pair : InstalledArenaLocalHostResources
   read : InstalledArenaOriginalRead
@@ -22,7 +22,7 @@ struct InstalledArenaReadCryptoReply {
 
 ///|
 fn read_crypto_reply(
-  operation : Int,
+  operation : Int32,
   pair : InstalledArenaLocalHostResources,
   read : InstalledArenaOriginalRead,
   component : InstalledArenaCryptoComponent?,
@@ -186,7 +186,7 @@ pub fn load_installed_arena_read_crypto_reply(
   component : InstalledArenaCryptoComponent,
   path : String,
   heap : Int64,
-  diagnostic : Int,
+  diagnostic : Int32,
 ) -> InstalledArenaReadCryptoReply {
   let issue = match
     host.require_read_crypto_reply_original(pair, read, component) {
@@ -485,14 +485,14 @@ pub fn InstalledArenaReadCryptoReply::original_library(
 ///|
 pub fn InstalledArenaReadCryptoReply::operation_tag(
   self : InstalledArenaReadCryptoReply,
-) -> Int {
+) -> Int32 {
   self.operation
 }
 
 ///|
 pub fn InstalledArenaReadCryptoReply::issue_origin(
   self : InstalledArenaReadCryptoReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(ReadResourcesIssue(Domain(_))) => 1
@@ -504,7 +504,9 @@ pub fn InstalledArenaReadCryptoReply::issue_origin(
 }
 
 ///|
-fn read_crypto_signature_family(issue : @signature.NativeSignatureIssue) -> Int {
+fn read_crypto_signature_family(
+  issue : @signature.NativeSignatureIssue,
+) -> Int32 {
   match issue {
     UnsupportedTarget => 1
     InvalidInput => 2
@@ -522,7 +524,7 @@ fn read_crypto_signature_family(issue : @signature.NativeSignatureIssue) -> Int 
 ///|
 pub fn InstalledArenaReadCryptoReply::issue_family(
   self : InstalledArenaReadCryptoReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(ReadResourcesIssue(Domain(@bootstrap.Bootstrap(issue)))) =>
@@ -554,7 +556,7 @@ pub fn InstalledArenaReadCryptoReply::close_confirmed(
 ///|
 pub fn InstalledArenaReadCryptoReply::output_length(
   self : InstalledArenaReadCryptoReply,
-) -> Int {
+) -> Int32 {
   match self.bytes {
     Some(bytes) => bytes.length()
     None => -1
@@ -564,8 +566,8 @@ pub fn InstalledArenaReadCryptoReply::output_length(
 ///|
 pub fn InstalledArenaReadCryptoReply::output_byte(
   self : InstalledArenaReadCryptoReply,
-  index : Int,
-) -> Int {
+  index : Int32,
+) -> Int32 {
   match self.bytes {
     Some(bytes) =>
       if index >= 0 && index < bytes.length() {
@@ -580,7 +582,7 @@ pub fn InstalledArenaReadCryptoReply::output_byte(
 ///|
 pub fn InstalledArenaReadCryptoReply::verification(
   self : InstalledArenaReadCryptoReply,
-) -> Int {
+) -> Int32 {
   match self.verified {
     Some(true) => 1
     Some(false) => 0

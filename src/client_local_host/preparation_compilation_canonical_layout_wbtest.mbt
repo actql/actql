@@ -15,7 +15,7 @@ fn compilation_canonical_fixture(
     100000,
     data_keys=true,
   )
-  let actual = @identity.representation_extent(value, s.nodes, s.depth, 100000).unwrap()
+  let actual = @identity.representation_extent(value, s.nodes, s.depth, 100000)
   assert_eq(actual.nodes, s.nodes.to_int64())
   assert_eq(actual.arrays, s.arrays.to_int64())
   assert_eq(actual.objects, s.objects.to_int64())

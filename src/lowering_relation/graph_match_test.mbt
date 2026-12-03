@@ -34,7 +34,7 @@ fn graph_match_carrier() -> @carrier.Carrier {
 }
 
 ///|
-fn graph_match_identity(key : Int) -> String {
+fn graph_match_identity(key : Int32) -> String {
   "{\"definition\":\"N\",\"domain\":\"sha256:" +
   "0".repeat(64) +
   "\",\"key\":[" +
@@ -206,8 +206,8 @@ test "current MATCH preparation enforces definition label binding and field name
     is Err(
       @lowering_relation.GraphMatchFailure(
         0,
-        @lowering_relation.GraphMatchPreparationLimit
-      )
+        @lowering_relation.GraphMatchPreparationLimit,
+      ),
     ),
   )
   assert_true(
@@ -219,8 +219,8 @@ test "current MATCH preparation enforces definition label binding and field name
     is Err(
       @lowering_relation.GraphMatchFailure(
         0,
-        @lowering_relation.GraphMatchPreparationLimit
-      )
+        @lowering_relation.GraphMatchPreparationLimit,
+      ),
     ),
   )
 }

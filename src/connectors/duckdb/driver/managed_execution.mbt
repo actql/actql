@@ -21,14 +21,14 @@ struct CapturedManagedDuckDBTask[T] {
 /// settlement and managed completion.
 pub fn[T] start_captured_managed_duckdb_task(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   choice : @connector.ManagedFixedComputeChoice[T],
   prepared : @connector.PreparedManagedCompute[T, @duckdb.ManagedFixedQuery[T]],
   generated : @execution.CompletionPreparation,
   profile : @execution.ManagedExecutionProfile,
   limits : @compute.DuckDBComputeLimits,
   capacity : @connector.ExecutionCapacity,
-  join_output_ceilings : Array[(Int, Int64)],
+  join_output_ceilings : Array[(Int32, Int64)],
   authorize : () -> Bool,
   transport_matches : (@execution.ManagedOutputValueReceipt) -> Bool,
   retention_released : () -> Bool,
@@ -193,14 +193,14 @@ pub fn[T] captured_managed_duckdb_inputs(
 ///|
 pub fn[T] captured_managed_duckdb_input_count(
   task : CapturedManagedDuckDBTask[T],
-) -> Int {
+) -> Int32 {
   task.inputs.length()
 }
 
 ///|
 pub fn[T] captured_managed_duckdb_input_at(
   task : CapturedManagedDuckDBTask[T],
-  index : Int,
+  index : Int32,
 ) -> @execution.ManagedProducerRead[T]? {
   task.inputs.get(index)
 }

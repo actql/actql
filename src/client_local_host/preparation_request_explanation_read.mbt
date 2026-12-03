@@ -96,9 +96,9 @@ fn[I] begin_original_explanation_read(
 // compiler's restricted item profile. Missing schema coverage is a refusal.
 fn explanation_read_codec_cost(
   name : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Int64? {
   let codec = match explanation_read_codec_layout(name, bytes, nodes, depth) {
     Some(value) => value
@@ -114,9 +114,9 @@ fn explanation_read_codec_cost(
 ///|
 fn explanation_read_codec_layout(
   name : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> ClientStaticPlanCodecLayout? {
   if name == "compiled_plan" || name == "run_definition" {
     let validation = if name == "compiled_plan" {
@@ -176,10 +176,10 @@ fn explanation_read_codec_layout(
 pub fn[I] reserve_request_explanation_read(
   owner : ClientRequestPreparation[I],
   input : I,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == ExplanationRead else { return Err(WrongPhase) }
   reserve_original_explanation_read(
@@ -199,12 +199,12 @@ pub fn[I] reserve_request_explanation_read(
 pub fn[I] reserve_request_explanation_context_read(
   owner : ClientRequestPreparation[I],
   input : I,
-  stored_bytes : Int,
-  context_bytes : Int,
-  template_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  context_bytes : Int32,
+  template_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == ExplanationContextRead else { return Err(WrongPhase) }
   if context_bytes < 0 ||
@@ -232,11 +232,11 @@ pub fn[I] reserve_request_explanation_context_read(
 fn[I] reserve_original_explanation_read(
   owner : ClientRequestPreparation[I],
   input : I,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  companion : (Int, Int)?,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  companion : (Int32, Int32)?,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.input is Some(original) && physical_equal(original, input) else {
     return Err(ForeignOriginal)
@@ -349,11 +349,12 @@ fn[I] reserve_original_explanation_read(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ClientRequestExplanationReadIssue {
   Preparation(ClientRequestPreparationIssue)
   Projection(@publication_host.ClientRetainedExplanationIssue)
   ReadLimit
-} derive(Debug)
+}
 
 ///|
 fn[I] grow_explanation_binding(
@@ -387,9 +388,9 @@ fn[I] reserve_explanation_binding(
   input : I,
   map : @publication.RunEvidenceValue,
   plan : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard explanation_logical_map_scanner_bytes() is Some(entry) else {
     return Err(Policy)
@@ -498,10 +499,10 @@ fn[I] admit_explanation_read_originals(
   plan_wire : String?,
   plan_view_wire : String?,
   facts_wire : String?,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   projection_extent_issue : ClientRequestExplanationReadIssue,
 ) -> Result[
   (@publication.PublicationContract, @publication.PublicationContract?),
@@ -530,8 +531,8 @@ fn[I] admit_explanation_read_originals(
     }
     // Map nodes are contained in the original bounded Plan view. The map's
     // independent canonical encode can use the full selected wire allowance.
-    let view_nodes = Int::min(view_size, max_nodes)
-    let facts_nodes = Int::min(facts_size, max_nodes)
+    let view_nodes = Int32::min(view_size, max_nodes)
+    let facts_nodes = Int32::min(facts_size, max_nodes)
     guard explanation_read_codec_cost("compiled_plan", plan_size, plan_size, 64)
       is Some(plan_cost) &&
       explanation_read_codec_cost("plan_view", view_size, view_nodes, max_depth)
@@ -601,10 +602,10 @@ pub fn[I] read_request_explanation_view(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientRequestExplanationReadIssue] {
   guard owner.phase is ExplanationReadReady(stored, bytes, nodes, depth) else {
     return Err(Preparation(WrongPhase))
@@ -713,10 +714,10 @@ pub fn[I] read_request_explanation_context(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientRequestExplanationReadIssue] {
   guard owner.phase
     is ExplanationContextReadReady(
@@ -725,7 +726,7 @@ pub fn[I] read_request_explanation_context(
       template_bytes,
       bytes,
       nodes,
-      depth
+      depth,
     ) else {
     return Err(Preparation(WrongPhase))
   }
@@ -811,7 +812,7 @@ pub fn[I] read_request_explanation_context(
     template_wire,
     namespace_id,
     definition_cid,
-    Int::max(1, template_bytes),
+    Int32::max(1, template_bytes),
     max_bytes,
     max_nodes,
     max_depth,
@@ -854,9 +855,9 @@ fn retained_explanation_context_wire(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication_host.ClientRetainedExplanationIssue] {
   let wire = try {
     let writer = @encode.writer(max_bytes, max_nodes, max_depth)

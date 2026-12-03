@@ -11,22 +11,22 @@ struct ManagedOutputValues {
   initial : FixedInputGuardMeasureLimits
   mut producer : FixedProducerMeasurement?
   mut managed_producer : ManagedProducerMeasurement?
-  mut column_usage : Array[(Int, Int)]
-  mut column_maxima : Array[Int]
-  mut column_nulls : Array[Int]
+  mut column_usage : Array[(Int32, Int32)]
+  mut column_maxima : Array[Int32]
+  mut column_nulls : Array[Int32]
   mut reference_rows : Array[Array[Array[@admitted.ReferenceValue?]]]
   mut row_measurements : ManagedRowMeasurements?
   // Only a complete ordered copy can transfer this original occurrence.
   // No source rows, output use or physical availability are retained here.
-  mut completed_projection : (Ref[Unit], @pipeline.Target, Int, Int)?
+  mut completed_projection : (Ref[Unit], @pipeline.Target, Int32, Int32)?
   mut finish_started : Bool
   mut finish_cursor : ManagedOutputFinishCursor?
-  max_value_bytes : Int
-  max_rows : Int
-  mut rows : Int
+  max_value_bytes : Int32
+  max_rows : Int32
+  mut rows : Int32
   mut open : Bool
   mut reading : Bool
-  mut active_uses : Int
+  mut active_uses : Int32
   mut disposal_requested : Bool
   mut disposal_complete : Bool
   mut reclamation_steps : Int64
@@ -43,16 +43,16 @@ struct ManagedOutputValueReceipt {
   owner : @lower.BoundPrepared
   target : @pipeline.Target
   schema : @schema.Schema
-  rows : Int
+  rows : Int32
   usage : ValueUsage
-  measured : (Int, Int, Int)
-  fixed_measurement : (Ref[Bool], (Int, Int, Int))?
-  managed_measurement : (Ref[Bool], (Int, Int, Int))?
-  column_usage : Array[(Int, Int)]
-  column_maxima : Array[Int]
-  column_nulls : Array[Int]
+  measured : (Int32, Int32, Int32)
+  fixed_measurement : (Ref[Bool], (Int32, Int32, Int32))?
+  managed_measurement : (Ref[Bool], (Int32, Int32, Int32))?
+  column_usage : Array[(Int32, Int32)]
+  column_maxima : Array[Int32]
+  column_nulls : Array[Int32]
   reference_rows : Array[Array[Array[@admitted.ReferenceValue]]]
-  measured_depth : Int
+  measured_depth : Int32
   mut row_measurements : ManagedRowMeasurements?
   completed_projection : (Ref[Unit], @pipeline.Target)?
 }
@@ -63,19 +63,19 @@ pub(all) enum ManagedOutputValueIssue {
   Guard(FixedInputGuardIssue)
   Closed
   MeasurementIndexLimit
-  ReferenceUnavailable(Int, Int)
+  ReferenceUnavailable(Int32, Int32)
 }
 
 ///|
 pub fn prepare_managed_output_values(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   measurement : FixedInputGuardMeasureLimits,
-  working? : GeneratedSequence? = None,
-  completed_projection? : CompletedOutput? = None,
+  working~ : GeneratedSequence? = None,
+  completed_projection~ : CompletedOutput? = None,
 ) -> Result[ManagedOutputValues, ManagedOutputValueIssue] {
   if max_value_bytes < 0 ||
     measurement.max_work < 0 ||
@@ -205,7 +205,7 @@ pub fn dispose_managed_output_values_scratch(
 /// This bounds reference retirement, not collector or allocator latency.
 pub fn advance_managed_output_values_reclamation(
   value : ManagedOutputValues,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   if value.disposal_complete {
     return true
@@ -349,8 +349,8 @@ pub fn managed_output_values_schema(
 /// value, not row-array JSON bytes; their measuring writer has no text/hash sink.
 pub fn append_managed_output_values(
   stream : ManagedOutputValues,
-  width : Int,
-  read : (Int) -> @admitted.CheckedValue?,
+  width : Int32,
+  read : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[Unit, ManagedOutputValueIssue] {
   if stream.active_uses != 0 {
     return Err(Closed)
@@ -363,8 +363,8 @@ pub fn append_managed_output_values(
 ///|
 fn append_managed_output_values_active(
   stream : ManagedOutputValues,
-  width : Int,
-  read : (Int) -> @admitted.CheckedValue?,
+  width : Int32,
+  read : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[Unit, ManagedOutputValueIssue] {
   if !stream.open || stream.reading || stream.finish_started {
     return Err(Closed)
@@ -410,7 +410,7 @@ fn append_managed_output_values_active(
 pub fn append_completed_projection_managed_values(
   stream : ManagedOutputValues,
   output : CompletedOutput,
-  row : Int,
+  row : Int32,
 ) -> Result[Unit, ManagedOutputValueIssue] {
   if stream.active_uses != 0 {
     return Err(Closed)
@@ -430,7 +430,7 @@ pub fn append_completed_projection_managed_values(
 fn append_completed_projection_managed_values_active(
   stream : ManagedOutputValues,
   output : CompletedOutput,
-  row : Int,
+  row : Int32,
 ) -> Result[Unit, ManagedOutputValueIssue] {
   if !stream.open ||
     stream.reading ||
@@ -492,7 +492,7 @@ fn append_completed_projection_managed_values_active(
 pub fn append_completed_projection_managed_wire(
   stream : ManagedOutputValues,
   output : CompletedOutput,
-  row : Int,
+  row : Int32,
   wire : RowWireLimits,
   decode : RetainedRowDecodeLimits,
 ) -> Result[Unit, ManagedOutputValueIssue] {
@@ -519,9 +519,9 @@ pub fn append_completed_projection_managed_wire(
 fn retain_managed_completed_projection_row(
   stream : ManagedOutputValues,
   output : CompletedOutput,
-  row : Int,
-  previous : (Ref[Unit], @pipeline.Target, Int, Int)?,
-  before : Int,
+  row : Int32,
+  previous : (Ref[Unit], @pipeline.Target, Int32, Int32)?,
+  before : Int32,
   result : Result[Unit, ManagedOutputValueIssue],
 ) -> Unit {
   if result is Err(_) {
@@ -561,7 +561,7 @@ fn retain_managed_completed_projection_row(
 fn append_completed_projection_managed_wire_active(
   stream : ManagedOutputValues,
   output : CompletedOutput,
-  row : Int,
+  row : Int32,
   wire : RowWireLimits,
   decode : RetainedRowDecodeLimits,
 ) -> Result[Unit, ManagedOutputValueIssue] {
@@ -595,7 +595,7 @@ fn append_completed_projection_managed_wire_active(
 ///|
 fn managed_output_row_start(
   stream : ManagedOutputValues,
-  width : Int,
+  width : Int32,
 ) -> Result[Unit, ManagedOutputValueIssue] {
   if !stream.open || stream.reading || stream.finish_started {
     return Err(Closed)
@@ -844,7 +844,7 @@ fn issue_managed_output_value_receipt(
 /// still available. Traversal is bounded by the already-admitted value limit.
 fn collect_managed_references(
   value : @admitted.Value,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Array[@admitted.ReferenceValue]? {
   let pending = [value]
   let references = []
@@ -951,7 +951,7 @@ pub fn managed_output_value_fixed_measurement_matches(
 /// Total input plus output measurement, present only for a transferred session.
 pub fn managed_output_value_fixed_measurement_usage(
   receipt : ManagedOutputValueReceipt,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   receipt.fixed_measurement.map(pair => pair.1)
 }
 
@@ -967,7 +967,7 @@ pub fn managed_output_value_receipt_matches(
 ///|
 pub fn managed_output_value_row_count(
   receipt : ManagedOutputValueReceipt,
-) -> Int {
+) -> Int32 {
   receipt.rows
 }
 
@@ -988,7 +988,7 @@ pub fn managed_output_value_usage(
 ///|
 pub fn managed_output_value_measurement(
   receipt : ManagedOutputValueReceipt,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   receipt.measured
 }
 
@@ -1008,11 +1008,11 @@ pub fn managed_output_values_reclamation_runnable(
 // JSON object punctuation plus a conservative escape bound for actual field
 // names. Cell sizes come from the original successful measurement, not policy.
 fn measured_row_wire_add(
-  total : Int,
+  total : Int32,
   name : String,
-  cell : Int,
-  maximum : Int,
-) -> Int? {
+  cell : Int32,
+  maximum : Int32,
+) -> Int32? {
   if total < 0 || cell < 0 || maximum < total {
     return None
   }
@@ -1034,9 +1034,9 @@ fn measured_row_wire_add(
 pub fn managed_output_value_row_wire_bound(
   receipt : ManagedOutputValueReceipt,
   result : ManagedResultOccurrence?,
-  max_columns : Int,
-  max_bytes : Int,
-) -> Int? {
+  max_columns : Int32,
+  max_bytes : Int32,
+) -> Int32? {
   if max_columns < 0 ||
     max_bytes < 3 ||
     receipt.column_maxima.length() != @schema.field_count(receipt.schema) {
@@ -1063,7 +1063,7 @@ pub fn managed_output_value_row_wire_bound(
     if maximum < 0 {
       return None
     }
-    cell = Int::max(cell, maximum)
+    cell = Int32::max(cell, maximum)
   }
   let mut total = 3
   for column in 0..<@schema.field_count(schema) {

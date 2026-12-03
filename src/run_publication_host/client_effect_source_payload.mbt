@@ -5,11 +5,11 @@
 pub fn client_effect_source_payload_binding(
   materials : ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
   source : @publication.CapturedEffectSourceArtifact,
   request : @payload.PublicationPayloadRequest,
-) -> Result[(String, Int), ClientEffectSourceArtifactIssue] {
+) -> Result[(String, Int32), ClientEffectSourceArtifactIssue] {
   let owner = materials.prepared
   if !physical_equal(materials.compilation.owner, owner) ||
     !physical_equal(materials.compilation, materials.allowed.compilation) ||

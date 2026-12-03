@@ -1,5 +1,8 @@
 ///|
-fn[T, E] paired_approval_require(value : Result[T, E], step~ : Int) -> T raise {
+fn[T, E] paired_approval_require(
+  value : Result[T, E],
+  step~ : Int32,
+) -> T raise {
   match value {
     Ok(value) => value
     Err(_) => fail("paired Approval step " + step.to_string())

@@ -1,5 +1,5 @@
 ///|
-fn published_command_header(selector : String) -> Program raise {
+fn published_command_header(selector : String) -> @stage_syntax.Program raise {
   effect_program(
     "    create: {command: {from: {result: rows}, target: " +
     selector +
@@ -12,20 +12,25 @@ test "published Command header retains fixed target original separately from STO
   let program = published_command_header(
     "{published_command: {target_ref: 'connector://mailbox/current'}}",
   )
-  let headers = collect_effect_headers(program, 1, 1).unwrap()
-  let header = effect_header_at(headers, 0).unwrap()
+  let headers = @stage_syntax.collect_effect_headers(program, 1, 1).unwrap()
+  let header = @stage_syntax.effect_header_at(headers, 0).unwrap()
   assert_eq(
-    effect_header_published_command_target(header),
+    @stage_syntax.effect_header_published_command_target(header),
     Some(("connector://mailbox/current", None)),
   )
-  assert_true(effect_header_published_store_target(header) is None)
-  assert_eq(effect_header_contract_ref(header), "command:mailbox.send.v1")
-  assert_true(collect_effect_headers(program, 1, 0) is Err(_))
+  assert_true(
+    @stage_syntax.effect_header_published_store_target(header) is None,
+  )
+  assert_eq(
+    @stage_syntax.effect_header_contract_ref(header),
+    "command:mailbox.send.v1",
+  )
+  assert_true(@stage_syntax.collect_effect_headers(program, 1, 0) is Err(_))
 }
 
 ///|
 test "published Command identifier is a retained field selector not a ResourceRef" {
-  let headers = collect_effect_headers(
+  let headers = @stage_syntax.collect_effect_headers(
     published_command_header(
       "{published_command: {target_ref: 'connector://mailbox/current', identifier_field: address}}",
     ),
@@ -33,8 +38,8 @@ test "published Command identifier is a retained field selector not a ResourceRe
     1,
   ).unwrap()
   assert_eq(
-    effect_header_published_command_target(
-      effect_header_at(headers, 0).unwrap(),
+    @stage_syntax.effect_header_published_command_target(
+      @stage_syntax.effect_header_at(headers, 0).unwrap(),
     ),
     Some(("connector://mailbox/current", Some("address"))),
   )

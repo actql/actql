@@ -13,7 +13,7 @@ fn append_order_grouped_expression(
   selected : Array[(String, String)],
   materialized : Bool,
   distinct : Bool,
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   let resolve_input = fn(path : Array[@query.NamePart]) -> String? {
     scope_expression_slot(path, input_scope)

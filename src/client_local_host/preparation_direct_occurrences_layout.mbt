@@ -2,7 +2,7 @@
 /// Add only this selector's Plan field, retained original/check/coordinate
 /// containers and simultaneous construction workspace. The same original
 /// graph, requests and query operations are borrowed, never copied.
-fn installed_direct_occurrences_layout(captures : Int) -> (Int64, Int64)? {
+fn installed_direct_occurrences_layout(captures : Int32) -> (Int64, Int64)? {
   if captures < 0 {
     return None
   }

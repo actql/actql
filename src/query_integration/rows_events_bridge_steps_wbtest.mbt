@@ -52,8 +52,8 @@ fn large_rows_events_bridge_input() -> (
 
 ///|
 fn large_rows_events_bridge_limits(
-  work : Int,
-  slots : Int,
+  work : Int32,
+  slots : Int32,
 ) -> @record_storage.Limits {
   {
     ..carrier_events_storage_limits(),

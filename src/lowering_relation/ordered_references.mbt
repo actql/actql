@@ -10,13 +10,13 @@ struct OrderedReferences {
 // the original fields rather than the kernel avoids a kernel -> index cycle.
 priv struct OrderedReferenceMaterial {
   owner : BoundPrepared
-  step_index : Int
+  step_index : Int32
   checked : @relation.CheckedOperation
   bindings : Array[(String, Expression)]
   entries : Array[OrderedReference]
-  work : Int
-  pointer_bytes : Int
-  frames : Int
+  work : Int32
+  pointer_bytes : Int32
+  frames : Int32
 }
 
 ///|
@@ -27,10 +27,10 @@ pub struct OrderedReference {
 
 ///|
 pub(all) struct OrderedReferenceLimits {
-  max_references : Int
-  max_pointer_bytes : Int
-  max_work : Int
-  max_frames : Int
+  max_references : Int32
+  max_pointer_bytes : Int32
+  max_work : Int32
+  max_frames : Int32
 }
 
 ///|
@@ -43,9 +43,9 @@ pub(all) enum OrderedReferenceIssue {
 ///|
 priv enum ReferenceFrame {
   Visit(Expression, String)
-  Children(Array[Expression], Int, String)
-  Clauses(Array[(Expression, Expression)], Int, String)
-  ObjectFields(Array[(String, Expression)], Int, String)
+  Children(Array[Expression], Int32, String)
+  Clauses(Array[(Expression, Expression)], Int32, String)
+  ObjectFields(Array[(String, Expression)], Int32, String)
 }
 
 ///|
@@ -54,14 +54,14 @@ pub fn ordered_reference_kernel(index : OrderedReferences) -> PreparedKernel {
 }
 
 ///|
-pub fn ordered_reference_count(index : OrderedReferences) -> Int {
+pub fn ordered_reference_count(index : OrderedReferences) -> Int32 {
   index.entries.length()
 }
 
 ///|
 pub fn ordered_reference_at(
   index : OrderedReferences,
-  i : Int,
+  i : Int32,
 ) -> OrderedReference? {
   index.entries.get(i)
 }
@@ -81,7 +81,7 @@ pub fn prepare_ordered_references(
 fn prepare_ordered_references_owned(
   kernel : PreparedKernel,
   limits : OrderedReferenceLimits,
-  prepare? : (
+  prepare~ : (
     PreparedKernel,
     Array[(String, Expression)],
     OrderedReferenceLimits,
@@ -162,7 +162,7 @@ fn prepare_ordered_reference_material(
       return false
     }
     pending.push(frame)
-    peak_frames = Int::max(peak_frames, pending.length())
+    peak_frames = Int32::max(peak_frames, pending.length())
     true
   }
   for binding_index = 0

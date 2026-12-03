@@ -13,7 +13,7 @@ priv enum BoundedSessionPoll {
 /// A non-monotonic report fails the attempt; the first terminal poll ends
 /// advancement, and cleanup is idempotent once it has reclaimed the session.
 fn bounded_session_execution(
-  advance : (Int) -> Result[BoundedSessionPoll, @connector.FixedComputeIssue],
+  advance : (Int32) -> Result[BoundedSessionPoll, @connector.FixedComputeIssue],
   cancel : () -> Bool,
   cleanup : () -> Result[Bool, @connector.FixedComputeIssue],
 ) -> ManagedProviderExecution {

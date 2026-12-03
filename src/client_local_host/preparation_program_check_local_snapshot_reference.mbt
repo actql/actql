@@ -28,12 +28,9 @@ let program_source_snapshot_reference_retained_bytes : Int64 = program_source_ex
 /// a begun work phase is never reset, refunded or issued a second time.
 pub fn[I, P] inspect_program_check_source_local_snapshot_reference(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalSnapshotInspected {
-    match reconcile_program_check_source_local_snapshot_inspection(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_local_snapshot_inspection(owner)
   }
   if !owner.busy && owner.phase == SourceLocalSnapshotMetadataRetained {
     owner.phase = SourceLocalSnapshotReferenceInitial
@@ -45,16 +42,17 @@ pub fn[I, P] inspect_program_check_source_local_snapshot_reference(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = inspect_program_check_source_local_snapshot_reference_owned(
+  defer {
+    owner.busy = false
+  }
+  inspect_program_check_source_local_snapshot_reference_owned(
     owner,
     input,
     @checked.parsed_source_registration_read(original),
   )
-  owner.busy = false
-  result
 }
 
 ///|
@@ -62,11 +60,11 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalSnapshotReferenceInitial {
     let (r, e) = match
       @resources.preparation_capacity_working_extents(owner.capacity, input) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(
@@ -77,7 +75,7 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
         e, program_source_snapshot_reference_peak_bytes, 1L,
       )
       is Some(e1) else {
-      return Err(Overflow)
+      raise Overflow
     }
     match
       @resources.reserve_working_preparation_phase(
@@ -86,7 +84,7 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
         r1,
         e1,
       ) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(_) => owner.phase = SourceLocalSnapshotReferenceObservationFunded
     }
   }
@@ -95,7 +93,7 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
     )
     is Some(maximum) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -106,7 +104,7 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -116,18 +114,14 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
     )
     is Some((_, spent)) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
-  match finish_program_check_source_work(owner, work, spent) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, spent)
   owner.environment_scratch = Some(
     program_source_snapshot_reference_peak_bytes -
     program_source_snapshot_reference_retained_bytes,
   )
   owner.phase = SourceLocalSnapshotReferenceInspected
-  Ok(())
 }
 
 ///|
@@ -135,7 +129,7 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
 /// inspection/work scratch retires; spent work and all older backing survive.
 pub fn[I, P] reconcile_program_check_source_local_snapshot_reference(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceLocalSnapshotReferenceInspected,

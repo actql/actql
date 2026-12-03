@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum BoundUnit {
   Rows
   DistinctKeys
@@ -9,18 +10,18 @@ pub(all) enum BoundUnit {
   Edges
   Paths
   MatchesPerKey
-} derive(Eq, Debug)
+}
 
 ///|
 /// References are indices into the supplied graph, not self-authenticating IDs.
 /// A Leaf's source remains unvalidated by this numerical checker.
 pub(all) enum Derivation {
   Leaf
-  Preserve(Int)
-  Minimum(Array[Int])
-  Add(Int, Int)
-  Multiply(Int, Int64)
-  Clamp(Int?, Int64)
+  Preserve(Int32)
+  Minimum(Array[Int32])
+  Add(Int32, Int32)
+  Multiply(Int32, Int64)
+  Clamp(Int32?, Int64)
 }
 
 ///|
@@ -32,30 +33,31 @@ pub(all) struct Node {
 
 ///|
 pub(all) struct Limits {
-  max_nodes : Int
-  max_edges : Int
+  max_nodes : Int32
+  max_edges : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
-  InvalidValue(Int)
-  EmptyMinimum(Int)
-  MissingDependency(Int, Int)
-  UnitMismatch(Int, Int)
-  Overflow(Int)
-  ValueMismatch(Int)
+  InvalidValue(Int32)
+  EmptyMinimum(Int32)
+  MissingDependency(Int32, Int32)
+  UnitMismatch(Int32, Int32)
+  Overflow(Int32)
+  ValueMismatch(Int32)
   Cycle
-} derive(Eq, Debug)
+}
 
 ///|
 /// Numerical consistency only; not authenticated evidence or a runnable limit.
 struct CheckedArithmetic {
   values : Array[@arithmetic.Value]
   units : Array[BoundUnit]
-  leaves : Array[Int]
-  edges : Int
+  leaves : Array[Int32]
+  edges : Int32
 }
 
 ///|
@@ -64,7 +66,7 @@ priv suberror Stop {
 }
 
 ///|
-fn number(n : Int64, index : Int) -> @arithmetic.Value raise Stop {
+fn number(n : Int64, index : Int32) -> @arithmetic.Value raise Stop {
   match @arithmetic.read(n) {
     Ok(v) => v
     Err(_) => raise Stop(InvalidValue(index))
@@ -72,7 +74,7 @@ fn number(n : Int64, index : Int) -> @arithmetic.Value raise Stop {
 }
 
 ///|
-fn dependency_count(d : Derivation) -> Int {
+fn dependency_count(d : Derivation) -> Int32 {
   match d {
     Leaf | Clamp(None, _) => 0
     Preserve(_) | Multiply(_, _) | Clamp(Some(_), _) => 1
@@ -82,7 +84,7 @@ fn dependency_count(d : Derivation) -> Int {
 }
 
 ///|
-fn dependency_at(d : Derivation, index : Int) -> Int {
+fn dependency_at(d : Derivation, index : Int32) -> Int32 {
   match d {
     Preserve(i) | Multiply(i, _) | Clamp(Some(i), _) => i
     Add(left, right) => if index == 0 { left } else { right }
@@ -109,10 +111,10 @@ pub fn check(
     }
     let values : Array[@arithmetic.Value] = []
     let units : Array[BoundUnit] = []
-    let leaves : Array[Int] = []
-    let dependents : Array[Array[Int]] = Array::makei(n, _ => [])
+    let leaves : Array[Int32] = []
+    let dependents : Array[Array[Int32]] = Array::makei(n, _ => [])
     let remaining = Array::make(n, 0)
-    let ready : Array[Int] = []
+    let ready : Array[Int32] = []
     let mut edges = 0
     for i = 0; i < n; i = i + 1 {
       let node = nodes[i]
@@ -195,31 +197,31 @@ pub fn check(
 }
 
 ///|
-pub fn count(checked : CheckedArithmetic) -> Int {
+pub fn count(checked : CheckedArithmetic) -> Int32 {
   checked.values.length()
 }
 
 ///|
-pub fn value_at(checked : CheckedArithmetic, index : Int) -> Int64? {
+pub fn value_at(checked : CheckedArithmetic, index : Int32) -> Int64? {
   checked.values.get(index).map(@arithmetic.value)
 }
 
 ///|
-pub fn unit_at(checked : CheckedArithmetic, index : Int) -> BoundUnit? {
+pub fn unit_at(checked : CheckedArithmetic, index : Int32) -> BoundUnit? {
   checked.units.get(index)
 }
 
 ///|
-pub fn leaf_count(checked : CheckedArithmetic) -> Int {
+pub fn leaf_count(checked : CheckedArithmetic) -> Int32 {
   checked.leaves.length()
 }
 
 ///|
-pub fn leaf_at(checked : CheckedArithmetic, index : Int) -> Int? {
+pub fn leaf_at(checked : CheckedArithmetic, index : Int32) -> Int32? {
   checked.leaves.get(index)
 }
 
 ///|
-pub fn edge_count(checked : CheckedArithmetic) -> Int {
+pub fn edge_count(checked : CheckedArithmetic) -> Int32 {
   checked.edges
 }

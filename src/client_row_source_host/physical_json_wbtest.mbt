@@ -1,5 +1,5 @@
 ///|
-fn physical_row_json_read(max_bytes? : Int = 4096) -> RowSourceRead {
+fn physical_row_json_read(max_bytes~ : Int32 = 4096) -> RowSourceRead {
   let schema = @schema.from_fields(
     [
       (

@@ -58,7 +58,9 @@ fn readme_deal_review_text() -> String {
 }
 
 ///|
-fn readme_deal_review_inputs(proven_keys? : Bool = true) -> Array[Input] {
+fn readme_deal_review_inputs(
+  proven_keys~ : Bool = true,
+) -> Array[@query_program.Input] {
   let declarations = [
     (
       "salesforce.opportunities",
@@ -108,8 +110,8 @@ fn readme_deal_review_inputs(proven_keys? : Bool = true) -> Array[Input] {
 ///|
 fn readme_deal_review_context(
   environment : @check.CheckEnvironment,
-  proven_keys? : Bool = true,
-) -> Context {
+  proven_keys~ : Bool = true,
+) -> @query_program.Context {
   {
     ..infer_member_context(environment),
     program_id: "fixture.readme_deal_review",
@@ -121,7 +123,7 @@ fn readme_deal_review_context(
 ///|
 fn readme_deal_review_publication(
   environment : @check.CheckEnvironment,
-) -> UpdateTargetPublication raise {
+) -> @query_program.UpdateTargetPublication raise {
   let mappings = match
     @environment.check_mapping_contract_shapes(
       @check.checking_environment_wire(environment),
@@ -131,7 +133,7 @@ fn readme_deal_review_publication(
     Ok(mappings) => mappings
     Err(issue) => fail("independent Mapping: " + @debug.to_string(issue))
   }
-  bind_update_target_publication(
+  @query_program.bind_update_target_publication(
     mappings,
     [
       {
@@ -218,7 +220,7 @@ test "current README deal review retains exact defaults and checked UPDATE types
     new="ITEM KEY (id) INPUT (StageName = StageName, NextStep = NextStep, notes = notes) KEEP (id, StageName, NextStep, notes)",
   )
   let prepare = fn(text) {
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -250,7 +252,7 @@ test "current README file names cannot manufacture a deal key" {
     old="|> ASSERT UNIQUE BY (id)\n",
     new="",
   )
-  let result = compile(
+  let result = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     readme_deal_review_context(environment),
     construction_limits(),

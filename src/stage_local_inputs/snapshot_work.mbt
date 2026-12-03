@@ -3,7 +3,7 @@
 /// This bounds Local member/node/name charges, not all nested parser work.
 pub fn local_environment_snapshots_work_bound(
   read : LocalEnvironmentPreparation,
-) -> Int? {
+) -> Int32? {
   guard read.state is ReadSnapshot(_) else { return None }
   Some(read.work)
 }
@@ -16,7 +16,7 @@ pub fn local_environment_snapshots_work_bound(
 /// capacity claim, permission or physical retirement is issued here.
 pub fn observe_advance_local_environment_snapshot(
   read : LocalEnvironmentPreparation,
-) -> (LocalEnvironmentPhase, Int?) {
+) -> (LocalEnvironmentPhase, Int32?) {
   guard read.state is ReadSnapshot(_) else {
     return (local_environment_preparation_phase(read), None)
   }

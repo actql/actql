@@ -23,7 +23,11 @@ fn relation_schema_identity_next_inventory(
   }
   let text = if value.identity is Some(_) {
     let (bytes, nodes, depth) = @encode.observed_writer_usage(wire_writer)
-    @encode.text_writer_construction_inventory(bytes, Int::max(1, nodes), depth)
+    @encode.text_writer_construction_inventory(
+      bytes,
+      Int32::max(1, nodes),
+      depth,
+    )
   } else {
     @encode.text_writer_next_construction_inventory(
       wire_writer,

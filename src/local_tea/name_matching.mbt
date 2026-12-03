@@ -13,8 +13,8 @@ fn event_name_length(name : @schema.FieldName) -> Int64 {
 fn event_name_equal(
   left : @schema.FieldName,
   right : @schema.FieldName,
-  offset : Int,
-) -> (Bool?, Int) {
+  offset : Int32,
+) -> (Bool?, Int32) {
   if event_name_length(left) != event_name_length(right) {
     return (Some(false), 0)
   }

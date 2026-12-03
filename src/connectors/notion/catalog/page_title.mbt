@@ -88,7 +88,7 @@ pub fn admit_notion_completed_page_title(
   page : OriginalNotionPage,
   terminal : NotionPropertyItemPage,
   limits : @admitted.Limits,
-) -> Result[(@admitted.CheckedValue, Int, Int), NotionPropertyItemIssue] {
+) -> Result[(@admitted.CheckedValue, Int32, Int32), NotionPropertyItemIssue] {
   if !property_item_page_is_original(terminal) ||
     !notion_property_item_request_matches_page_title(terminal.request, page) {
     return Err(ForeignOriginal)
@@ -109,9 +109,9 @@ pub fn notion_completed_page_title_wire(
   page : OriginalNotionPage,
   terminal : NotionPropertyItemPage,
   limits : @admitted.Limits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionPropertyItemIssue] {
   let (value, _, _) = match
     admit_notion_completed_page_title(page, terminal, limits) {

@@ -1,6 +1,6 @@
 ///|
 test "commit diagnostics separate original Store evidence refusal from uncertain fence without wire data" {
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   let emit = (tag, value) => fields[tag] = fields.get(tag).unwrap_or(0L) + value
   local_publication_commit_failure_tags(
     @local_publication.Store(
@@ -49,7 +49,7 @@ test "commit diagnostics separate original Store evidence refusal from uncertain
 
 ///|
 test "commit diagnostics retain capture owner and physical binding refusal kinds" {
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   let emit = (tag, value) => fields[tag] = fields.get(tag).unwrap_or(0L) + value
   local_publication_commit_failure_tags(
     @local_publication.Store(

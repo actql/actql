@@ -1,8 +1,8 @@
 ///|
 fn installed_effect_content_fixture(
-  rows? : String = "[{\"id\":1}]",
-  keep_content? : Bool = false,
-  suffix? : String = "",
+  rows~ : String = "[{\"id\":1}]",
+  keep_content~ : Bool = false,
+  suffix~ : String = "",
 ) -> ClientInstalledEffectContentPreparation {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
@@ -251,7 +251,7 @@ test "serialization output bound preserves empty and larger original input deman
     assert_eq(@lower.node_row_count_bound(node, []), None)
     assert_eq(
       @lower.prepared_closed_row_bound(prepared, 10000).unwrap().0,
-      Int::max(1, count),
+      Int32::max(1, count),
     )
   }
 }

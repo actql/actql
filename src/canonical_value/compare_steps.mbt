@@ -6,9 +6,9 @@
 pub fn compare_utf16_fragment(
   left : String,
   right : String,
-  offset : Int,
-  allowance : Int,
-) -> (Int?, Int, Int) {
+  offset : Int32,
+  allowance : Int32,
+) -> (Int32?, Int32, Int32) {
   if offset < 0 || allowance < 0 {
     return (None, offset, 0)
   }

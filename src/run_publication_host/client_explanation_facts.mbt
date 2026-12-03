@@ -5,7 +5,7 @@
 /// VALUES cardinality describes authored input, not executed/read/written rows.
 pub enum ClientExplanationMeaning {
   InputOutput
-  Values(row_count~ : Int, schema~ : @schema.Schema)
+  Values(row_count~ : Int32, schema~ : @schema.Schema)
   Filter(@expression.TypedExpression)
   Projection(@relation.CheckedOperation)
   Join(@join.CheckedJoin)
@@ -19,8 +19,8 @@ pub enum ClientExplanationMeaning {
 pub struct ClientOperationExplanation {
   owner : PreparedClientProgram
   plan : @publication.PublicationContract
-  stage : Int
-  occurrence : Int
+  stage : Int32
+  occurrence : Int32
   input_only : Bool
   meaning : ClientExplanationMeaning
 }
@@ -28,21 +28,22 @@ pub struct ClientOperationExplanation {
 ///|
 /// Coordinates use the same original Plan and occurrence domain as the
 /// existing logical map. This DATA introduces no new Story/Step identity.
+#derive(Eq, Debug)
 pub(all) struct ClientExplanationOccurrence {
   compiled_plan_cid : String
   program_definition_cid : String
   parameter_values_cid : String
-  stage_ordinal : Int
-  occurrence_ordinal : Int
+  stage_ordinal : Int32
+  occurrence_ordinal : Int32
   input_only : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn client_task_operation_explanation(
   prepared : PreparedClientProgram,
   compiled : ClientTaskCompilation,
-  stage : Int,
-  occurrence : Int,
+  stage : Int32,
+  occurrence : Int32,
 ) -> Result[ClientOperationExplanation, ClientInteractivePlanIssue] {
   if !physical_equal(compiled.owner, prepared) {
     return Err(ForeignCompilation)
@@ -59,8 +60,8 @@ pub fn client_task_operation_explanation(
 pub fn client_values_operation_explanation(
   prepared : PreparedClientProgram,
   compiled : ClientValuesCompilation,
-  stage : Int,
-  occurrence : Int,
+  stage : Int32,
+  occurrence : Int32,
 ) -> Result[ClientOperationExplanation, ClientInteractivePlanIssue] {
   if !physical_equal(compiled.owner, prepared) {
     return Err(ForeignCompilation)
@@ -77,8 +78,8 @@ pub fn client_values_operation_explanation(
 fn issue_client_operation_explanation(
   prepared : PreparedClientProgram,
   plan : @publication.PublicationContract,
-  stage : Int,
-  occurrence : Int,
+  stage : Int32,
+  occurrence : Int32,
 ) -> Result[ClientOperationExplanation, ClientInteractivePlanIssue] {
   let checked = @strategy.graph_program(prepared.graph)
   guard @checked.unit_pipeline(checked, stage) is Some(pipeline) else {

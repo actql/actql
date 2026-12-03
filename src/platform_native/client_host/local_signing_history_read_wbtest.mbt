@@ -4,10 +4,10 @@
 // This is history authorization, not an operational grant/signature/Approval.
 fn signing_history_host_fixture(
   name : String,
-  client_read? : Bool = true,
-  retain_use? : Bool = true,
-  retained_use_id? : String = "history-use",
-  expires_at? : String = "2099-01-01T00:00:00.000Z",
+  client_read~ : Bool = true,
+  retain_use~ : Bool = true,
+  retained_use_id~ : String = "history-use",
+  expires_at~ : String = "2099-01-01T00:00:00.000Z",
 ) -> (
   NativeLocalHostConnection,
   NativeLocalSigningKeyOriginal,

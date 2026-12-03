@@ -2,16 +2,16 @@
 /// Immutable column spelling and source position for canonical row emission.
 /// This is serialization metadata, never ownership or execution evidence.
 struct RowWireOrder {
-  columns : Array[(String, Int)]
-  work : Int
+  columns : Array[(String, Int32)]
+  work : Int32
 }
 
 ///|
 pub fn prepare_row_wire_order(
   names : Array[String],
-  max_columns : Int,
-  max_work : Int,
-  work? : ((Int) -> Bool)? = None,
+  max_columns : Int32,
+  max_work : Int32,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[RowWireOrder, RowWireIssue] {
   if work is Some(spend) && !spend(1) {
     return Err(OrderLimit)
@@ -39,27 +39,27 @@ pub fn prepare_row_wire_order(
 /// until transfer or cancellation; the finished order owns its column entries.
 struct RowWireOrderPreparation {
   mut names : Array[String]?
-  width : Int
+  width : Int32
   control : ControlBudget
-  maximum_work : Int
+  maximum_work : Int32
   comparison : BoundedCompleteValueComparison
-  mut columns : Array[(String, Int)]
-  mut item : (String, Int)?
-  mut index : Int
-  mut position : Int
-  mut shift : Int
-  mut phase : Int
+  mut columns : Array[(String, Int32)]
+  mut item : (String, Int32)?
+  mut index : Int32
+  mut position : Int32
+  mut shift : Int32
+  mut phase : Int32
   mut done : Bool
   mut closed : Bool
   mut advancing : Bool
-  mut poll_work : Int
+  mut poll_work : Int32
 }
 
 ///|
 pub fn start_row_wire_order(
   names : Array[String],
-  max_columns : Int,
-  max_work : Int,
+  max_columns : Int32,
+  max_work : Int32,
 ) -> Result[RowWireOrderPreparation, RowWireIssue] {
   if max_columns < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -165,8 +165,8 @@ fn advance_row_wire_order_frame(
 ///|
 pub fn advance_row_wire_order(
   value : RowWireOrderPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), RowWireIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), RowWireIssue] {
   if value.closed || value.advancing || quantum <= 0 {
     return Err(InvalidLayout)
   }
@@ -179,7 +179,7 @@ pub fn advance_row_wire_order(
     return Ok((true, 0))
   }
   value.advancing = true
-  let result = (fn() -> Result[(Bool, Int), RowWireIssue] {
+  let result = (fn() -> Result[(Bool, Int32), RowWireIssue] {
     for step in 0..<quantum {
       value.poll_work = step + 1
       match advance_row_wire_order_frame(value, names) {
@@ -216,12 +216,12 @@ pub fn finish_row_wire_order(
 ///|
 pub fn row_wire_order_column(
   order : RowWireOrder,
-  index : Int,
-) -> (String, Int)? {
+  index : Int32,
+) -> (String, Int32)? {
   order.columns.get(index)
 }
 
 ///|
-pub fn row_wire_order_work(order : RowWireOrder) -> Int {
+pub fn row_wire_order_work(order : RowWireOrder) -> Int32 {
   order.work
 }

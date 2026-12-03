@@ -18,10 +18,10 @@ priv enum LocalComputeState {
 pub(all) enum LocalComputeIssue {
   InvalidInputLimit
   InputLimit
-  RequiresCompletedProducer(Int)
-  ForeignInput(Int)
-  DuplicateInput(Int)
-  MissingInput(Int)
+  RequiresCompletedProducer(Int32)
+  ForeignInput(Int32)
+  DuplicateInput(Int32)
+  MissingInput(Int32)
   NotComplete
   AlreadyStarted
   Cancelled
@@ -35,7 +35,7 @@ pub(all) enum LocalComputeIssue {
 pub fn prepare_local_compute_attempt(
   generated : GeneratedSequence,
   produced : Array[BoundProducerInput],
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[LocalComputeAttempt, LocalComputeIssue] {
   if max_entries < 0 {
     return Err(InvalidInputLimit)
@@ -47,7 +47,7 @@ pub fn prepare_local_compute_attempt(
   if count > max_entries || produced.length() > (max_entries - count) / 2 {
     return Err(InputLimit)
   }
-  let seen : Map[Int, Bool] = Map([])
+  let seen : Map[Int32, Bool] = Map([])
   for i = 0; i < produced.length(); i = i + 1 {
     let input = produced[i]
     if !physical_equal(input.receiver, owner) ||

@@ -4,18 +4,21 @@
 test "Check clear retains actual parsed-input handoff fact" {
   let (owner, ledger, capacity, input) = catalog_domain_fixture()
   let program = owner.arguments.unwrap().program
-  prepare_program_check_input(owner).unwrap()
+  prepare_program_check_input(owner)
   let before = @resources.ledger_usage(ledger)
   {
-    let original = take_program_check_input(owner).unwrap()
+    let original = take_program_check_input(owner)
     let work = @checked.parsed_check_input_binding_work(original)
-    clear_program_check_preparation(owner).unwrap()
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
+    clear_program_check_preparation(owner)
     assert_true(owner.phase == Transferred)
     assert_true(physical_equal(original.program, program))
     assert_eq(@checked.parsed_check_input_binding_work(original), work)
     assert_eq(@resources.ledger_usage(ledger), before)
-    assert_true(take_program_check_input(owner) is Err(WrongPhase))
+    assert_true(
+      (Ok(take_program_check_input(owner)) catch { issue => Err(issue) })
+      is Err(WrongPhase),
+    )
   }
   assert_true(
     @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
@@ -25,21 +28,24 @@ test "Check clear retains actual parsed-input handoff fact" {
 ///|
 test "Check clear retains actual Catalog handoff fact" {
   let (owner, ledger, capacity, input) = catalog_domain_fixture()
-  prepare_program_check_input(owner).unwrap()
-  prepare_program_check_prelude(owner).unwrap() |> ignore
-  let prepared = prepare_program_check_registry(owner).unwrap()
+  prepare_program_check_input(owner)
+  prepare_program_check_prelude(owner) |> ignore
+  let prepared = prepare_program_check_registry(owner)
   let before = @resources.ledger_usage(ledger)
   {
-    let original = take_program_check_registry(owner).unwrap()
-    clear_program_check_preparation(owner).unwrap()
-    clear_program_check_preparation(owner).unwrap()
+    let original = take_program_check_registry(owner)
+    clear_program_check_preparation(owner)
+    clear_program_check_preparation(owner)
     assert_true(owner.phase == Transferred)
     assert_true(physical_equal(original, prepared))
     assert_true(
       @checked.parsed_check_registry_remaining_work(original) is Ok(_),
     )
     assert_eq(@resources.ledger_usage(ledger), before)
-    assert_true(take_program_check_registry(owner) is Err(WrongPhase))
+    assert_true(
+      (Ok(take_program_check_registry(owner)) catch { issue => Err(issue) })
+      is Err(WrongPhase),
+    )
   }
   assert_true(
     @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
@@ -60,17 +66,25 @@ test "Check clear untransferred controls keep typed constructor refusal retired"
     },
   })
   assert_true(
-    prepare_program_check_input(owner)
+    (try {
+      prepare_program_check_input(owner)
+      Ok(())
+    } catch {
+      issue => Err(issue)
+    })
     is Err(Check(CapacityInputs(BudgetExceeded))),
   )
   assert_true(owner.phase == Failed && owner.work is None)
   let before = @resources.ledger_usage(ledger)
-  clear_program_check_preparation(owner).unwrap()
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
+  clear_program_check_preparation(owner)
   assert_true(owner.phase == Retired)
   assert_true(owner.arguments is None && owner.check_input is None)
   assert_eq(@resources.ledger_usage(ledger), before)
-  assert_true(take_program_check_input(owner) is Err(WrongPhase))
+  assert_true(
+    (Ok(take_program_check_input(owner)) catch { issue => Err(issue) })
+    is Err(WrongPhase),
+  )
   assert_true(
     @resources.begin_preparation_phase_work64(
       capacity,
@@ -105,7 +119,12 @@ test "Check clear untransferred controls keep one-short original growth retired"
         limits.execution_bytes - required_e + 1L
       },
     ).unwrap()
-    let failed = prepare_program_check_input(owner)
+    let failed = try {
+      prepare_program_check_input(owner)
+      Ok(())
+    } catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         failed is Err(Capacity(Resource(RetentionLimit)))
@@ -115,12 +134,15 @@ test "Check clear untransferred controls keep one-short original growth retired"
     )
     assert_true(owner.phase == BindingQuoted && owner.work is None)
     let before = @resources.ledger_usage(ledger)
-    clear_program_check_preparation(owner).unwrap()
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
+    clear_program_check_preparation(owner)
     assert_true(owner.phase == Retired)
     assert_true(owner.arguments is None && owner.binding_quote is None)
     assert_eq(@resources.ledger_usage(ledger), before)
-    assert_true(take_program_check_registry(owner) is Err(WrongPhase))
+    assert_true(
+      (Ok(take_program_check_registry(owner)) catch { issue => Err(issue) })
+      is Err(WrongPhase),
+    )
     @resources.settle_capacity(ledger, blocker).unwrap()
     assert_true(
       @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),

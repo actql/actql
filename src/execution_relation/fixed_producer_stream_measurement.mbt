@@ -67,8 +67,8 @@ pub fn attach_fixed_producer_stream_measurement(
 fn measure_fixed_producer_stream_row(
   measurement : FixedProducerMeasurement,
   values : Array[@admitted.Value],
-  encoded? : Array[(Int, Int)],
-  encoded_depth? : Int,
+  encoded? : Array[(Int32, Int32)],
+  encoded_depth? : Int32,
 ) -> Unit {
   // Preserve the first measurement failure for the completion phase. Physical
   // decoding/admission must still reject a later invalid chunk before a normal
@@ -110,9 +110,9 @@ fn measure_fixed_producer_stream_row(
 /// ordered measurement above to preserve the first failing column and charge.
 fn charge_encoded_stream_values(
   measurement : FixedProducerMeasurement,
-  width : Int,
-  usage : Array[(Int, Int)],
-  depth : Int,
+  width : Int32,
+  usage : Array[(Int32, Int32)],
+  depth : Int32,
 ) -> Bool {
   let budget = measurement.budget
   if depth > budget.depth ||
@@ -173,8 +173,8 @@ pub fn fixed_producer_stream_measurement_matches(
   value : FixedProducerStreamMeasuredOutput,
   inputs : Array[ProducerRead],
   receipt : AdmittedOutputStreamReceipt,
-  max_rows : Int,
-  max_value_bytes : Int,
+  max_rows : Int32,
+  max_value_bytes : Int32,
 ) -> Bool {
   if inputs.length() != value.measurement.inputs.length() {
     return false
@@ -193,7 +193,7 @@ pub fn fixed_producer_stream_measurement_matches(
 ///|
 pub fn fixed_producer_stream_measurement_usage(
   value : FixedProducerStreamMeasuredOutput,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   let measurement = value.measurement
   (
     measurement.initial.max_work - measurement.budget.work,

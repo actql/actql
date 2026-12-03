@@ -1,8 +1,8 @@
 ///|
 priv struct CellBudget {
-  mut nodes : Int
-  mut text_bytes : Int
-  max_depth : Int
+  mut nodes : Int32
+  mut text_bytes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -152,12 +152,12 @@ fn project_cell(
         }) {
         Ok(value) => value
         Err(
-          JsonLiteralParse({ issue: InputLimit | NodeLimit | DepthLimit, .. })
+          JsonLiteralParse({ issue: InputLimit | NodeLimit | DepthLimit, .. }),
         ) => return Err(BudgetExceeded)
         Err(
           JsonLiteralAdmission(
-            @admitted.ValueIssue(@admitted.BudgetExceeded, ..)
-          )
+            @admitted.ValueIssue(@admitted.BudgetExceeded, ..),
+          ),
         ) => return Err(BudgetExceeded)
         Err(_) => return Err(InvalidCell(column.name))
       }

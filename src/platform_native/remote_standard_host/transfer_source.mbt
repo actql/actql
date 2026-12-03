@@ -18,20 +18,20 @@ priv enum NativeRemoteStandardRowFraming {
 
 ///|
 pub(all) struct NativeRemoteStandardTransferSourceLimits {
-  max_rows : Int
-  max_wire_bytes : Int
-  max_read_bytes : Int
-  max_entries : Int
-  max_name_bytes : Int
+  max_rows : Int32
+  max_wire_bytes : Int32
+  max_read_bytes : Int32
+  max_entries : Int32
+  max_name_bytes : Int32
   values : @execution.ValueLimits
   wire : @execution.RetainedRowDecodeLimits
 }
 
 ///|
 pub(all) struct NativeRemoteStandardTransferBindingLimits {
-  max_binding_bytes : Int
-  max_chunks : Int
-  max_manifest_bytes : Int
+  max_binding_bytes : Int32
+  max_chunks : Int32
+  max_manifest_bytes : Int32
   max_referenced_bytes : Int64
 }
 
@@ -43,7 +43,10 @@ struct NativeRemoteStandardPhysicalSource {
   request_cid : String
   input_binding_cid : String
   available : () -> Bool
-  stream : (Int, (Int, Bytes) -> Result[Unit, String]) -> Result[Unit, String]
+  stream : (Int32, (Int32, Bytes) -> Result[Unit, String]) -> Result[
+    Unit,
+    String,
+  ]
   release : () -> Bool
 }
 
@@ -60,9 +63,9 @@ struct NativeRemoteStandardPhysicalAdmission {
   framing : NativeRemoteStandardRowFraming
   output : @execution.AdmittedOutput
   expected_lengths : Array[Int64]
-  row_count : Int
+  row_count : Int32
   wire_bytes : Int64
-  mut current : Int
+  mut current : Int32
   mut current_bytes : Int64
   mut row : Array[Byte]
   mut terminal : Bool
@@ -263,7 +266,10 @@ fn transfer_source_failure(
 pub fn register_native_remote_standard_physical_source(
   input : NativeRemoteStandardTransferInput,
   available : () -> Bool,
-  stream : (Int, (Int, Bytes) -> Result[Unit, String]) -> Result[Unit, String],
+  stream : (Int32, (Int32, Bytes) -> Result[Unit, String]) -> Result[
+    Unit,
+    String,
+  ],
   release : () -> Bool,
 ) -> NativeRemoteStandardPhysicalSource {
   {
@@ -513,7 +519,7 @@ fn prepare_native_remote_standard_output_admission(
 /// this verifier rechecks generation availability after the stream returns.
 pub fn feed_native_remote_standard_physical_admission(
   admission : NativeRemoteStandardPhysicalAdmission,
-  index : Int,
+  index : Int32,
   bytes : Bytes,
 ) -> Result[Unit, NativeRemoteStandardTransferSourceIssue] {
   if admission.terminal ||
@@ -1075,7 +1081,7 @@ pub fn NativeRemoteStandardDirectSourceSession::authorizes(
 /// Feeds one bounded physical frame into the common source verifier.
 pub fn NativeRemoteStandardDirectSourceSession::feed(
   self : NativeRemoteStandardDirectSourceSession,
-  index : Int,
+  index : Int32,
   bytes : Bytes,
 ) -> Bool {
   if self.terminal {
@@ -1232,7 +1238,7 @@ pub fn NativeRemoteStandardDirectRunSession::authorizes(
 /// owner into the session's failed cleanup state.
 pub fn NativeRemoteStandardDirectRunSession::feed(
   self : NativeRemoteStandardDirectRunSession,
-  index : Int,
+  index : Int32,
   bytes : Bytes,
 ) -> Bool {
   if self.terminal {
@@ -1306,7 +1312,7 @@ pub fn NativeRemoteStandardDirectRunSession::cancel(
 /// Feeds one bounded frame into a dispatch-bound input session.
 pub fn feed_native_remote_standard_physical_run_admission(
   admission : NativeRemoteStandardPhysicalRunAdmission,
-  index : Int,
+  index : Int32,
   bytes : Bytes,
 ) -> Result[Unit, NativeRemoteStandardTransferSourceIssue] {
   if admission.terminal {

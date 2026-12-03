@@ -2,8 +2,8 @@
 /// Actual canonical wire quantities, not allocator bytes or RSS. Existing
 /// source admission and driver container limits remain independently enforced.
 pub(all) struct MockRetentionLimits {
-  received_wire_bytes : Int
-  retained_wire_bytes : Int
+  received_wire_bytes : Int32
+  retained_wire_bytes : Int32
   measurement : @execution.RowWireLimits
 }
 
@@ -26,9 +26,9 @@ struct MockQueryRetention {
   computation : MockQueryComputation
   scan : @execution.RowWireIdentity
   output : @execution.RowWireIdentity
-  received_bytes : Int
-  retained_bytes : Int
-  measured_nodes : Int
+  received_bytes : Int32
+  retained_bytes : Int32
+  measured_nodes : Int32
 }
 
 ///|
@@ -100,7 +100,9 @@ pub fn retain_mock_query(
 ///|
 /// Receipt wire bytes, retained scan+output wire bytes and measured value nodes.
 /// These are neither logical-budget credits nor allocator/RSS measurements.
-pub fn mock_retention_usage(value : MockQueryRetention) -> (Int, Int, Int) {
+pub fn mock_retention_usage(
+  value : MockQueryRetention,
+) -> (Int32, Int32, Int32) {
   (value.received_bytes, value.retained_bytes, value.measured_nodes)
 }
 

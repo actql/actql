@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SubgraphObligation {
   AdmitSubgraphInput
   InduceSelectedEndpoints
@@ -7,7 +8,7 @@ pub(all) enum SubgraphObligation {
   PreserveSubgraphPolicyAndScope
   ResolveSubgraphResources
   ResolveSubgraphProfile
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedSubgraph {
@@ -16,7 +17,7 @@ struct CheckedSubgraph {
   nodes : CheckedSelector
   edges : CheckedPredicate?
   edge_fields : @carrier.Knowledge
-  edge_property_positions : Array[Array[Int]]
+  edge_property_positions : Array[Array[Int32]]
   usage : PredicateUsage
 }
 
@@ -77,7 +78,7 @@ pub fn check_subgraph(
       max_name_bytes=0,
     ).unwrap()
     let mut edge_fields = empty
-    let mut edge_positions : Array[Array[Int]] = []
+    let mut edge_positions : Array[Array[Int32]] = []
     let edges = match @decode.lookup(root, "edges") {
       None => None
       Some(at) => {
@@ -168,9 +169,9 @@ pub fn subgraph_edge_fields(checked : CheckedSubgraph) -> @carrier.Knowledge {
 ///|
 pub fn subgraph_edge_property_position(
   checked : CheckedSubgraph,
-  definition : Int,
-  field : Int,
-) -> Int? {
+  definition : Int32,
+  field : Int32,
+) -> Int32? {
   checked.edge_property_positions
   .get(definition)
   .bind(fields => fields.get(field))
@@ -197,7 +198,7 @@ pub fn subgraph_pending(checked : CheckedSubgraph) -> Array[SubgraphObligation] 
 }
 
 ///|
-pub fn subgraph_pending_count(checked : CheckedSubgraph) -> Int {
+pub fn subgraph_pending_count(checked : CheckedSubgraph) -> Int32 {
   if checked.edges is Some(_) {
     7
   } else {
@@ -208,7 +209,7 @@ pub fn subgraph_pending_count(checked : CheckedSubgraph) -> Int {
 ///|
 pub fn subgraph_pending_at(
   checked : CheckedSubgraph,
-  index : Int,
+  index : Int32,
 ) -> SubgraphObligation? {
   match index {
     0 => Some(AdmitSubgraphInput)

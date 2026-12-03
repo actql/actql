@@ -6,7 +6,7 @@ fn aggregate_property_order_seed() -> String {
 }
 
 ///|
-fn aggregate_property_order_context() -> Context {
+fn aggregate_property_order_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       aggregate_property_order_seed(),
@@ -55,7 +55,7 @@ test "aggregate property ORDER has a checked independent Program and source coun
     _ => fail("the existing common owner accepts the authored property order")
   }
   let actual = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY payload.score NULLS LAST, id) AS names FROM objects",
         syntax_limits(),
@@ -72,7 +72,7 @@ test "aggregate property ORDER has a checked independent Program and source coun
 
 ///|
 fn checked_aggregate_property_order(text : String) -> @program.Program raise {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     aggregate_property_order_context(),
     construction_limits(),
@@ -135,7 +135,7 @@ test "aggregate property ORDER shares total projections while retaining per-call
       "SELECT STRING_AGG(name, '|' ORDER BY payload.score NULLS LAST, id) AS names, STRING_AGG(name, '|' ORDER BY payload.score DESC NULLS FIRST, id) AS reverse FROM objects",
     ),
   )
-  assert_eq(body.split("\"property\":").length(), 2)
+  assert_eq(body.split("\"property\":").count(), 2)
   assert_true(
     body.contains(
       "\"dir\":\"asc\",\"field\":\"aql_aggregate_sort_6\",\"nulls\":\"last\"",
@@ -170,7 +170,7 @@ test "aggregate property ORDER uses input scope and does not hoist demanded argu
   )
   assert_true(body.contains("\"value\":{\"field\":\"payload\"}"))
   assert_true(body.contains("\"expr\":{\"if\":"))
-  assert_eq(body.split("\"derive\":").length(), 2)
+  assert_eq(body.split("\"derive\":").count(), 2)
   assert_true(body.contains("\"fields\":[\"payload\",\"names\"]"))
 }
 
@@ -182,7 +182,7 @@ test "aggregate property ORDER preserves exact scope refusals and common member 
       "SELECT STRING_AGG(name, '|' ORDER BY names, id) AS names FROM objects",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),
@@ -191,7 +191,7 @@ test "aggregate property ORDER preserves exact scope refusals and common member 
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY id + 1) AS names FROM objects",
         syntax_limits(),
@@ -202,7 +202,7 @@ test "aggregate property ORDER preserves exact scope refusals and common member 
     is Err(UnsupportedAggregate),
   )
   for reference in ["payload.missing", "id.score"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY " +
         reference +
@@ -218,7 +218,7 @@ test "aggregate property ORDER preserves exact scope refusals and common member 
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY payload.score, id) AS names FROM objects",
         syntax_limits(),

@@ -68,8 +68,8 @@ fn initial_signing_unavailable(
 fn NativeLocalAdoptionSession::initial_signing_refusal(
   self : NativeLocalAdoptionSession,
   issue : NativeLocalAdoptionIssue,
-  acquisition? : @filesystem.NativeWriterOpenFailure? = None,
-  writer? : @filesystem.Writer? = None,
+  acquisition~ : @filesystem.NativeWriterOpenFailure? = None,
+  writer~ : @filesystem.Writer? = None,
 ) -> NativeLocalInitialSigningFailure {
   let failure : NativeLocalInitialSigningFailure = {
     original_issue: issue,
@@ -91,7 +91,7 @@ fn NativeLocalAdoptionSession::initial_signing_refusal(
 pub fn NativeLocalAdoptionSession::create_initial_signing_material(
   self : NativeLocalAdoptionSession,
   crypto : @crypto.Library,
-  host_signing_subject? : (String, String, String)? = None,
+  host_signing_subject~ : (String, String, String)? = None,
 ) -> Result[NativeLocalInitialSigningMaterial, NativeLocalInitialSigningFailure] {
   if self.initial_signing_failure.val is Some(failure) {
     return Err(failure)

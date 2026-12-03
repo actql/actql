@@ -1,10 +1,10 @@
 ///|
 test "traverse hop vocabulary folds while predicate data retains its spelling" {
-  let actual = parse_sga_call(
+  let actual = @query_syntax.parse_sga_call(
     "TRAVERSE(START: {FROM: seeds, ID: `element`}, HOPS: [{DIRECTION: 'out', EDGE_TYPES: [], NODE_WHERE: {eq: [{literal: {Direction: 'e\\u0301\\r', direction: 'x'}}, null]}}], EMIT: 'nodes')",
     query_limits(),
   ).unwrap()
-  let expected = parse_sga_call(
+  let expected = @query_syntax.parse_sga_call(
     "traverse(start: {from: seeds, id: `element`}, hops: [{direction: 'out', edge_types: [], node_where: {eq: [{literal: {Direction: 'e\\u0301\\r', direction: 'x'}}, null]}}], emit: 'nodes')",
     query_limits(),
   ).unwrap()
@@ -31,7 +31,7 @@ test "traverse duplicate hop vocabulary is rejected after name folding" {
       "traverse(hops: [{node_where: true, NODE_WHERE: false}])",
     ] {
     assert_true(
-      parse_sga_call(text, query_limits())
+      @query_syntax.parse_sga_call(text, query_limits())
       is Err({ issue: Syntax("Duplicate SGA argument"), .. }),
       msg=text,
     )

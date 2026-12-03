@@ -273,7 +273,7 @@ pub fn NativeRemoteStandardSiteComponent::open_output_reader(
   self : NativeRemoteStandardSiteComponent,
   request : @remote.DispatchRequest,
   material_generation : String,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @runtime.NativeRemoteOutputReader,
   NativeRemoteStandardSiteComponentIssue,
@@ -295,7 +295,7 @@ pub fn NativeRemoteStandardSiteComponent::open_observed_output_reader(
   self : NativeRemoteStandardSiteComponent,
   request : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @runtime.NativeRemoteOutputReader,
   NativeRemoteStandardSiteComponentIssue,
@@ -320,7 +320,7 @@ pub fn open_native_remote_observed_output_reader(
   journal : @journal.Journal,
   request : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @runtime.NativeRemoteOutputReader,
   NativeRemoteStandardSiteComponentIssue,
@@ -456,7 +456,7 @@ pub fn NativeRemoteStandardSiteComponent::persist_observed_output_payload(
   completion : @runtime.NativeRemoteRuntimeCompletion,
   payload_request : @payload.PublicationPayloadRequest,
   store : @publication_store.Store,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @publication_store.NativePublicationPayloadInfo,
   NativeRemoteStandardPayloadFailure,
@@ -490,8 +490,8 @@ pub fn persist_native_remote_observed_output_payload(
   completion : @runtime.NativeRemoteRuntimeCompletion,
   payload_request : @payload.PublicationPayloadRequest,
   store : @publication_store.Store,
-  max_chunk_bytes : Int,
-  after_append? : () -> Unit = no_payload_observer,
+  max_chunk_bytes : Int32,
+  after_append~ : () -> Unit = no_payload_observer,
 ) -> Result[
   @publication_store.NativePublicationPayloadInfo,
   NativeRemoteStandardPayloadFailure,
@@ -642,7 +642,7 @@ pub fn NativeRemoteStandardSiteComponent::open_observed_output_manifest_reader(
   self : NativeRemoteStandardSiteComponent,
   request : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @runtime.NativeRemoteOutputManifestReader,
   NativeRemoteStandardSiteComponentIssue,
@@ -667,7 +667,7 @@ pub fn open_native_remote_observed_output_manifest_reader(
   journal : @journal.Journal,
   request : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @runtime.NativeRemoteOutputManifestReader,
   NativeRemoteStandardSiteComponentIssue,
@@ -703,7 +703,7 @@ fn open_native_remote_observed_transfer_source(
   dispatch : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
   transfer : @transfer.RemoteTransferRequest,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @transfer_client.NativeRemoteTransferChunkSource,
   NativeRemoteStandardSiteComponentIssue,
@@ -775,7 +775,7 @@ pub fn NativeRemoteStandardSiteComponent::send_observed_output_direct(
   dispatch : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
   transfer : @transfer.RemoteTransferRequest,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @transfer.RemoteTransferRecord,
   NativeRemoteStandardSiteComponentIssue,
@@ -809,7 +809,7 @@ pub fn send_native_remote_observed_output_direct(
   dispatch : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
   transfer : @transfer.RemoteTransferRequest,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @transfer.RemoteTransferRecord,
   NativeRemoteStandardSiteComponentIssue,
@@ -840,7 +840,7 @@ pub fn NativeRemoteStandardSiteComponent::send_observed_output_store(
   dispatch : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
   transfer : @transfer.RemoteTransferRequest,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @transfer.RemoteTransferRecord,
   NativeRemoteStandardSiteComponentIssue,
@@ -975,7 +975,7 @@ pub fn NativeRemoteStandardSiteDistribution::open_output_reader(
   self : NativeRemoteStandardSiteDistribution,
   request : @remote.DispatchRequest,
   material_generation : String,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @runtime.NativeRemoteOutputReader,
   NativeRemoteStandardSiteDistributionIssue,
@@ -1012,7 +1012,7 @@ pub fn NativeRemoteStandardSiteDistribution::open_observed_output_reader(
   self : NativeRemoteStandardSiteDistribution,
   request : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @runtime.NativeRemoteOutputReader,
   NativeRemoteStandardSiteDistributionIssue,
@@ -1068,7 +1068,7 @@ pub fn NativeRemoteStandardSiteDistribution::persist_observed_output_payload(
   completion : @runtime.NativeRemoteRuntimeCompletion,
   payload_request : @payload.PublicationPayloadRequest,
   store : @publication_store.Store,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @publication_store.NativePublicationPayloadInfo,
   NativeRemoteStandardPayloadFailure,
@@ -1087,7 +1087,7 @@ pub fn NativeRemoteStandardSiteDistribution::open_observed_output_manifest_reade
   self : NativeRemoteStandardSiteDistribution,
   request : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @runtime.NativeRemoteOutputManifestReader,
   NativeRemoteStandardSiteDistributionIssue,
@@ -1108,7 +1108,7 @@ pub fn NativeRemoteStandardSiteDistribution::send_observed_output_direct(
   dispatch : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
   transfer : @transfer.RemoteTransferRequest,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @transfer.RemoteTransferRecord,
   NativeRemoteStandardSiteDistributionIssue,
@@ -1131,7 +1131,7 @@ pub fn NativeRemoteStandardSiteDistribution::send_observed_output_store(
   dispatch : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
   transfer : @transfer.RemoteTransferRequest,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @transfer.RemoteTransferRecord,
   NativeRemoteStandardSiteDistributionIssue,

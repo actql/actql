@@ -34,7 +34,7 @@ pub fn invocation_binding_original_model_outcomes(
 /// a Source's position in a JavaScript array.
 pub fn original_local_model_observation_coordinates(
   value : LocalModelObservation,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   if !original_local_model_observation_current(value.held, value.issued) {
     return None
   }
@@ -53,9 +53,9 @@ pub fn original_local_model_observation_coordinates(
 pub fn issue_invocation_binding_original_model_observation(
   binding : InvocationBinding,
   outcome_receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> LocalModelObservation? {
   guard binding.issuance is Some(issued) else { return None }
   issue_original_local_model_observation_from_scope(
@@ -101,7 +101,7 @@ pub fn start_invocation_binding_original_model_identity(
 fn start_original_model_outcome_identity(
   held : OutputUse,
   outcomes : @relation.CompletedOutput,
-  retain_body? : Bool = true,
+  retain_body~ : Bool = true,
 ) -> Result[
   @relation.CompletedRelationIdentityScan,
   @relation.CompletedExportIssue,
@@ -128,7 +128,7 @@ fn start_original_model_outcome_identity(
 pub fn invocation_binding_original_model_observation_capacity(
   binding : InvocationBinding,
   receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> @relation.ExecutionCapacity? {
   original_model_observation_construction_capacity(
     binding.output_use,
@@ -141,7 +141,7 @@ pub fn invocation_binding_original_model_observation_capacity(
 fn original_model_observation_construction_capacity(
   held : OutputUse,
   receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> @relation.ExecutionCapacity? {
   guard max_wire_bytes >= 0 &&
     held.owner.call_scope is Some(scope) &&
@@ -358,9 +358,9 @@ pub fn issue_original_local_model_observation(
   issued : ObservationIssuance,
   input_receipt : @relation.CompletedRelationExportReceipt,
   outcome_receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> LocalModelObservation? {
   guard original_local_model_observation_current(held, issued) &&
     held.owner.plan is Some(plan) &&
@@ -404,9 +404,9 @@ pub fn issue_original_local_model_observation_from_scope(
   held : OutputUse,
   issued : ObservationIssuance,
   outcome_receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> LocalModelObservation? {
   guard original_local_model_observation_current(held, issued) &&
     held.owner.plan is Some(plan) &&
@@ -442,9 +442,9 @@ fn issue_local_model_observation_body(
   input_logical : String,
   input_schema : String,
   outcome_receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> LocalModelObservation? {
   guard build_local_model_observation_body(
       scope, input_logical, input_schema, outcome_receipt, max_wire_bytes, max_nodes,
@@ -465,9 +465,9 @@ fn build_local_model_observation_body(
   input_logical : String,
   input_schema : String,
   outcome_receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedEffectDependencyBody? {
   let (unit, ordinal) = @publication_host.client_infer_call_scope_local_coordinate(
     scope,
@@ -548,9 +548,9 @@ pub fn original_local_model_observation_body(
 /// publication. The caller backs the bounded metadata writers before entry.
 pub fn issue_original_local_model_effect_invocation(
   value : LocalModelObservation,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication_host.ClientEffectLocalInvocation? {
   guard original_local_model_observation_current(value.held, value.issued) &&
     value.held.owner.call_scope is Some(scope) else {
@@ -650,9 +650,9 @@ pub fn original_local_model_observation_input_dependency_bodies(
 pub fn issue_original_local_model_direct_source_evidence(
   value : LocalModelObservation,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     @publication_host.ClientEffectLocalInvocation,
@@ -694,9 +694,9 @@ pub fn prepare_preconsumer_model_unit_observation(
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
   outcome_receipt : @relation.CompletedRelationExportReceipt,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedEffectDependencyBody? {
   prepare_preconsumer_model_unit_observation_guarded(
     held,
@@ -718,9 +718,9 @@ fn prepare_preconsumer_model_unit_observation_guarded(
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
   outcome_receipt : @relation.CompletedRelationExportReceipt,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   final_result_current : (() -> Bool)?,
 ) -> @publication.CapturedEffectDependencyBody? {
   guard borrow_original_model_observation_relations(
@@ -771,9 +771,9 @@ pub fn prepare_preconsumer_whole_model_unit_observation(
   run : @strategy.CapturedDAG,
   handoff : @strategy.CapturedCompletedUnitResultHandoff,
   outcomes : @relation.CompletedRelationExportReceipt,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedEffectDependencyBody? {
   guard preconsumer_whole_model_result_current(
       held, compiled, definition, plan, run,
@@ -840,14 +840,14 @@ pub fn issue_original_whole_model_unit_invocation(
   request : @publication_host.ClientRequestIdentity,
   run : @strategy.CapturedDAG,
   results : @strategy.CapturedCompletedUnitResults,
-  result_index : Int,
+  result_index : Int32,
   handoff : @strategy.CapturedCompletedUnitResultHandoff,
   outcomes : @relation.CompletedRelationExportReceipt,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   fund_model : (@relation.ExecutionCapacity) -> Bool,
-  fund_controls : (Int) -> Bool,
+  fund_controls : (Int32) -> Bool,
   fund_body : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[
   @publication_host.ClientWholeLocalUnitInvocation,
@@ -927,7 +927,7 @@ pub fn preconsumer_model_unit_identity_start_capacity(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
-  retain_body? : Bool = true,
+  retain_body~ : Bool = true,
 ) -> @relation.ExecutionCapacity? {
   borrow_original_model_observation_relations(held, compiled, definition, plan).bind(pair => {
       @relation.completed_relation_identity_scan_start_construction_capacity(
@@ -944,7 +944,7 @@ pub fn start_preconsumer_model_unit_identity(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
-  retain_body? : Bool = true,
+  retain_body~ : Bool = true,
 ) -> Result[
   @relation.CompletedRelationIdentityScan,
   @relation.CompletedExportIssue,
@@ -965,7 +965,7 @@ pub fn preconsumer_model_unit_observation_capacity(
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
   receipt : @relation.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> @relation.ExecutionCapacity? {
   guard borrow_original_model_observation_relations(
       held, compiled, definition, plan,

@@ -21,7 +21,7 @@ fn native_mock_effect_capture_operation(
   prepared : @run_host.PreparedClientEffectComputation,
   request : @run_host.ClientRequestIdentity,
   plan : @local_values.ClientInstalledEffectManagedPlan,
-  entry : Int,
+  entry : Int32,
 ) -> Result[
   @local_values.ClientInstalledEffectOperationBorrow,
   @local_values.ClientInstalledManagedRunIssue,
@@ -54,9 +54,9 @@ fn LocalNativeMockEffectImportConstruction::retain_wire(
   })
   if !self.prepare_canonical(
       original,
-      Int::max(1, bytes),
-      Int::min(1024, Int::max(1, bytes)),
-      Int::min(20, Int::max(1, bytes)),
+      Int32::max(1, bytes),
+      Int32::min(1024, Int32::max(1, bytes)),
+      Int32::min(20, Int32::max(1, bytes)),
     ) {
     stop("LocalOriginalEffectProposalsUnavailable")
   }
@@ -70,7 +70,7 @@ fn LocalNativeMockEffectImportConstruction::fund_result_definition(
   self : Self,
   original : LocalCommandPreparationOriginal,
   prepared : @run_host.PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   name : String,
 ) -> Unit raise ClientStop {
   let max_bytes = 16384
@@ -110,7 +110,7 @@ fn LocalNativeMockEffectImportConstruction::issue_result_definition(
   self : Self,
   original : LocalCommandPreparationOriginal,
   prepared : @run_host.PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   name : String,
 ) -> @run_host.ClientEffectLocalResultDefinition raise ClientStop {
   self.fund_result_definition(original, prepared, unit, name)
@@ -125,11 +125,11 @@ fn LocalNativeMockEffectImportConstruction::issue_result_definition(
 // The same checked Manifest visits its Result names and Effect table headers,
 // builds temporary maps and name arrays, and adopts a private Artifact vector.
 fn native_mock_effect_manifest_inventory(
-  results : Int,
-  headers : Int,
-  artifacts : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  results : Int32,
+  headers : Int32,
+  artifacts : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   let slots = results.to_int64() + headers.to_int64() + artifacts.to_int64()
   guard results >= 0 &&
@@ -239,7 +239,7 @@ fn LocalNativeMockEffectImportConstruction::model_result_artifact_funding(
 // Contracts are measured sequentially on the fixed recipe's existing
 // construction reservation. Only one depth stack and extent carrier live.
 fn native_mock_effect_contract_extent_walk_capacity(
-  max_depth : Int,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   let frames = 4L * (max_depth.to_int64() + 1L) + 16L
   @execution.preparation_representation_cost({
@@ -257,8 +257,8 @@ fn LocalNativeMockEffectImportConstruction::retain_result_artifact(
   self : Self,
   original : LocalCommandPreparationOriginal,
   artifact : @run_host.ClientEffectLocalResultArtifact,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Unit raise ClientStop {
   if !self.prepare_body(
       original,
@@ -279,9 +279,9 @@ fn LocalNativeMockEffectImportConstruction::retain_result_artifact(
 // complete inventory, plus its owned wire/UTF8 conversion and body carriers.
 // Dimensions come from an original immutable wire, not business policy.
 fn native_mock_effect_dependency_body_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @execution.execution_capacity(0L, 0L) is Some(empty) &&
     @local_values.installed_json_effect_response_construction_capacity(
@@ -309,9 +309,9 @@ fn native_mock_effect_dependency_body_capacity(
 // construction/failure peak, but only these actual returned families accumulate
 // beside later constructors. The row decoder below keeps its separate recipe.
 fn native_mock_effect_canonical_body_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard native_mock_effect_dependency_body_capacity(bytes, nodes, depth)
     is Some(peak) &&
@@ -354,9 +354,9 @@ fn native_mock_effect_canonical_body_capacity(
 fn LocalNativeMockEffectImportConstruction::prepare_canonical(
   self : Self,
   original : LocalCommandPreparationOriginal,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Bool {
   self.prepare_body(
     original,
@@ -369,9 +369,9 @@ fn LocalNativeMockEffectImportConstruction::prepare_canonical(
 // compares a whole-wire SHA digest here. That branch runs after the writer
 // unwinds, beside the returned String and the exact UTF8 buffer used by SHA.
 fn native_mock_effect_lookup_emit_workspace(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   digest : Bool,
 ) -> @execution.ExecutionCapacity? {
   guard native_mock_effect_plan_wire_capacity(bytes, nodes, depth) is Some(wire) else {
@@ -412,7 +412,7 @@ fn native_mock_effect_lookup_emit_workspace(
 // The nested policy receiver also tracks the CIDs it accepted. Each insert
 // there follows an insert in this outer table; its keys borrow those CIDs.
 fn native_mock_effect_lookup_table_workspace(
-  entries : Int,
+  entries : Int32,
   key_units : Int64,
   wire_units : Int64,
 ) -> Int64? {
@@ -445,7 +445,7 @@ fn native_mock_effect_lookup_table_workspace(
 ///|
 // Reuse the checked dependency census's fixed emitter/depth frame with its
 // zero-key measuring Writer removed. Each phase adds its own actual Writer.
-fn native_mock_effect_lookup_emitter_workspace(depth : Int) -> Int64? {
+fn native_mock_effect_lookup_emitter_workspace(depth : Int32) -> Int64? {
   guard @local_values.installed_effect_dependency_fixed_capacity(0, 0, depth)
     is Some(fixed) &&
     @encode.measuring_writer_construction_extent(0, depth) is Some(empty) &&
@@ -470,8 +470,8 @@ fn native_mock_effect_lookup_emitter_workspace(depth : Int) -> Int64? {
 // The bounded MeasureOutput owns its current frame/key geometry and the
 // original measuring operations. No text sink or digest is live in this pass.
 fn native_mock_effect_lookup_measure_workspace(
-  live_keys : Int,
-  depth : Int,
+  live_keys : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   let operation = @encode.measurement_operation_construction_extent()
   guard native_mock_effect_lookup_emitter_workspace(depth) is Some(emitter) &&
@@ -501,7 +501,7 @@ fn native_mock_effect_lookup_measure_workspace(
 fn LocalNativeMockEffectImportConstruction::retain_lookup_dependency_array(
   self : Self,
   original : LocalCommandPreparationOriginal,
-  slots : Int,
+  slots : Int32,
 ) -> Bool {
   guard self.source_snapshot is None &&
     self.source_copy is None &&
@@ -531,10 +531,10 @@ fn LocalNativeMockEffectImportConstruction::retain_lookup_dependency_array(
 fn LocalNativeMockEffectImportConstruction::prepare_snapshot(
   self : Self,
   original : LocalCommandPreparationOriginal,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  previous_workspace_returned? : Bool = false,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  previous_workspace_returned~ : Bool = false,
 ) -> Bool {
   let capacity = native_mock_effect_dependency_body_capacity(
     bytes, nodes, depth,
@@ -576,7 +576,7 @@ fn native_mock_effect_import_workspace(
   high_water : Int64,
   live_snapshot : Int64,
   constructor_workspace : Int64,
-  source_copy? : Int64 = 0L,
+  source_copy~ : Int64 = 0L,
 ) -> Int64? {
   let fixed_workspace = @execution.execution_capacity_execution_bytes(fixed) -
     @execution.execution_capacity_retained_bytes(fixed)
@@ -631,7 +631,7 @@ fn LocalNativeMockEffectImportConstruction::prepare_body(
   self : Self,
   original : LocalCommandPreparationOriginal,
   capacity : @execution.ExecutionCapacity?,
-  previous_workspace_returned? : Bool = false,
+  previous_workspace_returned~ : Bool = false,
 ) -> Bool {
   self
   .prepare_body_result(capacity, previous_workspace_returned~)
@@ -644,7 +644,7 @@ fn LocalNativeMockEffectImportConstruction::prepare_body(
 fn LocalNativeMockEffectImportConstruction::prepare_body_result(
   self : Self,
   capacity : @execution.ExecutionCapacity?,
-  previous_workspace_returned? : Bool = false,
+  previous_workspace_returned~ : Bool = false,
 ) -> Result[Unit, LocalNativeMockEffectProposalIssue] {
   if previous_workspace_returned &&
     (self.source_snapshot is Some(_) || self.source_copy is Some(_)) {
@@ -859,8 +859,8 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_local_result_export(
   self : Self,
   state : LocalNativeMockEffectPlan,
   held : LocalNativeMockEffectProposals,
-  index : Int,
-  scoped_source_copy? : Bool = false,
+  index : Int32,
+  scoped_source_copy~ : Bool = false,
 ) -> @local_values.LocalValuesEffectResultExport raise ClientStop {
   guard state.suffix is Some(execution) &&
     state.effect_capture is Some(captured) &&
@@ -892,7 +892,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_local_result_export(
       payload_wire: wire,
       logical_wire: limits.identity.logical_wire,
       schema: limits.identity.schema,
-      max_batch_bytes: Int::min(wire.max_bytes, 16384),
+      max_batch_bytes: Int32::min(wire.max_bytes, 16384),
     },
     reserve_row_copy=Some((bytes, decoder) => {
       let result = if scoped_source_copy && started {
@@ -918,7 +918,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_direct_result_export(
   self : Self,
   state : LocalNativeMockEffectPlan,
   held : LocalNativeMockEffectProposals,
-  index : Int,
+  index : Int32,
 ) -> @strategy.CapturedEffectLocalResultExport raise ClientStop {
   guard state.suffix is Some(_) &&
     state.effect_capture is Some(_) &&
@@ -941,7 +941,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_direct_result_export(
     wire,
     limits.identity.logical_wire,
     limits.identity.schema,
-    Int::min(wire.max_bytes, 16384),
+    Int32::min(wire.max_bytes, 16384),
   )
   .map_err(issue => {
     LocalNativeMockEffectProposalIssue::ManagedExport(Binding(issue))
@@ -1030,7 +1030,7 @@ fn LocalNativeMockEffectImportConstruction::reserve_proposal_projection(
 // replacement buffers unwind during preparation. Existing fixed capture
 // backing continues to fund schema/column metadata and comparison controls.
 fn native_mock_effect_proposal_order_capacity(
-  rows : Int,
+  rows : Int32,
 ) -> @execution.ExecutionCapacity? {
   if rows < 0 {
     return None
@@ -1076,10 +1076,10 @@ fn LocalNativeMockEffectImportConstruction::prepare_proposal_export(
   original : LocalCommandPreparationOriginal,
   result : @strategy.CapturedAnyResultBorrow,
   limits : @infer.Limits,
-  rows : Int,
+  rows : Int32,
 ) -> Int64? {
   let order = native_mock_effect_proposal_order_capacity(
-    Int::min(rows, limits.output_workspace),
+    Int32::min(rows, limits.output_workspace),
   ).bind(capacity => {
     native_mock_effect_export_schema_workspace(0).bind(workspace => {
       @execution.add_execution_capacity(capacity, workspace)
@@ -1094,7 +1094,7 @@ fn LocalNativeMockEffectImportConstruction::prepare_proposal_export(
   let approved = Ref(0)
   let capacity = @execution.completed_export_reference_capacity(
     @results.port_schema(port),
-    Int::min(rows, limits.output_rows),
+    Int32::min(rows, limits.output_rows),
     limits.identity.wire.max_nodes,
     limits.output_values,
     count => {
@@ -1183,7 +1183,7 @@ fn LocalNativeMockEffectImportConstruction::retain_export_metadata(
 // scalar results are local to the pre-walk; the same peak also covers the
 // export's later schema test on the same projected Result schema.
 fn native_mock_effect_export_schema_workspace(
-  pending : Int,
+  pending : Int32,
 ) -> @execution.ExecutionCapacity? {
   @execution.preparation_array_representation(1L, pending.to_int64(), true)
   .bind(array => {
@@ -1207,7 +1207,7 @@ fn LocalNativeMockEffectImportConstruction::export_row_funding(
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
 ) -> (
   (@execution.ExecutionCapacity) -> Bool,
-  (Int, Int, Int) -> Bool,
+  (Int32, Int32, Int32) -> Bool,
   Ref[Int64],
 ) {
   let mut writer = 0L

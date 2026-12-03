@@ -66,7 +66,7 @@ pub fn prepare_client_run_state_original(
 pub fn prepare_client_unpublished_run_state_original(
   definition : @publication.PublicationContract,
   state_wire : String,
-  model_failure? : @publication.BoundModelHttpFailure? = None,
+  model_failure~ : @publication.BoundModelHttpFailure? = None,
 ) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue] {
   let locator = model_failure.map(failure => {
     let (attempt_cid, raw_cid) = @publication.model_http_failure_evidence_identity(
@@ -141,7 +141,7 @@ fn encode_client_run_state_original(
   manifest : @publication.PublicationContract?,
   state_wire : String,
   status : @publication.RunOutcomeStatus,
-  locator? : ClientRunStateModelLocator? = None,
+  locator~ : ClientRunStateModelLocator? = None,
 ) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue] {
   try {
     let writer = @encode.writer(131072, 8, 1)
@@ -272,7 +272,7 @@ pub fn[E] restore_client_saved_run_state(
   original_wire : String?,
   observation : (Int64, String?)?,
   retained : ClientRetainedRunStateOriginal?,
-  model? : (
+  model~ : (
     (String, String) -> Result[@publication.BoundModelHttpFailure, E],
     (String, String) -> Result[Unit, E],
   )? = None,
@@ -343,8 +343,8 @@ pub fn[E] restore_client_saved_run_state(
 /// Return the public original only after resolving the exact selected proof.
 pub fn ClientRetainedRunStateOriginal::resolve(
   self : Self,
-  resolve_model_failure? : ((String, String) -> @publication.BoundModelHttpFailure?)? = None,
-  resolve_dependent_model_unknown? : ((String, String) -> Bool)? = None,
+  resolve_model_failure~ : ((String, String) -> @publication.BoundModelHttpFailure?)? = None,
+  resolve_dependent_model_unknown~ : ((String, String) -> Bool)? = None,
 ) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue] {
   match self.model_locator {
     None => Ok(self.original)
@@ -383,7 +383,7 @@ pub fn ClientRetainedRunStateOriginal::resolve(
 pub fn restore_client_run_state_original(
   definition : @publication.PublicationContract,
   wire : String,
-  resolve_model_failure? : ((String, String) -> @publication.BoundModelHttpFailure?)? = None,
+  resolve_model_failure~ : ((String, String) -> @publication.BoundModelHttpFailure?)? = None,
 ) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue] {
   decode_client_run_state_original_body(definition, wire, false).bind(retained => {
     retained.resolve(resolve_model_failure~)

@@ -42,6 +42,7 @@ pub fn known_row_count(value : CheckedSeries) -> Int64? {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CountIssue {
   MissingEndpoint(String)
   InvalidEndpoint(String)
@@ -50,7 +51,7 @@ pub(all) enum CountIssue {
   InvalidStep
   UnexpectedStep
   ReversedRange
-} derive(Eq, Debug)
+}
 
 ///|
 fn resolved_endpoint(
@@ -82,9 +83,9 @@ fn resolved_endpoint(
 /// The caller owns Parameter-name/owner binding and retains other obligations.
 pub fn resolve_row_count(
   series : CheckedSeries,
-  start_value? : @value.CheckedValue? = None,
-  end_value? : @value.CheckedValue? = None,
-  step_value? : Int64? = None,
+  start_value~ : @value.CheckedValue? = None,
+  end_value~ : @value.CheckedValue? = None,
+  step_value~ : Int64? = None,
 ) -> Result[Int64, CountIssue] {
   let a = match resolved_endpoint(series.start, start_value, "start") {
     Ok(v) => v

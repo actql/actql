@@ -14,15 +14,15 @@ struct ManagedQueryDemand[T] {
 ///|
 priv enum ManagedDirectDemand {
   ManagedComparison
-  ManagedView(Int)
-  ManagedCount(Int)
-  ManagedJoin(Int, Int)
+  ManagedView(Int32)
+  ManagedCount(Int32)
+  ManagedJoin(Int32, Int32)
 }
 
 ///|
 pub fn[T] prepare_managed_query_demand(
   query : ManagedFixedQuery[T],
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   physical : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[ManagedQueryDemand[T], NativeDemandIssue] {
   if max_value_bytes < 0 ||

@@ -1,7 +1,7 @@
 ///|
 /// Resolved physical column coordinates, never an authored or wire order IR.
 priv struct ColumnOrder {
-  column : Int
+  column : Int32
   descending : Bool
   nulls_first : Bool
 }
@@ -27,11 +27,11 @@ fn ordering_row_issue(issue : OrderingIssue) -> RowIssue {
 ///|
 fn[T : IndexedRows] compare_row_indices(
   table : T,
-  a : Int,
-  b : Int,
+  a : Int32,
+  b : Int32,
   order : Array[ColumnOrder],
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   compare_row_indices_prefix(table, a, b, order, order.length(), control)
 }
 
@@ -39,12 +39,12 @@ fn[T : IndexedRows] compare_row_indices(
 /// Compare only the canonical partition prefix of a resolved sort order.
 fn[T : IndexedRows] compare_row_indices_prefix(
   table : T,
-  a : Int,
-  b : Int,
+  a : Int32,
+  b : Int32,
   order : Array[ColumnOrder],
-  terms : Int,
+  terms : Int32,
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   if terms < 0 || terms > order.length() {
     return Err(InvalidInput)
   }
@@ -93,8 +93,8 @@ fn[T : IndexedRows] stable_order_indices(
   order : Array[ColumnOrder],
   control : ControlBudget,
   workspace : RowWorkspace,
-  positional_at? : (Int) -> Int = _ => 0,
-) -> Result[Array[Int], OrderingIssue] {
+  positional_at~ : (Int32) -> Int32 = _ => 0,
+) -> Result[Array[Int32], OrderingIssue] {
   let state = start_stable_order(
     table,
     order,

@@ -326,7 +326,7 @@ pub fn model_call_set_admit(request_wire : String) -> String {
 #export_name("modelCallAttemptAdmit")
 pub fn model_call_attempt_admit(
   request_wire : String,
-  ordinal : Int,
+  ordinal : Int32,
   attempt_wire : String,
   authority_wire : String,
   attempt_index : Double,
@@ -683,7 +683,7 @@ pub fn model_immediate_call_set_admit(request_wire : String) -> String {
 #export_name("modelImmediateCallAttemptAdmit")
 pub fn model_immediate_call_attempt_admit(
   request_wire : String,
-  ordinal : Int,
+  ordinal : Int32,
   attempt_wire : String,
   authority_wire : String,
   attempt_index : Double,
@@ -719,7 +719,7 @@ pub fn model_immediate_call_attempt_admit(
 #export_name("modelSavedCallAdmit")
 pub fn model_saved_call_admit(
   request_wire : String,
-  ordinal : Int,
+  ordinal : Int32,
   attempt_wire : String,
   authority_wire : String,
   accounting_wire : String,
@@ -816,7 +816,7 @@ pub fn model_saved_call_admit(
 #export_name("modelStoppedCallAdmit")
 pub fn model_stopped_call_admit(
   request_wire : String,
-  ordinal : Int,
+  ordinal : Int32,
   attempt_wire : String,
   authority_wire : String,
   accounting_wire : String,

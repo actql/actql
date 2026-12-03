@@ -14,7 +14,7 @@ test "Reach admits nullable Relation starts without replacing typed identities" 
       max_name_bytes=6,
     ).unwrap(),
   )
-  let pipeline = check_carriers(
+  let pipeline = @pipeline_typing.check_carriers(
     cursor(
       "[{\"from\":\"g\",\"reach\":{\"start\":{\"from\":\"selected\",\"id\":\"chosen\"},\"direction\":\"both\",\"max_depth\":3}}]",
     ),
@@ -23,7 +23,8 @@ test "Reach admits nullable Relation starts without replacing typed identities" 
     None,
     limits(),
   ).unwrap()
-  guard step_at(pipeline, 0).unwrap().operation is Traverse(selector~, checked~) else {
+  guard @pipeline_typing.step_at(pipeline, 0).unwrap().operation
+    is Traverse(selector~, checked~) else {
     fail("Reach must reuse the checked traversal owner")
   }
   assert_eq(selector, Some(Input(1)))
@@ -41,7 +42,7 @@ test "Reach admits nullable Relation starts without replacing typed identities" 
 
 ///|
 test "Reach selector predicates use common typed expression slots" {
-  let pipeline = check_carriers(
+  let pipeline = @pipeline_typing.check_carriers(
     cursor(
       "[{\"from\":\"g\",\"reach\":{\"start\":{\"where\":\"true\"},\"direction\":\"out\",\"max_depth\":1}}]",
     ),
@@ -50,20 +51,25 @@ test "Reach selector predicates use common typed expression slots" {
     None,
     limits(),
   ).unwrap()
-  guard step_at(pipeline, 0).unwrap().operation is Traverse(checked~, ..) else {
+  guard @pipeline_typing.step_at(pipeline, 0).unwrap().operation
+    is Traverse(checked~, ..) else {
     fail("Reach must reuse traversal")
   }
   let selector = @graph.traverse_start(checked)
   assert_true(@graph.selector_form(selector) is @graph.NodeWhere)
   assert_true(@graph.selector_predicate(selector) is Some(_))
-  let slots = collect_expression_slots(pipeline, max_work=4, max_slots=1).unwrap()
-  assert_eq(expression_slot_count(slots), 1)
+  let slots = @pipeline_typing.collect_expression_slots(
+    pipeline,
+    max_work=4,
+    max_slots=1,
+  ).unwrap()
+  assert_eq(@pipeline_typing.expression_slot_count(slots), 1)
   assert_eq(
-    expression_slot_at(slots, 0).unwrap().consumer,
+    @pipeline_typing.expression_slot_at(slots, 0).unwrap().consumer,
     GraphNodeSelectorPredicate,
   )
   assert_true(
-    collect_expression_slots(pipeline, max_work=3, max_slots=1)
+    @pipeline_typing.collect_expression_slots(pipeline, max_work=3, max_slots=1)
     is Err(WorkLimit),
   )
 }

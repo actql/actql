@@ -2,6 +2,7 @@
 // Finite private custody on the existing Ledger, not another registry owner.
 // The bootstrap pays for all backing/control/snapshots for the original Run.
 // Bounds alone do not establish those byte coefficients or public adoption.
+#derive(Eq)
 priv enum OriginalInventoryBinding {
   StandaloneUnbound
   StandaloneBound
@@ -14,27 +15,27 @@ priv enum OriginalInventoryBinding {
   // such a token cannot make a first-prefix prerequisite pristine again.
   PreparationUnboundSpent
   PreparationBoundSpent
-} derive(Eq)
+}
 
 ///|
 priv struct LedgerOriginalInventory {
   identity : OriginalLedgerIdentity
   bootstrap : CapacityReservation
-  mut max_reservations : Int
-  mut max_holdings : Int
-  mut max_delegations : Int
+  mut max_reservations : Int32
+  mut max_holdings : Int32
+  mut max_delegations : Int32
   reservations : OriginalTokenSlots[Reservation]
   holdings : OriginalTokenSlots[Holding]
   delegations : OriginalTokenSlots[ExecutionDelegation]
   // Counts only SAME original live holdings, never consumed work/attempts.
-  mut holding_counts : Map[OriginalTokenSerial, Int]
+  mut holding_counts : Map[OriginalTokenSerial, Int32]
   // One checked Run binding may be installed after preparation, before reads.
   // The same scalar also selects existing bootstrap settlement custody. A
   // preparation census never becomes an independent owner of its reservation.
   mut binding : OriginalInventoryBinding
   // Absolute first business-attempt serial at the original preparation/Run
   // binding. This is an offset, never a reset or a second usage snapshot.
-  mut preparation_attempt_base : Int
+  mut preparation_attempt_base : Int32
   mut descriptor_issued : Bool
   mut read_claimed : Bool
   mut closing : Bool
@@ -57,9 +58,9 @@ struct OriginalLedgerIdentity {
 pub fn begin_original_ledger_inventory(
   ledger : Ledger,
   bootstrap : CapacityReservation,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[OriginalLedgerIdentity, OriginalReadIssue] {
   begin_original_ledger_inventory_owned(
     ledger,
@@ -75,11 +76,11 @@ pub fn begin_original_ledger_inventory(
 fn begin_original_ledger_inventory_owned(
   ledger : Ledger,
   bootstrap : CapacityReservation,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
   binding : OriginalInventoryBinding,
-  recovered? : LedgerContinuationState? = None,
+  recovered~ : LedgerContinuationState? = None,
 ) -> Result[OriginalLedgerIdentity, OriginalReadIssue] {
   // Empty preparation owns retained controls, not Model working memory.
   // The later original binding/descriptor/read predicates still require the
@@ -193,7 +194,7 @@ fn original_ledger_has_no_child_usage(
   ledger : Ledger,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  live_reservations? : Int = 0,
+  live_reservations~ : Int32 = 0,
 ) -> Bool {
   let usage = ledger.usage
   !(usage.planning_work != 0 ||
@@ -390,7 +391,7 @@ fn check_original_delegation_slot(ledger : Ledger) -> Result[Unit, LedgerIssue] 
 fn record_original_reservation(
   ledger : Ledger,
   value : Reservation,
-  preparation_input? : Bool = false,
+  preparation_input~ : Bool = false,
 ) -> Unit {
   if ledger.original_inventory is Some(inventory) {
     if !preparation_input || !original_inventory_preparation_unbound(inventory) {

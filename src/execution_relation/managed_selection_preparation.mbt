@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ManagedSelectionPhase {
   CopyRows
   ValidateRows
@@ -10,7 +11,7 @@ priv enum ManagedSelectionPhase {
   AllocateIndex
   CopyCells
   Complete
-} derive(Eq)
+}
 
 ///|
 /// Conditional occurrence metadata under the existing selection owner. Its
@@ -19,25 +20,25 @@ priv enum ManagedSelectionPhase {
 struct ManagedViewSelectionPreparation[T] {
   plan : ManagedViewPlan[T]
   mut supplied : ManagedOccurrences
-  row_count : Int
-  width : Int
-  source_width : Int
+  row_count : Int32
+  width : Int32
+  source_width : Int32
   source : ManagedRowMeasurements
   copy_index : Bool
   computed : Bool
-  validate_occurrence : (Int, Int) -> Bool
+  validate_occurrence : (Int32, Int32) -> Bool
   mut rows : ManagedOccurrences
   mut phase : ManagedSelectionPhase
-  mut position : Int
-  mut column : Int
-  mut previous : Int
+  mut position : Int32
+  mut column : Int32
+  mut previous : Int32
   mut increasing : Bool
-  mut seen : Map[Int, Bool]
-  mut work : Int
-  mut bytes : Int
-  mut nodes : Int
-  mut maximum : Int
-  mut null_rows : Int
+  mut seen : Map[Int32, Bool]
+  mut work : Int32
+  mut bytes : Int32
+  mut nodes : Int32
+  mut maximum : Int32
+  mut null_rows : Int32
   mut measurements : Array[ManagedColumnMeasurement?]
   mut columns : Array[ManagedColumnMeasurement]
   mut index : ManagedRowMeasurements?
@@ -48,10 +49,10 @@ struct ManagedViewSelectionPreparation[T] {
 ///|
 pub fn[T] begin_managed_view_selection(
   plan : ManagedViewPlan[T],
-  rows : Array[Int],
-  max_cells : Int,
-  max_work : Int,
-  validate_occurrence? : (Int, Int) -> Bool = fn(_, _) { true },
+  rows : Array[Int32],
+  max_cells : Int32,
+  max_work : Int32,
+  validate_occurrence~ : (Int32, Int32) -> Bool = fn(_, _) { true },
 ) -> Result[ManagedViewSelectionPreparation[T], ManagedSelectionMeasureIssue] {
   begin_managed_occurrence_selection(
     plan,
@@ -67,11 +68,11 @@ pub fn[T] begin_managed_view_selection(
 ///|
 pub fn[T] begin_managed_view_slice(
   plan : ManagedViewPlan[T],
-  start : Int,
-  count : Int,
-  max_cells : Int,
-  max_work : Int,
-  validate_occurrence? : (Int, Int) -> Bool = fn(_, _) { true },
+  start : Int32,
+  count : Int32,
+  max_cells : Int32,
+  max_work : Int32,
+  validate_occurrence~ : (Int32, Int32) -> Bool = fn(_, _) { true },
 ) -> Result[ManagedViewSelectionPreparation[T], ManagedSelectionMeasureIssue] {
   let available = plan.input.output.material.receipt.rows
   if start < 0 || count < 0 || start > available || count > available - start {
@@ -92,11 +93,11 @@ pub fn[T] begin_managed_view_slice(
 fn[T] begin_managed_occurrence_selection(
   plan : ManagedViewPlan[T],
   supplied : ManagedOccurrences,
-  max_cells : Int,
-  max_work : Int,
+  max_cells : Int32,
+  max_work : Int32,
   computed : Bool,
   copy_index : Bool,
-  validate_occurrence : (Int, Int) -> Bool,
+  validate_occurrence : (Int32, Int32) -> Bool,
 ) -> Result[ManagedViewSelectionPreparation[T], ManagedSelectionMeasureIssue] {
   if max_cells < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -197,8 +198,8 @@ pub fn[T] cancel_managed_view_selection_preparation(
 ///|
 pub fn[T] advance_managed_view_selection(
   cursor : ManagedViewSelectionPreparation[T],
-  quantum : Int,
-) -> Result[(Bool, Int), ManagedSelectionMeasureIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), ManagedSelectionMeasureIssue] {
   if cursor.closed || cursor.reading || quantum <= 0 {
     return Err(Closed)
   }
@@ -214,8 +215,8 @@ pub fn[T] advance_managed_view_selection(
 ///|
 fn[T] advance_managed_view_selection_active(
   cursor : ManagedViewSelectionPreparation[T],
-  quantum : Int,
-) -> Result[(Bool, Int), ManagedSelectionMeasureIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), ManagedSelectionMeasureIssue] {
   for step in 0..<quantum {
     if cursor.closed {
       return Err(Closed)
@@ -345,7 +346,7 @@ fn[T] advance_managed_view_selection_active(
           }
           cursor.bytes += bytes
           cursor.nodes += nodes
-          cursor.maximum = Int::max(cursor.maximum, bytes)
+          cursor.maximum = Int32::max(cursor.maximum, bytes)
           if null {
             cursor.null_rows += 1
           }

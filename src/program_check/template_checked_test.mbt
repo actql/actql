@@ -1,9 +1,9 @@
 ///|
 fn complete_template_fixture(
-  suffix? : String = "",
-  default_value? : String = "",
-  expression? : String = "id + $x",
-  value_cell? : Bool = false,
+  suffix~ : String = "",
+  default_value~ : String = "",
+  expression~ : String = "id + $x",
+  value_cell~ : Bool = false,
 ) -> (
   @syntax.Program,
   @program_check.CheckEnvironment,
@@ -28,7 +28,7 @@ test "complete template closure retains the original Program and all static owne
   let (program, environment, limits) = complete_template_fixture()
   let prepared = @program_check.prepare_template_declarations(
     program, environment, limits,
-  ).unwrap()
+  )
   let checked = @program_check.complete_template_check(prepared).unwrap()
   assert_true(
     physical_equal(@program_check.template_checked_program(checked), program),
@@ -116,13 +116,13 @@ test "complete template closure retains the original Program and all static owne
 test "complete template closure replays its cumulative work and refuses each exhausted budget" {
   let (program, environment, limits) = complete_template_fixture()
   let checked = @program_check.complete_template_check(
-    @program_check.prepare_template_declarations(program, environment, limits).unwrap(),
+    @program_check.prepare_template_declarations(program, environment, limits),
   ).unwrap()
   let (work, bytes, nodes) = @program_check.template_checked_usage(checked)
   assert_true(work > 0 && bytes > 0 && nodes > 0)
   let prepared = @program_check.prepare_template_declarations(
     program, environment, limits,
-  ).unwrap()
+  )
   let (declaration_work, _, _) = @program_check.template_declarations_preparation_usage(
     prepared,
   )
@@ -135,7 +135,7 @@ test "complete template closure replays its cumulative work and refuses each exh
   // prepared larger allowance or be completed under caller-supplied credits.
   let partial = @program_check.prepare_template_declarations(
     program, environment, partial_limits,
-  ).unwrap()
+  )
   assert_true(
     @program_check.complete_template_check(partial) is Err(BudgetExceeded),
   )
@@ -455,7 +455,7 @@ test "Take template conditions retain original obligations independently of defa
     )
     let prepared = @program_check.prepare_template_declarations(
       program, environment, limits,
-    ).unwrap()
+    )
     let checked = @program_check.complete_template_check(prepared).unwrap()
     assert_eq(@program_check.template_checked_condition_count(checked), 2)
     assert_eq(
@@ -495,7 +495,7 @@ test "Take template conditions retain original obligations independently of defa
       program,
       environment,
       { ..limits, compilation: { ..limits.compilation, work: work - 1, }, },
-    ).unwrap()
+    )
     assert_true(@program_check.complete_template_check(tight) is Err(_))
   }
 }

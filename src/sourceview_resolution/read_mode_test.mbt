@@ -9,10 +9,10 @@ fn check_mode_fixture(
 ) -> Unit raise {
   let catalog = fixture_catalog(wire, cid)
   let inputs = fixture_inputs(input)
-  let resolved = resolve(inputs, catalog, caps()).unwrap()
-  let entry = at(resolved, 0).unwrap()
+  let resolved = @sourceview_resolution.resolve(inputs, catalog, caps()).unwrap()
+  let entry = @sourceview_resolution.at(resolved, 0).unwrap()
   check_keyed_mode_fixture(entry, expected, bounded)
-  let result = select_direct_mode(entry, 1000)
+  let result = @sourceview_resolution.select_direct_mode(entry, 1000)
   if expected == "watch" {
     assert_true(result is Err(e) && e.kind == UnsupportedWatch)
     return
@@ -36,11 +36,11 @@ fn check_mode_fixture(
   }
   let selected = result.unwrap()
   if checkpoint_cid == "" {
-    assert_true(mode_checkpoint(selected) is None)
+    assert_true(@sourceview_resolution.mode_checkpoint(selected) is None)
   } else {
-    let checkpoint = mode_checkpoint(selected).unwrap()
-    let reference = checkpoint_reference(checkpoint)
-    let contract = checkpoint_value_contract(checkpoint)
+    let checkpoint = @sourceview_resolution.mode_checkpoint(selected).unwrap()
+    let reference = @sourceview_resolution.checkpoint_reference(checkpoint)
+    let contract = @sourceview_resolution.checkpoint_value_contract(checkpoint)
     assert_eq(
       @environment.contract_identity(
         @environment.protocol_value_envelope(contract),
@@ -103,31 +103,38 @@ fn check_mode_fixture(
       is None,
     )
   }
-  assert_true(physical_equal(mode_input(selected), entry))
+  assert_true(
+    physical_equal(@sourceview_resolution.mode_input(selected), entry),
+  )
   assert_eq(
-    @environment.read_mode_kind(mode_contract(selected)),
+    @environment.read_mode_kind(@sourceview_resolution.mode_contract(selected)),
     if expected == "snapshot" {
       @environment.SnapshotMode
     } else {
       @environment.ChangesMode
     },
   )
-  assert_eq(@environment.read_mode_bounded(mode_contract(selected)), bounded)
   assert_eq(
-    mode_origin(selected),
-    if declaration(entry).scan is Some(_) {
+    @environment.read_mode_bounded(
+      @sourceview_resolution.mode_contract(selected),
+    ),
+    bounded,
+  )
+  assert_eq(
+    @sourceview_resolution.mode_origin(selected),
+    if @sourceview_resolution.declaration(entry).scan is Some(_) {
       AuthoredMode
     } else {
       ContractDefault
     },
   )
-  let path = @decode.cursor_path(mode_source(selected))
-  if declaration(entry).scan is Some(_) {
+  let path = @decode.cursor_path(@sourceview_resolution.mode_source(selected))
+  if @sourceview_resolution.declaration(entry).scan is Some(_) {
     assert_eq(path[path.length() - 1], @source.Key("mode"))
   } else {
     assert_true(path[path.length() - 1] is @source.Index(_))
   }
-  let obligations = mode_obligations(selected)
+  let obligations = @sourceview_resolution.mode_obligations(selected)
   if expected == "changes" {
     assert_eq(obligations, [
       RuntimeModeSupport,
@@ -138,19 +145,32 @@ fn check_mode_fixture(
     assert_eq(obligations, [RuntimeModeSupport])
   }
   obligations.clear()
-  assert_true(!mode_obligations(selected).is_empty())
-  assert_true(select_direct_mode(entry, mode_work(selected)) is Ok(_))
+  assert_true(!@sourceview_resolution.mode_obligations(selected).is_empty())
   assert_true(
-    select_direct_mode(entry, mode_work(selected) - 1) is Err(e) &&
+    @sourceview_resolution.select_direct_mode(
+      entry,
+      @sourceview_resolution.mode_work(selected),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @sourceview_resolution.select_direct_mode(
+      entry,
+      @sourceview_resolution.mode_work(selected) - 1,
+    )
+    is Err(e) &&
     e.kind == WorkLimit,
   )
   assert_true(
-    select_direct_mode(entry, -1) is Err(e) && e.kind == InvalidLimits,
+    @sourceview_resolution.select_direct_mode(entry, -1) is Err(e) &&
+    e.kind == InvalidLimits,
   )
   let modes = @environment.carrier_schema_modes(
     @environment.source_request_carriers(catalog),
   )
-  let item = @environment.source_request_member(selected_contract(entry))
+  let item = @environment.source_request_member(
+    @sourceview_resolution.selected_contract(entry),
+  )
   let view = @environment.read_mode_for(modes, item).unwrap()
   let registry_member = @environment.member_at(
     @environment.member_environment(item),
@@ -162,7 +182,7 @@ fn check_mode_fixture(
   for i in 0..<@environment.read_mode_count(view) {
     if physical_equal(
         @environment.read_mode_at(view, i).unwrap(),
-        mode_contract(selected),
+        @sourceview_resolution.mode_contract(selected),
       ) {
       found = true
     }
@@ -177,14 +197,20 @@ fn check_mode_fixture(
 
 ///|
 fn check_keyed_mode_fixture(
-  entry : ResolvedInput,
+  entry : @sourceview_resolution.ResolvedInput,
   expected : String,
   bounded : Bool,
 ) -> Unit raise {
-  assert_true(select_keyed_mode(entry, -1) is Err(e) && e.kind == InvalidLimits)
-  assert_true(select_keyed_mode(entry, 0) is Err(e) && e.kind == WorkLimit)
-  let result = select_keyed_mode(entry, 1000)
-  if declaration(entry).scan is Some(_) {
+  assert_true(
+    @sourceview_resolution.select_keyed_mode(entry, -1) is Err(e) &&
+    e.kind == InvalidLimits,
+  )
+  assert_true(
+    @sourceview_resolution.select_keyed_mode(entry, 0) is Err(e) &&
+    e.kind == WorkLimit,
+  )
+  let result = @sourceview_resolution.select_keyed_mode(entry, 1000)
+  if @sourceview_resolution.declaration(entry).scan is Some(_) {
     guard result is Err(e) else {
       fail("authored scan cannot select keyed mode")
     }
@@ -196,29 +222,59 @@ fn check_keyed_mode_fixture(
   } else if !bounded {
     assert_true(result is Err(e) && e.kind == UnboundedKeyedMode)
     // A valid direct changes read is not thereby a valid keyed read.
-    assert_true(select_direct_mode(entry, 1000) is Ok(_))
+    assert_true(@sourceview_resolution.select_direct_mode(entry, 1000) is Ok(_))
   } else {
     let v = result.unwrap()
-    let direct = select_direct_mode(entry, 1000).unwrap()
-    assert_true(physical_equal(keyed_mode_input(v), entry))
-    assert_true(physical_equal(keyed_mode_contract(v), mode_contract(direct)))
-    assert_eq(keyed_mode_work(v), mode_work(direct) + 1)
-    assert_true(select_keyed_mode(entry, keyed_mode_work(v)) is Ok(_))
+    let direct = @sourceview_resolution.select_direct_mode(entry, 1000).unwrap()
     assert_true(
-      select_keyed_mode(entry, keyed_mode_work(v) - 1) is Err(e) &&
+      physical_equal(@sourceview_resolution.keyed_mode_input(v), entry),
+    )
+    assert_true(
+      physical_equal(
+        @sourceview_resolution.keyed_mode_contract(v),
+        @sourceview_resolution.mode_contract(direct),
+      ),
+    )
+    assert_eq(
+      @sourceview_resolution.keyed_mode_work(v),
+      @sourceview_resolution.mode_work(direct) + 1,
+    )
+    assert_true(
+      @sourceview_resolution.select_keyed_mode(
+        entry,
+        @sourceview_resolution.keyed_mode_work(v),
+      )
+      is Ok(_),
+    )
+    assert_true(
+      @sourceview_resolution.select_keyed_mode(
+        entry,
+        @sourceview_resolution.keyed_mode_work(v) - 1,
+      )
+      is Err(e) &&
       e.kind == WorkLimit,
     )
-    assert_eq(keyed_mode_obligations(v), mode_obligations(direct))
-    match (keyed_mode_checkpoint(v), mode_checkpoint(direct)) {
+    assert_eq(
+      @sourceview_resolution.keyed_mode_obligations(v),
+      @sourceview_resolution.mode_obligations(direct),
+    )
+    match
+      (
+        @sourceview_resolution.keyed_mode_checkpoint(v),
+        @sourceview_resolution.mode_checkpoint(direct),
+      ) {
       (None, None) => ()
       (Some(a), Some(b)) => {
         assert_true(
-          physical_equal(checkpoint_reference(a), checkpoint_reference(b)),
+          physical_equal(
+            @sourceview_resolution.checkpoint_reference(a),
+            @sourceview_resolution.checkpoint_reference(b),
+          ),
         )
         assert_true(
           physical_equal(
-            checkpoint_value_contract(a),
-            checkpoint_value_contract(b),
+            @sourceview_resolution.checkpoint_value_contract(a),
+            @sourceview_resolution.checkpoint_value_contract(b),
           ),
         )
       }

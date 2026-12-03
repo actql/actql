@@ -39,9 +39,9 @@ fn analytic_input_proof(
   units : Array[BuiltUnit],
   source : AnalyticAggregateSource,
   limit : @context.GroupArrayLimit,
-  candidate : Int,
+  candidate : Int32,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> AnalyticInputProof raise UnitBuildFailure {
   guard source.call.function is @relation.Aggregate(aggregate) &&
     @context.group_array_limit_input_law(limit) ==

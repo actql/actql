@@ -3,7 +3,7 @@
 /// SQLite or cipher execution; the public connection compiles against them.
 test "Catalog adoption follows persistence and exact confirmation" {
   let phases : Array[String] = []
-  let saved : Result[Int?, String] = native_catalog_persist_and_confirm(
+  let saved : Result[Int32?, String] = native_catalog_persist_and_confirm(
     () => {
       phases.push("persist")
       Ok(())
@@ -24,7 +24,7 @@ test "Catalog adoption follows persistence and exact confirmation" {
 ///|
 test "Catalog save or readback failure does not adopt unconfirmed evidence" {
   let confirmations = Ref(0)
-  let saved : Result[Int?, String] = native_catalog_persist_and_confirm(
+  let saved : Result[Int32?, String] = native_catalog_persist_and_confirm(
     () => Err("OriginalSaveUnconfirmed"),
     () => {
       confirmations.val += 1
@@ -34,7 +34,7 @@ test "Catalog save or readback failure does not adopt unconfirmed evidence" {
   )
   assert_eq(saved, Err("OriginalSaveUnconfirmed"))
   assert_eq(confirmations.val, 0)
-  let readback : Result[Int?, String] = native_catalog_persist_and_confirm(
+  let readback : Result[Int32?, String] = native_catalog_persist_and_confirm(
     () => Ok(()),
     () => Err("OriginalReadbackUnconfirmed"),
     () => true,
@@ -48,7 +48,7 @@ test "Catalog authority changes retain the save but refuse evidence adoption" {
     let current_reads = Ref(0)
     let saves = Ref(0)
     let confirmations = Ref(0)
-    let saved : Result[Int?, String] = native_catalog_persist_and_confirm(
+    let saved : Result[Int32?, String] = native_catalog_persist_and_confirm(
       () => {
         saves.val += 1
         Ok(())

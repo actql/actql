@@ -1,7 +1,7 @@
 ///|
 fn clear_owned_binding(
-  binding_cid? : String = "sha256:" + "b".repeat(64),
-  command_cid? : String = "sha256:" + "c".repeat(64),
+  binding_cid~ : String = "sha256:" + "b".repeat(64),
+  command_cid~ : String = "sha256:" + "c".repeat(64),
 ) -> ClearRangeBinding {
   // Provider-only handles are not Common References or approval capabilities.
   admit_clear_range_binding(
@@ -31,7 +31,7 @@ fn clear_saved_effect(binding : ClearRangeBinding) -> Json {
   {
     "effect_id": "clear",
     "effect_kind": "command",
-    "resolved_command_contract_cid": binding.original.command_cid.to_json(),
+    "resolved_command_contract_cid": Json(binding.original.command_cid),
     "changes": [
       { "intended_changes": { "value": {} }, "target_row_identity": target },
     ],

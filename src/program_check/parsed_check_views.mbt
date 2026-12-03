@@ -2,7 +2,7 @@
 pub struct ParsedViewsInput {
   priv owner : ParsedCheckRegistry
   priv inventory : @environment.ProtocolViewConstructionInventory?
-  priv initial_work : Int
+  priv initial_work : Int32
   priv inspection_work : Int64
 }
 
@@ -79,7 +79,7 @@ pub fn parsed_views_inspection_work(input : ParsedViewsInput) -> Int64 {
 }
 
 ///|
-pub fn parsed_views_semantic_work(input : ParsedViewsInput) -> Int {
+pub fn parsed_views_semantic_work(input : ParsedViewsInput) -> Int32 {
   input.initial_work
 }
 
@@ -134,7 +134,7 @@ pub fn parsed_views_retained_extent(
 ///|
 pub fn observe_parsed_check_views(
   input : ParsedViewsInput,
-) -> (Result[Unit, ParsedCatalogPreparationIssue], Int) {
+) -> (Result[Unit, ParsedCatalogPreparationIssue], Int32) {
   let owner = input.owner
   if !owner.available {
     return (Err(Prelude(AlreadyConsumed)), 0)

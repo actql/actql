@@ -44,7 +44,7 @@ test "Pipe JOIN prefix keeps evaluated fields predicates limits and rebound rang
     for
       program in [
         match
-          compile(
+          @query_program.compile(
             @query.parse_query(text, syntax_limits()).unwrap(),
             join_order_context(),
             construction_limits(),
@@ -56,7 +56,7 @@ test "Pipe JOIN prefix keeps evaluated fields predicates limits and rebound rang
           Err(_) => fail("standalone: " + text)
         },
         match
-          compile_query_script(
+          @query_program.compile_query_script(
             @query.parse_query_script(text, syntax_limits()).unwrap(),
             join_order_context(),
             construction_limits(),
@@ -81,7 +81,7 @@ test "Pipe JOIN prefix keeps evaluated fields predicates limits and rebound rang
           wire.contains("\"gt\":[{\"field\":\"id\"},{\"literal\":11}]"),
         )
         assert_true(wire.contains("\"take\":{\"count\":1,\"offset\":0}"))
-        assert_eq(wire.split("\"add\":").length(), 2)
+        assert_eq(wire.split("\"add\":").count(), 2)
       }
     }
   }
@@ -96,7 +96,7 @@ test "projected Pipe JOIN cannot revive removed columns or displaced aliases" {
       "FROM t |> SELECT x AS id |> AS old |> AS l |> JOIN r AS rr ON old.id = rr.k |> SELECT l.id",
       "FROM t |> SELECT x AS id |> AS l |> JOIN r AS l ON l.id = l.k |> SELECT id",
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

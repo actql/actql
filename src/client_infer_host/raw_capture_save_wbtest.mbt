@@ -9,7 +9,7 @@ struct RawSaveFixture {
   now : Ref[String]
   available : Ref[Bool]
   ready : Ref[Bool]
-  calls : Ref[Int]
+  calls : Ref[Int32]
   work : Int64
   response : Ref[@model.ModelPhysicalCallPoll]
 }
@@ -18,13 +18,13 @@ struct RawSaveFixture {
 // Ordinary Program/Entry/physical-call owners, with deterministic transport,
 // installation and Store-ACK doubles. This does not assert real persistence.
 fn raw_save_fixture(
-  cleanup_calls? : Array[Bool] = [],
-  release? : Ref[Bool] = Ref(true),
-  limits? : Limits = standard_limits(),
-  structured? : Bool = false,
-  foreign_decoder_profile? : Bool = false,
-  measured? : Bool = false,
-  strict? : Bool = false,
+  cleanup_calls~ : Array[Bool] = [],
+  release~ : Ref[Bool] = Ref(true),
+  limits~ : Limits = standard_limits(),
+  structured~ : Bool = false,
+  foreign_decoder_profile~ : Bool = false,
+  measured~ : Bool = false,
+  strict~ : Bool = false,
 ) -> RawSaveFixture raise {
   let calls = Ref(0)
   let current = Ref(
@@ -166,7 +166,7 @@ fn raw_save_fixture_cleanup(value : RawSaveFixture) -> Unit raise {
 
 ///|
 test "measured HTTP authenticates the same complete Raw once and retains unobserved transfer" {
-  let complete_raw = (value : RawSaveFixture, status : Int, eof : Bool) => {
+  let complete_raw = (value : RawSaveFixture, status : Int32, eof : Bool) => {
     let save = @model.observe_model_raw_capture(
       value.call,
       value.registration,
@@ -427,8 +427,8 @@ test "raw save acknowledgement refuses revocation and cancellation without erasi
         @model.acknowledge_saved_model_raw_capture(save)
         is Err(
           @model.Capture(
-            @publication_host.Authorization(@authorization.ForeignDecision)
-          )
+            @publication_host.Authorization(@authorization.ForeignDecision),
+          ),
         ),
       )
     }

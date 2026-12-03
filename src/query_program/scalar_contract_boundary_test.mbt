@@ -28,7 +28,7 @@ test "scalar boundary source preserves the complete independent Program" {
       construction_limits().program,
       format=Json,
     ).unwrap()
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query("SELECT " + text + " AS value", syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

@@ -3,10 +3,10 @@ fn effect_mapping_shape_fixture_with_body(
   rules : String,
   required_fields : String,
   row_source : String,
-  target_type? : String = "number",
-  target_nullable? : Bool = true,
-  row_mapping? : String = "",
-  primary_identity? : String = "\"Id\"",
+  target_type~ : String = "number",
+  target_nullable~ : Bool = true,
+  row_mapping~ : String = "",
+  primary_identity~ : String = "\"Id\"",
 ) -> @environment.MappingContractShapes {
   let before = "{\"connector_manifest_cid\":\"sha256:b1b75d3b468de053f98c678ec9eedfb2f1fe7b6fcb76562b0f392121378ec7c1\",\"conversions\":[],"
   let target_schema = "{\"additional_properties\":false,\"fields\":{\"Id\":{\"nullable\":false,\"type\":\"string\"},\"Name\":{\"nullable\":" +
@@ -75,30 +75,42 @@ fn effect_mapping_shape_fixture() -> @environment.MappingContractShapes {
 test "checked Effect header binds exact Mapping reference and target" {
   let effects = "{\"create\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"r\"}}}}"
   let (checked, headers) = effect_binding_inputs(effects)
-  let bindings = bind_effect_results(headers, checked, 4).unwrap()
+  let bindings = @stage_results.bind_effect_results(headers, checked, 4).unwrap()
   let mappings = effect_mapping_shape_fixture()
-  let selected = bind_effect_mapping_shapes(bindings, mappings, 2).unwrap()
-  assert_eq(effect_mapping_shape_count(selected), 2)
-  assert_eq(effect_mapping_shapes_work(selected), 2)
-  assert_true(physical_equal(effect_mapping_shapes_effects(selected), bindings))
-  assert_true(
-    physical_equal(effect_mapping_shapes_environment(selected), mappings),
-  )
-  let first = effect_mapping_shape_at(selected, 0).unwrap()
+  let selected = @stage_results.bind_effect_mapping_shapes(
+    bindings, mappings, 2,
+  ).unwrap()
+  assert_eq(@stage_results.effect_mapping_shape_count(selected), 2)
+  assert_eq(@stage_results.effect_mapping_shapes_work(selected), 2)
   assert_true(
     physical_equal(
-      effect_mapping_shape_effect(first),
-      effect_result_binding_at(bindings, 0).unwrap(),
+      @stage_results.effect_mapping_shapes_effects(selected),
+      bindings,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @stage_results.effect_mapping_shapes_environment(selected),
+      mappings,
+    ),
+  )
+  let first = @stage_results.effect_mapping_shape_at(selected, 0).unwrap()
+  assert_true(
+    physical_equal(
+      @stage_results.effect_mapping_shape_effect(first),
+      @stage_results.effect_result_binding_at(bindings, 0).unwrap(),
     ),
   )
   assert_eq(
-    @environment.mapping_shape_reference(effect_mapping_shape_contract(first)),
+    @environment.mapping_shape_reference(
+      @stage_results.effect_mapping_shape_contract(first),
+    ),
     "mapping:crm.account.v1",
   )
-  assert_true(effect_mapping_shape_at(selected, 2) is None)
+  assert_true(@stage_results.effect_mapping_shape_at(selected, 2) is None)
   assert_eq(
-    effect_mapping_shape_issue_kind(
-      bind_effect_mapping_shapes(bindings, mappings, 1).unwrap_err(),
+    @stage_results.effect_mapping_shape_issue_kind(
+      @stage_results.bind_effect_mapping_shapes(bindings, mappings, 1).unwrap_err(),
     ),
     WorkLimit,
   )
@@ -107,7 +119,9 @@ test "checked Effect header binds exact Mapping reference and target" {
 ///|
 test "foreign Mapping reference and target fail before Preview" {
   let mappings = effect_mapping_shape_fixture()
-  let cases : Array[(String, String, EffectMappingShapeIssueKind)] = [
+  let cases : Array[
+    (String, String, @stage_results.EffectMappingShapeIssueKind),
+  ] = [
     ("mapping:crm.other.v1", "connector://crm/account", MissingMapping),
     ("mapping:crm.account.v1", "connector://crm/contact", TargetMismatch),
   ]
@@ -118,11 +132,11 @@ test "foreign Mapping reference and target fail before Preview" {
       mapping +
       "\",\"from\":{\"result\":\"r\"}}}}"
     let (checked, headers) = effect_binding_inputs(effects)
-    let bindings = bind_effect_results(headers, checked, 4).unwrap()
-    let issue = bind_effect_mapping_shapes(bindings, mappings, 2).unwrap_err()
-    assert_eq(effect_mapping_shape_issue_kind(issue), expected)
-    assert_eq(effect_mapping_shape_issue_stage(issue), 0)
-    assert_eq(effect_mapping_shape_issue_effect(issue), "create")
+    let bindings = @stage_results.bind_effect_results(headers, checked, 4).unwrap()
+    let issue = @stage_results.bind_effect_mapping_shapes(bindings, mappings, 2).unwrap_err()
+    assert_eq(@stage_results.effect_mapping_shape_issue_kind(issue), expected)
+    assert_eq(@stage_results.effect_mapping_shape_issue_stage(issue), 0)
+    assert_eq(@stage_results.effect_mapping_shape_issue_effect(issue), "create")
   }
 }
 
@@ -133,12 +147,12 @@ test "Command Effect does not require a Mapping body" {
     effects,
     reference_nullable=Some(false),
   )
-  let bindings = bind_effect_results(headers, checked, 4).unwrap()
-  let selected = bind_effect_mapping_shapes(
+  let bindings = @stage_results.bind_effect_results(headers, checked, 4).unwrap()
+  let selected = @stage_results.bind_effect_mapping_shapes(
     bindings,
     effect_mapping_shape_fixture(),
     2,
   ).unwrap()
-  assert_eq(effect_mapping_shape_count(selected), 0)
-  assert_eq(effect_mapping_shapes_work(selected), 2)
+  assert_eq(@stage_results.effect_mapping_shape_count(selected), 0)
+  assert_eq(@stage_results.effect_mapping_shapes_work(selected), 2)
 }

@@ -69,9 +69,9 @@ pub fn client_task_plan_graph_wire(value : ClientTaskPlanGraph) -> String {
 pub fn issue_prepared_client_task_plan_graph(
   value : PreparedClientProgram,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
   issue_client_task_plan_graph(
     value,
@@ -91,9 +91,9 @@ pub fn issue_prepared_client_composed_task_plan_graph(
   value : PreparedClientProgram,
   infer : ClientInferPlanGraph,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
   issue_client_task_plan_graph(
     value,
@@ -114,9 +114,9 @@ pub fn issue_prepared_client_multi_infer_task_plan_graph(
   value : PreparedClientProgram,
   components : Array[ClientInferPlanGraph],
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
   guard prepared_client_composed_infer_occurrences(value) is Some(occurrences) &&
     !occurrences.is_empty() &&
@@ -149,9 +149,9 @@ pub fn issue_prepared_client_multi_infer_task_plan_graph(
 // existing progress profile without regenerating the same immutable nodes.
 fn client_task_graph_standard_progress_limits(
   sequence : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   let standard = client_standard_values_sequence_limits()
   sequence.max_steps == standard.max_steps &&
@@ -169,14 +169,14 @@ fn client_task_graph_standard_progress_limits(
 fn issue_client_task_plan_graph(
   value : PreparedClientProgram,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   effects : Bool,
-  effect_roots : Array[(String, Int)],
-  infer? : ClientInferPlanGraph? = None,
-  infers? : Array[ClientInferPlanGraph] = [],
-  serialization? : ClientSerializationTaskComponent? = None,
+  effect_roots : Array[(String, Int32)],
+  infer~ : ClientInferPlanGraph? = None,
+  infers~ : Array[ClientInferPlanGraph] = [],
+  serialization~ : ClientSerializationTaskComponent? = None,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -235,7 +235,7 @@ fn issue_client_task_plan_graph(
     ) {
     return Err(UnsupportedGraph)
   }
-  let by_task : Map[Int, ClientInferPlanGraph] = Map([])
+  let by_task : Map[Int32, ClientInferPlanGraph] = Map([])
   for component in components {
     if !physical_equal(value, component.owner) ||
       component.task < 0 ||
@@ -568,9 +568,9 @@ pub fn admit_prepared_client_task_plan_graph(
   value : PreparedClientProgram,
   saved_wire : String,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphAdmissionIssue] {
   let issued = match
     issue_prepared_client_task_plan_graph(

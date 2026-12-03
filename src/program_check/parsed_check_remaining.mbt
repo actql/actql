@@ -67,7 +67,7 @@ pub fn parsed_check_registry_data_estimate(
   let operations = program.operations.to_int64()
   let results = program.results.to_int64()
   let lifetimes = operations + results + stages + 1L
-  let width = Int::max(program.initial_fields, program.projected_fields).to_int64() +
+  let width = Int32::max(program.initial_fields, program.projected_fields).to_int64() +
     program.possible_growth.to_int64() +
     program.external_inputs.to_int64() * environment.max_fields
   // Borrow the original envelope's cached operand classification. Long literal
@@ -151,8 +151,8 @@ pub fn parsed_check_registry_data_estimate(
 /// known prefix; it never fabricates full failure Usage or zero total work.
 pub fn observe_finish_parsed_check_registry(
   prepared : ParsedCheckRegistry,
-  calls_out? : Ref[Int64]? = None,
-) -> Result[(CheckOutcome, Int, Bool), ParsedCheckPreludeIssue] {
+  calls_out~ : Ref[Int64]? = None,
+) -> Result[(CheckOutcome, Int32, Bool), ParsedCheckPreludeIssue] {
   let before = match parsed_check_registry_remaining_work(prepared) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -165,7 +165,7 @@ pub fn observe_finish_parsed_check_registry(
     Ok(value) => value
   }
   let remaining = prepared.prelude.budget.work
-  let known = Int::max(0, before - remaining)
+  let known = Int32::max(0, before - remaining)
   let complete = outcome is Checked(_)
   Ok((outcome, known, complete))
 }

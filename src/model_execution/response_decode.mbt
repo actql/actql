@@ -8,12 +8,12 @@ priv enum ModelResponseDecodePhase {
   ParseNativeAnswer(
     @source.JsonParse,
     NativeDecisionRequest,
-    @environment.DecisionProbabilityProfile
+    @environment.DecisionProbabilityProfile,
   )
   AdmitNativeAnswer(
     @decode.Admission,
     NativeDecisionRequest,
-    @environment.DecisionProbabilityProfile
+    @environment.DecisionProbabilityProfile,
   )
   ParseAnswer(@source.JsonParse)
   AdmitAnswer(@decode.Admission)
@@ -25,7 +25,7 @@ priv enum ModelResponseDecodePhase {
 priv struct ModelResponseDecode {
   mut phase : ModelResponseDecodePhase
   limits : @environment.ModelResponseProfileLimits
-  mut remaining : Int
+  mut remaining : Int32
   mut raw_chat : ModelPhysicalChatResponse?
   mut observation : @publication.ModelCaptureObservation?
 }
@@ -33,7 +33,7 @@ priv struct ModelResponseDecode {
 ///|
 fn cancel_model_response_decode(
   cursor : ModelResponseDecode,
-  preserve_observation? : Bool = false,
+  preserve_observation~ : Bool = false,
 ) -> Unit {
   match cursor.phase {
     ReadChat(chat) => cancel_chat_envelope_decode(chat)

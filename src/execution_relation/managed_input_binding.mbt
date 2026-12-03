@@ -5,8 +5,8 @@
 struct ManagedInputBinding {
   identity : Ref[Unit]
   receiver : @lower.BoundPrepared
-  consumer_step : Int?
-  input_index : Int
+  consumer_step : Int32?
+  input_index : Int32
   kind : @carrier.Kind
   profile_cid : String
   available : () -> Bool
@@ -113,7 +113,7 @@ pub fn managed_input_binding_available(value : ManagedInputBinding) -> Bool {
 pub fn managed_input_binding_matches_input(
   value : ManagedInputBinding,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
 ) -> Bool {
   value.consumer_step is None &&
   physical_equal(value.receiver, receiver) &&
@@ -125,8 +125,8 @@ pub fn managed_input_binding_matches_input(
 pub fn managed_input_binding_matches_operation_input(
   value : ManagedInputBinding,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
 ) -> Bool {
   value.consumer_step == Some(consumer_step) &&
   physical_equal(value.receiver, receiver) &&
@@ -140,8 +140,8 @@ pub fn managed_input_binding_matches_operation_input(
 pub fn managed_input_binding_for_operation(
   value : ManagedInputBinding,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
 ) -> ManagedInputBinding? {
   if !managed_input_binding_available(value) ||
     !physical_equal(value.receiver, receiver) {

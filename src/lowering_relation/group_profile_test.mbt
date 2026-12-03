@@ -1,7 +1,7 @@
 ///|
 fn group_profile_checked(
   aggregate_source : String,
-  declarations? : @parameter.Declarations? = None,
+  declarations~ : @parameter.Declarations? = None,
 ) -> @pipeline.CheckedPipeline {
   @pipeline.check(
     cursor(

@@ -24,8 +24,13 @@ fn local_command_file_row(
 fn local_native_query_file_row(
   declarations : Array[LocalProjectMockSourceDeclaration],
   direct : @run_host.ClientDirectAcquisitionOccurrences,
-  index : Int,
-) -> (Int, Int, LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding) raise ClientStop {
+  index : Int32,
+) -> (
+  Int32,
+  Int32,
+  LocalProjectMockSourceDeclaration,
+  LocalProjectMockRowBinding,
+) raise ClientStop {
   guard @run_host.client_direct_acquisition_occurrence_at(direct, index)
     is Some((stage, input_index, task)) &&
     task == index &&
@@ -57,25 +62,28 @@ fn[I] prepare_local_native_model_file_request_module(
   declarations : Array[LocalProjectMockSourceDeclaration],
   listings : Array[LocalProjectMockFileSource]?,
   contracts : @local_values.ClientInstalledSequenceContracts,
-  providers : Int,
+  providers : Int32,
   component_factory : ((
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local_compute.ManagedProvider)?,
   components_factory : ((
-    Int,
+    Int32,
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local_compute.ManagedProvider)?,
 ) -> (@local_values.ClientInstalledManagedCapturePlan, LocalCommandFileSources) raise ClientStop {
-  let (direct, originals) = local_command_query_preparation_result(
-    control,
+  let source_inputs = Ok(
     @local_values.reserve_request_model_file_source_inputs(
       parent, input, request,
-    ).map_err(issue => CommandBusinessQueryPlan(issue)),
-    "LocalSourceInputSelectionUnavailable",
+    ),
+  ) catch {
+    issue => Err(CommandBusinessQueryPlan(issue))
+  }
+  let (direct, originals) = local_command_query_preparation_result(
+    control, source_inputs, "LocalSourceInputSelectionUnavailable",
   )
   if originals.is_empty() {
     stop("LocalModelHttpSourcePlanUnavailable")
@@ -83,8 +91,7 @@ fn[I] prepare_local_native_model_file_request_module(
   let (sources, capacities, transport, executing) = local_native_whole_file_inputs(
     control, prepared, declarations, listings, contracts, direct, originals,
   )
-  let selected = local_command_query_preparation_result(
-    control,
+  let module_result = Ok(
     @local_values.prepare_request_model_capture_module(
       parent,
       input,
@@ -104,8 +111,12 @@ fn[I] prepare_local_native_model_file_request_module(
       whole_sources=capacities,
       component_factory~,
       components_factory~,
-    ).map_err(issue => CommandBusinessModelGraph(issue)),
-    "LocalOriginalModelModuleUnavailable",
+    ),
+  ) catch {
+    issue => Err(CommandBusinessModelGraph(issue))
+  }
+  let selected = local_command_query_preparation_result(
+    control, module_result, "LocalOriginalModelModuleUnavailable",
   )
   (selected, WholeSet(sources))
 }
@@ -276,15 +287,15 @@ fn[I] prepare_local_native_file_request_module(
     ).map_err(issue => CommandBusinessQueryCapture(issue)),
     "LocalSourcePlanUnavailable",
   )
+  let selection = Ok(
+    @local_values.request_program_compilation_limits(parent, input),
+  ) catch {
+    issue => Err(CommandBusinessQueryPlan(issue))
+  }
   let limits = local_command_query_preparation_result(
-    control,
-    @local_values.request_program_compilation_limits(parent, input).map_err(issue => {
-      CommandBusinessQueryPlan(issue)
-    }),
-    "LocalCompilerLimitsUnavailable",
+    control, selection, "LocalCompilerLimitsUnavailable",
   )
-  local_command_query_preparation_result(
-    control,
+  let module_result = Ok(
     @local_values.prepare_request_capture_module_body(
       parent,
       input,
@@ -292,8 +303,12 @@ fn[I] prepare_local_native_file_request_module(
       manifests=native_request_manifests,
       compilation_limits=limits,
       provider_factory=native_request_provider_factory,
-    ).map_err(issue => CommandBusinessQueryPlan(issue)),
-    "LocalModulePreparationUnavailable",
+    ),
+  ) catch {
+    issue => Err(CommandBusinessQueryPlan(issue))
+  }
+  local_command_query_preparation_result(
+    control, module_result, "LocalModulePreparationUnavailable",
   )
   (None, Query(sources))
 }

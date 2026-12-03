@@ -16,12 +16,12 @@ fn check_join_order_window(text : String) -> Unit raise {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   for
     program in [
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.single_query_script(query),
         join_order_context(),
         construction_limits(),
       ).unwrap(),
-      compile(query, join_order_context(), construction_limits()).unwrap(),
+      @query_program.compile(query, join_order_context(), construction_limits()).unwrap(),
     ] {
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
@@ -86,11 +86,11 @@ test "JOIN Pipe analytic ORDER cannot recover a projected-away input range" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, join_order_context(), construction_limits())
+    @query_program.compile(query, join_order_context(), construction_limits())
     is Err(UnknownColumn),
   )
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.single_query_script(query),
       join_order_context(),
       construction_limits(),

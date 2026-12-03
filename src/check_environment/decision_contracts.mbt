@@ -1,13 +1,14 @@
 ///|
 pub(all) struct DecisionLimits {
-  max_questions : Int
-  max_options : Int
-  max_levels : Int
-  max_name_bytes : Int
-  max_work : Int
+  max_questions : Int32
+  max_options : Int32
+  max_levels : Int32
+  max_name_bytes : Int32
+  max_work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DecisionIssueKind {
   InvalidLimits
   WorkLimit
@@ -20,7 +21,7 @@ pub(all) enum DecisionIssueKind {
   Distribution
   ChoiceMaximum
   ScoreConsistency
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct DecisionIssue {
@@ -31,7 +32,7 @@ pub(all) struct DecisionIssue {
 ///|
 priv enum DecisionQuestionKind {
   Choice(Array[String])
-  Score(Int)
+  Score(Int32)
   Boolean
 }
 
@@ -49,7 +50,7 @@ struct DecisionContract {
   state_input : String
   questions : Array[DecisionQuestion]
   output : @value_contract.Contract
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -65,8 +66,8 @@ struct DecisionProbabilityProfile {
 
 ///|
 priv struct DecisionBudget {
-  limit : Int
-  mut work : Int
+  limit : Int32
+  mut work : Int32
 }
 
 ///|
@@ -85,7 +86,7 @@ fn[T] decision_fail(
 ///|
 fn decision_charge(
   b : DecisionBudget,
-  n : Int,
+  n : Int32,
   source : @decode.Cursor,
 ) -> Unit raise DecisionStop {
   if n < 0 || n > b.limit - b.work {
@@ -134,7 +135,7 @@ fn decision_text(
   source : @decode.Cursor,
   b : DecisionBudget,
   issue : DecisionIssueKind,
-  nonempty? : Bool = true,
+  nonempty~ : Bool = true,
 ) -> String raise DecisionStop {
   let text = match @decode.text(source) {
     Ok(value) if !nonempty || !value.is_empty() => value
@@ -147,11 +148,11 @@ fn decision_text(
 ///|
 fn decision_list(
   source : @decode.Cursor,
-  minimum : Int,
-  maximum : Int,
+  minimum : Int32,
+  maximum : Int32,
   b : DecisionBudget,
   issue : DecisionIssueKind,
-) -> Int raise DecisionStop {
+) -> Int32 raise DecisionStop {
   let n = match @decode.array_length(source) {
     Some(n) if n >= minimum && n <= maximum => n
     _ => decision_fail(issue, source)
@@ -413,7 +414,7 @@ pub fn decision_output_contract(
 }
 
 ///|
-pub fn decision_contract_usage(value : DecisionContract) -> Int {
+pub fn decision_contract_usage(value : DecisionContract) -> Int32 {
   value.work
 }
 
@@ -443,7 +444,7 @@ fn decision_abs(x : Double) -> Double {
 ///|
 fn decision_distribution_error_allowed(
   error : Double,
-  count : Int,
+  count : Int32,
   profile : DecisionProbabilityProfile,
 ) -> Bool {
   count > 0 &&
@@ -498,8 +499,8 @@ pub fn validate_decision_answers(
   value : DecisionContract,
   answer : @decode.Cursor,
   profile : DecisionProbabilityProfile,
-  max_work : Int,
-) -> Result[Int, DecisionIssue] {
+  max_work : Int32,
+) -> Result[Int32, DecisionIssue] {
   if max_work < 0 {
     return Err({ kind: InvalidLimits, source: None, })
   }

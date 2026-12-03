@@ -9,10 +9,10 @@ pub fn start_effect_free_run_evidence_check(
   manifest : PublicationContract,
   receipt : PublicationContract,
   captured_run : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> ComputationEvidenceCheck {
   start_computation_evidence_check(
     {
@@ -45,10 +45,10 @@ pub fn start_effect_free_run_evidence_check_retained(
   manifest : PublicationContract,
   receipt : PublicationContract,
   captured_run : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> ComputationEvidenceCheck {
   let preparation = start_effect_free_run_evidence_check(
     run_definition, invocation, definitions, artifacts, manifest, receipt, captured_run,
@@ -58,7 +58,7 @@ pub fn start_effect_free_run_evidence_check_retained(
     original.matches_computation(preparation.inputs.unwrap()) {
     preparation.retained_capture = Some(original)
     preparation.live += 1
-    preparation.peak = Int::max(preparation.peak, preparation.live)
+    preparation.peak = Int32::max(preparation.peak, preparation.live)
     preparation.phase = Done
   }
   preparation
@@ -70,7 +70,7 @@ pub fn start_effect_free_run_evidence_check_retained(
 priv enum PublicationCommitInputOrigin {
   BorrowedInputs
   OwnedInputs
-  StoredInputs(Int?)
+  StoredInputs(Int32?)
 }
 
 ///|
@@ -106,10 +106,10 @@ struct PublicationCommitPreparation {
   mut inputs : PublicationCommitInputs?
   mut retained_capture : CapturedRunIssuancePreparation?
   mut checked_effectful_receipt : PublicationContract?
-  max_workspace : Int
+  max_workspace : Int32
   mut phase : PublicationCommitPhase
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
   mut view : PublicationCommitReadView?
 }
@@ -132,10 +132,10 @@ pub fn start_effect_free_publication_commit_check(
   request : PublicationContract,
   attempt : PublicationContract,
   index_entry : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> PublicationCommitPreparation {
   new_publication_commit_preparation(
     {
@@ -185,10 +185,10 @@ pub fn start_effect_free_publication_commit_check_retained(
   request : PublicationContract,
   attempt : PublicationContract,
   index_entry : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> PublicationCommitPreparation {
   let preparation = start_effect_free_publication_commit_check(
     run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
@@ -199,7 +199,7 @@ pub fn start_effect_free_publication_commit_check_retained(
     original.matches_computation(preparation.inputs.unwrap().computation) {
     preparation.retained_capture = Some(original)
     preparation.live += 1
-    preparation.peak = Int::max(preparation.peak, preparation.live)
+    preparation.peak = Int32::max(preparation.peak, preparation.live)
   }
   preparation
 }
@@ -266,7 +266,7 @@ fn PublicationCommitPreparation::step(
       match child.advance(1) {
         Err(issue) => return Err(CommitEvidence(issue))
         Ok((done, _)) => {
-          preparation.peak = Int::max(
+          preparation.peak = Int32::max(
             preparation.peak,
             preparation.live + child.peak,
           )
@@ -318,7 +318,7 @@ fn PublicationCommitPreparation::advance_result_evidence(
     Err(issue) => return Err(issue)
     Ok((done, _)) => {
       // A successful budgeted child never exceeds the Int workspace bound.
-      preparation.peak = Int::max(
+      preparation.peak = Int32::max(
         preparation.peak,
         preparation.live + child.peak.to_int(),
       )
@@ -340,7 +340,7 @@ fn PublicationCommitPreparation::advance_bindings(
   match child.advance(1) {
     Err(issue) => return Err(issue)
     Ok((done, _)) => {
-      preparation.peak = Int::max(
+      preparation.peak = Int32::max(
         preparation.peak,
         preparation.live + child.peak,
       )
@@ -376,7 +376,7 @@ fn PublicationCommitPreparation::advance_references(
   match child.advance(1) {
     Err(issue) => return Err(issue)
     Ok((done, _)) => {
-      preparation.peak = Int::max(
+      preparation.peak = Int32::max(
         preparation.peak,
         preparation.live + child.peak,
       )
@@ -392,8 +392,8 @@ fn PublicationCommitPreparation::advance_references(
 ///|
 pub fn PublicationCommitPreparation::advance(
   preparation : PublicationCommitPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), PublicationCommitIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), PublicationCommitIssue] {
   if preparation.closed || preparation.view is Some(_) || quantum < 1 {
     return Err(CommitEncoding)
   }
@@ -512,7 +512,7 @@ pub fn publication_commit_preparation_fixture_phase(
 ///|
 fn new_publication_commit_preparation(
   inputs : PublicationCommitInputs,
-  max_workspace : Int,
+  max_workspace : Int32,
 ) -> PublicationCommitPreparation {
   {
     inputs: Some(inputs),

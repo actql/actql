@@ -1,8 +1,8 @@
 ///|
 fn original_comparison_finish(
   value : OriginalStateComparison[OriginalReadTestOrigin],
-  quantum : Int,
-) -> Int raise {
+  quantum : Int32,
+) -> Int32 raise {
   let mut total = 0
   for _ in 0..<10 {
     match advance_original_state_comparison(value, quantum) {

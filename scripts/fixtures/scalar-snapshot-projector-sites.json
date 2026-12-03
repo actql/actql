@@ -243,10 +243,10 @@
     "array": 0
   },
   "builtin_option_witness": {
-    "core_archive_sha256": "784a12ce4e204a3a98a0b704a021f747b916412efacd4dfe2f4e5c27ae183ac1",
+    "core_archive_sha256": "a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751",
     "member": "./core/builtin/option.mbt",
-    "source_sha256": "059fcefd01f0393fc0ded6456e28d3dc0699dd6c32fdd0ac80aadbb35473184a",
-    "constructor_summary": "Authenticated pinned Source: map has two braces and two Some sites (one match, one constructor); unwrap_or has two braces and one Some match, returns borrowed payload/default. Charge all four braces/three Some sites plus one noncapturing bytes=>bytes.to_int64 closure as a11-slot record. unwrap returns the same Some payload without constructors; None panics are unreachable for nonnegative Int-bounded writer/NFC/array shared helper products. Fixed nonrecursive call frames remain installed baseline.",
+    "source_sha256": "2f59b2d73adc175d011c97ec757f68f92f506649e6e32b30e4ca627a0ceee352",
+    "constructor_summary": "The authenticated RC1 archive retains the earlier map, unwrap_or and unwrap bodies byte for byte. map has two braces and two Some sites (one match and one constructor). unwrap_or has two braces and one Some match and returns the payload or supplied default. Charge all four braces/three Some sites plus the noncapturing bytes=>bytes.to_int64 closure as an 11-slot record. Int32::to_int64 is the %i32_to_i64 intrinsic. unwrap returns the same Some payload without constructors. None panics are unreachable for nonnegative Int32-bounded writer/NFC/array shared helper products. Fixed nonrecursive call frames remain installed baseline.",
     "map": {
       "braces": 2,
       "some_sites": 2

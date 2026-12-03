@@ -60,7 +60,7 @@ pub fn prepare_query_job_material(
   projection : ReadProjection,
   job : QueryJob,
   maximum_bytes_billed : Int64,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[QueryJobMaterial, QueryIssue] {
   if max_bytes <= 0 || maximum_bytes_billed < 0L {
     return Err(InvalidQueryLimits)

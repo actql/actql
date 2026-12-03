@@ -4,12 +4,12 @@
 /// not the optional destination's maxBytes allowance. The caller reserves one
 /// reusable window on its existing Model publication owner before decoding.
 pub fn client_effect_model_evidence_copy_capacity(
-  bundle_bytes : Int,
-  bundle_nodes : Int,
-  bundle_depth : Int,
+  bundle_bytes : Int32,
+  bundle_nodes : Int32,
+  bundle_depth : Int32,
   input : @encode.EncodingConstructionGeometry,
-  other_text_units : Int,
-  calls : Int,
+  other_text_units : Int32,
+  calls : Int32,
 ) -> @execution.ExecutionCapacity? {
   if bundle_bytes < 1 ||
     bundle_nodes < 1 ||
@@ -47,7 +47,7 @@ pub fn client_effect_model_evidence_copy_capacity(
   guard @encode.text_writer_construction_inventory(
       wire.to_int(),
       nodes.to_int(),
-      Int::max(bundle_depth, input.depth),
+      Int32::max(bundle_depth, input.depth),
     )
     is Some(writer) &&
     @shape.collection_construction_extent({

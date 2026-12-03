@@ -27,10 +27,10 @@ pub(all) enum ClientSerializationEffectPlanIssue {
 fn issue_client_serialization_effect_plan(
   owner : PreparedClientProgram,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  source_free_policy? : @publication.CapturedEffectDependencyBody? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[ClientSerializationPlanGraph?, ClientSerializationEffectPlanIssue] {
   let occurrences = prepared_client_serialization_occurrences(owner)
   if occurrences.is_empty() {
@@ -143,10 +143,10 @@ fn issue_client_serialization_effect_plan(
 fn issue_client_serialization_effect_component(
   owner : PreparedClientProgram,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  source_free_policy? : @publication.CapturedEffectDependencyBody? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[
   ClientSerializationTaskComponent?,
   ClientSerializationEffectPlanIssue,
@@ -367,9 +367,9 @@ fn client_serialization_plan_edge(
   source : ClientTaskFragmentNode,
   node_id : String,
   port : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @canonical.CanonicalValue? {
   try {
     let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)

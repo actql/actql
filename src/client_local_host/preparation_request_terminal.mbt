@@ -10,8 +10,8 @@ pub fn[I] prepare_request_computation_check_preparation(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> Result[
   ClientProgramCheckPreparation[I, Unit],
   ClientRequestPreparationIssue,
@@ -48,7 +48,7 @@ pub suberror ClientRequestTerminalIssue {
 pub fn[I] finish_request_computation_check(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -56,29 +56,27 @@ pub fn[I] finish_request_computation_check(
     !child.busy &&
     child.policy_subject_work is None &&
     owner.computation_limits is Some(_) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   if child.phase == RequestsPrepared ||
     child.phase == RequestsRetained ||
     child.phase == SemanticCheckQuoted {
     if child.effect_limits is Some(_) {
-      match finish_effect_program_check_preparation(child) {
-        Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-        Ok(_) => ()
+      ignore(finish_effect_program_check_preparation(child)) catch {
+        issue => raise Preparation(ProgramCheck(issue))
       }
     } else {
-      match finish_program_check_preparation(child) {
-        Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-        Ok(_) => ()
+      ignore(finish_program_check_preparation(child)) catch {
+        issue => raise Preparation(ProgramCheck(issue))
       }
     }
   }
   if child.effect_limits is None {
     guard child.check_outcome is Some(outcome) else {
-      return Err(Preparation(WrongPhase))
+      raise Preparation(WrongPhase)
     }
     if !(outcome is @checked.Checked(_)) {
-      return Err(CheckOutcome(outcome))
+      raise CheckOutcome(outcome)
     }
   }
   if child.phase != SemanticCheckComplete &&
@@ -86,9 +84,8 @@ pub fn[I] finish_request_computation_check(
     child.phase != DebugCompilationInspecting &&
     !(child.phase is DebugCompilationQuoted(_)) &&
     child.phase != CompilationComplete {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
-  Ok(())
 }
 
 ///|
@@ -102,14 +99,11 @@ pub fn[I] finish_request_computation_check(
 pub fn[I] finish_request_computation_preparation(
   owner : ClientRequestPreparation[I],
   input : I,
-  update_targets? : @update_targets.UpdateTargetPublication? = None,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
-  command_targets? : @update_targets.CommandTargetPublication? = None,
-) -> Result[Unit, ClientRequestTerminalIssue] {
-  match finish_request_computation_check(owner, input) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  update_targets~ : @update_targets.UpdateTargetPublication? = None,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
+  command_targets~ : @update_targets.CommandTargetPublication? = None,
+) -> Unit raise ClientRequestTerminalIssue {
+  finish_request_computation_check(owner, input)
   let child = owner.program_check.unwrap()
   let limits = owner.computation_limits.unwrap()
   let execution_profile = if owner.debug_plan_read {
@@ -125,7 +119,7 @@ pub fn[I] finish_request_computation_preparation(
     // Compilation retains the original Effect plan. The installed Host admits
     // its execution profile before starting the Run.
     if child.phase != CompilationComplete {
-      match
+      ignore(
         compile_effect_program_check_preparation(
           child,
           update_targets~,
@@ -133,25 +127,25 @@ pub fn[I] finish_request_computation_preparation(
           command_targets~,
           source_input=request_source_input_original(owner),
           execution_profile~,
-        ) {
-        Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-        Ok(_) => ()
+        ),
+      ) catch {
+        issue => raise Preparation(ProgramCheck(issue))
       }
     }
     match continue_request_effect_preparation(owner, input) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(_) => ()
     }
   } else {
     if child.phase != CompilationComplete {
-      match
-        compile_program_check_preparation(child, limits, execution_profile~) {
-        Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-        Ok(_) => ()
+      ignore(
+        compile_program_check_preparation(child, limits, execution_profile~),
+      ) catch {
+        issue => raise Preparation(ProgramCheck(issue))
       }
     }
     match continue_request_program_preparation(owner, input) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(_) => ()
     }
   }
@@ -160,11 +154,11 @@ pub fn[I] finish_request_computation_preparation(
     // under its original handoff quote. Keep the cached original, not a second
     // check/compiler or a syntax-based ARRAY classifier in this caller.
     let original = match borrow_request_source_preparation(owner, input) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(value) => value
     }
     match @resources.return_preparation_body_borrow(original) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(_) => ()
     }
   } else if owner.query_syntax is Some(_) {
@@ -174,7 +168,7 @@ pub fn[I] finish_request_computation_preparation(
     let profile = if owner.compiled_effect is Some(prepared) &&
       owner.effect_capacity is Some(capacity) {
       match reserve_request_query_profile_scratch(owner, input, capacity) {
-        Err(issue) => return Err(Preparation(issue))
+        Err(issue) => raise Preparation(issue)
         Ok(_) => ()
       }
       @publication_host.check_client_source_array_profile(
@@ -187,7 +181,7 @@ pub fn[I] finish_request_computation_preparation(
     } else if owner.compiled_program is Some(prepared) &&
       owner.program_capacity is Some(capacity) {
       match reserve_request_query_profile_scratch(owner, input, capacity) {
-        Err(issue) => return Err(Preparation(issue))
+        Err(issue) => raise Preparation(issue)
         Ok(_) => ()
       }
       @publication_host.check_client_source_array_profile(
@@ -196,11 +190,10 @@ pub fn[I] finish_request_computation_preparation(
         ),
       )
     } else {
-      return Err(Preparation(WrongPhase))
+      raise Preparation(WrongPhase)
     }
     if profile is Err(issue) {
-      return Err(Preparation(SourceInput(Source(issue))))
+      raise Preparation(SourceInput(Source(issue)))
     }
   }
-  Ok(())
 }

@@ -240,8 +240,8 @@ test "DuckDB stream batches canonical rows without crossing the byte cap" {
 ///|
 fn streamed_fixed_receiver(
   compute : @duckdb.FixedCompute,
-  chunk_rows? : Int = 1,
-  batch_bytes? : Int = 64,
+  chunk_rows~ : Int32 = 1,
+  batch_bytes~ : Int32 = 64,
   measurement? : @execution.FixedProducerMeasurement,
 ) -> @duckdb.FixedComputeReceiving {
   @duckdb.prepare_fixed_compute_stream_receiving(

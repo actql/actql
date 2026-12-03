@@ -1,5 +1,5 @@
 ///|
-fn graph_projection_property_context() -> Context {
+fn graph_projection_property_context() -> @query_program.Context {
   let values = @wire.admit(
     @source.parse_json(
       (
@@ -31,7 +31,7 @@ fn graph_projection_property_source(tail : String) -> String {
 
 ///|
 fn graph_projection_property_expected(
-  with_filter? : Bool = false,
+  with_filter~ : Bool = false,
 ) -> @program.Program {
   // Handwritten ordinary Program: nullable property access is an expression,
   // while static label membership remains owned by match_nodes.
@@ -66,7 +66,7 @@ test "Graph projection property independent Program passes the ordinary checker"
 ///|
 test "Graph projection property lowers to an independent complete Program" {
   let actual = match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         graph_projection_property_source(
           "SELECT a.id AS id, a.payload.score AS score",
@@ -89,7 +89,7 @@ test "Graph projection property uses the same qualified quoted and local receive
     tail in [
       "SELECT a.id AS id, payload.score AS score", "SELECT `A`.`ID` AS id, `A`.`PAYLOAD`.`score` AS score",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_projection_property_source(tail),
         syntax_limits(),
@@ -103,7 +103,7 @@ test "Graph projection property uses the same qualified quoted and local receive
 
 ///|
 test "Graph projection property and identity macros share the ordinary expression tree" {
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       graph_projection_property_source(
         "WHERE NODE_ID(a) IS NOT NULL AND a.payload.score > 10 |> SELECT a.id AS id, a.payload.score AS score",
@@ -129,7 +129,7 @@ test "Graph projection property refuses foreign and removed receivers before che
     tail in [
       "SELECT other.payload.score AS score", "SELECT missing.score AS score", "SELECT a.id AS id |> WHERE payload.score > 0",
     ] {
-    let result = compile_query_script(
+    let result = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_projection_property_source(tail),
         syntax_limits(),
@@ -140,7 +140,7 @@ test "Graph projection property refuses foreign and removed receivers before che
     assert_true(
       result
       is Err(
-        Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+        Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
       ),
       msg=tail,
     )
@@ -149,7 +149,7 @@ test "Graph projection property refuses foreign and removed receivers before che
 
 ///|
 test "Graph projection property retains expression work limits" {
-  let result = compile_query_script(
+  let result = @query_program.compile_query_script(
     @query.parse_query_script(
       graph_projection_property_source(
         "SELECT a.id AS id, a.payload.score AS score",

@@ -6,12 +6,12 @@ struct ExecutionDelegation {
   owner : Ledger
   reservation : Reservation
   mut limits : LedgerLimits
-  mut planning : Int
-  mut attempts : Int
-  mut reserved_attempts : Int
-  mut live_reservations : Int
-  mut live_delegations : Int
-  mut holdings : Int
+  mut planning : Int32
+  mut attempts : Int32
+  mut reserved_attempts : Int32
+  mut live_reservations : Int32
+  mut live_delegations : Int32
+  mut holdings : Int32
   mut transferred : Int64
   mut uncertain : Int64
 }

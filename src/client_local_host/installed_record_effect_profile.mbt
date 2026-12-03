@@ -2,7 +2,7 @@
 /// The standard record JSON implementation reuses the existing Client
 /// preparation policies. These are codec rejection bounds, not Ledger
 /// allowances, admissions, transfer budgets or measured engine allocation.
-pub fn installed_record_effect_profile() -> Array[Int] {
+pub fn installed_record_effect_profile() -> Array[Int32] {
   let effect = @publication_host.client_standard_effect_computation_limits()
   let program = effect.program
   let values = @publication_host.client_standard_values_sequence_limits()

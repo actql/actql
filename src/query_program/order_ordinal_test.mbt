@@ -18,7 +18,7 @@ test "ORDER ordinal selects the evaluated output column in SQL and Pipe" {
 
 ///|
 test "ORDER ordinal is retained by set query lowering" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT a, b FROM left_rows UNION ALL SELECT c, d FROM right_rows ORDER BY 2 DESC, 1",
       syntax_limits(),
@@ -42,7 +42,7 @@ test "ORDER ordinal is retained by set query lowering" {
 
 ///|
 test "ORDER ordinal agrees with an independent complete Program" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query("SELECT y, x FROM t ORDER BY 2 DESC, 1", syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -72,7 +72,7 @@ test "ORDER ordinal uses current Pipe columns and computed slots once" {
     assert_false(body.contains("aql_join_sort_"), msg=source)
   }
   let body = checked_join_order("SELECT x + 1 AS score, y FROM t ORDER BY 1")
-  assert_eq(body.split("\"add\":").length(), 2)
+  assert_eq(body.split("\"add\":").count(), 2)
 }
 
 ///|
@@ -95,7 +95,7 @@ test "ORDER ordinal rejects invalid positions and noninteger literals" {
         join_order_context()
       }
       assert_true(
-        compile(
+        @query_program.compile(
           @query.parse_query(source, syntax_limits()).unwrap(),
           context,
           construction_limits(),

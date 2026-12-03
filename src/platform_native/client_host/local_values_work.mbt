@@ -33,7 +33,7 @@ pub(all) enum NativeClientValuesWorkIssue {
   Export(@local.LocalValuesResultExportIssue)
   OriginalOperation(
     NativeClientValuesWorkIssue?,
-    NativeLocalStoreOperationIssue
+    NativeLocalStoreOperationIssue,
   )
 }
 
@@ -72,9 +72,9 @@ pub fn NativeClientValuesWorkFailure::close(
 ///|
 fn local_values_work_failure(
   issue : NativeClientValuesWorkIssue,
-  cleanup? : () -> Bool = () => true,
-  original_access? : NativeLocalValuesOriginalAccess? = None,
-  requires_execution_scope? : Bool = false,
+  cleanup~ : () -> Bool = () => true,
+  original_access~ : NativeLocalValuesOriginalAccess? = None,
+  requires_execution_scope~ : Bool = false,
 ) -> NativeClientValuesWorkFailure {
   { issue, cleanup, cleaned: false, original_access, requires_execution_scope, }
 }
@@ -127,14 +127,14 @@ fn open_native_client_local_values_work(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   current : () -> Bool,
-  ledger? : @resources.Ledger? = None,
-  original_access? : NativeLocalValuesOriginalAccess? = None,
-  requirements? : @local.ClientLocalRequirements? = None,
-  managed? : @local.ClientInstalledManagedRun? = None,
-  drive_task? : ((Int, @local_driver.LocalManagedDispatchOperations[Int]) -> Result[
+  ledger~ : @resources.Ledger? = None,
+  original_access~ : NativeLocalValuesOriginalAccess? = None,
+  requirements~ : @local.ClientLocalRequirements? = None,
+  managed~ : @local.ClientInstalledManagedRun? = None,
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     @local.LocalValuesExecutionIssue,
   ])? = None,
@@ -359,9 +359,9 @@ pub fn NativeLocalHostConnection::open_values_work(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
-  ledger? : @resources.Ledger? = None,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
+  ledger~ : @resources.Ledger? = None,
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] {
   let authority = match
     native_local_policy_authority(
@@ -399,7 +399,7 @@ pub fn NativeLocalHostConnection::open_values_work(
 /// current/Account gates. Closing this work fences further plan borrowing.
 pub fn NativeClientValuesWork::publication_limits(
   self : NativeClientValuesWork,
-  max_payload_bytes : Int,
+  max_payload_bytes : Int32,
 ) -> (@execution.RetainedRowDecodeLimits, @host.PublicationOutputExportLimits)? {
   guard self.requirements is Some(original) else { return None }
   original.publication_limits(self.prepared, max_payload_bytes)
@@ -408,10 +408,10 @@ pub fn NativeClientValuesWork::publication_limits(
 ///|
 pub fn NativeClientValuesWork::prepare_result_export(
   self : NativeClientValuesWork,
-  result_index : Int,
+  result_index : Int32,
   row_limits : @execution.RetainedRowDecodeLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   limits : @host.PublicationOutputExportLimits,
 ) -> Result[@local.LocalValuesResultExport, NativeClientValuesWorkIssue] {
   match self.require_current() {
@@ -509,7 +509,7 @@ pub fn NativeClientValuesWork::close(self : NativeClientValuesWork) -> Bool {
 /// Result row workspace. This issues no Start, Read or publication authority.
 pub fn NativeClientValuesWork::publication_entry_limits(
   self : NativeClientValuesWork,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   guard self.requirements is Some(original) else { return None }
   original.publication_entry_limits(self.prepared)
 }

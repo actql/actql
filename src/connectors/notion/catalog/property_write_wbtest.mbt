@@ -14,7 +14,7 @@ fn write_test_limits() -> NotionPropertyWriteLimits {
 ///|
 fn write_test_source(
   kind : String,
-  body? : String = "{}",
+  body~ : String = "{}",
 ) -> NotionDataSourceCatalog {
   let wire = "{\"object\":\"data_source\",\"id\":\"s2\",\"parent\":{\"type\":\"database_id\",\"database_id\":\"db\"},\"properties\":{\"é\":{\"id\":\"p%3Ax\",\"name\":\"é\",\"type\":\"" +
     kind +

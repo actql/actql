@@ -46,7 +46,7 @@ pub fn prepare_resident_saved_input_cleanup(
   request : @remote.DispatchRequest,
   max_referenced_bytes : Int64,
   cleanup_current : () -> Bool,
-  recorded_source? : @publication.RecordedRunPublication? = None,
+  recorded_source~ : @publication.RecordedRunPublication? = None,
 ) -> Result[(() -> Bool)?, ResidentHostIssue] {
   if recorded_source is Some(original) {
     // The checked Source root has no incoming held input. This is only a
@@ -135,7 +135,7 @@ pub fn resident_holder_process_hold_identity(
   admission : ResidentRunAdmission,
   attempt_identity : String,
   claimant : String,
-  recorded_source? : @publication.RecordedRunPublication? = None,
+  recorded_source~ : @publication.RecordedRunPublication? = None,
 ) -> Result[String, ResidentHostIssue] {
   let envelope = match journal.dispatch_envelope(attempt_identity) {
     Ok(Some(value)) => value

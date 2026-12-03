@@ -82,10 +82,10 @@ export function readNativeCorePlatformPackages(repository: string, {env = proces
     assert(match, 'Unsupported compiler input entry');
     return {mode: match[1], object: match[2], path: match[3]};
   });
-  const compiler: Parameters<typeof normalizeMoonGraph>[0] = JSON.parse(execute('moon', ['tree', '--package', '--json'], {
+  const compiler: Parameters<typeof normalizeMoonGraph>[0] = JSON.parse(execute('moon', ['tree', '--package', '--json', '--target', 'native'], {
     cwd: repository, env, encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 ** 2,
   }));
-  const graph = normalizeMoonGraph(compiler, tree, repository);
+  const graph = normalizeMoonGraph(compiler, tree, repository, 'native');
   const result = partitionNativeCorePlatformPackages(graph,
     path => readFileSync(join(repository, path, 'moon.pkg'), 'utf8'),
     path => tree.filter(entry => entry.path.endsWith('.mbt') &&

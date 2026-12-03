@@ -89,7 +89,7 @@ fn compatible(a : Contract, b : Contract, relation : Relation) -> Bool {
 }
 
 ///|
-fn child_count(value : Contract) -> Int {
+fn child_count(value : Contract) -> Int32 {
   match value.shape {
     Array(_, ..) => 1
     Object(fields) => fields.values.length()
@@ -101,9 +101,9 @@ fn child_count(value : Contract) -> Int {
 fn compare(
   a : Contract,
   b : Contract,
-  max_pairs : Int,
+  max_pairs : Int32,
   relation : Relation,
-) -> (Bool, Int) raise RelationError {
+) -> (Bool, Int32) raise RelationError {
   if max_pairs < 0 {
     raise InvalidRelationLimit
   }
@@ -151,7 +151,7 @@ fn compare(
 pub fn type_equal(
   a : Contract,
   b : Contract,
-  max_pairs : Int,
+  max_pairs : Int32,
 ) -> Bool raise RelationError {
   let cursor = start_type_equality(a, b, max_pairs)
   while true {
@@ -167,7 +167,7 @@ pub fn type_equal(
 pub fn assignable(
   actual : Contract,
   expected : Contract,
-  max_pairs : Int,
+  max_pairs : Int32,
 ) -> Bool raise RelationError {
   compare(actual, expected, max_pairs, Assign).0
 }
@@ -177,8 +177,8 @@ pub fn assignable(
 pub fn assignable_usage(
   actual : Contract,
   expected : Contract,
-  max_pairs : Int,
-) -> (Bool, Int) raise RelationError {
+  max_pairs : Int32,
+) -> (Bool, Int32) raise RelationError {
   compare(actual, expected, max_pairs, Assign)
 }
 
@@ -192,7 +192,7 @@ priv enum JoinWork {
 pub fn join_nullability(
   a : Contract,
   b : Contract,
-  max_pairs : Int,
+  max_pairs : Int32,
 ) -> Contract? raise RelationError {
   join_nullability_usage(a, b, max_pairs).0
 }
@@ -203,8 +203,8 @@ pub fn join_nullability(
 pub fn join_nullability_usage(
   a : Contract,
   b : Contract,
-  max_pairs : Int,
-) -> (Contract?, Int) raise RelationError {
+  max_pairs : Int32,
+) -> (Contract?, Int32) raise RelationError {
   if max_pairs < 0 {
     raise InvalidRelationLimit
   }

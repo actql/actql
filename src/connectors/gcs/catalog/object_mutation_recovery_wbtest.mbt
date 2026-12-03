@@ -10,14 +10,14 @@ fn recovery_response() -> Bytes {
 fn recovery_restore(
   binding : ObjectMutationBinding,
   request : ObjectMutationRequest,
-  response? : Bytes = recovery_response(),
-  digest? : String = @sha.hex(recovery_response()),
-  name? : String = "in/é%2F.csv",
-  status? : Int = 200,
-  headers? : Array[(String, String)] = [],
-  changes? : Bytes = effect_patch_changes(),
-  body? : String = request.body,
-  cid? : String = request.cid,
+  response~ : Bytes = recovery_response(),
+  digest~ : String = @sha.hex(recovery_response()),
+  name~ : String = "in/é%2F.csv",
+  status~ : Int32 = 200,
+  headers~ : Array[(String, String)] = [],
+  changes~ : Bytes = effect_patch_changes(),
+  body~ : String = request.body,
+  cid~ : String = request.cid,
 ) -> Result[ObjectMutationRequest, ObjectRequestIssue] {
   restore_object_mutation_value_wire(
     binding, name, status, headers, response, digest, changes, body, cid,

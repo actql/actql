@@ -1,5 +1,5 @@
 import {authorizationRuntimeCode} from '../host-common/authorization-gate.mjs';
-import {runtimeField, runtimeIsOk} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {rejectInstalledRowSource as fail} from './installed-row-source-mapping.mjs';
 
@@ -84,10 +84,14 @@ export function createInstalledRowSourceKeyedPreparation({keyedPreparations, ori
     if (!Array.isArray(facts) || facts.length !== 6 || !sourceRefs.has(facts[0])) {
       fail('InstalledSourceEvidenceFactsUnavailable');
     }
-    const selectedCoordinates = moon.clientProgramKeyedAcquisitionInputCoordinates(keyedAcquisition);
-    const coordinates = runtimeIsOk(selectedCoordinates) ? runtimeField(selectedCoordinates, 0) as readonly number[] : undefined;
-    if (coordinates === undefined || coordinates.length !== 4 ||
-        !coordinates.every(value => Number.isSafeInteger(value) && value >= 0)) {
+    const coordinates = runtimeUnboxedReferenceOption(
+      moon.clientProgramKeyedAcquisitionInputCoordinates(keyedAcquisition));
+    if (!Array.isArray(coordinates) || coordinates.length !== 4 ||
+        ![0, 1, 2, 3].every(index => {
+          if (!Object.hasOwn(coordinates, index)) return false;
+          const value = coordinates[index];
+          return Number.isSafeInteger(value) && value >= 0;
+        })) {
       fail('InvalidAcquisitionOccurrence');
     }
     const [stage, input, task, step] = coordinates;

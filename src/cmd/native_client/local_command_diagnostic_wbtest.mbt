@@ -518,9 +518,9 @@ test "File Work primary keeps the actual closed reserve cause across cleanup" {
     is Some(
       Preparation(
         PublicationInvocation(
-          @publication.RunEvidenceReferenceMismatch(original)
-        )
-      )
+          @publication.RunEvidenceReferenceMismatch(original),
+        ),
+      ),
     ) &&
     original == "SYNTHETIC_PRIVATE_SOURCE",
   )
@@ -768,7 +768,7 @@ test "Checkpoint failure presentation borrows the first closed cause without pri
   }
   guard cases[4].0
     is CommandSavedResolution(
-      SavedResolutionSigning(OriginalSigningPhysical(Signing(payload)))
+      SavedResolutionSigning(OriginalSigningPhysical(Signing(payload))),
     ) else {
     fail("the original physical failure must remain retained")
   }

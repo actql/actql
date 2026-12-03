@@ -7,7 +7,7 @@ struct CredentialAuthenticationRequest[Material] {
   grant : RemoteCredentialGrant
   material : Material
   body_digest : String
-  body_bytes : Int
+  body_bytes : Int32
   deadline_unix_ms : Int64
 }
 
@@ -65,7 +65,7 @@ pub fn[Material] prepare_credential_authentication_request(
   path : String,
   media_type : String,
   body : Bytes,
-  max_body_bytes : Int,
+  max_body_bytes : Int32,
   deadline_unix_ms : Int64,
 ) -> Result[CredentialAuthenticationRequest[Material], RemoteCredentialIssue] {
   if credential_use_json(parent) is Err(_) ||

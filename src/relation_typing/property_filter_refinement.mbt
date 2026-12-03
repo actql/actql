@@ -6,7 +6,7 @@ fn filter_property_path(
   b : Budget,
   source : @decode.Cursor,
   expression : @typing.TypedExpression,
-  start : Int,
+  start : Int32,
 ) -> (String, Array[String])? raise Stop {
   let path : Array[String] = []
   let mut index = start

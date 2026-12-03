@@ -15,7 +15,7 @@ fn update_limits() -> UpdateCandidateLimits {
 ///|
 fn write_value(
   description : TableDescription,
-  index : Int,
+  index : Int32,
   value : @admitted.Value,
 ) -> @admitted.CheckedValue {
   @admitted.recheck_runtime_value(

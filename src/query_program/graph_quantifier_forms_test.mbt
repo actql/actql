@@ -33,7 +33,7 @@ test "fixed and omitted-lower Graph bounds match independent complete Programs" 
     let source = graph_hop_node_source(
       "(a:Node WHERE id = 1)-[:R]->" + bounds + "(b:Node)",
     )
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       graph_hop_node_context(),
       construction_limits(),

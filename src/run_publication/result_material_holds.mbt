@@ -1,18 +1,19 @@
 ///|
 /// Durable ownership of one published Result generation. Physical stores
 /// persist each returned body with compare-and-swap before acting on it.
+#derive(Eq, Debug)
 pub(all) enum ResultMaterialHoldIssue {
   InvalidMaterialHold
   MaterialHoldConflict
   MaterialHoldLimit
   MaterialHoldEncoding
-} derive(Eq, Debug)
+}
 
 ///|
 struct ResultMaterialHolds {
   binding_cid : String
   material_generation_cid : String
-  mut revision : Int
+  mut revision : Int32
   mut accepting_readers : Bool
   mut consumer_holds : Array[String]
   released_consumers : Array[String]
@@ -194,7 +195,7 @@ pub fn begin_result_material_holds(
 }
 
 ///|
-pub fn result_material_holds_revision(value : ResultMaterialHolds) -> Int {
+pub fn result_material_holds_revision(value : ResultMaterialHolds) -> Int32 {
   value.revision
 }
 

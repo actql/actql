@@ -18,7 +18,8 @@ OUTPUT = ROOT / 'packages/python-sdk/src/actql_sdk/_local_wasm_abi.py'
 COMPILER_OUTPUT = ROOT / 'packages/python-local-runtime/native/pre-root/compiler_core_abi.generated.h'
 CONTRACT_OUTPUT = ROOT / 'spec/contracts/core-wasm-abi.generated.json'
 RUST_OUTPUT = ROOT / 'packages/rust/src/abi_generated.rs'
-SCALAR = {'Int': 'i32', 'Int64': 'i64'}
+SCALAR = {'Int': 'i32', 'Int32': 'i32', 'Int64': 'i64'}
+WASM_EXPORT_SOURCE = Path('src/client_host_wasm/export/client_host_wasm/exports.mbt')
 # Only these original imports lower borrowed source buffers to wasm32 payload
 # offsets. Scalar exports and every other import remain scalar-only. The source
 # annotations must keep each buffer alive through the whole foreign operation.
@@ -200,7 +201,7 @@ def parameters(raw: str, *, borrowed: dict[str, str] | None = None) -> tuple[tup
     for part in raw.split(','):
         if not part.strip():
             continue
-        match = re.fullmatch(r'\s*(\w+)\s*:\s*(Int|Int64|Bytes|FixedArray\s*\[\s*Byte\s*\])\s*', part)
+        match = re.fullmatch(r'\s*(\w+)\s*:\s*(Int|Int32|Int64|Bytes|FixedArray\s*\[\s*Byte\s*\])\s*', part)
         if match is None:
             raise ValueError('Unsupported scalar ABI parameter declaration')
         kind = re.sub(r'\s+', '', match[2])
@@ -303,123 +304,37 @@ def declaration_source(text: str, *, mask_literals: bool = True) -> str:
     return ''.join(output)
 
 
-def package_wasm_exports(path: Path) -> dict[str, str]:
-    """Read the literal link.wasm.exports map without evaluating Moon code."""
-    text = path.read_text()
-    tokens = []
-    index = 0
-    while index < len(text):
-        if text[index].isspace():
-            index += 1
-        elif text.startswith('//', index):
-            end = text.find('\n', index)
-            index = len(text) if end < 0 else end + 1
-        elif text.startswith('/*', index):
-            depth = 1
-            index += 2
-            while index < len(text) and depth:
-                if text.startswith('/*', index):
-                    depth += 1
-                    index += 2
-                elif text.startswith('*/', index):
-                    depth -= 1
-                    index += 2
-                else:
-                    index += 1
-            if depth:
-                raise ValueError('Unterminated ABI package comment')
-        elif text[index] == '"':
-            value, length = json.JSONDecoder().raw_decode(text[index:])
-            tokens.append(('string', value))
-            index += length
-        else:
-            match = re.match(r'[A-Za-z_][A-Za-z_0-9]*|[0-9]+', text[index:])
-            value = match[0] if match else text[index]
-            tokens.append(('word' if match else 'punctuation', value))
-            index += len(value)
-    options, nesting = [], []
-    for cursor, token in enumerate(tokens):
-        if token == ('word', 'options') and not nesting:
-            options.append(cursor)
-        if token[0] == 'punctuation':
-            if token[1] in ('(', '{', '['):
-                nesting.append(token[1])
-            elif token[1] in (')', '}', ']'):
-                expected = {')': '(', '}': '{', ']': '['}[token[1]]
-                if not nesting or nesting.pop() != expected:
-                    raise ValueError('Unbalanced ABI package map')
-    if nesting:
-        raise ValueError('Unbalanced ABI package map')
-    if len(options) != 1:
-        raise ValueError('Expected one literal ABI package options map')
-    index = options[0] + 1
-
-    def take(value):
-        nonlocal index
-        if index >= len(tokens) or tokens[index] != ('punctuation', value):
-            raise ValueError('Unsupported ABI package map syntax: expected ' + value)
-        index += 1
-
-    def fields(end):
-        nonlocal index
-        result = {}
-        while index < len(tokens) and tokens[index][1] != end:
-            kind, key = tokens[index]
-            if kind not in ('word', 'string') or key in result:
-                raise ValueError('Duplicate or invalid ABI package map key')
-            index += 1
-            take(':')
-            result[key] = value()
-            if index < len(tokens) and tokens[index][1] != end:
-                take(',')
-        take(end)
-        return result
-
-    def value():
-        nonlocal index
-        if index >= len(tokens):
-            raise ValueError('Missing ABI package map value')
-        kind, item = tokens[index]
-        index += 1
-        if kind == 'string':
-            return item
-        if kind == 'word' and item.isdecimal():
-            return int(item)
-        if kind == 'word' and item in ('true', 'false'):
-            return item == 'true'
-        if item == '{':
-            return fields('}')
-        if item == '[':
-            result = []
-            while index < len(tokens) and tokens[index][1] != ']':
-                result.append(value())
-                if index < len(tokens) and tokens[index][1] != ']':
-                    take(',')
-            take(']')
-            return result
-        raise ValueError('Non-literal ABI package map value')
-
-    take('(')
-    config = fields(')')
-    try:
-        exports = config['link']['wasm']['exports']
-    except (KeyError, TypeError):
-        raise ValueError('Missing literal Wasm ABI export map') from None
-    if not isinstance(exports, list) or not exports:
-        raise ValueError('Invalid Wasm ABI export list')
+def wasm_export_declarations(path: Path) -> dict:
+    """Read the annotated forwarding declarations in the release package."""
+    code = declaration_source(path.read_text(), mask_literals=False)
+    wrapper = re.compile(
+        r'^#export_name\("([A-Za-z_][A-Za-z_0-9]*)"\)[ \t]*\n'
+        r'pub fn (\w+)\(([^()]*)\)\s*->\s*(\w+)\s*\{'
+        r'\s*@host\.(\w+)\(([^()]*)\)\s*\}', re.M)
     result, symbols = {}, set()
-    for entry in exports:
-        match = re.fullmatch(r'([A-Za-z_][A-Za-z_0-9]*):([A-Za-z_][A-Za-z_0-9]*)', entry) if isinstance(entry, str) else None
-        if match is None or match[1] in result or match[2] in symbols:
-            raise ValueError('Duplicate or invalid Wasm ABI export mapping')
-        result[match[1]] = match[2]
-        symbols.add(match[2])
+    cursor = 0
+    for match in wrapper.finditer(code):
+        if code[cursor:match.start()].strip():
+            raise ValueError('Unsupported Wasm ABI export declaration')
+        symbol, local, raw, output, forwarded, arguments = match.groups()
+        if local in result or symbol in symbols or output not in SCALAR or forwarded != local:
+            raise ValueError('Duplicate or invalid Wasm ABI export declaration')
+        args = parameters(raw)
+        actual = arguments.strip().removesuffix(',').strip()
+        forwarding = tuple(value.strip() for value in actual.split(',')) if actual else ()
+        if forwarding != tuple(name for name, _ in args):
+            raise ValueError('Wasm ABI export declaration changed argument forwarding')
+        result[local] = (symbol, args, SCALAR[output])
+        symbols.add(symbol)
+        cursor = match.end()
+    if not result or code[cursor:].strip():
+        raise ValueError('Missing or unsupported Wasm ABI export declaration')
     return result
 
 
 def declarations(root: Path = ROOT) -> dict:
     """Read the original ABI once, independently of any Host language binding."""
-    export_map = package_wasm_exports(root / "src/client_host_wasm/moon.pkg")
+    export_map = wasm_export_declarations(root / WASM_EXPORT_SOURCE)
     remaining = set(export_map)
     exports, imports, origins, names = {}, {}, {}, {}
     sources = sorted((root / 'src/client_host_wasm').glob('*.mbt'))
@@ -439,9 +354,11 @@ def declarations(root: Path = ROOT) -> dict:
             if local not in remaining or result not in SCALAR:
                 raise ValueError('Duplicate, unmapped or unsupported ABI export declaration')
             remaining.remove(local)
-            export = export_map[local]
+            export, exported_args, exported_result = export_map[local]
             args = parameters(raw)
-            exports[export] = (' '.join(kind for _, kind in args), SCALAR[result])
+            if args != exported_args or SCALAR[result] != exported_result:
+                raise ValueError('Wasm ABI export declaration differs from original: ' + local)
+            exports[export] = (' '.join(kind for _, kind in args), exported_result)
             names[export] = args
             origins[export] = (str(path.relative_to(root)), local)
         for match in IMPORT.finditer(declaration_source(text, mask_literals=False)):
@@ -456,7 +373,7 @@ def declarations(root: Path = ROOT) -> dict:
     if remaining:
         raise ValueError('Missing ABI export declarations: ' + ', '.join(sorted(remaining)))
     version_source = (root / 'src/client_host_wasm/version.mbt').read_text()
-    version = re.search(r'^pub fn host_abi_version\(\) -> Int\s*\{\s*(\d+)\s*\}', declaration_source(version_source), re.M)
+    version = re.search(r'^pub fn host_abi_version\(\) -> Int(?:32)?\s*\{\s*(\d+)\s*\}', declaration_source(version_source), re.M)
     if version is None:
         raise ValueError('Unsupported ABI version declaration')
     groups = {family: {} for family in FAMILIES}

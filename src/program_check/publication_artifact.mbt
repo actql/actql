@@ -6,8 +6,8 @@ fn publication_host(
   ceiling : @policy.Ceiling,
   budget : IdentityBudget,
 ) -> @host.Witness raise UnitBuildFailure {
-  let bytes = Int::min(budget.bytes, budget.work / 4)
-  let nodes = Int::min(budget.nodes, budget.work / 4)
+  let bytes = Int32::min(budget.bytes, budget.work / 4)
+  let nodes = Int32::min(budget.nodes, budget.work / 4)
   let host = match
     @host.create(ceiling, {
       max_bytes: bytes,
@@ -35,7 +35,7 @@ fn publication_host(
 fn prepare_unit_publications(
   units : Array[BuiltUnit],
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> Array[BuiltUnit] raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, units.length())
@@ -71,8 +71,8 @@ fn publication_metadata(
   budget : IdentityBudget,
 ) -> Bytes raise UnitBuildFailure {
   let measure = @encode.measuring_writer(
-    Int::min(budget.bytes, budget.work / 2),
-    Int::min(budget.nodes, budget.work / 2),
+    Int32::min(budget.bytes, budget.work / 2),
+    Int32::min(budget.nodes, budget.work / 2),
     budget.depth,
   ) catch {
     e => raise Encoding(e)
@@ -102,11 +102,11 @@ fn publication_metadata(
 // merely equality of policy values. Arithmetic context is not wire candidates.
 fn prepare_publication_row_artifact(
   unit : BuiltUnit,
-  index : Int,
+  index : Int32,
   host : @host.Witness,
   budget : IdentityBudget,
-  proofs? : Array[ReidentifiedStep]? = None,
-  on_body_preparation? : (() -> Unit)? = None,
+  proofs~ : Array[ReidentifiedStep]? = None,
+  on_body_preparation~ : (() -> Unit)? = None,
 ) -> @wire.LimitClaim raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   guard unit.publication_rows.get(index) is Some(selected) else {
@@ -200,7 +200,7 @@ fn publication_host_wire(
 ) -> @wire.WireWitness raise UnitBuildFailure {
   let (bytes, nodes, _) = @host.measure(
     host,
-    Int::min(budget.bytes, budget.work / 2),
+    Int32::min(budget.bytes, budget.work / 2),
     budget.nodes,
     budget.depth,
   ) catch {
@@ -226,7 +226,7 @@ fn publication_row_limit_claim(
   claims : @wire.ArithmeticClaims,
   budget : IdentityBudget,
 ) -> @wire.LimitClaim raise UnitBuildFailure {
-  let indices : Array[Int] = []
+  let indices : Array[Int32] = []
   let mut previous = ""
   for (cid, _) in body.candidates {
     if cid == previous {
@@ -255,16 +255,16 @@ fn publication_row_limit_claim(
 // bounded canonical preimage/full-wire and admission work accounting.
 fn typed_publication_limit_claim(
   claims : @wire.ArithmeticClaims,
-  indices : Array[Int],
+  indices : Array[Int32],
   unit : @derivation.BoundUnit,
   subject : String,
   maximum : Int64,
-  traversal_work : Int,
+  traversal_work : Int32,
   budget : IdentityBudget,
 ) -> @wire.LimitClaim raise UnitBuildFailure {
   // The old hash writer is bounded before the emitter's candidate charge.
-  let hash_bytes = Int::min(budget.bytes, budget.work)
-  let hash_nodes = Int::min(budget.nodes, budget.work)
+  let hash_bytes = Int32::min(budget.bytes, budget.work)
+  let hash_nodes = Int32::min(budget.nodes, budget.work)
   identity_charge(budget, traversal_work)
   let claim = match
     @wire.create_limit(claims, indices, unit, subject, @wire.EngineAtomic, {
@@ -286,8 +286,8 @@ fn typed_publication_limit_claim(
   identity_charge(budget, preimage_nodes)
   budget.bytes -= preimage_bytes
   budget.nodes -= preimage_nodes
-  let max_bytes = Int::min(budget.bytes, budget.work / 2)
-  let max_nodes = Int::min(budget.nodes, budget.work / 2)
+  let max_bytes = Int32::min(budget.bytes, budget.work / 2)
+  let max_nodes = Int32::min(budget.nodes, budget.work / 2)
   identity_charge(budget, traversal_work)
   let (bytes, nodes, _) = @wire.measure_limit(
     claim,

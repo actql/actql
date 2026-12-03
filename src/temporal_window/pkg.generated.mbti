@@ -32,9 +32,9 @@ pub fn options(CheckedWindow) -> Options
 
 pub fn output(CheckedWindow) -> @carrier_contract.Carrier
 
-pub fn pending_validation_at(CheckedWindow, Int) -> Obligation?
+pub fn pending_validation_at(CheckedWindow, Int32) -> Obligation?
 
-pub fn pending_validation_count(CheckedWindow) -> Int
+pub fn pending_validation_count(CheckedWindow) -> Int32
 
 pub fn pending_validations(CheckedWindow) -> Array[Obligation]
 
@@ -65,10 +65,11 @@ type CheckedMilliseconds
 
 type CheckedWindow
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Domain {
   PositiveMilliseconds
   SignedMilliseconds
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Issue {
   kind : IssueKind
@@ -76,6 +77,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -88,18 +90,19 @@ pub(all) enum IssueKind {
   InvalidTime(String)
   OutputCollision(String)
   UnknownOutputFields
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Kind {
   Fixed
   Sliding
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-  max_work : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+  max_work : Int32
 }
 
 pub enum Milliseconds {
@@ -107,20 +110,21 @@ pub enum Milliseconds {
   Parameter(String, duration~ : Bool, domain~ : Domain)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Obligation {
   BindMilliseconds(String, Domain)
   ValidateTimeValues
   CheckedWindowArithmetic
   ResolveMembershipBound
   ResolvePublicationResources
-} derive(Eq, @debug.Debug)
+}
 
 type Options
 
 pub(all) struct Usage {
-  nodes : Int
-  text_bytes : Int
-  work : Int
+  nodes : Int32
+  text_bytes : Int32
+  work : Int32
 }
 
 type WindowRoles

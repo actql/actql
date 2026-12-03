@@ -8,8 +8,8 @@ pub struct MemoryRecord {
 priv struct MemoryStore {
   identity : @publication_host.ClientJournalPhysicalDatabaseIdentity
   mut rows : Array[MemoryRecord]
-  mut committed_transactions : Int
-  mut writes : Int
+  mut committed_transactions : Int32
+  mut writes : Int32
 }
 
 ///|
@@ -21,8 +21,8 @@ pub struct MemoryJournal {
   mut transaction : Array[MemoryRecord]?
   mut writable : Bool
   mut lose_next_commit_reply : Bool
-  mut generation : Int
-  mut header_generation : Int?
+  mut generation : Int32
+  mut header_generation : Int32?
   priv mut read_started : Bool
 }
 
@@ -455,6 +455,6 @@ pub fn assert_original_body(
 }
 
 ///|
-pub fn memory_write_counts(memory : MemoryJournal) -> (Int, Int) {
+pub fn memory_write_counts(memory : MemoryJournal) -> (Int32, Int32) {
   (memory.store.committed_transactions, memory.store.writes)
 }

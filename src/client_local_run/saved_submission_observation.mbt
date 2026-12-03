@@ -26,7 +26,7 @@ pub fn[E] inspect_local_saved_submission(
   rows : LocalSubmittedRunRows,
   plan : LocalRunPlan,
   preparation : @input.LocalSubmittedPreparation,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   validate_run : (@host.ClientJournalPhysicalRow) -> Result[
@@ -35,7 +35,7 @@ pub fn[E] inspect_local_saved_submission(
   ],
   confirm_cancellation : () -> Result[Unit, E],
   custody_lost : E,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
 ) -> Result[
   LocalSavedSubmissionObservation,
   LocalSavedSubmissionObservationIssue[E],
@@ -141,8 +141,8 @@ pub fn[E] read_local_current_saved_submission(
     E,
   ],
   custody_lost : E,
-  require_claimed? : Bool = false,
-  row_original? : (() -> @host.ClientRunJournalRowOriginal?)? = None,
+  require_claimed~ : Bool = false,
+  row_original~ : (() -> @host.ClientRunJournalRowOriginal?)? = None,
 ) -> Result[
   LocalSavedSubmissionObservation,
   LocalSavedSubmissionObservationIssue[E],
@@ -198,9 +198,9 @@ fn[E] observe_local_saved_submission(
   plan : LocalRunPlan,
   preparation : @input.LocalSubmittedPreparation,
   observe : () -> Result[@host.ClientSavedSubmissionSnapshot?, E],
-  require_claimed? : Bool = false,
-  row_original? : (() -> @host.ClientRunJournalRowOriginal?)? = None,
-  confirm? : ((Int64, @host.ClientAcceptedCancellationHead?, String?) -> Result[
+  require_claimed~ : Bool = false,
+  row_original~ : (() -> @host.ClientRunJournalRowOriginal?)? = None,
+  confirm~ : ((Int64, @host.ClientAcceptedCancellationHead?, String?) -> Result[
     Unit,
     LocalSavedSubmissionObservationIssue[E],
   ])? = None,

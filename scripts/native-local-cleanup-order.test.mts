@@ -40,9 +40,12 @@ pub(all) struct CapturedEffectDependencyBody { marker : Int }
 pub(all) struct RunEvidenceValue { marker : Int }
 `);
   writeFileSync(join(root, 'src/execution/ports.mbt'), `
-pub(all) enum Issue { Refused } derive(Eq, Debug)
-pub(all) struct ExecutionCapacity { retained : Int64; execution : Int64 } derive(Eq, Debug)
-pub(all) struct PreparationRepresentationUnits { record_headers : Int64; reference_slots : Int64; scalar_words : Int64; owned_utf16_units : Int64; owned_wire_bytes : Int64 } derive(Eq, Debug)
+#derive(Eq, Debug)
+pub(all) enum Issue { Refused }
+#derive(Eq, Debug)
+pub(all) struct ExecutionCapacity { retained : Int64; execution : Int64 }
+#derive(Eq, Debug)
+pub(all) struct PreparationRepresentationUnits { record_headers : Int64; reference_slots : Int64; scalar_words : Int64; owned_utf16_units : Int64; owned_wire_bytes : Int64 }
 ${arrayRepresentation}
 pub(all) struct PreparationExecutionInventory { retained : PreparationRepresentationUnits; workspace : PreparationRepresentationUnits; retained_nodes : Int64; workspace_nodes : Int64; retained_bytes : Int64; workspace_bytes : Int64 }
 let observed_units : Ref[PreparationExecutionInventory?] = Ref(None)
@@ -81,7 +84,8 @@ pub fn cancel_completed_relation_identity_scan(value : CompletedRelationIdentity
 pub fn cancel_completed_relation_export_receipt(value : CompletedRelationExportReceipt) -> Unit { value.output.events.push("receipt") }
 `);
   writeFileSync(join(root, 'src/infer/ports.mbt'), `
-pub(all) enum Issue { IdentityExport(@execution.Issue); Refused } derive(Eq, Debug)
+#derive(Eq, Debug)
+pub(all) enum Issue { IdentityExport(@execution.Issue); Refused }
 pub(all) struct ModelLimits { max_items : Int }
 pub(all) struct Limits { model : ModelLimits }
 pub(all) struct Execution { output : @execution.CompletedOutput }
@@ -113,7 +117,8 @@ pub fn cleanup_observation_issuance(value : ObservationIssuance) -> Result[Bool,
 pub fn release_original_infer_publication_capacity(value : OriginalModelPublicationCapacity) -> Result[Bool, Issue] { value.events.push("capacity"); value.released = true; Ok(true) }
 `);
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
-pub(all) enum NativeClientMockModelIssue { ForeignOriginal; Encoding; Model(@infer.Issue) } derive(Eq, Debug)
+#derive(Eq, Debug)
+pub(all) enum NativeClientMockModelIssue { ForeignOriginal; Encoding; Model(@infer.Issue) }
 pub(all) struct Identity { wire : Unit; logical_wire : Unit; schema : Unit; work : Int; workspace : Int }
 pub(all) struct Limits { output_rows : Int; output_values : Unit; identity : Identity }
 struct NativeClientMockModelWork {
@@ -352,8 +357,10 @@ function nativeTargetCleanupProbe(t: TestContext) {
   for (const name of ['resources', 'transport', 'execution']) writeFileSync(join(root, `src/${name}/moon.pkg`), 'supported_targets = "js"\n');
   writeFileSync(join(root, 'src/execution/ports.mbt'), 'pub(all) struct ExecutionCapacity { retained : Int64; execution : Int64 }\n');
   writeFileSync(join(root, 'src/resources/ports.mbt'), `
-pub(all) enum LedgerIssue { TransferLimit } derive(Eq, Debug)
-pub(all) enum ClientInstalledManagedRunIssue { ForeignOriginal; Ledger(LedgerIssue) } derive(Eq, Debug)
+#derive(Eq, Debug)
+pub(all) enum LedgerIssue { TransferLimit }
+#derive(Eq, Debug)
+pub(all) enum ClientInstalledManagedRunIssue { ForeignOriginal; Ledger(LedgerIssue) }
 pub(all) struct ClientInstalledEffectOperationBorrow {
   mut refusing : Bool
   mut charged : Int64
@@ -371,7 +378,8 @@ pub fn retire_installed_effect_operation(value : ClientInstalledEffectOperationB
 }
 `);
   writeFileSync(join(root, 'src/transport/ports.mbt'), `
-pub(all) enum NativeRelationFileIssue { Unavailable; FileLimit } derive(Eq, Debug)
+#derive(Eq, Debug)
+pub(all) enum NativeRelationFileIssue { Unavailable; FileLimit }
 pub(all) struct NativeRelationFileTargetIO {
   mut close_kind : Int
   mut close_calls : Int
@@ -406,8 +414,10 @@ pub fn NativeRelationFileTargetIO::close(self : Self) -> Result[Bool, NativeRela
 test('Native target cleanup reaches its original child after accounting refusal', {timeout: 90_000}, t => {
   const {root, actual} = nativeTargetCleanupProbe(t);
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
-priv enum LocalNativeMockEffectProposalIssue { Managed(@local_values.ClientInstalledManagedRunIssue) } derive(Eq, Debug)
-priv enum LocalCommandPreparationIssue { CommandBusinessEffectProposals(LocalNativeMockEffectProposalIssue); CommandBusinessSource(@row_file.NativeRelationFileIssue) } derive(Eq, Debug)
+#derive(Eq, Debug)
+priv enum LocalNativeMockEffectProposalIssue { Managed(@local_values.ClientInstalledManagedRunIssue) }
+#derive(Eq, Debug)
+priv enum LocalCommandPreparationIssue { CommandBusinessEffectProposals(LocalNativeMockEffectProposalIssue); CommandBusinessSource(@row_file.NativeRelationFileIssue) }
 ${actual}
 test "same original debt and physical close remain separate" {
   for kind in [0, 1, 2] {
@@ -481,8 +491,10 @@ test('Native target retains its physical first cause before failed accounting', 
   const primary = preparation.split('///|').find(block => block.includes('fn LocalCommandPreparationOriginal::retain_primary('));
   assert(helper && proposalReporter && primary);
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
-priv enum LocalNativeMockEffectProposalIssue { Managed(@local_values.ClientInstalledManagedRunIssue) } derive(Eq, Debug)
-priv enum LocalCommandPreparationIssue { CommandBusinessEffectProposals(LocalNativeMockEffectProposalIssue); CommandBusinessSource(@row_file.NativeRelationFileIssue) } derive(Eq, Debug)
+#derive(Eq, Debug)
+priv enum LocalNativeMockEffectProposalIssue { Managed(@local_values.ClientInstalledManagedRunIssue) }
+#derive(Eq, Debug)
+priv enum LocalCommandPreparationIssue { CommandBusinessEffectProposals(LocalNativeMockEffectProposalIssue); CommandBusinessSource(@row_file.NativeRelationFileIssue) }
 priv suberror ClientStop { ClientStop(String) }
 fn[T] stop(message : String) -> T raise ClientStop { raise ClientStop(message) }
 priv struct LocalCommandPreparationOriginal { mut primary : LocalCommandPreparationIssue? }
@@ -630,7 +642,8 @@ test('Native Host settings keeps the same retained prefix and rejects constructi
   writeFileSync(join(root, 'src/execution/arithmetic.mbt'), arithmetic);
   writeFileSync(join(root, 'src/arena/moon.pkg'), 'supported_targets = "js"\n');
   writeFileSync(join(root, 'src/arena/ports.mbt'), `
-pub(all) enum Issue { Refused } derive(Eq, Debug)
+#derive(Eq, Debug)
+pub(all) enum Issue { Refused }
 pub(all) struct InstalledArenaOriginalRead { marker : Int }
 pub(all) struct InstalledArenaHost { original : InstalledArenaOriginalRead; ceiling : Int64; calls : Array[(Int64, Int64, Int64)] }
 pub fn InstalledArenaHost::prepare_domain_original_read_construction(self : Self, read : InstalledArenaOriginalRead, r : Int64, e : Int64, raw : Int64) -> Result[Unit, Issue] {
@@ -640,7 +653,8 @@ pub fn InstalledArenaHost::prepare_domain_original_read_construction(self : Self
 }
 `);
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
-priv enum LocalCommandPreparationIssue { CommandUnavailable; CommandRead(@initial_arena.Issue) } derive(Eq, Debug)
+#derive(Eq, Debug)
+priv enum LocalCommandPreparationIssue { CommandUnavailable; CommandRead(@initial_arena.Issue) }
 priv struct LocalCommandPreparationOriginal {
   host : @initial_arena.InstalledArenaHost?; read : @initial_arena.InstalledArenaOriginalRead?
   mut phase_open : Bool; journal_read_open : Bool; mut closing : Bool; closed : Bool
@@ -705,7 +719,7 @@ test('Native Host settings runs original staged decoding only after same Read co
   // A finite original production dependency closure, no generated runtime or
   // alternate grammar/encoder. Test-only bodies are not copied or executed.
   const packages = ['canonical_value', 'capacity_arithmetic', 'decode_core', 'decode_scalar',
-    'decode_shape', 'encode_core', 'sha256', 'source_span', 'source_value'];
+    'decode_shape', 'encode_core', 'map_capacity', 'sha256', 'source_span', 'source_value'];
   for (const name of packages) {
     mkdirSync(join(root, 'src', name));
     writeFileSync(join(root, 'src', name, 'moon.pkg'), read(`src/${name}/moon.pkg`));
@@ -731,7 +745,8 @@ test('Native Host settings runs original staged decoding only after same Read co
     representation.indexOf('///|\n/// Domain callers supply storage/slot inventories')));
   writeFileSync(join(root, 'src/arena/moon.pkg'), 'supported_targets = "js"\n');
   writeFileSync(join(root, 'src/arena/ports.mbt'), `
-pub(all) enum Issue { Refused } derive(Eq, Debug)
+#derive(Eq, Debug)
+pub(all) enum Issue { Refused }
 pub(all) struct InstalledArenaOriginalRead { marker : Int }
 pub(all) struct InstalledArenaHost { original : InstalledArenaOriginalRead; ceiling : Int64; calls : Array[(Int64, Int64, Int64)] }
 pub fn InstalledArenaHost::prepare_domain_original_read_construction(self : Self, read : InstalledArenaOriginalRead, r : Int64, e : Int64, raw : Int64) -> Result[Unit, Issue] {
@@ -780,7 +795,8 @@ pub fn InstalledArenaHost::prepare_domain_original_read_construction(self : Self
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
 priv suberror ClientStop { ClientStop(String) }
 fn[T] stop(value : String) -> T raise ClientStop { raise ClientStop(value) }
-priv enum LocalCommandPreparationIssue { CommandUnavailable; CommandRead(@initial_arena.Issue) } derive(Eq, Debug)
+#derive(Eq, Debug)
+priv enum LocalCommandPreparationIssue { CommandUnavailable; CommandRead(@initial_arena.Issue) }
 priv struct LocalCommandPreparationOriginal {
   host : @initial_arena.InstalledArenaHost?; read : @initial_arena.InstalledArenaOriginalRead?
   phase_open : Bool; journal_read_open : Bool; closing : Bool; closed : Bool

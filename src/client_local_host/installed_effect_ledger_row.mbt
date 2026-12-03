@@ -4,10 +4,10 @@
 // no returned buffer, Entry or Receipt is released by selecting this frame.
 fn installed_effect_ledger_row_workspace(
   kind : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  response_bytes : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  response_bytes : Int32,
 ) -> Int64? {
   if (
       kind != "entry" &&
@@ -71,8 +71,8 @@ fn installed_effect_ledger_row_workspace(
 // operation control, before entering either the scan or its eventual parser.
 fn installed_effect_receipt_codec_capacity(
   wire : String,
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
   receipt_wire : Bool,
 ) -> @execution.ExecutionCapacity? {
   if nodes < 1 || nodes > 4096 || depth < 1 || depth > 32 {
@@ -137,7 +137,7 @@ fn installed_effect_receipt_codec_capacity(
 // validateStored carrier, flat typed Entry/Options and every text backing are
 // temporary until this outer constructor returns. Never deduplicate by CID.
 fn installed_effect_ledger_history_workspace(
-  count : Int,
+  count : Int32,
   wire_units : Int64,
 ) -> Int64? {
   if count < 0 || count > 100000 || wire_units < 0L {

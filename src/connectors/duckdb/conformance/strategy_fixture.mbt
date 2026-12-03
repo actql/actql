@@ -214,7 +214,7 @@ pub fn strategy_fixture_veca_scored_create(
   two_receipt_json : String,
   program_json : String,
   ordered_json : String,
-  rows : Int,
+  rows : Int32,
 ) -> StrategyFixture {
   strategy_fixture_create_impl(
     environment_json,
@@ -519,22 +519,22 @@ fn strategy_fixture_create_impl(
   two_receipt_json : String,
   program_json : String,
   join : Bool,
-  multiple_resources? : Bool = false,
-  sga? : Bool = false,
-  tea? : Bool = false,
-  veca? : Bool = false,
-  ordered_json? : String? = None,
-  components? : Bool = false,
-  components_rows? : Int64 = 2L,
-  reach? : Bool = false,
-  shortest? : Bool = false,
-  traverse? : Bool = false,
-  traverse_paths? : Bool = false,
-  sga_rows? : Int64? = None,
-  sga_derived_rows? : Int64? = None,
-  supplied_ranking_rows? : Int? = None,
-  sequence_match? : Bool = false,
-  numeric? : Bool = false,
+  multiple_resources~ : Bool = false,
+  sga~ : Bool = false,
+  tea~ : Bool = false,
+  veca~ : Bool = false,
+  ordered_json~ : String? = None,
+  components~ : Bool = false,
+  components_rows~ : Int64 = 2L,
+  reach~ : Bool = false,
+  shortest~ : Bool = false,
+  traverse~ : Bool = false,
+  traverse_paths~ : Bool = false,
+  sga_rows~ : Int64? = None,
+  sga_derived_rows~ : Int64? = None,
+  supplied_ranking_rows~ : Int32? = None,
+  sequence_match~ : Bool = false,
+  numeric~ : Bool = false,
 ) -> StrategyFixture {
   try {
     let program = issued_fixture_checked(
@@ -787,7 +787,7 @@ pub fn strategy_fixture_run(f : StrategyFixture) -> @strategy.CapturedDAG {
 ///|
 fn strategy_fixture_request(
   f : StrategyFixture,
-  task : Int,
+  task : Int32,
 ) -> @connector.FixedComputeRequest {
   let input = @strategy.captured_task_input(f.run.unwrap(), task, 100, 10000).unwrap()
   @connector.prepare_fixed_compute_request([input], {
@@ -880,7 +880,7 @@ fn fixture_example_dispatch(
 #export_name("strategyFixtureCompute")
 pub fn strategy_fixture_compute(
   f : StrategyFixture,
-  task : Int,
+  task : Int32,
 ) -> @duckdb_driver.StrategyComputeHostConfiguration {
   try {
     let request = strategy_fixture_request(f, task)
@@ -965,7 +965,7 @@ pub fn strategy_fixture_compute(
 
 ///|
 #export_name("strategyFixtureLocal")
-pub fn strategy_fixture_local(f : StrategyFixture, task : Int) -> Bool {
+pub fn strategy_fixture_local(f : StrategyFixture, task : Int32) -> Bool {
   try {
     let request = strategy_fixture_request(f, task)
     let registry = f.registry
@@ -1016,7 +1016,7 @@ pub fn strategy_fixture_local(f : StrategyFixture, task : Int) -> Bool {
 
 ///|
 #export_name("strategyFixtureCid")
-pub fn strategy_fixture_cid(f : StrategyFixture, task : Int) -> String {
+pub fn strategy_fixture_cid(f : StrategyFixture, task : Int32) -> String {
   guard f.run is Some(run) &&
     @strategy.captured_task_target(run, task) is Some(target) &&
     @strategy.captured_task_output(run, task, target) is Some(output) else {
@@ -1037,7 +1037,7 @@ pub fn strategy_fixture_cid(f : StrategyFixture, task : Int) -> String {
 
 ///|
 #export_name("strategyFixtureNext")
-pub fn strategy_fixture_next(f : StrategyFixture) -> Int {
+pub fn strategy_fixture_next(f : StrategyFixture) -> Int32 {
   f.run.bind(run => @strategy.next_captured_task(run)).unwrap_or(-1)
 }
 
@@ -1045,8 +1045,8 @@ pub fn strategy_fixture_next(f : StrategyFixture) -> Int {
 #export_name("strategyFixtureManagedOutputMatches")
 pub fn strategy_fixture_managed_output_matches(
   f : StrategyFixture,
-  task : Int,
-  output : @execution.ManagedCompletedOutput[Int],
+  task : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
 ) -> Bool {
   guard f.run is Some(run) &&
     @strategy.captured_task_target(run, task) is Some(target) else {
@@ -1059,9 +1059,9 @@ pub fn strategy_fixture_managed_output_matches(
 #export_name("strategyFixtureManagedInput")
 pub fn strategy_fixture_managed_input(
   f : StrategyFixture,
-  task : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-) -> @execution.ManagedProducerRead[Int] {
+  task : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+) -> @execution.ManagedProducerRead[Int32] {
   @strategy.captured_managed_task_input(
     f.run.unwrap(),
     task,
@@ -1075,9 +1075,9 @@ pub fn strategy_fixture_managed_input(
 #export_name("strategyFixtureManagedRequest")
 pub fn strategy_fixture_managed_request(
   f : StrategyFixture,
-  task : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-) -> @connector.ManagedFixedComputeRequest[Int] {
+  task : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+) -> @connector.ManagedFixedComputeRequest[Int32] {
   let input = @strategy.captured_managed_task_input(
     f.run.unwrap(),
     task,
@@ -1102,15 +1102,14 @@ pub fn strategy_fixture_managed_request(
 ///|
 #export_name("strategyFixtureManagedRequestInputCount")
 pub fn strategy_fixture_managed_request_input_count(
-  request : @connector.ManagedFixedComputeRequest[Int],
-) -> Int {
+  request : @connector.ManagedFixedComputeRequest[Int32],
+) -> Int32 {
   @connector.managed_fixed_compute_request_input_count(request)
 }
 
 ///|
 /// Independent expectation view for the Host-owned obligation derivation.
 /// This diagnostic is not an identity capability and cannot establish a CID.
-#export_name("strategyFixtureManagedObligationLabels")
 pub fn strategy_fixture_managed_obligation_labels(
   f : StrategyFixture,
   publication : Bool,
@@ -1173,8 +1172,8 @@ pub fn strategy_fixture_managed_policy_accepted(
 ///|
 #export_name("strategyFixtureManagedRequestAccepts")
 pub fn strategy_fixture_managed_request_accepts(
-  input : @execution.ManagedProducerRead[Int],
-  max_rows : Int,
+  input : @execution.ManagedProducerRead[Int32],
+  max_rows : Int32,
 ) -> Bool {
   @connector.prepare_managed_fixed_compute_request(
     [input],
@@ -1198,8 +1197,8 @@ pub fn strategy_fixture_managed_request_accepts(
 #export_name("strategyFixtureManagedIdentityCandidateAccepts")
 pub fn strategy_fixture_managed_identity_candidate_accepts(
   f : StrategyFixture,
-  task : Int,
-  output : @execution.ManagedCompletedOutput[Int],
+  task : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
 ) -> Bool {
   let input = @strategy.captured_managed_task_input(
     f.run.unwrap(),
@@ -1259,8 +1258,8 @@ pub fn strategy_fixture_managed_identity_candidate_accepts(
 #export_name("strategyFixtureManagedRequestQuery")
 pub fn strategy_fixture_managed_request_query(
   f : StrategyFixture,
-  request : @connector.ManagedFixedComputeRequest[Int],
-) -> @duckdb.ManagedFixedQuery[Int] {
+  request : @connector.ManagedFixedComputeRequest[Int32],
+) -> @duckdb.ManagedFixedQuery[Int32] {
   let prepared = strategy_fixture_managed_candidate(f, request)
   guard @connector.choose_managed_fixed_compute_candidate(
       f.registry,
@@ -1278,8 +1277,8 @@ pub fn strategy_fixture_managed_request_query(
 ///|
 fn strategy_fixture_managed_candidate(
   f : StrategyFixture,
-  request : @connector.ManagedFixedComputeRequest[Int],
-) -> @connector.PreparedManagedCompute[Int, @duckdb.ManagedFixedQuery[Int]] {
+  request : @connector.ManagedFixedComputeRequest[Int32],
+) -> @connector.PreparedManagedCompute[Int32, @duckdb.ManagedFixedQuery[Int32]] {
   @duckdb_compute.duckdb_managed_fixed_compute_candidate(
     @connector.capability_registration_at(f.registry, 1).unwrap(),
     request,
@@ -1305,8 +1304,8 @@ fn strategy_fixture_managed_candidate(
 #export_name("strategyFixtureManagedCandidateAccepts")
 pub fn strategy_fixture_managed_candidate_accepts(
   f : StrategyFixture,
-  candidate_request : @connector.ManagedFixedComputeRequest[Int],
-  selected_request : @connector.ManagedFixedComputeRequest[Int],
+  candidate_request : @connector.ManagedFixedComputeRequest[Int32],
+  selected_request : @connector.ManagedFixedComputeRequest[Int32],
 ) -> Bool {
   let prepared = strategy_fixture_managed_candidate(f, candidate_request)
   @connector.choose_managed_fixed_compute_candidate(
@@ -1326,11 +1325,11 @@ pub fn strategy_fixture_managed_candidate_accepts(
 #export_name("strategyFixtureManagedConfiguration")
 pub fn strategy_fixture_managed_configuration(
   f : StrategyFixture,
-  task : Int,
-  request : @connector.ManagedFixedComputeRequest[Int],
+  task : Int32,
+  request : @connector.ManagedFixedComputeRequest[Int32],
   profile : @execution.ManagedExecutionProfile,
   output_file_bytes : Int64,
-) -> @duckdb_driver.ManagedStrategyComputeHostConfiguration[Int] {
+) -> @duckdb_driver.ManagedStrategyComputeHostConfiguration[Int32] {
   let prepared = strategy_fixture_managed_candidate(f, request)
   guard @connector.choose_managed_fixed_compute_candidate(
       f.registry,
@@ -1414,8 +1413,8 @@ pub fn strategy_fixture_managed_configuration(
 #export_name("strategyFixtureManagedExecutionStart")
 pub fn strategy_fixture_managed_execution_start(
   f : StrategyFixture,
-  task : Int,
-  request : @connector.ManagedFixedComputeRequest[Int],
+  task : Int32,
+  request : @connector.ManagedFixedComputeRequest[Int32],
   profile : @execution.ManagedExecutionProfile,
 ) -> @strategy.TaskExecution {
   let configured = strategy_fixture_managed_configuration(
@@ -1451,9 +1450,8 @@ pub fn strategy_fixture_managed_execution_close(
 }
 
 ///|
-#export_name("strategyFixtureManagedRequestQuerySql")
 pub fn strategy_fixture_managed_request_query_sql(
-  query : @duckdb.ManagedFixedQuery[Int],
+  query : @duckdb.ManagedFixedQuery[Int32],
 ) -> Array[String] {
   [
     @duckdb.managed_fixed_query_create_sql(query),
@@ -1464,10 +1462,9 @@ pub fn strategy_fixture_managed_request_query_sql(
 ///|
 /// Conformance probe for the product wrapper's exact native occurrence check.
 /// It neither executes SQL nor issues completion evidence.
-#export_name("strategyFixtureManagedSelectionMatches")
 pub fn strategy_fixture_managed_selection_matches(
-  query : @duckdb.ManagedFixedQuery[Int],
-  rows : Array[Int],
+  query : @duckdb.ManagedFixedQuery[Int32],
+  rows : Array[Int32],
 ) -> Bool {
   @duckdb.prepare_managed_fixed_query_selection(query, rows, 1000, 10000)
   is Ok(_)
@@ -1477,7 +1474,7 @@ pub fn strategy_fixture_managed_selection_matches(
 #export_name("strategyFixtureConsume")
 pub fn strategy_fixture_consume(
   f : StrategyFixture,
-  task : Int,
+  task : Int32,
   steps : String,
 ) -> String {
   guard f.run is Some(run) &&
@@ -1526,7 +1523,7 @@ pub fn strategy_fixture_consume(
 
 ///|
 #export_name("strategyFixtureCanBind")
-pub fn strategy_fixture_can_bind(f : StrategyFixture, task : Int) -> Bool {
+pub fn strategy_fixture_can_bind(f : StrategyFixture, task : Int32) -> Bool {
   guard f.run is Some(run) &&
     @strategy.captured_task_target(run, task) is Some(target) &&
     @strategy.captured_task_output(run, task, target) is Some(output) &&
@@ -1544,7 +1541,7 @@ pub fn strategy_fixture_can_bind(f : StrategyFixture, task : Int) -> Bool {
 
 ///|
 #export_name("strategyFixtureUsage")
-pub fn strategy_fixture_usage(f : StrategyFixture, field : Int) -> Int64 {
+pub fn strategy_fixture_usage(f : StrategyFixture, field : Int32) -> Int64 {
   let usage = @resources.ledger_usage(f.ledger)
   match field {
     0 => usage.transferred_bytes
@@ -1558,7 +1555,7 @@ pub fn strategy_fixture_usage(f : StrategyFixture, field : Int) -> Int64 {
 
 ///|
 #export_name("strategyFixtureCloseOutput")
-pub fn strategy_fixture_close_output(f : StrategyFixture, task : Int) -> Unit {
+pub fn strategy_fixture_close_output(f : StrategyFixture, task : Int32) -> Unit {
   if f.run is Some(run) {
     @strategy.close_captured_task_output(run, task)
   }
@@ -1570,4 +1567,42 @@ pub fn strategy_fixture_dispatch(
   f : StrategyFixture,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   @dbhost.dispatch_installation(fixture_example_dispatch(f))
+}
+
+///|
+#export_name("strategyFixtureManagedObligationLabels")
+pub fn strategy_fixture_managed_obligation_labels__js(
+  js_arg_0 : StrategyFixture,
+  js_arg_1 : Bool,
+  js_arg_2 : Bool,
+  js_arg_3 : Bool,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_fixture_managed_obligation_labels(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyFixtureManagedRequestQuerySql")
+pub fn strategy_fixture_managed_request_query_sql__js(
+  js_arg_0 : @duckdb.ManagedFixedQuery[Int32],
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_fixture_managed_request_query_sql(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyFixtureManagedSelectionMatches")
+pub fn strategy_fixture_managed_selection_matches__js(
+  js_arg_0 : @duckdb.ManagedFixedQuery[Int32],
+  js_arg_1 : FixedArray[Int32],
+) -> Bool {
+  let js_boundary_export_result = strategy_fixture_managed_selection_matches(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
 }

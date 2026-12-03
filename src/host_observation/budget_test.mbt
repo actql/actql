@@ -5,8 +5,11 @@ let authority = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 let request = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 ///|
-fn customer(workspace : String, destination : String) -> ObservationScope {
-  admit_observation_scope(
+fn customer(
+  workspace : String,
+  destination : String,
+) -> @host_observation.ObservationScope {
+  @host_observation.admit_observation_scope(
     workspace,
     authority,
     destination,
@@ -19,7 +22,7 @@ fn customer(workspace : String, destination : String) -> ObservationScope {
 test "pre-Run request custody needs no invented Program or Run CID" {
   let scope = customer("ws_a", "collector.1")
   let original_request = "request-4ff44bd7-5e81-4069-94f6-2346c9b7649d"
-  let budget = open_observation_budget(
+  let budget = @host_observation.open_observation_budget(
     scope,
     original_request,
     1,
@@ -28,7 +31,7 @@ test "pre-Run request custody needs no invented Program or Run CID" {
     None,
   ).unwrap()
   assert_eq(
-    charge_observation(
+    @host_observation.charge_observation(
       budget,
       scope,
       original_request,
@@ -37,21 +40,24 @@ test "pre-Run request custody needs no invented Program or Run CID" {
     ),
     Ok(ObservationCharged),
   )
-  assert_eq(observation_budget_snapshot(budget).request_key, original_request)
+  assert_eq(
+    @host_observation.observation_budget_snapshot(budget).request_key,
+    original_request,
+  )
 }
 
 ///|
 test "scope binds Workspace authority destination disclosure and purpose" {
   let scope = customer("ws_a", "collector.1")
   assert_eq(
-    observation_scope_key(scope),
+    @host_observation.observation_scope_key(scope),
     "ws_a|" + authority + "|collector.1|metadata-only.1|customer_telemetry",
   )
   assert_false(scope == customer("ws_b", "collector.1"))
   assert_false(scope == customer("ws_a", "collector.2"))
   assert_false(
     scope ==
-    admit_observation_scope(
+    @host_observation.admit_observation_scope(
       "ws_a",
       authority,
       "collector.1",
@@ -61,7 +67,7 @@ test "scope binds Workspace authority destination disclosure and purpose" {
   )
   assert_false(
     scope ==
-    admit_observation_scope(
+    @host_observation.admit_observation_scope(
       "ws_a",
       authority,
       "collector.1",
@@ -70,7 +76,7 @@ test "scope binds Workspace authority destination disclosure and purpose" {
     ).unwrap(),
   )
   assert_true(
-    admit_observation_scope(
+    @host_observation.admit_observation_scope(
       "ws_a|ws_b",
       authority,
       "collector.1",
@@ -84,15 +90,28 @@ test "scope binds Workspace authority destination disclosure and purpose" {
 ///|
 test "exact count and bytes are cumulative across restored observation" {
   let scope = customer("ws_a", "collector.1")
-  let budget = open_observation_budget(scope, request, 2, 8, true, None).unwrap()
+  let budget = @host_observation.open_observation_budget(
+    scope,
+    request,
+    2,
+    8,
+    true,
+    None,
+  ).unwrap()
   assert_eq(
-    charge_observation(budget, scope, request, Some("task:0;1"), 3),
+    @host_observation.charge_observation(
+      budget,
+      scope,
+      request,
+      Some("task:0;1"),
+      3,
+    ),
     Ok(ObservationCharged),
   )
-  let saved = observation_budget_snapshot(budget)
+  let saved = @host_observation.observation_budget_snapshot(budget)
   assert_eq(saved.records, 1)
   assert_eq(saved.bytes, 3)
-  let restored = open_observation_budget(
+  let restored = @host_observation.open_observation_budget(
     scope,
     request,
     2,
@@ -101,45 +120,71 @@ test "exact count and bytes are cumulative across restored observation" {
     Some(saved),
   ).unwrap()
   assert_eq(
-    charge_observation(restored, scope, request, Some("task:1;1"), 5),
+    @host_observation.charge_observation(
+      restored,
+      scope,
+      request,
+      Some("task:1;1"),
+      5,
+    ),
     Ok(ObservationCharged),
   )
-  assert_eq(observation_budget_snapshot(restored).records, 2)
-  assert_eq(observation_budget_snapshot(restored).bytes, 8)
+  assert_eq(@host_observation.observation_budget_snapshot(restored).records, 2)
+  assert_eq(@host_observation.observation_budget_snapshot(restored).bytes, 8)
   assert_eq(
-    charge_observation(restored, scope, request, Some("task:1;2"), 1),
+    @host_observation.charge_observation(
+      restored,
+      scope,
+      request,
+      Some("task:1;2"),
+      1,
+    ),
     Err(ObservationRunLimit),
   )
-  assert_eq(observation_budget_snapshot(restored).bytes, 8)
+  assert_eq(@host_observation.observation_budget_snapshot(restored).bytes, 8)
 }
 
 ///|
 test "one-short bytes rejects before modifying consumption" {
   let scope = customer("ws_a", "collector.1")
-  let budget = open_observation_budget(scope, request, 2, 7, true, None).unwrap()
+  let budget = @host_observation.open_observation_budget(
+    scope,
+    request,
+    2,
+    7,
+    true,
+    None,
+  ).unwrap()
   assert_eq(
-    charge_observation(budget, scope, request, None, 3),
+    @host_observation.charge_observation(budget, scope, request, None, 3),
     Ok(ObservationCharged),
   )
   assert_eq(
-    charge_observation(budget, scope, request, None, 5),
+    @host_observation.charge_observation(budget, scope, request, None, 5),
     Err(ObservationRunLimit),
   )
-  assert_eq(observation_budget_snapshot(budget).records, 1)
-  assert_eq(observation_budget_snapshot(budget).bytes, 3)
+  assert_eq(@host_observation.observation_budget_snapshot(budget).records, 1)
+  assert_eq(@host_observation.observation_budget_snapshot(budget).bytes, 3)
 }
 
 ///|
 test "missing damaged and foreign custody never replenishes a Run" {
   let scope = customer("ws_a", "collector.1")
   assert_true(
-    open_observation_budget(scope, request, 2, 8, false, None)
+    @host_observation.open_observation_budget(scope, request, 2, 8, false, None)
     is Err(ObservationBudgetUnavailable),
   )
-  let budget = open_observation_budget(scope, request, 2, 8, true, None).unwrap()
-  let saved = observation_budget_snapshot(budget)
+  let budget = @host_observation.open_observation_budget(
+    scope,
+    request,
+    2,
+    8,
+    true,
+    None,
+  ).unwrap()
+  let saved = @host_observation.observation_budget_snapshot(budget)
   assert_true(
-    open_observation_budget(
+    @host_observation.open_observation_budget(
       customer("ws_b", "collector.1"),
       request,
       2,
@@ -150,7 +195,7 @@ test "missing damaged and foreign custody never replenishes a Run" {
     is Err(ForeignObservationCustody),
   )
   assert_true(
-    open_observation_budget(
+    @host_observation.open_observation_budget(
       customer("ws_a", "collector.2"),
       request,
       2,
@@ -161,20 +206,48 @@ test "missing damaged and foreign custody never replenishes a Run" {
     is Err(ForeignObservationCustody),
   )
   assert_true(
-    open_observation_budget(scope, authority, 2, 8, false, Some(saved))
+    @host_observation.open_observation_budget(
+      scope,
+      authority,
+      2,
+      8,
+      false,
+      Some(saved),
+    )
     is Err(ForeignObservationCustody),
   )
   assert_true(
-    open_observation_budget(scope, request, 2, 8, true, Some(saved))
+    @host_observation.open_observation_budget(
+      scope,
+      request,
+      2,
+      8,
+      true,
+      Some(saved),
+    )
     is Err(ForeignObservationCustody),
   )
   assert_true(
-    open_observation_budget(scope, request, 2, 9, false, Some(saved))
+    @host_observation.open_observation_budget(
+      scope,
+      request,
+      2,
+      9,
+      false,
+      Some(saved),
+    )
     is Err(ForeignObservationCustody),
   )
   let damaged = { ..saved, bytes: 1, }
   assert_true(
-    open_observation_budget(scope, request, 2, 8, false, Some(damaged))
+    @host_observation.open_observation_budget(
+      scope,
+      request,
+      2,
+      8,
+      false,
+      Some(damaged),
+    )
     is Err(ObservationBudgetUnavailable),
   )
 }
@@ -182,13 +255,26 @@ test "missing damaged and foreign custody never replenishes a Run" {
 ///|
 test "repeated verified fact remains suppressed after restart and exhaustion" {
   let scope = customer("ws_a", "collector.1")
-  let budget = open_observation_budget(scope, request, 1, 4, true, None).unwrap()
+  let budget = @host_observation.open_observation_budget(
+    scope,
+    request,
+    1,
+    4,
+    true,
+    None,
+  ).unwrap()
   assert_eq(
-    charge_observation(budget, scope, request, Some("run;9;1;0"), 4),
+    @host_observation.charge_observation(
+      budget,
+      scope,
+      request,
+      Some("run;9;1;0"),
+      4,
+    ),
     Ok(ObservationCharged),
   )
-  let saved = observation_budget_snapshot(budget)
-  let restored = open_observation_budget(
+  let saved = @host_observation.observation_budget_snapshot(budget)
+  let restored = @host_observation.open_observation_budget(
     scope,
     request,
     1,
@@ -197,12 +283,24 @@ test "repeated verified fact remains suppressed after restart and exhaustion" {
     Some(saved),
   ).unwrap()
   assert_eq(
-    charge_observation(restored, scope, request, Some("run;9;1;0"), 4),
+    @host_observation.charge_observation(
+      restored,
+      scope,
+      request,
+      Some("run;9;1;0"),
+      4,
+    ),
     Ok(ObservationRepeated),
   )
-  assert_eq(observation_budget_snapshot(restored), saved)
+  assert_eq(@host_observation.observation_budget_snapshot(restored), saved)
   assert_eq(
-    charge_observation(restored, scope, request, Some("run;9;0;1"), 4),
+    @host_observation.charge_observation(
+      restored,
+      scope,
+      request,
+      Some("run;9;0;1"),
+      4,
+    ),
     Err(ObservationRunLimit),
   )
 }
@@ -210,9 +308,16 @@ test "repeated verified fact remains suppressed after restart and exhaustion" {
 ///|
 test "foreign charge and oversized record preserve the original budget" {
   let scope = customer("ws_a", "collector.1")
-  let budget = open_observation_budget(scope, request, 2, 8, true, None).unwrap()
+  let budget = @host_observation.open_observation_budget(
+    scope,
+    request,
+    2,
+    8,
+    true,
+    None,
+  ).unwrap()
   assert_eq(
-    charge_observation(
+    @host_observation.charge_observation(
       budget,
       customer("ws_b", "collector.1"),
       request,
@@ -222,30 +327,49 @@ test "foreign charge and oversized record preserve the original budget" {
     Err(ForeignObservationCustody),
   )
   assert_eq(
-    charge_observation(budget, scope, authority, None, 1),
+    @host_observation.charge_observation(budget, scope, authority, None, 1),
     Err(ForeignObservationCustody),
   )
   assert_eq(
-    charge_observation(budget, scope, request, None, 4097),
+    @host_observation.charge_observation(budget, scope, request, None, 4097),
     Err(ObservationRecordLimit),
   )
-  assert_eq(observation_budget_snapshot(budget).records, 0)
+  assert_eq(@host_observation.observation_budget_snapshot(budget).records, 0)
 }
 
 ///|
 test "interleaved task polling stays repeated after restoration" {
   let scope = customer("ws_a", "collector.1")
-  let budget = open_observation_budget(scope, request, 2, 8, true, None).unwrap()
+  let budget = @host_observation.open_observation_budget(
+    scope,
+    request,
+    2,
+    8,
+    true,
+    None,
+  ).unwrap()
   assert_eq(
-    charge_observation(budget, scope, request, Some("task.0.7.settled"), 4),
+    @host_observation.charge_observation(
+      budget,
+      scope,
+      request,
+      Some("task.0.7.settled"),
+      4,
+    ),
     Ok(ObservationCharged),
   )
   assert_eq(
-    charge_observation(budget, scope, request, Some("task.1.3.running"), 4),
+    @host_observation.charge_observation(
+      budget,
+      scope,
+      request,
+      Some("task.1.3.running"),
+      4,
+    ),
     Ok(ObservationCharged),
   )
-  let saved = observation_budget_snapshot(budget)
-  let restored = open_observation_budget(
+  let saved = @host_observation.observation_budget_snapshot(budget)
+  let restored = @host_observation.open_observation_budget(
     scope,
     request,
     2,
@@ -254,12 +378,24 @@ test "interleaved task polling stays repeated after restoration" {
     Some(saved),
   ).unwrap()
   assert_eq(
-    charge_observation(restored, scope, request, Some("task.0.7.settled"), 4),
+    @host_observation.charge_observation(
+      restored,
+      scope,
+      request,
+      Some("task.0.7.settled"),
+      4,
+    ),
     Ok(ObservationRepeated),
   )
-  assert_eq(observation_budget_snapshot(restored), saved)
+  assert_eq(@host_observation.observation_budget_snapshot(restored), saved)
   assert_eq(
-    charge_observation(restored, scope, request, Some("task.1.4.settled"), 1),
+    @host_observation.charge_observation(
+      restored,
+      scope,
+      request,
+      Some("task.1.4.settled"),
+      1,
+    ),
     Err(ObservationRunLimit),
   )
 }
@@ -267,13 +403,26 @@ test "interleaved task polling stays repeated after restoration" {
 ///|
 test "fact history copies custody and rejects damaged digests" {
   let scope = customer("ws_a", "collector.1")
-  let budget = open_observation_budget(scope, request, 2, 8, true, None).unwrap()
+  let budget = @host_observation.open_observation_budget(
+    scope,
+    request,
+    2,
+    8,
+    true,
+    None,
+  ).unwrap()
   assert_eq(
-    charge_observation(budget, scope, request, Some("task.0.7.settled"), 4),
+    @host_observation.charge_observation(
+      budget,
+      scope,
+      request,
+      Some("task.0.7.settled"),
+      4,
+    ),
     Ok(ObservationCharged),
   )
-  let saved = observation_budget_snapshot(budget)
-  let restored = open_observation_budget(
+  let saved = @host_observation.observation_budget_snapshot(budget)
+  let restored = @host_observation.open_observation_budget(
     scope,
     request,
     2,
@@ -284,21 +433,44 @@ test "fact history copies custody and rejects damaged digests" {
   let original_hash = saved.fact_hashes[0]
   saved.fact_hashes[0] = "invalid"
   assert_eq(
-    charge_observation(restored, scope, request, Some("task.0.7.settled"), 4),
+    @host_observation.charge_observation(
+      restored,
+      scope,
+      request,
+      Some("task.0.7.settled"),
+      4,
+    ),
     Ok(ObservationRepeated),
   )
-  assert_eq(observation_budget_snapshot(budget).fact_hashes[0], original_hash)
+  assert_eq(
+    @host_observation.observation_budget_snapshot(budget).fact_hashes[0],
+    original_hash,
+  )
   assert_true(
-    open_observation_budget(scope, request, 2, 8, false, Some(saved))
+    @host_observation.open_observation_budget(
+      scope,
+      request,
+      2,
+      8,
+      false,
+      Some(saved),
+    )
     is Err(ObservationBudgetUnavailable),
   )
   let duplicate = {
-    ..observation_budget_snapshot(budget),
+    ..@host_observation.observation_budget_snapshot(budget),
     records: 2,
     fact_hashes: [original_hash, original_hash],
   }
   assert_true(
-    open_observation_budget(scope, request, 2, 8, false, Some(duplicate))
+    @host_observation.open_observation_budget(
+      scope,
+      request,
+      2,
+      8,
+      false,
+      Some(duplicate),
+    )
     is Err(ObservationBudgetUnavailable),
   )
 }
@@ -306,19 +478,32 @@ test "fact history copies custody and rejects damaged digests" {
 ///|
 test "maximum finite fact history does not replenish exhausted custody" {
   let scope = customer("ws_a", "collector.1")
-  let budget = open_observation_budget(scope, request, 2048, 2048, true, None).unwrap()
+  let budget = @host_observation.open_observation_budget(
+    scope,
+    request,
+    2048,
+    2048,
+    true,
+    None,
+  ).unwrap()
   for index in 0..<2048 {
     assert_eq(
-      charge_observation(budget, scope, request, Some("task.\{index}.1"), 1),
+      @host_observation.charge_observation(
+        budget,
+        scope,
+        request,
+        Some("task.\{index}.1"),
+        1,
+      ),
       Ok(ObservationCharged),
     )
   }
-  let saved = observation_budget_snapshot(budget)
+  let saved = @host_observation.observation_budget_snapshot(budget)
   assert_eq(saved.fact_hashes.length(), 2048)
   for hash in saved.fact_hashes {
     assert_eq(hash.length(), 64)
   }
-  let restored = open_observation_budget(
+  let restored = @host_observation.open_observation_budget(
     scope,
     request,
     2048,
@@ -327,11 +512,23 @@ test "maximum finite fact history does not replenish exhausted custody" {
     Some(saved),
   ).unwrap()
   assert_eq(
-    charge_observation(restored, scope, request, Some("task.0.1"), 1),
+    @host_observation.charge_observation(
+      restored,
+      scope,
+      request,
+      Some("task.0.1"),
+      1,
+    ),
     Ok(ObservationRepeated),
   )
   assert_eq(
-    charge_observation(restored, scope, request, Some("task.new.1"), 1),
+    @host_observation.charge_observation(
+      restored,
+      scope,
+      request,
+      Some("task.new.1"),
+      1,
+    ),
     Err(ObservationRunLimit),
   )
 }

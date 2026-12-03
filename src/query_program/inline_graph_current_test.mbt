@@ -28,7 +28,7 @@ fn carrier_primary_control(events : Bool) -> @program.Program {
 ///|
 fn carrier_current_primary_program(source : String) -> @program.Program raise {
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -51,8 +51,8 @@ test "a direct Graph primary keeps its actual row producer for Relation continua
   let program = carrier_current_primary_program(
     "WITH n AS (SELECT 1 AS node_key, 7 AS p) GRAPH (NODE TABLES (n AS N KEY (node_key) PROPERTIES (p))) |> node_rows() |> SELECT p, node_key",
   )
-  assert_eq(semantic(program).split("\"node_rows\":").length() - 1, 1)
-  assert_eq(semantic(program).split("\"values\":{").length() - 1, 1)
+  assert_eq(semantic(program).split("\"node_rows\":").count() - 1, 1)
+  assert_eq(semantic(program).split("\"values\":{").count() - 1, 1)
   assert_eq(
     with_carrier_argument(program, "node_rows"),
     with_carrier_argument(carrier_primary_control(false), "node_rows"),
@@ -79,9 +79,9 @@ test "a direct Graph primary keeps its current slot through an Events bridge" {
     "WITH n AS (SELECT 1 AS node_key, 0 AS occurred_ms) GRAPH (NODE TABLES (n AS N KEY (node_key) PROPERTIES (occurred_ms))) |> node_rows() |> to_events(id: node_key, time: occurred_ms) |> events() |> SELECT node_key, occurred_ms",
   )
   let body = semantic(program)
-  assert_eq(body.split("\"values\":{").length() - 1, 1)
+  assert_eq(body.split("\"values\":{").count() - 1, 1)
   for operation in ["node_rows", "to_events", "events"] {
-    assert_eq(body.split("\"" + operation + "\":").length() - 1, 1)
+    assert_eq(body.split("\"" + operation + "\":").count() - 1, 1)
     assert_eq(
       with_carrier_argument(program, operation),
       with_carrier_argument(carrier_primary_control(true), operation),
@@ -110,7 +110,7 @@ test "ordinary source-free SELECT keeps its Unit with unrelated lexical inputs" 
     nearest_context(),
   ).unwrap()
   let body = semantic(program)
-  assert_eq(body.split("\"values\":{").length() - 1, 1)
+  assert_eq(body.split("\"values\":{").count() - 1, 1)
   assert_true(body.contains("\"aql_source_free_unit\""))
   assert_true(body.contains("\"literal\":1"))
   assert_false(body.contains("\"request_id\""))
@@ -133,9 +133,9 @@ test "an inline Graph row star exposes its actual fields without a private range
       "\"fields\":[\"id\",\"labels\",\"node_key\",\"p\"]",
     ),
   )
-  assert_eq(semantic(program).split("\"values\":{").length() - 1, 1)
+  assert_eq(semantic(program).split("\"values\":{").count() - 1, 1)
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         prefix + " |> SELECT aql_sga_3.p",
         syntax_limits(),

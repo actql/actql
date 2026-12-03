@@ -67,7 +67,7 @@ pub fn advance_lower_bound(
   scope : String,
   key : String,
   observed : Int64,
-  access? : NativeTrustedClockJournalAccess? = None,
+  access~ : NativeTrustedClockJournalAccess? = None,
 ) -> Result[Int64, NativeTrustedClockIssue] {
   if scope.is_empty() || key.is_empty() || observed < 0L {
     return Err(Rollback)

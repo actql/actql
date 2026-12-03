@@ -21,7 +21,7 @@ fn prepared_stage_fixture() -> @stage_results.PreparedLocalSource {
 ///|
 fn prepared_stage_applications(
   prepared : @stage_results.PreparedLocalSource,
-  index : Int,
+  index : Int32,
 ) -> Array[@capacity.ApplicationCoverage] {
   let port = @stage_results.wiring_stage_at(
     @stage_results.local_source_wiring(prepared),
@@ -47,7 +47,7 @@ test "prepared Stage contexts derive order and value owners without caller bindi
   let foreign = prepared_stage_fixture()
   for i in 0..<2 {
     let apps = prepared_stage_applications(prepared, i)
-    let checked = check_prepared_local_stage(
+    let checked = @pipeline_check_context.check_prepared_local_stage(
       prepared,
       i,
       apps,
@@ -55,28 +55,31 @@ test "prepared Stage contexts derive order and value owners without caller bindi
       max_work=1000000,
       max_text_bytes=1000000,
     ).unwrap()
-    let context = parameter_context(checked)
+    let context = @pipeline_check_context.parameter_context(checked)
     let port = @stage_results.wiring_stage_at(
       @stage_results.local_source_wiring(prepared),
       i,
     ).unwrap()
     assert_true(
       physical_equal(
-        checked_orders(context),
+        @pipeline_check_context.checked_orders(context),
         @results.ports_orders(@stage_results.stage_port_publications(port)),
       ),
     )
-    for j in 0..<parameter_visit_count(checked) {
+    for j in 0..<@pipeline_check_context.parameter_visit_count(checked) {
       let values = @pipeline.bound_guard_bindings(
-        @pipeline.bound_guard_closure_at(bound_guards(context), j).unwrap(),
+        @pipeline.bound_guard_closure_at(
+          @pipeline_check_context.bound_guards(context),
+          j,
+        ).unwrap(),
       ).unwrap()
       assert_true(
         physical_equal(values, @stage_results.local_source_values(prepared)),
       )
     }
-    let (work, text) = parameter_usage(checked)
+    let (work, text) = @pipeline_check_context.parameter_usage(checked)
     assert_true(
-      check_prepared_local_stage(
+      @pipeline_check_context.check_prepared_local_stage(
         prepared,
         i,
         apps,
@@ -87,7 +90,7 @@ test "prepared Stage contexts derive order and value owners without caller bindi
       is Ok(_),
     )
     assert_true(
-      check_prepared_local_stage(
+      @pipeline_check_context.check_prepared_local_stage(
         prepared,
         i,
         apps,
@@ -98,7 +101,7 @@ test "prepared Stage contexts derive order and value owners without caller bindi
       is Err(_),
     )
     assert_true(
-      check_prepared_local_stage(
+      @pipeline_check_context.check_prepared_local_stage(
         prepared,
         i,
         apps,
@@ -109,7 +112,7 @@ test "prepared Stage contexts derive order and value owners without caller bindi
       is Err(_),
     )
     assert_true(
-      check_prepared_local_stage(
+      @pipeline_check_context.check_prepared_local_stage(
         prepared,
         i,
         prepared_stage_applications(foreign, i),
@@ -120,7 +123,7 @@ test "prepared Stage contexts derive order and value owners without caller bindi
       is Err(Context(Capacity(ForeignPipeline(_)))),
     )
     assert_true(
-      check_prepared_local_stage(
+      @pipeline_check_context.check_prepared_local_stage(
         prepared,
         i,
         [],
@@ -133,7 +136,7 @@ test "prepared Stage contexts derive order and value owners without caller bindi
   }
   for i in [-2147483648, -1, 2, 2147483647] {
     assert_true(
-      check_prepared_local_stage(
+      @pipeline_check_context.check_prepared_local_stage(
         prepared,
         i,
         [],
@@ -145,7 +148,7 @@ test "prepared Stage contexts derive order and value owners without caller bindi
     )
   }
   assert_true(
-    check_prepared_local_stage(
+    @pipeline_check_context.check_prepared_local_stage(
       prepared,
       0,
       [],

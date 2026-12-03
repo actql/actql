@@ -33,7 +33,7 @@ test "quoted installed scalar names use the decoded name and existing expression
 test "quotation grants neither a new function namespace nor different arity" {
   for text in ["`IFNULL`(1)", "`IFNULL`(1, 2, 3)", "`CHAR_LENGTH`()"] {
     assert_true(
-      lower(fixture(text), _ => None, limits())
+      @query_expression.lower(fixture(text), _ => None, limits())
       is Err({ issue: InvalidArguments, .. }),
       msg=text,
     )
@@ -43,7 +43,7 @@ test "quotation grants neither a new function namespace nor different arity" {
       "`UNKNOWN`(1)", "`ACTQL`.`IFNULL`(1, 2)", "`SAFE`.`IFNULL`(1, 2)", "`ACTQL.CONCAT`('a', 'b')",
     ] {
     assert_true(
-      lower(fixture(text), _ => None, limits())
+      @query_expression.lower(fixture(text), _ => None, limits())
       is Err({ issue: UnsupportedFunction, .. }),
       msg=text,
     )

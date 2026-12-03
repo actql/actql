@@ -62,7 +62,7 @@ test "actual keyed Source preparation refuses unsupported original purpose witho
         [],
       )
       is SourcePure(
-        Rejected(SourcePreparation(RecordTargetOriginalsUnavailable))
+        Rejected(SourcePreparation(RecordTargetOriginalsUnavailable)),
       ),
     )
   }

@@ -1,15 +1,16 @@
 ///|
 /// Finite DATA encoding bounds, not a numerical grant or provider permission.
 pub(all) struct RecordWriteLimits {
-  max_fields : Int
-  max_name_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-  max_output_bytes : Int
+  max_fields : Int32
+  max_name_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+  max_output_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordWriteIssue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +19,7 @@ pub(all) enum RecordWriteIssue {
   FieldUnavailable(String)
   InvalidValue(String)
   UnrepresentableValue(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original Form and original checked cells remain held beside the native
@@ -95,7 +96,7 @@ pub fn record_write_field_contract(
 /// quotation. It neither changes writable types nor admits a value/permission.
 pub fn record_write_field_contract_at(
   catalog : FormFieldCatalog,
-  index : Int,
+  index : Int32,
 ) -> @contract.Contract? {
   guard catalog.fields.get(index) is Some(field) &&
     field.path.length() == 1 &&
@@ -256,7 +257,7 @@ pub fn record_write_values_fields(values : RecordWriteValues) -> Array[String] {
 /// Exact field and null presence from the original checked values.
 pub fn record_write_values_field_at(
   values : RecordWriteValues,
-  index : Int,
+  index : Int32,
 ) -> (String, Bool)? {
   values.originals
   .get(index)

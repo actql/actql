@@ -277,7 +277,7 @@ pub fn[P] reserve_prepared_run_attempt(
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  quantities? : QuantityAmounts? = None,
+  quantities~ : QuantityAmounts? = None,
 ) -> Result[Reservation, ImportedChildLedgerIssue] {
   if transfer_bytes < 0L || retained_bytes < 0L || execution_bytes < 0L {
     return Err(Resource(InvalidCharge))

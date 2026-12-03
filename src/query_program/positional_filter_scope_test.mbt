@@ -2,7 +2,7 @@
 test "anonymous positional operand preserves its postprojection filter" {
   let source = "SELECT 0 AS a UNION ALL (FROM t |> SELECT -x |> WHERE FALSE) ORDER BY a"
   let actual = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -36,7 +36,7 @@ test "filtered positional output keeps named aliases and evaluated windows" {
       "SELECT 0 AS a UNION ALL (FROM t |> SELECT -x |> WHERE CAST(NULL AS BOOL)) ORDER BY a",
       "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS v, -x AS `V` |> WHERE TRUE |> ORDER BY 1 DESC |> LIMIT 1) ORDER BY a, b",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -62,7 +62,7 @@ test "postprojection filter cannot recover discarded fields or old input ranges"
       receiver +
       " > 0) ORDER BY a"
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -76,7 +76,7 @@ test "postprojection filter cannot recover discarded fields or old input ranges"
 
 ///|
 test "postprojection filter refuses private and ambiguous output receivers" {
-  let accepted = compile(
+  let accepted = @query_program.compile(
     @query.parse_query(
       "SELECT 0 AS a UNION ALL (FROM t |> AS original |> SELECT -x |> WHERE TRUE) ORDER BY a",
       syntax_limits(),
@@ -96,7 +96,7 @@ test "postprojection filter refuses private and ambiguous output receivers" {
       receiver +
       " > 0) ORDER BY a"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -110,7 +110,7 @@ test "postprojection filter refuses private and ambiguous output receivers" {
       receiver +
       " > 0) ORDER BY a, b"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),

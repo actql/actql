@@ -19,7 +19,7 @@ priv struct OriginalCapturedPrefixFixture {
 
 ///|
 fn original_captured_prefix_fixture(
-  checked? : (
+  checked~ : (
     @publication_host.PreparedClientProgram,
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
@@ -148,8 +148,8 @@ fn original_captured_prefix_fixture(
 ///|
 fn original_captured_prefix_start(
   value : OriginalCapturedPrefixFixture,
-  task? : Int = 1,
-  step? : Int = 1,
+  task~ : Int32 = 1,
+  step~ : Int32 = 1,
 ) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue] {
   let source_contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
@@ -250,7 +250,7 @@ test "original captured Source executes the checked sorted prefix without reacqu
   assert_true(
     original_captured_prefix_start(value)
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   assert_eq(@resources.ledger_usage(value.ledger), after)
@@ -326,7 +326,7 @@ test "original captured prefix rejects foreign capture wrong coordinates and des
       value.measurement,
     )
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   assert_eq(@resources.ledger_usage(value.ledger), before)
@@ -335,7 +335,7 @@ test "original captured prefix rejects foreign capture wrong coordinates and des
   assert_true(
     original_captured_prefix_start(value)
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   assert_eq(@resources.ledger_usage(value.ledger), issued)
@@ -382,7 +382,7 @@ test "original Row prefix guard rechecks custody after the verifier synchronousl
   assert_true(
     original_captured_prefix_start(value)
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   assert_eq(@resources.ledger_usage(value.ledger), before)
@@ -416,7 +416,7 @@ test "original Row prefix guard rechecks custody after the verifier synchronousl
       Some(late.capture),
     )
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   assert_true(read.val is Some(_))

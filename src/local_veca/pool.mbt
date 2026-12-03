@@ -1,6 +1,6 @@
 ///|
 priv struct PoolRecord {
-  source_index : Int
+  source_index : Int32
   groups : Array[@value.CheckedValue]
   identities : Array[@value.CheckedValue]
   vector : @value.CheckedValue
@@ -56,7 +56,7 @@ priv enum PoolPhase {
 ///|
 priv struct PoolState {
   source : PoolSource
-  caller_workspace_slots : Int
+  caller_workspace_slots : Int32
   vectors : @carrier.Vectors
   output_vectors : @carrier.Vectors
   prepared : @lower.PreparedVector
@@ -65,10 +65,10 @@ priv struct PoolState {
   mut output : @records.OutputBuilder?
   mut output_append : @records.RecordAppend?
   reduction : @numeric.PoolMethod
-  dimensions : Int
-  group_count : Int
-  identity_count : Int
-  source_identity_count : Int
+  dimensions : Int32
+  group_count : Int32
+  identity_count : Int32
+  source_identity_count : Int32
   encode_member_identity : Bool
   member_identity_contract : @contract.Contract?
   component_name : @schema.FieldName
@@ -76,47 +76,47 @@ priv struct PoolState {
   member_count_contract : @contract.Contract
   output_id : String?
   mut phase : PoolPhase
-  mut record : Int
-  mut field : Int
-  mut group_probe : Int
-  mut identity_probe : Int
+  mut record : Int32
+  mut field : Int32
+  mut group_probe : Int32
+  mut identity_probe : Int32
   mut identity_builder : StringBuilder?
   mut identity_text : @value.ScalarText?
   mut identity_copy : String?
-  mut identity_offset : Int
+  mut identity_offset : Int32
   mut identity_recheck : @value.RecheckCursor?
-  mut identity_bytes : Int
+  mut identity_bytes : Int32
   mut current_field : (@schema.FieldName, @value.CheckedValue)?
-  mut name_offset : Int
+  mut name_offset : Int32
   mut source_vector : @value.CheckedValue?
   mut group_values : Array[@value.CheckedValue?]
   mut identity_values : Array[@value.CheckedValue?]
   mut collected_groups : Array[@value.CheckedValue]
   mut collected_identities : Array[@value.CheckedValue]
-  mut component : Int
+  mut component : Int32
   mut records : Array[PoolRecord]
   mut scratch : Array[PoolRecord?]
   mut sort_mode : PoolSortMode
-  mut width : Int
-  mut run_start : Int
-  mut left_index : Int
-  mut middle : Int
-  mut right_index : Int
-  mut run_end : Int
-  mut merge_index : Int
-  mut compare_index : Int
+  mut width : Int32
+  mut run_start : Int32
+  mut left_index : Int32
+  mut middle : Int32
+  mut right_index : Int32
+  mut run_end : Int32
+  mut merge_index : Int32
+  mut compare_index : Int32
   mut key_comparison : @value.BoundedKeyComparison?
-  mut copy_index : Int
-  mut duplicate_index : Int
-  mut group_start : Int
-  mut group_end : Int
-  mut member_index : Int
+  mut copy_index : Int32
+  mut duplicate_index : Int32
+  mut group_start : Int32
+  mut group_end : Int32
+  mut member_index : Int32
   mut fold : @numeric.PoolFold?
   mut output_vector : @value.VectorBuilder?
   mut pooled_vector : @value.CheckedValue?
-  mut output_field : Int
+  mut output_field : Int32
   mut output_fields : Array[(@schema.FieldName, @value.CheckedValue)]
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -127,8 +127,8 @@ struct PoolExecution {
   state : PoolState
   session : @bounded.Session[PoolState, @records.Completed, PoolIssue]
   mut token : @bounded.Token?
-  max_noninterruptible_value_nodes : Int
-  max_noninterruptible_value_bytes : Int
+  max_noninterruptible_value_nodes : Int32
+  max_noninterruptible_value_bytes : Int32
 }
 
 ///|
@@ -140,25 +140,26 @@ pub enum PoolPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PoolIssue {
   InvalidPoolKernel
   InvalidPoolLimits
   PoolInputUnavailable
-  InvalidPoolRecord(Int)
-  InvalidPoolVector(Int)
-  InvalidPoolGroup(Int)
-  InvalidPoolIdentity(Int)
-  DuplicatePoolIdentity(Int, Int)
+  InvalidPoolRecord(Int32)
+  InvalidPoolVector(Int32)
+  InvalidPoolGroup(Int32)
+  InvalidPoolIdentity(Int32)
+  DuplicatePoolIdentity(Int32, Int32)
   PoolWorkspaceLimit
   PoolWorkLimit
   PoolNumeric(@numeric.Issue)
   PoolKeyOrder(@value.KeyOrderIssue)
   PoolOutput(@records.Issue)
   PoolExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
-fn pool_checked_add(left : Int, right : Int) -> Int? {
+fn pool_checked_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -167,7 +168,7 @@ fn pool_checked_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn pool_checked_multiply(left : Int, right : Int) -> Int? {
+fn pool_checked_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -177,14 +178,14 @@ fn pool_checked_multiply(left : Int, right : Int) -> Int? {
 
 ///|
 fn pool_workspace(
-  records : Int,
-  dimensions : Int,
-  groups : Int,
-  identities : Int,
-  output_fields : Int,
-  recheck_slots? : Int = 0,
-  append_slots? : Int = 0,
-) -> Int? {
+  records : Int32,
+  dimensions : Int32,
+  groups : Int32,
+  identities : Int32,
+  output_fields : Int32,
+  recheck_slots~ : Int32 = 0,
+  append_slots~ : Int32 = 0,
+) -> Int32? {
   guard pool_checked_add(groups, identities) is Some(keys) &&
     pool_checked_add(keys, 2) is Some(record_width) &&
     pool_checked_multiply(records, record_width) is Some(ordered) &&
@@ -210,7 +211,7 @@ fn pool_input_available(state : PoolState) -> Bool {
 }
 
 ///|
-fn pool_record_count(state : PoolState) -> Int? {
+fn pool_record_count(state : PoolState) -> Int32? {
   match state.source {
     Stored(_, source) => Some(@storage.record_count(source))
     Viewed(view) => @carrier_runtime.producer_view_record_count(view)
@@ -219,7 +220,7 @@ fn pool_record_count(state : PoolState) -> Int? {
 }
 
 ///|
-fn pool_record_field_count(state : PoolState, record : Int) -> Int? {
+fn pool_record_field_count(state : PoolState, record : Int32) -> Int32? {
   match state.source {
     Stored(_, source) => @storage.record_field_count(source, record)
     Viewed(view) =>
@@ -239,8 +240,8 @@ fn pool_record_field_count(state : PoolState, record : Int) -> Int? {
 ///|
 fn pool_record_field_at(
   state : PoolState,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> (@schema.FieldName, @value.CheckedValue)? {
   match state.source {
     Stored(_, source) => @storage.record_field_at(source, record, field)
@@ -537,7 +538,7 @@ fn copy_pool_identity_component(state : PoolState) -> Result[Unit, PoolIssue] {
     return Err(InvalidPoolKernel)
   }
   let start = state.identity_offset
-  let mut end = start + Int::min(64, text.length() - start)
+  let mut end = start + Int32::min(64, text.length() - start)
   // Never split an admitted scalar in the builder's chunked copy.
   if end < text.length() &&
     text[end - 1].to_int() >= 0xd800 &&
@@ -611,7 +612,7 @@ fn collect_pool_record(state : PoolState) -> Result[Unit, PoolIssue] {
 }
 
 ///|
-fn pool_capped_run_end(start : Int, width : Int, count : Int) -> Int {
+fn pool_capped_run_end(start : Int32, width : Int32, count : Int32) -> Int32 {
   if width >= count - start {
     count
   } else {
@@ -673,7 +674,7 @@ fn compare_pool_values(
   state : PoolState,
   left : @value.CheckedValue,
   right : @value.CheckedValue,
-) -> Result[Int?, PoolIssue] {
+) -> Result[Int32?, PoolIssue] {
   let active = match state.key_comparison {
     Some(value) => value
     None => {
@@ -874,7 +875,7 @@ fn find_pool_group_end(state : PoolState) -> Result[Unit, PoolIssue] {
 }
 
 ///|
-fn pool_vector_component(record : PoolRecord, index : Int) -> Double? {
+fn pool_vector_component(record : PoolRecord, index : Int32) -> Double? {
   guard record.vector.value is @value.Vector(values) else { return None }
   @value.element_at(values, index)
 }
@@ -1024,7 +1025,7 @@ fn commit_pool_output(state : PoolState) -> Result[Unit, PoolIssue] {
 ///|
 fn pool_step(
   state : PoolState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@records.Completed, PoolIssue] {
   let mut used = 0
@@ -1377,13 +1378,13 @@ fn cleanup_pool_state(state : PoolState) -> Bool {
 fn start_pool_carrier_source(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   source : PoolSource,
   vectors : @carrier.Vectors,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[PoolExecution, PoolIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step)
@@ -1545,12 +1546,12 @@ fn start_pool_carrier_source(
 fn start_pool_with_control_work_limit(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[PoolExecution, PoolIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @records.producer_read_matches_operation_input(input, owner, step, 0) else {
@@ -1577,12 +1578,12 @@ fn start_pool_with_control_work_limit(
 pub fn start_pool_view(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @carrier_runtime.ProducerView,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[PoolExecution, PoolIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
@@ -1617,7 +1618,7 @@ pub fn start_pool_view(
 pub fn start_pool(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
@@ -1642,7 +1643,7 @@ pub fn start_pool(
 pub fn start_relation_pool(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @execution.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
@@ -1831,19 +1832,19 @@ pub fn start_relation_pool(
 }
 
 ///|
-pub fn pool_max_noninterruptible_value_nodes(value : PoolExecution) -> Int {
+pub fn pool_max_noninterruptible_value_nodes(value : PoolExecution) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
-pub fn pool_max_noninterruptible_value_bytes(value : PoolExecution) -> Int {
+pub fn pool_max_noninterruptible_value_bytes(value : PoolExecution) -> Int32 {
   value.max_noninterruptible_value_bytes
 }
 
 ///|
 pub fn advance_pool(
   value : PoolExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[PoolPoll, PoolIssue] {
   guard value.token is Some(token) else {
     return Err(PoolExecutionIssue(@bounded.Terminal))

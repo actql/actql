@@ -3,15 +3,15 @@
 /// expression nodes, including dormant branches, then admit only step families
 /// whose implementation cannot synthesize Text outside those checked slots.
 /// Field-name bytes are NOT proved zero and need their own occurrence envelope.
-fn client_local_scalar_text_proof_slots() -> Int {
+fn client_local_scalar_text_proof_slots() -> Int32 {
   10000
 }
 
 ///|
 fn client_local_text_free_scalar_sequences(
   sequences : Array[@execution.GeneratedSequence],
-  max_work? : Int = 100000,
-  max_slots? : Int = client_local_scalar_text_proof_slots(),
+  max_work~ : Int32 = 100000,
+  max_slots~ : Int32 = client_local_scalar_text_proof_slots(),
 ) -> Bool {
   client_local_scalar_text_inventory(sequences, false, max_work~, max_slots~)
   is Some(_)
@@ -24,9 +24,9 @@ fn client_local_text_free_scalar_sequences(
 fn client_local_scalar_text_inventory(
   sequences : Array[@execution.GeneratedSequence],
   decimal : Bool,
-  max_work? : Int = 100000,
-  max_slots? : Int = client_local_scalar_text_proof_slots(),
-) -> (Int, Int64)? {
+  max_work~ : Int32 = 100000,
+  max_slots~ : Int32 = client_local_scalar_text_proof_slots(),
+) -> (Int32, Int64)? {
   if sequences.is_empty() || max_work < 1 || max_slots < 0 {
     return None
   }
@@ -58,7 +58,7 @@ fn client_local_scalar_text_inventory(
       guard client_local_scalar_schema_precision(schema, decimal) is Some(p) else {
         return None
       }
-      precision = Int::max(precision, p)
+      precision = Int32::max(precision, p)
     }
     for index in 0..<@lower.node_count(prepared) {
       if remaining == 0 {
@@ -77,7 +77,7 @@ fn client_local_scalar_text_inventory(
       guard client_local_scalar_schema_precision(schema, decimal) is Some(p) else {
         return None
       }
-      precision = Int::max(precision, p)
+      precision = Int32::max(precision, p)
     }
     // Inspect the complete retained sequence, not its selected view. A selected
     // provider must not hide a text-producing sibling from the shared plan.
@@ -157,7 +157,7 @@ fn client_local_scalar_text_inventory(
             if !decimal {
               return None
             }
-            precision = Int::max(precision, p)
+            precision = Int32::max(precision, p)
           }
           @contract.Text(bounds) => {
             if !decimal {
@@ -186,10 +186,10 @@ fn client_local_scalar_text_inventory(
 fn client_local_decimal_text_bound(
   sequences : Array[@execution.GeneratedSequence],
   demand : ClientLocalValueNodeDemand,
-  original_text_limit : Int,
-  max_work? : Int = 100000,
-  max_slots? : Int = client_local_scalar_text_proof_slots(),
-) -> Int? {
+  original_text_limit : Int32,
+  max_work~ : Int32 = 100000,
+  max_slots~ : Int32 = client_local_scalar_text_proof_slots(),
+) -> Int32? {
   guard original_text_limit >= 0 &&
     client_local_scalar_text_inventory(sequences, true, max_work~, max_slots~)
     is Some((precision, text)) &&
@@ -204,7 +204,7 @@ fn client_local_decimal_text_bound(
     client_local_scalar_product(row, demand.rows, 0) is Some(total) else {
     return None
   }
-  Some(Int::min(original_text_limit, total))
+  Some(Int32::min(original_text_limit, total))
 }
 
 ///|
@@ -220,9 +220,9 @@ fn client_local_original_values_copy_text_bound(
   sequences : Array[@execution.GeneratedSequence],
   demand : ClientLocalValueNodeDemand,
   graph : @strategy.CheckedDAG?,
-  graph_offset : Int,
-  max_work? : Int = client_local_schema_proof_work(),
-) -> (Int, Int, Int)? {
+  graph_offset : Int32,
+  max_work~ : Int32 = client_local_schema_proof_work(),
+) -> (Int32, Int32, Int32)? {
   guard graph is Some(graph) &&
     graph_offset == 0 &&
     @strategy.graph_captured_prefix(graph) == 0 &&
@@ -428,7 +428,7 @@ fn client_local_original_values_copy_text_bound(
 // retain the general policy rather than receiving a guessed output bound.
 fn client_local_copy_filter_text(
   expression : @lower.Expression,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
   text : Ref[Int64],
 ) -> Bool {
   if remaining.val < 1 {
@@ -482,7 +482,7 @@ fn client_local_copy_filter_text(
 // maximum. References, objects and nested arrays keep the general envelope.
 fn client_local_copy_scalar_literal_text(
   value : @admitted.Value,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
   text : Ref[Int64],
 ) -> Bool {
   if remaining.val < 1 {
@@ -517,8 +517,8 @@ fn client_local_copy_scalar_literal_text(
 fn client_local_original_values_text_bound(
   sequences : Array[@execution.GeneratedSequence],
   demand : ClientLocalValueNodeDemand,
-  max_work? : Int = client_local_schema_proof_work(),
-) -> (Int, Int, Int)? {
+  max_work~ : Int32 = client_local_schema_proof_work(),
+) -> (Int32, Int32, Int32)? {
   let mut remaining = max_work
   let mut text = 0L
   let mut copied = false
@@ -708,8 +708,8 @@ fn client_local_graph_immediate_predicate_leaf(
 ///|
 fn client_local_graph_immediate_predicate_work(
   expression : @lower.Expression,
-  remaining : Int,
-) -> Int? {
+  remaining : Int32,
+) -> Int32? {
   if remaining < 1 || @lower.expression_contract(expression).nullable {
     return None
   }

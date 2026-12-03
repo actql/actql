@@ -40,7 +40,7 @@ fn submitted_values_capture_limits() -> (
 ///|
 fn submitted_values_capture_result(
   inputs : @strategy.CapturedEffectInputs,
-) -> Int raise {
+) -> Int32 raise {
   for index in 0..<@strategy.captured_effect_local_result_count(inputs) {
     let result = @strategy.captured_effect_local_result_at(inputs, index).unwrap()
     let occurrence = @strategy.captured_any_result_borrow_occurrence(
@@ -89,9 +89,9 @@ fn submitted_values_capture_finish(
 // bytes or refusal expectation are derived from this scheduling observation.
 fn submitted_values_capture_pin_callbacks(
   work : NativeClientSubmittedEffectValuesWork,
-  calls : Ref[Int],
+  calls : Ref[Int32],
   armed : Ref[Bool],
-) -> Int raise {
+) -> Int32 raise {
   calls.val = 0
   armed.val = true
   let control = work.pin_original_capture_inputs(1).unwrap()
@@ -107,9 +107,9 @@ fn submitted_values_capture_pin_callbacks(
 fn submitted_values_capture_export_callbacks(
   work : NativeClientSubmittedEffectValuesWork,
   inputs : @strategy.CapturedEffectInputs,
-  calls : Ref[Int],
+  calls : Ref[Int32],
   armed : Ref[Bool],
-) -> Int raise {
+) -> Int32 raise {
   let index = submitted_values_capture_result(inputs)
   let (rows, limits) = submitted_values_capture_limits()
   calls.val = 0

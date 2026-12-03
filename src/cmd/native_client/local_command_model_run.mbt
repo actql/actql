@@ -17,13 +17,13 @@ priv struct LocalCommandModelRun {
 // workers retain their own already bound Scope, alongside the File producer.
 priv struct LocalCommandWholeModelInputs {
   sources : Array[@run_host.ClientInferComposedSources]
-  mut pending : (Int, @local_host.NativeWholeModelResultInputs)?
+  mut pending : (Int32, @local_host.NativeWholeModelResultInputs)?
 }
 
 ///|
 priv enum LocalCommandModelModule {
   SourceFreeModelModule(
-    @local_values.ClientInstalledManagedSourceFreePreparation
+    @local_values.ClientInstalledManagedSourceFreePreparation,
   )
   FileModelModule(@local_values.ClientInstalledManagedCapturePlan)
 }
@@ -143,8 +143,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
       FileModelModule(selected)
     }
     None => {
-      let selected = local_command_query_preparation_result(
-        self.original,
+      let prepared = Ok(
         @local_values.prepare_request_model_source_free_module(
           parent,
           input,
@@ -158,7 +157,13 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
           native_request_provider_factory,
           component_factory~,
           components_factory~,
-        ).map_err(issue => CommandBusinessModelGraph(issue)),
+        ),
+      ) catch {
+        issue => Err(CommandBusinessModelGraph(issue))
+      }
+      let selected = local_command_query_preparation_result(
+        self.original,
+        prepared,
         "LocalOriginalModelModuleUnavailable",
       )
       SourceFreeModelModule(selected)

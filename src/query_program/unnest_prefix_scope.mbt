@@ -11,7 +11,7 @@ fn relation_prefix_column(
   context : Context?,
   declarations : @parameters.Declarations?,
   limits : Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> @contract.Contract? raise Abort {
   let source = member_construct(
     @builder.snapshot(construction.builder, construction.array(nodes)),
@@ -78,7 +78,7 @@ fn unnest_prefix_element(
   context : Context?,
   declarations : @parameters.Declarations?,
   limits : Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> @contract.Contract? raise Abort {
   guard relation_prefix_column(
       construction, nodes, column, expression, context, declarations, limits, max_work,

@@ -4,7 +4,7 @@
 /// dimensions grant neither a declaration, current permission nor capacity.
 pub fn catalog_observation_construction_dimensions(
   observation : CatalogObservation,
-) -> Array[Int] {
+) -> Array[Int32] {
   let result = []
   for outcome in observation.outcomes {
     match outcome {

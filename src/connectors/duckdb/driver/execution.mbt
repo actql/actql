@@ -3,7 +3,7 @@
 struct CapturedDuckDBTask {
   attempt : @compute.DuckDBComputeAttempt
   execution : @strategy.TaskExecution
-  cleanup_sql_bytes : Int
+  cleanup_sql_bytes : Int32
   output_plan : Ref[@compute.DuckDBResidentOutput?]
   store : DuckDBResidentStore?
 }
@@ -27,7 +27,7 @@ pub fn captured_duckdb_execution(
 /// returns the exact task execution. This function itself performs no I/O.
 pub fn start_captured_duckdb_task(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   choice : @connector.FixedComputeChoice,
   prepared : @connector.PreparedCompute[@duckdb.FixedCompute],
   generated : @execution.CompletionPreparation,
@@ -268,15 +268,40 @@ pub fn captured_duckdb_cleanup_sql(
   run : @strategy.CapturedDAG,
   task : CapturedDuckDBTask,
 ) -> Result[Array[String], @strategy.RunIssue] {
+  prepare_duckdb_cleanup_sql(run, task, _ => [], (statements, _, sql) => {
+    statements.push(sql)
+  })
+}
+
+///|
+/// Prepare the same cleanup directly in the JS Host's fixed result shape.
+pub fn captured_duckdb_cleanup_sql_fixed(
+  run : @strategy.CapturedDAG,
+  task : CapturedDuckDBTask,
+) -> Result[FixedArray[String], @strategy.RunIssue] {
+  prepare_duckdb_cleanup_sql(run, task, count => FixedArray::make(count, ""), (
+    statements,
+    index,
+    sql,
+  ) => statements[index] = sql)
+}
+
+///|
+fn[Statements] prepare_duckdb_cleanup_sql(
+  run : @strategy.CapturedDAG,
+  task : CapturedDuckDBTask,
+  allocate : (Int32) -> Statements,
+  write : (Statements, Int32, String) -> Unit,
+) -> Result[Statements, @strategy.RunIssue] {
   @strategy.prepare_captured_cleanup(run, task.execution, fn(tables) {
     guard task.store is Some(store) else { return Err(ForeignCandidate) }
-    let statements = []
-    for table in tables {
+    let statements = allocate(tables.length())
+    for index, table in tables {
       guard resident_store_import(store, table) is Some(imported) else {
         return Err(ForeignCandidate)
       }
       match @duckdb.resident_import_drop_sql(imported, task.cleanup_sql_bytes) {
-        Ok(sql) => statements.push(sql)
+        Ok(sql) => write(statements, index, sql)
         Err(issue) => return Err(preparation_failure(issue))
       }
     }

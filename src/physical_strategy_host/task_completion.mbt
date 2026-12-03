@@ -27,13 +27,13 @@ fn admitted_managed_inputs_match(
 /// this call; no Connector callback runs after the slot is committed.
 fn commit_task_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   output : CommittedTaskOutput,
   holding : @resources.Holding?,
   reservation : @resources.Reservation,
   output_bytes : Int64,
   remaining_execution : Int64,
-  completion? : CapturedTaskCompletion? = None,
+  completion~ : CapturedTaskCompletion? = None,
 ) -> Result[Unit, RunIssue] {
   if run.stopped {
     return Err(Stopped)
@@ -82,7 +82,7 @@ fn commit_task_output(
 ///|
 fn validate_materialized_task_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   output : @execution.CompletedOutput,
   holding : @resources.Holding,
   mismatch : RunIssue,
@@ -110,7 +110,7 @@ fn validate_materialized_task_output(
 /// This is the product success boundary for synchronous and materializing work.
 fn commit_materialized_task_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   output : @execution.CompletedOutput,
   holding : @resources.Holding,
   mismatch : RunIssue,

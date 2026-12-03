@@ -4,7 +4,7 @@ pub(all) struct SourcePreparationLimits {
   uses : @parameter_slots.Limits
   references : @program_refs.Limits
   identity : ProgramIdentityLimits
-  max_bindings : Int
+  max_bindings : Int32
 }
 
 ///|

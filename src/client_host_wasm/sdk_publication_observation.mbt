@@ -23,7 +23,7 @@ fn sdk_publication_observation(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   retained : StoredSDKPublicationObservation,
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   guard configuration.sdk is Some(sdk) &&
     configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) &&
@@ -37,7 +37,7 @@ fn sdk_publication_observation(
         output_closed: false,
         installation: Some(installation),
         ..
-      }
+      },
     ) else {
     return Err(-32)
   }
@@ -158,10 +158,10 @@ fn sdk_publication_observation(
 ///|
 fn read_sdk_publication_observation_row(
   current : StoredHostCurrent,
-  check : () -> Result[Unit, Int],
+  check : () -> Result[Unit, Int32],
   table : String,
   key : String,
-) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+) -> Result[@host.ClientJournalPhysicalRow?, Int32] {
   // The original Publication ticket requires its actual borrowed reader.
   // An unresolved writer disables reuse, while this caller still reads every
   // original row from the newly sampled SQLite snapshot.
@@ -186,7 +186,7 @@ fn validate_sdk_publication_observation(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   retained : StoredSDKPublicationObservation,
-) -> Int {
+) -> Int32 {
   guard configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) else {
     return -32
@@ -214,7 +214,7 @@ fn validate_sdk_publication_observation(
 ///|
 fn close_sdk_publication_observation(
   retained : StoredSDKPublicationObservation,
-) -> Int {
+) -> Int32 {
   if retained.owner is Some(owner) {
     owner.cancel()
     if retained.view is Some(view) {

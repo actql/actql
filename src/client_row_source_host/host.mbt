@@ -153,7 +153,7 @@ priv struct RowHostConfiguration {
   listing_rows : RowListingRows?
   measurement_workspace : Int64
   record_fields_retained : Int64
-  capture_columns : Int
+  capture_columns : Int32
 }
 
 ///|
@@ -204,7 +204,7 @@ pub fn prepare_row_acquisition(
   requirement : @planning.QueryRequirement,
   query_contract_body : String,
   evidence_contract_body : String,
-  listing_policy? : @capacity.Policy? = None,
+  listing_policy~ : @capacity.Policy? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
   let preparation = match prepare_row_source(requirement, declaration) {
     Ok(value) => value
@@ -227,7 +227,7 @@ pub fn prepare_declared_row_acquisition(
   connector_registration : String,
   query_contract_body : String,
   evidence_contract_body : String,
-  listing_policy? : @capacity.Policy? = None,
+  listing_policy~ : @capacity.Policy? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
   let listing_rows = match
     resolve_row_listing_rows(preparation, listing_policy) {
@@ -251,7 +251,7 @@ pub fn prepare_declared_row_acquisition_with_contracts(
   preparation : RowSourcePreparation,
   connector_registration : String,
   contracts : @planning.QueryEvidenceContracts,
-  listing_policy? : @capacity.Policy? = None,
+  listing_policy~ : @capacity.Policy? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
   let listing_rows = match
     resolve_row_listing_rows(preparation, listing_policy) {
@@ -324,7 +324,7 @@ fn prepare_row_acquisition_owned(
         measurement_workspace,
         record_fields_retained,
         capture_columns,
-      )
+      ),
     ) else {
     return Err(Physical(InvalidLimits))
   }
@@ -418,7 +418,7 @@ pub fn row_acquisition_columns(value : RowAcquisition) -> Array[String] {
 
 ///|
 /// The selected residual row limit used by this same acquisition's execution.
-pub fn row_acquisition_max_rows(value : RowAcquisition) -> Int {
+pub fn row_acquisition_max_rows(value : RowAcquisition) -> Int32 {
   value.configuration.limits.execution.rows.max_rows
 }
 
@@ -542,7 +542,7 @@ priv struct RowPhysical {
   // capture and the reader's real cleanup, never in a separately issued loan.
   mut provider_capacity : @execution.ExecutionCapacity?
   mut holding : @resources.Holding?
-  mut dag : (@strategy.CapturedDAG, Int)?
+  mut dag : (@strategy.CapturedDAG, Int32)?
   // Keep keyed transport cleanup authority after invalidating issuer access.
   mut cleanup_confirmed : (() -> Bool)?
 }
@@ -680,7 +680,7 @@ fn install_row_reservation(
   ledger : @resources.Ledger,
   reservation : @resources.Reservation,
   execution_scratch : Int64,
-  provider_capacity? : @execution.ExecutionCapacity? = None,
+  provider_capacity~ : @execution.ExecutionCapacity? = None,
 ) -> Unit {
   run.physical = Some({
     ledger,
@@ -702,10 +702,10 @@ pub fn row_run_attempt(run : RowRun) -> RowAttempt {
 /// Open admission for the attempt's pages.
 pub fn begin_row_run(
   run : RowRun,
-  max_page_bytes : Int,
-  max_page_rows : Int,
-  max_capture_rows : Int,
-  reference_issuer? : @admitted.ReferenceIssuer? = None,
+  max_page_bytes : Int32,
+  max_page_rows : Int32,
+  max_capture_rows : Int32,
+  reference_issuer~ : @admitted.ReferenceIssuer? = None,
 ) -> Result[Unit, RowHostIssue] {
   begin_row_run_with_page_limits(
     run,
@@ -727,8 +727,8 @@ pub fn begin_row_run(
 pub fn begin_row_run_with_page_limits(
   run : RowRun,
   page_limits : RowPageLimits,
-  max_capture_rows : Int,
-  reference_issuer? : @admitted.ReferenceIssuer? = None,
+  max_capture_rows : Int32,
+  reference_issuer~ : @admitted.ReferenceIssuer? = None,
 ) -> Result[Unit, RowHostIssue] {
   if run.closed {
     return Err(InvalidState)
@@ -866,7 +866,7 @@ pub fn consume_row_run_observation_charge(
 pub fn accept_row_run_page(
   run : RowRun,
   bytes : Bytes,
-) -> Result[Int, RowHostIssue] {
+) -> Result[Int32, RowHostIssue] {
   let charge = match charge_row_run_page(run, bytes) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -885,7 +885,7 @@ pub fn accept_charged_row_run_page(
   run : RowRun,
   charge : RowPageCharge,
   bytes : Bytes,
-) -> Result[Int, RowHostIssue] {
+) -> Result[Int32, RowHostIssue] {
   guard !run.closed && run.attempt.state is Reading(read) else {
     return Err(InvalidState)
   }
@@ -996,7 +996,7 @@ pub fn begin_charged_row_run_listing_page(
 /// Resume common selection and admission without charging the page again.
 pub fn advance_row_run_listing_page(
   run : RowRun,
-  quantum : Int,
+  quantum : Int32,
   elapsed_ms : Int64,
 ) -> Result[RowListingPagePoll, RowHostIssue] {
   guard !run.closed && run.attempt.state is Reading(read) else {
@@ -1272,7 +1272,7 @@ pub fn capture_row_run(run : RowRun) -> Result[RowSourceCapture, RowHostIssue] {
 pub fn retain_row_capture_task(
   capture : RowSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, RowHostIssue] {
   let run = capture.run
   guard !run.closed &&
@@ -1346,7 +1346,7 @@ pub fn accept_row_run_values(
   run : RowRun,
   columns : Array[String],
   rows : Array[Array[@admitted.CheckedValue]],
-) -> Result[Int, RowHostIssue] {
+) -> Result[Int32, RowHostIssue] {
   guard !run.closed && run.attempt.state is Reading(read) else {
     return Err(InvalidState)
   }
@@ -1373,7 +1373,7 @@ pub fn accept_charged_row_run_values(
   charge : RowPageCharge,
   columns : Array[String],
   rows : Array[Array[@admitted.CheckedValue]],
-) -> Result[Int, RowHostIssue] {
+) -> Result[Int32, RowHostIssue] {
   guard !run.closed && run.attempt.state is Reading(read) else {
     return Err(InvalidState)
   }

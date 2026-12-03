@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {runtimeCore} from './runtime-core.mjs';
+import type {createCapturedPublicationControls} from './runtime-captured-publication-control.mjs';
+import type {createPublicationValidationControls} from './runtime-publication-validation-control.mjs';
 
 // Exercise the actual Node association and forwarding with explicit Common
 // ports. Common's nominal compatibility and traversal are tested in Common;
@@ -17,6 +19,14 @@ type Check = {kind: 'chain' | 'commit'; original: unknown; args: unknown[]};
 type Calls = {begin: Preparation[]; finish: {preparation: Preparation; retained: boolean}[];
   cancel: Preparation[]; chain: Check[]; commit: Check[]};
 type Limits = Parameters<ReturnType<typeof runtimeCore>['publicationControl']['effectFreeChainValid']>[7];
+type PrepareEffectFreeCapture =
+  Parameters<Parameters<typeof createCapturedPublicationControls>[0]['strategyBeginOriginalEffectFreeCapturedRun']>[0];
+type PrepareEffectFreeChain =
+  Parameters<Parameters<typeof createPublicationValidationControls>[0]['strategyBeginEffectFreeChainCheck']>[0];
+type PrepareEffectFreeCommit =
+  Parameters<Parameters<typeof createPublicationValidationControls>[0]['strategyBeginEffectFreeCommitCheck']>[0];
+const buildInputs = (count: number, at: (index: number) => unknown) =>
+  Array.from({length: count}, (_, index) => at(index));
 function fixture() {
   const calls: Calls = {begin: [], finish: [], cancel: [], chain: [], commit: []};
   let serial = 0;
@@ -50,8 +60,10 @@ function fixture() {
     strategyRunEvidenceIdentity: (value: FixtureContract) => value.identity,
     strategyRunEvidenceJson: (value: FixtureContract) => value.wire,
     strategyPublicationEvidenceWorkspace: (value: number) => value * 4,
-    strategyBeginOriginalEffectFreeCapturedRun(...args: unknown[]) {
-      assert.strictEqual(this, moon); return begin(args, false);
+    strategyBeginOriginalEffectFreeCapturedRun(prepare: PrepareEffectFreeCapture) {
+      assert.strictEqual(this, moon);
+      return prepare((...args) => begin(args, false),
+        buildInputs, buildInputs, buildInputs, buildInputs, buildInputs);
     },
     strategyBeginEffectfulCapturedRun(...args: unknown[]) {
       assert.strictEqual(this, moon); return ok(begin(args, true));
@@ -74,20 +86,24 @@ function fixture() {
       assert.strictEqual(this, moon); calls.cancel.push(preparation);
       preparations.delete(preparation);
     },
-    strategyBeginEffectFreeChainCheck(...args: unknown[]) {
-      assert.strictEqual(this, moon); return check('chain', undefined, args);
+    strategyBeginEffectFreeChainCheck(prepare: PrepareEffectFreeChain) {
+      assert.strictEqual(this, moon);
+      return prepare((...args) => check('chain', undefined, args), buildInputs);
     },
-    strategyBeginEffectFreeChainCheckRetained(original: unknown, ...args: unknown[]) {
-      assert.strictEqual(this, moon); return check('chain', original, args);
+    strategyBeginEffectFreeChainCheckRetained(original: unknown, prepare: PrepareEffectFreeChain) {
+      assert.strictEqual(this, moon);
+      return prepare((...args) => check('chain', original, args), buildInputs);
     },
     strategyEffectFreeChainCheckAdvance: () => 1,
     strategyEffectFreeChainCheckFinish: () => true,
     strategyEffectFreeChainCheckCancel() {},
-    strategyBeginEffectFreeCommitCheck(...args: unknown[]) {
-      assert.strictEqual(this, moon); return check('commit', undefined, args);
+    strategyBeginEffectFreeCommitCheck(prepare: PrepareEffectFreeCommit) {
+      assert.strictEqual(this, moon);
+      return prepare((...args) => check('commit', undefined, args), buildInputs);
     },
-    strategyBeginEffectFreeCommitCheckRetained(original: unknown, ...args: unknown[]) {
-      assert.strictEqual(this, moon); return check('commit', original, args);
+    strategyBeginEffectFreeCommitCheckRetained(original: unknown, prepare: PrepareEffectFreeCommit) {
+      assert.strictEqual(this, moon);
+      return prepare((...args) => check('commit', original, args), buildInputs);
     },
     strategyEffectFreeCommitCheckAdvance: () => 1,
     strategyEffectFreeCommitCheckFinish: () => true,

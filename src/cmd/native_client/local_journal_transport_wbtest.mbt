@@ -6,8 +6,8 @@ extern "C" fn journal_transport_probe(
   library : @local_sqlite.Library,
   crypto : @local_crypto.Library,
   ttl_ms : Double,
-  expected_issue : Int,
-) -> Int = "actql_native_local_journal_transport_probe"
+  expected_issue : Int32,
+) -> Int32 = "actql_native_local_journal_transport_probe"
 
 ///|
 fn transport_original(

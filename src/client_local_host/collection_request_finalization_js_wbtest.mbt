@@ -81,7 +81,7 @@ test "paused Debug borrows the full original Relation from its completed Driver"
 fn check_managed_pause_dependency_unavailable(
   captured : @strategy.CapturedDAG,
   hooks : @strategy.CapturedTaskBoundaryHooks,
-  revision : Int,
+  revision : Int32,
 ) -> Unit raise {
   let boundary = @strategy.read_captured_task_boundary(captured, hooks, Settled)
     .unwrap()
@@ -118,7 +118,7 @@ fn check_managed_pause_dependency_unavailable(
 fn check_collection_continuation_output(
   run : @strategy.CapturedDAG,
   cut : @strategy.CapturedTaskContinuation,
-  completed : @execution.ManagedCompletedOutput[Int],
+  completed : @execution.ManagedCompletedOutput[Int32],
   original : @execution.CompletedOutput,
 ) -> Unit raise {
   let ledger = @strategy.captured_dag_ledger(run)
@@ -237,9 +237,9 @@ fn check_collection_continuation_receiver(
   profile : ClientCheckedRelationSampleProfile,
   run : @strategy.CapturedDAG,
   relation : String,
-  relation_bytes : Int,
+  relation_bytes : Int32,
   schema : String,
-  schema_bytes : Int,
+  schema_bytes : Int32,
 ) -> Unit raise {
   let (step, port, carrier) = profile.driver_outputs.get(0).unwrap()
   let select = (task, selected_step, selected_port, selected_carrier) => {
@@ -383,10 +383,10 @@ fn check_collection_continuation_relation(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   cut : @strategy.CapturedTaskContinuation,
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
-  revision : Int,
-  generation : Int,
-  attempt : Int,
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
+  revision : Int32,
+  generation : Int32,
+  attempt : Int32,
 ) -> Unit raise {
   let run = profile.captured
   let ledger = @strategy.captured_dag_ledger(run)
@@ -609,7 +609,7 @@ fn check_collection_continuation_relation(
     @strategy.graph_data_count(graph) +
     @strategy.graph_control_count(graph) +
     @strategy.graph_result_count(graph)
-  let requested : Array[Int] = []
+  let requested : Array[Int32] = []
   let driver = task => {
     requested.push(task)
     if task == 0 {
@@ -618,7 +618,7 @@ fn check_collection_continuation_relation(
       None
     }
   }
-  let occurrence : Ref[(Int, Int, Int)?] = Ref(None)
+  let occurrence : Ref[(Int32, Int32, Int32)?] = Ref(None)
   let visit_occurrence = (task, committed, sequence, output, current) => {
     occurrence.val = Some((task, committed, sequence))
     guard output is Some(selected) else { return false }
@@ -806,8 +806,8 @@ fn check_original_breakpoint_profile(
     issue_submitted(submitted(changed, step_id, entry_id))
     is Err(
       SampleProfileBinding(
-        RunEvidenceReferenceMismatch("control_admission.breakpoint_map")
-      )
+        RunEvidenceReferenceMismatch("control_admission.breakpoint_map"),
+      ),
     ),
   )
   assert_eq(@resources.ledger_usage(ledger).planning_work, work)
@@ -874,8 +874,8 @@ fn check_original_breakpoint_profile(
     issue_submitted(submitted(original_map, changed, entry_id))
     is Err(
       SampleProfileBinding(
-        RunEvidenceReferenceMismatch("control_admission.breakpoint")
-      )
+        RunEvidenceReferenceMismatch("control_admission.breakpoint"),
+      ),
     ),
   )
   let (selected, intent, resolved, admission, profile_wire) = issue_submitted(
@@ -1205,8 +1205,8 @@ fn check_relation_sample_profile_on_collection(
         outcome
         is Err(
           SampleProfileBinding(
-            RunEvidenceReferenceMismatch("control_admission.sample_output")
-          )
+            RunEvidenceReferenceMismatch("control_admission.sample_output"),
+          ),
         ),
       )
     }
@@ -1348,7 +1348,7 @@ fn check_relation_sample_profile_on_collection(
       )
       match valid_wire {
         Ok(
-          (checked, intent_wire, resolved_wire, admission_wire, issued_profile)
+          (checked, intent_wire, resolved_wire, admission_wire, issued_profile),
         ) => {
           assert_eq(issued_profile, selected_wire)
           // These are the original sealed inputs, ready for the start
@@ -1447,13 +1447,13 @@ fn check_relation_sample_profile_on_collection(
 fn check_collection_committed_relation_sample(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
-  completed : @execution.ManagedCompletedOutput[Int],
+  completed : @execution.ManagedCompletedOutput[Int32],
   supplied : @execution.CompletedOutput?,
-  expected_task : Int,
-  expected_attempt : Int,
+  expected_task : Int32,
+  expected_attempt : Int32,
   adopt_after_refusals : Bool,
-  check_adoption? : Bool = true,
-  check_work_short? : Bool = false,
+  check_adoption~ : Bool = true,
+  check_work_short~ : Bool = false,
 ) -> String raise {
   let original = supplied.unwrap()
   let captured = profile.captured
@@ -1653,7 +1653,7 @@ fn check_collection_committed_relation_sample(
       Err(NextInputStalePause),
     )
     assert_eq(select(next_id, 1, work, pause_revision), Ok(None))
-    let bindings : Array[(Int, String, String, String, Int, Int)] = []
+    let bindings : Array[(Int32, String, String, String, Int32, Int32)] = []
     let batch = (selected, consume) => {
       visit_installed_relation_sample_debug_next_inputs(
         profile, owner, captured, revision, pause_revision, actual_generation, selected,
@@ -2114,23 +2114,23 @@ test "small original Request actual demand is unchanged by larger finite memory 
 
 ///|
 fn collection_request_publication_case(
-  count : Int,
+  count : Int32,
   occupied : Bool,
-  source_free_max_work? : Int? = None,
-  expect_work_refusal? : Bool = false,
-  initial_limits? : @resources.LedgerLimits? = None,
-  simple? : Bool = false,
-  observed? : Array[@resources.LedgerUsage]? = None,
-  actual_request_profile? : Bool = false,
-  giant_elements? : Int? = None,
-  diagnostic_failure? : Ref[LocalValuesExecutionIssue?]? = None,
-  check_sample_start? : Bool = false,
-  check_sample_adoption_short? : Bool = false,
-  optional_sample? : Bool = false,
-  entry_step? : Bool = false,
-  readmit_sample? : Bool = false,
-  check_profile_breakpoints? : Bool = false,
-  check_continuation_relation? : Bool = false,
+  source_free_max_work~ : Int32? = None,
+  expect_work_refusal~ : Bool = false,
+  initial_limits~ : @resources.LedgerLimits? = None,
+  simple~ : Bool = false,
+  observed~ : Array[@resources.LedgerUsage]? = None,
+  actual_request_profile~ : Bool = false,
+  giant_elements~ : Int32? = None,
+  diagnostic_failure~ : Ref[LocalValuesExecutionIssue?]? = None,
+  check_sample_start~ : Bool = false,
+  check_sample_adoption_short~ : Bool = false,
+  optional_sample~ : Bool = false,
+  entry_step~ : Bool = false,
+  readmit_sample~ : Bool = false,
+  check_profile_breakpoints~ : Bool = false,
+  check_continuation_relation~ : Bool = false,
 ) -> Unit raise {
   let digits : Array[String] = []
   for n in 0..<10 {
@@ -2181,13 +2181,12 @@ fn collection_request_publication_case(
       [],
       None,
       @publication_host.client_standard_effect_computation_limits(),
-    ).unwrap()
-    finish_request_checked_computation(parent, input, environment, publication).unwrap()
+    )
+    finish_request_checked_computation(parent, input, environment, publication)
     |> ignore
     parent.compiled_program.unwrap()
   } else {
-    parse_request_query_syntax(parent, input, sql, @frontend.Sql).unwrap()
-    |> ignore
+    parse_request_query_syntax(parent, input, sql, @frontend.Sql) |> ignore
     lower_request_published_query(
       parent,
       input,
@@ -2195,7 +2194,7 @@ fn collection_request_publication_case(
       environment,
       None,
       public_primary=true,
-    ).unwrap()
+    )
     |> ignore
     let limits = @publication_host.client_standard_program_preparation_limits()
     let check = prepare_request_program_check_preparation(
@@ -2206,25 +2205,23 @@ fn collection_request_publication_case(
       [],
       limits.checking,
     ).unwrap()
-    prepare_program_check_input(check).unwrap()
-    prepare_program_check_prelude(check).unwrap() |> ignore
-    prepare_program_check_registry(check).unwrap() |> ignore
-    prepare_program_check_contents(check).unwrap() |> ignore
-    prepare_program_check_references(check).unwrap() |> ignore
-    prepare_program_check_policies(check).unwrap() |> ignore
-    prepare_program_check_values(check).unwrap() |> ignore
-    prepare_program_check_views(check).unwrap() |> ignore
-    prepare_program_check_carriers(check).unwrap() |> ignore
-    prepare_program_check_requests(check).unwrap() |> ignore
-    reconcile_program_check_requests(check).unwrap()
-    assert_true(
-      finish_program_check_preparation(check).unwrap() is @checked.Checked(_),
-    )
+    prepare_program_check_input(check)
+    prepare_program_check_prelude(check) |> ignore
+    prepare_program_check_registry(check) |> ignore
+    prepare_program_check_contents(check).0.unwrap() |> ignore
+    prepare_program_check_references(check) |> ignore
+    prepare_program_check_policies(check) |> ignore
+    prepare_program_check_values(check) |> ignore
+    prepare_program_check_views(check) |> ignore
+    prepare_program_check_carriers(check) |> ignore
+    prepare_program_check_requests(check) |> ignore
+    reconcile_program_check_requests(check)
+    assert_true(finish_program_check_preparation(check) is @checked.Checked(_))
     compile_program_check_preparation(
       check,
       limits,
       execution_profile=if check_sample_start { Debug } else { Normal },
-    ).unwrap()
+    )
   }
   if observed is Some(samples) {
     samples.push(@resources.ledger_usage(parent.ledger))
@@ -2233,7 +2230,7 @@ fn collection_request_publication_case(
     continue_request_program_preparation(parent, input).unwrap() |> ignore
   }
   let selected_codec = if actual_request_profile {
-    request_program_compilation_limits(parent, input).unwrap()
+    request_program_compilation_limits(parent, input)
   } else {
     @publication_host.client_standard_pure_compilation_limits()
   }
@@ -2251,20 +2248,24 @@ fn collection_request_publication_case(
     retained_output=false,
     provider_factory=_ => [],
     source_free_max_work~,
-  ).unwrap()
+  )
   // A second module entrance cannot replace the first selected policy or
   // construct another Plan on the same original Request.
   assert_true(
-    prepare_request_program_module_body(
-      parent,
-      input,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      retained_output=false,
-      provider_factory=_ => [],
-      source_free_max_work=Some(40000000),
-    )
+    (Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        retained_output=false,
+        provider_factory=_ => [],
+        source_free_max_work=Some(40000000),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   let plan = parent.program_source_free.unwrap()
@@ -2493,7 +2494,7 @@ fn collection_request_publication_case(
     assert_eq(observed_ack.val, 2)
     let failure : Ref[Error?] = Ref(None)
     let observed_pause = Ref(false)
-    let completed_tasks : Array[Int] = []
+    let completed_tasks : Array[Int32] = []
     let result = collection_node_callback_order(
       setup,
       32,
@@ -2564,7 +2565,7 @@ fn collection_request_publication_case(
     return
   }
   let continue_entry : Ref[
-    ((@local_driver.LocalManagedDispatchOperations[Int]) -> Unit raise)?,
+    ((@local_driver.LocalManagedDispatchOperations[Int32]) -> Unit raise)?,
   ] = Ref(None)
   let sample_profile = if check_sample_start {
     let captured = run.source_free_captured.unwrap()
@@ -3060,7 +3061,7 @@ fn collection_request_publication_case(
   let ledger = parent.ledger
   let sample_failure : Ref[Error?] = Ref(None)
   let sample_ports : Array[String] = []
-  let sample_compute : Ref[(Int, Int)?] = Ref(None)
+  let sample_compute : Ref[(Int32, Int32)?] = Ref(None)
   let sample_tasks = match sample_profile {
     None => []
     Some(profile) => {
@@ -3201,8 +3202,8 @@ fn collection_request_publication_case(
             @local_driver.LogicalWorkLimit(
               43,
               20000000L,
-              SourceFreeInstallation
-            )
+              SourceFreeInstallation,
+            ),
           ),
         )
         let mut cleanup_polls = 0
@@ -3229,8 +3230,8 @@ fn collection_request_publication_case(
       let family = match local_values_execution_failure_issue(failure) {
         Driver(
           @local_driver.ManagedValues(
-            @execution.Admission(@execution.CaptureLimit)
-          )
+            @execution.Admission(@execution.CaptureLimit),
+          ),
         ) => "ManagedValues/Admission/CaptureLimit"
         Driver(@local_driver.Configuration(@connector.InputUnavailable)) =>
           "Configuration/InputUnavailable"
@@ -3238,62 +3239,62 @@ fn collection_request_publication_case(
           "Execution/Physical/" + @debug.to_string(original)
         Driver(
           @local_driver.Configuration(
-            @connector.Execution(@execution.Capture(step, original))
-          )
+            @connector.Execution(@execution.Capture(step, original)),
+          ),
         ) =>
           "Configuration/Execution/Capture/" +
           @debug.to_string((step, original))
         Driver(
           @local_driver.Configuration(
             @connector.Execution(
-              @execution.Rows(step, @execution.LogicalRows(original))
-            )
-          )
+              @execution.Rows(step, @execution.LogicalRows(original)),
+            ),
+          ),
         ) =>
           "Configuration/Execution/LogicalRows/" +
           @debug.to_string((step, original))
         Driver(
           @local_driver.Configuration(
-            @connector.Execution(@execution.Rows(step, @execution.RowLimit))
-          )
+            @connector.Execution(@execution.Rows(step, @execution.RowLimit)),
+          ),
         ) => "Configuration/Execution/RowLimit/" + step.to_string()
         Driver(
           @local_driver.Configuration(
             @connector.Execution(
               @execution.Rows(
                 step,
-                @execution.Evaluation(row, binding, original)
-              )
-            )
-          )
+                @execution.Evaluation(row, binding, original),
+              ),
+            ),
+          ),
         ) =>
           "Configuration/Execution/Evaluation/" +
           @debug.to_string((step, row, binding, original.kind))
         Driver(
           @local_driver.Configuration(
-            @connector.Execution(@execution.Rows(step, @execution.InvalidRows))
-          )
+            @connector.Execution(@execution.Rows(step, @execution.InvalidRows)),
+          ),
         ) => "Configuration/Execution/InvalidRows/" + step.to_string()
         Driver(
           @local_driver.Configuration(
             @connector.Execution(
-              @execution.Rows(step, @execution.InvalidRowLimits)
-            )
-          )
+              @execution.Rows(step, @execution.InvalidRowLimits),
+            ),
+          ),
         ) => "Configuration/Execution/InvalidRowLimits/" + step.to_string()
         Driver(
           @local_driver.Configuration(
             @connector.Execution(
-              @execution.Rows(step, @execution.OwnerMismatch)
-            )
-          )
+              @execution.Rows(step, @execution.OwnerMismatch),
+            ),
+          ),
         ) => "Configuration/Execution/OwnerMismatch/" + step.to_string()
         Driver(
           @local_driver.Configuration(
             @connector.Execution(
-              @execution.Rows(step, @execution.InputMismatch)
-            )
-          )
+              @execution.Rows(step, @execution.InputMismatch),
+            ),
+          ),
         ) => "Configuration/Execution/InputMismatch/" + step.to_string()
         Driver(@local_driver.Configuration(_)) => "Configuration/other"
         Driver(@local_driver.Execution(_)) => "Execution/other"
@@ -3546,8 +3547,8 @@ fn collection_request_publication_case(
 // export/import receipts, completed output and reference reclamation. Encoded
 // chunks stand in for physical Store I/O; this is not Node file/close evidence.
 fn collection_node_snapshot(
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
-  task : Int,
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
+  task : Int32,
   ledger : @resources.Ledger,
 ) -> Result[Unit, @local_driver.LocalDispatchIssue] {
   let released = Ref(false)
@@ -3727,8 +3728,8 @@ fn collection_node_snapshot(
 
 ///|
 fn collection_node_snapshot_failure(
-  task : Int,
-  phase : Int,
+  task : Int32,
+  phase : Int32,
   issue : @local_driver.LocalDispatchIssue,
   ledger : @resources.Ledger,
 ) -> Result[Unit, @local_driver.LocalDispatchIssue] {
@@ -3758,26 +3759,26 @@ fn collection_node_snapshot_failure(
 // It calls the same original owners; no product callback or public API is added.
 fn collection_node_callback_order(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   require_current : () -> Bool,
   require_live~ : (() -> Bool)?,
-  first~ : Int,
-  retained_effect? : @strategy.CapturedEffectRunDAG? = None,
-  component_compute_quantum? : Int = 0,
-  component_after_compute? : ((
-    @local_driver.LocalManagedDispatchOperations[Int],
-    Int,
+  first~ : Int32,
+  retained_effect~ : @strategy.CapturedEffectRunDAG? = None,
+  component_compute_quantum~ : Int32 = 0,
+  component_after_compute~ : ((
+    @local_driver.LocalManagedDispatchOperations[Int32],
+    Int32,
   ) -> Result[Unit, @local_driver.LocalDispatchIssue])? = None,
-  component_after_commit? : ((
-    @local_driver.LocalManagedDispatchOperations[Int],
-    Int,
+  component_after_commit~ : ((
+    @local_driver.LocalManagedDispatchOperations[Int32],
+    Int32,
   ) -> Unit)? = None,
-  on_relation_commit? : ((
-    @execution.ManagedCompletedOutput[Int],
+  on_relation_commit~ : ((
+    @execution.ManagedCompletedOutput[Int32],
     @execution.CompletedOutput?,
   ) -> Unit)? = None,
-  sample_tasks? : Array[Int] = [],
+  sample_tasks~ : Array[Int32] = [],
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
   if finalization_quantum <= 0 || max_finalization_rounds <= 0 {
     return Err(failed_local_values_execution(InvalidLimits))
@@ -3867,7 +3868,7 @@ fn collection_node_callback_order(
       return reject(UnsupportedGraph)
     }
     let producers = @strategy.captured_next_managed_producers(run)
-    let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int]] = []
+    let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = []
     for producer in producers {
       if continuation && producer == -1 {
         inputs.push(@local_driver.local_managed_supplied_relation_input())
@@ -4110,7 +4111,7 @@ fn collection_node_callback_order(
     primary.completed is Some(completed) else {
     return reject(MissingOutput)
   }
-  let lookup = fn(task : Int) {
+  let lookup = fn(task : Int32) {
     guard tasks.get(task) is Some(Some(original)) &&
       original.completed is Some(output) else {
       return None
@@ -4185,9 +4186,9 @@ test "selected 100000 collection retains exact original Capture work cause and c
       @connector.Execution(
         @execution.Capture(
           step,
-          @execution.CaptureWorkRefusal(limit, remaining)
-        )
-      )
+          @execution.CaptureWorkRefusal(limit, remaining),
+        ),
+      ),
     ) else {
     fail("expected the original typed Capture work refusal")
   }

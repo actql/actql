@@ -4,31 +4,32 @@
 struct ClientEffectNotionPropertyWrite {
   row : @strategy.CapturedEffectCheckedProposalRow
   source : @notion_catalog.NotionDataSourceCatalog
-  field_index : Int
-  property_index : Int
+  field_index : Int32
+  property_index : Int32
   value : @admitted.CheckedValue
-  end_field : (Int, @admitted.CheckedValue)?
+  end_field : (Int32, @admitted.CheckedValue)?
   write : @notion_catalog.NotionPropertyWrite
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ClientEffectNotionPropertyIssue {
   NotReady
   ForeignOriginal
   InvalidField
   BudgetExceeded
   Codec(@notion_catalog.NotionPropertyWriteIssue)
-} derive(Debug)
+}
 
 ///|
 #export_name("clientProgramEffectInputExportNextOriginalRow")
 pub fn client_program_effect_input_export_next_original_row(
   stream : @execution.CompletedOutputExport,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> Result[
-  (Int, String, @execution.CompletedOutputExportOriginalRow)?,
+  (Int32, String, @execution.CompletedOutputExportOriginalRow)?,
   @execution.CompletedExportIssue,
 ] {
   @execution.next_completed_output_export_original_row(
@@ -70,11 +71,11 @@ pub fn client_program_effect_checked_proposal_row(
   plan : @strategy.CapturedEffectProposalPlan,
   exported : @strategy.CapturedEffectLocalResultExport,
   original : @execution.CompletedOutputExportOriginalRow,
-  max_fields : Int,
-  max_work : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_bytes : Int,
+  max_fields : Int32,
+  max_work : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_bytes : Int32,
 ) -> Result[
   @strategy.CapturedEffectCheckedProposalRow,
   @strategy.CapturedEffectCheckedProposalIssue,
@@ -123,7 +124,7 @@ pub fn client_program_notion_project_database(
 #export_name("clientProgramNotionProjectDataSource")
 pub fn client_program_notion_project_data_source(
   database : @notion_catalog.NotionDatabaseCatalog,
-  index : Int,
+  index : Int32,
   bytes : Bytes,
   limits : @notion_catalog.NotionDatabaseLimits,
 ) -> Result[
@@ -136,13 +137,13 @@ pub fn client_program_notion_project_data_source(
 ///|
 #export_name("clientProgramNotionDatabaseLimits")
 pub fn client_program_notion_database_limits(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_data_sources : Int,
-  max_properties : Int,
-  max_identity_bytes : Int,
-  max_name_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_data_sources : Int32,
+  max_properties : Int32,
+  max_identity_bytes : Int32,
+  max_name_bytes : Int32,
 ) -> @notion_catalog.NotionDatabaseLimits {
   {
     max_bytes,
@@ -158,13 +159,13 @@ pub fn client_program_notion_database_limits(
 ///|
 #export_name("clientProgramNotionPropertyWriteLimits")
 pub fn client_program_notion_property_write_limits(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_properties : Int,
-  max_items : Int,
-  max_text_units : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_properties : Int32,
+  max_items : Int32,
+  max_text_units : Int32,
+  max_work : Int32,
 ) -> @notion_catalog.NotionPropertyWriteLimits {
   {
     max_bytes,
@@ -181,9 +182,9 @@ pub fn client_program_notion_property_write_limits(
 #export_name("clientProgramEffectNotionPropertyWrite")
 pub fn client_program_effect_notion_property_write(
   row : @strategy.CapturedEffectCheckedProposalRow,
-  field_index : Int,
+  field_index : Int32,
   source : @notion_catalog.NotionDataSourceCatalog,
-  property_index : Int,
+  property_index : Int32,
   limits : @notion_catalog.NotionPropertyWriteLimits,
 ) -> Result[ClientEffectNotionPropertyWrite, ClientEffectNotionPropertyIssue] {
   guard @strategy.captured_effect_checked_proposal_row_field_at(
@@ -217,10 +218,10 @@ pub fn client_program_effect_notion_property_write(
 #export_name("clientProgramEffectNotionDateRangeWrite")
 pub fn client_program_effect_notion_date_range_write(
   row : @strategy.CapturedEffectCheckedProposalRow,
-  start_field : Int,
-  end_field : Int,
+  start_field : Int32,
+  end_field : Int32,
   source : @notion_catalog.NotionDataSourceCatalog,
-  property_index : Int,
+  property_index : Int32,
   limits : @notion_catalog.NotionPropertyWriteLimits,
 ) -> Result[ClientEffectNotionPropertyWrite, ClientEffectNotionPropertyIssue] {
   guard @strategy.captured_effect_checked_proposal_row_field_at(
@@ -295,7 +296,6 @@ fn client_effect_notion_property_write_current(
 }
 
 ///|
-#export_name("clientProgramEffectNotionWritesJson")
 pub fn client_program_effect_notion_writes_json(
   row : @strategy.CapturedEffectCheckedProposalRow,
   source : @notion_catalog.NotionDataSourceCatalog,
@@ -334,11 +334,11 @@ pub fn client_program_effect_notion_writes_json(
 ///|
 #export_name("clientProgramInstalledEffectMemberReceiptConstruction")
 pub fn client_program_installed_effect_member_receipt_construction(
-  rows : Int,
-  row_bytes : Int,
-  row_nodes : Int,
-  row_depth : Int,
-) -> (@execution.ExecutionCapacity, Int, Int, Int) raise NodeHostFailure {
+  rows : Int32,
+  row_bytes : Int32,
+  row_nodes : Int32,
+  row_depth : Int32,
+) -> (@execution.ExecutionCapacity, Int32, Int32, Int32) raise NodeHostFailure {
   match
     @client_local_host.installed_effect_member_receipt_construction(
       rows, row_bytes, row_nodes, row_depth,
@@ -346,4 +346,21 @@ pub fn client_program_installed_effect_member_receipt_construction(
     Some(value) => value
     None => raise InvalidCommand
   }
+}
+
+///|
+#export_name("clientProgramEffectNotionWritesJson")
+pub fn client_program_effect_notion_writes_json__js(
+  js_arg_0 : @strategy.CapturedEffectCheckedProposalRow,
+  js_arg_1 : @notion_catalog.NotionDataSourceCatalog,
+  js_arg_2 : FixedArray[ClientEffectNotionPropertyWrite],
+  js_arg_3 : @notion_catalog.NotionPropertyWriteLimits,
+) -> Result[String, ClientEffectNotionPropertyIssue] {
+  let js_boundary_export_result = client_program_effect_notion_writes_json(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+  )
+  js_boundary_export_result
 }

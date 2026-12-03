@@ -16,7 +16,7 @@ struct DispatchChannel[T] {
 struct DispatchWork {
   owner : DispatchOwner
   registration : @connector.CapabilityRegistration
-  task : Int
+  task : Int32
   revision : @strategy.StrategyRevision
 }
 
@@ -54,7 +54,7 @@ pub fn[T] validate_dispatch_channel_binding(
 ///|
 pub fn[T] stage_dispatch_work(
   channel : DispatchChannel[T],
-  task : Int,
+  task : Int32,
   revision : @strategy.StrategyRevision,
   request : @connector.FixedComputeRequest,
   payload : T,

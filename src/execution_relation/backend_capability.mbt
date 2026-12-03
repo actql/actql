@@ -59,7 +59,7 @@ fn supported_binary_comparison(
 /// views and queued edges across all roots; runtime logical-work is untouched.
 fn check_backend_capabilities(
   roots : @lower.RootIndex,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[Unit, BackendCapabilityIssue] {
   let mut remaining = max_entries
   for i = 0; i < @lower.root_count(roots); i = i + 1 {

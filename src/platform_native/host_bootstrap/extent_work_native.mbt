@@ -2,21 +2,22 @@
 /// Cumulative physical backing-extent work, never capacity or a cleanup ACK.
 /// Nested allocator work, control writes and anonymous initial zero supply
 /// are outside these observations.
+#derive(Eq, Debug)
 pub(all) struct NativeExtentWork {
   allocations : Int64
   allocated_bytes : Int64
   zeroed_bytes : Int64
   retirements : Int64
   retired_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 #borrow(backing, output)
 extern "C" fn extent_work_ffi(
   backing : Backing,
   output : FixedArray[Int64],
-  count : Int,
-) -> Int = "actql_bootstrap_extent_work"
+  count : Int32,
+) -> Int32 = "actql_bootstrap_extent_work"
 
 ///|
 /// The original backing loan must already be entered. This observation never

@@ -20,7 +20,7 @@ pub fn compute_host_stream_begin(
   run : ComputeNodeRun,
   fields : String,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Unit raise NodeHostFailure {
   if run.closed || max_batch_bytes > run.transport.max_bytes {
     raise InvalidCommand
@@ -42,7 +42,7 @@ pub fn compute_host_stream_begin(
 #export_name("computeHostStreamAccept")
 pub fn compute_host_stream_accept(
   run : ComputeNodeRun,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Unit raise NodeHostFailure {
   if run.closed {
@@ -77,8 +77,8 @@ pub fn compute_host_stream_drain(
 #export_name("computeHostStreamDrainBatch")
 pub fn compute_host_stream_drain_batch(
   run : ComputeNodeRun,
-  max_bytes : Int,
-  max_rows : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
 ) -> String? raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
@@ -121,7 +121,7 @@ pub fn compute_host_stream_readable(
 #export_name("computeHostStreamIdentity")
 pub fn compute_host_stream_identity(
   token : ComputeStreamNodeReceipt,
-) -> (String, Int, Int, Int) {
+) -> (String, Int32, Int32, Int32) {
   @execution.output_stream_identity(token.receipt)
 }
 

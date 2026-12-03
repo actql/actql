@@ -1,8 +1,8 @@
 ///|
 priv struct Budget {
-  mut nodes : Int
-  mut text : Int
-  max_depth : Int
+  mut nodes : Int32
+  mut text : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -10,7 +10,7 @@ fn[T] fail(cursor : @decode.Cursor, kind : IssueKind) -> T raise Abort {
   raise Abort(
     ValueIssue(
       kind,
-      path=@decode.cursor_path(cursor),
+      path=@decode.cursor_issue_path(cursor),
       span=@decode.cursor_span(cursor),
     ),
   )
@@ -27,7 +27,7 @@ fn[T] decoded(result : Result[T, @decode.Issue]) -> T raise Abort {
 ///|
 fn reserve(
   cursor : @decode.Cursor,
-  count : Int,
+  count : Int32,
   budget : Budget,
 ) -> Unit raise Abort {
   if count > budget.nodes {
@@ -41,8 +41,8 @@ fn text_size(
   text : String,
   cursor : @decode.Cursor,
   budget : Budget,
-  identifier? : Bool = false,
-) -> Int raise Abort {
+  identifier~ : Bool = false,
+) -> Int32 raise Abort {
   let size = match @scalar.admit_utf8_length(text, budget.text) {
     Ok(size) => size
     Err(@scalar.MalformedUtf16(_)) => fail(cursor, InvalidUnicode)
@@ -84,7 +84,7 @@ fn read_scalar(
   cursor : @decode.Cursor,
   shape : @contract.Shape,
   budget : Budget,
-  defer_text_enum? : Bool = false,
+  defer_text_enum~ : Bool = false,
 ) -> Value raise Abort {
   match shape {
     @contract.Text(bounds) => {
@@ -145,14 +145,14 @@ fn cursor_key_text(
   name : String,
   child : @decode.Cursor,
   budget : Budget,
-  identifier? : Bool = true,
+  identifier~ : Bool = true,
 ) -> Unit raise Abort {
   ignore(text_size(name, child, budget, identifier~)) catch {
-    Abort(ValueIssue(kind, ..)) =>
+    Abort(ValueIssue(kind, path~, ..)) =>
       raise Abort(
         ValueIssue(
           kind,
-          path=@decode.cursor_path(child),
+          path~,
           span=@decode.cursor_key_span(child).unwrap_or(
             @decode.cursor_span(child),
           ),
@@ -211,8 +211,8 @@ pub fn admit_usage(
   contract : @contract.Contract,
   cursor : @decode.Cursor,
   limits : Limits,
-  authored_fields? : Bool = false,
-) -> Result[(CheckedValue, Int, Int), Issue] {
+  authored_fields~ : Bool = false,
+) -> Result[(CheckedValue, Int32, Int32), Issue] {
   let admission = match
     start_typed_admission(contract, cursor, limits, authored_fields~) {
     Ok(admission) => admission
@@ -243,12 +243,12 @@ pub fn admit_number_usage(
   contract : @contract.Contract,
   cursor : @decode.Cursor,
   limits : Limits,
-) -> Result[(CheckedValue, Int, Int), Issue] {
+) -> Result[(CheckedValue, Int32, Int32), Issue] {
   if limits.max_nodes < 0 || limits.max_depth < 0 || limits.max_text_bytes < 0 {
     return Err(
       ValueIssue(
         InvalidLimits,
-        path=@decode.cursor_path(cursor),
+        path=@decode.cursor_issue_path(cursor),
         span=@decode.cursor_span(cursor),
       ),
     )
@@ -257,7 +257,7 @@ pub fn admit_number_usage(
     return Err(
       ValueIssue(
         BudgetExceeded,
-        path=@decode.cursor_path(cursor),
+        path=@decode.cursor_issue_path(cursor),
         span=@decode.cursor_span(cursor),
       ),
     )
@@ -272,7 +272,7 @@ pub fn admit_number_usage(
         return Err(
           ValueIssue(
             InvalidNumber,
-            path=@decode.cursor_path(cursor),
+            path=@decode.cursor_issue_path(cursor),
             span=@decode.cursor_span(cursor),
           ),
         )
@@ -293,7 +293,7 @@ pub fn admit_host(
   cursor : @decode.Cursor,
   limits : Limits,
   reference_limits : ReferenceLimits,
-  wire? : Bool = false,
+  wire~ : Bool = false,
 ) -> Result[CheckedValue, Issue] {
   match
     admit_host_usage(issuer, contract, cursor, limits, reference_limits, wire~) {
@@ -310,8 +310,8 @@ pub fn admit_host_usage(
   cursor : @decode.Cursor,
   limits : Limits,
   reference_limits : ReferenceLimits,
-  wire? : Bool = false,
-) -> Result[(CheckedValue, Int, Int), Issue] {
+  wire~ : Bool = false,
+) -> Result[(CheckedValue, Int32, Int32), Issue] {
   let admission = match
     start_host_typed_admission(
       issuer,

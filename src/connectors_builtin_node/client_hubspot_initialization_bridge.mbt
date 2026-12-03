@@ -5,15 +5,15 @@
 ///|
 #export_name("clientProgramHubSpotMappingConstructionCapacity")
 pub fn client_program_hubspot_mapping_construction_capacity(
-  fields : Int,
-  sources : Int,
+  fields : Int32,
+  sources : Int32,
   input_units : Int64,
-  max_properties : Int,
-  max_fields : Int,
-  max_name_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_properties : Int32,
+  max_fields : Int32,
+  max_name_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @hubspot_catalog.execution_mapping_construction_capacity(
     fields,
@@ -33,12 +33,12 @@ pub fn client_program_hubspot_mapping_construction_capacity(
 ///|
 #export_name("clientProgramHubSpotAccountConstructionCapacity")
 pub fn client_program_hubspot_account_construction_capacity(
-  body_bytes : Int,
-  encoded_units : Int,
-  portal_units : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  body_bytes : Int32,
+  encoded_units : Int32,
+  portal_units : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @hubspot_catalog.account_initialization_construction_capacity(
     body_bytes, encoded_units, portal_units, max_bytes, max_nodes, max_depth,
@@ -48,19 +48,19 @@ pub fn client_program_hubspot_account_construction_capacity(
 ///|
 #export_name("clientProgramHubSpotObjectConstructionCapacity")
 pub fn client_program_hubspot_object_construction_capacity(
-  body_bytes : Int,
-  encoded_units : Int,
-  object_units : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_properties : Int,
-  max_name_units : Int,
-  max_columns : Int,
-  max_name_bytes : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
+  body_bytes : Int32,
+  encoded_units : Int32,
+  object_units : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_properties : Int32,
+  max_name_units : Int32,
+  max_columns : Int32,
+  max_name_bytes : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @hubspot_catalog.object_initialization_construction_capacity(
     body_bytes,
@@ -80,7 +80,7 @@ pub fn client_program_hubspot_object_construction_capacity(
 /// workspace. Counts come from the Host's closed metadata walk.
 #export_name("clientProgramHubSpotMetadataIdentityCapacity")
 pub fn client_program_hubspot_metadata_identity_capacity(
-  objects : Int,
+  objects : Int32,
   encoded_body_units : Int64,
   string_units : Int64,
 ) -> Result[@execution.ExecutionCapacity, @resources.PreparationCapacityIssue] {
@@ -123,7 +123,7 @@ pub fn client_program_hubspot_metadata_identity_capacity(
 /// Borrowed metadata and field Strings are already held by the Source.
 #export_name("clientProgramHubSpotReadTargetCapacity")
 pub fn client_program_hubspot_read_target_capacity(
-  targets : Int,
+  targets : Int32,
   fields : Int64,
 ) -> Result[@execution.ExecutionCapacity, @resources.PreparationCapacityIssue] {
   guard targets > 0 &&
@@ -144,13 +144,13 @@ pub fn client_program_hubspot_read_target_capacity(
 /// bound together as DATA for the existing managed reader recipe.
 #export_name("clientProgramHubSpotReadSequenceBounds")
 pub fn client_program_hubspot_read_sequence_bounds(
-  requests : Int,
-  response_bytes : Int,
-  origin_units : Int,
-  portal_units : Int,
-  object_units : Int,
+  requests : Int32,
+  response_bytes : Int32,
+  origin_units : Int32,
+  portal_units : Int32,
+  object_units : Int32,
   field_units : Int64,
-) -> Result[(Int, Int), @resources.PreparationCapacityIssue] {
+) -> Result[(Int32, Int32), @resources.PreparationCapacityIssue] {
   guard requests > 0 &&
     response_bytes > 0 &&
     origin_units > 0 &&
@@ -174,14 +174,13 @@ pub fn client_program_hubspot_read_sequence_bounds(
 
 ///|
 /// Same Common capacity issuer; provider Catalogs remain in their own runtime.
-#export_name("clientProgramHubSpotSourceReaderCapacity")
 pub fn client_program_hubspot_source_reader_capacity(
-  reader : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  protocol : Array[Int],
-  target_units : Int,
-  received : Array[Int],
+  reader : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  protocol : Array[Int32],
+  target_units : Int32,
+  received : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
   let native = @hubspot_catalog.source_read_construction_capacity(
     protocol, target_units, received,
@@ -192,15 +191,14 @@ pub fn client_program_hubspot_source_reader_capacity(
 }
 
 ///|
-#export_name("clientProgramHubSpotSourceReaderObservedCapacity")
 pub fn client_program_hubspot_source_reader_observed_capacity(
-  reader : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  protocol : Array[Int],
-  target_units : Int,
-  received : Array[Int],
-  property_geometry : Array[Int],
+  reader : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  protocol : Array[Int32],
+  target_units : Int32,
+  received : Array[Int32],
+  property_geometry : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
   let native = @hubspot_catalog.source_read_observed_construction_capacity(
     protocol, target_units, received, property_geometry,
@@ -212,12 +210,12 @@ pub fn client_program_hubspot_source_reader_observed_capacity(
 
 ///|
 fn hubspot_reader_common_capacity(
-  reader : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  reader : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   native : @execution.ExecutionCapacity?,
-  received : Array[Int],
-  target_units : Int,
+  received : Array[Int32],
+  target_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   let mut total = 0L
   for bytes in received {
@@ -231,4 +229,48 @@ fn hubspot_reader_common_capacity(
     received=Some((total, received.length())),
     max_query_bytes=target_units,
   )
+}
+
+///|
+#export_name("clientProgramHubSpotSourceReaderCapacity")
+pub fn client_program_hubspot_source_reader_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : FixedArray[Int32],
+  js_arg_4 : Int32,
+  js_arg_5 : FixedArray[Int32],
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_hubspot_source_reader_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramHubSpotSourceReaderObservedCapacity")
+pub fn client_program_hubspot_source_reader_observed_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : FixedArray[Int32],
+  js_arg_4 : Int32,
+  js_arg_5 : FixedArray[Int32],
+  js_arg_6 : FixedArray[Int32],
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_hubspot_source_reader_observed_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+  )
+  js_boundary_export_result
 }

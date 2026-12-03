@@ -3,7 +3,7 @@
 struct MeasuredNumericOutput {
   rows : @execution.AdmittedOutputRows
   measurement : @execution.FixedProducerMeasuredOutput
-  roots : (Int, Int, Int)
+  roots : (Int32, Int32, Int32)
   input : @execution.ProducerRead
   mut completed : Bool
 }
@@ -12,9 +12,9 @@ struct MeasuredNumericOutput {
 pub fn measure_numeric_output(
   plan : NumericPlan,
   input : @execution.ProducerRead,
-  max_work : Int,
-  max_rows : Int,
-  max_value_bytes : Int,
+  max_work : Int32,
+  max_rows : Int32,
+  max_value_bytes : Int32,
   values : @execution.ValueLimits,
   physical : @execution.FixedInputGuardMeasureLimits,
   root_limits~ : @execution.FixedInputGuardMeasureLimits,
@@ -89,13 +89,15 @@ pub fn measured_numeric_rows(
 }
 
 ///|
-pub fn measured_numeric_usage(value : MeasuredNumericOutput) -> (Int, Int, Int) {
+pub fn measured_numeric_usage(
+  value : MeasuredNumericOutput,
+) -> (Int32, Int32, Int32) {
   @execution.fixed_producer_measurement_usage(value.measurement)
 }
 
 ///|
 pub fn measured_numeric_root_usage(
   value : MeasuredNumericOutput,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   value.roots
 }

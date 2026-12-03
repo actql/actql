@@ -41,13 +41,13 @@ fn lower_script_relation(
   steps : Array[@builder.Node],
   reserved : Array[String],
   output : String,
-  retained? : Array[RetainedResult]? = None,
-  carry_ranges? : Bool = false,
-  retain_value_table? : Bool = false,
-  graphs? : Array[ScriptGraph] = [],
-  positional_set_output? : Bool = false,
-  allow_nonrelation? : Bool = false,
-  set_head? : Bool = false,
+  retained~ : Array[RetainedResult]? = None,
+  carry_ranges~ : Bool = false,
+  retain_value_table~ : Bool = false,
+  graphs~ : Array[ScriptGraph] = [],
+  positional_set_output~ : Bool = false,
+  allow_nonrelation~ : Bool = false,
+  set_head~ : Bool = false,
 ) -> Input raise Abort {
   let (known, graphs) = lower_script_bindings(
     construction, query, known, graphs, context, sources, limits, steps, reserved,
@@ -213,12 +213,12 @@ fn lower_script_relation_term(
   steps : Array[@builder.Node],
   reserved : Array[String],
   output : String,
-  retained? : Array[RetainedResult]? = None,
-  carry_ranges? : Bool = false,
-  retain_value_table? : Bool = false,
-  graphs? : Array[ScriptGraph] = [],
-  positional_set_output? : Bool = false,
-  set_head? : Bool = false,
+  retained~ : Array[RetainedResult]? = None,
+  carry_ranges~ : Bool = false,
+  retain_value_table~ : Bool = false,
+  graphs~ : Array[ScriptGraph] = [],
+  positional_set_output~ : Bool = false,
+  set_head~ : Bool = false,
 ) -> Input raise Abort {
   if script_has_graph_rows(query) {
     let graph = require_script_graph_input(
@@ -321,7 +321,7 @@ fn lower_script_relation_term(
   } else {
     None
   }
-  let capture_originals : Array[(Int, String, @builder.Node, @builder.Node?)] = []
+  let capture_originals : Array[(Int32, String, @builder.Node, @builder.Node?)] = []
   let input = bind_script_input(
     construction,
     selected,
@@ -448,11 +448,11 @@ fn compile_query_script_with_source(
   script : @query.QueryScript,
   context : Context,
   limits : Limits,
-  table_writes? : Array[TableWriteBinding] = [],
-  update_targets? : UpdateTargetPublication? = None,
-  store_targets? : StoreTargetPublication? = None,
-  command_targets? : CommandTargetPublication? = None,
-  command_occurrences? : Array[ShortCommandSelection]? = None,
+  table_writes~ : Array[TableWriteBinding] = [],
+  update_targets~ : UpdateTargetPublication? = None,
+  store_targets~ : StoreTargetPublication? = None,
+  command_targets~ : CommandTargetPublication? = None,
+  command_occurrences~ : Array[ShortCommandSelection]? = None,
 ) -> Result[(@program.Program, @builder.Source), Issue] {
   if context.program_id.is_empty() ||
     context.stage_id.is_empty() ||
@@ -577,8 +577,8 @@ fn compile_query_script_with_source(
           UnresolvedTarget
           | AmbiguousTarget
           | UnresolvedMapping
-          | AmbiguousMapping
-        ) as issue
+          | AmbiguousMapping,
+        ) as issue,
       ) => {
         if has_bindings {
           // Check the real unfinished prefix, not a second parsed Program or
@@ -1149,10 +1149,10 @@ pub fn compile_query_script(
   script : @query.QueryScript,
   context : Context,
   limits : Limits,
-  table_writes? : Array[TableWriteBinding] = [],
-  update_targets? : UpdateTargetPublication? = None,
-  store_targets? : StoreTargetPublication? = None,
-  command_targets? : CommandTargetPublication? = None,
+  table_writes~ : Array[TableWriteBinding] = [],
+  update_targets~ : UpdateTargetPublication? = None,
+  store_targets~ : StoreTargetPublication? = None,
+  command_targets~ : CommandTargetPublication? = None,
 ) -> Result[@program.Program, Issue] {
   let query = match
     @query.with_integer_function_context(

@@ -181,10 +181,10 @@ test "select resolves qualified fields and keeps authored projection order" {
 
 ///|
 fn select_scale_sample(
-  rows : Int,
-  width : Int,
-  selected : Int,
-) -> (Int, Int) raise {
+  rows : Int32,
+  width : Int32,
+  selected : Int32,
+) -> (Int32, Int32) raise {
   let owner = capture_fixture()
   let number = select_checked_contract(
     "{\"type\":\"number\",\"nullable\":false}",

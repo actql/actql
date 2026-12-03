@@ -127,7 +127,7 @@ fn prepare_resident_retained_input_cleanup_retry(
   receiver_journal : @transfer_journal.Journal,
   receiver_root : @filesystem.Root,
   exclusive_current : () -> Bool,
-  allow_unborrowed? : Bool = false,
+  allow_unborrowed~ : Bool = false,
 ) -> Result[
   () -> Result[Unit, ResidentStoppedRetainedCleanupIssue],
   ResidentStoppedRetainedCleanupIssue,

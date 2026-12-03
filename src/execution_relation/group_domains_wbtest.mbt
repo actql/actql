@@ -80,7 +80,7 @@ fn run_group_domain(
 }
 
 ///|
-fn group_domain_row(id : Int, key : Value, value : Value) -> Array[Value] {
+fn group_domain_row(id : Int32, key : Value, value : Value) -> Array[Value] {
   [Number(id.to_double()), key, value]
 }
 

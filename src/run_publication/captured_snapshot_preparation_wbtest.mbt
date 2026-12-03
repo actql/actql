@@ -18,8 +18,8 @@ fn snapshot_contract(
 fn snapshot_admission_fixture(
   wire : String,
   fields : Array[String],
-  count : Int,
-  workspace? : Int = 100,
+  count : Int32,
+  workspace~ : Int32 = 100,
 ) -> CapturedResultSnapshotPreparation {
   let definition = snapshot_contract(
     "result_definition", "definition", "{\"result_name\":\"answer\"}",
@@ -43,7 +43,7 @@ fn snapshot_admission_fixture(
 ///|
 fn snapshot_admission_finish(
   preparation : CapturedResultSnapshotPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue] raise {
   for _ in 0..<10000 {
     match preparation.advance(quantum) {

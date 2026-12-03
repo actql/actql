@@ -13,7 +13,7 @@ test "HAVING grouped subexpressions reuse a checked key in an independent comple
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("ordinary filter reads the evaluated grouping key")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT COUNT(*) AS n FROM pair GROUP BY x + 1 HAVING n + (pair.x + 1) > 8",
       syntax_limits(),
@@ -26,7 +26,7 @@ test "HAVING grouped subexpressions reuse a checked key in an independent comple
 
 ///|
 test "HAVING grouped subexpressions do not substitute input keys for computed aliases" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT -x AS x, COUNT(*) AS n FROM t GROUP BY t.x HAVING x + 1 > 0",
       syntax_limits(),
@@ -59,7 +59,7 @@ test "HAVING grouped subexpressions keep nullable property and range meanings" {
       "SELECT payload.score + 1 AS payload, COUNT(*) AS n FROM objects GROUP BY objects.payload.score + 1 HAVING objects.payload.score + 1 > 12 ORDER BY payload",
       "SELECT payload.score + 1 AS bucket, COUNT(*) AS n FROM objects WHERE FALSE GROUP BY payload.score + 1 HAVING n + (payload.score + 1) > 12 ORDER BY bucket",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
@@ -80,7 +80,7 @@ test "HAVING grouped subexpressions retain JOIN and CTE scope" {
       "WITH summarized AS (SELECT x + 1 AS bucket, COUNT(*) AS n FROM t GROUP BY x + 1 HAVING n + (t.x + 1) > 0) SELECT bucket, n FROM summarized ORDER BY bucket",
       "SELECT x + 1 AS bucket, COUNT(*) AS n FROM t GROUP BY x + 1 HAVING n + (x + 1) > 0 |> WHERE n > 0 |> ORDER BY bucket",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -111,7 +111,7 @@ test "HAVING grouped subexpressions refuse ungrouped and ambiguous receivers" {
       "SELECT COUNT(*) AS n FROM objects GROUP BY payload.score + 1 HAVING aql_pipe_group_bound_0 > 10",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -129,7 +129,7 @@ test "HAVING grouped subexpressions preserve work limits and original origins" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, pair_context(), {
+    @query_program.compile(query, pair_context(), {
       ..construction_limits(),
       max_expression_work: 20,
     })
@@ -148,7 +148,7 @@ test "HAVING grouped subexpressions compare alias property receivers in their ow
       ("payload.score + 1 > 12", 2),
       ("objects.payload.score + 1 > 12", 1),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT payload.score + 1 AS bucket, @assessment AS payload, COUNT(*) AS n FROM objects GROUP BY objects.payload.score + 1 HAVING " +
         condition +
@@ -170,8 +170,8 @@ test "HAVING grouped subexpressions compare alias property receivers in their ow
       _ => fail("the constant alias retains its nullable object contract")
     }
     let body = semantic(program)
-    assert_eq(body.split("\"property\":").length() - 1, property_count)
-    assert_eq(body.split("\"$param\":").length() - 1, 1)
+    assert_eq(body.split("\"property\":").count() - 1, property_count)
+    assert_eq(body.split("\"$param\":").count() - 1, 1)
   }
 }
 
@@ -220,6 +220,6 @@ test "HAVING grouped subexpressions distinguish hidden calls from private-lookin
   }
   assert_eq(calls.length(), 1)
   assert_true(calls[0].0.value != "aql_having_aggregate_0")
-  let actual = compile(query, context, construction_limits()).unwrap()
+  let actual = @query_program.compile(query, context, construction_limits()).unwrap()
   assert_eq(semantic(actual), semantic(expected))
 }

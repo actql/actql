@@ -16,7 +16,7 @@ test "Graph row aliases fail with one static reason before or after MATCH" {
       with_graph_alias_prefix() + tail,
       syntax_limits(),
     ).unwrap()
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -34,7 +34,7 @@ test "WITH producer alias and row alias after a Graph bridge remain valid" {
     ] {
     let program = compile_with_set(with_graph_alias_prefix() + tail)
     let body = semantic(program)
-    assert_eq(body.split("\"graph\":{").length(), 2)
+    assert_eq(body.split("\"graph\":{").count(), 2)
     match
       @check.check_parsed_with_evidence(
         program,

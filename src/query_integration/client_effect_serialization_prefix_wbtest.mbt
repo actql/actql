@@ -1,6 +1,6 @@
 ///|
 fn effect_serialization_prefix_fixture(
-  preserve? : Bool = false,
+  preserve~ : Bool = false,
 ) -> @publication_host.PreparedClientEffectComputation raise {
   let (_, environment, limits) = local_effect_export_fixture()
   let document =
@@ -47,7 +47,7 @@ fn effect_serialization_prefix_fixture(
 ///|
 fn effect_prefix_complete(
   execution : @local_connector.ManagedProviderExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> @execution.CompletedOutput raise {
   for _ in 0..<10000 {
     match

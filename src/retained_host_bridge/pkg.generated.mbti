@@ -4,6 +4,7 @@ package "actql/actql/retained_host_bridge"
 import {
   "actql/actql/execution_relation",
   "actql/actql/run_publication",
+  "actql/actql/run_publication_js",
 }
 
 // Values
@@ -11,13 +12,13 @@ pub fn retained_completion_can_handoff(@execution_relation.RetainedCompletionEvi
 
 pub fn retained_completion_descriptor(@execution_relation.RetainedCompletionEvidence) -> @execution_relation.RetainedCompletionDescriptor
 
-pub fn retained_completion_evidence(@execution_relation.CompletedOutput, Int, Int) -> @execution_relation.RetainedCompletionEvidence raise RetainedCompletionFailure
+pub fn retained_completion_evidence(@execution_relation.CompletedOutput, Int32, Int32) -> @execution_relation.RetainedCompletionEvidence raise RetainedCompletionFailure
 
 pub fn retained_completion_material(@execution_relation.RetainedCompletionEvidence, @execution_relation.CompletedOutput) -> @execution_relation.RetainedOutputMaterial?
 
 pub fn retained_content_append(@execution_relation.RetainedContentRead, String, @execution_relation.RetainedRowDecodeLimits) -> Unit raise RetainedContentFailure
 
-pub fn retained_content_begin(@execution_relation.CompletionPreparation, @execution_relation.RetainedCompletionDescriptor, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int) -> @execution_relation.RetainedContentRead raise RetainedContentFailure
+pub fn retained_content_begin(@execution_relation.CompletionPreparation, @execution_relation.RetainedCompletionDescriptor, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int32) -> @execution_relation.RetainedContentRead raise RetainedContentFailure
 
 pub fn retained_content_cancel(@execution_relation.RetainedContentRead) -> Bool
 
@@ -25,15 +26,15 @@ pub fn retained_content_finish(@execution_relation.RetainedContentRead) -> @exec
 
 pub fn retained_frames_cancel(@run_publication.DurableResultRowFrames) -> Unit
 
-pub fn retained_frames_feed(@run_publication.DurableResultRowFrames, Bytes) -> Array[String] raise RetainedFrameFailure
+pub fn retained_frames_feed(@run_publication.DurableResultRowFrames, Bytes) -> @run_publication_js.JsDurableResultRows raise RetainedFrameFailure
 
-pub fn retained_frames_finish(@run_publication.DurableResultRowFrames) -> Array[Int] raise RetainedFrameFailure
+pub fn retained_frames_finish(@run_publication.DurableResultRowFrames) -> FixedArray[Int32] raise RetainedFrameFailure
 
-pub fn retained_frames_prepare(Int, Int, Int, Int, Int) -> @run_publication.DurableResultRowFrames raise RetainedFrameFailure
+pub fn retained_frames_prepare(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise RetainedFrameFailure
 
 pub fn retained_import_append(@execution_relation.CompletedOutputImport, String, @execution_relation.RetainedRowDecodeLimits) -> Unit raise RetainedImportFailure
 
-pub fn retained_import_begin(@execution_relation.CompletedOutput, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int) -> @execution_relation.CompletedOutputImport raise RetainedImportFailure
+pub fn retained_import_begin(@execution_relation.CompletedOutput, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int32) -> @execution_relation.CompletedOutputImport raise RetainedImportFailure
 
 pub fn retained_import_cancel(@execution_relation.CompletedOutputImport) -> Bool
 

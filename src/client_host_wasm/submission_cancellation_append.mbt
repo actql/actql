@@ -18,7 +18,7 @@ priv struct StoredCancellationAppend {
 fn cancellation_request_fields(
   value : Instance,
   record : StoredSubmissionProjection,
-) -> Result[(String, Int, String), Int] {
+) -> Result[(String, Int32, String), Int32] {
   guard record.borrow is Ok(borrow) &&
     input_cursor(value, borrow.slot) is Some(cursor) &&
     @decode.closed_object(cursor, [
@@ -43,12 +43,12 @@ fn cancellation_append_plan(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   original : (@host.ClientJournalPhysicalRow, @host.ClientRunJournalEncoding),
-  terminal : () -> Result[Bool, Int],
+  terminal : () -> Result[Bool, Int32],
 ) -> Result[
   @host.ClientCancellationJournalAppendPlan[
     (@host.ClientJournalPhysicalRow, @host.ClientRunJournalEncoding),
   ],
-  @host.ClientCancellationJournalOperationIssue[Int],
+  @host.ClientCancellationJournalOperationIssue[Int32],
 ] {
   let (cancel_id, revision, _) = match
     cancellation_request_fields(value, record) {
@@ -120,7 +120,7 @@ fn cancellation_candidate_writes(
   plan : @host.ClientCancellationJournalAppendPlan[
     (@host.ClientJournalPhysicalRow, @host.ClientRunJournalEncoding),
   ],
-) -> Result[Array[(String, String, Int64?, Bytes)], Int] {
+) -> Result[Array[(String, String, Int64?, Bytes)], Int32] {
   guard plan is @host.AppendCancellation(plan) else { return Ok([]) }
   let original = @host.client_cancellation_append_original(plan)
   let writes : Array[(String, String, Int64?, Bytes)] = []
@@ -156,7 +156,7 @@ fn cancellation_candidate_writes(
 ///|
 fn cancellation_append_packet(
   retained : StoredCancellationAppend,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   guard retained.response is Some(response) else { return Err(-33) }
   let writer = @encode.writer(1048576, 64, 5) catch { _ => return Err(-34) }
   try {
@@ -213,7 +213,7 @@ fn confirm_cancellation_append(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   retained : StoredCancellationAppend,
-) -> Int {
+) -> Int32 {
   match submission_lookup_current(value, record, configuration) {
     Err(code) => return code
     Ok(_) => ()
@@ -284,7 +284,7 @@ fn cancellation_stop_record(
   retained : StoredCancellationAppend,
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-) -> Result[@host.ClientCancellationJournalEncoding?, Int] {
+) -> Result[@host.ClientCancellationJournalEncoding?, Int32] {
   if @host.client_request_identity_relation(retained.run.1.request, request) !=
     @host.SameRequest ||
     @publication.publication_contract_identity(retained.run.1.definition) !=
@@ -316,10 +316,10 @@ fn cancellation_stop_record(
 /// cancellation completion or physical ACK. Negative refusals remain refusals.
 pub fn observe_cancellation_stop_interest(
   nonce : Int64,
-  handle : Int,
-  run : Int,
-  current : Int,
-) -> Int {
+  handle : Int32,
+  run : Int32,
+  current : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.submissions.get(handle) is Some(record) &&
     record.kind == 10 &&
@@ -413,7 +413,7 @@ fn produce_cancellation_append(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if record.output_closed || value.closing || value.runtime_closing {
     return -5
   }
@@ -524,7 +524,7 @@ fn validate_cancellation_append(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard record.produced &&
     !record.output_closed &&
     record.cancellation_append is Some(retained) else {
@@ -594,7 +594,7 @@ fn validate_cancellation_append(
 }
 
 ///|
-fn close_cancellation_append(record : StoredSubmissionProjection) -> Int {
+fn close_cancellation_append(record : StoredSubmissionProjection) -> Int32 {
   guard record.cancellation_append is Some(retained) else { return 0 }
   let code = close_sdk_publication_observation(retained.publication)
   if code != 0 {

@@ -12,7 +12,7 @@ pub enum GroupArrayLimitIssue {
 struct GroupArrayLimit {
   input_law : String
   owner : ProgramOperationResolutionIndex
-  requirement : Int
+  requirement : Int32
   call : @relation.CheckedAggregate
   name : String
   host : @policy.Ceiling
@@ -20,7 +20,7 @@ struct GroupArrayLimit {
   guard_resolution : OperationScalarResolution?
   candidates : Array[@capacity.TargetMembership]
   maximum : Int64
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -36,7 +36,7 @@ pub fn group_array_limit_owner(
 }
 
 ///|
-pub fn group_array_limit_requirement(value : GroupArrayLimit) -> Int {
+pub fn group_array_limit_requirement(value : GroupArrayLimit) -> Int32 {
   value.requirement
 }
 
@@ -75,29 +75,29 @@ pub fn group_array_limit_input_law(value : GroupArrayLimit) -> String {
 }
 
 ///|
-pub fn group_array_limit_candidate_count(value : GroupArrayLimit) -> Int {
+pub fn group_array_limit_candidate_count(value : GroupArrayLimit) -> Int32 {
   value.candidates.length()
 }
 
 ///|
 pub fn group_array_limit_candidate_at(
   value : GroupArrayLimit,
-  index : Int,
+  index : Int32,
 ) -> @capacity.TargetMembership? {
   value.candidates.get(index)
 }
 
 ///|
-pub fn group_array_limit_work(value : GroupArrayLimit) -> Int {
+pub fn group_array_limit_work(value : GroupArrayLimit) -> Int32 {
   value.work
 }
 
 ///|
 pub fn select_group_array_limit(
   owner : ProgramOperationResolutionIndex,
-  requirement : Int,
-  max_work : Int,
-  max_candidates : Int,
+  requirement : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
 ) -> Result[GroupArrayLimit, GroupArrayLimitIssue] {
   select_array_limit(owner, requirement, max_work, max_candidates, false)
 }
@@ -105,9 +105,9 @@ pub fn select_group_array_limit(
 ///|
 pub fn select_analytic_array_limit(
   owner : ProgramOperationResolutionIndex,
-  requirement : Int,
-  max_work : Int,
-  max_candidates : Int,
+  requirement : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
 ) -> Result[GroupArrayLimit, GroupArrayLimitIssue] {
   select_array_limit(owner, requirement, max_work, max_candidates, true)
 }
@@ -115,9 +115,9 @@ pub fn select_analytic_array_limit(
 ///|
 fn select_array_limit(
   owner : ProgramOperationResolutionIndex,
-  requirement : Int,
-  max_work : Int,
-  max_candidates : Int,
+  requirement : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
   analytic : Bool,
 ) -> Result[GroupArrayLimit, GroupArrayLimitIssue] {
   if max_work < 0 || max_candidates < 1 {
@@ -186,7 +186,7 @@ fn select_array_limit(
           physical_equal(aggregate, call) {
           if resolution.site.requirement is @pipeline.RelationRequirement(p) &&
             p.kind is @relation.BoundInteger(name=bound_name, ..) {
-            let cost = Int::min(name.length(), bound_name.length()) + 1
+            let cost = Int32::min(name.length(), bound_name.length()) + 1
             if cost > max_work - work {
               return Err(BudgetExceeded)
             }

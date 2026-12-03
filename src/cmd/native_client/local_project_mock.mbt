@@ -28,7 +28,7 @@ priv struct LocalProjectMockDeclarations {
   mut model_started : Bool
   mut model_environment : (@checked.CheckEnvironment, @checked.CheckEnvironment)?
   mut model_failure : LocalProjectMockModelIssue?
-  mut model_retire_index : Int
+  mut model_retire_index : Int32
   mut closing : Bool
   mut retired : Bool
   _retained_connections : @run_host.ClientProjectConnections
@@ -74,7 +74,7 @@ fn local_project_required_declaration(
 fn local_project_read_mock_declarations(
   project : LocalProjectConfiguration,
   task_limits : @compiler_environment.ModelTaskLimits,
-  include_models? : Bool = true,
+  include_models~ : Bool = true,
 ) -> Result[LocalProjectMockDeclarations, @files.NativeBoundedTextFailure] raise ClientStop {
   if project.metadata.lock_file() is Some(_) {
     stop("LocalProjectBindingsUnavailable")

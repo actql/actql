@@ -37,8 +37,8 @@ fn optional(matches : @argparse.Matches, name : String) -> String? {
 fn required_int(
   matches : @argparse.Matches,
   name : String,
-) -> Int raise CommandStop {
-  let parsed : Int = @string.from_str(required(matches, name)) catch {
+) -> Int32 raise CommandStop {
+  let parsed : Int32 = @string.from_str(required(matches, name)) catch {
     _ => stop("invalid integer option --" + name)
   }
   parsed
@@ -335,10 +335,10 @@ priv struct ControlEnvironment {
   journal_path : String
   max_record_bytes : Int64
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
-  max_operations : Int
-  max_transfers : Int
+  max_operations : Int32
+  max_transfers : Int32
   max_bytes : Int64
 }
 
@@ -379,7 +379,7 @@ fn open_control_environment(
 /// Site. This does not reselect runtime, read Store or prove authorization.
 fn holder_site_active_runtime_current(
   site : @site.ExecutionSite,
-  generation : Int,
+  generation : Int32,
   active : @bundle.NativeActiveRuntimeBinding,
 ) -> Bool {
   @site.site_binding_current(
@@ -394,7 +394,7 @@ fn open_site_environment(
   matches : @argparse.Matches,
   process_hold_id : String,
   entry : ResidentInitialControl,
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Result[SiteEnvironment, SiteEnvironmentOpenCustody] raise CommandStop {
   let max_file_bytes = required_int64(matches, "max-file-bytes")
   let max_record_bytes = required_int64(matches, "max-record-bytes")
@@ -886,7 +886,7 @@ priv struct RunningHolder {
   attempt : String
   request : @remote.DispatchRequest
   mut next_report_ms : UInt64
-  mut reported_revision : Int?
+  mut reported_revision : Int32?
   releases : Map[String, @remote.DispatchRequest]
 }
 
@@ -894,9 +894,9 @@ priv struct RunningHolder {
 /// Acceptance evidence only: defer an actual nonempty reclaim pass. The empty
 /// startup scan must complete normally before the first holder can start.
 fn skip_reclaim(
-  failures : Ref[Int],
-  pending : Int,
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  failures : Ref[Int32],
+  pending : Int32,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Bool {
   if failures.val <= 0 || pending == 0 {
     return false
@@ -934,8 +934,8 @@ fn reclaim_orphaned_outputs(
   replay_journal : Ref[ControlReplayJournalCustody?],
   failed_store : Ref[@publication_store.NativePublicationStoreOpenFailure?],
   slot_progress : Ref[ControlTerminalClose],
-  failures : Ref[Int],
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  failures : Ref[Int32],
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> OrphanReclaim {
   let publication_root = settings.root
   let close_held = fn(store : @publication_store.Store) -> OrphanReclaim {
@@ -1032,7 +1032,7 @@ fn reclaim_orphaned_outputs(
   let remaining = @resident_host.reclaim_resident_output_intents(journal, store)
   if remaining
     is Err(
-      @resident_host.OutputPayloadStore(@publication_store.RecoveryRequired)
+      @resident_host.OutputPayloadStore(@publication_store.RecoveryRequired),
     ) {
     for intent in intents {
       report_progress("allocation-reconciliation-intent", [
@@ -1071,7 +1071,7 @@ priv struct StoppedReleaseRecovery {
   mut transfer_journal : @transfer_journal.Journal?
   input_cleanup_resources : HolderPartialOutputResources
   mut input_cleanup_paths : (String, String?)?
-  input_cleanup_step : Ref[Int]
+  input_cleanup_step : Ref[Int32]
   mut physical_cleanup : (() -> Bool)?
   mut physical_cleanup_done : Bool
   release_failure_hook : StoppedReleaseFailureHook
@@ -1106,8 +1106,8 @@ fn open_release_recovery(
 ///|
 fn close_recovery_bundle(
   owner : StoppedReleaseRecovery,
-  failures : Ref[Int],
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  failures : Ref[Int32],
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Bool {
   if owner.bundle_closed {
     return true
@@ -1138,8 +1138,8 @@ fn recover_stopped_release(
   environment : ControlEnvironment,
   request : @remote.DispatchRequest,
   retained : Ref[StoppedReleaseRecovery?],
-  close_failures : Ref[Int],
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  close_failures : Ref[Int32],
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Bool raise CommandStop {
   let identity = @remote.dispatch_request_identity(request)
   let owner = match retained.val {
@@ -1360,7 +1360,7 @@ fn recover_stopped_release(
 fn accepted_request(
   environment : ControlEnvironment,
   attempt : String,
-  failures : Array[Int],
+  failures : Array[Int32],
 ) -> @remote.DispatchRequest? {
   if failures[0] > 0 {
     failures[0] -= 1
@@ -1404,7 +1404,7 @@ fn queue_completed_retained_holder(
   journal : @journal.Journal,
   admission : @resident_host.ResidentRunAdmission,
   delegation : @resident.ResidentSiteDelegation,
-  generation : Int,
+  generation : Int32,
   queue : @resident.ResidentAcceptedQueue,
   intent : @remote.RemoteRetainedInputIntent,
   at : String,
@@ -1463,7 +1463,7 @@ fn replay_output_reports(
   client : @http.Client,
   url : String,
   next : Ref[UInt64],
-  backoff_ms : Int,
+  backoff_ms : Int32,
   cursor_owner : Ref[String],
   delegation : @resident.ResidentSiteDelegation,
   checkpoint : (String) -> Unit,
@@ -1595,10 +1595,10 @@ fn reconcile_saved_cancellation(
   url : String,
   cursor : Ref[String],
   next : Ref[UInt64],
-  backoff_ms : Int,
+  backoff_ms : Int32,
   delegation : @resident.ResidentSiteDelegation,
   recovery : Ref[StoppedReleaseRecovery?],
-  close_failures : Ref[Int],
+  close_failures : Ref[Int32],
 ) -> Unit raise CommandStop {
   if @env.now() < next.val {
     return
@@ -1746,7 +1746,7 @@ fn run_control(
     required_int(matches, "control-envelope-read-failures"),
   ]
   let recovery : Ref[StoppedReleaseRecovery?] = { val: None, }
-  let recovery_close_failures : Ref[Int] = {
+  let recovery_close_failures : Ref[Int32] = {
     val: required_int(matches, "release-recovery-close-failures"),
   }
   let mut holder : RunningHolder? = None
@@ -1765,7 +1765,7 @@ fn run_control(
   let mut orphan_store : @publication_store.Store? = None
   let mut orphan_reconciliation = false
   // Acceptance evidence only: reclaim passes skipped before the first one.
-  let reclaim_failures : Ref[Int] = {
+  let reclaim_failures : Ref[Int32] = {
     val: required_int(matches, "control-reclaim-failures"),
   }
   let cancel_cursor : Ref[String] = { val: "", }
@@ -2828,16 +2828,16 @@ priv struct HolderOutputResources {
   destination_origin : String
   coordinator_authority : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   store_authority : String
-  release_failures : Int
+  release_failures : Int32
   // Acceptance evidence only: result reports withheld after a delivery.
-  mut result_report_failures : Int
+  mut result_report_failures : Int32
   // Acceptance evidence only: the output step at which the holder kills
   // itself with SIGKILL, and the step at which it pauses for `pause_ms`.
   kill_at : String
   pause_at : String
-  pause_ms : Int
+  pause_ms : Int32
 }
 
 ///|
@@ -3054,14 +3054,14 @@ fn serve_holder_output(
   claimant : String,
   executor_entry : ((String) -> Bool)?,
   exclusive_current : () -> Bool,
-  effect_producer? : @resident_host.ResidentEffectProducerExecuted? = None,
+  effect_producer~ : @resident_host.ResidentEffectProducerExecuted? = None,
   // Independent operator installation remains a separate entry. A missing
   // installation refuses evidence access instead of adopting poll policy.
-  effect_catalog_review? : (HolderEffectOriginalPolicyContext) -> Bool = _ => {
+  effect_catalog_review~ : (HolderEffectOriginalPolicyContext) -> Bool = _ => {
     false
   },
-  effect_host_operator? : Ref[HolderEffectHostOperatorInstallation?] = Ref(None),
-  effect_resume_installation? : (@remote.DispatchRequest) -> @effect_review.NativeResidentEffectCloudResumeInstallation? = _ => {
+  effect_host_operator~ : Ref[HolderEffectHostOperatorInstallation?] = Ref(None),
+  effect_resume_installation~ : (@remote.DispatchRequest) -> @effect_review.NativeResidentEffectCloudResumeInstallation? = _ => {
     None
   },
 ) -> Unit {
@@ -4227,13 +4227,13 @@ fn settle_holder_cleanup(
   store : @publication_store.Store,
   failed_cleanups : Array[@resident_host.ResidentOutputIssue],
   payloads : Array[@payload.PublicationPayloadRequest],
-  injected_release_failures : Int,
+  injected_release_failures : Int32,
   checkpoint : (String) -> Unit,
-  close_store? : Bool = true,
+  close_store~ : Bool = true,
 ) -> Unit {
   let identity = @remote.dispatch_request_identity(request)
   let mut wait_ms = 50
-  let next_wait = fn(current : Int) {
+  let next_wait = fn(current : Int32) {
     if current * 2 > 5000 {
       5000
     } else {

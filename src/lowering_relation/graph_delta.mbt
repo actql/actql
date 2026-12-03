@@ -5,9 +5,10 @@ struct PreparedGraphDelta {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphDeltaIssue {
   InvalidGraphDeltaWiring
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_graph_delta_node(

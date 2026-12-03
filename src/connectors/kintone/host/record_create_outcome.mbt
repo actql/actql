@@ -1,11 +1,12 @@
 ///|
+#derive(Debug)
 pub enum RecordCreateOutcomeIssue {
   MappingMismatch
   ForeignPreview
   Values(@catalog.RecordCreateJsonIssue)
   Response(@catalog.RecordMutationIssue)
   Preview(@publication.EffectRowOutcomeIssue)
-} derive(Debug)
+}
 
 ///|
 /// One typed projection retaining the same admitted Preview, original Mapping,
@@ -15,8 +16,8 @@ pub struct RecordCreatePreviewOutcome {
   priv mapping : RecordCreateMapping
   priv request : @catalog.RecordCreateRequest
   priv preview : @publication.EffectPreviewIdentity
-  priv member_index : Int
-  priv row_index : Int
+  priv member_index : Int32
+  priv row_index : Int32
   priv row_cid : String
   priv projected : @catalog.RecordCreateEffectOutcome
 }
@@ -27,9 +28,9 @@ pub fn project_record_create_preview_outcome(
   request : @catalog.RecordCreateRequest,
   response : @catalog.RecordCreateAcknowledgement,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
-  max_value_bytes : Int,
+  member_index : Int32,
+  row_index : Int32,
+  max_value_bytes : Int32,
   write_limits : @catalog.RecordWriteLimits,
   limits : @catalog.RecordMutationLimits,
 ) -> Result[RecordCreatePreviewOutcome, RecordCreateOutcomeIssue] {
@@ -117,8 +118,8 @@ pub fn record_create_preview_outcome_matches(
   mapping : RecordCreateMapping,
   request : @catalog.RecordCreateRequest,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> Bool {
   physical_equal(value.mapping, mapping) &&
   record_create_mapping_is_original(mapping) &&

@@ -31,13 +31,14 @@ pub fn week_start(Options) -> WeekStart?
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum CalendarUnit {
   Day
   Week
   Month
   Quarter
   Year
-} derive(Eq, @debug.Debug)
+}
 
 pub enum Endpoint {
   Literal(String)
@@ -55,6 +56,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -68,32 +70,34 @@ pub(all) enum IssueKind {
   UnknownParameter(String)
   IncompatibleParameter(String)
   ReversedRange
-} derive(Eq, @debug.Debug)
-
-pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
 }
 
+pub(all) struct Limits {
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Operation {
   Bucket
   Series
-} derive(Eq, @debug.Debug)
+}
 
 type Options
 
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WeekStart {
   Monday
   Sunday
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

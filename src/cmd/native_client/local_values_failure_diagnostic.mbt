@@ -14,7 +14,7 @@ fn local_values_command_diagnostic(
 // its cleanup with the caller; counters carry no document, identity or handle.
 fn local_values_failure_tags(
   issue : @local_host.NativeClientValuesWorkIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   emit(10, 9L)
   let family = match issue {

@@ -7,7 +7,7 @@ fn native_static_explanation_value(
       local_stop_submitted_preparation(@local_host.RequestPreparation(issue))
     Err(
       @local_values.Encoding(_)
-      | @local_values.Presentation(ExplanationPresentationLimit)
+      | @local_values.Presentation(ExplanationPresentationLimit),
     ) => stop("LocalStaticExplanationLimit")
     Err(_) => stop("LocalStaticExplanationUnavailable")
     Ok(value) => value
@@ -70,8 +70,8 @@ fn LocalCheckContext::project_request(
   capture : @local_host.NativeLocalJournalCapture,
   input : LocalCheckInput,
   explain : Bool,
-  installed_contracts? : @local_values.ClientInstalledSequenceContracts? = None,
-  explanation_current? : (() -> Bool)? = None,
+  installed_contracts~ : @local_values.ClientInstalledSequenceContracts? = None,
+  explanation_current~ : (() -> Bool)? = None,
 ) -> String raise ClientStop {
   guard original.business is Some(business) &&
     business.request_input is Some(producer) &&
@@ -128,33 +128,34 @@ fn LocalCheckContext::project_request(
     .map(body => @utf8.encode(body).length())
     .unwrap_or(0)
   let report = original.with_business_request(capture, () => {
-    let checked = @local_values.prepare_request_native_document_check(
-      parent,
-      producer,
-      input.document,
-      input.format,
-      input.parameters,
-      input.declarations,
-      self.environment,
-      publication,
-      static_check=!explain,
-    )
+    let checked = Ok(
+      @local_values.prepare_request_native_document_check(
+        parent,
+        producer,
+        input.document,
+        input.format,
+        input.parameters,
+        input.declarations,
+        self.environment,
+        publication,
+        static_check=!explain,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     if explain {
       match checked {
         Err(issue) =>
           local_stop_submitted_preparation(@local_host.Request(issue))
         Ok(_) => ()
       }
-      let kind = match
-        @local_values.finish_request_checked_computation(
-          parent,
-          producer,
-          self.environment,
-          publication,
-        ) {
-        Err(issue) =>
-          local_stop_submitted_preparation(@local_host.Request(issue))
-        Ok(value) => value
+      let kind = @local_values.finish_request_checked_computation(
+        parent,
+        producer,
+        self.environment,
+        publication,
+      ) catch {
+        issue => local_stop_submitted_preparation(@local_host.Request(issue))
       }
       let view = if kind == @local_values.Effect {
         guard business.request_body is None else {
@@ -193,8 +194,8 @@ fn LocalCheckContext::project_request(
               self.environment,
               contracts,
             ) {
-            Ok(value) => value
-            Err(issue) => {
+            ModelsPrepared(value) => value
+            ModelPlanDeclined(issue) => {
               original.retain_primary(CommandBusinessModelGraph(issue))
               stop("LocalOriginalModelGraphUnavailable")
             }
@@ -235,19 +236,17 @@ fn LocalCheckContext::project_request(
           }
           native_static_explanation_value(report)
         } else {
-          match
-            @local_values.request_prepared_static_plan_view(
-              parent,
-              producer,
-              native_request_manifests,
-              65536,
-              8192,
-              64,
-              infers~,
-            ) {
-            Err(issue) =>
+          @local_values.request_prepared_static_plan_view(
+            parent,
+            producer,
+            native_request_manifests,
+            65536,
+            8192,
+            64,
+            infers~,
+          ) catch {
+            issue =>
               local_stop_submitted_preparation(@local_host.Request(issue))
-            Ok(value) => value
           }
         }
         @local_host.return_native_client_submitted_request_body(body).unwrap_or_else(() => {
@@ -315,8 +314,8 @@ fn LocalCheckContext::project_request(
               self.environment,
               contracts,
             ) {
-            Ok(value) => value.map(original => original.graph)
-            Err(issue) => {
+            ModelsPrepared(value) => value.map(original => original.graph)
+            ModelPlanDeclined(issue) => {
               original.retain_primary(CommandBusinessModelGraph(issue))
               stop("LocalOriginalModelGraphUnavailable")
             }
@@ -349,13 +348,10 @@ fn LocalCheckContext::project_request(
         business.request_body = None
         reply
       } else {
-        match
-          @local_values.request_prepared_static_plan_view(
-            parent, producer, native_request_manifests, 65536, 8192, 64,
-          ) {
-          Err(issue) =>
-            local_stop_submitted_preparation(@local_host.Request(issue))
-          Ok(value) => value
+        @local_values.request_prepared_static_plan_view(
+          parent, producer, native_request_manifests, 65536, 8192, 64,
+        ) catch {
+          issue => local_stop_submitted_preparation(@local_host.Request(issue))
         }
       }
       if explanation_current is Some(_) {
@@ -406,10 +402,10 @@ fn LocalCheckContext::project_request(
           @local_values.Preparation(@local_values.Parameters(value)) =>
             Some(@preparation.OriginalParametersIssue(value))
           @local_values.Preparation(
-            @local_values.ProgramJson(@local_values.Syntax(value))
+            @local_values.ProgramJson(@local_values.Syntax(value)),
           ) => Some(@preparation.OriginalProgramIssue(value))
           @local_values.Publication(
-            @source_publication.Publication(@source_publication.Declarations)
+            @source_publication.Publication(@source_publication.Declarations),
           ) => Some(@preparation.OriginalDeclarationsIssue)
           _ => None
         }

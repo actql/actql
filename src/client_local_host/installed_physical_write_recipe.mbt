@@ -3,21 +3,21 @@
 // Common retains it unchanged and adds only its existing JSON/capture/control
 // constructors. Neither the quote nor transfer bound admits a physical attempt.
 pub fn installed_physical_write_recipe_capacities(
-  body_bytes : Int,
-  body_nodes : Int,
-  body_depth : Int,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
-  request_bytes : Int,
-  recovery_bytes : Int,
-  response_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  body_bytes : Int32,
+  body_nodes : Int32,
+  body_depth : Int32,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
+  request_bytes : Int32,
+  recovery_bytes : Int32,
+  response_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   physical : @execution.ExecutionCapacity,
-  control_wire_bytes? : Int? = None,
-  request_construction? : @execution.ExecutionCapacity? = None,
+  control_wire_bytes~ : Int32? = None,
+  request_construction~ : @execution.ExecutionCapacity? = None,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   let control_bytes = control_wire_bytes.unwrap_or(stored_bytes)
   if control_bytes < 1 ||
@@ -103,9 +103,9 @@ pub fn installed_physical_write_recipe_capacities(
 /// combine it with its retained inputs before entering the warm constructor.
 /// Recovery remains a separate document on the installed recovery route.
 pub fn installed_physical_write_preview_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   local_file_store_json_capacity(bytes, nodes, depth)
 }
@@ -117,9 +117,9 @@ pub fn installed_physical_write_preview_capacity(
 // actual returned values; completion is still the SAME operation token's duty.
 pub fn installed_file_effect_constructor_capacity(
   provider : @execution.ExecutionCapacity,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[@execution.ExecutionCapacity, ClientInstalledManagedRunIssue] {
   guard installed_json_effect_request_construction_capacity(
       provider, bytes, nodes, depth,

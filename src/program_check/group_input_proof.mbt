@@ -35,9 +35,9 @@ fn group_input_proof(
   units : Array[BuiltUnit],
   source : GroupAggregateSource,
   limit : @context.GroupArrayLimit,
-  candidate : Int,
+  candidate : Int32,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> GroupInputProof raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, 1)

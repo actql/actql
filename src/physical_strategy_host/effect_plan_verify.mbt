@@ -4,13 +4,13 @@
 /// verified Result cursor; this owner is not an Effect apply permit.
 struct CapturedEffectPlanVerifier {
   preview : CapturedEffectPreviewInputs
-  preview_index : Int
+  preview_index : Int32
   terminal : @results.EffectPlanTerminal?
   command : @results.EffectCommandInputBinding?
   published_target : CapturedEffectCommandTarget?
   input_key : CapturedEffectCommandKeyValidation?
   literals : @results.EffectMappingLiterals
-  mut next_row : Int
+  mut next_row : Int32
   mut live : Bool
 }
 
@@ -19,7 +19,7 @@ struct CapturedEffectPlanVerifier {
 /// input. The proof is tied to the live Preview and physical input owner.
 struct CapturedEffectPlanProof {
   preview : CapturedEffectPreviewInputs
-  preview_index : Int
+  preview_index : Int32
   input : CapturedEffectInput
   published_target : CapturedEffectCommandTarget?
   input_key : CapturedEffectCommandKeyValidation?
@@ -38,7 +38,7 @@ priv enum CapturedEffectProposalPhase {
 /// retain row payloads or authorize a physical Effect dispatch.
 struct CapturedEffectProposalPlan {
   inputs : CapturedEffectInputs
-  member_index : Int
+  member_index : Int32
   input : CapturedEffectInput
   terminal : @results.EffectPlanTerminal?
   create_terminal : @results.EffectCreateRowTerminal?
@@ -46,11 +46,12 @@ struct CapturedEffectProposalPlan {
   published_target : CapturedEffectCommandTarget?
   input_key : CapturedEffectCommandKeyValidation?
   literals : @results.EffectMappingLiterals
-  mut next_row : Int
+  mut next_row : Int32
   mut phase : CapturedEffectProposalPhase
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectProposalIssue {
   InvalidMember
   NotReady
@@ -64,7 +65,7 @@ pub(all) enum CapturedEffectProposalIssue {
   Create(@results.EffectCreateRowIssue)
   Command(@results.EffectCommandRowIssue)
   SelectorEncoding
-} derive(Debug)
+}
 
 ///|
 /// Select the checked Plan once for a live captured source before the private
@@ -72,11 +73,11 @@ pub(all) enum CapturedEffectProposalIssue {
 /// Result export that seals the source Artifact.
 pub fn prepare_captured_effect_proposal_plan(
   inputs : CapturedEffectInputs,
-  member_index : Int,
-  max_fields : Int,
-  max_work : Int,
-  published_target? : CapturedEffectCommandTarget? = None,
-  input_key? : CapturedEffectCommandKeyValidation? = None,
+  member_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  published_target~ : CapturedEffectCommandTarget? = None,
+  input_key~ : CapturedEffectCommandKeyValidation? = None,
 ) -> Result[CapturedEffectProposalPlan, CapturedEffectProposalIssue] {
   if max_fields < 0 || max_work < 0 {
     return Err(Plan(@results.EffectPlanBindingIssue::InvalidLimits))
@@ -216,7 +217,7 @@ fn captured_effect_proposal_plan_current(
 /// Command and create projectors keep their independently selected recipe.
 pub fn captured_effect_proposal_plan_staged_rows(
   value : CapturedEffectProposalPlan,
-) -> Int? {
+) -> Int32? {
   if value.terminal is None || value.command is Some(_) {
     return None
   }
@@ -228,7 +229,7 @@ pub fn captured_effect_proposal_plan_staged_rows(
 /// command, create or typed literal keeps the caller's original full quote.
 pub fn captured_effect_proposal_plan_field_only_count(
   value : CapturedEffectProposalPlan,
-) -> Int? {
+) -> Int32? {
   if value.command is Some(_) {
     return None
   }
@@ -248,13 +249,13 @@ pub fn captured_effect_proposal_plan_field_only_count(
 pub fn project_captured_effect_proposal_row(
   value : CapturedEffectProposalPlan,
   source_row : @identity.CanonicalValue,
-  source_row_index : Int,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_encode? : ((Int, Int, Int, Int) -> Bool)? = None,
+  source_row_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_encode~ : ((Int32, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[(String, String), CapturedEffectProposalIssue] {
   if !(value.phase is Ready) {
     return Err(NotReady)
@@ -394,7 +395,7 @@ pub fn project_captured_effect_proposal_row(
 ///|
 pub fn finish_captured_effect_proposal_plan(
   value : CapturedEffectProposalPlan,
-  row_count : Int,
+  row_count : Int32,
 ) -> Result[Unit, CapturedEffectProposalIssue] {
   if !(value.phase is Ready) {
     return Err(NotReady)
@@ -418,13 +419,14 @@ pub fn cancel_captured_effect_proposal_plan(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectPlanInventoryIssue {
   InvalidLimits
   CapacityExceeded
-  ForeignProof(Int)
-  DuplicateProof(Int)
-  MissingProof(Int)
-} derive(Debug)
+  ForeignProof(Int32)
+  DuplicateProof(Int32)
+  MissingProof(Int32)
+}
 
 ///|
 pub(all) enum CapturedEffectPlanVerifyIssue {
@@ -442,11 +444,11 @@ pub(all) enum CapturedEffectPlanVerifyIssue {
 ///|
 pub fn prepare_captured_effect_plan_verifier(
   preview : CapturedEffectPreviewInputs,
-  preview_index : Int,
-  max_fields : Int,
-  max_work : Int,
-  published_target? : CapturedEffectCommandTarget? = None,
-  input_key? : CapturedEffectCommandKeyValidation? = None,
+  preview_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  published_target~ : CapturedEffectCommandTarget? = None,
+  input_key~ : CapturedEffectCommandKeyValidation? = None,
 ) -> Result[CapturedEffectPlanVerifier, CapturedEffectPlanVerifyIssue] {
   guard captured_effect_preview_input_at(preview, preview_index) is Some(input) else {
     return Err(InvalidMember)
@@ -545,12 +547,12 @@ pub fn prepare_captured_effect_plan_verifier(
 pub fn check_captured_effect_plan_row(
   value : CapturedEffectPlanVerifier,
   source_row : @identity.CanonicalValue,
-  source_row_index : Int,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  source_row_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, CapturedEffectPlanVerifyIssue] {
   if !value.live ||
     !captured_effect_optional_command_target_current(
@@ -714,7 +716,7 @@ pub fn finish_captured_effect_plan_verifier(
 pub fn captured_effect_plan_proof_matches(
   proof : CapturedEffectPlanProof,
   preview : CapturedEffectPreviewInputs,
-  preview_index : Int,
+  preview_index : Int32,
 ) -> Bool {
   if !physical_equal(proof.preview, preview) ||
     proof.preview_index != preview_index {
@@ -757,8 +759,8 @@ pub fn captured_effect_plan_proof_matches(
 pub fn check_captured_effect_plan_proofs(
   preview : CapturedEffectPreviewInputs,
   proofs : Array[CapturedEffectPlanProof],
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[Unit, CapturedEffectPlanInventoryIssue] {
   if max_members < 1 || max_work < 1 {
     return Err(InvalidLimits)
@@ -801,7 +803,7 @@ pub fn check_captured_effect_plan_proofs(
 ///|
 fn captured_effect_member_requires_plan_proof(
   identity : @publication.EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> Bool {
   @publication.effect_preview_member_plan_cid(identity, index) is Some(_) ||
   @publication.effect_preview_member_kind(identity, index) == Some("command")

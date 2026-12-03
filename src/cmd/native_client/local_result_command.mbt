@@ -67,7 +67,7 @@ fn LocalCommandResultOriginal::deliver(
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
   child : @argparse.Matches,
-  table? : Bool = false,
+  table~ : Bool = false,
 ) -> String raise ClientStop {
   native_timing_begin(6)
   defer native_timing_end(6)
@@ -190,7 +190,7 @@ fn LocalCommandResultOriginal::deliver(
         1000,
         max_output,
         128,
-        Int::min(16384, max_output),
+        Int32::min(16384, max_output),
       ) {
       Ok(value) => value
       Err(issue) => stop(local_read_issue(issue))

@@ -3,12 +3,12 @@
 /// its immutable bytes in the existing buffer owner for later validation.
 pub fn acquire_result_reader_evidence(
   nonce : Int64,
-  publication : Int,
-  payload_record : Int,
-  current_configuration : Int,
-  result : Int,
-  binding_index : Int,
-  physical_ticket : Int,
+  publication : Int32,
+  payload_record : Int32,
+  current_configuration : Int32,
+  result : Int32,
+  binding_index : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
@@ -110,13 +110,13 @@ pub fn acquire_result_reader_evidence(
 /// The observation is a separate sealed input, not a binding coordinate.
 pub fn validate_saved_result_reader_facts(
   nonce : Int64,
-  publication : Int,
-  payload_record : Int,
-  current_configuration : Int,
-  result : Int,
-  binding_index : Int,
-  observation : Int,
-) -> Int {
+  publication : Int32,
+  payload_record : Int32,
+  current_configuration : Int32,
+  result : Int32,
+  binding_index : Int32,
+  observation : Int32,
+) -> Int32 {
   guard result >= 0 &&
     result < 8 &&
     binding_index >= 0 &&
@@ -157,13 +157,13 @@ pub fn validate_saved_result_reader_facts(
 /// The following snapshot check consumes only the sealed input in that frame.
 pub fn validate_live_result_reader_facts(
   nonce : Int64,
-  publication : Int,
-  payload_record : Int,
-  current_configuration : Int,
-  result : Int,
-  binding_index : Int,
-  observation : Int,
-) -> Int {
+  publication : Int32,
+  payload_record : Int32,
+  current_configuration : Int32,
+  result : Int32,
+  binding_index : Int32,
+  observation : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(publication)
     is Some({ file: None, saved_effect: None, preflight, .. }) &&
@@ -201,13 +201,13 @@ pub fn validate_live_result_reader_facts(
 /// its own current check on write frames and on other publication owners.
 pub fn validate_sealed_result_reader_facts(
   nonce : Int64,
-  publication : Int,
-  payload_record : Int,
-  current_configuration : Int,
-  result : Int,
-  binding_index : Int,
-  observation : Int,
-) -> Int {
+  publication : Int32,
+  payload_record : Int32,
+  current_configuration : Int32,
+  result : Int32,
+  binding_index : Int32,
+  observation : Int32,
+) -> Int32 {
   let binding = validate_original_publication_payload_binding(
     nonce, publication, payload_record, current_configuration, result, binding_index,
   )
@@ -231,13 +231,13 @@ pub fn validate_sealed_result_reader_facts(
 ///|
 fn validate_original_publication_payload_binding(
   nonce : Int64,
-  publication : Int,
-  payload_record : Int,
-  current_configuration : Int,
-  result : Int,
-  binding_index : Int,
-  prepared_reader? : Ref[Int64]? = None,
-) -> Int {
+  publication : Int32,
+  payload_record : Int32,
+  current_configuration : Int32,
+  result : Int32,
+  binding_index : Int32,
+  prepared_reader~ : Ref[Int64]? = None,
+) -> Int32 {
   if selected(nonce) is Some(value) &&
     value.payload_records.get(payload_record) is Some(payload) &&
     payload.source is SavedResult(parent, saved) {
@@ -346,7 +346,7 @@ fn validate_original_publication_payload_binding(
         index: original_result,
         closing: false,
         ..
-      } as request
+      } as request,
     ) &&
     original_parent == publication &&
     original_result == result &&

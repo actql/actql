@@ -1,5 +1,9 @@
 ///|
-fn physical_timestamp_digits(text : String, start : Int, end : Int) -> Int? {
+fn physical_timestamp_digits(
+  text : String,
+  start : Int32,
+  end : Int32,
+) -> Int32? {
   let mut result = 0
   for index in start..<end {
     if text[index] < '0' || text[index] > '9' {
@@ -17,7 +21,7 @@ fn physical_timestamp_digits(text : String, start : Int, end : Int) -> Int? {
 // infer an unknown local timezone. Civil or retained-offset types are not UTC.
 pub fn normalize_timestamp_text(
   text : String,
-  max_input_units : Int,
+  max_input_units : Int32,
 ) -> String? {
   if max_input_units <= 0 ||
     text.length() > max_input_units ||

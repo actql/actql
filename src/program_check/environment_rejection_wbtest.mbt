@@ -24,7 +24,7 @@ test "correct identities do not admit an invalid unused checked contract" {
       )
     catch {
       LocalConstructionFailure::Environment(
-        EnvironmentFailure::Values(@environment.InvalidContract(0, _))
+        EnvironmentFailure::Values(@environment.InvalidContract(0, _)),
       ) => ()
       e => raise e
     } noraise {
@@ -57,7 +57,7 @@ test "Local construction cannot bypass the identity of an unused registry contra
       )
     catch {
       LocalConstructionFailure::Environment(
-        EnvironmentFailure::Registry(@environment.IdentityMismatch(0))
+        EnvironmentFailure::Registry(@environment.IdentityMismatch(0)),
       ) => ()
       e => raise e
     } noraise {

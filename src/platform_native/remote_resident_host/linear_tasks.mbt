@@ -59,7 +59,7 @@ fn resident_linear_computation_graph(graph : @strategy.CheckedDAG) -> Bool {
 fn resident_prepared_task_index(
   prepared : @host.PreparedClientProgram,
   task_key : String,
-) -> Int? {
+) -> Int32? {
   let graph = @host.prepared_client_graph(prepared)
   if @host.prepared_client_acquisition_count(prepared) != 1 ||
     @host.prepared_client_result_count(prepared) != 1 ||
@@ -89,7 +89,7 @@ fn resident_prepared_task_index(
 fn resident_linear_task_index(
   materials : @host.ClientRunMaterials,
   request : @remote.DispatchRequest,
-) -> Int? {
+) -> Int32? {
   guard materials.compilation is @host.Tasks(compilation) &&
     @host.bind_client_task_run(
       materials.prepared,

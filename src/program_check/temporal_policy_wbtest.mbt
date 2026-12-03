@@ -1,5 +1,5 @@
 ///|
-fn temporal_policy_top_k_claim(step : Int) -> @wire.ProgramProofClaim {
+fn temporal_policy_top_k_claim(step : Int32) -> @wire.ProgramProofClaim {
   let reference = "checked-step:" + step.to_string()
   let body = "{\"inputs\":[],\"law_id\":\"actql.bound.top-k\",\"semantic_ref\":\"" +
     reference +

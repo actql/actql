@@ -6,9 +6,9 @@ pub fn client_program_compile_local_effects_with_source_free_policy_body(
   prepared : @publication_host.PreparedClientEffectComputation,
   policy_cid : String,
   policy_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectCompilation,
   ClientProgramEffectCompilationBridgeIssue,

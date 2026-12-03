@@ -412,7 +412,7 @@ pub fn[P, E] complete_prepared_run_operation_response_projection(
   ledger : Ledger,
   original : () -> Result[Unit, E],
   backing : NodeManagedRunOperationBacking,
-  remaining_retention? : Int64? = None,
+  remaining_retention~ : Int64? = None,
 ) -> Result[Unit, NodeManagedRunOperationIssue[E]] {
   match
     check_prepared_run_operation_original(value, prepared, ledger, original) {

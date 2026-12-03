@@ -1,9 +1,9 @@
 ///|
 fn original_match_document(
   wire : String,
-  n : Int,
-  h : Int,
-  d : Int,
+  n : Int32,
+  h : Int32,
+  d : Int32,
 ) -> OriginalStateDocument {
   finish_document_test_read(
     start_original_state_document_read(

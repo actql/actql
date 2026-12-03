@@ -1,8 +1,8 @@
 ///|
 fn declaration_text(source : String) -> String raise {
-  let d = declaration_at(declarations(source), 0).unwrap()
+  let d = @parameter_binding.declaration_at(declarations(source), 0).unwrap()
   let writer = @encode.writer(8000000, 100000, 20000)
-  emit_declaration(d, writer)
+  @parameter_binding.emit_declaration(d, writer)
   @encode.finish(writer)
 }
 
@@ -55,7 +55,7 @@ test "semantic declaration retains defaults and nested meta but removes only ann
 
 ///|
 test "semantic declaration shares text measure hash limits and failure closure" {
-  let d = declaration_at(
+  let d = @parameter_binding.declaration_at(
     declarations(
       (
         #|{"p":{"type":"string","default":"é","meta":{"note":"excluded"}}}
@@ -66,13 +66,13 @@ test "semantic declaration shares text measure hash limits and failure closure" 
   let expected =
     #|{"default":"é","type":"string"}
   let text = @encode.writer(32, 3, 1)
-  emit_declaration(d, text)
+  @parameter_binding.emit_declaration(d, text)
   assert_eq(@encode.finish(text), expected)
   let measure = @encode.measuring_writer(32, 3, 1)
-  emit_declaration(d, measure)
+  @parameter_binding.emit_declaration(d, measure)
   assert_eq(@encode.finish_measurement(measure), 32)
   let hash = @encode.hashing_writer(32, 3, 1)
-  emit_declaration(d, hash)
+  @parameter_binding.emit_declaration(d, hash)
   // Independently computed from the fixed UTF-8 text with Node SHA-256.
   assert_eq(
     @encode.finish_hash(hash),
@@ -81,7 +81,7 @@ test "semantic declaration shares text measure hash limits and failure closure" 
   for (bytes, nodes, depth) in [(31, 3, 1), (32, 2, 1), (32, 3, 0)] {
     let writer = @encode.writer(bytes, nodes, depth)
     let failed = try {
-      emit_declaration(d, writer)
+      @parameter_binding.emit_declaration(d, writer)
       false
     } catch {
       _ => true

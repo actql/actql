@@ -1,9 +1,9 @@
 ///|
 fn property_pipeline(
-  node_id : Int,
+  node_id : Int32,
   output_name : String,
   extra : String,
-  input_name? : String = "seed",
+  input_name~ : String = "seed",
 ) -> @pipeline_typing.CheckedPipeline {
   @pipeline_typing.check_carriers(
     cursor(

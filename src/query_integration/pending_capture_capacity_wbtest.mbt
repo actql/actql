@@ -15,7 +15,7 @@ fn pending_capture_capacity(
 
 ///|
 fn pending_capture_requirement(
-  id? : String = "pending-capacity",
+  id~ : String = "pending-capacity",
 ) -> @planning.QueryRequirement raise {
   let (program, sequence) = query_program_fixture(id~)
   @planning.prepare_query_requirement(

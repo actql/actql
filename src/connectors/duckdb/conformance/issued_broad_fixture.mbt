@@ -16,21 +16,21 @@ struct IssuedBroadFixture {
 fn issued_fixture_checked(
   environment_json : String,
   environment_cid : String,
-  source_override? : String? = None,
-  join? : Bool = false,
-  sga? : Bool = false,
-  tea? : Bool = false,
-  veca? : Bool = false,
-  components? : Bool = false,
-  components_rows? : Int64 = 2L,
-  reach? : Bool = false,
-  shortest? : Bool = false,
-  traverse? : Bool = false,
-  traverse_paths? : Bool = false,
-  sga_rows? : Int64? = None,
-  sga_derived_rows? : Int64? = None,
-  sequence_match? : Bool = false,
-  numeric? : Bool = false,
+  source_override~ : String? = None,
+  join~ : Bool = false,
+  sga~ : Bool = false,
+  tea~ : Bool = false,
+  veca~ : Bool = false,
+  components~ : Bool = false,
+  components_rows~ : Int64 = 2L,
+  reach~ : Bool = false,
+  shortest~ : Bool = false,
+  traverse~ : Bool = false,
+  traverse_paths~ : Bool = false,
+  sga_rows~ : Int64? = None,
+  sga_derived_rows~ : Int64? = None,
+  sequence_match~ : Bool = false,
+  numeric~ : Bool = false,
 ) -> @program_check.CheckedProgram raise {
   let source =
     #|{"version":"actql/0.1","id":"p","params":{"minimum":{"type":"number","nullable":false}},"stages":[{"id":"a","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id > $minimum","as":"filtered"},{"select":["id"],"as":"captured"}],"results":{"r":{"from":"captured","fields":["id"]}}}],"results":{"out":{"from":{"stage":"a","result":"r"}}}}
@@ -163,8 +163,8 @@ fn issued_fixture_checked(
 ///|
 fn issued_fixture_consumer(
   owner : @lower.BoundPrepared,
-  steps? : String = "[{\"select\":[\"id\"]}]",
-  target? : @pipeline.Target = Step(1),
+  steps~ : String = "[{\"select\":[\"id\"]}]",
+  target~ : @pipeline.Target = Step(1),
 ) -> @lower.BoundPrepared {
   let pipeline = @pipeline.check_with_evidence(
     cursor(steps),
@@ -210,8 +210,8 @@ fn issued_fixture_preparation(
   registry_json : String,
   values_json : String,
   fragment_json : String,
-  output_rows : Int,
-  checked_override? : @program_check.CheckedProgram? = None,
+  output_rows : Int32,
+  checked_override~ : @program_check.CheckedProgram? = None,
 ) -> (@duckdb_query.DuckDBQueryPreparation, @lower.BoundPrepared) raise {
   let checked = match checked_override {
     Some(checked) => checked
@@ -284,7 +284,7 @@ pub fn issued_broad_create(
   fragment_json : String,
   query_json : String,
   evidence_json : String,
-  output_rows : Int,
+  output_rows : Int32,
   verify : (@duckdb_query.DuckDBBroadAttempt) -> Bool,
 ) -> IssuedBroadFixture {
   try {
@@ -402,7 +402,7 @@ pub fn issued_broad_sql(value : IssuedBroadFixture, metadata : Bool) -> String {
 #export_name("issuedBroadParameter")
 pub fn issued_broad_parameter(
   value : IssuedBroadFixture,
-  index : Int,
+  index : Int32,
 ) -> String {
   try {
     let writer = @encode.writer(1000, 100, 10)
@@ -420,7 +420,7 @@ pub fn issued_broad_parameter(
 #export_name("issuedBroadMetadata")
 pub fn issued_broad_metadata(
   value : IssuedBroadFixture,
-  rows : Int,
+  rows : Int32,
   names : String,
   data : String,
 ) -> Bool {
@@ -455,7 +455,7 @@ pub fn issued_broad_begin(value : IssuedBroadFixture, names : String) -> Bool {
 #export_name("issuedBroadAccept")
 pub fn issued_broad_accept(
   value : IssuedBroadFixture,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Bool {
   @duckdb_query.accept_duckdb_broad_chunk(value.attempt, rows, columns(data))
@@ -469,7 +469,7 @@ pub fn issued_broad_finish(value : IssuedBroadFixture) -> Bool {
 }
 
 ///|
-fn issued_execution_limits(rows : Int) -> @execution.SequenceExecutionLimits {
+fn issued_execution_limits(rows : Int32) -> @execution.SequenceExecutionLimits {
   let values : @execution.ValueLimits = {
     max_nodes: 10000,
     max_text_bytes: 10000,
@@ -494,7 +494,7 @@ fn issued_execution_limits(rows : Int) -> @execution.SequenceExecutionLimits {
 #export_name("issuedBroadComplete")
 pub fn issued_broad_complete(
   value : IssuedBroadFixture,
-  artifact_bytes : Int,
+  artifact_bytes : Int32,
 ) -> Bool {
   guard @duckdb_query.complete_duckdb_broad_capture(
       value.issuer,
@@ -510,7 +510,7 @@ pub fn issued_broad_complete(
 
 ///|
 fn issued_broad_completion_limits(
-  artifact_bytes : Int,
+  artifact_bytes : Int32,
 ) -> @duckdb_query.DuckDBBroadCompletionLimits {
   {
     execution: issued_execution_limits(100),
@@ -564,7 +564,7 @@ pub fn issued_broad_consumer(
 pub fn issued_broad_consume_input(
   value : IssuedBroadFixture,
   bound : @execution.BoundProducerInput,
-  rows : Int,
+  rows : Int32,
 ) -> String {
   guard @execution.execute_generated_sequence(
       value.consumer,
@@ -614,7 +614,7 @@ pub fn issued_broad_document(value : IssuedBroadFixture) -> String {
 pub fn issued_broad_bind(
   value : IssuedBroadFixture,
   observation : @duckdb_query.DuckDBBroadObservation,
-  rows : Int,
+  rows : Int32,
 ) -> String {
   guard @duckdb_query.bind_captured_duckdb_broad_input(
       value.issuer,

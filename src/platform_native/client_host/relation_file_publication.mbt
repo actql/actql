@@ -3,7 +3,7 @@
 /// publication authority remain at the actual Work/service boundaries.
 pub fn NativeClientRelationFileWork::publication_limits(
   self : NativeClientRelationFileWork,
-  max_payload_bytes : Int,
+  max_payload_bytes : Int32,
 ) -> (@execution.RetainedRowDecodeLimits, @host.PublicationOutputExportLimits)? {
   match (self.plan, self.access.source) {
     (QueryFileExecution(requirements), _) =>
@@ -31,7 +31,7 @@ pub fn NativeClientRelationFileWork::publication_limits(
 ///|
 pub fn NativeClientRelationFileWork::publication_entry_limits(
   self : NativeClientRelationFileWork,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   match self.plan {
     QueryFileExecution(requirements) =>
       requirements.publication_entry_limits(self.prepared)
@@ -136,9 +136,9 @@ pub fn NativeClientRelationFileWork::publication_invocation_failure(
 /// This issues once on the same Run and cannot substitute an empty audit.
 pub fn NativeClientRelationFileWork::publication_invocation(
   self : NativeClientRelationFileWork,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     Array[@publication.RunEvidenceValue],
@@ -168,9 +168,9 @@ pub fn NativeClientRelationFileWork::publication_invocation(
 ///|
 fn NativeClientRelationFileWork::publication_invocation_original(
   self : NativeClientRelationFileWork,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     Array[@publication.RunEvidenceValue],
@@ -392,10 +392,10 @@ pub fn NativeClientRelationFileWork::install_publication_service(
   store : @publication_store.Store,
   namespace_id : String,
   authorize : (@native_publication.NativeRunPublicationAuthorization) -> Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  request_authorize? : ((
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  request_authorize~ : ((
     @publication.PublicationRequestContext,
     @native_publication.NativeRunPublicationAuthorization,
   ) -> Bool)? = None,
@@ -443,10 +443,10 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
   intent : @native_publication.NativeRunPublicationIntent,
   occurrence : @native_publication.NativeRunPublicationOccurrence,
   limits : @host.PublicationOutputExportLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  model_leader? : NativeClientMockModelWork? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  model_leader~ : NativeClientMockModelWork? = None,
 ) -> Result[
   @native_publication.NativePreparedCapturedRunPublication,
   NativeClientSourcePublicationIssue,

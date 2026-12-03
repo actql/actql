@@ -1,7 +1,7 @@
 ///|
 /// The fixture selects disposable 64-page arenas. These are not product limits.
 struct BootstrapTestOriginal {
-  identity : Int
+  identity : Int32
 }
 
 ///|

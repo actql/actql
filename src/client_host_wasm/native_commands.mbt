@@ -2,11 +2,11 @@
 /// Pre-reserved Core SQL/parameter projection. A command is neither physical
 /// dispatch, a durable invocation record nor permission to repeat a query.
 priv struct StoredNativeCommand {
-  attempt : Int
-  kind : Int
+  attempt : Int32
+  kind : Int32
   slot : @buffers.BufferSlot?
-  physical_ticket : Int
-  reservation_issue : Int
+  physical_ticket : Int32
+  reservation_issue : Int32
   account : @buffers.BufferBorrow
   mut invoked : Bool
   mut produced : Bool
@@ -17,12 +17,12 @@ priv struct StoredNativeCommand {
 ///|
 pub fn reserve_native_command(
   nonce : Int64,
-  attempt : Int,
-  kind : Int,
-  account_input : Int,
-  physical_ticket : Int,
+  attempt : Int32,
+  kind : Int32,
+  account_input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_attempts.get(attempt) is Some(record) &&
     record.outcome is Some(Ok(_)) &&
@@ -87,7 +87,7 @@ pub fn reserve_native_command(
 }
 
 ///|
-pub fn produce_native_command(nonce : Int64, handle : Int) -> Int {
+pub fn produce_native_command(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_commands.get(handle) is Some(command) &&
     value.native_attempts.get(command.attempt) is Some(record) &&
@@ -169,7 +169,7 @@ pub fn produce_native_command(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn native_command_length(nonce : Int64, handle : Int) -> Int {
+pub fn native_command_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_commands.get(handle)
     is Some({ produced: true, slot: Some(slot), .. }) else {
@@ -179,7 +179,7 @@ pub fn native_command_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_native_command(nonce : Int64, handle : Int) -> Int {
+pub fn close_native_command(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_commands.get(handle) is Some(command) else {
     return -2

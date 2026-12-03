@@ -60,7 +60,7 @@ fn store_target_fixture(
 }
 
 ///|
-fn store_target_alias() -> UpdateTargetAlias {
+fn store_target_alias() -> @query_program.UpdateTargetAlias {
   {
     name: [
       { value: "storage", quoted: false, },
@@ -73,9 +73,11 @@ fn store_target_alias() -> UpdateTargetAlias {
 }
 
 ///|
-fn store_target_publication(kind : String) -> StoreTargetPublication {
+fn store_target_publication(
+  kind : String,
+) -> @query_program.StoreTargetPublication {
   let (mappings, catalogs) = store_target_fixture(kind)
-  bind_store_target_publication(
+  @query_program.bind_store_target_publication(
     mappings,
     catalogs,
     [store_target_alias()],
@@ -86,23 +88,23 @@ fn store_target_publication(kind : String) -> StoreTargetPublication {
 ///|
 test "STORE relation selection retains original environment and installation" {
   let (mappings, catalogs) = store_target_fixture("relation")
-  let publication = bind_store_target_publication(
+  let publication = @query_program.bind_store_target_publication(
     mappings,
     catalogs,
     [store_target_alias()],
     1000,
   ).unwrap()
-  let selected = resolve_store_target_binding(
+  let selected = @query_program.resolve_store_target_binding(
     publication,
     store_target_alias().name,
     100,
   ).unwrap()
   assert_eq(
-    resolved_store_target(selected),
+    @query_program.resolved_store_target(selected),
     ("connector://storage/archive", "mapping:fixture.archive.v1"),
   )
   assert_eq(
-    resolved_store_target_identity(selected),
+    @query_program.resolved_store_target_identity(selected),
     (
       "sha256:686a0c4b0f6c94a9727f0d3971d4898602c37f7e80eeffb4205d17711f30a987",
       "sha256:0b87a8caf4ee5b16c681c989bd20f746342c787b6cd4fd5cc8354f7e8b3cce87",
@@ -110,19 +112,22 @@ test "STORE relation selection retains original environment and installation" {
       store_target_alias().installation_owner_cid,
     ),
   )
-  assert_true(resolved_store_target_command(selected) is None)
+  assert_true(@query_program.resolved_store_target_command(selected) is None)
   assert_true(
-    physical_equal(store_target_publication_catalogs(publication), catalogs),
+    physical_equal(
+      @query_program.store_target_publication_catalogs(publication),
+      catalogs,
+    ),
   )
   assert_true(
     physical_equal(
-      store_target_publication_environment(publication),
+      @query_program.store_target_publication_environment(publication),
       @environment.mapping_shape_environment(mappings),
     ),
   )
   assert_true(
     physical_equal(
-      resolved_store_target_mapping(selected),
+      @query_program.resolved_store_target_mapping(selected),
       @environment.mapping_shape_at(mappings, 0).unwrap(),
     ),
   )
@@ -131,16 +136,16 @@ test "STORE relation selection retains original environment and installation" {
 ///|
 test "STORE object selection retains the complete original Mapping Command pair" {
   let publication = store_target_publication("object")
-  let selected = resolve_store_target_binding(
+  let selected = @query_program.resolve_store_target_binding(
     publication,
     store_target_alias().name,
     100,
   ).unwrap()
-  let pair = resolved_store_target_command(selected).unwrap()
+  let pair = @query_program.resolved_store_target_command(selected).unwrap()
   assert_true(
     physical_equal(
       @environment.store_command_mapping(pair),
-      resolved_store_target_mapping(selected),
+      @query_program.resolved_store_target_mapping(selected),
     ),
   )
   let target = @environment.store_command_target(pair)
@@ -151,7 +156,7 @@ test "STORE object selection retains the complete original Mapping Command pair"
     "sha256:2024e0f48c6f29f89e2c602a46923697183b70ff9fb2be1db847a1374c630c94",
   )
   assert_eq(
-    resolved_store_target_identity(selected),
+    @query_program.resolved_store_target_identity(selected),
     (
       "sha256:e0d5277f49f58186ffc6f914421db46d284cfd9937d7ad31c90a29fba417f342",
       "sha256:95de148023f83b5ef6a9a4f0e6453ef5a68b7bae5867d58b10feab0e6309d516",
@@ -164,7 +169,7 @@ test "STORE object selection retains the complete original Mapping Command pair"
 ///|
 test "STORE counts every structural Mapping before SET types or grants" {
   assert_eq(
-    resolve_store_target_binding(
+    @query_program.resolve_store_target_binding(
       store_target_publication("ambiguous"),
       store_target_alias().name,
       100,
@@ -172,7 +177,7 @@ test "STORE counts every structural Mapping before SET types or grants" {
     AmbiguousMapping,
   )
   assert_eq(
-    resolve_store_target_binding(
+    @query_program.resolve_store_target_binding(
       store_target_publication("nonstore"),
       store_target_alias().name,
       100,
@@ -185,7 +190,7 @@ test "STORE counts every structural Mapping before SET types or grants" {
     { value: "other", quoted: false, },
   ]
   assert_eq(
-    resolve_store_target_binding(publication, absent, 100).unwrap_err(),
+    @query_program.resolve_store_target_binding(publication, absent, 100).unwrap_err(),
     UnresolvedTarget,
   )
 }
@@ -195,24 +200,32 @@ test "STORE publication owns alias arrays and refuses duplicate logical targets"
   let (mappings, catalogs) = store_target_fixture("relation")
   let target_alias = store_target_alias()
   let aliases = [target_alias]
-  let publication = bind_store_target_publication(
+  let publication = @query_program.bind_store_target_publication(
     mappings, catalogs, aliases, 1000,
   ).unwrap()
   aliases.clear()
   target_alias.name.clear()
   assert_true(
-    resolve_store_target_binding(publication, store_target_alias().name, 100)
+    @query_program.resolve_store_target_binding(
+      publication,
+      store_target_alias().name,
+      100,
+    )
     is Ok(_),
   )
   let target_alias = store_target_alias()
-  let duplicate = bind_store_target_publication(
+  let duplicate = @query_program.bind_store_target_publication(
     mappings,
     catalogs,
     [target_alias, target_alias],
     1000,
   ).unwrap()
   assert_eq(
-    resolve_store_target_binding(duplicate, target_alias.name, 100).unwrap_err(),
+    @query_program.resolve_store_target_binding(
+      duplicate,
+      target_alias.name,
+      100,
+    ).unwrap_err(),
     AmbiguousTarget,
   )
 }
@@ -222,7 +235,7 @@ test "STORE rejects a copied equal CID environment and malformed publication" {
   let (mappings, catalogs) = store_target_fixture("relation")
   let (_, copied_catalogs) = store_target_fixture("relation")
   assert_eq(
-    bind_store_target_publication(
+    @query_program.bind_store_target_publication(
       mappings,
       copied_catalogs,
       [store_target_alias()],
@@ -232,11 +245,16 @@ test "STORE rejects a copied equal CID environment and malformed publication" {
   )
   let invalid = { ..store_target_alias(), installation_owner_cid: "not-a-cid", }
   assert_eq(
-    bind_store_target_publication(mappings, catalogs, [invalid], 1000).unwrap_err(),
+    @query_program.bind_store_target_publication(
+      mappings,
+      catalogs,
+      [invalid],
+      1000,
+    ).unwrap_err(),
     InvalidPublication,
   )
   assert_eq(
-    bind_store_target_publication(
+    @query_program.bind_store_target_publication(
       mappings,
       catalogs,
       [store_target_alias()],
@@ -250,29 +268,38 @@ test "STORE rejects a copied equal CID environment and malformed publication" {
 test "STORE publication and resolution charge their complete bounded inventory" {
   let (mappings, catalogs) = store_target_fixture("object")
   let aliases = [store_target_alias()]
-  let publication = bind_store_target_publication(
+  let publication = @query_program.bind_store_target_publication(
     mappings, catalogs, aliases, 1000,
   ).unwrap()
-  let exact = store_target_publication_work(publication)
+  let exact = @query_program.store_target_publication_work(publication)
   // Alias(3), Mapping(1), writable(2), rule(1), fields(2), permission(1), Catalog and Command(2).
   assert_eq(exact, 12)
   assert_true(
-    bind_store_target_publication(mappings, catalogs, aliases, exact) is Ok(_),
+    @query_program.bind_store_target_publication(
+      mappings, catalogs, aliases, exact,
+    )
+    is Ok(_),
   )
   assert_eq(
-    bind_store_target_publication(mappings, catalogs, aliases, exact - 1).unwrap_err(),
+    @query_program.bind_store_target_publication(
+      mappings,
+      catalogs,
+      aliases,
+      exact - 1,
+    ).unwrap_err(),
     WorkLimit,
   )
   // Two name parts on each side, one comparison, and one candidate.
   assert_true(
-    resolve_store_target_binding(publication, aliases[0].name, 6) is Ok(_),
+    @query_program.resolve_store_target_binding(publication, aliases[0].name, 6)
+    is Ok(_),
   )
   assert_eq(
-    resolve_store_target_binding(publication, aliases[0].name, 5).unwrap_err(),
+    @query_program.resolve_store_target_binding(publication, aliases[0].name, 5).unwrap_err(),
     WorkLimit,
   )
   assert_true(
-    resolve_concrete_store_target_binding(
+    @query_program.resolve_concrete_store_target_binding(
       publication,
       aliases[0].target_ref,
       "mapping:fixture.archive.v1",
@@ -281,7 +308,7 @@ test "STORE publication and resolution charge their complete bounded inventory" 
     is Ok(_),
   )
   assert_eq(
-    resolve_concrete_store_target_binding(
+    @query_program.resolve_concrete_store_target_binding(
       publication,
       aliases[0].target_ref,
       "mapping:fixture.archive.v1",
@@ -294,21 +321,21 @@ test "STORE publication and resolution charge their complete bounded inventory" 
 ///|
 test "STORE concrete occurrence retains the original Mapping and installation" {
   let publication = store_target_publication("ambiguous")
-  let selected = resolve_concrete_store_target_binding(
+  let selected = @query_program.resolve_concrete_store_target_binding(
     publication, "connector://storage/archive", "mapping:fixture.archive.v1", 100,
   ).unwrap()
   assert_eq(
-    resolved_store_target(selected),
+    @query_program.resolved_store_target(selected),
     ("connector://storage/archive", "mapping:fixture.archive.v1"),
   )
   assert_eq(
-    resolve_concrete_store_target_binding(
+    @query_program.resolve_concrete_store_target_binding(
       publication, "connector://other/archive", "mapping:fixture.archive.v1", 100,
     ).unwrap_err(),
     UnresolvedTarget,
   )
   assert_eq(
-    resolve_concrete_store_target_binding(
+    @query_program.resolve_concrete_store_target_binding(
       publication, "connector://storage/archive", "mapping:fixture.missing.v1", 100,
     ).unwrap_err(),
     UnresolvedMapping,
@@ -319,14 +346,14 @@ test "STORE concrete occurrence retains the original Mapping and installation" {
     name: [{ value: "other", quoted: false, }],
   }
   let (mappings, catalogs) = store_target_fixture("object")
-  let publication = bind_store_target_publication(
+  let publication = @query_program.bind_store_target_publication(
     mappings,
     catalogs,
     [target_alias, equivalent],
     1000,
   ).unwrap()
   assert_true(
-    resolve_concrete_store_target_binding(
+    @query_program.resolve_concrete_store_target_binding(
       publication,
       target_alias.target_ref,
       "mapping:fixture.archive.v1",
@@ -338,14 +365,14 @@ test "STORE concrete occurrence retains the original Mapping and installation" {
     ..equivalent,
     installation_owner_cid: "sha256:" + "f".repeat(64),
   }
-  let publication = bind_store_target_publication(
+  let publication = @query_program.bind_store_target_publication(
     mappings,
     catalogs,
     [target_alias, foreign],
     1000,
   ).unwrap()
   assert_eq(
-    resolve_concrete_store_target_binding(
+    @query_program.resolve_concrete_store_target_binding(
       publication,
       target_alias.target_ref,
       "mapping:fixture.archive.v1",
@@ -359,7 +386,7 @@ test "STORE concrete occurrence retains the original Mapping and installation" {
 test "STORE invalid published Command cannot fall back to relation materialization" {
   let (mappings, catalogs) = store_target_fixture("foreignCatalog")
   assert_eq(
-    bind_store_target_publication(
+    @query_program.bind_store_target_publication(
       mappings,
       catalogs,
       [store_target_alias()],

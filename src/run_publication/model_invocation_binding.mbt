@@ -37,8 +37,8 @@ pub fn check_model_invocation_binding(
   invocation : PublicationContract,
   input_artifact : RunEvidenceValue,
   data_policy_cid : String,
-  source? : ModelSourceObservation? = None,
-  sources? : Array[ModelSourceObservation] = [],
+  source~ : ModelSourceObservation? = None,
+  sources~ : Array[ModelSourceObservation] = [],
 ) -> Result[Unit, RunEvidenceValueIssue] {
   if template.name != "bound_invocation_template" ||
     observation.name != "observation_set" ||
@@ -92,8 +92,8 @@ pub fn check_model_observation_binding(
   observation : RunEvidenceValue,
   input_artifact : RunEvidenceValue,
   data_policy_cid : String,
-  source? : ModelSourceObservation? = None,
-  sources? : Array[ModelSourceObservation] = [],
+  source~ : ModelSourceObservation? = None,
+  sources~ : Array[ModelSourceObservation] = [],
 ) -> Result[Unit, RunEvidenceValueIssue] {
   if template.name != "bound_invocation_template" ||
     observation.name != "observation_set" ||
@@ -174,8 +174,8 @@ pub fn model_invocation_matches(
   invocation : PublicationContract,
   inputs : Array[String],
   policy_cid : String,
-  source_evidence? : Array[RunEvidenceValue] = [],
-  capture_interval? : (String, String)? = None,
+  source_evidence~ : Array[RunEvidenceValue] = [],
+  capture_interval~ : (String, String)? = None,
 ) -> Bool {
   guard template.name == "bound_invocation_template" &&
     model_template_requires_slots(template) &&
@@ -265,8 +265,8 @@ pub fn check_saved_model_observation(
   program_semantics_cid : String,
   check_environment_cid : String,
   data_policy_cid : String,
-  source? : ModelSourceObservation? = None,
-  sources? : Array[ModelSourceObservation] = [],
+  source~ : ModelSourceObservation? = None,
+  sources~ : Array[ModelSourceObservation] = [],
 ) -> Result[Unit, RunEvidenceValueIssue] {
   if check_run_publication_program_binding(
       admission, definition, program_definition_cid, program_semantics_cid, check_environment_cid,

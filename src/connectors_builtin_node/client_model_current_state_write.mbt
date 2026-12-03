@@ -16,9 +16,9 @@ pub fn client_program_prepare_infer_original_current_state_writer(
   active : @infer_host.Execution,
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @infer_host.OriginalModelCurrentStateWriter,
   @resources.OriginalStateWriteIssue,
@@ -35,7 +35,7 @@ pub fn client_program_advance_infer_original_current_state_writer(
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   value : @infer_host.OriginalModelCurrentStateWriter,
-  quantum : Int,
+  quantum : Int32,
 ) -> @resources.OriginalStateWritePoll {
   @infer_host.advance_original_model_current_state_writer(
     active, scope, park, value, quantum,

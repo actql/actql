@@ -126,7 +126,7 @@ test "implicit object fields do not extend the ORDER ordinal column count" {
       "FROM UNNEST(@items) element |> ORDER BY 2 |> SELECT element.*",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         {
           ..fixture_context(),

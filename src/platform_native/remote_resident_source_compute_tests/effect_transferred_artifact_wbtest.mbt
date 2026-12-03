@@ -3,9 +3,9 @@ fn retained_effect_producer_dependency(
   owner : @resident.ResidentSourceCompute,
   materials : @host.ClientEffectRunMaterials,
   source : @host.ClientEffectAcquiredEvidence,
-  started_at? : String = "2026-10-09T01:00:00.000Z",
-  completed_at? : String = "2026-10-09T01:00:01.000Z",
-  original_invocation? : (
+  started_at~ : String = "2026-10-09T01:00:00.000Z",
+  completed_at~ : String = "2026-10-09T01:00:01.000Z",
+  original_invocation~ : (
     @publication.RunEvidenceValue,
     @publication.PublicationContract,
   )? = None,
@@ -153,8 +153,8 @@ fn retained_effect_transferred_artifact(
   consumer : @resident.ResidentSourceCompute,
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  root_index : Int,
-  result_index : Int,
+  root_index : Int32,
+  result_index : Int32,
   source : @host.ClientEffectAcquiredEvidence,
   acquired_bodies : (String, String),
   foreign_invocation : @host.ClientEffectLocalInvocation,
@@ -166,8 +166,8 @@ fn retained_effect_transferred_artifact(
   site : @site.ExecutionSite,
   public_result : @host.PublicationOutputExport,
   stop_custodies : Array[(@resident.ResidentEffectSourceCustody, @store.Store)],
-  provider? : ResidentProviderFacts? = None,
-  checkpoint_custody? : Bool = false,
+  provider~ : ResidentProviderFacts? = None,
+  checkpoint_custody~ : Bool = false,
 ) -> Unit raise {
   println("retained-effect-evidence: receiver-export")
   let root_export = consumer

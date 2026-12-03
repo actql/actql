@@ -4,9 +4,9 @@
 // at one and doubles; UTF16 array/String/Bytes headers come from the real C ABI.
 // No logical R/E deficit, policy ceiling or free-memory number becomes raw size.
 fn journal_row_construction_working(
-  output_bytes : Int,
-  nodes : Int,
-  depth : Int,
+  output_bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> (Int64, Int64, Int64)? {
   guard @encode.text_writer_construction_inventory(output_bytes, nodes, depth)
     is Some(inventory) &&
@@ -55,9 +55,9 @@ fn journal_row_construction_working(
 ///|
 fn NativeLocalJournalReadQueries::prepare_row_construction(
   self : NativeLocalJournalReadQueries,
-  output_bytes : Int,
-  nodes : Int,
-  depth : Int,
+  output_bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Unit, @host.ClientJournalEncodingIssue] {
   if self.failure is Some(_) ||
     self.original.interrupted ||

@@ -37,7 +37,7 @@ fn environment_for(
 ///|
 test "environment membership stays aligned with resolved snapshot bindings" {
   let source = parsed()
-  let prepared = prepare(source, 0, caps()).unwrap()
+  let prepared = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
   let index = @refs.prepare(source, { max_work: 10000, max_text_bytes: 10000, }).unwrap()
   let (environment, supplied) = environment_for([
     snapshot_for("b", schema_fields()),
@@ -47,7 +47,7 @@ test "environment membership stays aligned with resolved snapshot bindings" {
   supplied[0] = supplied[1]
   supplied[1] = first
   let kept = supplied.copy()
-  let checked = reconcile_environment(
+  let checked = @stage_local_inputs.reconcile_environment(
     prepared,
     index,
     environment,
@@ -55,32 +55,48 @@ test "environment membership stays aligned with resolved snapshot bindings" {
     caps(),
   ).unwrap()
   supplied.clear()
-  assert_true(physical_equal(input_environment(checked), environment))
-  let assertions = environment_assertions(checked)
-  assert_true(physical_equal(snapshot_inputs(assertions), prepared))
+  assert_true(
+    physical_equal(@stage_local_inputs.input_environment(checked), environment),
+  )
+  let assertions = @stage_local_inputs.environment_assertions(checked)
+  assert_true(
+    physical_equal(@stage_local_inputs.snapshot_inputs(assertions), prepared),
+  )
   for i in 0..<kept.length() {
-    let entry = environment_snapshot_at(checked, i).unwrap()
+    let entry = @stage_local_inputs.environment_snapshot_at(checked, i).unwrap()
     assert_true(physical_equal(entry, kept[i]))
-    let binding = snapshot_binding_at(assertions, i).unwrap()
+    let binding = @stage_local_inputs.snapshot_binding_at(assertions, i).unwrap()
     assert_true(
       physical_equal(
-        bound_snapshot(binding),
+        @stage_local_inputs.bound_snapshot(binding),
         @snapshot.environment_snapshot(entry),
       ),
     )
-    assert_true(physical_equal(@refs.input_index(bound_input(binding)), index))
+    assert_true(
+      physical_equal(
+        @refs.input_index(@stage_local_inputs.bound_input(binding)),
+        index,
+      ),
+    )
   }
-  assert_true(environment_snapshot_at(checked, -1) is None)
-  assert_true(environment_snapshot_at(checked, 2) is None)
+  assert_true(@stage_local_inputs.environment_snapshot_at(checked, -1) is None)
+  assert_true(@stage_local_inputs.environment_snapshot_at(checked, 2) is None)
   assert_true(
-    reconcile_environment(prepared, index, environment, [], caps()) is Ok(_),
+    @stage_local_inputs.reconcile_environment(
+      prepared,
+      index,
+      environment,
+      [],
+      caps(),
+    )
+    is Ok(_),
   )
 }
 
 ///|
 test "equal environment bytes do not authorize mixing independently read members" {
   let source = parsed()
-  let prepared = prepare(source, 0, caps()).unwrap()
+  let prepared = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
   let index = @refs.prepare(source, { max_work: 10000, max_text_bytes: 10000, }).unwrap()
   let snapshots = [
     snapshot_for("a", schema_fields()),
@@ -90,7 +106,7 @@ test "equal environment bytes do not authorize mixing independently read members
   let (other, foreign) = environment_for(snapshots)
   assert_eq(@environment.cid(environment), @environment.cid(other))
   assert_true(
-    reconcile_environment(
+    @stage_local_inputs.reconcile_environment(
       prepared,
       index,
       environment,
@@ -100,7 +116,7 @@ test "equal environment bytes do not authorize mixing independently read members
     is Err(ForeignEnvironment(1)),
   )
   assert_true(
-    reconcile_environment(
+    @stage_local_inputs.reconcile_environment(
       prepared,
       index,
       environment,
@@ -114,7 +130,13 @@ test "equal environment bytes do not authorize mixing independently read members
     max_text_bytes: 10000,
   }).unwrap()
   assert_true(
-    reconcile_environment(prepared, other_index, environment, entries, caps())
+    @stage_local_inputs.reconcile_environment(
+      prepared,
+      other_index,
+      environment,
+      entries,
+      caps(),
+    )
     is Err(Snapshots(ForeignProgram)),
   )
 }
@@ -122,14 +144,20 @@ test "equal environment bytes do not authorize mixing independently read members
 ///|
 test "environment reconciliation charges membership and full snapshot costs cumulatively" {
   let source = parsed()
-  let prepared = prepare(source, 0, caps()).unwrap()
+  let prepared = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
   let index = @refs.prepare(source, { max_work: 10000, max_text_bytes: 10000, }).unwrap()
   let (environment, entries) = environment_for([
     snapshot_for("a", schema_fields()),
     snapshot_for("b", schema_fields()),
   ])
-  let used = environment_usage(
-    reconcile_environment(prepared, index, environment, entries, caps()).unwrap(),
+  let used = @stage_local_inputs.environment_usage(
+    @stage_local_inputs.reconcile_environment(
+      prepared,
+      index,
+      environment,
+      entries,
+      caps(),
+    ).unwrap(),
   )
   let exact = {
     ..caps(),
@@ -138,7 +166,10 @@ test "environment reconciliation charges membership and full snapshot costs cumu
     max_text_bytes: used.text_bytes,
   }
   assert_true(
-    reconcile_environment(prepared, index, environment, entries, exact) is Ok(_),
+    @stage_local_inputs.reconcile_environment(
+      prepared, index, environment, entries, exact,
+    )
+    is Ok(_),
   )
   for
     limit in [
@@ -148,15 +179,20 @@ test "environment reconciliation charges membership and full snapshot costs cumu
       { ..exact, max_work: 1, },
     ] {
     assert_true(
-      reconcile_environment(prepared, index, environment, entries, limit)
-      is Err(EnvironmentIssue::BudgetExceeded),
+      @stage_local_inputs.reconcile_environment(
+        prepared, index, environment, entries, limit,
+      )
+      is Err(@stage_local_inputs.EnvironmentIssue::BudgetExceeded),
     )
   }
   assert_true(
-    reconcile_environment(prepared, index, environment, entries, {
-      ..exact,
-      max_work: -1,
-    })
+    @stage_local_inputs.reconcile_environment(
+      prepared,
+      index,
+      environment,
+      entries,
+      { ..exact, max_work: -1, },
+    )
     is Err(InvalidLimits),
   )
 }

@@ -226,7 +226,7 @@ test "keyed subgraph false edge admits exact work and workspace" {
           }
           @local_sga.SubgraphFailed(
             @local_sga.SubgraphOutput(
-              @graphs.Storage(@graph_storage.WorkspaceLimit)
+              @graphs.Storage(@graph_storage.WorkspaceLimit),
             ),
             ..
           ) => {
@@ -326,7 +326,7 @@ test "bounded keyed subgraph preserves independent edges and source Graph" {
   let domain = @carrier_contract.graph_domain(
     @carrier_contract.graph_definition(contract),
   )
-  let identity = fn(key : Int) {
+  let identity = fn(key : Int32) {
     "{\"definition\":\"N\",\"domain\":\"" +
     domain +
     "\",\"key\":[\"a\"," +
@@ -648,7 +648,7 @@ test "subgraph edge predicate retains nullable node values and independent edge 
   let domain = @carrier_contract.graph_domain(
     @carrier_contract.graph_definition(contract),
   )
-  let identity = fn(key : Int) {
+  let identity = fn(key : Int32) {
     "{\"definition\":\"N\",\"domain\":\"" +
     domain +
     "\",\"key\":[" +

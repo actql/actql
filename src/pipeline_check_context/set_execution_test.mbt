@@ -10,12 +10,17 @@ test "set semantics retain operands and mandatory physical resource requirements
         "\"}}]",
       )
       let profiles = resolution_profiles(requirements)
-      let index = index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
+      let index = @pipeline_check_context.index_program_operation_resolutions(
+        profiles, 10000000, 1000,
+      ).unwrap()
       let counts = Array::make(6, 0)
       let mut resources = 0
-      for i in 0..<operation_resolution_count(index) {
-        let site = operation_requirements_at(requirements, i).unwrap()
-        match operation_resolution_at(index, i).unwrap() {
+      for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
+        let site = @pipeline_check_context.operation_requirements_at(
+          requirements, i,
+        ).unwrap()
+        match
+          @pipeline_check_context.operation_resolution_at(index, i).unwrap() {
           Execution(SetRows(check)) => {
             assert_true(physical_equal(check.site, site))
             assert_eq(check.left, @pipeline.Step(1))
@@ -37,7 +42,9 @@ test "set semantics retain operands and mandatory physical resource requirements
               },
             )
             assert_eq(
-              operation_execution_failure(SetRows(check)),
+              @pipeline_check_context.operation_execution_failure(
+                SetRows(check),
+              ),
               RejectOperationOutput,
             )
             let n = match check.rule {
@@ -50,7 +57,7 @@ test "set semantics retain operands and mandatory physical resource requirements
             }
             counts[n] += 1
             assert_eq(
-              operation_execution_phase(SetRows(check)),
+              @pipeline_check_context.operation_execution_phase(SetRows(check)),
               if n == 0 || n == 5 {
                 BeforeOperationInputUse
               } else {
@@ -71,17 +78,28 @@ test "set semantics retain operands and mandatory physical resource requirements
       for n in counts {
         assert_eq(n, counts[0])
       }
-      let work = operation_resolution_work(index)
+      let work = @pipeline_check_context.operation_resolution_work(index)
       assert_true(
-        index_program_operation_resolutions(profiles, work, 1000) is Ok(_),
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles, work, 1000,
+        )
+        is Ok(_),
       )
       assert_true(
-        index_program_operation_resolutions(profiles, work - 1, 1000)
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles,
+          work - 1,
+          1000,
+        )
         is Err(BudgetExceeded),
       )
-      let count = operation_resolution_count(index)
+      let count = @pipeline_check_context.operation_resolution_count(index)
       assert_true(
-        close_program_operations(index, work + count + 1, count)
+        @pipeline_check_context.close_program_operations(
+          index,
+          work + count + 1,
+          count,
+        )
         is Err(IncompleteResolution(_)),
       )
     }

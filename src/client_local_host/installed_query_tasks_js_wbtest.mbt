@@ -53,7 +53,7 @@ test "Native file Request keeps Query admission errors terminal" {
 // Actual Request/check/Query acquisitions and managed RowRun originals. The
 // existing explicit component admission is not a physical Native/Account grant.
 priv struct InstalledQueryTasksFixture {
-  parent : ClientRequestPreparation[Array[Int]]
+  parent : ClientRequestPreparation[Array[Int32]]
   owner : ClientInstalledManagedRun
   plan : ClientInstalledManagedCapturePlan
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue]
@@ -66,10 +66,10 @@ priv struct InstalledQueryTasksFixture {
 
 ///|
 fn installed_query_tasks_fixture(
-  request_protocols? : Bool = false,
-  original_filter? : Bool = false,
-  retained_provider? : Bool = false,
-  compiled_body? : Bool = false,
+  request_protocols~ : Bool = false,
+  original_filter~ : Bool = false,
+  retained_provider~ : Bool = false,
+  compiled_body~ : Bool = false,
 ) -> InstalledQueryTasksFixture raise {
   let declaration = if original_filter {
     installed_usage_table_declaration()
@@ -122,7 +122,7 @@ fn installed_query_tasks_fixture(
         [],
         @publication_host.client_standard_program_preparation_limits(),
         @publication_host.client_standard_effect_computation_limits(),
-      ).unwrap()
+      )
       is Pure,
     )
     (parent, parent.compiled_program.unwrap(), input)
@@ -131,14 +131,13 @@ fn installed_query_tasks_fixture(
       text=installed_query_tasks_document,
       environment=Some(environment),
     )
-    guard finish_program_check_preparation(child).unwrap()
-      is @checked.Checked(_) else {
+    guard finish_program_check_preparation(child) is @checked.Checked(_) else {
       fail("original Query fixture must check")
     }
     let prepared = compile_program_check_preparation(
       child,
       @publication_host.client_standard_program_preparation_limits(),
-    ).unwrap()
+    )
     assert_true(
       physical_equal(
         continue_request_program_preparation(parent, input).unwrap(),
@@ -171,7 +170,7 @@ fn installed_query_tasks_fixture(
   let original_protocols = if request_protocols || original_filter {
     let (protocols, direct) = admit_request_query_acquisition_contracts(
       parent, input, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
-    ).unwrap()
+    )
     assert_eq(
       @publication_host.client_direct_acquisition_occurrence_count(direct),
       count,
@@ -242,9 +241,9 @@ fn installed_query_tasks_fixture(
       input,
       plan,
       manifests=request_program_module_manifests(),
-      compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
+      compilation_limits=request_program_compilation_limits(parent, input),
       provider_factory=factory,
-    ).unwrap()
+    )
     assert_true(plan.compilation is Some(_))
   } else {
     complete_request_capture_preparation(parent, input, plan).unwrap()
@@ -347,7 +346,7 @@ fn installed_query_tasks_fixture(
     captures.map(capture => {
       @row_source_host.row_capture_source(capture).unwrap()
     }),
-  ).unwrap()
+  )
   let capacity = installed_captured_local_tasks_control_capacity(plan.graph).unwrap()
   let controls = @resources.reserve_capacity(
     parent.ledger,
@@ -714,7 +713,7 @@ test "installed filtered SQL read keeps its actual checked acquisition route" {
 // no Native file, Account, physical cleanup or installed CLI is simulated.
 fn installed_original_filter_driver_case(
   retained_provider : Bool,
-  compiled_body? : Bool = false,
+  compiled_body~ : Bool = false,
 ) -> Unit raise {
   let value = installed_query_tasks_fixture(
     original_filter=true,
@@ -856,14 +855,13 @@ test "installed Query protocol constructor refuses one-short before contract adm
         text=installed_query_tasks_document,
         environment=Some(pure_provider_environment(declaration)),
       )
-      guard finish_program_check_preparation(child).unwrap()
-        is @checked.Checked(_) else {
+      guard finish_program_check_preparation(child) is @checked.Checked(_) else {
         fail("checked original required")
       }
       let prepared = compile_program_check_preparation(
         child,
         @publication_host.client_standard_program_preparation_limits(),
-      ).unwrap()
+      )
       continue_request_program_preparation(parent, input).unwrap() |> ignore
       reserve_request_program_plan(parent, input).unwrap()
       // Select the SAME checked direct Query shape. No occurrence/contract
@@ -900,9 +898,11 @@ test "installed Query protocol constructor refuses one-short before contract adm
           0L
         },
       ).unwrap()
-      let result = admit_request_query_acquisition_contracts(
-        parent, input, "{}", "{}",
-      )
+      let result = Ok(
+        admit_request_query_acquisition_contracts(parent, input, "{}", "{}"),
+      ) catch {
+        issue => Err(issue)
+      }
       if shortage == 0L {
         assert_true(result is Err(ModelSource(InvalidContracts)))
       } else {

@@ -9,21 +9,22 @@ struct DemandIndex {
 
 ///|
 pub(all) struct DemandLimits {
-  max_roots : Int
-  max_nodes : Int
-  max_work : Int
-  max_text_bytes : Int
-  max_links : Int
+  max_roots : Int32
+  max_nodes : Int32
+  max_work : Int32
+  max_text_bytes : Int32
+  max_links : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DemandUsage {
-  roots : Int
-  nodes : Int
-  work : Int
-  text_bytes : Int
-  links : Int
-} derive(Eq, Debug)
+  roots : Int32
+  nodes : Int32
+  work : Int32
+  text_bytes : Int32
+  links : Int32
+}
 
 ///|
 pub(all) enum DemandIssue {
@@ -38,7 +39,7 @@ pub fn demand_roots(index : DemandIndex) -> RootIndex {
 }
 
 ///|
-pub fn demand_root_at(index : DemandIndex, i : Int) -> @typing.DemandPaths? {
+pub fn demand_root_at(index : DemandIndex, i : Int32) -> @typing.DemandPaths? {
   index.paths.get(i)
 }
 

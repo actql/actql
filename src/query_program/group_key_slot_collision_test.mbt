@@ -15,7 +15,7 @@ fn group_key_collision_seed(field : String) -> String {
 }
 
 ///|
-fn group_key_collision_context(field : String) -> Context {
+fn group_key_collision_context(field : String) -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       group_key_collision_seed(field),
@@ -40,7 +40,7 @@ fn group_key_collision_context(field : String) -> Context {
 ///|
 fn group_key_collision_expected(
   field : String,
-  count_name? : String = "n",
+  count_name~ : String = "n",
 ) -> @program.Program {
   @program.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.pipe_slots\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[" +
@@ -69,7 +69,7 @@ test "computed GROUP keys avoid legitimate input and output names" {
       _ => fail("the independent grouping Program must check")
     }
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT x + 1 AS bucket, COUNT(*) AS " +
           count_name +
@@ -97,7 +97,7 @@ test "computed GROUP collisions retain later private keys and scoped consumers" 
       "FROM t AS original |> SET x = original.x |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 AS bucket |> ORDER BY bucket",
       "SELECT x + 1 AS bucket, x + 2 AS next, COUNT(*) AS n FROM t GROUP BY x + 1, x + 2 ORDER BY bucket",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       group_key_collision_context("aql_group_key_0"),
       construction_limits(),
@@ -121,7 +121,7 @@ test "computed GROUP collisions retain later private keys and scoped consumers" 
 test "private GROUP collision handling does not expose an ungrouped authored input" {
   let source = "SELECT x + 1 AS bucket, COUNT(*) AS n FROM t GROUP BY x + 1 HAVING t.aql_group_key_0 > 0"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       group_key_collision_context("aql_group_key_0"),
       construction_limits(),
@@ -133,7 +133,7 @@ test "private GROUP collision handling does not expose an ungrouped authored inp
 ///|
 test "DISTINCT cannot recover an unselected computed input" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT DISTINCT x + 1.0 AS next FROM t ORDER BY x + 2e0",
         syntax_limits(),

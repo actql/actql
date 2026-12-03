@@ -5,12 +5,12 @@
 /// are separate dependencies. Bounds are construction DATA, not tree admission.
 /// This is a representation projection, never a permit to admit another tree.
 priv struct CompilationCanonicalShape {
-  nodes : Int
-  arrays : Int
-  objects : Int
-  fields : Int
-  depth : Int
-  largest_object : Int
+  nodes : Int32
+  arrays : Int32
+  objects : Int32
+  fields : Int32
+  depth : Int32
+  largest_object : Int32
 }
 
 ///|
@@ -80,7 +80,7 @@ fn compilation_canonical_layout(
     owned_wire_bytes: 0L,
   }
   // Reuse the authoritative pinned Array.sort_by recursion/control recipe.
-  guard closed_values_sort_scratch_layout(Int::max(1, s.largest_object))
+  guard closed_values_sort_scratch_layout(Int32::max(1, s.largest_object))
     is Some(sort) else {
     return None
   }

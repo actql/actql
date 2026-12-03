@@ -1,19 +1,22 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalInputExecutionKind {
   RawBinding
   PrimaryKeyComponents
   PrimaryKeyUniqueness
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalInputExecutionPhase {
   BeforeLocalInputUse
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalInputExecutionFailure {
   RejectLocalInput
-} derive(Eq, Debug)
+}
 
 ///|
 /// An enforcement requirement, not a receipt or permission to use input rows.
@@ -26,7 +29,7 @@ pub struct LocalInputExecutionCheck {
 ///|
 /// None means static order resolution is missing, not zero runtime obligations.
 /// An unkeyed input still requires admission of its Carrier and known fields.
-pub fn local_input_execution_count(v : LocalInputRequirement) -> Int? {
+pub fn local_input_execution_count(v : LocalInputRequirement) -> Int32? {
   match v.disposition {
     DuplicateOrderUnresolved => None
     RejectDuplicatesAdmission =>
@@ -44,7 +47,7 @@ pub fn local_input_execution_count(v : LocalInputRequirement) -> Int? {
 /// Constant-time access; no schema, key or expected-column array is copied.
 pub fn local_input_execution_at(
   v : LocalInputRequirement,
-  index : Int,
+  index : Int32,
 ) -> LocalInputExecutionCheck? {
   guard local_input_execution_count(v) is Some(count) else { return None }
   if index < 0 || index >= count {

@@ -2,11 +2,11 @@
 /// Installed serialization bounds, not changes to the model language. Each
 /// response is already checked; nested traversal remains a bounded child.
 pub(all) struct ModelCaptureExportLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_chunk_bytes : Int
-  max_work : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_chunk_bytes : Int32
+  max_work : Int32
 }
 
 ///|
@@ -25,18 +25,18 @@ struct CaptureExportState {
   owner : ModelExecution
   capture : VerifiedModelCapture?
   settlement : ModelCallSettlement?
-  first : Int
-  end : Int
+  first : Int32
+  end : Int32
   limits : ModelCaptureExportLimits
   mut writer : @encode.Writer
   mut phase : CaptureExportPhase
-  mut index : Int
-  mut pass : Int
+  mut index : Int32
+  mut pass : Int32
   mut identity : String?
   mut chunk : String
-  mut work : Int
+  mut work : Int32
   mut current_observations : Bool
-  mut wire_usage : (Int, Int, Int)?
+  mut wire_usage : (Int32, Int32, Int32)?
 }
 
 ///|
@@ -114,8 +114,8 @@ fn start_capture_export(
   owner : ModelExecution,
   capture : VerifiedModelCapture?,
   settlement : ModelCallSettlement?,
-  first : Int,
-  end : Int,
+  first : Int32,
+  end : Int32,
   limits : ModelCaptureExportLimits,
 ) -> Result[ModelCaptureExport, ModelExecutionIssue] {
   if limits.max_bytes < 1 ||
@@ -255,7 +255,7 @@ fn emit_capture_export_step(
 ///|
 fn advance_capture_export(
   state : CaptureExportState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[String, ModelExecutionIssue] {
   state.chunk = ""
@@ -304,7 +304,7 @@ fn advance_capture_export(
 /// custody, and Store durability must still be acknowledged separately.
 pub fn advance_model_capture_export(
   active : ModelCaptureExport,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, String, Int64), ModelExecutionIssue] {
   if check_model_original_resources_mutable(active.state.owner.state)
     is Err(issue) {
@@ -339,7 +339,7 @@ pub fn model_capture_export_identity(active : ModelCaptureExport) -> String? {
 /// traversed, re-encoded or admitted to quote the following bounded copy.
 pub fn model_capture_export_wire_usage(
   active : ModelCaptureExport,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   if active.accepted && !active.reclaimed {
     active.state.wire_usage
   } else {

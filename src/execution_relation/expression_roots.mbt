@@ -3,14 +3,14 @@ priv struct ExpressionRoots {
   query_time : @publication.QueryEvaluationTime?
   budget : LogicalBudget
   slots : Array[LogicalRoot?]
-  free : Array[Int]
-  limit : Int
+  free : Array[Int32]
+  limit : Int32
 }
 
 ///|
 priv struct ExpressionRootLease {
   scope : ExpressionRoots
-  slot : Int
+  slot : Int32
   root : LogicalRoot
 }
 
@@ -20,15 +20,15 @@ priv struct ExpressionRootLease {
 // roots grow on demand and original per-element slot/live checks still apply.
 fn expression_roots(
   budget : LogicalBudget,
-  entries : Int,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  entries : Int32,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> ExpressionRoots {
   {
     query_time,
     budget,
     slots: [],
     free: [],
-    limit: Int::min(entries, 2147483645) + 2,
+    limit: Int32::min(entries, 2147483645) + 2,
   }
 }
 

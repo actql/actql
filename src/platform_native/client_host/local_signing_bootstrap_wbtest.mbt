@@ -3,9 +3,9 @@
 // are deliberately not a private key. No issuer, grant, use or signer is run.
 fn signing_bootstrap_fixture(
   name : String,
-  existing? : Bool = false,
-  descriptor? : Bool = true,
-  account_body? : String = reviewer_signing_scope_account,
+  existing~ : Bool = false,
+  descriptor~ : Bool = true,
+  account_body~ : String = reviewer_signing_scope_account,
 ) -> (
   NativeLocalAdoptionSession,
   @crypto.Library,

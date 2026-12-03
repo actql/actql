@@ -3,8 +3,8 @@
 /// Derived references are signing inputs, never expected statuses/results.
 fn receipt_test_preview(
   run_identity? : String,
-  file? : Bool = false,
-  wire_sink? : (String) -> Unit = _ => (),
+  file~ : Bool = false,
+  wire_sink~ : (String) -> Unit = _ => (),
 ) -> (@publication.EffectPreviewIdentity, @effect.EffectDispatchKey) {
   let c = (digit : String) => "sha256:" + digit.repeat(64)
   let a = c("a")
@@ -155,7 +155,7 @@ fn receipt_test_preview(
 ///|
 fn receipt_test_checkpoint(
   definition : @publication.PublicationContract,
-  file? : Bool = false,
+  file~ : Bool = false,
 ) -> @checkpoint.SealedCheckpoint {
   let original = checkpoint_test_artifact(definition)
   let (preview, _) = receipt_test_preview(file~)
@@ -181,10 +181,10 @@ test "export original Native receipt Checkpoint signing references" {
 ///|
 fn receipt_test_dispatch(
   name : String,
-  file? : Bool = false,
-  original_database? : @sqlite.Database? = None,
-  preview_wire_sink? : (String) -> Unit = _ => (),
-  operations? : NativeClientJournalOperationAccess? = None,
+  file~ : Bool = false,
+  original_database~ : @sqlite.Database? = None,
+  preview_wire_sink~ : (String) -> Unit = _ => (),
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> (
   @sqlite.Database,
   NativeClientRunJournal,
@@ -306,8 +306,8 @@ fn receipt_test_settle(
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
   basis : @effect.EffectLedgerBasis,
-  current? : () -> Bool = () => true,
-  outcome? : String = "{\"result\":{\"id\":\"001\"},\"state\":\"applied\"}",
+  current~ : () -> Bool = () => true,
+  outcome~ : String = "{\"result\":{\"id\":\"001\"},\"state\":\"applied\"}",
 ) -> Result[
   (@publication.PublicationContract, @effect.EffectLedgerEntry),
   NativeClientRunJournalIssue,

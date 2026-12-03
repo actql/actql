@@ -5,7 +5,7 @@
 struct NativeRemoteRetainedTaskOutput {
   token : NativeRemoteTransferSourceToken
   output : @execution.CompletedOutput
-  wire_bytes : Int
+  wire_bytes : Int32
 }
 
 ///|
@@ -20,7 +20,7 @@ pub fn native_remote_retained_task_output(
 /// copied from the original Source or supplied by the execution-view caller.
 pub fn native_remote_retained_task_output_wire_bytes(
   value : NativeRemoteRetainedTaskOutput,
-) -> Int {
+) -> Int32 {
   value.wire_bytes
 }
 

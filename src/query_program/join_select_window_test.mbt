@@ -31,7 +31,7 @@ test "JOIN SELECT window reaches the ordinary checker without QUALIFY" {
   let source = "SELECT l.x AS x, ROW_NUMBER() OVER (ORDER BY l.y) AS pos FROM t AS l JOIN r AS rr ON l.x = rr.k MAX_OUTPUT_ROWS 10 ORDER BY pos"
   let query = @query.parse_query(source, syntax_limits()).unwrap()
   let program = match
-    compile(query, join_order_context(), construction_limits()) {
+    @query_program.compile(query, join_order_context(), construction_limits()) {
     Ok(program) => program
     Err(UnsupportedJoin) => fail("JOIN SELECT window: UnsupportedJoin")
     Err(_) => fail("JOIN SELECT window: another lowering issue")
@@ -49,7 +49,7 @@ test "JOIN Pipe SELECT window retains the current joined row" {
   let source = "FROM t AS l |> JOIN r AS rr ON l.x = rr.k MAX_OUTPUT_ROWS 10 |> SELECT l.x AS x, ROW_NUMBER() OVER (ORDER BY l.y) AS pos |> ORDER BY pos"
   let query = @query.parse_query(source, syntax_limits()).unwrap()
   let program = match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.single_query_script(query),
       join_order_context(),
       construction_limits(),
@@ -78,8 +78,8 @@ fn check_join_select_window(source : String) -> Unit raise {
   let query = @query.parse_query(source, syntax_limits()).unwrap()
   for
     program in [
-      compile(query, join_order_context(), construction_limits()).unwrap(),
-      compile_query_script(
+      @query_program.compile(query, join_order_context(), construction_limits()).unwrap(),
+      @query_program.compile_query_script(
         @query.single_query_script(query),
         join_order_context(),
         construction_limits(),
@@ -112,7 +112,7 @@ test "JOIN SELECT window matches independent complete lowering" {
   ).unwrap()
   assert_eq(
     semantic(
-      compile(query, join_order_context(), construction_limits()).unwrap(),
+      @query_program.compile(query, join_order_context(), construction_limits()).unwrap(),
     ),
     semantic(expected),
   )
@@ -137,11 +137,11 @@ test "JOIN SELECT window cannot read sibling SELECT aliases" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, join_order_context(), construction_limits())
+    @query_program.compile(query, join_order_context(), construction_limits())
     is Err(UnknownColumn),
   )
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.single_query_script(query),
       join_order_context(),
       construction_limits(),
@@ -157,11 +157,11 @@ test "JOIN Pipe SELECT window cannot restore a projected-away range" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, join_order_context(), construction_limits())
+    @query_program.compile(query, join_order_context(), construction_limits())
     is Err(UnknownColumn),
   )
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.single_query_script(query),
       join_order_context(),
       construction_limits(),

@@ -32,10 +32,10 @@ pub(all) enum ClientKeyedAcquisitionIssue {
 ///|
 pub fn prepare_client_keyed_acquisition(
   prepared : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
-  max_work : Int,
-  join_step? : Int? = None,
+  stage : Int32,
+  source_index : Int32,
+  max_work : Int32,
+  join_step~ : Int32? = None,
 ) -> Result[ClientKeyedAcquisition, ClientKeyedAcquisitionIssue] {
   prepare_client_keyed_acquisition_owned(
     KeyedPure(prepared),
@@ -50,10 +50,10 @@ pub fn prepare_client_keyed_acquisition(
 ///|
 pub fn prepare_client_effect_keyed_acquisition(
   prepared : PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
-  max_work : Int,
-  join_step? : Int? = None,
+  stage : Int32,
+  source_index : Int32,
+  max_work : Int32,
+  join_step~ : Int32? = None,
 ) -> Result[ClientKeyedAcquisition, ClientKeyedAcquisitionIssue] {
   prepare_client_keyed_acquisition_owned(
     KeyedEffect(prepared),
@@ -77,7 +77,7 @@ pub fn select_client_single_keyed_acquisition(
   if count > 1000000 {
     return Err(WorkLimit)
   }
-  let mut selected : (Int, Int, Int)? = None
+  let mut selected : (Int32, Int32, Int32)? = None
   for index in 0..<count {
     let check = @checked.source_execution_at(checked, index).unwrap()
     if @checked.source_execution_kind(check) is @checked.KeyedRequest(binding) {
@@ -116,10 +116,10 @@ pub fn select_client_single_keyed_acquisition(
 fn prepare_client_keyed_acquisition_owned(
   retained : ClientKeyedProgramOwner,
   prepared : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
-  max_work : Int,
-  join_step : Int?,
+  stage : Int32,
+  source_index : Int32,
+  max_work : Int32,
+  join_step : Int32?,
 ) -> Result[ClientKeyedAcquisition, ClientKeyedAcquisitionIssue] {
   if max_work < 0 || source_index < 0 || (join_step is Some(step) && step < 0) {
     return Err(InvalidLimits)
@@ -226,7 +226,7 @@ pub fn client_keyed_acquisition_binding(
 /// ordinal assumption. They select preparation only, never task completion.
 pub fn client_keyed_acquisition_coordinates(
   value : ClientKeyedAcquisition,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   let prepared = match value.program {
     KeyedPure(prepared) => prepared
     KeyedEffect(prepared) => client_effect_program_view(prepared)
@@ -247,13 +247,13 @@ pub fn client_keyed_acquisition_coordinates(
 /// Input ordering is not an authority or task-selection rule.
 pub fn client_keyed_direct_acquisition_coordinates(
   value : ClientKeyedAcquisition,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   guard value.program is KeyedPure(prepared) &&
     @strategy.graph_captured_prefix(prepared.graph) == 1 else {
     return None
   }
   let checked = @strategy.graph_program(prepared.graph)
-  let mut selected : (Int, Int, Int)? = None
+  let mut selected : (Int32, Int32, Int32)? = None
   let mut selections = 0
   let mut keyed = 0
   for index in 0..<@checked.source_execution_count(checked) {
@@ -359,8 +359,8 @@ pub(all) enum ClientKeyedRequestIssue {
 pub fn prepare_client_keyed_capture_left_read(
   acquisition : ClientKeyedAcquisition,
   source : @query.CapturedInputSource,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
   let prepared = match acquisition.program {
     KeyedPure(value) => value
@@ -407,7 +407,7 @@ pub fn prepare_client_keyed_capture_left_read(
 }
 
 ///|
-pub fn client_keyed_left_read_rows(left : ClientKeyedLeftRead) -> Int? {
+pub fn client_keyed_left_read_rows(left : ClientKeyedLeftRead) -> Int32? {
   if client_keyed_left_available(left) {
     Some(@execution.producer_read_row_count(left.read))
   } else {
@@ -429,9 +429,9 @@ pub fn client_keyed_left_matches_acquisition(
 /// borrowed producer. It adds no scheduler, physical owner or success receipt.
 struct ClientKeyedRequestPreparation {
   left : ClientKeyedLeftRead
-  row : Int
+  row : Int32
   cursor : @acquisition.KeyedRowRequestCursor
-  extraction_work : Int
+  extraction_work : Int32
 }
 
 ///|
@@ -440,22 +440,22 @@ struct ClientKeyedRequest {
   request : @acquisition.KeyedRowRequest
   mut attempts : Int64
   mut io_complete : Bool
-  row : Int
-  work : Int
+  row : Int32
+  work : Int32
   mut assembly_accounting : ClientKeyedLookupInput?
 }
 
 ///|
 pub enum ClientKeyedRequestPoll {
-  ClientKeyedRequestContinue(work~ : Int)
-  ClientKeyedRequestComplete(ClientKeyedRequest, work~ : Int)
-  ClientKeyedRequestFailed(ClientKeyedRequestIssue, work~ : Int)
+  ClientKeyedRequestContinue(work~ : Int32)
+  ClientKeyedRequestComplete(ClientKeyedRequest, work~ : Int32)
+  ClientKeyedRequestFailed(ClientKeyedRequestIssue, work~ : Int32)
 }
 
 ///|
 pub fn start_client_keyed_row_request(
   left : ClientKeyedLeftRead,
-  row : Int,
+  row : Int32,
   limits : @acquisition.RequestLimits,
 ) -> Result[ClientKeyedRequestPreparation, ClientKeyedRequestIssue] {
   @query.start_produced_keyed_request(
@@ -475,7 +475,7 @@ pub fn start_client_keyed_row_request(
 ///|
 pub fn client_keyed_request_preparation_work(
   preparation : ClientKeyedRequestPreparation,
-) -> Int {
+) -> Int32 {
   // The inner cursor's maximum is reduced by extraction_work before creation.
   // Their sum is bounded by the original RequestLimits.max_work.
   preparation.extraction_work +
@@ -558,9 +558,9 @@ pub fn client_keyed_request_value(
 /// current Source authorization remain the physical acquisition caller's job.
 pub fn client_keyed_request_wire(
   request : ClientKeyedRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientKeyedRequestIssue] {
   if !client_keyed_request_matches_acquisition(
       request,

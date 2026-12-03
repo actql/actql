@@ -1,18 +1,18 @@
 ///|
 fn registration_pipeline_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let (parent, owner, source, input) = registration_parent_fixture(current~)
-  prepare_program_check_source_registration(owner, source).unwrap()
-  inspect_program_check_source_collection(owner).unwrap()
-  prepare_program_check_source_collection(owner).unwrap() |> ignore
-  inspect_program_check_source_resolution(owner).unwrap()
-  prepare_program_check_source_resolution(owner).unwrap() |> ignore
-  reconcile_program_check_source_resolution(owner).unwrap()
+  prepare_program_check_source_registration(owner, source)
+  inspect_program_check_source_collection(owner)
+  prepare_program_check_source_collection(owner) |> ignore
+  inspect_program_check_source_resolution(owner)
+  prepare_program_check_source_resolution(owner) |> ignore
+  reconcile_program_check_source_resolution(owner)
   (parent, owner, input)
 }
 
@@ -46,7 +46,9 @@ test "same parent funds both pipeline quote and original Stage arrays without re
         limits.execution_bytes - before.1 - 2864L + 1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_pipeline(owner)
+    let refused = Ok(prepare_program_check_source_pipeline(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -75,7 +77,10 @@ test "same parent funds both pipeline quote and original Stage arrays without re
       },
     ).unwrap()
     assert_true(
-      prepare_program_check_source_pipeline(owner) is Err(Capacity(_)),
+      (Ok(prepare_program_check_source_pipeline(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(Capacity(_)),
     )
     assert_true(owner.phase == SourcePipelineQuoted)
     let quote = owner.source_body_quote.unwrap()
@@ -99,7 +104,9 @@ test "same parent funds both pipeline quote and original Stage arrays without re
         limits.execution_bytes - quoted.1 - quote.0 + 1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_pipeline(owner)
+    let refused = Ok(prepare_program_check_source_pipeline(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -109,10 +116,7 @@ test "same parent funds both pipeline quote and original Stage arrays without re
     )
     assert_true(physical_equal(owner.source_body_quote.unwrap(), quote))
     @resources.settle_capacity(parent.ledger, body_short).unwrap()
-    assert_eq(
-      prepare_program_check_source_pipeline(owner).unwrap(),
-      RegistrationLocal,
-    )
+    assert_eq(prepare_program_check_source_pipeline(owner), RegistrationLocal)
     // The authored fixture has two Stage groups and zero remote entries.
     assert_eq(@context.source_registration_pipeline_work(read), 2)
     assert_eq(@context.source_registration_collection_work(read), collection)
@@ -124,7 +128,12 @@ test "same parent funds both pipeline quote and original Stage arrays without re
       ),
     )
     assert_true(@context.source_registration_local_phase(read) is None)
-    assert_true(prepare_program_check_source_pipeline(owner) is Err(WrongPhase))
+    assert_true(
+      (Ok(prepare_program_check_source_pipeline(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
+    )
     assert_true(
       @resources.begin_preparation_phase_work64(
         parent.capacity,
@@ -134,18 +143,15 @@ test "same parent funds both pipeline quote and original Stage arrays without re
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_pipeline(owner).unwrap()
+    reconcile_program_check_source_pipeline(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + quote.1, before.1 + quote.1)),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -177,19 +183,30 @@ test "pipeline funding keeps original custody when current stops between quote a
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
-    if prepare_program_check_source_pipeline(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_source_pipeline(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })
   armed.val = true
   assert_true(
-    prepare_program_check_source_pipeline(owner)
+    (Ok(prepare_program_check_source_pipeline(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -201,6 +218,6 @@ test "pipeline funding keeps original custody when current stops between quote a
   assert_eq(@context.source_registration_phase(read), RegistrationPipeline)
   assert_eq(@context.source_registration_pipeline_work(read), 0)
   assert_true(@context.source_registration_local_phase(read) is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

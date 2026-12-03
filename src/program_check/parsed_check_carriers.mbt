@@ -2,7 +2,7 @@
 pub struct ParsedCarriersInput {
   priv owner : ParsedCheckRegistry
   priv inventory : @environment.ProtocolCarrierConstructionInventory?
-  priv initial_work : Int
+  priv initial_work : Int32
   priv inspection_work : Int64
 }
 
@@ -86,7 +86,7 @@ pub fn parsed_carriers_inspection_work(input : ParsedCarriersInput) -> Int64 {
 }
 
 ///|
-pub fn parsed_carriers_semantic_work(input : ParsedCarriersInput) -> Int {
+pub fn parsed_carriers_semantic_work(input : ParsedCarriersInput) -> Int32 {
   input.initial_work
 }
 
@@ -141,7 +141,7 @@ pub fn parsed_carriers_retained_extent(
 ///|
 pub fn observe_parsed_check_carriers(
   input : ParsedCarriersInput,
-) -> (Result[Unit, ParsedCatalogPreparationIssue], Int) {
+) -> (Result[Unit, ParsedCatalogPreparationIssue], Int32) {
   let owner = input.owner
   if !owner.available {
     return (Err(Prelude(AlreadyConsumed)), 0)

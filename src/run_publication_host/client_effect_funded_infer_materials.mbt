@@ -3,13 +3,13 @@
 // at its original admission. Reading depth borrows its existing cursor metrics.
 fn client_effect_funded_execution_wire(
   execution : @environment.ModelExecutionContract,
-  fund : (String, Int, Int, Int) -> Bool,
+  fund : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   let original = @environment.model_execution_source(execution)
   let usage = @environment.model_execution_usage(execution)
   client_effect_funded_material_input(
     "model_execution",
-    (usage.0, usage.1, Int::max(1, @decode.admission_usage(original).depth)),
+    (usage.0, usage.1, Int32::max(1, @decode.admission_usage(original).depth)),
     writer => @syntax.emit_admitted_source_value(original, writer),
     fund,
   )
@@ -21,7 +21,7 @@ fn client_effect_funded_execution_wire(
 // graph compiler is rerun to compare the bytes of an immutable original.
 fn client_effect_funded_infer_inventory(
   compilation : ClientEffectCompilation,
-  fund : (String, Int, Int, Int) -> Bool,
+  fund : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   client_funded_infer_inventory(
     compilation.compiled.owner,
@@ -38,7 +38,7 @@ fn client_funded_infer_inventory(
   owner : PreparedClientProgram,
   components : Array[ClientInferPlanGraph],
   original_parts : () -> Array[(ClientInferPlanGraph, ClientInferOccurrence)]?,
-  fund : (String, Int, Int, Int) -> Bool,
+  fund : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   let count = components.length().to_int64()
   // Per entry: seven fixed keys, CID/kind and three Int decimal spellings,

@@ -31,9 +31,9 @@ extern "C" fn original_key_signing_prepare_ffi(
   library : Library,
   key : @filesystem.PrivateFileProjection,
   expected_public_key : Bytes,
-  public_length : Int,
+  public_length : Int32,
   preimage : Bytes,
-  preimage_length : Int,
+  preimage_length : Int32,
 ) -> OriginalKeySigningAttempt = "actql_native_original_key_signing_prepare"
 
 ///|
@@ -46,30 +46,30 @@ extern "C" fn original_key_signing_ready_ffi(
 #borrow(original)
 extern "C" fn original_key_signing_once_ffi(
   original : OriginalKeySigningAttempt,
-) -> Int = "actql_native_original_key_signing_once"
+) -> Int32 = "actql_native_original_key_signing_once"
 
 ///|
 #borrow(original)
 extern "C" fn original_key_signing_primary_ffi(
   original : OriginalKeySigningAttempt,
-) -> Int = "actql_native_original_key_signing_primary"
+) -> Int32 = "actql_native_original_key_signing_primary"
 
 ///|
 #borrow(original)
 extern "C" fn original_key_signing_close_ffi(
   original : OriginalKeySigningAttempt,
-) -> Int = "actql_native_original_key_signing_close"
+) -> Int32 = "actql_native_original_key_signing_close"
 
 ///|
 #borrow(original, output)
 extern "C" fn original_key_signing_copy_ffi(
   original : OriginalKeySigningAttempt,
   output : Bytes,
-  length : Int,
+  length : Int32,
 ) -> Bool = "actql_native_original_key_signing_copy"
 
 ///|
-fn original_key_signing_issue(status : Int) -> NativeSignatureIssue {
+fn original_key_signing_issue(status : Int32) -> NativeSignatureIssue {
   match status {
     2 => InvalidInput
     3 => InvalidPrivateKey("private key decode rejected")

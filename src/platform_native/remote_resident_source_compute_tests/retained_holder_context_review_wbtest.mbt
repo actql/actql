@@ -92,10 +92,10 @@ fn retained_holder_context_review(
     is Err(
       {
         issue: Result(
-          Receipt(ReceiptIssuanceWrongContract("normalization_journal"))
+          Receipt(ReceiptIssuanceWrongContract("normalization_journal")),
         ),
         pending: None,
-      }
+      },
     ),
   )
   assert_true(rejected_context.facts(journal) is None)

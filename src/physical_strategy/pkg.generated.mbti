@@ -25,61 +25,63 @@ pub fn checked_effect_run_graph(CheckedEffectRunDAG) -> CheckedDAG
 
 pub fn checked_effect_run_owner(CheckedEffectRunDAG) -> @effect_program_binding.EffectProgramRunCandidate
 
-pub fn checked_effect_run_source_at(CheckedEffectRunDAG, Int) -> CheckedEffectSourcePort?
+pub fn checked_effect_run_source_at(CheckedEffectRunDAG, Int32) -> CheckedEffectSourcePort?
 
-pub fn checked_effect_run_source_count(CheckedEffectRunDAG) -> Int
+pub fn checked_effect_run_source_count(CheckedEffectRunDAG) -> Int32
 
-pub fn checked_effect_source_at(CheckedEffectComputationDAG, Int) -> CheckedEffectSourcePort?
+pub fn checked_effect_source_at(CheckedEffectComputationDAG, Int32) -> CheckedEffectSourcePort?
 
-pub fn checked_effect_source_count(CheckedEffectComputationDAG) -> Int
+pub fn checked_effect_source_count(CheckedEffectComputationDAG) -> Int32
 
-pub fn checked_effect_source_member(CheckedEffectSourcePort) -> Int
+pub fn checked_effect_source_member(CheckedEffectSourcePort) -> Int32
 
 pub fn checked_effect_source_occurrence(CheckedEffectSourcePort) -> @execution_relation.ManagedResultOccurrence
 
-pub fn checked_effect_source_stage(CheckedEffectSourcePort) -> Int
+pub fn checked_effect_source_stage(CheckedEffectSourcePort) -> Int32
 
-pub fn checked_effect_source_task(CheckedEffectSourcePort) -> Int
+pub fn checked_effect_source_task(CheckedEffectSourcePort) -> Int32
 
-pub fn checked_effect_table_input_at(CheckedEffectComputationDAG, Int) -> CheckedEffectTableInputPort?
+pub fn checked_effect_table_input_at(CheckedEffectComputationDAG, Int32) -> CheckedEffectTableInputPort?
 
-pub fn checked_effect_table_input_member(CheckedEffectTableInputPort) -> Int
+pub fn checked_effect_table_input_member(CheckedEffectTableInputPort) -> Int32
 
-pub fn checked_effect_table_input_stage(CheckedEffectTableInputPort) -> Int
+pub fn checked_effect_table_input_stage(CheckedEffectTableInputPort) -> Int32
 
-pub fn checked_effect_table_input_task(CheckedEffectTableInputPort) -> Int
+pub fn checked_effect_table_input_task(CheckedEffectTableInputPort) -> Int32
 
 pub fn checked_task_identity(CheckedTaskReference) -> CheckedTaskIdentity
 
+pub fn checked_task_identity_snapshot(CheckedTaskReference) -> CheckedTaskIdentitySnapshot
+
 pub fn checked_task_output_matches(CheckedTaskReference, @execution_relation.CompletedOutput) -> Bool
 
-pub fn control_edge_consumer(ControlEdge) -> Int
+pub fn control_edge_consumer(ControlEdge) -> Int32
 
-pub fn control_edge_predecessor(ControlEdge) -> Int
+pub fn control_edge_predecessor(ControlEdge) -> Int32
 
-pub fn data_edge_consumer(DataEdge) -> Int
+pub fn data_edge_consumer(DataEdge) -> Int32
 
-pub fn data_edge_input(DataEdge) -> Int
+pub fn data_edge_input(DataEdge) -> Int32
 
-pub fn data_edge_operation_input(DataEdge) -> (Int, Int)?
+pub fn data_edge_operation_input(DataEdge) -> (Int32, Int32)?
 
-pub fn data_edge_producer(DataEdge) -> Int
+pub fn data_edge_producer(DataEdge) -> Int32
 
 pub fn data_edge_target(DataEdge) -> @pipeline_typing.Target
 
-pub fn expand_internal_carrier_tasks(CheckedDAG, Int, Int) -> Result[CheckedDAG, GraphIssue]
+pub fn expand_internal_carrier_tasks(CheckedDAG, Int32, Int32) -> Result[CheckedDAG, GraphIssue]
 
-pub fn graph_captured_prefix(CheckedDAG) -> Int
+pub fn graph_captured_prefix(CheckedDAG) -> Int32
 
-pub fn graph_control_at(CheckedDAG, Int) -> ControlEdge?
+pub fn graph_control_at(CheckedDAG, Int32) -> ControlEdge?
 
-pub fn graph_control_count(CheckedDAG) -> Int
+pub fn graph_control_count(CheckedDAG) -> Int32
 
-pub fn graph_data_at(CheckedDAG, Int) -> DataEdge?
+pub fn graph_data_at(CheckedDAG, Int32) -> DataEdge?
 
-pub fn graph_data_count(CheckedDAG) -> Int
+pub fn graph_data_count(CheckedDAG) -> Int32
 
-pub fn graph_keyed_model_plan_inputs_complete(CheckedDAG, Int, Int) -> Bool
+pub fn graph_keyed_model_plan_inputs_complete(CheckedDAG, Int32, Int32) -> Bool
 
 pub fn graph_ordered_inputs_complete(CheckedDAG) -> Bool
 
@@ -89,71 +91,71 @@ pub fn graph_program_definition_cid(CheckedDAG) -> String
 
 pub fn graph_program_has_effects(CheckedDAG) -> Bool
 
-pub fn graph_result_count(CheckedDAG) -> Int
+pub fn graph_result_count(CheckedDAG) -> Int32
 
-pub fn graph_result_input_port(CheckedDAG, Int) -> Result[@relation_results.ResultPort?, GraphIssue]
+pub fn graph_result_input_port(CheckedDAG, Int32) -> Result[@relation_results.ResultPort?, GraphIssue]
 
-pub fn graph_result_name(CheckedDAG, Int) -> String?
+pub fn graph_result_name(CheckedDAG, Int32) -> String?
 
-pub fn graph_result_occurrence(CheckedDAG, Int) -> @execution_relation.ManagedResultOccurrence?
+pub fn graph_result_occurrence(CheckedDAG, Int32) -> @execution_relation.ManagedResultOccurrence?
 
-pub fn graph_result_task(CheckedDAG, Int) -> Int?
+pub fn graph_result_task(CheckedDAG, Int32) -> Int32?
 
-pub fn graph_stage_operation_task(CheckedDAG, Int, Int) -> Int?
+pub fn graph_stage_operation_task(CheckedDAG, Int32, Int32) -> Int32?
 
-pub fn graph_stage_target_task(CheckedDAG, Int, @pipeline_typing.Target) -> Int?
+pub fn graph_stage_target_task(CheckedDAG, Int32, @pipeline_typing.Target) -> Int32?
 
-pub fn graph_task_count(CheckedDAG) -> Int
+pub fn graph_task_count(CheckedDAG) -> Int32
 
-pub fn graph_task_input_count(CheckedDAG, Int) -> Int?
+pub fn graph_task_input_count(CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_numeric_observation_at(CheckedDAG, Int, Int) -> TaskNumericObservation?
+pub fn graph_task_numeric_observation_at(CheckedDAG, Int32, Int32) -> TaskNumericObservation?
 
-pub fn graph_task_numeric_observation_count(CheckedDAG, Int) -> Int?
+pub fn graph_task_numeric_observation_count(CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_operation_at(CheckedDAG, Int, Int) -> TaskOperationRequirement?
+pub fn graph_task_operation_at(CheckedDAG, Int32, Int32) -> TaskOperationRequirement?
 
-pub fn graph_task_operation_count(CheckedDAG, Int) -> Int?
+pub fn graph_task_operation_count(CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_original_index(CheckedDAG, Int) -> Int?
+pub fn graph_task_original_index(CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_owner(CheckedDAG, Int) -> @lowering_relation.BoundPrepared?
+pub fn graph_task_owner(CheckedDAG, Int32) -> @lowering_relation.BoundPrepared?
 
-pub fn graph_task_prefix_end(CheckedDAG, Int) -> Int?
+pub fn graph_task_prefix_end(CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_selected_step(CheckedDAG, Int) -> Int?
+pub fn graph_task_selected_step(CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_target(CheckedDAG, Int) -> @pipeline_typing.Target?
+pub fn graph_task_target(CheckedDAG, Int32) -> @pipeline_typing.Target?
 
-pub fn graph_task_unit_index(CheckedDAG, Int) -> Int?
+pub fn graph_task_unit_index(CheckedDAG, Int32) -> Int32?
 
-pub fn graph_with_completed_keyed_model_input(CheckedDAG, Int, Int, @execution_relation.SuppliedRelationRead) -> CheckedDAG?
+pub fn graph_with_completed_keyed_model_input(CheckedDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> CheckedDAG?
 
-pub fn prepare_checked_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int, Int, source_free_root? : Bool, captured_prefix? : Int) -> Result[CheckedDAG, GraphIssue]
+pub fn prepare_checked_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32) -> Result[CheckedDAG, GraphIssue]
 
-pub fn prepare_checked_debug_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int, Int, source_free_root? : Bool, captured_prefix? : Int) -> Result[CheckedDAG, DebugTaskGraphIssue]
+pub fn prepare_checked_debug_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32) -> Result[CheckedDAG, DebugTaskGraphIssue]
 
-pub fn prepare_checked_effect_computation_dag(@program_check.EffectProgramStaticCandidate, Array[@lowering_relation.BoundPrepared], Int, Int, source_free_root? : Bool, captured_prefix? : Int, split_debug_operations? : Bool) -> Result[CheckedEffectComputationDAG, GraphIssue]
+pub fn prepare_checked_effect_computation_dag(@program_check.EffectProgramStaticCandidate, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32, split_debug_operations? : Bool) -> Result[CheckedEffectComputationDAG, GraphIssue]
 
-pub fn prepare_checked_task_reference(CheckedDAG, Int, Int, Int) -> Result[CheckedTaskReference, CheckedTaskReferenceIssue]
+pub fn prepare_checked_task_reference(CheckedDAG, Int32, Int32, Int32) -> Result[CheckedTaskReference, CheckedTaskReferenceIssue]
 
 pub fn prepare_retained_effect_task_projection(CheckedEffectRunDAG) -> Result[RetainedTaskProjection, RetainedTaskProjectionIssue]
 
-pub fn prepare_retained_task_projection(CheckedDAG, Int) -> Result[RetainedTaskProjection, RetainedTaskProjectionIssue]
+pub fn prepare_retained_task_projection(CheckedDAG, Int32) -> Result[RetainedTaskProjection, RetainedTaskProjectionIssue]
 
 pub fn prepare_source_input_dag(CheckedDAG, @sourceview_resolution.SourceAcquisition) -> Result[CheckedDAG, GraphIssue]
 
 pub fn prepare_source_inputs_dag(CheckedDAG, Array[@sourceview_resolution.SourceAcquisition]) -> Result[CheckedDAG, GraphIssue]
 
-pub fn retained_task_projection_consumer(RetainedTaskProjection) -> Int
+pub fn retained_task_projection_consumer(RetainedTaskProjection) -> Int32
 
 pub fn retained_task_projection_graph(RetainedTaskProjection) -> CheckedDAG
 
 pub fn retained_task_projection_matches_output(RetainedTaskProjection, @execution_relation.CompletedOutput) -> Bool
 
-pub fn retained_task_projection_producer(RetainedTaskProjection) -> Int
+pub fn retained_task_projection_producer(RetainedTaskProjection) -> Int32
 
-pub fn retained_task_projection_reference(RetainedTaskProjection, Int, Int) -> Result[CheckedTaskReference, CheckedTaskReferenceIssue]
+pub fn retained_task_projection_reference(RetainedTaskProjection, Int32, Int32) -> Result[CheckedTaskReference, CheckedTaskReferenceIssue]
 
 pub fn retained_task_projection_target(RetainedTaskProjection) -> @pipeline_typing.Target
 
@@ -171,64 +173,64 @@ pub fn task_numeric_observation_same_owner(TaskNumericObservation, TaskNumericOb
 
 pub fn task_numeric_observation_slot_cid(TaskNumericObservation) -> String
 
-pub fn task_numeric_observation_step(TaskNumericObservation) -> Int
+pub fn task_numeric_observation_step(TaskNumericObservation) -> Int32
 
-pub fn visit_graph_task_units(CheckedDAG, (Int, Int) -> Unit) -> Unit
+pub fn visit_graph_task_units(CheckedDAG, (Int32, Int32) -> Unit) -> Unit
 
 // Errors
 
 // Types and methods
 type CheckedDAG
-pub fn CheckedDAG::captured_prefix_value(Self) -> Int
-pub fn CheckedDAG::control_at(Self, Int) -> ControlEdge?
-pub fn CheckedDAG::control_count(Self) -> Int
+pub fn CheckedDAG::captured_prefix_value(Self) -> Int32
+pub fn CheckedDAG::control_at(Self, Int32) -> ControlEdge?
+pub fn CheckedDAG::control_count(Self) -> Int32
 pub fn CheckedDAG::control_iter(Self) -> Iter[ControlEdge]
-pub fn CheckedDAG::data_at(Self, Int) -> DataEdge?
-pub fn CheckedDAG::data_count(Self) -> Int
+pub fn CheckedDAG::data_at(Self, Int32) -> DataEdge?
+pub fn CheckedDAG::data_count(Self) -> Int32
 pub fn CheckedDAG::data_iter(Self) -> Iter[DataEdge]
-pub fn CheckedDAG::input_counts_at(Self, Int) -> Int?
-pub fn CheckedDAG::input_counts_count(Self) -> Int
-pub fn CheckedDAG::input_counts_iter(Self) -> Iter[Int]
-pub fn CheckedDAG::numeric_count(Self) -> Int
-pub fn CheckedDAG::numeric_iter_at(Self, Int) -> Iter[TaskNumericObservation]?
-pub fn CheckedDAG::operations_count(Self) -> Int
-pub fn CheckedDAG::operations_iter_at(Self, Int) -> Iter[TaskOperationRequirement]?
-pub fn CheckedDAG::original_task_count_value(Self) -> Int
-pub fn CheckedDAG::original_tasks_at(Self, Int) -> Int?
-pub fn CheckedDAG::original_tasks_count(Self) -> Int
-pub fn CheckedDAG::original_tasks_iter(Self) -> Iter[Int]
-pub fn CheckedDAG::owners_at(Self, Int) -> @lowering_relation.BoundPrepared?
-pub fn CheckedDAG::owners_count(Self) -> Int
+pub fn CheckedDAG::input_counts_at(Self, Int32) -> Int32?
+pub fn CheckedDAG::input_counts_count(Self) -> Int32
+pub fn CheckedDAG::input_counts_iter(Self) -> Iter[Int32]
+pub fn CheckedDAG::numeric_count(Self) -> Int32
+pub fn CheckedDAG::numeric_iter_at(Self, Int32) -> Iter[TaskNumericObservation]?
+pub fn CheckedDAG::operations_count(Self) -> Int32
+pub fn CheckedDAG::operations_iter_at(Self, Int32) -> Iter[TaskOperationRequirement]?
+pub fn CheckedDAG::original_task_count_value(Self) -> Int32
+pub fn CheckedDAG::original_tasks_at(Self, Int32) -> Int32?
+pub fn CheckedDAG::original_tasks_count(Self) -> Int32
+pub fn CheckedDAG::original_tasks_iter(Self) -> Iter[Int32]
+pub fn CheckedDAG::owners_at(Self, Int32) -> @lowering_relation.BoundPrepared?
+pub fn CheckedDAG::owners_count(Self) -> Int32
 pub fn CheckedDAG::owners_iter(Self) -> Iter[@lowering_relation.BoundPrepared]
-pub fn CheckedDAG::prefix_ends_at(Self, Int) -> Int??
-pub fn CheckedDAG::prefix_ends_count(Self) -> Int
-pub fn CheckedDAG::prefix_ends_iter(Self) -> Iter[Int?]
+pub fn CheckedDAG::prefix_ends_at(Self, Int32) -> Int32??
+pub fn CheckedDAG::prefix_ends_count(Self) -> Int32
+pub fn CheckedDAG::prefix_ends_iter(Self) -> Iter[Int32?]
 pub fn CheckedDAG::program_value(Self) -> @program_check.CheckedProgram
-pub fn CheckedDAG::results_at(Self, Int) -> CheckedResultOccurrence?
-pub fn CheckedDAG::results_count(Self) -> Int
+pub fn CheckedDAG::results_at(Self, Int32) -> CheckedResultOccurrence?
+pub fn CheckedDAG::results_count(Self) -> Int32
 pub fn CheckedDAG::results_iter(Self) -> Iter[CheckedResultOccurrence]
-pub fn CheckedDAG::selected_steps_at(Self, Int) -> Int??
-pub fn CheckedDAG::selected_steps_count(Self) -> Int
-pub fn CheckedDAG::selected_steps_iter(Self) -> Iter[Int?]
+pub fn CheckedDAG::selected_steps_at(Self, Int32) -> Int32??
+pub fn CheckedDAG::selected_steps_count(Self) -> Int32
+pub fn CheckedDAG::selected_steps_iter(Self) -> Iter[Int32?]
 pub fn CheckedDAG::source_free_root_value(Self) -> Bool
-pub fn CheckedDAG::stage_tasks_count(Self) -> Int
-pub fn CheckedDAG::stage_tasks_count_at(Self, Int) -> Int?
-pub fn CheckedDAG::stage_tasks_iter_at(Self, Int) -> Iter[Int]?
-pub fn CheckedDAG::supplied_slots_at(Self, Int) -> LocalInputSlot?
-pub fn CheckedDAG::supplied_slots_count(Self) -> Int
+pub fn CheckedDAG::stage_tasks_count(Self) -> Int32
+pub fn CheckedDAG::stage_tasks_count_at(Self, Int32) -> Int32?
+pub fn CheckedDAG::stage_tasks_iter_at(Self, Int32) -> Iter[Int32]?
+pub fn CheckedDAG::supplied_slots_at(Self, Int32) -> LocalInputSlot?
+pub fn CheckedDAG::supplied_slots_count(Self) -> Int32
 pub fn CheckedDAG::supplied_slots_iter(Self) -> Iter[LocalInputSlot]
-pub fn CheckedDAG::targets_at(Self, Int) -> @pipeline_typing.Target??
-pub fn CheckedDAG::targets_count(Self) -> Int
+pub fn CheckedDAG::targets_at(Self, Int32) -> @pipeline_typing.Target??
+pub fn CheckedDAG::targets_count(Self) -> Int32
 pub fn CheckedDAG::targets_iter(Self) -> Iter[@pipeline_typing.Target?]
 
 type CheckedEffectComputationDAG
 pub fn CheckedEffectComputationDAG::candidate_value(Self) -> @program_check.EffectProgramStaticCandidate
 pub fn CheckedEffectComputationDAG::graph_value(Self) -> CheckedDAG
-pub fn CheckedEffectComputationDAG::sources_at(Self, Int) -> CheckedEffectSourcePort??
-pub fn CheckedEffectComputationDAG::sources_count(Self) -> Int
+pub fn CheckedEffectComputationDAG::sources_at(Self, Int32) -> CheckedEffectSourcePort??
+pub fn CheckedEffectComputationDAG::sources_count(Self) -> Int32
 pub fn CheckedEffectComputationDAG::sources_iter(Self) -> Iter[CheckedEffectSourcePort?]
-pub fn CheckedEffectComputationDAG::table_sources_at(Self, Int) -> CheckedEffectTableInputPort??
-pub fn CheckedEffectComputationDAG::table_sources_count(Self) -> Int
+pub fn CheckedEffectComputationDAG::table_sources_at(Self, Int32) -> CheckedEffectTableInputPort??
+pub fn CheckedEffectComputationDAG::table_sources_count(Self) -> Int32
 pub fn CheckedEffectComputationDAG::table_sources_iter(Self) -> Iter[CheckedEffectTableInputPort?]
 
 pub struct CheckedEffectRunDAG {
@@ -241,112 +243,130 @@ pub(all) enum CheckedEffectRunIssue {
 }
 
 pub struct CheckedEffectSourcePort {
-  member_index : Int
-  stage : Int
-  task : Int
+  member_index : Int32
+  stage : Int32
+  task : Int32
   occurrence : @execution_relation.ManagedResultOccurrence
 }
 
 pub struct CheckedEffectTableInputPort {
-  member_index : Int
-  stage : Int
-  task : Int
+  member_index : Int32
+  stage : Int32
+  task : Int32
   occurrence : @execution_relation.ManagedTableInputOccurrence
 }
 
 pub struct CheckedResultOccurrence {
-  task : Int
+  task : Int32
   occurrence : @execution_relation.ManagedResultOccurrence
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CheckedTaskIdentity {
-  task : Int
+  task : Int32
   program_definition_cid : String
   program_parameters_cid : String
   unit_definition_cid : String
   unit_parameters_cid : String
   unit_contracts_cid : String
-  output_step : Int
+  output_step : Int32
   inputs : Array[CheckedTaskInputIdentity]
-  controls : Array[Int]
-} derive(Eq, @debug.Debug)
+  controls : Array[Int32]
+}
 
+pub struct CheckedTaskIdentitySnapshot {
+  task : Int32
+  program_definition_cid : String
+  program_parameters_cid : String
+  unit_definition_cid : String
+  unit_parameters_cid : String
+  unit_contracts_cid : String
+  output_step : Int32
+  inputs : FixedArray[CheckedTaskInputIdentity]
+  controls : FixedArray[Int32]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CheckedTaskInputIdentity {
-  input : Int
-  producer : Int
+  input : Int32
+  producer : Int32
   producer_target_is_input : Bool
-  producer_target_index : Int
-} derive(Eq, @debug.Debug)
+  producer_target_index : Int32
+}
 
 type CheckedTaskReference
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CheckedTaskReferenceIssue {
   InvalidLimits
   InvalidTask
   WorkLimit
   ReferenceLimit
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ControlEdge {
-  predecessor : Int
-  consumer : Int
+  predecessor : Int32
+  consumer : Int32
   gate : @pipeline_check_context.PreparedIncomingGate
 }
 
 pub struct DataEdge {
-  producer : Int
+  producer : Int32
   target : @pipeline_typing.Target
-  consumer : Int
-  input : Int
-  source_input : Int?
-  operation_input : (Int, Int)?
+  consumer : Int32
+  input : Int32
+  source_input : Int32?
+  operation_input : (Int32, Int32)?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DebugTaskGraphIssue {
   Graph(GraphIssue)
-  BoundaryUnavailable(Int, Int)
-  InputBoundaryUnavailable(Int, Int)
-} derive(Eq, @debug.Debug)
+  BoundaryUnavailable(Int32, Int32)
+  InputBoundaryUnavailable(Int32, Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphIssue {
   InvalidLimits
   EffectGraphOwnerRequired
-  ForeignEffectSource(Int)
-  UnsupportedEffectSource(Int)
+  ForeignEffectSource(Int32)
+  UnsupportedEffectSource(Int32)
   DebugEffectTopologyUnavailable
-  DebugEffectBoundaryUnavailable(Int, Int)
-  DebugEffectInputBoundaryUnavailable(Int, Int)
+  DebugEffectBoundaryUnavailable(Int32, Int32)
+  DebugEffectInputBoundaryUnavailable(Int32, Int32)
   TaskLimit
   WorkLimit
-  ForeignPipeline(Int)
-  ForeignParameters(Int)
-  ForeignControl(Int)
-  MissingProducer(Int, Int)
-  ForeignPort(Int, Int)
-  UnsupportedIncoming(Int)
-  NonDAG(Int)
-  ForeignRequirement(Int)
-} derive(Eq, @debug.Debug)
-
-pub struct LocalInputSlot {
-  consumer : Int
-  input : Int
-  source_input : Int
-  operation_input : (Int, Int)?
+  ForeignPipeline(Int32)
+  ForeignParameters(Int32)
+  ForeignControl(Int32)
+  MissingProducer(Int32, Int32)
+  ForeignPort(Int32, Int32)
+  UnsupportedIncoming(Int32)
+  NonDAG(Int32)
+  ForeignRequirement(Int32)
 }
 
+pub struct LocalInputSlot {
+  consumer : Int32
+  input : Int32
+  source_input : Int32
+  operation_input : (Int32, Int32)?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum NumericObservationFamily {
   Group
   WindowGroup
   Pivot
   Analytic
-} derive(Eq, @debug.Debug)
+}
 
 pub struct RetainedTaskProjection {
   original : CheckedDAG
   graph : CheckedDAG
-  producer : Int
-  consumer : Int
+  producer : Int32
+  consumer : Int32
   target : @pipeline_typing.Target
 }
 

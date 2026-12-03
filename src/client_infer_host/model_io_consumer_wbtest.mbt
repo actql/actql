@@ -2,26 +2,26 @@
 // Actual original read/Run/Model/Entry/Ledger, with explicitly synthetic
 // physical IO and Store-settlement ACKs. No installed-port or numeric grant.
 fn original_io_consumer_fixture(
-  calls : Ref[Int],
+  calls : Ref[Int32],
   ready : Ref[Bool],
   io_closed : Ref[Bool],
   release : Ref[Bool],
-  terminal? : @model.ModelPhysicalCallPoll = @model.PhysicalResponse(
+  terminal~ : @model.ModelPhysicalCallPoll = @model.PhysicalResponse(
     async_response_observation(None),
   ),
-  cleanup_calls? : Array[Bool] = [],
-  polls? : Ref[Int] = Ref(0),
-  per_slot? : ((Int) -> @model.ModelPhysicalCallPoll)? = None,
-  current? : Ref[@authorization.AdmittedAccountConfiguration] = Ref(
+  cleanup_calls~ : Array[Bool] = [],
+  polls~ : Ref[Int32] = Ref(0),
+  per_slot~ : ((Int32) -> @model.ModelPhysicalCallPoll)? = None,
+  current~ : Ref[@authorization.AdmittedAccountConfiguration] = Ref(
     evidence_account(@authorization.Allow),
   ),
-  slots? : Int = 2,
-  start_original? : (() -> Execution)? = None,
-  capacity? : @model.ModelQuantityCapacity = fixture_quantity_capacity(
+  slots~ : Int32 = 2,
+  start_original~ : (() -> Execution)? = None,
+  capacity~ : @model.ModelQuantityCapacity = fixture_quantity_capacity(
     66L, 1000L,
   ),
-  run_id? : String = "infer-run",
-  profile? : @environment.ModelResponseProfile = async_response_profile(),
+  run_id~ : String = "infer-run",
+  profile~ : @environment.ModelResponseProfile = async_response_profile(),
 ) -> (
   Execution,
   Int64,

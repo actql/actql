@@ -25,20 +25,20 @@ pub(all) struct DeltaPolicy {
 
 pub(all) struct MeanPolicy {
   limits : @local_sga.MeanLimits
-  max_workspace_slots : Int
+  max_workspace_slots : Int32
   workspace_bytes : Int64
 }
 
 pub(all) struct SnapshotPolicy {
   serialization : @bounded_graph_snapshot.Limits
   read : @decode_core.Limits
-  maximum_bytes : Int
-  maximum_frame_bytes : Int
+  maximum_bytes : Int32
+  maximum_frame_bytes : Int32
   workspace_bytes : Int64
 }
 
 pub(all) struct UnionPolicy {
-  max_workspace_slots : Int
+  max_workspace_slots : Int32
   workspace_bytes : Int64
 }
 

@@ -1,7 +1,7 @@
 ///|
 fn result_graph_value_geometry(
   value : @canonical.CanonicalValue,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   try {
     let writer = @encode.measuring_writer(100000, 10000, 100)
     @canonical.emit_value(value, writer)

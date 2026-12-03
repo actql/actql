@@ -42,7 +42,7 @@ fn limits() -> Limits {
 }
 
 ///|
-fn events(open? : Bool = false) -> @carrier.Carrier {
+fn events(open~ : Bool = false) -> @carrier.Carrier {
   let records = @carrier.rows(
     [
       (

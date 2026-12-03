@@ -1,12 +1,12 @@
 ///|
 /// None and Some(0) distinguish unrestricted Text from an empty non-null
 /// domain. The vector itself stays behind the existing Contract owner.
-pub fn text_enumerant_count(bounds : TextLimits) -> Int? {
+pub fn text_enumerant_count(bounds : TextLimits) -> Int32? {
   bounds.enumeration.map(value => value.values.length())
 }
 
 ///|
-pub fn text_enumerant_at(bounds : TextLimits, index : Int) -> String? {
+pub fn text_enumerant_at(bounds : TextLimits, index : Int32) -> String? {
   match bounds.enumeration {
     Some(value) => value.values.get(index)
     None => None
@@ -17,7 +17,7 @@ pub fn text_enumerant_at(bounds : TextLimits, index : Int) -> String? {
 fn read_text_enumeration(
   view : @decode.ObjectView,
   budget : Budget,
-  depth : Int,
+  depth : Int32,
 ) -> TextEnumeration? raise Abort {
   match @decode.field(view, "enum") {
     Missing => None
@@ -53,7 +53,7 @@ fn read_text_enumeration(
 
 ///|
 priv struct EnumerationWork {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -147,8 +147,8 @@ fn enum_contains(
 fn text_assignment(
   actual : TextLimits,
   expected : TextLimits,
-  remaining : Int,
-) -> (Bool, Int) raise RelationError {
+  remaining : Int32,
+) -> (Bool, Int32) raise RelationError {
   let work = { remaining, }
   match actual.enumeration {
     None =>
@@ -180,8 +180,8 @@ fn text_assignment(
 fn join_text_enumeration(
   a : TextLimits,
   b : TextLimits,
-  remaining : Int,
-) -> (TextEnumeration?, Int) raise RelationError {
+  remaining : Int32,
+) -> (TextEnumeration?, Int32) raise RelationError {
   match (a.enumeration, b.enumeration) {
     (Some(left), Some(right)) => {
       let work = { remaining, }

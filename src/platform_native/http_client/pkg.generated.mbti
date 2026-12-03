@@ -7,11 +7,11 @@ import {
 }
 
 // Values
-pub fn load_command_model_library_with_custody(@filesystem.NativeObservedComponentMember, Int) -> Result[Library, NativeHttpLibraryLoadError]
+pub fn load_command_model_library_with_custody(@filesystem.NativeObservedComponentMember, Int32) -> Result[Library, NativeHttpLibraryLoadError]
 
-pub fn load_library(String, diagnostic_ceiling? : Int?) -> Result[Library, NativeHttpIssue]
+pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeHttpIssue]
 
-pub fn load_library_with_custody(String, diagnostic_ceiling? : Int?) -> Result[Library, NativeHttpLibraryLoadError]
+pub fn load_library_with_custody(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeHttpLibraryLoadError]
 
 // Errors
 
@@ -23,8 +23,8 @@ pub fn Client::close_bearer_post_in_original_scope(Self) -> Result[Unit, NativeH
 pub fn Client::close_checked(Self) -> Result[Unit, NativeHttpIssue]
 pub fn Client::get_bearer_file(Self, String, String, Int64) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::get_local_preparation(Self, String, @filesystem.PrivateFileProjection, Int64) -> Result[NativeHttpResponse, NativeHttpIssue]
-pub fn Client::poll_bearer_post(Self, wait_milliseconds? : Int) -> Result[NativeHttpResponse?, NativeHttpIssue]
-pub fn Client::poll_measured_bearer_post(Self, FixedArray[Int64], wait_milliseconds? : Int) -> Result[NativeHttpResponse?, NativeHttpIssue]
+pub fn Client::poll_bearer_post(Self, wait_milliseconds? : Int32) -> Result[NativeHttpResponse?, NativeHttpIssue]
+pub fn Client::poll_measured_bearer_post(Self, FixedArray[Int64], wait_milliseconds? : Int32) -> Result[NativeHttpResponse?, NativeHttpIssue]
 pub fn Client::post_json(Self, String, Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::request(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes) -> Result[NativeHttpResponse, NativeHttpIssue]
 pub fn Client::request_bearer_file(Self, NativeHttpMethod, String, Array[NativeHttpHeader], Bytes, String, Int64) -> Result[NativeHttpResponse, NativeHttpIssue]
@@ -35,11 +35,11 @@ pub fn Client::uses_library(Self, Library) -> Bool
 
 type Library
 pub fn Library::close_checked(Self) -> Result[Unit, NativeHttpIssue]
-pub fn Library::create_authenticated_client(Self, String, NativeHttpAuthentication, Int64, Int, Int) -> Result[Client, NativeHttpIssue]
-pub fn Library::create_authenticated_client_with_custody(Self, String, NativeHttpAuthentication, Int64, Int, Int) -> Result[Client, NativeHttpClientCreateError]
-pub fn Library::create_client(Self, String, String, String, Int64, Int, Int) -> Result[Client, NativeHttpIssue]
-pub fn Library::create_client_with_custody(Self, String, String, String, Int64, Int, Int) -> Result[Client, NativeHttpClientCreateError]
-pub fn Library::create_projected_bearer_client_with_custody(Self, String, Int64, Int, Int) -> Result[Client, NativeHttpClientCreateError]
+pub fn Library::create_authenticated_client(Self, String, NativeHttpAuthentication, Int64, Int32, Int32) -> Result[Client, NativeHttpIssue]
+pub fn Library::create_authenticated_client_with_custody(Self, String, NativeHttpAuthentication, Int64, Int32, Int32) -> Result[Client, NativeHttpClientCreateError]
+pub fn Library::create_client(Self, String, String, String, Int64, Int32, Int32) -> Result[Client, NativeHttpIssue]
+pub fn Library::create_client_with_custody(Self, String, String, String, Int64, Int32, Int32) -> Result[Client, NativeHttpClientCreateError]
+pub fn Library::create_projected_bearer_client_with_custody(Self, String, Int64, Int32, Int32) -> Result[Client, NativeHttpClientCreateError]
 pub fn Library::incremental_bearer_post_supported(Self) -> Bool
 pub fn Library::version(Self) -> String
 
@@ -86,15 +86,16 @@ type NativeHttpLibraryLoadFailure
 pub fn NativeHttpLibraryLoadFailure::issue(Self) -> NativeHttpIssue
 pub fn NativeHttpLibraryLoadFailure::retry_cleanup(Self) -> Result[Unit, NativeHttpIssue]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeHttpMethod {
   Get
   Post
   Put
   Patch
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct NativeHttpResponse {
-  status : Int
+  status : Int32
   body : Bytes
 }
 

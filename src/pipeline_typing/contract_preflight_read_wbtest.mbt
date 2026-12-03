@@ -3,7 +3,7 @@ fn preflight(
   b : Budget,
   source : @decode.Cursor,
   root : @contract.Contract,
-  depth? : Int = 0,
+  depth~ : Int32 = 0,
 ) -> Unit raise Stop {
   let original = begin_contract_preflight_read(b, source, root, depth)
   while original.state is Pending {
@@ -32,7 +32,7 @@ fn contract_preflight_original() -> @contract.Contract {
 }
 
 ///|
-fn contract_preflight_original_budget(depth : Int, text : Int) -> Budget {
+fn contract_preflight_original_budget(depth : Int32, text : Int32) -> Budget {
   let limits = {
     ..evidence_read_limits(),
     max_work: 100,

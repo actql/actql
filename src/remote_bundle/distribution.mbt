@@ -42,12 +42,21 @@ fn bundle_value_identity(body : String) -> Result[String, RemoteBundleIssue] {
 pub fn prepare_bundle_distribution(
   runtime_bundle_cids : Array[String],
 ) -> Result[RemoteBundleDistribution, RemoteBundleIssue] {
+  prepare_bundle_distribution_view(runtime_bundle_cids)
+}
+
+///|
+pub fn prepare_bundle_distribution_view(
+  runtime_bundle_cids : ArrayView[String],
+) -> Result[RemoteBundleDistribution, RemoteBundleIssue] {
   // Each CID needs at least 74 JSON bytes. This allocation bound derives from
   // the control-wire budget, independently of a manifest's physical components.
   if runtime_bundle_cids.is_empty() || runtime_bundle_cids.length() > 65536 / 74 {
     return Err(InvalidBundle)
   }
-  let owned = runtime_bundle_cids.copy()
+  let owned = Array::makei(runtime_bundle_cids.length(), index => {
+    runtime_bundle_cids[index]
+  })
   owned.sort()
   let mut previous = ""
   for cid in owned {
@@ -107,6 +116,19 @@ pub fn bundle_distribution_projection(
     result.push(cid)
   }
   result
+}
+
+///|
+pub fn bundle_distribution_projection_fixed(
+  value : RemoteBundleDistribution,
+) -> FixedArray[String] {
+  FixedArray::makei(value.runtime_bundle_cids.length() + 1, index => {
+    if index == 0 {
+      value.distribution_cid
+    } else {
+      value.runtime_bundle_cids[index - 1]
+    }
+  })
 }
 
 ///|

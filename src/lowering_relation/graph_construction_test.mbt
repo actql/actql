@@ -1,6 +1,6 @@
 ///|
 fn keyed_lowering_constructor_checked(
-  shared_endpoint? : Bool = false,
+  shared_endpoint~ : Bool = false,
 ) -> @pipeline.CheckedPipeline {
   let source =
     #|{"values":{"schema":{"id":{"type":"number","nullable":false},"src":{"type":"number","nullable":false},"dst":{"type":"number","nullable":false},"weight":{"type":"number","nullable":false}},"rows":[{"id":1,"src":1,"dst":1,"weight":2}]},"as":"rows"}
@@ -37,7 +37,7 @@ fn keyed_lowering_constructor_checked(
 
 ///|
 fn keyed_lowering_constructor_owner(
-  shared_endpoint? : Bool = false,
+  shared_endpoint~ : Bool = false,
 ) -> @lowering_relation.BoundPrepared {
   @lowering_relation.bind_parameters(
     @lowering_relation.prepare(
@@ -57,7 +57,7 @@ test "closed Graph bound counts both repeated original definition inputs" {
   )
   let node = @lowering_relation.node_at(prepared, 1).unwrap()
   assert_true(@lowering_relation.node_relation_schema(node) is None)
-  let visits : Array[Int] = []
+  let visits : Array[Int32] = []
   assert_eq(
     @lowering_relation.node_closed_item_count_bound(node, 2, index => {
       visits.push(index)

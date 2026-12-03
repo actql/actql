@@ -109,8 +109,8 @@ test "quantity observation never substitutes for original unknown-type refusal" 
     @parameter_binding.finish_declaration_read(original)
     is Err(
       @parameter_binding.Contract(
-        @contract.ContractIssue(@contract.UnknownType("unknown"), ..)
-      )
+        @contract.ContractIssue(@contract.UnknownType("unknown"), ..),
+      ),
     ),
   )
 }

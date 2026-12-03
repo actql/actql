@@ -7,7 +7,7 @@ pub fn ResidentSourceCompute::bind_effect_preview_inputs(
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
   invocation : @publication.PublicationContract,
-  stage : Int,
+  stage : Int32,
   preview_wire : String,
   authoring_context_cid : String,
   identities : Array[@host.ClientEffectLocalIdentity],

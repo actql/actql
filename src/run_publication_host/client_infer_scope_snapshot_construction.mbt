@@ -30,7 +30,7 @@ pub fn client_infer_scope_snapshot_measurement_capacity() -> @execution.Executio
 /// the cached snapshot String and its parse/encoding peak remain separate.
 pub fn client_infer_scope_snapshot_construction_capacity(
   value : ClientInferCallScope,
-  calls : Int,
+  calls : Int32,
 ) -> @execution.ExecutionCapacity? {
   if calls < 0 ||
     !client_infer_call_scope_generation_available(value) ||

@@ -42,7 +42,7 @@ fn unfiltered_join_requirement_program() -> (
 fn unfiltered_join_whole_input(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  stage : Int,
+  stage : Int32,
 ) -> @sourceviews.SourceAcquisition raise {
   let source_contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,

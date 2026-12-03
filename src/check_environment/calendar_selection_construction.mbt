@@ -4,8 +4,8 @@
 /// checked before closed_object; an invalid wider body returns before that
 /// constructor. These quantities do not select a profile or admit Calendar.
 pub fn calendar_selection_construction_extent(
-  policy_fields : Int,
-  policy_path_depth : Int,
+  policy_fields : Int32,
+  policy_path_depth : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if policy_fields < 0 || policy_path_depth < 0 {
     return None

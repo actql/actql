@@ -83,9 +83,9 @@ fn initial_issue_storage_transaction(
   request : @host.ClientRequestIdentity,
   scope : @credential.LocalSigningCredentialScope,
   sample : () -> Int64,
-  operation? : String = "initial-storage-operation",
-  bound? : Int64? = None,
-  after? : () -> Result[Unit, NativeClientRunJournalIssue] = () => Ok(()),
+  operation~ : String = "initial-storage-operation",
+  bound~ : Int64? = None,
+  after~ : () -> Result[Unit, NativeClientRunJournalIssue] = () => Ok(()),
 ) -> Result[
   NativeLocalInitialSigningStorageResult,
   NativeLocalInitialSigningStorageIssue,
@@ -251,7 +251,7 @@ test "initial issue existing operation with missing use refuses without resampli
       999999L
     })
     is Err(
-      InitialStorageCredential(@credential_resource.Journal(@sqlite.NotFound))
+      InitialStorageCredential(@credential_resource.Journal(@sqlite.NotFound)),
     )
   let count = host.database
     .read("client_local_grant_custody", "issued")

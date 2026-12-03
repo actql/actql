@@ -7,18 +7,18 @@ let publication_binding_account_wire : String =
 
 ///|
 fn publication_binding_fixture(
-  text? : String = "SELECT 1 AS n",
-  publish? : Bool = true,
-  finite? : Bool = false,
+  text~ : String = "SELECT 1 AS n",
+  publish~ : Bool = true,
+  finite~ : Bool = false,
 ) -> (
   LocalRunPlan,
   @input.LocalSubmittedPreparation,
   LocalSubmittedRunRows,
   @host.ClientJournalPhysicalRow,
   @host.ClientJournalPhysicalRow,
-  Ref[Int],
-  @host.ClientLocalAdoptedHostMaterial[Ref[Int], String],
-  Ref[@host.ClientLocalAdoptionCurrentObservation[Ref[Int]]],
+  Ref[Int32],
+  @host.ClientLocalAdoptedHostMaterial[Ref[Int32], String],
+  Ref[@host.ClientLocalAdoptionCurrentObservation[Ref[Int32]]],
 ) {
   let preparation = submitted_rows_preparation(text)
   let account_wire = if publish {
@@ -31,7 +31,7 @@ fn publication_binding_fixture(
   }
   let account = @authorization.admit_account_configuration_json(account_wire).unwrap()
   let store = Ref(0)
-  let observation : @host.ClientLocalAdoptionCurrentObservation[Ref[Int]] = @host.Observed(
+  let observation : @host.ClientLocalAdoptionCurrentObservation[Ref[Int32]] = @host.Observed(
     store,
     account,
     @utf8.encode(account_wire),
@@ -39,7 +39,7 @@ fn publication_binding_fixture(
     (7UL, 9UL),
   )
   let current = Ref(observation)
-  let material : @host.ClientLocalAdoptedHostMaterial[Ref[Int], String] = @host.bind_client_local_adopted_host_material(
+  let material : @host.ClientLocalAdoptedHostMaterial[Ref[Int32], String] = @host.bind_client_local_adopted_host_material(
     store,
     () => Ok(current.val),
   ).unwrap()
@@ -139,10 +139,10 @@ fn publication_binding_prepare(
   rows : LocalSubmittedRunRows,
   run : @host.ClientJournalPhysicalRow,
   submitted : @host.ClientJournalPhysicalRow,
-  store : Ref[Int],
-  material : @host.ClientLocalAdoptedHostMaterial[Ref[Int], String],
+  store : Ref[Int32],
+  material : @host.ClientLocalAdoptedHostMaterial[Ref[Int32], String],
 ) -> Result[
-  LocalRunPublicationBindingPlan[Ref[Int], String],
+  LocalRunPublicationBindingPlan[Ref[Int32], String],
   LocalRunPublicationBindingIssue[String],
 ] {
   prepare_local_run_publication_binding(

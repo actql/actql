@@ -1,18 +1,18 @@
 ///|
 struct RegionOriginal {
-  marker : Int
+  marker : Int32
 }
 
 ///|
 struct RegionChild {
-  marker : Int
+  marker : Int32
 }
 
 ///|
 extern "C" fn page_bytes() -> Int64 = "actql_bootstrap_page_bytes"
 
 ///|
-fn require(count : Ref[Int], condition : Bool, name : String) -> Unit {
+fn require(count : Ref[Int32], condition : Bool, name : String) -> Unit {
   if !condition {
     abort("original region conformance failed: " + name)
   }

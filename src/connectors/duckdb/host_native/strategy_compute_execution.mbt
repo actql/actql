@@ -17,8 +17,8 @@ pub(all) struct NativeStrategyRetainedOutputProfile {
   run_occurrence : String
   max_file_bytes : Int64
   wire : @execution.RowWireLimits
-  max_batch_bytes : Int
-  max_chunk_rows : Int
+  max_batch_bytes : Int32
+  max_chunk_rows : Int32
 }
 
 ///|
@@ -42,7 +42,7 @@ pub(all) struct NativeStrategyComputeFailure {
 /// this runner owns only the physical DuckDB connection and observations.
 struct NativeStrategyComputeRuntime {
   graph : @strategy.CapturedDAG
-  task_index : Int
+  task_index : Int32
   task : @duckdb_driver.CapturedDuckDBTask
   database : @native_duckdb.Database
   transport : @duckdb.TransportColumnLimits

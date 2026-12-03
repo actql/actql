@@ -10,13 +10,13 @@
 /// Existing bounds for the two fixed bootstrap profile documents only.
 /// Selected Account/exclusion documents use geometry observed while validating
 /// their SAME originals; the structural depth bound remains unchanged.
-const CANONICAL_MAX_BYTES : Int = 4194304
+const CANONICAL_MAX_BYTES : Int32 = 4194304
 
 ///|
-const CANONICAL_MAX_NODES : Int = 1048576
+const CANONICAL_MAX_NODES : Int32 = 1048576
 
 ///|
-const CANONICAL_MAX_DEPTH : Int = 16
+const CANONICAL_MAX_DEPTH : Int32 = 16
 
 ///|
 /// Identity-bearing text must already be in the form canonical JSON emits, so
@@ -65,7 +65,7 @@ fn box_fields(box : SelectorBox) -> Map[String, Json] {
 ///|
 fn canonical_value_of(
   json : Json,
-  bounds? : AccountCanonicalBounds? = None,
+  bounds~ : AccountCanonicalBounds? = None,
 ) -> @canonical_json.CanonicalValue? {
   let limits = bounds.unwrap_or(account_profile_literal_bounds)
   Some(
@@ -84,7 +84,7 @@ fn canonical_value_of(
 /// Canonical JSON text of one exclusion tuple, the key of the exclusion order.
 fn box_canonical_text(
   box : SelectorBox,
-  bounds? : AccountCanonicalBounds? = None,
+  bounds~ : AccountCanonicalBounds? = None,
 ) -> String? {
   let limits = bounds.unwrap_or(account_profile_literal_bounds)
   let value = match canonical_value_of(Json::object(box_fields(box)), bounds~) {
@@ -147,7 +147,7 @@ priv struct CanonicalEntry {
 ///|
 fn document_cid(
   document : Json,
-  bounds? : AccountCanonicalBounds? = None,
+  bounds~ : AccountCanonicalBounds? = None,
 ) -> String? {
   let limits = bounds.unwrap_or(account_profile_literal_bounds)
   let value = match canonical_value_of(document, bounds~) {

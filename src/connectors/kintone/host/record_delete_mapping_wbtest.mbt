@@ -83,7 +83,7 @@ fn delete_record_page_limits() -> @catalog.RecordPageLimits {
 ///|
 fn delete_original_request(
   catalog : @catalog.FormFieldCatalog,
-  fields? : Array[String] = ["Subject"],
+  fields~ : Array[String] = ["Subject"],
 ) -> @catalog.RecordDeleteRequest {
   let page = @catalog.project_record_page(
     @utf8.encode(delete_original_record_page_wire()),

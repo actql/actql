@@ -6,7 +6,7 @@ const CLIENT_SUBMISSION_PREPARING_ATTEMPT_VERSION : String = "actql-local-submis
 
 ///|
 // A fixed header, Reference and intent CIDs, and at most 256 UTF-8 scalars.
-const CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES : Int = 1288
+const CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES : Int32 = 1288
 
 ///|
 fn valid_client_preparing_attempt_id(value : String) -> Bool {
@@ -77,7 +77,7 @@ pub fn bind_client_node_submission_preparing_attempt(
   plan : ClientNodeSubmissionPreparing,
   namespace_id : String,
   attempt_id : String,
-  fund : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[ClientNodeSubmissionPreparing, ClientJournalEncodingIssue] {
   guard plan.preparing is Some(group) &&
     plan.attempt is None &&

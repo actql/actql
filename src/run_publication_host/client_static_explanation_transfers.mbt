@@ -5,7 +5,7 @@ fn write_static_explanation_transfers(
   checked : @checked.CheckedProgram,
   steps : @canonical.FrozenArray[@canonical.CanonicalValue],
   writer : @encode.Writer,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> Unit raise {
   @encode.begin_array(writer)
   for i in 0..<@canonical.array_count(steps) {
@@ -79,11 +79,11 @@ fn write_static_explanation_transfers(
 ///|
 fn static_explanation_transfer_stage(
   checked : @checked.CheckedProgram,
-  stage : Int,
+  stage : Int32,
   interface : @checked.BuiltResultInterface,
   producer : @pipeline.ProducedInput,
-  remaining : Ref[Int],
-) -> Int raise {
+  remaining : Ref[Int32],
+) -> Int32 raise {
   let pipeline = @pipeline.producer_pipeline(producer)
   for prior in 0..<stage {
     spend_static_explanation_work(remaining)

@@ -5,10 +5,10 @@ test "same parent funds original Source selection once without repeating collect
   assert_eq(program_source_resolution_metadata_retained_bytes, 4624L)
   for retention in [true, false] {
     let (parent, owner, source, input) = registration_parent_fixture()
-    prepare_program_check_source_registration(owner, source).unwrap()
-    inspect_program_check_source_collection(owner).unwrap()
-    prepare_program_check_source_collection(owner).unwrap() |> ignore
-    reconcile_program_check_source_collection(owner).unwrap()
+    prepare_program_check_source_registration(owner, source)
+    inspect_program_check_source_collection(owner)
+    prepare_program_check_source_collection(owner) |> ignore
+    reconcile_program_check_source_collection(owner)
     let old_quote = owner.source_body_quote.unwrap()
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
@@ -32,7 +32,9 @@ test "same parent funds original Source selection once without repeating collect
         limits.execution_bytes - before.1 - 5112L + 1L
       },
     ).unwrap()
-    let refused = inspect_program_check_source_resolution(owner)
+    let refused = Ok(inspect_program_check_source_resolution(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -54,10 +56,10 @@ test "same parent funds original Source selection once without repeating collect
       ),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    inspect_program_check_source_resolution(owner).unwrap()
+    inspect_program_check_source_resolution(owner)
     let observed = @context.source_registration_resolution_inspection_work(read)
     assert_true(observed is Some(_))
-    reconcile_program_check_source_resolution_inspection(owner).unwrap()
+    reconcile_program_check_source_resolution_inspection(owner)
     let metadata = @resources.preparation_capacity_working_extents(
       parent.capacity,
       input,
@@ -79,7 +81,10 @@ test "same parent funds original Source selection once without repeating collect
       },
     ).unwrap()
     assert_true(
-      prepare_program_check_source_resolution(owner) is Err(Capacity(_)),
+      (Ok(prepare_program_check_source_resolution(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(Capacity(_)),
     )
     let quote = owner.source_body_quote.unwrap()
     assert_true(!physical_equal(old_quote, quote))
@@ -98,7 +103,9 @@ test "same parent funds original Source selection once without repeating collect
         limits.execution_bytes - metadata.1 - quote.0 + 1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_resolution(owner)
+    let refused = Ok(prepare_program_check_source_resolution(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -115,7 +122,10 @@ test "same parent funds original Source selection once without repeating collect
     )
     assert_eq(@context.source_registration_selection_work(read), 0)
     assert_true(
-      inspect_program_check_source_resolution(owner) is Err(WrongPhase),
+      (Ok(inspect_program_check_source_resolution(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -128,7 +138,7 @@ test "same parent funds original Source selection once without repeating collect
     )
     @resources.settle_capacity(parent.ledger, short).unwrap()
     assert_eq(
-      prepare_program_check_source_resolution(owner).unwrap(),
+      prepare_program_check_source_resolution(owner),
       RegistrationPipeline,
     )
     assert_eq(@context.source_registration_collection_work(read), prefix)
@@ -148,20 +158,20 @@ test "same parent funds original Source selection once without repeating collect
       is Err(AlreadyClaimed),
     )
     assert_true(
-      prepare_program_check_source_resolution(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_resolution(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
     )
-    reconcile_program_check_source_resolution(owner).unwrap()
+    reconcile_program_check_source_resolution(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 224L + quote.1, before.1 + 224L + quote.1)),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -185,35 +195,46 @@ test "resolution stop and reentry preserve the same collected inputs and pending
     }
     !stop.val
   })
-  prepare_program_check_source_registration(owner, source).unwrap()
-  inspect_program_check_source_collection(owner).unwrap()
-  prepare_program_check_source_collection(owner).unwrap() |> ignore
-  reconcile_program_check_source_collection(owner).unwrap()
+  prepare_program_check_source_registration(owner, source)
+  inspect_program_check_source_collection(owner)
+  prepare_program_check_source_collection(owner) |> ignore
+  reconcile_program_check_source_collection(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
-    if inspect_program_check_source_resolution(owner) is Err(WrongPhase) {
+    if (Ok(inspect_program_check_source_resolution(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })
   let before = calls.val
-  inspect_program_check_source_resolution(owner).unwrap()
+  inspect_program_check_source_resolution(owner)
   action.val = None
   assert_eq(calls.val - before, 1)
   assert_eq(flags.val, 7)
-  reconcile_program_check_source_resolution_inspection(owner).unwrap()
+  reconcile_program_check_source_resolution_inspection(owner)
   let observed = @context.source_registration_resolution_inspection_work(read)
   stop.val = true
   let before = calls.val
   assert_true(
-    prepare_program_check_source_resolution(owner)
+    (Ok(prepare_program_check_source_resolution(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   assert_eq(calls.val - before, 1)
@@ -225,7 +246,7 @@ test "resolution stop and reentry preserve the same collected inputs and pending
       @context.source_registration_resolution_inspection_work(read),
     ),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -236,14 +257,11 @@ test "original unresolved Source selection retains its own typed issue and full 
     new="\"inputs\":{\"remote\":{\"connector\":\"crm/not-in-the-fixture\",\"resource\":\"records\"}}",
   )
   let (parent, owner, source, input) = registration_parent_fixture(text~)
-  prepare_program_check_source_registration(owner, source).unwrap()
-  inspect_program_check_source_collection(owner).unwrap()
-  assert_eq(
-    prepare_program_check_source_collection(owner).unwrap(),
-    RegistrationSelect,
-  )
-  inspect_program_check_source_resolution(owner).unwrap()
-  reconcile_program_check_source_resolution_inspection(owner).unwrap()
+  prepare_program_check_source_registration(owner, source)
+  inspect_program_check_source_collection(owner)
+  assert_eq(prepare_program_check_source_collection(owner), RegistrationSelect)
+  inspect_program_check_source_resolution(owner)
+  reconcile_program_check_source_resolution_inspection(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
@@ -252,10 +270,7 @@ test "original unresolved Source selection retains its own typed issue and full 
     parent.capacity,
     input,
   ).unwrap()
-  assert_eq(
-    prepare_program_check_source_resolution(owner).unwrap(),
-    RegistrationFailed,
-  )
+  assert_eq(prepare_program_check_source_resolution(owner), RegistrationFailed)
   assert_true(owner.phase == SourceResolutionFailed && owner.work is None)
   let quote = owner.source_body_quote.unwrap()
   assert_eq(@context.source_registration_collection_work(read), prefix)
@@ -264,13 +279,18 @@ test "original unresolved Source selection retains its own typed issue and full 
     @resources.preparation_capacity_working_extents(parent.capacity, input),
     Ok((before.0 + quote.0, before.1 + quote.0)),
   )
-  assert_true(
-    reconcile_program_check_source_resolution(owner) is Err(WrongPhase),
-  )
+  let wrong_phase = try {
+    reconcile_program_check_source_resolution(owner)
+    false
+  } catch {
+    WrongPhase => true
+    _ => false
+  }
+  assert_true(wrong_phase)
   assert_true(
     @context.take_source_registration_result(read)
     is Some(Err(Selection({ kind: Unresolved, .. }))),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

@@ -1,9 +1,10 @@
 ///|
 /// Exact file identity supplied by the admitted physical adapter.
+#derive(Eq)
 pub(all) struct ClientJournalPhysicalDatabaseIdentity {
   device : UInt64
   inode : UInt64
-} derive(Eq)
+}
 
 ///|
 /// The existing Store adapter binds one token per admitted physical open.
@@ -15,7 +16,7 @@ struct ClientJournalPhysicalConnection {
 /// A connection-local SQLite mark sampled from the original transaction.
 struct ClientJournalPhysicalReadStamp {
   connection : ClientJournalPhysicalConnection
-  data_version : UInt
+  data_version : UInt32
 }
 
 ///|
@@ -28,7 +29,7 @@ pub fn bind_client_journal_physical_connection(
 ///|
 /// SQLite exposes the pager's unsigned 32-bit bits through a signed SQL
 /// integer. Reject values outside that representation before converting.
-pub fn client_journal_physical_data_version(raw : Int64) -> UInt? {
+pub fn client_journal_physical_data_version(raw : Int64) -> UInt32? {
   if raw < -2147483648L || raw > 2147483647L {
     None
   } else {
@@ -43,7 +44,7 @@ pub fn client_journal_physical_data_version(raw : Int64) -> UInt? {
 pub fn ClientJournalPhysicalConnection::observe_read_stamp(
   self : ClientJournalPhysicalConnection,
   actual : ClientJournalPhysicalDatabaseIdentity,
-  data_version : UInt,
+  data_version : UInt32,
 ) -> ClientJournalPhysicalReadStamp? {
   if self.database != actual {
     None
@@ -68,6 +69,6 @@ pub fn ClientJournalPhysicalReadStamp::same_physical_mark(
 /// The unsigned physical value used by the existing read counters.
 pub fn ClientJournalPhysicalReadStamp::data_version(
   self : ClientJournalPhysicalReadStamp,
-) -> UInt {
+) -> UInt32 {
   self.data_version
 }

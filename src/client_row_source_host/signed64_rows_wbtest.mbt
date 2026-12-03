@@ -1,6 +1,6 @@
 ///|
 fn signed64_row_read(
-  foreign_schema? : Bool = false,
+  foreign_schema~ : Bool = false,
 ) -> (@lower.BoundPrepared, RowSourceRead) {
   let schema = @schema.from_fields(
     [

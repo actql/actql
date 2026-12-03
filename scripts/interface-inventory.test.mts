@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {moonOperations, moonApiInterface} from './moon-interface-inventory.mjs';
-import {spawnSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test, type TestContext} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {assertInterfaceCoverage, interfaceAttributes, javascriptClosure,
   javascriptInterface, packageEntrances} from './interface-inventory.mjs';
+import {assertMoonJsArrayBoundaries, worktreeMoonJsArrayBoundaries} from './moon-js-array-boundaries.mjs';
+import {moonJsRuntimeBindingInventory} from './moon-js-runtime-binding-inventory.mjs';
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'actql-if-coverage-'));
@@ -33,6 +36,16 @@ test('all export conditions, public types and CLI bins define entrances', () => 
     types: './index.d.ts'}}, bin: {actql: 'bin/cli.mjs'}}).map(path => path.split('/').at(-1)),
   ['cli.mjs', 'index.d.ts', 'node.mjs', 'web.mjs']);
   assert.throws(() => packageEntrances({exports: '../other.mjs'}), /Nonlocal distribution entrance/u);
+});
+
+test('distributed MoonBit export inventory includes exports absent from TypeScript declarations', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const boundaries = worktreeMoonJsArrayBoundaries(root);
+  const {matches, operations} = moonJsRuntimeBindingInventory(root, boundaries);
+  const declarations = new Set(matches.flatMap(match => match.exports));
+  assert(declarations.size > 0, 'Expected actual TypeScript consumers');
+  assert(operations.some(operation => !declarations.has(operation)),
+    'Compiler exports must remain in the inventory without a matching TypeScript declaration');
 });
 
 test('actual resolver retains outside-directory neutral helpers and private operations', t => {
@@ -191,6 +204,65 @@ test('Moon source operation correspondence ignores only optional outer parameter
   const originalApi = api('pub fn consume(Int,) -> Int');
   assert.throws(() => assertInterfaceCoverage({root, modules:[api('pub fn consume(Int) -> Int')],
     declarations:[declaration(originalApi)]}), /Unregistered interface export/u);
+});
+
+test('Moon JS boundary rejects dirty transparent callback aliases and reports record and enum fields', t => {
+  const {root, put} = fixture(t);
+  put('moon.mod', 'name = "fixture/checker"\nsource = "src"\nsupported_targets = "+js"\n');
+  put('src/boundary/moon.pkg', 'pkgtype(kind: "foreign_library")\n');
+  put('src/boundary/entry.mbt',
+    '#export_name("selected")\npub fn selected() -> (Boundary, BuilderAlias) { abort("fixture") }\n');
+  put('src/foreign/pkg.generated.mbti', 'package "fixture/checker/foreign"\ntype Array\n');
+  const path = 'src/boundary/pkg.generated.mbti';
+  const clean = `package "fixture/checker/boundary"
+import {
+  "fixture/checker/foreign",
+}
+pub fn selected() -> (Boundary, BuilderAlias)
+type Opaque
+pub struct Boundary {
+  foreign : @foreign.Array
+  hidden : Opaque
+  rows : FixedArray[Int]
+  columns : FixedArray[Int]
+  status : Status
+  build : Builder
+}
+pub enum Status {
+  Completed(FixedArray[Int])
+}
+pub type Builder = (FixedArray[Int]) -> Result[FixedArray[Int], String]
+pub type BuilderAlias = Builder
+`;
+  put(path, clean);
+  execFileSync('git', ['init', '--quiet'], {cwd: root});
+  execFileSync('git', ['add', '--', 'moon.mod', 'src'], {cwd: root});
+  const original = worktreeMoonJsArrayBoundaries(root);
+  assert.deepEqual(original.joinedExports.map(entry => entry.jsExport), ['selected']);
+  assert.equal(assertMoonJsArrayBoundaries(original), 0);
+
+  put(path, clean.replace('rows : FixedArray[Int]', 'rows : Array[Int]')
+    .replace('columns : FixedArray[Int]', 'columns : Array[Int]')
+    .replace('Completed(FixedArray[Int])', 'Completed(Array[Int])'));
+  const dirtyField = worktreeMoonJsArrayBoundaries(root);
+  assert.equal(assertMoonJsArrayBoundaries(dirtyField), 2);
+  assert.deepEqual(dirtyField.findings.map(({owner, definitionOwner, direct}) =>
+    [owner.key, definitionOwner, direct]), [
+    ['fixture/checker/boundary.Boundary.rows', 'fixture/checker/boundary.Boundary', false],
+    ['fixture/checker/boundary.Boundary.columns', 'fixture/checker/boundary.Boundary', false],
+    ['fixture/checker/boundary.Status.Completed', 'fixture/checker/boundary.Status', false],
+  ]);
+
+  put(path, clean.replace('(FixedArray[Int]) -> Result[FixedArray[Int], String]',
+    '(ArrayView[Int]) -> Result[Array[Int], Array[String]]'));
+  const dirtyCallback = worktreeMoonJsArrayBoundaries(root);
+  assert.throws(() => assertMoonJsArrayBoundaries(dirtyCallback), /mutable Array.*callback\.result/u);
+  assert.deepEqual(dirtyCallback.findings.filter(finding => finding.direct).map(({shape, direction, errorData}) =>
+    [shape.split(' > ').slice(-2).join(' > '), direction, errorData]), [
+    ['callback.param[1] > ArrayView', 'JS to Moon', false],
+    ['Result[0] > Array', 'Moon to JS', false],
+    ['Result[1] > Array', 'Moon to JS', true],
+  ]);
 });
 
 test('module attribute references cannot stand in for missing operation contracts', t => {

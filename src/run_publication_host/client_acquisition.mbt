@@ -20,8 +20,8 @@ pub(all) enum ClientQueryRequirementIssue {
 /// retain its observed output before opening the captured Run.
 pub fn prepare_client_query_acquisition(
   prepared : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[@acquisition.QueryAcquisition, ClientAcquisitionIssue] {
   let identity = @checked.source_identity(
     @strategy.graph_program(prepared.graph),
@@ -44,8 +44,8 @@ pub fn prepare_client_query_acquisition(
 /// It supplies no physical predicate material or execution context.
 fn prepare_client_query_acquisition_shape(
   prepared : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[@acquisition.QueryAcquisition, ClientAcquisitionIssue] {
   let identity = @checked.source_identity(
     @strategy.graph_program(prepared.graph),
@@ -68,8 +68,8 @@ fn prepare_client_query_acquisition_shape(
 /// exposing its private Effect-free graph view to an installed adapter.
 pub fn prepare_client_effect_query_acquisition(
   prepared : PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[@acquisition.QueryAcquisition, ClientAcquisitionIssue] {
   prepare_client_query_acquisition(
     client_effect_program_view(prepared),
@@ -84,8 +84,8 @@ pub fn prepare_client_effect_query_acquisition(
 pub fn prepare_client_query_requirement(
   prepared : PreparedClientProgram,
   generated : @execution.GeneratedSequence,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   guards : @planning.QueryLogicalGuards,
   limits : @planning.QueryMaterialLimits,
 ) -> Result[@planning.QueryRequirement, ClientQueryRequirementIssue] {
@@ -131,8 +131,8 @@ fn prepare_client_query_requirement_from_acquisition(
 pub fn prepare_client_effect_query_requirement(
   prepared : PreparedClientEffectComputation,
   generated : @execution.GeneratedSequence,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   guards : @planning.QueryLogicalGuards,
   limits : @planning.QueryMaterialLimits,
 ) -> Result[@planning.QueryRequirement, ClientQueryRequirementIssue] {
@@ -153,8 +153,8 @@ pub fn prepare_client_effect_query_requirement(
 /// This neither prepares another acquisition nor issues resource/read authority.
 pub fn client_query_requirement_matches_program(
   prepared : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   requirement : @planning.QueryRequirement,
 ) -> Bool {
   let identity = @checked.source_identity(
@@ -178,8 +178,8 @@ pub fn client_query_requirement_matches_program(
 /// re-labelling a pure requirement as an Effect read or permission.
 pub fn client_query_requirement_matches_effect_program(
   prepared : PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   requirement : @planning.QueryRequirement,
 ) -> Bool {
   client_query_requirement_matches_program(
@@ -193,7 +193,9 @@ pub fn client_query_requirement_matches_effect_program(
 ///|
 /// The graph seals the complete acquisition prefix. Physical task ordinals
 /// outside this prefix cannot be substituted as acquired roots.
-pub fn prepared_client_acquisition_count(value : PreparedClientProgram) -> Int {
+pub fn prepared_client_acquisition_count(
+  value : PreparedClientProgram,
+) -> Int32 {
   @strategy.graph_captured_prefix(value.graph)
 }
 
@@ -211,8 +213,8 @@ pub fn prepared_client_has_checked_sources(
 /// to validate a later physical observation, never to authorize a file read.
 pub fn prepared_client_source_evidence_facts(
   value : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> @planning.QuerySourceEvidenceFacts? {
   prepare_client_query_acquisition(value, stage, source_index)
   .to_option()
@@ -223,7 +225,7 @@ pub fn prepared_client_source_evidence_facts(
 pub fn prepared_client_captured_task_source_matches(
   value : PreparedClientProgram,
   source : @query.CapturedInputSource,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   if task < 0 || task >= prepared_client_acquisition_count(value) {
     return false
@@ -246,7 +248,7 @@ fn client_captured_task_tuple_matches(
   source : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   requirement : @planning.QueryRequirement,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   guard @strategy.graph_task_owner(value.graph, task) is Some(owner) else {
     return false

@@ -9,8 +9,8 @@ test "durable Result binding fixes semantic and physical identities" {
   let (definition, evidence, artifact) = manifest_test_result(
     "answer", schema_cid, invocation, retention, policy,
   )
-  let ordering = result_ordering_evidence_contract(evidence)
-  let binding = issue_durable_result_binding(
+  let ordering = @run_publication.result_ordering_evidence_contract(evidence)
+  let binding = @run_publication.issue_durable_result_binding(
     run,
     definition,
     invocation,
@@ -29,11 +29,11 @@ test "durable Result binding fixes semantic and physical identities" {
     256,
     8,
   ).unwrap()
-  let wire = publication_contract_json(binding)
+  let wire = @run_publication.publication_contract_json(binding)
   assert_true(
     wire.contains(
       "\"result_definition_cid\":\"" +
-      publication_contract_identity(definition) +
+      @run_publication.publication_contract_identity(definition) +
       "\"",
     ),
   )
@@ -44,10 +44,10 @@ test "durable Result binding fixes semantic and physical identities" {
   assert_true(wire.contains("\"byte_count\":97"))
   assert_true(wire.contains("\"result_fields\":[\"answer\"]"))
   let schema_wire = "{\"answer\":{\"nullable\":false,\"type\":\"integer\"}}"
-  let schema = admit_hashed_effect_dependency_body(
+  let schema = @run_publication.admit_hashed_effect_dependency_body(
     "relation_schema", schema_cid, schema_wire, 32768, 256, 8,
   ).unwrap()
-  let retained = issue_durable_result_binding(
+  let retained = @run_publication.issue_durable_result_binding(
     run,
     definition,
     invocation,
@@ -67,9 +67,9 @@ test "durable Result binding fixes semantic and physical identities" {
     8,
     schema_original=Some(schema),
   ).unwrap()
-  assert_eq(publication_contract_json(retained), wire)
+  assert_eq(@run_publication.publication_contract_json(retained), wire)
   assert_true(
-    issue_durable_result_binding(
+    @run_publication.issue_durable_result_binding(
       run,
       definition,
       invocation,
@@ -104,16 +104,19 @@ test "durable Result binding rejects mismatched Result evidence" {
   let (definition, evidence, artifact) = manifest_test_result(
     "answer", schema_cid, invocation, retention, policy,
   )
-  let foreign = result_definition_contract(
-    prepare_result_definition(ordering_test_cid("8"), "foreign").unwrap(),
+  let foreign = @run_publication.result_definition_contract(
+    @run_publication.prepare_result_definition(
+      ordering_test_cid("8"),
+      "foreign",
+    ).unwrap(),
   )
   assert_true(
-    issue_durable_result_binding(
+    @run_publication.issue_durable_result_binding(
       run,
       foreign,
       invocation,
       artifact,
-      result_ordering_evidence_contract(evidence),
+      @run_publication.result_ordering_evidence_contract(evidence),
       retention,
       ordering_test_cid("1"),
       ["answer"],
@@ -130,12 +133,12 @@ test "durable Result binding rejects mismatched Result evidence" {
     is Err(DurableBindingReferenceMismatch("result_definition_cid")),
   )
   assert_true(
-    issue_durable_result_binding(
+    @run_publication.issue_durable_result_binding(
       run,
       definition,
       invocation,
       artifact,
-      result_ordering_evidence_contract(evidence),
+      @run_publication.result_ordering_evidence_contract(evidence),
       retention,
       ordering_test_cid("1"),
       ["answer"],
@@ -152,12 +155,12 @@ test "durable Result binding rejects mismatched Result evidence" {
     is Err(DurableBindingReferenceMismatch("row_count")),
   )
   assert_true(
-    issue_durable_result_binding(
+    @run_publication.issue_durable_result_binding(
       run,
       definition,
       invocation,
       artifact,
-      result_ordering_evidence_contract(evidence),
+      @run_publication.result_ordering_evidence_contract(evidence),
       retention,
       ordering_test_cid("1"),
       ["missing"],

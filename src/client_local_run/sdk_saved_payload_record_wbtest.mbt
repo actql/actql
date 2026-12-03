@@ -25,7 +25,7 @@ test "saved SDK Sealed record restores exact original request and committed bind
   fn read(
     namespace_name : String,
     actual_key : String,
-    extent : Int,
+    extent : Int32,
   ) -> Result[@host.ClientJournalPhysicalRow?, String] {
     assert_eq(actual_key, key) catch {
       _ => return Err("foreign material")

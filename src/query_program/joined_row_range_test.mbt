@@ -22,7 +22,7 @@ test "joined ranges are row expressions in the public query script" {
     syntax_limits(),
   ).unwrap()
   let p = match
-    compile_query_script(
+    @query_program.compile_query_script(
       query,
       { ..values_context(), inputs: [], },
       construction_limits(),
@@ -45,7 +45,7 @@ test "joined ranges are row expressions in the public query script" {
 ///|
 test "joined range outranks its same-named input column" {
   let source = "SELECT l AS row FROM (SELECT 7 AS l,9 AS id) l CROSS JOIN (SELECT 2 AS id) r MAX_OUTPUT_ROWS 10"
-  let p = compile_query_script(
+  let p = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     { ..values_context(), inputs: [], },
     construction_limits(),
@@ -72,7 +72,7 @@ test "joined row scopes preserve outer JOIN, USING and quoted receivers" {
       "SELECT `ORDER` AS left_row,r AS right_row FROM (SELECT 1 AS id) `ORDER` CROSS JOIN (SELECT 2 AS id) r MAX_OUTPUT_ROWS 10",
       "WITH a AS (SELECT 1 AS id),b AS (SELECT 2 AS id) SELECT a AS left_row,b AS right_row FROM a CROSS JOIN b MAX_OUTPUT_ROWS 10",
     ] {
-    let p = compile_query_script(
+    let p = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..values_context(), inputs: [], },
       construction_limits(),
@@ -88,7 +88,7 @@ test "joined row scopes preserve outer JOIN, USING and quoted receivers" {
 ///|
 test "bare row in a pre-JOIN WHERE keeps its original evaluation point" {
   let source = "FROM (SELECT 1 AS id UNION ALL SELECT 2) l |> WHERE COALESCE(l,NULL).id=1 |> CROSS JOIN (SELECT 3 AS id) r MAX_OUTPUT_ROWS 10 |> SELECT l AS left_row,r AS right_row"
-  let p = compile_query_script(
+  let p = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     { ..values_context(), inputs: [], },
     construction_limits(),
@@ -106,7 +106,7 @@ test "bare row in a pre-JOIN WHERE keeps its original evaluation point" {
 ///|
 test "joined ORDER row alias prevents reuse of an input row expression" {
   let source = "SELECT COALESCE(l,NULL).amount AS original,r AS l,l.id AS id FROM (SELECT 1 AS id,20 AS amount) l JOIN (SELECT 1 AS id,10 AS amount) r ON l.id=r.id MAX_OUTPUT_ROWS 10 ORDER BY COALESCE(l,NULL).amount"
-  let p = compile_query_script(
+  let p = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     { ..values_context(), inputs: [], },
     construction_limits(),
@@ -129,7 +129,7 @@ test "PIVOT row argument keeps range precedence over a same-named scalar column"
       "FROM (SELECT 7 AS l,9 AS id,'A' AS axis) l |> PIVOT(COUNT(l) FOR axis IN('A')) |> SELECT *",
       "FROM (SELECT 7 AS l,9 AS id,'A' AS axis) l |> PIVOT(COUNT(COALESCE(l,NULL)) FOR axis IN('A')) |> SELECT *",
     ] {
-    let p = compile_query_script(
+    let p = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..values_context(), inputs: [], },
       construction_limits(),

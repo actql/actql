@@ -6,7 +6,7 @@ extern "C" fn extent_result_storage_empty(database : @sqlite.Database) -> Bool =
 #borrow(database)
 extern "C" fn extent_fail_close(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|
@@ -143,7 +143,7 @@ fn owned_extent_case_2(library : @sqlite.Library, path : String) -> Unit raise {
 ///|
 // The existing selected-provider consumer owns this physical test. No raw
 // SQLite fallback, provider import, forged context or capacity ACK is used.
-fn owned_extent_physical_case(index : Int) -> Unit raise {
+fn owned_extent_physical_case(index : Int32) -> Unit raise {
   let root = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
   let component = @env.get_env_var("ACTQL_TEST_SQLITE_COMPONENT").unwrap()
   let page = domain_page_bytes()
@@ -224,7 +224,7 @@ fn owned_extent_dispatch(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
   sqlite : InstalledArenaSqliteLibrary,
-  index : Int,
+  index : Int32,
   root : String,
 ) -> Unit raise {
   let library = host

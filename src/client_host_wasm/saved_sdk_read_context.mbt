@@ -3,8 +3,8 @@
 /// a currentness claim. A lookup/admission-only handle cannot issue this child.
 fn saved_result_export_parent(
   value : Instance,
-  handle : Int,
-  awaiting_descriptor? : Bool = false,
+  handle : Int32,
+  awaiting_descriptor~ : Bool = false,
 ) -> (StoredSubmissionProjection, StoredSavedResultRead)? {
   guard value.submissions.get(handle) is Some(parent) &&
     saved_result_projection_kind(parent.kind) &&
@@ -34,8 +34,8 @@ priv enum SavedDeliveryObservation {
   ObserveStaged(
     (StoredSubmissionProjection, StoredSavedResultRead, StoredRunConfiguration) -> Result[
       Bool,
-      Int,
-    ]
+      Int32,
+    ],
   )
   Continue(Bool)
   ReconcileInRead(Int64, Int64)
@@ -49,16 +49,16 @@ priv enum SavedDeliveryObservation {
 fn saved_sdk_read_context(
   value : Instance,
   record : StoredPublicationCommitExport,
-  run : Int,
-  current_configuration : Int,
+  run : Int32,
+  current_configuration : Int32,
   purpose : SavedReadUse,
-  closed_read_phase? : Bool = false,
-  staged_observation? : ((
+  closed_read_phase~ : Bool = false,
+  staged_observation~ : ((
     StoredSubmissionProjection,
     StoredSavedResultRead,
     StoredRunConfiguration,
-  ) -> Result[Bool, Int])? = None,
-) -> Result[OriginalSDKReadContext, Int] {
+  ) -> Result[Bool, Int32])? = None,
+) -> Result[OriginalSDKReadContext, Int32] {
   guard run == record.publication &&
     saved_result_export_parent(value, record.publication)
     is Some((parent, saved)) &&
@@ -151,7 +151,7 @@ fn check_saved_sdk_read_context(
   source : @local_run.LocalSDKReadSource,
   purpose : SavedReadUse,
   observation : SavedDeliveryObservation,
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   if value.closing || value.runtime_closing || record.closing {
     return Err(-5)
   }

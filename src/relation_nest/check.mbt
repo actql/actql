@@ -191,7 +191,7 @@ fn check_impl(
               raise Stop({
                 kind: InvalidOrder,
                 source: e.source,
-                path: d.path.copy(),
+                path: Array::from_fixed_array(d.path),
                 span: d.span,
               })
             }

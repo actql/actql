@@ -1,7 +1,7 @@
 ///|
 fn bounded_selection_fixture(
-  wide? : Bool = false,
-) -> (ManagedViewPlan[Int], ManagedCompletedOutput[Int], Ref[Bool]) raise {
+  wide~ : Bool = false,
+) -> (ManagedViewPlan[Int32], ManagedCompletedOutput[Int32], Ref[Bool]) raise {
   let owner = capture_fixture()
   let live = Ref(true)
   let source = managed_read_fixture(owner, live, index_cells=4)
@@ -242,7 +242,7 @@ test "virtual slice avoids a copied row map with exact work and cell limits" {
 test "selection validation reentry cannot claim or reopen the active cursor" {
   for cancel in [false, true] {
     let (plan, source, _) = bounded_selection_fixture()
-    let active : Ref[ManagedViewSelectionPreparation[Int]?] = Ref(None)
+    let active : Ref[ManagedViewSelectionPreparation[Int32]?] = Ref(None)
     let cursor = begin_managed_view_selection(plan, [0, 1], 4, 14, validate_occurrence=fn(
       _,
       _,

@@ -36,10 +36,10 @@ fn resident_effect_source_prepared() -> @host.PreparedClientEffectComputation {
 
 ///|
 fn resident_effect_source_requirement(
-  source_ref? : String = "connector://crm/main/r#v",
-  contract? : String = "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
-  task? : Int = 0,
-  source_index? : Int = 0,
+  source_ref~ : String = "connector://crm/main/r#v",
+  contract~ : String = "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
+  task~ : Int32 = 0,
+  source_index~ : Int32 = 0,
 ) -> Result[@planning.QueryRequirement, ResidentSourceIssue] {
   prepare_resident_effect_source_requirement(
     resident_effect_source_prepared(),

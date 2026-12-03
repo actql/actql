@@ -4,8 +4,8 @@
 // execution permission. Keep it independent of proof encoding and admission.
 fn calculate_bound_value(
   rule : Rule,
-  n : Int,
-  input_value : (Int) -> @numeric.Value,
+  n : Int32,
+  input_value : (Int32) -> @numeric.Value,
   join_evidence : @pipeline.JoinEvidence?,
 ) -> Result[Int64, Issue] {
   let count = match rule {

@@ -14,12 +14,16 @@ test "GoogleSQL STRPOS retains ordered operands in the common owner" {
 test "GoogleSQL STRPOS arity and namespace are closed before execution" {
   for text in ["STRPOS()", "STRPOS('a')", "STRPOS('a', 'b', 'c')"] {
     assert_true(
-      lower(fixture(text), _ => None, limits())
+      @query_expression.lower(fixture(text), _ => None, limits())
       is Err({ issue: InvalidArguments, .. }),
     )
   }
   assert_true(
-    lower(fixture("ACTQL.STRPOS('a', 'a')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.STRPOS('a', 'a')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
 }

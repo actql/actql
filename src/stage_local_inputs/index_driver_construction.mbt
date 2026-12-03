@@ -3,7 +3,7 @@
 /// No caller-supplied replacement, second metadata walk or new allowance.
 pub fn local_environment_index_work_bound(
   read : LocalEnvironmentPreparation,
-) -> Int? {
+) -> Int32? {
   guard read.state is ReadIndex && read.index_construction is Some(original) else {
     return None
   }

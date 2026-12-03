@@ -34,9 +34,9 @@ priv struct SettledKeyedProtocolMetadata[T] {
 ///|
 fn[T] keyed_protocol_built(
   value : T,
-  contracts? : Array[@publication.PublicationContract] = [],
-  evidence? : Array[@publication.RunEvidenceValue] = [],
-  texts? : Array[String] = [],
+  contracts~ : Array[@publication.PublicationContract] = [],
+  evidence~ : Array[@publication.RunEvidenceValue] = [],
+  texts~ : Array[String] = [],
 ) -> KeyedProtocolBuilt[T] {
   { value, contracts, evidence, texts, }
 }
@@ -52,17 +52,17 @@ fn[T] keyed_protocol_built(
 // physical cleanup ACK from this portable boundary.
 fn[T] with_keyed_protocol_construction(
   lookup : ClientKeyedLookupInput,
-  max_bytes : Int,
+  max_bytes : Int32,
   slots : Int64,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
   build : (KeyedProtocolConstruction) -> Result[
     KeyedProtocolBuilt[T],
     ClientKeyedRequestIssue,
   ],
   adopt : (T) -> Result[Unit, ClientKeyedRequestIssue],
-  extra_controls? : Int64 = 0L,
-  copies? : Int = 1,
+  extra_controls~ : Int64 = 0L,
+  copies~ : Int32 = 1,
 ) -> Result[SettledKeyedProtocolMetadata[T], ClientKeyedRequestIssue] {
   let phase = match
     grow_keyed_lookup_protocol_metadata(
@@ -147,12 +147,12 @@ priv enum KeyedDependencyCollectionKind {
 priv enum KeyedDependencyCollectionSlot {
   NativeDependencySlot(
     ClientKeyedNativeSourceState,
-    ClientKeyedNativeCompletion?
+    ClientKeyedNativeCompletion?,
   )
   GenericDependencySlot(
     ClientEffectKeyedOriginal,
     ClientEffectKeyedGenericState,
-    ClientEffectKeyedGenericCompletion
+    ClientEffectKeyedGenericCompletion,
   )
 }
 
@@ -243,8 +243,8 @@ fn settle_keyed_dependency_slot(
   phase : KeyedProtocolConstruction,
   slot : KeyedDependencyCollectionSlot,
   completion : KeyedDependencySerialCompletion,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   let adopted = match read_keyed_dependency_slot(lookup, slot) {
     Err(issue) => return Err(issue)
@@ -278,8 +278,8 @@ fn settle_keyed_dependency_slot(
 fn with_keyed_dependency_collection(
   lookup : ClientKeyedLookupInput,
   kind : KeyedDependencyCollectionKind,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
   build : (KeyedProtocolConstruction) -> Result[
     KeyedDependencySerialCompletion,
     ClientKeyedRequestIssue,

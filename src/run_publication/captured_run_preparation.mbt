@@ -15,25 +15,25 @@ priv struct CapturedRunIssuanceInputs {
   content_generations : Array[BoundContentGeneration]
   preview : EffectPreviewIdentity?
   plan_values : Array[(String, String)]
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   dependency_inventory : CapturedEffectDependencyInventory?
 }
 
 ///|
 priv enum CapturedRunPreparationPhase {
   Prepare
-  Root(PublicationRootPreparation)
+  Root(PublicationRootPreparation[Array[PublicationContract]])
   PrepareChecked
-  Advances(Int, String)
+  Advances(Int32, String)
   SnapshotInventory(CapturedOrderedInventoryPreparation)
   Sources
   ModelInventory(CapturedOrderedInventoryPreparation)
   PrepareContext
   Context(EffectContextPreparation)
-  Envelope(Int)
-  Emit(@json.CanonicalEmit, Int)
+  Envelope(Int32)
+  Emit(@json.CanonicalEmit, Int32)
   Seal(PublicationSealPreparation)
   Check(ComputationEvidenceCheck)
   Done
@@ -46,7 +46,7 @@ priv enum CapturedRunPreparationPhase {
 struct CapturedRunIssuancePreparation {
   mut inputs : CapturedRunIssuanceInputs?
   mut completed : ComputationEvidenceInputs?
-  max_workspace : Int
+  max_workspace : Int32
   mut context : @json.CanonicalValue?
   mut writer : @encode.Writer?
   mut contract : PublicationContract?
@@ -56,10 +56,10 @@ struct CapturedRunIssuancePreparation {
     Array[CapturedLocalEffectSourceEvidence],
   )?
   mut model_inventory : Array[RunEvidenceValue]?
-  mut inventory_slots : Int
+  mut inventory_slots : Int32
   mut phase : CapturedRunPreparationPhase
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
   mut source_work : Int64
 }
@@ -67,7 +67,7 @@ struct CapturedRunIssuancePreparation {
 ///|
 fn start_captured_computation_preparation(
   inputs : CapturedRunIssuanceInputs,
-  max_workspace : Int,
+  max_workspace : Int32,
 ) -> CapturedRunIssuancePreparation {
   {
     inputs: Some(inputs),
@@ -100,11 +100,11 @@ pub fn start_effect_free_captured_run(
   advances : Array[PendingSourceStateAdvance],
   authoring : RunEvidenceValue,
   models : Array[RunEvidenceValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
-  content_generations? : Array[BoundContentGeneration] = [],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
+  content_generations~ : Array[BoundContentGeneration] = [],
 ) -> CapturedRunIssuancePreparation {
   start_captured_computation_preparation(
     {
@@ -148,12 +148,12 @@ pub fn start_effectful_captured_run(
   models : Array[RunEvidenceValue],
   preview : EffectPreviewIdentity,
   plan_values : Array[(String, String)],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
-  dependency_inventory? : CapturedEffectDependencyInventory? = None,
-  content_generations? : Array[BoundContentGeneration] = [],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
+  dependency_inventory~ : CapturedEffectDependencyInventory? = None,
+  content_generations~ : Array[BoundContentGeneration] = [],
 ) -> CapturedRunIssuancePreparation {
   start_captured_computation_preparation(
     {
@@ -184,20 +184,20 @@ pub fn start_effectful_captured_run(
 ///|
 fn CapturedRunIssuancePreparation::reserve(
   self : CapturedRunIssuancePreparation,
-  count : Int,
+  count : Int32,
 ) -> Result[Unit, CapturedRunIssuanceIssue] {
   if count < 0 || count > self.max_workspace - self.live {
     return Err(CaptureIssuanceEncoding)
   }
   self.live += count
-  self.peak = Int::max(self.peak, self.live)
+  self.peak = Int32::max(self.peak, self.live)
   Ok(())
 }
 
 ///|
 fn CapturedRunIssuancePreparation::step(
   self : CapturedRunIssuancePreparation,
-  work? : ((Int) -> Bool)? = None,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[Unit, CapturedRunIssuanceIssue] {
   let inputs = self.inputs.unwrap()
   match self.phase {
@@ -234,7 +234,7 @@ fn CapturedRunIssuancePreparation::step(
       match child.advance(1) {
         Err(issue) => return Err(CaptureIssuanceChain(issue))
         Ok((done, _)) => {
-          self.peak = Int::max(self.peak, self.live + child.peak)
+          self.peak = Int32::max(self.peak, self.live + child.peak)
           if done {
             child.cancel()
             self.phase = PrepareChecked
@@ -282,7 +282,7 @@ fn CapturedRunIssuancePreparation::step(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      self.peak = Int::max(self.peak, self.live + child.peak)
+      self.peak = Int32::max(self.peak, self.live + child.peak)
       if done {
         guard child.finish() is Ok(OrderedSnapshots(snapshots)) else {
           return Err(CaptureIssuanceEncoding)
@@ -323,7 +323,7 @@ fn CapturedRunIssuancePreparation::step(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      self.peak = Int::max(self.peak, self.live + child.peak)
+      self.peak = Int32::max(self.peak, self.live + child.peak)
       if done {
         guard child.finish() is Ok(OrderedModels(models)) else {
           return Err(CaptureIssuanceEncoding)
@@ -377,7 +377,7 @@ fn CapturedRunIssuancePreparation::step(
       match child.advance(1) {
         Err(issue) => return Err(issue)
         Ok((done, _)) => {
-          self.peak = Int::max(self.peak, self.live + child.peak)
+          self.peak = Int32::max(self.peak, self.live + child.peak)
           if done {
             self.context = Some(
               match child.finish() {
@@ -506,7 +506,7 @@ fn CapturedRunIssuancePreparation::step(
       match child.advance(1) {
         Err(issue) => return Err(CaptureIssuanceContract(issue))
         Ok((done, _)) => {
-          self.peak = Int::max(self.peak, self.live + child.peak)
+          self.peak = Int32::max(self.peak, self.live + child.peak)
           if done {
             let contract = match child.finish() {
               Ok(contract) => contract
@@ -552,7 +552,7 @@ fn CapturedRunIssuancePreparation::step(
       match child.advance(1) {
         Err(issue) => return Err(CaptureIssuanceChain(issue))
         Ok((done, _)) => {
-          self.peak = Int::max(self.peak, self.live + child.peak)
+          self.peak = Int32::max(self.peak, self.live + child.peak)
           if done {
             match child.finish() {
               Err(issue) => return Err(CaptureIssuanceChain(issue))
@@ -583,8 +583,8 @@ let captured_run_envelope_template : @json.CanonicalValue = {
 ///|
 pub fn CapturedRunIssuancePreparation::advance(
   self : CapturedRunIssuancePreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CapturedRunIssuanceIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CapturedRunIssuanceIssue] {
   if self.closed || self.completed is Some(_) || quantum < 1 {
     return Err(CaptureIssuanceEncoding)
   }
@@ -662,7 +662,7 @@ pub fn CapturedRunIssuancePreparation::finish_retained(
   self.model_inventory = None
   self.inventory_slots = 0
   self.live = retained_slots.to_int()
-  self.peak = Int::max(self.peak, self.live)
+  self.peak = Int32::max(self.peak, self.live)
   Ok(contract)
 }
 
@@ -780,7 +780,7 @@ pub fn captured_run_preparation_fixture_phase(
 /// Read-only fixture accounting; not custody, authority or completion evidence.
 pub fn captured_run_preparation_fixture_inventory(
   preparation : CapturedRunIssuancePreparation,
-) -> (Int, Int, Bool, Bool) {
+) -> (Int32, Int32, Bool, Bool) {
   (
     preparation.live,
     preparation.inventory_slots,
@@ -790,7 +790,7 @@ pub fn captured_run_preparation_fixture_inventory(
 }
 
 ///|
-fn captured_issuance_work(work : ((Int) -> Bool)?, amount : Int64) -> Bool {
+fn captured_issuance_work(work : ((Int32) -> Bool)?, amount : Int64) -> Bool {
   if amount < 0L {
     return false
   }
@@ -812,9 +812,9 @@ fn captured_issuance_work(work : ((Int) -> Bool)?, amount : Int64) -> Bool {
 // no writer, callback or Work view is retained across an await.
 pub fn CapturedRunIssuancePreparation::advance_with_work(
   self : CapturedRunIssuancePreparation,
-  quantum : Int,
-  work : (Int) -> Bool,
-) -> Result[(Bool, Int), CapturedRunIssuanceIssue] {
+  quantum : Int32,
+  work : (Int32) -> Bool,
+) -> Result[(Bool, Int32), CapturedRunIssuanceIssue] {
   if self.closed || self.completed is Some(_) || quantum < 1 {
     return Err(CaptureIssuanceEncoding)
   }

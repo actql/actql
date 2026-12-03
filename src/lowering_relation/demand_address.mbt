@@ -19,9 +19,9 @@ pub(all) enum DemandAddressIssue {
 /// No wire-node path or author spelling is substituted for normalized source.
 pub fn demand_source_pointer(
   index : DemandIndex,
-  root : Int,
-  node : Int,
-  max_bytes~ : Int,
+  root : Int32,
+  node : Int32,
+  max_bytes~ : Int32,
 ) -> Result[String?, DemandAddressIssue] {
   if max_bytes < 0 {
     return Err(InvalidAddressLimits)
@@ -56,10 +56,10 @@ pub fn demand_source_pointer(
 /// returned list. A condition is only addressed, never evaluated again.
 pub fn demand_source_tests(
   index : DemandIndex,
-  root : Int,
-  node : Int,
-  max_tests~ : Int,
-  max_pointer_bytes~ : Int,
+  root : Int32,
+  node : Int32,
+  max_tests~ : Int32,
+  max_pointer_bytes~ : Int32,
 ) -> Result[Array[SourceDemandTest], DemandAddressIssue] {
   if max_tests < 0 || max_pointer_bytes < 0 {
     return Err(InvalidAddressLimits)

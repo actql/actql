@@ -1,12 +1,13 @@
 ///|
 /// The local owner of an obligation group, not a persistent identity or proof.
+#derive(Eq, Debug)
 pub(all) enum OperationObligationScope {
   Body
   SequenceRows
   SequenceSemantics
-  UnionFold(Int)
+  UnionFold(Int32)
   StartSelector
-} derive(Eq, Debug)
+}
 
 ///|
 /// Typed requirements remain separate from their resolution or runtime enforcement.
@@ -152,7 +153,7 @@ pub fn operation_obligations_source(v : OperationObligations) -> @decode.Cursor 
 /// reparse or requirement-array reconstruction is needed for this O(1) read.
 pub fn operation_obligation_source_at(
   v : OperationObligations,
-  index : Int,
+  index : Int32,
 ) -> @decode.Cursor? {
   guard operation_obligations_at(v, index) is Some(requirement) else {
     return None
@@ -300,7 +301,7 @@ pub fn operation_obligations_subgraph(
 
 ///|
 /// O(1) reads; callers can charge before visiting or retaining each entry.
-pub fn operation_obligations_count(v : OperationObligations) -> Int {
+pub fn operation_obligations_count(v : OperationObligations) -> Int32 {
   match v.owner {
     SerializationOwner(_) => 1
     CountOwner(c) => @relation.count_value_pending_count(c)
@@ -344,7 +345,7 @@ pub fn operation_obligations_count(v : OperationObligations) -> Int {
 ///|
 pub fn operation_obligations_at(
   v : OperationObligations,
-  index : Int,
+  index : Int32,
 ) -> OperationObligation? {
   match v.owner {
     SerializationOwner(_) =>
@@ -438,7 +439,7 @@ pub fn operation_obligations_at(
 
 ///|
 /// Nested selector owners are retained without an unbounded temporary array.
-pub fn operation_obligation_group_count(operation : CheckedOperation) -> Int {
+pub fn operation_obligation_group_count(operation : CheckedOperation) -> Int32 {
   match operation {
     Serialize(c) =>
       1 +
@@ -485,7 +486,7 @@ pub fn operation_obligation_group_count(operation : CheckedOperation) -> Int {
 ///|
 pub fn operation_obligation_group_at(
   operation : CheckedOperation,
-  index : Int,
+  index : Int32,
 ) -> OperationObligations? {
   if index < 0 || index >= operation_obligation_group_count(operation) {
     return None

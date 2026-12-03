@@ -4,12 +4,12 @@
 // callbacks, scalar quota or a permission Bool. Unsupported imports stay closed.
 priv struct ImportedChildLedgerOrigin {
   nonce : Int64
-  mut admit : (Int64) -> Int
-  mut current : (Int64) -> Int
-  mut limit : (Int64, Int) -> Int64
-  mut capacity : (Int64, Int) -> Int64
-  mut report : (Int64, LedgerUsage) -> Int
-  mut stop : (Int64) -> Int
+  mut admit : (Int64) -> Int32
+  mut current : (Int64) -> Int32
+  mut limit : (Int64, Int32) -> Int64
+  mut capacity : (Int64, Int32) -> Int64
+  mut report : (Int64, LedgerUsage) -> Int32
+  mut stop : (Int64) -> Int32
   fixed_capacities : Bool
   mut working : (PlatformVMWorkingCapacity, Int64, Int64)?
   // Same physical owner's acquired byte window; policy remains ledger.limits.
@@ -42,6 +42,7 @@ pub struct ImportedChildLedger {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ImportedChildLedgerIssue {
   Unavailable
   Unknown
@@ -49,10 +50,12 @@ pub(all) enum ImportedChildLedgerIssue {
   AlreadyConsumed
   InvalidOriginal
   Resource(LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
-fn imported_child_status(code : Int) -> Result[Unit, ImportedChildLedgerIssue] {
+fn imported_child_status(
+  code : Int32,
+) -> Result[Unit, ImportedChildLedgerIssue] {
   if code == 0 {
     Ok(())
   } else if code == -41 {
@@ -65,13 +68,13 @@ fn imported_child_status(code : Int) -> Result[Unit, ImportedChildLedgerIssue] {
 ///|
 fn prepare_imported_child_port(
   nonce : Int64,
-  admit : (Int64) -> Int,
-  current : (Int64) -> Int,
-  limit : (Int64, Int) -> Int64,
-  capacity : (Int64, Int) -> Int64,
-  report : (Int64, LedgerUsage) -> Int,
-  stop : (Int64) -> Int,
-  fixed_capacities? : Bool = true,
+  admit : (Int64) -> Int32,
+  current : (Int64) -> Int32,
+  limit : (Int64, Int32) -> Int64,
+  capacity : (Int64, Int32) -> Int64,
+  report : (Int64, LedgerUsage) -> Int32,
+  stop : (Int64) -> Int32,
+  fixed_capacities~ : Bool = true,
 ) -> Result[ImportedChildLedger, ImportedChildLedgerIssue] {
   if nonce <= 0L {
     return Err(InvalidOriginal)
@@ -225,7 +228,7 @@ fn imported_child_fixed_capacity(
 // reserved again. These two negative serials cannot be reused by later reads.
 fn imported_child_seed_capacity(
   ledger : Ledger,
-  serial : Int,
+  serial : Int32,
   bytes : Int64,
 ) -> SharedCapacity {
   ledger.usage = {

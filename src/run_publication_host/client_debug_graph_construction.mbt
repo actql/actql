@@ -1,10 +1,11 @@
 ///|
 /// An explicit first-compilation physical selection, not a read, control or
 /// Resource grant. Normal remains the original compiler path.
+#derive(Eq, Debug)
 pub(all) enum ClientExecutionProfile {
   Normal
   Debug
-} derive(Eq, Debug)
+}
 
 ///|
 // The existing collection quote expands 21H/2R/42W. The bounded original
@@ -120,11 +121,11 @@ fn client_debug_graph_collection_inventory(
 /// checker, parser, owner array, Result binding or selected graph is built.
 pub fn measure_client_debug_graph_construction(
   checked : @checked.CheckedProgram,
-  max_tasks : Int,
-  max_work : Int,
+  max_tasks : Int32,
+  max_work : Int32,
   observed_work : Ref[Int64],
-  effect? : @checked.EffectComputationCandidate? = None,
-) -> Result[(Int64, Int), ClientProgramPreparationIssue] {
+  effect~ : @checked.EffectComputationCandidate? = None,
+) -> Result[(Int64, Int32), ClientProgramPreparationIssue] {
   if max_tasks < 0 || max_work < 0 {
     return Err(Graph(InvalidLimits))
   }
@@ -158,10 +159,10 @@ pub fn measure_client_debug_graph_construction(
 /// Effect preparation, including its private Result roots.
 pub fn measure_client_static_effect_debug_graph_construction(
   prepared : PreparedClientEffectComputation,
-  max_tasks : Int,
-  max_work : Int,
+  max_tasks : Int32,
+  max_work : Int32,
   observed_work : Ref[Int64],
-) -> Result[(Int64, Int), ClientProgramPreparationIssue] {
+) -> Result[(Int64, Int32), ClientProgramPreparationIssue] {
   if max_tasks < 0 || max_work < 0 {
     return Err(Graph(InvalidLimits))
   }
@@ -185,11 +186,11 @@ pub fn measure_client_static_effect_debug_graph_construction(
 ///|
 fn measure_original_debug_graph_construction(
   checked : @checked.CheckedProgram,
-  max_tasks : Int,
-  max_work : Int,
+  max_tasks : Int32,
+  max_work : Int32,
   observed_work : Ref[Int64],
   private_roots : Int64,
-) -> Result[(Int64, Int), ClientProgramPreparationIssue] {
+) -> Result[(Int64, Int32), ClientProgramPreparationIssue] {
   if @checked.source_execution_count(checked) != 0 ||
     @checked.unit_count(checked) < 1 {
     return Err(DebugProfileUnsupported)
@@ -218,7 +219,7 @@ fn measure_original_debug_graph_construction(
       return Err(DebugProfileUnsupported)
     }
     let steps = @pipeline.step_count(pipeline)
-    tasks += Int::max(1, steps).to_int64()
+    tasks += Int32::max(1, steps).to_int64()
     if tasks > max_tasks.to_int64() {
       return Err(Graph(TaskLimit))
     }

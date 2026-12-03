@@ -14,7 +14,7 @@ test "WITH CTE SQL and Pipe bodies preserve one logical producer" {
       "WITH copied AS (WITH first AS (SELECT 2 AS id) SELECT id FROM first) FROM copied |> SELECT id",
       "WITH copied AS (WITH first AS (SELECT 2 AS id) FROM first |> SELECT id) FROM copied |> SELECT id",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -22,7 +22,7 @@ test "WITH CTE SQL and Pipe bodies preserve one logical producer" {
     assert_eq(semantic(program), semantic(expected))
     // The public query entry uses the same unified binding owner. Keep the
     // complete independent control instead of asserting only route equality.
-    let public_program = compile(
+    let public_program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -47,12 +47,12 @@ test "WITH CTEs reuse a retained capture through nested and set queries" {
       "WITH copied AS (WITH chosen AS (WITH hidden AS (FROM orders |> SELECT id) FROM hidden |> SELECT id) FROM chosen |> SELECT id) FROM copied |> SELECT id",
       "WITH copied AS (WITH chosen AS (FROM orders |> SELECT id) SELECT id FROM chosen UNION ALL SELECT id FROM chosen) FROM copied |> SELECT id",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits()).unwrap(),
       { ..fixture_context(), captured_stage: Some("capture"), },
       construction_limits(),
     ).unwrap()
-    let public_program = compile(
+    let public_program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), captured_stage: Some("capture"), },
       construction_limits(),
@@ -61,8 +61,8 @@ test "WITH CTEs reuse a retained capture through nested and set queries" {
     assert_eq(@program.stage_count(program), 2)
     assert_eq(@program.export_count(program), 1)
     let body = semantic(program)
-    assert_eq(body.split("\"carrier\":\"relation\"").length(), 2)
-    assert_eq(body.split("\"stage\":\"capture\"").length(), 2)
+    assert_eq(body.split("\"carrier\":\"relation\"").count(), 2)
+    assert_eq(body.split("\"stage\":\"capture\"").count(), 2)
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
       Checked(_) => ()
@@ -74,7 +74,7 @@ test "WITH CTEs reuse a retained capture through nested and set queries" {
 
 ///|
 test "WITH CTE scope quotes aliases and does not export them into later WITH" {
-  let valid = compile_query_script(
+  let valid = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH original AS (SELECT 2 AS id), copied AS (WITH chosen AS (FROM `ORIGINAL` |> SELECT id) FROM `CHOSEN` |> SELECT id) FROM copied |> SELECT id",
       syntax_limits(),
@@ -83,7 +83,7 @@ test "WITH CTE scope quotes aliases and does not export them into later WITH" {
     construction_limits(),
   ).unwrap()
   assert_eq(@program.stage_count(valid), 1)
-  assert_eq(semantic(valid).split("\"values\":").length(), 2)
+  assert_eq(semantic(valid).split("\"values\":").count(), 2)
   match @check.check_parsed(valid, check_environment(), None, check_limits()) {
     Checked(_) => ()
     Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
@@ -97,7 +97,7 @@ test "WITH CTE scope quotes aliases and does not export them into later WITH" {
       "WITH copied AS (WITH chosen AS (FROM orders |> SELECT id) FROM chosen |> SELECT amount) FROM copied |> SELECT id",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(text, syntax_limits()).unwrap(),
         fixture_context(),
         construction_limits(),
@@ -114,7 +114,11 @@ test "nonrecursive CTE body binds an existing outer producer before its alias" {
     "WITH orders AS (SELECT id FROM orders) SELECT id FROM orders",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, fixture_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -125,7 +129,7 @@ test "nonrecursive CTE body binds an existing outer producer before its alias" {
     "WITH copied AS (WITH orders AS (FROM orders |> SELECT id) FROM orders |> SELECT id) FROM copied |> SELECT id",
     syntax_limits(),
   ).unwrap()
-  let data = compile_query_script(
+  let data = @query_program.compile_query_script(
     script,
     fixture_context(),
     construction_limits(),
@@ -155,13 +159,17 @@ test "WITH CTE composition retains syntax and Program budgets" {
   )
   let script = @query.parse_query_script(text, syntax_limits()).unwrap()
   assert_true(
-    compile_query_script(script, { ..fixture_context(), inputs: [], }, {
-      ..construction_limits(),
-      program: {
-        ..construction_limits().program,
-        tree: { ..construction_limits().program.tree, max_nodes: 5, },
+    @query_program.compile_query_script(
+      script,
+      { ..fixture_context(), inputs: [], },
+      {
+        ..construction_limits(),
+        program: {
+          ..construction_limits().program,
+          tree: { ..construction_limits().program.tree, max_nodes: 5, },
+        },
       },
-    })
+    )
     is Err(Admission(_)),
   )
 }

@@ -2,7 +2,6 @@
 // Host accepts these original handles; it cannot issue its own admission.
 
 ///|
-#export_name("workersFiniteFixtureContracts")
 pub fn finite_fixture_contracts() -> Array[String] raise {
   [
     @identity.stringify_value(registered_body(), 100000, 10000, 100),
@@ -66,7 +65,6 @@ pub fn finite_fixture_ledger() -> @resources.Ledger {
 }
 
 ///|
-#export_name("workersFiniteFixtureUsage")
 pub fn finite_fixture_usage(ledger : @resources.Ledger) -> Array[Int64] {
   let usage = @resources.ledger_usage(ledger)
   [
@@ -84,7 +82,6 @@ pub fn finite_fixture_usage(ledger : @resources.Ledger) -> Array[Int64] {
 ///|
 /// Observe actual completed rows and schema through the ordinary bounded
 /// publication export. Expected rows/schema are authored separately in Node.
-#export_name("workersFiniteFixtureOutput")
 pub fn finite_fixture_output(
   output : @execution.CompletedOutput,
 ) -> Array[String] {
@@ -145,4 +142,29 @@ pub fn finite_fixture_materials(
     document,
     None,
   ).unwrap()
+}
+
+///|
+#export_name("workersFiniteFixtureContracts")
+pub fn finite_fixture_contracts__js() -> FixedArray[String] raise {
+  let js_boundary_export_result = finite_fixture_contracts()
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("workersFiniteFixtureUsage")
+pub fn finite_fixture_usage__js(
+  js_arg_0 : @resources.Ledger,
+) -> FixedArray[Int64] {
+  let js_boundary_export_result = finite_fixture_usage(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("workersFiniteFixtureOutput")
+pub fn finite_fixture_output__js(
+  js_arg_0 : @execution.CompletedOutput,
+) -> FixedArray[String] {
+  let js_boundary_export_result = finite_fixture_output(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
 }

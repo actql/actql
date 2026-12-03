@@ -135,7 +135,7 @@ test "external Relation-selected subgraph keeps both checked input ports" {
   assert_eq(@strategy.graph_task_count(graph), 10)
   assert_eq(@strategy.graph_task_selected_step(graph, 7), Some(3))
   assert_eq(@strategy.graph_task_input_count(graph, 7), Some(2))
-  let domain_at = fn(task : Int) {
+  let domain_at = fn(task : Int32) {
     let owner = @strategy.graph_task_owner(graph, task).unwrap()
     guard @lower.preparation_carrier_at(
         @lower.bound_preparation(owner),

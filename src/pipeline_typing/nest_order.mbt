@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NestOrderStrategy {
   Authored
   Inherited
   CandidateKey
   ProjectedFields
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct NestOrderTerm {
@@ -23,8 +24,8 @@ struct NestOrder {
   terms : Array[NestOrderTerm]
   inherited : LogicalOrder?
   key : @evidence.KeyedRelation?
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -43,12 +44,12 @@ pub fn nest_order_strategy(v : NestOrder) -> NestOrderStrategy {
 }
 
 ///|
-pub fn nest_order_term_count(v : NestOrder) -> Int {
+pub fn nest_order_term_count(v : NestOrder) -> Int32 {
   v.terms.length()
 }
 
 ///|
-pub fn nest_order_term_at(v : NestOrder, index : Int) -> NestOrderTerm? {
+pub fn nest_order_term_at(v : NestOrder, index : Int32) -> NestOrderTerm? {
   v.terms.get(index)
 }
 
@@ -63,7 +64,7 @@ pub fn nest_order_key(v : NestOrder) -> @evidence.KeyedRelation? {
 }
 
 ///|
-pub fn nest_order_usage(v : NestOrder) -> (Int, Int) {
+pub fn nest_order_usage(v : NestOrder) -> (Int32, Int32) {
   (v.work, v.text)
 }
 
@@ -72,9 +73,9 @@ pub fn nest_order_usage(v : NestOrder) -> (Int, Int) {
 /// total sequence, but cannot fall back to sorting the projected fields.
 pub fn resolve_nest_order(
   p : CheckedPipeline,
-  index : Int,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  index : Int32,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[NestOrder, Issue] {
   try {
     if max_work < 0 || max_text_bytes < 0 {

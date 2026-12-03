@@ -20,9 +20,9 @@ struct SchemaAgreement {
 
 ///|
 priv struct TypeBudget {
-  mut nodes : Int
-  mut text : Int
-  depth : Int
+  mut nodes : Int32
+  mut text : Int32
+  depth : Int32
 }
 
 ///|

@@ -5,7 +5,7 @@ test "publication constructor covers actual final Receipt and escaped adoption o
   let preview = final_test_preview(chain)
   let source = final_test_source_artifact(chain)
   let (set_wire, members, _) = final_test_receipts(preview)
-  let final_receipt = issue_effectful_final_run_receipt(
+  let final_receipt = @run_publication.issue_effectful_final_run_receipt(
     chain.run,
     chain.receipt,
     captured,
@@ -16,11 +16,11 @@ test "publication constructor covers actual final Receipt and escaped adoption o
     4096,
     32,
   ).unwrap()
-  let final_wire = publication_contract_json(final_receipt)
-  let (computation_bytes, computation_nodes, computation_depth) = publication_contract_wire_usage(
+  let final_wire = @run_publication.publication_contract_json(final_receipt)
+  let (computation_bytes, computation_nodes, computation_depth) = @run_publication.publication_contract_wire_usage(
     chain.receipt,
   ).unwrap()
-  let (final_bytes, final_nodes, final_depth) = publication_contract_wire_usage(
+  let (final_bytes, final_nodes, final_depth) = @run_publication.publication_contract_wire_usage(
     final_receipt,
   ).unwrap()
   // Three new ASCII field names, three 71-character CIDs, quotes, colons
@@ -35,7 +35,7 @@ test "publication constructor covers actual final Receipt and escaped adoption o
   assert_eq(final_depth, computation_depth)
   assert_eq(@utf8.encode(final_wire).length(), final_bytes)
   assert_true(
-    admit_effectful_final_run_evidence_chain(
+    @run_publication.admit_effectful_final_run_evidence_chain(
       chain.run,
       chain.invocation,
       [chain.definition],
@@ -55,9 +55,11 @@ test "publication constructor covers actual final Receipt and escaped adoption o
   )
   let receipts = [set_wire, members[0]]
   let contracts = [captured, chain.receipt, chain.run, source]
-  let captured_wire = publication_contract_json(captured)
-  let computation_wire = publication_contract_json(chain.receipt)
-  let (checked_retained, checked_workspace) = effectful_publication_construction_inventory(
+  let captured_wire = @run_publication.publication_contract_json(captured)
+  let computation_wire = @run_publication.publication_contract_json(
+    chain.receipt,
+  )
+  let (checked_retained, checked_workspace) = @run_publication.effectful_publication_construction_inventory(
     false, contracts, receipts, 65536, 4096, 32,
   ).unwrap()
   assert_eq(checked_retained, {
@@ -67,13 +69,13 @@ test "publication constructor covers actual final Receipt and escaped adoption o
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   })
-  let (issued_retained, issued_workspace) = effectful_publication_construction_inventory(
+  let (issued_retained, issued_workspace) = @run_publication.effectful_publication_construction_inventory(
     true, contracts, receipts, 65536, 4096, 32,
   ).unwrap()
-  let set = admit_publication_contract(
+  let set = @run_publication.admit_publication_contract(
     "effect_set_apply_receipt", set_wire, 65536, 4096, 32,
   ).unwrap()
-  let member_receipt = admit_publication_contract(
+  let member_receipt = @run_publication.admit_publication_contract(
     "effect_apply_receipt",
     members[0],
     65536,
@@ -93,7 +95,7 @@ test "publication constructor covers actual final Receipt and escaped adoption o
       (member_receipt, 2L),
       (source, 1L),
     ] {
-    let actual = publication_contract_representation_extent(
+    let actual = @run_publication.publication_contract_representation_extent(
       contract, 4096, 32, 1000000,
     ).unwrap()
     minimum_headers += copies *
@@ -109,7 +111,7 @@ test "publication constructor covers actual final Receipt and escaped adoption o
       )
     minimum_text += copies *
       (
-        publication_contract_json(contract).length().to_int64() +
+        @run_publication.publication_contract_json(contract).length().to_int64() +
         actual.canonical.text_utf16_units
       )
   }
@@ -131,8 +133,11 @@ test "publication constructor covers actual final Receipt and escaped adoption o
   assert_true(
     issued_workspace.owned_wire_bytes >= checked_workspace.owned_wire_bytes,
   )
-  assert_eq(publication_contract_json(captured), captured_wire)
-  assert_eq(publication_contract_json(chain.receipt), computation_wire)
+  assert_eq(@run_publication.publication_contract_json(captured), captured_wire)
+  assert_eq(
+    @run_publication.publication_contract_json(chain.receipt),
+    computation_wire,
+  )
   assert_eq(receipts, [set_wire, members[0]])
 }
 
@@ -144,7 +149,7 @@ test "publication constructor accounts independently for member_receipt and Sour
   let source = final_test_source_artifact(chain)
   let (set_wire, members, _) = final_test_receipts(preview)
   let contracts = [captured, chain.receipt]
-  let (set_retained, set_workspace) = effectful_publication_construction_inventory(
+  let (set_retained, set_workspace) = @run_publication.effectful_publication_construction_inventory(
     true,
     contracts,
     [set_wire],
@@ -152,7 +157,7 @@ test "publication constructor accounts independently for member_receipt and Sour
     4096,
     32,
   ).unwrap()
-  let (member_retained, member_workspace) = effectful_publication_construction_inventory(
+  let (member_retained, member_workspace) = @run_publication.effectful_publication_construction_inventory(
     true,
     contracts,
     [set_wire, members[0]],
@@ -160,14 +165,14 @@ test "publication constructor accounts independently for member_receipt and Sour
     4096,
     32,
   ).unwrap()
-  let member_receipt = admit_publication_contract(
+  let member_receipt = @run_publication.admit_publication_contract(
     "effect_apply_receipt",
     members[0],
     65536,
     4096,
     32,
   ).unwrap()
-  let member_extent = publication_contract_representation_extent(
+  let member_extent = @run_publication.publication_contract_representation_extent(
     member_receipt, 4096, 32, 1000000,
   ).unwrap()
   assert_true(
@@ -181,7 +186,7 @@ test "publication constructor accounts independently for member_receipt and Sour
   assert_true(
     member_workspace.owned_wire_bytes >= set_workspace.owned_wire_bytes,
   )
-  let (source_retained, source_workspace) = effectful_publication_construction_inventory(
+  let (source_retained, source_workspace) = @run_publication.effectful_publication_construction_inventory(
     true,
     [captured, chain.receipt, source],
     [set_wire, members[0]],
@@ -189,13 +194,13 @@ test "publication constructor accounts independently for member_receipt and Sour
     4096,
     32,
   ).unwrap()
-  let source_extent = publication_contract_representation_extent(
+  let source_extent = @run_publication.publication_contract_representation_extent(
     source, 4096, 32, 1000000,
   ).unwrap()
   assert_true(
     source_retained.owned_utf16_units >=
     member_retained.owned_utf16_units +
-    publication_contract_json(source).length().to_int64() +
+    @run_publication.publication_contract_json(source).length().to_int64() +
     source_extent.canonical.text_utf16_units,
   )
   assert_true(source_retained.record_headers > member_retained.record_headers)
@@ -206,7 +211,7 @@ test "publication constructor accounts independently for member_receipt and Sour
   // A quote for only the Set is constructor DATA; it does not establish the
   // missing member_receipt closure that the actual final Receipt issuer requires.
   assert_true(
-    issue_effectful_final_run_receipt(
+    @run_publication.issue_effectful_final_run_receipt(
       chain.run,
       chain.receipt,
       captured,
@@ -227,10 +232,10 @@ test "publication constructor retains exact Receipt codec limits and original or
   let captured = final_test_captured(chain)
   let preview = final_test_preview(chain)
   let (set_wire, members, _) = final_test_receipts(preview)
-  let set = admit_publication_contract(
+  let set = @run_publication.admit_publication_contract(
     "effect_set_apply_receipt", set_wire, 65536, 4096, 32,
   ).unwrap()
-  let member_receipt = admit_publication_contract(
+  let member_receipt = @run_publication.admit_publication_contract(
     "effect_apply_receipt",
     members[0],
     65536,
@@ -241,17 +246,20 @@ test "publication constructor retains exact Receipt codec limits and original or
   let member_bytes = @utf8.encode(members[0]).length()
   // Set: six root fields and a five-field member_receipt object in its Array.
   // Member: seven root fields, including the empty rows Array.
-  assert_eq(publication_contract_wire_usage(set), Some((set_bytes, 13, 3)))
   assert_eq(
-    publication_contract_wire_usage(member_receipt),
+    @run_publication.publication_contract_wire_usage(set),
+    Some((set_bytes, 13, 3)),
+  )
+  assert_eq(
+    @run_publication.publication_contract_wire_usage(member_receipt),
     Some((member_bytes, 8, 2)),
   )
-  let bytes = Int::max(set_bytes, member_bytes)
+  let bytes = Int32::max(set_bytes, member_bytes)
   let contracts = [captured, chain.receipt]
   let receipts = [set_wire, members[0]]
   for issue in [false, true] {
     assert_true(
-      effectful_publication_construction_inventory(
+      @run_publication.effectful_publication_construction_inventory(
         issue, contracts, receipts, bytes, 13, 3,
       )
       is Some(_),
@@ -266,7 +274,7 @@ test "publication constructor retains exact Receipt codec limits and original or
         (bytes, 13, 0),
       ] {
       assert_true(
-        effectful_publication_construction_inventory(
+        @run_publication.effectful_publication_construction_inventory(
           issue, contracts, receipts, limit_bytes, nodes, depth,
         )
         is None,
@@ -274,7 +282,7 @@ test "publication constructor retains exact Receipt codec limits and original or
     }
     for malformed in ["", "\"unterminated"] {
       assert_true(
-        effectful_publication_construction_inventory(
+        @run_publication.effectful_publication_construction_inventory(
           issue,
           contracts,
           [malformed],
@@ -294,14 +302,14 @@ test "publication constructor retains exact Receipt codec limits and original or
         [captured, chain.run],
       ] {
       assert_true(
-        effectful_publication_construction_inventory(
+        @run_publication.effectful_publication_construction_inventory(
           issue, wrong, receipts, 65536, 4096, 32,
         )
         is None,
       )
     }
     assert_true(
-      effectful_publication_construction_inventory(
+      @run_publication.effectful_publication_construction_inventory(
         issue,
         contracts,
         [],

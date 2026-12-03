@@ -19,9 +19,9 @@ pub fn[T, E] with_program_commit_validation_view_in_read(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_workspace : Int,
-  quantum : Int,
-  max_rounds : Int,
+  max_workspace : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
   fund_read : (ClientProgramValidationReadDemand) -> Result[
     Unit,
     ClientProgramValidationIssue,

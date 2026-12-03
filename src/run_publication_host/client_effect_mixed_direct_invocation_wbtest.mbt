@@ -153,7 +153,7 @@ fn effect_mixed_whole_capture(
 ///|
 fn effect_mixed_query_capture(
   prepared : PreparedClientEffectComputation,
-  stage : Int,
+  stage : Int32,
   live : Ref[Bool],
 ) -> (
   @query.CapturedInputSource,

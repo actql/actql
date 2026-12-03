@@ -1,6 +1,7 @@
 ///|
 /// Conditions remain separate from request authority. A Host must compare these
 /// with its owned input/Program and trusted runtime configuration before use.
+#derive(Eq, Debug)
 pub(all) struct OperationalEstimateConditions {
   host : String
   realization : String
@@ -9,18 +10,18 @@ pub(all) struct OperationalEstimateConditions {
   binary_digest : String
   input_digest : String
   program_digest : String
-  input_rows : Int
+  input_rows : Int32
   schema_layout : String
   limits_digest : String
   instrumentation_revision : String
   measurement_scope_revision : String
   environment_digest : String
   control_digest : String
-  concurrency : Int
+  concurrency : Int32
   process_state : String
   os_cache : String
   authorized_scope : String
-} derive(Eq, Debug)
+}
 
 ///|
 fn decode_operational_conditions(

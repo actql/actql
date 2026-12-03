@@ -62,15 +62,20 @@ fn prepare_ordered_binding(
   }
   let bytes = limits.max_body_bytes - node.source.bytes - node.graph.bytes
   let nodes = limits.max_body_nodes - node.source.nodes - node.graph.nodes
-  let text = try {
+  let document = try {
     let out = @encode.writer(bytes, nodes, limits.max_body_depth)
     emit_ordered_binding_body(links, node.graph.cid, None, out)
-    @encode.finish(out)
+    @encode.finish_document(out)
   } catch {
     _ => return Err(OutputLimit)
   }
   let artifact = match
-    canonicalize_generated_artifact(text, bytes, nodes, limits.max_body_depth) {
+    canonicalize_generated_artifact(
+      document,
+      bytes,
+      nodes,
+      limits.max_body_depth,
+    ) {
     Ok(artifact) => artifact
     Err(issue) => return Err(issue)
   }
@@ -83,7 +88,7 @@ fn prepare_ordered_binding(
 /// Exact closure for one ordered step; graph and request are still separate.
 fn emit_ordered_evidence(
   binding : OrderedBinding,
-  max_entries : Int,
+  max_entries : Int32,
   out : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(out)

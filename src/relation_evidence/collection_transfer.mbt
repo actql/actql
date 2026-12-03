@@ -1,8 +1,8 @@
 ///|
 pub struct KeySetTransfer {
   keys : KeySet
-  work : Int
-  name_bytes : Int
+  work : Int32
+  name_bytes : Int32
 }
 
 ///|

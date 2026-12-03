@@ -21,7 +21,7 @@ pub fn client_project_catalog_original_wire(
 #export_name("clientProjectCatalogCount")
 pub fn client_project_catalog_count(
   value : @publication_host.ClientProjectCatalog,
-) -> Int {
+) -> Int32 {
   value.count()
 }
 
@@ -29,7 +29,7 @@ pub fn client_project_catalog_count(
 #export_name("clientProjectCatalogName")
 pub fn client_project_catalog_name(
   value : @publication_host.ClientProjectCatalog,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.at(index).map(entry => entry.0)
 }
@@ -38,7 +38,7 @@ pub fn client_project_catalog_name(
 #export_name("clientProjectCatalogEntryOriginalJson")
 pub fn client_project_catalog_entry_original_json(
   value : @publication_host.ClientProjectCatalog,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.at(index).map(entry => entry.1)
 }
@@ -66,7 +66,7 @@ pub fn client_project_connections_original_wire(
 #export_name("clientProjectConnectionsCount")
 pub fn client_project_connections_count(
   value : @publication_host.ClientProjectConnections,
-) -> Int {
+) -> Int32 {
   value.count()
 }
 
@@ -74,7 +74,7 @@ pub fn client_project_connections_count(
 #export_name("clientProjectConnectionsName")
 pub fn client_project_connections_name(
   value : @publication_host.ClientProjectConnections,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.at(index).map(entry => entry.0)
 }
@@ -83,7 +83,7 @@ pub fn client_project_connections_name(
 #export_name("clientProjectConnectionsConnector")
 pub fn client_project_connections_connector(
   value : @publication_host.ClientProjectConnections,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.at(index).map(entry => entry.1)
 }
@@ -92,7 +92,7 @@ pub fn client_project_connections_connector(
 #export_name("clientProjectConnectionsEntryOriginalJson")
 pub fn client_project_connections_entry_original_json(
   value : @publication_host.ClientProjectConnections,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.at(index).map(entry => entry.2)
 }
@@ -101,9 +101,9 @@ pub fn client_project_connections_entry_original_json(
 #export_name("clientProjectConnectionsLocalFileEntry")
 pub fn client_project_connections_local_file_entry(
   value : @publication_host.ClientProjectConnections,
-  index : Int,
-  max_path_bytes : Int,
-  max_depth : Int,
+  index : Int32,
+  max_path_bytes : Int32,
+  max_depth : Int32,
 ) -> Result[String, String] {
   value
   .local_files(index, max_path_bytes, max_depth)
@@ -184,7 +184,7 @@ pub fn client_project_configuration_mock_data_file(
 #export_name("clientProjectConfigurationMockAnswerCount")
 pub fn client_project_configuration_mock_answer_count(
   value : @publication_host.ClientProjectConfiguration,
-) -> Int {
+) -> Int32 {
   value.mock_answer_count()
 }
 
@@ -195,7 +195,7 @@ pub fn client_project_configuration_mock_answer_count(
 pub fn client_project_profile_select(
   configuration : @publication_host.ClientProjectConfiguration?,
   requested : String?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @publication_host.ClientProjectProfileSelection,
   @publication_host.ClientProjectProfileIssue,
@@ -245,7 +245,7 @@ pub fn client_project_profile_mock_data_file(
 #export_name("clientProjectProfileMockAnswerCount")
 pub fn client_project_profile_mock_answer_count(
   value : @publication_host.ClientProjectProfileSelection,
-) -> Result[Int, @publication_host.ClientProjectProfileIssue] {
+) -> Result[Int32, @publication_host.ClientProjectProfileIssue] {
   value.mock_answer_count()
 }
 
@@ -253,7 +253,7 @@ pub fn client_project_profile_mock_answer_count(
 #export_name("clientProjectProfileMockAnswerTask")
 pub fn client_project_profile_mock_answer_task(
   value : @publication_host.ClientProjectProfileSelection,
-  index : Int,
+  index : Int32,
 ) -> Result[String?, @publication_host.ClientProjectProfileIssue] {
   value.mock_answer_at(index).map(pair => pair.map(value => value.0))
 }
@@ -262,7 +262,7 @@ pub fn client_project_profile_mock_answer_task(
 #export_name("clientProjectProfileMockAnswerFile")
 pub fn client_project_profile_mock_answer_file(
   value : @publication_host.ClientProjectProfileSelection,
-  index : Int,
+  index : Int32,
 ) -> Result[String?, @publication_host.ClientProjectProfileIssue] {
   value.mock_answer_at(index).map(pair => pair.map(value => value.1))
 }
@@ -287,7 +287,7 @@ pub fn client_project_model_registry_original_wire(
 #export_name("clientProjectModelRegistryTaskCount")
 pub fn client_project_model_registry_task_count(
   value : @publication_host.ClientProjectModelRegistry,
-) -> Int {
+) -> Int32 {
   value.task_count()
 }
 
@@ -295,7 +295,7 @@ pub fn client_project_model_registry_task_count(
 #export_name("clientProjectModelRegistryProviderCount")
 pub fn client_project_model_registry_provider_count(
   value : @publication_host.ClientProjectModelRegistry,
-) -> Int {
+) -> Int32 {
   value.provider_count()
 }
 
@@ -322,7 +322,7 @@ pub fn client_project_model_registry_admit(
 #export_name("clientProjectConfigurationMockAnswerTask")
 pub fn client_project_configuration_mock_answer_task(
   value : @publication_host.ClientProjectConfiguration,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.mock_answer_at(index).map(pair => pair.0)
 }
@@ -331,7 +331,7 @@ pub fn client_project_configuration_mock_answer_task(
 #export_name("clientProjectConfigurationMockAnswerFile")
 pub fn client_project_configuration_mock_answer_file(
   value : @publication_host.ClientProjectConfiguration,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.mock_answer_at(index).map(pair => pair.1)
 }
@@ -340,7 +340,7 @@ pub fn client_project_configuration_mock_answer_file(
 #export_name("clientProjectModelRegistryTaskName")
 pub fn client_project_model_registry_task_name(
   value : @publication_host.ClientProjectModelRegistry,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.task_at(index).map(pair => pair.0)
 }
@@ -349,7 +349,7 @@ pub fn client_project_model_registry_task_name(
 #export_name("clientProjectModelRegistryTaskFile")
 pub fn client_project_model_registry_task_file(
   value : @publication_host.ClientProjectModelRegistry,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.task_at(index).map(pair => pair.1)
 }
@@ -358,7 +358,7 @@ pub fn client_project_model_registry_task_file(
 #export_name("clientProjectModelRegistryProviderName")
 pub fn client_project_model_registry_provider_name(
   value : @publication_host.ClientProjectModelRegistry,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.provider_at(index).map(pair => pair.0)
 }
@@ -367,7 +367,7 @@ pub fn client_project_model_registry_provider_name(
 #export_name("clientProjectModelRegistryProviderType")
 pub fn client_project_model_registry_provider_type(
   value : @publication_host.ClientProjectModelRegistry,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.provider_at(index).map(pair => pair.1)
 }
@@ -376,7 +376,7 @@ pub fn client_project_model_registry_provider_type(
 #export_name("clientProjectModelRegistryProviderKeyEnvironment")
 pub fn client_project_model_registry_provider_key_environment(
   value : @publication_host.ClientProjectModelRegistry,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match value.provider_at(index) {
     Some((_, _, selected)) => selected
@@ -389,7 +389,7 @@ pub fn client_project_model_registry_provider_key_environment(
 #export_name("clientProjectCatalogRelationDeclarationInput")
 pub fn client_project_catalog_relation_declaration_input(
   catalog : @publication_host.ClientProjectCatalog,
-  index : Int,
+  index : Int32,
 ) -> Result[String, @client_row_source_host.RowHostIssue] {
   guard catalog.at(index) is Some((_, wire)) else {
     return Err(@client_row_source_host.RowHostIssue::InvalidSpecification)

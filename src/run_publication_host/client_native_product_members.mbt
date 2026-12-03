@@ -9,12 +9,13 @@ struct ClientNativeProductMembers {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ClientNativeProductMember {
   path : String
   bytes : Int64
-  mode : Int
+  mode : Int32
   sha256 : String
-} derive(Eq, Debug)
+}
 
 ///|
 fn product_inventory_name(value : String) -> Bool {
@@ -212,14 +213,14 @@ pub fn client_native_product_members_package(
 ///|
 pub fn client_native_product_members_count(
   value : ClientNativeProductMembers,
-) -> Int {
+) -> Int32 {
   value.members.length()
 }
 
 ///|
 pub fn client_native_product_members_at(
   value : ClientNativeProductMembers,
-  index : Int,
+  index : Int32,
 ) -> ClientNativeProductMember? {
   value.members.get(index)
 }

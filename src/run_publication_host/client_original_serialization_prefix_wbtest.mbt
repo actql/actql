@@ -1,6 +1,6 @@
 ///|
 fn original_serialization_test_run(
-  run_id? : String = "original-prefix",
+  run_id~ : String = "original-prefix",
 ) -> (
   PreparedClientProgram,
   ClientCompiledRun,

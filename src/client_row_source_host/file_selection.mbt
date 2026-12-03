@@ -10,7 +10,7 @@ priv enum RowFileSelection {
 // connector's description of what it chose or impose SQL raw-origin on data.
 fn prepare_row_file_selection(
   request : @sourcequery.ParameterizedRequest,
-  max_pattern_units : Int,
+  max_pattern_units : Int32,
 ) -> Result[RowFileSelection, RowSourceIssue] {
   let mut selected : RowFileSelection? = None
   for i in 0..<@sourcequery.parameterized_request_field_count(request) {
@@ -67,7 +67,7 @@ priv enum ListingSelectionCursor {
 ///|
 priv struct ListingExactCursor {
   path : String
-  mut index : Int
+  mut index : Int32
   mut comparison : @admitted.BoundedKeyComparison?
   mut matched : Bool
 }

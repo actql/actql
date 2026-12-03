@@ -26,8 +26,8 @@ fn checked_preview_test_member(
   placeholder : String,
   reference : String,
   resolved_cid : String,
-  plan_cid? : String? = None,
-  source_name? : String = "r",
+  plan_cid~ : String? = None,
+  source_name~ : String = "r",
 ) -> String {
   let cid = checked_preview_test_cid("a")
   let effect_identity_cid = checked_preview_test_cid(
@@ -101,16 +101,16 @@ fn checked_preview_test_member(
 fn checked_preview_test_identity(
   first : String,
   second : String,
-  include_second? : Bool = true,
-  first_kind? : String = "update",
-  second_kind? : String = "update",
-  second_policy? : String? = None,
-  contract_reference? : String = "mapping:fixture",
-  resolved_contract_cid? : String? = None,
-  first_plan_cid? : String? = None,
-  second_plan_cid? : String? = None,
-  first_source_name? : String = "r",
-  second_source_name? : String = "r",
+  include_second~ : Bool = true,
+  first_kind~ : String = "update",
+  second_kind~ : String = "update",
+  second_policy~ : String? = None,
+  contract_reference~ : String = "mapping:fixture",
+  resolved_contract_cid~ : String? = None,
+  first_plan_cid~ : String? = None,
+  second_plan_cid~ : String? = None,
+  first_source_name~ : String = "r",
+  second_source_name~ : String = "r",
 ) -> @publication.EffectPreviewIdentity {
   let cid = checked_preview_test_cid("a")
   let resolved_cid = match resolved_contract_cid {
@@ -212,22 +212,25 @@ test "checked Effect inventory rejects foreign Preview members" {
   let effects = "{\"first\":{\"update\":{\"target\":\"crm\",\"mapping\":\"mapping:crm.update.v1\",\"from\":{\"result\":\"r\"},\"id\":\"amount\",\"set\":{\"value\":{\"field\":\"amount\"}}}}," +
     "\"second\":{\"update\":{\"target\":\"crm\",\"mapping\":\"mapping:crm.update.v1\",\"from\":{\"result\":\"r\"},\"id\":\"amount\",\"set\":{\"value\":{\"field\":\"amount\"}},\"on_item_failure\":\"continue\"}}}"
   let (checked, headers) = effect_binding_inputs(effects)
-  let bindings = bind_effect_results(headers, checked, 12).unwrap()
+  let bindings = @stage_results.bind_effect_results(headers, checked, 12).unwrap()
   let valid = checked_preview_test_identity("second", "first")
   assert_true(
-    check_effect_preview_checked_inventory(bindings, 0, valid, 9) is Ok(_),
+    @stage_results.check_effect_preview_checked_inventory(bindings, 0, valid, 9)
+    is Ok(_),
   )
   assert_true(
-    check_effect_preview_checked_inventory(bindings, 0, valid, 8)
+    @stage_results.check_effect_preview_checked_inventory(bindings, 0, valid, 8)
     is Err(WorkLimit),
   )
   assert_true(
-    check_effect_preview_checked_inventory(bindings, 2, valid, 9)
+    @stage_results.check_effect_preview_checked_inventory(bindings, 2, valid, 9)
     is Err(InvalidStage),
   )
   let foreign = checked_preview_test_identity("second", "foreign")
   assert_true(
-    check_effect_preview_checked_inventory(bindings, 0, foreign, 9)
+    @stage_results.check_effect_preview_checked_inventory(
+      bindings, 0, foreign, 9,
+    )
     is Err(MissingMember("first")),
   )
   let omitted = checked_preview_test_identity(
@@ -236,7 +239,9 @@ test "checked Effect inventory rejects foreign Preview members" {
     include_second=false,
   )
   assert_true(
-    check_effect_preview_checked_inventory(bindings, 0, omitted, 9)
+    @stage_results.check_effect_preview_checked_inventory(
+      bindings, 0, omitted, 9,
+    )
     is Err(MemberCountMismatch),
   )
   let wrong_kind = checked_preview_test_identity(
@@ -245,7 +250,9 @@ test "checked Effect inventory rejects foreign Preview members" {
     second_kind="create",
   )
   assert_true(
-    check_effect_preview_checked_inventory(bindings, 0, wrong_kind, 9)
+    @stage_results.check_effect_preview_checked_inventory(
+      bindings, 0, wrong_kind, 9,
+    )
     is Err(KindMismatch("first")),
   )
   let wrong_policy = checked_preview_test_identity(
@@ -254,7 +261,9 @@ test "checked Effect inventory rejects foreign Preview members" {
     second_policy=Some("continue"),
   )
   assert_true(
-    check_effect_preview_checked_inventory(bindings, 0, wrong_policy, 9)
+    @stage_results.check_effect_preview_checked_inventory(
+      bindings, 0, wrong_policy, 9,
+    )
     is Err(FailurePolicyMismatch("first")),
   )
   let foreign_source = checked_preview_test_identity(
@@ -263,7 +272,9 @@ test "checked Effect inventory rejects foreign Preview members" {
     first_source_name="foreign",
   )
   assert_true(
-    check_effect_preview_checked_inventory(bindings, 0, foreign_source, 9)
+    @stage_results.check_effect_preview_checked_inventory(
+      bindings, 0, foreign_source, 9,
+    )
     is Err(SourceMismatch("second")),
   )
 }
@@ -273,7 +284,7 @@ test "static Effect inventory binds exact Mapping contract" {
   let effects = "{\"create\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"payload\":{\"Name\":7}}}}"
   let (checked, headers) = effect_binding_inputs(effects)
   let mappings = effect_mapping_shape_fixture()
-  let candidate = prepare_effect_static_candidate(
+  let candidate = @stage_results.prepare_effect_static_candidate(
     headers,
     checked,
     @environment.mapping_shape_environment(mappings),
@@ -293,10 +304,15 @@ test "static Effect inventory binds exact Mapping contract" {
     resolved_contract_cid=Some(resolved),
   )
   assert_true(
-    check_effect_preview_static_inventory(candidate, 0, preview, 20) is Ok(_),
+    @stage_results.check_effect_preview_static_inventory(
+      candidate, 0, preview, 20,
+    )
+    is Ok(_),
   )
   assert_true(
-    check_effect_preview_static_inventory(candidate, 0, preview, 0)
+    @stage_results.check_effect_preview_static_inventory(
+      candidate, 0, preview, 0,
+    )
     is Err(Inventory(WorkLimit)),
   )
   let foreign_cid = checked_preview_test_identity(
@@ -308,7 +324,9 @@ test "static Effect inventory binds exact Mapping contract" {
     resolved_contract_cid=Some(checked_preview_test_cid("f")),
   )
   assert_true(
-    check_effect_preview_static_inventory(candidate, 0, foreign_cid, 20)
+    @stage_results.check_effect_preview_static_inventory(
+      candidate, 0, foreign_cid, 20,
+    )
     is Err(ForeignResolvedContract("create")),
   )
   let foreign_ref = checked_preview_test_identity(
@@ -320,7 +338,9 @@ test "static Effect inventory binds exact Mapping contract" {
     resolved_contract_cid=Some(resolved),
   )
   assert_true(
-    check_effect_preview_static_inventory(candidate, 0, foreign_ref, 20)
+    @stage_results.check_effect_preview_static_inventory(
+      candidate, 0, foreign_ref, 20,
+    )
     is Err(ForeignResolvedContract("create")),
   )
 }
@@ -340,7 +360,7 @@ test "static Effect inventory binds exact Command contract" {
     effect_static_candidate_environment_limits(),
     100,
   ).unwrap()
-  let candidate = prepare_effect_static_candidate(
+  let candidate = @stage_results.prepare_effect_static_candidate(
     headers,
     checked,
     @environment.mapping_shape_environment(mappings),
@@ -348,17 +368,19 @@ test "static Effect inventory binds exact Command contract" {
     catalogs,
     effect_static_candidate_limits(),
   ).unwrap()
-  let binding = effect_command_target_at(
-    effect_static_candidate_command_targets(candidate),
+  let binding = @stage_results.effect_command_target_at(
+    @stage_results.effect_static_candidate_command_targets(candidate),
     0,
   ).unwrap()
   let resolved = @environment.command_target_cid(
-    effect_command_target_contract(binding),
+    @stage_results.effect_command_target_contract(binding),
   )
   // A complete Environment envelope has a different CID. It is not the
   // Command Contract self identity that the approved Preview must retain.
   let envelope_cid = @environment.member_cid(
-    @environment.command_target_member(effect_command_target_contract(binding)),
+    @environment.command_target_member(
+      @stage_results.effect_command_target_contract(binding),
+    ),
   )
   assert_true(resolved != envelope_cid)
   let preview = checked_preview_test_identity(
@@ -370,7 +392,10 @@ test "static Effect inventory binds exact Command contract" {
     resolved_contract_cid=Some(resolved),
   )
   assert_true(
-    check_effect_preview_static_inventory(candidate, 0, preview, 20) is Ok(_),
+    @stage_results.check_effect_preview_static_inventory(
+      candidate, 0, preview, 20,
+    )
+    is Ok(_),
   )
   let foreign_envelope = checked_preview_test_identity(
     "command",
@@ -381,7 +406,9 @@ test "static Effect inventory binds exact Command contract" {
     resolved_contract_cid=Some(envelope_cid),
   )
   assert_true(
-    check_effect_preview_static_inventory(candidate, 0, foreign_envelope, 20)
+    @stage_results.check_effect_preview_static_inventory(
+      candidate, 0, foreign_envelope, 20,
+    )
     is Err(ForeignResolvedContract("command")),
   )
   let foreign = checked_preview_test_identity(
@@ -393,7 +420,9 @@ test "static Effect inventory binds exact Command contract" {
     resolved_contract_cid=Some(resolved),
   )
   assert_true(
-    check_effect_preview_static_inventory(candidate, 0, foreign, 20)
+    @stage_results.check_effect_preview_static_inventory(
+      candidate, 0, foreign, 20,
+    )
     is Err(ForeignResolvedContract("command")),
   )
 }

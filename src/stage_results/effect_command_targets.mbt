@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectCommandTargetIssueKind {
   InvalidLimits
   WorkLimit
@@ -13,12 +14,12 @@ pub(all) enum EffectCommandTargetIssueKind {
   PublishedCommand(@environment.PublishedCommandBindingIssue)
   PublishedCommandModeMismatch
   PublishedCommandIdentifierMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectCommandTargetIssue {
   kind : EffectCommandTargetIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
@@ -32,7 +33,7 @@ pub fn effect_command_target_issue_kind(
 ///|
 pub fn effect_command_target_issue_stage(
   issue : EffectCommandTargetIssue,
-) -> Int {
+) -> Int32 {
   issue.stage_index
 }
 
@@ -87,9 +88,9 @@ pub struct EffectCommandTargets {
   effects : EffectResultBindings
   references : @environment.CatalogReferences
   entries : Array[EffectCommandTargetBinding]
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -114,25 +115,27 @@ pub fn effect_command_targets_references(
 }
 
 ///|
-pub fn effect_command_target_count(value : EffectCommandTargets) -> Int {
+pub fn effect_command_target_count(value : EffectCommandTargets) -> Int32 {
   value.entries.length()
 }
 
 ///|
 pub fn effect_command_target_at(
   value : EffectCommandTargets,
-  index : Int,
+  index : Int32,
 ) -> EffectCommandTargetBinding? {
   value.entries.get(index)
 }
 
 ///|
-pub fn effect_command_targets_work(value : EffectCommandTargets) -> Int {
+pub fn effect_command_targets_work(value : EffectCommandTargets) -> Int32 {
   value.work
 }
 
 ///|
-pub fn effect_command_targets_usage(value : EffectCommandTargets) -> (Int, Int) {
+pub fn effect_command_targets_usage(
+  value : EffectCommandTargets,
+) -> (Int32, Int32) {
   (value.nodes, value.text_bytes)
 }
 
@@ -156,9 +159,9 @@ fn command_target_issue(
 pub fn bind_effect_command_targets(
   effects : EffectResultBindings,
   references : @environment.CatalogReferences,
-  max_work : Int,
-  mappings? : @environment.MappingContractShapes? = None,
-  value_limits? : @contract.Limits? = None,
+  max_work : Int32,
+  mappings~ : @environment.MappingContractShapes? = None,
+  value_limits~ : @contract.Limits? = None,
 ) -> Result[EffectCommandTargets, EffectCommandTargetIssue] {
   if max_work < 0 {
     return Err({ kind: InvalidLimits, stage_index: -1, effect_id: "", })

@@ -17,9 +17,9 @@ pub fn destination_allocation_staging_name(NativeRemoteDestinationAllocation) ->
 
 pub fn destination_reader_key(@remote_transfer.RemoteTransferRequest, String) -> Result[String, NativeRemoteTransferJournalIssue]
 
-pub fn open_journal(@sqlite.Library, String, Int64, Int, Int, Int64, max_destination_readers? : Int64) -> Result[Journal, NativeRemoteTransferJournalIssue]
+pub fn open_journal(@sqlite.Library, String, Int64, Int32, Int32, Int64, max_destination_readers? : Int64) -> Result[Journal, NativeRemoteTransferJournalIssue]
 
-pub fn open_journal_with_custody(@sqlite.Library, String, Int64, Int, Int, Int64, max_destination_readers? : Int64) -> Result[Journal, NativeRemoteTransferJournalOpenError]
+pub fn open_journal_with_custody(@sqlite.Library, String, Int64, Int32, Int32, Int64, max_destination_readers? : Int64) -> Result[Journal, NativeRemoteTransferJournalOpenError]
 
 pub fn recovered_remote_transfer_key(RecoveredRemoteTransfer) -> String
 
@@ -43,10 +43,10 @@ pub fn Journal::commit_transition(Self, @remote_transfer.RemoteTransferTransitio
 pub fn Journal::destination_capacity_usage(Self) -> Result[@sqlite.NativeCapacityUsage, NativeRemoteTransferJournalIssue]
 pub fn Journal::finish_destination_allocation_reclaim(Self, NativeRemoteDestinationAllocation) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue]
 pub fn Journal::finish_destination_material_reclaim(Self, @remote_transfer.RemoteTransferRequest, @remote_transfer.RemoteTransferDestinationReceipt, Bool) -> Result[Bool, NativeRemoteTransferJournalIssue]
-pub fn Journal::inspect_destination_allocation(Self, @remote_transfer.RemoteTransferRequest, String, Int) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue]
-pub fn Journal::inspect_destination_allocation_if_present(Self, @remote_transfer.RemoteTransferRequest, String, Int) -> Result[NativeRemoteDestinationAllocation?, NativeRemoteTransferJournalIssue]
+pub fn Journal::inspect_destination_allocation(Self, @remote_transfer.RemoteTransferRequest, String, Int32) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue]
+pub fn Journal::inspect_destination_allocation_if_present(Self, @remote_transfer.RemoteTransferRequest, String, Int32) -> Result[NativeRemoteDestinationAllocation?, NativeRemoteTransferJournalIssue]
 pub fn Journal::inspect_destination_receipt(Self, @remote_transfer.RemoteTransferRequest) -> Result[@remote_transfer.RemoteTransferDestinationReceipt?, NativeRemoteTransferJournalIssue]
-pub fn Journal::prepare_destination_allocation(Self, @remote_transfer.RemoteTransferRequest, String, Int, String, String) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue]
+pub fn Journal::prepare_destination_allocation(Self, @remote_transfer.RemoteTransferRequest, String, Int32, String, String) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue]
 pub fn Journal::record_destination_allocation_owned(Self, NativeRemoteDestinationAllocation, @filesystem.NativeFileOwnership) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue]
 pub fn Journal::record_destination_allocation_reused(Self, NativeRemoteDestinationAllocation, @filesystem.NativeFileGeneration) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue]
 pub fn Journal::record_destination_allocation_sealed(Self, NativeRemoteDestinationAllocation, @filesystem.NativeFileGeneration) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue]
@@ -67,6 +67,7 @@ pub struct NativeRemoteDestinationAllocation {
   phase : NativeRemoteDestinationAllocationPhase
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeRemoteDestinationAllocationPhase {
   DestinationAllocationIntent
   DestinationAllocationStagingOwned(@filesystem.NativeFileOwnership)
@@ -75,18 +76,20 @@ pub(all) enum NativeRemoteDestinationAllocationPhase {
   DestinationAllocationReclaimingOwned(@filesystem.NativeFileOwnership)
   DestinationAllocationReclaimingSealed(@filesystem.NativeFileGeneration)
   DestinationAllocationReleased
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeRemoteDestinationMaterialPhase {
   DestinationMaterialActive
   DestinationMaterialReclaiming
   DestinationMaterialReleased
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeRemoteTransferAdmission {
   NewTransfer
   ExistingTransfer
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum NativeRemoteTransferJournalIssue {
   UnsupportedTarget

@@ -7,7 +7,7 @@ priv struct AggregateExtremum {
   minimum : Bool
   control : ControlBudget
   comparison : BoundedCompleteValueComparison
-  mut index : Int
+  mut index : Int32
   mut selected : Value
   mut closed : Bool
 }

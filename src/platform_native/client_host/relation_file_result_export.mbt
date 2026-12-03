@@ -87,7 +87,7 @@ fn NativeClientRelationFileWork::close_export(
 // first slot in each export vector. Per Result, charge its Context and retained
 // export handoffs, including both original current checks; the Common bridge
 // owns the variable row, transformation and schema geometry.
-fn relation_file_result_publication_control_bytes(count : Int) -> Int64? {
+fn relation_file_result_publication_control_bytes(count : Int32) -> Int64? {
   if count <= 0 {
     return None
   }

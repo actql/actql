@@ -4,16 +4,16 @@
 /// egress authority and does not replace the checked Effect owner.
 pub struct ClientInferOccurrence {
   owner : PreparedClientProgram
-  task : Int
-  stage : Int
-  step : Int
+  task : Int32
+  stage : Int32
+  step : Int32
   preparation : @lower.BoundPrepared
 }
 
 ///|
 pub fn client_infer_occurrence_coordinates(
   value : ClientInferOccurrence,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.task, value.stage, value.step)
 }
 
@@ -64,7 +64,7 @@ pub fn read_client_infer_occurrence_model_execution(
   body : Bytes,
   expected_cid : String,
   limits : @environment.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[@environment.ModelExecutionContract, ClientInferPlanGraphIssue] {
   if !client_infer_occurrence_matches(value, value.owner) {
     return Err(UnsupportedProgram)
@@ -116,8 +116,20 @@ pub fn prepared_client_composed_infer_occurrence(
 pub fn prepared_client_composed_infer_occurrences(
   owner : PreparedClientProgram,
 ) -> Array[ClientInferOccurrence]? {
+  prepared_client_composed_infer_occurrences_into(owner, () => [], (rows, row) => {
+    rows.push(row)
+  })
+}
+
+///|
+/// Collect the same checked occurrences directly into the caller's carrier.
+pub fn[T] prepared_client_composed_infer_occurrences_into(
+  owner : PreparedClientProgram,
+  make : () -> T,
+  append : (T, ClientInferOccurrence) -> Unit,
+) -> T? {
   let graph = owner.graph
-  let selected : Array[ClientInferOccurrence] = []
+  let selected = make()
   for task in 0..<@strategy.graph_task_count(graph) {
     guard @strategy.graph_task_owner(graph, task) is Some(preparation) &&
       @strategy.graph_task_unit_index(graph, task) is Some(stage) else {
@@ -151,7 +163,7 @@ pub fn prepared_client_composed_infer_occurrences(
           @strategy.graph_task_selected_step(graph, task) is Some(_) {
           return None
         }
-        selected.push({ owner, task, stage, step, preparation, })
+        append(selected, { owner, task, stage, step, preparation, })
         selected_in_task = true
       }
     }
@@ -183,7 +195,7 @@ pub fn prepared_client_effect_infer_occurrence(
 /// execution obtains its occurrence from compilation, never this fallback.
 pub fn prepared_client_infer_execution_occurrence(
   owner : PreparedClientProgram,
-  step : Int,
+  step : Int32,
 ) -> ClientInferOccurrence? {
   client_infer_metadata_owner(owner, 0, step).map(preparation => {
     owner,
@@ -216,7 +228,7 @@ pub fn client_infer_occurrence_terminal(
 /// independently owned suffix in the same authored Unit.
 pub fn client_infer_occurrence_output_step(
   occurrence : ClientInferOccurrence,
-) -> Int? {
+) -> Int32? {
   client_task_output_step(
     occurrence.owner.graph,
     occurrence.task,
@@ -314,7 +326,7 @@ pub fn prepared_client_effect_infer_occurrences(
 // this performs no parser, normalizer, admission, Task policy or authorization.
 pub fn prepared_client_composed_infer_count(
   owner : PreparedClientProgram,
-) -> Int? {
+) -> Int32? {
   let graph = owner.graph
   let mut selected = 0
   for task in 0..<@strategy.graph_task_count(graph) {
@@ -361,6 +373,6 @@ pub fn prepared_client_composed_infer_count(
 ///|
 pub fn prepared_client_effect_infer_count(
   owner : PreparedClientEffectComputation,
-) -> Int? {
+) -> Int32? {
   prepared_client_composed_infer_count(client_effect_program_view(owner))
 }

@@ -21,7 +21,10 @@ pub fn[E] prepare_client_request_cancellation_journal_write(
     Unit,
     ClientJournalDecodingIssue,
   ],
-  fund_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  fund_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
   current : () -> Bool,
 ) -> Result[
   ClientRequestCancellationJournalWrite,

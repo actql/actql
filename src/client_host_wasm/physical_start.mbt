@@ -2,15 +2,15 @@
 /// Immutable physical fact loan and the existing Owner's result for one exact
 /// Run. This invocation custody is not a durable admission or recovery record.
 priv struct StoredPhysicalStart {
-  run : Int
-  current_configuration : Int
+  run : Int32
+  current_configuration : Int32
   borrow : @buffers.BufferBorrow
   mut invoked : Bool
   mut outcome : Result[
     @local_run.LocalRunPhysicalStart,
     @local_run.LocalRunIssue,
   ]?
-  sdk_step : Int?
+  sdk_step : Int32?
   mut file_managed : StoredSDKFileManaged?
   mut model_file : StoredPortableModelFileWork?
   mut mock_managed : @local_host.ClientInstalledManagedRun?
@@ -32,10 +32,10 @@ fn required_boolean(object : @decode.ObjectView, name : String) -> Bool? {
 /// Source or Compute. The separate physical-start Owner remains mandatory.
 pub fn dispatch_action(
   nonce : Int64,
-  run : Int,
-  current_configuration : Int,
-  input : Int,
-) -> Int {
+  run : Int32,
+  current_configuration : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.runs.get(run) is Some({ outcome: Some(Ok(plan)), .. }) &&
     value.run_configurations.get(current_configuration) is Some(current) &&
@@ -100,10 +100,10 @@ pub fn dispatch_action(
 /// It supplies journal facts; neither authored input nor a Client controls them.
 pub fn reserve_physical_start(
   nonce : Int64,
-  run : Int,
-  current_configuration : Int,
-  input : Int,
-) -> Int {
+  run : Int32,
+  current_configuration : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.runs.get(run) is Some(original) &&
     original.outcome is Some(Ok(_)) &&
@@ -152,7 +152,7 @@ pub fn reserve_physical_start(
 ///|
 /// Read the exact retained request and physical facts once. Only the existing
 /// common Run start Owner decides whether they permit physical work.
-pub fn confirm_physical_start(nonce : Int64, handle : Int) -> Int {
+pub fn confirm_physical_start(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.physical_starts.get(handle) is Some(record) else {
     return -2
@@ -243,7 +243,7 @@ pub fn confirm_physical_start(nonce : Int64, handle : Int) -> Int {
 
 ///|
 /// Private readiness only: zero does not prove a durable acceptance or dispatch.
-pub fn physical_start_ready(nonce : Int64, handle : Int) -> Int {
+pub fn physical_start_ready(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.physical_starts.get(handle) is Some(record) else {
     return -2
@@ -271,7 +271,7 @@ pub fn physical_start_ready(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_physical_start(nonce : Int64, handle : Int) -> Int {
+pub fn close_physical_start(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.physical_starts.get(handle) is Some(record) else {
     return -2

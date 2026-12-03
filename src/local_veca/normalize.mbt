@@ -23,22 +23,22 @@ priv struct NormalizeState {
   mut output : @records.OutputBuilder?
   limits : @storage.Limits
   component_name : @schema.FieldName
-  append_slots : Int
-  mut caller_workspace : Int
-  mut name_offset : Int
+  append_slots : Int32
+  mut caller_workspace : Int32
+  mut name_offset : Int32
   mut output_append : @records.RecordAppend?
-  dimensions : Int
+  dimensions : Int32
   mut phase : NormalizePhase
-  mut record : Int
-  mut field : Int
-  mut component_field : Int
+  mut record : Int32
+  mut field : Int32
+  mut component_field : Int32
   mut fields : Array[(@schema.FieldName, @value.CheckedValue)]
   mut source_vector : @value.CheckedValue?
   mut output_vector : @value.VectorBuilder?
-  mut component : Int
+  mut component : Int32
   mut norm_squared : Double
   mut divisor : Double
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -50,7 +50,7 @@ fn normalize_source_available(source : NormalizeSource) -> Bool {
 }
 
 ///|
-fn normalize_source_record_count(source : NormalizeSource) -> Int? {
+fn normalize_source_record_count(source : NormalizeSource) -> Int32? {
   match source {
     Stored(_, storage) => Some(@storage.record_count(storage))
     Viewed(view) => @carrier_runtime.producer_view_record_count(view)
@@ -58,7 +58,10 @@ fn normalize_source_record_count(source : NormalizeSource) -> Int? {
 }
 
 ///|
-fn normalize_source_field_count(source : NormalizeSource, record : Int) -> Int? {
+fn normalize_source_field_count(
+  source : NormalizeSource,
+  record : Int32,
+) -> Int32? {
   match source {
     Stored(_, storage) => @storage.record_field_count(storage, record)
     Viewed(view) =>
@@ -72,8 +75,8 @@ fn normalize_source_field_count(source : NormalizeSource, record : Int) -> Int? 
 ///|
 fn normalize_source_field(
   source : NormalizeSource,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> (@schema.FieldName, @value.CheckedValue)? {
   match source {
     Stored(_, storage) => @storage.record_field_at(storage, record, field)
@@ -92,7 +95,7 @@ struct NormalizeExecution {
   state : NormalizeState
   session : @bounded.Session[NormalizeState, @records.Completed, NormalizeIssue]
   mut token : @bounded.Token?
-  max_noninterruptible_value_nodes : Int
+  max_noninterruptible_value_nodes : Int32
 }
 
 ///|
@@ -104,18 +107,19 @@ pub enum NormalizePoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NormalizeIssue {
   InvalidKernel
   InvalidLimits
   InputUnavailable
-  InvalidRecord(Int)
-  InvalidVector(Int)
+  InvalidRecord(Int32)
+  InvalidVector(Int32)
   WorkspaceLimit
   WorkLimit
   Numeric(@numeric.Issue)
   Output(@records.Issue)
   Execution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn begin_record(state : NormalizeState) -> Result[Unit, NormalizeIssue] {
@@ -201,7 +205,7 @@ fn match_normalize_component(
 ///|
 fn source_component(
   state : NormalizeState,
-  index : Int,
+  index : Int32,
 ) -> Result[Double, NormalizeIssue] {
   guard state.source_vector is Some(checked) &&
     checked.value is @value.Vector(values) &&
@@ -303,7 +307,7 @@ fn commit_record(state : NormalizeState) -> Result[Unit, NormalizeIssue] {
 ///|
 fn normalize_step(
   state : NormalizeState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@records.Completed, NormalizeIssue] {
   let mut used = 0
@@ -437,13 +441,13 @@ fn cleanup_state(state : NormalizeState) -> Bool {
 fn start_normalize_source(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   source : NormalizeSource,
   input_carrier : @carrier.Carrier,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[NormalizeExecution, NormalizeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard input_carrier is @carrier.VectorValue(vectors) else {
@@ -521,12 +525,12 @@ fn start_normalize_source(
 fn start_normalize_with_control_work_limit(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[NormalizeExecution, NormalizeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step) is Some(@lower.VectorStep(_)) &&
@@ -555,12 +559,12 @@ fn start_normalize_with_control_work_limit(
 pub fn start_normalize_view(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @carrier_runtime.ProducerView,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[NormalizeExecution, NormalizeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step) is Some(@lower.VectorStep(_)) &&
@@ -596,7 +600,7 @@ pub fn start_normalize_view(
 pub fn start_normalize(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
@@ -617,14 +621,14 @@ pub fn start_normalize(
 ///|
 pub fn normalize_max_noninterruptible_value_nodes(
   value : NormalizeExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
 pub fn advance_normalize(
   value : NormalizeExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[NormalizePoll, NormalizeIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

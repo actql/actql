@@ -23,7 +23,7 @@ test "charged schema lookup preserves independent UTF8 work and workspace limits
           workspace,
           candidate,
         ).unwrap()
-        let mut terminal : Result[Int, RowIssue]? = None
+        let mut terminal : Result[Int32, RowIssue]? = None
         for _ in 0..<1200 {
           for _ in 0..<quantum {
             if terminal is None {

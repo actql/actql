@@ -1,21 +1,24 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IncomingExecutionKind {
   StageSuccess(IncomingMilestone)
   ResultAvailable
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IncomingExecutionPhase {
   BeforeStageActivation
-} derive(Eq, Debug)
+}
 
 ///|
 /// The barrier does not turn failure or uncertainty into a partial success.
+#derive(Eq, Debug)
 pub(all) enum IncomingExecutionOutcome {
   AwaitPredecessor
   AwaitReconciliation
   PreventDownstreamActivation
-} derive(Eq, Debug)
+}
 
 ///|
 /// An obligation on the exact consumer and producer, not an observed milestone,
@@ -50,7 +53,7 @@ fn incoming_effects_present(body : @decode.Cursor) -> Bool {
 /// completion contracts are admitted. None denotes only an absent index.
 pub fn incoming_execution_at(
   v : ProgramIncomingLinks,
-  index : Int,
+  index : Int32,
 ) -> IncomingExecutionState? {
   guard v.incoming.entries.get(index) is Some(site) else { return None }
   match site.requirement {

@@ -3,42 +3,42 @@ priv type NativeScopedChildDescriptor
 
 ///|
 extern "C" fn capture_selected_child_ffi(
-  source : Int,
+  source : Int32,
 ) -> NativeScopedChildDescriptor = "actql_executor_slot_capture_selected_child"
 
 ///|
 #borrow(record)
 extern "C" fn selected_child_current_ffi(
   record : NativeScopedChildDescriptor,
-) -> Int = "actql_executor_slot_selected_child_current"
+) -> Int32 = "actql_executor_slot_selected_child_current"
 
 ///|
 #borrow(record)
 extern "C" fn selected_child_close_ffi(
   record : NativeScopedChildDescriptor,
-) -> Int = "actql_executor_slot_selected_child_close"
+) -> Int32 = "actql_executor_slot_selected_child_close"
 
 ///|
 #borrow(record)
 extern "C" fn selected_child_closed_ffi(
   record : NativeScopedChildDescriptor,
-) -> Int = "actql_executor_slot_selected_child_closed"
+) -> Int32 = "actql_executor_slot_selected_child_closed"
 
 ///|
 #borrow(executable, arguments, record, environment)
 extern "C" fn spawn_selected_duplex_ffi(
   executable : Bytes,
-  executable_length : Int,
+  executable_length : Int32,
   arguments : Bytes,
-  arguments_length : Int,
-  descriptor : Int,
-  target_descriptor : Int,
-  input : Int,
-  output : Int,
+  arguments_length : Int32,
+  descriptor : Int32,
+  target_descriptor : Int32,
+  input : Int32,
+  output : Int32,
   record : NativeScopedChildDescriptor,
   environment : Bytes,
-  environment_length : Int,
-) -> Int = "actql_executor_slot_spawn_selected_duplex"
+  environment_length : Int32,
+) -> Int32 = "actql_executor_slot_spawn_selected_duplex"
 
 ///|
 // Parent-owned immutable physical launch inputs, never a resource or permission
@@ -53,7 +53,7 @@ priv struct NativeScopedDuplexChildLaunch {
 }
 
 ///|
-fn selected_child_issue(status : Int) -> NativeExecutorSlotIssue {
+fn selected_child_issue(status : Int32) -> NativeExecutorSlotIssue {
   match status {
     -2 => Closed
     -3 => OpenFailed
@@ -68,7 +68,7 @@ fn selected_child_environment(
   if environment.length() > 4 {
     return Err(InvalidConfiguration)
   }
-  let seen : Array[Int] = []
+  let seen : Array[Int32] = []
   let block : Array[Byte] = []
   for (name, value) in environment {
     let key = match name {
@@ -103,7 +103,7 @@ pub fn NativeScopedExecutorHolder::prepare_duplex_child(
   self : NativeScopedExecutorHolder,
   executable : String,
   arguments : Array[String],
-  backing_descriptor : Int,
+  backing_descriptor : Int32,
   environment : Array[(String, String)],
 ) -> Result[Unit, NativeExecutorSlotIssue] {
   match self.require_prepared() {

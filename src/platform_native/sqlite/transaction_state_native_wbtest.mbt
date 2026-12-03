@@ -1,26 +1,29 @@
 ///|
 #borrow(database)
-extern "C" fn state_test_fail_commit(database : Database, count : Int) -> Unit = "actql_native_sqlite_test_fail_commit"
+extern "C" fn state_test_fail_commit(
+  database : Database,
+  count : Int32,
+) -> Unit = "actql_native_sqlite_test_fail_commit"
 
 ///|
 #borrow(database)
 extern "C" fn state_test_lose_commit_reply(
   database : Database,
-  count : Int,
+  count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 
 ///|
 #borrow(database)
 extern "C" fn state_test_fail_rollback(
   database : Database,
-  count : Int,
+  count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_rollback"
 
 ///|
 #borrow(database)
 extern "C" fn state_test_fail_inspection(
   database : Database,
-  count : Int,
+  count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_transaction_state"
 
 ///|
@@ -197,7 +200,9 @@ test "real SQLite BEGIN BUSY keeps its code and no candidate transaction" {
 
 ///|
 #borrow(database)
-extern "C" fn state_test_stage_deferred_constraint(database : Database) -> Int = "actql_native_sqlite_test_stage_deferred_constraint"
+extern "C" fn state_test_stage_deferred_constraint(
+  database : Database,
+) -> Int32 = "actql_native_sqlite_test_stage_deferred_constraint"
 
 ///|
 test "real deferred COMMIT rejection preserves the extended code across rollback" {

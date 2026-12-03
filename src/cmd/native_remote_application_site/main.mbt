@@ -7,8 +7,8 @@ fn option(matches : @argparse.Matches, name : String) -> Result[String, String] 
 }
 
 ///|
-fn parse_int(value : String, name : String) -> Result[Int, String] {
-  let parsed : Int = @string.from_str(value) catch {
+fn parse_int(value : String, name : String) -> Result[Int32, String] {
+  let parsed : Int32 = @string.from_str(value) catch {
     _ => return Err("invalid integer option --" + name)
   }
   Ok(parsed)
@@ -26,7 +26,7 @@ fn parse_int64(value : String, name : String) -> Result[Int64, String] {
 fn int_option(
   matches : @argparse.Matches,
   name : String,
-) -> Result[Int, String] {
+) -> Result[Int32, String] {
   match option(matches, name) {
     Ok(value) => parse_int(value, name)
     Err(issue) => Err(issue)
@@ -69,7 +69,7 @@ fn required(
 fn required_int(
   matches : @argparse.Matches,
   name : String,
-) -> Int raise CommandStop {
+) -> Int32 raise CommandStop {
   match int_option(matches, name) {
     Ok(value) => value
     Err(issue) => stop(issue)
@@ -149,66 +149,66 @@ fn application_issue_message(
 ) -> String {
   match issue {
     @application.Distribution(
-      @remote_standard.Component(@remote_standard.Runtime(runtime_issue))
+      @remote_standard.Component(@remote_standard.Runtime(runtime_issue)),
     ) => runtime_issue_message(runtime_issue)
     @application.Distribution(
       @remote_standard.Component(
-        @remote_standard.Agent(@agent.Runtime(runtime_issue))
-      )
+        @remote_standard.Agent(@agent.Runtime(runtime_issue)),
+      ),
     ) => runtime_issue_message(runtime_issue)
     @application.Distribution(
       @remote_standard.Component(
-        @remote_standard.Agent(@agent.RuntimeObserved(runtime_issue, _))
-      )
+        @remote_standard.Agent(@agent.RuntimeObserved(runtime_issue, _)),
+      ),
     ) => runtime_issue_message(runtime_issue)
     @application.Distribution(
       @remote_standard.Component(
         @remote_standard.Agent(
-          @agent.RuntimeObservationUnknown(runtime_issue, _)
-        )
-      )
+          @agent.RuntimeObservationUnknown(runtime_issue, _),
+        ),
+      ),
     ) => runtime_issue_message(runtime_issue)
     @application.Distribution(
       @remote_standard.Component(
-        @remote_standard.Agent(@agent.Client(@client.HttpStatus(status)))
-      )
+        @remote_standard.Agent(@agent.Client(@client.HttpStatus(status))),
+      ),
     ) => "remote control HTTP status " + status.to_string()
     @application.Distribution(
       @remote_standard.Component(
         @remote_standard.Agent(
-          @agent.Client(@client.Http(@http.Transport(message)))
-        )
-      )
+          @agent.Client(@client.Http(@http.Transport(message))),
+        ),
+      ),
     ) => "remote control transport failed: " + message
     @application.Distribution(
-      @remote_standard.Component(@remote_standard.Agent(@agent.Client(_)))
+      @remote_standard.Component(@remote_standard.Agent(@agent.Client(_))),
     ) => "remote control client failed"
     @application.Distribution(
       @remote_standard.Component(
-        @remote_standard.Agent(@agent.ObservationMismatch)
-      )
+        @remote_standard.Agent(@agent.ObservationMismatch),
+      ),
     ) => "remote observation mismatch"
     @application.Distribution(
       @remote_standard.Component(
-        @remote_standard.Agent(@agent.ObservationMissing)
-      )
+        @remote_standard.Agent(@agent.ObservationMissing),
+      ),
     ) => "remote observation missing"
     @application.Distribution(
       @remote_standard.Component(
-        @remote_standard.Agent(@agent.CompletionObservationUnknown(_, _))
-      )
+        @remote_standard.Agent(@agent.CompletionObservationUnknown(_, _)),
+      ),
     ) => "remote completion observation is unknown"
     @application.Distribution(
-      @remote_standard.Component(@remote_standard.Host(_))
+      @remote_standard.Component(@remote_standard.Host(_)),
     ) => "remote standard Host failed"
     @application.Distribution(
-      @remote_standard.Component(@remote_standard.Journal(_))
+      @remote_standard.Component(@remote_standard.Journal(_)),
     ) => "remote Site journal failed"
     @application.Distribution(
-      @remote_standard.Component(@remote_standard.Transfer(_))
+      @remote_standard.Component(@remote_standard.Transfer(_)),
     ) => "remote Transfer failed"
     @application.Distribution(
-      @remote_standard.Component(@remote_standard.TransferSend(_))
+      @remote_standard.Component(@remote_standard.TransferSend(_)),
     ) => "remote Transfer send failed"
     @application.Distribution(@remote_standard.Bundle(_)) =>
       "remote runtime bundle failed"
@@ -252,8 +252,8 @@ fn output_issue_message(
   match issue {
     @application.Transfer(
       @application.Distribution(
-        @remote_standard.Component(@remote_standard.TransferSend(failure))
-      )
+        @remote_standard.Component(@remote_standard.TransferSend(failure)),
+      ),
     ) =>
       transfer_issue_message(
         @transfer_client.transfer_send_failure_issue(failure),
@@ -266,7 +266,7 @@ fn output_issue_message(
 fn poll_outcome_json(
   outcome : @application.NativeRemoteApplicationSite,
   publication_store : @publication_store.Store,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[String, String] {
   match outcome.poll() {
     Ok(@agent.Idle) => Ok("{\"kind\":\"idle\"}")
@@ -393,7 +393,7 @@ fn application_run_files() -> @application.NativeRemoteApplicationRunFiles {
 
 ///|
 fn execution_limits(
-  max_rows : Int,
+  max_rows : Int32,
   max_bytes : Int64,
 ) -> @application.NativeRemoteApplicationExecutionLimits {
   {
@@ -421,7 +421,7 @@ fn execution_limits(
 
 ///|
 fn output_limits(
-  max_rows : Int,
+  max_rows : Int32,
   max_bytes : Int64,
 ) -> @application.NativeRemoteApplicationTaskProfile {
   {
@@ -482,7 +482,7 @@ fn binding_limits(
 
 ///|
 fn source_limits(
-  max_rows : Int,
+  max_rows : Int32,
   max_bytes : Int64,
 ) -> @remote_standard.NativeRemoteStandardTransferSourceLimits {
   {

@@ -25,7 +25,7 @@ test "numeric selection requires one exact member for the checked profile" {
 
 ///|
 test "numeric occurrence slots become immutable when sealed" {
-  let counts : Array[Int?] = [None, Some(0), Some(2)]
+  let counts : Array[Int32?] = [None, Some(0), Some(2)]
   assert_true(numeric_reduction_slot_open(counts, 0))
   assert_false(numeric_reduction_slot_open(counts, 1))
   assert_false(numeric_reduction_slot_open(counts, 2))

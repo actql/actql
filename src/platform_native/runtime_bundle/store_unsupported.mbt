@@ -12,7 +12,7 @@ pub fn NativeRuntimeBundleStore::current_sqlite_component_matches_heap(
 ///|
 pub fn NativeRuntimeBundleStore::diagnostics_bounded_by(
   _self : NativeRuntimeBundleStore,
-  _ceiling : Int,
+  _ceiling : Int32,
 ) -> Bool {
   false
 }
@@ -42,8 +42,8 @@ pub fn open_runtime_bundle_store_with_custody(
   _authorities : Array[NativeRuntimeBundleAuthority],
   _target_triple : String,
   _capacity_bytes : Int64,
-  _max_bundles : Int,
-  _max_owners : Int,
+  _max_bundles : Int32,
+  _max_owners : Int32,
   _max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
@@ -60,8 +60,8 @@ pub fn open_runtime_bundle_store(
   _authorities : Array[NativeRuntimeBundleAuthority],
   _target_triple : String,
   _capacity_bytes : Int64,
-  _max_bundles : Int,
-  _max_owners : Int,
+  _max_bundles : Int32,
+  _max_owners : Int32,
   _max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue] {
   Err(UnsupportedTarget)
@@ -75,8 +75,8 @@ pub fn open_runtime_bundle_store_with_trust(
   _trust : Array[NativeRuntimeBundleTrust],
   _target_triple : String,
   _capacity_bytes : Int64,
-  _max_bundles : Int,
-  _max_owners : Int,
+  _max_bundles : Int32,
+  _max_owners : Int32,
   _max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue] {
   Err(UnsupportedTarget)
@@ -90,8 +90,8 @@ pub fn open_runtime_bundle_store_with_trust_and_custody(
   _trust : Array[NativeRuntimeBundleTrust],
   _target_triple : String,
   _capacity_bytes : Int64,
-  _max_bundles : Int,
-  _max_owners : Int,
+  _max_bundles : Int32,
+  _max_owners : Int32,
   _max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
@@ -258,7 +258,7 @@ pub fn NativeRuntimeBundleStore::verify_active_component_binding_with_body_limit
   _self : NativeRuntimeBundleStore,
   _binding : NativeActiveRuntimeBinding,
   _max_body_bytes : Int64,
-  json_limits? : @decode.Limits? = None,
+  json_limits~ : @decode.Limits? = None,
 ) -> Result[Unit, NativeRuntimeBundleStoreIssue] {
   ignore(json_limits)
   Err(UnsupportedTarget)

@@ -3,7 +3,7 @@
 // execution capability or source permission. Its private owner is immutable.
 struct CheckedLocalDependencyCensus {
   program : CheckedProgram
-  unit : Int
+  unit : Int32
   kind : LocalDependencyBodyKind
   cid : String
   geometry : @encode.EncodingConstructionGeometry
@@ -13,8 +13,8 @@ struct CheckedLocalDependencyCensus {
 // O(1) checked shape, before any selection/member vectors are constructed.
 pub fn checked_local_dependency_static_count(
   program : CheckedProgram,
-  unit_index : Int,
-) -> Int? {
+  unit_index : Int32,
+) -> Int32? {
   guard program.units.get(unit_index) is Some(unit) &&
     @context.program_incoming_gates_count(program.gates, unit_index)
     is Some(gates) &&
@@ -30,8 +30,8 @@ pub fn checked_local_dependency_static_count(
 // No caller-supplied role/CID vector or input-sized selection allocation.
 pub fn checked_local_dependency_static_selection(
   program : CheckedProgram,
-  unit_index : Int,
-  index : Int,
+  unit_index : Int32,
+  index : Int32,
 ) -> (String, LocalDependencyBodyKind)? {
   guard checked_local_dependency_static_count(program, unit_index)
     is Some(count) &&
@@ -72,12 +72,12 @@ pub fn checked_local_dependency_static_selection(
 // The same original scoped Work is consumed BEFORE graph/key/string visits.
 pub fn census_checked_local_dependency_body(
   program : CheckedProgram,
-  unit_index : Int,
+  unit_index : Int32,
   kind : LocalDependencyBodyKind,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> Result[CheckedLocalDependencyCensus, LocalDependencyBodyIssue] {
   let writer = @encode.work_construction_census_writer(
     max_bytes, max_nodes, max_depth, work,
@@ -108,8 +108,8 @@ pub fn checked_local_dependency_census_geometry(
 // runs the unchanged canonical emitter; a census can never supply its text.
 pub fn emit_censused_checked_local_dependency_body(
   value : CheckedLocalDependencyCensus,
-  work : (Int) -> Bool,
-  shared? : CheckedLocalDependencyBody? = None,
+  work : (Int32) -> Bool,
+  shared~ : CheckedLocalDependencyBody? = None,
 ) -> Result[CheckedLocalDependencyBody, LocalDependencyBodyIssue] {
   let geometry = value.geometry
   let writer = try {

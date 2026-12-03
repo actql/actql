@@ -4,13 +4,13 @@
 // unsupported Store method still returns None and never calls this helper.
 #warnings("-unused_value")
 fn captured_content_custody_inventory(
-  max_record_bytes : Int,
-  active_writers : Int,
-  chunk_bytes : Int,
-  diagnostics : Int,
+  max_record_bytes : Int32,
+  active_writers : Int32,
+  chunk_bytes : Int32,
+  diagnostics : Int32,
   read : @filesystem.NativeFilesystemReadLayout,
   write : @filesystem.NativeFilesystemWriteLayout,
-  canonical_record_bytes? : Int? = None,
+  canonical_record_bytes~ : Int32? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   if max_record_bytes <= 0 ||
     active_writers < 0 ||

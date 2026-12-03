@@ -2,10 +2,10 @@
 /// Physical measurement limits, separate from the caller's logical guards
 /// and the evaluator's existing logical work/live-root budgets.
 pub(all) struct FixedInputGuardMeasureLimits {
-  max_work : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -19,22 +19,22 @@ pub(all) enum FixedInputGuardIssue {
   InvalidLimits
   ForeignInput
   MeasurementWork
-  Measurement(FixedInputGuardPhase, Int, Int, @encode.EncodeFailure)
-  ValueBytes(FixedInputGuardPhase, Int, Int)
+  Measurement(FixedInputGuardPhase, Int32, Int32, @encode.EncodeFailure)
+  ValueBytes(FixedInputGuardPhase, Int32, Int32)
   InvalidLayout
   Execution(SequenceRunIssue)
   InputRows
   OutputRows
   MissingOutput
-  InputRepresentationRequired(Int)
+  InputRepresentationRequired(Int32)
 }
 
 ///|
 priv struct FixedInputGuardBudget {
-  mut work : Int
-  mut bytes : Int
-  mut nodes : Int
-  depth : Int
+  mut work : Int32
+  mut bytes : Int32
+  mut nodes : Int32
+  depth : Int32
 }
 
 ///|
@@ -43,7 +43,7 @@ priv struct FixedInputGuardBudget {
 /// allowance so the caller cannot reuse the context preparation work credit.
 pub fn prepare_fixed_input_guard_roots(
   original : GeneratedSequence,
-  ceiling : Int,
+  ceiling : Int32,
   all_roots : Bool,
   physical : FixedInputGuardMeasureLimits,
 ) -> Result[
@@ -71,7 +71,7 @@ pub fn prepare_fixed_input_guard_roots(
 ///|
 fn constrain_guard_roots(
   original : GeneratedSequence,
-  ceiling : Int,
+  ceiling : Int32,
   all_roots : Bool,
   budget : FixedInputGuardBudget,
 ) -> Result[GeneratedSequence, FixedInputGuardIssue] {
@@ -95,12 +95,12 @@ fn constrain_guard_roots(
 ///|
 fn[T : IndexedRows] measure_input_values(
   rows : T,
-  ceiling : Int,
+  ceiling : Int32,
   phase : FixedInputGuardPhase,
   budget : FixedInputGuardBudget,
-  column_usage? : Array[(Int, Int)],
-  column_maxima? : Array[Int],
-  column_nulls? : Array[Int],
+  column_usage? : Array[(Int32, Int32)],
+  column_maxima? : Array[Int32],
+  column_nulls? : Array[Int32],
   row_measurements? : ManagedRowMeasurements,
 ) -> Result[Unit, FixedInputGuardIssue] {
   for row in 0..<rows.row_count() {
@@ -152,7 +152,7 @@ fn[T : IndexedRows] measure_input_values(
         totals[column] = (bytes + usage.0, nodes + usage.1)
       }
       if column_maxima is Some(maxima) {
-        maxima[column] = Int::max(maxima[column], usage.0)
+        maxima[column] = Int32::max(maxima[column], usage.0)
       }
       if column_nulls is Some(nulls) &&
         (cell is Null || cell is Captured(@admitted.Null)) {
@@ -177,8 +177,8 @@ fn[T : IndexedRows] measure_input_values(
 // column order. The shared writer accounts for keys, punctuation and the root.
 fn[T : IndexedRows] measure_input_records(
   rows : T,
-  name_at : (Int) -> String,
-  ceiling : Int,
+  name_at : (Int32) -> String,
+  ceiling : Int32,
   phase : FixedInputGuardPhase,
   budget : FixedInputGuardBudget,
 ) -> Result[Unit, FixedInputGuardIssue] {
@@ -242,11 +242,11 @@ pub fn execute_fixed_input_guarded(
   input : CapturedRows,
   target : @pipeline.Target,
   execution : SequenceExecutionLimits,
-  max_output_rows~ : Int,
-  max_value_bytes~ : Int,
-  record_values? : Bool = false,
+  max_output_rows~ : Int32,
+  max_value_bytes~ : Int32,
+  record_values~ : Bool = false,
   physical : FixedInputGuardMeasureLimits,
-) -> Result[(CompletedSequence, (Int, Int, Int)), FixedInputGuardIssue] {
+) -> Result[(CompletedSequence, (Int32, Int32, Int32)), FixedInputGuardIssue] {
   if max_output_rows < 0 ||
     max_value_bytes < 0 ||
     physical.max_work < 0 ||

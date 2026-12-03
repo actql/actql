@@ -5,10 +5,10 @@
 #export_name("clientProgramGcsUploadCatalogConstructionCapacity")
 pub fn client_program_gcs_upload_catalog_construction_capacity(
   declared_wire : String,
-  connector_units : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  connector_units : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @gcs_catalog.object_upload_catalog_construction_capacity(
     declared_wire,
@@ -21,14 +21,14 @@ pub fn client_program_gcs_upload_catalog_construction_capacity(
 #export_name("clientProgramGcsCollectionMappingConstructionCapacity")
 pub fn client_program_gcs_collection_mapping_construction_capacity(
   declared_wire : String,
-  project_units : Int,
-  bucket_units : Int,
-  prefix_units : Int,
-  target_ref_units : Int,
-  connector_units : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  project_units : Int32,
+  bucket_units : Int32,
+  prefix_units : Int32,
+  target_ref_units : Int32,
+  connector_units : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @gcs_catalog.object_collection_mapping_construction_capacity(
     declared_wire,
@@ -42,9 +42,8 @@ pub fn client_program_gcs_collection_mapping_construction_capacity(
 }
 
 ///|
-#export_name("clientProgramGcsSourceFactsConstructionCapacity")
 pub fn client_program_gcs_source_facts_construction_capacity(
-  view_count : Int,
+  view_count : Int32,
   scope_cid : String,
   version_cid : String,
   listing_schema_cid : String,
@@ -54,4 +53,25 @@ pub fn client_program_gcs_source_facts_construction_capacity(
   @gcs_catalog.source_facts_construction_capacity(
     view_count, scope_cid, version_cid, listing_schema_cid, content_schema_cid, limits,
   )
+}
+
+///|
+#export_name("clientProgramGcsSourceFactsConstructionCapacity")
+pub fn client_program_gcs_source_facts_construction_capacity__js(
+  js_arg_0 : Int32,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : FixedArray[Int64],
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_gcs_source_facts_construction_capacity(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
+  js_boundary_export_result
 }

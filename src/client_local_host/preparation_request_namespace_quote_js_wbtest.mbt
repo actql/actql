@@ -26,7 +26,7 @@ test "namespace fixed fields are reserved on the original Request before lowerer
       input,
       document,
       @frontend.Sql,
-    ).unwrap()
+    )
     assert_eq(@query_syntax.token_count(@query_syntax.query_source(parsed)), 5)
     let catalog = @source_publication.prepared_published_query_catalog(
       publication, environment,
@@ -73,13 +73,17 @@ test "namespace fixed fields are reserved on the original Request before lowerer
       },
     ).unwrap()
     assert_true(
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        None,
-      )
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          None,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(Capacity(_))),
     )
     assert_eq(parent._observed_query_lower_calls, 0L)
@@ -93,7 +97,7 @@ test "namespace fixed fields are reserved on the original Request before lowerer
       publication,
       environment,
       None,
-    ).unwrap()
+    )
     assert_true(result.0.program is Some(_))
     assert_eq(parent._observed_query_lower_calls, 1L)
     assert_eq(parent._observed_query_parse_calls, 1L)
@@ -220,7 +224,7 @@ test "namespace full container and material quote refuses one-short before actua
       input,
       source,
       @frontend.Sql,
-    ).unwrap()
+    )
     let catalog = @source_publication.prepared_published_query_catalog(
       publication, environment,
     ).unwrap()
@@ -256,13 +260,17 @@ test "namespace full container and material quote refuses one-short before actua
       },
     ).unwrap()
     assert_true(
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        None,
-      )
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          None,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(Capacity(_))),
     )
     assert_eq(parent._observed_query_lower_calls, 0L)
@@ -274,7 +282,7 @@ test "namespace full container and material quote refuses one-short before actua
       publication,
       environment,
       None,
-    ).unwrap()
+    )
     assert_true(lowered.0.program is Some(_))
     assert_eq(parent._observed_query_lower_calls, 1L)
     assert_eq(parent._observed_query_parse_calls, 1L)
@@ -325,7 +333,7 @@ test "namespace computed star reserves both dimensions before actual property lo
       input,
       source,
       @frontend.Sql,
-    ).unwrap()
+    )
     let catalog = @source_publication.prepared_published_query_catalog(
       publication, environment,
     ).unwrap()
@@ -361,13 +369,17 @@ test "namespace computed star reserves both dimensions before actual property lo
       },
     ).unwrap()
     assert_true(
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        None,
-      )
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          None,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(Capacity(_))),
     )
     assert_eq(parent._observed_query_lower_calls, 0L)
@@ -379,7 +391,7 @@ test "namespace computed star reserves both dimensions before actual property lo
       publication,
       environment,
       None,
-    ).unwrap()
+    )
     assert_true(lowered.0.program is Some(_))
     assert_eq(parent._observed_query_lower_calls, 1L)
     assert_eq(parent._observed_query_parse_calls, 1L)

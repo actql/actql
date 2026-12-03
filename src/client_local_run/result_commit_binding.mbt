@@ -11,14 +11,14 @@ pub(all) enum LocalResultCommitBindingIssue {
 /// The Host must separately fence the same physical generation and reservation.
 pub fn validate_local_preflight_commit_binding(
   preflight : LocalPublicationPreflight,
-  result : Int,
+  result : Int32,
   original : LocalResultPublication,
   record : @payload.PublicationPayloadRecord,
   account : @authorization.AdmittedAccountConfiguration,
   binding : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, LocalResultCommitBindingIssue] {
   let issued = match
     issue_local_preflight_sealed_result_binding(

@@ -8,8 +8,8 @@ priv struct TestRetainedProof {
 fn retained_fixture(
   owner : @lower.BoundPrepared,
   live : Ref[Bool],
-  capture_value_measurement? : Bool = false,
-  row_count? : Int = 2,
+  capture_value_measurement~ : Bool = false,
+  row_count~ : Int32 = 2,
 ) -> (CompletedOutput, RetainedOutputHandle[String]) raise {
   let stream = prepare_admitted_output_stream(
     owner,

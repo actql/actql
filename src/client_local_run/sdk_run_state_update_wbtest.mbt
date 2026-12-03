@@ -64,7 +64,7 @@ fn sdk_state_snapshot(
 ///|
 fn sdk_state_initial_body(
   fixture : SDKReadFixture,
-  issued? : Bool = true,
+  issued~ : Bool = true,
 ) -> Bytes {
   let plan = fixture.preflight.intent.plan
   let intent = @host.prepare_client_submitted_intent(

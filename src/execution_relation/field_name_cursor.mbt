@@ -1,7 +1,7 @@
 ///|
 priv enum FieldNameSource {
   InputFields(Iter[(String, Value)])
-  PriorSlot(Int)
+  PriorSlot(Int32)
 }
 
 ///|
@@ -9,7 +9,7 @@ priv struct FieldNameState {
   expression : @lower.Expression
   name : String
   source : FieldNameSource
-  mut offset : Int
+  mut offset : Int32
   mut measured : Bool
   mut candidate : (String, Value)?
 }
@@ -56,7 +56,8 @@ fn advance_field_name(
         return Ok(None)
       }
       let (actual, value) = state.candidate.unwrap()
-      let end = state.offset + Int::min(64, state.name.length() - state.offset)
+      let end = state.offset +
+        Int32::min(64, state.name.length() - state.offset)
       for index in state.offset..<end {
         if actual[index] != state.name[index] {
           state.candidate = None

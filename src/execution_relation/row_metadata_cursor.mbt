@@ -3,8 +3,8 @@ priv struct RowMetadataLookup {
   schema : @schema.Schema
   name : @schema.FieldName
   workspace : RowWorkspace
-  mut column : Int
-  mut offset : Int
+  mut column : Int32
+  mut offset : Int32
   mut closed : Bool
 }
 
@@ -33,7 +33,7 @@ fn close_row_metadata_lookup(cursor : RowMetadataLookup) -> Unit {
 ///|
 /// None means another bounded comparison is needed. A terminal -1 is absence,
 /// not a NULL column; the caller retains its existing typed refusal.
-fn advance_row_metadata_lookup(cursor : RowMetadataLookup) -> Int? {
+fn advance_row_metadata_lookup(cursor : RowMetadataLookup) -> Int32? {
   if cursor.closed {
     return Some(-1)
   }
@@ -69,8 +69,8 @@ fn advance_row_metadata_lookup(cursor : RowMetadataLookup) -> Int? {
 priv struct ChargedRowMetadataLookup {
   lookup : RowMetadataLookup
   charge_candidate : Bool
-  mut phase : Int
-  mut offset : Int
+  mut phase : Int32
+  mut offset : Int32
 }
 
 ///|
@@ -92,7 +92,7 @@ fn start_charged_row_metadata_lookup(
 fn advance_charged_row_metadata_lookup(
   cursor : ChargedRowMetadataLookup,
   control : ControlBudget,
-) -> Result[Int?, RowIssue] {
+) -> Result[Int32?, RowIssue] {
   let lookup = cursor.lookup
   if lookup.closed {
     return Err(InvalidRows)
@@ -180,8 +180,8 @@ fn bounded_small_schema_names(schema : @schema.Schema) -> Bool {
 fn advance_row_term_preparation(
   state : BoundedBindingRowsState,
   field : @schema.FieldName,
-  slots : Int,
-) -> Result[Int?, RowIssue] {
+  slots : Int32,
+) -> Result[Int32?, RowIssue] {
   if state.term_column is None {
     let schema = bounded_binding_input_schema(state.input)
     let column = if state.stepped_metadata {

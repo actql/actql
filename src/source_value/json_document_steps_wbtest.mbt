@@ -1,7 +1,7 @@
 ///|
 fn finish_document_parse(
   cursor : JsonParse,
-) -> (Result[ParsedSource, ParseError], Int) raise {
+) -> (Result[ParsedSource, ParseError], Int32) raise {
   let mut total = 0
   for _ in 0..<100000 {
     match advance_json_parse(cursor, 1).unwrap() {

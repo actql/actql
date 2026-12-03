@@ -18,10 +18,10 @@ fn[T] request_lookup_some(value : T?, phase : String) -> T raise {
 // Fresh physical Host/Account/SQLite; no old Run, fake Store or Provider.
 fn request_lookup_fixture(
   name : String,
-  read? : Bool = true,
-  existing? : Bool = false,
-  submit? : Bool = true,
-  ttl_ms? : Double = 100.0,
+  read~ : Bool = true,
+  existing~ : Bool = false,
+  submit~ : Bool = true,
+  ttl_ms~ : Double = 100.0,
 ) -> (
   @local_host.NativeLocalHostConnection,
   LocalHostSettings,

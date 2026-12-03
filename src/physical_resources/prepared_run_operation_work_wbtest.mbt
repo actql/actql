@@ -18,9 +18,9 @@ test "same operation Work segment observes physical current once and expires its
     calls.val += 1
     current(nonce)
   }
-  let escaped : Ref[((Int) -> Result[Unit, LedgerIssue])?] = Ref(None)
+  let escaped : Ref[((Int32) -> Result[Unit, LedgerIssue])?] = Ref(None)
   let before = ledger_usage(ledger).planning_work
-  let result : Result[Int, NodeManagedRunOperationIssue[Unit]] = with_prepared_run_operation_control_work(
+  let result : Result[Int32, NodeManagedRunOperationIssue[Unit]] = with_prepared_run_operation_control_work(
     admission,
     body,
     ledger,
@@ -122,7 +122,7 @@ test "operation Work checks foreign original and reentrant or stopped lifetime b
   )
   assert_true(foreign is Err(_))
   assert_false(entered.val)
-  let same : Ref[((Int) -> Result[Unit, LedgerIssue])?] = Ref(None)
+  let same : Ref[((Int32) -> Result[Unit, LedgerIssue])?] = Ref(None)
   let reenter = Ref(false)
   let result : Result[Unit, NodeManagedRunOperationIssue[Unit]] = with_prepared_run_operation_control_work(
     admission,

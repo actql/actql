@@ -281,11 +281,11 @@ test "common audit never supplies an int64 to Number CAST conversion" {
           LocalProgram(
             Pipeline(
               _,
-              { kind: Operation(Expression(TypeMismatch("cast input"))), .. }
-            )
-          )
-        )
-      )
+              { kind: Operation(Expression(TypeMismatch("cast input"))), .. },
+            ),
+          ),
+        ),
+      ),
     ),
   )
 }

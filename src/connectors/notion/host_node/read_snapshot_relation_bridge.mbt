@@ -3,9 +3,9 @@
 pub fn notion_database_read_snapshot_relation_specification(
   snapshot : @catalog.NotionDatabaseReadSnapshot,
   resource : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.NotionReadSnapshotIssue] {
   @catalog.notion_database_read_snapshot_relation_specification(
     snapshot,
@@ -15,15 +15,14 @@ pub fn notion_database_read_snapshot_relation_specification(
 }
 
 ///|
-#export_name("notionDatabaseReadSnapshotsRelationSpecification")
 pub fn notion_database_read_snapshots_relation_specification(
   resources : Array[String],
   snapshots : Array[@catalog.NotionDatabaseReadSnapshot],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_views : Int,
-  max_alias_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_views : Int32,
+  max_alias_work : Int32,
 ) -> Result[String, @catalog.NotionReadSnapshotIssue] {
   if resources.length() != snapshots.length() {
     return Err(@catalog.InvalidSnapshot)
@@ -46,4 +45,27 @@ pub fn notion_database_read_snapshots_relation_specification(
     max_views,
     max_alias_work,
   )
+}
+
+///|
+#export_name("notionDatabaseReadSnapshotsRelationSpecification")
+pub fn notion_database_read_snapshots_relation_specification__js(
+  js_arg_0 : FixedArray[String],
+  js_arg_1 : FixedArray[@catalog.NotionDatabaseReadSnapshot],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[String, @catalog.NotionReadSnapshotIssue] {
+  let js_boundary_export_result = notion_database_read_snapshots_relation_specification(
+    Array::from_fixed_array(js_arg_0),
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+  )
+  js_boundary_export_result
 }

@@ -15,7 +15,7 @@ pub fn sort_completion_key(c : SortCompletion) -> @evidence.KeyedRelation {
 }
 
 ///|
-pub fn sort_completion_count(c : SortCompletion) -> Int {
+pub fn sort_completion_count(c : SortCompletion) -> Int32 {
   c.appended.length()
 }
 
@@ -23,14 +23,17 @@ pub fn sort_completion_count(c : SortCompletion) -> Int {
 /// Appended identity terms are ascending with nulls last, not authored keys.
 pub fn sort_completion_field(
   c : SortCompletion,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   c.appended.get(index).map(field => field.name)
 }
 
 ///|
 /// Only a checked producer's canonical completion carries a positional domain.
-pub fn sort_completion_positional_count(c : SortCompletion, index : Int) -> Int {
+pub fn sort_completion_positional_count(
+  c : SortCompletion,
+  index : Int32,
+) -> Int32 {
   c.appended
   .get(index)
   .bind(field => field.positional_identity)
@@ -137,10 +140,10 @@ fn complete_key_order(
   b : Budget,
   source : @decode.Cursor,
   key : @evidence.KeyedRelation,
-  n : Int,
-  term_at : (Int) -> @relation.OrderTerm?,
-  partition_count? : Int = 0,
-  partition_at? : (Int) -> @relation.KeyField? = _ => None,
+  n : Int32,
+  term_at : (Int32) -> @relation.OrderTerm?,
+  partition_count~ : Int32 = 0,
+  partition_at~ : (Int32) -> @relation.KeyField? = _ => None,
 ) -> SortCompletion raise Stop {
   let seen : Map[String, Bool] = Map([])
   // Partition terms are fixed within this comparison scope, not extra output

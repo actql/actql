@@ -20,7 +20,7 @@ test "first EXTEND keeps original range columns and current derived columns" {
     text in [
       "FROM pair AS old |> EXTEND x + 1 AS z |> SELECT old.x AS original, z", "FROM pair AS `old` |> EXTEND x + 1 AS z |> SELECT `OLD`.`X` AS original, z",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -37,7 +37,7 @@ test "first EXTEND cannot add a derived column to the original range" {
     ] {
     let text = "FROM pair AS old |> EXTEND x + 1 AS z |> " + tail
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -51,7 +51,7 @@ test "first EXTEND cannot add a derived column to the original range" {
 ///|
 test "first EXTEND cannot sort by a derived column through the old range" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM pair AS old |> EXTEND x + 1 AS z |> ORDER BY old.z |> SELECT z",
         syntax_limits(),
@@ -65,7 +65,7 @@ test "first EXTEND cannot sort by a derived column through the old range" {
 
 ///|
 test "AS after EXTEND explicitly binds the derived column" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM pair AS old |> EXTEND x + 1 AS z |> AS `current` |> SELECT current.x AS original, current.z AS z",
       syntax_limits(),
@@ -80,7 +80,7 @@ test "AS after EXTEND explicitly binds the derived column" {
 test "existing JOIN range refusals retain exact current invalid-input causes" {
   for prefix in ["DROP x", "RENAME x AS `current`"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "FROM t |> AS l |> " +
           prefix +
@@ -98,7 +98,7 @@ test "existing JOIN range refusals retain exact current invalid-input causes" {
   }
   // AS replaces the old lexical range before ON/SELECT resolution.
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM t |> AS l |> SET x = x + 10 |> AS fresh |> JOIN r AS rr ON l.x = rr.k MAX_OUTPUT_ROWS 10 |> SELECT l.x AS original",
         syntax_limits(),
@@ -110,7 +110,7 @@ test "existing JOIN range refusals retain exact current invalid-input causes" {
   )
   // The WITH body does not export its internal range into the outer JOIN.
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "WITH chosen AS (FROM t |> AS l |> SET x = x + 10) FROM chosen |> JOIN r AS rr ON l.x = rr.k MAX_OUTPUT_ROWS 10 |> SELECT l.x AS original",
         syntax_limits(),

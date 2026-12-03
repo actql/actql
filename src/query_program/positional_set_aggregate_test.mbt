@@ -13,7 +13,7 @@ test "terminal positional aggregate expressions do not require output aliases" {
     ] {
     for source in [named, anonymous] {
       let generated = match
-        compile(
+        @query_program.compile(
           match @query.parse_query(source, syntax_limits()) {
             Ok(query) => query
             Err(_) => fail(source + ": syntax rejection")
@@ -49,14 +49,14 @@ test "terminal positional aggregate expressions do not require output aliases" {
 ///|
 test "anonymous aggregate returns a display label and still refuses BY NAME" {
   let context = { ..values_context(), inputs: [], }
-  let result = compile(
+  let result = @query_program.compile(
     @query.parse_query("SELECT COUNT(*)", syntax_limits()).unwrap(),
     context,
     construction_limits(),
   ).unwrap()
   assert_eq(anonymous_result_fields(result), ["f0_"])
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS n UNION ALL BY NAME SELECT COUNT(*)",
         syntax_limits(),
@@ -75,7 +75,7 @@ test "positional anonymous aggregate slots retain COUNT argument identity and em
       "(SELECT COUNT(*) AS sales, 'Q1' AS quarter UNION ALL SELECT COUNT(*), 'Q2' WHERE FALSE) |> PIVOT(MAX(sales) FOR quarter IN ('Q2' AS second,'Q1' AS first))",
       "(SELECT COUNT(*) AS sales, COUNT(CAST(NULL AS FLOAT64)) AS other, 'Q1' AS quarter UNION ALL SELECT COUNT(*), COUNT(CAST(NULL AS FLOAT64)), 'Q2') |> PIVOT(MAX(sales) FOR quarter IN ('Q2' AS second,'Q1' AS first))",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..values_context(), inputs: [], },
       construction_limits(),
@@ -104,7 +104,7 @@ test "anonymous aggregate physical slots cannot be addressed by authored HAVING"
       reference +
       " > 0"
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         { ..values_context(), inputs: [], },
         construction_limits(),
@@ -123,7 +123,7 @@ test "anonymous aggregate HAVING retains explicit calls and authored aliases" {
     source in [
       "SELECT 0 AS n UNION ALL SELECT COUNT(*) HAVING COUNT(*) > 0 ORDER BY n", "SELECT 0 AS n UNION ALL SELECT COUNT(*) AS aql_set_aggregate_0 HAVING aql_set_aggregate_0 > 0 ORDER BY n",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..values_context(), inputs: [], },
       construction_limits(),

@@ -6,7 +6,7 @@ pub fn client_program_installed_managed_capture_source_read(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   declaration : @client_row_source_host.RowDeclaration,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @client_local_host.ClientInstalledSourceRead,
@@ -37,10 +37,10 @@ pub fn client_program_prepare_request_capture_module_body(
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )?,
-) -> Result[Unit, ClientRequestProgramModuleBridgeIssue] {
+) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
   @client_local_host.prepare_request_capture_module_body(
     parent,
@@ -50,7 +50,13 @@ pub fn client_program_prepare_request_capture_module_body(
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     provider_factory=installed_client_family_providers,
     invocation~,
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(()))
 }
 
 ///|
@@ -59,7 +65,7 @@ pub fn client_program_installed_managed_duckdb_capture(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @planning.QueryRequirement,

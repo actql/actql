@@ -13,9 +13,9 @@ priv struct CompletedResultKeyState {
   mut field : @schema.Field?
   mut view : CompletedResultRowsPreparation?
   mut cursor : InputKeyCursor?
-  max_work : Int
-  max_frames : Int
-  max_entries : Int
+  max_work : Int32
+  max_frames : Int32
+  max_entries : Int32
   mut completed : Bool
   mut retired : Bool
   mut cancelled : Bool
@@ -29,7 +29,7 @@ struct CompletedResultKeyValidation {
   state : CompletedResultKeyState
   session : @bounded.Session[
     CompletedResultKeyState,
-    Int,
+    Int32,
     CompletedResultKeyIssue,
   ]
   mut token : @bounded.Token
@@ -64,9 +64,9 @@ pub fn start_completed_result_key_validation(
   engine : @bounded.Control,
   original : CompletedResultRelationExportPreparation,
   field : @schema.Field,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
 ) -> Result[CompletedResultKeyValidation, CompletedResultKeyIssue] {
   if max_work < 0 || max_frames < 0 || max_entries < 0 {
     return Err(Key(InvalidLimits))
@@ -213,8 +213,11 @@ pub fn start_completed_result_key_validation(
 ///|
 pub fn advance_completed_result_key_validation(
   value : CompletedResultKeyValidation,
-  quantum : Int,
-) -> Result[@bounded.Observation[Int, CompletedResultKeyIssue], @bounded.Issue] {
+  quantum : Int32,
+) -> Result[
+  @bounded.Observation[Int32, CompletedResultKeyIssue],
+  @bounded.Issue,
+] {
   let poll = match @bounded.advance(value.session, value.token, quantum) {
     Ok(poll) => poll
     Err(issue) => return Err(issue)

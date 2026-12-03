@@ -3,28 +3,29 @@
 /// borrowed/observed, not materialized; business JSON nodes named meta are OUT.
 /// These are construction DATA only. The caller funds the fixed observer and
 /// all subsequent collection/writer/output overlap on its original Request.
+#derive(Eq, Debug)
 pub(all) struct ClientAuthoringCollectionGeometry {
-  items : Int
+  items : Int32
   path_utf16 : Int64
-  max_path_utf16 : Int
-  max_quoted_key_bytes : Int
-  meta_nodes : Int
-  meta_fields : Int
-  source_depth : Int
+  max_path_utf16 : Int32
+  max_quoted_key_bytes : Int32
+  meta_nodes : Int32
+  meta_fields : Int32
+  source_depth : Int32
   work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ClientAuthoringCollectionObserver {
-  mut items : Int
+  mut items : Int32
   mut paths : Int64
-  mut max_path : Int
-  mut max_key : Int
-  mut meta_nodes : Int
-  mut meta_fields : Int
+  mut max_path : Int32
+  mut max_key : Int32
+  mut meta_nodes : Int32
+  mut meta_fields : Int32
   mut remaining : Int64
   mut work : Int64
-  depth : Int
+  depth : Int32
 }
 
 ///|
@@ -61,7 +62,7 @@ fn authoring_collection_field(
 }
 
 ///|
-fn authoring_index_units(index : Int) -> Int {
+fn authoring_index_units(index : Int32) -> Int32 {
   let mut value = index
   let mut units = 1
   while value >= 10 {
@@ -83,16 +84,16 @@ fn authoring_collection_key_units(
   if bytes > 2147483647L {
     raise @encode.OutputLimit
   }
-  state.max_key = Int::max(state.max_key, bytes.to_int())
+  state.max_key = Int32::max(state.max_key, bytes.to_int())
   units + 2L // The same original path's surrounding '[' and ']'.
 }
 
 ///|
 fn authoring_collection_annotation(
   node : @decode.Cursor,
-  stage : Int,
+  stage : Int32,
   field : String,
-  index : Int,
+  index : Int32,
   name : String?,
   state : ClientAuthoringCollectionObserver,
 ) -> Unit raise @encode.EncodeFailure {
@@ -137,7 +138,7 @@ fn authoring_collection_annotation(
   }
   state.items += 1
   state.paths += path
-  state.max_path = Int::max(state.max_path, path.to_int())
+  state.max_path = Int32::max(state.max_path, path.to_int())
   state.meta_nodes += shape.nodes
   state.meta_fields += shape.fields
 }
@@ -145,7 +146,7 @@ fn authoring_collection_annotation(
 ///|
 fn authoring_collection_declarations(
   node : @decode.Cursor,
-  stage : Int,
+  stage : Int32,
   field : String,
   state : ClientAuthoringCollectionObserver,
 ) -> Unit raise @encode.EncodeFailure {
@@ -194,7 +195,7 @@ pub fn observe_client_authoring_collection_geometry(
   let state : ClientAuthoringCollectionObserver = {
     items: 0,
     paths: 0L,
-    max_path: Int::max(13, prefix + 11),
+    max_path: Int32::max(13, prefix + 11),
     max_key: 10,
     meta_nodes: 0,
     meta_fields: 0,

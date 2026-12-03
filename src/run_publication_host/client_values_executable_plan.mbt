@@ -38,17 +38,17 @@ priv struct ClientExecutablePlanReadOriginals {
   graph_wire : String
   graph : @canonical.CanonicalValue
   material : @canonical.CanonicalValue
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
 fn client_executable_plan_original_limits_fit(
   original : ClientExecutablePlanReadOriginals,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   max_wire_bytes >= original.max_wire_bytes &&
   max_nodes >= original.max_nodes &&
@@ -121,9 +121,9 @@ pub fn client_values_executable_plan_fact_manifest_cid(
 ///|
 fn client_plan_parse_array(
   bodies : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Array[@canonical.CanonicalValue]? {
   let values : Array[@canonical.CanonicalValue] = []
   for body in bodies {
@@ -158,11 +158,11 @@ pub fn issue_prepared_client_values_executable_plan(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesExecutablePlan, ClientValuesExecutablePlanIssue] {
   issue_prepared_client_values_executable_plan_parts(
     value, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
@@ -175,12 +175,12 @@ fn issue_prepared_client_values_executable_plan_parts(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  plan_encoding_nodes_out? : Ref[Int64]? = None,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[ClientValuesExecutablePlanParts, ClientValuesExecutablePlanIssue] {
   if !client_pure_compilation_limits_valid(
       max_facts, max_witnesses, max_wire_bytes, max_nodes, max_depth,
@@ -242,11 +242,11 @@ pub fn issue_prepared_client_task_executable_plan(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskExecutablePlan, ClientValuesExecutablePlanIssue] {
   issue_prepared_client_task_plan_parts(
     value, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
@@ -267,12 +267,12 @@ fn issue_prepared_client_task_plan_parts(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  plan_encoding_nodes_out? : Ref[Int64]? = None,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[
   (ClientTaskExecutablePlan, @publication.RunEvidenceValue, ClientTaskPlanGraph),
   ClientValuesExecutablePlanIssue,
@@ -399,10 +399,10 @@ fn[T, C] emit_client_executable_plan_body(
 ///|
 fn finish_client_executable_plan_body(
   parts : ClientExecutablePlanBody[@canonical.CanonicalValue, String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  plan_encoding_nodes_out? : Ref[Int64]? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> (String, String) raise @encode.EncodeFailure {
   let hash = @encode.hashing_writer(max_wire_bytes, max_nodes, max_depth)
   defer retain_client_plan_encoding_nodes(plan_encoding_nodes_out, hash)
@@ -429,14 +429,14 @@ fn issue_prepared_client_executable_plan_with_parts(
   graph_wire : String,
   transformations : Array[ClientResultTransformation],
   material : ClientExecutionMaterial,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   result_plans~ : Array[ClientResultPlanIdentity],
-  required_profiles? : Array[(String, String)] = [],
-  plan_encoding_nodes_out? : Ref[Int64]? = None,
+  required_profiles~ : Array[(String, String)] = [],
+  plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[ClientValuesExecutablePlan, ClientValuesExecutablePlanIssue] {
   let facts = match
     issue_prepared_client_publication_plan_facts(
@@ -562,11 +562,11 @@ pub fn admit_prepared_client_values_executable_plan(
   saved_fact_manifest_wire : String,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientValuesExecutablePlan,
   ClientValuesExecutablePlanAdmissionIssue,

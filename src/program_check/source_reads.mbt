@@ -1,7 +1,7 @@
 ///|
 /// Acquisition bindings are Program-wide. An empty list on the Local domain
 /// is not evidence that an unsupported SourceView was silently accepted.
-pub fn source_execution_count(program : CheckedProgram) -> Int {
+pub fn source_execution_count(program : CheckedProgram) -> Int32 {
   match program.units.get(0) {
     None => 0
     Some(unit) => unit.source_execution.length()
@@ -11,7 +11,7 @@ pub fn source_execution_count(program : CheckedProgram) -> Int {
 ///|
 pub fn source_execution_at(
   program : CheckedProgram,
-  index : Int,
+  index : Int32,
 ) -> SourceExecution? {
   match program.units.get(0) {
     None => None
@@ -44,14 +44,14 @@ pub fn source_execution_failure(
 }
 
 ///|
-pub fn source_execution_prerequisite_count(value : SourceExecution) -> Int {
+pub fn source_execution_prerequisite_count(value : SourceExecution) -> Int32 {
   value.prerequisites.length()
 }
 
 ///|
 pub fn source_execution_prerequisite_at(
   value : SourceExecution,
-  index : Int,
+  index : Int32,
 ) -> SourceExecution? {
   value.prerequisites.get(index)
 }

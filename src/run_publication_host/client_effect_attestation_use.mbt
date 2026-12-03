@@ -31,8 +31,8 @@ pub(all) struct ClientEffectSelectedHostSigningOriginal {
 pub fn ClientEffectResolutionAttestationOriginal::restore_computation(
   self : ClientEffectResolutionAttestationOriginal,
   limits : @checkpoint.WireLimits,
-  fund : (Int, Int, Int) -> Bool,
-  work : (Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+  work : (Int32) -> Bool,
 ) -> Result[ClientEffectSavedComputation, ClientCheckpointJournalIssue] {
   restore_client_effect_saved_computation(
     self.review.reference,
@@ -213,7 +213,10 @@ pub fn ClientEffectHostAttestationUse::prepare_decision(
     Unit,
     ClientJournalDecodingIssue,
   ],
-  before_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
 ) -> Result[
   ClientEffectResolutionJournalDecision,
   ClientEffectResolutionOriginalIssue,

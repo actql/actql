@@ -14,17 +14,17 @@ pub(all) enum InstalledDispatchIssue[E] {
 pub fn[C, W, E] prepare_installed_dispatch(
   driver : DispatchDriver,
   installed : @connector.CapabilityImplementations[
-    (C, Int, @strategy.StrategyRevision, @connector.FixedComputeRequest) -> Result[
+    (C, Int32, @strategy.StrategyRevision, @connector.FixedComputeRequest) -> Result[
       W,
       E,
     ],
   ],
   context : C,
-  task : Int,
+  task : Int32,
   revision : @strategy.StrategyRevision,
   capacity : @connector.FixedComputeCapacity,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[(DispatchTicket, W), InstalledDispatchIssue[E]] {
   match check_dispatch_idle(driver) {
     Err(issue) => return Err(Dispatch(issue))

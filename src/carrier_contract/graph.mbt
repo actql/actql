@@ -25,23 +25,24 @@ struct GraphDefinition {
   domain : String
   nodes : Array[GraphNodeDefinition]
   edges : Array[GraphEdgeDefinition]
-  node_names : Map[String, Int]
-  edge_names : Map[String, Int]
+  node_names : Map[String, Int32]
+  edge_names : Map[String, Int32]
 }
 
 ///|
 /// The scalar descriptor embedded in Graph identity, not the full value
 /// contract. Nullability and text extents do not change this descriptor.
+#derive(Eq, Debug)
 pub(all) enum GraphKeyDescriptor {
   NumberKey
   TextKey
   BooleanKey
   DateKey
   TimestampKey
-  DecimalKey(precision~ : Int, scale~ : Int)
+  DecimalKey(precision~ : Int32, scale~ : Int32)
   ResourceKey(resource_kind~ : String)
   ArtifactKey(media_type~ : String?)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Shared by constructor admission, identity encoding and structural checking.
@@ -60,6 +61,7 @@ pub fn graph_key_descriptor(contract : @value.Contract) -> GraphKeyDescriptor? {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphIssue {
   InvalidLimits
   InvalidName
@@ -73,7 +75,7 @@ pub(all) enum GraphIssue {
   PropertyTypeConflict
   LimitExceeded
   InvalidDomain
-} derive(Eq, Debug)
+}
 
 ///|
 fn property_name(value : String) -> Bool {
@@ -97,11 +99,11 @@ pub fn graph_node_definition(
   key_contracts : Array[@value.Contract],
   properties : Knowledge,
   labels : Array[String],
-  max_fields~ : Int,
-  max_name_bytes~ : Int,
-  label_properties? : Array[(String, Knowledge)] = [],
-  key_columns? : Array[String] = [],
-  max_contract_work? : Int = 10000,
+  max_fields~ : Int32,
+  max_name_bytes~ : Int32,
+  label_properties~ : Array[(String, Knowledge)] = [],
+  key_columns~ : Array[String] = [],
+  max_contract_work~ : Int32 = 10000,
 ) -> Result[GraphNodeDefinition, GraphIssue] {
   graph_node_definition_usage(
     name,
@@ -123,12 +125,12 @@ pub fn graph_node_definition_usage(
   key_contracts : Array[@value.Contract],
   properties : Knowledge,
   labels : Array[String],
-  max_fields~ : Int,
-  max_name_bytes~ : Int,
-  label_properties? : Array[(String, Knowledge)] = [],
-  key_columns? : Array[String] = [],
-  max_contract_work? : Int = 10000,
-) -> Result[(GraphNodeDefinition, Int), GraphIssue] {
+  max_fields~ : Int32,
+  max_name_bytes~ : Int32,
+  label_properties~ : Array[(String, Knowledge)] = [],
+  key_columns~ : Array[String] = [],
+  max_contract_work~ : Int32 = 10000,
+) -> Result[(GraphNodeDefinition, Int32), GraphIssue] {
   if max_fields < 0 || max_name_bytes < 0 || max_contract_work < 0 {
     return Err(InvalidLimits)
   }
@@ -330,8 +332,8 @@ pub fn graph(
   domain : String,
   nodes : Array[GraphNodeDefinition],
   edges : Array[GraphEdgeDefinition],
-  max_definitions~ : Int,
-  max_contract_work~ : Int,
+  max_definitions~ : Int32,
+  max_contract_work~ : Int32,
 ) -> Result[Carrier, GraphIssue] {
   graph_usage(domain, nodes, edges, max_definitions~, max_contract_work~).map(pair => {
     pair.0
@@ -343,9 +345,9 @@ pub fn graph_usage(
   domain : String,
   nodes : Array[GraphNodeDefinition],
   edges : Array[GraphEdgeDefinition],
-  max_definitions~ : Int,
-  max_contract_work~ : Int,
-) -> Result[(Carrier, Int), GraphIssue] {
+  max_definitions~ : Int32,
+  max_contract_work~ : Int32,
+) -> Result[(Carrier, Int32), GraphIssue] {
   if max_definitions < 0 || max_contract_work < 0 {
     return Err(InvalidLimits)
   }
@@ -362,7 +364,7 @@ pub fn graph_usage(
     edges.length() > max_definitions - nodes.length() {
     return Err(LimitExceeded)
   }
-  let node_names : Map[String, Int] = Map([])
+  let node_names : Map[String, Int32] = Map([])
   let names : Map[String, Bool] = Map([])
   let mut work = max_contract_work
   for index, node in nodes {
@@ -377,7 +379,7 @@ pub fn graph_usage(
     names[key] = true
     node_names[key] = index
   }
-  let edge_names : Map[String, Int] = Map([])
+  let edge_names : Map[String, Int32] = Map([])
   for index, edge in edges {
     if work == 0 {
       return Err(LimitExceeded)
@@ -536,7 +538,7 @@ pub fn graph_edge_definitions(
 ///|
 pub fn graph_node_at(
   value : GraphDefinition,
-  index : Int,
+  index : Int32,
 ) -> GraphNodeDefinition? {
   value.nodes.get(index)
 }
@@ -554,7 +556,7 @@ pub fn graph_node_named(
 ///|
 pub fn graph_edge_at(
   value : GraphDefinition,
-  index : Int,
+  index : Int32,
 ) -> GraphEdgeDefinition? {
   value.edges.get(index)
 }
@@ -570,12 +572,12 @@ pub fn graph_edge_named(
 }
 
 ///|
-pub fn graph_node_count(value : GraphDefinition) -> Int {
+pub fn graph_node_count(value : GraphDefinition) -> Int32 {
   value.nodes.length()
 }
 
 ///|
-pub fn graph_edge_count(value : GraphDefinition) -> Int {
+pub fn graph_edge_count(value : GraphDefinition) -> Int32 {
   value.edges.length()
 }
 
@@ -585,7 +587,7 @@ pub fn graph_element_definition_name(value : GraphNodeDefinition) -> String {
 }
 
 ///|
-pub fn graph_element_definition_key_count(value : GraphNodeDefinition) -> Int {
+pub fn graph_element_definition_key_count(value : GraphNodeDefinition) -> Int32 {
   value.key_contracts.length()
 }
 
@@ -593,7 +595,7 @@ pub fn graph_element_definition_key_count(value : GraphNodeDefinition) -> Int {
 /// Indexed reads let consumers charge a shared budget before visiting entries.
 pub fn graph_element_definition_key_at(
   value : GraphNodeDefinition,
-  index : Int,
+  index : Int32,
 ) -> @value.Contract? {
   value.key_contracts.get(index)
 }
@@ -603,13 +605,15 @@ pub fn graph_element_definition_key_at(
 /// An unnamed structurally admitted key does not synthesize a public alias.
 pub fn graph_element_definition_key_column_at(
   value : GraphNodeDefinition,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.key_columns.get(index)
 }
 
 ///|
-pub fn graph_element_definition_label_count(value : GraphNodeDefinition) -> Int {
+pub fn graph_element_definition_label_count(
+  value : GraphNodeDefinition,
+) -> Int32 {
   value.label_properties.length()
 }
 
@@ -617,7 +621,7 @@ pub fn graph_element_definition_label_count(value : GraphNodeDefinition) -> Int 
 /// Static label and its exact admitted public property schema, without copying.
 pub fn graph_element_definition_label_at(
   value : GraphNodeDefinition,
-  index : Int,
+  index : Int32,
 ) -> (String, Knowledge)? {
   value.label_properties.get(index)
 }

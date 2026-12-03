@@ -27,9 +27,9 @@ pub fn publication_store_contract_pointer(
 /// scoped point and its admitted index contract's CID pointer.
 pub fn publication_store_index_row(
   index : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, Bytes), PublicationCommitIssuanceIssue] {
   publication_index_storage_key(index, max_wire_bytes, max_nodes, max_depth).map(key => {
       (key, publication_store_contract_pointer(index))
@@ -125,7 +125,7 @@ pub fn publication_store_first_delivery_mutations(
 /// evidence may be an exact retained row. The admitted grant-use predecessor
 /// already excludes overflow. Observers still check the actual body and ACK.
 pub fn publication_store_first_delivery_revision(
-  position : Int,
+  position : Int32,
   evidence_revision : Int64,
   usage_predecessor : Int64?,
 ) -> Int64 {
@@ -168,7 +168,7 @@ pub fn PublicationStoreTerminalProposal::streaming_head(
 /// Use the already measured canonical wire for the point-read byte bound.
 pub fn PublicationStoreTerminalProposal::streaming_head_bytes(
   self : PublicationStoreTerminalProposal,
-) -> Int {
+) -> Int32 {
   match self.streaming.wire_usage {
     Some((bytes, _, _)) => bytes
     None => @utf8.encode(self.streaming.wire).length()
@@ -252,14 +252,14 @@ pub(all) struct PublicationStoreWindowRow {
   kind : PublicationStoreWindowKind
   key : String
   wire : String
-  wire_bytes : Int
+  wire_bytes : Int32
 }
 
 ///|
-pub const PUBLICATION_STORE_WINDOW_TARGET_BYTES : Int = 65536
+pub const PUBLICATION_STORE_WINDOW_TARGET_BYTES : Int32 = 65536
 
 ///|
-pub const PUBLICATION_STORE_MAX_WINDOW_BYTES : Int = 1048704
+pub const PUBLICATION_STORE_MAX_WINDOW_BYTES : Int32 = 1048704
 
 ///|
 /// Measure the exact UTF-8 extent before a transfer loan can copy a row.
@@ -281,7 +281,7 @@ pub fn publication_store_window_row(
 ///|
 pub fn publication_store_window_row_extent(
   row : PublicationStoreWindowRow,
-) -> Int {
+) -> Int32 {
   12 + (if row.kind is ScopeIndexPointer { 64 } else { 71 }) + row.wire_bytes
 }
 
@@ -293,9 +293,9 @@ pub fn publication_store_window_row_extent(
 pub fn PublicationCommitPreparation::view_store_contract_window(
   owner : PublicationCommitPreparation,
   view : PublicationCommitReadView,
-  start : Int,
-  max_rows : Int,
-) -> Result[(Array[PublicationStoreWindowRow], Int), PublicationCommitIssue] {
+  start : Int32,
+  max_rows : Int32,
+) -> Result[(Array[PublicationStoreWindowRow], Int32), PublicationCommitIssue] {
   let count = match owner.view_count(view) {
     Ok(count) => count
     Err(issue) => return Err(issue)
@@ -305,7 +305,7 @@ pub fn PublicationCommitPreparation::view_store_contract_window(
   }
   let rows : Array[PublicationStoreWindowRow] = []
   let mut extent = 8
-  for ordinal in start..<(start + Int::min(count - start, max_rows)) {
+  for ordinal in start..<(start + Int32::min(count - start, max_rows)) {
     let entry = match owner.view_contract(view, ordinal) {
       Ok(entry) => entry
       Err(issue) => return Err(issue)

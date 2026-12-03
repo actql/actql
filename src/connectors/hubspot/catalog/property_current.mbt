@@ -7,7 +7,7 @@
 pub fn recheck_property_catalog(
   original : PropertyCatalog,
   current : PropertyCatalog,
-  max_properties : Int,
+  max_properties : Int32,
 ) -> Result[Unit, PropertyIssue] {
   if max_properties <= 0 {
     return Err(InvalidLimits)

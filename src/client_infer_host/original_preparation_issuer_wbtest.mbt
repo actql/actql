@@ -31,9 +31,9 @@ test "original preparation issuer rejects foreign plan before consuming its tick
     is Err(
       OriginalCapacity(
         @publication_host.Read(
-          @publication_host.Resource(@resources.SpentClaim)
-        )
-      )
+          @publication_host.Resource(@resources.SpentClaim),
+        ),
+      ),
     ),
   )
   original_preparation_test_release(ledger, read)

@@ -12,7 +12,7 @@
 // Fixed structural scratch entries, not a heap-byte measurement. Only the
 // bounded exponentiation/power-pair conversion uses BigInt; no input can grow
 // it beyond 2200 bits. The remaining phases have fixed binary64 scalar work.
-const DECIMAL_ROUNDING_SLOTS : Int = 32
+const DECIMAL_ROUNDING_SLOTS : Int32 = 32
 
 ///|
 priv struct DecimalPair {
@@ -24,10 +24,10 @@ priv struct DecimalPair {
 priv struct DecimalRounding {
   round : Bool
   negative : Bool
-  digits : Int
+  digits : Int32
   magnitude : Double
-  mut remaining : Int
-  mut phase : Int
+  mut remaining : Int32
+  mut phase : Int32
   mut power : @bigint.BigInt
   mut factor : @bigint.BigInt
   mut forward : DecimalPair
@@ -187,7 +187,7 @@ fn decimal_round_ratio(
 // rounding the exact final decimal rational differs by one ULP there.
 fn decimal_round_binary_scale(
   value : Double,
-  shift : Int,
+  shift : Int32,
 ) -> Result[Double, ScalarIssue] {
   if value == 0.0 {
     return Ok(0.0)

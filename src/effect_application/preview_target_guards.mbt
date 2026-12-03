@@ -2,22 +2,24 @@
 /// A connector observation for one exact Preview row. The Site remains
 /// responsible for obtaining this value under current authority; constructing
 /// this record does not turn an untrusted observation into evidence.
+#derive(Eq, Debug)
 pub(all) struct EffectTargetVersionObservation {
   row_preview_cid : String
   version_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPreviewTargetGuardIssue {
   InvalidLimits
   CapacityExceeded
-  InvalidObservation(Int)
-  DuplicateObservation(Int)
-  MissingObservation(Int, Int)
-  StalePreview(Int, Int)
+  InvalidObservation(Int32)
+  DuplicateObservation(Int32)
+  MissingObservation(Int32, Int32)
+  StalePreview(Int32, Int32)
   ForeignObservation
   ForeignRecoveryEvidence
-} derive(Eq, Debug)
+}
 
 ///|
 /// Compare every admitted version/content guard before the first mutation.
@@ -28,8 +30,8 @@ pub(all) enum EffectPreviewTargetGuardIssue {
 pub fn check_effect_preview_target_guards(
   preview : @publication.EffectPreviewIdentity,
   observations : Array[EffectTargetVersionObservation],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Unit, EffectPreviewTargetGuardIssue] {
   check_effect_preview_target_guards_selected(
     preview,
@@ -45,9 +47,9 @@ fn check_effect_preview_target_guards_selected(
   preview : @publication.EffectPreviewIdentity,
   observations : Array[EffectTargetVersionObservation],
   required_rows : Map[String, Bool]?,
-  max_rows : Int,
-  max_work : Int,
-  selected_member? : Int,
+  max_rows : Int32,
+  max_work : Int32,
+  selected_member? : Int32,
 ) -> Result[Unit, EffectPreviewTargetGuardIssue] {
   if max_rows < 0 || max_work < 0 {
     return Err(InvalidLimits)

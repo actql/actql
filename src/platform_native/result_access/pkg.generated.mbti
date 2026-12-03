@@ -9,15 +9,15 @@ import {
 // Values
 pub fn install_native_result_access_authority((NativeResultAccessRequest) -> Bool, (NativeResultReadFacts) -> NativeResultReadAdmission?, (NativeResultDeliveryAuthorization) -> Bool, authorize_lookup? : ((@run_publication.DeliveryAttemptLookupScope) -> Bool)?, prepare_first_delivery? : ((NativeResultReadFacts) -> (NativeResultReadAdmission, @publication_store.NativePublicationFirstDeliveryEvidence)?)?) -> NativeResultAccessAuthority
 
-pub fn install_native_result_access_service(@publication_store.Store, NativeResultAccessAuthority, () -> String, Int, Int, Int, Int, Int) -> Result[NativeResultAccessService, NativeResultAccessIssue]
+pub fn install_native_result_access_service(@publication_store.Store, NativeResultAccessAuthority, () -> String, Int32, Int32, Int32, Int32, Int32) -> Result[NativeResultAccessService, NativeResultAccessIssue]
 
-pub fn install_native_result_sink(NativeResultAccessSession, Int, Int, (Bytes) -> NativeResultSinkWrite, () -> Bool) -> Result[NativeResultSink, NativeResultSinkIssue]
+pub fn install_native_result_sink(NativeResultAccessSession, Int32, Int32, (Bytes) -> NativeResultSinkWrite, () -> Bool) -> Result[NativeResultSink, NativeResultSinkIssue]
 
 pub fn lookup_native_result_delivery_attempt(NativeResultAccessService, @run_publication.DeliveryAttemptLookupScope) -> Result[@publication_store.NativeResultDeliveryLookup?, NativeResultAccessIssue]
 
 pub fn open_native_result_access(NativeResultAccessService, NativeResultAccessRequest) -> Result[NativeResultAccessSession, NativeResultAccessIssue]
 
-pub fn prepare_native_result_material_receiver(@publication_store.Store, NativeResultAccessRequest, String, Int, Int, Int, Int, Int, Int, Int, Array[String]) -> Result[NativeResultMaterialReceiver, NativeResultMaterialIssue]
+pub fn prepare_native_result_material_receiver(@publication_store.Store, NativeResultAccessRequest, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Array[String]) -> Result[NativeResultMaterialReceiver, NativeResultMaterialIssue]
 
 // Errors
 
@@ -54,8 +54,8 @@ pub fn NativeResultAccessSession::close(Self) -> Result[Unit, NativeResultAccess
 pub fn NativeResultAccessSession::confirm_chunk(Self) -> Result[Int64, NativeResultAccessIssue]
 pub fn NativeResultAccessSession::confirm_sink_finished(Self) -> Result[@publication_store.NativeResultDeliverySuccess, NativeResultAccessIssue]
 pub fn NativeResultAccessSession::matches_original(Self, @publication_store.Store, NativeResultAccessRequest) -> Bool
-pub fn NativeResultAccessSession::next(Self, Int) -> Result[@publication_store.NativePublicationDeliveryChunk, NativeResultAccessIssue]
-pub fn NativeResultAccessSession::terminate(Self, Int?, Bool, String, Int?, String?) -> Result[@publication_store.NativeResultDeliveryFailure, NativeResultAccessIssue]
+pub fn NativeResultAccessSession::next(Self, Int32) -> Result[@publication_store.NativePublicationDeliveryChunk, NativeResultAccessIssue]
+pub fn NativeResultAccessSession::terminate(Self, Int32?, Bool, String, Int32?, String?) -> Result[@publication_store.NativeResultDeliveryFailure, NativeResultAccessIssue]
 
 pub(all) struct NativeResultDeliveryAuthorization {
   request : NativeResultAccessRequest
@@ -78,7 +78,7 @@ pub(all) enum NativeResultMaterialIssue {
   MaterialNotComplete
   MaterialClosed
   MaterialOutputAlreadyAttempted
-  MaterialOutputUnknown(Int)
+  MaterialOutputUnknown(Int32)
   MaterialAccess(NativeResultAccessIssue)
   MaterialSink(NativeResultSinkIssue)
   MaterialSchema(@run_publication.ResultMaterialIssue)
@@ -88,22 +88,22 @@ pub(all) enum NativeResultMaterialIssue {
 type NativeResultMaterialReceiver
 pub fn NativeResultMaterialReceiver::attach(Self, NativeResultAccessSession) -> Result[Unit, NativeResultMaterialIssue]
 pub fn NativeResultMaterialReceiver::close(Self) -> Result[Unit, NativeResultAccessIssue]
-pub fn NativeResultMaterialReceiver::covers_read_limits(Self, Int, Int) -> Bool
+pub fn NativeResultMaterialReceiver::covers_read_limits(Self, Int32, Int32) -> Bool
 pub fn NativeResultMaterialReceiver::identity(Self) -> NativeResultMaterialIdentity
 pub fn NativeResultMaterialReceiver::matches_facts(Self, NativeResultReadFacts) -> Bool
 pub fn NativeResultMaterialReceiver::matches_request(Self, NativeResultAccessRequest) -> Bool
 pub fn NativeResultMaterialReceiver::poll(Self) -> Result[Bool, NativeResultMaterialIssue]
-pub fn NativeResultMaterialReceiver::table(Self, Int) -> Result[String, NativeResultMaterialIssue]
+pub fn NativeResultMaterialReceiver::table(Self, Int32) -> Result[String, NativeResultMaterialIssue]
 pub fn NativeResultMaterialReceiver::table_output_in_flight(Self) -> Bool
-pub fn NativeResultMaterialReceiver::write_table(Self, Int) -> Result[NativeResultTableWriteReceipt, NativeResultMaterialIssue]
+pub fn NativeResultMaterialReceiver::write_table(Self, Int32) -> Result[NativeResultTableWriteReceipt, NativeResultMaterialIssue]
 
 pub(all) struct NativeResultReadAdmission {
   authorization_context_cid : String
   data_ceiling_cid : String
   egress_admission_cid : String
   expires_at : String
-  max_bytes : Int
-  max_uses : Int
+  max_bytes : Int32
+  max_uses : Int32
 }
 
 pub(all) struct NativeResultReadFacts {
@@ -138,11 +138,11 @@ pub(all) enum NativeResultSinkStep {
 
 pub(all) enum NativeResultSinkWrite {
   SinkChunkConfirmed
-  SinkChunkFailed(Int, Int)
+  SinkChunkFailed(Int32, Int32)
 }
 
 pub struct NativeResultTableWriteReceipt {
-  confirmed_bytes : Int
+  confirmed_bytes : Int32
 }
 
 // Type aliases

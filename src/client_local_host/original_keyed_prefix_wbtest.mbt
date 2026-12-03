@@ -15,7 +15,7 @@ priv struct OriginalKeyedPrefixFixture {
 
 ///|
 fn original_keyed_prefix_fixture(
-  borrowed_inputs? : Bool = false,
+  borrowed_inputs~ : Bool = false,
 ) -> OriginalKeyedPrefixFixture raise {
   let source_contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
@@ -246,7 +246,7 @@ test "original keyed left prefix executes unique sort take and binds the actual 
   assert_true(
     original_keyed_prefix_start(value)
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   assert_eq(@resources.ledger_usage(value.ledger), admitted)

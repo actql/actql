@@ -1,55 +1,62 @@
 ///|
 /// Logical identity domains retain their existing canonical preimages. These
 /// tags select a requirement; they do not define or calculate a CID.
+#derive(Eq, Debug)
 pub(all) enum ManagedIdentityDomain {
   LogicalRow
   OrderedRows
   LogicalRelation
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedIdentitySubject {
   ReceivedValidationRows
   ReceivedNativeRows
   AcquisitionOutput
   TaskOutput
   NamedResult
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedIdentityDeadline {
   BeforeCidOperation
   BeforePublication
   BeforeDiscard
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedPublicationRequirement {
   ManagedUse
   LogicalContentAddressed
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedConsumerRequirement {
   MaterialBinding
   LogicalContentIdentity
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedIdentityNeed {
   UnestablishedRetained
   EstablishedBy(ManagedIdentityDeadline)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Runtime status of one logical identity domain. Source availability is
 /// independent of whether the identity has already been established.
+#derive(Eq, Debug)
 pub(all) enum ManagedIdentityStatus {
   UnestablishedSourceRetained
   UnestablishedSourceUnavailable
   EstablishedSourceRetained(String, String)
   EstablishedSourceUnavailable(String, String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct ManagedIdentityRequirement {
@@ -68,12 +75,13 @@ struct ManagedObligations {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedObligationIssue {
   InvalidLimits
   DuplicateIdentity(ManagedIdentityDomain, ManagedIdentitySubject)
   InvalidResultOccurrence
   MissingRequiredIdentity
-} derive(Eq, Debug)
+}
 
 ///|
 fn managed_result_occurrence_equal(
@@ -99,6 +107,7 @@ fn managed_identity_requirement_equal(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedIdentityEstablishmentIssue {
   UnknownIdentity
   InvalidIdentity
@@ -106,15 +115,16 @@ pub(all) enum ManagedIdentityEstablishmentIssue {
   IssuerUnavailable
   UnverifiedIdentity
   ConflictingIdentity
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedIdentityIssuanceIssue {
   InvalidCapability
   ForeignAttempt
   ForeignRequirement
   ForeignMaterial
-} derive(Eq, Debug)
+}
 
 ///|
 /// Host-owned derivation result. The caller supplies requirements already
@@ -125,7 +135,7 @@ pub fn prepare_managed_obligations(
   identities : Array[ManagedIdentityRequirement],
   publication : ManagedPublicationRequirement,
   consumer : ManagedConsumerRequirement,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[ManagedObligations, ManagedObligationIssue] {
   if max_entries < 0 || identities.length() > max_entries {
     return Err(InvalidLimits)

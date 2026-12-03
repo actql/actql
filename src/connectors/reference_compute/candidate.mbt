@@ -22,10 +22,10 @@ struct ManagedNumericCompute[T] {
 pub fn[T] offer_managed_numeric_compute(
   registration : @connector.CapabilityRegistration,
   request : @connector.ManagedFixedComputeRequest[T],
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   expressions : @lower.ExpressionLimits,
-  work_slots : Int,
+  work_slots : Int32,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
 ) -> Result[
@@ -73,10 +73,10 @@ pub fn[T] offer_managed_numeric_compute(
 pub fn offer_numeric_compute(
   registration : @connector.CapabilityRegistration,
   request : @connector.FixedComputeRequest,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   expressions : @lower.ExpressionLimits,
-  work_slots : Int,
+  work_slots : Int32,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
 ) -> Result[@connector.PreparedCompute[NumericCompute], PlanIssue] {

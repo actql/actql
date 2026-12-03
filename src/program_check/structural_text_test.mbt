@@ -1,5 +1,5 @@
 ///|
-fn structural_limits(limits : CheckLimits) -> @aql.Limits {
+fn structural_limits(limits : @program_check.CheckLimits) -> @aql.Limits {
   {
     frontend: {
       max_tokens: 100000,
@@ -39,7 +39,7 @@ test "structural authored forward references reach the common checker with origi
     source_path="forward.aql",
   ).unwrap()
   match
-    check_parsed_with_evidence(
+    @program_check.check_parsed_with_evidence(
       @aql.program(parsed),
       environment,
       None,
@@ -47,10 +47,13 @@ test "structural authored forward references reach the common checker with origi
       limits,
     ) {
     Rejected(diagnostic) => {
-      let location = diagnostic_location(diagnostic).unwrap()
-      assert_eq(diagnostic_location_source_path(location), "forward.aql")
+      let location = @program_check.diagnostic_location(diagnostic).unwrap()
+      assert_eq(
+        @program_check.diagnostic_location_source_path(location),
+        "forward.aql",
+      )
       // Byte offsets refer to the authored STEP body, not emitted JSON.
-      match diagnostic_location_position(location) {
+      match @program_check.diagnostic_location_position(location) {
         @source.Source(span) => {
           assert_eq(span.start_line, 3)
           assert_eq(span.start_column, 16)
@@ -72,7 +75,7 @@ test "structural text retains common checker identities and evidence requirement
     let text = @aql.format_fixture(
       ordinary,
       limits.input.source.max_input_bytes,
-    ).unwrap()
+    )
     let parsed = @aql.parse_fixture(text, {
       frontend: {
         max_tokens: 100000,
@@ -93,10 +96,16 @@ test "structural text retains common checker identities and evidence requirement
       max_stages: limits.input.max_stages,
     }).unwrap()
     let a = public_checked(
-      check_parsed_with_evidence(ordinary, environment, None, evidence, limits),
+      @program_check.check_parsed_with_evidence(
+        ordinary,
+        environment,
+        None,
+        evidence,
+        limits,
+      ),
     )
     let b = public_checked(
-      check_parsed_with_evidence(
+      @program_check.check_parsed_with_evidence(
         @aql.program(parsed),
         environment,
         None,
@@ -104,16 +113,31 @@ test "structural text retains common checker identities and evidence requirement
         limits,
       ),
     )
-    assert_eq(unit_count(a), unit_count(b))
-    for i in 0..<unit_count(a) {
-      assert_eq(unit_definition_cid(a, i), unit_definition_cid(b, i))
-      assert_eq(unit_contracts_cid(a, i), unit_contracts_cid(b, i))
-      assert_eq(unit_used_values_cid(a, i), unit_used_values_cid(b, i))
+    assert_eq(@program_check.unit_count(a), @program_check.unit_count(b))
+    for i in 0..<@program_check.unit_count(a) {
+      assert_eq(
+        @program_check.unit_definition_cid(a, i),
+        @program_check.unit_definition_cid(b, i),
+      )
+      assert_eq(
+        @program_check.unit_contracts_cid(a, i),
+        @program_check.unit_contracts_cid(b, i),
+      )
+      assert_eq(
+        @program_check.unit_used_values_cid(a, i),
+        @program_check.unit_used_values_cid(b, i),
+      )
     }
     match
       (
-        check_parsed_with_evidence(ordinary, environment, None, [], limits),
-        check_parsed_with_evidence(
+        @program_check.check_parsed_with_evidence(
+          ordinary,
+          environment,
+          None,
+          [],
+          limits,
+        ),
+        @program_check.check_parsed_with_evidence(
           @aql.program(parsed),
           environment,
           None,
@@ -123,9 +147,15 @@ test "structural text retains common checker identities and evidence requirement
       ) {
       (Checked(_), Checked(_)) => ()
       (Rejected(a), Rejected(b)) =>
-        assert_eq(diagnostic_category(a), diagnostic_category(b))
+        assert_eq(
+          @program_check.diagnostic_category(a),
+          @program_check.diagnostic_category(b),
+        )
       (NeedsInputs(a), NeedsInputs(b)) =>
-        assert_eq(input_request_count(a), input_request_count(b))
+        assert_eq(
+          @program_check.input_request_count(a),
+          @program_check.input_request_count(b),
+        )
       _ => fail("source spelling changed common admission requirements")
     }
   }

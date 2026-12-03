@@ -17,13 +17,13 @@ priv enum EmissionOutcome {
 
 ///|
 fn emission_start(
-  kind : Int,
+  kind : Int32,
   producer : @lower.BoundPrepared,
   source : @records.Completed,
   control : @bounded.Control,
-  slots : Int,
-  work : Int,
-  clock? : String = "occurred_at",
+  slots : Int32,
+  work : Int32,
+  clock~ : String = "occurred_at",
 ) -> (EmissionFixture, @records.ProducerRead) {
   let owner = match kind {
     0 => watermark_owner(producer, "mark")
@@ -99,7 +99,7 @@ fn emission_start(
 ///|
 fn emission_advance(
   fixture : EmissionFixture,
-  quantum : Int,
+  quantum : Int32,
 ) -> EmissionOutcome {
   match fixture {
     Watermark(value) =>

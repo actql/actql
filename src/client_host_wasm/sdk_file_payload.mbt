@@ -1,5 +1,5 @@
 ///|
-fn publication_result_count(record : StoredPublication) -> Int {
+fn publication_result_count(record : StoredPublication) -> Int32 {
   if record.saved_effect is Some({ prepared: Some(original), .. }) {
     return original.result_count()
   }
@@ -14,17 +14,17 @@ fn[T] with_sdk_file_payload_result(
   value : Instance,
   publication : StoredPublication,
   file : StoredFilePublicationPreflight,
-  ordinal : Int,
+  ordinal : Int32,
   account : @authorization.AdmittedAccountConfiguration,
   use_result : (
-    @local_run.LocalCapturedTaskPublicationPreflight[Ref[Int], Int],
-    @local_run.LocalCapturedTaskResultPublication[Ref[Int], Int],
+    @local_run.LocalCapturedTaskPublicationPreflight[Ref[Int32], Int32],
+    @local_run.LocalCapturedTaskResultPublication[Ref[Int32], Int32],
     () -> Result[
       Unit,
-      @local_run.LocalCapturedTaskPublicationPreflightIssue[Int],
+      @local_run.LocalCapturedTaskPublicationPreflightIssue[Int32],
     ],
-  ) -> Result[T, @local_run.LocalCapturedTaskPublicationPreflightIssue[Int]],
-) -> Result[T, Int] {
+  ) -> Result[T, @local_run.LocalCapturedTaskPublicationPreflightIssue[Int32]],
+) -> Result[T, Int32] {
   guard publication.file is Some(capture) else { return Err(-35) }
   with_sdk_file_payload_result_current(
     publication,
@@ -39,20 +39,20 @@ fn[T] with_sdk_file_payload_result(
 fn[T] with_sdk_file_payload_result_current(
   publication : StoredPublication,
   file : StoredFilePublicationPreflight,
-  ordinal : Int,
+  ordinal : Int32,
   recheck : () -> Result[
     Unit,
-    @local_run.LocalCapturedTaskPublicationPreflightIssue[Int],
+    @local_run.LocalCapturedTaskPublicationPreflightIssue[Int32],
   ],
   use_result : (
-    @local_run.LocalCapturedTaskPublicationPreflight[Ref[Int], Int],
-    @local_run.LocalCapturedTaskResultPublication[Ref[Int], Int],
+    @local_run.LocalCapturedTaskPublicationPreflight[Ref[Int32], Int32],
+    @local_run.LocalCapturedTaskResultPublication[Ref[Int32], Int32],
     () -> Result[
       Unit,
-      @local_run.LocalCapturedTaskPublicationPreflightIssue[Int],
+      @local_run.LocalCapturedTaskPublicationPreflightIssue[Int32],
     ],
-  ) -> Result[T, @local_run.LocalCapturedTaskPublicationPreflightIssue[Int]],
-) -> Result[T, Int] {
+  ) -> Result[T, @local_run.LocalCapturedTaskPublicationPreflightIssue[Int32]],
+) -> Result[T, Int32] {
   guard publication.produced &&
     !publication.closing &&
     publication.file is Some(capture) &&
@@ -70,8 +70,8 @@ fn[T] with_sdk_file_payload_result_current(
 fn observed_live_payload_current(
   value : Instance,
   record : StoredPayloadRecord,
-  current_configuration : Int,
-) -> Result[Unit, Int] {
+  current_configuration : Int32,
+) -> Result[Unit, Int32] {
   if value.payload_requests.get(record.request) is Some(request) &&
     value.publications.get(request.publication)
     is Some({ file: Some(file), .. } as parent) {
@@ -115,7 +115,7 @@ fn sdk_file_payload_confirmation_current(
   request : StoredPayloadRequest,
   publication : StoredPublication,
   capture : StoredFilePublicationCapture,
-  current_configuration : Int,
+  current_configuration : Int32,
 ) -> Bool {
   guard record.produced &&
     record.begun &&
@@ -142,7 +142,7 @@ fn sdk_file_payload_confirmation_current(
         stream: Some(_),
         issue: None,
         ..
-      }
+      },
     ) &&
     result.parent == publication.preflight &&
     ordinal == request.index &&

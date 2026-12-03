@@ -1,5 +1,5 @@
 ///|
-fn declared_decimal_read(precision : Int, scale : Int) -> ReadProjection {
+fn declared_decimal_read(precision : Int32, scale : Int32) -> ReadProjection {
   let (observation, binding) = number_observation(
     wide_precision=precision,
     wide_scale=scale,
@@ -31,7 +31,7 @@ fn declared_decimal_page(
 }
 
 ///|
-fn declared_decimal_write(precision : Int, scale : Int) -> WriteProjection {
+fn declared_decimal_write(precision : Int32, scale : Int32) -> WriteProjection {
   let (observation, binding) = number_observation(
     wide_precision=precision,
     wide_scale=scale,

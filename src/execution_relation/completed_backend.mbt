@@ -5,16 +5,16 @@ fn evaluate_completed_body(
   body : RowBodySource,
   input : CompletedTable,
   id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
   logical : LogicalBudget?,
-  aggregate_outputs? : Array[SelectedAggregateOutput] = [],
-  analytic_envelope? : SelectedAnalyticEnvelope? = None,
-  identity_limits? : ValueLimits? = None,
-  numeric? : NumericAggregateExecution? = None,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  aggregate_outputs~ : Array[SelectedAggregateOutput] = [],
+  analytic_envelope~ : SelectedAnalyticEnvelope? = None,
+  identity_limits~ : ValueLimits? = None,
+  numeric~ : NumericAggregateExecution? = None,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[CompletedTable, RowIssue] {
   let projection = match body {
     Projection(_) => true
@@ -225,7 +225,7 @@ fn evaluate_completed_body(
 fn completed_selection(
   input : CompletedTable,
   id : String,
-  indices : Array[Int],
+  indices : Array[Int32],
   control : ControlBudget,
   workspace : RowWorkspace,
 ) -> Result[CompletedTable, RowIssue] {
@@ -302,16 +302,16 @@ fn completed_selection(
 fn evaluate_completed_rows(
   kernel : @lower.PreparedKernel,
   input : CompletedTable,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
   logical : LogicalBudget?,
-  aggregate_outputs? : Array[SelectedAggregateOutput] = [],
-  analytic_envelope? : SelectedAnalyticEnvelope? = None,
-  identity_limits? : ValueLimits? = None,
-  numeric? : NumericAggregateExecution? = None,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  aggregate_outputs~ : Array[SelectedAggregateOutput] = [],
+  analytic_envelope~ : SelectedAnalyticEnvelope? = None,
+  identity_limits~ : ValueLimits? = None,
+  numeric~ : NumericAggregateExecution? = None,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[CompletedTable, RowIssue] {
   evaluate_rows_dispatch(
     kernel,

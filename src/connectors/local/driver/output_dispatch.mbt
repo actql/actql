@@ -30,8 +30,8 @@ pub struct LocalRetainedRepresentation {
 ///|
 pub struct LocalExportContent {
   cid : String
-  bytes : Int
-  rows : Int
+  bytes : Int32
+  rows : Int32
   tail : String
   bind : (() -> Bool) -> Result[LocalRetainedRepresentation, LocalDispatchIssue]
 }
@@ -42,9 +42,9 @@ pub struct LocalOutputTransfer {
   limits : @local.LocalExportLimits
   install : (() -> Bool) -> Result[Unit, LocalDispatchIssue]
   begin : () -> Result[Unit, LocalDispatchIssue]
-  prepare : (Int) -> Result[(Bool, Int), LocalDispatchIssue]
+  prepare : (Int32) -> Result[(Bool, Int32), LocalDispatchIssue]
   next : () -> Result[String?, LocalDispatchIssue]
-  advance : (Int) -> Result[
+  advance : (Int32) -> Result[
     @execution.CompletedOutputExportAdvance,
     LocalDispatchIssue,
   ]
@@ -57,9 +57,9 @@ fn local_output_transfer(
   run : @strategy.CapturedDAG,
   ticket : @strategy.TaskExecution,
   attempt : @local.LocalMaterializingAttempt,
-  index : Int,
+  index : Int32,
   limits : @local.LocalExportLimits,
-  reserve? : ((Int64, Int64) -> Result[Unit, LocalDispatchIssue])? = None,
+  reserve~ : ((Int64, Int64) -> Result[Unit, LocalDispatchIssue])? = None,
 ) -> LocalOutputTransfer {
   let issue = fn(value) {
     LocalDispatchIssue::Preparation(Materializing(value))
@@ -124,7 +124,7 @@ fn local_output_transfer(
   let retained = Ref(0L)
   let failed : Ref[LocalDispatchIssue?] = Ref(None)
   let fund = fn(
-    pending : Int,
+    pending : Int32,
   ) -> Result[Bool, @execution.CompletedExportIssue] {
     guard pending >= 0 else { return Err(Admission(InvalidCaptureLimits)) }
     if reserve is Some(grow) {

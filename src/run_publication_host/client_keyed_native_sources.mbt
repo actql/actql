@@ -49,7 +49,7 @@ pub struct ClientKeyedNativeLeftRelation {
 // actual completed Source inventory, never a reported CID or caller Bool.
 fn native_source_metadata_phase(
   lookup : ClientKeyedLookupInput,
-  index : Int,
+  index : Int32,
 ) -> Bool {
   !lookup.closed &&
   !lookup.growing &&
@@ -74,23 +74,23 @@ fn native_source_metadata_phase(
 /// No Model Read is claimed while later acquisition may still mutate its census.
 pub fn prepare_client_keyed_native_whole_source_evidence(
   lookup : ClientKeyedLookupInput,
-  index : Int,
+  index : Int32,
   original : @acquisition.SourceAcquisition,
   acquisition : @row_host.RowInputAcquisition,
   capture : @row_host.RowSourceCapture,
   request : ClientRequestIdentity,
   retention : @publication.PublicationContract,
   observed_at : String,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  workspace : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue] {
   guard client_keyed_native_left_identity(lookup) is Some(left) &&
     native_source_metadata_phase(lookup, index) &&
@@ -138,13 +138,13 @@ fn scan_client_keyed_native_whole_source(
   lookup : ClientKeyedLookupInput,
   state : ClientKeyedNativeSourceState,
   source : @query.CapturedInputSource,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int,
+  max_work : Int32,
+  workspace : Int32,
   grow : (@execution.ExecutionCapacity) -> Result[Unit, ClientKeyedRequestIssue],
 ) -> Result[@query.CapturedSourceRelationIdentity, ClientKeyedRequestIssue] {
   let scan = match
@@ -193,24 +193,24 @@ fn build_client_keyed_native_whole_source_evidence(
   left : ClientKeyedNativeLeftIdentity,
   composed : ClientComposedKeyedOriginal,
   source : @query.CapturedInputSource,
-  task : Int,
-  index : Int,
+  task : Int32,
+  index : Int32,
   original : @acquisition.SourceAcquisition,
   acquisition : @row_host.RowInputAcquisition,
   capture : @row_host.RowSourceCapture,
   request : ClientRequestIdentity,
   retention : @publication.PublicationContract,
   observed_at : String,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  workspace : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue] {
   let state = match keyed_lookup_source_metadata_state(lookup, request) {
     Ok(value) => value
@@ -417,7 +417,7 @@ fn build_client_keyed_native_whole_source_evidence(
 /// Borrow the same original Source observation; no scan, reseal or callback.
 pub fn client_keyed_native_source_evidence(
   lookup : ClientKeyedLookupInput,
-  index : Int,
+  index : Int32,
 ) -> ClientKeyedNativeSourceEvidence? {
   guard client_keyed_native_left_identity(lookup) is Some(_) else {
     return None
@@ -430,7 +430,7 @@ pub fn client_keyed_native_source_evidence(
 fn native_left_relation_phase(
   lookup : ClientKeyedLookupInput,
   state : ClientKeyedNativeSourceState,
-  source_count : Int,
+  source_count : Int32,
 ) -> Bool {
   !lookup.growing && native_left_relation_original(lookup, state, source_count)
 }
@@ -441,7 +441,7 @@ fn native_left_relation_phase(
 fn native_left_relation_original(
   lookup : ClientKeyedLookupInput,
   state : ClientKeyedNativeSourceState,
-  source_count : Int,
+  source_count : Int32,
 ) -> Bool {
   !lookup.closed &&
   !lookup.identifying &&
@@ -465,9 +465,9 @@ pub fn prepare_client_keyed_native_left_relation(
   request : ClientRequestIdentity,
   retention : @publication.PublicationContract,
   issuer : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeLeftRelation, ClientKeyedRequestIssue] {
   guard client_keyed_native_left_identity(lookup) is Some(left) &&
     lookup.native_sources is Some(state) &&

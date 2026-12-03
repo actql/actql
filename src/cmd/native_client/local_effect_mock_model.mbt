@@ -211,7 +211,7 @@ fn LocalCommandBusinessPreparation::drive_original_model(
   work : @local_host.NativeClientMockModelWork,
   store : @local_store.Store,
   installation : LocalRunInstallation,
-  model_max_work : Int,
+  model_max_work : Int32,
   retain_output : (@execution.CompletedOutput) -> Unit,
 ) -> Unit raise ClientStop {
   let mut complete = false
@@ -266,7 +266,7 @@ fn LocalCommandBusinessPreparation::settle_original_model_step(
   work : @local_host.NativeClientMockModelWork,
   store : @local_store.Store,
   installation : LocalRunInstallation,
-  model_max_work : Int,
+  model_max_work : Int32,
 ) -> Unit raise ClientStop {
   self.original.require_model_step(
     work.fund_settlement_export_in_original_read(),
@@ -307,7 +307,7 @@ fn LocalCommandBusinessPreparation::drive_original_model_io(
   self : Self,
   work : @local_host.NativeClientMockModelWork,
   store : @local_store.Store,
-  require_call? : Bool = false,
+  require_call~ : Bool = false,
 ) -> Unit raise ClientStop {
   let entered = match work.entered_model_http_call(self.original.runtime) {
     Ok(value) => value

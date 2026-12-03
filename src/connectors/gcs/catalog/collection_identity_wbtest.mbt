@@ -5,12 +5,12 @@ fn collection_limits() -> ObjectCollectionLimits {
 
 ///|
 fn collection_binding(
-  prefix? : String = "in/é%2F/",
-  target? : String = "connector://exports/objects",
-  installation? : String = "sha256:" + "b".repeat(64),
-  catalog? : String = "sha256:" + "a".repeat(64),
-  kind? : String = "file_collection",
-  limits? : ObjectCollectionLimits = collection_limits(),
+  prefix~ : String = "in/é%2F/",
+  target~ : String = "connector://exports/objects",
+  installation~ : String = "sha256:" + "b".repeat(64),
+  catalog~ : String = "sha256:" + "a".repeat(64),
+  kind~ : String = "file_collection",
+  limits~ : ObjectCollectionLimits = collection_limits(),
 ) -> Result[ObjectCollectionBinding, ObjectCollectionIssue] {
   prepare_object_collection_binding(
     "project", "bucket", prefix, target, kind, catalog, installation, limits,

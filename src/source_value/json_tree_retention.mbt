@@ -6,11 +6,11 @@
 /// max_text_utf16_units is the caller's proved total DECODED text bound, not
 /// wire bytes or a parser limit. These quantities do not admit a tree.
 pub fn json_index_borrowed_construction_extent(
-  nodes : Int,
-  fields : Int,
+  nodes : Int32,
+  fields : Int32,
   max_text_utf16_units : Int64,
   keep_spans~ : Bool,
-  string_nodes? : Int? = None,
+  string_nodes~ : Int32? = None,
 ) -> JsonConstructionExtent? {
   if nodes < 1 || fields < 0 || fields >= nodes || max_text_utf16_units < 0L {
     return None
@@ -46,12 +46,12 @@ pub fn json_index_borrowed_construction_extent(
 /// Host JSON value may omit only those Source-path/coordinate records; all
 /// original node/value/field/container and String quantities stay present.
 pub fn json_tree_retained_construction_extent(
-  nodes : Int,
-  fields : Int,
-  objects : Int,
-  arrays : Int,
+  nodes : Int32,
+  fields : Int32,
+  objects : Int32,
+  arrays : Int32,
   max_text_utf16_units : Int64,
-  keep_spans? : Bool = true,
+  keep_spans~ : Bool = true,
 ) -> JsonConstructionExtent? {
   if objects < 0 || arrays < 0 || objects > nodes || arrays > nodes - objects {
     return None

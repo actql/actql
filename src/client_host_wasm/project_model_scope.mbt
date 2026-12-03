@@ -3,7 +3,7 @@
 // Authored/installed text uses the same writer to count escaped bytes. All
 // four fixed identities and every slot CID use the canonical ASCII alphabet.
 fn portable_model_scope_dimensions(
-  slots : Int,
+  slots : Int32,
   account : @authorization.AdmittedAccountConfiguration,
   entry : String,
   principal : String,
@@ -11,7 +11,7 @@ fn portable_model_scope_dimensions(
   resource : String,
   context : String,
   barrier : String,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   let syntax =
     #|{"version":"actql-model-invocation-scope/0.1","run_definition_cid":"","task_index":9007199254740991,"strategy_revision":0,"inference_barrier_cid":"","input_artifact_cid":"","model_call_slot_cids":[],"provider_binding_cid":"","authorization_context":{"account_id":"","configuration_cid":"","entry_id":"","principal":"","connection":"","resource":"","operation":"infer","boundary":"activation","context_cid":""},"self_cid":""}
   if slots < 0 || slots > 100 {
@@ -53,10 +53,10 @@ fn portable_model_scope_dimensions(
 // documents, graph and Provider evidence remain borrowed. The current scope
 // writer, sealer and validation arrays share the original Model startup.
 fn portable_model_scope_capacity(
-  bytes : Int,
-  nodes : Int,
-  slots : Int,
-  depth? : Int = 4,
+  bytes : Int32,
+  nodes : Int32,
+  slots : Int32,
+  depth~ : Int32 = 4,
 ) -> @execution.ExecutionCapacity? {
   guard @publication.run_evidence_admission_construction_inventory(
       bytes, nodes, depth,
@@ -168,7 +168,7 @@ fn portable_model_task_original(
 fn portable_model_task_retained(
   value : Instance,
   record : StoredManagedTask,
-  require_current? : Bool = false,
+  require_current~ : Bool = false,
 ) -> Result[
   (StoredPortableModelRun, StoredPortableModelMember, StoredRunConfiguration)?,
   @local_run.LocalComputeIssue,
@@ -284,9 +284,9 @@ fn bind_waiting_portable_model_scope(
 /// later advancement. That advance will need its own live clock and Store.
 pub fn prepare_portable_model_dispatch(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     !record.pending &&

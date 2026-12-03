@@ -1,13 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ApplicationCoverageIssue {
   InvalidLimits
   ForeignProgram
   WorkLimit
-  MissingJoinApplications(Int)
-  MissingTraversalApplications(Int)
+  MissingJoinApplications(Int32)
+  MissingTraversalApplications(Int32)
   Source(SourceCoverageIssue)
   Consumer(ConsumerCoverageIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Combined supported source/application and limit-consumer coverage.
@@ -15,7 +16,7 @@ pub(all) enum ApplicationCoverageIssue {
 struct ApplicationCoverage {
   sources : SourceCoverage
   consumers : ConsumerCoverage
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -23,9 +24,9 @@ pub fn check_application_coverage(
   graph : GraphInputs,
   program : @program.Applications,
   sequence : @sequence.Applications,
-  joins? : @program.JoinApplications? = None,
-  traversals? : @program.TraversalApplications? = None,
-  max_work~ : Int,
+  joins~ : @program.JoinApplications? = None,
+  traversals~ : @program.TraversalApplications? = None,
+  max_work~ : Int32,
 ) -> Result[ApplicationCoverage, ApplicationCoverageIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -96,6 +97,6 @@ pub fn application_coverage_consumers(
 }
 
 ///|
-pub fn application_coverage_work(v : ApplicationCoverage) -> Int {
+pub fn application_coverage_work(v : ApplicationCoverage) -> Int32 {
   v.work
 }

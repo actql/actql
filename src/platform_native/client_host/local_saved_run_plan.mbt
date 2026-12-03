@@ -27,8 +27,8 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id_with_operations(
   principal : String,
   connection : String,
   run_id : String,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientSavedRunPlan, NativeClientSavedRunStateIssue] {
   let selected = match
     self.select_original_run_id(

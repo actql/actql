@@ -11,9 +11,9 @@ fn catalog_domain_environment() -> @checked.CheckEnvironment {
 
 ///|
 fn catalog_domain_fixture() -> (
-  ClientProgramCheckPreparation[Array[String], Array[Int]],
+  ClientProgramCheckPreparation[Array[String], Array[Int32]],
   @resources.Ledger,
-  @resources.PreparationCapacity[Array[String], Array[Int]],
+  @resources.PreparationCapacity[Array[String], Array[Int32]],
   Array[String],
 ) raise {
   let wire =
@@ -30,7 +30,7 @@ fn catalog_domain_fixture() -> (
     None,
     [],
     @publication_host.client_standard_program_preparation_limits().checking,
-  ).unwrap()
+  )
   (owner, ledger, capacity, input)
 }
 
@@ -67,7 +67,7 @@ test "later Catalog domain preserves Source-only packet and funds every original
   let (owner, ledger, capacity, input) = catalog_domain_fixture()
   let arguments = owner.arguments.unwrap()
   let original_program = arguments.program
-  prepare_program_check_input(owner).unwrap()
+  prepare_program_check_input(owner)
   assert_true(owner.work is None)
   let captured = owner.check_input.unwrap()
   assert_true(physical_equal(captured.program, original_program))
@@ -82,28 +82,45 @@ test "later Catalog domain preserves Source-only packet and funds every original
       owner.base_execution + 48152L + 9888L,
     ),
   )
-  prepare_program_check_prelude(owner).unwrap() |> ignore
-  let original = prepare_program_check_registry(owner).unwrap()
+  prepare_program_check_prelude(owner) |> ignore
+  let original = prepare_program_check_registry(owner)
+  reconcile_program_check_registry(owner)
+  let limits = @resources.ledger_limits(ledger)
+  let usage = @resources.ledger_usage(ledger)
+  let blocker = @resources.reserve_capacity(
+    ledger,
+    limits.retained_bytes - usage.held_bytes - usage.reserved_retention_bytes,
+    0L,
+  ).unwrap()
+  let blocked = prepare_program_check_contents(owner)
+  assert_true(blocked.0 is Err(Capacity(Resource(RetentionLimit))))
+  assert_true(
+    owner.phase == ContentsInspected && !owner.busy && owner.work is None,
+  )
+  @resources.settle_capacity(ledger, blocker).unwrap()
   for step in [0, 1, 2, 3, 4, 5, 6] {
     let actual = match step {
-      0 => prepare_program_check_contents(owner).unwrap()
-      1 => prepare_program_check_references(owner).unwrap()
-      2 => prepare_program_check_policies(owner).unwrap()
-      3 => prepare_program_check_values(owner).unwrap()
-      4 => prepare_program_check_views(owner).unwrap()
-      5 => prepare_program_check_carriers(owner).unwrap()
-      _ => prepare_program_check_requests(owner).unwrap()
+      0 => prepare_program_check_contents(owner).0.unwrap()
+      1 => prepare_program_check_references(owner)
+      2 => prepare_program_check_policies(owner)
+      3 => prepare_program_check_values(owner)
+      4 => prepare_program_check_views(owner)
+      5 => prepare_program_check_carriers(owner)
+      _ => prepare_program_check_requests(owner)
     }
     assert_true(physical_equal(original, actual))
     assert_true(owner.work is None)
   }
-  reconcile_program_check_requests(owner).unwrap()
+  reconcile_program_check_requests(owner)
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   {
-    let transferred = take_program_check_registry(owner).unwrap()
+    let transferred = take_program_check_registry(owner)
     assert_true(physical_equal(transferred, original))
-    assert_true(take_program_check_registry(owner) is Err(WrongPhase))
-    clear_program_check_preparation(owner).unwrap()
+    assert_true(
+      (Ok(take_program_check_registry(owner)) catch { issue => Err(issue) })
+      is Err(WrongPhase),
+    )
+    clear_program_check_preparation(owner)
     assert_true(
       @checked.parsed_check_registry_remaining_work(transferred) is Ok(_),
     )
@@ -140,7 +157,9 @@ test "binding one-short preserves the original observation and quote without ref
         limits.execution_bytes - e + 1L
       },
     ).unwrap()
-    let failed = prepare_program_check_input(owner)
+    let failed = Ok(prepare_program_check_input(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         failed is Err(Capacity(Resource(RetentionLimit)))
@@ -162,7 +181,7 @@ test "binding one-short preserves the original observation and quote without ref
       is Err(AlreadyClaimed),
     )
     @resources.settle_capacity(ledger, blocker).unwrap()
-    prepare_program_check_input(owner).unwrap()
+    prepare_program_check_input(owner)
     assert_true(physical_equal(inventory, owner.binding_inventory.unwrap()))
     assert_true(physical_equal(quote, owner.binding_quote.unwrap()))
     assert_eq(
@@ -178,7 +197,7 @@ test "binding one-short preserves the original observation and quote without ref
       )
       is Err(AlreadyClaimed),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
     )
@@ -190,7 +209,8 @@ test "later domain foreign input and typed binder refusal retain the original pa
   let (owner, ledger, capacity, input) = catalog_domain_fixture()
   owner.input = Some(input.copy())
   assert_true(
-    prepare_program_check_input(owner) is Err(Capacity(ForeignOriginal)),
+    (Ok(prepare_program_check_input(owner)) catch { issue => Err(issue) })
+    is Err(Capacity(ForeignOriginal)),
   )
   assert_true(owner.check_input is None && owner.work is None)
   owner.input = Some(input)
@@ -203,15 +223,18 @@ test "later domain foreign input and typed binder refusal retain the original pa
     },
   })
   assert_true(
-    prepare_program_check_input(owner)
+    (Ok(prepare_program_check_input(owner)) catch { issue => Err(issue) })
     is Err(Check(CapacityInputs(BudgetExceeded))),
   )
   assert_true(
     owner.phase == Failed && owner.work is None && owner.check_input is None,
   )
-  assert_true(take_program_check_input(owner) is Err(WrongPhase))
+  let refused = Ok(take_program_check_input(owner)) catch {
+    issue => Err(issue)
+  }
+  assert_true(refused is Err(WrongPhase))
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(
     @resources.preparation_capacity_working_extents(capacity, input),
     Ok(before),
@@ -247,15 +270,19 @@ test "later Catalog packet one-short refuses before constructing controls and ad
         limits.execution_bytes - e - 48152L + 1L
       },
     ).unwrap()
-    let attempt = begin_program_check_preparation(
-      capacity,
-      input,
-      program,
-      catalog_domain_environment(),
-      None,
-      [],
-      @publication_host.client_standard_program_preparation_limits().checking,
-    )
+    let attempt = Ok(
+      begin_program_check_preparation(
+        capacity,
+        input,
+        program,
+        catalog_domain_environment(),
+        None,
+        [],
+        @publication_host.client_standard_program_preparation_limits().checking,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         attempt is Err(Capacity(Resource(RetentionLimit)))
@@ -276,12 +303,12 @@ test "later Catalog packet one-short refuses before constructing controls and ad
       None,
       [],
       @publication_host.client_standard_program_preparation_limits().checking,
-    ).unwrap()
+    )
     assert_eq(
       @resources.preparation_capacity_working_extents(capacity, input),
       Ok((r + 48152L, e + 48152L)),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
     )

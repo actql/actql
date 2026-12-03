@@ -1,34 +1,37 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CandidateRole {
   ProvenUpperBound
   AuthorGuard
   ContractCeiling
   LanguageCeiling
   HostCeiling
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GuardBinding {
   Absent
   Binding
   CurrentlyNonBinding
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct Candidate {
-  node : Int
+  node : Int32
   role : CandidateRole
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CandidateIssue {
   InvalidLimit
   BudgetExceeded
   EmptyCandidates
-  MissingNode(Int)
-  WrongUnit(Int)
-  NonpositiveGuard(Int)
-} derive(Eq, Debug)
+  MissingNode(Int32)
+  WrongUnit(Int32)
+  NonpositiveGuard(Int32)
+}
 
 ///|
 /// Arithmetic selection only. Roles and applicability need source validation.
@@ -47,7 +50,7 @@ pub fn select_candidate_minimum(
   graph : CheckedArithmetic,
   candidates : Array[Candidate],
   unit : BoundUnit,
-  max_candidates~ : Int,
+  max_candidates~ : Int32,
 ) -> Result[CandidateMinimum, CandidateIssue] {
   if max_candidates < 0 {
     return Err(InvalidLimit)
@@ -120,11 +123,11 @@ pub fn minimum_guard_binding(v : CandidateMinimum) -> GuardBinding {
 }
 
 ///|
-pub fn minimum_candidate_count(v : CandidateMinimum) -> Int {
+pub fn minimum_candidate_count(v : CandidateMinimum) -> Int32 {
   v.candidates.length()
 }
 
 ///|
-pub fn minimum_candidate_at(v : CandidateMinimum, index : Int) -> Candidate? {
+pub fn minimum_candidate_at(v : CandidateMinimum, index : Int32) -> Candidate? {
   v.candidates.get(index)
 }

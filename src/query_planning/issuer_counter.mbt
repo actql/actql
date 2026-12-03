@@ -3,11 +3,11 @@
 // backend retains its own issuer counter; every issuer owns a fresh attempt
 // counter. A reservation is consumed even if later preparation fails.
 struct IssuerCounter {
-  mut next : Int
+  mut next : Int32
 }
 
 ///|
-pub fn reserve_issuer_number(counter : IssuerCounter) -> Int? {
+pub fn reserve_issuer_number(counter : IssuerCounter) -> Int32? {
   if counter.next == 2147483647 {
     return None
   }

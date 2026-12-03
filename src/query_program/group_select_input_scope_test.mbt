@@ -7,7 +7,7 @@ test "GROUP SELECT siblings cannot read a newly declared aggregate alias" {
       "SELECT COUNT(*) AS n FROM t |> SELECT t.x AS next",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -21,7 +21,7 @@ test "GROUP SELECT siblings cannot read a newly declared aggregate alias" {
 ///|
 test "GROUP SELECT retains qualified grouped JOIN inputs without aggregate alias leakage" {
   let source = "WITH a AS (SELECT 1 AS x), b AS (SELECT 1 AS k), c AS (SELECT 1 AS z) SELECT a.x AS x, COUNT(*) AS n FROM a JOIN b ON a.x = b.k JOIN c ON b.k = c.z GROUP BY a.x HAVING n > 0 ORDER BY n + x"
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -42,7 +42,7 @@ test "GROUP SELECT does not substitute an aggregate for an ungrouped input" {
       "WITH a AS (SELECT 1 AS x), b AS (SELECT 1 AS k), c AS (SELECT 1 AS z) SELECT COUNT(*) AS n, n + 1 AS next FROM a JOIN b ON a.x = b.k JOIN c ON b.k = c.z",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -55,7 +55,7 @@ test "GROUP SELECT does not substitute an aggregate for an ungrouped input" {
 
 ///|
 test "GROUP SELECT preserves ordinary constants and visible aggregate outputs" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query("SELECT COUNT(*) AS n, 1 AS one FROM t", syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -87,7 +87,7 @@ test "GROUP SELECT keeps grouped input expressions and HAVING ORDER aliases" {
       "SELECT COUNT(*) AS n FROM t |> WHERE n > 0 |> SELECT n", "SELECT COUNT(*) AS n FROM t |> SET n = n + 1 |> SELECT n",
       "SELECT COUNT(*) AS n FROM t |> AS summary |> SELECT summary.n",
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

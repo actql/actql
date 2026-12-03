@@ -2,6 +2,7 @@
 /// Shallow retained container facts for an already admitted Program. This is
 /// not a preparation grant or a recursive byte quote. Cursor trees, shared
 /// strings, import variants and source-usage records remain separate owners.
+#derive(Eq, Debug)
 pub(all) struct ProgramRepresentationExtent {
   program_records : Int64
   stage_records : Int64
@@ -15,8 +16,8 @@ pub(all) struct ProgramRepresentationExtent {
   import_tuples : Int64
   export_tuples : Int64
   cursor_references : Int64
-  inspection_work : Int
-} derive(Eq, Debug)
+  inspection_work : Int32
+}
 
 ///|
 pub fn same_program_representation_owner(
@@ -32,7 +33,7 @@ pub fn same_program_representation_owner(
 /// treated as absent merely because the logical array length is smaller.
 pub fn program_representation_extent(
   value : Program,
-  max_work : Int,
+  max_work : Int32,
 ) -> ProgramRepresentationExtent? {
   if max_work < 1 || value.stages.length() > max_work - 1 {
     return None
@@ -60,9 +61,9 @@ pub fn program_representation_extent(
       (stage.table_inputs.capacity() - stage.table_inputs.length()).to_int64() +
       (stage.effects.capacity() - stage.effects.length()).to_int64()
     maps += input_slots.to_int64() +
-      stage.result_index.capacity().to_int64() +
-      stage.table_input_index.capacity().to_int64() +
-      stage.effect_index.capacity().to_int64()
+      @map_capacity.map_bucket_capacity(stage.result_index).to_int64() +
+      @map_capacity.map_bucket_capacity(stage.table_input_index).to_int64() +
+      @map_capacity.map_bucket_capacity(stage.effect_index).to_int64()
     entries += input_entries.to_int64() +
       stage.result_index.length().to_int64() +
       stage.table_input_index.length().to_int64() +

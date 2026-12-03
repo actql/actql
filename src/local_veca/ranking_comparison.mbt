@@ -5,14 +5,14 @@ priv enum RankingComparison {
   CandidateComparison(RankingRecord, RankingRecord)
   RecordComparison(RankingRecord, RankingRecord, RankingRecordOrder)
   OutputComparison(FusedRanking, FusedRanking)
-  ScalarComparison(@value.CheckedValue, @value.CheckedValue, Int)
+  ScalarComparison(@value.CheckedValue, @value.CheckedValue, Int32)
 }
 
 ///|
 priv struct RankingComparisonCursor {
   goal : RankingComparison
-  mut stage : Int
-  mut component : Int
+  mut stage : Int32
+  mut component : Int32
   mut scalar : @value.BoundedKeyComparison?
 }
 
@@ -28,8 +28,8 @@ fn ranking_compare_scalar(
   cursor : RankingComparisonCursor,
   left : @value.CheckedValue,
   right : @value.CheckedValue,
-  mode : Int,
-) -> Result[Int?, RankingIssue] {
+  mode : Int32,
+) -> Result[Int32?, RankingIssue] {
   let active = match cursor.scalar {
     Some(value) => value
     None => {
@@ -64,7 +64,7 @@ fn ranking_compare_scalar(
 /// flattened into a second key representation.
 fn advance_ranking_comparison(
   cursor : RankingComparisonCursor,
-) -> Result[Int?, RankingIssue] {
+) -> Result[Int32?, RankingIssue] {
   let mut scanned = false
   while true {
     match cursor.stage {
@@ -192,7 +192,7 @@ fn advance_ranking_comparison(
 fn ranking_compare(
   state : RankingState,
   goal : RankingComparison,
-) -> Result[Int?, RankingIssue] {
+) -> Result[Int32?, RankingIssue] {
   let cursor = match state.comparison {
     Some(value) => value
     None => {

@@ -1,23 +1,23 @@
 ///|
 priv enum CursorFrame {
-  CursorRead(@decode.Cursor, Int)
-  CursorArrayNext(@decode.Cursor, Array[CanonicalValue], Int, Int)
+  CursorRead(@decode.Cursor, Int32)
+  CursorArrayNext(@decode.Cursor, Array[CanonicalValue], Int32, Int32)
   CursorArrayAppend(Array[CanonicalValue])
   CursorObjectKeys(
     @decode.Cursor,
     Array[Array[String]],
     Map[String, Unit],
-    Int,
-    Int
+    Int32,
+    Int32,
   )
-  CursorObjectSort(@decode.Cursor, Array[Array[String]], @sort.Sort, Int)
+  CursorObjectSort(@decode.Cursor, Array[Array[String]], @sort.Sort, Int32)
   CursorObjectNext(
     @decode.Cursor,
     Array[Array[String]],
     @sort.Sort,
     Array[(String, CanonicalValue)],
-    Int,
-    Int
+    Int32,
+    Int32,
   )
   CursorObjectAppend(Array[(String, CanonicalValue)], String)
 }
@@ -28,22 +28,22 @@ priv enum CursorFrame {
 /// no partial canonical tree or reference authority.
 struct CursorAdmission {
   budget : InputBudget
-  max_nodes : Int
-  max_raw_text_bytes : Int
-  mut raw_text_bytes : Int
+  max_nodes : Int32
+  max_raw_text_bytes : Int32
+  mut raw_text_bytes : Int32
   mut root : @decode.Cursor?
   pending : Array[CursorFrame]
   mut value : CanonicalValue?
   mut terminal : Bool
   data_keys : Bool
   mut text : @scalar.Utf8Admission?
-  mut measured_text : Int?
+  mut measured_text : Int32?
 }
 
 ///|
 pub enum CursorAdmissionPoll {
   CursorAdmissionContinue
-  CursorAdmissionComplete(CanonicalValue, Int, Int)
+  CursorAdmissionComplete(CanonicalValue, Int32, Int32)
   CursorAdmissionFailed(CanonicalFailure)
   CursorAdmissionTerminal
 }
@@ -51,11 +51,11 @@ pub enum CursorAdmissionPoll {
 ///|
 pub fn start_cursor_admission(
   root : @decode.Cursor,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
-  max_raw_text_bytes : Int,
-  data_keys? : Bool = false,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
+  max_raw_text_bytes : Int32,
+  data_keys~ : Bool = false,
 ) -> CursorAdmission? {
   if max_nodes < 1 ||
     max_depth < 0 ||

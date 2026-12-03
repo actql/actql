@@ -1,5 +1,5 @@
 ///|
-fn graph_selection_tag(selection : GraphRowSelection) -> Int {
+fn graph_selection_tag(selection : GraphRowSelection) -> Int32 {
   match selection {
     PendingSelection => 0
     SelectedRow => 1

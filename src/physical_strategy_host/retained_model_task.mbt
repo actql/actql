@@ -4,10 +4,10 @@
 /// holdings; the saved Model input does not become a keyed observation.
 pub fn open_multi_captured_effect_run_retained_model_dag(
   checked : CheckedEffectRunDAG,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
-  task : Int,
-  model_step : Int,
+  task : Int32,
+  model_step : Int32,
   output : @execution.CompletedOutput,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   let graph = checked.computation.graph_value()
@@ -90,9 +90,9 @@ pub fn retire_captured_task_consumers(run : CapturedDAG) -> Bool {
 /// completion at that checked keyed boundary, never plan DATA alone.
 pub fn open_multi_captured_effect_run_retained_models_dag(
   checked : CheckedEffectRunDAG,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
-  models : Array[(Int, Int, @execution.CompletedOutput)],
+  models : Array[(Int32, Int32, @execution.CompletedOutput)],
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   let graph = checked.computation.graph_value()
   if models.is_empty() || sources.length() != graph.captured_prefix_value() {

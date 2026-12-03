@@ -30,4 +30,5 @@ import {
   "actql/actql/lowering_relation" @lower,
   "actql/actql/value_admission" @admitted,
   "actql/actql/sha256" @sha,
+  "actql/actql/map_capacity",
 } for "wbtest"

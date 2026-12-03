@@ -13,7 +13,7 @@ fn analytic_partition_expression_expected() -> @program.Program {
 
 ///|
 fn checked_partition_expression(text : String) -> @program.Program raise {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     partition_property_context(),
     construction_limits(),
@@ -34,14 +34,14 @@ test "partition expressions share evaluated input slots across partition order a
       "SELECT id, ROW_NUMBER() OVER (PARTITION BY COALESCE(payload.bucket, 'missing'), COALESCE(payload.bucket, 'missing') ORDER BY COALESCE(payload.bucket, 'missing'), id) AS pos, RANK() OVER (PARTITION BY COALESCE(payload.bucket, 'missing') ORDER BY id) AS ranking FROM objects ORDER BY id",
     ),
   )
-  assert_eq(wire.split("\"coalesce\":").length(), 2)
-  assert_eq(wire.split("\"property\":").length(), 2)
+  assert_eq(wire.split("\"coalesce\":").count(), 2)
+  assert_eq(wire.split("\"property\":").count(), 2)
   assert_true(
     wire.contains(
       "\"partition_by\":[\"aql_analytic_sort_5\",\"aql_analytic_sort_5\"]",
     ),
   )
-  assert_eq(wire.split("\"analytic\":").length(), 3)
+  assert_eq(wire.split("\"analytic\":").count(), 3)
 }
 
 ///|
@@ -75,7 +75,11 @@ test "partition expressions reject constants instead of treating them as ordinal
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile(query, partition_property_context(), construction_limits())
+      @query_program.compile(
+        query,
+        partition_property_context(),
+        construction_limits(),
+      )
       is Err(UnsupportedAnalytic),
       msg=key,
     )
@@ -92,14 +96,18 @@ test "partition expressions retain ordinary reference errors and checker key typ
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile(query, partition_property_context(), construction_limits())
+      @query_program.compile(
+        query,
+        partition_property_context(),
+        construction_limits(),
+      )
       is Err(Expression({ issue: @expression.UnknownReference, .. })),
       msg=key,
     )
   }
   for
     key in ["COALESCE(payload, other)", "payload.missing = 'x'", "id + 'x' > 0"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT ROW_NUMBER() OVER (PARTITION BY " +
         key +
@@ -131,7 +139,7 @@ test "analytic partition expressions match an independently checked complete Pro
       "SELECT id, ROW_NUMBER() OVER (PARTITION BY amount > 1 ORDER BY id) AS pos FROM orders ORDER BY id",
       "FROM orders |> SELECT id, ROW_NUMBER() OVER (PARTITION BY (amount > 1) ORDER BY id) AS pos |> ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),

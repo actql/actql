@@ -89,8 +89,8 @@ pub fn[Q] choose_acquisition_candidate(
   registry : @connector.CapabilityRegistry,
   requirement : Q,
   candidates : Array[AcquisitionCandidate[Q]],
-  host_priority : Array[Int]?,
-  max_entries : Int,
+  host_priority : Array[Int32]?,
+  max_entries : Int32,
 ) -> Result[AcquisitionSelection[Q], QueryPlanningIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)

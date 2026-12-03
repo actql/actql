@@ -9,7 +9,7 @@ fn current_trail_guarantee_identity() -> String {
 fn current_trail_resources_suffix(
   direction : String,
   depth : String,
-  guard_text? : String = "",
+  guard_text~ : String = "",
 ) -> String {
   ",{\"graph\":{\"version\":\"actql-graph-constructor/0.1\",\"nodes\":[{\"name\":\"N\",\"from\":\"seed\",\"key\":[\"id\"]}],\"edges\":[]},\"as\":\"g\"},{\"traverse\":{\"start\":{\"ids\":[" +
   current_trail_guarantee_identity() +
@@ -162,16 +162,16 @@ test "current TRAIL rejects missing or differently scoped capacity without parti
       Source(
         SourceView(
           Context(
-            Stages(Capacity(_, _, TraversalCollection(MissingApplication(3))))
-          )
-        )
+            Stages(Capacity(_, _, TraversalCollection(MissingApplication(3)))),
+          ),
+        ),
       ) => assert_false(capacity)
       Source(
         SourceView(
           Context(
-            Stages(Capacity(_, _, Traversal(0, SubjectMismatch(SearchPaths))))
-          )
-        )
+            Stages(Capacity(_, _, Traversal(0, SubjectMismatch(SearchPaths)))),
+          ),
+        ),
       ) => assert_true(capacity)
       LocalConstructionFailure::Source(_) =>
         fail("unexpected capacity rejection boundary")

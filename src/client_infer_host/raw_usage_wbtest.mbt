@@ -3,7 +3,7 @@
 // installation and Store ACK are doubles, not public Store acceptance.
 fn unknown_saved_raw_fixture(
   body : String,
-  limits? : Limits = standard_limits(),
+  limits~ : Limits = standard_limits(),
 ) -> (RawSaveFixture, @model.ModelPhysicalChatResponse) raise {
   let fixture = raw_save_fixture(limits~)
   let bytes = @utf8.encode(body)
@@ -34,7 +34,7 @@ fn unknown_saved_raw_fixture(
 fn finish_raw_usage_fixture(
   fixture : RawSaveFixture,
   raw : @model.ModelPhysicalChatResponse,
-  quantum : Int,
+  quantum : Int32,
 ) -> Int64 raise {
   let mut previous = 0L
   for _ in 0..<8192 {

@@ -1,18 +1,19 @@
 ///|
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
   UnsupportedPolicyField(String)
   InvalidWitness
   IdentityMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 struct Witness {
@@ -21,7 +22,7 @@ struct Witness {
   law : @law.RegisteredLaw
   cid : String
   wire : @wire.WireWitness
-  extent : Ref[(Int, Int, Int)?]
+  extent : Ref[(Int32, Int32, Int32)?]
 }
 
 ///|
@@ -121,10 +122,10 @@ pub fn wire_witness(w : Witness) -> @wire.WireWitness {
 /// Creation bounds cover the preimage; these bounds cover the complete wire.
 pub fn measure(
   w : Witness,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> (Int, Int, Int) raise @encode.EncodeFailure {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> (Int32, Int32, Int32) raise @encode.EncodeFailure {
   if max_bytes < 0 || max_nodes < 1 || max_depth < 0 {
     raise @encode.OutputLimit
   }

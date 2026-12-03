@@ -7,7 +7,7 @@ priv enum RankingPolicy {
 
 ///|
 priv struct RankingRecord {
-  input : Int
+  input : Int32
   group : Array[@value.CheckedValue]
   candidate : @value.CheckedValue
   tie : Array[@value.CheckedValue]
@@ -90,61 +90,61 @@ priv struct RankingState {
   score_name : String?
   rank_name : String?
   tie : Array[String]
-  k : Int
+  k : Int32
   score_minimum : Double?
   score_maximum : Double?
   value_limits : @value.Limits
   mut input_recheck : @value.RecheckCursor?
   mut pending_field : (@schema.FieldName, @value.CheckedValue)?
-  mut name_probe : Int
-  name_offset : Ref[Int]
-  input_value_units : Ref[Int]
+  mut name_probe : Int32
+  name_offset : Ref[Int32]
+  input_value_units : Ref[Int32]
   mut comparison : RankingComparisonCursor?
-  comparison_units : Ref[Int]
+  comparison_units : Ref[Int32]
   mut phase : RankingPhase
-  mut input : Int
-  mut row : Int
-  mut field : Int
+  mut input : Int32
+  mut row : Int32
+  mut field : Int32
   mut group_values : Array[@value.CheckedValue?]
   mut candidate_value : @value.CheckedValue?
   mut tie_values : Array[@value.CheckedValue?]
   mut score_value : Double?
   mut rank_value : Double?
-  mut validation_index : Int
+  mut validation_index : Int32
   mut validated_group : Array[@value.CheckedValue]
   mut validated_tie : Array[@value.CheckedValue]
   mut records : Array[RankingRecord]
   mut record_scratch : Array[RankingRecord?]
-  scratch_slots : Ref[Int]
+  scratch_slots : Ref[Int32]
   mut record_order : RankingRecordOrder
-  mut width : Int
-  mut run_start : Int
-  mut middle : Int
-  mut run_end : Int
-  mut left_index : Int
-  mut right_index : Int
-  mut merge_index : Int
-  mut copy_index : Int
-  mut validate_index : Int
-  mut fusion_start : Int
-  mut fusion_end : Int
-  mut fusion_record : Int
-  mut fusion_input : Int
+  mut width : Int32
+  mut run_start : Int32
+  mut middle : Int32
+  mut run_end : Int32
+  mut left_index : Int32
+  mut right_index : Int32
+  mut merge_index : Int32
+  mut copy_index : Int32
+  mut validate_index : Int32
+  mut fusion_start : Int32
+  mut fusion_end : Int32
+  mut fusion_record : Int32
+  mut fusion_input : Int32
   mut fusion_score : Double
   mut fusion_maximum : Double?
   mut fusion_participates : Bool
   mut fused : Array[FusedRanking]
   mut fused_scratch : Array[FusedRanking?]
-  mut emit_index : Int
-  mut emit_rank : Int
+  mut emit_index : Int32
+  mut emit_rank : Int32
   mut emitted_group : Array[@value.CheckedValue]?
-  mut output_field : Int
+  mut output_field : Int32
   mut output_values : Array[@value.Value]
-  mut output_group_index : Int
+  mut output_group_index : Int32
   mut output_row : @execution.AdmittedOutputRowCursor?
-  output_row_units : Ref[Int]
-  output_field_slots : Ref[Int]
-  mut control_work_remaining : Int
+  output_row_units : Ref[Int32]
+  output_field_slots : Ref[Int32]
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -171,8 +171,8 @@ fn ranking_input_available_value(value : RankingInput) -> Bool {
 fn ranking_input_matches_operation(
   value : RankingInput,
   owner : @lower.BoundPrepared,
-  step : Int,
-  edge : Int,
+  step : Int32,
+  edge : Int32,
 ) -> Bool {
   match value {
     RankingProducer(read) =>
@@ -185,7 +185,7 @@ fn ranking_input_matches_operation(
 }
 
 ///|
-fn ranking_input_port(value : RankingInput) -> Int {
+fn ranking_input_port(value : RankingInput) -> Int32 {
   match value {
     RankingProducer(read) => @execution.producer_read_input_index(read)
     RankingSupplied(read) => @execution.supplied_relation_read_input_index(read)
@@ -201,7 +201,7 @@ fn ranking_input_schema(value : RankingInput) -> @schema.Schema {
 }
 
 ///|
-fn ranking_input_row_count(value : RankingInput) -> Int {
+fn ranking_input_row_count(value : RankingInput) -> Int32 {
   match value {
     RankingProducer(read) => @execution.producer_read_row_count(read)
     RankingSupplied(read) => @execution.supplied_relation_read_row_count(read)
@@ -211,8 +211,8 @@ fn ranking_input_row_count(value : RankingInput) -> Int {
 ///|
 fn ranking_input_recheck(
   value : RankingInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   limits : @value.Limits,
 ) -> @value.RecheckCursor? {
   guard @schema.field_at(ranking_input_schema(value), column) is Some(field) else {
@@ -249,14 +249,14 @@ struct RankingExecution {
   ]
   mut token : @bounded.Token?
   accepted : Ref[Bool]
-  scratch_slots : Ref[Int]
-  output_field_slots : Ref[Int]
-  comparison_units : Ref[Int]
-  output_row_units : Ref[Int]
-  input_value_units : Ref[Int]
-  max_noninterruptible_value_nodes : Int
-  name_offset : Ref[Int]
-  max_noninterruptible_value_bytes : Int
+  scratch_slots : Ref[Int32]
+  output_field_slots : Ref[Int32]
+  comparison_units : Ref[Int32]
+  output_row_units : Ref[Int32]
+  input_value_units : Ref[Int32]
+  max_noninterruptible_value_nodes : Int32
+  name_offset : Ref[Int32]
+  max_noninterruptible_value_bytes : Int32
 }
 
 ///|
@@ -268,14 +268,15 @@ pub enum RankingPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RankingIssue {
   InvalidRankingKernel
   InvalidRankingLimits
-  RankingInputUnavailable(Int)
-  InvalidRankingRecord(Int, Int)
-  DuplicateRankingCandidate(Int, Int)
-  InvalidRankingPosition(Int, Int)
-  ConflictingRankingTie(Int)
+  RankingInputUnavailable(Int32)
+  InvalidRankingRecord(Int32, Int32)
+  DuplicateRankingCandidate(Int32, Int32)
+  InvalidRankingPosition(Int32, Int32)
+  ConflictingRankingTie(Int32)
   RankingWorkspaceLimit
   RankingWorkLimit
   RankingNumeric(@numeric.Issue)
@@ -283,10 +284,10 @@ pub(all) enum RankingIssue {
   RankingOutput(@execution.CaptureIssue)
   RankingCompletion(@execution.TrustedOutputIssue)
   RankingExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
-fn ranking_checked_add(left : Int, right : Int) -> Int? {
+fn ranking_checked_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -295,7 +296,7 @@ fn ranking_checked_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn ranking_checked_multiply(left : Int, right : Int) -> Int? {
+fn ranking_checked_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -305,13 +306,13 @@ fn ranking_checked_multiply(left : Int, right : Int) -> Int? {
 
 ///|
 fn ranking_workspace(
-  rows : Int,
-  by : Int,
-  tie : Int,
-  logical_inputs : Int,
-  physical_inputs : Int,
-  max_value_depth? : Int = 0,
-) -> Int? {
+  rows : Int32,
+  by : Int32,
+  tie : Int32,
+  logical_inputs : Int32,
+  physical_inputs : Int32,
+  max_value_depth~ : Int32 = 0,
+) -> Int32? {
   // Output keys are flat KeyComparable values. The row scope needs width+1
   // borrowed slots and one shared text-measurement frame: (by+3)+2.
   // A pending input owns at most one continuation per admitted depth,
@@ -488,7 +489,7 @@ fn store_ranking_record(state : RankingState) -> Result[Unit, RankingIssue] {
 }
 
 ///|
-fn ranking_capped_end(start : Int, width : Int, count : Int) -> Int {
+fn ranking_capped_end(start : Int32, width : Int32, count : Int32) -> Int32 {
   if width >= count - start {
     count
   } else {
@@ -1016,7 +1017,7 @@ fn ranking_output_row_issue(
 ///|
 fn ranking_step(
   state : RankingState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, RankingIssue] {
   let mut used = 0
@@ -1439,7 +1440,7 @@ fn cleanup_ranking_state(state : RankingState) -> Bool {
 ///|
 fn prepared_ranking_policy(
   prepared : @lower.PreparedVector,
-  input_count : Int,
+  input_count : Int32,
 ) -> RankingPolicy? {
   match @lower.vector_ranking_policy(prepared) {
     Some(@lower.RankingMaximum) if input_count == 2 => Some(Maximum)
@@ -1452,7 +1453,10 @@ fn prepared_ranking_policy(
 }
 
 ///|
-fn prepared_ranking_names(count : Int, at : (Int) -> String?) -> Array[String]? {
+fn prepared_ranking_names(
+  count : Int32,
+  at : (Int32) -> String?,
+) -> Array[String]? {
   let values : Array[String] = []
   for index in 0..<count {
     guard at(index) is Some(value) else { return None }
@@ -1466,14 +1470,14 @@ pub fn start_ranking(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   inputs : Array[@execution.ProducerRead],
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit? : Int? = None,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit~ : Int32? = None,
 ) -> Result[RankingExecution, RankingIssue] {
   start_ranking_inputs(
     control,
@@ -1495,14 +1499,14 @@ pub fn start_ranking_inputs(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   inputs : Array[RankingInput],
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit? : Int? = None,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit~ : Int32? = None,
 ) -> Result[RankingExecution, RankingIssue] {
   let control_work_limit = control_work_limit.unwrap_or(limits.max_work)
   if max_rows < 0 ||
@@ -1561,7 +1565,7 @@ pub fn start_ranking_inputs(
   }
   // Physical receiving ports and authored operation positions are distinct.
   // One exact input can occur at several positions without losing its order.
-  let by_port : Map[Int, (RankingInput, Bool)] = Map([])
+  let by_port : Map[Int32, (RankingInput, Bool)] = Map([])
   for input in inputs {
     let port = ranking_input_port(input)
     if port < 0 || by_port.contains(port) {
@@ -1749,7 +1753,7 @@ pub fn start_ranking_inputs(
 ///|
 pub fn advance_ranking(
   value : RankingExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[RankingPoll, RankingIssue] {
   guard value.token is Some(token) else {
     return Err(RankingExecutionIssue(@bounded.Terminal))
@@ -1779,51 +1783,51 @@ pub fn advance_ranking(
 ///|
 pub fn ranking_max_noninterruptible_value_nodes(
   value : RankingExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
 /// Structural sort scratch retained by the current bounded phase.
-pub fn ranking_scratch_slots(value : RankingExecution) -> Int {
+pub fn ranking_scratch_slots(value : RankingExecution) -> Int32 {
   value.scratch_slots.val
 }
 
 ///|
 /// Charged key units visited by the current execution, cleared by cleanup.
-pub fn ranking_comparison_units(value : RankingExecution) -> Int {
+pub fn ranking_comparison_units(value : RankingExecution) -> Int32 {
   value.comparison_units.val
 }
 
 ///|
 /// Output fields retained by the current bounded row assembly phase.
-pub fn ranking_output_field_slots(value : RankingExecution) -> Int {
+pub fn ranking_output_field_slots(value : RankingExecution) -> Int32 {
   value.output_field_slots.val
 }
 
 ///|
 /// Charged shared row-cursor polls, cleared by stopped cleanup.
-pub fn ranking_output_row_units(value : RankingExecution) -> Int {
+pub fn ranking_output_row_units(value : RankingExecution) -> Int32 {
   value.output_row_units.val
 }
 
 ///|
 /// Charged input-value recheck polls, cleared only by stopped cleanup.
-pub fn ranking_input_value_units(value : RankingExecution) -> Int {
+pub fn ranking_input_value_units(value : RankingExecution) -> Int32 {
   value.input_value_units.val
 }
 
 ///|
 /// Read-only fixture observation of retained reference matching, cleared by
 /// stopped cleanup. This is not input admission or completion evidence.
-pub fn ranking_name_offset(value : RankingExecution) -> Int {
+pub fn ranking_name_offset(value : RankingExecution) -> Int32 {
   value.name_offset.val
 }
 
 ///|
 pub fn ranking_max_noninterruptible_value_bytes(
   value : RankingExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_bytes
 }
 

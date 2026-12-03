@@ -21,13 +21,13 @@ priv struct BeforeAdmission {
 
 ///|
 priv enum BeforePoll {
-  BeforeContinue(work~ : Int)
-  BeforeComplete(work~ : Int)
-  BeforeFailed(Issue, work~ : Int)
+  BeforeContinue(work~ : Int32)
+  BeforeComplete(work~ : Int32)
+  BeforeFailed(Issue, work~ : Int32)
 }
 
 ///|
-fn before_workspace_slots(limits : Limits) -> Int? {
+fn before_workspace_slots(limits : Limits) -> Int32? {
   // The admitted record and its object-name/sort indexes coexist with the base
   // body. Recheck/equality continuations also coexist with the checked record.
   guard checked_add(limits.max_identity_nodes, limits.max_identity_nodes)
@@ -70,7 +70,7 @@ fn start_before(
 }
 
 ///|
-fn advance_before(check : BeforeAdmission, quantum : Int) -> BeforePoll {
+fn advance_before(check : BeforeAdmission, quantum : Int32) -> BeforePoll {
   let mut used = 0
   while used < quantum {
     match check.phase {

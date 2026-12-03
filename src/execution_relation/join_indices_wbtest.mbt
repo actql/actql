@@ -206,7 +206,7 @@ test "composite equality uses every ordered pair and never matches a null compon
 test "join indices accept independently selected layouts without row materialization" {
   let owner = row_owner("")
   let captured = capture_values(owner, 0, max_rows=2, run_limits().input_values).unwrap()
-  let mut expected : (Int, Int)? = None
+  let mut expected : (Int32, Int32)? = None
   for left_layout in [RowLayout, ValueColumns, TypedColumns] {
     for right_layout in [RowLayout, ValueColumns, TypedColumns] {
       let left = layout_relation(captured, left_layout)

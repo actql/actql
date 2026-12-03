@@ -51,7 +51,7 @@ fn[T] LocalCommandBusinessPreparation::with_model_driver_read(
   self : Self,
   business : LocalCommandBusinessOriginal,
   step : () -> T raise ClientStop,
-  trace_dependency? : Bool = false,
+  trace_dependency~ : Bool = false,
 ) -> T raise ClientStop {
   guard business.active && business.operation is Some(operation) else {
     if trace_dependency {
@@ -99,14 +99,14 @@ fn[T] LocalCommandBusinessPreparation::with_model_driver_read(
 // Acceptance stage 13 is the existing original Read/return boundary inside
 // the receiving callback. Its original exception stays with the same owner.
 extern "C" fn native_model_dependency_read_failure(
-  stage : Int,
-  reason : Int,
+  stage : Int32,
+  reason : Int32,
 ) -> Unit = "actql_native_model_dependency_failure"
 
 ///|
 fn native_dependency_phase_reason(
   issue : @local_host.NativeLocalStoreOperationIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     StoreOperationUnavailable => 1
     StoreOperationForeignOriginal => 2
@@ -120,7 +120,7 @@ fn native_dependency_phase_reason(
 ///|
 fn native_dependency_body_reason(
   issue : @local_host.NativeClientMockModelIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     ForeignOriginal => 30
     Original(ConfigurationLimit) => 31
@@ -147,7 +147,7 @@ fn LocalCommandBusinessPreparation::retain_model_output_dependencies(
   self : Self,
   business : LocalCommandBusinessOriginal,
   model : LocalCommandModelRun,
-  task : Int,
+  task : Int32,
   inputs : @local_host.NativeWholeModelResultInputs,
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Bool {
@@ -213,8 +213,8 @@ fn LocalCommandBusinessPreparation::drive_configured_model_task(
   model : LocalCommandModelRun,
   run : LocalRunInstallation,
   reference : @local_host.NativeClientSubmissionReference,
-  task : Int,
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
+  task : Int32,
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
 ) -> Result[Unit, @local_values.LocalValuesExecutionIssue] {
   let mut selected = None
   for index, graph in model.graphs {

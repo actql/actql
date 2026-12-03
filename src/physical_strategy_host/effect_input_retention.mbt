@@ -4,7 +4,7 @@
 /// allocate, acquire a new pin or revive a released consumer.
 pub fn captured_effect_input_retained(
   inputs : CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   input : CapturedEffectInput,
 ) -> Bool {
   inputs.live &&

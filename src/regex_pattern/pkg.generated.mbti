@@ -8,9 +8,9 @@ import {
 }
 
 // Values
-pub fn capture_count(Pattern) -> Int
+pub fn capture_count(Pattern) -> Int32
 
-pub fn capture_span(Match, Int) -> Span?
+pub fn capture_span(Match, Int32) -> Span?
 
 pub fn cid(Pattern) -> String
 
@@ -20,62 +20,66 @@ pub fn emit_preimage(Pattern, @encode_core.Writer) -> Unit raise @encode_core.En
 
 pub fn match_span(Match) -> Span
 
-pub fn node_at(Pattern, Int) -> Node?
+pub fn node_at(Pattern, Int32) -> Node?
 
-pub fn node_count(Pattern) -> Int
+pub fn node_count(Pattern) -> Int32
 
 pub fn nullable(Pattern) -> Bool
 
 pub fn parse(String, Limits) -> Result[Pattern, Issue]
 
-pub fn root(Pattern) -> Int
+pub fn root(Pattern) -> Int32
 
 pub fn start_search(Pattern, String, SearchOptions, reserve~ : (@decode_shape.CollectionConstructionExtent) -> Bool) -> Result[Search, SearchIssue]
 
-pub fn usage(Pattern) -> (Int, Int, Int)
+pub fn usage(Pattern) -> (Int32, Int32, Int32)
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum ClassItem {
-  Scalar(Int)
-  Range(Int, Int)
+  Scalar(Int32)
+  Range(Int32, Int32)
   Escape(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
-  InvalidUnicode(Int)
+  InvalidUnicode(Int32)
   NonCanonicalText
-  InvalidSyntax(Int)
-  InvalidRange(Int)
-  InvalidQuantifier(Int)
-  QuantifierOutOfRange(Int)
-  NullableRepeat(Int)
-} derive(Eq, @debug.Debug)
+  InvalidSyntax(Int32)
+  InvalidRange(Int32)
+  InvalidQuantifier(Int32)
+  QuantifierOutOfRange(Int32)
+  NullableRepeat(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_input_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
-} derive(Eq, @debug.Debug)
+  max_input_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
+}
 
 type Match
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Node {
-  Literal(Int)
+  Literal(Int32)
   ClassEscape(String)
   CharacterClass(Bool, Array[ClassItem])
   Dot
   Anchor(String)
-  Capture(Int, Int)
-  Sequence(Array[Int])
-  Alternation(Array[Int])
-  Repeat(Double, Double?, Int)
-} derive(Eq, @debug.Debug)
+  Capture(Int32, Int32)
+  Sequence(Array[Int32])
+  Alternation(Array[Int32])
+  Repeat(Double, Double?, Int32)
+}
 
 type Pattern
 
@@ -83,19 +87,21 @@ type Search
 pub fn Search::advance(Self) -> SearchPoll
 pub fn Search::cancel(Self) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SearchIssue {
   InvalidSearchOptions
-  MalformedInput(Int)
+  MalformedInput(Int32)
   SearchWorkspaceLimit
   SearchCancelled
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SearchOptions {
-  from : Int
+  from : Int32
   multiline : Bool
   dot_all : Bool
-  max_entries : Int
-} derive(Eq, @debug.Debug)
+  max_entries : Int32
+}
 
 pub enum SearchPoll {
   SearchContinue
@@ -104,10 +110,11 @@ pub enum SearchPoll {
   SearchTerminal
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Span {
-  start : Int
-  end : Int
-} derive(Eq, @debug.Debug)
+  start : Int32
+  end : Int32
+}
 
 // Type aliases
 

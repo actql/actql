@@ -11,11 +11,12 @@ pub fn observe_read_construction_geometry(
 /// Original typed values coexist; traversal/maps/normalization are sequential
 /// scratch. All source Strings/index/span backing stays borrowed. Shared units
 /// are not byte tariffs, an allocation measurement, policy or admission grant.
+#derive(Eq, Debug)
 pub(all) struct ReadConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn read_construction_inventory(
@@ -66,9 +67,9 @@ pub fn read_construction_inventory(
     g.max_fields,
   ).unwrap()
   let pairs = Int64::max(type_keys.pairs, name_keys.pairs)
-  let maps = Int::max(type_keys.maps, name_keys.maps).to_int64()
+  let maps = Int32::max(type_keys.maps, name_keys.maps).to_int64()
   let entries = Int64::max(type_keys.map_entries, name_keys.map_entries)
-  let pair_arrays = Int::max(type_keys.pair_arrays, name_keys.pair_arrays).to_int64()
+  let pair_arrays = Int32::max(type_keys.pair_arrays, name_keys.pair_arrays).to_int64()
   let child = @decode.indexed_child_construction_extent()
   // Pending Read/Build frames2N H4N R6N W, their Cursor N H2N RN W.
   // Pinned in-place sort has at most3 views,2 scalar tuples,1 Some per active

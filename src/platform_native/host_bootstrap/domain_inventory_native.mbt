@@ -2,21 +2,22 @@
 /// Same-domain physical observations, including controls and pending extents.
 /// Peak is retained within the original holding; none of these fields grants
 /// capacity, proves input adequacy, or acknowledges retirement.
+#derive(Eq, Debug)
 pub(all) struct NativeDomainInventory {
   capacity_bytes : Int64
   page_bytes : Int64
   control_bytes : Int64
   occupied_bytes : Int64
   peak_occupied_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 #borrow(domain, output)
 extern "C" fn domain_inventory_ffi(
   domain : PhysicalExtentDomain,
   output : FixedArray[Int64],
-  count : Int,
-) -> Int = "actql_bootstrap_domain_inventory"
+  count : Int32,
+) -> Int32 = "actql_bootstrap_domain_inventory"
 
 ///|
 /// Observe this original without entering or replacing its physical scope.

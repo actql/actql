@@ -28,7 +28,7 @@ pub fn[C, Q, A] register_query_evidence_issuer(
   contracts : C,
   requirement : Q,
   process_nonce : String,
-  max_nonce_chars : Int,
+  max_nonce_chars : Int32,
   issuer_kind : String,
   transport_matches : (A) -> Bool,
 ) -> Result[QueryEvidenceRegistration[C, Q, A], QueryEvidenceCustodyIssue] {
@@ -182,8 +182,8 @@ pub struct QueryEvidenceCaptured[I, A, R] {
   issued : QueryEvidenceIssued[I, A, R]
   document : @encode.EncodedDocument
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -456,7 +456,7 @@ pub fn[I, A, R] bind_captured_query_evidence_input(
   attempt : A,
   retention : R,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   state_live : () -> Bool,
 ) -> Result[@execution.BoundProducerInput, QueryEvidenceConsumerIssue] {
@@ -491,7 +491,7 @@ pub fn[I, A, R] bind_captured_query_evidence_input(
 ///|
 pub fn[I, A, R] query_evidence_record_at(
   issued : QueryEvidenceIssued[I, A, R],
-  index : Int,
+  index : Int32,
 ) -> (@encode.EncodedDocument, String)? {
   query_record_artifact_at(issued.artifacts, index)
 }
@@ -513,6 +513,6 @@ pub fn[I, A, R] query_evidence_capture_cid(
 ///|
 pub fn[I, A, R] query_evidence_capture_usage(
   captured : QueryEvidenceCaptured[I, A, R],
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (captured.bytes, captured.nodes)
 }

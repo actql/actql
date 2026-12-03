@@ -8,6 +8,7 @@ struct ResultOrderingEvidence {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultOrderingEvidenceIssue {
   WrongDefinition
   WrongDerivation
@@ -19,9 +20,10 @@ pub(all) enum ResultOrderingEvidenceIssue {
   OrderingMismatch
   WitnessMismatch
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultArtifactEvidenceIssue {
   ArtifactWrongContract
   ArtifactDefinitionMismatch
@@ -32,9 +34,10 @@ pub(all) enum ResultArtifactEvidenceIssue {
   ArtifactRetentionMismatch
   ArtifactMissingDerivation
   ArtifactEncoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultEvidenceSetIssue {
   ResultEvidenceCount
   ResultEvidenceMissingDefinition
@@ -44,9 +47,10 @@ pub(all) enum ResultEvidenceSetIssue {
   ResultEvidenceDuplicate
   ResultEvidenceArtifact(ResultArtifactEvidenceIssue)
   ResultEvidenceOrdering(ResultOrderingEvidenceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultArtifactIssuanceIssue {
   ArtifactIssuanceWrongContract
   ArtifactIssuancePolicyMismatch
@@ -54,7 +58,7 @@ pub(all) enum ResultArtifactIssuanceIssue {
   ArtifactIssuanceEncoding
   ArtifactIssuanceContract(PublicationContractIssue)
   ArtifactIssuanceEvidence(ResultArtifactEvidenceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn exact_occurrence_order(value : @json.CanonicalValue) -> Bool {
@@ -308,7 +312,7 @@ fn emit_complete_result_artifact_body(
   logical_value_cid : String,
   result_schema_cid : String,
   ordering_evidence_cid : String,
-  actual_row_count : Int,
+  actual_row_count : Int32,
   effective_data_policy_cid : String,
   retention_cid : String,
   derivation_cid : String,
@@ -351,10 +355,10 @@ pub fn issue_complete_result_artifact(
   invocation : PublicationContract,
   evidence : ResultOrderingEvidence,
   retention : PublicationContract,
-  actual_row_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  actual_row_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, ResultArtifactIssuanceIssue] {
   if definition.name != "result_definition" ||
     invocation.name != "run_invocation" ||
@@ -382,10 +386,10 @@ pub fn issue_complete_local_result_artifact(
   local_invocation_cid : String,
   evidence : ResultOrderingEvidence,
   retention : PublicationContract,
-  actual_row_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  actual_row_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, ResultArtifactIssuanceIssue] {
   if !valid_cid(local_definition_cid) ||
     !valid_cid(local_invocation_cid) ||
@@ -404,10 +408,10 @@ fn issue_complete_artifact_for_producer(
   invocation_cid : String,
   evidence : ResultOrderingEvidence,
   retention : PublicationContract,
-  actual_row_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  actual_row_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, ResultArtifactIssuanceIssue] {
   if actual_row_count < 0 {
     return Err(ArtifactIssuanceInvalidRows)

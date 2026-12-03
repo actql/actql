@@ -4,8 +4,8 @@ import {validateObligationReads, validateProfileObligationCoverage} from './chec
 
 const complete = [
   'pub fn pending_validations(Checked) -> Array[Obligation]',
-  'pub fn pending_validation_count(Checked) -> Int',
-  'pub fn pending_validation_at(Checked, Int) -> Obligation?',
+  'pub fn pending_validation_count(Checked) -> Int32',
+  'pub fn pending_validation_at(Checked, Int32) -> Obligation?',
 ].join('\n');
 test('indexed obligation coverage checks count, item type and input owner', () => {
   assert.equal(validateObligationReads(complete, 'fixture'), 1);
@@ -13,7 +13,7 @@ test('indexed obligation coverage checks count, item type and input owner', () =
     complete.split('\n').filter(l => !l.includes('_count(')).join('\n'),
     complete.split('\n').filter(l => !l.includes('_at(')).join('\n'),
     complete.replace('-> Obligation?', '-> Other?'),
-    complete.replace('_at(Checked, Int)', '_at(Foreign, Int)'),
+    complete.replace('_at(Checked, Int32)', '_at(Foreign, Int32)'),
   ]) assert.throws(() => validateObligationReads(broken, 'fixture'));
 });
 test('new obligation arrays cannot silently omit indexed reads', () => {

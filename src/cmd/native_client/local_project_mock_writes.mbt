@@ -291,8 +291,8 @@ fn LocalProjectMockWriteInstallation::file_target_initial_read_capacity(
 fn LocalProjectMockWriteInstallation::file_target_read_capacity(
   self : Self,
   provider : @row_file.NativeRelationFilePreparedProvider,
-  response_bytes? : Int? = None,
-  ordered_wire_utf16? : Int? = None,
+  response_bytes~ : Int32? = None,
+  ordered_wire_utf16~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   if self.write.writable_fields.is_empty() {
     @row_file.native_relation_file_delete_target_read_io_capacity(
@@ -477,7 +477,7 @@ fn LocalProjectMockDeclarations::bind_runtime(
 ///|
 fn LocalProjectMockDeclarations::update_aliases(
   self : Self,
-  visible? : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
+  visible~ : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
 ) -> Array[Json] {
   let result : Array[Json] = []
   if self.closing || self.retired || self.model_failure is Some(_) {

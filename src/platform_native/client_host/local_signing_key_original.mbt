@@ -80,7 +80,7 @@ fn read_local_signing_installation_projection(
   host : NativeLocalHostConnection,
   file : NativeLocalSelectedFile,
   payload : Bytes,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
   read_local_signing_installation_record(host, file, payload, capture~).map(record => {
     record.0
@@ -92,7 +92,7 @@ fn read_local_signing_installation_record(
   host : NativeLocalHostConnection,
   file : NativeLocalSelectedFile,
   payload : Bytes,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[
   (Bytes, @credential.LocalSigningPublicKey?),
   NativeLocalAdoptionIssue,
@@ -142,8 +142,8 @@ fn NativeLocalHostConnection::require_distinct_signing_key_locked(
   self : NativeLocalHostConnection,
   own_file : NativeLocalSelectedFile,
   original : Bytes,
-  capture? : NativeLocalJournalCapture? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let own_wire = @utf8.decode(own_file.body) catch {
     _ => return Err(CustodyLost)

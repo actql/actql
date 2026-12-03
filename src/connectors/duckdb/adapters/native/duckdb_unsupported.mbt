@@ -31,7 +31,7 @@ pub fn Library::version(_self : Library) -> String {
 pub fn Library::open_database(
   _self : Library,
   limits : NativeDuckDBOpenLimits,
-  path? : String = "",
+  path~ : String = "",
 ) -> Result[Database, NativeDuckDBIssue] {
   ignore(limits)
   ignore(path)
@@ -72,10 +72,10 @@ pub fn Database::rollback_transaction(
 pub fn Database::stream_query(
   _self : Database,
   sql : String,
-  max_columns : Int,
+  max_columns : Int32,
   max_rows : Int64,
-  max_chunk_rows : Int,
-  max_chunk_bytes : Int,
+  max_chunk_rows : Int32,
+  max_chunk_bytes : Int32,
 ) -> Result[Query, NativeDuckDBIssue] {
   ignore(sql)
   ignore(max_columns)
@@ -89,10 +89,10 @@ pub fn Database::stream_query(
 pub fn Database::prepare_stream_query(
   _self : Database,
   sql : String,
-  max_columns : Int,
+  max_columns : Int32,
   max_rows : Int64,
-  max_chunk_rows : Int,
-  max_chunk_bytes : Int,
+  max_chunk_rows : Int32,
+  max_chunk_bytes : Int32,
 ) -> Result[Query, NativeDuckDBIssue] {
   ignore(sql)
   ignore(max_columns)
@@ -103,14 +103,14 @@ pub fn Database::prepare_stream_query(
 }
 
 ///|
-pub fn Query::parameter_count(_self : Query) -> Int {
+pub fn Query::parameter_count(_self : Query) -> Int32 {
   0
 }
 
 ///|
 pub fn Query::bind_parameter(
   _self : Query,
-  index : Int,
+  index : Int32,
   parameter : NativeDuckDBParameter,
 ) -> Result[Unit, NativeDuckDBIssue] {
   ignore(index)

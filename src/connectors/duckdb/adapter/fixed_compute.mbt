@@ -5,7 +5,7 @@ struct FixedCompute {
   imports : Array[FixedImport]
   query : FixedQuery
   join_inputs : FixedJoinInputs?
-  output_ceiling : Int?
+  output_ceiling : Int32?
 }
 
 ///|
@@ -90,12 +90,12 @@ pub fn prepare_fixed_compute(
 }
 
 ///|
-pub fn fixed_compute_import(value : FixedCompute, port : Int) -> FixedImport? {
+pub fn fixed_compute_import(value : FixedCompute, port : Int32) -> FixedImport? {
   value.imports.get(port)
 }
 
 ///|
-pub fn fixed_compute_import_count(value : FixedCompute) -> Int {
+pub fn fixed_compute_import_count(value : FixedCompute) -> Int32 {
   value.imports.length()
 }
 
@@ -105,7 +105,7 @@ pub fn fixed_compute_import_count(value : FixedCompute) -> Int {
 /// tighten the selected ceiling, never be waived by backend choice.
 pub fn prepare_fixed_join_compute(
   inputs : FixedJoinInputs,
-  max_output_rows : Int,
+  max_output_rows : Int32,
 ) -> Result[FixedCompute, NativeQueryIssue] {
   if max_output_rows < 0 {
     return Err(InvalidLimits)
@@ -157,7 +157,7 @@ pub fn fixed_compute_inputs_match(
 }
 
 ///|
-pub fn fixed_compute_join_output_ceiling(value : FixedCompute) -> Int? {
+pub fn fixed_compute_join_output_ceiling(value : FixedCompute) -> Int32? {
   value.output_ceiling
 }
 
@@ -169,7 +169,7 @@ pub fn fixed_compute_query(value : FixedCompute) -> FixedQuery {
 ///|
 /// Checked output width used to reserve managed measurement metadata when a
 /// standard fixed task publishes through the managed profile.
-pub fn fixed_compute_output_column_count(value : FixedCompute) -> Int {
+pub fn fixed_compute_output_column_count(value : FixedCompute) -> Int32 {
   @lower.preparation_schema_at(
     @lower.bound_preparation(fixed_query_owner(value.query)),
     fixed_query_target(value.query),

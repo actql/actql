@@ -2,7 +2,7 @@
 /// The inspected cardinality choice, retaining conditional key evidence and any
 /// assertion separately. None is unproven, not an inferred many-to-many claim.
 pub struct JoinCardinalitySelection {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   evidence : @pipeline.JoinEvidence
 }
@@ -28,10 +28,11 @@ pub struct JoinRowOrderCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JoinInputValidationRule {
   AssertCardinality(@join.Cardinality)
   RejectNullKeyComponents
-} derive(Eq, Debug)
+}
 
 ///|
 /// Validate the exact authored key tuples on the indicated inputs. This is a
@@ -57,15 +58,16 @@ pub struct JoinIdentityCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JoinRequirementIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOccurrence(Int)
-  MissingEvidence(Int)
-  MissingStableIdentity(Int)
-  MissingCapacity(Int)
-  KeyEvidence(Int, @evidence.IssueKind)
-} derive(Eq, Debug)
+  ForeignOccurrence(Int32)
+  MissingEvidence(Int32)
+  MissingStableIdentity(Int32)
+  MissingCapacity(Int32)
+  KeyEvidence(Int32, @evidence.IssueKind)
+}
 
 ///|
 /// Consume cached evidence and the selected producer's capacity applications.
@@ -75,8 +77,8 @@ pub(all) enum JoinRequirementIssue {
 /// is a future execution obligation, not a new total-order witness.
 pub fn link_program_join_requirements(
   index : ProgramOperationResolutionIndex,
-  max_work : Int,
-  max_links : Int,
+  max_work : Int32,
+  max_links : Int32,
 ) -> Result[ProgramOperationResolutionIndex, JoinRequirementIssue] {
   if max_work < 0 || max_links < 0 {
     return Err(InvalidLimits)

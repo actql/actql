@@ -50,7 +50,7 @@ fn update_target_fixture(kind : String) -> @environment.MappingContractShapes {
 }
 
 ///|
-fn update_target_alias() -> UpdateTargetAlias {
+fn update_target_alias() -> @query_program.UpdateTargetAlias {
   {
     name: [
       { value: "salesforce", quoted: false, },
@@ -63,8 +63,10 @@ fn update_target_alias() -> UpdateTargetAlias {
 }
 
 ///|
-fn update_target_publication(kind : String) -> UpdateTargetPublication {
-  bind_update_target_publication(
+fn update_target_publication(
+  kind : String,
+) -> @query_program.UpdateTargetPublication {
+  @query_program.bind_update_target_publication(
     update_target_fixture(kind),
     [update_target_alias()],
     100,
@@ -74,18 +76,18 @@ fn update_target_publication(kind : String) -> UpdateTargetPublication {
 ///|
 test "logical UPDATE selects the sole authoritative structural Mapping" {
   let publication = update_target_publication("one")
-  let selected = resolve_update_target_binding(
+  let selected = @query_program.resolve_update_target_binding(
     publication,
     update_target_alias().name,
     None,
     100,
   ).unwrap()
   assert_eq(
-    resolved_update_target(selected),
+    @query_program.resolved_update_target(selected),
     ("connector://crm/account", "mapping:crm.account.v1"),
   )
   assert_eq(
-    resolved_update_target_identity(selected),
+    @query_program.resolved_update_target_identity(selected),
     (
       "sha256:357b96a0a3689ea558d3954dd8d26b47b902dccaf6f103131e7efcf26d7494d3",
       "sha256:8806f951f0eba711a67aa15619f5f892d505983e5d8c47479cf5798d60f75fcd",
@@ -97,7 +99,7 @@ test "logical UPDATE selects the sole authoritative structural Mapping" {
 ///|
 test "logical UPDATE zero and missing authoritative alias refuse" {
   assert_eq(
-    resolve_update_target_binding(
+    @query_program.resolve_update_target_binding(
       update_target_publication("zero"),
       update_target_alias().name,
       None,
@@ -105,13 +107,18 @@ test "logical UPDATE zero and missing authoritative alias refuse" {
     ).unwrap_err(),
     UnresolvedMapping,
   )
-  let absent = bind_update_target_publication(
+  let absent = @query_program.bind_update_target_publication(
     update_target_fixture("one"),
     [],
     100,
   ).unwrap()
   assert_eq(
-    resolve_update_target_binding(absent, update_target_alias().name, None, 100).unwrap_err(),
+    @query_program.resolve_update_target_binding(
+      absent,
+      update_target_alias().name,
+      None,
+      100,
+    ).unwrap_err(),
     UnresolvedTarget,
   )
   let name : Array[@query.NamePart] = [
@@ -119,7 +126,7 @@ test "logical UPDATE zero and missing authoritative alias refuse" {
     { value: "Accounts", quoted: false, },
   ]
   assert_eq(
-    resolve_update_target_binding(
+    @query_program.resolve_update_target_binding(
       update_target_publication("one"),
       name,
       None,
@@ -133,7 +140,7 @@ test "logical UPDATE zero and missing authoritative alias refuse" {
 test "all structural candidates count despite different SET types or permissions" {
   let publication = update_target_publication("multiple")
   assert_eq(
-    resolve_update_target_binding(
+    @query_program.resolve_update_target_binding(
       publication,
       update_target_alias().name,
       None,
@@ -142,14 +149,14 @@ test "all structural candidates count despite different SET types or permissions
     AmbiguousMapping,
   )
   for mapping in ["mapping:crm.account.v1", "mapping:crm.account.other.v1"] {
-    let selected = resolve_update_target_binding(
+    let selected = @query_program.resolve_update_target_binding(
       publication,
       update_target_alias().name,
       Some({ value: mapping, quoted: true, }),
       100,
     ).unwrap()
     assert_eq(
-      resolved_update_target(selected),
+      @query_program.resolved_update_target(selected),
       ("connector://crm/account", mapping),
     )
   }
@@ -163,7 +170,7 @@ test "explicit logical UPDATE Mapping must match the concrete target" {
       "mapping:crm.contact.v1", "mapping:missing.v1", "Mapping:crm.account.v1",
     ] {
     assert_eq(
-      resolve_update_target_binding(
+      @query_program.resolve_update_target_binding(
         publication,
         update_target_alias().name,
         Some({ value: mapping, quoted: true, }),
@@ -177,13 +184,18 @@ test "explicit logical UPDATE Mapping must match the concrete target" {
 ///|
 test "conflicting positive aliases do not choose the first installation" {
   let target_alias = update_target_alias()
-  let publication = bind_update_target_publication(
+  let publication = @query_program.bind_update_target_publication(
     update_target_fixture("one"),
     [target_alias, target_alias],
     100,
   ).unwrap()
   assert_eq(
-    resolve_update_target_binding(publication, target_alias.name, None, 100).unwrap_err(),
+    @query_program.resolve_update_target_binding(
+      publication,
+      target_alias.name,
+      None,
+      100,
+    ).unwrap_err(),
     AmbiguousTarget,
   )
 }
@@ -191,7 +203,7 @@ test "conflicting positive aliases do not choose the first installation" {
 ///|
 test "malformed hidden Mapping rules cannot disappear from candidate coverage" {
   assert_eq(
-    bind_update_target_publication(
+    @query_program.bind_update_target_publication(
       update_target_fixture("invalid"),
       [update_target_alias()],
       100,
@@ -204,16 +216,20 @@ test "malformed hidden Mapping rules cannot disappear from candidate coverage" {
 test "logical UPDATE candidate work is bounded before traversal" {
   let mappings = update_target_fixture("one")
   assert_eq(
-    bind_update_target_publication(mappings, [update_target_alias()], 7).unwrap_err(),
+    @query_program.bind_update_target_publication(
+      mappings,
+      [update_target_alias()],
+      7,
+    ).unwrap_err(),
     WorkLimit,
   )
-  let publication = bind_update_target_publication(
+  let publication = @query_program.bind_update_target_publication(
     mappings,
     [update_target_alias()],
     8,
   ).unwrap()
   assert_eq(
-    resolve_update_target_binding(
+    @query_program.resolve_update_target_binding(
       publication,
       update_target_alias().name,
       None,
@@ -222,7 +238,7 @@ test "logical UPDATE candidate work is bounded before traversal" {
     WorkLimit,
   )
   assert_true(
-    resolve_update_target_binding(
+    @query_program.resolve_update_target_binding(
       publication,
       update_target_alias().name,
       None,
@@ -236,7 +252,7 @@ test "logical UPDATE candidate work is bounded before traversal" {
 test "logical UPDATE publication owns alias arrays" {
   let target_alias = update_target_alias()
   let aliases = [target_alias]
-  let publication = bind_update_target_publication(
+  let publication = @query_program.bind_update_target_publication(
     update_target_fixture("one"),
     aliases,
     100,
@@ -245,7 +261,8 @@ test "logical UPDATE publication owns alias arrays" {
   target_alias.name.clear()
   let name = update_target_alias().name
   assert_true(
-    resolve_update_target_binding(publication, name, None, 100) is Ok(_),
+    @query_program.resolve_update_target_binding(publication, name, None, 100)
+    is Ok(_),
   )
 }
 
@@ -253,7 +270,7 @@ test "logical UPDATE publication owns alias arrays" {
 test "logical UPDATE lowers to the same explicit concrete Program" {
   let suffix = " FROM RESULT updates ID x SET (Name = y)"
   let prefix = "FROM pair |> RESULT updates |> EFFECT UPDATE "
-  let full = compile(
+  let full = @query_program.compile(
     @query.parse_query(
       prefix +
       "TARGET 'connector://crm/account' MAPPING `mapping:crm.account.v1`" +
@@ -275,7 +292,7 @@ test "logical UPDATE lowers to the same explicit concrete Program" {
     target in [
       "salesforce.Account", "salesforce.Account MAPPING `mapping:crm.account.v1`",
     ] {
-    let short = compile(
+    let short = @query_program.compile(
       @query.parse_query(prefix + target + suffix, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -284,7 +301,7 @@ test "logical UPDATE lowers to the same explicit concrete Program" {
     assert_eq(semantic(short), semantic(full))
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         prefix + "salesforce.Account" + suffix,
         syntax_limits(),
@@ -333,43 +350,46 @@ test "common UPDATE publication rejects a foreign or replaced environment" {
 ///|
 test "concrete UPDATE binding shares installed selection without alias lookup" {
   let mappings = update_target_fixture("multiple")
-  let publication = bind_update_target_publication(
+  let publication = @query_program.bind_update_target_publication(
     mappings,
     [update_target_alias()],
     100,
   ).unwrap()
-  let selected = resolve_concrete_update_target_binding(
+  let selected = @query_program.resolve_concrete_update_target_binding(
     publication, "connector://crm/account", "mapping:crm.account.v1", 100,
   ).unwrap()
-  let logical = resolve_update_target_binding(
+  let logical = @query_program.resolve_update_target_binding(
     publication,
     update_target_alias().name,
     Some({ value: "mapping:crm.account.v1", quoted: true, }),
     100,
   ).unwrap()
-  assert_eq(resolved_update_target(selected), resolved_update_target(logical))
   assert_eq(
-    resolved_update_target_identity(selected),
-    resolved_update_target_identity(logical),
+    @query_program.resolved_update_target(selected),
+    @query_program.resolved_update_target(logical),
   )
   assert_eq(
-    resolved_update_target_owner_cid(selected),
-    resolved_update_target_owner_cid(logical),
+    @query_program.resolved_update_target_identity(selected),
+    @query_program.resolved_update_target_identity(logical),
+  )
+  assert_eq(
+    @query_program.resolved_update_target_owner_cid(selected),
+    @query_program.resolved_update_target_owner_cid(logical),
   )
   assert_true(
     physical_equal(
-      update_target_publication_environment(publication),
+      @query_program.update_target_publication_environment(publication),
       @environment.mapping_shape_environment(mappings),
     ),
   )
   assert_eq(
-    resolve_concrete_update_target_binding(
+    @query_program.resolve_concrete_update_target_binding(
       publication, "connector://other/account", "mapping:crm.account.v1", 100,
     ).unwrap_err(),
     UnresolvedTarget,
   )
   assert_eq(
-    resolve_concrete_update_target_binding(
+    @query_program.resolve_concrete_update_target_binding(
       publication, "connector://crm/account", "mapping:missing.v1", 100,
     ).unwrap_err(),
     UnresolvedMapping,
@@ -386,13 +406,13 @@ test "concrete UPDATE never chooses conflicting original installed owners" {
       { value: "name", quoted: false, },
     ],
   }
-  let publication = bind_update_target_publication(
+  let publication = @query_program.bind_update_target_publication(
     update_target_fixture("one"),
     [target_alias, equivalent],
     100,
   ).unwrap()
   assert_true(
-    resolve_concrete_update_target_binding(
+    @query_program.resolve_concrete_update_target_binding(
       publication,
       target_alias.target_ref,
       "mapping:crm.account.v1",
@@ -404,13 +424,13 @@ test "concrete UPDATE never chooses conflicting original installed owners" {
     ..equivalent,
     installation_owner_cid: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
   }
-  let publication = bind_update_target_publication(
+  let publication = @query_program.bind_update_target_publication(
     update_target_fixture("one"),
     [target_alias, conflicting],
     100,
   ).unwrap()
   assert_eq(
-    resolve_concrete_update_target_binding(
+    @query_program.resolve_concrete_update_target_binding(
       publication,
       target_alias.target_ref,
       "mapping:crm.account.v1",
@@ -419,7 +439,7 @@ test "concrete UPDATE never chooses conflicting original installed owners" {
     AmbiguousTarget,
   )
   assert_eq(
-    resolve_concrete_update_target_binding(
+    @query_program.resolve_concrete_update_target_binding(
       publication,
       target_alias.target_ref,
       "mapping:crm.account.v1",
@@ -434,11 +454,11 @@ test "logical UPDATE resolves authoritative target before private ID and SET cap
   let prefix = "FROM pair |> EFFECT UPDATE salesforce.Account ID missing SET (Name = missing + 1)"
   let parsed = @query.parse_query(prefix, syntax_limits()).unwrap()
   assert_true(
-    compile(parsed, pair_context(), construction_limits())
+    @query_program.compile(parsed, pair_context(), construction_limits())
     is Err(UpdateTargetBinding(UnresolvedTarget)),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       parsed,
       pair_context(),
       construction_limits(),

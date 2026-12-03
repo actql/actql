@@ -109,7 +109,7 @@ test "sequence input duties retain occurrence roles without claiming matching su
                   if site.requirement
                     is @pipeline.SequenceRequirement(
                       BoundedMatchSearch
-                      | AtomicMatchLimits
+                      | AtomicMatchLimits,
                     ) {
                     retained += 1
                   }

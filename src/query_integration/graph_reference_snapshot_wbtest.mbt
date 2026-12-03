@@ -245,7 +245,7 @@ fn reference_snapshot_assert_value(
 fn reference_snapshot_provider_case(
   resource_key : Bool,
   normalized : Bool,
-  mode : Int,
+  mode : Int32,
 ) -> Unit raise {
   let current = Ref(true)
   let issuer = @admitted.bind_reference_issuer(

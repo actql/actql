@@ -159,7 +159,7 @@ test "rename and drop preserve every relation value domain and NULL" {
 }
 
 ///|
-fn projection_operation_scale(count : Int, rename : Bool) -> Unit raise {
+fn projection_operation_scale(count : Int32, rename : Bool) -> Unit raise {
   let operation = if rename {
     ",{\"rename\":{\"a\":\"x\",\"b\":\"y\"}}"
   } else {

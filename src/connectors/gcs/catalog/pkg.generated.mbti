@@ -9,23 +9,23 @@ import {
 // Values
 pub fn admit_object_metadata(Bytes, String, String, String?, ObjectMetadataLimits) -> Result[ObjectMetadata, ObjectMetadataIssue]
 
-pub fn admit_object_metadata_page(Bytes, String, String, Int, ObjectMetadataLimits) -> Result[ObjectMetadataPage, ObjectMetadataIssue]
+pub fn admit_object_metadata_page(Bytes, String, String, Int32, ObjectMetadataLimits) -> Result[ObjectMetadataPage, ObjectMetadataIssue]
 
 pub fn admit_object_mutation_request(ObjectMutationBinding, ObjectMutationRequest) -> Result[Unit, ObjectRequestIssue]
 
-pub fn admit_object_mutation_target_observation(ObjectMutationBinding, String, Int, Bytes, Array[(String, String)]) -> Result[ObjectMetadata, ObjectTargetReadIssue]
+pub fn admit_object_mutation_target_observation(ObjectMutationBinding, String, Int32, Bytes, Array[(String, String)]) -> Result[ObjectMetadata, ObjectTargetReadIssue]
 
-pub fn admit_object_upload_observation(ObjectUploadBinding, String, Int, Bytes) -> Result[ObjectUploadObservation, ObjectUploadIssue]
+pub fn admit_object_upload_observation(ObjectUploadBinding, String, Int32, Bytes) -> Result[ObjectUploadObservation, ObjectUploadIssue]
 
-pub fn admit_object_upload_target_observation(ObjectUploadBinding, String, Int, Bytes, Array[(String, String)]) -> Result[ObjectUploadObservation, ObjectUploadIssue]
+pub fn admit_object_upload_target_observation(ObjectUploadBinding, String, Int32, Bytes, Array[(String, String)]) -> Result[ObjectUploadObservation, ObjectUploadIssue]
 
 pub fn check_object_collection_binding(ObjectCollectionBinding, ObjectCollectionBinding, String, String) -> Result[Unit, ObjectCollectionIssue]
 
 pub fn check_object_metadata_patch_input(ObjectMutationBinding, Bytes, String, Bool) -> Result[Unit, ObjectRequestIssue]
 
-pub fn classify_object_mutation_response(ObjectMutationBinding, ObjectMutationRequest, Int, Bytes) -> Result[ObjectMutationOutcome, ObjectRequestIssue]
+pub fn classify_object_mutation_response(ObjectMutationBinding, ObjectMutationRequest, Int32, Bytes) -> Result[ObjectMutationOutcome, ObjectRequestIssue]
 
-pub fn classify_object_upload_response(ObjectUploadBinding, ObjectUploadRequest, Int, Bytes) -> Result[ObjectUploadOutcome, ObjectUploadIssue]
+pub fn classify_object_upload_response(ObjectUploadBinding, ObjectUploadRequest, Int32, Bytes) -> Result[ObjectUploadOutcome, ObjectUploadIssue]
 
 pub fn content_metadata_json(Bytes, String, String, String, Int64, ObjectMetadataLimits) -> Result[String, ContentMetadataIssue]
 
@@ -33,7 +33,7 @@ pub fn object_collection_identity_cid(ObjectCollectionBinding) -> String
 
 pub fn object_collection_identity_json(ObjectCollectionBinding) -> String
 
-pub fn object_collection_mapping_construction_capacity(String, Int, Int, Int, Int, Int, ObjectUploadDeclarationLimits) -> @execution_relation.ExecutionCapacity?
+pub fn object_collection_mapping_construction_capacity(String, Int32, Int32, Int32, Int32, Int32, ObjectUploadDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn object_collection_resource_json(ObjectCollectionBinding) -> String
 
@@ -41,13 +41,13 @@ pub fn object_compose_body_for(ObjectComposeBinding, ObjectComposeRequest) -> Re
 
 pub fn object_compose_cid(ObjectComposeRequest) -> String
 
-pub fn object_compose_projection_json(ObjectComposeBinding, ObjectComposeRequest, Int) -> Result[String, ObjectUploadIssue]
+pub fn object_compose_projection_json(ObjectComposeBinding, ObjectComposeRequest, Int32) -> Result[String, ObjectUploadIssue]
 
 pub fn object_compose_response_matches(ObjectComposeBinding, ObjectComposeRequest, ObjectMetadata) -> Bool
 
-pub fn object_compose_response_projection_json(ObjectComposeBinding, ObjectComposeRequest, Int, Bytes, Int) -> Result[String, ObjectUploadIssue]
+pub fn object_compose_response_projection_json(ObjectComposeBinding, ObjectComposeRequest, Int32, Bytes, Int32) -> Result[String, ObjectUploadIssue]
 
-pub fn object_delete_effect_target_json(ObjectMutationBinding, ObjectMutationRequest, Int) -> Result[String, ObjectRequestIssue]
+pub fn object_delete_effect_target_json(ObjectMutationBinding, ObjectMutationRequest, Int32) -> Result[String, ObjectRequestIssue]
 
 pub fn object_listing_prefix(String, Bytes, ObjectMetadataLimits) -> Result[String, ObjectMetadataIssue]
 
@@ -55,17 +55,17 @@ pub fn object_metadata_fields(ObjectMetadata) -> ObjectMetadataFields
 
 pub fn object_metadata_logical_json(ObjectMetadata, ObjectMetadataLimits) -> Result[String, ObjectMetadataIssue]
 
-pub fn object_metadata_page_at(ObjectMetadataPage, Int) -> ObjectMetadataFields?
+pub fn object_metadata_page_at(ObjectMetadataPage, Int32) -> ObjectMetadataFields?
 
-pub fn object_metadata_page_count(ObjectMetadataPage) -> Int
+pub fn object_metadata_page_count(ObjectMetadataPage) -> Int32
 
 pub fn object_metadata_page_next_token(ObjectMetadataPage) -> String?
 
 pub fn object_metadata_page_response_sha256(ObjectMetadataPage) -> String
 
-pub fn object_metadata_page_row_json(ObjectMetadataPage, Int, Int, ObjectMetadataLimits) -> Result[String, ObjectMetadataIssue]
+pub fn object_metadata_page_row_json(ObjectMetadataPage, Int32, Int32, ObjectMetadataLimits) -> Result[String, ObjectMetadataIssue]
 
-pub fn object_metadata_patch_effect_target_json(ObjectMutationBinding, ObjectMutationRequest, Int) -> Result[String, ObjectRequestIssue]
+pub fn object_metadata_patch_effect_target_json(ObjectMutationBinding, ObjectMutationRequest, Int32) -> Result[String, ObjectRequestIssue]
 
 pub fn object_metadata_response_sha256(ObjectMetadata) -> String
 
@@ -87,7 +87,7 @@ pub fn object_mutation_kind(ObjectMutationBinding) -> ObjectMutationKind
 
 pub fn object_mutation_mapping_json(ObjectMutationBinding, String, String, ObjectUploadDeclarationLimits) -> Result[String, ObjectUploadDeclarationIssue]
 
-pub fn object_mutation_metadata_max_bytes(ObjectMutationBinding) -> Int
+pub fn object_mutation_metadata_max_bytes(ObjectMutationBinding) -> Int32
 
 pub fn object_mutation_metadata_path(ObjectMutationBinding, String) -> Result[String, ObjectTargetReadIssue]
 
@@ -95,13 +95,13 @@ pub fn object_mutation_method(ObjectMutationRequest) -> String
 
 pub fn object_mutation_path(ObjectMutationRequest) -> String
 
-pub fn object_mutation_projection_json(ObjectMutationBinding, ObjectMutationRequest, Int) -> Result[String, ObjectRequestIssue]
+pub fn object_mutation_projection_json(ObjectMutationBinding, ObjectMutationRequest, Int32) -> Result[String, ObjectRequestIssue]
 
 pub fn object_mutation_protocol_behavior(ObjectMutationRequest) -> String?
 
 pub fn object_mutation_response_matches(ObjectMutationBinding, ObjectMutationRequest, ObjectMetadata) -> Bool
 
-pub fn object_mutation_response_projection_json(ObjectMutationBinding, ObjectMutationRequest, Int, Bytes, Int) -> Result[String, ObjectRequestIssue]
+pub fn object_mutation_response_projection_json(ObjectMutationBinding, ObjectMutationRequest, Int32, Bytes, Int32) -> Result[String, ObjectRequestIssue]
 
 pub fn object_source_timestamp(String) -> String?
 
@@ -109,7 +109,7 @@ pub fn object_upload_body_for(ObjectUploadBinding, ObjectUploadRequest) -> Resul
 
 pub fn object_upload_body_media_type(ObjectUploadRequest) -> String
 
-pub fn object_upload_catalog_construction_capacity(String, Int, ObjectUploadDeclarationLimits) -> @execution_relation.ExecutionCapacity?
+pub fn object_upload_catalog_construction_capacity(String, Int32, ObjectUploadDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn object_upload_catalog_json(String, String, ObjectUploadDeclarationLimits) -> Result[String, ObjectUploadDeclarationIssue]
 
@@ -119,23 +119,23 @@ pub fn object_upload_command_json(String, ObjectUploadDeclarationLimits) -> Resu
 
 pub fn object_upload_mapping_json(ObjectCollectionBinding, String, String, ObjectUploadDeclarationLimits) -> Result[String, ObjectUploadDeclarationIssue]
 
-pub fn object_upload_metadata_max_bytes(ObjectUploadBinding) -> Int
+pub fn object_upload_metadata_max_bytes(ObjectUploadBinding) -> Int32
 
 pub fn object_upload_metadata_path(ObjectUploadBinding, String) -> Result[String, ObjectUploadIssue]
 
 pub fn object_upload_path(ObjectUploadRequest) -> String
 
-pub fn object_upload_projection_json(ObjectUploadBinding, ObjectUploadRequest, Int) -> Result[String, ObjectUploadIssue]
+pub fn object_upload_projection_json(ObjectUploadBinding, ObjectUploadRequest, Int32) -> Result[String, ObjectUploadIssue]
 
 pub fn object_upload_response_matches(ObjectUploadBinding, ObjectUploadRequest, ObjectMetadata) -> Bool
 
-pub fn object_upload_response_projection_json(ObjectUploadBinding, ObjectUploadRequest, Int, Bytes, Int) -> Result[String, ObjectUploadIssue]
+pub fn object_upload_response_projection_json(ObjectUploadBinding, ObjectUploadRequest, Int32, Bytes, Int32) -> Result[String, ObjectUploadIssue]
 
 pub fn prepare_object_collection_binding(String, String, String, String, String, String, String, ObjectCollectionLimits) -> Result[ObjectCollectionBinding, ObjectCollectionIssue]
 
 pub fn prepare_object_compose(ObjectComposeBinding, ObjectUploadObservation, Array[ObjectMetadata], String) -> Result[ObjectComposeRequest, ObjectUploadIssue]
 
-pub fn prepare_object_compose_binding(ObjectUploadBinding, Int, Int64) -> Result[ObjectComposeBinding, ObjectUploadIssue]
+pub fn prepare_object_compose_binding(ObjectUploadBinding, Int32, Int64) -> Result[ObjectComposeBinding, ObjectUploadIssue]
 
 pub fn prepare_object_delete(ObjectMutationBinding, ObjectMetadata) -> Result[ObjectMutationRequest, ObjectRequestIssue]
 
@@ -155,19 +155,20 @@ pub fn recheck_object_mutation(ObjectMutationBinding, ObjectMutationRequest, Obj
 
 pub fn recheck_object_upload(ObjectUploadBinding, ObjectUploadRequest, ObjectUploadObservation) -> Result[Unit, ObjectUploadIssue]
 
-pub fn restore_object_mutation_value_wire(ObjectMutationBinding, String, Int, Array[(String, String)], Bytes, String, Bytes, String, String) -> Result[ObjectMutationRequest, ObjectRequestIssue]
+pub fn restore_object_mutation_value_wire(ObjectMutationBinding, String, Int32, Array[(String, String)], Bytes, String, Bytes, String, String) -> Result[ObjectMutationRequest, ObjectRequestIssue]
 
-pub fn source_facts_construction_capacity(Int, String, String, String, String, Array[Int64]) -> @execution_relation.ExecutionCapacity?
+pub fn source_facts_construction_capacity(Int32, String, String, String, String, Array[Int64]) -> @execution_relation.ExecutionCapacity?
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum ContentMetadataIssue {
   InvalidMetadata
   MetadataMismatch
   RepresentationUnsupported
   InvalidDigest
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ObjectCollectionBinding {
   installation_cid : String
@@ -177,21 +178,22 @@ pub struct ObjectCollectionBinding {
   resource_wire : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObjectCollectionIssue {
   InvalidBinding
   CapacityExceeded
   ForeignBinding
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct ObjectCollectionLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 pub struct ObjectComposeBinding {
   target : ObjectUploadBinding
-  max_sources : Int
+  max_sources : Int32
   max_result_bytes : Int64
 }
 
@@ -231,18 +233,19 @@ pub(all) struct ObjectMetadataFields {
   metadata : Array[(String, String)]?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObjectMetadataIssue {
   InvalidLimits
   BudgetExceeded
   InvalidMetadata
   ObjectMismatch
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct ObjectMetadataLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_metadata_entries : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_metadata_entries : Int32
 }
 
 pub struct ObjectMetadataPage {
@@ -262,16 +265,18 @@ pub struct ObjectMutationBinding {
   limits : ObjectRequestLimits
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObjectMutationKind {
   PatchMetadata
   DeleteObject
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObjectMutationOutcome {
   Applied
   Conflict
   Unknown
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ObjectMutationRequest {
   binding : ObjectMutationBinding
@@ -285,6 +290,7 @@ pub struct ObjectMutationRequest {
   marker : String?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObjectRequestIssue {
   InvalidBinding
   InvalidChanges
@@ -292,21 +298,22 @@ pub(all) enum ObjectRequestIssue {
   ForeignBinding
   StaleObservation
   CapacityExceeded
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct ObjectRequestLimits {
   metadata : ObjectMetadataLimits
-  max_path_bytes : Int
-  max_body_bytes : Int
-  max_identity_bytes : Int
+  max_path_bytes : Int32
+  max_body_bytes : Int32
+  max_identity_bytes : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObjectTargetReadIssue {
   InvalidName
   InvalidResponse
   CapacityExceeded
   Metadata(ObjectMetadataIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ObjectUploadBinding {
   collection : ObjectCollectionBinding
@@ -318,19 +325,21 @@ pub struct ObjectUploadBinding {
   limits : ObjectUploadLimits
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObjectUploadDeclarationIssue {
   InvalidBinding
   InvalidDeclaration
   ConflictingCommand
   CapacityExceeded
-} derive(Eq, @debug.Debug)
-
-pub(all) struct ObjectUploadDeclarationLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
 }
 
+pub(all) struct ObjectUploadDeclarationLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ObjectUploadIssue {
   InvalidBinding
   InvalidInput
@@ -340,14 +349,14 @@ pub(all) enum ObjectUploadIssue {
   StaleObservation
   CapacityExceeded
   RequiresResumable
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct ObjectUploadLimits {
   metadata : ObjectMetadataLimits
-  max_content_bytes : Int
-  max_body_bytes : Int
-  max_path_bytes : Int
-  max_identity_bytes : Int
+  max_content_bytes : Int32
+  max_body_bytes : Int32
+  max_path_bytes : Int32
+  max_identity_bytes : Int32
 }
 
 pub struct ObjectUploadObservation {
@@ -357,11 +366,12 @@ pub struct ObjectUploadObservation {
   response_sha256 : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObjectUploadOutcome {
   Applied
   Conflict
   Unknown
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ObjectUploadRequest {
   binding : ObjectUploadBinding
@@ -370,7 +380,7 @@ pub struct ObjectUploadRequest {
   body : Bytes
   body_media_type : String
   content_type : String
-  content_size : Int
+  content_size : Int32
   content_crc32c : String
   marker : String
   cid : String

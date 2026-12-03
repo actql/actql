@@ -4,17 +4,17 @@
 /// preparation and keeps it with its original captured payload until release.
 struct ClientEffectCommandWorkspace {
   mut origin : (ClientLocalEffectHost, @strategy.CapturedEffectInputs)?
-  member_index : Int
-  local_index : Int
+  member_index : Int32
+  local_index : Int32
   limits : @publication_host.PublicationOutputExportLimits
-  max_work : Int
+  max_work : Int32
   quote : @execution.ExecutionCapacity
   mut capacity : @resources.SharedCapacity?
   mut allocation : @resources.SharedAllocation?
   mut borrow : @resources.SharedBorrow?
   mut importing : ClientEffectManagedInputImport?
   mut key : @strategy.CapturedEffectCommandKeyValidation?
-  mut operating : Int
+  mut operating : Int32
 }
 
 ///|
@@ -83,9 +83,9 @@ fn client_effect_workspace_limits_equal(
 pub fn client_program_plan_effect_command_key_workspace(
   owner : ClientLocalEffectHost,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ClientEffectCommandWorkspace?, ClientEffectCommandWorkspaceIssue] {
   if max_work < 0 ||
     !@strategy.captured_effect_inputs_match_run(inputs, owner.run) {
@@ -156,9 +156,9 @@ pub fn client_program_plan_effect_command_key_workspace(
 ///|
 fn begin_client_effect_command_key_workspace(
   value : ClientEffectCommandWorkspace,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
-  local_index : Int?,
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
+  local_index : Int32?,
 ) -> Result[ClientEffectManagedInputImport, ClientEffectCommandWorkspaceIssue] {
   if !client_effect_command_workspace_current(value) ||
     value.importing is Some(_) {
@@ -273,10 +273,10 @@ fn begin_client_effect_command_key_workspace(
 pub fn client_program_begin_effect_command_key_workspace(
   value : ClientEffectCommandWorkspace,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
 ) -> Result[ClientEffectManagedInputImport, ClientEffectCommandWorkspaceIssue] {
   // Every invocation, including a refused reentrant one, owns one synchronous
   // stack entry. Its private caller's finally releases only that entry.
@@ -303,11 +303,11 @@ pub fn client_program_begin_effect_command_key_workspace(
 pub fn client_program_begin_effect_local_command_key_workspace(
   value : ClientEffectCommandWorkspace,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  local_index : Int,
+  member_index : Int32,
+  local_index : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
 ) -> Result[ClientEffectManagedInputImport, ClientEffectCommandWorkspaceIssue] {
   value.operating += 1
   if value.operating != 1 {

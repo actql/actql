@@ -3,7 +3,7 @@
 extern "js" fn original_unit_finalization_node_diagnostic(
   original : Result[Unit, @local_driver.LocalDispatchIssue],
   completed : Result[
-    @execution.ManagedCompletedOutput[Int],
+    @execution.ManagedCompletedOutput[Int32],
     @local_driver.LocalDispatchIssue,
   ],
   carrier : Result[
@@ -20,16 +20,16 @@ extern "js" fn original_unit_finalization_node_diagnostic(
   ) -> (String, Bool, Int64, Int64, Int64)?,
   control : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Int?,
+  ) -> Int32?,
   capture : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Array[Int]?,
+  ) -> FixedArray[Int32]?,
   cause : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
   ) -> String?,
   step : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Int,
+  ) -> Int32,
 ) -> Bool =
   #|(original, completed, carrier, success, foreign, resource, budget, control, capture, cause, step) => {
   #|  const require = process.getBuiltinModule('module').createRequire(process.cwd() + '/package.json');
@@ -92,7 +92,7 @@ test "original typed Unit finalization Result reaches the imported Node diagnost
       local_managed_advance_resource_dimension,
       local_managed_advance_budget,
       local_managed_advance_control_work_limit,
-      local_managed_advance_capture_work,
+      local_managed_advance_capture_work__js,
       local_managed_advance_cause,
       local_managed_advance_row_step,
     ),
@@ -103,7 +103,7 @@ test "original typed Unit finalization Result reaches the imported Node diagnost
 #cfg(target="js")
 extern "js" fn original_row_failure_option_abi(
   value : String?,
-  step : Int,
+  step : Int32,
 ) -> Bool =
   #|(value, step) => value === 'rows.row_limit' && step === 42
 
@@ -249,6 +249,43 @@ test "managed advance Capture bridge keeps the SAME Result typed step and allowa
 
 ///|
 #cfg(target="js")
+extern "js" fn original_capture_work_option_abi(
+  available : FixedArray[Int32]?,
+  absent : FixedArray[Int32]?,
+) -> Bool =
+  #|(available, absent) =>
+  #| Array.isArray(available) && available.length === 2 &&
+  #| available[0] === 41 && available[1] === 100 && absent === undefined
+
+///|
+#cfg(target="js")
+test "capture work JS export returns raw FixedArray or undefined" {
+  assert_true(
+    original_capture_work_option_abi(
+      local_managed_advance_capture_work__js(
+        Err(
+          @local_driver.Configuration(
+            @connector.Execution(
+              @execution.Capture(41, @execution.CaptureWorkRefusal(100, 7)),
+            ),
+          ),
+        ),
+      ),
+      local_managed_advance_capture_work__js(
+        Err(
+          @local_driver.Configuration(
+            @connector.Execution(
+              @execution.Capture(41, @execution.CaptureLimit),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+}
+
+///|
+#cfg(target="js")
 extern "js" fn original_budget_option_abi(
   value : (String, Bool, Int64, Int64, Int64)?,
   dimension : String,
@@ -322,7 +359,7 @@ extern "js" fn original_nonrow_failure_node_diagnostic(
   ) -> String?,
   step : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Int,
+  ) -> Int32,
 ) -> Bool =
   #|(original, cause, step) => {
   #|  const require = process.getBuiltinModule('module').createRequire(process.cwd() + '/package.json');
@@ -378,7 +415,7 @@ extern "js" fn original_remaining_row_cause_node_abi(
   ) -> String?,
   step : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Int,
+  ) -> Int32,
   expected : String,
 ) -> Bool =
   #|(original, cause, step, expected) => {
@@ -445,7 +482,7 @@ extern "js" fn original_logical_work_node_abi(
   ],
   project : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> (Int, Int64, String)?,
+  ) -> (Int32, Int64, String)?,
   policy : String,
   setting : String,
 ) -> Bool =

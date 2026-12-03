@@ -5,10 +5,10 @@
 pub fn[E] compare_local_sdk_saved_fence_rows(
   fences : Array[(String, String, Int64, Bytes)],
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
-  compare_publication : ((Int, () -> Array[@host.ClientJournalPhysicalExactRow]) -> Result[
-    Bool,
-    E,
-  ])?,
+  compare_publication : ((
+    Int32,
+    () -> Array[@host.ClientJournalPhysicalExactRow],
+  ) -> Result[Bool, E])?,
   changed : E,
 ) -> Result[Unit, E] {
   let mut index = 0
@@ -53,11 +53,11 @@ pub fn[E] compare_local_sdk_saved_fence_rows(
 ///|
 fn local_sdk_saved_publication_fence_prefix(
   fences : Array[(String, String, Int64, Bytes)],
-  start : Int,
-) -> (Int, Int) {
+  start : Int32,
+) -> (Int32, Int32) {
   let mut count = 0
   let mut size = 0
-  for index in start..<Int::min(start + 16, fences.length()) {
+  for index in start..<Int32::min(start + 16, fences.length()) {
     let (namespace_name, key, revision, body) = fences[index]
     let pointer = namespace_name ==
       @publication.PUBLICATION_STORE_INDEX_NAMESPACE

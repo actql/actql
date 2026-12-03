@@ -23,7 +23,7 @@ fn native_compute_import_limits() -> @native_host.NativeComputeImportLimits {
 ///|
 fn native_compute_setup(
   input : @execution.ProducerRead,
-  transport? : @duckdb.TransportColumnLimits = native_compute_transport_limits(),
+  transport~ : @duckdb.TransportColumnLimits = native_compute_transport_limits(),
 ) -> @duckdb_driver.ComputeHostConfiguration raise {
   let request = @connector.prepare_fixed_compute_request([input], {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
@@ -77,7 +77,7 @@ fn native_compute_setup(
 fn native_compute_strategy_selection(
   run : @strategy.CapturedDAG,
   registry : @connector.CapabilityRegistry,
-  retained_extra? : Int64 = 0L,
+  retained_extra~ : Int64 = 0L,
 ) -> @strategy.StrategyRevision {
   let retention = @duckdb_compute.duckdb_task_retention_capacity(
     fixed_compute_attempt_limits(),

@@ -1,6 +1,6 @@
 ///|
 pub struct ParameterSlot {
-  step : Int
+  step : Int32
   name : String
   source : @decode.Cursor
 }
@@ -9,14 +9,14 @@ pub struct ParameterSlot {
 struct ParameterSlots {
   pipeline : CheckedPipeline
   entries : Array[ParameterSlot]
-  work : Int
+  work : Int32
 }
 
 ///|
 priv struct OperandCollector {
   entries : Array[ParameterSlot]
-  mut remaining : Int
-  max_slots : Int
+  mut remaining : Int32
+  max_slots : Int32
 }
 
 ///|
@@ -30,7 +30,7 @@ fn operand_tick(c : OperandCollector) -> Unit raise SlotFailure {
 ///|
 fn operand(
   c : OperandCollector,
-  step : Int,
+  step : Int32,
   source : @decode.Cursor,
 ) -> Unit raise SlotFailure {
   if @decode.object_length(source) == Some(1) {
@@ -50,7 +50,7 @@ fn operand(
 // Inspect only immediate grammar fields, never generic JSON descendants.
 fn operand_fields(
   c : OperandCollector,
-  step : Int,
+  step : Int32,
   source : @decode.Cursor,
   names : Array[String],
 ) -> Unit raise SlotFailure {
@@ -68,7 +68,7 @@ fn operand_fields(
 ///|
 fn aggregate_operands(
   c : OperandCollector,
-  step : Int,
+  step : Int32,
   aggregate : @relation.CheckedAggregate,
 ) -> Unit raise SlotFailure {
   operand_fields(c, step, @relation.aggregate_source(aggregate), [
@@ -79,7 +79,7 @@ fn aggregate_operands(
 ///|
 fn relation_operands(
   c : OperandCollector,
-  step : Int,
+  step : Int32,
   op : @relation.CheckedOperation,
 ) -> Unit raise SlotFailure {
   let source = @relation.source(op)
@@ -141,8 +141,8 @@ fn relation_operands(
 /// roots are handled separately; literal payloads and annotations stay opaque.
 pub fn collect_parameter_slots(
   pipeline : CheckedPipeline,
-  max_work~ : Int,
-  max_slots~ : Int,
+  max_work~ : Int32,
+  max_slots~ : Int32,
 ) -> Result[ParameterSlots, ExpressionSlotIssue] {
   if max_work < 0 || max_slots < 0 {
     return Err(InvalidLimits)
@@ -248,16 +248,19 @@ pub fn parameter_slots_pipeline(slots : ParameterSlots) -> CheckedPipeline {
 }
 
 ///|
-pub fn parameter_slot_count(slots : ParameterSlots) -> Int {
+pub fn parameter_slot_count(slots : ParameterSlots) -> Int32 {
   slots.entries.length()
 }
 
 ///|
-pub fn parameter_slot_at(slots : ParameterSlots, index : Int) -> ParameterSlot? {
+pub fn parameter_slot_at(
+  slots : ParameterSlots,
+  index : Int32,
+) -> ParameterSlot? {
   slots.entries.get(index)
 }
 
 ///|
-pub fn parameter_slots_work(slots : ParameterSlots) -> Int {
+pub fn parameter_slots_work(slots : ParameterSlots) -> Int32 {
   slots.work
 }

@@ -23,7 +23,7 @@ function fixture(extra = {}) {
     clientProgramInstalledSourceReaderPolicy() {assert.equal(this, moon); return [65536, 100000, 100];},
     clientProgramInstalledJsonSourceReaderProfile(metadata, origin) {
       assert.equal(this, moon); assert.equal(metadata, 3); assert.equal(origin, 20);
-      profileCalls++; return {$tag: 1, _0: values.slice()};
+      profileCalls++; return values.slice();
     },
     clientProgramInstalledJsonSourceReaderCapacity(limits, columns, secret) {
       assert.equal(this, moon); assert.deepEqual(limits, values.slice(0, 16));

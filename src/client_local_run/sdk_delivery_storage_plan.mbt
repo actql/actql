@@ -8,14 +8,14 @@ struct LocalSDKDeliveryStoragePlan {
 }
 
 ///|
-pub fn LocalSDKDeliveryStoragePlan::counts(self : Self) -> (Int, Int) {
+pub fn LocalSDKDeliveryStoragePlan::counts(self : Self) -> (Int32, Int32) {
   (self.guards.length(), self.mutations.length())
 }
 
 ///|
 pub fn LocalSDKDeliveryStoragePlan::guard_at(
   self : Self,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> @host.ClientJournalPhysicalExactRow? {
   self.guards.get(ordinal)
 }
@@ -23,7 +23,7 @@ pub fn LocalSDKDeliveryStoragePlan::guard_at(
 ///|
 pub fn LocalSDKDeliveryStoragePlan::mutation_at(
   self : Self,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> @host.ClientJournalPhysicalMutation? {
   self.mutations.get(ordinal)
 }

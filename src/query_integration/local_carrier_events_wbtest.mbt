@@ -2,7 +2,7 @@
 fn carrier_events_source_owner_with(
   time_type : String,
   rows : String,
-  payload_nullable? : Bool = false,
+  payload_nullable~ : Bool = false,
 ) -> @lower.BoundPrepared {
   let checked = @pipeline.check(
     input_cursor(
@@ -62,7 +62,7 @@ fn carrier_events_relation_followup(variant : String) -> Bool {
 }
 
 ///|
-fn local_carrier_events_program(variant? : String = "watermark") -> String {
+fn local_carrier_events_program(variant~ : String = "watermark") -> String {
   let dedupe = variant == "dedupe" || variant == "dedupe_filter"
   let window = variant == "window_fixed" ||
     variant == "window_fixed_filter" ||
@@ -252,7 +252,7 @@ fn local_carrier_events_program(variant? : String = "watermark") -> String {
 ///|
 fn carrier_events_owner(
   source : @lower.BoundPrepared,
-  variant? : String = "watermark",
+  variant~ : String = "watermark",
 ) -> @lower.BoundPrepared {
   let session = variant.has_prefix("session")
   let window_parameter = variant == "window_parameter"
@@ -588,10 +588,10 @@ fn carrier_events_storage_limits() -> @record_storage.Limits {
 ///|
 fn delayed_cleanup_provider(
   provider : @local_connector.ManagedProvider,
-  attempts : Ref[Int],
+  attempts : Ref[Int32],
   only_owner? : @lower.BoundPrepared,
-  only_step? : Int,
-  cleanup_error? : Bool = false,
+  only_step? : Int32,
+  cleanup_error~ : Bool = false,
 ) -> @local_connector.ManagedProvider {
   @local_connector.managed_provider_with_inputs(
     sequence => @local_connector.managed_provider_accepts(provider, sequence),
@@ -702,7 +702,7 @@ fn carrier_events_source_output(
 ///|
 fn carrier_events_relation_session_owner(
   source : @lower.BoundPrepared,
-  suffix? : String = "",
+  suffix~ : String = "",
 ) -> @lower.BoundPrepared {
   let checked = @pipeline.check_with_evidence(
     input_cursor(
@@ -1714,7 +1714,7 @@ test "rows to Events rejects duplicate semantic identities" {
       @local_bridge.Continue(..) => ()
       @local_bridge.Failed(
         @local_bridge.Output(
-          @records.Storage(@record_storage.DuplicateIdentity)
+          @records.Storage(@record_storage.DuplicateIdentity),
         ),
         ..
       ) => failed = true

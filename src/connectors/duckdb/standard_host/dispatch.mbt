@@ -5,9 +5,9 @@
 /// Bounded application configuration; no source connection, SQL callback or
 /// completion injection. Generated sequences retain their exact checked owners.
 pub(all) struct TaskDispatchLimits {
-  input_entries : Int
-  input_name_bytes : Int
-  candidate_work : Int
+  input_entries : Int32
+  input_name_bytes : Int32
+  candidate_work : Int32
   capacity : @connector.FixedComputeCapacity
   local_execution : @execution.SequenceExecutionLimits
   guards : @execution.FixedInputGuardMeasureLimits
@@ -167,12 +167,12 @@ pub fn prepare_strategy_dispatch(
   native_registration : @connector.CapabilityRegistration,
   generated : Array[@execution.GeneratedSequence],
   limits : TaskDispatchLimits,
-  local_retained_output? : (
+  local_retained_output~ : (
     @local.LocalImportLimits,
     @local.LocalExportLimits,
     Int64?,
   )? = None,
-  native_retained_output? : (Int64, Int64?)? = None,
+  native_retained_output~ : (Int64, Int64?)? = None,
 ) -> Result[StrategyDispatchPreparation, DispatchIssue] {
   if generated.length() != @strategy.graph_task_count(graph) - 1 ||
     limits.input_entries < 0 ||
@@ -242,7 +242,7 @@ pub fn prepare_strategy_dispatch(
 /// It does not include Native source/database backing or initial constructors.
 pub fn strategy_dispatch_preparation_local_capacity(
   original : StrategyDispatchPreparation,
-  task : Int,
+  task : Int32,
 ) -> @strategy.PhysicalEnvelope? {
   @local_driver.local_dispatch_preparation_task_capacity(
     original.local_preparation,
@@ -350,7 +350,7 @@ pub fn configure_dispatch_local_retained_output(
 /// makes an explicit strategy choice before starting the native runtime.
 pub fn prepare_dispatch_local_offer(
   host : StrategyHostDispatch,
-  task : Int,
+  task : Int32,
   milliseconds : Int64?,
 ) -> Result[@strategy.TaskOffer, DispatchIssue] {
   guard @builtin.configured_local_module(host.modules) is Some(installed) else {
@@ -394,8 +394,11 @@ fn compute_host_issue(
 ///|
 pub fn dispatch_excluded_realizations(
   host : StrategyHostDispatch,
-  max_work : Int,
-) -> Result[Array[(Int, String, String)], @host_driver.ComputeDiagnosticsIssue] {
+  max_work : Int32,
+) -> Result[
+  Array[(Int32, String, String)],
+  @host_driver.ComputeDiagnosticsIssue,
+] {
   @host_driver.compute_host_exclusions(host.runtime, max_work)
 }
 
@@ -454,7 +457,7 @@ fn configured_dispatch_issue(
 }
 
 ///|
-pub fn dispatch_task(dispatch : TaskDispatch) -> Int {
+pub fn dispatch_task(dispatch : TaskDispatch) -> Int32 {
   @host_driver.prepared_task_index(dispatch.prepared)
 }
 

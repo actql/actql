@@ -17,8 +17,8 @@ struct RetainedCleanupFixture {
 
 ///|
 fn retained_cleanup_fixture(
-  route? : @transfer.RemoteTransferRoute = @transfer.DirectStream,
-  destination_use_id? : String = "direct-destination",
+  route~ : @transfer.RemoteTransferRoute = @transfer.DirectStream,
+  destination_use_id~ : String = "direct-destination",
 ) -> RetainedCleanupFixture raise {
   let (prepared, compilation, admission, definition) = retained_input_run(
     "cleanup-run",
@@ -150,7 +150,7 @@ fn retained_cleanup_fixture(
 ///|
 fn retained_cleanup_admit(
   f : RetainedCleanupFixture,
-  max_binding_bytes? : Int = 100000,
+  max_binding_bytes~ : Int32 = 100000,
 ) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue] {
   prepare_client_retained_input_cleanup(
     f.binding,

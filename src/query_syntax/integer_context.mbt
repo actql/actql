@@ -1,7 +1,7 @@
 ///|
 priv struct IntegerContextBudget {
-  mut remaining : Int
-  mut rewrites : Int
+  mut remaining : Int32
+  mut rewrites : Int32
 }
 
 ///|
@@ -13,12 +13,12 @@ priv suberror IntegerContextStop {
 priv struct IntegerQueryContext {
   original : Query
   mut visible : IntegerContextScope?
-  bindings : Array[Int]
-  sets : Array[Int]
-  wanted : Array[Int]
+  bindings : Array[Int32]
+  sets : Array[Int32]
+  wanted : Array[Int32]
   companions : Array[NamePart]
-  ordinary : Array[Int]
-  omitted : Array[Int]
+  ordinary : Array[Int32]
+  omitted : Array[Int32]
 }
 
 ///|
@@ -26,14 +26,14 @@ priv struct IntegerQueryContext {
 // A copied visible-name vector per CTE would require quadratic live storage.
 priv struct IntegerContextScope {
   name : NamePart
-  target : Int
+  target : Int32
   parent : IntegerContextScope?
 }
 
 ///|
 fn integer_context_spend(
   budget : IntegerContextBudget,
-  amount? : Int = 1,
+  amount~ : Int32 = 1,
 ) -> Unit raise IntegerContextStop {
   if amount < 0 || amount > budget.remaining {
     raise IntegerContextStop
@@ -68,7 +68,7 @@ fn integer_context_name(
 ///|
 fn integer_context_call_name(
   path : Array[NamePart],
-  argument_count : Int,
+  argument_count : Int32,
 ) -> Bool {
   guard path.length() == 1 else { return false }
   let name = path[0].value
@@ -100,7 +100,7 @@ fn integer_context_call_name(
 ///|
 fn integer_context_call(
   path : Array[NamePart],
-  argument_count : Int,
+  argument_count : Int32,
   budget : IntegerContextBudget,
 ) -> Bool raise IntegerContextStop {
   if path.length() == 1 &&
@@ -162,7 +162,7 @@ fn integer_context_column(
   query : Query,
   name : NamePart,
   budget : IntegerContextBudget,
-) -> Int? raise IntegerContextStop {
+) -> Int32? raise IntegerContextStop {
   let mut found = None
   for index, projection in integer_context_projections(query, budget) {
     integer_context_spend(budget)
@@ -182,7 +182,7 @@ fn integer_context_source(
   task : IntegerQueryContext,
   path : Array[NamePart],
   budget : IntegerContextBudget,
-) -> (Int, NamePart)? raise IntegerContextStop {
+) -> (Int32, NamePart)? raise IntegerContextStop {
   let query = task.original
   guard query.relation is [relation] && query.joins.is_empty() else {
     return None
@@ -210,11 +210,11 @@ fn integer_context_source(
 ///|
 fn integer_context_request(
   tasks : Array[IntegerQueryContext],
-  pending : Array[(Int, Int)],
-  target : Int,
-  column : Int,
+  pending : Array[(Int32, Int32)],
+  target : Int32,
+  column : Int32,
   budget : IntegerContextBudget,
-  companion? : NamePart? = None,
+  companion~ : NamePart? = None,
 ) -> Unit raise IntegerContextStop {
   integer_context_spend(budget, amount=tasks[target].wanted.length() + 1)
   if !tasks[target].wanted.contains(column) {
@@ -283,7 +283,7 @@ fn integer_context_expressions(
 ///|
 fn integer_context_companion(
   task : IntegerQueryContext,
-  column : Int,
+  column : Int32,
   budget : IntegerContextBudget,
 ) -> NamePart? raise IntegerContextStop {
   for i, wanted in task.wanted {
@@ -362,7 +362,7 @@ pub fn integer_context_original_column(
 ///|
 fn integer_context_reference(
   expression : Expression,
-  index : Int,
+  index : Int32,
   budget : IntegerContextBudget,
 ) -> Array[NamePart]? raise IntegerContextStop {
   let mut index = index
@@ -379,7 +379,7 @@ fn integer_context_reference(
 ///|
 fn integer_context_literal(
   expression : Expression,
-  index : Int,
+  index : Int32,
   budget : IntegerContextBudget,
 ) -> Int64?? raise IntegerContextStop {
   let mut index = index
@@ -466,7 +466,7 @@ fn integer_context_expression(
 ///|
 fn integer_context_operation(
   operation : QueryOperation,
-  wanted : Array[Int],
+  wanted : Array[Int32],
   budget : IntegerContextBudget,
   tasks : Array[IntegerQueryContext],
   task : IntegerQueryContext,
@@ -577,8 +577,8 @@ fn integer_context_operation(
 
 ///|
 fn integer_context_mark(
-  indices : Array[Int],
-  index : Int,
+  indices : Array[Int32],
+  index : Int32,
   budget : IntegerContextBudget,
 ) -> Bool raise IntegerContextStop {
   integer_context_spend(budget, amount=indices.length() + 1)
@@ -595,7 +595,7 @@ fn integer_context_ordinary_expression(
   expression : Expression,
   task : IntegerQueryContext,
   tasks : Array[IntegerQueryContext],
-  pending : Array[(Int, Int)],
+  pending : Array[(Int32, Int32)],
   budget : IntegerContextBudget,
 ) -> Unit raise IntegerContextStop {
   integer_context_spend(budget, amount=expression.nodes.length())
@@ -666,7 +666,7 @@ fn integer_context_ordinary_flow(
   tasks : Array[IntegerQueryContext],
   budget : IntegerContextBudget,
 ) -> Unit raise IntegerContextStop {
-  let pending : Array[(Int, Int)] = []
+  let pending : Array[(Int32, Int32)] = []
   for index, task in tasks {
     let mut last_select = -1
     for i, operation in task.original.operations {
@@ -852,7 +852,7 @@ fn integer_context_omit_unrepresentable_unused(
 /// reclassified. All ordinary checking, current and authority gates follow.
 pub fn with_integer_function_context(
   query : Query,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Query, Diagnostic] {
   if max_work < 0 {
     return Err({ issue: InvalidLimits, span: None, })
@@ -912,7 +912,7 @@ pub fn with_integer_function_context(
       }
       cursor += 1
     }
-    let pending : Array[(Int, Int)] = []
+    let pending : Array[(Int32, Int32)] = []
     let mut required = false
     for task in tasks {
       for operation in task.original.operations + task.original.final_operations {

@@ -3,11 +3,11 @@
 /// It is neither a content identity nor a physical storage estimate.
 struct Evidence {
   mode : @storage.Mode
-  input_rows : Int
-  measured_value_bytes : Int
-  retained_value_bytes : Int
-  construction_work : Int
-  workspace_slots : Int
+  input_rows : Int32
+  measured_value_bytes : Int32
+  retained_value_bytes : Int32
+  construction_work : Int32
+  workspace_slots : Int32
 }
 
 ///|
@@ -39,13 +39,14 @@ struct ProducerRead {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   Lifecycle(@lifecycle.Issue)
   Storage(@storage.Issue)
   Producer(@lifecycle.ProducerReadIssue)
   InvalidStorageBytes
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_output(
@@ -110,7 +111,7 @@ pub fn prepare_output(
 /// Definition-keyed inputs use the existing private storage and retention port.
 pub fn append_node(
   output : OutputBuilder,
-  definition_index : Int,
+  definition_index : Int32,
   keys : Array[@value.CheckedValue],
   properties : Array[@value.CheckedValue],
 ) -> Result[Unit, Issue] {
@@ -128,7 +129,7 @@ pub fn append_node(
 ///|
 pub fn append_edge(
   output : OutputBuilder,
-  definition_index : Int,
+  definition_index : Int32,
   keys : Array[@value.CheckedValue],
   source_keys : Array[@value.CheckedValue],
   target_keys : Array[@value.CheckedValue],
@@ -152,7 +153,7 @@ pub fn append_edge(
 }
 
 ///|
-pub fn output_workspace_slots(output : OutputBuilder) -> Int {
+pub fn output_workspace_slots(output : OutputBuilder) -> Int32 {
   @storage.builder_workspace_slots(output.graph)
 }
 
@@ -280,27 +281,27 @@ pub fn evidence_mode(value : Evidence) -> @storage.Mode {
 }
 
 ///|
-pub fn evidence_input_rows(value : Evidence) -> Int {
+pub fn evidence_input_rows(value : Evidence) -> Int32 {
   value.input_rows
 }
 
 ///|
-pub fn evidence_measured_value_bytes(value : Evidence) -> Int {
+pub fn evidence_measured_value_bytes(value : Evidence) -> Int32 {
   value.measured_value_bytes
 }
 
 ///|
-pub fn evidence_retained_value_bytes(value : Evidence) -> Int {
+pub fn evidence_retained_value_bytes(value : Evidence) -> Int32 {
   value.retained_value_bytes
 }
 
 ///|
-pub fn evidence_construction_work(value : Evidence) -> Int {
+pub fn evidence_construction_work(value : Evidence) -> Int32 {
   value.construction_work
 }
 
 ///|
-pub fn evidence_workspace_slots(value : Evidence) -> Int {
+pub fn evidence_workspace_slots(value : Evidence) -> Int32 {
   value.workspace_slots
 }
 
@@ -324,7 +325,7 @@ pub fn completed_reference_available(value : CompletionReference) -> Bool {
 ///|
 pub fn prepare_producer_read(
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   output : Completed,
 ) -> Result[ProducerRead, Issue] {
@@ -345,8 +346,8 @@ pub fn prepare_producer_read(
 /// the same checked sequence.
 pub fn prepare_step_read(
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
   output : Completed,
 ) -> Result[ProducerRead, Issue] {
   match
@@ -372,7 +373,7 @@ pub fn producer_read_receiver(value : ProducerRead) -> @lower.BoundPrepared {
 }
 
 ///|
-pub fn producer_read_input_index(value : ProducerRead) -> Int {
+pub fn producer_read_input_index(value : ProducerRead) -> Int32 {
   @lifecycle.producer_read_input_index(value.core)
 }
 
@@ -468,7 +469,7 @@ pub fn producer_read_view(
 /// Erase only the storage representation while retaining exact Graph custody.
 pub fn completed_material(
   value : Completed,
-  snapshot_factory? : @lifecycle.SnapshotFactory? = None,
+  snapshot_factory~ : @lifecycle.SnapshotFactory? = None,
 ) -> Result[@lifecycle.Material, Issue] {
   @lifecycle.prepare_material(
     completed_carrier_reference(value),
@@ -507,8 +508,8 @@ pub fn completed_material(
 pub fn producer_read_matches_operation_input(
   value : ProducerRead,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  edge_index : Int,
+  consumer_step : Int32,
+  edge_index : Int32,
 ) -> Bool {
   @lifecycle.producer_read_reference_matches_operation_input(
     producer_read_carrier_reference(value),

@@ -2,7 +2,7 @@
 // A real completed producer supplies Text and Number cells to the same two
 // children used by the wide Table program: LENGTH, then SUM/SUM/row COUNT.
 fn metered_text_number_group_chain_fixture(
-  count_field? : Bool = false,
+  count_field~ : Bool = false,
 ) -> (
   @execution.GeneratedSequence,
   @execution.ProducerRead,

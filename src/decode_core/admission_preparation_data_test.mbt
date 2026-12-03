@@ -11,20 +11,27 @@ test "original incremental admission retains field and UTF16 dimensions once acr
       ),
     ]),
   )
-  let reader = start_admission(input, budget()).unwrap()
+  let reader = @decode_core.start_admission(input, budget()).unwrap()
   let mut original = None
   while original is None {
-    match advance_admission(reader, 1).unwrap() {
+    match @decode_core.advance_admission(reader, 1).unwrap() {
       AdmissionContinue(..) => ()
       AdmissionComplete(cursor, ..) => original = Some(cursor)
       AdmissionFailed(_, ..) => fail("original Unicode admission must succeed")
     }
   }
   let root = original.unwrap()
-  let cached = admission_preparation_data(root)
+  let cached = @decode_core.admission_preparation_data(root)
   assert_eq(cached, { fields: 2, texts: 2, max_key_utf16: 4, total_utf16: 86L, })
-  let child = required(open_object(root).unwrap(), "rows").unwrap()
-  assert_true(physical_equal(cached, admission_preparation_data(child)))
-  assert_true(physical_equal(cached, admission_preparation_data(root)))
-  assert_eq(admission_usage(root).nodes, 5)
+  let child = @decode_core.required(
+    @decode_core.open_object(root).unwrap(),
+    "rows",
+  ).unwrap()
+  assert_true(
+    physical_equal(cached, @decode_core.admission_preparation_data(child)),
+  )
+  assert_true(
+    physical_equal(cached, @decode_core.admission_preparation_data(root)),
+  )
+  assert_eq(@decode_core.admission_usage(root).nodes, 5)
 }

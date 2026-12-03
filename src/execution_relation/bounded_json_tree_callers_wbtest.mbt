@@ -1,5 +1,5 @@
 ///|
-fn bounded_json_tree_payload(code : Int) -> String {
+fn bounded_json_tree_payload(code : Int32) -> String {
   if code == 3 {
     "null"
   } else {
@@ -11,7 +11,7 @@ fn bounded_json_tree_payload(code : Int) -> String {
 }
 
 ///|
-fn bounded_json_tree_literal(code : Int) -> String raise {
+fn bounded_json_tree_literal(code : Int32) -> String raise {
   let writer = @encode.writer(1000, 1, 0)
   @encode.string_value(writer, bounded_json_tree_payload(code))
   "{\"typed_literal\":{\"type\":\"json\",\"value\":" +
@@ -22,7 +22,7 @@ fn bounded_json_tree_literal(code : Int) -> String raise {
 ///|
 // Derive JSON from ordinary Values. JSON Values admission is not widened.
 fn bounded_json_tree_source(
-  values : Array[Int],
+  values : Array[Int32],
 ) -> (@lower.BoundPrepared, CompletedOutput) raise {
   let choose = "{\"if\":[{\"eq\":[{\"field\":\"seed\"},{\"literal\":0}]},{\"literal\":null}," +
     "{\"if\":[{\"eq\":[{\"field\":\"seed\"},{\"literal\":3}]}," +
@@ -67,7 +67,7 @@ fn bounded_json_tree_source(
 }
 
 ///|
-fn bounded_json_tree_row(code : Int) -> String {
+fn bounded_json_tree_row(code : Int32) -> String {
   if code == 0 {
     "{\"id\":null}"
   } else {
@@ -177,9 +177,9 @@ fn bounded_json_tree_set_fixture(
 
 ///|
 fn bounded_json_tree_distinct_fixture(
-  values? : Array[Int] = [1, 2, 1, 0, 3, 0, 3],
-  max_entries? : Int = 10000,
-  max_frames? : Int = 100,
+  values~ : Array[Int32] = [1, 2, 1, 0, 3, 0, 3],
+  max_entries~ : Int32 = 10000,
+  max_frames~ : Int32 = 100,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, ProducerRead) raise {
   let (owner, source) = bounded_json_tree_source(values)
   let max_work = 100000
@@ -231,7 +231,7 @@ test "bounded JSON Set retains payload equality and both NULL domains" {
       ("intersect", "all", [1, 0]),
       ("intersect", "distinct", [1, 0]),
     ] {
-    let mut prior_work : Int? = None
+    let mut prior_work : Int32? = None
     for quantum in [1, 64] {
       let (_, execution, inputs) = bounded_json_tree_set_fixture(
         operation, duplicates,
@@ -283,7 +283,7 @@ test "bounded JSON Set retains payload equality and both NULL domains" {
 
 ///|
 test "bounded JSON DISTINCT retains payloads SQL NULL and JSON null" {
-  let mut prior_work : Int? = None
+  let mut prior_work : Int32? = None
   for quantum in [1, 64] {
     let (_, execution, input) = bounded_json_tree_distinct_fixture()
     let mut output : CompletedOutput? = None
@@ -441,7 +441,7 @@ test "bounded JSON DISTINCT comparator keeps exact work and cursor limits" {
     let orders : Array[ColumnOrder] = [
       { column: 0, descending: false, nulls_first: false, },
     ]
-    let mut result : Result[Int?, OrderingIssue] = Ok(None)
+    let mut result : Result[Int32?, OrderingIssue] = Ok(None)
     for _ in 0..<2000 {
       let before = control.remaining
       result = bounded_row_comparison_step_with(

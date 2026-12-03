@@ -9,18 +9,18 @@ priv enum CheckFinding {
   // A disclosable proven violation of the caller's own input.
   Violation(String)
   // Location evidence for an already established authored query violation.
-  QueryOrigin(Int, Int)
+  QueryOrigin(Int32, Int32)
   ProgramStructureViolation(String)
   SourceSelectorUnregistered(String, @sourceview_input.Declaration, String?)
-  SyntaxViolation(Int, Int)
-  LexicalViolation(String, (Int, Int)?)
-  ExpressionViolation(String, (Int, Int)?)
+  SyntaxViolation(Int32, Int32)
+  LexicalViolation(String, (Int32, Int32)?)
+  ExpressionViolation(String, (Int32, Int32)?)
   FrameViolation
   ExpressionTypeViolation(String)
   ExpressionDomainViolation(String)
   CarrierViolation(String, String)
   OperationScalarViolation(String, String, (String, String)?)
-  GraphViolation(String, String, (Int, Int)?)
+  GraphViolation(String, String, (Int32, Int32)?)
   TypeViolation(String, String, String, String?)
   DefaultTypeViolation(String, String, String, String?)
   JsonInputViolation(String, String, String?)
@@ -28,7 +28,7 @@ priv enum CheckFinding {
   SuppliedViolation(String?)
   DeclarationViolation(String?)
   ConstraintViolation(String, String, String?)
-  UndeclaredParameter(String, (Int, Int)?)
+  UndeclaredParameter(String, (Int32, Int32)?)
   UnusedParameter(String, String?)
   QueryAliasAbsent(String, Array[@query_syntax.NamePart])
   RequiredValue(@parameters.Declaration, String)
@@ -42,8 +42,8 @@ priv enum CheckFinding {
   Limit(String)
   ProgramLimit(String, String?)
   // An implementation boundary with owned source location evidence only.
-  LocatedImplementationLimit((Int, Int)?)
-  FunctionLimit((Int, Int)?)
+  LocatedImplementationLimit((Int32, Int32)?)
+  FunctionLimit((Int32, Int32)?)
 }
 
 ///|
@@ -80,7 +80,7 @@ pub fn client_program_check_source(
   correlation_ref : String,
   scope : String,
   source_namespace : ClientCheckSourceNamespace?,
-  runtime_available? : Bool = true,
+  runtime_available~ : Bool = true,
 ) -> String {
   let scope = match check_scope(scope) {
     Some(scope) => scope
@@ -809,10 +809,10 @@ fn check_declarations(
       let path = match issue {
         Decode({ path, .. })
         | Contract(Decode({ path, .. }))
-        | Value(Decode({ path, .. })) => Some(path)
-        Contract(ContractIssue(_, path~, ..))
-        | Value(ValueIssue(_, path~, ..))
-        | ParameterIssue(_, path~, ..) => Some(path)
+        | Value(Decode({ path, .. }))
+        | Value(ValueIssue(_, path~, ..)) => Some(path[:])
+        Contract(ContractIssue(_, path~, ..)) | ParameterIssue(_, path~, ..) =>
+          Some(path[:])
         _ => None
       }
       // The declaration reader owns these paths. A missing member or an
@@ -844,7 +844,7 @@ fn check_operation_scalar_finding(
   supplied : @decode.Cursor?,
   parameters : String?,
   declarations : String?,
-  program? : @syntax.Program? = None,
+  program~ : @syntax.Program? = None,
 ) -> CheckFinding? {
   let demand = match @checked.diagnostic_cause(diagnostic) {
     Closure(Operations(Scalars(InvalidValue(_, demand)))) => demand
@@ -932,7 +932,7 @@ fn check_binding_preparation_findings(
   findings : Array[CheckFinding],
   issue : @query.BindingPreparationIssue,
   scope : @checked.CheckScope,
-  diagnostic_source? : @frontend.DiagnosticSource? = None,
+  diagnostic_source~ : @frontend.DiagnosticSource? = None,
 ) -> String? {
   let diagnostic = match issue {
     Declarations(error) => @checked.source_declarations_diagnostic(error)
@@ -1029,8 +1029,8 @@ fn check_program_finding(
   supplied : @decode.Cursor?,
   parameters : String?,
   declarations : String?,
-  program? : @syntax.Program? = None,
-  diagnostic_source? : @frontend.DiagnosticSource? = None,
+  program~ : @syntax.Program? = None,
+  diagnostic_source~ : @frontend.DiagnosticSource? = None,
 ) -> CheckFinding {
   if @checked.diagnostic_cause(diagnostic)
     is Source(
@@ -1043,11 +1043,11 @@ fn check_program_finding(
               | InvalidComponent(_)
               | DuplicateToken(_)
               | MissingDate
-              | InvalidTimeDependencies
-            )
-          )
-        )
-      )
+              | InvalidTimeDependencies,
+            ),
+          ),
+        ),
+      ),
     ) {
     // The original typed parser owns this finite grammar refusal. Its site
     // ordinal is not an authored range; do not fabricate a source location.
@@ -1272,8 +1272,8 @@ fn write_check_report(
   context_ref : String,
   verdict : String,
   documents : CheckDocuments,
-  requirement_limit : Int,
-  runtime_available? : Bool = true,
+  requirement_limit : Int32,
+  runtime_available~ : Bool = true,
 ) -> Unit raise @encode.EncodeFailure {
   let required_count = findings
     .iter()
@@ -2069,7 +2069,7 @@ fn check_outcome_json(
   context_ref : String,
   correlation_ref : String,
   documents : CheckDocuments,
-  runtime_available? : Bool = true,
+  runtime_available~ : Bool = true,
 ) -> String {
   let mut requirement_limit = 128
   for attempt = 0; attempt < 9; attempt = attempt + 1 {
@@ -2092,7 +2092,7 @@ fn check_outcome_attempt(
   context_ref : String,
   correlation_ref : String,
   documents : CheckDocuments,
-  requirement_limit : Int,
+  requirement_limit : Int32,
   runtime_available : Bool,
 ) -> String? {
   try {
@@ -2204,11 +2204,11 @@ priv struct CheckDocuments {
   structured_program : Bool
   program_pointer : String?
   source_revision : String
-  source_bytes : Int
+  source_bytes : Int32
   declarations_revision : String?
-  declarations_bytes : Int
+  declarations_bytes : Int32
   parameters_revision : String?
-  parameters_bytes : Int
+  parameters_bytes : Int32
 }
 
 ///|
@@ -2274,7 +2274,7 @@ fn check_syntax_finding(diagnostic : @query_syntax.Diagnostic) -> CheckFinding {
 ///|
 /// Use only the existing lowerer's owned authored range. Unknown/generated
 /// origins remain unlocated; no matching or parsing of diagnostic text.
-fn check_authored_range(origin : @origin.Origin?) -> (Int, Int)? {
+fn check_authored_range(origin : @origin.Origin?) -> (Int32, Int32)? {
   match origin {
     Some(origin) if @origin.kind(origin) == @origin.Authored =>
       Some((@origin.start(origin).byte_offset, @origin.end(origin).byte_offset))
@@ -2315,7 +2315,7 @@ fn write_check_document(
   document_id : String,
   revision : String,
   kind : String,
-  bytes : Int,
+  bytes : Int32,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   @encode.key(writer, "byte_length")
@@ -2353,7 +2353,7 @@ fn check_type_name(source : @decode.Cursor) -> String? {
 ///|
 /// RFC 6901 encoding of an owned input path. Oversized paths are omitted rather
 /// than truncated; no source spelling is normalized to construct a location.
-fn check_supplied_pointer(path : Array[@decode.PathSegment]) -> String? {
+fn check_supplied_pointer(path : ArrayView[@decode.PathSegment]) -> String? {
   guard path.length() <= 65 else { return None }
   let mut pointer = ""
   for segment in path {
@@ -2394,7 +2394,7 @@ fn check_parse_original_pointer(
         preserved.location == original.location else {
         return None
       }
-      preserved.path.bind(check_supplied_pointer)
+      preserved.path.bind(path => check_supplied_pointer(path[:]))
     }
     Ok(_) => None
   }
@@ -2408,8 +2408,8 @@ fn check_parse_original_pointer(
 fn check_original_pointer(
   body : String,
   root : @decode.Cursor,
-  path : Array[@decode.PathSegment],
-  format? : @syntax.Format = Json,
+  path : ArrayView[@decode.PathSegment],
+  format~ : @syntax.Format = Json,
 ) -> String? {
   guard path.length() <= 65 else { return None }
   let bytes = @utf8.encode(body)
@@ -2474,7 +2474,7 @@ fn check_original_pointer(
 /// cursor's existing children; declaration-only paths are not input locations.
 fn check_supplied_cursor(
   root : @decode.Cursor,
-  path : Array[@decode.PathSegment],
+  path : ArrayView[@decode.PathSegment],
 ) -> @decode.Cursor? {
   guard path.length() <= 65 else { return None }
   let mut cursor = root
@@ -2510,10 +2510,10 @@ fn check_supplied_type_finding(
   parameters : String?,
 ) -> CheckFinding {
   let path = match issue {
-    BindingInput(Supplied, Value(ValueIssue(_, path~, ..))) => path
-    BindingInput(Supplied, Value(Decode({ path, .. })))
-    | BindingInput(Supplied, Decode({ path, .. })) => path
-    BindingInput(Supplied, ParameterIssue(_, path~, ..)) => path
+    BindingInput(Supplied, Value(ValueIssue(_, path~, ..)))
+    | BindingInput(Supplied, Value(Decode({ path, .. })))
+    | BindingInput(Supplied, Decode({ path, .. })) => path[:]
+    BindingInput(Supplied, ParameterIssue(_, path~, ..)) => path[:]
     _ => return Violation("supplied_value_invalid")
   }
   let pointer = if supplied is Some(cursor) &&
@@ -2545,11 +2545,11 @@ fn check_supplied_type_finding(
   guard issue
     is (BindingInput(
       Supplied,
-      Value(ValueIssue(WrongType | UnexpectedNull, ..))
+      Value(ValueIssue(WrongType | UnexpectedNull, ..)),
     )
     | BindingInput(
       Supplied,
-      Value(Decode({ kind: WrongType | UnexpectedNull, .. }))
+      Value(Decode({ kind: WrongType | UnexpectedNull, .. })),
     )) else {
     return fallback
   }
@@ -2583,7 +2583,7 @@ fn check_supplied_type_finding(
 fn check_default_type_finding(
   issue : @parameters.Issue,
   root : @decode.Cursor,
-  path : Array[@decode.PathSegment],
+  path : ArrayView[@decode.PathSegment],
   pointer : String?,
 ) -> CheckFinding? {
   guard issue
@@ -2610,8 +2610,8 @@ fn check_default_type_finding(
 fn check_type_facts(
   root_source : @decode.Cursor,
   root_value : @decode.Cursor,
-  path : Array[@decode.PathSegment],
-  offset : Int,
+  path : ArrayView[@decode.PathSegment],
+  offset : Int32,
 ) -> (String, String)? {
   let mut value = root_value
   let mut source = root_source
@@ -2676,8 +2676,8 @@ fn write_check_structured_location(
 fn write_check_text_location(
   writer : @encode.Writer,
   revision : String,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.key(writer, "location")
   @encode.begin_object(writer)
@@ -2701,7 +2701,7 @@ fn check_graph_argument_range(
   diagnostic : @checked.CheckDiagnostic,
   program : @syntax.Program?,
   source : @frontend.DiagnosticSource?,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   let origin = match (program, source) {
     (Some(program), Some(source)) =>
       @checked.diagnostic_graph_argument_origin(diagnostic, program, source)
@@ -2769,8 +2769,8 @@ fn check_frontend_issue(
       FileListing(
         InstalledSourceRequired
         | MissingProfile
-        | UnsupportedSelector
-      )
+        | UnsupportedSelector,
+      ),
     ) => findings.push(Limit("implementation_limit"))
     QueryLowering(FileListing(InvalidSelector | FixedSelectorConflict)) =>
       findings.push(Violation("query_invalid"))
@@ -2794,13 +2794,13 @@ fn check_frontend_issue(
           {
             kind: Literal(
               ValueIssue(BudgetExceeded, ..)
-              | Decode({ kind: BudgetExceeded, .. })
+              | Decode({ kind: BudgetExceeded, .. }),
             ),
             ..
-          }
+          },
         )
-        | ParameterDeclarations(Collection(WorkLimit))
-      )
+        | ParameterDeclarations(Collection(WorkLimit)),
+      ),
     ) => findings.push(Limit("analysis_budget_exhausted"))
     QueryLowering(
       FileListing(
@@ -2810,8 +2810,8 @@ fn check_frontend_issue(
         | RequestSlots(_)
         | ParameterDeclarations(_)
         | Bindings(_)
-        | Identity(_)
-      )
+        | Identity(_),
+      ),
     ) => return Failed("check_internal")
     // Remaining Request failures are issued by the common Request owner;
     // generated cursors are not fabricated authored source locations.
@@ -2831,7 +2831,7 @@ fn check_frontend_issue(
       | UnsupportedInfer
       | UnsupportedNearest
       | UnsupportedResult
-      | UnsupportedEffect
+      | UnsupportedEffect,
     ) => findings.push(Limit("implementation_limit"))
     QueryLowering(InferKeyLabel(_, _)) =>
       findings.push(check_query_finding(issue))
@@ -2866,7 +2866,7 @@ fn check_frontend_issue(
       | RangeAliasRequiresRelation
       | AmbiguousRelation
       | AmbiguousColumn
-      | DuplicateOutput
+      | DuplicateOutput,
     ) => findings.push(Violation("query_invalid"))
     // A Frontend scope probe retains the same typed cause as ordinary
     // Program checking. No generated cursor becomes an authored location.
@@ -2891,7 +2891,7 @@ fn check_frontend_issue(
             | StringLimit
             | OriginLimit
             | OutputLimit
-            | Admission({ kind: BudgetExceeded, .. })
+            | Admission({ kind: BudgetExceeded, .. }),
           )
           | Admission(
             {
@@ -2900,19 +2900,19 @@ fn check_frontend_issue(
               | Text(
                 CapacityExceeded
                 | TreeAdmission(BudgetExceeded)
-                | Lexical(ByteLimit | TokenLimit)
+                | Lexical(ByteLimit | TokenLimit),
               ),
               ..
-            }
+            },
           ),
           ..
-        }
-      )
+        },
+      ),
     ) => findings.push(Limit("analysis_budget_exhausted"))
     // Other failures of generated construction/admission and invalid
     // lowering limits belong to the checker, not to the author.
     QueryLowering(
-      Expression({ issue: InvalidLimits | Construction(_) | Admission(_), .. })
+      Expression({ issue: InvalidLimits | Construction(_) | Admission(_), .. }),
     ) => return Failed("check_internal")
     // This lowerer issue conflates unknown names with unsupported forms.
     // Without a distinct input violation it cannot justify author blame.
@@ -2925,8 +2925,8 @@ fn check_frontend_issue(
       findings.push(FunctionLimit(check_authored_range(origin)))
     QueryLowering(
       Expression(
-        { issue: UnknownReference | InvalidArguments | InvalidNumber, .. }
-      )
+        { issue: UnknownReference | InvalidArguments | InvalidNumber, .. },
+      ),
     ) => findings.push(check_query_finding(issue))
     // Host query context, not the caller's input.
     QueryLowering(InvalidContext) => return Failed("check_context_invalid")
@@ -2939,13 +2939,13 @@ fn check_frontend_issue(
         | StringLimit
         | OriginLimit
         | OutputLimit
-        | Admission({ kind: BudgetExceeded, .. })
+        | Admission({ kind: BudgetExceeded, .. }),
       )
       | Admission(
         Structure(StageLimit, ..)
         | RetentionLimit(_, ..)
-        | Decode({ kind: BudgetExceeded, .. })
-      )
+        | Decode({ kind: BudgetExceeded, .. }),
+      ),
     ) => findings.push(Limit("analysis_budget_exhausted"))
     // The Program built from accepted source: never blamed on the author.
     QueryLowering(Construction(_) | Admission(_))

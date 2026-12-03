@@ -8,7 +8,7 @@ fn snapshot_in_stage(
   stage : String,
   name : String,
   fields : String,
-  scores? : String? = None,
+  scores~ : String? = None,
 ) -> @snapshot.Snapshot {
   // Linkage tests use the already independently tested snapshot reader, not an
   // independent hash oracle. Body bytes here are explicitly canonical.
@@ -41,28 +41,42 @@ fn schema_fields() -> String {
 ///|
 test "snapshot references and stronger schemas bind exact source declarations" {
   let source = parsed()
-  let prepared = prepare(source, 0, caps()).unwrap()
+  let prepared = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
   let index = @refs.prepare(source, { max_work: 10000, max_text_bytes: 10000, }).unwrap()
   let b = snapshot_for("b", schema_fields())
   let a = snapshot_for("a", schema_fields())
   let supplied = [b, a]
-  let checked = reconcile_snapshots(prepared, index, supplied, caps()).unwrap()
+  let checked = @stage_local_inputs.reconcile_snapshots(
+    prepared,
+    index,
+    supplied,
+    caps(),
+  ).unwrap()
   supplied.clear()
-  assert_eq(snapshot_count(checked), 2)
-  assert_true(physical_equal(snapshot_inputs(checked), prepared))
+  assert_eq(@stage_local_inputs.snapshot_count(checked), 2)
   assert_true(
-    physical_equal(schema_inputs(snapshot_assertions(checked)), prepared),
+    physical_equal(@stage_local_inputs.snapshot_inputs(checked), prepared),
+  )
+  assert_true(
+    physical_equal(
+      @stage_local_inputs.schema_inputs(
+        @stage_local_inputs.snapshot_assertions(checked),
+      ),
+      prepared,
+    ),
   )
   for (i, position, expected) in [(0, 1, b), (1, 0, a)] {
-    let binding = snapshot_binding_at(checked, i).unwrap()
-    assert_true(physical_equal(bound_snapshot(binding), expected))
-    let input = bound_input(binding)
-    let agreement = bound_schema(binding)
+    let binding = @stage_local_inputs.snapshot_binding_at(checked, i).unwrap()
+    assert_true(
+      physical_equal(@stage_local_inputs.bound_snapshot(binding), expected),
+    )
+    let input = @stage_local_inputs.bound_input(binding)
+    let agreement = @stage_local_inputs.bound_schema(binding)
     assert_true(physical_equal(@refs.input_index(input), index))
     assert_true(
       physical_equal(
         @local_input.schema_declaration(agreement),
-        entry_at(prepared, position).unwrap().1,
+        @stage_local_inputs.entry_at(prepared, position).unwrap().1,
       ),
     )
     let cursor = @local_input.source(@local_input.schema_declaration(agreement))
@@ -77,12 +91,25 @@ test "snapshot references and stronger schemas bind exact source declarations" {
       ),
     )
   }
-  assert_true(snapshot_binding_at(checked, -1) is None)
-  assert_true(snapshot_binding_at(checked, 2) is None)
-  let partial = reconcile_snapshots(prepared, index, [b], caps()).unwrap()
-  assert_true(schema_agreement_at(snapshot_assertions(partial), 0) is None)
+  assert_true(@stage_local_inputs.snapshot_binding_at(checked, -1) is None)
+  assert_true(@stage_local_inputs.snapshot_binding_at(checked, 2) is None)
+  let partial = @stage_local_inputs.reconcile_snapshots(
+    prepared,
+    index,
+    [b],
+    caps(),
+  ).unwrap()
+  assert_true(
+    @stage_local_inputs.schema_agreement_at(
+      @stage_local_inputs.snapshot_assertions(partial),
+      0,
+    )
+    is None,
+  )
   assert_eq(
-    snapshot_count(reconcile_snapshots(prepared, index, [], caps()).unwrap()),
+    @stage_local_inputs.snapshot_count(
+      @stage_local_inputs.reconcile_snapshots(prepared, index, [], caps()).unwrap(),
+    ),
     0,
   )
 }
@@ -90,7 +117,7 @@ test "snapshot references and stronger schemas bind exact source declarations" {
 ///|
 test "snapshot binding rejects foreign source duplicate references and incompatible schema" {
   let source = parsed()
-  let prepared = prepare(source, 0, caps()).unwrap()
+  let prepared = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
   let index = @refs.prepare(source, { max_work: 10000, max_text_bytes: 10000, }).unwrap()
   let a = snapshot_for("a", schema_fields())
   let other = @refs.prepare(parsed(), {
@@ -98,14 +125,15 @@ test "snapshot binding rejects foreign source duplicate references and incompati
     max_text_bytes: 10000,
   }).unwrap()
   assert_true(
-    reconcile_snapshots(prepared, other, [a], caps()) is Err(ForeignProgram),
+    @stage_local_inputs.reconcile_snapshots(prepared, other, [a], caps())
+    is Err(ForeignProgram),
   )
   assert_true(
-    reconcile_snapshots(prepared, index, [a, a], caps())
+    @stage_local_inputs.reconcile_snapshots(prepared, index, [a, a], caps())
     is Err(Resolution(@refs.DuplicateReference("source:local/s/a"))),
   )
   assert_true(
-    reconcile_snapshots(
+    @stage_local_inputs.reconcile_snapshots(
       prepared,
       index,
       [snapshot_for("unknown", "{}")],
@@ -114,7 +142,7 @@ test "snapshot binding rejects foreign source duplicate references and incompati
     is Err(Resolution(@refs.UnknownInput("s", "unknown"))),
   )
   assert_true(
-    reconcile_snapshots(
+    @stage_local_inputs.reconcile_snapshots(
       prepared,
       index,
       [snapshot_for("b", "{}"), snapshot_for("a", "{}")],
@@ -127,14 +155,14 @@ test "snapshot binding rejects foreign source duplicate references and incompati
 ///|
 test "snapshot reconciliation uses cumulative exact budgets" {
   let source = parsed()
-  let prepared = prepare(source, 0, caps()).unwrap()
+  let prepared = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
   let index = @refs.prepare(source, { max_work: 10000, max_text_bytes: 10000, }).unwrap()
   let supplied = [
     snapshot_for("a", schema_fields()),
     snapshot_for("b", schema_fields()),
   ]
-  let used = snapshot_usage(
-    reconcile_snapshots(prepared, index, supplied, caps()).unwrap(),
+  let used = @stage_local_inputs.snapshot_usage(
+    @stage_local_inputs.reconcile_snapshots(prepared, index, supplied, caps()).unwrap(),
   )
   let exact = {
     ..caps(),
@@ -142,7 +170,10 @@ test "snapshot reconciliation uses cumulative exact budgets" {
     max_nodes: used.nodes,
     max_text_bytes: used.text_bytes,
   }
-  assert_true(reconcile_snapshots(prepared, index, supplied, exact) is Ok(_))
+  assert_true(
+    @stage_local_inputs.reconcile_snapshots(prepared, index, supplied, exact)
+    is Ok(_),
+  )
   for
     limit in [
       { ..exact, max_work: used.work - 1, },
@@ -151,12 +182,15 @@ test "snapshot reconciliation uses cumulative exact budgets" {
       { ..exact, max_depth: 0, },
     ] {
     assert_true(
-      reconcile_snapshots(prepared, index, supplied, limit)
+      @stage_local_inputs.reconcile_snapshots(prepared, index, supplied, limit)
       is Err(BudgetExceeded),
     )
   }
   assert_true(
-    reconcile_snapshots(prepared, index, supplied, { ..exact, max_work: -1, })
+    @stage_local_inputs.reconcile_snapshots(prepared, index, supplied, {
+      ..exact,
+      max_work: -1,
+    })
     is Err(InvalidLimits),
   )
 }

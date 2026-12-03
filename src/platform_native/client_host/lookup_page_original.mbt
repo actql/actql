@@ -5,7 +5,7 @@ fn native_lookup_page_body(
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
   page : @host.ClientKeyedNativeCapturedPage,
-  bound : Int,
+  bound : Int32,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   try {
     let writer = @encode.writer(bound, 9, 2)

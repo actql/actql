@@ -8,7 +8,7 @@ fn keyed_lookup_body_grow(
   basis_execution : Int64,
   controls : Int64,
   scan : @execution.ExecutionCapacity?,
-  check_unchanged? : Bool = false,
+  check_unchanged~ : Bool = false,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   let r = scan.map(@execution.execution_capacity_retained_bytes).unwrap_or(0L)
   let e = scan.map(@execution.execution_capacity_execution_bytes).unwrap_or(0L)
@@ -61,9 +61,9 @@ fn keyed_lookup_body_grow(
 // existing identity path and cannot be upgraded by replaying an equal input.
 fn finish_keyed_lookup_identity_bodies(
   lookup : ClientKeyedLookupInput,
-  native_completion? : (String, Int64, Int, Int, Int)? = None,
-  generic_completion? : (String, Int, Int, Int)? = None,
-  defer_catalog? : Bool = false,
+  native_completion~ : (String, Int64, Int32, Int32, Int32)? = None,
+  generic_completion~ : (String, Int32, Int32, Int32)? = None,
+  defer_catalog~ : Bool = false,
 ) -> Result[@execution.SuppliedRelationRead, ClientKeyedRequestIssue] {
   if lookup.identity_receipt is Some(_) {
     if lookup.identity_output is None || lookup.identity_bodies is None {
@@ -109,9 +109,9 @@ fn finish_keyed_lookup_identity_bodies(
 ///|
 fn build_keyed_lookup_identity_bodies(
   lookup : ClientKeyedLookupInput,
-  native_completion? : (String, Int64, Int, Int, Int)? = None,
-  generic_completion? : (String, Int, Int, Int)? = None,
-  defer_catalog? : Bool = false,
+  native_completion~ : (String, Int64, Int32, Int32, Int32)? = None,
+  generic_completion~ : (String, Int32, Int32, Int32)? = None,
+  defer_catalog~ : Bool = false,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   guard lookup.completed is Some(rows) && lookup.left.composed is Some(original) else {
     return Err(Assembly("body_original_sequence"))

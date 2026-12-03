@@ -99,7 +99,7 @@ fn finish_row_listing_reports(
 // each owned record before shrinking so non-JS backing retains no old value.
 fn reclaim_row_listing_reports(
   reports : RowListingReports,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   guard reports.rows is Some(rows) else { return true }
   if quantum <= 0 {

@@ -23,9 +23,9 @@ pub fn operation(CheckedSet) -> Operation
 
 pub fn output_schema(CheckedSet) -> @relation_schema.Schema
 
-pub fn pending_validation_at(CheckedSet, Int) -> Obligation?
+pub fn pending_validation_at(CheckedSet, Int32) -> Obligation?
 
-pub fn pending_validation_count(CheckedSet) -> Int
+pub fn pending_validation_count(CheckedSet) -> Int32
 
 pub fn pending_validations(CheckedSet) -> Array[Obligation]
 
@@ -40,10 +40,11 @@ pub fn with_name(CheckedSet) -> String
 // Types and methods
 type CheckedSet
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Duplicates {
   Distinct
   All
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Issue {
   kind : IssueKind
@@ -52,6 +53,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -59,8 +61,9 @@ pub(all) enum IssueKind {
   InvalidName(String)
   InvalidDuplicates
   Schema(@relation_append.IssueKind)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Obligation {
   ValidateInputRows
   CompareCompleteTypedRows
@@ -68,12 +71,13 @@ pub(all) enum Obligation {
   BoundOutputByLeftInput
   ResolveComparisonResources
   ResolveIdentityAndCompleteness
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Operation {
   Except
   Intersect
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 pub using @relation_append {type Limits}

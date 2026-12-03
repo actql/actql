@@ -15,7 +15,7 @@ test "GROUP unary plus retains numeric admission and exposes its evaluated opera
   }
   for key in ["+x", "+(t.x)", "+((`t`.`X`))"] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT x, COUNT(*) AS n FROM t GROUP BY " + key + " ORDER BY x",
           syntax_limits(),
@@ -48,8 +48,8 @@ test "GROUP unary plus retains nullable members and grouped scalar consumers" {
     ] {
     let program = checked_group_property(text)
     let body = semantic(program)
-    assert_eq(body.split("\"property\":").length(), 2, msg=text)
-    assert_eq(body.split("\"negate\":").length(), 3, msg=text)
+    assert_eq(body.split("\"property\":").count(), 2, msg=text)
+    assert_eq(body.split("\"negate\":").count(), 3, msg=text)
   }
 }
 
@@ -62,7 +62,7 @@ test "GROUP unary plus does not restore other values or expired input ranges" {
       "SELECT x AS kept, COUNT(*) AS n FROM t GROUP BY +x |> SELECT t.x", "FROM t AS old |> AS `current` |> AGGREGATE COUNT(*) AS n GROUP BY +old.x",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -80,12 +80,12 @@ test "GROUP unary plus keeps nonnumeric key rejection in the common checker" {
       "SELECT CAST(TRUE AS BOOL) AS flag, COUNT(*) AS n FROM t GROUP BY +CAST(TRUE AS BOOL)",
       "SELECT CAST('value' AS STRING) AS label, COUNT(*) AS n FROM t GROUP BY +CAST('value' AS STRING)",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
     ).unwrap()
-    assert_eq(semantic(program).split("\"negate\":").length(), 3)
+    assert_eq(semantic(program).split("\"negate\":").count(), 3)
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
       Rejected(diagnostic) =>
@@ -101,7 +101,7 @@ test "GROUP unary plus keeps nonnumeric key rejection in the common checker" {
 
 ///|
 test "GROUP unary plus preserves nested signs and one evaluated key" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT x, COUNT(*) AS n FROM t GROUP BY +(+x), t.x ORDER BY x",
       syntax_limits(),
@@ -110,7 +110,7 @@ test "GROUP unary plus preserves nested signs and one evaluated key" {
     construction_limits(),
   ).unwrap()
   let body = semantic(program)
-  assert_eq(body.split("\"negate\":").length(), 5)
+  assert_eq(body.split("\"negate\":").count(), 5)
   assert_true(body.contains("\"by\":[\"aql_group_key_0\"]"))
   assert_true(body.contains("\"select\":[{\"x\":\"aql_group_key_0\"},\"n\"]"))
   assert_true(

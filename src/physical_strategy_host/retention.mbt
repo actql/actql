@@ -1,7 +1,7 @@
 ///|
 priv struct TaskLifetime {
   mut live : Bool
-  mut pins : Int
+  mut pins : Int32
   // Sealed only by successful completion; survives row/execution reclamation.
   mut completion : CapturedTaskCompletion?
 }
@@ -15,7 +15,7 @@ priv struct TaskLifetime {
 /// physical owner and is not admitted through this port.
 struct CapturedOutputPin {
   run : CapturedDAG
-  task : Int
+  task : Int32
   output : @execution.CompletedOutput
   mut live : Bool
 }
@@ -51,7 +51,7 @@ struct CapturedResidentResultBorrow {
 /// share its ceiling, physical-release predicate and allocation owner.
 priv struct CapturedResidentGenerationPin {
   run : CapturedDAG
-  task : Int
+  task : Int32
   reference : CapturedResidentReference
   mut live : Bool
 }
@@ -66,7 +66,7 @@ priv enum CapturedAnyResultKind {
 ///|
 priv struct CapturedSourceResultBorrow {
   run : CapturedDAG
-  task : Int
+  task : Int32
   source : @query.CapturedInputSource
   occurrence : @execution.ManagedResultOccurrence
   mut live : Bool
@@ -100,11 +100,11 @@ struct CapturedResultOutputSet {
 /// use it as an Effect input. A different Program owner cannot relabel it.
 fn pin_captured_result_completion_internal(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedResultOccurrence,
-  max_pins : Int,
+  max_pins : Int32,
   require_cells : Bool,
-  admission? : CapturedEffectPinAdmission? = None,
+  admission~ : CapturedEffectPinAdmission? = None,
 ) -> Result[CapturedOutputPin, RunIssue] {
   let owner = @execution.managed_result_occurrence_owner(occurrence)
   let port = @execution.managed_result_occurrence_port(occurrence)
@@ -141,9 +141,9 @@ fn pin_captured_result_completion_internal(
 ///|
 pub fn pin_captured_result_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedResultOccurrence,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[CapturedOutputPin, RunIssue] {
   pin_captured_result_completion_internal(run, task, occurrence, max_pins, true)
 }
@@ -151,9 +151,9 @@ pub fn pin_captured_result_output(
 ///|
 pub fn borrow_captured_result_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedResultOccurrence,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[CapturedResultBorrow, RunIssue] {
   pin_captured_result_output(run, task, occurrence, max_pins).map(pin => {
     occurrence,
@@ -167,9 +167,9 @@ pub fn borrow_captured_result_output(
 /// present and verify its physical bytes before publication can export rows.
 pub fn borrow_captured_result_completion(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedResultOccurrence,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[CapturedResultBorrow, RunIssue] {
   pin_captured_result_completion_internal(
     run, task, occurrence, max_pins, false,
@@ -216,9 +216,9 @@ pub fn release_captured_result_borrow(borrow : CapturedResultBorrow) -> Bool {
 ///|
 fn resident_result_borrow_ready(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedResultOccurrence,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[Unit, RunIssue] {
   let owner = @execution.managed_result_occurrence_owner(occurrence)
   let target = @ports.port_target(
@@ -230,10 +230,10 @@ fn resident_result_borrow_ready(
 ///|
 fn resident_generation_borrow_ready(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[Unit, RunIssue] {
   if max_pins <= 0 || task < 0 || task >= run.outputs.length() {
     return Err(ForeignCandidate)
@@ -255,10 +255,10 @@ fn resident_generation_borrow_ready(
 /// each consumer use, including after an asynchronous wait.
 pub fn[T] borrow_captured_managed_result_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedResultOccurrence,
   output : @execution.ManagedCompletedOutput[T],
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[CapturedResidentResultBorrow, RunIssue] {
   let borrow = match
     borrow_captured_resident_result_reference(run, task, occurrence, max_pins) {
@@ -276,10 +276,10 @@ pub fn[T] borrow_captured_managed_result_output(
 /// Pin one exact Carrier-managed generation under the same task accounting.
 pub fn borrow_captured_carrier_result_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedResultOccurrence,
   output : @execution.CarrierManagedCompletedOutput,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[CapturedResidentResultBorrow, RunIssue] {
   let borrow = match
     borrow_captured_resident_result_reference(run, task, occurrence, max_pins) {
@@ -296,10 +296,10 @@ pub fn borrow_captured_carrier_result_output(
 ///|
 fn borrow_captured_resident_result_reference(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedResultOccurrence,
-  max_pins : Int,
-  admission? : CapturedEffectPinAdmission? = None,
+  max_pins : Int32,
+  admission~ : CapturedEffectPinAdmission? = None,
 ) -> Result[CapturedResidentResultBorrow, RunIssue] {
   match resident_result_borrow_ready(run, task, occurrence, max_pins) {
     Ok(_) => ()
@@ -316,9 +316,9 @@ fn borrow_captured_resident_result_reference(
 /// Call only after exact checked-owner, target and task completion validation.
 fn acquire_captured_resident_generation_pin(
   run : CapturedDAG,
-  task : Int,
-  max_pins : Int,
-  admission? : CapturedEffectPinAdmission? = None,
+  task : Int32,
+  max_pins : Int32,
+  admission~ : CapturedEffectPinAdmission? = None,
 ) -> Result[CapturedResidentGenerationPin, RunIssue] {
   let reference = match run.outputs[task] {
     Some(Managed(value)) => CapturedResidentReference::Managed(value)
@@ -435,9 +435,9 @@ fn release_captured_resident_generation_pin(
 /// still present the concrete output at its later typed export boundary.
 pub fn borrow_captured_any_result_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedResultOccurrence,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[CapturedAnyResultBorrow, RunIssue] {
   borrow_captured_any_result_output_in_admission(
     run,
@@ -451,9 +451,9 @@ pub fn borrow_captured_any_result_output(
 ///|
 fn borrow_captured_any_result_output_in_admission(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedResultOccurrence,
-  max_pins : Int,
+  max_pins : Int32,
   admission : CapturedEffectPinAdmission?,
 ) -> Result[CapturedAnyResultBorrow, RunIssue] {
   if task < 0 || task >= run.outputs.length() {
@@ -620,7 +620,7 @@ pub fn captured_any_result_borrow_cell_output(
 /// remains absent; this never runs a count query or reads a second row stream.
 pub fn captured_any_result_borrow_row_count(
   borrow : CapturedAnyResultBorrow,
-) -> Int? {
+) -> Int32? {
   match borrow.kind {
     Cells(value) if value.pin.live =>
       if @execution.completed_output_available(value.pin.output) {
@@ -689,12 +689,12 @@ pub fn release_captured_any_result_borrow(
 pub fn start_captured_any_result_borrow_export(
   value : CapturedAnyResultBorrow,
   result_view : @execution.CompletedResultViewLimits,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
   converted_output? : @execution.CompletedOutput,
 ) -> Result[
   @execution.CompletedResultRelationExportPreparation,
@@ -752,8 +752,8 @@ pub fn start_captured_any_result_borrow_export(
 /// releases all earlier pins, even if multiple members share one producer.
 pub fn pin_captured_any_result_output_set(
   run : CapturedDAG,
-  sources : Array[(Int, @execution.ManagedResultOccurrence)],
-  max_pins : Int,
+  sources : Array[(Int32, @execution.ManagedResultOccurrence)],
+  max_pins : Int32,
 ) -> Result[CapturedAnyResultOutputSet, RunIssue] {
   pin_captured_any_result_output_set_in_admission(run, sources, max_pins, None)
 }
@@ -761,8 +761,8 @@ pub fn pin_captured_any_result_output_set(
 ///|
 fn pin_captured_any_result_output_set_in_admission(
   run : CapturedDAG,
-  sources : Array[(Int, @execution.ManagedResultOccurrence)],
-  max_pins : Int,
+  sources : Array[(Int32, @execution.ManagedResultOccurrence)],
+  max_pins : Int32,
   admission : CapturedEffectPinAdmission?,
 ) -> Result[CapturedAnyResultOutputSet, RunIssue] {
   let borrows : Array[CapturedAnyResultBorrow] = []
@@ -788,7 +788,7 @@ fn pin_captured_any_result_output_set_in_admission(
 ///|
 pub fn captured_any_result_output_set_borrow_at(
   set : CapturedAnyResultOutputSet,
-  index : Int,
+  index : Int32,
 ) -> CapturedAnyResultBorrow? {
   if set.live {
     set.borrows.get(index)
@@ -827,12 +827,12 @@ pub fn release_captured_any_result_output_set(
 pub fn start_captured_result_borrow_export(
   borrow : CapturedResultBorrow,
   result_view : @execution.CompletedResultViewLimits,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[
   @execution.CompletedResultRelationExportPreparation,
   @execution.CompletedExportIssue,
@@ -854,12 +854,12 @@ pub fn start_captured_result_borrow_export(
 priv struct TaskRetention {
   mut holding : @resources.Holding?
   mut release_confirmed : () -> Bool
-  parents : Array[Int]
+  parents : Array[Int32]
   mut cleanup_observation : CleanupObservation
 }
 
 ///|
-fn task_parents(run : CapturedDAG, task : Int) -> Array[Int] {
+fn task_parents(run : CapturedDAG, task : Int32) -> Array[Int32] {
   let parents = []
   for edge in run.graph.data_iter() {
     if edge.consumer == task && !parents.contains(edge.producer) {
@@ -879,9 +879,9 @@ fn task_parents(run : CapturedDAG, task : Int) -> Array[Int] {
 /// The default is for allocations requiring no asynchronous external release.
 pub fn retain_captured_task_allocation(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   holding : @resources.Holding,
-  release_confirmed? : () -> Bool = fn() { true },
+  release_confirmed~ : () -> Bool = fn() { true },
 ) -> Result[Unit, @resources.LedgerIssue] {
   if !@resources.holding_belongs_to(run.ledger, holding) {
     return Err(ForeignOwner)
@@ -909,7 +909,7 @@ pub fn retain_captured_task_allocation(
 // It issues neither a holding nor cleanup permission.
 pub fn captured_task_allocation_matches(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   holding : @resources.Holding,
 ) -> Bool {
   run.resources
@@ -945,11 +945,11 @@ pub fn refresh_captured_retention(run : CapturedDAG) -> Unit {
 /// retention owner and are rejected here.
 fn pin_captured_task_completion_internal(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   target : @pipeline.Target,
-  max_pins : Int,
+  max_pins : Int32,
   require_cells : Bool,
-  admission? : CapturedEffectPinAdmission? = None,
+  admission~ : CapturedEffectPinAdmission? = None,
 ) -> Result[CapturedOutputPin, RunIssue] {
   if max_pins <= 0 || task < 0 || task >= run.outputs.length() {
     return Err(ForeignCandidate)
@@ -980,9 +980,9 @@ fn pin_captured_task_completion_internal(
 /// must be converted through an exact checked Result completion borrow.
 pub fn pin_captured_task_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   target : @pipeline.Target,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[CapturedOutputPin, RunIssue] {
   pin_captured_task_completion_internal(run, task, target, max_pins, true)
 }
@@ -1024,8 +1024,8 @@ fn drop_captured_output_pin(pin : CapturedOutputPin) -> Bool {
 /// occurrences of the same task, without closing the producer's own port.
 pub fn pin_captured_result_output_set(
   run : CapturedDAG,
-  sources : Array[(Int, @execution.ManagedResultOccurrence)],
-  max_pins : Int,
+  sources : Array[(Int32, @execution.ManagedResultOccurrence)],
+  max_pins : Int32,
 ) -> Result[CapturedResultOutputSet, RunIssue] {
   let borrows : Array[CapturedResultBorrow] = []
   for (task, occurrence) in sources {
@@ -1045,7 +1045,7 @@ pub fn pin_captured_result_output_set(
 ///|
 pub fn captured_result_output_set_borrow_at(
   set : CapturedResultOutputSet,
-  index : Int,
+  index : Int32,
 ) -> CapturedResultBorrow? {
   if set.live {
     set.borrows.get(index)
@@ -1057,7 +1057,7 @@ pub fn captured_result_output_set_borrow_at(
 ///|
 pub fn captured_result_output_set_pin_at(
   set : CapturedResultOutputSet,
-  index : Int,
+  index : Int32,
 ) -> CapturedOutputPin? {
   if set.live {
     set.borrows.get(index).map(borrow => borrow.pin)
@@ -1089,7 +1089,7 @@ pub fn release_captured_result_output_set(
 /// results and the backing allocations they retain; new readers are revoked.
 /// Exporting a result outside this run requires the Host to keep its port open
 /// for that external use. This is not a GC/foreign-handle discovery mechanism.
-pub fn close_captured_task_output(run : CapturedDAG, task : Int) -> Unit {
+pub fn close_captured_task_output(run : CapturedDAG, task : Int32) -> Unit {
   if task < 0 || task >= run.outputs.length() {
     return
   }
@@ -1130,7 +1130,7 @@ fn collect_captured_retention(run : CapturedDAG) -> Unit {
 ///|
 fn release_captured_task_retention(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[Bool, @resources.LedgerIssue] {
   guard !run.lifetimes[task].live &&
     run.lifetimes[task].pins == 0 &&
@@ -1161,7 +1161,7 @@ fn release_captured_task_retention(
 ///|
 fn release_captured_task_retention_owned(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   resource : TaskRetention,
 ) -> Result[Bool, @resources.LedgerIssue] {
   if run.executions[task] is Some(execution) &&
@@ -1197,7 +1197,7 @@ fn release_captured_task_retention_owned(
 }
 
 ///|
-fn captured_task_retention_borrowed(run : CapturedDAG, task : Int) -> Bool {
+fn captured_task_retention_borrowed(run : CapturedDAG, task : Int32) -> Bool {
   if run.lifetimes[task].live || run.lifetimes[task].pins != 0 {
     return true
   }

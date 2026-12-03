@@ -2,8 +2,8 @@
 fn provider_workspace_capture(
   nonce : String,
   observe : () -> Bool,
-  provider? : @execution.ExecutionCapacity? = None,
-  prepare_ledger? : ((@row_host.RowAcquisition) -> @resources.Ledger)? = None,
+  provider~ : @execution.ExecutionCapacity? = None,
+  prepare_ledger~ : ((@row_host.RowAcquisition) -> @resources.Ledger)? = None,
 ) -> (
   @row_host.RowAcquisition,
   @resources.Ledger,

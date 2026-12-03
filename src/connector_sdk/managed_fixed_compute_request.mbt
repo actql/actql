@@ -186,7 +186,7 @@ pub fn[T] managed_fixed_compute_request_capacity(
 ///|
 pub fn[T] managed_fixed_compute_request_input(
   request : ManagedFixedComputeRequest[T],
-  index : Int,
+  index : Int32,
 ) -> @execution.ManagedProducerRead[T]? {
   request.inputs.get(index)
 }
@@ -194,7 +194,7 @@ pub fn[T] managed_fixed_compute_request_input(
 ///|
 pub fn[T] managed_fixed_compute_request_input_count(
   request : ManagedFixedComputeRequest[T],
-) -> Int {
+) -> Int32 {
   request.bindings.length()
 }
 

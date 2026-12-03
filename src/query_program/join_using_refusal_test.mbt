@@ -10,8 +10,12 @@ test "duplicate USING names are invalid even when projection hides a repeated ke
       let query = @query.parse_query(text, syntax_limits()).unwrap()
       for
         result in [
-          compile(query, join_order_context(), construction_limits()),
-          compile_query_script(
+          @query_program.compile(
+            query,
+            join_order_context(),
+            construction_limits(),
+          ),
+          @query_program.compile_query_script(
             @query.single_query_script(query),
             join_order_context(),
             construction_limits(),
@@ -35,7 +39,11 @@ test "valid USING keys preserve declared order and existing checker admission" {
       kind +
       " JOIN t AS r USING (`Y`, x) MAX_OUTPUT_ROWS 10 ORDER BY x"
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, join_order_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      join_order_context(),
+      construction_limits(),
+    ).unwrap()
     let wire = semantic(program)
     assert_true(
       wire.contains(
@@ -55,7 +63,7 @@ test "valid USING keys preserve declared order and existing checker admission" {
 ///|
 test "duplicate ON predicates keep their existing ordinary JOIN meaning" {
   let text = "SELECT l.x FROM t AS l JOIN t AS r ON l.x = r.x AND l.x = r.x MAX_OUTPUT_ROWS 10"
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -83,7 +91,7 @@ test "invalid USING keys retain input refusal before captured JOIN coverage chec
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile(
+      @query_program.compile(
         query,
         { ..join_order_context(), captured_stage: Some("capture"), },
         construction_limits(),

@@ -1,6 +1,6 @@
 ///|
 #borrow(root)
-extern "C" fn test_fail_root_sync(root : Root, failures : Int) -> Unit = "actql_native_filesystem_test_fail_root_sync"
+extern "C" fn test_fail_root_sync(root : Root, failures : Int32) -> Unit = "actql_native_filesystem_test_fail_root_sync"
 
 ///|
 test "native filesystem rejects a missing root" {
@@ -289,8 +289,8 @@ test "native Reader bounded stream retains offset EOF and finish ownership" {
 extern "C" fn stream_test_mutate(
   root : Root,
   name : Bytes,
-  length : Int,
-  kind : Int,
+  length : Int32,
+  kind : Int32,
 ) -> Bool = "actql_native_filesystem_test_observation_mutation"
 
 ///|

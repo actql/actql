@@ -4,9 +4,9 @@
 #export_name("clientProgramReadModelOriginalResourceDocument")
 pub fn client_program_read_model_original_resource_document(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.ModelOriginalResourceDocument,
   @publication.PublicationContractIssue,
@@ -33,9 +33,9 @@ pub fn client_program_encode_model_original_resource_document(
   state_wire : String,
   cut_wire : String,
   phase : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication.PublicationContractIssue] {
   @publication.encode_model_original_resource_document(
     origin_wire, state_wire, cut_wire, phase, max_bytes, max_nodes, max_depth,

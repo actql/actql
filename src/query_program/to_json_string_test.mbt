@@ -5,7 +5,7 @@ test "SQL TO_JSON_STRING recognizes the original query and pretty flag" {
       "SELECT TO_JSON_STRING(1) AS result", "SELECT TO_JSON_STRING(NULL) AS result",
       "SELECT TO_JSON_STRING([1,2], TRUE) AS result", "WITH t AS (SELECT CAST('9007199254740993' AS INT64) AS v) SELECT TO_JSON_STRING(v, NULL) AS result FROM t",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -25,7 +25,7 @@ test "SQL TO_JSON_STRING recognizes the original query and pretty flag" {
 test "SQL TO_JSON_STRING requires a Boolean pretty flag" {
   let text = "SELECT TO_JSON_STRING(1, 'true') AS result"
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

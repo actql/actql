@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   BindMilliseconds(String, Domain)
   ValidateTimeValues
   CheckedWindowArithmetic
   ResolveMembershipBound
   ResolvePublicationResources
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only a successfully checked window operation constructs these roles.
@@ -209,13 +210,16 @@ pub fn pending_validations(value : CheckedWindow) -> Array[Obligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn pending_validation_count(value : CheckedWindow) -> Int {
+pub fn pending_validation_count(value : CheckedWindow) -> Int32 {
   value.pending.length()
 }
 
 ///|
 /// O(1); invalid indices return None. Retains authored obligation order.
-pub fn pending_validation_at(value : CheckedWindow, index : Int) -> Obligation? {
+pub fn pending_validation_at(
+  value : CheckedWindow,
+  index : Int32,
+) -> Obligation? {
   value.pending.get(index)
 }
 

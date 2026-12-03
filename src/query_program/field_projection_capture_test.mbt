@@ -1,5 +1,5 @@
 ///|
-fn field_projection_capture_context() -> Context {
+fn field_projection_capture_context() -> @query_program.Context {
   let declaration = @wire.admit(
     @source.parse_json(
       (
@@ -26,7 +26,7 @@ fn field_projection_capture_context() -> Context {
 
 ///|
 test "captured field projection does not publish an unselected structured column" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT r.Id AS Id, r.Name AS previous_name FROM records AS r WHERE r.Id = 'selected'",
       syntax_limits(),
@@ -45,7 +45,7 @@ test "captured field projection does not publish an unselected structured column
 
 ///|
 test "captured parameter projection retains its one original declaration" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT r.Id AS Id, @p AS next_value FROM records AS r WHERE r.Id = 'selected'",
       syntax_limits(),
@@ -57,7 +57,7 @@ test "captured parameter projection retains its one original declaration" {
     construction_limits(),
   ).unwrap()
   let body = semantic(actual)
-  assert_eq(body.split("\"$param\":\"p\"").length(), 2)
+  assert_eq(body.split("\"$param\":\"p\"").count(), 2)
   assert_true(body.contains("\"fields\":[\"Id\",\"next_value\"]"))
   match
     @check.check_parsed(
@@ -76,7 +76,7 @@ test "captured parameter projection retains its one original declaration" {
     ..chain_right_context(direct=true, captured=true, parameters=false),
     parameter_declarations: Some(number_parameter_declarations()),
   }
-  let direct = compile_query_script(
+  let direct = @query_program.compile_query_script(
     @query.parse_query_script(
       "SELECT r.id AS id, @p AS next_value FROM remote AS r WHERE r.id = 1 |> RESULT rows",
       syntax_limits(),
@@ -117,7 +117,7 @@ test "captured parameter projection retains its one original declaration" {
 
 ///|
 test "captured structured publication still requires a real order witness" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query("SELECT payload FROM records", syntax_limits()).unwrap(),
     field_projection_capture_context(),
     construction_limits(),
@@ -139,7 +139,7 @@ test "later projections and function calls keep their original capture placement
     text in [
       "FROM records |> SELECT Id, payload |> SELECT Id", "SELECT Id, LOWER(Name) AS name FROM records",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       field_projection_capture_context(),
       construction_limits(),
@@ -162,7 +162,7 @@ test "later projections and function calls keep their original capture placement
 test "captured original Salesforce UPDATE text retains its scalar Result and Parameters" {
   let context = field_projection_capture_context()
   let input = context.inputs[0]
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT r.Id AS Id, r.Name AS previous_name, @next_name AS next_name FROM salesforce.accounts AS r WHERE r.Id = @record_id |> ASSERT UNIQUE BY (Id) |> RESULT updates |> EFFECT UPDATE salesforce.Account ID Id SET (Name = next_name);",
       syntax_limits(),
@@ -207,8 +207,8 @@ test "captured original Salesforce UPDATE text retains its scalar Result and Par
     match result {
       Err(
         Computation(
-          Source(SourceView(Program(Program(Order(stage, ResultOrder(order))))))
-        )
+          Source(SourceView(Program(Program(Order(stage, ResultOrder(order)))))),
+        ),
       ) =>
         fail(
           "original UPDATE capture stage " +
@@ -255,8 +255,8 @@ test "captured original Salesforce UPDATE text retains its scalar Result and Par
   assert_eq(@wire.field_at(original_schema, 1).unwrap().0, "Name")
   assert_eq(@wire.field_at(original_schema, 2).unwrap().0, "payload")
   let body = semantic(actual)
-  assert_eq(body.split("\"$param\":\"next_name\"").length(), 2)
-  assert_eq(body.split("\"$param\":\"record_id\"").length(), 2)
+  assert_eq(body.split("\"$param\":\"next_name\"").count(), 2)
+  assert_eq(body.split("\"$param\":\"record_id\"").count(), 2)
   assert_true(
     body.contains("\"fields\":[\"Id\",\"previous_name\",\"next_name\"]"),
   )
@@ -272,7 +272,7 @@ test "captured projection preserves invalid Parameter and construction limit ref
     ..field_projection_capture_context(),
     parameter_declarations: Some(number_parameter_declarations()),
   }
-  let actual = compile(query, context, construction_limits()).unwrap()
+  let actual = @query_program.compile(query, context, construction_limits()).unwrap()
   assert_true(
     @check.check_parsed(
       actual,
@@ -284,7 +284,7 @@ test "captured projection preserves invalid Parameter and construction limit ref
   )
   let limits = construction_limits()
   assert_true(
-    compile(query, context, {
+    @query_program.compile(query, context, {
       ..limits,
       source: { ..limits.source, max_output_bytes: 1, },
     })
@@ -297,7 +297,7 @@ test "LIMIT and OFFSET preserve the original full capture ordering boundary" {
   // Original canonical input order for (Id=1,Name=z),(Id=2,Name=a) is Id,
   // not Name. Moving SELECT Name before that Result would change LIMIT's row.
   for suffix in ["LIMIT 1", "LIMIT 1 OFFSET 1", "ORDER BY Name LIMIT 1"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query("SELECT Name FROM records " + suffix, syntax_limits()).unwrap(),
       field_projection_capture_context(),
       construction_limits(),
@@ -345,7 +345,7 @@ test "scalar LIMIT retains the complete independently authored original Program"
       construction_limits().program,
       format=Json,
     ).unwrap()
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT Name FROM records LIMIT 1 OFFSET " + offset.to_string(),
         syntax_limits(),

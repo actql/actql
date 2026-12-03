@@ -17,8 +17,8 @@ pub struct ManagedRecordRead {
   priv contracts : Array[@contract.Contract]
   priv page_limits : @catalog.RecordPageLimits
   priv value_limits : @catalog.RecordValueLimits
-  priv max_contract_pairs : Int
-  priv per_page : Int
+  priv max_contract_pairs : Int32
+  priv per_page : Int32
   priv mut cursor : String?
   priv mut needs_form : Bool
   priv mut terminal_page : Bool
@@ -34,8 +34,8 @@ fn managed_record_read(
   selection : ManagedRecordSelection,
   page_limits : @catalog.RecordPageLimits,
   value_limits : @catalog.RecordValueLimits,
-  max_contract_pairs : Int,
-  per_page : Int,
+  max_contract_pairs : Int32,
+  per_page : Int32,
 ) -> Result[ManagedRecordRead, RecordReadIssue] {
   if per_page <= 0 ||
     per_page > 500 ||
@@ -115,8 +115,8 @@ pub fn adopt_managed_record_query(
   acquisition : @rows.RowAcquisition,
   page_limits : @catalog.RecordPageLimits,
   value_limits : @catalog.RecordValueLimits,
-  max_contract_pairs : Int,
-  per_page : Int,
+  max_contract_pairs : Int32,
+  per_page : Int32,
 ) -> Result[ManagedRecordRead, RecordReadIssue] {
   managed_record_read(
     original,
@@ -134,8 +134,8 @@ pub fn adopt_managed_record_whole(
   acquisition : @rows.RowInputAcquisition,
   page_limits : @catalog.RecordPageLimits,
   value_limits : @catalog.RecordValueLimits,
-  max_contract_pairs : Int,
-  per_page : Int,
+  max_contract_pairs : Int32,
+  per_page : Int32,
 ) -> Result[ManagedRecordRead, RecordReadIssue] {
   managed_record_read(
     original,
@@ -155,8 +155,8 @@ pub fn adopt_managed_record_borrow(
   borrow : @rows.RowRunResponseBorrow,
   page_limits : @catalog.RecordPageLimits,
   value_limits : @catalog.RecordValueLimits,
-  max_contract_pairs : Int,
-  per_page : Int,
+  max_contract_pairs : Int32,
+  per_page : Int32,
 ) -> Result[ManagedRecordRead, RecordReadIssue] {
   match @rows.row_run_response_selection(borrow) {
     Err(issue) => Err(Host(issue))
@@ -321,7 +321,7 @@ pub fn retire_managed_record(read : ManagedRecordRead) -> Unit {
 ///|
 pub fn managed_record_form_request(
   read : ManagedRecordRead,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, RecordReadIssue] {
   if read.retired || read.failed || !read.needs_form {
     return Err(Closed)
@@ -332,7 +332,7 @@ pub fn managed_record_form_request(
 ///|
 pub fn managed_record_page_request(
   read : ManagedRecordRead,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, RecordReadIssue] {
   if read.retired || read.failed || read.needs_form || read.terminal_page {
     return Err(Closed)

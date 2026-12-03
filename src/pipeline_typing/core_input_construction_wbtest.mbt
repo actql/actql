@@ -123,7 +123,11 @@ test "wide nested Contract push backing retires to the original final Map withou
   assert_true(grows > 16)
   assert_true(body.carrier_read is None)
   let final_held = core_input_retained(body).unwrap()
-  let map = @shape.map_retained_extent(1L, body.names.capacity().to_int64(), 1L).unwrap()
+  let map = @shape.map_retained_extent(
+    1L,
+    @map_capacity.map_bucket_capacity(body.names).to_int64(),
+    1L,
+  ).unwrap()
   assert_eq(final_held.record_headers, map.record_headers + 1L)
   assert_eq(final_held.reference_slots, map.reference_slots)
   assert_eq(final_held.scalar_words, map.scalar_words + 1L)

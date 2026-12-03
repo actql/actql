@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum StopReason {
   Cancelled
   Deadline
-} derive(Eq, Debug)
+}
 
 ///|
 /// Engine-owned request state. It conveys a request but does not itself prove

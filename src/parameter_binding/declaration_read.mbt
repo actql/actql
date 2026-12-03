@@ -5,7 +5,7 @@
 struct DeclarationReadInput {
   root : @decode.Cursor?
   limits : DeclarationLimits
-  usage : (Int, Int)
+  usage : (Int32, Int32)
   mut state : DeclarationReadState
 }
 
@@ -17,7 +17,7 @@ struct DeclarationReadInput {
 pub fn prepare_declaration_read(
   root : @decode.Cursor?,
   limits : DeclarationLimits,
-) -> (Result[DeclarationReadInput, Issue], Int, Int) {
+) -> (Result[DeclarationReadInput, Issue], Int32, Int32) {
   let (preflight, nodes, text) = preflight_declaration_read(root, limits)
   let result = match preflight {
     Err(issue) => Err(issue)
@@ -33,7 +33,7 @@ pub fn prepare_declaration_read(
 fn preflight_declaration_read(
   root : @decode.Cursor?,
   limits : DeclarationLimits,
-) -> (Result[Unit, Issue], Int, Int) {
+) -> (Result[Unit, Issue], Int32, Int32) {
   if declaration_limits_invalid(limits) {
     return (Err(InvalidLimits), 0, 0)
   }

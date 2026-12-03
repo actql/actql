@@ -21,14 +21,14 @@ pub fn bindings_ordered(view : PreparedBindings) -> Bool {
 }
 
 ///|
-pub fn bindings_count(view : PreparedBindings) -> Int {
+pub fn bindings_count(view : PreparedBindings) -> Int32 {
   view.bindings.length()
 }
 
 ///|
 pub fn binding_at(
   view : PreparedBindings,
-  index : Int,
+  index : Int32,
 ) -> (String, Expression)? {
   view.bindings.get(index)
 }
@@ -47,14 +47,14 @@ pub fn kernel_unique_keys(kernel : PreparedKernel) -> PreparedUniqueKeys? {
 }
 
 ///|
-pub fn unique_key_count(view : PreparedUniqueKeys) -> Int {
+pub fn unique_key_count(view : PreparedUniqueKeys) -> Int32 {
   view.keys.length()
 }
 
 ///|
 pub fn unique_key_at(
   view : PreparedUniqueKeys,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   view.keys.get(index)
 }

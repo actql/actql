@@ -11,7 +11,7 @@ let native_completion_free_document : String =
 
 ///|
 fn native_completion_free_effect_fixture(
-  authoring? : (String, String, String)? = None,
+  authoring~ : (String, String, String)? = None,
 ) -> (@host.ClientEffectRunMaterials, @host.ClientRequestIdentity, String) raise {
   // Compose authoring configuration, then validate it through the ordinary
   // Check Environment Owner. These hashes confer no original material proof.

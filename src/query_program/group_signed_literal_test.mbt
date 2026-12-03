@@ -32,7 +32,7 @@ test "GROUP signed literals reuse their independently admitted numeric value" {
       grouped +
       " ORDER BY next"
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -64,7 +64,7 @@ test "signed literal DISTINCT ORDER reads the independent evaluated output" {
       "SELECT DISTINCT x + +1 AS next FROM t ORDER BY t.x + 1", "SELECT DISTINCT x + 1 AS next FROM t ORDER BY t.x + +(1.0)",
       "FROM t |> SELECT DISTINCT x + +1 AS next |> ORDER BY t.x + 1",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -80,7 +80,7 @@ test "signed literal DISTINCT ORDER reads the independent evaluated output" {
 ///|
 test "signed literal comparison never equates different values or invalid atoms" {
   // Expression tokens normalize signed zero; JSON value admission stays strict.
-  let zero = compile(
+  let zero = @query_program.compile(
     @query.parse_query(
       "SELECT x + 0 AS next, COUNT(*) AS n FROM t GROUP BY x + 0",
       syntax_limits(),
@@ -89,7 +89,7 @@ test "signed literal comparison never equates different values or invalid atoms"
     construction_limits(),
   ).unwrap()
   for atom in ["-0", "-(-0)"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT x + " + atom + " AS next, COUNT(*) AS n FROM t GROUP BY x + 0",
         syntax_limits(),
@@ -105,7 +105,7 @@ test "signed literal comparison never equates different values or invalid atoms"
   }
 
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT x + +2 AS next, COUNT(*) AS n FROM t GROUP BY x + 1",
         syntax_limits(),
@@ -117,7 +117,7 @@ test "signed literal comparison never equates different values or invalid atoms"
   )
   for atom in ["+9007199254740992"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT x + " +
           atom +
@@ -139,7 +139,7 @@ test "signed literal reuse preserves ORDER alias receiver meaning" {
   let body = checked_join_order(
     "SELECT DISTINCT -x + +1 AS x FROM t ORDER BY -x + 1",
   )
-  assert_eq(body.split("\"add\":").length() - 1, 2)
+  assert_eq(body.split("\"add\":").count() - 1, 2)
   assert_true(body.contains("\"field\":\"x\""))
   assert_true(body.contains("aql_pipe_sort_"))
   assert_true(body.contains("\"fields\":[\"x\"]"))

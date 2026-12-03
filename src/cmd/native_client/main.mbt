@@ -5,11 +5,11 @@ priv suberror ClientStop {
 
 ///|
 #borrow(bytes)
-extern "C" fn write_stdout_ffi(bytes : Bytes, length : Int) -> Bool = "actql_native_client_write_stdout"
+extern "C" fn write_stdout_ffi(bytes : Bytes, length : Int32) -> Bool = "actql_native_client_write_stdout"
 
 ///|
 #borrow(bytes)
-extern "C" fn fail_ffi(bytes : Bytes, length : Int) -> Unit = "actql_native_client_fail"
+extern "C" fn fail_ffi(bytes : Bytes, length : Int32) -> Unit = "actql_native_client_fail"
 
 ///|
 fn fail_command(message : String) -> Unit {
@@ -64,8 +64,8 @@ fn optional(
 }
 
 ///|
-fn positive_int(value : String, name : String) -> Int raise ClientStop {
-  let parsed : Int = @string.from_str(value) catch {
+fn positive_int(value : String, name : String) -> Int32 raise ClientStop {
+  let parsed : Int32 = @string.from_str(value) catch {
     _ => stop("invalid integer option --" + name)
   }
   if parsed <= 0 {
@@ -75,8 +75,8 @@ fn positive_int(value : String, name : String) -> Int raise ClientStop {
 }
 
 ///|
-fn cancellation_revision(value : String) -> Int raise ClientStop {
-  let parsed : Int = @string.from_str(value) catch {
+fn cancellation_revision(value : String) -> Int32 raise ClientStop {
+  let parsed : Int32 = @string.from_str(value) catch {
     _ => stop("invalid integer option --expected-revision")
   }
   if parsed < 0 {
@@ -370,7 +370,7 @@ fn cancellation_unknown(request_wire : Bytes) -> String {
 fn admitted_lookup_contract(
   name : String,
   value : Json,
-  maximum : Int,
+  maximum : Int32,
 ) -> @publication.PublicationContract? {
   let writer = @encode.writer(maximum, 8192, 32) catch { _ => return None }
   let wire = try {
@@ -389,7 +389,7 @@ fn admitted_lookup_contract(
 fn valid_attempt_lookup(
   value : Json,
   request_wire : Bytes,
-  maximum : Int,
+  maximum : Int32,
 ) -> Bool {
   let request_text = @utf8.decode(request_wire) catch { _ => return false }
   let request = @json.parse(request_text) catch { _ => return false }
@@ -447,7 +447,10 @@ fn valid_attempt_lookup(
 }
 
 ///|
-fn encode_request_json(value : Json, maximum : Int) -> String raise ClientStop {
+fn encode_request_json(
+  value : Json,
+  maximum : Int32,
+) -> String raise ClientStop {
   let writer = @encode.writer(maximum, 8192, 32) catch {
     _ => stop("request exceeds configured bounds")
   }
@@ -665,7 +668,7 @@ fn request_body(
   child : @argparse.Matches,
   root : String,
   connection : Json,
-  maximum : Int,
+  maximum : Int32,
 ) -> Bytes raise ClientStop {
   let stop_before = if operation == "aql" || operation == "start" {
     native_requested_stop_before(child)
@@ -2111,7 +2114,7 @@ fn execute(matches : @argparse.Matches) -> String raise ClientStop {
 
 ///|
 #borrow(bytes)
-extern "C" fn report_failure_ffi(bytes : Bytes, length : Int) -> Unit = "actql_native_client_report_failure"
+extern "C" fn report_failure_ffi(bytes : Bytes, length : Int32) -> Unit = "actql_native_client_report_failure"
 
 ///|
 extern "C" fn exit_failure_ffi() -> Unit = "actql_native_client_exit_failure"

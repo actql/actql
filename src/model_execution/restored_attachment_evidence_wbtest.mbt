@@ -50,7 +50,7 @@ fn restored_attachment_test_record(
 
 ///|
 fn restored_attachment_test_originals(
-  principal? : String = "fixture-principal",
+  principal~ : String = "fixture-principal",
 ) -> (
   @publication.RunEvidenceValue,
   @publication.RunEvidenceValue,

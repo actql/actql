@@ -5,10 +5,11 @@ pub(all) enum ClientExplanationLanguage {
 }
 
 ///|
+#derive(Debug)
 pub(all) suberror ClientExplanationNarrativeIssue {
   InvalidExplanation
   ExplanationPresentationLimit
-} derive(Debug)
+}
 
 ///|
 /// Text for the Context items and Fact steps, in their original order. The
@@ -24,14 +25,14 @@ pub struct ClientExplanationNarrative {
 ///|
 priv struct ExplanationNarrativeBudget {
   language : ClientExplanationLanguage
-  mut characters : Int
-  mut visits : Int
+  mut characters : Int32
+  mut visits : Int32
 }
 
 ///|
 fn ExplanationNarrativeBudget::debit(
   self : ExplanationNarrativeBudget,
-  count : Int,
+  count : Int32,
 ) -> Unit raise ClientExplanationNarrativeIssue {
   if count > self.characters {
     raise ExplanationPresentationLimit
@@ -143,7 +144,7 @@ fn explanation_narrative_string(
 fn visit_explanation_narrative_array(
   value : @canonical.CanonicalValue,
   budget : ExplanationNarrativeBudget,
-  visit : (Int, @canonical.CanonicalValue) -> Unit raise ClientExplanationNarrativeIssue,
+  visit : (Int32, @canonical.CanonicalValue) -> Unit raise ClientExplanationNarrativeIssue,
 ) -> Unit raise ClientExplanationNarrativeIssue {
   guard value is @canonical.Array(items) else { raise InvalidExplanation }
   for index in 0..<@canonical.array_count(items) {
@@ -302,8 +303,8 @@ fn explain_narrative_operator(
 ///|
 fn explain_narrative_node_index(
   value : @canonical.CanonicalValue,
-  length : Int,
-) -> Int raise ClientExplanationNarrativeIssue {
+  length : Int32,
+) -> Int32 raise ClientExplanationNarrativeIssue {
   guard value is @canonical.Number(number) &&
     number >= 0.0 &&
     number < length.to_double() &&
@@ -358,8 +359,8 @@ fn explain_narrative_predicate(
     }
   }
   fn render(
-    index : Int,
-    depth : Int,
+    index : Int32,
+    depth : Int32,
   ) -> String raise ClientExplanationNarrativeIssue {
     if depth > 64 {
       raise ExplanationPresentationLimit
@@ -453,7 +454,7 @@ fn explain_narrative_predicate(
           part.append("(")
           part.append(render(child, depth + 1))
           part.append(")")
-          height = Int::max(height, heights[child] + 1)
+          height = Int32::max(height, heights[child] + 1)
         }
         if operator == "is_null" || operator == "not_null" {
           part.append(" ")
@@ -477,7 +478,7 @@ fn explain_narrative_predicate(
   // Reuse the already bounded and validated field path. Other clauses stay
   // in the full predicate detail, including any redacted literals.
   fn property_address(
-    index : Int,
+    index : Int32,
   ) -> String? raise ClientExplanationNarrativeIssue {
     let original = @canonical.array_at(nodes, index).unwrap()
     if explanation_narrative_string(original, "form") == "property" &&
@@ -519,7 +520,7 @@ fn explain_narrative_predicate(
 fn explain_narrative_join_keys(
   meaning : @canonical.CanonicalValue,
   text : ExplanationNarrativeText,
-  right_source_keys? : Bool = false,
+  right_source_keys~ : Bool = false,
 ) -> Unit raise ClientExplanationNarrativeIssue {
   visit_explanation_narrative_array(
     explanation_narrative_field(meaning, "keys"),
@@ -636,8 +637,8 @@ pub fn render_client_explanation_narrative(
   facts : @canonical.CanonicalValue,
   context : @canonical.CanonicalValue?,
   language : ClientExplanationLanguage,
-  max_characters : Int,
-  logical_map? : @canonical.CanonicalValue? = None,
+  max_characters : Int32,
+  logical_map~ : @canonical.CanonicalValue? = None,
 ) -> ClientExplanationNarrative raise ClientExplanationNarrativeIssue {
   if max_characters < 1 || max_characters > 65536 {
     raise ExplanationPresentationLimit
@@ -726,7 +727,7 @@ pub fn explanation_narrative_map(
 pub fn render_client_static_explanation_narrative_wire(
   wire : String,
   locale : String,
-) -> Result[String, Int] {
+) -> Result[String, Int32] {
   let selected : ClientExplanationLanguage = match locale {
     "en" => English
     "ja" => Japanese

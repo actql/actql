@@ -31,14 +31,14 @@ pub fn traversal_limit_claim(
 }
 
 ///|
-pub fn traversal_limit_proof_count(v : TraversalLimit) -> Int {
+pub fn traversal_limit_proof_count(v : TraversalLimit) -> Int32 {
   v.proofs.length()
 }
 
 ///|
 pub fn traversal_limit_proof_at(
   v : TraversalLimit,
-  index : Int,
+  index : Int32,
 ) -> ReidentifiedStep? {
   v.proofs.get(index)
 }
@@ -49,7 +49,7 @@ fn assemble_traversal_limit(
   source : UnitOperationSource,
   selected : @context.TraversalLimitsCheck,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> TraversalLimit raise UnitBuildFailure {
   guard physical_equal(source.pipeline, selected.site.pipeline) &&
     source.source_ordinal == selected.site.step &&
@@ -129,7 +129,7 @@ fn prepare_program_traversal_limits(
   units : Array[BuiltUnit],
   requirements : @context.StageRequirementClosure,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> Array[Array[TraversalLimit]] raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, units.length())
@@ -149,7 +149,7 @@ fn prepare_program_traversal_limits(
       raise ForeignOwner
     }
   }
-  let seen : Map[(Int, Int), Bool] = Map([])
+  let seen : Map[(Int32, Int32), Bool] = Map([])
   for index in 0..<@context.operation_closure_count(closure) {
     identity_charge(remaining, 1)
     guard @context.operation_closure_at(closure, index)
@@ -188,16 +188,16 @@ fn prepare_program_traversal_limits(
 ///|
 pub fn unit_traversal_limit_count(
   program : CheckedProgram,
-  stage : Int,
-) -> Int? {
+  stage : Int32,
+) -> Int32? {
   program.traversal_limits.get(stage).map(v => v.length())
 }
 
 ///|
 pub fn unit_traversal_limit_at(
   program : CheckedProgram,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> TraversalLimit? {
   program.traversal_limits.get(stage).bind(v => v.get(index))
 }

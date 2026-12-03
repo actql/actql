@@ -69,9 +69,9 @@ fn operation_count_contract(
 fn core_operation_count_root(
   b : CoreContractBuilder,
   operation : @pipeline.CheckedOperation,
-  stage : Int,
-  visit : Int,
-  step : Int,
+  stage : Int32,
+  visit : Int32,
+  step : Int32,
 ) -> Unit raise CoreContractStop {
   let (site, body) = match operation_count_contract(operation) {
     Acquisition => {

@@ -1,6 +1,6 @@
 ///|
 fn key_before_catalog(
-  memo_required? : Bool = false,
+  memo_required~ : Bool = false,
 ) -> @catalog.FormFieldCatalog {
   let body = "{\"revision\":\"7\",\"properties\":{\"customer_code\":{\"type\":\"SINGLE_LINE_TEXT\",\"code\":\"customer_code\",\"expression\":\"\",\"unique\":true,\"required\":true},\"memo\":{\"type\":\"MULTI_LINE_TEXT\",\"code\":\"memo\",\"required\":false},\"Tags\":{\"type\":\"MULTI_SELECT\",\"code\":\"Tags\",\"required\":false},\"Computed\":{\"type\":\"SINGLE_LINE_TEXT\",\"code\":\"Computed\",\"expression\":\"\\\"server\\\"\"},\"Extra\":{\"type\":\"SINGLE_LINE_TEXT\",\"code\":\"Extra\",\"expression\":\"\",\"required\":false}}}"
   let body = if memo_required {
@@ -23,7 +23,7 @@ fn key_before_catalog(
 ///|
 fn key_before_declaration(
   catalog : @catalog.FormFieldCatalog,
-  names? : Array[String] = ["customer_code", "Computed", "Tags", "memo"],
+  names~ : Array[String] = ["customer_code", "Computed", "Tags", "memo"],
 ) -> RecordDeclaration {
   declare_records(
     catalog,
@@ -53,7 +53,7 @@ fn key_before_lookup_limits() -> @catalog.RecordLookupLimits {
 fn key_before_lookup(
   catalog : @catalog.FormFieldCatalog,
   present : Bool,
-  names? : Array[String] = ["memo", "Tags", "Computed"],
+  names~ : Array[String] = ["memo", "Tags", "Computed"],
 ) -> @catalog.RecordLookupObservation {
   let request = @catalog.prepare_record_text_key_lookup(
     catalog,
@@ -360,12 +360,12 @@ test "keyed UPSERT Mapping binds the original Form key and both permissions, pre
     @json.parse(record_update_mapping(update).body) is Object(update_body) else {
     fail("Original Mapping body required")
   }
-  assert_eq(body.get("primary_identity"), Some("customer_code".to_json()))
+  assert_eq(body.get("primary_identity"), Some(Json("customer_code")))
   assert_eq(
     body.get("resource_identity_cid"),
     update_body.get("resource_identity_cid"),
   )
-  assert_eq(body.get("minimum_approval"), Some("required".to_json()))
+  assert_eq(body.get("minimum_approval"), Some(Json("required")))
   assert_eq(body.get("required_fields"), Some((["memo"] : Json)))
   assert_eq(body.get("writable_fields"), Some((["memo"] : Json)))
   assert_eq(

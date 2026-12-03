@@ -7,7 +7,7 @@ struct CapturedEffectTableInput {
 ///|
 pub fn captured_effect_table_input_at(
   value : CapturedEffectInputs,
-  index : Int,
+  index : Int32,
 ) -> CapturedEffectTableInput? {
   if !value.live {
     return None
@@ -41,21 +41,21 @@ pub fn captured_effect_table_input_occurrence(
 ///|
 pub fn captured_effect_table_input_stage(
   value : CapturedEffectTableInput,
-) -> Int {
+) -> Int32 {
   value.source.stage
 }
 
 ///|
 pub fn captured_effect_table_input_task(
   value : CapturedEffectTableInput,
-) -> Int {
+) -> Int32 {
   value.source.task
 }
 
 ///|
 pub fn captured_effect_table_input_member(
   value : CapturedEffectTableInput,
-) -> Int {
+) -> Int32 {
   value.source.member_index
 }
 

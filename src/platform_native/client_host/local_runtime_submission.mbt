@@ -45,7 +45,7 @@ pub fn NativeLocalHostConnection::require_packaged_runtime_upgrade(
 pub(all) enum NativeLocalRuntimeSubmission {
   Accepted
   Pending(
-    (@host.ClientLocalProductAssets, @local.ClientInstalledSequenceContracts)?
+    (@host.ClientLocalProductAssets, @local.ClientInstalledSequenceContracts)?,
   )
 }
 
@@ -56,7 +56,7 @@ pub fn NativeLocalHostConnection::packaged_runtime_assets_for_submission(
   self : NativeLocalHostConnection,
   reference : NativeClientSubmissionReference,
   preparation : NativeClientSubmittedPreparation,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[NativeLocalRuntimeSubmission, NativeClientRunJournalIssue] {
   guard self.packaged_runtime is Some(binding) else { return Ok(Pending(None)) }
   guard binding.pair is Some(pair) else {

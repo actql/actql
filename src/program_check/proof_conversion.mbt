@@ -2,7 +2,7 @@
 // Private to one construction attempt. Neither the cache nor its mutable state
 // escapes into CheckedProgram. A failed conversion invalidates the session.
 priv struct ProofConversion {
-  owners : Map[(String, Int, Int), Array[BuiltUnit]]
+  owners : Map[(String, Int32, Int32), Array[BuiltUnit]]
   cache : Map[String, Array[ReidentifiedStep]]
   graph_cache : Map[String, Array[ReidentifiedGraphInput]]
   mut failed : Bool
@@ -13,7 +13,7 @@ priv struct ProofConversion {
 fn proof_owner_bucket(
   pipeline : @pipeline.CheckedPipeline,
   budget : IdentityBudget,
-) -> (String, Int, Int) raise UnitBuildFailure {
+) -> (String, Int32, Int32) raise UnitBuildFailure {
   let span = @decode.cursor_span(@pipeline.source(pipeline))
   identity_charge(budget, span.source_path.length())
   identity_charge(budget, 1)
@@ -26,10 +26,10 @@ fn proof_owner_bucket(
 fn proof_conversion(
   units : Array[BuiltUnit],
   budget : IdentityBudget,
-  on_construct? : ((@step_bounds.StepBound) -> Unit)? = None,
+  on_construct~ : ((@step_bounds.StepBound) -> Unit)? = None,
 ) -> ProofConversion raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
-  let owners : Map[(String, Int, Int), Array[BuiltUnit]] = Map([])
+  let owners : Map[(String, Int32, Int32), Array[BuiltUnit]] = Map([])
   identity_charge(remaining, units.length())
   for unit in units {
     let key = proof_owner_bucket(unit.pipeline, remaining)

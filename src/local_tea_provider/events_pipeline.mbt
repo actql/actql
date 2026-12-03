@@ -16,14 +16,14 @@ priv struct Execution {
   inputs : Array[@execution.ProducerRead]
   carrier_input : @lifecycle.ProducerView?
   relation_output : Bool
-  row_step : Int
-  event_step : Int
-  projection_step : Int?
+  row_step : Int32
+  event_step : Int32
+  projection_step : Int32?
   control : @bounded.Control
   limits : @storage.Limits
   storage_bytes : Int64
-  max_rows : Int
-  max_value_bytes : Int
+  max_rows : Int32
+  max_value_bytes : Int32
   mut phase : Phase
   mut rows : @bridge.RowsToEventsExecution?
   mut row_events : @records.Completed?
@@ -198,7 +198,7 @@ fn discard(value : @records.Completed?) -> Bool {
 ///|
 fn advance_execution(
   value : Execution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if quantum <= 0 || value.terminal {
     return Err(@connector.InvalidLimits)
@@ -936,7 +936,7 @@ pub fn provider(
   limits : @storage.Limits,
   storage_bytes : Int64,
   capacity : @execution.ExecutionCapacity,
-  bounded_constructor? : Bool = false,
+  bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
   @local.managed_provider_with_inputs(
     accepts,
@@ -1172,7 +1172,7 @@ fn events_projection_record_workspace(
     },
     {
       unit: DecodedTextBytes,
-      count: Int::max(
+      count: Int32::max(
         limits.max_total_value_bytes,
         limits.max_retained_value_bytes,
       ).to_int64(),

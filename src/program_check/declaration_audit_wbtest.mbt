@@ -40,7 +40,7 @@ test "terminal Effects cannot bypass static admission because no gate consumes t
       )
     catch {
       LocalConstructionFailure::Source(
-        SourceFailure::UnsupportedEffects(cursor)
+        SourceFailure::UnsupportedEffects(cursor),
       ) =>
         assert_eq(@decode.cursor_path(cursor), [
           @source.Key("stages"),

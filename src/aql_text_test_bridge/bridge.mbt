@@ -76,10 +76,7 @@ fn format_json(text : String) -> String raise {
     Ok(p) => p
     Err(_) => raise FixtureRejected
   }
-  match @aql.format_fixture(parsed, 1000000) {
-    Ok(text) => text
-    Err(e) => raise e
-  }
+  @aql.format_fixture(parsed, 1000000)
 }
 
 ///|

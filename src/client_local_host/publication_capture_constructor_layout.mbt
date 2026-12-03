@@ -12,16 +12,16 @@ priv struct PublicationCaptureConstructorLayout {
 
 ///|
 fn publication_capture_constructor_layout(
-  wire_bytes : Int,
-  metadata_nodes : Int,
-  depth : Int,
-  results : Int,
-  total_fields : Int,
-  max_fields : Int,
-  models : Int,
-  row_key_nodes? : Int = 0,
-  effect_members? : Int = 0,
-  sequential_construction? : Bool = false,
+  wire_bytes : Int32,
+  metadata_nodes : Int32,
+  depth : Int32,
+  results : Int32,
+  total_fields : Int32,
+  max_fields : Int32,
+  models : Int32,
+  row_key_nodes~ : Int32 = 0,
+  effect_members~ : Int32 = 0,
+  sequential_construction~ : Bool = false,
 ) -> PublicationCaptureConstructorLayout? {
   if wire_bytes < 1 ||
     metadata_nodes < 1 ||

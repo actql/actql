@@ -14,10 +14,10 @@ fn[T, E] Result::relation_original_value(
 
 ///|
 #borrow(path)
-extern "C" fn relation_original_open(path : Bytes, flags : Int) -> Int = "open"
+extern "C" fn relation_original_open(path : Bytes, flags : Int32) -> Int32 = "open"
 
 ///|
-extern "C" fn relation_original_close(fd : Int) -> Int = "close"
+extern "C" fn relation_original_close(fd : Int32) -> Int32 = "close"
 
 ///|
 let relation_original_document : String =
@@ -191,9 +191,9 @@ fn relation_original_selection(
 // accumulator or copied chunk. The result is only a scalar cursor or refusal.
 fn relation_original_match_chunk(
   expected : String,
-  offset : Int,
+  offset : Int32,
   chunk : String,
-) -> Int {
+) -> Int32 {
   if offset < 0 ||
     offset > expected.length() ||
     chunk.length() > expected.length() - offset {
@@ -255,7 +255,8 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
   // Keep the independent original Query caller vectors aligned: its Read
   // wrapper adds the private variant/clearable tuple (24+56 bytes), and its
   // Work now retains the selector/control and six optional fields (288+56).
-  // Source decoding, maxima, account and physical partitions are unchanged.
+  // The cumulative decode and max_nodes + 1 reader minima each retain
+  // the depth of every indexed node. Profile maxima and partitions stay fixed.
   let selection = relation_original_selection("/fixture")
   let fixture_limits = relation_original_limits()
   // Single(source) adds one variant header, one borrowed capture reference
@@ -285,8 +286,8 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         },
         1,
         0,
-        222539L,
-        270901L,
+        222563L,
+        270925L,
         29426L,
       ),
       (
@@ -298,8 +299,8 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         },
         1,
         0,
-        23076038L,
-        23124400L,
+        23084238L,
+        23132600L,
         29426L,
       ),
       (
@@ -311,8 +312,8 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         },
         16,
         16,
-        296410790L,
-        296459152L,
+        296541870L,
+        296590232L,
         32850L,
       ),
     ] {
@@ -455,7 +456,7 @@ fn relation_original_run(
   pair : @arena.InstalledArenaLocalHostResources,
   read : @arena.InstalledArenaOriginalRead,
   runtime : @client.NativeLocalPackagedRuntime,
-  descriptor : Int,
+  descriptor : Int32,
   business_domain : Ref[@arena.InstalledArenaDomain?],
   business_execution : Ref[@arena.InstalledArenaRetainedExecution?],
   fixture : String,
@@ -1255,16 +1256,16 @@ test "actual original Account Journal StoreOperation captures relation and execu
     ) +
     3L * 24L +
     12256L
-  assert_eq(source_preparation, 23076038L)
+  assert_eq(source_preparation, 23084238L)
   assert_eq(@execution.execution_capacity_retained_bytes(entry_read), 29426L)
-  assert_eq(read_addition, 23170490L)
+  assert_eq(read_addition, 23178690L)
   assert_eq(outer_addition, 15170L)
   // The real no-VM domain contract requires R+E, not just E. These test-owned
   // physical partitions preserve the same 768 MiB backing and logical quotes.
   // The same compiled provider observes its control/context geometry; neither
   // observation grants capacity or substitutes for per-object construction.
   let read_payload = 113L * mib + 2L * read_addition
-  assert_eq(read_payload, 164830068L)
+  assert_eq(read_payload, 164846468L)
   let read_necessary = @bootstrap.execution_domain_necessary_bytes(
     160L * mib,
     read_payload,

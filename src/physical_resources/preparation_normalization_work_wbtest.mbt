@@ -9,7 +9,7 @@ test "normalization work is once between original lowering and Plan and keeps re
     execution_bytes: 100L,
   }).unwrap()
   let input = [1]
-  let owner : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     40L,

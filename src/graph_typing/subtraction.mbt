@@ -7,6 +7,7 @@ struct CheckedSubtraction {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SubtractionObligation {
   AdmitSubtractionInputs
   PreserveSubtractionIdentities
@@ -15,17 +16,17 @@ pub(all) enum SubtractionObligation {
   InduceSubtractionEndpoints
   CanonicalSubtractionOrder
   ResolveSubtractionResources
-} derive(Eq, Debug)
+}
 
 ///|
-pub fn subtraction_pending_count(_ : CheckedSubtraction) -> Int {
+pub fn subtraction_pending_count(_ : CheckedSubtraction) -> Int32 {
   7
 }
 
 ///|
 pub fn subtraction_pending_at(
   _ : CheckedSubtraction,
-  index : Int,
+  index : Int32,
 ) -> SubtractionObligation? {
   match index {
     0 => Some(AdmitSubtractionInputs)

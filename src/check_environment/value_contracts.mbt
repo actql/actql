@@ -1,16 +1,17 @@
 ///|
 pub(all) struct ValueContractLimits {
-  max_envelopes : Int
+  max_envelopes : Int32
   contracts : @value_contract.Limits
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ValueContractIssue {
   InvalidLimits
   EnvelopeLimit
-  InvalidContract(Int, @value_contract.AdmissionError)
-  InvalidCommandInput(Int, CommandInputContractIssue)
-} derive(Eq, Debug)
+  InvalidContract(Int32, @value_contract.AdmissionError)
+  InvalidCommandInput(Int32, CommandInputContractIssue)
+}
 
 ///|
 priv enum ProtocolValueBody {
@@ -29,8 +30,8 @@ struct ProtocolValueContracts {
   policies : SourceDataPolicies
   entries : Array[ProtocolValueContract]
   by_cid : Map[String, ProtocolValueContract]
-  nodes : Int
-  text : Int
+  nodes : Int32
+  text : Int32
 }
 
 ///|
@@ -56,9 +57,9 @@ pub fn check_protocol_value_contracts(
 
 ///|
 priv struct ProtocolValueMeter {
-  mut nodes : Int
-  mut text : Int
-  mut entries : Int
+  mut nodes : Int32
+  mut text : Int32
+  mut entries : Int32
 }
 
 ///|
@@ -67,7 +68,7 @@ priv struct ProtocolValueMeter {
 pub fn observe_protocol_value_contracts(
   policies : SourceDataPolicies,
   limits : ValueContractLimits,
-) -> (Result[ProtocolValueContracts, ValueContractIssue], Int, Int, Int) {
+) -> (Result[ProtocolValueContracts, ValueContractIssue], Int32, Int32, Int32) {
   if limits.max_envelopes < 0 ||
     limits.contracts.max_nodes < 0 ||
     limits.contracts.max_depth < 0 ||
@@ -145,14 +146,16 @@ pub fn value_contract_policies(
 }
 
 ///|
-pub fn protocol_value_usage(v : ProtocolValueContracts) -> (Int, Int, Int) {
+pub fn protocol_value_usage(
+  v : ProtocolValueContracts,
+) -> (Int32, Int32, Int32) {
   (v.nodes, v.text, v.entries.length())
 }
 
 ///|
 pub fn protocol_value_at(
   v : ProtocolValueContracts,
-  i : Int,
+  i : Int32,
 ) -> ProtocolValueContract? {
   v.entries.get(i)
 }

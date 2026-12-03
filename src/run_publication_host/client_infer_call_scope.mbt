@@ -16,7 +16,7 @@ pub struct ClientInferCallScope {
   priv mut whole_terminal : ClientWholeModelTerminal
   generation : ClientSerializationGeneration?
   unit_definition_cid : String
-  source_ordinal : Int
+  source_ordinal : Int32
 }
 
 ///|
@@ -65,13 +65,13 @@ pub(all) enum ClientInferCallScopeIssue {
 pub fn issue_prepared_client_infer_call_scope(
   owner : PreparedClientProgram,
   plan : ClientInferPlanGraph,
-  step : Int,
+  step : Int32,
   input : @execution.CompletedOutput,
   receipt : @execution.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  captured? : ClientInferCapturedInput? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  captured~ : ClientInferCapturedInput? = None,
 ) -> Result[ClientInferCallScope, ClientInferCallScopeIssue] {
   guard prepared_client_infer_execution_occurrence(owner, step)
     is Some(occurrence) else {
@@ -97,13 +97,13 @@ pub fn issue_client_infer_occurrence_call_scope(
   plan : ClientInferPlanGraph,
   input : @execution.CompletedOutput,
   receipt : @execution.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  captured? : ClientInferCapturedInput? = None,
-  sources? : ClientInferComposedSources? = None,
-  generation? : ClientSerializationGeneration? = None,
-  result_inputs? : Array[ClientInferResultArtifactInput] = [],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  captured~ : ClientInferCapturedInput? = None,
+  sources~ : ClientInferComposedSources? = None,
+  generation~ : ClientSerializationGeneration? = None,
+  result_inputs~ : Array[ClientInferResultArtifactInput] = [],
 ) -> Result[ClientInferCallScope, ClientInferCallScopeIssue] {
   // Freeze the same original pointer inventory before any fallible callback.
   // The public Array view is not an immutable proof after this issuance.
@@ -521,9 +521,9 @@ pub fn client_infer_call_scope_matches_rows(
 pub fn issue_client_infer_call_slot(
   value : ClientInferCallScope,
   key : @publication.RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientInferCallScopeIssue] {
   if !client_infer_call_scope_generation_available(value) ||
     !@execution.completed_output_available(value.input) ||
@@ -582,7 +582,7 @@ pub fn client_infer_call_scope_unit_id(value : ClientInferCallScope) -> String? 
 /// capture or replacement task/step is selected by this DATA projection.
 pub fn client_infer_call_scope_local_coordinate(
   value : ClientInferCallScope,
-) -> (String, Int) {
+) -> (String, Int32) {
   (value.unit_definition_cid, value.source_ordinal)
 }
 
@@ -760,7 +760,7 @@ fn infer_scope_evidence(
 /// Preparing these logical acquisitions never contacts a Source provider.
 fn infer_scope_expected_sources(
   occurrence : ClientInferOccurrence,
-  plan? : ClientInferPlanGraph? = None,
+  plan~ : ClientInferPlanGraph? = None,
 ) -> Result[
   Array[(String, @planning.QuerySourceEvidenceFacts)],
   ClientInferCallScopeIssue,
@@ -877,7 +877,7 @@ fn infer_scope_expected_sources(
   let pipeline = @lower.pipeline(
     @lower.bound_preparation(occurrence.preparation),
   )
-  let incoming : Array[(Int, Int)] = []
+  let incoming : Array[(Int32, Int32)] = []
   for index in 0..<@strategy.graph_data_count(graph) {
     guard @strategy.graph_data_at(graph, index) is Some(edge) else {
       return Err(ForeignInput)

@@ -1,7 +1,7 @@
 ///|
 fn catalog_operation_configuration(
   verb : @http.NativeHttpMethod,
-  limit : Int,
+  limit : Int32,
 ) -> NativeCredentialOperation {
   {
     resource_origin: "https://provider.example",

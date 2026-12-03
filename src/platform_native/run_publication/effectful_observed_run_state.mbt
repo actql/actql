@@ -14,9 +14,9 @@ priv struct NativeEffectfulRunStateOriginal {
 pub fn NativePreparedEffectfulRunPublication::prepare_run_state_candidate(
   self : NativePreparedEffectfulRunPublication,
   observed_at : String,
-  max_workspace : Int,
-  quantum : Int,
-  max_rounds : Int,
+  max_workspace : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
 ) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue] {
   let original : NativeEffectfulRunStateOriginal = {
     service: self.service,
@@ -40,9 +40,9 @@ pub fn prepare_recovered_effectful_run_state_candidate(
   intent : NativeRunPublicationIntent,
   original_request : @publication.PublicationContract,
   observed_at : String,
-  max_workspace : Int,
-  quantum : Int,
-  max_rounds : Int,
+  max_workspace : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
 ) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue] {
   let original : NativeEffectfulRunStateOriginal = {
     service,
@@ -60,9 +60,9 @@ pub fn prepare_recovered_effectful_run_state_candidate(
 fn NativeEffectfulRunStateOriginal::prepare_run_state_candidate(
   self : Self,
   observed_at : String,
-  max_workspace : Int,
-  quantum : Int,
-  max_rounds : Int,
+  max_workspace : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
 ) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue] {
   if max_workspace < 1 || quantum < 1 || max_rounds < 1 {
     return Err(InvalidLimits)
@@ -219,7 +219,7 @@ fn NativeEffectfulRunStateOriginal::finish_observed_run_state(
   stored_attempt : @publication.PublicationContract,
   index : @publication.PublicationContract,
   observed_at : String,
-  owner? : @local.ClientProgramValidation? = None,
+  owner~ : @local.ClientProgramValidation? = None,
 ) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue] {
   match validation.finish_observed_commit(view) {
     Ok(_) => ()

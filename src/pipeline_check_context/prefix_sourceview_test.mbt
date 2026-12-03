@@ -1,5 +1,5 @@
 ///|
-fn catalog_prefix_source(unknown? : Bool = false) -> @stages.Source {
+fn catalog_prefix_source(unknown~ : Bool = false) -> @stages.Source {
   let text =
     #|{"version":"actql/0.1","id":"prefix","stages":[{"id":"capture","inputs":{"objects":{"connector":"crm/main","resource":"r","view":"v"}},"steps":[{"from":"objects","filter":{"literal":true}},{"select":["id","payload"],"as":"saved"}],"results":{"out":{"from":"saved","fields":["id","payload"]}}},{"id":"open","inputs":{"r":{"result":{"stage":"capture","result":"out"}}},"from":"r","steps":[{"derive":{"n":{"literal":1}},"as":"prefix"}],"results":{}}],"results":{}}
   let text = if unknown {
@@ -50,7 +50,7 @@ fn catalog_prefix_source(unknown? : Bool = false) -> @stages.Source {
 test "prefix reuses actual Catalog registration local owner and source attachment" {
   let source = catalog_prefix_source()
   let catalog = sourceview_catalog(static_topology_environment())
-  let (views, locals) = prepare_source_registrations(
+  let (views, locals) = @pipeline_check_context.prepare_source_registrations(
     source,
     catalog,
     {
@@ -80,9 +80,13 @@ test "prefix reuses actual Catalog registration local owner and source attachmen
     max_text_bytes: 1000000,
     max_depth: 100,
   }
-  let (checked, _) = check_sourceview_program(views, locals, caps).unwrap()
-  assert_true(physical_equal(topology_sourceviews(checked), views))
-  let topology = sourceview_checked_topology(checked)
+  let (checked, _) = @pipeline_check_context.check_sourceview_program(
+    views, locals, caps,
+  ).unwrap()
+  assert_true(
+    physical_equal(@pipeline_check_context.topology_sourceviews(checked), views),
+  )
+  let topology = @pipeline_check_context.sourceview_checked_topology(checked)
   assert_true(physical_equal(@stage_results.topology_source(topology), source))
   assert_true(
     physical_equal(
@@ -90,7 +94,10 @@ test "prefix reuses actual Catalog registration local owner and source attachmen
       locals,
     ),
   )
-  assert_true(topology_sourceview_attachment_at(checked, 0) is Some(_))
+  assert_true(
+    @pipeline_check_context.topology_sourceview_attachment_at(checked, 0)
+    is Some(_),
+  )
   let captured = @stage_results.topology_stage_at(topology, 0).unwrap()
   let definition = @results.result_at(
     @results.checked_inputs_results(
@@ -103,7 +110,7 @@ test "prefix reuses actual Catalog registration local owner and source attachmen
   ])
   assert_eq(@stage_results.topology_export_count(topology), 0)
   assert_true(
-    prepare_sourceview_program(views, locals, caps)
+    @pipeline_check_context.prepare_sourceview_program(views, locals, caps)
     is Err(Program(CheckOnlyPrefix)),
   )
 }
@@ -112,7 +119,7 @@ test "prefix reuses actual Catalog registration local owner and source attachmen
 test "prefix unknown Catalog view is refused without pretending it is Local" {
   let source = catalog_prefix_source(unknown=true)
   let catalog = sourceview_catalog(static_topology_environment())
-  guard prepare_source_registrations(
+  guard @pipeline_check_context.prepare_source_registrations(
       source,
       catalog,
       {

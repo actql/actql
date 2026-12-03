@@ -14,7 +14,7 @@ priv struct StoredMockEffectPreviewDraft {
 ///|
 // The checked terminal borrows field text. Cover its ordered field vectors,
 // selection carriers and pipeline hash writer before the constructor.
-fn mock_effect_preview_plan_workspace(fields : Int) -> Int64? {
+fn mock_effect_preview_plan_workspace(fields : Int32) -> Int64? {
   let slots = fields.to_int64()
   guard fields <= 536870903 &&
     @execution.preparation_array_representation(5L, 10L * slots, true)
@@ -44,8 +44,8 @@ fn prepare_original_mock_effect_member_draft(
   original : MockEffectJournalObservationOriginal,
   selected : StoredMockEffectTargetMember,
   inputs : @strategy.CapturedEffectInputs,
-  index : Int,
-) -> Result[StoredMockEffectMemberDraft, Int] {
+  index : Int32,
+) -> Result[StoredMockEffectMemberDraft, Int32] {
   guard targets.workspace is None &&
     selected.draft_fields is None &&
     selected.preview_source is Some(_) &&
@@ -103,7 +103,7 @@ fn prepare_original_mock_effect_member_draft(
 }
 
 ///|
-fn mock_effect_preview_member_draft_bytes(count : Int) -> Int64? {
+fn mock_effect_preview_member_draft_bytes(count : Int32) -> Int64? {
   @execution.preparation_array_representation(1L, count.to_int64(), true).bind(array => {
     @execution.preparation_representation_cost({
       ..array,
@@ -116,7 +116,7 @@ fn mock_effect_preview_member_draft_bytes(count : Int) -> Int64? {
 }
 
 ///|
-fn mock_effect_preview_draft_workspace(bytes : Int) -> Int64? {
+fn mock_effect_preview_draft_workspace(bytes : Int32) -> Int64? {
   guard @encode.text_writer_live_key_inventory(bytes, 54, 8) is Some(writer) else {
     return None
   }
@@ -137,7 +137,7 @@ fn prepare_original_mock_effect_preview_draft(
   targets : StoredMockEffectTargetDrive,
   original : MockEffectJournalObservationOriginal,
   publication : @host.ClientEffectDirectSourcesPublication,
-) -> Result[StoredMockEffectPreviewDraft, Int] {
+) -> Result[StoredMockEffectPreviewDraft, Int32] {
   guard targets.workspace is None &&
     targets.preview_member == targets.members.length() &&
     !targets.members.is_empty() else {
@@ -290,7 +290,7 @@ fn prepare_original_mock_effect_semantic_preview(
   targets : StoredMockEffectTargetDrive,
   original : MockEffectJournalObservationOriginal,
   draft : StoredMockEffectPreviewDraft,
-) -> Result[@publication.AuthoredEffectPreview, Int] {
+) -> Result[@publication.AuthoredEffectPreview, Int32] {
   guard targets.workspace is None &&
     targets.authored is None &&
     draft.document is Some(document) else {

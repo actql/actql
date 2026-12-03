@@ -6,9 +6,9 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
   self : NativeClientRelationFileWork,
   owner : @local.ClientInstalledManagedRun,
   sources : Array[NativeRelationFileQuerySource],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   result_controls : Int64,
 ) -> Result[
   (

@@ -34,7 +34,7 @@ test "recursive snapshot geometry covers independent nested Unicode canonical st
       _ => fail("independent nested cursor admission")
     }
   }
-  let actual = @identity.representation_extent(value.unwrap(), 7, 5, 32).unwrap()
+  let actual = @identity.representation_extent(value.unwrap(), 7, 5, 32)
   assert_eq((actual.nodes, actual.arrays, actual.objects), (7L, 2L, 3L))
   let containers = actual.arrays + actual.objects
   let measured : @execution.PreparationRepresentationUnits = {

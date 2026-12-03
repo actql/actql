@@ -8,46 +8,46 @@
 priv struct BoundedGroup[T] {
   group : @lower.PreparedGroup
   input : T
-  max_rows : Int
+  max_rows : Int32
   control : ControlBudget
   output : ValueBudget
   workspace : RowWorkspace
   scope : ExpressionRoots?
-  accept_row : (Array[Value], Int, Array[String], Array[Int]?) -> Result[
+  accept_row : (Array[Value], Int32, Array[String], Array[Int32]?) -> Result[
     Unit,
     RowIssue,
   ]
   aggregate_outputs : Array[SelectedAggregateOutput]
   identity_limits : ValueLimits
   numeric : NumericAggregateExecution?
-  step : Int
+  step : Int32
   names : Array[String]
-  ordinals : Map[String, Int]
+  ordinals : Map[String, Int32]
   order : Array[ColumnOrder]
-  key_by_name : Map[String, Int]
-  aggregate_by_name : Map[String, Int]
+  key_by_name : Map[String, Int32]
+  aggregate_by_name : Map[String, Int32]
   arguments : Array[AggregateInput]
   aggregate_orders : Array[Array[ColumnOrder]]
   output_names : Array[String]
-  projection : Array[(Bool, Int)]
+  projection : Array[(Bool, Int32)]
   pending : PendingUnits
-  mut phase : Int
-  mut index : Int
-  mut term : Int
+  mut phase : Int32
+  mut index : Int32
+  mut term : Int32
   mut charging : Bool
   mut current_order : Array[ColumnOrder]
-  mut indices : Array[Int]
+  mut indices : Array[Int32]
   mut groups : Array[AggregateGroupRange]
   mut sorter : StableOrderExecution[T]?
   mut ranges : AggregateGroupRangeExecution[T]?
-  mut group_index : Int
+  mut group_index : Int32
   mut aggregate_values : Array[Value]
   mut output_row : Array[Value]
-  mut output_column : Int
+  mut output_column : Int32
   mut row_retention : SteppedRowRetention?
   mut row_retained : Bool
   mut evaluation : AggregateEvaluation[T]?
-  mut baseline : Int
+  mut baseline : Int32
   mut closed : Bool
 }
 
@@ -55,19 +55,19 @@ priv struct BoundedGroup[T] {
 fn[T : RelationRows] start_bounded_group(
   group : @lower.PreparedGroup,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots?,
-  accept_row : (Array[Value], Int, Array[String], Array[Int]?) -> Result[
+  accept_row : (Array[Value], Int32, Array[String], Array[Int32]?) -> Result[
     Unit,
     RowIssue,
   ],
   aggregate_outputs : Array[SelectedAggregateOutput],
   identity_limits : ValueLimits,
   numeric : NumericAggregateExecution?,
-  step~ : Int,
+  step~ : Int32,
 ) -> BoundedGroup[T] {
   {
     group,
@@ -178,7 +178,7 @@ fn[T] bounded_group_charge_name(
 fn[T] bounded_group_column(
   s : BoundedGroup[T],
   field : @schema.FieldName,
-) -> Result[Int, RowIssue] {
+) -> Result[Int32, RowIssue] {
   match s.ordinals.get(@schema.reference_name(field)) {
     Some(index) => Ok(index)
     None => Err(InvalidRows)
@@ -475,7 +475,7 @@ fn[T : RelationRows] advance_bounded_group_impl(
       let end = if s.projection.length() <= 8 {
         s.projection.length()
       } else {
-        Int::min(s.output_column + 1, s.projection.length())
+        Int32::min(s.output_column + 1, s.projection.length())
       }
       while s.output_column < end {
         let (aggregate, index) = s.projection[s.output_column]

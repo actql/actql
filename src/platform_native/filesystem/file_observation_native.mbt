@@ -17,10 +17,10 @@ extern "C" fn replace_observed_file_ffi(
   writer : Writer,
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
   stat : NativeObservedFileStat,
   lock : Lock,
-) -> Int = "actql_native_filesystem_replace_observed_file"
+) -> Int32 = "actql_native_filesystem_replace_observed_file"
 
 ///|
 /// Replace the SAME observed ordinary file under its already held same-Root
@@ -61,12 +61,12 @@ pub fn Writer::replace_observed_file(
 extern "C" fn observe_file_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
 ) -> NativeObservedFileStat = "actql_native_filesystem_observe_file"
 
 ///|
 #borrow(stat)
-extern "C" fn observed_file_kind_ffi(stat : NativeObservedFileStat) -> Int = "actql_native_filesystem_observed_file_kind"
+extern "C" fn observed_file_kind_ffi(stat : NativeObservedFileStat) -> Int32 = "actql_native_filesystem_observed_file_kind"
 
 ///|
 #borrow(stat)
@@ -82,16 +82,16 @@ extern "C" fn observed_file_size_ffi(stat : NativeObservedFileStat) -> Int64 = "
 
 ///|
 #borrow(stat)
-extern "C" fn observed_file_mode_ffi(stat : NativeObservedFileStat) -> Int = "actql_native_filesystem_observed_file_mode"
+extern "C" fn observed_file_mode_ffi(stat : NativeObservedFileStat) -> Int32 = "actql_native_filesystem_observed_file_mode"
 
 ///|
 #borrow(root, name, stat)
 extern "C" fn observed_file_current_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
   stat : NativeObservedFileStat,
-) -> Int = "actql_native_filesystem_observed_file_current"
+) -> Int32 = "actql_native_filesystem_observed_file_current"
 
 ///|
 #borrow(root, reader, stat)
@@ -102,7 +102,7 @@ extern "C" fn observed_file_reader_ffi(
 ) -> Bool = "actql_native_filesystem_observed_file_reader"
 
 ///|
-fn observed_file_issue(root : Root, kind : Int) -> NativeFilesystemIssue {
+fn observed_file_issue(root : Root, kind : Int32) -> NativeFilesystemIssue {
   match kind {
     1 => GenerationMismatch
     3 => Cleanup(decode_diagnostic_message(root_error_ffi(root)))
@@ -143,7 +143,7 @@ pub fn NativeFileObservation::generation(
 /// Exact permission/special mode bits observed, not permission to use the file.
 pub fn NativeFileObservation::mode(
   self : NativeFileObservation,
-) -> Result[Int, NativeFilesystemIssue] {
+) -> Result[Int32, NativeFilesystemIssue] {
   Ok(observed_file_mode_ffi(self.stat))
 }
 
@@ -228,8 +228,8 @@ extern "C" fn observed_component_member_ffi(
   root : Root,
   stat : NativeObservedFileStat,
   name : Bytes,
-  length : Int,
-  kind : Int,
+  length : Int32,
+  kind : Int32,
   source : Bytes,
   manifest : Bytes,
   digest : Bytes,
@@ -242,7 +242,7 @@ extern "C" fn observed_component_member_ffi(
 /// initial envelope before any selected load.
 pub fn NativeFileObservation::command_component_member(
   self : NativeFileObservation,
-  kind : Int,
+  kind : Int32,
   source : String,
   manifest : String,
   digest : String,

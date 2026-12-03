@@ -2,13 +2,13 @@
 test "schema-aware registrations connect all stages and actual Result imports" {
   let (stages, wiring, _, _, locals, evidence) = wired_inputs_fixture(true)
   let snapshots = evidence.unwrap()
-  let wired = attach_result_wiring(
+  let wired = @pipeline_check_context.attach_result_wiring(
     stages,
     wiring,
     max_work=1000000,
     max_text_bytes=1000000,
   ).unwrap()
-  let result = attach_reconciled_inputs(
+  let result = @pipeline_check_context.attach_reconciled_inputs(
     wired,
     snapshots,
     locals,
@@ -16,16 +16,28 @@ test "schema-aware registrations connect all stages and actual Result imports" {
     max_text_bytes=1000000,
     max_local_input_nodes=100000,
   ).unwrap()
-  assert_true(physical_equal(reconciled_wiring(result), wired))
-  assert_true(physical_equal(reconciled_snapshots(result), snapshots))
-  assert_true(reconciled_sourceviews(result) is None)
-  assert_true(reconciled_sourceview_stage(result, 0) is None)
+  assert_true(
+    physical_equal(@pipeline_check_context.reconciled_wiring(result), wired),
+  )
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.reconciled_snapshots(result),
+      snapshots,
+    ),
+  )
+  assert_true(@pipeline_check_context.reconciled_sourceviews(result) is None)
+  assert_true(
+    @pipeline_check_context.reconciled_sourceview_stage(result, 0) is None,
+  )
   for i in 0..<2 {
     assert_true(
-      physical_equal(reconciled_local_at(result, i).unwrap(), locals[i]),
+      physical_equal(
+        @pipeline_check_context.reconciled_local_at(result, i).unwrap(),
+        locals[i],
+      ),
     )
   }
-  let used = reconciled_usage(result)
+  let used = @pipeline_check_context.reconciled_usage(result)
   let source = @local_inputs.environment_program(snapshots)
   let second = @local_inputs.program_environment_stage(snapshots, 1).unwrap()
   let repeated = @local_inputs.reconcile_environment(
@@ -52,7 +64,7 @@ test "schema-aware registrations connect all stages and actual Result imports" {
     },
   ).unwrap()
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       alternative,
       locals,
@@ -63,7 +75,7 @@ test "schema-aware registrations connect all stages and actual Result imports" {
     is Err(ForeignEvidence(1)),
   )
   let evidence_cost = @local_inputs.program_environment_usage(snapshots)
-  let (w, t) = wired_usage(wired)
+  let (w, t) = @pipeline_check_context.wired_usage(wired)
   let mut additional = 2
   for i in 0..<2 {
     additional += @local_inputs.reconciled_work(locals[i]) -
@@ -78,7 +90,7 @@ test "schema-aware registrations connect all stages and actual Result imports" {
     local_input_nodes: evidence_cost.nodes,
   })
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       locals,
@@ -95,7 +107,7 @@ test "schema-aware registrations connect all stages and actual Result imports" {
       (used.work, used.text_bytes, used.local_input_nodes - 1),
     ] {
     assert_true(
-      attach_reconciled_inputs(
+      @pipeline_check_context.attach_reconciled_inputs(
         wired,
         snapshots,
         locals,
@@ -107,7 +119,7 @@ test "schema-aware registrations connect all stages and actual Result imports" {
     )
   }
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       locals,
@@ -118,7 +130,7 @@ test "schema-aware registrations connect all stages and actual Result imports" {
     is Err(InvalidLimits),
   )
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       [locals[0]],
@@ -129,7 +141,7 @@ test "schema-aware registrations connect all stages and actual Result imports" {
     is Err(StageCount),
   )
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       snapshots,
       [locals[1], locals[0]],
@@ -141,7 +153,7 @@ test "schema-aware registrations connect all stages and actual Result imports" {
   )
   let (_, _, _, _, foreign, foreign_evidence) = wired_inputs_fixture(true)
   assert_true(
-    attach_reconciled_inputs(
+    @pipeline_check_context.attach_reconciled_inputs(
       wired,
       foreign_evidence.unwrap(),
       foreign,
@@ -153,7 +165,12 @@ test "schema-aware registrations connect all stages and actual Result imports" {
   )
   let first = locals[0]
   locals.clear()
-  assert_true(physical_equal(reconciled_local_at(result, 0).unwrap(), first))
-  assert_true(reconciled_local_at(result, -1) is None)
-  assert_true(reconciled_local_at(result, 2) is None)
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.reconciled_local_at(result, 0).unwrap(),
+      first,
+    ),
+  )
+  assert_true(@pipeline_check_context.reconciled_local_at(result, -1) is None)
+  assert_true(@pipeline_check_context.reconciled_local_at(result, 2) is None)
 }

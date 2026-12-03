@@ -10,7 +10,7 @@ pub fn client_local_import_limits(
 
 ///|
 fn client_local_import_limits_for_rows(
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
 ) -> @local.LocalImportLimits {
   {
@@ -36,7 +36,7 @@ fn client_local_import_limits_for_rows(
 ///|
 /// The same export envelope is used for pre-start Run capacity and dispatch.
 fn client_local_export_limits(
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
 ) -> @local.LocalExportLimits {
   {
@@ -76,9 +76,9 @@ pub fn open_source_free_local_host(
   per_row_ms : Int64,
   per_wire_byte_ms : Int64,
   per_pair_ms : Int64,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
@@ -108,10 +108,10 @@ pub fn open_source_free_local_retained_host(
   per_row_ms : Int64,
   per_wire_byte_ms : Int64,
   per_pair_ms : Int64,
-  requirements? : ClientLocalRequirements? = None,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  requirements~ : ClientLocalRequirements? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
@@ -144,9 +144,9 @@ pub fn open_captured_local_host(
   per_row_ms : Int64,
   per_wire_byte_ms : Int64,
   per_pair_ms : Int64,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
@@ -177,10 +177,10 @@ pub fn open_captured_local_retained_host(
   per_row_ms : Int64,
   per_wire_byte_ms : Int64,
   per_pair_ms : Int64,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
-  requirements? : ClientLocalRequirements? = None,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
+  requirements~ : ClientLocalRequirements? = None,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
@@ -211,7 +211,7 @@ pub fn open_captured_local_host_on_ledger(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
@@ -242,8 +242,8 @@ pub fn open_captured_local_retained_host_on_ledger(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  requirements? : ClientLocalRequirements? = None,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  requirements~ : ClientLocalRequirements? = None,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
@@ -276,7 +276,7 @@ pub fn open_source_free_local_retained_host_on_ledger(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  requirements? : ClientLocalRequirements? = None,
+  requirements~ : ClientLocalRequirements? = None,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
   open_checked_local_host(
     prepared,
@@ -305,17 +305,17 @@ fn open_checked_local_host(
   per_row_ms : Int64,
   per_wire_byte_ms : Int64,
   per_pair_ms : Int64,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
-  retained_output? : Bool = false,
-  captured_sources? : Array[(Int, @query.CapturedInputSource)] = [],
-  acquisition_ledger? : @resources.Ledger? = None,
-  opened_run? : @strategy.CapturedDAG? = None,
-  requirements? : ClientLocalRequirements? = None,
-  source_free_preparation? : ClientInstalledManagedSourceFreePreparation? = None,
+  retained_output~ : Bool = false,
+  captured_sources~ : Array[(Int32, @query.CapturedInputSource)] = [],
+  acquisition_ledger~ : @resources.Ledger? = None,
+  opened_run~ : @strategy.CapturedDAG? = None,
+  requirements~ : ClientLocalRequirements? = None,
+  source_free_preparation~ : ClientInstalledManagedSourceFreePreparation? = None,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
   if installed_contracts.original.registry_body.length() > 100000 ||
     values_body.length() > 100000 ||
@@ -559,7 +559,7 @@ priv enum ClientLocalManagedBoundaryProfile {
 }
 
 ///|
-let client_local_adaptive_revisions : Int = 10
+let client_local_adaptive_revisions : Int32 = 10
 
 ///|
 /// Pure selected Local module and immutable policies retained before a Run.
@@ -585,7 +585,7 @@ fn prepare_client_local_configuration(
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  work_policy? : @local_driver.LocalWorkPolicy = Unspecified,
+  work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
 ) -> ClientPreparedLocalConfiguration? {
   let compute_sequences = capacity_plan.sequences
   if !(capacity_plan.graph is Some(original) && physical_equal(original, graph)) ||
@@ -712,7 +712,7 @@ fn bind_client_local_configuration(
   per_row_ms : Int64,
   per_wire_byte_ms : Int64,
   per_pair_ms : Int64,
-  captured_effect? : @strategy.CapturedEffectRunDAG? = None,
+  captured_effect~ : @strategy.CapturedEffectRunDAG? = None,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
   let graph = original.graph
   let capacity_plan = original.capacity_plan
@@ -858,8 +858,8 @@ fn configure_client_local_run(
   run : @strategy.CapturedDAG,
   graph : @strategy.CheckedDAG,
   capacity_plan : ClientLocalCapacityPlan,
-  first_compute : Int,
-  task_count : Int,
+  first_compute : Int32,
+  task_count : Int32,
   boundary_profile : ClientLocalManagedBoundaryProfile,
   retained_bytes : Int64,
   execution_bytes : Int64,
@@ -903,13 +903,13 @@ fn configure_client_local_run(
 /// Their exact NativePhysical holdings remain in the supplied Run ledger.
 pub fn open_multi_captured_local_host(
   prepared : @publication_host.PreparedClientProgram,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
@@ -935,13 +935,13 @@ pub fn open_multi_captured_local_host(
 /// No second acquisition or Compute owner is created for the output mode.
 pub fn open_multi_captured_local_retained_host(
   prepared : @publication_host.PreparedClientProgram,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {

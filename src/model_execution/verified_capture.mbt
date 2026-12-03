@@ -36,7 +36,7 @@ pub fn acquire_verified_model_capture(
 /// retain responsibility separately rather than inventing unattempted slots.
 pub fn verified_model_capture_call_count(
   capture : VerifiedModelCapture,
-) -> Int? {
+) -> Int32? {
   let state = capture.owner.state
   if capture.released || !state.accepted || state.reclaimed {
     None
@@ -51,7 +51,7 @@ pub fn verified_model_capture_call_count(
 /// Reading one call does not hash a key or traverse an input again.
 pub fn verified_model_capture_call_at(
   capture : VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.RunEvidenceValue? {
   let state = capture.owner.state
   guard !capture.released &&
@@ -73,7 +73,7 @@ pub fn verified_model_capture_call_at(
 /// policy/accounting/authority references; the formal capture owner owns those.
 pub fn bind_verified_model_slot_capture(
   capture : VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
   record : @publication.RunEvidenceValue,
 ) -> Result[@publication.BoundModelSlotCapture, ModelExecutionIssue] {
   guard verified_model_capture_call_at(capture, slot) is Some(call) &&
@@ -147,7 +147,7 @@ pub fn retain_verified_model_capture(
 /// saved replay. Legacy structural reads cannot become publication evidence.
 pub fn verified_model_capture_owned_slot(
   capture : VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
 ) -> Result[@publication.RunEvidenceValue, ModelExecutionIssue] {
   guard verified_model_capture_call_at(capture, slot) is Some(call) else {
     return Err(OutputIdentity)

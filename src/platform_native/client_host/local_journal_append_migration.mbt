@@ -7,7 +7,7 @@ fn NativeClientRunJournal::migrate_append_metadata_locked(
   max_inspect_rows : Int64,
   authority : NativeClientEpochAuthority,
   scope : String,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !self.transaction_active ||
     max_inspect_rows < 1L ||

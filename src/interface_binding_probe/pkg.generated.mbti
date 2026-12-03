@@ -8,9 +8,9 @@ pub fn optional(Original, Bool) -> Original?
 
 pub fn optional_unit(Bool) -> Unit?
 
-pub fn original(Int) -> Original
+pub fn original(Int32) -> Original
 
-pub fn original_value(Original) -> Int
+pub fn original_value(Original) -> Int32
 
 pub fn pair_input((Original, Original)) -> Bool
 

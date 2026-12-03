@@ -5,9 +5,9 @@
 pub fn client_program_compiled_run_static_plan_view(
   compiled : @publication_host.ClientCompiledRun,
   original : @publication_host.PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication_host.ClientCompiledRunPlanIssue] {
   @publication_host.client_compiled_run_static_plan_view(
     compiled, original, max_bytes, max_nodes, max_depth,
@@ -19,9 +19,9 @@ pub fn client_program_compiled_run_static_plan_view(
 pub fn client_program_check_logical_map_binding(
   map : @publication.RunEvidenceValue,
   plan : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication.RunEvidenceValueIssue] {
   @publication.check_interactive_logical_map_binding(
     map, plan, max_bytes, max_nodes, max_depth,

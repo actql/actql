@@ -15,7 +15,7 @@ pub fn model_call_entry_journal_bound(
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
   maximum : Int64,
-) -> Int? {
+) -> Int32? {
   // Fixed syntax and the longest slot spelling. Every escaped UTF-16 unit
   // of a borrowed field occupies at most six bytes in the existing writer.
   let fixed = "{\"attempt\":\"\",\"authority\":\"\",\"call\":\"\",\"request_scope_cid\":\"\",\"run_definition_cid\":\"\",\"slot\":2147483647,\"version\":\"actql-native-model-call-original/0.1\"}"
@@ -42,11 +42,11 @@ pub fn model_call_entry_journal_bound(
 pub fn encode_model_call_entry_journal(
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  slot : Int,
+  slot : Int32,
   call : @publication.RunEvidenceValue,
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
-  maximum : Int,
+  maximum : Int32,
 ) -> Result[Bytes, ModelCallEntryJournalIssue] {
   try {
     let writer = @encode.writer(maximum, 16, 2)
@@ -100,7 +100,7 @@ pub fn project_model_call_entry_journal(
   admission : @publication_host.ClientInferDispatchAdmission,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  maximum : Int,
+  maximum : Int32,
 ) -> Result[ModelCallEntryJournalProjection, ModelCallEntryJournalIssue] {
   guard model_call_entry_persistence_owned(entry, prepared) &&
     physical_equal(entry.admission, admission) &&
@@ -149,7 +149,7 @@ pub fn model_call_entry_journal_matches_saved(
 pub fn encode_model_call_settlement_journal(
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  slot : Int,
+  slot : Int32,
   scope_cid : String,
   slot_cid : String,
   attempt_cid : String,
@@ -157,7 +157,7 @@ pub fn encode_model_call_settlement_journal(
   binding : String,
   entry_digest : String,
   leaves : Array[@publication.RunEvidenceValue],
-  maximum : Int,
+  maximum : Int32,
 ) -> Result[Bytes, ModelCallEntryJournalIssue] {
   try {
     let writer = @encode.writer(maximum, 48, 4)
@@ -225,8 +225,8 @@ struct ModelCallEntryJournalWrite {
   original_run : @publication_host.ClientJournalPhysicalRow
   target : @publication_host.ClientJournalPhysicalKey
   meter_scope : String
-  slot : Int
-  count : Int
+  slot : Int32
+  count : Int32
   projection : ModelCallEntryJournalProjection
 }
 
@@ -247,7 +247,7 @@ pub fn prepare_model_call_entry_journal_write(
     @publication_host.ClientJournalDecodingIssue,
   ],
   absent : (@publication_host.ClientJournalPhysicalKey) -> Bool,
-  before_construction : (Int) -> Bool,
+  before_construction : (Int32) -> Bool,
 ) -> Result[ModelCallEntryJournalWrite?, ModelCallEntryJournalIssue] {
   guard model_call_entry_current(entry, prepared) &&
     @publication_host.client_infer_dispatch_matches_run(

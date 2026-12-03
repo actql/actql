@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum UnionPropertyStrategy {
   UnionExactEqual
   UnionSetUnion
@@ -7,18 +8,18 @@ pub(all) enum UnionPropertyStrategy {
   UnionNumberMean
   UnionNumberMax
   UnionNumberMin
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct UnionField {
-  left : Int
-  right : Int
+  left : Int32
+  right : Int32
   strategy : UnionPropertyStrategy
 }
 
 ///|
 priv struct UnionDefinition {
-  right : Int
+  right : Int32
   fields : Array[UnionField]
 }
 
@@ -43,6 +44,7 @@ struct CheckedUnion {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UnionObligation {
   AdmitUnionInputs
   PreserveUnionIdentities
@@ -50,15 +52,15 @@ pub(all) enum UnionObligation {
   ApplyUnionPropertyStrategies
   CanonicalUnionOrder
   ResolveUnionResources
-} derive(Eq, Debug)
+}
 
 ///|
-pub fn union_pending_count(_ : CheckedUnion) -> Int {
+pub fn union_pending_count(_ : CheckedUnion) -> Int32 {
   6
 }
 
 ///|
-pub fn union_pending_at(_ : CheckedUnion, index : Int) -> UnionObligation? {
+pub fn union_pending_at(_ : CheckedUnion, index : Int32) -> UnionObligation? {
   match index {
     0 => Some(AdmitUnionInputs)
     1 => Some(PreserveUnionIdentities)
@@ -148,7 +150,7 @@ fn union_property_index(
   properties : @carrier.Knowledge,
   name : String,
   b : Budget,
-) -> Int raise Stop {
+) -> Int32 raise Stop {
   let key = @carrier.graph_name_identity(name)
   for index in 0..<@carrier.field_count(properties) {
     spend(b, source, 1)
@@ -168,8 +170,8 @@ fn union_definition(
   strategies : Map[String, UnionPropertyStrategy],
   seen : Map[String, Bool],
   b : Budget,
-  nullable_numbers? : Map[String, Bool] = Map([]),
-  common_roles? : Bool = false,
+  nullable_numbers~ : Map[String, Bool] = Map([]),
+  common_roles~ : Bool = false,
 ) -> (@carrier.GraphNodeDefinition, Array[UnionField]) raise Stop {
   spend(b, source, 1)
   let name = @carrier.graph_element_definition_name(left)
@@ -353,9 +355,9 @@ fn align_graph_domains(
   node_strategies : Map[String, UnionPropertyStrategy],
   edge_strategies : Map[String, UnionPropertyStrategy],
   b : Budget,
-  nullable_nodes? : Map[String, Bool] = Map([]),
-  nullable_edges? : Map[String, Bool] = Map([]),
-  common_roles? : Bool = false,
+  nullable_nodes~ : Map[String, Bool] = Map([]),
+  nullable_edges~ : Map[String, Bool] = Map([]),
+  common_roles~ : Bool = false,
 ) -> UnionFold raise Stop {
   let first = union_graph_definition(source, left)
   let second = union_graph_definition(source, right)
@@ -520,7 +522,7 @@ fn check_structural_composition(
   inputs : Array[@carrier.Carrier],
   limits : Limits,
   allow_list~ : Bool,
-  graft? : Bool = false,
+  graft~ : Bool = false,
 ) -> Result[CheckedUnion, Issue] {
   try {
     if limits.max_work < 0 ||
@@ -639,27 +641,30 @@ pub fn union_usage(value : CheckedUnion) -> Usage {
 }
 
 ///|
-pub fn union_input_count(value : CheckedUnion) -> Int {
+pub fn union_input_count(value : CheckedUnion) -> Int32 {
   value.inputs.length()
 }
 
 ///|
-pub fn union_input_at(value : CheckedUnion, index : Int) -> @carrier.Carrier? {
+pub fn union_input_at(value : CheckedUnion, index : Int32) -> @carrier.Carrier? {
   value.inputs.get(index)
 }
 
 ///|
-pub fn union_fold_output(value : CheckedUnion, fold : Int) -> @carrier.Carrier? {
+pub fn union_fold_output(
+  value : CheckedUnion,
+  fold : Int32,
+) -> @carrier.Carrier? {
   value.folds.get(fold).map(fold => fold.output)
 }
 
 ///|
 pub fn union_right_definition(
   value : CheckedUnion,
-  fold : Int,
-  definition : Int,
+  fold : Int32,
+  definition : Int32,
   edge~ : Bool,
-) -> Int? {
+) -> Int32? {
   value.folds
   .get(fold)
   .bind(fold => {
@@ -672,11 +677,11 @@ pub fn union_right_definition(
 ///|
 pub fn union_field_at(
   value : CheckedUnion,
-  fold : Int,
-  definition : Int,
-  property : Int,
+  fold : Int32,
+  definition : Int32,
+  property : Int32,
   edge~ : Bool,
-) -> (Int, Int, UnionPropertyStrategy)? {
+) -> (Int32, Int32, UnionPropertyStrategy)? {
   value.folds
   .get(fold)
   .bind(fold => {
@@ -691,14 +696,14 @@ pub fn union_field_at(
 }
 
 ///|
-pub fn union_strategy_count(value : CheckedUnion, edge~ : Bool) -> Int {
+pub fn union_strategy_count(value : CheckedUnion, edge~ : Bool) -> Int32 {
   (if edge { value.edge_strategies } else { value.node_strategies }).length()
 }
 
 ///|
 pub fn union_strategy_at(
   value : CheckedUnion,
-  index : Int,
+  index : Int32,
   edge~ : Bool,
 ) -> (String, UnionPropertyStrategy)? {
   (if edge { value.edge_strategies } else { value.node_strategies }).get(index)

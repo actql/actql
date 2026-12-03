@@ -1,8 +1,8 @@
 ///|
 fn effect_static_candidate_limits(
-  members? : Int = 4,
-  work? : Int = 1000,
-) -> EffectStaticCandidateLimits {
+  members~ : Int32 = 4,
+  work~ : Int32 = 1000,
+) -> @stage_results.EffectStaticCandidateLimits {
   {
     max_members: members,
     max_work: work,
@@ -45,7 +45,7 @@ test "collection-only Mapping reaches the checked static Effect owner" {
   )
   let effects = "{\"create\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"payload\":{\"Name\":7}}}}"
   let (checked, headers) = effect_binding_inputs(effects)
-  let candidate = prepare_effect_static_candidate(
+  let candidate = @stage_results.prepare_effect_static_candidate(
     headers,
     checked,
     @environment.mapping_shape_environment(mappings),
@@ -54,12 +54,14 @@ test "collection-only Mapping reaches the checked static Effect owner" {
     effect_static_candidate_limits(),
   ).unwrap()
   assert_eq(
-    effect_mapping_rule_count(effect_static_candidate_mapping_rules(candidate)),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.effect_static_candidate_mapping_rules(candidate),
+    ),
     2,
   )
   assert_eq(
-    effect_mapping_literal_count(
-      effect_static_candidate_mapping_literals(candidate),
+    @stage_results.effect_mapping_literal_count(
+      @stage_results.effect_static_candidate_mapping_literals(candidate),
     ),
     2,
   )
@@ -75,17 +77,17 @@ test "collection-only Mapping reaches the checked static Effect owner" {
 test "Effect-only static candidate validates Mapping without a public Result" {
   let effects = ",\"effects\":{\"create\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"payload\":{\"Name\":7}}}}"
   let input_operations = prepared("unused", effects~, effect_only=true)
-  let checked = check(input_operations, limits()).unwrap()
+  let checked = @stage_results.check(input_operations, limits()).unwrap()
   let program = @parameters.program(
     @parameters.operations_source(input_operations),
   )
   assert_eq(@syntax.export_count(program), 0)
   for i in 0..<2 {
-    assert_eq(@results.count(stage_at(checked, i).unwrap()), 0)
+    assert_eq(@results.count(@stage_results.stage_at(checked, i).unwrap()), 0)
   }
   let headers = @syntax.collect_effect_headers(program, 2, 32).unwrap()
   let mappings = effect_mapping_shape_fixture()
-  let candidate = prepare_effect_static_candidate(
+  let candidate = @stage_results.prepare_effect_static_candidate(
     headers,
     checked,
     @environment.mapping_shape_environment(mappings),
@@ -94,21 +96,25 @@ test "Effect-only static candidate validates Mapping without a public Result" {
     effect_static_candidate_limits(),
   ).unwrap()
   assert_eq(
-    effect_result_binding_count(effect_static_candidate_results(candidate)),
+    @stage_results.effect_result_binding_count(
+      @stage_results.effect_static_candidate_results(candidate),
+    ),
     2,
   )
   assert_eq(
-    effect_mapping_rule_count(effect_static_candidate_mapping_rules(candidate)),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.effect_static_candidate_mapping_rules(candidate),
+    ),
     2,
   )
   for i in 0..<2 {
-    let binding = effect_result_binding_at(
-      effect_static_candidate_results(candidate),
+    let binding = @stage_results.effect_result_binding_at(
+      @stage_results.effect_static_candidate_results(candidate),
       i,
     ).unwrap()
-    assert_true(effect_result_binding_result(binding) is None)
+    assert_true(@stage_results.effect_result_binding_result(binding) is None)
   }
-  let invalid = check(
+  let invalid = @stage_results.check(
     prepared(
       "unused",
       effects=effects.replace(old="Name", new="Undeclared"),
@@ -117,11 +123,11 @@ test "Effect-only static candidate validates Mapping without a public Result" {
     limits(),
   ).unwrap()
   let invalid_program = @parameters.program(
-    @parameters.operations_source(operations(invalid)),
+    @parameters.operations_source(@stage_results.operations(invalid)),
   )
   let invalid_headers = @syntax.collect_effect_headers(invalid_program, 2, 32).unwrap()
   assert_true(
-    prepare_effect_static_candidate(
+    @stage_results.prepare_effect_static_candidate(
       invalid_headers,
       invalid,
       @environment.mapping_shape_environment(mappings),
@@ -139,7 +145,7 @@ test "static Effect candidate closes one Mapping inventory and shared work" {
   let (checked, headers) = effect_binding_inputs(effects)
   let mappings = effect_mapping_shape_fixture()
   let catalogs = effect_static_candidate_catalogs(mappings)
-  let candidate = prepare_effect_static_candidate(
+  let candidate = @stage_results.prepare_effect_static_candidate(
     headers,
     checked,
     @environment.mapping_shape_environment(mappings),
@@ -148,35 +154,39 @@ test "static Effect candidate closes one Mapping inventory and shared work" {
     effect_static_candidate_limits(),
   ).unwrap()
   assert_eq(
-    effect_result_binding_count(effect_static_candidate_results(candidate)),
-    2,
-  )
-  assert_eq(
-    effect_mapping_rule_count(effect_static_candidate_mapping_rules(candidate)),
-    2,
-  )
-  assert_eq(
-    effect_mapping_literal_count(
-      effect_static_candidate_mapping_literals(candidate),
+    @stage_results.effect_result_binding_count(
+      @stage_results.effect_static_candidate_results(candidate),
     ),
     2,
   )
   assert_eq(
-    effect_command_target_count(
-      effect_static_candidate_command_targets(candidate),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.effect_static_candidate_mapping_rules(candidate),
     ),
-    0,
+    2,
   )
   assert_eq(
-    effect_command_input_count(
-      effect_static_candidate_command_inputs(candidate),
+    @stage_results.effect_mapping_literal_count(
+      @stage_results.effect_static_candidate_mapping_literals(candidate),
+    ),
+    2,
+  )
+  assert_eq(
+    @stage_results.effect_command_target_count(
+      @stage_results.effect_static_candidate_command_targets(candidate),
     ),
     0,
   )
-  let used = effect_static_candidate_work(candidate)
+  assert_eq(
+    @stage_results.effect_command_input_count(
+      @stage_results.effect_static_candidate_command_inputs(candidate),
+    ),
+    0,
+  )
+  let used = @stage_results.effect_static_candidate_work(candidate)
   assert_true(used > 0)
   assert_true(
-    prepare_effect_static_candidate(
+    @stage_results.prepare_effect_static_candidate(
       headers,
       checked,
       @environment.mapping_shape_environment(mappings),
@@ -187,7 +197,7 @@ test "static Effect candidate closes one Mapping inventory and shared work" {
     is Ok(_),
   )
   assert_true(
-    prepare_effect_static_candidate(
+    @stage_results.prepare_effect_static_candidate(
       headers,
       checked,
       @environment.mapping_shape_environment(mappings),
@@ -198,7 +208,7 @@ test "static Effect candidate closes one Mapping inventory and shared work" {
     is Err(_),
   )
   assert_true(
-    prepare_effect_static_candidate(
+    @stage_results.prepare_effect_static_candidate(
       headers,
       checked,
       @environment.mapping_shape_environment(mappings),
@@ -222,7 +232,7 @@ test "static Effect candidate rejects foreign Environment and Program" {
     ),
   )
   assert_true(
-    prepare_effect_static_candidate(
+    @stage_results.prepare_effect_static_candidate(
       headers,
       checked,
       foreign_environment,
@@ -233,7 +243,7 @@ test "static Effect candidate rejects foreign Environment and Program" {
     is Err(ForeignEnvironment),
   )
   assert_true(
-    prepare_effect_static_candidate(
+    @stage_results.prepare_effect_static_candidate(
       headers,
       checked,
       @environment.mapping_shape_environment(mappings),
@@ -244,7 +254,7 @@ test "static Effect candidate rejects foreign Environment and Program" {
     is Err(ForeignEnvironment),
   )
   let (foreign_checked, _) = effect_binding_inputs(effects)
-  let issue = prepare_effect_static_candidate(
+  let issue = @stage_results.prepare_effect_static_candidate(
     headers,
     foreign_checked,
     @environment.mapping_shape_environment(mappings),
@@ -254,7 +264,10 @@ test "static Effect candidate rejects foreign Environment and Program" {
   ).unwrap_err()
   match issue {
     Results(inner) =>
-      assert_eq(effect_result_binding_issue_kind(inner), ForeignProgram)
+      assert_eq(
+        @stage_results.effect_result_binding_issue_kind(inner),
+        ForeignProgram,
+      )
     _ => assert_true(false)
   }
 }
@@ -274,7 +287,7 @@ test "static Effect candidate covers Command without Mapping members" {
     effect_static_candidate_environment_limits(),
     100,
   ).unwrap()
-  let candidate = prepare_effect_static_candidate(
+  let candidate = @stage_results.prepare_effect_static_candidate(
     headers,
     checked,
     @environment.mapping_shape_environment(mappings),
@@ -283,18 +296,20 @@ test "static Effect candidate covers Command without Mapping members" {
     effect_static_candidate_limits(),
   ).unwrap()
   assert_eq(
-    effect_mapping_rule_count(effect_static_candidate_mapping_rules(candidate)),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.effect_static_candidate_mapping_rules(candidate),
+    ),
     0,
   )
   assert_eq(
-    effect_command_target_count(
-      effect_static_candidate_command_targets(candidate),
+    @stage_results.effect_command_target_count(
+      @stage_results.effect_static_candidate_command_targets(candidate),
     ),
     2,
   )
   assert_eq(
-    effect_command_input_count(
-      effect_static_candidate_command_inputs(candidate),
+    @stage_results.effect_command_input_count(
+      @stage_results.effect_static_candidate_command_inputs(candidate),
     ),
     2,
   )
@@ -318,7 +333,7 @@ test "static Effect candidate includes Command input admission" {
     effect_static_candidate_environment_limits(),
     100,
   ).unwrap()
-  let candidate = prepare_effect_static_candidate(
+  let candidate = @stage_results.prepare_effect_static_candidate(
     headers,
     checked,
     @environment.mapping_shape_environment(mappings),
@@ -327,8 +342,8 @@ test "static Effect candidate includes Command input admission" {
     effect_static_candidate_limits(),
   ).unwrap()
   assert_eq(
-    effect_command_input_count(
-      effect_static_candidate_command_inputs(candidate),
+    @stage_results.effect_command_input_count(
+      @stage_results.effect_static_candidate_command_inputs(candidate),
     ),
     2,
   )
@@ -337,7 +352,7 @@ test "static Effect candidate includes Command input admission" {
     invalid,
     reference_nullable=Some(false),
   )
-  let issue = prepare_effect_static_candidate(
+  let issue = @stage_results.prepare_effect_static_candidate(
     headers,
     checked,
     @environment.mapping_shape_environment(mappings),
@@ -348,7 +363,7 @@ test "static Effect candidate includes Command input admission" {
   match issue {
     CommandInputs(inner) =>
       assert_eq(
-        effect_command_input_issue_kind(inner),
+        @stage_results.effect_command_input_issue_kind(inner),
         IncompatibleField("value"),
       )
     _ => assert_true(false)

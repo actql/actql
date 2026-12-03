@@ -4,7 +4,7 @@ test "source-free left set operand keeps capture before the Values task" {
   // and right operands still determine append order, not stage placement.
   let source = "SELECT 0 AS a, 0 AS b UNION ALL SELECT amount AS x, amount + 1 AS x FROM orders WHERE amount > 0 ORDER BY a, b"
   let context = { ..fixture_context(), captured_stage: Some("capture"), }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     context,
     construction_limits(),
@@ -86,7 +86,7 @@ test "terminal positional operands keep duplicate authored aliases by position" 
     ] {
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -140,7 +140,7 @@ test "public and name-matched duplicate columns remain rejected" {
       "SELECT 0 AS a, 0 AS b UNION ALL BY NAME SELECT 1 AS a, 2 AS a",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -156,7 +156,7 @@ test "source-free positional ORDER rejects an ambiguous authored alias" {
   // Positional outputs retain both values. An ORDER receiver must still
   // identify one authored alias; it cannot select either duplicate occurrence.
   let source = "SELECT 0 AS a, 0 AS b UNION ALL (SELECT 1 AS x, 2 AS x ORDER BY x)"
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -181,7 +181,7 @@ test "source-free positional ORDER rejects an ambiguous authored alias" {
 
 ///|
 test "ordinary SQL set assembly preserves duplicate positional columns" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT 0 AS a, 0 AS b UNION ALL SELECT 1 AS x, 2 AS `X` ORDER BY a, b",
       syntax_limits(),

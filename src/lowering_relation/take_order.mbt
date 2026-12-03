@@ -4,7 +4,7 @@
 /// Resolve through the owning pipeline, never through an unowned order token.
 fn take_completion(
   owner : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> @evidence.KeyedRelation? {
   guard @pipeline.take_order(owner, index) is Some(order) else { return None }
   if @pipeline.order_origin(order) != @pipeline.Step(index) ||

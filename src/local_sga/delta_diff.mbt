@@ -16,9 +16,9 @@ priv struct DeltaDiffState {
   rows : Ref[@execution.AdmittedOutputRows?]
   live : Ref[Bool]
   accepted : Ref[Bool]
-  workspace : Int
+  workspace : Int32
   mut phase : DeltaDiffPhase
-  mut remaining : Int
+  mut remaining : Int32
   mut value : @value.CheckedValue?
   mut importing : @execution.AdmittedOutputPreparation?
   mut import_work : Int64
@@ -36,6 +36,7 @@ struct DeltaDiffExecution {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeltaDiffIssue {
   InvalidDeltaDiffKernel
   DeltaDiffInputUnavailable
@@ -44,7 +45,7 @@ pub(all) enum DeltaDiffIssue {
   DeltaDiffOutput(@execution.CaptureIssue)
   DeltaDiffCompletion(@execution.TrustedOutputIssue)
   DeltaDiffExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum DeltaDiffPoll {
@@ -52,7 +53,7 @@ pub enum DeltaDiffPoll {
   DeltaDiffComplete(
     @execution.CompletedOutput,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   DeltaDiffFailed(DeltaDiffIssue, progress~ : Int64, work~ : Int64)
   DeltaDiffStopped(@bounded.StopReason, progress~ : Int64, work~ : Int64)
@@ -61,7 +62,7 @@ pub enum DeltaDiffPoll {
 ///|
 fn delta_diff_step(
   state : DeltaDiffState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, DeltaDiffIssue] {
   if @bounded.stop_requested(reader) is Some(reason) {
@@ -74,7 +75,7 @@ fn delta_diff_step(
   if state.remaining < 1 {
     return @bounded.Failed(DeltaDiffWorkLimit, 0, 0)
   }
-  let budget = Int::min(quantum, state.remaining)
+  let budget = Int32::min(quantum, state.remaining)
   match state.phase {
     GeneratingDelta => {
       guard state.output is Some(output) else {
@@ -234,15 +235,15 @@ pub fn start_delta_diff_views(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   left : @lifecycle.ProducerView,
   right : @lifecycle.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   limits : @delta.Limits,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit : Int32,
 ) -> Result[DeltaDiffExecution, DeltaDiffIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -343,7 +344,7 @@ pub fn start_delta_diff_views(
     accepted,
     workspace: limits.max_workspace_slots,
     phase: GeneratingDelta,
-    remaining: Int::min(control_work_limit, values.max_work),
+    remaining: Int32::min(control_work_limit, values.max_work),
     value: None,
     importing: None,
     import_work: 0L,
@@ -364,7 +365,7 @@ pub fn start_delta_diff_views(
 ///|
 pub fn advance_delta_diff(
   value : DeltaDiffExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[DeltaDiffPoll, DeltaDiffIssue] {
   guard value.token is Some(token) else {
     return Err(DeltaDiffExecutionIssue(@bounded.Terminal))

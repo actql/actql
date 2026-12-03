@@ -1,7 +1,7 @@
 ///|
 fn cancellation_test_identity(
-  cancel_id? : String = "cancel-a",
-  revision? : Int = 19,
+  cancel_id~ : String = "cancel-a",
+  revision~ : Int32 = 19,
 ) -> ClientCancellationIdentity {
   prepare_client_cancellation_identity(
     "namespace-a",

@@ -3,7 +3,7 @@ priv struct TypedObjectAdmission {
   source : @decode.Cursor
   contract : @contract.Contract
   children : Map[String, @decode.Cursor]
-  depth : Int
+  depth : Int32
 }
 
 ///|
@@ -18,19 +18,32 @@ fn typed_object_fields(original : TypedObjectAdmission) -> @contract.Fields {
 
 ///|
 priv enum TypedAdmissionFrame {
-  ReadTyped(@decode.Cursor, @contract.Contract, Int, Bool)
-  TypedArrayNext(@decode.Cursor, @contract.Contract, ArrayBuilder, Int, Int)
-  TypedObjectInput(TypedObjectAdmission, Int)
-  TypedObjectFind(TypedObjectAdmission, Int, String, @decode.Cursor, Int, Int)
-  TypedObjectNames(TypedObjectAdmission, Int)
-  TypedObjectNext(TypedObjectAdmission, ObjectBuilder, Int)
-  TypedVectorNext(@decode.Cursor, VectorBuilder, Int)
+  ReadTyped(@decode.Cursor, @contract.Contract, Int32, Bool)
+  TypedArrayNext(@decode.Cursor, @contract.Contract, ArrayBuilder, Int32, Int32)
+  TypedObjectInput(TypedObjectAdmission, Int32)
+  TypedObjectFind(
+    TypedObjectAdmission,
+    Int32,
+    String,
+    @decode.Cursor,
+    Int32,
+    Int32,
+  )
+  TypedObjectNames(TypedObjectAdmission, Int32)
+  TypedObjectNext(TypedObjectAdmission, ObjectBuilder, Int32)
+  TypedVectorNext(@decode.Cursor, VectorBuilder, Int32)
   TypedJson(JsonAdmission, @decode.Cursor)
   TypedReference(ReferenceAdmission, @decode.Cursor)
-  TypedTextEnumeration(@decode.Cursor, String, @contract.TextLimits, Int, Int)
-  TypedBinary(@decode.Cursor, String, Int)
+  TypedTextEnumeration(
+    @decode.Cursor,
+    String,
+    @contract.TextLimits,
+    Int32,
+    Int32,
+  )
+  TypedBinary(@decode.Cursor, String, Int32)
   TypedArrayAppend(ArrayBuilder)
-  TypedObjectAppend(ObjectBuilder, Int)
+  TypedObjectAppend(ObjectBuilder, Int32)
 }
 
 ///|
@@ -54,7 +67,7 @@ struct TypedAdmission {
 ///|
 pub enum TypedAdmissionPoll {
   TypedAdmissionContinue
-  TypedAdmissionComplete(CheckedValue, Int, Int)
+  TypedAdmissionComplete(CheckedValue, Int32, Int32)
   TypedAdmissionFailed(Issue)
   TypedAdmissionTerminal
 }
@@ -64,8 +77,8 @@ pub fn start_typed_admission(
   contract : @contract.Contract,
   root : @decode.Cursor,
   limits : Limits,
-  wire? : Bool = false,
-  authored_fields? : Bool = false,
+  wire~ : Bool = false,
+  authored_fields~ : Bool = false,
 ) -> Result[TypedAdmission, Issue] {
   if limits.max_nodes < 0 ||
     limits.max_depth < 0 ||
@@ -74,7 +87,7 @@ pub fn start_typed_admission(
     return Err(
       ValueIssue(
         InvalidLimits,
-        path=@decode.cursor_path(root),
+        path=@decode.cursor_issue_path(root),
         span=@decode.cursor_span(root),
       ),
     )
@@ -108,7 +121,7 @@ pub fn start_host_typed_admission(
   root : @decode.Cursor,
   limits : Limits,
   reference_limits : ReferenceLimits,
-  wire? : Bool = false,
+  wire~ : Bool = false,
 ) -> Result[TypedAdmission, Issue] {
   if reference_limits.max_bytes < 0 ||
     reference_limits.max_nodes < 1 ||
@@ -117,7 +130,7 @@ pub fn start_host_typed_admission(
     return Err(
       ValueIssue(
         InvalidLimits,
-        path=@decode.cursor_path(root),
+        path=@decode.cursor_issue_path(root),
         span=@decode.cursor_span(root),
       ),
     )
@@ -137,10 +150,7 @@ fn typed_object_issue(
   kind : @decode.IssueKind,
   name? : String,
 ) -> Unit raise Abort {
-  let path = @decode.cursor_path(cursor)
-  if name is Some(name) {
-    path.push(Key(name))
-  }
+  let path = @decode.cursor_issue_path(cursor, key?=name)
   let span = if kind == @decode.UnknownField || kind == @decode.DuplicateField {
     @decode.cursor_key_span(cursor).unwrap_or(@decode.cursor_span(cursor))
   } else {
@@ -268,7 +278,7 @@ fn TypedAdmission::step(admission : TypedAdmission) -> Unit raise Abort {
           let reference = match
             start_reference_admission(issuer, contract, cursor, {
               ..limits,
-              max_depth: Int::min(
+              max_depth: Int32::min(
                 limits.max_depth,
                 budget.max_depth - parent_depth,
               ),
@@ -496,7 +506,7 @@ pub fn advance_typed_admission(
       let root = admission.root.unwrap()
       let issue = ValueIssue(
         WrongType,
-        path=@decode.cursor_path(root),
+        path=@decode.cursor_issue_path(root),
         span=@decode.cursor_span(root),
       )
       cancel_typed_admission(admission)

@@ -53,7 +53,7 @@ fn retry_control_slot_close(
 fn retain_control_reclaim_slot_close(
   original : @slot.NativeExecutorSlot,
   progress : Ref[ControlTerminalClose],
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Unit {
   install_partial_holder_cleanup_signal(report_progress~)
   ignore(

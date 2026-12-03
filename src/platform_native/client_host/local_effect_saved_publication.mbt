@@ -13,13 +13,13 @@ pub(all) enum NativeLocalSavedEffectPublicationIssue {
 // provider JSON. Preserve the original receipt's encoder usage and count the
 // appended member/row/final controls separately from their wire bytes.
 fn saved_effect_publication_geometry(
-  receipt_usage : (Int, Int, Int),
-  schema_usage : (Int64, Int64, Int, Int64),
+  receipt_usage : (Int32, Int32, Int32),
+  schema_usage : (Int64, Int64, Int32, Int64),
   rows : Int64,
-  members : Int,
-  results : Int,
+  members : Int32,
+  results : Int32,
   limits : @checkpoint.WireLimits,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   let (receipt_bytes, receipt_nodes, receipt_depth) = receipt_usage
   let (schema_wire_bytes, schema_nodes, schema_depth, schema_fields) = schema_usage
   if receipt_bytes < 1 ||
@@ -86,9 +86,9 @@ fn saved_effect_publication_geometry(
     (
       bytes.to_int(),
       Int64::min(nodes, limits.max_nodes.to_int64()).to_int(),
-      Int::min(
+      Int32::min(
         limits.max_depth,
-        Int::max(4, Int::max(receipt_depth, schema_depth)),
+        Int32::max(4, Int32::max(receipt_depth, schema_depth)),
       ),
     ),
   )
@@ -119,7 +119,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
   publisher : NativeLocalPublisherBinding,
   store : @publication_store.Store,
   namespace_id : String,
-  recover_prepared? : Bool = false,
+  recover_prepared~ : Bool = false,
 ) -> Result[
   @native_publication.NativeRunPublicationService,
   NativeLocalSavedEffectPublicationIssue,
@@ -331,7 +331,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_i
     }
     schema_nodes = next_nodes
     schema_fields = next_fields
-    schema_depth = Int::max(schema_depth, depth)
+    schema_depth = Int32::max(schema_depth, depth)
     guard @execution.checked_preparation_add_product(
         schema_wire_bytes,
         schema_bytes.to_int64(),
@@ -408,18 +408,21 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_i
     let (b, n, d) = @publication.captured_result_snapshot_payload_extent(
       snapshot,
     )
-    snapshot_nodes = Int::max(snapshot_nodes, n)
-    snapshot_depth = Int::max(snapshot_depth, d)
-    snapshot_chunk_bytes = Int::max(snapshot_chunk_bytes, Int::min(65536, b))
+    snapshot_nodes = Int32::max(snapshot_nodes, n)
+    snapshot_depth = Int32::max(snapshot_depth, d)
+    snapshot_chunk_bytes = Int32::max(
+      snapshot_chunk_bytes,
+      Int32::min(65536, b),
+    )
   }
   // Same original payload size bounds each actual stream chunk. Receipt
   // emitters use the closed wire envelope; retain old/new builders, returned
   // text, UTF8 chunk and the SHA/Store writer concurrently.
-  let writer_bytes = Int::max(bytes, snapshot_chunk_bytes)
+  let writer_bytes = Int32::max(bytes, snapshot_chunk_bytes)
   guard @encode.text_writer_construction_inventory(
       writer_bytes,
-      Int::max(nodes, snapshot_nodes),
-      Int::max(depth, snapshot_depth),
+      Int32::max(nodes, snapshot_nodes),
+      Int32::max(depth, snapshot_depth),
     )
     is Some(writer) &&
     @execution.preparation_representation_cost({
@@ -484,8 +487,8 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_i
   let array_raw = array_header + (2L * slots + 1L) * pointer
   guard journal_row_construction_working(
       writer_bytes,
-      Int::max(nodes, snapshot_nodes),
-      Int::max(depth, snapshot_depth),
+      Int32::max(nodes, snapshot_nodes),
+      Int32::max(depth, snapshot_depth),
     )
     is Some((_, _, writer_raw)) else {
     return Err(Construction)

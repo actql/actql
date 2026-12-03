@@ -6,8 +6,8 @@
 struct OriginalCurrentStateComparison[T] {
   mut park : OriginalResourcePark[T]?
   mut document : OriginalCurrentStateDocument?
-  total : Int
-  mut position : Int
+  total : Int32
+  mut position : Int32
 }
 
 ///|
@@ -33,7 +33,7 @@ pub fn[T] start_original_current_state_comparison(
   park : OriginalResourcePark[T],
   origin : T,
   document : OriginalCurrentStateDocument,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[OriginalCurrentStateComparison[T], OriginalStateComparisonIssue] {
   guard original_resource_park_current(park, origin) is Some(_) &&
     document.source is Some(_) else {
@@ -59,7 +59,7 @@ pub fn[T] start_original_current_state_comparison(
 fn[T] original_current_state_block_matches(
   park : OriginalResourcePark[T],
   document : OriginalCurrentStateDocument,
-  position : Int,
+  position : Int32,
 ) -> Result[Bool, OriginalReadIssue] {
   guard park.origin is Some(origin) &&
     original_resource_park_current(park, origin) is Some(_) &&
@@ -138,7 +138,7 @@ pub fn[T] cancel_original_current_state_comparison(
 ///|
 pub fn[T] advance_original_current_state_comparison(
   value : OriginalCurrentStateComparison[T],
-  quantum : Int,
+  quantum : Int32,
 ) -> OriginalStateComparisonPoll {
   if quantum < 1 {
     return ComparisonFailed(InvalidQuantum, work=0)

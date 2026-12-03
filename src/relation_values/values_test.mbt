@@ -29,7 +29,7 @@ fn limits() -> @relation_values.Limits {
 ///|
 fn body(
   rows : String,
-  field? : String = "{\"type\":\"number\",\"nullable\":false}",
+  field~ : String = "{\"type\":\"number\",\"nullable\":false}",
 ) -> @decode.Cursor {
   cursor("{\"schema\":{\"x\":" + field + "},\"rows\":" + rows + "}")
 }

@@ -42,7 +42,7 @@ fn restore_model_attachment_admission(
 /// evidence, not permission to dispatch again or a byte-custody lease.
 pub fn model_execution_issued_attachment_admission(
   execution : ModelExecution,
-  slot : Int,
+  slot : Int32,
 ) -> Result[@publication.RunEvidenceValue?, ModelExecutionIssue] {
   let state = execution.state
   if state.reclaimed {

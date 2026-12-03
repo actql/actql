@@ -1,7 +1,7 @@
 ///|
 fn bounded_global_count_issue(
   issue : @execution.BoundedGlobalCountIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.InputLimit => @connector.Execution(@execution.InputLimit)

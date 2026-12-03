@@ -6,21 +6,21 @@ priv struct StableOrderExecution[T] {
   order : Array[ColumnOrder]
   control : ControlBudget
   workspace : RowWorkspace
-  baseline : Int
-  count : Int
+  baseline : Int32
+  count : Int32
   comparison : BoundedRowComparison
-  positional_at : (Int) -> Int
-  mut phase : Int
-  mut cursor : Int
-  mut source : Array[Int]
-  mut target : Array[Int]
-  mut width : Int
-  mut start : Int
-  mut middle : Int
-  mut end : Int
-  mut left : Int
-  mut right : Int
-  mut output : Int
+  positional_at : (Int32) -> Int32
+  mut phase : Int32
+  mut cursor : Int32
+  mut source : Array[Int32]
+  mut target : Array[Int32]
+  mut width : Int32
+  mut start : Int32
+  mut middle : Int32
+  mut end : Int32
+  mut left : Int32
+  mut right : Int32
+  mut output : Int32
   mut merge_charged : Bool
   mut closed : Bool
 }
@@ -31,7 +31,7 @@ fn[T : IndexedRows] start_stable_order(
   order : Array[ColumnOrder],
   control : ControlBudget,
   workspace : RowWorkspace,
-  positional_at? : (Int) -> Int = _ => 0,
+  positional_at~ : (Int32) -> Int32 = _ => 0,
 ) -> StableOrderExecution[T] {
   {
     table,
@@ -82,7 +82,7 @@ fn[T] close_stable_order(state : StableOrderExecution[T]) -> Unit {
 ///|
 fn[T : IndexedRows] advance_stable_order(
   state : StableOrderExecution[T],
-) -> Result[Array[Int]?, OrderingIssue] {
+) -> Result[Array[Int32]?, OrderingIssue] {
   if state.closed {
     return Err(InvalidInput)
   }
@@ -96,7 +96,7 @@ fn[T : IndexedRows] advance_stable_order(
 ///|
 fn[T : IndexedRows] advance_stable_order_impl(
   s : StableOrderExecution[T],
-) -> Result[Array[Int]?, OrderingIssue] {
+) -> Result[Array[Int32]?, OrderingIssue] {
   match s.phase {
     0 => {
       if s.control.remaining < 0 ||
@@ -171,8 +171,8 @@ fn[T : IndexedRows] advance_stable_order_impl(
         s.start = 0
         s.width = if s.width > s.count / 2 { s.count } else { s.width * 2 }
       } else {
-        s.middle = s.start + Int::min(s.width, s.count - s.start)
-        s.end = s.middle + Int::min(s.width, s.count - s.middle)
+        s.middle = s.start + Int32::min(s.width, s.count - s.start)
+        s.end = s.middle + Int32::min(s.width, s.count - s.middle)
         s.left = s.start
         s.right = s.middle
         s.output = s.start

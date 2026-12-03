@@ -10,13 +10,13 @@ test "fixed SQL intervals retain full signed integer spelling without Number con
         "stamp - INTERVAL -9223372036854775808 NANOSECOND", "-9223372036854775808",
       ),
     ] {
-    let expression = parse_expression(text, expression_limits()).unwrap()
+    let expression = @query_syntax.parse_expression(text, expression_limits()).unwrap()
     let mut found = false
-    for index in 0..<expression_node_count(expression) {
-      if expression_node(expression, index)
+    for index in 0..<@query_syntax.expression_node_count(expression) {
+      if @query_syntax.expression_node(expression, index)
         is Some({ kind: Interval(child, _), .. }) {
         assert_true(
-          expression_node(expression, child)
+          @query_syntax.expression_node(expression, child)
           is Some({ kind: StringLiteral(value), .. }) &&
           value == expected,
         )
@@ -30,7 +30,7 @@ test "fixed SQL intervals retain full signed integer spelling without Number con
 ///|
 test "Gmail unchanged public thread query admits its original fixed interval syntax" {
   let text = "FROM gmail.threads\n|> WHERE 'INBOX' IN UNNEST(labels) AND message_count = 1\n     AND last_message_date >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 DAY)\n|> SELECT id, subject, last_message_date\n|> ORDER BY last_message_date;\n"
-  assert_true(parse_query(text, query_limits()) is Ok(_))
+  assert_true(@query_syntax.parse_query(text, query_limits()) is Ok(_))
 }
 
 ///|
@@ -49,15 +49,18 @@ test "fixed interval exact decimal and hexadecimal lexical boundaries retain the
       (if negative { "-" } else { "" }) +
       token +
       " NANOSECOND"
-    let expression = parse_expression(text, expression_limits()).unwrap()
-    let root = expression_node(expression, expression_root(expression)).unwrap()
+    let expression = @query_syntax.parse_expression(text, expression_limits()).unwrap()
+    let root = @query_syntax.expression_node(
+      expression,
+      @query_syntax.expression_root(expression),
+    ).unwrap()
     guard root.kind is Binary(_, _, right) else { fail("interval receiver") }
-    guard expression_node(expression, right)
+    guard @query_syntax.expression_node(expression, right)
       is Some({ kind: Interval(child, _), .. }) else {
       fail("interval role")
     }
     assert_true(
-      expression_node(expression, child)
+      @query_syntax.expression_node(expression, child)
       is Some({ kind: StringLiteral(value), .. }) &&
       value == expected.to_string(),
     )
@@ -68,7 +71,7 @@ test "fixed interval exact decimal and hexadecimal lexical boundaries retain the
       "1.5", "1e2", "-0",
     ] {
     assert_true(
-      parse_expression(
+      @query_syntax.parse_expression(
         "stamp + INTERVAL " + token + " SECOND",
         expression_limits(),
       )

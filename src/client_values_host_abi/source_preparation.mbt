@@ -71,7 +71,7 @@ pub fn client_values_host_source_program_effect(
 #export_name("clientValuesHostSourceProgramOriginals")
 pub fn client_values_host_source_program_originals(
   value : @local.LocalSourceComputation,
-) -> Array[String] {
+) -> FixedArray[String] {
   let (wire, intent, environment, publication) = @local.local_source_computation_originals(
     value,
   )
@@ -98,7 +98,7 @@ pub fn client_values_host_source_program_parameters(
 #export_name("clientValuesHostSourceProgramInput")
 pub fn client_values_host_source_program_input(
   value : @local.LocalSourceComputation,
-) -> Array[String] {
+) -> FixedArray[String] {
   let (document, format, _) = @local.local_source_computation_source(value)
   [document, format]
 }

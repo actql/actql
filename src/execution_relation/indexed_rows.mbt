@@ -3,11 +3,11 @@
 /// expose no mutable storage. Callers validate coordinates and charge work;
 /// the layout does not determine comparison, ordering or key semantics.
 priv trait IndexedRows {
-  fn row_count(Self) -> Int
-  fn column_count(Self) -> Int
-  fn row_width(Self, Int) -> Int
-  fn read_cell(Self, Int, Int) -> Value
-  fn cell_present(Self, Int, Int) -> Bool = _
+  fn row_count(Self) -> Int32
+  fn column_count(Self) -> Int32
+  fn row_width(Self, Int32) -> Int32
+  fn read_cell(Self, Int32, Int32) -> Value
+  fn cell_present(Self, Int32, Int32) -> Bool = _
 }
 
 ///|
@@ -61,9 +61,9 @@ impl RelationRows for Table with fn field_names(self) {
 
 ///|
 priv trait RowValues {
-  fn value_count(Self) -> Int
-  fn value_at(Self, Int) -> Value
-  fn value_present(Self, Int) -> Bool = _
+  fn value_count(Self) -> Int32
+  fn value_at(Self, Int32) -> Value
+  fn value_present(Self, Int32) -> Bool = _
 }
 
 ///|
@@ -105,7 +105,7 @@ impl RowValues for Ref[Array[@admitted.Value?]] with fn value_at(self, column) {
 /// A bounded coordinate, not a reconstructed row object or copied array.
 priv struct IndexedRow[T] {
   table : T
-  row : Int
+  row : Int32
 }
 
 ///|

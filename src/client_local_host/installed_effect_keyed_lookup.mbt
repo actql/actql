@@ -31,7 +31,7 @@ pub fn installed_effect_keyed_input_work_limit(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-) -> Result[Int, ClientInstalledManagedRunIssue] {
+) -> Result[Int32, ClientInstalledManagedRunIssue] {
   let (plan, _) = match
     require_installed_effect_operation_plan(owner, prepared, request) {
     Err(issue) => return Err(issue)
@@ -85,10 +85,10 @@ pub fn start_installed_effect_keyed_capture_input(
   keyed_plan : @publication_host.ClientEffectKeyedPlanGraph,
   keyed : @publication_host.ClientKeyedAcquisition,
   captures : Array[@row_source_host.RowSourceCapture],
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_bytes : Int,
-  max_work : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> Result[
   @publication_host.ClientKeyedLookupInput,
   ClientInstalledManagedRunIssue,
@@ -256,6 +256,6 @@ pub fn start_installed_effect_keyed_capture_input(
     source_sequence=Some(plan.sequences[task]),
     // Preserve this adapter's existing node ceiling independently of the
     // original ValueWork policy. A tighter work cap remains tighter here.
-    max_nodes=Int::min(max_work, 1000000),
+    max_nodes=Int32::min(max_work, 1000000),
   ).map_err(_ => ForeignOriginal)
 }

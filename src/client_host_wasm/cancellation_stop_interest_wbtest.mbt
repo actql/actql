@@ -38,7 +38,7 @@ fn stop_interest_fixture(
   } else {
     original
   }
-  let census : () -> Result[(Int, Int64), Int] = () => Ok((0, 0L))
+  let census : () -> Result[(Int32, Int64), Int32] = () => Ok((0, 0L))
   let plan = @host.prepare_client_cancellation_journal_append(
     run.request,
     "scope",

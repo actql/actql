@@ -1,6 +1,6 @@
 ///|
 test "Graph match binding vocabulary folds without rewriting output names" {
-  let call = parse_sga_call(
+  let call = @query_syntax.parse_sga_call(
     "MATCH_EDGES(BINDINGS: {IDENTITY: `Edge`, `Source`: `Source`, TARGET: `Target`})",
     query_limits(),
   ).unwrap()
@@ -23,7 +23,7 @@ test "Graph match duplicate binding roles reject after folding" {
       "match_nodes(bindings: {identity: `first`, IDENTITY: `second`})", "match_edges(bindings: {source: `first`, `Source`: `second`})",
     ] {
     assert_true(
-      parse_sga_call(text, query_limits())
+      @query_syntax.parse_sga_call(text, query_limits())
       is Err({ issue: Syntax("Duplicate SGA argument"), .. }),
       msg=text,
     )
@@ -32,13 +32,13 @@ test "Graph match duplicate binding roles reject after folding" {
 
 ///|
 test "Graph match bindings do not fold unrelated literal property data" {
-  let call = parse_sga_call(
+  let call = @query_syntax.parse_sga_call(
     "match_nodes(bindings: {identity: `Element`}, where: {eq: [{literal: {Identity: 'e\\u0301\\r', identity: 'x'}}, null]})",
     query_limits(),
   ).unwrap()
   guard call.arguments[1].1
     is ObjectValue(
-      [(_, ListValue([ObjectValue([(_, ObjectValue(fields))]), _]))]
+      [(_, ListValue([ObjectValue([(_, ObjectValue(fields))]), _]))],
     ) else {
     fail("expected an unchanged literal object")
   }

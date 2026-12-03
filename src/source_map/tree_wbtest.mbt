@@ -9,8 +9,8 @@ test "owned preorder annotations reject foreign cursors and obey tree limits" {
     end_column: 1,
     source_path: "builder",
   }
-  let xs : Array[Node[Int]] = [{ value: String("abc"), span, annotation: 2, }]
-  let root : Node[Int] = {
+  let xs : Array[Node[Int32]] = [{ value: String("abc"), span, annotation: 2, }]
+  let root : Node[Int32] = {
     value: Object([
       {
         key: "x",
@@ -37,7 +37,7 @@ test "owned preorder annotations reject foreign cursors and obey tree limits" {
   xs.clear()
   assert_eq(@decode.text(item).unwrap(), "abc")
   assert_eq(annotation(sidecar, admit(root, limits).unwrap().0), None)
-  let leaf : Node[Int] = { value: String("abc"), span, annotation: 3, }
+  let leaf : Node[Int32] = { value: String("abc"), span, annotation: 3, }
   assert_true(
     admit(leaf, { ..limits, max_nodes: 0, })
     is Err({ kind: BudgetExceeded, .. }),

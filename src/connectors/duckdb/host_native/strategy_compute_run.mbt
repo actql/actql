@@ -147,7 +147,7 @@ fn execute_native_strategy_task(
 ///|
 pub fn native_strategy_compute_run_task_count(
   run : NativeStrategyComputeRun,
-) -> Int {
+) -> Int32 {
   run.entries.length()
 }
 
@@ -157,8 +157,8 @@ pub fn native_strategy_compute_run_task_count(
 /// fixture or from the selected capability.
 fn native_strategy_compute_task_usage(
   run : NativeStrategyComputeRun,
-  task : Int,
-) -> (Int, Int, Int, Int, Int, Int)? {
+  task : Int32,
+) -> (Int32, Int32, Int32, Int32, Int32, Int32)? {
   for entry in run.entries {
     if entry.runtime.task_index != task || entry.runtime.output is None {
       continue

@@ -10,13 +10,13 @@ import {
 }
 
 // Values
-pub fn bind_effect_program_run_preview(EffectProgramRunCandidate, @run_publication.PublicationContract, Int, @run_publication.EffectPreviewIdentity, Int, @stage_results.EffectPlanIdentityLimits) -> Result[EffectProgramRunPreview, EffectProgramRunPreviewIssue]
+pub fn bind_effect_program_run_preview(EffectProgramRunCandidate, @run_publication.PublicationContract, Int32, @run_publication.EffectPreviewIdentity, Int32, @stage_results.EffectPlanIdentityLimits) -> Result[EffectProgramRunPreview, EffectProgramRunPreviewIssue]
 
-pub fn bind_effect_program_static_preview(@program_check.EffectProgramStaticCandidate, Int, @run_publication.EffectPreviewIdentity, Int, @stage_results.EffectPlanIdentityLimits) -> Result[EffectProgramStaticPreview, EffectProgramStaticPreviewIssue]
+pub fn bind_effect_program_static_preview(@program_check.EffectProgramStaticCandidate, Int32, @run_publication.EffectPreviewIdentity, Int32, @stage_results.EffectPlanIdentityLimits) -> Result[EffectProgramStaticPreview, EffectProgramStaticPreviewIssue]
 
 pub fn bind_effect_program_static_run(@program_check.EffectProgramStaticCandidate, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Result[EffectProgramRunCandidate, EffectProgramRunIssue]
 
-pub fn check_effect_program_run_preview_footprints(EffectProgramRunPreview, Int, Int, Int) -> Result[Unit, @effect_application.EffectFootprintIssue]
+pub fn check_effect_program_run_preview_footprints(EffectProgramRunPreview, Int32, Int32, Int32) -> Result[Unit, @effect_application.EffectFootprintIssue]
 
 pub fn effect_program_run_admission(EffectProgramRunCandidate) -> @run_publication.RunPublicationAdmission
 
@@ -28,7 +28,7 @@ pub fn effect_program_run_preview_invocation(EffectProgramRunPreview) -> @run_pu
 
 pub fn effect_program_run_preview_owner(EffectProgramRunPreview) -> EffectProgramRunCandidate
 
-pub fn effect_program_run_preview_stage(EffectProgramRunPreview) -> Int
+pub fn effect_program_run_preview_stage(EffectProgramRunPreview) -> Int32
 
 pub fn effect_program_run_static_candidate(EffectProgramRunCandidate) -> @program_check.EffectProgramStaticCandidate
 
@@ -36,26 +36,29 @@ pub fn effect_program_static_preview_candidate(EffectProgramStaticPreview) -> @p
 
 pub fn effect_program_static_preview_identity(EffectProgramStaticPreview) -> @run_publication.EffectPreviewIdentity
 
-pub fn effect_program_static_preview_stage(EffectProgramStaticPreview) -> Int
+pub fn effect_program_static_preview_stage(EffectProgramStaticPreview) -> Int32
 
 // Errors
 
 // Types and methods
 type EffectProgramRunCandidate
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectProgramRunIssue {
   Binding(@run_publication.RunProgramBindingIssue)
-} derive(Eq, @debug.Debug)
+}
 
 type EffectProgramRunPreview
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectProgramRunPreviewIssue {
   Static(EffectProgramStaticPreviewIssue)
   Run(@run_publication.EffectPreviewRunBindingIssue)
-} derive(Eq, @debug.Debug)
+}
 
 type EffectProgramStaticPreview
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectProgramStaticPreviewIssue {
   ForeignProgramDefinition
   ForeignProgramSemantics
@@ -64,7 +67,7 @@ pub(all) enum EffectProgramStaticPreviewIssue {
   LimitWorkExceeded
   Inventory(@stage_results.EffectPreviewStaticInventoryIssue)
   PlanInventory(@stage_results.EffectPlanInventoryIssue)
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

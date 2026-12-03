@@ -51,10 +51,10 @@ fn file_query_contract(kind : String, body : Json) -> Json raise {
 
 ///|
 fn file_query_environment(
-  profile? : Bool = true,
-  all? : Bool = false,
-  glob? : Bool = true,
-  native_metadata? : Bool = false,
+  profile~ : Bool = true,
+  all~ : Bool = false,
+  glob~ : Bool = true,
+  native_metadata~ : Bool = false,
 ) -> @check.CheckEnvironment raise {
   let schema_body = @json.parse(
     (
@@ -206,11 +206,11 @@ fn file_query_environment(
 
 ///|
 fn file_query_context(
-  profile? : Bool = true,
-  all? : Bool = false,
-  glob? : Bool = true,
-  native_metadata? : Bool = false,
-) -> Context raise {
+  profile~ : Bool = true,
+  all~ : Bool = false,
+  glob~ : Bool = true,
+  native_metadata~ : Bool = false,
+) -> @query_program.Context raise {
   let catalog = @check.source_catalog_contracts(
     @check.prepare_source_catalog(
       file_query_environment(profile~, all~, glob~, native_metadata~),
@@ -220,7 +220,7 @@ fn file_query_context(
         max_nodes: 10000,
         max_depth: 100,
       },
-    ).unwrap(),
+    ),
   )
   let fields = [
     "resource", "version", "name", "path", "media_type", "size_bytes", "modified_at",
@@ -312,7 +312,7 @@ test "LIST_FILES SQL and Pipe retain exact Request values through common source 
       "SELECT name FROM LIST_FILES(docs.invoices, paths => ['a.pdf', 'é.pdf'])",
       "FROM LIST_FILES(docs.invoices, paths => ['a.pdf', 'é.pdf']) |> SELECT name",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -332,7 +332,7 @@ test "LIST_FILES exposes declared native metadata directly for SQL Pipe and empt
       "SELECT f.size, f.modified_time FROM LIST_FILES(docs.invoices, paths => ARRAY<STRING>[]) AS f",
       "FROM LIST_FILES(docs.invoices, paths => ARRAY<STRING>[]) AS f |> SELECT f.size, f.modified_time",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -360,7 +360,7 @@ test "LIST_FILES typed empty paths and raw glob remain selector data not unfilte
         "FROM LIST_FILES(docs.invoices, glob => r'a\\?.pdf') |> SELECT name", "{\"paths\":null,\"glob\":\"a\\\\?.pdf\"}",
       ),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -375,11 +375,16 @@ test "LIST_FILES typed empty paths and raw glob remain selector data not unfilte
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, context, construction_limits())
+    @query_program.compile(query, context, construction_limits())
     is Err(FileListing(UnsupportedSelector)),
   )
   assert_true(
-    compile(query, file_query_context(all=true), construction_limits()) is Ok(_),
+    @query_program.compile(
+      query,
+      file_query_context(all=true),
+      construction_limits(),
+    )
+    is Ok(_),
   )
 }
 
@@ -390,21 +395,37 @@ test "LIST_FILES refuses ordinary schema hints absent profiles and incompatible 
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, file_query_context(profile=false), construction_limits())
+    @query_program.compile(
+      query,
+      file_query_context(profile=false),
+      construction_limits(),
+    )
     is Err(FileListing(MissingProfile)),
   )
   assert_true(
-    compile(query, file_query_context(glob=false), construction_limits())
+    @query_program.compile(
+      query,
+      file_query_context(glob=false),
+      construction_limits(),
+    )
     is Err(FileListing(UnsupportedSelector)),
   )
   let context = file_query_context()
   assert_true(
-    compile(query, { ..context, source_catalog: None, }, construction_limits())
+    @query_program.compile(
+      query,
+      { ..context, source_catalog: None, },
+      construction_limits(),
+    )
     is Err(FileListing(MissingCatalog)),
   )
   let derived = { ..context.inputs[0], source: StepReference, }
   assert_true(
-    compile(query, { ..context, inputs: [derived], }, construction_limits())
+    @query_program.compile(
+      query,
+      { ..context, inputs: [derived], },
+      construction_limits(),
+    )
     is Err(FileListing(InstalledSourceRequired)),
   )
   for
@@ -413,7 +434,7 @@ test "LIST_FILES refuses ordinary schema hints absent profiles and incompatible 
       "FROM LIST_FILES(docs.invoices, glob => name) |> SELECT name",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         context,
         construction_limits(),
@@ -429,7 +450,7 @@ test "LIST_FILES distinct Requests of one Source do not reuse the first WITH cap
     "WITH a AS (FROM LIST_FILES(docs.invoices, paths => ['a.pdf']) |> SELECT name), b AS (FROM LIST_FILES(docs.invoices, paths => ['b.pdf']) |> SELECT name) FROM a |> UNION ALL (FROM b |> SELECT name) |> SELECT name",
     syntax_limits(),
   ).unwrap()
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     script,
     file_query_context(),
     construction_limits(),
@@ -466,7 +487,7 @@ test "LIST_FILES selected parameter type is checked and cannot become unfiltered
       max_depth: 10,
       max_text_bytes: 1000,
     }).unwrap()
-    let result = compile(
+    let result = @query_program.compile(
       query,
       { ..file_query_context(), parameter_declarations: Some(parameters), },
       construction_limits(),
@@ -494,7 +515,7 @@ test "LIST_FILES selected parameter type is checked and cannot become unfiltered
     max_text_bytes: 1000,
   }).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       {
         ..file_query_context(all=true),
@@ -510,7 +531,7 @@ test "LIST_FILES selected parameter type is checked and cannot become unfiltered
 ///|
 fn file_query_direct_requests(
   program : @program.Program,
-  context : Context,
+  context : @query_program.Context,
 ) -> Array[
   Result[@source_resolution.DirectRequest, @source_resolution.RequestIssue],
 ] {
@@ -593,7 +614,11 @@ test "compiled LIST_FILES Requests remain valid under their final Program owner"
     ] {
     let context = file_query_context()
     let script = @query.parse_query_script(text, syntax_limits()).unwrap()
-    let program = compile_query_script(script, context, construction_limits()).unwrap()
+    let program = @query_program.compile_query_script(
+      script,
+      context,
+      construction_limits(),
+    ).unwrap()
     let checked = file_query_direct_requests(program, context)
     assert_true(!checked.is_empty())
     assert_true(checked.iter().all(result => result is Ok(_)))
@@ -615,7 +640,11 @@ test "LIST_FILES nested CTE and both JOIN inputs keep their own checked selector
       ),
     ] {
     let query = @query.parse_query_script(text, syntax_limits()).unwrap()
-    let program = compile_query_script(query, context, construction_limits()).unwrap()
+    let program = @query_program.compile_query_script(
+      query,
+      context,
+      construction_limits(),
+    ).unwrap()
     let declarations = file_query_input_declarations(program)
     assert_eq(declarations.length(), expected.length())
     for index in 0..<expected.length() {
@@ -653,7 +682,7 @@ test "LIST_FILES cannot replace a published Source's fixed selector" {
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(query, context, construction_limits())
+      @query_program.compile(query, context, construction_limits())
       is Err(FileListing(FixedSelectorConflict)),
     )
   }

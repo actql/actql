@@ -35,8 +35,8 @@ pub(all) enum ClientQueryTimeIssue {
 /// The same remaining inspection budget crosses every task boundary.
 pub fn prepared_client_requires_query_time(
   owner : PreparedClientProgram,
-  max_work : Int,
-  max_expressions_per_task : Int,
+  max_work : Int32,
+  max_expressions_per_task : Int32,
 ) -> Result[Bool, ClientQueryTimeIssue] {
   if max_work < 0 || max_expressions_per_task < 0 {
     return Err(WorkLimit)
@@ -73,8 +73,8 @@ pub fn prepared_client_requires_query_time(
 ///|
 pub fn prepared_client_effect_requires_query_time(
   owner : PreparedClientEffectComputation,
-  max_work : Int,
-  max_expressions_per_task : Int,
+  max_work : Int32,
+  max_expressions_per_task : Int32,
 ) -> Result[Bool, ClientQueryTimeIssue] {
   prepared_client_requires_query_time(
     client_effect_program_view(owner),
@@ -455,8 +455,8 @@ fn client_query_time_acquisition_context(
 ///|
 fn prepare_client_acquisition_at_query_time(
   prepared : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   context : @publication.QueryEvaluationTime,
 ) -> Result[@acquisition.QueryAcquisition, ClientAcquisitionIssue] {
   let identity = @checked.source_identity(
@@ -479,8 +479,8 @@ fn prepare_client_acquisition_at_query_time(
 /// and Run have sealed the original sample. No caller Timestamp is accepted.
 pub fn prepare_client_query_acquisition_at_query_time(
   prepared : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   preparation : ClientQueryTimePreparation,
   request : ClientRequestIdentity,
 ) -> Result[@acquisition.QueryAcquisition, ClientAcquisitionIssue] {
@@ -497,8 +497,8 @@ pub fn prepare_client_query_acquisition_at_query_time(
 ///|
 pub fn prepare_client_effect_query_acquisition_at_query_time(
   prepared : PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   preparation : ClientQueryTimePreparation,
   request : ClientRequestIdentity,
 ) -> Result[@acquisition.QueryAcquisition, ClientAcquisitionIssue] {
@@ -543,8 +543,8 @@ fn prepare_client_time_bound_query_requirement(
 pub fn prepare_client_query_requirement_at_query_time(
   prepared : PreparedClientProgram,
   generated : @execution.GeneratedSequence,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   preparation : ClientQueryTimePreparation,
   request : ClientRequestIdentity,
   guards : @planning.QueryLogicalGuards,
@@ -570,8 +570,8 @@ pub fn prepare_client_query_requirement_at_query_time(
 pub fn prepare_client_effect_query_requirement_at_query_time(
   prepared : PreparedClientEffectComputation,
   generated : @execution.GeneratedSequence,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   preparation : ClientQueryTimePreparation,
   request : ClientRequestIdentity,
   guards : @planning.QueryLogicalGuards,
@@ -603,8 +603,8 @@ pub fn prepare_client_effect_query_requirement_at_query_time(
 /// reads completed immutable binding DATA; it issues no current/Run permission.
 pub fn client_query_requirement_matches_original_query_time(
   prepared : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   requirement : @planning.QueryRequirement,
   selected : ClientQueryTimePreparation?,
   request : ClientRequestIdentity,

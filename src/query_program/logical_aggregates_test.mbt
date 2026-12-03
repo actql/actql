@@ -7,7 +7,7 @@ test "SQL logical aggregates lower the original Boolean operands through common 
       "WITH f AS (SELECT 1 AS k, TRUE AS flag UNION ALL SELECT 1 AS k, FALSE AS flag UNION ALL SELECT 2 AS k, CAST(NULL AS BOOLEAN) AS flag) SELECT k, LOGICAL_AND(flag) AS all_true, LOGICAL_OR(flag WHERE k > 0) AS any_true FROM f GROUP BY k ORDER BY k",
       "FROM pair |> AGGREGATE LOGICAL_AND(x > 0) AS all_true, LOGICAL_OR(y > 0) AS any_true",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       if text.has_prefix("FROM pair") {
         pair_context()
@@ -38,7 +38,7 @@ test "SQL logical aggregates retain the Boolean boundary beside ordinary extrema
       "SELECT LOGICAL_AND(DISTINCT TRUE) AS x", "SELECT LOGICAL_OR(TRUE) OVER () AS x",
     ] {
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

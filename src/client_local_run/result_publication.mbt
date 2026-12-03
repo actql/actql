@@ -26,7 +26,7 @@ pub enum LocalInvocationOrigin {
     @infer.InvocationBinding,
     @publication.RunEvidenceValue,
     @publication.RunEvidenceValue,
-    @query.CapturedSourceRelationIdentity
+    @query.CapturedSourceRelationIdentity,
   )
 }
 
@@ -56,9 +56,9 @@ pub fn issue_local_source_invocation(
   account : @authorization.AdmittedAccountConfiguration,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[LocalRunInvocation, LocalResultPublicationIssue] {
   if !physical_equal(host, source.host) {
     return Err(ForeignCompute)
@@ -149,9 +149,9 @@ pub fn issue_local_result_publication(
   output : @host.PublicationOutputExport,
   retention : @publication.PublicationContract,
   account : @authorization.AdmittedAccountConfiguration,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[LocalResultPublication, LocalResultPublicationIssue] {
   if !physical_equal(host, invocation.host) {
     return Err(ForeignCompute)
@@ -213,9 +213,9 @@ fn[T] issue_local_result_material(
   scope_cid : String,
   effective_data_policy_cid : String,
   authority_scope_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   keep : (
     @publication.PublicationContract,
     @publication.PublicationContract,
@@ -295,9 +295,9 @@ pub fn reuse_local_result_publication(
 pub fn start_local_result_publication_snapshot(
   value : LocalResultPublication,
   account : @authorization.AdmittedAccountConfiguration,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @host.PublicationOutputSnapshotPreparation,
   LocalResultPublicationIssue,
@@ -346,9 +346,9 @@ pub fn issue_local_run_manifest(
   invocation : LocalRunInvocation,
   results : Array[LocalResultPublication],
   account : @authorization.AdmittedAccountConfiguration,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[LocalRunManifest, LocalResultPublicationIssue] {
   if !physical_equal(host, invocation.host) {
     return Err(ForeignCompute)
@@ -409,10 +409,10 @@ pub fn start_local_publication_commit_check(
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
   account : @authorization.AdmittedAccountConfiguration,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace_slots : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace_slots : Int32,
 ) -> Result[
   @publication.PublicationCommitPreparation,
   LocalResultPublicationIssue,
@@ -476,9 +476,9 @@ pub fn issue_local_run_receipt(
   value : LocalRunManifest,
   normalization : LocalRunNormalization,
   account : @authorization.AdmittedAccountConfiguration,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, LocalResultPublicationIssue] {
   if !local_publication_current(value.host, account) {
     return Err(AuthorizationMismatch)
@@ -525,10 +525,10 @@ pub fn start_local_run_capture(
   normalization : LocalRunNormalization,
   snapshots : Array[@publication.CapturedResultSnapshot],
   account : @authorization.AdmittedAccountConfiguration,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace_slots : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace_slots : Int32,
 ) -> Result[
   (
     @publication.CapturedRunIssuancePreparation,

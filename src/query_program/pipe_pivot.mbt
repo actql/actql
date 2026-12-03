@@ -8,11 +8,11 @@ fn compile_pipe_pivot(
   visible : Array[(String, String)],
   columns : Array[(String, String)],
   ranges : Array[(@query.NamePart, Array[(String, String)])],
-  argument_value? : String? = None,
-  row_witness? : String? = None,
-  consumed_fields? : Array[String] = [],
-  authored_aliases? : Array[(String, String)] = [],
-  column_profiles? : Array[ResultColumn]? = None,
+  argument_value~ : String? = None,
+  row_witness~ : String? = None,
+  consumed_fields~ : Array[String] = [],
+  authored_aliases~ : Array[(String, String)] = [],
+  column_profiles~ : Array[ResultColumn]? = None,
 ) -> (@builder.Node, Array[(String, String)]) raise Abort {
   let value = if clause.count_star {
     guard clause.function_name == "COUNT" &&

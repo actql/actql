@@ -43,7 +43,7 @@ test "actual generic JSON driver preserves outside debits sibling and original s
     }).unwrap()
     let sibling = @resources.reserve_capacity(ledger, 17L, 19L).unwrap()
     let input = ["same original"]
-    let capacity : @resources.PreparationCapacity[Array[String], Array[Int]] = @resources.reserve_preparation_capacity(
+    let capacity : @resources.PreparationCapacity[Array[String], Array[Int32]] = @resources.reserve_preparation_capacity(
       ledger,
       input,
       73L,

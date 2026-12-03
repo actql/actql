@@ -6,8 +6,8 @@ struct ObligationExecution {
   capacity : @resources.SharedCapacity
   database : @resources.SharedAllocation
   scratch : @resources.SharedAllocation
-  task_count : Int
-  mut started_tasks : Int
+  task_count : Int32
+  mut started_tasks : Int32
   mut active_task : Bool
   task_reservations : Array[@resources.Reservation]
   mut closed : Bool
@@ -25,7 +25,7 @@ pub fn obligation_execution(
   limit : Int64,
   database : Int64,
   scratch : Int64,
-  task_count : Int,
+  task_count : Int32,
 ) -> ObligationExecution raise ExecutionCapacityFailure {
   if limit < 0L ||
     database <= 0L ||

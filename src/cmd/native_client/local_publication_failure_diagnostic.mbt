@@ -20,7 +20,7 @@ fn local_publication_export_tag(
 ///|
 fn local_publication_store_tag(
   issue : @local_store.NativePublicationStoreIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Int64 {
   match issue {
     Database(original) | OperationRouting(_, original) => {
@@ -44,7 +44,7 @@ fn local_publication_store_tag(
 ///|
 fn local_publication_primary_tags(
   issue : @local_publication.NativeCapturedRunPublicationPrimaryIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Int64 {
   match issue {
     InvalidCapturedRun => 1L
@@ -95,7 +95,7 @@ fn local_publication_primary_tags(
 ///|
 fn local_publication_failure_tags(
   issue : @local_host.NativeClientValuesPublicationIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   let family = match issue {
     Work(original) => {

@@ -19,7 +19,7 @@ struct ClientRetainedTaskRoute {
 pub fn client_retained_task_producer_lookup(
   saved : @remote.RemoteInputBinding,
   consumer : @remote.DispatchRequest,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[@remote.DispatchRequest, ClientRetainedTaskInputIssue] {
   if !@remote.remote_input_binding_matches_dispatch(saved, consumer) {
     return Err(InvalidBinding)
@@ -52,9 +52,9 @@ pub fn admit_client_retained_task_route(
   saved : @remote.RemoteInputBinding,
   edge : ClientRetainedInputEdge,
   consumer : @remote.DispatchRequest,
-  max_binding_bytes : Int,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_binding_bytes : Int32,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[ClientRetainedTaskRoute, ClientRetainedTaskInputIssue] {
   if !@remote.remote_input_binding_matches_dispatch(saved, consumer) ||

@@ -13,7 +13,7 @@ fn platform_buffer_issue(
 // Before decoding UTF8 or allocating the existing Source preflight controls.
 // The actual wire length bounds the owned decoded String; no node-per-character
 // tree bound or unused configured node maximum is allocated here.
-fn platform_input_entry_bytes(bytes : Int) -> Int64? {
+fn platform_input_entry_bytes(bytes : Int32) -> Int64? {
   let controls = @source.json_source_preflight_control_extent()
   @execution.preparation_representation_cost({
     record_headers: controls.record_headers,
@@ -27,15 +27,15 @@ fn platform_input_entry_bytes(bytes : Int) -> Int64? {
 ///|
 fn platform_input_parser_bytes(
   geometry : @source.JsonSourceGeometry,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Int64? {
   // This SAME scalar preflight bounds invalid prefixes too. Strings retain
   // their actual wire extent without pretending their characters are nodes.
   guard @decode.preserving_json_parser_construction_inventory(
-      Int::max(1, geometry.input_bytes),
-      Int::max(1, Int::min(max_nodes, geometry.node_upper)),
-      Int::max(1, Int::min(max_depth, geometry.depth_upper)),
+      Int32::max(1, geometry.input_bytes),
+      Int32::max(1, Int32::min(max_nodes, geometry.node_upper)),
+      Int32::max(1, Int32::min(max_depth, geometry.depth_upper)),
     )
     is Some(parser) else {
     return None
@@ -57,8 +57,8 @@ fn seal_platform_buffer(
   pool : BufferPool,
   slot : BufferSlot,
   original : @resources.PlatformVMCapacity,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, BufferIssue] {
   // An interrupted/failed original stays reachable for cleanup. A caller
   // cannot silently start a replacement parser under that same transfer.
@@ -107,7 +107,7 @@ fn seal_platform_buffer(
     if remaining == 0 {
       return Err(Resource(PlanningLimit))
     }
-    let quantum = Int::min(4096, remaining)
+    let quantum = Int32::min(4096, remaining)
     match @source.advance_json_source_preflight(preflight, quantum).unwrap() {
       @source.JsonSourceContinue(work~) => remaining -= work
       @source.JsonSourceFailed(issue, ..) => return Err(Input(issue))
@@ -133,7 +133,7 @@ fn seal_platform_buffer(
     if remaining == 0 {
       return Err(Resource(PlanningLimit))
     }
-    let quantum = Int::min(4096, remaining)
+    let quantum = Int32::min(4096, remaining)
     match @source.advance_json_parse(parser, quantum).unwrap() {
       @source.JsonParseContinue(work~) => remaining -= work
       @source.JsonParseFailed(issue, ..) => return Err(Input(issue))

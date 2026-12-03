@@ -2,6 +2,7 @@
 /// Common Transfer progression actions. Environment adapters execute the
 /// physical operation named by an action and then request the next step; they
 /// do not choose lifecycle ordering themselves.
+#derive(Eq, Debug)
 pub(all) enum ManagedTransferRuntimeAction {
   TransferAwaitSourceStop
   TransferMarkCleanupPending
@@ -16,7 +17,7 @@ pub(all) enum ManagedTransferRuntimeAction {
   TransferReleaseRun
   TransferReleaseSiteHolding
   TransferFinished
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bounded facts observed after a representation provider has finished one
@@ -26,10 +27,10 @@ pub(all) enum ManagedTransferRuntimeAction {
 pub(all) struct ManagedTransferDestinationFacts {
   distinct_material : Bool
   distinct_generation : Bool
-  rows : Int
-  batches : Int
-  max_batch_rows : Int
-  max_batch_bytes : Int
+  rows : Int32
+  batches : Int32
+  max_batch_rows : Int32
+  max_batch_bytes : Int32
   transferred_bytes : Int64
   retained_bytes : Int64
 }
@@ -366,7 +367,7 @@ fn managed_transfer_cleanup_step(
 /// protocol or persistent Transfer identity.
 pub fn managed_transfer_runtime_action_code(
   action : ManagedTransferRuntimeAction,
-) -> Int {
+) -> Int32 {
   match action {
     TransferAwaitSourceStop => 0
     TransferMarkCleanupPending => 1

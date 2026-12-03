@@ -39,7 +39,7 @@ fn update_construction_capacity(
 /// writer as workspace only. No synthetic CREATE Mapping is constructed.
 pub fn record_update_proposal_construction_inventory(
   mapping : RecordUpdateMapping,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
 ) -> RecordUpdateConstructionInventory? {
@@ -60,8 +60,8 @@ pub fn record_update_proposal_construction_inventory(
 // construction geometry before either UPDATE or keyed UPSERT looks up a row.
 fn record_mutation_proposal_values_inventory(
   original : RecordDeclaration,
-  field_count : Int,
-  max_input_bytes : Int,
+  field_count : Int32,
+  max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
 ) -> RecordUpdateConstructionInventory? {
@@ -71,8 +71,8 @@ fn record_mutation_proposal_values_inventory(
     is Some(native) &&
     record_read_decoded_construction(
       max_input_bytes,
-      Int::min(max_input_bytes, write.max_nodes),
-      Int::min(max_input_bytes, write.max_depth),
+      Int32::min(max_input_bytes, write.max_nodes),
+      Int32::min(max_input_bytes, write.max_depth),
       false,
     )
     is Some(parser) &&
@@ -80,7 +80,7 @@ fn record_mutation_proposal_values_inventory(
     is Some((values, _)) else {
     return None
   }
-  let f = Int::min(write.max_fields, write.max_nodes).to_int64()
+  let f = Int32::min(write.max_fields, write.max_nodes).to_int64()
   // Retained: proposal/self, WriteValues/original cells and EncodedDocument;
   // per field, both original/rechecked Contract alternatives conservatively
   // fit the SAME6H10R5W family. The checked original Value body is held once.
@@ -128,7 +128,7 @@ fn record_mutation_proposal_values_inventory(
 /// borrowed, and every newly parsed Form/path/compare control ends here.
 pub fn record_update_form_construction_inventory(
   mapping : RecordUpdateMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.FormFieldLimits,
 ) -> RecordUpdateConstructionInventory? {
   if !record_update_mapping_is_original(mapping) {
@@ -149,7 +149,7 @@ pub fn record_update_form_construction_inventory(
 /// or key-admission Map is credited as continuing output.
 pub fn record_update_target_construction_inventory(
   mapping : RecordUpdateMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,
   limits : @catalog.RecordMutationLimits,
@@ -171,7 +171,7 @@ pub fn record_update_target_construction_inventory(
 fn record_target_before_construction_inventory(
   original : RecordDeclaration,
   before_fields : Array[String],
-  body_bytes : Int,
+  body_bytes : Int32,
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,
   limits : @catalog.RecordMutationLimits,
@@ -198,10 +198,10 @@ fn record_target_before_construction_inventory(
     is Some(g) else {
     return None
   }
-  let b = Int::max(1, body_bytes)
-  let nodes = Int::min(b, pages.max_nodes)
+  let b = Int32::max(1, body_bytes)
+  let nodes = Int32::min(b, pages.max_nodes)
   let n = nodes.to_int64()
-  let typed = Int::min(nodes, values.max_nodes).to_int64()
+  let typed = Int32::min(nodes, values.max_nodes).to_int64()
   let f = g.fields.to_int64()
   let t = g.tables.to_int64()
   let entries = f + t + 1L
@@ -218,7 +218,7 @@ fn record_target_before_construction_inventory(
       nodes - 1,
       nodes,
       nodes,
-      Int::min(nodes, pages.max_depth),
+      Int32::min(nodes, pages.max_depth),
     )
     is Some(index) &&
     @source.json_index_borrowed_construction_extent(
@@ -252,7 +252,7 @@ fn record_target_before_construction_inventory(
       3L * typed +
       6L * f +
       columns.to_int64() +
-      Int::min(nodes, pages.max_cells).to_int64() * g.max_children.to_int64(),
+      Int32::min(nodes, pages.max_cells).to_int64() * g.max_children.to_int64(),
       scalar_arrays: 0L,
       scalar_items: 0L,
       maps: 0L,
@@ -324,7 +324,7 @@ pub fn record_update_finalization_construction_inventory(
 
 ///|
 fn record_update_request_construction_inventory(
-  field_count : Int,
+  field_count : Int32,
   limits : @catalog.RecordMutationLimits,
 ) -> RecordUpdateConstructionInventory? {
   let f = field_count.to_int64()
@@ -368,7 +368,7 @@ fn record_update_request_construction_inventory(
 ///|
 pub fn record_update_proposal_construction_capacity(
   mapping : RecordUpdateMapping,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -384,7 +384,7 @@ pub fn record_update_proposal_construction_capacity(
 ///|
 pub fn record_update_form_construction_capacity(
   mapping : RecordUpdateMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.FormFieldLimits,
 ) -> @execution.ExecutionCapacity? {
   guard record_update_form_construction_inventory(mapping, body_bytes, limits)
@@ -397,7 +397,7 @@ pub fn record_update_form_construction_capacity(
 ///|
 pub fn record_update_target_construction_capacity(
   mapping : RecordUpdateMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,
   limits : @catalog.RecordMutationLimits,
@@ -430,7 +430,7 @@ pub fn record_update_finalization_construction_capacity(
 /// object refusal workspace; they never supply a successful outcome.
 pub fn record_update_response_construction_inventory(
   mapping : RecordUpdateMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.RecordMutationLimits,
 ) -> RecordUpdateConstructionInventory? {
   if !record_update_mapping_is_original(mapping) {
@@ -446,8 +446,8 @@ pub fn record_update_response_construction_inventory(
 
 ///|
 fn record_mutation_response_construction_inventory(
-  field_count : Int,
-  body_bytes : Int,
+  field_count : Int32,
+  body_bytes : Int32,
   limits : @catalog.RecordMutationLimits,
   keyed : Bool,
 ) -> RecordUpdateConstructionInventory? {
@@ -457,13 +457,15 @@ fn record_mutation_response_construction_inventory(
     body_bytes > limits.max_output_bytes {
     return None
   }
-  let b = Int::max(1, body_bytes)
-  let nodes = Int::min(b, limits.max_output_nodes)
-  let depth = Int::min(nodes, limits.max_output_depth)
+  let b = Int32::max(1, body_bytes)
+  let nodes = Int32::min(b, limits.max_output_nodes)
+  let depth = Int32::min(nodes, limits.max_output_depth)
   let extra = if keyed { 1L } else { 0L }
   let outcome_bytes = Int64::min(
     limits.max_output_bytes.to_int64(),
-    6L * Int::min(b, limits.max_identity_bytes).to_int64() + 128L + 32L * extra,
+    6L * Int32::min(b, limits.max_identity_bytes).to_int64() +
+    128L +
+    32L * extra,
   ).to_int()
   guard record_read_decoded_construction(b, nodes, depth, false) is Some(parser) &&
     @decode.closed_object_field_construction_extent(Some(nodes), 2, 0L)
@@ -531,7 +533,7 @@ fn record_mutation_response_construction_inventory(
 ///|
 pub fn record_update_response_construction_capacity(
   mapping : RecordUpdateMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
   guard record_update_response_construction_inventory(

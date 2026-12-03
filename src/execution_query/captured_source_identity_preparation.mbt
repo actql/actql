@@ -10,13 +10,13 @@ struct CapturedSourceIdentityPreparation {
 ///|
 pub fn start_captured_source_identity(
   source : CapturedInputSource,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  max_workspace_slots : Int,
+  max_work : Int32,
+  max_workspace_slots : Int32,
 ) -> Result[CapturedSourceIdentityPreparation, CapturedSourceIssue] {
   if !(source.live)() {
     return Err(Unavailable)
@@ -38,8 +38,8 @@ pub fn start_captured_source_identity(
 ///|
 pub fn CapturedSourceIdentityPreparation::advance(
   self : CapturedSourceIdentityPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CapturedSourceIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CapturedSourceIssue] {
   if !(self.origin.live)() {
     self.cancel() |> ignore
     return Err(Unavailable)

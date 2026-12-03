@@ -27,9 +27,9 @@ pub fn start_client_original_keyed_prefix_input(
   ordered_body : String?,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
-  workspace? : @execution.ExecutionCapacity? = None,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  workspace~ : @execution.ExecutionCapacity? = None,
 ) -> Result[ClientOriginalKeyedPrefixInput, ClientSerializationPrefixIssue] {
   start_client_original_keyed_left_prefix_owned(
     scope, compiled, definition, plan, prepared, keyed, capture, installed_contracts,
@@ -52,7 +52,7 @@ pub fn start_client_original_keyed_prefix_input(
 ///|
 pub fn advance_client_original_keyed_prefix_input(
   value : ClientOriginalKeyedPrefixInput,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   guard value.prefix is Some(prefix) else {
     return Ok(@local.managed_provider_stopped_poll(0L, 0L))
@@ -120,10 +120,10 @@ pub fn start_client_original_keyed_prefix_lookup_input(
   prepared : @publication_host.PreparedClientProgram,
   keyed : @publication_host.ClientKeyedAcquisition,
   capture : @row_source_host.RowSourceCapture,
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_bytes : Int,
-  max_work : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> Result[
   @publication_host.ClientOriginalKeyedPrefixLookup,
   ClientOriginalKeyedLookupIssue,

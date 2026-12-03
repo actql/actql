@@ -1,7 +1,7 @@
 ///|
 fn journal_capture_fixture(
   name : String,
-  ttl? : Double = 100.0,
+  ttl~ : Double = 100.0,
 ) -> NativeLocalJournalCapture {
   prepare_native_local_journal_capture(
     journal_open_original(name),

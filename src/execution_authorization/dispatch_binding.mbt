@@ -11,12 +11,13 @@ pub struct DispatchAuthorization {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DispatchBindingIssue {
   InvalidSubject
   Denied
   UnresolvedDelegation
   ForeignDecision
-} derive(Eq, Debug)
+}
 
 ///|
 /// Re-evaluate the exact tuple. A Host permit cannot override account denial,
@@ -27,7 +28,7 @@ pub fn bind_dispatch_authorization(
   boundary : DecisionBoundary,
   subject_cid : String,
   context_cid : String,
-  delegated_action? : RuntimeAction? = None,
+  delegated_action~ : RuntimeAction? = None,
 ) -> Result[DispatchAuthorization, DispatchBindingIssue] {
   if !valid_cid(subject_cid) || !valid_cid(context_cid) {
     return Err(InvalidSubject)

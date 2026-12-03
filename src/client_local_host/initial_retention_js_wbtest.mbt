@@ -228,7 +228,7 @@ test "new malformed initial selection keeps full canonical identity width on the
       32,
     )
     is Err(
-      PublicationRetention(@publication.InvalidField("retention_contract_cid"))
+      PublicationRetention(@publication.InvalidField("retention_contract_cid")),
     ),
   )
   assert_eq(
@@ -352,10 +352,10 @@ test "new initial original current loss refuses both owners without exposing a s
 // Reuse the actual Node Resource/manager fixture recipe. Only its explicit
 // test Program backing is synthetic; the reservation/current/cleanup are real.
 fn initial_retention_program_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
   ClientInstalledManagedRun,
-  @resources.NodePreparationAdmission[Array[Int]],
+  @resources.NodePreparationAdmission[Array[Int32]],
   @resources.Ledger,
 ) {
   let input = [1]
@@ -363,7 +363,7 @@ fn initial_retention_program_fixture(
   let ledger = @resources.start_node_preparation_admission(initial).unwrap()
   let prepared = result_envelope_fixture()
   let capacity : @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     @publication_host.PreparedClientProgram,
   ] = @resources.reserve_preparation_capacity(
     ledger,

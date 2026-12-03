@@ -41,7 +41,7 @@ type Client
 ///|
 pub fn load_library(
   _path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Library, NativeHttpIssue] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(InvalidConfiguration)
@@ -67,8 +67,8 @@ pub fn Library::create_client(
   certificate_path : String,
   key_path : String,
   max_response_bytes : Int64,
-  connect_timeout_ms : Int,
-  operation_timeout_ms : Int,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
 ) -> Result[Client, NativeHttpIssue] {
   ignore(ca_path)
   ignore(certificate_path)
@@ -85,8 +85,8 @@ pub fn Library::create_authenticated_client(
   _ca_path : String,
   _authentication : NativeHttpAuthentication,
   _max_response_bytes : Int64,
-  _connect_timeout_ms : Int,
-  _operation_timeout_ms : Int,
+  _connect_timeout_ms : Int32,
+  _operation_timeout_ms : Int32,
 ) -> Result[Client, NativeHttpIssue] {
   Err(UnsupportedTarget)
 }
@@ -172,7 +172,7 @@ pub fn Client::close_bearer_post_in_original_scope(
 ///|
 pub fn Client::poll_bearer_post(
   _self : Client,
-  wait_milliseconds? : Int = 0,
+  wait_milliseconds~ : Int32 = 0,
 ) -> Result[NativeHttpResponse?, NativeHttpIssue] {
   ignore(wait_milliseconds)
   Err(UnsupportedTarget)
@@ -182,7 +182,7 @@ pub fn Client::poll_bearer_post(
 pub fn Client::poll_measured_bearer_post(
   _self : Client,
   _sizes : FixedArray[Int64],
-  wait_milliseconds? : Int = 0,
+  wait_milliseconds~ : Int32 = 0,
 ) -> Result[NativeHttpResponse?, NativeHttpIssue] {
   ignore(wait_milliseconds)
   Err(UnsupportedTarget)
@@ -211,7 +211,7 @@ pub fn Client::close(_self : Client) -> Bool {
 ///|
 pub fn load_library_with_custody(
   _path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Library, NativeHttpLibraryLoadError] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
@@ -222,7 +222,7 @@ pub fn load_library_with_custody(
 ///|
 pub fn load_command_model_library_with_custody(
   _member : @filesystem.NativeObservedComponentMember,
-  _diagnostic_ceiling : Int,
+  _diagnostic_ceiling : Int32,
 ) -> Result[Library, NativeHttpLibraryLoadError] {
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
@@ -234,8 +234,8 @@ pub fn Library::create_client_with_custody(
   _certificate_path : String,
   _key_path : String,
   _max_response_bytes : Int64,
-  _connect_timeout_ms : Int,
-  _operation_timeout_ms : Int,
+  _connect_timeout_ms : Int32,
+  _operation_timeout_ms : Int32,
 ) -> Result[Client, NativeHttpClientCreateError] {
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
@@ -246,8 +246,8 @@ pub fn Library::create_authenticated_client_with_custody(
   _ca_path : String,
   _authentication : NativeHttpAuthentication,
   _max_response_bytes : Int64,
-  _connect_timeout_ms : Int,
-  _operation_timeout_ms : Int,
+  _connect_timeout_ms : Int32,
+  _operation_timeout_ms : Int32,
 ) -> Result[Client, NativeHttpClientCreateError] {
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
@@ -257,8 +257,8 @@ pub fn Library::create_projected_bearer_client_with_custody(
   _self : Library,
   _ca_path : String,
   _max_response_bytes : Int64,
-  _connect_timeout_ms : Int,
-  _operation_timeout_ms : Int,
+  _connect_timeout_ms : Int32,
+  _operation_timeout_ms : Int32,
 ) -> Result[Client, NativeHttpClientCreateError] {
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }

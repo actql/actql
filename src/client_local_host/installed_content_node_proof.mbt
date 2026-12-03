@@ -5,8 +5,8 @@
 fn installed_content_schema_node_bound(
   content : ClientInstalledEffectContentPreparation,
   owner : @lower.BoundPrepared,
-  max_work : Int,
-) -> (@contract.Contract, Int, Int)? {
+  max_work : Int32,
+) -> (@contract.Contract, Int32, Int32)? {
   let barrier = content.component.barrier
   let prepared = @lower.bound_preparation(owner)
   let step = @lower.serialization_step(barrier)

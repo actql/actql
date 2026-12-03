@@ -11,8 +11,8 @@ priv struct RecoveredClientEffectSourceCommandContentOriginal {
   preview : @publication.EffectPreviewIdentity
   candidate : ClientCapturedContent
   reference : @values.ReferenceValue
-  member_index : Int
-  row : Int
+  member_index : Int32
+  row : Int32
   input_name : String
 }
 
@@ -40,12 +40,35 @@ pub fn client_effect_keyed_original_source_evidence_facts(
   owner : PreparedClientEffectComputation,
   request : ClientRequestIdentity,
 ) -> Result[Array[String], ClientEffectCommandContentIssue] {
+  client_effect_keyed_original_source_evidence_facts_into(
+    original, owner, request, @planning.query_source_evidence_fact_values,
+  )
+}
+
+///|
+pub fn client_effect_keyed_original_source_evidence_facts_fixed(
+  original : ClientEffectKeyedOriginal,
+  owner : PreparedClientEffectComputation,
+  request : ClientRequestIdentity,
+) -> Result[FixedArray[String], ClientEffectCommandContentIssue] {
+  client_effect_keyed_original_source_evidence_facts_into(
+    original, owner, request, @planning.query_source_evidence_fact_values_fixed,
+  )
+}
+
+///|
+fn[A] client_effect_keyed_original_source_evidence_facts_into(
+  original : ClientEffectKeyedOriginal,
+  owner : PreparedClientEffectComputation,
+  request : ClientRequestIdentity,
+  project : (@planning.QuerySourceEvidenceFacts) -> A,
+) -> Result[A, ClientEffectCommandContentIssue] {
   guard recovered_source_context_current(original, owner, request) &&
     client_keyed_acquisition_source_evidence_facts(original.keyed)
     is Some(facts) else {
     return Err(ForeignInput)
   }
-  Ok(@planning.query_source_evidence_fact_values(facts))
+  Ok(project(facts))
 }
 
 ///|
@@ -99,16 +122,16 @@ pub fn readmit_client_effect_source_command_content(
   invocation : @publication.PublicationContract,
   source : @publication.CapturedEffectSourceArtifact,
   store_authority_cid : String,
-  member_index : Int,
-  row : Int,
+  member_index : Int32,
+  row : Int32,
   input_name : String,
   candidate : ClientCapturedContent,
   content : @values.CheckedValue,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   RecoveredClientEffectSourceCommandContent,
   ClientEffectCommandContentIssue,
@@ -267,8 +290,8 @@ pub fn recovered_client_effect_source_command_content_matches(
   definition : @publication.PublicationContract,
   captured : @publication.PublicationContract,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row : Int,
+  member_index : Int32,
+  row : Int32,
   input_name : String,
 ) -> Bool {
   guard value.original is Some(original) else { return false }

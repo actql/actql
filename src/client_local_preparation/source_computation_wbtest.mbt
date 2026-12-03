@@ -31,7 +31,7 @@ test "legacy source preparation refuses original Debug before parsing or selecti
 ///|
 fn source_computation_intent(
   text : String,
-  format? : String = "sql",
+  format~ : String = "sql",
 ) -> @host.ClientSubmittedIntent {
   @host.prepare_client_submitted_intent(
     "{\"kind\":\"aql\",\"input\":{\"text\":\"" +

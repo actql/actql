@@ -41,7 +41,7 @@ fn original_delta_bindings_reference(
 fn delta_binding_fixture(
   bindings : Array[(String, @schema.FieldName, @graph_contract.CheckedContract)],
   field : @schema.FieldName,
-  limits? : Limits = evidence_read_limits(),
+  limits~ : Limits = evidence_read_limits(),
 ) -> PipelineCoreRead {
   let carrier = @carrier.relation(
     @carrier.rows(

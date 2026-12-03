@@ -8,7 +8,10 @@ struct ClientNodeValuesCancellationWrite {
 }
 
 ///|
-fn node_values_cancellation_bound(table : String, max_records : Int) -> Int64? {
+fn node_values_cancellation_bound(
+  table : String,
+  max_records : Int32,
+) -> Int64? {
   match table {
     "client_cancellations" =>
       Some(@publication_host.CLIENT_CANCELLATION_JOURNAL_BODY_BYTES.to_int64())
@@ -25,11 +28,11 @@ fn node_values_cancellation_bound(table : String, max_records : Int) -> Int64? {
 ///|
 fn node_values_cancellation_read(
   physical : ClientNodeSubmissionPhysicalRead,
-  max_records : Int,
+  max_records : Int32,
   scan : Bool,
 ) -> (String, String) -> Result[
   @publication_host.ClientJournalPhysicalRow?,
-  Int,
+  Int32,
 ] {
   (table, key) => {
     guard node_values_cancellation_bound(table, max_records) is Some(extent) else {
@@ -64,7 +67,7 @@ fn node_values_cancellation_read(
 fn node_values_cancellation_run(
   row : @publication_host.ClientJournalPhysicalRow,
   fund : ClientNodeJournalDecodeFunding,
-) -> Result[@publication_host.ClientRunJournalEncoding, Int] {
+) -> Result[@publication_host.ClientRunJournalEncoding, Int32] {
   guard @publication_host.decode_client_run_journal_row_with_observation_originals(
       row.body,
       before_construction=Some(stage => {
@@ -80,21 +83,21 @@ fn node_values_cancellation_run(
 
 ///|
 fn node_values_cancellation_inventory(
-  max_records : Int,
+  max_records : Int32,
   original : (
     @publication_host.ClientJournalPhysicalRow,
     @publication_host.ClientRunJournalEncoding,
   ),
   point : (String, String) -> Result[
     @publication_host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ],
   scan : (String, String) -> Result[
     @publication_host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ],
   fund : ClientNodeJournalDecodeFunding,
-) -> Result[(Int, Int64), Int] {
+) -> Result[(Int32, Int64), Int32] {
   // An exclusive cursor at the empty key must never hide a corrupt sibling.
   for
     table in [
@@ -151,10 +154,10 @@ fn node_values_cancellation_facts(
 fn node_values_cancellation_original(
   point : (String, String) -> Result[
     @publication_host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ],
   key : String,
-) -> Result[@publication_host.ClientCancellationJournalEncoding?, Int] {
+) -> Result[@publication_host.ClientCancellationJournalEncoding?, Int32] {
   match point("client_cancellations", key) {
     Ok(None) => Ok(None)
     Ok(Some(row)) =>
@@ -171,16 +174,16 @@ pub fn client_prepare_node_values_cancellation(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
+  expected_revision : Int32,
   attempt_id : String,
-  max_records : Int,
+  max_records : Int32,
   terminal : Bool,
   physical_point : ClientNodeSubmissionPhysicalRead,
   physical_scan : ClientNodeSubmissionPhysicalRead,
   fund_run : ClientNodeJournalDecodeFunding,
-  fund_encode : (Int, Int, Int) -> Bool,
+  fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
-) -> Result[(String, ClientNodeValuesCancellationWrite?, Bool), Int] {
+) -> Result[(String, ClientNodeValuesCancellationWrite?, Bool), Int32] {
   guard current() else { return Err(1) }
   let (row, run) = saved.run()
   let point = node_values_cancellation_read(physical_point, max_records, false)
@@ -336,13 +339,13 @@ pub fn client_observe_node_values_cancellation(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
-  max_records : Int,
+  expected_revision : Int32,
+  max_records : Int32,
   physical_point : ClientNodeSubmissionPhysicalRead,
   physical_scan : ClientNodeSubmissionPhysicalRead,
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
-) -> Result[String?, Int] {
+) -> Result[String?, Int32] {
   guard current() else { return Err(1) }
   let (row, run) = saved.run()
   let point = node_values_cancellation_read(physical_point, max_records, false)
@@ -388,7 +391,7 @@ fn node_request_cancellation_target(
   read : (String, String, Int64) -> ClientNodeSubmissionPhysicalRowReply,
   authenticate : (String, Bytes) -> Bool,
   fund_submission : ClientNodeJournalDecodeFunding,
-  fund_encode : (Int, Int, Int) -> Bool,
+  fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Result[@publication_host.ClientRequestCancellationTarget?, String] {
   @publication_host.read_client_request_cancellation_target(
@@ -427,7 +430,7 @@ pub fn client_prepare_node_request_cancellation(
   terminal : (@publication_host.ClientRequestCancellationRun) -> Bool,
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
-  fund_encode : (Int, Int, Int) -> Bool,
+  fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Result[
   (
@@ -520,7 +523,7 @@ pub fn client_confirm_node_request_cancellation(
   physical_read : ClientNodeSubmissionPhysicalRead,
   authenticate : (String, Bytes) -> Bool,
   fund_submission : ClientNodeJournalDecodeFunding,
-  fund_encode : (Int, Int, Int) -> Bool,
+  fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Bool {
   let read = (table, key, extent) => {

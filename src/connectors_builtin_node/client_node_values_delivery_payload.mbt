@@ -1,7 +1,6 @@
 ///|
 /// Borrow the authorized, current Run and Publication read once for the
 /// original acknowledged delivery. The file reader is admitted separately.
-#export_name("clientPrepareNodeValuesSdkPayload")
 pub fn client_prepare_node_values_sdk_payload(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   saved : @publication_host.ClientLocalSavedRunOriginal,
@@ -10,12 +9,12 @@ pub fn client_prepare_node_values_sdk_payload(
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
-  max_row_bytes : Int,
-  input_chunk_bytes : Int,
+  max_results : Int32,
+  max_row_bytes : Int32,
+  input_chunk_bytes : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-  reserve : ((Int, Int, String, Array[String]) -> Int?)?,
+  reserve : ((Int32, Int32, String, Array[String]) -> Int32?)?,
   retain_serializer : ((@publication.ResultDeliverySerializer) -> Bool)?,
 ) -> Result[
   (
@@ -27,7 +26,7 @@ pub fn client_prepare_node_values_sdk_payload(
     String,
     Array[Double],
   ),
-  @client_local_run.LocalSDKPayloadPreparationIssue[Int],
+  @client_local_run.LocalSDKPayloadPreparationIssue[Int32],
 ] {
   @client_local_run.prepare_local_node_values_sdk_payload_encoding(
     delivery,
@@ -82,10 +81,10 @@ pub fn client_observe_node_values_sdk_payload_current(
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-) -> Result[Unit, @client_local_run.LocalSDKReadPayloadCodecIssue[Int]] {
+) -> Result[Unit, @client_local_run.LocalSDKReadPayloadCodecIssue[Int32]] {
   @client_local_run.validate_local_node_values_sdk_payload_current(
     delivery,
     payload,
@@ -107,4 +106,100 @@ pub fn client_observe_node_values_sdk_payload_current(
     () => if current() { Ok(()) } else { Err(1) },
     2,
   )
+}
+
+///|
+#export_name("clientPrepareNodeValuesSdkPayload")
+pub fn client_prepare_node_values_sdk_payload__js(
+  js_arg_0 : @client_local_run.LocalNodeValuesSDKDelivery,
+  js_arg_1 : @publication_host.ClientLocalSavedRunOriginal,
+  js_arg_2 : @authorization.AdmittedAccountConfiguration,
+  js_arg_3 : @publication.PublicationCommitPreparation,
+  js_arg_4 : @publication.PublicationCommitReadView,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : ClientNodeSubmissionPhysicalRead,
+  js_arg_11 : () -> Bool,
+  js_arg_12 : ((Int32, Int32, String, FixedArray[String]) -> Int32?)?,
+  js_arg_13 : ((@publication.ResultDeliverySerializer) -> Bool)?,
+) -> Result[
+  (
+    @client_local_run.LocalNodeValuesSDKPayload,
+    String,
+    String,
+    String,
+    String,
+    String,
+    FixedArray[Double],
+  ),
+  @client_local_run.LocalSDKPayloadPreparationIssue[Int32],
+] {
+  let js_boundary_export_result = client_prepare_node_values_sdk_payload(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    match js_arg_12 {
+      Some(js_boundary_present_0) =>
+        Some(
+          {
+            let js_boundary_callback_1 = js_boundary_present_0
+            let js_boundary_callback_wrapper_2 = fn(
+              js_boundary_argument_3 : Int32,
+              js_boundary_argument_4 : Int32,
+              js_boundary_argument_5 : String,
+              js_boundary_argument_6 : Array[String],
+            ) -> Int32? {
+              let js_boundary_returned_7 = js_boundary_callback_1(
+                js_boundary_argument_3,
+                js_boundary_argument_4,
+                js_boundary_argument_5,
+                FixedArray::from_array(js_boundary_argument_6[:]),
+              )
+              js_boundary_returned_7
+            }
+            js_boundary_callback_wrapper_2
+          },
+        )
+      None => None
+    },
+    js_arg_13,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_8) =>
+      Ok(
+        {
+          let (
+            js_boundary_field_10,
+            js_boundary_field_11,
+            js_boundary_field_12,
+            js_boundary_field_13,
+            js_boundary_field_14,
+            js_boundary_field_15,
+            js_boundary_field_16,
+          ) = js_boundary_success_8
+          (
+            js_boundary_field_10,
+            js_boundary_field_11,
+            js_boundary_field_12,
+            js_boundary_field_13,
+            js_boundary_field_14,
+            js_boundary_field_15,
+            FixedArray::from_array(js_boundary_field_16[:]),
+          )
+        },
+      )
+    Err(js_boundary_error_9) => Err(js_boundary_error_9)
+  }
 }

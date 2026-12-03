@@ -7,9 +7,9 @@ let local_reviewer_account : String =
 ///|
 fn local_reviewer_installation_fixture(
   name : String,
-  wire? : String = local_reviewer_selection_wire,
-  account? : String = local_reviewer_account,
-  extra_files? : Int = 0,
+  wire~ : String = local_reviewer_selection_wire,
+  account~ : String = local_reviewer_account,
+  extra_files~ : Int32 = 0,
 ) -> (NativeLocalHostConnection, String) {
   let parent = @filesystem.open_private_root(
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap(),

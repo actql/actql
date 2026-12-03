@@ -2,7 +2,7 @@
 fn adopt_layout_selection(
   input : LayoutRelation,
   id : String,
-  indices : Array[Int],
+  indices : Array[Int32],
   physical : LayoutAllocation,
 ) -> Result[LayoutRelation, RowIssue] {
   if !reserve_slots(physical.slots, input.names.length()) ||
@@ -22,7 +22,7 @@ fn adopt_layout_selection(
 fn evaluate_layout_kernel(
   kernel : @lower.PreparedKernel,
   input : LayoutRelation,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,

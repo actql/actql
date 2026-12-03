@@ -2,13 +2,14 @@
 /// Fixed managed operation scratch of the original MeasureOutput path.
 /// The Writer/frame/sink/finish owner, borrowed input, emitter continuation and
 /// opaque runtime stack are excluded. No hash, text buffer or output wire.
+#derive(Eq, Debug)
 pub(all) struct MeasurementOperationConstruction {
   collections : @shape.CollectionConstructionExtent
   owned_utf16_units : Int64
   max_string_utf16_units : Int64
-  max_record_references : Int
-  max_record_words : Int
-} derive(Eq, Debug)
+  max_record_references : Int32
+  max_record_words : Int32
+}
 
 ///|
 pub fn measurement_operation_construction_extent() -> MeasurementOperationConstruction {

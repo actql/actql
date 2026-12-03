@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum PreparationCapacityPhase {
   Working
   SelectedWorking
@@ -10,7 +11,7 @@ priv enum PreparationCapacityPhase {
   Retiring
   Settling
   Closed
-} derive(Eq)
+}
 
 ///|
 fn preparation_capacity_phase_is_working(
@@ -32,12 +33,12 @@ struct PreparationCapacity[I, P] {
   mut input : I?
   mut body : P?
   mut phase : PreparationCapacityPhase
-  mut borrowers : Int
-  max_borrowers : Int
+  mut borrowers : Int32
+  max_borrowers : Int32
   mut retirement_claimed : Bool
   mut inventory_growth_active : Bool
   mut active_phase_work : Ref[PreparationWorkState]?
-  mut last_work_phase : Int
+  mut last_work_phase : Int32
 }
 
 ///|
@@ -48,6 +49,7 @@ struct PreparationCapacityBorrow[I, P] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PreparationCapacityIssue {
   ForeignOriginal
   WorkActive
@@ -57,7 +59,7 @@ pub(all) enum PreparationCapacityIssue {
   BorrowReturned
   InvalidExtent
   Resource(LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn[I, P] reserve_preparation_capacity(
@@ -65,7 +67,7 @@ pub fn[I, P] reserve_preparation_capacity(
   input : I,
   retained_peak : Int64,
   execution_peak : Int64,
-  max_borrowers~ : Int,
+  max_borrowers~ : Int32,
 ) -> Result[PreparationCapacity[I, P], PreparationCapacityIssue] {
   if max_borrowers < 1 || retained_peak < 0L || execution_peak < 0L {
     return Err(InvalidExtent)
@@ -83,7 +85,7 @@ fn[I, P] make_preparation_capacity(
   ledger : Ledger,
   input : I,
   reservation : CapacityReservation,
-  max_borrowers : Int,
+  max_borrowers : Int32,
 ) -> PreparationCapacity[I, P] {
   {
     ledger,
@@ -471,7 +473,7 @@ priv enum PreparationBodyGrowth {
   NativeWorkBacking
   EnterRunningInventory
   LeaveRunningInventory
-  RunningInventory(OriginalLedgerIdentity, Int, Int, Int)
+  RunningInventory(OriginalLedgerIdentity, Int32, Int32, Int32)
 }
 
 ///|

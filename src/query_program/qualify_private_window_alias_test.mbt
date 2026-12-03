@@ -4,7 +4,7 @@ fn checked_private_window_qualify(
   field : String,
 ) -> String raise {
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       select_window_private_context(field),
       construction_limits(),
@@ -31,7 +31,7 @@ test "QUALIFY materializes a SELECT window expression separately from a schema n
       field,
     )
     assert_true(body.contains("\"fields\":[\"id\",\"" + field + "\",\"pos\"]"))
-    assert_eq(body.split("\"add\":").length() - 1, 1)
+    assert_eq(body.split("\"add\":").count() - 1, 1)
     assert_true(
       body.contains(
         "\"add\":[{\"field\":\"aql_analytic_output_3\"},{\"literal\":1}]",
@@ -47,7 +47,7 @@ test "QUALIFY demanded SELECT window expression also retains GROUP BY ALL keys" 
     "SELECT *, ROW_NUMBER() OVER (ORDER BY id) + 1 AS pos FROM records GROUP BY ALL QUALIFY pos > 2 ORDER BY id DESC",
     "aql_select_window_0",
   )
-  assert_eq(body.split("\"add\":").length() - 1, 1)
+  assert_eq(body.split("\"add\":").count() - 1, 1)
   assert_true(
     body.contains(
       "\"add\":[{\"field\":\"aql_analytic_output_3\"},{\"literal\":1}]",
@@ -64,7 +64,7 @@ test "QUALIFY private scope retains authored inputs and evaluated alias reuse" {
       "SELECT *, ROW_NUMBER() OVER (ORDER BY records.id) + records.aql_select_window_0 AS pos FROM records QUALIFY pos > 50 ORDER BY id DESC",
     ] {
     let body = checked_private_window_qualify(text, "aql_select_window_0")
-    assert_eq(body.split("\"add\":").length() - 1, 1)
+    assert_eq(body.split("\"add\":").count() - 1, 1)
     assert_true(
       body.contains("\"fields\":[\"id\",\"aql_select_window_0\",\"pos\"]"),
     )
@@ -91,7 +91,7 @@ test "QUALIFY private-window output has an independent ordinary Program" {
 ///|
 test "SELECT window-valued alias remains invalid as another window input" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT *, ROW_NUMBER() OVER (ORDER BY id) + 1 AS pos FROM records ORDER BY ROW_NUMBER() OVER (ORDER BY pos)",
         syntax_limits(),

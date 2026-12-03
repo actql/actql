@@ -1,5 +1,5 @@
 ///|
-fn scalar(kind : String, nullable? : Bool = false) -> @value_contract.Contract {
+fn scalar(kind : String, nullable~ : Bool = false) -> @value_contract.Contract {
   author(
     "{\"type\":\"" + kind + "\",\"nullable\":" + nullable.to_string() + "}",
   )

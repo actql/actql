@@ -22,7 +22,7 @@ test "input range shadows a same-named ordinary column in SQL and Pipe" {
       "SELECT x AS row FROM pair AS x", "FROM pair |> AS x |> SELECT x AS row",
     ] {
     let p = match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -47,7 +47,7 @@ test "input range shadows a same-named ordinary column in SQL and Pipe" {
 
 ///|
 test "parenthesized input range does not become a same-named object column" {
-  let p = compile(
+  let p = @query_program.compile(
     @query.parse_query(
       "FROM objects |> AS payload |> SELECT (payload).score AS value",
       syntax_limits(),
@@ -64,7 +64,7 @@ test "parenthesized input range does not become a same-named object column" {
 
 ///|
 test "ORDER uses the original row while its current column is shadowed" {
-  let p = compile(
+  let p = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AS x |> SELECT y AS value |> ORDER BY COALESCE(x,NULL).x",
       syntax_limits(),
@@ -86,7 +86,7 @@ test "ORDER uses the original row while its current column is shadowed" {
 
 ///|
 test "ORDER output alias overrides the same-named input row" {
-  let p = compile(
+  let p = @query_program.compile(
     @query.parse_query(
       "SELECT y AS x FROM pair AS x ORDER BY x + 1",
       syntax_limits(),
@@ -106,7 +106,7 @@ test "ORDER output alias overrides the same-named input row" {
 
 ///|
 test "EXTEND cannot override a surviving input range" {
-  let p = compile(
+  let p = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AS r |> EXTEND 99 AS r |> SELECT r AS row",
       syntax_limits(),

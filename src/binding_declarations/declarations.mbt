@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Constraint {
   Resource(String)
   Content(String?)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Declaration {
@@ -15,13 +16,13 @@ pub struct Declaration {
 struct Declarations {
   program : @stage.Program
   entries : Array[Declaration]
-  work : Int
+  work : Int32
 }
 
 ///|
 pub(all) struct Limits {
-  max_bindings : Int
-  max_work : Int
+  max_bindings : Int32
+  max_work : Int32
 }
 
 ///|
@@ -43,11 +44,11 @@ priv suberror Stop {
 
 ///|
 priv struct Budget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
-fn spend(b : Budget, n : Int) -> Unit raise Stop {
+fn spend(b : Budget, n : Int32) -> Unit raise Stop {
   if n > b.remaining {
     raise Stop(WorkLimit)
   }
@@ -184,12 +185,12 @@ pub fn program(value : Declarations) -> @stage.Program {
 }
 
 ///|
-pub fn count(value : Declarations) -> Int {
+pub fn count(value : Declarations) -> Int32 {
   value.entries.length()
 }
 
 ///|
-pub fn at(value : Declarations, index : Int) -> Declaration? {
+pub fn at(value : Declarations, index : Int32) -> Declaration? {
   value.entries.get(index)
 }
 
@@ -199,7 +200,7 @@ pub fn source(value : Declaration) -> @decode.Cursor {
 }
 
 ///|
-pub fn work(value : Declarations) -> Int {
+pub fn work(value : Declarations) -> Int32 {
   value.work
 }
 

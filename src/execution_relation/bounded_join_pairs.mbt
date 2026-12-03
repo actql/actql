@@ -20,7 +20,7 @@ priv struct BoundedJoinPairs {
   right : BoundedBindingInput
   reversed : Bool
   profile : @lower.PreparedInnerJoin
-  keys : Array[(Int, Int)]
+  keys : Array[(Int32, Int32)]
   orders : Array[ColumnOrder]
   control : ControlBudget
   workspace : RowWorkspace
@@ -29,20 +29,20 @@ priv struct BoundedJoinPairs {
   mut text_source : BoundedComparisonTextSource?
   mut phase : BoundedJoinPairPhase
   mut on_left : Bool
-  mut row : Int
-  mut key : Int
+  mut row : Int32
+  mut key : Int32
   mut row_null : Bool
   left_nulls : Array[Bool]
   right_nulls : Array[Bool]
   right_matches : Array[Bool]
   mut sorter : BoundedIndexSort?
-  mut index : Array[Int]
-  mut position : Int
-  mut representative : Int?
-  mut duplicate : (Int, Int)?
-  mut left_row : Int
-  mut low : Int
-  mut high : Int
+  mut index : Array[Int32]
+  mut position : Int32
+  mut representative : Int32?
+  mut duplicate : (Int32, Int32)?
+  mut left_row : Int32
+  mut low : Int32
+  mut high : Int32
   mut matched : Bool
 }
 
@@ -56,8 +56,8 @@ priv enum BoundedJoinPairPoll {
 ///|
 fn bounded_join_pair_cell(
   state : BoundedJoinPairs,
-  row : Int,
-  key : Int,
+  row : Int32,
+  key : Int32,
 ) -> Value? {
   let columns = state.keys[key]
   if row >= 0 {
@@ -70,9 +70,9 @@ fn bounded_join_pair_cell(
 ///|
 fn bounded_join_pair_compare(
   state : BoundedJoinPairs,
-  left : Int,
-  right : Int,
-) -> Result[Int?, RowIssue] {
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, RowIssue] {
   // The owning pair advance freshly checks both inputs on every call. This
   // source only retains immutable Text DATA from those same exact live reads;
   // it stores no availability decision across a poll or resume.

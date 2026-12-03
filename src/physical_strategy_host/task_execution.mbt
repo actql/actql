@@ -4,7 +4,7 @@
 /// Construction is private: callers cannot attach arbitrary completion hooks.
 struct TaskExecution {
   owner : StrategyOfferOwner
-  task : Int
+  task : Int32
   registration_key : String
   reservation : @resources.Reservation
   mut retained_bytes : (() -> Result[Int64, RunIssue])?
@@ -20,7 +20,7 @@ struct TaskExecution {
   numeric : Array[TaskNumericReduction]
   numeric_captures : Array[TaskNumericCapture]
   numeric_pending : Array[TaskNumericExecution]
-  numeric_occurrence_counts : Array[Int?]
+  numeric_occurrence_counts : Array[Int32?]
   mut numeric_sealed : Bool
   mut output_workspace_attached : Bool
 }
@@ -38,13 +38,13 @@ priv struct TaskNumericReduction {
 /// is the outcome returned by the selected common reduction, not a connector
 /// supplied summary.
 priv struct TaskNumericCapture {
-  selected : Int
-  occurrence : Int
+  selected : Int32
+  occurrence : Int32
   outcome : @numeric.Outcome
 }
 
 ///|
-fn numeric_reduction_slot_open(counts : Array[Int?], index : Int) -> Bool {
+fn numeric_reduction_slot_open(counts : Array[Int32?], index : Int32) -> Bool {
   counts.get(index).map(value => value is None).unwrap_or(false)
 }
 
@@ -52,7 +52,7 @@ fn numeric_reduction_slot_open(counts : Array[Int?], index : Int) -> Bool {
 /// No selected slot may reach either materializing completion form while its
 /// attempt-wide seal is open. A task without numeric slots needs no seal.
 fn numeric_reductions_ready_for_completion(
-  selected_count : Int,
+  selected_count : Int32,
   is_sealed : Bool,
 ) -> Bool {
   selected_count == 0 || is_sealed
@@ -86,7 +86,7 @@ fn select_declared_numeric_member(
 ///|
 fn select_task_numeric_reductions_from_declarations(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   declarations : Array[@connector.NumericReductionSupport],
 ) -> Array[TaskNumericReduction]? {
   if task < 0 || task >= run.graph.numeric_count() {
@@ -108,7 +108,7 @@ fn select_task_numeric_reductions_from_declarations(
 ///|
 fn[I] select_task_numeric_reductions(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   candidate : @connector.ManagedFixedComputeCandidate[I],
 ) -> Array[TaskNumericReduction]? {
   let declarations = []
@@ -128,7 +128,7 @@ fn[I] select_task_numeric_reductions(
 ///|
 fn select_fixed_task_numeric_reductions(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   candidate : @connector.FixedComputeCandidate,
 ) -> Array[TaskNumericReduction]? {
   let declarations = []
@@ -210,7 +210,7 @@ struct TaskRetainedAllocation {
 /// the common completion boundary.
 pub fn[T] start_captured_materializing_execution(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   prepared : @connector.PreparedExecution[T, RunIssue],
   resident? : ResidentExecution,
 ) -> Result[(T, TaskExecution), RunIssue] {
@@ -223,7 +223,7 @@ pub fn[T] start_captured_materializing_execution(
 /// installed Host's responsibility inside its prepared lifecycle.
 pub fn[I, T] start_captured_managed_execution(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   prepared : @connector.PreparedManagedExecution[I, T, RunIssue],
   transfer_limit? : Int64,
 ) -> Result[(T, TaskExecution), RunIssue] {
@@ -364,7 +364,7 @@ pub fn[I, T] start_captured_managed_execution(
 /// Actual execution starts only after the returned handle is registered.
 fn[T] start_task_execution(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   prepared : @connector.PreparedExecution[T, RunIssue],
   resident : ResidentExecution?,
 ) -> Result[(T, TaskExecution), RunIssue] {
@@ -622,7 +622,7 @@ pub fn task_execution_registration_key(
 pub fn task_execution_numeric_reduction_count(
   run : CapturedDAG,
   execution : TaskExecution,
-) -> Int? {
+) -> Int32? {
   if task_execution_matches(run, execution) {
     Some(execution.numeric.length())
   } else {
@@ -637,12 +637,12 @@ pub fn task_execution_numeric_reduction_count(
 pub fn execute_task_numeric_reduction_for_slot(
   run : CapturedDAG,
   execution : TaskExecution,
-  step : Int,
+  step : Int32,
   name : String,
-  occurrence : Int,
+  occurrence : Int32,
   contributors : Array[Double],
-  expected_count : Int,
-  max_work : Int,
+  expected_count : Int32,
+  max_work : Int32,
 ) -> Result[@numeric.Outcome, @numeric.ReductionIssue]? {
   let pending = match
     start_task_numeric_reduction_for_slot(
@@ -675,9 +675,9 @@ pub fn execute_task_numeric_reduction_for_slot(
 pub fn seal_task_numeric_reduction_slot(
   run : CapturedDAG,
   execution : TaskExecution,
-  step : Int,
+  step : Int32,
   name : String,
-  occurrence_count : Int,
+  occurrence_count : Int32,
 ) -> Bool {
   if !task_execution_matches(run, execution) ||
     execution.disposed ||
@@ -740,7 +740,7 @@ pub fn seal_task_numeric_reductions(
 pub fn task_execution_numeric_capture_count(
   run : CapturedDAG,
   execution : TaskExecution,
-) -> Int? {
+) -> Int32? {
   if task_execution_matches(run, execution) {
     Some(execution.numeric_captures.length())
   } else {
@@ -752,8 +752,8 @@ pub fn task_execution_numeric_capture_count(
 pub fn task_execution_numeric_capture_work(
   run : CapturedDAG,
   execution : TaskExecution,
-  index : Int,
-) -> Int? {
+  index : Int32,
+) -> Int32? {
   if !task_execution_matches(run, execution) {
     return None
   }
@@ -766,7 +766,7 @@ pub fn task_execution_numeric_capture_work(
 pub fn task_execution_numeric_reduction_slot_cid(
   run : CapturedDAG,
   execution : TaskExecution,
-  index : Int,
+  index : Int32,
 ) -> String? {
   if !task_execution_matches(run, execution) {
     return None
@@ -780,7 +780,7 @@ pub fn task_execution_numeric_reduction_slot_cid(
 pub fn task_execution_numeric_reduction_member_cid(
   run : CapturedDAG,
   execution : TaskExecution,
-  index : Int,
+  index : Int32,
 ) -> String? {
   if !task_execution_matches(run, execution) {
     return None
@@ -840,7 +840,7 @@ pub fn grow_task_execution_workspace(
   run : CapturedDAG,
   execution : TaskExecution,
   scratch : Int64,
-  retained? : Int64? = None,
+  retained~ : Int64? = None,
 ) -> Result[Unit, @resources.LedgerIssue] {
   if !task_execution_matches(run, execution) {
     return Err(ForeignOwner)

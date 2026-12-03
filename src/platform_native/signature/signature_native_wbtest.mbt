@@ -10,16 +10,16 @@ test "native Ed25519 verification uses the configured crypto library" {
   let signature = "5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc-" +
     "bRr0lv18FlbviRlUUFDjnoQCw"
   assert_eq(
-    library.verify_ed25519(public_key, Bytes::new(0), signature),
+    library.verify_ed25519(public_key, Bytes::make(0, b'\x00'), signature),
     Ok(true),
   )
   let altered = "A" + signature[1:].to_owned()
   assert_eq(
-    library.verify_ed25519(public_key, Bytes::new(0), altered),
+    library.verify_ed25519(public_key, Bytes::make(0, b'\x00'), altered),
     Ok(false),
   )
   assert_eq(
-    library.verify_ed25519(public_key, Bytes::new(0), signature + "="),
+    library.verify_ed25519(public_key, Bytes::make(0, b'\x00'), signature + "="),
     Err(InvalidInput),
   )
 }
@@ -183,7 +183,10 @@ test "native HMAC authenticates exact bytes with independent RFC 4231 vectors" {
     library.verify_hmac_sha256(key, @utf8.encode("e\u0301\n"), decomposed),
     Ok(false),
   )
-  assert_eq(library.hmac_sha256(Bytes::new(0), b"message"), Err(InvalidInput))
+  assert_eq(
+    library.hmac_sha256(Bytes::make(0, b'\x00'), b"message"),
+    Err(InvalidInput),
+  )
   assert_eq(
     library.hmac_sha256(Bytes::make(4097, 0), b"message"),
     Err(InvalidInput),

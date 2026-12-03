@@ -2,9 +2,9 @@
 // Existing checked Mapping and standard Host limits. These requirement tests
 // issue no operational admission, Allow, Preview, imported child or Ledger.
 fn installed_effect_managed_fixture(
-  rows? : String = "[{\"id\":1}]",
-  suffix? : Bool = false,
-  selected_environment? : @checked.CheckEnvironment? = None,
+  rows~ : String = "[{\"id\":1}]",
+  suffix~ : Bool = false,
+  selected_environment~ : @checked.CheckEnvironment? = None,
 ) -> @publication_host.PreparedClientEffectComputation {
   let environment = match selected_environment {
     Some(value) => value

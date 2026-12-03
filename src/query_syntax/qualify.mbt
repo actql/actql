@@ -13,8 +13,8 @@ fn QueryParser::qualify_expression(
 fn QueryParser::window_expression(
   self : QueryParser,
   prefix : String,
-  aggregate_prefix? : String? = None,
-  stop_before_star? : Bool = false,
+  aggregate_prefix~ : String? = None,
+  stop_before_star~ : Bool = false,
 ) -> (Expression, Array[Projection], Array[(NamePart, AggregateCall)]) raise QueryAbort {
   let windows : Array[Projection] = []
   let calls : Array[(NamePart, AggregateCall)] = []
@@ -28,9 +28,9 @@ fn QueryParser::window_expression(
     ),
   }
   let primary = fn(
-    index : Int,
+    index : Int32,
     limits : ExpressionLimits,
-  ) -> Result[(NamePart, Int, Int, Int)?, Diagnostic] {
+  ) -> Result[(NamePart, Int32, Int32, Int32)?, Diagnostic] {
     let parser : QueryParser = {
       source: self.source,
       limits: {

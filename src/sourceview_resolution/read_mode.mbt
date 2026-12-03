@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModeIssueKind {
   InvalidLimits
   WorkLimit
@@ -6,7 +7,7 @@ pub(all) enum ModeIssueKind {
   UnsupportedWatch
   AuthoredKeyedScan
   UnboundedKeyedMode
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct ModeIssue {
@@ -15,17 +16,19 @@ pub(all) struct ModeIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModeOrigin {
   AuthoredMode
   ContractDefault
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModeObligation {
   RuntimeModeSupport
   BoundedChangesRange
   SourceStateRequirement
-} derive(Eq, Debug)
+}
 
 ///|
 struct DirectMode {
@@ -33,7 +36,7 @@ struct DirectMode {
   mode : @environment.SourceReadMode
   origin : ModeOrigin
   source : @decode.Cursor
-  work : Int
+  work : Int32
   checkpoint : ModeCheckpoint?
 }
 
@@ -48,7 +51,7 @@ struct KeyedMode {
 /// response completeness, request fields and left-side bounds are separate.
 pub fn select_keyed_mode(
   input : ResolvedInput,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[KeyedMode, ModeIssue] {
   let source = input.declaration.source
   if max_work < 0 {
@@ -86,7 +89,7 @@ pub fn keyed_mode_contract(v : KeyedMode) -> @environment.SourceReadMode {
 }
 
 ///|
-pub fn keyed_mode_work(v : KeyedMode) -> Int {
+pub fn keyed_mode_work(v : KeyedMode) -> Int32 {
   v.selected.work + 1
 }
 
@@ -114,7 +117,7 @@ priv suberror ModeStop {
 ///|
 fn mode_charge(
   b : Budget,
-  n : Int,
+  n : Int32,
   source : @decode.Cursor,
 ) -> Unit raise ModeStop {
   if n > b.work {
@@ -129,7 +132,7 @@ fn mode_charge(
 /// max_work bounds this pass only; the owning resolution keeps its own usage.
 pub fn select_direct_mode(
   input : ResolvedInput,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[DirectMode, ModeIssue] {
   let source = input.declaration.source
   if max_work < 0 {
@@ -249,7 +252,7 @@ pub fn mode_source(v : DirectMode) -> @decode.Cursor {
 }
 
 ///|
-pub fn mode_work(v : DirectMode) -> Int {
+pub fn mode_work(v : DirectMode) -> Int32 {
   v.work
 }
 

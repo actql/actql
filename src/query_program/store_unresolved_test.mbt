@@ -10,11 +10,11 @@ test "unpublished STORE never compiles as its ordinary Relation prefix" {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
     let context = { ..fixture_context(), inputs: [], }
     assert_true(
-      compile(query, context, construction_limits())
+      @query_program.compile(query, context, construction_limits())
       is Err(StoreTargetBinding(UnresolvedTarget)),
     )
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.single_query_script(query),
         context,
         construction_limits(),

@@ -2,11 +2,11 @@
 /// Native-only import bounds. Logical guards, output admission and completion
 /// remain owned by the portable DuckDB Compute attempt.
 pub(all) struct NativeComputeImportLimits {
-  max_rows : Int
-  max_cells : Int
-  max_parameters : Int
-  max_sql_bytes : Int
-  max_batch_rows : Int
+  max_rows : Int32
+  max_cells : Int32
+  max_parameters : Int32
+  max_sql_bytes : Int32
+  max_batch_rows : Int32
 }
 
 ///|
@@ -37,8 +37,8 @@ pub(all) enum NativeComputeExecutionIssue {
 priv struct NativeComputeRetainedOutput {
   file : @retained_file.NativeRetainedTaskFile
   wire : @execution.RowWireLimits
-  max_batch_bytes : Int
-  max_chunk_rows : Int
+  max_batch_bytes : Int32
+  max_chunk_rows : Int32
 }
 
 ///|
@@ -47,7 +47,7 @@ priv struct NativeComputeRetainedOutput {
 struct NativeComputeRetainedInput {
   file : @retained_file.NativeRetainedTaskFile
   wire : @execution.RowWireLimits
-  max_batch_bytes : Int
+  max_batch_bytes : Int32
 }
 
 ///|
@@ -60,13 +60,13 @@ pub(all) struct NativeComputeFailure {
 
 ///|
 priv struct NativeComputeImportPlan {
-  port : Int
+  port : Int32
   imported : @duckdb.FixedImport
-  rows : Int
-  columns : Int
-  batch_rows : Int
+  rows : Int32
+  columns : Int32
+  batch_rows : Int32
   batch_sql : String
-  tail_rows : Int
+  tail_rows : Int32
   tail_sql : String
 }
 
@@ -150,9 +150,9 @@ fn native_compute_import_plans(
       })
       continue
     }
-    let requested = Int::min(
+    let requested = Int32::min(
       rows,
-      Int::min(limits.max_batch_rows, limits.max_parameters / columns),
+      Int32::min(limits.max_batch_rows, limits.max_parameters / columns),
     )
     let (batch_rows, batch_sql) = match
       @duckdb.fixed_import_batch_insert_sql(
@@ -199,7 +199,7 @@ fn run_native_compute_command(
   database : @native_duckdb.Database,
   sql : String,
   parameters : Array[@duckdb.PhysicalParameter],
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[Unit, NativeComputeExecutionIssue] {
   let query = match database.prepare_stream_query(sql, 1, 1L, 1, max_bytes) {
     Ok(value) => value
@@ -246,7 +246,7 @@ fn run_native_compute_command(
 fn execute_native_compute_import(
   database : @native_duckdb.Database,
   plan : NativeComputeImportPlan,
-  max_bytes : Int,
+  max_bytes : Int32,
   attempt? : @duckdb_compute.DuckDBComputeAttempt,
   retained_source? : (@execution.ProducerRead) -> NativeComputeRetainedInput?,
 ) -> Result[Unit, NativeComputeExecutionIssue] {
@@ -313,9 +313,9 @@ fn execute_native_compute_import(
 /// descriptor with the producer holding's cleanup owner.
 fn read_native_retained_rows(
   source : NativeComputeRetainedInput,
-  expected_rows : Int,
+  expected_rows : Int32,
   reader_open : Ref[Bool],
-  on_bytes : (Int) -> Result[Unit, NativeComputeExecutionIssue],
+  on_bytes : (Int32) -> Result[Unit, NativeComputeExecutionIssue],
   on_row : (String) -> Result[Unit, NativeComputeExecutionIssue],
 ) -> Result[Unit, NativeComputeExecutionIssue] {
   if source.max_batch_bytes <= 0 ||
@@ -323,12 +323,12 @@ fn read_native_retained_rows(
     source.max_batch_bytes > source.wire.max_bytes {
     return Err(RuntimeState)
   }
-  let frame_bytes = Int::min(65536, source.max_batch_bytes)
+  let frame_bytes = Int32::min(65536, source.max_batch_bytes)
   let frames = match
     @publication.prepare_durable_result_row_frames(
       source.wire.max_bytes,
       expected_rows,
-      Int::min(16777216, source.max_batch_bytes),
+      Int32::min(16777216, source.max_batch_bytes),
       source.wire.max_depth,
       frame_bytes,
     ) {
@@ -398,7 +398,7 @@ fn execute_native_compute_retained_import(
   attempt : @duckdb_compute.DuckDBComputeAttempt,
   plan : NativeComputeImportPlan,
   source : NativeComputeRetainedInput,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[Unit, NativeComputeExecutionIssue] {
   if source.max_batch_bytes <= 0 ||
     source.file.stored_bytes() is None ||
@@ -480,10 +480,10 @@ fn execute_native_compute_retained_import(
 fn convert_native_retained_result_for_publication(
   output : @execution.CompletedOutput,
   source : NativeComputeRetainedInput,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[@execution.CompletedOutput, NativeComputeExecutionIssue] {
   if source.max_batch_bytes <= 0 ||
     source.max_batch_bytes > source.wire.max_bytes ||
@@ -498,13 +498,13 @@ fn convert_native_retained_result_for_publication(
     Ok(value) => value
     Err(issue) => return Err(RetainedImport(issue))
   }
-  let row_bytes = Int::min(source.max_batch_bytes, max_batch_bytes)
-  let frame_bytes = Int::min(65536, row_bytes)
+  let row_bytes = Int32::min(source.max_batch_bytes, max_batch_bytes)
+  let frame_bytes = Int32::min(65536, row_bytes)
   let frames = match
     @publication.prepare_durable_result_row_frames(
       source.wire.max_bytes,
       rows,
-      Int::min(16777216, row_bytes),
+      Int32::min(16777216, row_bytes),
       source.wire.max_depth,
       frame_bytes,
     ) {
@@ -719,7 +719,7 @@ fn execute_native_compute_query(
               @duckdb_compute.drain_duckdb_compute_stream_batch(
                 attempt,
                 output.max_batch_bytes,
-                Int::min(64, output.max_chunk_rows),
+                Int32::min(64, output.max_chunk_rows),
               ) {
               Ok(Some(batch)) =>
                 match output.file.append(batch) {

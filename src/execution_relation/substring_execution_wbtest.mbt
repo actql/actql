@@ -69,7 +69,7 @@ test "substring applies strict NULL after every demanded child" {
 }
 
 ///|
-fn substring_text_expression(length? : Bool = true) -> @lower.Expression {
+fn substring_text_expression(length~ : Bool = true) -> @lower.Expression {
   let body = "{\"substring\":{\"value\":{\"field\":\"payload\"},\"start\":{\"literal\":-128}" +
     (if length { ",\"length\":{\"literal\":64}" } else { "" }) +
     "}}"
@@ -91,7 +91,7 @@ fn substring_text_expression(length? : Bool = true) -> @lower.Expression {
 fn substring_text_frame(
   logical : LogicalBudget,
   workspace : RowWorkspace,
-  length? : Bool = true,
+  length~ : Bool = true,
 ) -> ExpressionFrame {
   expression_frame(
     substring_text_expression(length~),

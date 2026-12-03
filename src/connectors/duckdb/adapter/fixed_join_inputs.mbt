@@ -19,8 +19,8 @@ pub fn prepare_fixed_join_inputs(
   query : NativeInnerJoin,
   inputs : Array[@execution.ProducerRead],
   validation_limits : @execution.FixedJoinValidationLimits,
-  max_columns : Int,
-  max_sql_bytes : Int,
+  max_columns : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[FixedJoinInputs, FixedJoinInputIssue] {
   if max_columns < 0 ||
     max_sql_bytes < 0 ||
@@ -80,14 +80,14 @@ pub fn fixed_join_inputs_query(value : FixedJoinInputs) -> NativeInnerJoin {
 }
 
 ///|
-pub fn fixed_join_import_count(value : FixedJoinInputs) -> Int {
+pub fn fixed_join_import_count(value : FixedJoinInputs) -> Int32 {
   value.imports.length()
 }
 
 ///|
 pub fn fixed_join_import_at(
   value : FixedJoinInputs,
-  port : Int,
+  port : Int32,
 ) -> FixedImport? {
   value.imports.get(port)
 }

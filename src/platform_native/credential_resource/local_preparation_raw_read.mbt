@@ -42,7 +42,7 @@ pub fn bind_native_local_preparation_raw_lookup(
   scope : @credential.LocalPreparationCredentialScope,
   authorize : (NativeLocalPreparationCredentialAuthorization) -> Bool,
   current : () -> Bool,
-  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
+  access~ : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[NativeLocalPreparationRawLookup, NativeCredentialResourceIssue] {
   bind_native_local_preparation_raw_lookup_with_clock(
     database,
@@ -65,7 +65,7 @@ fn bind_native_local_preparation_raw_lookup_with_clock(
   authorize : (NativeLocalPreparationCredentialAuthorization) -> Bool,
   current : () -> Bool,
   clock : () -> Int64,
-  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
+  access~ : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[NativeLocalPreparationRawLookup, NativeCredentialResourceIssue] {
   if !local_preparation_raw_lookup_scope_matches(grant, scope) {
     return Err(Credential(@credential.CredentialGrantInactive))

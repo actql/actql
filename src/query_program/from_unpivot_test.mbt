@@ -33,7 +33,11 @@ test "SQL FROM UNPIVOT reaches the existing checked operation" {
       fail("FROM UNPIVOT syntax refusal: " + reason)
     Err(_) => fail("unexpected FROM UNPIVOT parse refusal")
   }
-  let actual = compile(query, join_order_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   match
     @check.check_parsed(
       actual,
@@ -80,7 +84,7 @@ test "FROM UNPIVOT matches independent producer and consumer stages" {
     @check.check_parsed(expected, check_environment(), None, check_limits())
     is Checked(_),
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT value,label FROM t UNPIVOT INCLUDE NULLS(value FOR label IN(x,y)) ORDER BY label,value",
       syntax_limits(),
@@ -104,7 +108,7 @@ test "FROM UNPIVOT preserves aliases derived tables CTEs and both JOIN ports" {
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
     let actual = match
-      compile(query, join_order_context(), construction_limits()) {
+      @query_program.compile(query, join_order_context(), construction_limits()) {
       Ok(program) => program
       Err(UnsupportedCte) => fail("UnsupportedCte: " + source)
       Err(UnsupportedProjection) => fail("UnsupportedProjection: " + source)
@@ -140,7 +144,7 @@ test "FROM UNPIVOT keeps NULL inclusion and empty typed input" {
       "SELECT value,label FROM (SELECT element AS x,element AS y FROM UNNEST([NULL,1,1]) element) UNPIVOT EXCLUDE NULLS(value FOR label IN(x,y)) ORDER BY label,value",
       "SELECT value,label FROM (SELECT x,y FROM t WHERE FALSE) UNPIVOT INCLUDE NULLS(value FOR label IN(x,y)) ORDER BY label,value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -169,7 +173,7 @@ test "FROM UNPIVOT does not restore consumed columns or its old input range" {
       "SELECT old.x FROM t old UNPIVOT(value FOR label IN(x,y)) shaped", "SELECT x FROM t UNPIVOT(value FOR label IN(x,y))",
       "SELECT shaped.x FROM t UNPIVOT(value FOR label IN(x,y)) shaped",
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -190,7 +194,7 @@ test "FROM UNPIVOT preserves typed value-table and destination refusals" {
       "WITH a AS (FROM UNNEST([1,2]) element) SELECT value,label FROM a UNPIVOT(value FOR label IN(a))",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -200,7 +204,7 @@ test "FROM UNPIVOT preserves typed value-table and destination refusals" {
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT * FROM t UNPIVOT(value FOR VALUE IN(x,y))",
         syntax_limits(),

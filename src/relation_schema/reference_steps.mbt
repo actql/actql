@@ -32,9 +32,9 @@ pub fn reference_comparison_construction_extent() -> @shape.CollectionConstructi
 pub fn compare_reference_fragment(
   left : FieldName,
   right : FieldName,
-  offset : Int,
-  allowance : Int,
-) -> (Int?, Int, Int) {
+  offset : Int32,
+  allowance : Int32,
+) -> (Int32?, Int32, Int32) {
   if offset < 0 || allowance < 0 {
     return (None, offset, 0)
   }

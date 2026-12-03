@@ -3,16 +3,16 @@
 /// formal publication. Keeping the complete limit set portable prevents an
 /// adapter from silently weakening identity or schema admission.
 pub(all) struct PublicationOutputExportLimits {
-  max_result_fields : Int
-  max_result_mapping_work : Int
-  max_result_order_work : Int
-  max_result_workspace_entries : Int
-  max_rows : Int
+  max_result_fields : Int32
+  max_result_mapping_work : Int32
+  max_result_order_work : Int32
+  max_result_workspace_entries : Int32
+  max_rows : Int32
   values : @execution.ValueLimits
   payload_wire : @execution.RowWireLimits
   logical_wire : @execution.RowWireLimits
   schema : @execution.RelationSchemaIdentityLimits
-  max_batch_bytes : Int
+  max_batch_bytes : Int32
 }
 
 ///|
@@ -38,7 +38,7 @@ enum PublicationResultRetention {
   Any(@strategy.CapturedAnyResultBorrow)
   EffectResult(
     @strategy.CapturedAnyResultBorrow,
-    @execution.ManagedResultOccurrence
+    @execution.ManagedResultOccurrence,
   )
 }
 
@@ -48,8 +48,8 @@ struct PublicationOutputExport {
   mut retained : PublicationResultRetention?
   replay_values : @execution.ValueLimits
   replay_wire : @execution.RowWireLimits
-  max_batch_bytes : Int
-  max_snapshot_workspace : Int
+  max_batch_bytes : Int32
+  max_snapshot_workspace : Int32
   definition : @publication.PublicationContract?
   declared_fields : Array[String]?
   mut receipt : @execution.CompletedRelationExportReceipt?
@@ -83,7 +83,7 @@ pub fn PublicationOutputExport::matches_captured_run(
 pub fn borrow_captured_effect_result_publication_export(
   captured : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectInputs,
-  result : Int,
+  result : Int32,
   exported : @strategy.CapturedEffectLocalResultExport,
   stream : @execution.CompletedOutputExport,
   receipt : @execution.CompletedRelationExportReceipt,
@@ -183,7 +183,11 @@ fn PublicationOutputExport::retained_effect_result_available(
 /// It exists so a Store can receive bytes only after the exact semantic and
 /// publication bindings are known.
 priv enum PublicationOutputReplayOrigin {
-  Completed(@execution.CompletedOutputExport, (String, Int, Int, Int), Int)
+  Completed(
+    @execution.CompletedOutputExport,
+    (String, Int32, Int32, Int32),
+    Int32,
+  )
   Captured(@publication.CapturedSnapshotPayload)
 }
 
@@ -231,7 +235,7 @@ pub fn prepare_publication_output_export(
 /// until the export and every downstream borrow are finished.
 pub fn prepare_acquired_task_publication_export(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   source : @query.CapturedInputSource,
   limits : PublicationOutputExportLimits,
 ) -> Result[PublicationOutputExport, PublicationOutputExportIssue] {
@@ -317,7 +321,7 @@ pub fn prepare_result_publication_export(
 /// the Host/Program publication limit retained by the checked occurrence.
 fn captured_result_publication_row_ceiling(
   graph : @strategy.CheckedDAG,
-  result : Int,
+  result : Int32,
   occurrence : @execution.ManagedResultOccurrence,
 ) -> Int64 {
   guard @strategy.graph_result_task(graph, result) is Some(task) &&
@@ -354,10 +358,10 @@ fn captured_result_publication_row_ceiling(
 /// Result lookup, projection, and ordering are fixed before any bytes escape.
 pub fn prepare_captured_result_publication_export(
   run : @strategy.CapturedDAG,
-  result : Int,
+  result : Int32,
   limits : PublicationOutputExportLimits,
   converted_output? : @execution.CompletedOutput,
-  max_pins? : Int = 0,
+  max_pins~ : Int32 = 0,
 ) -> Result[PublicationOutputExport, PublicationOutputExportIssue] {
   let graph = @strategy.captured_dag_graph(run)
   guard @strategy.graph_result_task(graph, result) is Some(task) else {
@@ -527,7 +531,7 @@ pub fn prepare_all_captured_result_publication_exports(
   run : @strategy.CapturedDAG,
   limits : PublicationOutputExportLimits,
   converted_outputs? : Array[@execution.CompletedOutput?],
-  max_pins? : Int = 0,
+  max_pins~ : Int32 = 0,
 ) -> Result[Array[PublicationOutputExport], PublicationOutputExportIssue] {
   let graph = @strategy.captured_dag_graph(run)
   if converted_outputs is Some(values) &&
@@ -596,7 +600,7 @@ pub fn PublicationOutputExport::replay(
 ///|
 pub fn PublicationOutputReplay::next(
   self : PublicationOutputReplay,
-  batch? : Bool = false,
+  batch~ : Bool = false,
 ) -> Result[String?, PublicationOutputExportIssue] {
   if self.finished {
     return Err(InvalidState)
@@ -626,10 +630,10 @@ pub fn PublicationOutputReplay::next(
 /// work is reported even when the original cursor refuses the next row.
 pub fn PublicationOutputReplay::advance(
   self : PublicationOutputReplay,
-  quantum : Int,
+  quantum : Int32,
 ) -> (
   @execution.CompletedOutputExportAdvance?,
-  Int,
+  Int32,
   PublicationOutputExportIssue?,
 ) {
   if self.finished {
@@ -661,7 +665,7 @@ pub fn PublicationOutputReplay::rows_complete(
 ///|
 pub fn prepare_captured_snapshot_payload_replay(
   snapshot : @publication.CapturedResultSnapshot,
-  chunk_bytes : Int,
+  chunk_bytes : Int32,
 ) -> Result[PublicationOutputReplay, PublicationOutputExportIssue] {
   @publication.start_captured_result_snapshot_payload(snapshot, chunk_bytes)
   .map(stream => {
@@ -721,7 +725,7 @@ pub fn PublicationOutputReplay::cancel(self : PublicationOutputReplay) -> Unit {
 ///|
 pub fn PublicationOutputExport::next(
   self : PublicationOutputExport,
-  batch? : Bool = false,
+  batch~ : Bool = false,
 ) -> Result[String?, PublicationOutputExportIssue] {
   if self.receipt is Some(_) || self.retained is Some(EffectResult(_, _)) {
     return Err(InvalidState)
@@ -737,11 +741,11 @@ pub fn PublicationOutputExport::next(
 /// substitute for that physical reservation.
 pub fn PublicationOutputExport::advance(
   self : PublicationOutputExport,
-  quantum : Int,
-  batch? : Bool = false,
+  quantum : Int32,
+  batch~ : Bool = false,
 ) -> (
   @execution.CompletedOutputExportAdvance?,
-  Int,
+  Int32,
   PublicationOutputExportIssue?,
 ) {
   if self.receipt is Some(_) || self.retained is Some(EffectResult(_, _)) {
@@ -760,12 +764,12 @@ pub fn PublicationOutputExport::advance(
 ///|
 fn advance_publication_output_stream(
   stream : @execution.CompletedOutputExport,
-  quantum : Int,
-  slots : Int,
+  quantum : Int32,
+  slots : Int32,
   batch : Bool,
 ) -> (
   @execution.CompletedOutputExportAdvance?,
-  Int,
+  Int32,
   PublicationOutputExportIssue?,
 ) {
   let result = @execution.advance_completed_output_export(
@@ -814,7 +818,7 @@ pub fn PublicationOutputExport::finish(
 ///|
 fn PublicationOutputExport::content_identity(
   self : PublicationOutputExport,
-) -> Result[(String, Int, Int, Int), PublicationOutputExportIssue] {
+) -> Result[(String, Int32, Int32, Int32), PublicationOutputExportIssue] {
   guard self.receipt is Some(receipt) else { return Err(InvalidState) }
   Ok(
     @execution.output_stream_identity(
@@ -833,21 +837,21 @@ pub fn PublicationOutputExport::content_cid(
 ///|
 pub fn PublicationOutputExport::content_bytes(
   self : PublicationOutputExport,
-) -> Result[Int, PublicationOutputExportIssue] {
+) -> Result[Int32, PublicationOutputExportIssue] {
   self.content_identity().map(value => value.1)
 }
 
 ///|
 pub fn PublicationOutputExport::content_nodes(
   self : PublicationOutputExport,
-) -> Result[Int, PublicationOutputExportIssue] {
+) -> Result[Int32, PublicationOutputExportIssue] {
   self.content_identity().map(value => value.2)
 }
 
 ///|
 pub fn PublicationOutputExport::row_count(
   self : PublicationOutputExport,
-) -> Result[Int, PublicationOutputExportIssue] {
+) -> Result[Int32, PublicationOutputExportIssue] {
   self.content_identity().map(value => value.3)
 }
 
@@ -891,21 +895,35 @@ pub fn PublicationOutputExport::result_schema_wire(
 pub fn PublicationOutputExport::result_fields(
   self : PublicationOutputExport,
 ) -> Result[Array[String], PublicationOutputExportIssue] {
+  self.result_field_names_view().map(fields => fields.to_owned())
+}
+
+///|
+pub fn PublicationOutputExport::fixed_result_fields(
+  self : PublicationOutputExport,
+) -> Result[FixedArray[String], PublicationOutputExportIssue] {
+  self.result_field_names_view().map(fields => FixedArray::from_array(fields))
+}
+
+///|
+fn PublicationOutputExport::result_field_names_view(
+  self : PublicationOutputExport,
+) -> Result[ArrayView[String], PublicationOutputExportIssue] {
   guard self.receipt is Some(receipt) else { return Err(InvalidState) }
   // The receipt enumerates the canonical schema map. A checked Result's field
   // declaration supplies presentation order, independently of payload key order.
+  let exported = @execution.completed_relation_export_field_names_view(receipt)
   match self.declared_fields {
     Some(fields) => {
-      let exported = @execution.completed_relation_export_field_names(receipt)
       guard fields.length() == exported.length() else {
         return Err(InvalidState)
       }
       for field in fields {
         guard exported.contains(field) else { return Err(InvalidState) }
       }
-      Ok(fields.copy())
+      Ok(fields[:])
     }
-    None => Ok(@execution.completed_relation_export_field_names(receipt))
+    None => Ok(exported)
   }
 }
 
@@ -920,7 +938,7 @@ pub fn PublicationOutputExport::codec_contract_cid(
 ///|
 pub fn PublicationOutputExport::schema_usage(
   self : PublicationOutputExport,
-) -> Result[(Int, Int, Int), PublicationOutputExportIssue] {
+) -> Result[(Int32, Int32, Int32), PublicationOutputExportIssue] {
   guard self.receipt is Some(receipt) else { return Err(InvalidState) }
   Ok(
     @execution.relation_schema_usage(
@@ -943,6 +961,17 @@ pub fn PublicationOutputExport::measurement(
 }
 
 ///|
+pub fn PublicationOutputExport::fixed_measurement(
+  self : PublicationOutputExport,
+) -> Result[
+  @execution.CompletedRelationExportFixedMeasurement,
+  PublicationOutputExportIssue,
+] {
+  guard self.receipt is Some(receipt) else { return Err(InvalidState) }
+  Ok(@execution.completed_relation_export_fixed_measurement(receipt))
+}
+
+///|
 /// Measure the same three public Result metadata bodies before they allocate.
 /// The original Definition and finished receipt supply the selected Result.
 pub fn PublicationOutputExport::captured_effect_metadata_geometry(
@@ -950,9 +979,9 @@ pub fn PublicationOutputExport::captured_effect_metadata_geometry(
   invocation : @publication.PublicationContract,
   retention : @publication.PublicationContract,
   refs : (String, Array[String], String, String, String),
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @encode.EncodingConstructionGeometry)],
   PublicationOutputExportIssue,
@@ -975,9 +1004,9 @@ pub fn PublicationOutputExport::captured_managed_metadata_geometry(
   invocation : @publication.PublicationContract,
   retention : @publication.PublicationContract,
   refs : (String, Array[String], String, String, String),
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @encode.EncodingConstructionGeometry)],
   PublicationOutputExportIssue,
@@ -998,9 +1027,9 @@ fn PublicationOutputExport::result_metadata_geometry(
   invocation : @publication.PublicationContract,
   retention : @publication.PublicationContract,
   refs : (String, Array[String], String, String, String),
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @encode.EncodingConstructionGeometry)],
   PublicationOutputExportIssue,
@@ -1046,8 +1075,8 @@ fn PublicationOutputExport::result_metadata_geometry(
 /// compilation. The caller funds this depth-bounded walk before entry.
 pub fn PublicationOutputExport::captured_effect_metadata_retained_bytes(
   self : PublicationOutputExport,
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
 ) -> Int64? {
   guard self.retained is Some(EffectResult(_, _)) &&
     self.evidence is Some(evidence) &&
@@ -1086,9 +1115,9 @@ pub fn PublicationOutputExport::issue_result_evidence(
   scope_cid : String,
   effective_data_policy_cid : String,
   authority_scope_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, PublicationOutputExportIssue] {
   guard self.retained_effect_result_available() && self.receipt is Some(receipt) else {
     return Err(InvalidState)
@@ -1157,9 +1186,9 @@ pub fn PublicationOutputExport::issue_artifact(
   self : PublicationOutputExport,
   invocation : @publication.PublicationContract,
   retention : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, PublicationOutputExportIssue] {
   guard self.retained_effect_result_available() && self.receipt is Some(receipt) else {
     return Err(InvalidState)
@@ -1188,9 +1217,9 @@ pub fn PublicationOutputExport::issue_artifact(
 ///|
 pub fn PublicationOutputExport::admit_captured_snapshot(
   self : PublicationOutputExport,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.CapturedResultSnapshot, PublicationOutputExportIssue] {
   let preparation = match
     self.start_captured_snapshot(max_wire_bytes, max_nodes, max_depth) {

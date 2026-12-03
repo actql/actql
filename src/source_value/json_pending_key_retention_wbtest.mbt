@@ -39,8 +39,8 @@ test "pending key is retained before the next value node is admitted" {
   assert_true(!@shape.admit_key(keys, "a"))
   assert_true(!@shape.admit_key(keys, "b"))
   assert_eq(parser.path, [Key("b")])
+  parser.path.clear()
   assert_eq(error.path, Some([Key("b")]))
-  assert_true(!physical_equal(parser.path, error.path.unwrap()))
   guard error.location is Source(span) else { fail("source location missing") }
   assert_eq(span.start_byte, 14)
   assert_eq(span.end_byte, 14)
@@ -73,8 +73,8 @@ test "unfinished container owners survive the depth failure before a source tree
     assert_eq(frame.key.map(pair => pair.0), Some(name))
     assert_true(!@shape.admit_key(keys, name))
   }
+  parser.path.clear()
   assert_eq(error.path, Some([Key("outer"), Key("inner")]))
-  assert_true(!physical_equal(parser.path, error.path.unwrap()))
   guard error.location is Source(span) else { fail("source location missing") }
   assert_eq(span.start_byte, 18)
   assert_eq(span.end_byte, 18)

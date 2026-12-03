@@ -9,35 +9,35 @@ import {
 }
 
 // Values
-pub fn[T] admit_captured_json(T, JsonDataReader[T], ParseLimits, program_keys? : Bool, normalize_keys? : Bool, source_path? : String, max_key_units_out? : @ref.Ref[Int]?) -> Result[ParsedSource, ParseError]
+pub fn[T] admit_captured_json(T, JsonDataReader[T], ParseLimits, program_keys? : Bool, normalize_keys? : Bool, source_path? : String, max_key_units_out? : @ref.Ref[Int32]?) -> Result[ParsedSource, ParseError]
 
-pub fn advance_json_parse(JsonParse, Int) -> Result[JsonParsePoll, JsonParseControlIssue]
+pub fn advance_json_parse(JsonParse, Int32) -> Result[JsonParsePoll, JsonParseControlIssue]
 
-pub fn advance_json_source_preflight(JsonSourcePreflight, Int) -> Result[JsonSourcePreflightPoll, JsonSourcePreflightIssue]
+pub fn advance_json_source_preflight(JsonSourcePreflight, Int32) -> Result[JsonSourcePreflightPoll, JsonSourcePreflightIssue]
 
 pub fn cancel_json_parse(JsonParse) -> Unit
 
 pub fn cancel_json_source_preflight(JsonSourcePreflight) -> Unit
 
-pub fn captured_json_construction_extent(Int, Int, normalize_keys? : Bool, key_units? : Int64, max_key_units? : Int) -> JsonLiteralConstructionExtent?
+pub fn captured_json_construction_extent(Int32, Int32, normalize_keys? : Bool, key_units? : Int64, max_key_units? : Int32) -> JsonLiteralConstructionExtent?
 
-pub fn indexed_source_dependency_extent(Int, Int, Int, Int64) -> IndexedSourceDependencyExtent?
+pub fn indexed_source_dependency_extent(Int32, Int32, Int32, Int64) -> IndexedSourceDependencyExtent?
 
-pub fn json_construction_extent(Int, Int, Int, normalize_keys~ : Bool) -> JsonLiteralConstructionExtent?
+pub fn json_construction_extent(Int32, Int32, Int32, normalize_keys~ : Bool) -> JsonLiteralConstructionExtent?
 
-pub fn json_index_borrowed_construction_extent(Int, Int, Int64, keep_spans~ : Bool, string_nodes? : Int?) -> JsonLiteralConstructionExtent?
+pub fn json_index_borrowed_construction_extent(Int32, Int32, Int64, keep_spans~ : Bool, string_nodes? : Int32?) -> JsonLiteralConstructionExtent?
 
-pub fn json_literal_construction_extent(Int, Int, Int) -> JsonLiteralConstructionExtent?
+pub fn json_literal_construction_extent(Int32, Int32, Int32) -> JsonLiteralConstructionExtent?
 
-pub fn json_shaped_construction_extent(Int, Int, Int, Int, Int, Int, Int, Int, normalize_keys~ : Bool) -> JsonLiteralConstructionExtent?
+pub fn json_shaped_construction_extent(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, normalize_keys~ : Bool) -> JsonLiteralConstructionExtent?
 
-pub fn json_source_geometry_construction_extent(JsonSourceGeometry, Int, Int) -> JsonLiteralConstructionExtent?
+pub fn json_source_geometry_construction_extent(JsonSourceGeometry, Int32, Int32) -> JsonLiteralConstructionExtent?
 
-pub fn json_source_grammar_construction_extent(Int, Int, Int) -> JsonLiteralConstructionExtent?
+pub fn json_source_grammar_construction_extent(Int32, Int32, Int32) -> JsonLiteralConstructionExtent?
 
 pub fn json_source_preflight_control_extent() -> JsonSourcePreflightControlExtent
 
-pub fn json_tree_retained_construction_extent(Int, Int, Int, Int, Int64, keep_spans? : Bool) -> JsonLiteralConstructionExtent?
+pub fn json_tree_retained_construction_extent(Int32, Int32, Int32, Int32, Int64, keep_spans? : Bool) -> JsonLiteralConstructionExtent?
 
 pub fn parse_json(String, ParseLimits, source_path? : String) -> Result[Node, ParseError]
 
@@ -69,7 +69,7 @@ pub fn parse_yaml_bytes_preserving(Bytes, ParseLimits, source_path? : String) ->
 
 pub fn parse_yaml_measured(String, ParseLimits, source_path? : String) -> Result[ParsedSource, ParseError]
 
-pub fn representation_extent(Node, Int, Int, Int) -> Result[SourceRepresentationExtent, SourceRepresentationExtentIssue]
+pub fn representation_extent(Node, Int32, Int32, Int32) -> Result[SourceRepresentationExtent, SourceRepresentationExtentIssue]
 
 pub fn start_json_document_parse(@encode_core.EncodedDocument, ParseLimits, source_path? : String, data_keys? : Bool) -> Result[JsonParse, ParseError]
 
@@ -81,102 +81,112 @@ pub fn start_program_json_source_preflight(String, ParseLimits, source_path? : S
 
 pub fn take_json_source_parser(JsonSourcePreflight) -> Result[JsonParse, JsonSourcePreflightIssue]
 
-pub fn yaml_literal_construction_extent(Int, Int, Int, Int) -> JsonLiteralConstructionExtent?
+pub fn yaml_literal_construction_extent(Int32, Int32, Int32, Int32) -> JsonLiteralConstructionExtent?
 
 // Errors
 
 // Types and methods
+#derive(@debug.Debug)
 pub(all) struct Field {
   key : String
   key_span : @source_span.Span
   value : Node
-} derive(@debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct IndexedSourceDependencyExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct JsonDataReader[T] {
-  kind : (T) -> Int
+  kind : (T) -> Int32
   boolean : (T) -> Bool
   number_text : (T) -> String
   text : (T) -> String
   keys : (T) -> FixedArray[String]
-  length : (T) -> Int
+  length : (T) -> Int32
   field : (T, String) -> T
 }
 
 #alias(JsonConstructionExtent)
+#derive(Eq, @debug.Debug)
 pub(all) struct JsonLiteralConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type JsonParse
 
+#derive(Eq, @debug.Debug)
 pub(all) enum JsonParseControlIssue {
   InvalidQuantum
   Terminal
-} derive(Eq, @debug.Debug)
-
-pub enum JsonParsePoll {
-  JsonParseContinue(work~ : Int)
-  JsonParseComplete(ParsedSource, work~ : Int)
-  JsonParseFailed(ParseError, work~ : Int)
 }
 
+pub enum JsonParsePoll {
+  JsonParseContinue(work~ : Int32)
+  JsonParseComplete(ParsedSource, work~ : Int32)
+  JsonParseFailed(ParseError, work~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct JsonSourceGeometry {
-  input_bytes : Int
-  input_utf16_units : Int
-  objects : Int
-  arrays : Int
-  fields : Int
-  quoted_tokens : Int
-  quoted_raw_utf16_units : Int
-  longest_quoted_raw_utf16 : Int
-  atoms : Int
-  longest_atom_utf16 : Int
-  depth_upper : Int
-  node_upper : Int
-} derive(Eq, @debug.Debug)
+  input_bytes : Int32
+  input_utf16_units : Int32
+  objects : Int32
+  arrays : Int32
+  fields : Int32
+  quoted_tokens : Int32
+  quoted_raw_utf16_units : Int32
+  longest_quoted_raw_utf16 : Int32
+  atoms : Int32
+  longest_atom_utf16 : Int32
+  depth_upper : Int32
+  node_upper : Int32
+}
 
 type JsonSourcePreflight
 
+#derive(Eq, @debug.Debug)
 pub(all) struct JsonSourcePreflightControlExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum JsonSourcePreflightIssue {
   InvalidQuantum
   Consumed
   NotReady
-} derive(Eq, @debug.Debug)
-
-pub enum JsonSourcePreflightPoll {
-  JsonSourceContinue(work~ : Int)
-  JsonSourceReady(JsonSourceGeometry, work~ : Int)
-  JsonSourceFailed(ParseError, work~ : Int)
 }
 
+pub enum JsonSourcePreflightPoll {
+  JsonSourceContinue(work~ : Int32)
+  JsonSourceReady(JsonSourceGeometry, work~ : Int32)
+  JsonSourceFailed(ParseError, work~ : Int32)
+}
+
+#derive(@debug.Debug)
 pub(all) struct Node {
   value : Value
   span : @source_span.Span
-} derive(@debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ParseError {
   issue : ParseIssue
   source_path : String
   location : ParseLocation
-  path : Array[PathSegment]?
-} derive(Eq, @debug.Debug)
+  path : FixedArray[PathSegment]?
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ParseIssue {
   InvalidLimits
   InputLimit
@@ -204,37 +214,42 @@ pub(all) enum ParseIssue {
   MultipleDocuments
   ForbiddenYamlFeature
   NonStringKey
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ParseLimits {
-  max_input_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-} derive(Eq, @debug.Debug)
+  max_input_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ParseLocation {
   Source(@source_span.Span)
-  ByteOffset(Int)
-  Utf16Offset(Int)
+  ByteOffset(Int32)
+  Utf16Offset(Int32)
   Unavailable
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ParseUsage {
-  input_bytes : Int
-  nodes : Int
-  depth : Int
-} derive(Eq, @debug.Debug)
+  input_bytes : Int32
+  nodes : Int32
+  depth : Int32
+}
 
 pub(all) struct ParsedSource {
   node : Node
   usage : ParseUsage
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PathSegment {
   Key(String)
-  Index(Int)
-} derive(Eq, @debug.Debug)
+  Index(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SourceRepresentationExtent {
   nodes : Int64
   fields : Int64
@@ -248,15 +263,17 @@ pub(all) struct SourceRepresentationExtent {
   uninspected_array_slots : Int64
   uninspected_object_slots : Int64
   max_frame_slots : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceRepresentationExtentIssue {
   InvalidLimits
   NodeLimit
   DepthLimit
   TextLimit
-} derive(Eq, @debug.Debug)
+}
 
+#derive(@debug.Debug)
 pub(all) enum Value {
   Null
   Bool(Bool)
@@ -264,7 +281,7 @@ pub(all) enum Value {
   String(String)
   Array(Array[Node])
   Object(Array[Field])
-} derive(@debug.Debug)
+}
 
 // Type aliases
 pub using @source_span {type Span}

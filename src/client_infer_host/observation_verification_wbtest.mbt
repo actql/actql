@@ -3,7 +3,7 @@
 // authority, accounting, adopted-attempt or durable Store evidence.
 fn observation_failure_record(
   saved : @model.VerifiedModelCapture,
-  index : Int,
+  index : Int32,
 ) -> @publication.RunEvidenceValue raise {
   let call = @model.verified_model_capture_call_at(saved, index).unwrap()
   guard @json.parse(@publication.run_evidence_value_json(call))
@@ -112,8 +112,8 @@ test "bounded observation matching derives all slots from the actual execution" 
     )
     is Err(
       @model.InvocationEvidence(
-        @publication.RunEvidenceReferenceMismatch("model_slot_capture_cids")
-      )
+        @publication.RunEvidenceReferenceMismatch("model_slot_capture_cids"),
+      ),
     ),
   )
   for work in [3, 2] {
@@ -173,8 +173,8 @@ test "bounded observation matching derives all slots from the actual execution" 
       failure
       is Err(
         @model.InvocationEvidence(
-          @publication.RunEvidenceReferenceMismatch("model_slot_capture_cids")
-        )
+          @publication.RunEvidenceReferenceMismatch("model_slot_capture_cids"),
+        ),
       ),
     )
     assert_true(@model.model_observation_verification_value(active) is None)
@@ -190,8 +190,8 @@ test "bounded observation matching derives all slots from the actual execution" 
     @model.advance_model_observation_verification(reversed, 1)
     is Err(
       @model.InvocationEvidence(
-        @publication.RunEvidenceReferenceMismatch("model_slot_capture.slot_cid")
-      )
+        @publication.RunEvidenceReferenceMismatch("model_slot_capture.slot_cid"),
+      ),
     ),
   )
   assert_true(@model.cleanup_model_observation_verification(reversed).unwrap())

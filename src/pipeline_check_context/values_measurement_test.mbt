@@ -1,31 +1,38 @@
 ///|
 fn assert_values_measurements(
-  queries : ProgramOperationQueries,
-  expected : (Int, Int, Int),
+  queries : @pipeline_check_context.ProgramOperationQueries,
+  expected : (Int32, Int32, Int32),
 ) -> Unit raise {
-  let cells = check_program_operation_cells(queries, 10000000, 100).unwrap()
-  let requirements = operation_orders_requirements(
-    operation_scalars_orders(
-      operation_frames_scalars(
-        operation_fills_frames(
-          operation_ranges_fills(operation_queries_ranges(queries)),
+  let cells = @pipeline_check_context.check_program_operation_cells(
+    queries, 10000000, 100,
+  ).unwrap()
+  let requirements = @pipeline_check_context.operation_orders_requirements(
+    @pipeline_check_context.operation_scalars_orders(
+      @pipeline_check_context.operation_frames_scalars(
+        @pipeline_check_context.operation_fills_frames(
+          @pipeline_check_context.operation_ranges_fills(
+            @pipeline_check_context.operation_queries_ranges(queries),
+          ),
         ),
       ),
     ),
   )
   let mut count = 0
-  let resolutions = index_program_operation_resolutions(
+  let resolutions = @pipeline_check_context.index_program_operation_resolutions(
     resolution_profiles(requirements),
     10000000,
     1000,
   ).unwrap()
-  for i in 0..<operation_requirements_count(requirements) {
-    let site = operation_requirements_at(requirements, i).unwrap()
+  for
+    i in 0..<@pipeline_check_context.operation_requirements_count(requirements) {
+    let site = @pipeline_check_context.operation_requirements_at(
+      requirements, i,
+    ).unwrap()
     if site.requirement
       is @pipeline.ValuesRequirement(@values.ResolvePublicationResources) {
       count += 1
       assert_eq(
-        measure_operation_values_rows(
+        @pipeline_check_context.measure_operation_values_rows(
           cells,
           i,
           expected.0,
@@ -34,7 +41,10 @@ fn assert_values_measurements(
         ).unwrap(),
         expected,
       )
-      assert_true(operation_resolution_at(resolutions, i) is Some(Unresolved))
+      assert_true(
+        @pipeline_check_context.operation_resolution_at(resolutions, i)
+        is Some(Unresolved),
+      )
       for
         (bytes, nodes, depth) in [
           (expected.0 - 1, expected.1, expected.2),
@@ -43,13 +53,15 @@ fn assert_values_measurements(
           (-1, expected.1, expected.2),
         ] {
         assert_true(
-          measure_operation_values_rows(cells, i, bytes, nodes, depth)
+          @pipeline_check_context.measure_operation_values_rows(
+            cells, i, bytes, nodes, depth,
+          )
           is Err(Encoding(@encode.OutputLimit)),
         )
       }
       // Failure cannot mutate the owner or consume a shared binding occurrence.
       assert_eq(
-        measure_operation_values_rows(
+        @pipeline_check_context.measure_operation_values_rows(
           cells,
           i,
           expected.0,
@@ -60,15 +72,23 @@ fn assert_values_measurements(
       )
     } else {
       assert_true(
-        measure_operation_values_rows(cells, i, 1000, 1000, 1000)
+        @pipeline_check_context.measure_operation_values_rows(
+          cells, i, 1000, 1000, 1000,
+        )
         is Err(InvalidRequirement),
       )
     }
   }
   assert_eq(count, 3)
-  for index in [-1, operation_requirements_count(requirements)] {
+  for
+    index in [
+      -1,
+      @pipeline_check_context.operation_requirements_count(requirements),
+    ] {
     assert_true(
-      measure_operation_values_rows(cells, index, 1000, 1000, 1000)
+      @pipeline_check_context.measure_operation_values_rows(
+        cells, index, 1000, 1000, 1000,
+      )
       is Err(InvalidRequirement),
     )
   }

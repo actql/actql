@@ -2,10 +2,10 @@
 fn join_test_sequence(
   left : String,
   right : String,
-  options? : String = "",
-  tail? : String = "",
-  kind? : String = "inner",
-  projection? : String = "{\"k\":\"left.id\",\"l\":\"left.v\",\"r\":\"right.v\"}",
+  options~ : String = "",
+  tail~ : String = "",
+  kind~ : String = "inner",
+  projection~ : String = "{\"k\":\"left.id\",\"l\":\"left.v\",\"r\":\"right.v\"}",
 ) -> GeneratedSequence raise {
   let schema = "{\"id\":{\"type\":\"number\",\"nullable\":true},\"v\":{\"type\":\"number\",\"nullable\":false}}"
   let owner = bound_pipeline(

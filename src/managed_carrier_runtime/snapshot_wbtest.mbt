@@ -1,5 +1,5 @@
 ///|
-fn snapshot_test_completion() -> Completed[Unit, Int] {
+fn snapshot_test_completion() -> Completed[Unit, Int32] {
   let binding = fixture_binding()
   let receipt = complete_receipt(binding, RelationMeasure(rows=1, columns=1)).unwrap()
   complete(
@@ -14,9 +14,9 @@ fn snapshot_test_completion() -> Completed[Unit, Int] {
 
 ///|
 fn snapshot_test_material(
-  completed : Completed[Unit, Int],
+  completed : Completed[Unit, Int32],
   factory : SnapshotFactory?,
-  reclaimed : Ref[Int],
+  reclaimed : Ref[Int32],
 ) -> Material {
   prepare_material(
     completion_reference(completed),

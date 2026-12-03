@@ -52,7 +52,7 @@ fn process_channel_fixture(label : String) -> ProcessChannelTestFixture raise {
 ///|
 fn process_channel_binding(
   fixture : ProcessChannelTestFixture,
-  descriptor : Int,
+  descriptor : Int32,
 ) -> NativeBackedProcessRegion[BootstrapTestOriginal, BootstrapTestOriginal] raise {
   let value = fixture.value
   match

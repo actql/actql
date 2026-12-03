@@ -1,7 +1,9 @@
 ///|
 /// Lower-level lifecycle probe only. This deliberately bypasses validation;
 /// the black-box read-view tests validate a real complete evidence chain.
-fn commit_view_lifecycle_probe(workspace : Int) -> PublicationCommitPreparation {
+fn commit_view_lifecycle_probe(
+  workspace : Int32,
+) -> PublicationCommitPreparation {
   let fixture = commit_cursor_fixture(["answer"])
   let refs = fixture.reference_inputs
   let bindings = fixture.binding_inputs

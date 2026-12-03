@@ -6,10 +6,10 @@ pub fn project_original_infer_capture_usage(
   active : Execution,
   capacity : @model.OriginalModelPublicationCapacity,
   capture : @model.VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
   retained_prefix : Int64,
   execution_prefix : Int64,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[(String, Int64, Int64), Issue] {
   if !original_infer_publication_owner_current(active) {
     return Err(Model(@model.OutputIdentity))
@@ -79,7 +79,7 @@ pub fn begin_original_infer_usage_publication(
   capture : @model.VerifiedModelCapture,
   retained_prefix : Int64,
   execution_prefix : Int64,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[OriginalInferUsagePublication, Issue] {
   if !original_infer_publication_owner_current(active) {
     return Err(Model(@model.OutputIdentity))
@@ -189,7 +189,7 @@ pub fn original_infer_usage_completion(
 ///|
 pub fn original_infer_usage_item_count(
   value : OriginalInferUsagePublication,
-) -> Int {
+) -> Int32 {
   match value.publication {
     Some(publication) => @model.original_model_usage_item_count(publication)
     None => 0
@@ -199,8 +199,8 @@ pub fn original_infer_usage_item_count(
 ///|
 pub fn original_infer_usage_item(
   value : OriginalInferUsagePublication,
-  index : Int,
-) -> (Int, @model.ModelUsageCompletion)? {
+  index : Int32,
+) -> (Int32, @model.ModelUsageCompletion)? {
   match value.publication {
     Some(publication) => @model.original_model_usage_item(publication, index)
     None => None
@@ -210,7 +210,7 @@ pub fn original_infer_usage_item(
 ///|
 pub fn original_infer_usage_item_attempt(
   value : OriginalInferUsagePublication,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match value.publication {
     Some(publication) =>

@@ -4,9 +4,9 @@ pub enum AuthoringPublicationIssue {
   BudgetExceeded
   ForeignOrders
   MissingHostCeiling(String)
-  RowTarget(Int, @step_bounds.TargetRowsIssue)
-  RowMembership(Int, @capacity.TargetMembershipIssue)
-  SourceInput(Int, @step_bounds.SourceInputRowsIssue)
+  RowTarget(Int32, @step_bounds.TargetRowsIssue)
+  RowMembership(Int32, @capacity.TargetMembershipIssue)
+  SourceInput(Int32, @step_bounds.SourceInputRowsIssue)
 }
 
 ///|
@@ -26,15 +26,15 @@ struct AuthoringPublicationChecks {
   owner : PipelineAuthoringContext
   ports : @results.ResultPorts
   selections : Array[AuthoringPublicationSelection]
-  work : Int
+  work : Int32
 }
 
 ///|
 pub fn prepare_authoring_publications(
   owner : PipelineAuthoringContext,
   ports : @results.ResultPorts,
-  max_work : Int,
-  max_requirements : Int,
+  max_work : Int32,
+  max_requirements : Int32,
 ) -> Result[AuthoringPublicationChecks, AuthoringPublicationIssue] {
   if max_work < 0 || max_requirements < 0 {
     return Err(InvalidLimits)
@@ -139,14 +139,14 @@ pub fn authoring_publication_ports(
 }
 
 ///|
-pub fn authoring_publication_count(value : AuthoringPublicationChecks) -> Int {
+pub fn authoring_publication_count(value : AuthoringPublicationChecks) -> Int32 {
   value.selections.length()
 }
 
 ///|
 pub fn authoring_publication_at(
   value : AuthoringPublicationChecks,
-  index : Int,
+  index : Int32,
 ) -> AuthoringPublicationSelection? {
   value.selections.get(index)
 }
@@ -182,19 +182,19 @@ pub fn authoring_publication_maximum_rows(
 ///|
 pub fn authoring_publication_candidate_count(
   value : AuthoringPublicationSelection,
-) -> Int {
+) -> Int32 {
   value.candidates.length()
 }
 
 ///|
 pub fn authoring_publication_candidate_at(
   value : AuthoringPublicationSelection,
-  index : Int,
+  index : Int32,
 ) -> @capacity.TargetMembership? {
   value.candidates.get(index)
 }
 
 ///|
-pub fn authoring_publication_work(value : AuthoringPublicationChecks) -> Int {
+pub fn authoring_publication_work(value : AuthoringPublicationChecks) -> Int32 {
   value.work
 }

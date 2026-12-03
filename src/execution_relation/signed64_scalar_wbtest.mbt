@@ -35,7 +35,7 @@ test "signed64 original input keys retain exact atoms and fixed scalar accountin
   assert_false(first == second)
   assert_false(second == KeyText("9007199254740993"))
   assert_false(second == KeyDecimal("9007199254740993", 0))
-  let keys : Map[KeyAtom, Int] = Map([])
+  let keys : Map[KeyAtom, Int32] = Map([])
   keys[first] = 0
   keys[second] = 1
   assert_eq(keys.length(), 2)

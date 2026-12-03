@@ -60,7 +60,7 @@ fn[R] with_installed_effect_dependency_work(
   original : () -> Result[Unit, ClientInstalledManagedRunIssue],
   reservation : @resources.CapacityReservation,
   live : () -> Bool,
-  task : ((Int) -> Result[Unit, @resources.LedgerIssue]) -> Result[
+  task : ((Int32) -> Result[Unit, @resources.LedgerIssue]) -> Result[
     R,
     @resources.NodeManagedRunOperationIssue[ClientInstalledManagedRunIssue],
   ],

@@ -29,7 +29,7 @@ test "DISTINCT conditional order resolves qualified operands to the same input v
       "FROM objects AS o |> AGGREGATE STRING_AGG(DISTINCT IFNULL(name, 'missing'), '|' ORDER BY IFNULL(o.name, 'missing')) AS names",
     ] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),
@@ -56,7 +56,7 @@ test "DISTINCT conditional members resolve their original receiver inside the tr
       ("IFNULL((payload).score, 0)", "IFNULL((o.payload).`SCORE`, 0)"),
       ("IFNULL(o.payload.score, 0)", "IFNULL(((payload)).score, 0)"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "FROM objects AS o |> ASSERT UNIQUE BY (id) |> AGGREGATE ARRAY_AGG(DISTINCT " +
         argument +
@@ -84,7 +84,7 @@ test "DISTINCT computed order preserves operands operators literals and snapshot
       "FROM objects AS before |> SET name = 'changed' |> AGGREGATE STRING_AGG(DISTINCT IFNULL(name, 'missing'), '|' ORDER BY IFNULL(before.name, 'missing')) AS names",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),
@@ -94,7 +94,7 @@ test "DISTINCT computed order preserves operands operators literals and snapshot
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT ARRAY_AGG(DISTINCT IFNULL((payload.payload).score, 0) IGNORE NULLS ORDER BY IFNULL(payload.score, 0)) AS items FROM objects AS payload",
         syntax_limits(),
@@ -105,7 +105,7 @@ test "DISTINCT computed order preserves operands operators literals and snapshot
     is Err(UnsupportedAggregate),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(DISTINCT IFNULL(name, @fallback), '|' ORDER BY IFNULL(objects.name, @other)) AS names FROM objects",
         syntax_limits(),
@@ -139,7 +139,7 @@ test "equivalent qualified conditional order keys share their admitted input slo
     @check.check_parsed(expected, check_environment(), None, check_limits())
     is Checked(_),
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT STRING_AGG(name, '|' ORDER BY IFNULL(name, 'missing')) AS names, STRING_AGG(name, '|' ORDER BY IFNULL(o.name, 'missing') DESC) AS reverse FROM objects AS o",
       syntax_limits(),

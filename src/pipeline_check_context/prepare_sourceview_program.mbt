@@ -6,12 +6,12 @@ pub enum SourceViewProgramIssue {
   ForeignCalendarEnvironment
   CalendarSelection(@environment.CalendarSelectionIssue)
   MissingCalendarArtifact(@environment.CalendarSelection)
-  MissingCalendarSelection(Int, @pipeline.Issue)
+  MissingCalendarSelection(Int32, @pipeline.Issue)
   ForeignSource
-  ForeignPartition(Int)
+  ForeignPartition(Int32)
   BudgetExceeded
   Program(@stage_results.LocalProgramIssue)
-  Registration(Int, @sourceviews.PipelineIssue)
+  Registration(Int32, @sourceviews.PipelineIssue)
 }
 
 ///|
@@ -22,8 +22,8 @@ pub fn prepare_sourceview_program(
   views : @sourceviews.PipelineInputs,
   locals : @local_inputs.ProgramEnvironmentInputs,
   limits : @stage_results.LocalProgramLimits,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> Result[
   (@stage_results.ResultWiring, @stage_results.LocalProgramUsage),
   SourceViewProgramIssue,
@@ -48,10 +48,10 @@ fn prepare_sourceview_program_internal(
   views : @sourceviews.PipelineInputs,
   locals : @local_inputs.ProgramEnvironmentInputs,
   limits : @stage_results.LocalProgramLimits,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> Result[
-  (@stage_results.ResultWiring, @stage_results.LocalProgramUsage, Int),
+  (@stage_results.ResultWiring, @stage_results.LocalProgramUsage, Int32),
   SourceViewProgramIssue,
 ] {
   match
@@ -89,8 +89,8 @@ pub fn check_sourceview_program(
   views : @sourceviews.PipelineInputs,
   locals : @local_inputs.ProgramEnvironmentInputs,
   limits : @stage_results.LocalProgramLimits,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> Result[
   (SourceViewCheckedTopology, @stage_results.LocalProgramUsage),
   SourceViewProgramIssue,
@@ -127,7 +127,7 @@ pub fn topology_sourceviews(
 ///|
 pub fn topology_sourceview_attachment_at(
   value : SourceViewCheckedTopology,
-  index : Int,
+  index : Int32,
 ) -> @sourceviews.PipelineAttachment? {
   value.attachments.get(index)
 }
@@ -154,8 +154,8 @@ priv struct SourceViewProgramInput {
   model_tasks : @environment.ModelTasks?
   registrations : Array[Array[(String, @pipeline.InputContract)]]
   missing_calendar : @environment.CalendarSelection?
-  extra : Int
-  prior : Int
+  extra : Int32
+  prior : Int32
   mut topology : SourceViewProgramReadState
 }
 
@@ -166,8 +166,8 @@ fn prepare_sourceview_program_input(
   views : @sourceviews.PipelineInputs,
   locals : @local_inputs.ProgramEnvironmentInputs,
   limits : @stage_results.LocalProgramLimits,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> Result[SourceViewProgramInput, SourceViewProgramIssue] {
   if limits.max_work < 0 ||
     limits.max_text_bytes < 0 ||
@@ -276,11 +276,11 @@ fn prepare_sourceview_topology_internal(
   views : @sourceviews.PipelineInputs,
   locals : @local_inputs.ProgramEnvironmentInputs,
   limits : @stage_results.LocalProgramLimits,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
   check_only~ : Bool,
 ) -> Result[
-  (SourceViewPreparation, @stage_results.LocalProgramUsage, Int),
+  (SourceViewPreparation, @stage_results.LocalProgramUsage, Int32),
   SourceViewProgramIssue,
 ] {
   let original = match
@@ -302,7 +302,7 @@ fn finish_sourceview_program_input_owned(
   original : SourceViewProgramInput,
   check_only~ : Bool,
 ) -> Result[
-  (SourceViewPreparation, @stage_results.LocalProgramUsage, Int),
+  (SourceViewPreparation, @stage_results.LocalProgramUsage, Int32),
   SourceViewProgramIssue,
 ] {
   let {

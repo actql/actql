@@ -13,9 +13,9 @@ fn[T, E] effect_finite_cli_ok(value : Result[T, E], phase : String) -> T raise {
 // belongs only to selected components; the Host still requires its DB/session ACK.
 fn effect_finite_cli_host(
   name : String,
-  ttl_ms? : Double = 100.0,
-  observed_at? : String = "2026-10-10T00:00:00.000Z",
-  managed_root? : Bool = false,
+  ttl_ms~ : Double = 100.0,
+  observed_at~ : String = "2026-10-10T00:00:00.000Z",
+  managed_root~ : Bool = false,
 ) -> (
   @local_host.NativeLocalHostConnection,
   LocalHostSettings,

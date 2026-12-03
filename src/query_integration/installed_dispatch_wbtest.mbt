@@ -23,10 +23,12 @@ test "installed preparation cannot publish tickets after registry close or run s
     let entries : Array[
       (
         @connector.CapabilityRegistration,
-        (Unit, Int, @strategy.StrategyRevision, @connector.FixedComputeRequest) -> Result[
-          Int,
-          String,
-        ],
+        (
+          Unit,
+          Int32,
+          @strategy.StrategyRevision,
+          @connector.FixedComputeRequest,
+        ) -> Result[Int32, String],
       ),
     ] = [
       (

@@ -1,7 +1,7 @@
 ///|
 fn local_values_invocation_fixture(
   tasks : Bool,
-  document? : String = run_materials_document,
+  document~ : String = run_materials_document,
 ) -> (
   PreparedClientProgram,
   ClientCompiledRun,

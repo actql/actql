@@ -3,18 +3,19 @@
 
 ///|
 pub(all) struct ObjectUploadDeclarationLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectUploadDeclarationIssue {
   InvalidBinding
   InvalidDeclaration
   ConflictingCommand
   CapacityExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 fn upload_declaration_json(
@@ -43,7 +44,7 @@ fn upload_declaration_seal(
     Err(issue) => return Err(issue)
   }
   guard value is Object(fields) else { return Err(InvalidDeclaration) }
-  fields[field] = collection_cid(wire).to_json()
+  fields[field] = Json(collection_cid(wire))
   Ok(Json::object(fields))
 }
 
@@ -83,7 +84,7 @@ fn upload_command_bundle(
     upload_declaration_seal(
       {
         "schema": "actql.contract/0.1",
-        "id": (connector_id + ".gcs.upload.command_input").to_json(),
+        "id": Json(connector_id + ".gcs.upload.command_input"),
         "version": "gcs/0.1",
         "kind": "command_input",
         "body": input_body,
@@ -98,7 +99,7 @@ fn upload_command_bundle(
     upload_declaration_seal(
       {
         "schema": "actql.contract/0.1",
-        "id": (connector_id + ".gcs.upload.command_output").to_json(),
+        "id": Json(connector_id + ".gcs.upload.command_output"),
         "version": "gcs/0.1",
         "kind": "command_output",
         "body": {
@@ -118,8 +119,8 @@ fn upload_command_bundle(
     upload_declaration_seal(
       {
         "schema": "actql.command_contract/0.1",
-        "command_id": command_id.to_json(),
-        "connector_id": connector_id.to_json(),
+        "command_id": Json(command_id),
+        "connector_id": Json(connector_id),
         "version": "gcs/0.1",
         "target": {
           "resource_kind": "file_collection",
@@ -246,19 +247,19 @@ pub fn object_upload_catalog_json(
   guard bundle is Object(bundle) &&
     bundle.get("command") is Some(command) &&
     bundle.get("contracts") is Some(Array(additional)) &&
-    declared.get("connector_id") == Some(connector_id.to_json()) &&
-    declared.get("connector_registration") == Some("gcs".to_json()) &&
-    declared.get("connector_version") == Some("gcs/0.1".to_json()) &&
+    declared.get("connector_id") == Some(Json(connector_id)) &&
+    declared.get("connector_registration") == Some(Json("gcs")) &&
+    declared.get("connector_version") == Some(Json("gcs/0.1")) &&
     catalog.length() == 7 &&
-    catalog.get("schema") == Some("actql.connector_catalog/0.1".to_json()) &&
-    catalog.get("connector_id") == Some(connector_id.to_json()) &&
-    catalog.get("connector_version") == Some("gcs/0.1".to_json()) &&
+    catalog.get("schema") == Some(Json("actql.connector_catalog/0.1")) &&
+    catalog.get("connector_id") == Some(Json(connector_id)) &&
+    catalog.get("connector_version") == Some(Json("gcs/0.1")) &&
     catalog.get("commands") is Some(Array(commands)) &&
     catalog.get("contracts") is Some(Array(original_contracts)) &&
     catalog.get("source_views") is Some(Array(_)) &&
     upload_member_cid(Json::object(catalog), "catalog_cid")
     is Some(original_cid) &&
-    declared.get("catalog_cid") == Some(original_cid.to_json()) &&
+    declared.get("catalog_cid") == Some(Json(original_cid)) &&
     declared.get("contracts") is Some(Array(contract_wires)) else {
     return Err(InvalidDeclaration)
   }
@@ -334,17 +335,17 @@ pub fn object_upload_catalog_json(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  declared["catalog_cid"] = upload_member_cid(completed, "catalog_cid")
-    .unwrap()
-    .to_json()
+  declared["catalog_cid"] = Json(
+    upload_member_cid(completed, "catalog_cid").unwrap(),
+  )
   declared["catalog"] = match upload_declaration_json(completed, limits) {
-    Ok(value) => value.to_json()
+    Ok(value) => Json(value)
     Err(issue) => return Err(issue)
   }
   let wires = []
   for contract in contracts {
     match upload_declaration_json(contract, limits) {
-      Ok(value) => wires.push(value.to_json())
+      Ok(value) => wires.push(Json(value))
       Err(issue) => return Err(issue)
     }
   }
@@ -352,7 +353,7 @@ pub fn object_upload_catalog_json(
   let command_wires = []
   for command in commands {
     match upload_declaration_json(command, limits) {
-      Ok(value) => command_wires.push(value.to_json())
+      Ok(value) => command_wires.push(Json(value))
       Err(issue) => return Err(issue)
     }
   }
@@ -380,13 +381,13 @@ pub fn object_upload_mapping_json(
     upload_read_declaration_json(manifest_wire, limits) is Ok(manifest) &&
     manifest is Object(manifest_fields) &&
     manifest_fields.length() == 3 &&
-    manifest_fields.get("connector") == Some("gcs".to_json()) &&
-    manifest_fields.get("connector_id") == Some(connector_id.to_json()) &&
-    manifest_fields.get("connector_version") == Some("gcs/0.1".to_json()) &&
+    manifest_fields.get("connector") == Some(Json("gcs")) &&
+    manifest_fields.get("connector_id") == Some(Json(connector_id)) &&
+    manifest_fields.get("connector_version") == Some(Json("gcs/0.1")) &&
     upload_read_declaration_json(binding.resource_wire, limits)
     is Ok(Object(resource)) &&
-    resource.get("boundary_cid") == Some(catalog_cid.to_json()) &&
-    resource.get("resource_kind") == Some("file_collection".to_json()) &&
+    resource.get("boundary_cid") == Some(Json(catalog_cid)) &&
+    resource.get("resource_kind") == Some(Json("file_collection")) &&
     binding.target_ref == "connector://" + connector_id + "/objects" else {
     return Err(InvalidBinding)
   }
@@ -413,7 +414,7 @@ pub fn object_upload_mapping_json(
   let row_mapping : Map[String, Json] = Map([])
   let writable = ["content", "content_type", "name", "overwrite"]
   for name in writable {
-    row_mapping[name] = { "field": name.to_json(), "null_behavior": "reject" }
+    row_mapping[name] = { "field": Json(name), "null_behavior": "reject" }
   }
   let rules : Array[Json] = []
   for
@@ -426,7 +427,7 @@ pub fn object_upload_mapping_json(
     rules.push({
       "effect_kind": "create",
       "selector_class": "none",
-      "write_fields": Json::array(names.map(name => name.to_json())),
+      "write_fields": Json::array(names.map(name => Json(name))),
       "permissions": Json::array(permissions),
     })
   }
@@ -436,15 +437,15 @@ pub fn object_upload_mapping_json(
   }
   let mapping : Json = {
     "schema": "actql.mapping_contract/0.1",
-    "mapping_ref": mapping_ref.to_json(),
+    "mapping_ref": Json(mapping_ref),
     "version": "gcs/0.1",
-    "target_ref": binding.target_ref.to_json(),
-    "connector_manifest_cid": manifest_cid.to_json(),
-    "resource_identity_cid": binding.identity_cid.to_json(),
-    "target_schema_identity": schema_cid.to_json(),
+    "target_ref": Json(binding.target_ref),
+    "connector_manifest_cid": Json(manifest_cid),
+    "resource_identity_cid": Json(binding.identity_cid),
+    "target_schema_identity": Json(schema_cid),
     "target_schema": schema,
     "primary_identity": Json::null(),
-    "writable_fields": Json::array(writable.map(name => name.to_json())),
+    "writable_fields": Json::array(writable.map(name => Json(name))),
     "required_fields": input["required_fields"],
     "conversions": [],
     "permission_rules": Json::array(rules),
@@ -452,7 +453,7 @@ pub fn object_upload_mapping_json(
     "minimum_approval": "required",
     "row_mapping": Json::object(row_mapping),
     "store_command": {
-      "catalog_cid": catalog_cid.to_json(),
+      "catalog_cid": Json(catalog_cid),
       "command_ref": command["command_id"],
       "command_contract_cid": command["contract_cid"],
     },

@@ -53,7 +53,7 @@ priv struct LocalNativeMockModelRead {
 // physical captures keep their own backing and lifetime. The fixed prefix
 // view adds one GeneratedSequence H1/R22, Some(last) H1/W1, two returned/lookup
 // Some frames H2/R2 and a fixed one-reference retained-id Array H2/R11/W2.
-fn native_mock_model_read_controls(count : Int) -> Int64? {
+fn native_mock_model_read_controls(count : Int32) -> Int64? {
   guard @execution.preparation_array_representation(1L, count.to_int64(), true)
     is Some(array) else {
     return None
@@ -110,7 +110,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_model_whole_source(
   self : LocalCommandBusinessPreparation,
   state : LocalNativeMockEffectPlan,
   held : LocalNativeMockModelRead,
-  index : Int,
+  index : Int32,
   observed_at : String,
 ) -> Unit raise ClientStop {
   let limits = state.first._retained_models[0]._retained_limits

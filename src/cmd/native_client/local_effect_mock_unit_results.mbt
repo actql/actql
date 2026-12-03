@@ -2,7 +2,7 @@
 // Same capture construction and Result pins, not another execution/resource
 // owner. Retain this record before any exporter/issuer can fail.
 priv struct LocalNativeMockEffectUnitResult {
-  index : Int
+  index : Int32
   mut managed_export : @local_values.LocalValuesEffectResultExport?
   mut exported : @strategy.CapturedEffectLocalResultExport?
   mut stream : @execution.CompletedOutputExport?
@@ -16,7 +16,7 @@ priv struct LocalNativeMockEffectUnitResult {
 
 ///|
 fn native_mock_effect_unit_result(
-  index : Int,
+  index : Int32,
 ) -> LocalNativeMockEffectUnitResult {
   {
     index,
@@ -68,8 +68,8 @@ fn LocalNativeMockEffectUnitResult::close(self : Self) -> Unit {
 // No names are synthesized and no Result/Model is executed by this census.
 fn native_mock_effect_extra_unit_results(
   prepared : @run_host.PreparedClientEffectComputation,
-  unit : Int,
-) -> Int {
+  unit : Int32,
+) -> Int32 {
   let candidate = @run_host.prepared_client_effect_computation_candidate(
     prepared,
   )
@@ -95,8 +95,8 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
   self : Self,
   state : LocalNativeMockEffectPlan,
   held : LocalNativeMockEffectProposals,
-  max_bytes : Int,
-  measure_results? : Bool = false,
+  max_bytes : Int32,
+  measure_results~ : Bool = false,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     held.construction is Some(construction) &&
@@ -277,9 +277,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
       .native_effect_proposal(self.original)
     if !construction.prepare_snapshot(
         self.original,
-        Int::max(1, bytes),
-        Int::max(1, nodes),
-        Int::max(1, depth),
+        Int32::max(1, bytes),
+        Int32::max(1, nodes),
+        Int32::max(1, depth),
       ) {
       stop("LocalOriginalEffectUnitResultsUnavailable")
     }
@@ -337,7 +337,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
 // admission still establish the live original at their existing boundaries.
 fn native_mock_effect_result_consumed(
   prepared : @run_host.PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   name : String,
 ) -> Bool {
   let headers = @checked.effect_program_static_headers(

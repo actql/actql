@@ -5,7 +5,7 @@ struct CapturedEffectDependencyBody {
   node : CapturedEffectDependencyNode
   wire : String
   value : @json.CanonicalValue
-  wire_usage : (Int, Int, Int)?
+  wire_usage : (Int32, Int32, Int32)?
 }
 
 ///|
@@ -27,7 +27,7 @@ pub fn captured_effective_data_policy_classification(
 /// neither permission nor a resource grant and do not traverse its tree.
 pub fn captured_effect_dependency_body_wire_usage(
   body : CapturedEffectDependencyBody,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   body.wire_usage
 }
 
@@ -35,7 +35,7 @@ pub fn captured_effect_dependency_body_wire_usage(
 /// Exact canonical UTF-8 extent established by admission of this same body.
 pub fn captured_effect_dependency_body_bytes(
   body : CapturedEffectDependencyBody,
-) -> Int {
+) -> Int32 {
   body.node.canonical_bytes
 }
 
@@ -46,9 +46,9 @@ pub fn captured_effect_dependency_body_bytes(
 pub fn captured_effect_dependency_relation_rows(
   body : CapturedEffectDependencyBody,
   logical_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @json.FrozenArray[@json.CanonicalValue]? {
   guard body.node.kind == "relation_value" &&
     body.node.identity == logical_cid &&
@@ -66,7 +66,7 @@ pub fn captured_effect_dependency_relation_rows(
 /// Same admitted object width. Text length cannot supply this field count.
 pub fn captured_effect_dependency_body_field_count(
   body : CapturedEffectDependencyBody,
-) -> Int? {
+) -> Int32? {
   @json.object_field_count(body.value)
 }
 
@@ -77,7 +77,7 @@ pub fn captured_effect_dependency_body_field_count(
 pub fn local_model_observation_matches_input(
   body : CapturedEffectDependencyBody,
   unit_definition_cid : String,
-  source_ordinal : Int,
+  source_ordinal : Int32,
   input : RunEvidenceValue,
 ) -> Bool {
   body.node.kind == "local_model_observation" &&
@@ -144,9 +144,9 @@ fn dependency_list_references(
 pub fn admit_publication_effect_dependency_body(
   kind : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   if is_lookup_effect_dependency_kind(kind) {
     return admit_lookup_effect_dependency_body(
@@ -191,9 +191,9 @@ pub fn admit_publication_effect_dependency_body(
 pub fn capture_publication_effect_dependency_body(
   kind : String,
   contract : PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   if ![
       "result_artifact", "derivation_evidence", "ordering_evidence", "acquisition_relation",
@@ -230,8 +230,8 @@ pub fn capture_publication_effect_dependency_body(
 fn publication_dependency_body_from_original(
   kind : String,
   contract : PublicationContract,
-  bytes : Int,
-  usage : (Int, Int, Int)?,
+  bytes : Int32,
+  usage : (Int32, Int32, Int32)?,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   let wire = contract.wire
   let value = contract.value
@@ -442,7 +442,7 @@ pub fn captured_effect_dependency_body_kind(
 /// This neither resolves a Catalog nor attests current authority or custody.
 pub fn captured_effect_dependency_body_references(
   value : CapturedEffectDependencyBody,
-  max_references : Int,
+  max_references : Int32,
 ) -> Array[(String, String)]? {
   if max_references < 0 || value.node.references.length() > max_references {
     return None
@@ -483,9 +483,9 @@ pub fn source_effect_catalog_dependencies(
 pub fn admit_source_effect_dependency_body(
   kind : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   if kind != "source_input_logical" && kind != "source_evidence" {
     return Err(WrongDependencyKind)
@@ -510,9 +510,9 @@ pub fn admit_source_effect_dependency_body(
 /// and its strict reference roles remain separate from read/send permission.
 pub fn capture_source_effect_dependency_body(
   evidence : RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   if evidence.name != "source_input_logical" &&
     evidence.name != "source_evidence" {
@@ -537,8 +537,8 @@ pub fn capture_source_effect_dependency_body(
 ///|
 fn source_dependency_body_from_original(
   evidence : RunEvidenceValue,
-  bytes : Int,
-  usage : (Int, Int, Int)?,
+  bytes : Int32,
+  usage : (Int32, Int32, Int32)?,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   let kind = evidence.name
   let wire = evidence.wire
@@ -584,9 +584,9 @@ fn source_dependency_body_from_original(
 pub fn admit_local_effect_dependency_body(
   kind : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   let (version, singles, lists, extra) : (
     String,
@@ -819,10 +819,10 @@ pub fn admit_local_effect_dependency_body(
 fn validate_selected_captured_effect_dependency_bodies(
   bodies : Array[CapturedEffectDependencyBody],
   roots : Array[CapturedEffectDependencyBody],
-  envelope_bytes : Int,
+  envelope_bytes : Int32,
   limits : CapturedEffectDependencyLimits,
-  prepared? : Bool = false,
-  work? : ((Int) -> Bool)? = None,
+  prepared~ : Bool = false,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[Unit, CapturedEffectDependencyIssue] {
   // Bound the index before allocating it. Full byte/edge/depth validation
   // follows, but a caller limit never permits an unbounded temporary map.
@@ -916,7 +916,7 @@ fn validate_selected_captured_effect_dependency_bodies(
 pub fn validate_captured_effect_dependency_bodies(
   bodies : Array[CapturedEffectDependencyBody],
   roots : Array[CapturedEffectDependencyBody],
-  envelope_bytes : Int,
+  envelope_bytes : Int32,
   limits : CapturedEffectDependencyLimits,
 ) -> Result[Unit, CapturedEffectDependencyIssue] {
   validate_selected_captured_effect_dependency_bodies(
@@ -927,7 +927,7 @@ pub fn validate_captured_effect_dependency_bodies(
 ///|
 pub fn captured_effect_dependency_body_reference_count(
   value : CapturedEffectDependencyBody,
-) -> Int {
+) -> Int32 {
   value.node.references.length()
 }
 
@@ -936,7 +936,7 @@ pub fn captured_effect_dependency_body_reference_count(
 // vector. The closed original caller prepays controls and visits.
 pub fn captured_effect_dependency_body_reference_at(
   value : CapturedEffectDependencyBody,
-  index : Int,
+  index : Int32,
 ) -> (String, String)? {
   value.node.references
   .get(index)

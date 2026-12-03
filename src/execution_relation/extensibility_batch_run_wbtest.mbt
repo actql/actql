@@ -16,9 +16,9 @@ impl RowValues for ExtBatchOutputRow with fn value_at(self, column) {
 
 ///|
 priv struct ExtBatchTrace {
-  mut chunks : Int
-  mut selected : Int
-  mut rejected : Int
+  mut chunks : Int32
+  mut selected : Int32
+  mut rejected : Int32
 }
 
 ///|
@@ -26,7 +26,7 @@ priv struct ExtBatchTrace {
 fn ext_run_choice(
   choice : ExtBatchChoice,
   input : LayoutRelation,
-  width : Int,
+  width : Int32,
   logical : LogicalBudget,
   physical : LayoutAllocation,
   trace : ExtBatchTrace,
@@ -110,7 +110,7 @@ fn ext_batch_release(buffers : ExtBatchBuffers) -> Unit {
 ///|
 fn ext_batch_buffers(
   plan : ExtBatchPlan,
-  count : Int,
+  count : Int32,
   ledger : LayoutLedger,
 ) -> Result[ExtBatchBuffers, RowIssue] {
   let buffers : ExtBatchBuffers = { columns: [], owners: [], masks: [], }
@@ -153,7 +153,7 @@ fn ext_batch_buffers(
 }
 
 ///|
-fn ext_batch_write(column : LayoutColumn, row : Int, value : Value) -> Bool {
+fn ext_batch_write(column : LayoutColumn, row : Int32, value : Value) -> Bool {
   match (column, value) {
     (Numeric(values, valid), Number(n)) => {
       values[row] = n
@@ -180,11 +180,11 @@ fn ext_batch_write(column : LayoutColumn, row : Int, value : Value) -> Bool {
 fn ext_run_batch(
   plan : ExtBatchPlan,
   input : LayoutRelation,
-  width : Int,
+  width : Int32,
   logical : LogicalBudget,
   physical : LayoutAllocation,
   trace : ExtBatchTrace,
-  output_values? : ValueBudget = row_output(),
+  output_values~ : ValueBudget = row_output(),
 ) -> Result[LayoutStorage, RowIssue] {
   if !physical_equal(@lower.kernel_owner(plan.kernel), input.owner) {
     return Err(OwnerMismatch)
@@ -240,7 +240,7 @@ fn ext_run_batch(
 fn ext_run_batch_impl(
   plan : ExtBatchPlan,
   input : LayoutRelation,
-  width : Int,
+  width : Int32,
   physical : LayoutAllocation,
   trace : ExtBatchTrace,
   scope : ExpressionRoots,
@@ -271,7 +271,7 @@ fn ext_run_batch_impl(
   }
   let mut start = 0
   while start < count {
-    let n = Int::min(width, count - start)
+    let n = Int32::min(width, count - start)
     let buffers = match ext_batch_buffers(plan, n, physical.ledger.unwrap()) {
       Ok(v) => v
       Err(e) => return Err(e)
@@ -294,8 +294,8 @@ fn ext_run_batch_impl(
 fn ext_run_batch_chunk(
   plan : ExtBatchPlan,
   input : LayoutRelation,
-  start : Int,
-  count : Int,
+  start : Int32,
+  count : Int32,
   physical : LayoutAllocation,
   trace : ExtBatchTrace,
   scope : ExpressionRoots,

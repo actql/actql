@@ -20,7 +20,7 @@ priv struct ClientModelReadGroup {
 /// before binding, in addition to the original census/descriptor inventory.
 /// This returns representation DATA, never resource allowance or authority.
 pub fn client_model_read_scopes_construction_inventory(
-  count : Int,
+  count : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if count < 2 {
     return None
@@ -59,7 +59,7 @@ pub fn bind_client_model_read_scopes(
   identity : @resources.OriginalLedgerIdentity,
   retained_bytes : Array[Int64],
   execution_bytes : Array[Int64],
-  model_limits? : Array[@resources.LedgerLimits]? = None,
+  model_limits~ : Array[@resources.LedgerLimits]? = None,
 ) -> Result[Array[ClientModelReadScope], ClientModelReadPreparationIssue] {
   // Borrow the private compiler Array in place. No copied inventory or
   // temporary public getter projection is needed before this comparison.

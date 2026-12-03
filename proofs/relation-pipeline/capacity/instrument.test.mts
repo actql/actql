@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -65,10 +65,17 @@ test('optional package token ranges preserve the existing token DATA and exact l
 test('injected package remains discoverable with real split target files in all required Moon targets', {timeout: 45_000}, t => {
   const root = mkdtempSync(join(tmpdir(), 'actql-capacity-options-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
-  mkdirSync(join(root, 'src'));
-  writeFileSync(join(root, 'moon.mod'), 'name = "actql/capacity-options-probe"\nsource = "src"\n');
+  mkdirSync(join(root, 'src', 'map_capacity'), {recursive: true});
+  writeFileSync(join(root, 'moon.mod'), 'name = "actql/actql"\nsource = "src"\n');
+  for (const file of ['moon.pkg', 'map_capacity.mbt']) {
+    copyFileSync(new URL(`../../../src/map_capacity/${file}`, import.meta.url), join(root, 'src', 'map_capacity', file));
+  }
   const files = {
-    'main.mbt': 'pub fn checked() -> Int { dimension() + probe() }\n',
+    'main.mbt': `pub fn checked() -> Int32 {
+  let map : Map[Int32, Int32] = Map([], capacity=8)
+  dimension() + probe() + @map_capacity.map_bucket_capacity(map)
+}
+`,
     'text_workspace_growth_js.mbt': 'pub fn dimension() -> Int { 2 }\n',
     'text_workspace_growth_nonjs.mbt': 'pub fn dimension() -> Int { 1 }\n',
     'capacity_map_probe_native.mbt': 'pub fn probe() -> Int { 1 }\n',

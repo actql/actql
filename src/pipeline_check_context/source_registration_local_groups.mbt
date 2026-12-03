@@ -1,7 +1,7 @@
 ///|
 pub fn source_registration_local_groups_work_bound(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   read.local_child.bind(@local_inputs.local_environment_groups_work_bound)
 }
 

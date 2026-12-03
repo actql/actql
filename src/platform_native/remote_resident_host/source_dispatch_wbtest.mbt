@@ -7,7 +7,7 @@ let resident_source_dispatch_document : String =
 
 ///|
 fn resident_source_dispatch_fixture(
-  document? : String = resident_source_dispatch_document,
+  document~ : String = resident_source_dispatch_document,
 ) -> (
   ResidentRunAdmission,
   @remote.DispatchRequest,

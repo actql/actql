@@ -6,7 +6,7 @@ priv suberror GraphSnapshotStop {
 ///|
 fn snapshot_charge(
   builder : Builder,
-  work : Int,
+  work : Int32,
 ) -> Unit raise GraphSnapshotStop {
   if work < 0 || work > builder.limits.max_work - builder.work {
     raise GraphSnapshotStop(WorkLimit)
@@ -63,7 +63,7 @@ fn append_graph_snapshot_record(
 pub fn append_snapshot_node(
   builder : Builder,
   input : @decode.Cursor,
-  reference_issuer? : @value.ReferenceIssuer? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
 ) -> Result[Unit, Issue] {
   append_graph_snapshot_record(builder, input, false, reference_issuer)
 }
@@ -72,7 +72,7 @@ pub fn append_snapshot_node(
 pub fn append_snapshot_edge(
   builder : Builder,
   input : @decode.Cursor,
-  reference_issuer? : @value.ReferenceIssuer? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
 ) -> Result[Unit, Issue] {
   append_graph_snapshot_record(builder, input, true, reference_issuer)
 }

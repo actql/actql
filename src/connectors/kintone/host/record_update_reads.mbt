@@ -30,10 +30,10 @@ pub fn record_update_proposal_app_id(proposal : RecordUpdateProposal) -> String 
 /// A Record Number, guessed revision or caller query never supplies this body.
 pub fn record_update_target_read_body(
   proposal : RecordUpdateProposal,
-  max_fields : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RecordUpdateExecutionIssue] {
   if !record_update_proposal_matches_mapping(proposal, proposal.mapping) {
     return Err(MappingMismatch)
@@ -60,10 +60,10 @@ fn record_exact_target_read_body(
   app_id : String,
   identity : String,
   names : Array[String],
-  max_fields : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.RecordMutationIssue] {
   if max_fields <= 0 || max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

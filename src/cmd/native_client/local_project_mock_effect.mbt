@@ -14,6 +14,12 @@ priv struct LocalEffectModelInput {
 }
 
 ///|
+priv enum LocalProjectModelPreparation {
+  ModelsPrepared(Array[LocalEffectModelInput])
+  ModelPlanDeclined(@local_values.ClientRequestProgramPlanIssue)
+}
+
+///|
 // The metadata Read retains the selected original execution contract. The
 // SAME Request funds and retains every measured Graph before the first Task
 // compiler consumes it. No Model call, resource grant or new input is issued.
@@ -25,10 +31,7 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
   occurrences : Array[@run_host.ClientInferOccurrence],
   environment : @checked.CheckEnvironment,
   contracts : @local_values.ClientInstalledSequenceContracts,
-) -> Result[
-  Array[LocalEffectModelInput],
-  @local_values.ClientRequestProgramPlanIssue,
-] raise ClientStop {
+) -> LocalProjectModelPreparation raise ClientStop {
   guard !self.closing &&
     !self.retired &&
     self.model_environment is Some((_, original_environment)) &&
@@ -98,28 +101,25 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
         Some(profile)
       }
     }
-    let graph = match
-      @local_values.prepare_request_model_graph(
-        parent,
-        input,
-        occurrence,
-        execution,
-        contracts,
-        manifests=native_request_manifests,
-        compilation_limits=@run_host.client_standard_pure_compilation_limits(),
-        keyed_native_profile~,
-        caller_material=Some(
-          native_mock_effect_model_selection_storage(
-            if index == 0 {
-              occurrences.length()
-            } else {
-              0
-            },
-          ),
-        ),
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
+    let caller_material = native_mock_effect_model_selection_storage(
+      if index == 0 {
+        occurrences.length()
+      } else {
+        0
+      },
+    )
+    let graph = @local_values.prepare_request_model_graph(
+      parent,
+      input,
+      occurrence,
+      execution,
+      contracts,
+      manifests=native_request_manifests,
+      compilation_limits=@run_host.client_standard_pure_compilation_limits(),
+      keyed_native_profile~,
+      caller_material=Some(caller_material),
+    ) catch {
+      issue => return ModelPlanDeclined(issue)
     }
     let limits = @infer.prepared_composed_bounds(occurrence, graph).unwrap_or_else(() => {
         stop("LocalOriginalModelBoundsUnavailable")
@@ -131,7 +131,7 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
       _retained_limits: limits,
     })
   }
-  Ok(models)
+  ModelsPrepared(models)
 }
 
 ///|
@@ -141,8 +141,8 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
 // Arrays with their actual checked count. Every later occurrence adds only its
 // own bounds and holder; prior debits survive all failures and parent cleanup.
 fn native_mock_effect_model_selection_storage(
-  vector_count : Int,
-  mock_work? : Bool = true,
+  vector_count : Int32,
+  mock_work~ : Bool = true,
 ) -> @execution.PreparationRepresentationUnits raise ClientStop {
   let holder : @execution.PreparationRepresentationUnits = {
     record_headers: 2L,

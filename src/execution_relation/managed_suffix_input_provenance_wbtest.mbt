@@ -3,7 +3,7 @@
 // component proves correspondence only, not Model or Effect authority.
 fn suffix_original_managed_input_fixture() -> (
   CompletedOutput,
-  ManagedCompletedOutput[Int],
+  ManagedCompletedOutput[Int32],
   ManagedInputBinding,
   Ref[Bool],
 ) raise {

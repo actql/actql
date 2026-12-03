@@ -76,7 +76,7 @@ test "Saved recovery preserves the scalar extent cut and resumes at the next exa
   ]
   let points = []
   let groups = []
-  let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int] = (
+  let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32] = (
     table,
     key,
   ) => {
@@ -88,9 +88,9 @@ test "Saved recovery preserves the scalar extent cut and resumes at the next exa
       .map(value => { key, revision: value.2, body: value.3, }),
     )
   }
-  let compare : (Int, () -> Array[@host.ClientJournalPhysicalExactRow]) -> Result[
+  let compare : (Int32, () -> Array[@host.ClientJournalPhysicalExactRow]) -> Result[
     Bool,
-    Int,
+    Int32,
   ] = (size, borrow) => {
     groups.push((size, borrow().map(row => row.row.key)))
     Ok(true)

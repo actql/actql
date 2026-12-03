@@ -1,7 +1,7 @@
 ///|
 priv struct CountedRowWireMetadata {
   table : CompletedTable
-  calls : Ref[Int]
+  calls : Ref[Int32]
 }
 
 ///|

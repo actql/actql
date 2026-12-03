@@ -1,23 +1,26 @@
 ///|
 /// Original Journal index coordinates. These DATA issue neither a reference,
 /// HMAC authentication, current authorization nor permission to prepare work.
+#derive(Eq, Debug)
 pub struct ClientSubmittedNameKey {
   namespace_id : String
   actor : String
   name : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Six original fields covered by the existing Journal epoch-key HMAC. The
 /// physical Owner retains the authenticator and verifies it before resolution.
+#derive(Eq, Debug)
 pub struct ClientSubmittedNameBinding {
   key : ClientSubmittedNameKey
   authority_scope_cid : String
   submission_id : String
   intent_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientSubmittedNameIssue {
   InvalidName
   InvalidContext
@@ -26,7 +29,7 @@ pub(all) enum ClientSubmittedNameIssue {
   ChangedIntent
   CustodyLost
   OriginalUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 fn submitted_name_context_text(value : String) -> Bool {
@@ -102,7 +105,7 @@ pub fn prepare_client_submitted_name_binding(
 /// actual row, current/open checks, same transaction and confirmed COMMIT.
 pub fn client_submitted_name_authentication_input(
   value : ClientSubmittedNameBinding,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ClientSubmittedNameIssue] {
   let writer = @encode.writer(max_bytes, 8, 2) catch {
     _ => return Err(CapacityExceeded)

@@ -132,7 +132,7 @@ test "named Graph match refuses undefined output shape and subsequent Graph call
       graph_rows_prefix() + suffix,
       syntax_limits(),
     ).unwrap()
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       parsed,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

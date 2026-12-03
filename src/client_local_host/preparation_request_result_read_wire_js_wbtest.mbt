@@ -1,9 +1,9 @@
 ///|
 fn read_wire_test_scan(
-  owner : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  owner : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   wire : String,
-) -> Result[(Int, Int), ClientRequestPreparationIssue] {
+) -> Result[(Int32, Int32), ClientRequestPreparationIssue] {
   match begin_request_result_read_wire_row(owner, input, wire) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

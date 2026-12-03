@@ -17,8 +17,13 @@ if(!expected||createHash('sha256').update(readFileSync(path)).digest('hex')!==ex
 }
 const bridge=await import(pathToFileURL(path).href);
 
-test('actual Coordinator boxed Some preserves the original admitted output and request',()=>{
+test('actual Coordinator projection preserves the original admitted output and request',()=>{
   const original=durableOutputRecordFixture(coordinator,runtimeCore(bridge));
+  const admission=coordinator.prepareIntent(coordinator.createJournal('coordinator-a'),
+    original.request);
+  const unobserved=coordinator.admitDurableJson(coordinator.admissionDurableJson(admission));
+  assert.equal(coordinator.acceptedSiteOutput(unobserved),undefined);
+  assert.equal(coordinator.acceptedSourceObservation(unobserved),undefined);
   const facts=coordinator.acceptedSiteOutput(original.durable)!;
   assert.equal(facts.dispatchRequestCid,original.requestCid);
   assert.equal(facts.rowCount,'2');

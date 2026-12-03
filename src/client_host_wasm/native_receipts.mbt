@@ -4,10 +4,10 @@
 /// An interrupted event keeps its attempt pending; another chunk cannot hide it.
 pub fn accept_native_event(
   nonce : Int64,
-  handle : Int,
-  kind : Int,
-  input : Int,
-) -> Int {
+  handle : Int32,
+  kind : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_attempts.get(handle) is Some(record) &&
     record.outcome is Some(Ok(host)) &&
@@ -48,7 +48,7 @@ pub fn accept_native_event(
 ///|
 /// Observe physical input-stop for this already evaluated event. Retrying
 /// this retirement never evaluates metadata/chunks or completion again.
-pub fn close_native_event(nonce : Int64, handle : Int) -> Int {
+pub fn close_native_event(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_attempts.get(handle) is Some(record) else {
     return -2
@@ -75,8 +75,8 @@ fn apply_native_event(
   record : StoredNativeAttempt,
   host : @native_host.NativeHostRun,
   configuration : @local_run.LocalNativeSourceConfiguration,
-  kind : Int,
-) -> Int {
+  kind : Int32,
+) -> Int32 {
   let keys = match kind {
     1 => ["read_account", "rows", "fields", "columns"]
     2 | 3 => ["read_account", "fields"]
@@ -162,7 +162,7 @@ fn apply_native_event(
 
 ///|
 /// Receipt completion and exact physical settlement, not a Run outcome.
-pub fn native_source_completed(nonce : Int64, handle : Int) -> Int {
+pub fn native_source_completed(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_attempts.get(handle) is Some(record) else {
     return -2

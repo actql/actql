@@ -8,12 +8,13 @@ priv struct OrderedLimits {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OrderedLimitsIssue {
   InvalidLimits
   EnclosingLimit
   ForeignKernel
   EncodingLimit
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_ordered_limits(

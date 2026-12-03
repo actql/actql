@@ -1,8 +1,8 @@
 ///|
 fn assert_sort_text_cell(
   output : @execution.CompletedOutput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   expected : String,
 ) -> Unit raise {
   assert_true(

@@ -1,21 +1,23 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct WiringLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_imports : Int
-  max_exports : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_imports : Int32
+  max_exports : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WiringIssue {
   InvalidLimits
   StageCountMismatch
   CheckOnlyPrefix
-  ForeignStage(Int)
-  ForeignProducer(Int, String)
+  ForeignStage(Int32)
+  ForeignProducer(Int32, String)
   UnknownExport(String, String)
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct ResultExport {
@@ -30,8 +32,8 @@ struct ResultWiring {
   stages : Array[StagePorts]
   imports : Array[AttachedImports]
   exports : Array[ResultExport]
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
   local_inputs : Array[@local.Attached]?
   local_environment : @local.ProgramEnvironmentInputs?
   reconciled_inputs : Array[@local.ReconciledAttachment]?
@@ -48,7 +50,7 @@ pub fn wiring_local_environment(
 ///|
 pub fn wiring_reconciled_input_at(
   value : ResultWiring,
-  index : Int,
+  index : Int32,
 ) -> @local.ReconciledAttachment? {
   match value.reconciled_inputs {
     None => None
@@ -187,7 +189,7 @@ pub fn wire_results(
 /// Generic Result-only wiring has no such proof, even when its schemas match.
 pub fn wiring_local_input_at(
   value : ResultWiring,
-  index : Int,
+  index : Int32,
 ) -> @local.Attached? {
   match value.local_inputs {
     None => None
@@ -201,27 +203,30 @@ pub fn wiring_source(value : ResultWiring) -> @parameters.Source {
 }
 
 ///|
-pub fn wiring_stage_at(value : ResultWiring, index : Int) -> StagePorts? {
+pub fn wiring_stage_at(value : ResultWiring, index : Int32) -> StagePorts? {
   value.stages.get(index)
 }
 
 ///|
-pub fn wiring_imports_at(value : ResultWiring, index : Int) -> AttachedImports? {
+pub fn wiring_imports_at(
+  value : ResultWiring,
+  index : Int32,
+) -> AttachedImports? {
   value.imports.get(index)
 }
 
 ///|
-pub fn wiring_usage(value : ResultWiring) -> (Int, Int) {
+pub fn wiring_usage(value : ResultWiring) -> (Int32, Int32) {
   (value.work, value.text_bytes)
 }
 
 ///|
-pub fn export_count(value : ResultWiring) -> Int {
+pub fn export_count(value : ResultWiring) -> Int32 {
   value.exports.length()
 }
 
 ///|
-pub fn export_at(value : ResultWiring, index : Int) -> ResultExport? {
+pub fn export_at(value : ResultWiring, index : Int32) -> ResultExport? {
   value.exports.get(index)
 }
 

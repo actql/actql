@@ -1,8 +1,8 @@
 ///|
 priv struct Point {
-  byte : Int
-  line : Int
-  column : Int
+  byte : Int32
+  line : Int32
+  column : Int32
 }
 
 ///|
@@ -14,12 +14,12 @@ priv struct Parser {
   effect_literal_keys : Bool
   literal_json : Bool
   path : Array[PathSegment]
-  mut offset : Int
-  mut byte_offset : Int
-  mut line : Int
-  mut column : Int
-  mut nodes : Int
-  mut deepest : Int
+  mut offset : Int32
+  mut byte_offset : Int32
+  mut line : Int32
+  mut column : Int32
+  mut nodes : Int32
+  mut deepest : Int32
 }
 
 ///|
@@ -27,9 +27,9 @@ fn Parser::make(
   source : String,
   source_path : String,
   limits : ParseLimits,
-  normalize_text? : Bool = true,
-  effect_literal_keys? : Bool = false,
-  literal_json? : Bool = false,
+  normalize_text~ : Bool = true,
+  effect_literal_keys~ : Bool = false,
+  literal_json~ : Bool = false,
 ) -> Parser {
   let bom = source.length() > 0 && source[0].to_int() == 0xfeff
   {
@@ -130,7 +130,7 @@ fn Parser::failure_at(
     issue,
     source_path: self.source_path,
     location: Source(self.span(start)),
-    path: Some(path.copy()),
+    path: Some(FixedArray::from_array(path)),
   })
 }
 
@@ -144,7 +144,7 @@ fn[T] Parser::fail(
 }
 
 ///|
-fn utf8_width(scalar : Int) -> Int {
+fn utf8_width(scalar : Int32) -> Int32 {
   if scalar <= 0x7f {
     1
   } else if scalar <= 0x7ff {
@@ -161,7 +161,7 @@ fn utf8_width(scalar : Int) -> Int {
 fn Parser::advance_scalar(
   self : Parser,
   path : Array[PathSegment],
-) -> Int raise ParseAbort {
+) -> Int32 raise ParseAbort {
   if self.offset >= self.source.length() {
     self.fail(UnexpectedEnd, path)
   }
@@ -191,7 +191,7 @@ fn Parser::advance_scalar(
 }
 
 ///|
-fn Parser::peek(self : Parser) -> Int? {
+fn Parser::peek(self : Parser) -> Int32? {
   if self.offset < self.source.length() {
     Some(self.source[self.offset].to_int())
   } else {

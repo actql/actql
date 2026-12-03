@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordCreateExecutionIssue {
   Catalog(@catalog.RecordCreateJsonIssue)
   MappingMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original mapped rows and same Form are checked before exposing a raw
@@ -10,7 +11,7 @@ pub(all) enum RecordCreateExecutionIssue {
 pub fn prepare_record_create_execution_request(
   mapping : RecordCreateMapping,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @catalog.RecordWriteLimits,
   request_limits : @catalog.RecordMutationLimits,
 ) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue] {
@@ -41,7 +42,7 @@ pub fn restore_record_create_execution_request(
   mapping : RecordCreateMapping,
   bytes : Bytes,
   original_body : String,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @catalog.RecordWriteLimits,
   request_limits : @catalog.RecordMutationLimits,
 ) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue] {
@@ -72,7 +73,7 @@ pub fn restore_record_create_execution_request(
 pub fn prepare_record_create_execution_proposal(
   mapping : RecordCreateMapping,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @catalog.RecordWriteLimits,
   request_limits : @catalog.RecordMutationLimits,
 ) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue] {
@@ -103,7 +104,7 @@ pub fn restore_record_create_execution_proposal(
   mapping : RecordCreateMapping,
   bytes : Bytes,
   original_body : String,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @catalog.RecordWriteLimits,
   request_limits : @catalog.RecordMutationLimits,
 ) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue] {

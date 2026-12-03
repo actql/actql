@@ -3,7 +3,7 @@
 /// order. This is a logical selection, not a physical task or a Run claim.
 pub struct ClientResultTransformation {
   owner : PreparedClientProgram
-  result : Int
+  result : Int32
   occurrence : @execution.ManagedResultOccurrence
   plan : ClientResultPlanIdentity
   definition : @publication.PublicationContract
@@ -22,10 +22,10 @@ pub(all) enum ClientResultTransformationIssue {
 /// order, Result name, or publication Definition.
 pub fn prepare_client_result_transformation(
   owner : PreparedClientProgram,
-  result : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  result : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientResultTransformation, ClientResultTransformationIssue] {
   guard @strategy.graph_result_occurrence(owner.graph, result)
     is Some(occurrence) else {
@@ -46,7 +46,7 @@ pub fn prepare_client_result_transformation(
 ///|
 fn prepare_client_result_transformation_from_plan(
   owner : PreparedClientProgram,
-  result : Int,
+  result : Int32,
   occurrence : @execution.ManagedResultOccurrence,
   plan : ClientResultPlanIdentity,
 ) -> Result[ClientResultTransformation, ClientResultTransformationIssue] {
@@ -67,10 +67,10 @@ fn prepare_client_result_transformation_from_plan(
 /// Run/Invocation binding still has to retain and authorize their completion.
 pub fn prepare_client_compiled_result_transformation(
   compiled : ClientCompiledRun,
-  result : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  result : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientResultTransformation, ClientResultTransformationIssue] {
   guard @strategy.graph_result_occurrence(compiled.owner.graph, result)
     is Some(occurrence) else {
@@ -121,7 +121,7 @@ pub fn client_result_transformation_name(
 ///|
 pub fn client_result_transformation_task(
   value : ClientResultTransformation,
-) -> Int {
+) -> Int32 {
   @strategy.graph_result_task(value.owner.graph, value.result).unwrap()
 }
 
@@ -136,7 +136,7 @@ pub fn client_result_transformation_definition(
 pub fn client_result_transformation_matches(
   value : ClientResultTransformation,
   owner : PreparedClientProgram,
-  result : Int,
+  result : Int32,
 ) -> Bool {
   physical_equal(value.owner, owner) && value.result == result
 }
@@ -205,9 +205,9 @@ pub fn start_result_publication_export(
 ///|
 pub fn ClientResultTransformationPreparation::advance(
   self : ClientResultTransformationPreparation,
-  quantum : Int,
-  before_metadata? : ((@execution.ExecutionCapacity) -> Bool)? = None,
-) -> Result[(Bool, Int), ClientResultTransformationIssue] {
+  quantum : Int32,
+  before_metadata~ : ((@execution.ExecutionCapacity) -> Bool)? = None,
+) -> Result[(Bool, Int32), ClientResultTransformationIssue] {
   @execution.advance_completed_result_relation_export(
     self.preparation,
     quantum,
@@ -220,8 +220,8 @@ pub fn ClientResultTransformationPreparation::advance(
 /// interpreting a failed poll. No new Result view or accounting owner is made.
 pub fn ClientResultTransformationPreparation::advance_progress(
   self : ClientResultTransformationPreparation,
-  quantum : Int,
-) -> (Bool, Int, ClientResultTransformationIssue?) {
+  quantum : Int32,
+) -> (Bool, Int32, ClientResultTransformationIssue?) {
   let (ready, work, issue) = @execution.advance_completed_result_relation_export_progress(
     self.preparation,
     quantum,

@@ -6,13 +6,15 @@ import {
 }
 
 // Values
-pub fn google_service_account_read_token_response(Int, Bytes, Int, Int, Int, Int, Int, Int, Int) -> Result[@catalog.TokenResponse, @catalog.TokenResponseIssue]
+pub fn google_service_account_read_token_response(Int32, Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.TokenResponse, @catalog.TokenResponseIssue]
 
 pub fn google_service_account_token_response_access_token(@catalog.TokenResponse) -> String
 
-pub fn google_service_account_token_response_lifetime_seconds(@catalog.TokenResponse) -> Int
+pub fn google_service_account_token_response_lifetime_seconds(@catalog.TokenResponse) -> Int32
 
 pub fn google_service_account_token_response_scopes(@catalog.TokenResponse) -> Array[String]?
+
+pub fn google_service_account_token_response_scopes__js(@catalog.TokenResponse) -> FixedArray[String]?
 
 // Errors
 

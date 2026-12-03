@@ -42,9 +42,9 @@ pub fn begin_original_model_read_scope(
   quantity_capacity : @model.ModelQuantityCapacity?,
   bootstrap_retained_bytes : Int64,
   bootstrap_execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[@publication_host.ClientModelReadScope, Issue] {
   let quantities = match quantity_capacity {
     None => None

@@ -3,9 +3,9 @@
 // the issued identity, never a replacement reservation, Root or permission.
 priv struct ClientInstalledEffectKeyedInventory {
   identity : @resources.OriginalLedgerIdentity
-  mut reservations : Int
-  mut holdings : Int
-  mut operation_children : Int
+  mut reservations : Int32
+  mut holdings : Int32
+  mut operation_children : Int32
   mut started : Bool
 }
 
@@ -194,7 +194,7 @@ fn installed_effect_keyed_plan_field_bytes() -> Int64 {
 // original obligations; two slots cover the lookup assembly and its receiver.
 fn installed_effect_keyed_base_inventory(
   plan : ClientInstalledEffectManagedPlan,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   // held_children is a checked operation-coordinate CEILING, not allocated token
   // Map storage. Actual operation entries grow this same inventory below.
   let children = plan.captures.length().to_int64() +

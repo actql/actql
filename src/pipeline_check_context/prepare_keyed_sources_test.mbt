@@ -1,21 +1,21 @@
 ///|
 fn prepared_keyed_source_context(
-  changes? : Bool = false,
-  artifact_rows? : Int = 1,
-  host_first? : Bool = false,
-  omit_proof? : Bool = false,
-  array_group? : Bool = false,
-  nest_items? : Bool = false,
-  aggregate_items? : Int = 1,
-  window_body? : String? = None,
-  window_events? : Bool = false,
-  window_from? : String = "seed",
-  temporal_rows? : Int = 1,
-  interval_kind? : String? = None,
-  interval_with? : String = "seed",
-  asof_kind? : String? = None,
-  asof_direction? : String = "nearest",
-) -> SelectedPolicyContext raise {
+  changes~ : Bool = false,
+  artifact_rows~ : Int32 = 1,
+  host_first~ : Bool = false,
+  omit_proof~ : Bool = false,
+  array_group~ : Bool = false,
+  nest_items~ : Bool = false,
+  aggregate_items~ : Int32 = 1,
+  window_body~ : String? = None,
+  window_events~ : Bool = false,
+  window_from~ : String = "seed",
+  temporal_rows~ : Int32 = 1,
+  interval_kind~ : String? = None,
+  interval_with~ : String = "seed",
+  asof_kind~ : String? = None,
+  asof_direction~ : String = "nearest",
+) -> @pipeline_check_context.SelectedPolicyContext raise {
   let original = keyed_sourceview_environment(changes~)
   let writer = @encode.writer(1000000, 100000, 100)
   @environment.emit(original, writer)
@@ -139,7 +139,7 @@ fn prepared_keyed_source_context(
     max_depth: 100,
     max_text_bytes: 10000,
   }).unwrap()
-  let (views, locals) = prepare_source_registrations(
+  let (views, locals) = @pipeline_check_context.prepare_source_registrations(
     source,
     sourceview_catalog(environment),
     {
@@ -153,7 +153,9 @@ fn prepared_keyed_source_context(
     max_order_keys=100,
   ).unwrap()
   let limits = local_program_context_source_limits()
-  let (wiring, _) = prepare_sourceview_program(views, locals, limits).unwrap()
+  let (wiring, _) = @pipeline_check_context.prepare_sourceview_program(
+    views, locals, limits,
+  ).unwrap()
   let prepared = @stage_results.bind_prepared_program(wiring, None, limits).unwrap()
   let proof = keyed_sourceview_claim()
   let policy = @environment.capacity_policy(
@@ -241,7 +243,7 @@ fn prepared_keyed_source_context(
       },
     }
   }
-  prepare_sourceview_context(
+  @pipeline_check_context.prepare_sourceview_context(
     views,
     locals,
     None,
@@ -254,10 +256,14 @@ fn prepared_keyed_source_context(
 ///|
 test "prepared keyed acquisition retains its actual producer bound" {
   let selected = prepared_keyed_source_context()
-  let closure = checked_capacity(
-    parameter_context(
-      stage_context_at(
-        wired_stage_contexts(reconciled_wiring(policy_context(selected))),
+  let closure = @pipeline_check_context.checked_capacity(
+    @pipeline_check_context.parameter_context(
+      @pipeline_check_context.stage_context_at(
+        @pipeline_check_context.wired_stage_contexts(
+          @pipeline_check_context.reconciled_wiring(
+            @pipeline_check_context.policy_context(selected),
+          ),
+        ),
         0,
       ).unwrap(),
     ),
@@ -274,7 +280,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     max_pairs: 1000,
     values: { max_nodes: 10000, max_depth: 100, max_text_bytes: 100000, },
   }
-  let result = prepare_program_sources(
+  let result = @pipeline_check_context.prepare_program_sources(
     selected,
     [[rows]],
     [[(0, 0)]],
@@ -282,7 +288,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     max_bindings=100,
     max_slots=1000,
   ).unwrap()
-  let constructed = prepare_program_source_acquisitions(
+  let constructed = @pipeline_check_context.prepare_program_source_acquisitions(
     selected,
     [[(0, 0)]],
     caps,
@@ -290,7 +296,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     max_slots=1000,
   ).unwrap()
   let constructed_rows = @capacity.target_membership_rows(
-    source_producer_at(constructed, 0, 0).unwrap(),
+    @pipeline_check_context.source_producer_at(constructed, 0, 0).unwrap(),
   )
   assert_true(
     physical_equal(@program.target_rows_bound(constructed_rows).unwrap(), bound),
@@ -302,13 +308,16 @@ test "prepared keyed acquisition retains its actual producer bound" {
   assert_eq(@program.target_rows_value(constructed_rows), 1L)
   // Construction adds one candidate selection visit; target traversal is not
   // charged again merely because it is assembled inside the boundary.
-  assert_eq(source_producer_work(constructed), source_producer_work(result) + 1)
+  assert_eq(
+    @pipeline_check_context.source_producer_work(constructed),
+    @pipeline_check_context.source_producer_work(result) + 1,
+  )
   let constructed_caps = {
     ..caps,
-    max_work: source_producer_work(constructed),
+    max_work: @pipeline_check_context.source_producer_work(constructed),
   }
   assert_true(
-    prepare_program_source_acquisitions(
+    @pipeline_check_context.prepare_program_source_acquisitions(
       selected,
       [[(0, 0)]],
       constructed_caps,
@@ -319,7 +328,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
   )
   for short in [-1, 0, 1, constructed_caps.max_work - 1] {
     assert_true(
-      prepare_program_source_acquisitions(
+      @pipeline_check_context.prepare_program_source_acquisitions(
         selected,
         [[(0, 0)]],
         { ..caps, max_work: short, },
@@ -330,7 +339,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     )
   }
   assert_true(
-    prepare_program_source_acquisitions(
+    @pipeline_check_context.prepare_program_source_acquisitions(
       selected,
       [],
       caps,
@@ -340,7 +349,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     is Err(Rows(StageCountMismatch)),
   )
   assert_true(
-    prepare_program_source_acquisitions(
+    @pipeline_check_context.prepare_program_source_acquisitions(
       selected,
       [[]],
       caps,
@@ -350,7 +359,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     is Err(Rows(Stage(0, CountMismatch))),
   )
   assert_true(
-    prepare_program_source_acquisitions(
+    @pipeline_check_context.prepare_program_source_acquisitions(
       selected,
       [[(10, 0)]],
       caps,
@@ -360,7 +369,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     is Err(Rows(InvalidVisit(0, 0))),
   )
   assert_true(
-    prepare_program_source_acquisitions(
+    @pipeline_check_context.prepare_program_source_acquisitions(
       selected,
       [[(0, 1)]],
       caps,
@@ -369,7 +378,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     )
     is Err(Rows(InvalidClaim(0, 0))),
   )
-  let membership = source_producer_at(result, 0, 0).unwrap()
+  let membership = @pipeline_check_context.source_producer_at(result, 0, 0).unwrap()
   assert_true(
     physical_equal(@capacity.target_membership_rows(membership), rows),
   )
@@ -380,9 +389,12 @@ test "prepared keyed acquisition retains its actual producer bound" {
     @capacity.target_membership_coordinates(membership).unwrap(),
     (0, 0, 0),
   )
-  let limits = { ..caps, max_work: source_producer_work(result), }
+  let limits = {
+    ..caps,
+    max_work: @pipeline_check_context.source_producer_work(result),
+  }
   assert_true(
-    prepare_program_sources(
+    @pipeline_check_context.prepare_program_sources(
       selected,
       [[rows]],
       [[(0, 0)]],
@@ -393,7 +405,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     is Ok(_),
   )
   assert_true(
-    prepare_program_sources(
+    @pipeline_check_context.prepare_program_sources(
       selected,
       [[rows]],
       [[(0, 0)]],
@@ -404,7 +416,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     is Err(_),
   )
   assert_true(
-    prepare_program_sources(
+    @pipeline_check_context.prepare_program_sources(
       selected,
       [[]],
       [[]],
@@ -415,7 +427,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     is Err(Rows(_)),
   )
   assert_true(
-    prepare_program_sources(
+    @pipeline_check_context.prepare_program_sources(
       selected,
       [[rows]],
       [[(0, 1)]],
@@ -426,7 +438,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     is Err(Producers(Membership(0, 0, InvalidClaim))),
   )
   assert_true(
-    prepare_program_sources(
+    @pipeline_check_context.prepare_program_sources(
       selected,
       [[rows]],
       [[(10, 0)]],
@@ -439,7 +451,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
   // Identical bytes and numeric bounds are not interchangeable Program owners.
   let other = prepared_keyed_source_context()
   assert_true(
-    prepare_program_sources(
+    @pipeline_check_context.prepare_program_sources(
       other,
       [[rows]],
       [[(0, 0)]],
@@ -457,7 +469,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     100,
   ).unwrap()
   assert_true(
-    prepare_program_sources(
+    @pipeline_check_context.prepare_program_sources(
       selected,
       [[foreign_rows]],
       [[(0, 0)]],
@@ -467,7 +479,7 @@ test "prepared keyed acquisition retains its actual producer bound" {
     )
     is Err(Producers(Membership(0, 0, ForeignBound))),
   )
-  let checks = prepare_program_checks(
+  let checks = @pipeline_check_context.prepare_program_checks(
     constructed,
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
@@ -476,37 +488,39 @@ test "prepared keyed acquisition retains its actual producer bound" {
     max_requirements=validation_limits().max_requirements,
     max_regex_depth=pattern_limits().max_regex_depth,
   ).unwrap()
-  let identity = prepare_program_source_identity(
+  let identity = @pipeline_check_context.prepare_program_source_identity(
     checks,
     source_preparation_limits(),
   ).unwrap()
-  assert_eq(program_identity_stage_count(identity), 1)
-  let contracts = collect_core_contracts(identity, {
+  assert_eq(@pipeline_check_context.program_identity_stage_count(identity), 1)
+  let contracts = @pipeline_check_context.collect_core_contracts(identity, {
     max_work: 1000000,
     max_roots: 1000,
     max_bodies: 100,
     max_edges: 100,
   }).unwrap()
   let mut join_roots = 0
-  for i in 0..<core_contract_root_count(contracts) {
-    let root = core_contract_root_at(contracts, i).unwrap()
+  for i in 0..<@pipeline_check_context.core_contract_root_count(contracts) {
+    let root = @pipeline_check_context.core_contract_root_at(contracts, i).unwrap()
     if root.site is OperationJoinCountRules(stage, visit, step) {
       assert_eq(stage, 0)
       assert_eq(step, 1)
       assert_true(
         @pipeline.step_at(
-          program_identity_producer_at(identity, stage, visit).unwrap(),
+          @pipeline_check_context.program_identity_producer_at(
+            identity, stage, visit,
+          ).unwrap(),
           step,
         ).unwrap().operation
         is @pipeline.Join(..),
       )
       assert_eq(root.body, JoinCountRules)
       assert_eq(
-        core_contract_cid(root.body),
+        @pipeline_check_context.core_contract_cid(root.body),
         "sha256:3812b044720bb6b0234a35547eb05a0fa3b720fe5b70fff0e75ef9760276a560",
       )
       assert_true(
-        core_contract_cid(root.body) !=
+        @pipeline_check_context.core_contract_cid(root.body) !=
         "sha256:75f9c5ce5188d28a2e3b42213e0fb3a479475c06e280eb02ef7b001a355d1600",
       )
       join_roots += 1
@@ -516,8 +530,8 @@ test "prepared keyed acquisition retains its actual producer bound" {
   assert_true(stage_has_contract(contracts, 0, JoinCountRules))
   assert_true(stage_has_contract(contracts, 0, SourceResponsePolicyRules))
   let mut response_roots = 0
-  for i in 0..<core_contract_root_count(contracts) {
-    let root = core_contract_root_at(contracts, i).unwrap()
+  for i in 0..<@pipeline_check_context.core_contract_root_count(contracts) {
+    let root = @pipeline_check_context.core_contract_root_at(contracts, i).unwrap()
     if root.site is StageSourceResponsePolicyRules(stage, input) {
       assert_eq((stage, input), (0, 0))
       assert_eq(root.body, SourceResponsePolicyRules)

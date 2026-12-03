@@ -39,9 +39,9 @@ pub suberror ParsedSourceRegistrationIssue {
 pub fn begin_parsed_source_registration(
   registry : ParsedCheckRegistry,
   source : @stages.Source,
-) -> Result[ParsedSourceRegistration, ParsedSourceRegistrationIssue] {
+) -> ParsedSourceRegistration raise ParsedSourceRegistrationIssue {
   if !registry.available {
-    return Err(RegistryUnavailable)
+    raise RegistryUnavailable
   }
   let (catalog, references, budget) = match registry.start {
     Requests(catalog, budget) => {
@@ -49,7 +49,7 @@ pub fn begin_parsed_source_registration(
       (catalog, references, budget)
     }
     ReusedRequests(catalog, references, budget) => (catalog, references, budget)
-    _ => return Err(Unavailable)
+    _ => raise Unavailable
   }
   registry.available = false
   let original = registry.prelude.original
@@ -59,7 +59,7 @@ pub fn begin_parsed_source_registration(
   )
   if original.source_preparation is Some(selected) &&
     !physical_equal(selected, source) {
-    return Err(SourceNotRetained)
+    raise SourceNotRetained
   }
   guard @stages.reuse_prepared(source, original.program, {
       max_parameters: limits.max_parameters,
@@ -68,7 +68,7 @@ pub fn begin_parsed_source_registration(
       max_text_bytes: limits.topology.max_text_bytes,
     })
     is Some(_) else {
-    return Err(SourceNotRetained)
+    raise SourceNotRetained
   }
   let read = match
     @context.begin_source_registration(
@@ -79,11 +79,10 @@ pub fn begin_parsed_source_registration(
       max_views=limits.max_slots,
       max_order_keys=limits.max_slots,
     ) {
-    Err(issue) =>
-      return Err(RegistrationConstruction(Source(Registration(issue))))
+    Err(issue) => raise RegistrationConstruction(Source(Registration(issue)))
     Ok(value) => value
   }
-  Ok({
+  {
     registry,
     catalog,
     references,
@@ -94,7 +93,7 @@ pub fn begin_parsed_source_registration(
     registered: false,
     context_geometry: None,
     context_input: None,
-  })
+  }
 }
 
 ///|
@@ -113,39 +112,35 @@ pub fn parsed_source_registration_read(
 /// retains the same read; cancellation/taken results never restart a reader.
 pub fn finish_parsed_source_registration(
   prepared : ParsedSourceRegistration,
-) -> Result[CheckOutcome, ParsedSourceRegistrationIssue] {
+) -> CheckOutcome raise ParsedSourceRegistrationIssue {
   if !prepared.available {
-    return Err(Unavailable)
+    raise Unavailable
   }
   if prepared.registered {
     prepared.available = false
     return match prepared.context_input {
       Some(Err(issue)) => {
         let original = prepared.registry.prelude.original
-        Ok(
-          checking_outcome(original.program, original.environment, () => {
-            raise LocalConstructionFailure::Source(SourceView(issue))
-          }),
-        )
+        checking_outcome(original.program, original.environment, () => {
+          raise LocalConstructionFailure::Source(SourceView(issue))
+        })
       }
       Some(Ok(input)) =>
-        Ok(
-          finish_parsed_check_registry_owned(
-            prepared.registry,
-            source_context=Some(input),
-          ),
+        finish_parsed_check_registry_owned(
+          prepared.registry,
+          source_context=Some(input),
         )
-      None => Err(Unavailable)
+      None => raise Unavailable
     }
   }
   match @context.source_registration_phase(prepared.read) {
     RegistrationCollect
     | RegistrationSelect
     | RegistrationPipeline
-    | RegistrationLocal => return Err(Pending)
+    | RegistrationLocal => raise Pending
     RegistrationTransferred | RegistrationRetired => {
       prepared.available = false
-      return Err(Unavailable)
+      raise Unavailable
     }
     RegistrationComplete | RegistrationFailed => ()
   }
@@ -154,11 +149,9 @@ pub fn finish_parsed_source_registration(
   match result {
     Err(issue) => {
       let original = prepared.registry.prelude.original
-      Ok(
-        checking_outcome(original.program, original.environment, () => {
-          raise LocalConstructionFailure::Source(Registration(issue))
-        }),
-      )
+      checking_outcome(original.program, original.environment, () => {
+        raise LocalConstructionFailure::Source(Registration(issue))
+      })
     }
     Ok((views, locals)) => {
       prepared.registry.start = Registered(
@@ -169,7 +162,7 @@ pub fn finish_parsed_source_registration(
         views,
         locals,
       )
-      Ok(finish_parsed_check_registry_owned(prepared.registry))
+      finish_parsed_check_registry_owned(prepared.registry)
     }
   }
 }
@@ -206,20 +199,23 @@ pub fn parsed_source_context_input_geometry(
 /// Program or caller-supplied prepared Context can enter this continuation.
 pub fn prepare_parsed_source_context_input(
   prepared : ParsedSourceRegistration,
-) -> Result[@context.SourceViewContextInput, ParsedSourceRegistrationIssue] {
+) -> @context.SourceViewContextInput raise ParsedSourceRegistrationIssue {
   if !prepared.available {
-    return Err(Unavailable)
+    raise Unavailable
   }
   if prepared.context_input is Some(completed) {
-    return completed.map_err(issue => ContextInput(issue))
+    return match completed {
+      Ok(input) => input
+      Err(issue) => raise ContextInput(issue)
+    }
   }
   if @context.source_registration_phase(prepared.read) != RegistrationComplete {
-    return Err(Pending)
+    raise Pending
   }
   let (views, locals) = match
     @context.take_source_registration_result(prepared.read) {
     Some(Ok(pair)) => pair
-    _ => return Err(Unavailable)
+    _ => raise Unavailable
   }
   prepared.registered = true
   prepared.registry.start = Registered(
@@ -240,7 +236,10 @@ pub fn prepare_parsed_source_context_input(
     model_tasks=original.environment.model_tasks,
   )
   prepared.context_input = Some(result)
-  result.map_err(issue => ContextInput(issue))
+  match result {
+    Ok(input) => input
+    Err(issue) => raise ContextInput(issue)
+  }
 }
 
 ///|
@@ -255,7 +254,7 @@ pub fn parsed_source_context_input(
 /// Original selected semantic-work bound only, never a memory quantity.
 pub fn parsed_source_context_input_work_bound(
   prepared : ParsedSourceRegistration,
-) -> Int? {
+) -> Int32? {
   if !prepared.available || prepared.registered {
     return None
   }
@@ -263,7 +262,7 @@ pub fn parsed_source_context_input_work_bound(
     return None
   }
   Some(
-    Int::min(
+    Int32::min(
       prepared.limits.topology.max_work,
       prepared.limits.context.stages.max_work,
     ),

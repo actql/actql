@@ -1,9 +1,9 @@
 ///|
 fn publication_scratch_fixture() -> (
   Ledger,
-  PreparationCapacity[Array[Int], Array[Int]],
-  Array[Int],
-  PreparationBodyBorrow[Array[Int]],
+  PreparationCapacity[Array[Int32], Array[Int32]],
+  Array[Int32],
+  PreparationBodyBorrow[Array[Int32]],
 ) {
   let ledger = create_ledger({
     planning_work: 10,
@@ -15,7 +15,7 @@ fn publication_scratch_fixture() -> (
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     60L,
@@ -30,7 +30,7 @@ fn publication_scratch_fixture() -> (
 ///|
 fn publication_scratch_origin(
   ledger : Ledger,
-  current : (Int64) -> Int,
+  current : (Int64) -> Int32,
 ) -> ImportedChildLedgerOrigin {
   {
     nonce: 1L,
@@ -174,7 +174,7 @@ test "one measured scratch return preserves later Plan backing and refuses forei
     }).unwrap()
     let input = [1]
     let body = [2]
-    let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+    let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
       ledger,
       input,
       20L,
@@ -200,7 +200,7 @@ test "one measured scratch return preserves later Plan backing and refuses forei
     ).unwrap()
     assert_true(output)
     assert_true(nested_refused.val)
-    let foreign : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+    let foreign : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
       ledger,
       input,
       5L,

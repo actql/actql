@@ -11,8 +11,8 @@ pub fn[E] observe_client_decided_effect_checkpoint(
   read_journal : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read_publication : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
-  fund : (Int, Int, Int) -> Result[Unit, E],
-  completed? : Bool = false,
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  completed~ : Bool = false,
 ) -> Result[(ClientRunJournalInspection, String), E] {
   let definition_cid = @publication.publication_contract_identity(
     run.definition,

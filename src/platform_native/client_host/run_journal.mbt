@@ -4,12 +4,12 @@
 /// inspection, fresh bootstrap, current authorization and database cleanup.
 struct NativeClientRunJournal {
   database : @sqlite.Database
-  max_records : Int
+  max_records : Int32
   max_retained_intent_bytes : Int64
   mut fenced : Bool
   // Same actual Database format; only acknowledged maintenance advances it.
-  mut append_schema : Int
-  mut observed_evidence_schema : Int?
+  mut append_schema : Int32
+  mut observed_evidence_schema : Int32?
   // Physical transaction ownership only; this is not a Run control revision.
   mut operation_active : Bool
   mut transaction_active : Bool
@@ -63,7 +63,7 @@ pub(all) enum NativeClientRunJournalIssue {
   Fenced
   JournalStepFailed(
     NativeClientJournalStepFailure,
-    NativeClientRunJournalIssue?
+    NativeClientRunJournalIssue?,
   )
   Encoding
   Physical(@sqlite.NativeSqliteIssue)
@@ -143,11 +143,11 @@ fn NativeClientRunRecord::cancellation_requested(self : Self) -> Bool {
 ///|
 fn run_record_body(
   record : NativeClientRunRecord,
-  before_companion_construction? : ((Int64, Int64, Int64) -> Result[
+  before_companion_construction~ : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,
-  before_construction? : ((Int, Int, Int) -> Result[
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     @host.ClientJournalEncodingIssue,
   ])? = None,
@@ -204,13 +204,13 @@ fn run_record_body(
 ///|
 fn read_run_record(
   row : @sqlite.NativeJournalValue,
-  companion_read? : (@sqlite.Database, NativeClientJournalReadAccess?)? = None,
-  legacy? : NativeLegacyCancellationRead? = None,
-  before_construction? : ((@host.ClientRunJournalConstruction) -> Result[
+  companion_read~ : (@sqlite.Database, NativeClientJournalReadAccess?)? = None,
+  legacy~ : NativeLegacyCancellationRead? = None,
+  before_construction~ : ((@host.ClientRunJournalConstruction) -> Result[
     Unit,
     @host.ClientJournalDecodingIssue,
   ])? = None,
-  before_metadata_construction? : ((Int64, Int64, Int64) -> Result[
+  before_metadata_construction~ : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,
@@ -237,16 +237,16 @@ priv enum RunPolicyRequestComparison {
 fn read_run_record_in_mode(
   row : @sqlite.NativeJournalValue,
   mode : @host.ClientJournalRunRowPolicyValidation,
-  journal? : NativeClientRunJournal? = None,
-  identity? : (@host.ClientRequestIdentity, @publication.PublicationContract)? = None,
-  observation? : NativeClientStoredRunObservation? = None,
-  companion_read? : (@sqlite.Database, NativeClientJournalReadAccess?)? = None,
-  legacy? : NativeLegacyCancellationRead? = None,
-  before_construction? : ((@host.ClientRunJournalConstruction) -> Result[
+  journal~ : NativeClientRunJournal? = None,
+  identity~ : (@host.ClientRequestIdentity, @publication.PublicationContract)? = None,
+  observation~ : NativeClientStoredRunObservation? = None,
+  companion_read~ : (@sqlite.Database, NativeClientJournalReadAccess?)? = None,
+  legacy~ : NativeLegacyCancellationRead? = None,
+  before_construction~ : ((@host.ClientRunJournalConstruction) -> Result[
     Unit,
     @host.ClientJournalDecodingIssue,
   ])? = None,
-  before_metadata_construction? : ((Int64, Int64, Int64) -> Result[
+  before_metadata_construction~ : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,
@@ -411,7 +411,7 @@ fn client_journal_scan(
   database : @sqlite.Database,
   table_name : String,
   cursor : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[@host.ClientJournalPhysicalRow?, NativeClientRunJournalIssue] {
   match scan_client_journal_value(database, table_name, cursor, reads) {
     Ok(row) =>
@@ -426,7 +426,7 @@ fn client_journal_read(
   database : @sqlite.Database,
   table_name : String,
   key : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[@host.ClientJournalPhysicalRow?, NativeClientRunJournalIssue] {
   match read_client_journal_value(database, table_name, key, reads) {
     Ok(row) => Ok(Some({ key, body: row.body, revision: row.revision, }))
@@ -438,13 +438,13 @@ fn client_journal_read(
 ///|
 fn run_journal_custody(
   database : @sqlite.Database,
-  max_records : Int,
-  reads? : NativeClientJournalReadAccess? = None,
-  observe? : ((String, NativeClientRunRecord) -> Result[
+  max_records : Int32,
+  reads~ : NativeClientJournalReadAccess? = None,
+  observe~ : ((String, NativeClientRunRecord) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,
-) -> Result[(Int, Int64), NativeClientRunJournalIssue] {
+) -> Result[(Int32, Int64), NativeClientRunJournalIssue] {
   let legacy = native_legacy_cancellation_read(database, max_records, reads)
   let mut expected_entries = 0L
   let task_original : @host.ClientTaskMaterialsOriginal[Unit]? = None
@@ -514,7 +514,7 @@ fn run_journal_custody(
 fn confirm_task_material_original_custody(
   database : @sqlite.Database,
   record : NativeClientRunRecord,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   match record.task_materials_cid {
     None => Ok(())
@@ -535,9 +535,9 @@ fn confirm_task_material_original_custody(
 fn client_journal_issuance_anchor(
   database : @sqlite.Database,
   table_name : String,
-  max_records : Int,
-  reads? : NativeClientJournalReadAccess? = None,
-) -> Result[(Int, Int64), NativeClientRunJournalIssue] {
+  max_records : Int32,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[(Int32, Int64), NativeClientRunJournalIssue] {
   let row = match
     read_client_journal_value(database, table_name, "issued", reads) {
     Ok(value) => value
@@ -557,8 +557,8 @@ fn client_journal_issuance_anchor(
 ///|
 pub fn open_native_client_run_journal(
   database : @sqlite.Database,
-  max_records : Int,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_records : Int32,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeClientRunJournal, NativeClientRunJournalIssue] {
   open_native_client_run_journal_with_reads(
     database,
@@ -570,9 +570,9 @@ pub fn open_native_client_run_journal(
 ///|
 fn open_native_client_run_journal_with_reads(
   database : @sqlite.Database,
-  max_records : Int,
-  reads? : NativeClientJournalReadAccess? = None,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_records : Int32,
+  reads~ : NativeClientJournalReadAccess? = None,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeClientRunJournal, NativeClientRunJournalIssue] {
   if client_journal_transaction_fenced(database, reads) {
     return Err(Fenced)
@@ -630,7 +630,7 @@ fn[T] NativeClientRunJournal::transaction(
 // its already admitted originals without manufacturing another SQL snapshot.
 fn NativeClientRunJournal::check_transaction_context(
   self : NativeClientRunJournal,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if self.fenced || client_journal_transaction_fenced(self.database, reads) {
     return Err(Fenced)
@@ -645,7 +645,7 @@ fn NativeClientRunJournal::check_transaction_context(
 fn[T] NativeClientRunJournal::transaction_with_reads(
   self : NativeClientRunJournal,
   work : () -> Result[T, NativeClientRunJournalIssue],
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[T, NativeClientRunJournalIssue] {
   native_timing_begin(7)
   defer native_timing_end(7)
@@ -762,8 +762,8 @@ fn NativeClientRunJournal::admit_retained_record(
   self : NativeClientRunJournal,
   key : String,
   row : @sqlite.NativeJournalValue,
-  mode? : @host.ClientJournalRunRowPolicyValidation = @host.ValidatePublication,
-  reads? : NativeClientJournalReadAccess? = None,
+  mode~ : @host.ClientJournalRunRowPolicyValidation = @host.ValidatePublication,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if @host.match_client_journal_run_row(
       self.admitted_record,
@@ -841,7 +841,7 @@ fn NativeClientRunJournal::admit_retained_record(
 fn NativeClientRunJournal::retained(
   self : NativeClientRunJournal,
   requested : @host.ClientRequestIdentity,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue] {
   self.retained_with_issuance(requested, reads~).map(value => value.0)
 }
@@ -853,9 +853,9 @@ fn NativeClientRunJournal::retained(
 fn NativeClientRunJournal::retained_with_issuance(
   self : NativeClientRunJournal,
   requested : @host.ClientRequestIdentity,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[
-  (NativeClientRunRecord?, (Int, Int64)?),
+  (NativeClientRunRecord?, (Int32, Int64)?),
   NativeClientRunJournalIssue,
 ] {
   if reads is Some(access) && !physical_equal(access.database, self.database) {
@@ -941,7 +941,7 @@ fn extract_admitted_run_policy_wire(
 fn NativeClientRunJournal::retained_policy_wire(
   self : NativeClientRunJournal,
   requested : @host.ClientRequestIdentity,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[(String?, RunPolicyRequestComparison), NativeClientRunJournalIssue] {
   if reads is Some(access) && !physical_equal(access.database, self.database) {
     return Err(Physical(@sqlite.Collision))
@@ -993,7 +993,7 @@ fn NativeClientRunJournal::lookup_with_reads(
   self : NativeClientRunJournal,
   requested : @host.ClientRequestIdentity,
   current_authorization : Bool,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientRunLookup, NativeClientRunJournalIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -1116,9 +1116,9 @@ fn NativeClientRunJournal::bind_run_locked(
   self : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  run_observation_originals? : String? = None,
-  observation_original? : NativeClientStoredRunObservation? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  run_observation_originals~ : String? = None,
+  observation_original~ : NativeClientStoredRunObservation? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if observation_original is Some(original) &&
     !(run_observation_originals is Some(wire) &&
@@ -1218,7 +1218,7 @@ fn NativeClientRunJournal::classify_run_definition_collision(
   self : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> NativeClientRunJournalIssue {
   if !self.transaction_active || self.append_schema != 1 {
     return CustodyLost
@@ -1264,8 +1264,8 @@ fn NativeClientRunJournal::save(
 fn NativeClientRunJournal::save_with_operations(
   self : NativeClientRunJournal,
   record : NativeClientRunRecord,
-  operations? : NativeClientJournalOperationAccess? = None,
-  accepted_cancellation? : @host.ClientCancellationJournalAppend[
+  operations~ : NativeClientJournalOperationAccess? = None,
+  accepted_cancellation~ : @host.ClientCancellationJournalAppend[
     NativeClientRunRecord,
   ]? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
@@ -1314,7 +1314,7 @@ fn NativeClientRunJournal::save_observed_run(
   record : NativeClientRunRecord,
   before : NativeClientRunRecord,
   operations : NativeClientJournalOperationAccess?,
-  accepted_cancellation? : @host.ClientCancellationJournalAppend[
+  accepted_cancellation~ : @host.ClientCancellationJournalAppend[
     NativeClientRunRecord,
   ]? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
@@ -1471,7 +1471,7 @@ fn NativeClientRunJournal::reserve_dispatch_with_operations(
   self : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current_authorization : Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[@host.ClientRunStartAction, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if !current_authorization {
@@ -1528,7 +1528,7 @@ fn NativeClientRunJournal::claim_physical_start_with_operations(
   self : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current_authorization : Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if !current_authorization {

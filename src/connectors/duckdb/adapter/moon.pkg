@@ -17,4 +17,5 @@ import {
   "actql/actql/decode_scalar" @scalar,
   "moonbitlang/core/bigint",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }

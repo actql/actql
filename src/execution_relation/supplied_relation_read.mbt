@@ -4,7 +4,7 @@
 struct SuppliedRelationRead {
   identity : ProducerBindingIdentity
   receiver : @lower.BoundPrepared
-  input_index : Int
+  input_index : Int32
   rows : CapturedRows
   available : () -> Bool
 }
@@ -14,7 +14,7 @@ struct SuppliedRelationRead {
 /// The Host owns the liveness predicate and may only narrow access over time.
 pub fn prepare_supplied_relation_read(
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   rows : CapturedRows,
   available : () -> Bool,
 ) -> Result[SuppliedRelationRead, ProducerReadIssue] {
@@ -51,7 +51,9 @@ pub fn supplied_relation_read_receiver(
 }
 
 ///|
-pub fn supplied_relation_read_input_index(value : SuppliedRelationRead) -> Int {
+pub fn supplied_relation_read_input_index(
+  value : SuppliedRelationRead,
+) -> Int32 {
   value.input_index
 }
 
@@ -84,7 +86,7 @@ pub fn supplied_relation_read_same_binding(
 pub fn supplied_relation_read_matches_input(
   value : SuppliedRelationRead,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
 ) -> Bool {
   physical_equal(value.receiver, receiver) &&
   value.input_index == input_index &&
@@ -95,8 +97,8 @@ pub fn supplied_relation_read_matches_input(
 pub fn supplied_relation_read_matches_operation_input(
   value : SuppliedRelationRead,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  edge_index : Int,
+  consumer_step : Int32,
+  edge_index : Int32,
 ) -> Bool {
   if !physical_equal(value.receiver, receiver) ||
     !supplied_relation_read_available(value) {
@@ -118,7 +120,7 @@ pub fn supplied_relation_read_schema(
 }
 
 ///|
-pub fn supplied_relation_read_row_count(value : SuppliedRelationRead) -> Int {
+pub fn supplied_relation_read_row_count(value : SuppliedRelationRead) -> Int32 {
   captured_row_count(value.rows)
 }
 
@@ -138,8 +140,8 @@ pub fn supplied_relation_read_value_usage(
 ///|
 pub fn supplied_relation_read_cell(
   value : SuppliedRelationRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.Value? {
   if supplied_relation_read_available(value) {
     captured_cell(value.rows, row, column)
@@ -151,8 +153,8 @@ pub fn supplied_relation_read_cell(
 ///|
 pub fn supplied_relation_read_checked_cell(
   value : SuppliedRelationRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   limits : @admitted.Limits,
 ) -> @admitted.CheckedValue? {
   let schema = supplied_relation_read_schema(value)
@@ -166,8 +168,8 @@ pub fn supplied_relation_read_checked_cell(
 ///|
 pub fn supplied_relation_read_presence_cell(
   value : SuppliedRelationRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> RelationCell? {
   if supplied_relation_read_available(value) {
     captured_presence_cell(value.rows, row, column).to_option()

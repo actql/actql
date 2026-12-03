@@ -57,7 +57,7 @@ fn capacity_input_construction_inventory_owned(
   work : Ref[Int64],
 ) -> @shape.CollectionConstructionInventory? {
   let stages = @syntax.stage_count(program).to_int64()
-  let selected = Int::min(@syntax.stage_count(program), entries.length())
+  let selected = Int32::min(@syntax.stage_count(program), entries.length())
   let mut uses = 0L
   let mut largest_limits = 0L
   for index in 0..<selected {

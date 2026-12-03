@@ -3,7 +3,7 @@ fn publication_proofs(
   units : Array[BuiltUnit],
   selected : @context.PublicationRowLimit,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> Array[ReidentifiedStep] raise UnitBuildFailure {
   let count = @context.publication_row_limit_program_count(selected)
   let conversion = Some(
@@ -28,7 +28,7 @@ fn publication_proofs(
 fn publication_proof_claims(
   proofs : Array[ReidentifiedStep],
   budget : IdentityBudget,
-  limits? : Array[(Bytes, String)] = [],
+  limits~ : Array[(Bytes, String)] = [],
 ) -> Array[@wire.WireWitness] raise UnitBuildFailure {
   identity_charge(budget, proofs.length())
   let pending = proofs.copy()

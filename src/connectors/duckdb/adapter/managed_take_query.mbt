@@ -17,9 +17,9 @@ struct ManagedTakeQuery[T] {
   sql : String
   count : Int64
   offset : Int64
-  width : Int
+  width : Int32
   stages : Array[(Int64, Int64)]
-  fragment_start : Int
+  fragment_start : Int32
   sorted : Bool
 }
 
@@ -272,7 +272,7 @@ pub fn[T] prepare_managed_take_query(
 /// discharge of per-step guards, accounting or execution obligations.
 pub fn[T] managed_take_query_stage_range(
   query : ManagedTakeQuery[T],
-  step : Int,
+  step : Int32,
 ) -> (Int64, Int64)? {
   query.stages.get(step)
 }
@@ -285,7 +285,7 @@ pub fn[T] managed_take_query_sql(query : ManagedTakeQuery[T]) -> String {
 ///|
 /// Exact-copy derive changes no value bytes, but its checked fragment remains
 /// an adopted completion obligation and cannot be omitted from preparation.
-fn[T] managed_take_query_fragment_start(query : ManagedTakeQuery[T]) -> Int {
+fn[T] managed_take_query_fragment_start(query : ManagedTakeQuery[T]) -> Int32 {
   query.fragment_start
 }
 
@@ -302,8 +302,8 @@ pub fn[T] managed_take_query_matches(
 /// Bounded expected occurrence metadata, not evidence that SQL executed.
 pub fn[T] prepare_managed_take_selection(
   query : ManagedTakeQuery[T],
-  max_cells : Int,
-  max_work : Int,
+  max_cells : Int32,
+  max_work : Int32,
 ) -> Result[
   @execution.ManagedViewSelection[T],
   @execution.ManagedSelectionMeasureIssue,

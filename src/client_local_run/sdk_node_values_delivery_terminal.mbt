@@ -11,8 +11,8 @@ pub fn[E] prepare_local_node_values_sdk_success(
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  max_results : Int32,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
   custody_lost : E,
 ) -> Result[
@@ -88,8 +88,8 @@ pub fn[E] observe_local_node_values_sdk_terminal(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
-  max_results : Int,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  max_results : Int32,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
   custody_lost : E,
 ) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {
@@ -143,7 +143,7 @@ pub fn[E] prepare_local_node_values_sdk_failure(
   cancelled : Bool,
   observation : @publication.DeliverySinkFailureObservation,
   observed_at : String,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
   custody_lost : E,
 ) -> Result[
@@ -255,7 +255,7 @@ pub fn[E] prepare_local_node_values_sdk_failure(
 pub fn[E] observe_local_node_values_sdk_failure(
   delivery : LocalNodeValuesSDKDelivery,
   terminal : LocalSDKDeliveryTerminal,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
   custody_lost : E,
 ) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {

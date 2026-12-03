@@ -22,11 +22,11 @@ pub fn effect_resume_claim_decide(String, String, Double, Double, String, String
 
 pub fn effect_settlement_completion_allowed(String) -> Bool
 
-pub fn model_call_attempt_admit(String, Int, String, String, Double) -> String
+pub fn model_call_attempt_admit(String, Int32, String, String, Double) -> String
 
 pub fn model_call_set_admit(String) -> String
 
-pub fn model_immediate_call_attempt_admit(String, Int, String, String, Double) -> String
+pub fn model_immediate_call_attempt_admit(String, Int32, String, String, Double) -> String
 
 pub fn model_immediate_call_set_admit(String) -> String
 
@@ -48,9 +48,9 @@ pub fn model_resolution_decide(String, String, String, String, String, String, S
 
 pub fn model_resolution_seal_immediate(String, String, String, String, String, String, String, String, String) -> String
 
-pub fn model_saved_call_admit(String, Int, String, String, String, String, String, String?, String?) -> String
+pub fn model_saved_call_admit(String, Int32, String, String, String, String, String, String?, String?) -> String
 
-pub fn model_stopped_call_admit(String, Int, String, String, String, String) -> String
+pub fn model_stopped_call_admit(String, Int32, String, String, String, String) -> String
 
 pub fn resolution_admit(String, String, String, String, String, String) -> String
 
@@ -82,11 +82,11 @@ pub fn run_state_observation_key(@run_publication.RunStateObservation) -> String
 
 pub fn run_state_observation_next_revision(@run_publication.RunStateObservation, Bool, String, Int64) -> Result[Int64, String]
 
-pub fn run_state_observation_prepare(String, String, Int64, Int, Int, Int) -> Result[@run_publication.RunStateObservation, String]
+pub fn run_state_observation_prepare(String, String, Int64, Int32, Int32, Int32) -> Result[@run_publication.RunStateObservation, String]
 
 pub fn run_state_observation_wire(@run_publication.RunStateObservation, Int64) -> Result[String, String]
 
-pub fn run_state_wait_decision(String, Bool, Int64, Int, Int, Int) -> String
+pub fn run_state_wait_decision(String, Bool, Int64, Int32, Int32, Int32) -> String
 
 pub fn run_transition_allowed(String, String) -> Bool
 

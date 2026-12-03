@@ -3,16 +3,16 @@
 // Physical Account/transport/stop are explicit ports, not normal acceptance.
 fn whole_source_result_publication_fixture(
   retained_output : Bool,
-  selected_result? : Bool = false,
-  filtered_root? : Bool = false,
-  filtered_rows? : Bool = false,
-  native_geometry? : Bool = false,
-  native_execution? : Bool = false,
-  numeric_case? : Bool = false,
-  source_free_refusal? : Bool = false,
-  native_identity? : Bool = false,
-  native_retention? : Bool = false,
-  producer_result? : Bool = false,
+  selected_result~ : Bool = false,
+  filtered_root~ : Bool = false,
+  filtered_rows~ : Bool = false,
+  native_geometry~ : Bool = false,
+  native_execution~ : Bool = false,
+  numeric_case~ : Bool = false,
+  source_free_refusal~ : Bool = false,
+  native_identity~ : Bool = false,
+  native_retention~ : Bool = false,
+  producer_result~ : Bool = false,
 ) -> Unit raise {
   let declaration = if numeric_case {
     installed_usage_table_declaration()
@@ -76,7 +76,7 @@ fn whole_source_result_publication_fixture(
     let captured : Json = { "format": "sql", "text": Json::string(document) }
     let captured = captured.stringify()
     let (parent, input) = native_driver_parent(captured)
-    match
+    let checked = Ok(
       prepare_request_native_source_computation(
         parent,
         input,
@@ -87,7 +87,11 @@ fn whole_source_result_publication_fixture(
         [],
         @publication_host.client_standard_program_preparation_limits(),
         @publication_host.client_standard_effect_computation_limits(),
-      ) {
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+    match checked {
       Ok(Pure) => ()
       Ok(_) => fail("original CASE must retain Pure computation")
       Err(original) => {
@@ -109,14 +113,13 @@ fn whole_source_result_publication_fixture(
       environment=Some(pure_provider_environment(declaration)),
       original_parent=backed.map(value => (value.3, value.4)),
     )
-    guard finish_program_check_preparation(child).unwrap()
-      is @checked.Checked(_) else {
+    guard finish_program_check_preparation(child) is @checked.Checked(_) else {
       fail("unfiltered whole Source must check")
     }
     let prepared = compile_program_check_preparation(
       child,
       @publication_host.client_standard_program_preparation_limits(),
-    ).unwrap()
+    )
     (parent, prepared, input)
   }
   if !numeric_case {
@@ -217,7 +220,7 @@ fn whole_source_result_publication_fixture(
   assert_eq(@strategy.graph_captured_prefix(plan.graph), 0)
   assert_eq(plan.captures.length(), 0)
   let holder = borrow_request_program_plan_input(parent, input).unwrap()
-  match
+  let body_result = Ok(
     prepare_request_capture_module_body(
       parent,
       input,
@@ -225,7 +228,11 @@ fn whole_source_result_publication_fixture(
       manifests=request_program_module_manifests(),
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       provider_factory=_ => [],
-    ) {
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  match body_result {
     Ok(_) => ()
     Err(Preparation(_)) => fail("whole module: Preparation")
     Err(CapacityExceeded(_)) =>
@@ -240,7 +247,7 @@ fn whole_source_result_publication_fixture(
       | ContentQuery(_)
       | ContentSource(_)
       | EffectMaterials(_)
-      | InferMaterials(_)
+      | InferMaterials(_),
     ) => fail("whole module: unexpected domain constructor")
     Err(Installed(_)) => fail("whole module: Installed")
     Err(Construction(issue)) => {
@@ -614,7 +621,7 @@ fn whole_source_result_publication_fixture(
     prepared,
     request,
     [captured],
-  ).unwrap()
+  )
   if source_free_refusal {
     let before = @resources.ledger_usage(owner.ledger.unwrap()).attempts
     let rejected = execute_source_free_local_tasks_guarded(host, 64, 10000, () => {
@@ -983,7 +990,7 @@ fn whole_source_result_publication_fixture(
       ) {
       Ok(value) => value
       Err(
-        @publication_host.CapturedClientResultTransformationIssue::ForeignSelection
+        @publication_host.CapturedClientResultTransformationIssue::ForeignSelection,
       ) =>
         fail(
           "same original Source Result selection refused as ForeignSelection",
@@ -1084,7 +1091,7 @@ fn whole_source_result_publication_fixture(
     assert_true(
       stream.issue_artifact(invocation, original, 65536, 8192, 64)
       is Err(
-        @publication_host.Artifact(@publication.ArtifactIssuancePolicyMismatch)
+        @publication_host.Artifact(@publication.ArtifactIssuancePolicyMismatch),
       ),
     )
     let selected = @publication.issue_result_retention_for_data_policy(

@@ -157,8 +157,8 @@ pub fn read_bounded_text_file(
   root_path : String,
   name : String,
   max_bytes : Int64,
-  trim_newline? : Bool = false,
-  diagnostic_ceiling? : Int? = None,
+  trim_newline~ : Bool = false,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[String, NativeBoundedTextIssue] {
   match
     read_bounded_text_file_with_custody(
@@ -181,8 +181,8 @@ pub fn read_bounded_text_file_with_custody(
   root_path : String,
   name : String,
   max_bytes : Int64,
-  trim_newline? : Bool = false,
-  diagnostic_ceiling? : Int? = None,
+  trim_newline~ : Bool = false,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[String, NativeBoundedTextFailure] {
   read_bounded_text_file_selected(
     root_path, name, max_bytes, trim_newline, diagnostic_ceiling, false, false,
@@ -198,8 +198,8 @@ pub fn read_bounded_text_file_in_current_read_context_with_custody(
   root_path : String,
   name : String,
   max_bytes : Int64,
-  diagnostic_ceiling : Int,
-  trim_newline? : Bool = false,
+  diagnostic_ceiling : Int32,
+  trim_newline~ : Bool = false,
 ) -> Result[String, NativeBoundedTextFailure] {
   read_bounded_text_file_selected(
     root_path,
@@ -221,8 +221,8 @@ pub fn read_bounded_ordinary_text_file_with_custody(
   root_path : String,
   name : String,
   max_bytes : Int64,
-  trim_newline? : Bool = false,
-  diagnostic_ceiling? : Int? = None,
+  trim_newline~ : Bool = false,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[String, NativeBoundedTextFailure] {
   read_bounded_text_file_selected(
     root_path, name, max_bytes, trim_newline, diagnostic_ceiling, false, true,
@@ -237,8 +237,8 @@ pub fn read_bounded_ordinary_text_file_in_current_read_context_with_custody(
   root_path : String,
   name : String,
   max_bytes : Int64,
-  diagnostic_ceiling : Int,
-  trim_newline? : Bool = false,
+  diagnostic_ceiling : Int32,
+  trim_newline~ : Bool = false,
 ) -> Result[String, NativeBoundedTextFailure] {
   read_bounded_text_file_selected(
     root_path,
@@ -257,10 +257,10 @@ fn read_bounded_text_file_selected(
   name : String,
   max_bytes : Int64,
   trim_newline : Bool,
-  diagnostic_ceiling : Int?,
+  diagnostic_ceiling : Int32?,
   scoped : Bool,
   ordinary_name : Bool,
-  prepare_payload? : ((Int64) -> Bool)? = None,
+  prepare_payload~ : ((Int64) -> Bool)? = None,
 ) -> Result[String, NativeBoundedTextFailure] {
   if max_bytes <= 0L || (diagnostic_ceiling is Some(limit) && limit <= 0) {
     return Err(bounded_text_failure(InvalidLimit))
@@ -383,7 +383,7 @@ fn read_bounded_text_file_selected(
 pub fn read_observed_ordinary_text_file_in_current_read_context_with_custody(
   root_path : String,
   name : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
   prepare_payload : (Int64) -> Bool,
 ) -> Result[String, NativeBoundedTextFailure] {
   read_bounded_text_file_selected(
@@ -405,7 +405,7 @@ pub fn read_observed_ordinary_text_file_in_current_read_context_with_custody(
 pub fn read_observed_text_file_in_current_read_context_with_custody(
   root_path : String,
   name : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
   prepare_payload : (Int64) -> Bool,
 ) -> Result[String, NativeBoundedTextFailure] {
   read_bounded_text_file_selected(

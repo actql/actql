@@ -25,7 +25,7 @@ test "star replacement aggregate ORDER retains the SELECT input snapshot" {
       "SELECT * REPLACE (SUM(y) AS `x`, y + 1 AS y) FROM t GROUP BY y ORDER BY x",
       "SELECT t.* REPLACE (SUM(t.y) AS x, t.y + 1 AS y) FROM t GROUP BY t.y + 1 ORDER BY `x`",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -57,7 +57,7 @@ test "star replacement retains a colliding input beside a private ORDER aggregat
       },
     ],
   }
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "SELECT * REPLACE (y + 0 AS y) FROM t GROUP BY 1, 2 ORDER BY COUNT(*) + 1, y",
       syntax_limits(),

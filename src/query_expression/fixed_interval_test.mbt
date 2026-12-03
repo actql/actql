@@ -19,7 +19,12 @@ test "fixed SQL intervals lower exact integers to the shared temporal operation"
       "INTERVAL 1 DAY", "CONCAT(INTERVAL 1 DAY)", "TIMESTAMP_ADD(stamp,1)",
     ] {
     assert_true(
-      lower(fixture(text), path => Some(path[0].value), limits()) is Err(_),
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      )
+      is Err(_),
     )
   }
 }
@@ -34,7 +39,11 @@ test "fixed SQL interval grouping and unsupported value positions retain their r
     text in [
       "CONCAT((INTERVAL 1 DAY))", "stamp + INTERVAL 1 DAY + INTERVAL 1 HOUR",
     ] {
-    let result = lower(fixture(text), path => Some(path[0].value), limits())
+    let result = @query_expression.lower(
+      fixture(text),
+      path => Some(path[0].value),
+      limits(),
+    )
     if text.has_prefix("CONCAT") {
       assert_true(result is Err(_))
     } else {

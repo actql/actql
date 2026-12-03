@@ -78,7 +78,7 @@ export function localProductDefaultAssets(sourceRoot = root) {
     JSON.stringify(JSON.stringify(signing)) + '\n}\n' +
     '\n///|\nfn client_local_default_signing_issue_interval() -> Int64 {\n  ' +
     signing.max_issue_interval_ms + 'L\n}\n' +
-    '\n///|\nfn client_local_default_signing_max_uses() -> Int {\n  ' +
+    '\n///|\nfn client_local_default_signing_max_uses() -> Int32 {\n  ' +
     signing.max_uses + '\n}\n';
 }
 

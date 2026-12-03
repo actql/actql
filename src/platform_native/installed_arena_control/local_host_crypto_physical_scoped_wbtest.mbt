@@ -147,7 +147,7 @@ fn local_host_crypto_physical_case(retain_closed : Bool) -> Unit raise {
       128,
     )
     is Err(
-      Resources(Read(Read(@resources.Resource(@resources.ExecutionLimit))))
+      Resources(Read(Read(@resources.Resource(@resources.ExecutionLimit)))),
     ),
   )
   assert_true(

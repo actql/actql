@@ -219,9 +219,9 @@ test "original composed input failure retains the entered consumer and forbids r
     is Err(
       OriginalCapacity(
         @publication_host.Read(
-          @publication_host.Resource(@resources.SpentClaim)
-        )
-      )
+          @publication_host.Resource(@resources.SpentClaim),
+        ),
+      ),
     ),
   )
   assert_eq(@resources.ledger_usage(ledger), before)
@@ -529,9 +529,9 @@ test "original restored composed input refusal retains entered read without repl
     is Err(
       OriginalCapacity(
         @publication_host.Read(
-          @publication_host.Resource(@resources.SpentClaim)
-        )
-      )
+          @publication_host.Resource(@resources.SpentClaim),
+        ),
+      ),
     ),
   )
   assert_eq(@resources.ledger_usage(ledger), before)

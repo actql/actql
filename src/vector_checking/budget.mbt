@@ -1,9 +1,9 @@
 ///|
 pub(all) struct Budget {
   limits : Limits
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
 }
 
 ///|
@@ -25,12 +25,16 @@ pub fn[T] decoded(result : Result[T, @decode.Issue]) -> T raise Stop {
   match result {
     Ok(v) => v
     Err(e) =>
-      raise Stop({ kind: Decode(e.kind), path: e.path.copy(), span: e.span, })
+      raise Stop({
+        kind: Decode(e.kind),
+        path: Array::from_fixed_array(e.path),
+        span: e.span,
+      })
   }
 }
 
 ///|
-pub fn spend(b : Budget, c : @decode.Cursor, n : Int) -> Unit raise Stop {
+pub fn spend(b : Budget, c : @decode.Cursor, n : Int32) -> Unit raise Stop {
   if n > b.work {
     fail(c, BudgetExceeded)
   }

@@ -8,7 +8,7 @@ struct ResidentEnvironment {
   mut ready : Bool
   mut settled : Bool
   tables : Array[ResidentTable?]
-  mut next_table : Int
+  mut next_table : Int32
   allocations : Array[@resources.SharedAllocation]
   mut importing : Bool
   profile : ResidentProfile?
@@ -17,7 +17,7 @@ struct ResidentEnvironment {
 ///|
 pub fn begin_resident_environment(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   database_bytes : Int64,
 ) -> Result[ResidentEnvironment, RunIssue] {
   if run.stopped {

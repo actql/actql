@@ -81,7 +81,7 @@ test "buffered hash next inventory retains bounded actual Unicode fragments inst
     done = advance_string_value(cursor)
     let fragment = drain_hash_output(output)
     assert_true(fragment.length() <= 388)
-    peak = Int::max(peak, fragment.length())
+    peak = Int32::max(peak, fragment.length())
   }
   assert_true(peak > 0)
   assert_eq(observed_writer_usage(output), (6002, 1, 0))

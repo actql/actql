@@ -1,8 +1,8 @@
 ///|
 fn topology_control_source(
   two_stages : Bool,
-  required_order? : Bool = false,
-  bad_type? : Bool = false,
+  required_order~ : Bool = false,
+  bad_type~ : Bool = false,
 ) -> @parameters.Source {
   let first =
     #|{"id":"first","inputs":{"rows":{"carrier":"relation","schema":{"id":{"type":"number","nullable":false},"payload":{"type":"object","nullable":true,"fields":{"score":{"type":"number","nullable":true}}}}}},"steps":[{"from":"rows","filter":{"literal":true}},{"select":["id","payload"],"as":"captured"}],"results":{"source":{"from":"captured","fields":["id","payload"]}}}
@@ -38,11 +38,18 @@ fn topology_control_source(
 test "check-only topology retains original capture and unresolved Result order" {
   for imported in [false, true] {
     let source = topology_control_source(imported)
-    let (topology, used) = check_local_program(source, local_program_limits()).unwrap()
-    assert_true(physical_equal(topology_source(topology), source))
-    assert_eq(used, topology_usage(topology))
-    let first = topology_stage_at(topology, 0).unwrap()
-    let checked = @results.checked_inputs_results(topology_stage_results(first))
+    let (topology, used) = @stage_results.check_local_program(
+      source,
+      local_program_limits(),
+    ).unwrap()
+    assert_true(
+      physical_equal(@stage_results.topology_source(topology), source),
+    )
+    assert_eq(used, @stage_results.topology_usage(topology))
+    let first = @stage_results.topology_stage_at(topology, 0).unwrap()
+    let checked = @results.checked_inputs_results(
+      @stage_results.topology_stage_results(first),
+    )
     let definition = @results.result_at(checked, 0).unwrap()
     assert_eq(@results.pending_validations(definition), [
       @results.TotalDeterministicOrder,
@@ -54,9 +61,12 @@ test "check-only topology retains original capture and unresolved Result order" 
       Key("source"),
     ])
     let pipeline = @collection.pipeline(
-      @parameters.collection(topology_stage_source(first)),
+      @parameters.collection(@stage_results.topology_stage_source(first)),
     )
-    let projected = @results.checked_input_at(topology_stage_results(first), 0).unwrap()
+    let projected = @results.checked_input_at(
+      @stage_results.topology_stage_results(first),
+      0,
+    ).unwrap()
     assert_true(
       physical_equal(@pipeline.producer_pipeline(projected), pipeline),
     )
@@ -64,11 +74,14 @@ test "check-only topology retains original capture and unresolved Result order" 
     assert_true(@pipeline.producer_projection(projected) is Some(_))
     assert_true(@pipeline.producer_order(projected) is None)
     assert_true(
-      @results.checked_input_publication(topology_stage_results(first), 0)
+      @results.checked_input_publication(
+        @stage_results.topology_stage_results(first),
+        0,
+      )
       is None,
     )
     let pending = @results.checked_input_order_pending(
-      topology_stage_results(first),
+      @stage_results.topology_stage_results(first),
       0,
     ).unwrap()
     assert_eq(@decode.cursor_path(pending), [
@@ -78,21 +91,35 @@ test "check-only topology retains original capture and unresolved Result order" 
       Key("source"),
       Key("fields"),
     ])
-    assert_true(topology_local_input_at(topology, 0) is Some(_))
-    assert_true(topology_local_environment(topology) is None)
-    let second = topology_stage_at(topology, 1).unwrap()
-    let imports = topology_imports_at(topology, 1).unwrap()
-    assert_eq(topology_import_count(imports), if imported { 2 } else { 0 })
+    assert_true(@stage_results.topology_local_input_at(topology, 0) is Some(_))
+    assert_true(@stage_results.topology_local_environment(topology) is None)
+    let second = @stage_results.topology_stage_at(topology, 1).unwrap()
+    let imports = @stage_results.topology_imports_at(topology, 1).unwrap()
+    assert_eq(
+      @stage_results.topology_import_count(imports),
+      if imported {
+        2
+      } else {
+        0
+      },
+    )
     if imported {
       let consumer = @collection.pipeline(
-        @parameters.collection(topology_stage_source(second)),
+        @parameters.collection(@stage_results.topology_stage_source(second)),
       )
       for i in 0..<2 {
-        let edge = topology_import_at(imports, i).unwrap()
-        assert_true(physical_equal(topology_input_stage(edge), first))
-        assert_true(physical_equal(topology_input_producer(edge), projected))
+        let edge = @stage_results.topology_import_at(imports, i).unwrap()
+        assert_true(
+          physical_equal(@stage_results.topology_input_stage(edge), first),
+        )
+        assert_true(
+          physical_equal(
+            @stage_results.topology_input_producer(edge),
+            projected,
+          ),
+        )
         let index = match
-          @pipeline.lookup(consumer, topology_input_name(edge)).unwrap() {
+          @pipeline.lookup(consumer, @stage_results.topology_input_name(edge)).unwrap() {
           Input(index) => index
           _ => abort("expected actual import")
         }
@@ -104,14 +131,16 @@ test "check-only topology retains original capture and unresolved Result order" 
         )
       }
     }
-    assert_eq(topology_export_count(topology), 1)
+    assert_eq(@stage_results.topology_export_count(topology), 1)
     assert_true(
       physical_equal(
-        topology_export_stage(topology_export_at(topology, 0).unwrap()),
+        @stage_results.topology_export_stage(
+          @stage_results.topology_export_at(topology, 0).unwrap(),
+        ),
         second,
       ),
     )
-    guard prepare_local_program(source, local_program_limits())
+    guard @stage_results.prepare_local_program(source, local_program_limits())
       is Err(Order(0, ResultOrder(issue))) else {
       abort("publication must remain strict")
     }
@@ -121,7 +150,7 @@ test "check-only topology retains original capture and unresolved Result order" 
 
 ///|
 test "check-only still rejects an invalid expression in an unused capture" {
-  guard check_local_program(
+  guard @stage_results.check_local_program(
       topology_control_source(false, bad_type=true),
       local_program_limits(),
     )
@@ -139,7 +168,7 @@ test "check-only still rejects an invalid expression in an unused capture" {
 
 ///|
 test "deferred Result publication never excuses required input order" {
-  guard check_local_program(
+  guard @stage_results.check_local_program(
       topology_control_source(true, required_order=true),
       local_program_limits(),
     )
@@ -153,7 +182,10 @@ test "deferred Result publication never excuses required input order" {
 ///|
 test "check-only preserves bounded accounting and foreign owner checks" {
   let source = topology_control_source(true)
-  let (topology, used) = check_local_program(source, local_program_limits()).unwrap()
+  let (topology, used) = @stage_results.check_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
   let exact = {
     ..local_program_limits(),
     max_work: used.work,
@@ -163,7 +195,7 @@ test "check-only preserves bounded accounting and foreign owner checks" {
     max_steps: used.steps,
     max_results: used.results,
   }
-  assert_true(check_local_program(source, exact) is Ok(_))
+  assert_true(@stage_results.check_local_program(source, exact) is Ok(_))
   for
     short in [
       { ..exact, max_work: used.work - 1, },
@@ -172,7 +204,7 @@ test "check-only preserves bounded accounting and foreign owner checks" {
       { ..exact, max_steps: used.steps - 1, },
       { ..exact, max_results: used.results - 1, },
     ] {
-    assert_true(check_local_program(source, short) is Err(_))
+    assert_true(@stage_results.check_local_program(source, short) is Err(_))
   }
-  assert_true(topology_reconciled_input_at(topology, 0) is None)
+  assert_true(@stage_results.topology_reconciled_input_at(topology, 0) is None)
 }

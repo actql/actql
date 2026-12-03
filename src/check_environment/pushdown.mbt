@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct PushdownLimits {
-  max_work : Int
-  max_contracts : Int
-  max_operations : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_contracts : Int32
+  max_operations : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PushdownIssueKind {
   InvalidLimits
   BudgetExceeded
@@ -13,7 +15,7 @@ pub(all) enum PushdownIssueKind {
   UnsupportedBody
   CarrierMismatch
   OperationMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct PushdownIssue {
@@ -39,9 +41,9 @@ struct PushdownContracts {
   shapes : SourceViewShapes
   entries : Array[PushdownContract]
   by_cid : Map[String, PushdownContract]
-  views : Map[Int, SourcePushdown]
-  work : Int
-  operations : Int
+  views : Map[Int32, SourcePushdown]
+  work : Int32
+  operations : Int32
 }
 
 ///|
@@ -52,8 +54,8 @@ priv suberror PushdownStop {
 ///|
 priv struct PushdownBudget {
   limits : PushdownLimits
-  mut work : Int
-  mut operations : Int
+  mut work : Int32
+  mut operations : Int32
 }
 
 ///|
@@ -67,7 +69,7 @@ fn[T] pushdown_fail(
 ///|
 fn pushdown_spend(
   b : PushdownBudget,
-  n : Int,
+  n : Int32,
   c : @decode.Cursor,
 ) -> Unit raise PushdownStop {
   if n > b.limits.max_work - b.work {
@@ -172,7 +174,7 @@ pub fn check_pushdown_contracts(
   let b = { limits, work: 0, operations: 0, }
   let entries = []
   let by_cid : Map[String, PushdownContract] = Map([])
-  let views : Map[Int, SourcePushdown] = Map([])
+  let views : Map[Int32, SourcePushdown] = Map([])
   try {
     for envelope in references.contents.registry.entries {
       pushdown_spend(b, 1, envelope.body)
@@ -231,14 +233,14 @@ pub fn pushdown_shapes(v : PushdownContracts) -> SourceViewShapes {
 }
 
 ///|
-pub fn pushdown_usage(v : PushdownContracts) -> (Int, Int, Int) {
+pub fn pushdown_usage(v : PushdownContracts) -> (Int32, Int32, Int32) {
   (v.work, v.entries.length(), v.operations)
 }
 
 ///|
 pub fn pushdown_contract_at(
   v : PushdownContracts,
-  i : Int,
+  i : Int32,
 ) -> PushdownContract? {
   v.entries.get(i)
 }
@@ -254,12 +256,12 @@ pub fn pushdown_carrier(v : PushdownContract) -> String? {
 }
 
 ///|
-pub fn pushdown_operation_count(v : PushdownContract) -> Int {
+pub fn pushdown_operation_count(v : PushdownContract) -> Int32 {
   v.operations.length()
 }
 
 ///|
-pub fn pushdown_operation_at(v : PushdownContract, i : Int) -> String? {
+pub fn pushdown_operation_at(v : PushdownContract, i : Int32) -> String? {
   v.operations.get(i)
 }
 

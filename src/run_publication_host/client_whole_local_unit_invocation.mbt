@@ -6,7 +6,7 @@ struct ClientWholeLocalUnitOriginal {
   scope : ClientModelReadScope
   definition : @publication.PublicationContract
   run : @strategy.CapturedDAG
-  unit : Int
+  unit : Int32
   results : @strategy.CapturedCompletedUnitResults
   sources : ClientInferComposedSources
   request : ClientRequestIdentity
@@ -23,7 +23,7 @@ fn client_whole_local_unit_owners_match(
   scope : ClientModelReadScope,
   definition : @publication.PublicationContract,
   run : @strategy.CapturedDAG,
-  unit : Int,
+  unit : Int32,
   results : @strategy.CapturedCompletedUnitResults,
   sources : ClientInferComposedSources,
 ) -> Bool {
@@ -62,11 +62,11 @@ pub fn prepare_client_whole_local_unit_invocation(
   run : @strategy.CapturedDAG,
   results : @strategy.CapturedCompletedUnitResults,
   sources : ClientInferComposedSources,
-  unit : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  fund_original : (Int) -> Bool,
+  unit : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  fund_original : (Int32) -> Bool,
   fund_body : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[ClientWholeLocalUnitInvocation, ClientEffectLocalInvocationIssue] {
   let compiled = scope.origin.compiled

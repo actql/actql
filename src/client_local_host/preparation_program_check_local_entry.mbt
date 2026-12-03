@@ -14,30 +14,25 @@ let program_source_local_entry_retained_bytes : Int64 = program_source_extent_co
 /// Index and member constructors are pending, not covered by this small packet.
 pub fn[I, P] prepare_program_check_source_local_entry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourcePipelinePrepared {
-    match reconcile_program_check_source_pipeline(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_pipeline(owner)
   }
   guard !owner.busy &&
     owner.phase == SourcePipelineRetained &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = prepare_program_check_source_local_entry_owned(
+  defer {
+    owner.busy = false
+  }
+  prepare_program_check_source_local_entry_owned(
     owner,
     input,
     @checked.parsed_source_registration_read(original),
   )
-  owner.busy = false
-  result
 }
 
 ///|
@@ -45,13 +40,10 @@ fn[I, P] prepare_program_check_source_local_entry_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(
@@ -62,17 +54,17 @@ fn[I, P] prepare_program_check_source_local_entry_owned(
       e, program_source_local_entry_bytes, 1L,
     )
     is Some(e1) else {
-    return Err(Overflow)
+    raise Overflow
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r1, e1) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   guard @context.source_registration_local_entry_work_bound(read)
     is Some(maximum) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -83,7 +75,7 @@ fn[I, P] prepare_program_check_source_local_entry_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -91,12 +83,9 @@ fn[I, P] prepare_program_check_source_local_entry_owned(
   let phase = @context.advance_source_registration(read)
   guard @context.source_registration_local_entry_work(read) is Some(spent) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
-  match finish_program_check_source_work(owner, work, spent.to_int64()) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, spent.to_int64())
   match phase {
     RegistrationLocal => {
       owner.environment_scratch = Some(
@@ -104,17 +93,17 @@ fn[I, P] prepare_program_check_source_local_entry_owned(
         program_source_local_entry_retained_bytes,
       )
       owner.phase = SourceLocalEntryPrepared
-      Ok(phase)
+      phase
     }
     RegistrationFailed => {
       // Original refusal retains its full entry peak; missing later child
       // work is never replaced with zero or a completed preparation claim.
       owner.phase = SourceLocalEntryFailed
-      Ok(phase)
+      phase
     }
     _ => {
       owner.phase = Failed
-      Err(WrongPhase)
+      raise WrongPhase
     }
   }
 }
@@ -122,7 +111,7 @@ fn[I, P] prepare_program_check_source_local_entry_owned(
 ///|
 pub fn[I, P] reconcile_program_check_source_local_entry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceLocalEntryPrepared,

@@ -12,8 +12,8 @@ fn start_charged_logical_measure(
   value : Value,
   budget : LogicalBudget,
   workspace : RowWorkspace,
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[LogicalMeasureCursor, ChargedLogicalMeasureIssue] {
   if budget.failed {
     return Err(Logical(FailedLogicalBudget))
@@ -50,8 +50,8 @@ fn advance_charged_logical_measure(
   cursor : LogicalMeasureCursor,
   budget : LogicalBudget,
   workspace : RowWorkspace,
-  reserved : Int,
-) -> Result[(LogicalValueMeasure?, Int), ChargedLogicalMeasureIssue] {
+  reserved : Int32,
+) -> Result[(LogicalValueMeasure?, Int32), ChargedLogicalMeasureIssue] {
   if budget.failed {
     return Err(Logical(FailedLogicalBudget))
   }
@@ -71,8 +71,8 @@ fn advance_charged_logical_measure(
 fn advance_reserved_logical_measure(
   cursor : LogicalMeasureCursor,
   workspace : RowWorkspace,
-  reserved : Int,
-) -> Result[(LogicalValueMeasure?, Int), ChargedLogicalMeasureIssue] {
+  reserved : Int32,
+) -> Result[(LogicalValueMeasure?, Int32), ChargedLogicalMeasureIssue] {
   // One transition replaces a frame with at most two. Reserve the successor
   // before the existing cursor can allocate it.
   if !reserve_slots(workspace, 1) {

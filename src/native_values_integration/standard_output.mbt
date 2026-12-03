@@ -7,7 +7,7 @@ pub fn assert_native_remote_standard_output(
   request : @remote.DispatchRequest,
   input_binding : @remote.RemoteInputBinding,
   expected : String,
-  retry_release? : Bool = false,
+  retry_release~ : Bool = false,
 ) -> Unit raise {
   let operation = @remote.admit_remote_poll_operation_json(
     @remote.remote_poll_dispatch_json(request, input_binding).unwrap(),
@@ -30,8 +30,8 @@ pub fn assert_native_remote_standard_output(
       @native_remote_agent.DispatchObserved(
         observed_dispatch,
         observed_completion,
-        _
-      )
+        _,
+      ),
     ) else {
     fail("standard remote dispatch was not observed")
   }
@@ -76,8 +76,8 @@ pub fn assert_native_remote_standard_output(
       is Err(
         @native_remote_agent.RuntimeObserved(
           @native_remote_runtime.CleanupPending("output"),
-          _
-        )
+          _,
+        ),
       ) else {
       fail("standard remote output release did not retain cleanup ownership")
     }

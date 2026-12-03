@@ -3,7 +3,7 @@ test "recovered captured Effect inventory retains complete typed DATA and binds 
   let chain = captured_run_test_chain()
   let captured = final_test_captured(chain)
   let spent = Ref(0)
-  let prepared = prepare_recovered_captured_effect_run(
+  let prepared = @run_publication.prepare_recovered_captured_effect_run(
     captured,
     65536,
     4096,
@@ -14,19 +14,22 @@ test "recovered captured Effect inventory retains complete typed DATA and binds 
     },
   ).unwrap()
   assert_true(
-    physical_equal(prepared_captured_effect_run_contract(prepared), captured),
+    physical_equal(
+      @run_publication.prepared_captured_effect_run_contract(prepared),
+      captured,
+    ),
   )
   assert_eq(
-    captured_effect_dependency_inventory_json(
-      prepared_captured_effect_run_inventory(prepared),
+    @run_publication.captured_effect_dependency_inventory_json(
+      @run_publication.prepared_captured_effect_run_inventory(prepared),
     ),
     "[]",
   )
-  assert_eq(prepared_captured_effect_run_schemas(prepared), [])
-  assert_eq(prepared_captured_effect_run_payloads(prepared), [])
+  assert_eq(@run_publication.prepared_captured_effect_run_schemas(prepared), [])
+  assert_eq(@run_publication.prepared_captured_effect_run_payloads(prepared), [])
   let preview = final_test_preview(chain)
   assert_true(
-    validate_prepared_effectful_computation_evidence_chain(
+    @run_publication.validate_prepared_effectful_computation_evidence_chain(
       chain.run,
       chain.invocation,
       [chain.definition],
@@ -44,11 +47,11 @@ test "recovered captured Effect inventory retains complete typed DATA and binds 
   )
   let foreign = final_test_captured(chain)
   assert_eq(
-    publication_contract_json(foreign),
-    publication_contract_json(captured),
+    @run_publication.publication_contract_json(foreign),
+    @run_publication.publication_contract_json(captured),
   )
   assert_true(
-    validate_prepared_effectful_computation_evidence_chain(
+    @run_publication.validate_prepared_effectful_computation_evidence_chain(
       chain.run,
       chain.invocation,
       [chain.definition],
@@ -65,13 +68,23 @@ test "recovered captured Effect inventory retains complete typed DATA and binds 
     is Err(EvidenceInventoryMismatch(_)),
   )
   assert_true(
-    prepare_recovered_captured_effect_run(chain.receipt, 65536, 4096, 32, _ => {
-      true
-    })
+    @run_publication.prepare_recovered_captured_effect_run(
+      chain.receipt,
+      65536,
+      4096,
+      32,
+      _ => true,
+    )
     is Err(InvalidBody),
   )
   assert_true(
-    prepare_recovered_captured_effect_run(captured, 65536, 4096, 32, _ => false)
+    @run_publication.prepare_recovered_captured_effect_run(
+      captured,
+      65536,
+      4096,
+      32,
+      _ => false,
+    )
     is Err(ReferenceLimit),
   )
 }
@@ -83,18 +96,18 @@ test "prepared dependency inventory retains exact nonempty root DATA without cal
   let wire = "{\"self_cid\":\"" +
     cid +
     "\",\"sources\":[],\"version\":\"actql-acquisition-scope/0.1\"}"
-  let body = admit_publication_effect_dependency_body(
+  let body = @run_publication.admit_publication_effect_dependency_body(
     "acquisition_scope", wire, 8192, 1000, 32,
   ).unwrap()
   let roots = [body]
-  let prepared = prepare_captured_effect_dependency_inventory(
+  let prepared = @run_publication.prepare_captured_effect_dependency_inventory(
     [body],
     roots,
     1000,
     32,
     _ => true,
   ).unwrap()
-  let legacy = issue_captured_effect_dependency_inventory(
+  let legacy = @run_publication.issue_captured_effect_dependency_inventory(
     [body],
     roots,
     {
@@ -107,18 +120,25 @@ test "prepared dependency inventory retains exact nonempty root DATA without cal
     32,
   ).unwrap()
   roots.clear()
-  let funded = issue_prepared_captured_effect_dependency_inventory(prepared, _ => {
-    true
-  }).unwrap()
+  let funded = @run_publication.issue_prepared_captured_effect_dependency_inventory(
+    prepared,
+    _ => true,
+  ).unwrap()
   for inventory in [legacy, funded] {
     assert_true(
-      captured_effect_dependency_inventory_matches_roots(inventory, [body]),
+      @run_publication.captured_effect_dependency_inventory_matches_roots(
+        inventory,
+        [body],
+      ),
     )
     assert_false(
-      captured_effect_dependency_inventory_matches_roots(inventory, []),
+      @run_publication.captured_effect_dependency_inventory_matches_roots(
+        inventory,
+        [],
+      ),
     )
     assert_false(
-      captured_effect_dependency_inventory_matches_roots(
+      @run_publication.captured_effect_dependency_inventory_matches_roots(
         inventory,
         [body],
         work=Some(_ => false),
@@ -136,29 +156,30 @@ test "aligned prepared inventory rechecks the closure when an original Source se
   let wire = "{\"self_cid\":\"" +
     cid +
     "\",\"sources\":[],\"version\":\"actql-acquisition-scope/0.1\"}"
-  let body = admit_publication_effect_dependency_body(
+  let body = @run_publication.admit_publication_effect_dependency_body(
     "acquisition_scope", wire, 8192, 1000, 32,
   ).unwrap()
-  let prepared = prepare_captured_effect_dependency_inventory(
+  let prepared = @run_publication.prepare_captured_effect_dependency_inventory(
     [body],
     [body],
     1000,
     32,
     _ => true,
   ).unwrap()
-  let issued = issue_prepared_captured_effect_dependency_inventory(prepared, _ => {
-    true
-  }).unwrap()
-  let legacy = admit_captured_effect_source_dependencies(
+  let issued = @run_publication.issue_prepared_captured_effect_dependency_inventory(
+    prepared,
+    _ => true,
+  ).unwrap()
+  let legacy = @run_publication.admit_captured_effect_source_dependencies(
     [source],
-    captured_effect_dependency_inventory_json(issued),
+    @run_publication.captured_effect_dependency_inventory_json(issued),
     8192,
     1000,
     32,
   )
   assert_true(legacy is Err(UnusedDependency))
   assert_true(
-    bind_aligned_prepared_effect_dependency_sources(
+    @run_publication.bind_aligned_prepared_effect_dependency_sources(
       prepared,
       [source],
       8192,

@@ -5,30 +5,32 @@
 struct ManagedViewPlan[T] {
   input : ManagedProducerRead[T]
   target : @pipeline.Target
-  columns : Array[Int?]
+  columns : Array[Int32?]
   rows : ManagedViewRows
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedViewRows {
   AllRows
   PermutedRows
   SelectedRows
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedViewIssue {
   InvalidLimits
   Limit
   ForeignInput
   InvalidPath
   UnsupportedKernel
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ManagedViewBudget {
-  mut work : Int
-  mut names : Int
+  mut work : Int32
+  mut names : Int32
 }
 
 ///|
@@ -52,10 +54,10 @@ fn managed_view_name(
 ///|
 fn managed_view_copy(
   expr : @lower.Expression,
-  source : Map[String, Int?],
-  slots : Array[Int?],
+  source : Map[String, Int32?],
+  slots : Array[Int32?],
   budget : ManagedViewBudget,
-) -> Result[Int?, ManagedViewIssue] {
+) -> Result[Int32?, ManagedViewIssue] {
   // expression_body defensively copies variadic/case entries even when the
   // expression is not a copy. Bound that metadata work before accessing it.
   let entries = @lower.expression_view_entries(expr)
@@ -96,9 +98,9 @@ fn managed_view_copy(
 pub fn[T] prepare_managed_view_plan(
   input : ManagedProducerRead[T],
   kernels : Array[@lower.PreparedKernel],
-  max_work : Int,
-  max_name_bytes : Int,
-  max_columns : Int,
+  max_work : Int32,
+  max_name_bytes : Int32,
+  max_columns : Int32,
 ) -> Result[ManagedViewPlan[T], ManagedViewIssue] {
   if max_work < 0 || max_name_bytes < 0 || max_columns < 0 {
     return Err(InvalidLimits)
@@ -133,7 +135,7 @@ pub fn[T] prepare_managed_view_plan(
       return Err(Limit)
     }
     budget.work -= @lower.kernel_view_entries(kernel)
-    let source : Map[String, Int?] = Map([])
+    let source : Map[String, Int32?] = Map([])
     for index in 0..<columns.length() {
       let name = match
         managed_view_name(
@@ -167,7 +169,7 @@ pub fn[T] prepare_managed_view_plan(
         }
       }
       SnapshotMap(bindings) | OrderedBindings(bindings) => {
-        let slots : Array[Int?] = []
+        let slots : Array[Int32?] = []
         for (name, expr) in bindings {
           let name = match managed_view_name(budget, name) {
             Ok(name) => name
@@ -234,8 +236,8 @@ pub fn[T] managed_view_plan_rows(plan : ManagedViewPlan[T]) -> ManagedViewRows {
 /// None includes computed values and invalid/revoked lookups, not a failure.
 pub fn[T] managed_view_plan_column(
   plan : ManagedViewPlan[T],
-  column : Int,
-) -> Int? {
+  column : Int32,
+) -> Int32? {
   if !managed_producer_read_available(plan.input) {
     return None
   }
@@ -246,17 +248,18 @@ pub fn[T] managed_view_plan_column(
 /// Universal bounds survive selection; exact totals do not. These are facts
 /// conditional on the executor establishing the checked plan's preservation.
 /// They are not an output receipt or a replacement for actual row mapping.
+#derive(Eq, Debug)
 pub(all) struct ManagedViewColumnFacts {
-  source_column : Int
-  max_value_bytes_bound : Int
+  source_column : Int32
+  max_value_bytes_bound : Int32
   null_free : Bool
   exact_measurement : ManagedColumnMeasurement?
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn[T] managed_view_plan_column_facts(
   plan : ManagedViewPlan[T],
-  column : Int,
+  column : Int32,
 ) -> ManagedViewColumnFacts? {
   guard managed_view_plan_column(plan, column) is Some(source_column) &&
     managed_producer_read_column_measurement(plan.input, source_column)

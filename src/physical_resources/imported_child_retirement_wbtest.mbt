@@ -86,7 +86,7 @@ test "original Request frame survives Run admission transfer and waits for both 
   let initial = prepare_backed_preparation_admission(projection, input).unwrap()
   let frame = backed_preparation_original_frame(initial, input).unwrap()
   let ledger = start_backed_preparation_admission(initial, input).unwrap()
-  let capacity : PreparationCapacity[Ref[Int], Ref[Int]] = reserve_preparation_capacity_inventory(
+  let capacity : PreparationCapacity[Ref[Int32], Ref[Int32]] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     6L,

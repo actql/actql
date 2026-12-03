@@ -25,7 +25,7 @@ pub fn client_local_operator_settings_text(
 }
 
 ///|
-pub fn client_local_operator_journal_record_limit(records : Int64) -> Int? {
+pub fn client_local_operator_journal_record_limit(records : Int64) -> Int32? {
   if records < 1L || records > 2147483647L {
     return None
   }

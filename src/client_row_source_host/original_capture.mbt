@@ -41,7 +41,7 @@ pub fn restored_row_original_read(
 /// Existing Source cleanup keeps its allocation until this reports completion.
 pub fn close_restored_row_original_input(
   value : RowRestoredOriginalInput,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   value.live.val = false
   @execution.reclaim_admitted_input(value.input, quantum)
@@ -158,7 +158,7 @@ pub fn export_row_original_read(
 ///|
 fn export_original_read_with_limits(
   read : @execution.SuppliedRelationRead,
-  max_rows : Int,
+  max_rows : Int32,
   wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
 ) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue] {
@@ -248,11 +248,11 @@ fn original_capture_schema_limits() -> @execution.RelationSchemaIdentityLimits {
 ///|
 fn restore_original_read_with_limits(
   owner : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   schema_cid : String,
   rows_cid : String,
   rows : Array[String],
-  max_rows : Int,
+  max_rows : Int32,
   retention : @execution.ValueLimits,
   wire_limits : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,

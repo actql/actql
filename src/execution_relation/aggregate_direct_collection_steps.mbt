@@ -3,25 +3,25 @@
 /// The enclosing group owns the transferred values and their reservations.
 priv struct AggregateDirectCollection[T] {
   input : T
-  indices : Array[Int]
+  indices : Array[Int32]
   range : AggregateGroupRange
-  argument : Int?
+  argument : Int32?
   function : @relation.AggregateFunction
   control : ControlBudget
   workspace : RowWorkspace
-  baseline : Int
+  baseline : Int32
   values : Array[Value]
-  mut count : Int
-  mut position : Int
+  mut count : Int32
+  mut position : Int32
   mut closed : Bool
 }
 
 ///|
 fn[T] start_aggregate_direct_collection(
   input : T,
-  indices : Array[Int],
+  indices : Array[Int32],
   range : AggregateGroupRange,
-  argument : Int?,
+  argument : Int32?,
   function : @relation.AggregateFunction,
   control : ControlBudget,
   workspace : RowWorkspace,
@@ -57,7 +57,7 @@ fn[T] close_aggregate_direct_collection(
 ///|
 fn[T : IndexedRows] advance_aggregate_direct_collection(
   state : AggregateDirectCollection[T],
-) -> Result[(Array[Value], Int)?, RowIssue] {
+) -> Result[(Array[Value], Int32)?, RowIssue] {
   if state.closed {
     return Err(InvalidRows)
   }
@@ -71,7 +71,7 @@ fn[T : IndexedRows] advance_aggregate_direct_collection(
 ///|
 fn[T : IndexedRows] advance_aggregate_direct_collection_impl(
   state : AggregateDirectCollection[T],
-) -> Result[(Array[Value], Int)?, RowIssue] {
+) -> Result[(Array[Value], Int32)?, RowIssue] {
   if state.position == state.range.end {
     state.closed = true
     return Ok(Some((state.values, state.count)))

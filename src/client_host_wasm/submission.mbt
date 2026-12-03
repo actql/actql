@@ -21,15 +21,15 @@ priv enum StoredSubmissionAppend {
   EffectFileTerminal(StoredSavedEffectFileTerminal)
   EffectFileCompletion(StoredSavedEffectFileCompletion)
   EffectFilePublished(StoredSavedEffectFilePublished)
-  EffectDecisionField(Int)
+  EffectDecisionField(Int32)
 }
 
 ///|
 /// Invocation custody only. Epoch authentication and durable clock custody
 /// belong to the physical Host; Run admission remains a separate Owner call.
 priv struct StoredSubmissionProjection {
-  configuration : Int
-  kind : Int
+  configuration : Int32
+  kind : Int32
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
   slot : @buffers.BufferSlot
   mut saved_result : StoredSavedResultRead?
@@ -37,7 +37,7 @@ priv struct StoredSubmissionProjection {
   mut lookup_capacity : @resources.CapacityReservation?
   mut append_plan : StoredSubmissionAppend
   mut append_reader_serial : Int64
-  mut failure_preparation : Int?
+  mut failure_preparation : Int32?
   mut failure_plan : (@host.ClientJournalPhysicalRow, Bytes)?
   mut cancellation_append : StoredCancellationAppend?
   mut unpublished_state : StoredSDKUnpublishedState?
@@ -48,17 +48,17 @@ priv struct StoredSubmissionProjection {
 
 ///|
 // The Saved reader advances in finite quanta under the same retained output.
-const INCREMENTAL_SAVED_RESULT_KIND : Int = 13
+const INCREMENTAL_SAVED_RESULT_KIND : Int32 = 13
 
 ///|
-const SAVED_RESULT_OUTPUT_BYTES : Int = 1
+const SAVED_RESULT_OUTPUT_BYTES : Int32 = 1
 
 ///|
 // The Common Saved Run admission writer admits at most 4096 UTF-8 bytes.
-const SAVED_RUN_ADMISSION_WIRE_BYTES : Int = 4096
+const SAVED_RUN_ADMISSION_WIRE_BYTES : Int32 = 4096
 
 ///|
-fn saved_result_projection_kind(kind : Int) -> Bool {
+fn saved_result_projection_kind(kind : Int32) -> Bool {
   kind == INCREMENTAL_SAVED_RESULT_KIND
 }
 
@@ -73,12 +73,12 @@ fn required_number(object : @decode.ObjectView, name : String) -> Double? {
 ///|
 pub fn reserve_submission_projection(
   nonce : Int64,
-  configuration : Int,
-  input : Int,
-  kind : Int,
-  physical_ticket : Int,
+  configuration : Int32,
+  input : Int32,
+  kind : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_configurations.contains(configuration) &&
     value.copies.get(input) is Some((input_slot, physical)) else {
@@ -223,7 +223,7 @@ pub fn reserve_submission_projection(
 }
 
 ///|
-pub fn produce_submission_projection(nonce : Int64, handle : Int) -> Int {
+pub fn produce_submission_projection(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.submissions.get(handle) is Some(record) &&
     value.run_configurations.get(record.configuration) is Some(configuration) else {
@@ -407,7 +407,7 @@ pub fn produce_submission_projection(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn submission_projection_length(nonce : Int64, handle : Int) -> Int {
+pub fn submission_projection_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.submissions.get(handle) is Some(record) else {
     return -2
@@ -477,7 +477,7 @@ pub fn submission_projection_length(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Retire the consumed transport; the original reference/intent input borrow
 /// remains available to internal same-Store observation until full close.
-pub fn retire_submission_output(nonce : Int64, handle : Int) -> Int {
+pub fn retire_submission_output(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.submissions.get(handle) is Some(record) else {
     return -2
@@ -508,7 +508,7 @@ pub fn retire_submission_output(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_submission_projection(nonce : Int64, handle : Int) -> Int {
+pub fn close_submission_projection(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.submissions.get(handle) is Some(record) else {
     return -2
@@ -606,7 +606,7 @@ pub fn close_submission_projection(nonce : Int64, handle : Int) -> Int {
 /// cannot run the pending=false continuation. These flags exclude a live call;
 /// they are not physical stop, transaction, buffer, or parent acknowledgments.
 /// Spend normal entry first, then retire only this saved parent's call latches.
-pub fn begin_submission_cleanup(nonce : Int64, handle : Int) -> Int {
+pub fn begin_submission_cleanup(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.submissions.get(handle) is Some(parent) &&
     saved_result_projection_kind(parent.kind) else {

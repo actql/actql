@@ -182,8 +182,8 @@ test "window lowering enforces cumulative view budgets atomically" {
       is Err(
         @lowering_relation.WindowFailure(
           1,
-          @lowering_relation.WindowBudgetExceeded
-        )
+          @lowering_relation.WindowBudgetExceeded,
+        ),
       ),
     )
   }

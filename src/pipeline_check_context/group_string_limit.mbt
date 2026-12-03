@@ -10,14 +10,14 @@ pub enum GroupStringLimitIssue {
 ///|
 struct GroupStringLimit {
   owner : ProgramOperationResolutionIndex
-  requirement : Int
+  requirement : Int32
   call : @relation.CheckedAggregate
   name : String
   host : @policy.Ceiling?
   guard_value : Int64?
   guard_resolution : OperationScalarResolution?
   maximum : Int64
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -28,7 +28,7 @@ pub fn group_string_limit_owner(
 }
 
 ///|
-pub fn group_string_limit_requirement(v : GroupStringLimit) -> Int {
+pub fn group_string_limit_requirement(v : GroupStringLimit) -> Int32 {
   v.requirement
 }
 
@@ -67,7 +67,7 @@ pub fn group_string_limit_maximum(v : GroupStringLimit) -> Int64 {
 }
 
 ///|
-pub fn group_string_limit_work(v : GroupStringLimit) -> Int {
+pub fn group_string_limit_work(v : GroupStringLimit) -> Int32 {
   v.work
 }
 
@@ -76,9 +76,9 @@ pub fn group_string_limit_work(v : GroupStringLimit) -> Int {
 /// completed enforcement. A row-count bound is not an output-string byte bound.
 pub fn select_group_string_limit(
   owner : ProgramOperationResolutionIndex,
-  requirement : Int,
-  max_work : Int,
-  max_candidates : Int,
+  requirement : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
 ) -> Result[GroupStringLimit, GroupStringLimitIssue] {
   select_string_limit(owner, requirement, max_work, max_candidates, false)
 }
@@ -87,9 +87,9 @@ pub fn select_group_string_limit(
 /// Select per-frame string output bytes, not input rows or serialized JSON size.
 pub fn select_analytic_string_limit(
   owner : ProgramOperationResolutionIndex,
-  requirement : Int,
-  max_work : Int,
-  max_candidates : Int,
+  requirement : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
 ) -> Result[GroupStringLimit, GroupStringLimitIssue] {
   select_string_limit(owner, requirement, max_work, max_candidates, true)
 }
@@ -97,7 +97,7 @@ pub fn select_analytic_string_limit(
 ///|
 fn aggregate_limit_call(
   operation : @relation.CheckedOperation,
-  index : Int,
+  index : Int32,
   analytic : Bool,
 ) -> @relation.CheckedAggregate? {
   if analytic {
@@ -116,9 +116,9 @@ fn aggregate_limit_call(
 ///|
 fn select_string_limit(
   owner : ProgramOperationResolutionIndex,
-  requirement : Int,
-  max_work : Int,
-  max_candidates : Int,
+  requirement : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
   analytic : Bool,
 ) -> Result[GroupStringLimit, GroupStringLimitIssue] {
   if max_work < 0 || max_candidates < 1 {
@@ -184,7 +184,7 @@ fn select_string_limit(
           physical_equal(aggregate, call) {
           if resolution.site.requirement is @pipeline.RelationRequirement(p) &&
             p.kind is @relation.BoundInteger(name=bound_name, ..) {
-            let cost = Int::min(name.length(), bound_name.length()) + 1
+            let cost = Int32::min(name.length(), bound_name.length()) + 1
             if cost > max_work - work {
               return Err(BudgetExceeded)
             }

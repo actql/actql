@@ -13,7 +13,7 @@ pub enum Shape {
   Timestamp
   Date
   Json
-  Decimal(precision~ : Int, scale~ : Int)
+  Decimal(precision~ : Int32, scale~ : Int32)
   Array(Contract, max_items~ : Int64?)
   Object(Fields)
   Vector(dimensions~ : Double)
@@ -24,18 +24,20 @@ pub enum Shape {
 }
 
 ///|
+#derive(Eq, Debug)
 pub struct TextLimits {
   min_length : Int64?
   max_codepoints : Int64?
   max_utf8_bytes : Int64?
   enumeration : TextEnumeration?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Ordered checked data, not a public mutable array or a distinct value kind.
+#derive(Eq, Debug)
 struct TextEnumeration {
   values : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Field {
@@ -47,7 +49,7 @@ pub struct Field {
 struct Fields {
   values : Array[Field]
   // Immutable aggregate from the constructor's original UTF-8 admission.
-  name_bytes : Int
+  name_bytes : Int32
 }
 
 ///|
@@ -56,13 +58,15 @@ pub fn fields(value : Fields) -> Array[Field] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-} derive(Eq, Debug)
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ContractIssue {
   UnknownType(String)
   InvalidFieldName(String)
@@ -71,18 +75,19 @@ pub(all) enum ContractIssue {
   InvalidFixedField
   InvalidRange
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AdmissionError {
   InvalidLimits
   Decode(@decode.Issue)
   ContractIssue(
     ContractIssue,
     path~ : Array[@decode.PathSegment],
-    span~ : @span.Span
+    span~ : @span.Span,
   )
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror Abort {
@@ -90,7 +95,8 @@ priv suberror Abort {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) suberror RelationError {
   InvalidRelationLimit
   RelationLimit
-} derive(Eq, Debug)
+}

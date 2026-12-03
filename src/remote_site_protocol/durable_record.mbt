@@ -2,10 +2,10 @@
 /// Admitted durable body for one Site-owned dispatch record.
 struct DurableDispatchRecord {
   request : DispatchRequest
-  revision : Int
-  execution_code : Int
-  evidence_code : Int
-  cleanup_code : Int
+  revision : Int32
+  execution_code : Int32
+  evidence_code : Int32
+  cleanup_code : Int32
   material_available : Bool
   quarantined_capacity : Bool
   material_generation : String
@@ -27,10 +27,10 @@ priv suberror DurableRecordStop {
 priv struct DurableDispatchFields {
   request_json : String
   dispatch_request_cid : String
-  revision : Int
-  execution_code : Int
-  evidence_code : Int
-  cleanup_code : Int
+  revision : Int32
+  execution_code : Int32
+  evidence_code : Int32
+  cleanup_code : Int32
   material_available : Bool
   quarantined_capacity : Bool
   material_generation : String
@@ -60,7 +60,7 @@ fn durable_text(
 fn durable_int(
   object : @decode.ObjectView,
   key : String,
-) -> Int raise DurableRecordStop {
+) -> Int32 raise DurableRecordStop {
   let value = durable_decoded(
     @decode.safe_integer(durable_decoded(@decode.required(object, key))),
   )
@@ -165,10 +165,10 @@ pub fn admit_dispatch_request_json(
 ///|
 fn emit_durable_dispatch_record(
   request : DispatchRequest,
-  revision : Int,
-  execution_code : Int,
-  evidence_code : Int,
-  cleanup_code : Int,
+  revision : Int32,
+  execution_code : Int32,
+  evidence_code : Int32,
+  cleanup_code : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   material_generation : String,
@@ -292,7 +292,7 @@ pub fn dispatch_transition_durable_json(
 ///|
 pub fn dispatch_transition_expected_revision(
   transition : DispatchTransition,
-) -> Int {
+) -> Int32 {
   transition.expected_revision
 }
 
@@ -515,7 +515,9 @@ pub fn durable_dispatch_record_journal_key(
 }
 
 ///|
-pub fn durable_dispatch_record_revision(durable : DurableDispatchRecord) -> Int {
+pub fn durable_dispatch_record_revision(
+  durable : DurableDispatchRecord,
+) -> Int32 {
   durable.revision
 }
 

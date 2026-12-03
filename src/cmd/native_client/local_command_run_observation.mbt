@@ -27,7 +27,7 @@ priv struct LocalCommandRunObservationOriginal {
 // Read. Activation and all original/configuration checks occur before Store IO.
 fn LocalCommandPreparationOriginal::prepare_run_observation_operation(
   self : LocalCommandPreparationOriginal,
-  journal? : Bool = false,
+  journal~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.host is Some(host) &&
     self.pair is Some(pair) &&
@@ -187,7 +187,7 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
 // reconciled before lower-level scope recovery, child close or Root retirement.
 fn LocalCommandPreparationOriginal::close_run_observation(
   self : LocalCommandPreparationOriginal,
-  require_first_store_close? : Bool = false,
+  require_first_store_close~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.run_observation is Some(original) else { return Ok(()) }
   if self.journal_read_open || self.phase_open {

@@ -1,8 +1,8 @@
 ///|
 fn budget(
-  nodes? : Int = 1000,
-  depth? : Int = 100,
-  total_bytes? : Int = 10000,
+  nodes~ : Int32 = 1000,
+  depth~ : Int32 = 100,
+  total_bytes~ : Int32 = 10000,
 ) -> Limits {
   {
     max_nodes: nodes,
@@ -167,7 +167,7 @@ test "key admission maps follow active ancestors rather than completed siblings"
         live += 1
       }
     }
-    peak = Int::max(peak, live)
+    peak = Int32::max(peak, live)
     match advance_admission(admission, 1).unwrap() {
       AdmissionContinue(..) => ()
       AdmissionComplete(cursor, ..) => {

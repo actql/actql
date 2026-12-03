@@ -4,8 +4,8 @@
 // the actual Database/Library/current SQL lifetime checked on every use.
 fn NativeClientRunJournal::observe_read_evidence_schema(
   self : NativeClientRunJournal,
-  reads? : NativeClientJournalReadAccess? = None,
-) -> Result[Int, NativeClientRunJournalIssue] {
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[Int32, NativeClientRunJournalIssue] {
   if !self.transaction_active {
     return Err(CustodyLost)
   }
@@ -31,7 +31,7 @@ fn NativeClientRunJournal::observe_read_evidence_schema(
 ///|
 fn NativeClientRunJournal::require_read_evidence_schema(
   self : NativeClientRunJournal,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   match self.observe_read_evidence_schema(reads~) {
     Ok(1) => Ok(())
@@ -47,8 +47,8 @@ fn NativeClientRunJournal::require_read_evidence_schema(
 fn NativeLocalHostConnection::migrate_read_evidence_schema_locked(
   self : NativeLocalHostConnection,
   max_inspect_rows : Int64,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !self.journal.transaction_active ||
     max_inspect_rows < 0L ||

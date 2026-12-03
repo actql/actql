@@ -23,7 +23,7 @@ test "same original compiled Run definition performs full binding work once" {
 fn counted_compiled_definition_binding(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
-  full : Ref[Int],
+  full : Ref[Int32],
 ) -> Result[Unit, ClientCompiledRunIssue] {
   check_client_compiled_run_definition_owned(compiled, definition, bind=(
     value,

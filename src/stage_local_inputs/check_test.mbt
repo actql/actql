@@ -1,5 +1,5 @@
 ///|
-fn caps() -> Limits {
+fn caps() -> @stage_local_inputs.Limits {
   { max_work: 10000, max_nodes: 1000, max_depth: 100, max_text_bytes: 10000, }
 }
 
@@ -68,26 +68,41 @@ fn checked(
 ///|
 test "source local input handles survive pipeline registration and attach exactly" {
   let source = parsed()
-  let prepared = prepare(source, 0, caps()).unwrap()
-  assert_eq(count(prepared), 2)
+  let prepared = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
+  assert_eq(@stage_local_inputs.count(prepared), 2)
   assert_true(physical_equal(@stage_local_inputs.source(prepared), source))
-  let a = input_at(prepared, 0).unwrap()
-  let b = input_at(prepared, 1).unwrap()
+  let a = @stage_local_inputs.input_at(prepared, 0).unwrap()
+  let b = @stage_local_inputs.input_at(prepared, 1).unwrap()
   let supplied = [b, a]
   let stage = checked(source, supplied)
   supplied.clear()
-  let attached = attach(prepared, stage, max_work=100000).unwrap()
-  assert_true(physical_equal(attached_inputs(attached), prepared))
-  assert_true(physical_equal(attached_stage(attached), stage))
+  let attached = @stage_local_inputs.attach(prepared, stage, max_work=100000).unwrap()
+  assert_true(
+    physical_equal(@stage_local_inputs.attached_inputs(attached), prepared),
+  )
+  assert_true(
+    physical_equal(@stage_local_inputs.attached_stage(attached), stage),
+  )
   assert_eq(
-    attached_work(attached),
-    usage(prepared).work + @stages.collection_work(stage) + 4,
+    @stage_local_inputs.attached_work(attached),
+    @stage_local_inputs.usage(prepared).work +
+    @stages.collection_work(stage) +
+    4,
   )
   assert_true(
-    attach(prepared, stage, max_work=attached_work(attached)) is Ok(_),
+    @stage_local_inputs.attach(
+      prepared,
+      stage,
+      max_work=@stage_local_inputs.attached_work(attached),
+    )
+    is Ok(_),
   )
   assert_true(
-    attach(prepared, stage, max_work=attached_work(attached) - 1)
+    @stage_local_inputs.attach(
+      prepared,
+      stage,
+      max_work=@stage_local_inputs.attached_work(attached) - 1,
+    )
     is Err(BudgetExceeded),
   )
   let pipeline = @collection.pipeline(@stages.collection(stage))
@@ -99,24 +114,31 @@ test "source local input handles survive pipeline registration and attach exactl
   )
   assert_true(@pipeline.input_contract_at(pipeline, -1) is None)
   assert_true(@pipeline.input_contract_at(pipeline, 2) is None)
-  let reread = prepare(source, 0, caps()).unwrap()
-  assert_true(attach(reread, stage, max_work=100000) is Err(ForeignInput("a")))
-  let foreign = prepare(parsed(), 0, caps()).unwrap()
-  assert_true(attach(foreign, stage, max_work=100000) is Err(ForeignStage))
+  let reread = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
+  assert_true(
+    @stage_local_inputs.attach(reread, stage, max_work=100000)
+    is Err(ForeignInput("a")),
+  )
+  let foreign = @stage_local_inputs.prepare(parsed(), 0, caps()).unwrap()
+  assert_true(
+    @stage_local_inputs.attach(foreign, stage, max_work=100000)
+    is Err(ForeignStage),
+  )
 }
 
 ///|
 test "equal Carrier types cannot substitute for declared keys or source handles" {
   let source = parsed()
-  let prepared = prepare(source, 0, caps()).unwrap()
-  let (name, declaration) = entry_at(prepared, 0).unwrap()
-  let b = input_at(prepared, 1).unwrap()
+  let prepared = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
+  let (name, declaration) = @stage_local_inputs.entry_at(prepared, 0).unwrap()
+  let b = @stage_local_inputs.input_at(prepared, 1).unwrap()
   let without_key = checked(source, [
     (name, @pipeline.CarrierInput(@local_input.carrier(declaration))),
     b,
   ])
   assert_true(
-    attach(prepared, without_key, max_work=100000) is Err(ForeignInput("a")),
+    @stage_local_inputs.attach(prepared, without_key, max_work=100000)
+    is Err(ForeignInput("a")),
   )
   let key = @local_input.primary_key(declaration).unwrap()
   let candidate_registration = checked(source, [
@@ -124,7 +146,11 @@ test "equal Carrier types cannot substitute for declared keys or source handles"
     b,
   ])
   assert_true(
-    attach(prepared, candidate_registration, max_work=100000)
+    @stage_local_inputs.attach(
+      prepared,
+      candidate_registration,
+      max_work=100000,
+    )
     is Err(ForeignInput("a")),
   )
   let same_fields = @carrier.relation(
@@ -135,27 +161,31 @@ test "equal Carrier types cannot substitute for declared keys or source handles"
     ),
   )
   let substituted = checked(source, [
-    input_at(prepared, 0).unwrap(),
+    @stage_local_inputs.input_at(prepared, 0).unwrap(),
     ("b", @pipeline.CarrierInput(same_fields)),
   ])
   assert_true(
-    attach(prepared, substituted, max_work=100000) is Err(ForeignInput("b")),
+    @stage_local_inputs.attach(prepared, substituted, max_work=100000)
+    is Err(ForeignInput("b")),
   )
-  assert_true(attach(prepared, without_key, max_work=-1) is Err(InvalidLimits))
+  assert_true(
+    @stage_local_inputs.attach(prepared, without_key, max_work=-1)
+    is Err(InvalidLimits),
+  )
 }
 
 ///|
 test "all local declarations share exact source budgets" {
   let source = parsed()
-  let prepared = prepare(source, 0, caps()).unwrap()
-  let used = usage(prepared)
+  let prepared = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
+  let used = @stage_local_inputs.usage(prepared)
   let exact = {
     ..caps(),
     max_work: used.work,
     max_nodes: used.nodes,
     max_text_bytes: used.text_bytes,
   }
-  assert_true(prepare(source, 0, exact) is Ok(_))
+  assert_true(@stage_local_inputs.prepare(source, 0, exact) is Ok(_))
   for
     limits in [
       { ..exact, max_work: used.work - 1, },
@@ -164,13 +194,17 @@ test "all local declarations share exact source budgets" {
       { ..exact, max_depth: 1, },
       { ..exact, max_work: -1, },
     ] {
-    assert_true(prepare(source, 0, limits) is Err(_))
+    assert_true(@stage_local_inputs.prepare(source, 0, limits) is Err(_))
   }
-  assert_true(prepare(source, -1, caps()) is Err(InvalidStage))
-  assert_true(prepare(source, 1, caps()) is Err(InvalidStage))
-  assert_true(input_at(prepared, -1) is None)
-  assert_true(entry_at(prepared, 2) is None)
-  assert_eq(stage_index(prepared), 0)
+  assert_true(
+    @stage_local_inputs.prepare(source, -1, caps()) is Err(InvalidStage),
+  )
+  assert_true(
+    @stage_local_inputs.prepare(source, 1, caps()) is Err(InvalidStage),
+  )
+  assert_true(@stage_local_inputs.input_at(prepared, -1) is None)
+  assert_true(@stage_local_inputs.entry_at(prepared, 2) is None)
+  assert_eq(@stage_local_inputs.stage_index(prepared), 0)
 }
 
 ///|
@@ -198,15 +232,15 @@ test "import declarations remain owned by their separate passes" {
     max_text_bytes: 10000,
   }).unwrap()
   assert_true(
-    prepare(source, 0, caps())
+    @stage_local_inputs.prepare(source, 0, caps())
     is Err(
-      Declaration("unsupported", @local_input.UnsupportedCarrier("events"))
+      Declaration("unsupported", @local_input.UnsupportedCarrier("events")),
     ),
   )
-  let second = prepare(source, 1, caps()).unwrap()
-  assert_eq(count(second), 1)
-  assert_eq(entry_at(second, 0).unwrap().0, "rows")
-  assert_eq(usage(second).work, 6)
-  assert_eq(usage(second).nodes, 1)
-  assert_eq(usage(second).text_bytes, 8)
+  let second = @stage_local_inputs.prepare(source, 1, caps()).unwrap()
+  assert_eq(@stage_local_inputs.count(second), 1)
+  assert_eq(@stage_local_inputs.entry_at(second, 0).unwrap().0, "rows")
+  assert_eq(@stage_local_inputs.usage(second).work, 6)
+  assert_eq(@stage_local_inputs.usage(second).nodes, 1)
+  assert_eq(@stage_local_inputs.usage(second).text_bytes, 8)
 }

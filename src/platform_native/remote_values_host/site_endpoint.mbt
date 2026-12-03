@@ -11,7 +11,7 @@ struct NativeRemoteValuesSiteEndpoint {
   result_definition_cid : String
   coordinator_authority : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
 }
 
 ///|
@@ -35,7 +35,7 @@ pub fn open_native_remote_values_site_endpoint(
   executor : NativeRemoteValuesTaskExecutor,
   coordinator_authority : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
 ) -> Result[NativeRemoteValuesSiteEndpoint, NativeRemoteValuesSiteEndpointIssue] {
   if coordinator_authority.is_empty() ||
     site_key.is_empty() ||
@@ -57,7 +57,7 @@ pub fn open_native_remote_values_site_endpoint(
 ///|
 pub fn NativeRemoteValuesSiteEndpoint::route(
   self : NativeRemoteValuesSiteEndpoint,
-) -> (String, Int) {
+) -> (String, Int32) {
   (self.site_key, self.site_generation)
 }
 
@@ -243,7 +243,7 @@ pub fn NativeRemoteValuesSiteEndpoint::open_output_manifest_reader(
   self : NativeRemoteValuesSiteEndpoint,
   envelope : String,
   claimed_cid : String,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @runtime.NativeRemoteOutputManifestReader,
   NativeRemoteValuesSiteEndpointIssue,
@@ -281,9 +281,9 @@ pub fn NativeRemoteValuesSiteEndpoint::send_output_direct(
   destination_origin : String,
   envelope : String,
   claimed_cid : String,
-  max_chunk_bytes : Int,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunk_bytes : Int32,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[@transfer.RemoteTransferRecord, NativeRemoteValuesSiteEndpointIssue] {
   let plan_wire = match self.output_plan_json(envelope, claimed_cid) {
@@ -336,9 +336,9 @@ pub fn NativeRemoteValuesSiteEndpoint::send_output_direct_json(
   destination_origin : String,
   envelope : String,
   claimed_cid : String,
-  max_chunk_bytes : Int,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunk_bytes : Int32,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[String, NativeRemoteValuesSiteEndpointIssue] {
   let record = match

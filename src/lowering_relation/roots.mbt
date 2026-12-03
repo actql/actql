@@ -4,13 +4,13 @@
 struct RootIndex {
   sequence : PreparedSequence
   entries : Array[ExpressionRoot]
-  start_step : Int
-  end_step : Int
+  start_step : Int32
+  end_step : Int32
 }
 
 ///|
 pub struct ExpressionRoot {
-  step_index : Int
+  step_index : Int32
   step_id : String
   parameter_pointer : String
   expression : Expression
@@ -19,9 +19,9 @@ pub struct ExpressionRoot {
 
 ///|
 pub(all) struct RootLimits {
-  max_roots : Int
-  max_pointer_bytes : Int
-  max_work : Int
+  max_roots : Int32
+  max_pointer_bytes : Int32
+  max_work : Int32
 }
 
 ///|
@@ -46,12 +46,12 @@ priv enum RootAddition {
 }
 
 ///|
-pub fn root_count(index : RootIndex) -> Int {
+pub fn root_count(index : RootIndex) -> Int32 {
   index.entries.length()
 }
 
 ///|
-pub fn root_at(index : RootIndex, i : Int) -> ExpressionRoot? {
+pub fn root_at(index : RootIndex, i : Int32) -> ExpressionRoot? {
   index.entries.get(i)
 }
 
@@ -62,14 +62,14 @@ pub fn root_sequence(index : RootIndex) -> PreparedSequence {
 
 ///|
 /// Half-open scope, also retained when an empty snapshot map has no roots.
-pub fn root_step_range(index : RootIndex) -> (Int, Int) {
+pub fn root_step_range(index : RootIndex) -> (Int32, Int32) {
   (index.start_step, index.end_step)
 }
 
 ///|
 // RFC6901 escaping changes sort order: '/' precedes 'a', but '~1' follows it.
 // Budget UTF-8 bytes before constructing the escaped pointer.
-fn root_pointer(name : String, available : Int) -> String? {
+fn root_pointer(name : String, available : Int32) -> String? {
   if available < 7 || name.length() > available - 7 {
     return None
   }
@@ -105,7 +105,11 @@ fn root_pointer(name : String, available : Int) -> String? {
 }
 
 ///|
-fn group_root_pointer(name : String, leaf : String, available : Int) -> String? {
+fn group_root_pointer(
+  name : String,
+  leaf : String,
+  available : Int32,
+) -> String? {
   let fixed = 7 + leaf.length()
   if available < fixed || name.length() > available - fixed {
     return None
@@ -133,7 +137,7 @@ fn group_root_pointer(name : String, leaf : String, available : Int) -> String? 
 fn analytic_root_pointer(
   name : String,
   leaf : String,
-  available : Int,
+  available : Int32,
 ) -> String? {
   let fixed = 12 + leaf.length()
   if available < fixed || name.length() > available - fixed {
@@ -172,7 +176,7 @@ pub fn prepare_roots(
 /// imply that values/select belong inside the expression-fragment contract.
 pub fn prepare_kernel_roots(
   sequence : PreparedSequence,
-  step_index : Int,
+  step_index : Int32,
   limits : RootLimits,
 ) -> Result[RootIndex, RootIssue] {
   let step = match sequence.steps.get(step_index) {
@@ -240,8 +244,8 @@ pub fn prepare_kernel_roots(
 ///|
 fn prepare_root_range(
   sequence : PreparedSequence,
-  start_step : Int,
-  end_step : Int,
+  start_step : Int32,
+  end_step : Int32,
   limits : RootLimits,
 ) -> Result[RootIndex, RootIssue] {
   if limits.max_roots < 0 || limits.max_pointer_bytes < 0 || limits.max_work < 0 {
@@ -523,8 +527,8 @@ fn prepare_root_range(
     let next : Array[ExpressionRoot] = []
     let mut start = 0
     while start < sorted.length() {
-      let middle = start + Int::min(width, sorted.length() - start)
-      let end = middle + Int::min(width, sorted.length() - middle)
+      let middle = start + Int32::min(width, sorted.length() - start)
+      let end = middle + Int32::min(width, sorted.length() - middle)
       let mut left = start
       let mut right = middle
       while left < middle || right < end {

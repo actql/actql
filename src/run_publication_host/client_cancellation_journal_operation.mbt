@@ -27,7 +27,7 @@ struct ClientCancellationJournalAppend[R] {
   run : R
   record : ClientCancellationJournalEncoding
   key : String
-  issued : Int
+  issued : Int32
   issued_revision : Int64
 }
 
@@ -52,8 +52,8 @@ fn[R, E] cancellation_journal_operation_originals(
   request : ClientRequestIdentity,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
-  census : () -> Result[(Int, Int64), E],
+  expected_revision : Int32,
+  census : () -> Result[(Int32, Int64), E],
   retained : () -> Result[R?, E],
   facts : (R) -> ClientCancellationRunOperationFacts,
   read_original : (String) -> Result[ClientCancellationJournalEncoding?, E],
@@ -64,7 +64,7 @@ fn[R, E] cancellation_journal_operation_originals(
     ClientCancellationIdentity,
     String,
     ClientCancellationJournalEncoding?,
-    Int,
+    Int32,
     Int64,
   ),
   ClientCancellationJournalOperationIssue[E],
@@ -120,10 +120,10 @@ pub fn[R, E] prepare_client_cancellation_journal_append(
   request : ClientRequestIdentity,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
-  max_records : Int,
+  expected_revision : Int32,
+  max_records : Int32,
   publication_binding : String?,
-  census : () -> Result[(Int, Int64), E],
+  census : () -> Result[(Int32, Int64), E],
   retained : () -> Result[R?, E],
   facts : (R) -> ClientCancellationRunOperationFacts,
   read_original : (String) -> Result[ClientCancellationJournalEncoding?, E],
@@ -246,7 +246,10 @@ pub fn[R] client_cancellation_append_rows(
 /// The append selected this exact physical row under the same Write.
 pub fn client_cancellation_append_saved_physical_mutations(
   plan : ClientCancellationJournalAppend[ClientLocalSavedRunOriginal],
-  fund_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  fund_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
 ) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue] {
   let saved = plan.run
   let (row, run) = saved.run()
@@ -267,7 +270,10 @@ fn[R] cancellation_append_physical_mutations(
   record : ClientRunJournalEncoding,
   policy : String?,
   observation : String?,
-  fund_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  fund_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
 ) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue] {
   let writes : Array[ClientJournalPhysicalMutation] = []
   if client_cancellation_append_accepted_head(plan) is Some(head) {
@@ -316,8 +322,8 @@ pub fn[R, E] lookup_client_cancellation_journal_original(
   request : ClientRequestIdentity,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
-  census : () -> Result[(Int, Int64), E],
+  expected_revision : Int32,
+  census : () -> Result[(Int32, Int64), E],
   retained : () -> Result[R?, E],
   facts : (R) -> ClientCancellationRunOperationFacts,
   read_original : (String) -> Result[ClientCancellationJournalEncoding?, E],

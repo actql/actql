@@ -13,8 +13,8 @@ pub(all) enum NativeQueryIssue {
 
 ///|
 pub(all) struct NativeQueryLimits {
-  max_entries : Int
-  max_sql_bytes : Int
+  max_entries : Int32
+  max_sql_bytes : Int32
   expressions : @lower.ExpressionLimits
 }
 
@@ -33,7 +33,7 @@ struct NativeQuery {
 ///|
 priv struct SqlText {
   builder : StringBuilder
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -119,7 +119,7 @@ fn compile_native_filter_select_base(
   table : String,
   limits : NativeQueryLimits,
   occurrence : (String, String)?,
-  owned_prefix? : Bool = false,
+  owned_prefix~ : Bool = false,
 ) -> Result[NativeQuery, NativeQueryIssue] {
   if limits.max_entries < 0 || limits.max_sql_bytes < 0 {
     return Err(InvalidLimits)

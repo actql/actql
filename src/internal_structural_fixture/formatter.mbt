@@ -1,8 +1,8 @@
 ///|
 priv enum EmitWork {
   Emit(@decode.Cursor)
-  ArrayNext(@decode.Cursor, Int)
-  ObjectNext(@decode.Cursor, Int)
+  ArrayNext(@decode.Cursor, Int32)
+  ObjectNext(@decode.Cursor, Int32)
 }
 
 ///|
@@ -54,7 +54,7 @@ fn emit_body(
 ///|
 priv struct Printer {
   output : StringBuilder
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -153,66 +153,62 @@ fn Printer::named(
 /// The bound covers the complete UTF-8 output, including punctuation/trivia.
 pub fn format_fixture(
   program : @syntax.Program,
-  max_output_bytes : Int,
-) -> Result[String, @encode.EncodeFailure] {
-  try {
-    if max_output_bytes < 0 || max_output_bytes == 2147483647 {
-      raise @encode.OutputLimit
-    }
-    let printer : Printer = {
-      output: StringBuilder(),
-      remaining: max_output_bytes,
-    }
-    let root = @syntax.program_body(program)
-    printer.append("AQL '0.1';\nPROGRAM ")
-    printer.quoted(@decode.text(source_field(root, "id").unwrap()).unwrap())
-    printer.append(" {\n")
-    printer.optional(root, "meta", "  META ")
-    printer.optional(root, "params", "  PARAMS ")
-    printer.optional(root, "bindings", "  BINDINGS ")
-    let stages = source_field(root, "stages").unwrap()
-    for i in 0..<@decode.array_length(stages).unwrap() {
-      let stage = @decode.element_at(stages, i).unwrap()
-      printer.append("  STAGE ")
-      printer.quoted(@decode.text(source_field(stage, "id").unwrap()).unwrap())
-      if source_field(stage, "after") is Some(after) {
-        let value = @decode.text(after).unwrap()
-        printer.append(
-          if value == "accepted" {
-            " AFTER ACCEPTED"
-          } else {
-            " AFTER COMPLETED"
-          },
-        )
-      }
-      printer.append(" {\n")
-      printer.optional(stage, "meta", "    META ")
-      printer.named(stage, "inputs", "    INPUT ")
-      if source_field(stage, "from") is Some(from) {
-        printer.append("    FROM ")
-        printer.quoted(@decode.text(from).unwrap())
-        printer.append(";\n")
-      }
-      let steps = source_field(stage, "steps").unwrap()
-      for j in 0..<@decode.array_length(steps).unwrap() {
-        printer.append("    STEP ")
-        printer.json(@decode.element_at(steps, j).unwrap())
-        printer.append(";\n")
-      }
-      printer.named(stage, "results", "    RESULT ")
-      if source_field(stage, "effects") is Some(effects) {
-        if @decode.object_length(effects) == Some(0) {
-          printer.append("    EFFECTS {};\n")
-        } else {
-          printer.named(stage, "effects", "    EFFECT ")
-        }
-      }
-      printer.append("  }\n")
-    }
-    printer.named(root, "results", "  RESULT ")
-    printer.append("}\n")
-    Ok(printer.output.to_string())
-  } catch {
-    e => Err(e)
+  max_output_bytes : Int32,
+) -> String raise @encode.EncodeFailure {
+  if max_output_bytes < 0 || max_output_bytes == 2147483647 {
+    raise @encode.OutputLimit
   }
+  let printer : Printer = {
+    output: StringBuilder(),
+    remaining: max_output_bytes,
+  }
+  let root = @syntax.program_body(program)
+  printer.append("AQL '0.1';\nPROGRAM ")
+  printer.quoted(@decode.text(source_field(root, "id").unwrap()).unwrap())
+  printer.append(" {\n")
+  printer.optional(root, "meta", "  META ")
+  printer.optional(root, "params", "  PARAMS ")
+  printer.optional(root, "bindings", "  BINDINGS ")
+  let stages = source_field(root, "stages").unwrap()
+  for i in 0..<@decode.array_length(stages).unwrap() {
+    let stage = @decode.element_at(stages, i).unwrap()
+    printer.append("  STAGE ")
+    printer.quoted(@decode.text(source_field(stage, "id").unwrap()).unwrap())
+    if source_field(stage, "after") is Some(after) {
+      let value = @decode.text(after).unwrap()
+      printer.append(
+        if value == "accepted" {
+          " AFTER ACCEPTED"
+        } else {
+          " AFTER COMPLETED"
+        },
+      )
+    }
+    printer.append(" {\n")
+    printer.optional(stage, "meta", "    META ")
+    printer.named(stage, "inputs", "    INPUT ")
+    if source_field(stage, "from") is Some(from) {
+      printer.append("    FROM ")
+      printer.quoted(@decode.text(from).unwrap())
+      printer.append(";\n")
+    }
+    let steps = source_field(stage, "steps").unwrap()
+    for j in 0..<@decode.array_length(steps).unwrap() {
+      printer.append("    STEP ")
+      printer.json(@decode.element_at(steps, j).unwrap())
+      printer.append(";\n")
+    }
+    printer.named(stage, "results", "    RESULT ")
+    if source_field(stage, "effects") is Some(effects) {
+      if @decode.object_length(effects) == Some(0) {
+        printer.append("    EFFECTS {};\n")
+      } else {
+        printer.named(stage, "effects", "    EFFECT ")
+      }
+    }
+    printer.append("  }\n")
+  }
+  printer.named(root, "results", "  RESULT ")
+  printer.append("}\n")
+  printer.output.to_string()
 }

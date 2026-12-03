@@ -17,7 +17,7 @@ struct RemoteBundleCustodyResponse {
   binding : RemoteBundleHoldBinding
   observation : RemoteBundleHoldObservation?
   catalog_incarnation : String?
-  record_revision : Int?
+  record_revision : Int32?
   response_cid : String
 }
 
@@ -276,7 +276,7 @@ fn valid_bundle_custody_observation(
   binding : RemoteBundleHoldBinding,
   observation : RemoteBundleHoldObservation,
   catalog_incarnation : String?,
-  record_revision : Int?,
+  record_revision : Int32?,
 ) -> Bool {
   match catalog_incarnation {
     Some(catalog) if !valid_bundle_catalog_incarnation(catalog) => return false
@@ -416,7 +416,7 @@ pub fn prepare_bundle_custody_response(
   request : RemoteBundleCustodyRequest,
   observation : RemoteBundleHoldObservation,
   catalog_incarnation : String?,
-  record_revision : Int?,
+  record_revision : Int32?,
 ) -> Result[RemoteBundleCustodyResponse, RemoteBundleIssue] {
   guard request.binding is Some(binding) else { return Err(InvalidBundle) }
   finish_bundle_custody_response({
@@ -436,7 +436,7 @@ pub fn prepare_bundle_custody_response_fields(
   request : RemoteBundleCustodyRequest,
   observation : String,
   catalog_incarnation : String?,
-  record_revision : Int?,
+  record_revision : Int32?,
 ) -> Result[RemoteBundleCustodyResponse, RemoteBundleIssue] {
   let observation = match observation {
     "retained" => BundleHoldRetained
@@ -524,7 +524,7 @@ pub fn bundle_custody_response_catalog_incarnation_text(
 ///|
 pub fn bundle_custody_response_record_revision(
   value : RemoteBundleCustodyResponse,
-) -> Int? {
+) -> Int32? {
   value.record_revision
 }
 

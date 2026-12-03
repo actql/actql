@@ -5,7 +5,7 @@
 struct LocalSigningCredentialUse {
   grant : LocalSigningCredentialGrant
   use_id : String
-  use_ordinal : Int
+  use_ordinal : Int32
   use_cid : String
 }
 
@@ -42,7 +42,7 @@ pub fn prepare_local_signing_credential_use(
   grant : LocalSigningCredentialGrant,
   use_id : String,
   trusted_now_ms : Int64,
-  used_count : Int,
+  used_count : Int32,
   revoked : Bool,
   current_scope : LocalSigningCredentialScope,
 ) -> Result[LocalSigningCredentialUse, RemoteCredentialIssue] {
@@ -92,7 +92,7 @@ pub fn local_signing_credential_use_cid(
 ///|
 pub fn local_signing_credential_use_projection(
   value : LocalSigningCredentialUse,
-) -> (String, String, Int) {
+) -> (String, String, Int32) {
   (value.grant.grant_cid, value.use_id, value.use_ordinal)
 }
 

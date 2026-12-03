@@ -4,13 +4,13 @@
 /// schema, Catalog, capacity or permission. Dynamic authored strings are
 /// borrowed; this routine does not parse them or compute their identities.
 pub(all) struct RangeDeclarationConstructionBounds {
-  bundle_bytes : Int
-  bundle_nodes : Int
-  bundle_depth : Int
+  bundle_bytes : Int32
+  bundle_nodes : Int32
+  bundle_depth : Int32
 }
 
 ///|
-fn range_template_nodes(value : Json) -> Int {
+fn range_template_nodes(value : Json) -> Int32 {
   match value {
     Array(values) =>
       1 + values.fold(init=0, (n, value) => n + range_template_nodes(value))
@@ -24,16 +24,18 @@ fn range_template_nodes(value : Json) -> Int {
 }
 
 ///|
-fn range_template_depth(value : Json) -> Int {
+fn range_template_depth(value : Json) -> Int32 {
   match value {
     Array(values) =>
       1 +
-      values.fold(init=0, (n, value) => Int::max(n, range_template_depth(value)))
+      values.fold(init=0, (n, value) => {
+        Int32::max(n, range_template_depth(value))
+      })
     Object(fields) =>
       1 +
       fields
       .values()
-      .fold(init=0, (n, value) => Int::max(n, range_template_depth(value)))
+      .fold(init=0, (n, value) => Int32::max(n, range_template_depth(value)))
     _ => 0
   }
 }
@@ -61,16 +63,16 @@ fn range_declaration_template(clear : Bool, one_field : Bool) -> Json {
     range_output_fields_document(clear),
   )
   if input is Object(fields) {
-    fields["cid"] = cid.to_json()
+    fields["cid"] = Json(cid)
   }
   if output is Object(fields) {
-    fields["cid"] = cid.to_json()
+    fields["cid"] = Json(cid)
   }
   let command = range_command_document(
     connector_id, command_id, input, output, input_fields, operation,
   )
   if command is Object(fields) {
-    fields["contract_cid"] = cid.to_json()
+    fields["contract_cid"] = Json(cid)
   }
   range_command_bundle_document(
     command,
@@ -84,9 +86,9 @@ fn range_declaration_template(clear : Bool, one_field : Bool) -> Json {
 
 ///|
 pub fn range_declaration_construction_bounds(
-  schema_bytes : Int,
-  columns : Int,
-  connector_bytes : Int,
+  schema_bytes : Int32,
+  columns : Int32,
+  connector_bytes : Int32,
 ) -> RangeDeclarationConstructionBounds? {
   if schema_bytes < 1 || columns < 1 || columns > 64 || connector_bytes < 1 {
     return None
@@ -114,8 +116,8 @@ pub fn range_declaration_construction_bounds(
       7L * connectors * connector_bytes.to_int64() +
       7L * names * schema_bytes.to_int64()
     bytes = Int64::max(bytes, total)
-    depth = Int::max(depth, range_template_depth(one))
-    nodes = Int::max(
+    depth = Int32::max(depth, range_template_depth(one))
+    nodes = Int32::max(
       nodes,
       range_template_nodes(empty) +
       (range_template_nodes(one) - range_template_nodes(empty)) * columns,
@@ -136,17 +138,17 @@ pub fn range_declaration_construction_bounds(
 /// supplied byte counts describe checked installation strings; no identity is
 /// hashed, no original reference is created, and no authorization is issued.
 pub(all) struct RangeReferenceConstructionBounds {
-  identity_bytes : Int
-  identity_nodes : Int
-  identity_depth : Int
-  reference_bytes : Int
-  reference_nodes : Int
+  identity_bytes : Int32
+  identity_nodes : Int32
+  identity_depth : Int32
+  reference_bytes : Int32
+  reference_nodes : Int32
 }
 
 ///|
 pub fn range_reference_construction_bounds(
-  origin_bytes : Int,
-  spreadsheet_bytes : Int,
+  origin_bytes : Int32,
+  spreadsheet_bytes : Int32,
 ) -> RangeReferenceConstructionBounds? {
   if origin_bytes < 1 || spreadsheet_bytes < 1 {
     return None
@@ -174,7 +176,7 @@ pub fn range_reference_construction_bounds(
     identity_bytes: bytes.to_int(),
     identity_nodes: range_template_nodes(provider) +
     range_template_nodes(identity),
-    identity_depth: Int::max(
+    identity_depth: Int32::max(
       range_template_depth(provider),
       range_template_depth(identity),
     ),
@@ -187,15 +189,15 @@ pub fn range_reference_construction_bounds(
 /// Constructor bounds from the SAME literal write documents. No row is
 /// admitted, no request is issued and no identity/marker is generated here.
 pub(all) struct RangeWriteConstructionBounds {
-  body_bytes : Int
-  body_nodes : Int
-  body_depth : Int
+  body_bytes : Int32
+  body_nodes : Int32
+  body_depth : Int32
 }
 
 ///|
 pub fn range_write_construction_bounds(
   metadata : RangeConstructionMetadata,
-  input_bytes : Int,
+  input_bytes : Int32,
   clear : Bool,
 ) -> RangeWriteConstructionBounds? {
   if input_bytes < 1 || metadata.rows < 0 || metadata.columns < 1 {
@@ -221,7 +223,7 @@ pub fn range_write_construction_bounds(
   }
   let empty = update_request_document(range, [])
   let row = update_request_document(range, [{ "values": [] }])
-  let cell = literal_cell_document(Text, "x".to_json()).unwrap()
+  let cell = literal_cell_document(Text, Json("x")).unwrap()
   let one = update_request_document(range, [{ "values": [cell] }])
   let rows = metadata.rows.to_int64()
   let cells = rows * metadata.columns.to_int64()

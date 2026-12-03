@@ -1,25 +1,26 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CatalogIssue {
   InvalidLimits
   BudgetExceeded
-  InvalidCatalog(Int)
-  IdentityMismatch(Int)
-  OwnershipMismatch(Int)
+  InvalidCatalog(Int32)
+  IdentityMismatch(Int32)
+  OwnershipMismatch(Int32)
   DuplicateConnector(String)
   DuplicateSelector(String)
-  UnsortedContents(Int, Section)
+  UnsortedContents(Int32, Section)
   DerivedMismatch(Section)
   Contract(ContractIssue)
   OutsideCatalog(String, String)
-} derive(Eq, Debug)
+}
 
 ///|
 struct CatalogContents {
   registry : ContractRegistry
   entries : Array[Catalog]
-  bytes : Int
-  nodes : Int
-  items : Int
+  bytes : Int32
+  nodes : Int32
+  items : Int32
 }
 
 ///|
@@ -43,7 +44,7 @@ priv suberror CatalogStop {
 fn catalog_string(
   o : @decode.ObjectView,
   name : String,
-  index : Int,
+  index : Int32,
 ) -> String raise CatalogStop {
   let value = string(o, name) catch {
     _ => raise CatalogStop(InvalidCatalog(index))
@@ -59,7 +60,7 @@ fn catalog_hash(
   root : @decode.Cursor,
   self_field : String?,
   limits : Limits,
-) -> (String, Int, Int) raise CatalogStop {
+) -> (String, Int32, Int32) raise CatalogStop {
   try {
     let writer = @encode.hashing_writer(
       limits.max_bytes,
@@ -267,12 +268,12 @@ pub fn catalog_registry(v : CatalogContents) -> ContractRegistry {
 }
 
 ///|
-pub fn catalog_usage(v : CatalogContents) -> (Int, Int, Int) {
+pub fn catalog_usage(v : CatalogContents) -> (Int32, Int32, Int32) {
   (v.bytes, v.nodes, v.items)
 }
 
 ///|
-pub fn catalog_at(v : CatalogContents, i : Int) -> Catalog? {
+pub fn catalog_at(v : CatalogContents, i : Int32) -> Catalog? {
   v.entries.get(i)
 }
 
@@ -287,12 +288,12 @@ pub fn catalog_identity(v : Catalog) -> (String, String, String) {
 }
 
 ///|
-pub fn catalog_view_at(v : Catalog, i : Int) -> Member? {
+pub fn catalog_view_at(v : Catalog, i : Int32) -> Member? {
   v.views.get(i)
 }
 
 ///|
-pub fn catalog_command_at(v : Catalog, i : Int) -> Member? {
+pub fn catalog_command_at(v : Catalog, i : Int32) -> Member? {
   v.commands.get(i)
 }
 

@@ -1,25 +1,25 @@
 ///|
 /// The independent Node publication schema byte ceiling, also consumed by the
 /// independent retained publication quote; this does not use payload wire.
-fn client_node_publication_schema_bytes() -> Int {
+fn client_node_publication_schema_bytes() -> Int32 {
   100000
 }
 
 ///|
 priv struct ClientLocalResultPublicationPlan {
-  rows : Int
+  rows : Int32
   envelope : ClientLocalResultEnvelope?
-  wire_bytes : Int?
-  schema_bytes : Int
-  order_work : Int
+  wire_bytes : Int32?
+  schema_bytes : Int32
+  order_work : Int32
 }
 
 ///|
 fn client_local_result_publication_plan(
   graph : @strategy.CheckedDAG,
-  rows : Int,
+  rows : Int32,
   envelope : ClientLocalResultEnvelope?,
-  execution_work : Int,
+  execution_work : Int32,
 ) -> ClientLocalResultPublicationPlan {
   let schema_limits : @execution.RelationSchemaIdentityLimits = {
     max_fields: envelope.map(value => value.fields).unwrap_or(100),
@@ -35,7 +35,7 @@ fn client_local_result_publication_plan(
     // The publication continuation still meters actual progress cumulatively;
     // this phase ceiling is not an additional Resource grant.
     order_work: if envelope is Some(value) && value.order_terms == 0 {
-      Int::min(rows, execution_work)
+      Int32::min(rows, execution_work)
     } else {
       execution_work
     },
@@ -49,7 +49,7 @@ fn client_local_result_publication_plan(
 ///|
 fn client_node_publication_limits(
   prepared : @publication_host.PreparedClientProgram,
-  max_payload_bytes : Int,
+  max_payload_bytes : Int32,
   original : ClientLocalCapacityPlan,
 ) -> @publication_host.PublicationOutputExportLimits? {
   if max_payload_bytes < 1 {
@@ -67,7 +67,7 @@ fn client_node_publication_limits(
 ///|
 /// Only the existing immutable Plan has checked its graph and row domain.
 fn client_node_publication_limits_original(
-  max_payload_bytes : Int,
+  max_payload_bytes : Int32,
   original : ClientLocalCapacityPlan,
 ) -> @publication_host.PublicationOutputExportLimits? {
   if max_payload_bytes < 1 {
@@ -81,9 +81,9 @@ fn client_node_publication_limits_original(
   // Consume the SAME admitted export envelope. A second Node recipe must not
   // impose unrelated value/Text/node maxima on an already quoted Plan. The
   // caller's separate Store-object policy may still be tighter.
-  let bytes = Int::min(
+  let bytes = Int32::min(
     max_payload_bytes,
-    Int::min(
+    Int32::min(
       exported.wire.max_bytes,
       wire_proof.unwrap_or(exported.wire.max_bytes),
     ),
@@ -115,12 +115,12 @@ fn client_node_publication_limits_original(
     // A larger checked value envelope does not widen that format boundary.
     values: {
       ..exported.values,
-      max_depth: Int::min(exported.values.max_depth, 64),
+      max_depth: Int32::min(exported.values.max_depth, 64),
     },
     payload_wire: {
       ..exported.wire,
       max_bytes: bytes,
-      max_depth: Int::min(exported.wire.max_depth, 64),
+      max_depth: Int32::min(exported.wire.max_depth, 64),
       max_columns: envelope
       .map(value => value.fields)
       .unwrap_or(exported.wire.max_columns),
@@ -129,7 +129,7 @@ fn client_node_publication_limits_original(
       ..exported.wire,
       max_bytes: bytes,
       max_nodes: exported.wire.max_nodes + 3,
-      max_depth: Int::min(exported.wire.max_depth, 64) + 2,
+      max_depth: Int32::min(exported.wire.max_depth, 64) + 2,
       max_columns: envelope
       .map(value => value.fields)
       .unwrap_or(exported.wire.max_columns),
@@ -146,7 +146,7 @@ fn client_node_publication_limits_original(
 pub fn ClientLocalRequirements::publication_limits(
   self : ClientLocalRequirements,
   prepared : @publication_host.PreparedClientProgram,
-  max_payload_bytes : Int,
+  max_payload_bytes : Int32,
 ) -> (
   @execution.RetainedRowDecodeLimits,
   @publication_host.PublicationOutputExportLimits,
@@ -163,7 +163,7 @@ pub fn ClientLocalRequirements::publication_limits(
   let exported = plan.exports
   let wire = @execution.RowWireLimits::{
     ..exported.wire,
-    max_bytes: Int::min(max_payload_bytes, exported.wire.max_bytes),
+    max_bytes: Int32::min(max_payload_bytes, exported.wire.max_bytes),
   }
   let envelope = publication.envelope
   Some(
@@ -188,11 +188,11 @@ pub fn ClientLocalRequirements::publication_limits(
         logical_wire: wire,
         schema: {
           max_fields: exported.wire.max_columns,
-          max_bytes: Int::min(65536, max_payload_bytes),
+          max_bytes: Int32::min(65536, max_payload_bytes),
           max_nodes: 8192,
           max_depth: 64,
         },
-        max_batch_bytes: Int::min(exported.max_batch_bytes, max_payload_bytes),
+        max_batch_bytes: Int32::min(exported.max_batch_bytes, max_payload_bytes),
       },
     ),
   )
@@ -205,7 +205,7 @@ pub fn ClientLocalRequirements::publication_limits(
 pub fn ClientLocalRequirements::publication_entry_limits(
   self : ClientLocalRequirements,
   prepared : @publication_host.PreparedClientProgram,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   if !physical_equal(self.prepared, prepared) {
     return None
   }

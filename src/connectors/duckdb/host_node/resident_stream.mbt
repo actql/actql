@@ -12,7 +12,6 @@ pub fn resident_import_material(
 }
 
 ///|
-#export_name("residentImportScalarNames")
 pub fn resident_import_scalar_names(
   table : @duckdb_driver.DuckDBResidentTable,
 ) -> Array[String]? {
@@ -27,8 +26,8 @@ pub fn resident_import_scalar_names(
 pub fn resident_import_canonical_copy_matches(
   table : @duckdb_driver.DuckDBResidentTable,
   cid : String,
-  bytes : Int,
-  rows : Int,
+  bytes : Int32,
+  rows : Int32,
 ) -> Bool {
   guard @duckdb_driver.resident_table_import(table) is Some(imported) else {
     return false
@@ -40,10 +39,10 @@ pub fn resident_import_canonical_copy_matches(
 #export_name("residentImportStreamBegin")
 pub fn resident_import_stream_begin(
   table : @duckdb_driver.DuckDBResidentTable,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> @duckdb.ResidentImportStream raise NodeHostFailure {
   guard @duckdb_driver.resident_table_import(table) is Some(imported) else {
     raise InvalidCommand
@@ -102,4 +101,17 @@ pub fn resident_import_stream_cancel(
   stream : @duckdb.ResidentImportStream,
 ) -> Unit {
   @duckdb.cancel_resident_import_stream(stream) |> ignore
+}
+
+///|
+#export_name("residentImportScalarNames")
+pub fn resident_import_scalar_names__js(
+  js_arg_0 : @duckdb_driver.DuckDBResidentTable,
+) -> FixedArray[String]? {
+  let js_boundary_export_result = resident_import_scalar_names(js_arg_0)
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
 }

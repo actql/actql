@@ -1,5 +1,5 @@
 ///|
-fn binary_scale_budget(maximum : Int) -> ValueBudget {
+fn binary_scale_budget(maximum : Int32) -> ValueBudget {
   value_budget({
     max_nodes: maximum,
     max_text_bytes: maximum,
@@ -9,7 +9,7 @@ fn binary_scale_budget(maximum : Int) -> ValueBudget {
 }
 
 ///|
-fn binary_scale_levels(count : Int) -> Int {
+fn binary_scale_levels(count : Int32) -> Int32 {
   let mut size = 1
   let mut levels = 0
   while size < count {
@@ -29,7 +29,7 @@ fn set_scale_owner(operation : String) -> @lower.BoundPrepared {
 }
 
 ///|
-fn set_scale_sample(operation : String, count : Int) -> (Int, Int) raise {
+fn set_scale_sample(operation : String, count : Int32) -> (Int32, Int32) raise {
   let owner = set_scale_owner(operation)
   guard @lower.sequence_step(prepared_sequence(owner), 2)
     is Some(@lower.SetStep(kernel)) else {
@@ -73,7 +73,7 @@ fn set_scale_sample(operation : String, count : Int) -> (Int, Int) raise {
 }
 
 ///|
-fn cross_join_scale_sample(count : Int) -> (Int, Int) raise {
+fn cross_join_scale_sample(count : Int32) -> (Int32, Int32) raise {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":0}]},\"as\":\"left_rows\"},{\"values\":{\"schema\":{\"tag\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"tag\":{\"literal\":\"a\"}}]},\"as\":\"right_rows\"},{\"from\":\"left_rows\",\"cross_join\":{\"with\":\"right_rows\",\"select\":{\"id\":\"left.id\",\"tag\":\"right.tag\"}}}]",
   )

@@ -1,22 +1,22 @@
 ///|
 fn compose_binding(
-  target? : ObjectUploadBinding = upload_request_binding(),
-  count? : Int = 32,
-  maximum? : Int64 = 1000000L,
+  target~ : ObjectUploadBinding = upload_request_binding(),
+  count~ : Int32 = 32,
+  maximum~ : Int64 = 1000000L,
 ) -> ObjectComposeBinding {
   prepare_object_compose_binding(target, count, maximum).unwrap()
 }
 
 ///|
 fn compose_source(
-  name? : String = "in/é%2F.bin",
-  generation? : String = "9007199254740993",
-  meta? : String = "2",
-  size? : String = "4",
-  crc? : String = "crxyRA==",
-  storage_class? : String = "STANDARD",
-  bucket? : String = "bucket",
-  content_type? : String = "application/octet-stream",
+  name~ : String = "in/é%2F.bin",
+  generation~ : String = "9007199254740993",
+  meta~ : String = "2",
+  size~ : String = "4",
+  crc~ : String = "crxyRA==",
+  storage_class~ : String = "STANDARD",
+  bucket~ : String = "bucket",
+  content_type~ : String = "application/octet-stream",
 ) -> ObjectMetadata {
   admit_object_metadata(
     @utf8.encode(
@@ -48,8 +48,8 @@ fn compose_source(
 ///|
 fn compose_existing(
   binding : ObjectComposeBinding,
-  meta? : String = "2",
-  metadata? : String = "{\"é\":\"=exact\\r\\n\",\"\":\"\",\"actql-request\":\"old-marker\"}",
+  meta~ : String = "2",
+  metadata~ : String = "{\"é\":\"=exact\\r\\n\",\"\":\"\",\"actql-request\":\"old-marker\"}",
 ) -> ObjectUploadObservation {
   admit_object_upload_observation(
     binding.target,
@@ -77,8 +77,8 @@ fn compose_sources() -> Array[ObjectMetadata] {
 ///|
 fn compose_request(
   binding : ObjectComposeBinding,
-  sources? : Array[ObjectMetadata] = compose_sources(),
-  before? : ObjectUploadObservation? = None,
+  sources~ : Array[ObjectMetadata] = compose_sources(),
+  before~ : ObjectUploadObservation? = None,
 ) -> Result[ObjectComposeRequest, ObjectUploadIssue] {
   prepare_object_compose(
     binding,

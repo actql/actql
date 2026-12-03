@@ -3,8 +3,8 @@
 priv struct LayoutColumnBuilder {
   columns : Array[LayoutColumn]
   owned : Array[LayoutOwnedBuffer[LayoutColumn]]?
-  capacity : Int
-  mut count : Int
+  capacity : Int32
+  mut count : Int32
   mut closed : Bool
   budget : LayoutAllocation
 }
@@ -13,7 +13,7 @@ priv struct LayoutColumnBuilder {
 fn layout_column_builder(
   schema : @schema.Schema,
   names : Array[String],
-  capacity : Int,
+  capacity : Int32,
   candidate : LayoutCandidate,
   budget : LayoutAllocation,
 ) -> Result[LayoutColumnBuilder, RowIssue] {
@@ -268,9 +268,9 @@ fn evaluate_layout_body(
   workspace : RowWorkspace,
   storage_budget : LayoutAllocation,
   logical : LogicalBudget?,
-  source? : RowBodySource? = None,
-  output_id_override? : String? = None,
-  maximum_rows? : Int? = None,
+  source~ : RowBodySource? = None,
+  output_id_override~ : String? = None,
+  maximum_rows~ : Int32? = None,
 ) -> Result[LayoutRelation, RowIssue] {
   let max_rows = match maximum_rows {
     Some(limit) => limit
@@ -301,7 +301,7 @@ fn evaluate_layout_source(
   body : RowBodySource,
   input : LayoutRelation,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -344,8 +344,8 @@ fn evaluate_layout_source(
     PreparedBody(kernel) => @lower.kernel_body(kernel) is @lower.Filter(_)
     Projection(_) => false
   }
-  let kept : Array[Int] = []
-  let mut projection : Array[Int]? = None
+  let kept : Array[Int32] = []
+  let mut projection : Array[Int32]? = None
   let mut builder : LayoutColumnBuilder? = None
   let names = match
     evaluate_row_body_into(

@@ -42,7 +42,7 @@ fn verify_remote_resolution_reply(
   request : Bytes,
   raw_reply : Bytes,
   reply_text : String,
-  response_max : Int,
+  response_max : Int32,
 ) -> Unit raise ClientStop {
   let request_value = @json.parse(@utf8.decode(request)) catch {
     _ => stop("ResolutionUnknown")

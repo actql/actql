@@ -144,10 +144,10 @@ pub fn NativeLocalAdoptionSession::open_journal_with_signing_originals(
   library : @sqlite.Library,
   crypto : @crypto.Library,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
   selections : Array[NativeLocalSigningInstallationSelection],
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
   match self.check_signing_installation_selections(selections) {
     Ok(_) => ()

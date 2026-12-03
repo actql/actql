@@ -20,7 +20,7 @@ fn local_file_store_fields() -> Json {
 
 ///|
 fn local_file_store_contract_reference(id : String, cid : String) -> Json {
-  { "cid": cid.to_json(), "id": id.to_json(), "version": "local/0.1" }
+  { "cid": Json(cid), "id": Json(id), "version": "local/0.1" }
 }
 
 ///|
@@ -59,10 +59,10 @@ fn local_file_store_command(
   let id = "command:" + prefix + "v1"
   let (body, cid) = seal(
     [
-      ("schema", "actql.command_contract/0.1".to_json()),
-      ("command_id", id.to_json()),
-      ("connector_id", connection.to_json()),
-      ("version", "local/0.1".to_json()),
+      ("schema", Json("actql.command_contract/0.1")),
+      ("command_id", Json(id)),
+      ("connector_id", Json(connection)),
+      ("version", Json("local/0.1")),
       (
         "target",
         { "cardinality": "single", "resource_kind": "file_collection" },
@@ -75,10 +75,10 @@ fn local_file_store_command(
       ),
       ("permissions", ["files.write"]),
       ("preview", { "strength": "exact" }),
-      ("outcome", "synchronous".to_json()),
+      ("outcome", Json("synchronous")),
       ("idempotency", { "support": "unsupported" }),
-      ("reversibility", "unknown".to_json()),
-      ("atomicity", "single_target".to_json()),
+      ("reversibility", Json("unknown")),
+      ("atomicity", Json("single_target")),
     ],
     "contract_cid",
     limits,
@@ -135,10 +135,10 @@ fn local_file_store_declaration(
   let target_ref = "connector://" + connection + "/files"
   let identity : Json = {
     "boundary_topology": "connector_connection",
-    "collection_identity": { "root": root.to_json() },
+    "collection_identity": { "root": Json(root) },
     "provider_namespace": "local",
     "resource_kind": "file_collection",
-    "target_ref": target_ref.to_json(),
+    "target_ref": Json(target_ref),
     "version": "actql.collection_resource_identity/0.1",
   }
   let resource_identity_cid = canonical_cid(identity, limits)
@@ -166,16 +166,13 @@ fn local_file_store_declaration(
   }
   let (mapping, mapping_cid) = seal(
     [
-      ("schema", "actql.mapping_contract/0.1".to_json()),
-      (
-        "mapping_ref",
-        ("mapping:" + connection + ".local.files.store.v1").to_json(),
-      ),
-      ("version", "local/0.1".to_json()),
-      ("target_ref", target_ref.to_json()),
-      ("connector_manifest_cid", manifest_cid.to_json()),
-      ("resource_identity_cid", resource_identity_cid.to_json()),
-      ("target_schema_identity", canonical_cid(schema, limits).to_json()),
+      ("schema", Json("actql.mapping_contract/0.1")),
+      ("mapping_ref", Json("mapping:" + connection + ".local.files.store.v1")),
+      ("version", Json("local/0.1")),
+      ("target_ref", Json(target_ref)),
+      ("connector_manifest_cid", Json(manifest_cid)),
+      ("resource_identity_cid", Json(resource_identity_cid)),
+      ("target_schema_identity", Json(canonical_cid(schema, limits))),
       ("target_schema", schema),
       ("primary_identity", Json::null()),
       ("writable_fields", writable_fields),
@@ -183,14 +180,14 @@ fn local_file_store_declaration(
       ("conversions", []),
       ("permission_rules", permission_rules),
       ("required_permissions", permissions),
-      ("minimum_approval", "required".to_json()),
+      ("minimum_approval", Json("required")),
       ("row_mapping", row_mapping),
       (
         "store_command",
         {
-          "catalog_cid": catalog_cid.to_json(),
-          "command_contract_cid": command.cid.to_json(),
-          "command_ref": command.id.to_json(),
+          "catalog_cid": Json(catalog_cid),
+          "command_contract_cid": Json(command.cid),
+          "command_ref": Json(command.id),
         },
       ),
     ],
@@ -283,7 +280,7 @@ fn local_file_store_construction_inventory(
 
 ///|
 /// The raw Local metadata export uses the same bound as its Node consumer.
-let local_file_declaration_export_max_bytes : Int = 131072
+let local_file_declaration_export_max_bytes : Int32 = 131072
 
 ///|
 fn local_file_export_string_field(
@@ -330,7 +327,7 @@ fn local_file_evidence_export_bounds(view : RowDeclaredView) -> (Int64, Int64) {
 fn local_file_declaration_export_geometry(
   declaration : RowDeclaration,
   command : String,
-) -> (Int, Int, Int, Int64) {
+) -> (Int32, Int32, Int32, Int64) {
   let mut units = declaration.connector_id.length().to_int64() +
     declaration.connector_registration.length().to_int64() +
     declaration.connector_version.length().to_int64() +

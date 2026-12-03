@@ -17,7 +17,7 @@ test "array constructors lower to the existing finite array expression" {
   }
   for text in ["SELECT [2, 1, 2] AS items", "SELECT ARRAY[2, 1, 2] AS items"] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let actual = compile(
+    let actual = @query_program.compile(
       query,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -47,7 +47,7 @@ test "array source expansion preserves duplicate elements and explicit offsets" 
       "SELECT * FROM UNNEST([2, 1, 2]) element WITH OFFSET position ORDER BY position",
       "FROM UNNEST(ARRAY[2, 1, 2]) element WITH OFFSET position |> SELECT * |> ORDER BY position",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -71,7 +71,7 @@ test "empty array type follows the existing common conditional context" {
     NeedsInputs(_) => fail("contextual array requires no acquisition")
     Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query("SELECT IF(TRUE, [], ['x']) AS items", syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -127,7 +127,7 @@ test "explicit array item declarations are checked by the ordinary Program owner
       NeedsInputs(_) => fail("typed array control has no acquisition")
       Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
     }
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query("SELECT " + text + " AS items", syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -152,7 +152,7 @@ test "JSON array source preserves its value before the common capability rejecti
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT ARRAY<JSON>[JSON 'null'] AS items",
       syntax_limits(),
@@ -266,7 +266,7 @@ test "source profile checks admitted Relation producer types beyond constructors
 
 ///|
 test "SQL ARRAY_LENGTH accepts an array and retains its own typed operation" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT ARRAY_LENGTH([2, NULL, 2]) AS present, ARRAY_LENGTH([]) AS empty, ARRAY_LENGTH(NULL) AS missing",
       syntax_limits(),
@@ -275,7 +275,7 @@ test "SQL ARRAY_LENGTH accepts an array and retains its own typed operation" {
     construction_limits(),
   ).unwrap()
   let rendered = semantic(program)
-  assert_eq(rendered.split("\"array_length\":").length(), 4)
+  assert_eq(rendered.split("\"array_length\":").count(), 4)
   assert_true(
     @check.check_parsed(program, check_environment(), None, check_limits())
     is Checked(_),

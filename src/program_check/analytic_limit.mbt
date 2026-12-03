@@ -22,7 +22,7 @@ pub fn analytic_limit_claim(v : AnalyticLimit) -> @wire.LimitClaim {
 }
 
 ///|
-pub fn analytic_limit_proof_count(v : AnalyticLimit) -> Int {
+pub fn analytic_limit_proof_count(v : AnalyticLimit) -> Int32 {
   v.proofs.length()
 }
 
@@ -30,7 +30,7 @@ pub fn analytic_limit_proof_count(v : AnalyticLimit) -> Int {
 /// Reads the retained owned proof without reconstruction or a proof-graph walk.
 pub fn analytic_limit_proof_at(
   v : AnalyticLimit,
-  index : Int,
+  index : Int32,
 ) -> AnalyticInputProof? {
   v.proofs.get(index)
 }
@@ -41,7 +41,7 @@ fn assemble_analytic_array_limit(
   source : AnalyticAggregateSource,
   selected : @context.GroupArrayLimit,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> AnalyticLimit raise UnitBuildFailure {
   let host = publication_host(@context.group_array_limit_host(selected), budget)
   let host_witness = publication_host_wire(host, budget)

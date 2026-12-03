@@ -38,7 +38,7 @@ fn initialize_local_worker_provisioning(
   database : @sqlite.Database,
   adoption : Bytes,
   crypto : @crypto.Library,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
+  bootstrap~ : NativeClientJournalBootstrapAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for
     record_namespace in [

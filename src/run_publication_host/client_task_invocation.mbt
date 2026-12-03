@@ -13,9 +13,9 @@ pub fn issue_client_task_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -72,9 +72,9 @@ pub fn issue_client_effect_captured_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -134,9 +134,9 @@ fn issue_client_captured_invocation_from_template(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -186,9 +186,9 @@ fn issue_client_captured_observation_from_template(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -272,9 +272,9 @@ pub fn issue_client_multi_task_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -325,9 +325,9 @@ pub fn issue_client_effect_multi_captured_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -366,14 +366,14 @@ fn issue_client_multi_capture_observation(
   identities : Array[@query.CapturedSourceRelationIdentity],
   requirements : Array[@planning.QueryRequirement],
   observations : ClientSourceObservations,
-  count : Int,
+  count : Int32,
   authority_scope_cid : String,
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -461,14 +461,14 @@ priv enum ClientSourceObservations {
   WireSourceObservations(Array[String], Array[String])
   OriginalSourceObservations(
     Array[@publication.RunEvidenceValue],
-    Array[@publication.RunEvidenceValue]
+    Array[@publication.RunEvidenceValue],
   )
 }
 
 ///|
 fn client_source_observation_counts(
   value : ClientSourceObservations,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   match value {
     WireSourceObservations(sources, inputs) =>
       (sources.length(), inputs.length())
@@ -480,10 +480,10 @@ fn client_source_observation_counts(
 ///|
 fn client_source_observation_at(
   value : ClientSourceObservations,
-  index : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
   @publication.RunEvidenceValueIssue,

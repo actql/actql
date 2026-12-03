@@ -16,18 +16,18 @@ struct ClientLocalContentStep {
   encoder : @publication.ContentByteEncoder
   workspace : ClientSerializationWorkspaceLimits
   physical : ClientLocalContentPhysicalPort
-  max_work : Int
+  max_work : Int32
   mut input : @publication_host.ClientSerializationInput?
   mut identity : @execution.CompletedRelationIdentityScan?
   mut receipt : @execution.CompletedRelationExportReceipt?
-  mut row : Int
+  mut row : Int32
   mut ready : Bool
   mut piece : String?
-  mut revision : Int
+  mut revision : Int32
   mut bytes : @publication.ContentByteCompletion?
   mut generation : @publication_host.ClientSerializationGeneration?
   mut output : @execution.CompletedOutput?
-  mut phase : Int
+  mut phase : Int32
   mut cancelled : Bool
   mut cleaned : Bool
   mut physical_cleaned : Bool
@@ -56,8 +56,8 @@ fn client_content_step_matches(
 /// start. No prefix attempt or second reservation is created by this child.
 pub fn client_effect_content_local_provider(
   prepared : @publication_host.PreparedClientEffectComputation,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -67,7 +67,7 @@ pub fn client_effect_content_local_provider(
   workspace : ClientSerializationWorkspaceLimits,
   physical : ClientLocalContentPhysicalPort,
   retain : (ClientLocalContentStep) -> Bool,
-  recovery? : ClientRetainedContentOutput? = None,
+  recovery~ : ClientRetainedContentOutput? = None,
 ) -> @local.ManagedProvider? {
   guard @publication_host.prepare_client_effect_serialization(
       prepared,
@@ -93,8 +93,8 @@ pub fn client_effect_content_local_provider(
 // original-Scope admission or a normal physical profile supplier.
 pub fn client_content_local_provider(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -104,7 +104,7 @@ pub fn client_content_local_provider(
   workspace : ClientSerializationWorkspaceLimits,
   physical : ClientLocalContentPhysicalPort,
   retain : (ClientLocalContentStep) -> Bool,
-  recovery? : ClientRetainedContentOutput? = None,
+  recovery~ : ClientRetainedContentOutput? = None,
 ) -> @local.ManagedProvider? {
   guard @publication_host.prepare_client_serialization(
       prepared,
@@ -134,7 +134,7 @@ pub fn client_content_local_provider(
 fn client_content_local_provider_owned(
   barrier : @lower.PreparedSerialization,
   prefix : @execution.GeneratedSequence,
-  task : Int,
+  task : Int32,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   workspace : ClientSerializationWorkspaceLimits,
@@ -369,7 +369,7 @@ fn fail_client_content_step(
 ///|
 fn advance_client_content_step(
   active : ClientLocalContentStep,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if quantum <= 0 || active.cleaned {
     return Err(@connector.InvalidLimits)
@@ -542,7 +542,7 @@ fn advance_client_content_step(
         let (piece, work, ready) = match
           @publication.advance_content_bytes(
             active.encoder,
-            Int::min(quantum, 64),
+            Int32::min(quantum, 64),
           ) {
           @publication.ContentBytesContinue(piece, work~) =>
             (piece, work, false)
@@ -595,7 +595,7 @@ fn advance_client_content_step(
 ///|
 pub fn client_local_content_pending_piece(
   active : ClientLocalContentStep,
-) -> (Int, String)? {
+) -> (Int32, String)? {
   if active.cancelled || active.cleaned {
     None
   } else {
@@ -608,7 +608,7 @@ pub fn client_local_content_pending_piece(
 /// An unknown append must retain its original Store handle, not acknowledge it.
 pub fn acknowledge_client_local_content_piece(
   active : ClientLocalContentStep,
-  revision : Int,
+  revision : Int32,
 ) -> Bool {
   if active.cancelled ||
     active.cleaned ||
@@ -669,7 +669,7 @@ pub fn complete_client_local_content_step(
   content : @admitted.CheckedValue,
   available : () -> Bool,
   limits : @execution.ValueLimits,
-  max_name_bytes : Int,
+  max_name_bytes : Int32,
 ) -> Result[
   @publication_host.ClientSerializationGeneration,
   @publication_host.ClientSerializationGenerationIssue,

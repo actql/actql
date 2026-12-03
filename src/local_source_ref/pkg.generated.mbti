@@ -7,15 +7,15 @@ import {
 }
 
 // Values
-pub fn create(String, String, max_bytes~ : Int) -> Result[Reference, Issue]
+pub fn create(String, String, max_bytes~ : Int32) -> Result[Reference, Issue]
 
 pub fn input_name(Reference) -> String
 
-pub fn read(String, max_bytes~ : Int) -> Result[Reference, Issue]
+pub fn read(String, max_bytes~ : Int32) -> Result[Reference, Issue]
 
 pub fn reference_parts_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn reference_read_construction_inventory(Int) -> ReferenceReadConstructionInventory?
+pub fn reference_read_construction_inventory(Int32) -> ReferenceReadConstructionInventory?
 
 pub fn reference_read_inventory_quotation_extent() -> @decode_shape.CollectionConstructionExtent
 
@@ -26,21 +26,23 @@ pub fn stringify(Reference) -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimit
   LimitExceeded
   InvalidReference
   NonCanonicalName
-} derive(Eq, @debug.Debug)
+}
 
 type Reference
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ReferenceReadConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
   retained_utf16_units : Int64
   scratch_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

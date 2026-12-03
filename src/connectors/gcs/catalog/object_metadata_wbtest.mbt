@@ -4,7 +4,7 @@ fn metadata_limits() -> ObjectMetadataLimits {
 }
 
 ///|
-fn metadata_wire(extra? : String = "") -> String {
+fn metadata_wire(extra~ : String = "") -> String {
   "{\"bucket\":\"bucket\",\"name\":\"in/é%2F.csv\",\"generation\":\"9007199254740993\",\"metageneration\":\"2\",\"size\":\"7\"" +
   extra +
   "}"

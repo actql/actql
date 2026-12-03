@@ -10,16 +10,16 @@ pub(all) enum QueryRecordRole {
 priv struct QueryActualAccess {
   scope_cid : String
   provider_scope_cid : String?
-  received_rows : Int
+  received_rows : Int32
   received_fields : Array[String]
-  received_bytes : Int
+  received_bytes : Int32
 }
 
 ///|
 pub(all) struct QueryOutputIdentity {
   contract_cid : String
   rows_cid : String
-  row_count : Int
+  row_count : Int32
 }
 
 ///|

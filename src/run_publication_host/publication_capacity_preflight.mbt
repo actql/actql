@@ -1,7 +1,7 @@
 ///|
 /// Check the retained and reserved occupancy against a proposed publication.
 /// The two reservation checks keep the intermediate sum inside Int64.
-pub fn publication_capacity_preflight_fits(values : Array[Int64]) -> Bool {
+pub fn publication_capacity_preflight_fits(values : FixedArray[Int64]) -> Bool {
   guard values.length() == 10 else { return false }
   let stored = (values[0], values[1])
   let reserved = (values[2], values[3])

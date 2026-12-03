@@ -22,9 +22,9 @@ test "selected 512MiB collection preserves retention refusal and retires origina
           @resources.RetentionLimit,
           needed,
           available,
-          policy
-        )
-      )
+          policy,
+        ),
+      ),
     ) else {
     fail("expected the original typed collection retention refusal")
   }

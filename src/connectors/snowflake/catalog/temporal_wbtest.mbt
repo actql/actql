@@ -16,7 +16,7 @@ test "selected DATE and LTZ formats retain exact Common temporal values" {
 }
 
 ///|
-fn temporal_ltz_column(scale : Int, nullable? : Bool = false) -> String {
+fn temporal_ltz_column(scale : Int32, nullable~ : Bool = false) -> String {
   "[{\"name\":\"INSTANT\",\"type\":\"TIMESTAMP_LTZ\",\"nullable\":" +
   nullable.to_string() +
   ",\"scale\":" +

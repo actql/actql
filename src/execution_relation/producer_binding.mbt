@@ -5,8 +5,8 @@ struct BoundProducerInput {
   // Process-local identity only; retaining it does not retain the producer data.
   identity : ProducerBindingIdentity
   receiver : @lower.BoundPrepared
-  consumer_step : Int?
-  input_index : Int
+  consumer_step : Int32?
+  input_index : Int32
   output : CompletedOutput
   projection : @lower.PreparedProjection?
 }
@@ -14,7 +14,7 @@ struct BoundProducerInput {
 ///|
 /// Immutable process-local binding identity; no producer rows or live closure.
 priv struct ProducerBindingIdentity {
-  input_index : Int
+  input_index : Int32
   carrier : @managed_carrier.ProducerReadReference?
   supplied : CapturedRows?
 }
@@ -31,10 +31,11 @@ struct ManagedResultOccurrence {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedResultOccurrenceIssue {
   EmptyName
   ForeignOwner
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind a root export already admitted by checked Result wiring. Possession of
@@ -101,7 +102,7 @@ pub(all) enum ProducerBindingIssue {
 /// from matching schema, rows, source text or the unbound pipeline identity.
 pub fn bind_completed_input(
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   output : CompletedOutput,
 ) -> Result[BoundProducerInput, ProducerBindingIssue] {
@@ -137,8 +138,8 @@ pub fn bind_completed_input(
 /// Its position is not an author-visible pipeline input.
 pub fn bind_completed_operation_input(
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   output : CompletedOutput,
 ) -> Result[BoundProducerInput, ProducerBindingIssue] {
@@ -173,7 +174,7 @@ pub fn bind_completed_operation_input(
 /// identity traversal at this boundary, not in physical readers or evaluators.
 fn validate_producer_binding_owner(
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   actual_producer : @lower.BoundPrepared,
   target : @pipeline.Target,
@@ -205,7 +206,7 @@ fn validate_producer_binding_owner(
 /// re-admitted. Already completed consumers keep their independent results.
 pub fn bind_live_completed_input(
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   output : CompletedOutput,
   live : () -> Bool,

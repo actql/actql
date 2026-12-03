@@ -1,18 +1,18 @@
 ///|
 fn bounded_nest_fixture(
-  nest? : String = "\"on\":[{\"left\":\"key\",\"right\":\"key\"}],\"into\":\"items\",\"fields\":[{\"amount\":\"value\"}],\"max_items\":3",
-  grouped_bytes? : Int64 = 10000L,
-  attached_bytes? : Int64 = 10000L,
-  max_work? : Int = 1000,
-  max_entries? : Int = 100,
-  left_schema? : String = "{\"id\":{\"type\":\"number\",\"nullable\":false},\"key\":{\"type\":\"number\",\"nullable\":true}}",
-  right_schema? : String = "{\"key\":{\"type\":\"number\",\"nullable\":true},\"value\":{\"type\":\"number\",\"nullable\":true}}",
-  left_rows? : String = "[{\"id\":1,\"key\":1},{\"id\":2,\"key\":1},{\"id\":3,\"key\":null},{\"id\":4,\"key\":2}]",
-  right_rows? : String = "[{\"key\":1,\"value\":null},{\"key\":1,\"value\":10},{\"key\":null,\"value\":30}]",
-  output_values? : ValueLimits = run_limits().output_values,
-  input_nodes? : Int = 1000,
-  max_rows? : Int = 10,
-  name_bytes? : Int = 1000,
+  nest~ : String = "\"on\":[{\"left\":\"key\",\"right\":\"key\"}],\"into\":\"items\",\"fields\":[{\"amount\":\"value\"}],\"max_items\":3",
+  grouped_bytes~ : Int64 = 10000L,
+  attached_bytes~ : Int64 = 10000L,
+  max_work~ : Int32 = 1000,
+  max_entries~ : Int32 = 100,
+  left_schema~ : String = "{\"id\":{\"type\":\"number\",\"nullable\":false},\"key\":{\"type\":\"number\",\"nullable\":true}}",
+  right_schema~ : String = "{\"key\":{\"type\":\"number\",\"nullable\":true},\"value\":{\"type\":\"number\",\"nullable\":true}}",
+  left_rows~ : String = "[{\"id\":1,\"key\":1},{\"id\":2,\"key\":1},{\"id\":3,\"key\":null},{\"id\":4,\"key\":2}]",
+  right_rows~ : String = "[{\"key\":1,\"value\":null},{\"key\":1,\"value\":10},{\"key\":null,\"value\":30}]",
+  output_values~ : ValueLimits = run_limits().output_values,
+  input_nodes~ : Int32 = 1000,
+  max_rows~ : Int32 = 10,
+  name_bytes~ : Int32 = 1000,
 ) -> (
   @bounded.Control,
   Result[BoundedNestExecution, BoundedNestIssue],
@@ -131,7 +131,7 @@ fn drive_bounded_nest(execution : BoundedNestExecution) -> BoundedNestPoll {
 }
 
 ///|
-fn bounded_nest_item_counts(output : CompletedOutput) -> Array[Int] {
+fn bounded_nest_item_counts(output : CompletedOutput) -> Array[Int32] {
   let column = Array::makei(completed_column_count(output), index => {
       completed_column_name(output, index).unwrap()
     })
@@ -268,7 +268,7 @@ fn bounded_nest_cancel_in(
   execution : BoundedNestExecution,
   control : @bounded.Control,
   phase : BoundedNestPhase,
-  skip? : Int = 0,
+  skip~ : Int32 = 0,
 ) -> Bool {
   let mut seen = 0
   for _ in 0..<100000 {
@@ -349,7 +349,7 @@ test "bounded nest nested phases visit one element per advance" {
     input_nodes=10000,
   )
   let execution = started.unwrap()
-  let advances : Map[Int, Int] = Map([])
+  let advances : Map[Int32, Int32] = Map([])
   let mut last = 0L
   let mut max_nested = 0L
   for _ in 0..<100000 {
@@ -526,7 +526,7 @@ test "bounded nest charges a copied raw text through recheck and output" {
 }
 
 ///|
-fn nest_phase_id(phase : BoundedNestPhase) -> Int {
+fn nest_phase_id(phase : BoundedNestPhase) -> Int32 {
   match phase {
     PrepareCompletionPort => 20
     ChargeInput => 0

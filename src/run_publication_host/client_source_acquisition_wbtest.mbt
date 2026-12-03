@@ -43,29 +43,29 @@ fn source_input_unfiltered_program() -> PreparedClientProgram raise {
       match @checked.diagnostic_cause(issue) {
         @checked.LocalConstructionFailure::Source(
           @checked.SourceFailure::SourceView(
-            Program(Program(Pipeline(_, nested)))
-          )
+            Program(Program(Pipeline(_, nested))),
+          ),
         ) =>
           debug_inspect(
             nested.kind,
             content="original Source fixture must check",
           )
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::Checks(_)
+          @checked.SourceFailure::Checks(_),
         ) => fail("Source fixture source/checks")
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::Identity(_)
+          @checked.SourceFailure::Identity(_),
         ) => fail("Source fixture source/identity")
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::Requests(_)
+          @checked.SourceFailure::Requests(_),
         ) => fail("Source fixture source/requests")
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::Registration(_)
+          @checked.SourceFailure::Registration(_),
         ) => fail("Source fixture source/registration")
         @checked.LocalConstructionFailure::Source(
           @checked.SourceFailure::SourceView(
-            Program(Program(Order(_, ResultOrder(issue))))
-          )
+            Program(Program(Order(_, ResultOrder(issue)))),
+          ),
         ) =>
           debug_inspect(
             issue.kind,
@@ -73,15 +73,15 @@ fn source_input_unfiltered_program() -> PreparedClientProgram raise {
           )
         @checked.LocalConstructionFailure::Source(
           @checked.SourceFailure::SourceView(
-            Program(Program(Results(_, issue)))
-          )
+            Program(Program(Results(_, issue))),
+          ),
         ) =>
           debug_inspect(issue.kind, content="original Source Result must check")
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::SourceView(Program(BudgetExceeded))
+          @checked.SourceFailure::SourceView(Program(BudgetExceeded)),
         ) => fail("Source fixture sourceview/program/budget")
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::SourceView(Program(Program(issue)))
+          @checked.SourceFailure::SourceView(Program(Program(issue))),
         ) =>
           fail(
             match issue {
@@ -111,7 +111,7 @@ fn source_input_unfiltered_program() -> PreparedClientProgram raise {
             },
           )
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::SourceView(Program(issue))
+          @checked.SourceFailure::SourceView(Program(issue)),
         ) =>
           fail(
             match issue {
@@ -133,23 +133,23 @@ fn source_input_unfiltered_program() -> PreparedClientProgram raise {
             },
           )
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::SourceView(Binding(_))
+          @checked.SourceFailure::SourceView(Binding(_)),
         ) => fail("Source fixture sourceview/binding")
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::SourceView(Context(Policy(issue)))
+          @checked.SourceFailure::SourceView(Context(Policy(issue))),
         ) =>
           debug_inspect(
             issue,
             content="original Source capacity policy must check",
           )
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::SourceView(Context(Stages(_)))
+          @checked.SourceFailure::SourceView(Context(Stages(_))),
         ) => fail("Source fixture sourceview/context/stages")
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::SourceView(Context(_))
+          @checked.SourceFailure::SourceView(Context(_)),
         ) => fail("Source fixture sourceview/context")
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::SourceView(_)
+          @checked.SourceFailure::SourceView(_),
         ) => fail("Source fixture source/sourceview")
         cause => raise cause
       }

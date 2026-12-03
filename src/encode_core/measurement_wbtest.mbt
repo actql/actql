@@ -108,7 +108,7 @@ test "measurement cannot forge encoded text and is single-use" {
 }
 
 ///|
-fn measurement_invalid_case(measured : Bool, case_ : Int) -> String {
+fn measurement_invalid_case(measured : Bool, case_ : Int32) -> String {
   try {
     let w = if measured {
       measuring_writer(1000, 100, 8)

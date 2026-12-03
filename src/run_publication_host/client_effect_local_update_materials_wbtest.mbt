@@ -1,7 +1,7 @@
 ///|
 fn original_local_update_materials_fixture(
-  common? : Bool = false,
-  source_completion? : Bool = false,
+  common~ : Bool = false,
+  source_completion~ : Bool = false,
 ) -> (
   PreparedClientEffectComputation,
   ClientEffectAllowedRun,

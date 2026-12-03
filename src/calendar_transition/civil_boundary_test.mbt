@@ -1,12 +1,12 @@
 ///|
 fn interval_fixture(
-  table : Table,
+  table : @calendar_transition.Table,
   instant : String,
   unit : @options.CalendarUnit,
-  quantum : Int,
-  week_start? : @options.WeekStart? = None,
-) -> (Result[(String, String), IntervalIssue], Int) raise {
-  let cursor = start_interval(
+  quantum : Int32,
+  week_start~ : @options.WeekStart? = None,
+) -> (Result[(String, String), @calendar_transition.IntervalIssue], Int32) raise {
+  let cursor = @calendar_transition.start_interval(
     table,
     @value.timestamp_epoch_milliseconds(instant).unwrap(),
     unit,
@@ -15,7 +15,7 @@ fn interval_fixture(
   ).unwrap()
   let mut work = 0
   for _ in 0..<100000 {
-    match advance_interval(cursor, quantum).unwrap() {
+    match @calendar_transition.advance_interval(cursor, quantum).unwrap() {
       IntervalContinue(work=used) => work += used
       IntervalReady(start_ms~, end_ms~, work=used) =>
         return (
@@ -34,8 +34,14 @@ fn interval_fixture(
 }
 
 ///|
-fn full_utc_table() -> Table {
-  admit(-62135596800000L, 253402300800000L, 0, [], max_transitions=0).unwrap()
+fn full_utc_table() -> @calendar_transition.Table {
+  @calendar_transition.admit(
+    -62135596800000L,
+    253402300800000L,
+    0,
+    [],
+    max_transitions=0,
+  ).unwrap()
 }
 
 ///|
@@ -110,7 +116,7 @@ test "civil month quarter year and weekly origins preserve independent boundarie
 test "selected offset transitions make short and long civil days" {
   // Exact independently pinned New York transition instants for these two
   // boundary vectors. This small table is synthetic, not a provenance claim.
-  let table = admit(
+  let table = @calendar_transition.admit(
     -62135596800000L,
     253402300800000L,
     -18000,
@@ -132,7 +138,7 @@ test "selected offset transitions make short and long civil days" {
 
 ///|
 test "skipped day coincident boundaries collapse into one adjacent interval" {
-  let table = admit(
+  let table = @calendar_transition.admit(
     -62135596800000L,
     253402300800000L,
     -36000,
@@ -147,7 +153,7 @@ test "skipped day coincident boundaries collapse into one adjacent interval" {
 
 ///|
 test "nonmonotone local inverses still choose UTC adjacent boundaries" {
-  let table = admit(
+  let table = @calendar_transition.admit(
     -62135596800000L,
     253402300800000L,
     0,
@@ -192,15 +198,33 @@ test "calendar domain refuses year zero missing week origin and absent adjacent 
     Err(CalendarBoundaryDomain),
   )
   assert_true(
-    start_interval(table, -62167219200000L, Day, week_start=None, max_work=100)
+    @calendar_transition.start_interval(
+      table,
+      -62167219200000L,
+      Day,
+      week_start=None,
+      max_work=100,
+    )
     is Err(CalendarBoundaryDomain),
   )
   assert_true(
-    start_interval(table, 0L, Week, week_start=None, max_work=100)
+    @calendar_transition.start_interval(
+      table,
+      0L,
+      Week,
+      week_start=None,
+      max_work=100,
+    )
     is Err(InvalidWeekOrigin),
   )
   assert_true(
-    start_interval(table, 0L, Day, week_start=Some(Monday), max_work=100)
+    @calendar_transition.start_interval(
+      table,
+      0L,
+      Day,
+      week_start=Some(Monday),
+      max_work=100,
+    )
     is Err(InvalidWeekOrigin),
   )
 }
@@ -208,17 +232,44 @@ test "calendar domain refuses year zero missing week origin and absent adjacent 
 ///|
 test "interval scan has quantum invariant work and typed exhaustion" {
   let table = full_utc_table()
-  let cursor = start_interval(table, 0L, Day, week_start=None, max_work=1).unwrap()
-  assert_eq(advance_interval(cursor, 1), Ok(IntervalContinue(work=1)))
+  let cursor = @calendar_transition.start_interval(
+    table,
+    0L,
+    Day,
+    week_start=None,
+    max_work=1,
+  ).unwrap()
   assert_eq(
-    advance_interval(cursor, 1),
+    @calendar_transition.advance_interval(cursor, 1),
+    Ok(IntervalContinue(work=1)),
+  )
+  assert_eq(
+    @calendar_transition.advance_interval(cursor, 1),
     Ok(IntervalFailed(IntervalWorkLimit, work=0)),
   )
-  assert_eq(advance_interval(cursor, 1), Err(IntervalTerminal))
-  let invalid = start_interval(table, 0L, Day, week_start=None, max_work=100).unwrap()
-  assert_eq(advance_interval(invalid, 0), Err(InvalidIntervalLimits))
+  assert_eq(
+    @calendar_transition.advance_interval(cursor, 1),
+    Err(IntervalTerminal),
+  )
+  let invalid = @calendar_transition.start_interval(
+    table,
+    0L,
+    Day,
+    week_start=None,
+    max_work=100,
+  ).unwrap()
+  assert_eq(
+    @calendar_transition.advance_interval(invalid, 0),
+    Err(InvalidIntervalLimits),
+  )
   assert_true(
-    start_interval(table, 0L, Day, week_start=None, max_work=-1)
+    @calendar_transition.start_interval(
+      table,
+      0L,
+      Day,
+      week_start=None,
+      max_work=-1,
+    )
     is Err(InvalidIntervalLimits),
   )
 }

@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum PoolMethod {
   Mean
   Sum
   Max
-} derive(Eq, Debug)
+}
 
 ///|
 struct PoolOptions {
@@ -119,12 +120,12 @@ pub fn pool_group_fields(c : PoolOptions) -> Array[@row.FieldName] {
 }
 
 ///|
-pub fn pool_group_count(c : PoolOptions) -> Int {
+pub fn pool_group_count(c : PoolOptions) -> Int32 {
   c.by.length()
 }
 
 ///|
-pub fn pool_group_at(c : PoolOptions, index : Int) -> @row.FieldName? {
+pub fn pool_group_at(c : PoolOptions, index : Int32) -> @row.FieldName? {
   c.by.get(index)
 }
 
@@ -144,6 +145,7 @@ pub fn pool_options_usage(c : PoolOptions) -> Usage {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PoolObligation {
   ValidateDeclaredPoolKey(@evidence.KeyObligation)
   JournalPoolMemberIdentity
@@ -159,7 +161,7 @@ pub(all) enum PoolObligation {
   ValidatePositiveSafeMemberCounts
   ResolvePoolResources
   ResolvePoolProfile
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedPool {
@@ -356,7 +358,7 @@ fn pool_pending_each(c : CheckedPool, emit : (PoolObligation) -> Unit) -> Unit {
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn pool_pending_count(c : CheckedPool) -> Int {
+pub fn pool_pending_count(c : CheckedPool) -> Int32 {
   let mut count = 0
   pool_pending_each(c, _ => count += 1)
   count
@@ -364,7 +366,7 @@ pub fn pool_pending_count(c : CheckedPool) -> Int {
 
 ///|
 /// O(1), without copying the obligation array; invalid indices return None.
-pub fn pool_pending_at(c : CheckedPool, index : Int) -> PoolObligation? {
+pub fn pool_pending_at(c : CheckedPool, index : Int32) -> PoolObligation? {
   if index < 0 {
     return None
   }

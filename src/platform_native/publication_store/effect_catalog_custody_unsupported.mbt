@@ -8,7 +8,7 @@ pub fn Store::prepare_effect_catalog_custody(
   _binding : @catalog.CatalogObservationBinding,
   _resource : String,
   _use_cid : String,
-  _status : Int,
+  _status : Int32,
   _body : Bytes,
   _limits : @catalog.DescribeLimits,
   _crypto : @signature.Library,

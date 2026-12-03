@@ -26,7 +26,7 @@ test "actual Request starts its own pristine census and retains escaped physical
   assert_true(host.borrow_request_read_frame(live, input) is Err(_))
   // This reservation succeeds only when Native has not installed the
   // incompatible Initialization bootstrap census before Common's Request.
-  let capacity : @resources.PreparationCapacity[Ref[Int], Unit] = @resources.reserve_preparation_capacity_inventory(
+  let capacity : @resources.PreparationCapacity[Ref[Int32], Unit] = @resources.reserve_preparation_capacity_inventory(
     ledger,
     input,
     16384L,
@@ -92,7 +92,7 @@ test "actual Request issuer closes its retained original frame after Run transfe
   let initial = host.prepare_request_admission(live, input).unwrap()
   let frame = @resources.backed_preparation_original_frame(initial, input).unwrap()
   let ledger = @resources.start_backed_preparation_admission(initial, input).unwrap()
-  let capacity : @resources.PreparationCapacity[Ref[Int], Ref[Int]] = @resources.reserve_preparation_capacity_inventory(
+  let capacity : @resources.PreparationCapacity[Ref[Int32], Ref[Int32]] = @resources.reserve_preparation_capacity_inventory(
     ledger,
     input,
     16384L,

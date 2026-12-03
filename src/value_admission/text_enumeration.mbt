@@ -1,7 +1,7 @@
 ///|
 priv enum TextMembership {
   TextMember
-  TextMembershipContinue(Int, Int)
+  TextMembershipContinue(Int32, Int32)
   TextNotMember
 }
 
@@ -11,8 +11,8 @@ priv enum TextMembership {
 fn text_membership_step(
   value : String,
   bounds : @contract.TextLimits,
-  entry : Int,
-  offset : Int,
+  entry : Int32,
+  offset : Int32,
 ) -> TextMembership {
   guard @contract.text_enumerant_count(bounds) is Some(count) else {
     return TextMember
@@ -28,7 +28,7 @@ fn text_membership_step(
   if expected.length() != value.length() {
     return next
   }
-  let end = offset + Int::min(64, value.length() - offset)
+  let end = offset + Int32::min(64, value.length() - offset)
   for index in offset..<end {
     if value[index] != expected[index] {
       return next

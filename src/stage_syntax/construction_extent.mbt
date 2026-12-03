@@ -3,26 +3,28 @@
 /// This is a bound on the stage envelope only, not semantic checking or a grant.
 /// The indexed tree, constructor scratch, strings and diagnostic
 /// paths need separate simultaneous owners. The caller funds this inspection.
+#derive(Eq, Debug)
 pub(all) struct ProgramConstructionExtent {
-  stage_records : Int
+  stage_records : Int32
   import_tuple_bound : Int64
-  export_tuples : Int
+  export_tuples : Int32
   name_index_entries : Int64
   retained_array_capacity_bound : Int64
   retained_map_capacity_bound : Int64
-  inspection_work : Int
-} derive(Eq, Debug)
+  inspection_work : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ProgramConstructionExtent64 {
-  stage_records : Int
+  stage_records : Int32
   import_tuple_bound : Int64
-  export_tuples : Int
+  export_tuples : Int32
   name_index_entries : Int64
   retained_array_capacity_bound : Int64
   retained_map_capacity_bound : Int64
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ConstructionExtentWork {
@@ -61,7 +63,7 @@ fn construction_field(
 /// Projection adds one narrow DATA record/Some, not another source scan.
 pub fn program_construction_extent(
   root : @wire.Cursor,
-  max_work : Int,
+  max_work : Int32,
 ) -> ProgramConstructionExtent? {
   program_construction_extent64(root, max_work.to_int64()).map(value => {
     stage_records: value.stage_records,
@@ -164,6 +166,7 @@ pub fn program_construction_extent64(
 /// Retained shallow Program containers only. Strings (including normalized
 /// identifiers), the indexed source and constructor scratch remain separate
 /// owners. The common representation tariff performs byte conversion.
+#derive(Eq, Debug)
 pub(all) struct ProgramContainerConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
@@ -172,7 +175,7 @@ pub(all) struct ProgramContainerConstructionExtent {
   shallow_record_headers : Int64
   shallow_reference_slots : Int64
   shallow_scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// The same envelope decoder owns these records, import variants, arrays and
@@ -209,9 +212,9 @@ pub fn program_container_construction_extent64(
 
 ///|
 fn program_container_construction_extent_fields(
-  stage_records : Int,
+  stage_records : Int32,
   import_tuple_bound : Int64,
-  export_tuples : Int,
+  export_tuples : Int32,
   name_index_entries : Int64,
   retained_array_capacity_bound : Int64,
   retained_map_capacity_bound : Int64,

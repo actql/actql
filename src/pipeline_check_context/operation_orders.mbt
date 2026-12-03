@@ -1,15 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationOrderIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  MissingResolution(Int, @pipeline.OperationOrderDemand)
-  AmbiguousResolution(Int)
-} derive(Eq, Debug)
+  ForeignOwner(Int32)
+  MissingResolution(Int32, @pipeline.OperationOrderDemand)
+  AmbiguousResolution(Int32)
+}
 
 ///|
 pub struct OperationOrderLink {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   resolution : @pipeline.ContextualOrder
 }
@@ -18,7 +19,7 @@ pub struct OperationOrderLink {
 struct ProgramOperationOrders {
   requirements : ProgramOperationRequirements
   links : Array[OperationOrderLink]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -161,8 +162,8 @@ fn select_operation_order(
 /// No order is re-inferred and conditional runtime evidence remains conditional.
 pub fn link_program_operation_orders(
   requirements : ProgramOperationRequirements,
-  max_work : Int,
-  max_links : Int,
+  max_work : Int32,
+  max_links : Int32,
 ) -> Result[ProgramOperationOrders, OperationOrderIssue] {
   if max_work < 0 || max_links < 0 {
     return Err(InvalidLimits)
@@ -239,19 +240,19 @@ pub fn operation_orders_requirements(
 }
 
 ///|
-pub fn operation_orders_count(v : ProgramOperationOrders) -> Int {
+pub fn operation_orders_count(v : ProgramOperationOrders) -> Int32 {
   v.links.length()
 }
 
 ///|
 pub fn operation_order_link_at(
   v : ProgramOperationOrders,
-  index : Int,
+  index : Int32,
 ) -> OperationOrderLink? {
   v.links.get(index)
 }
 
 ///|
-pub fn operation_orders_work(v : ProgramOperationOrders) -> Int {
+pub fn operation_orders_work(v : ProgramOperationOrders) -> Int32 {
   v.work
 }

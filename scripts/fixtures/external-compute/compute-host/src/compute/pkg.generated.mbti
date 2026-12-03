@@ -1,0 +1,52 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fixture/compute_host/compute"
+
+import {
+  "actql/actql/connector_sdk",
+  "actql/actql/physical_host_dispatch",
+  "actql/actql/physical_strategy_host",
+  "fixture/external_numeric/driver",
+}
+
+// Values
+pub fn[E] assemble_compute_contributions(@connector_sdk.CapabilityRegistry, Int32, with_external_numeric? : (@driver.Contribution, (@physical_strategy_host.RunIssue) -> E, (@physical_strategy_host.RunIssue) -> E)?) -> Result[@connector_sdk.CapabilityImplementations[@physical_host_dispatch.ComputeContribution[Unit, E]], @connector_sdk.CapabilityInstallationIssue]
+
+pub fn[E] assemble_configured_compute_modules(@physical_host_dispatch.DispatchDriver, @connector_sdk.CapabilityRegistry, Int32, (@connector_sdk.CapabilityInstallationIssue) -> E, with_external_numeric? : (@driver.Contribution, (@physical_strategy_host.RunIssue) -> E, (@physical_strategy_host.RunIssue) -> E)?) -> Result[ConfiguredComputeModules[E], E]
+
+pub fn[E] configure_compute_modules(@physical_host_dispatch.DispatchDriver, @connector_sdk.CapabilityRegistry, Int32, (@connector_sdk.CapabilityInstallationIssue) -> E, with_external_numeric? : (@connector_sdk.CapabilityRegistration, @driver.Configuration, (@physical_strategy_host.RunIssue) -> E, (@physical_strategy_host.RunIssue) -> E)?) -> Result[ConfiguredComputeModules[E], E]
+
+pub fn[E] configured_compute_contributions(ConfiguredComputeModules[E]) -> @connector_sdk.CapabilityImplementations[@physical_host_dispatch.ComputeContribution[Unit, E]]
+
+pub fn[E] configured_compute_module_keys(ConfiguredComputeModules[E]) -> Array[String]
+
+pub fn[E] configured_external_numeric_module(ConfiguredComputeModules[E]) -> @driver.Contribution?
+
+pub fn[E] configured_host_driver(ConfiguredComputeHost[E]) -> @physical_host_dispatch.DispatchDriver
+
+pub fn[E] configured_host_modules(ConfiguredComputeHost[E]) -> ConfiguredComputeModules[E]
+
+pub fn[E] configured_host_runtime(ConfiguredComputeHost[E]) -> @physical_host_dispatch.ComputeHost[Unit, E]
+
+pub fn[C, E] dispatch_external_numeric(ConfiguredComputeModules[E], @physical_host_dispatch.DispatchHost[C, E], @physical_host_dispatch.PreparedTaskDispatch) -> Result[Unit, ConfiguredDispatchIssue[E]]
+
+pub fn[C, E] dispatch_external_numeric_with_completion_admission(ConfiguredComputeModules[E], @physical_host_dispatch.DispatchHost[C, E], @physical_host_dispatch.PreparedTaskDispatch, () -> Bool) -> Result[Unit, ConfiguredDispatchIssue[E]]
+
+pub fn[E] execute_configured_in_process(ConfiguredComputeHost[E], @physical_host_dispatch.PreparedTaskDispatch) -> Result[Unit, ConfiguredDispatchIssue[E]]
+
+pub fn[E] open_configured_compute_host(ConfiguredComputeModules[E], @connector_sdk.CapabilityRegistry, @connector_sdk.FixedComputeCapacity, Int32, Int32, Int32) -> Result[ConfiguredComputeHost[E], @physical_host_dispatch.ComputeHostIssue[E]]
+
+// Errors
+
+// Types and methods
+type ConfiguredComputeHost[E]
+
+type ConfiguredComputeModules[E]
+
+pub(all) enum ConfiguredDispatchIssue[E] {
+  MissingImplementation
+  Implementation(E)
+}
+
+// Type aliases
+
+// Traits

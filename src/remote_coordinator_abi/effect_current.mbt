@@ -5,9 +5,9 @@ pub fn coordinator_effect_current_query_prepare(
   report : @remote.RemoteEffectCheckpointReport,
   effect_id : String,
   query_id : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@remote.RemoteEffectCurrentQuery, @remote.DispatchIssue] {
   @remote.prepare_remote_effect_current_query(report, effect_id, query_id, {
     max_wire_bytes,
@@ -20,7 +20,7 @@ pub fn coordinator_effect_current_query_prepare(
 #export_name("coordinatorEffectCurrentQueryProjection")
 pub fn coordinator_effect_current_query_projection(
   query : @remote.RemoteEffectCurrentQuery,
-) -> Array[String] {
+) -> FixedArray[String] {
   let report = @remote.remote_effect_current_query_report(query)
   [
     @remote.remote_effect_current_query_json(query),
@@ -41,9 +41,9 @@ pub fn coordinator_effect_current_query_projection(
 pub fn coordinator_effect_current_reply_admit(
   query : @remote.RemoteEffectCurrentQuery,
   body : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@remote.RemoteEffectCurrentReply, @remote.DispatchIssue] {
   @remote.admit_remote_effect_current_reply_json(query, body, {
     max_wire_bytes,
@@ -56,7 +56,7 @@ pub fn coordinator_effect_current_reply_admit(
 #export_name("coordinatorEffectCurrentReplyProjection")
 pub fn coordinator_effect_current_reply_projection(
   reply : @remote.RemoteEffectCurrentReply,
-) -> Array[String] {
+) -> FixedArray[String] {
   let (head, action, saved) = @remote.remote_effect_current_reply_facts(reply)
   [
     @remote.remote_effect_current_reply_json(reply),

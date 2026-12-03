@@ -4,20 +4,20 @@
 fn source_registration_local_remaining_work(
   original : SourceRegistrationArguments,
   views : @sourceviews.PipelineInputs,
-) -> Int {
+) -> Int32 {
   original.limits.max_work - @sourceviews.pipeline_inputs_work(views)
 }
 
 ///|
 pub fn source_registration_local_entry_work_bound(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   guard read.state is BuildLocal(views) &&
     read.local_child is None &&
     read.arguments is Some(original) else {
     return None
   }
-  Some(Int::max(0, source_registration_local_remaining_work(original, views)))
+  Some(Int32::max(0, source_registration_local_remaining_work(original, views)))
 }
 
 ///|
@@ -25,7 +25,7 @@ pub fn source_registration_local_entry_work_bound(
 /// None is unstarted; no nested Index/snapshot work is included or filled in.
 pub fn source_registration_local_entry_work(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   read.local_initial_work
 }
 

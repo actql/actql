@@ -13,7 +13,11 @@ test "qualified range star matches an independently authored checked projection"
       "SELECT `O`.* EXCEPT (customer_id, status) FROM orders AS o ORDER BY id",
     ] {
     let parsed = @query.parse_query(text, syntax_limits()).unwrap()
-    let actual = compile(parsed, values_context(), construction_limits()).unwrap()
+    let actual = @query_program.compile(
+      parsed,
+      values_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(semantic(actual), semantic(expected))
     match
       @check.check_parsed(actual, check_environment(), None, check_limits()) {
@@ -42,7 +46,7 @@ test "range stars use current CTE JOIN and GROUP scopes" {
 ///|
 test "range stars never revive hidden renamed or projected aliases" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT q.* FROM t AS q JOIN r AS q ON x = k",
         syntax_limits(),
@@ -58,7 +62,7 @@ test "range stars never revive hidden renamed or projected aliases" {
       "FROM t AS old |> SELECT x |> SELECT old.*",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -68,7 +72,7 @@ test "range stars never revive hidden renamed or projected aliases" {
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query("SELECT o.* FROM t AS o GROUP BY x", syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -76,7 +80,7 @@ test "range stars never revive hidden renamed or projected aliases" {
     is Err(InvalidQuery),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query("SELECT o.payload.* FROM t AS o", syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

@@ -33,7 +33,7 @@ pub(all) struct NativeBundleCustodyConfiguration {
   authority_scope_cid : String
   environment : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
   connector_registration : String
   connector_revision : String
@@ -52,7 +52,7 @@ type NativeBundleCustodyPendingReport
 pub(all) enum NativeRemoteAgentIssue {
   Client(@remote_client.NativeRemoteClientIssue)
   Runtime(@remote_runtime.NativeRemoteRuntimeIssue)
-  RuntimeObserved(@remote_runtime.NativeRemoteRuntimeIssue, Int)
+  RuntimeObserved(@remote_runtime.NativeRemoteRuntimeIssue, Int32)
   RuntimeObservationUnknown(@remote_runtime.NativeRemoteRuntimeIssue, @remote_client.NativeRemoteClientIssue)
   CompletionObservationUnknown(@remote_runtime.NativeRemoteRuntimeCompletion, @remote_client.NativeRemoteClientIssue)
   ObservationMissing
@@ -63,11 +63,11 @@ pub(all) enum NativeRemoteAgentOutcome {
   Idle
   OutputPlanRequested(@remote_site_protocol.RemotePollOutput)
   OutputRequested(@remote_site_protocol.RemotePollOutput)
-  DispatchObserved(@remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, Int)
-  QueryObserved(String, Int)
+  DispatchObserved(@remote_site_protocol.DispatchRequest, @remote_runtime.NativeRemoteRuntimeCompletion, Int32)
+  QueryObserved(String, Int32)
   QueryNotSeen(String)
-  ReleaseObserved(String, Int)
-  ReleasePending(String, Int)
+  ReleaseObserved(String, Int32)
+  ReleasePending(String, Int32)
 }
 
 // Type aliases

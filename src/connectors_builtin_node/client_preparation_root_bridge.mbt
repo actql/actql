@@ -6,10 +6,17 @@
 type ClientLocalPreparationInputOriginal
 
 ///|
+/// The Node bridge returns the original Result as data. This positional
+/// struct keeps the compiler's JS Result and its typed refusal unchanged.
+pub struct ClientNodeReply[T, E](Result[T, E])
+
+///|
 /// Pure Node constructor DATA, not a reservation, limit or permission. Only an
 /// explicit physical deadline adds it to the same original Model/read demand.
 #export_name("clientProgramInstalledNodeModelDeadlineCapacity")
-pub fn client_program_installed_node_model_deadline_capacity() -> Array[Int64] {
+pub fn client_program_installed_node_model_deadline_capacity() -> FixedArray[
+  Int64,
+] {
   match @client_local_host.installed_node_model_deadline_capacity() {
     None => []
     Some(value) =>
@@ -24,11 +31,11 @@ pub fn client_program_installed_node_model_deadline_capacity() -> Array[Int64] {
 /// Additional expected-wire and serial verification demand on the SAME Read.
 #export_name("clientProgramInstalledNodeModelSdkV4RequestCapacity")
 pub fn client_program_installed_node_model_sdk_v4_request_capacity(
-  max_rows : Int,
-  max_request_bytes : Int,
-  projection_nodes : Int,
-  projection_depth : Int,
-) -> Array[Int64] {
+  max_rows : Int32,
+  max_request_bytes : Int32,
+  projection_nodes : Int32,
+  projection_depth : Int32,
+) -> FixedArray[Int64] {
   match
     @client_local_host.installed_node_model_sdk_v4_request_capacity(
       max_rows, max_request_bytes, projection_nodes, projection_depth,
@@ -49,9 +56,9 @@ pub fn client_program_prepare_installed_effect_capture_recovery(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @client_local_host.ClientInstalledEffectCaptureRecovery,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -81,20 +88,19 @@ pub fn client_program_begin_installed_effect_capture_validation(
 #export_name("clientProgramInstalledEffectCapturePublicationInputLimit")
 pub fn client_program_installed_effect_capture_publication_input_limit(
   original : @client_local_host.ClientInstalledEffectCaptureRecovery,
-) -> Result[Int, @client_local_host.ClientInstalledManagedRunIssue] {
+) -> Result[Int32, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.installed_effect_capture_publication_input_limit(original)
 }
 
 ///|
-#export_name("clientProgramBeginInstalledEffectCapturePublication")
 pub fn client_program_begin_installed_effect_capture_publication(
   original : @client_local_host.ClientInstalledEffectCaptureRecovery,
   issue : Bool,
   contracts : Array[@publication.PublicationContract],
   receipt_wires : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.begin_installed_effect_capture_publication(
     original, issue, contracts, receipt_wires, max_bytes, max_nodes, max_depth,
@@ -105,7 +111,7 @@ pub fn client_program_begin_installed_effect_capture_publication(
 #export_name("clientProgramReserveInstalledEffectCaptureRecovery")
 pub fn client_program_reserve_installed_effect_capture_recovery(
   original : @client_local_host.ClientInstalledEffectCaptureRecovery,
-  encrypted_bytes : Int,
+  encrypted_bytes : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.reserve_installed_effect_capture_recovery(
     original, encrypted_bytes,
@@ -129,10 +135,10 @@ pub fn client_program_reserve_request_effect_capture_recovery(
   input : ClientLocalPreparationInputOriginal,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  encrypted_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  encrypted_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_effect_capture_recovery(
     parent, input, request, definition, encrypted_bytes, max_wire_bytes, max_nodes,
@@ -149,9 +155,9 @@ pub fn client_program_reserve_request_model_recovery_materials(
   input : ClientLocalPreparationInputOriginal,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  count : Int,
-  wire_at : (Int) -> String,
-  containers : Int,
+  count : Int32,
+  wire_at : (Int32) -> String,
+  containers : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_model_recovery_materials(
     parent, input, request, definition, count, wire_at, containers,
@@ -179,13 +185,18 @@ pub fn client_program_prepare_request_model_contract_materials(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  count : Int,
-  wire_at : (Int) -> String,
-  container_count : Int,
-) -> Result[Unit, ClientRequestProgramModuleBridgeIssue] {
-  @client_local_host.prepare_request_model_contract_materials(
-    parent, input, count, wire_at, container_count,
-  ).map_err(issue => Preparation(issue))
+  count : Int32,
+  wire_at : (Int32) -> String,
+  container_count : Int32,
+) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
+  let result = Ok(
+    @client_local_host.prepare_request_model_contract_materials(
+      parent, input, count, wire_at, container_count,
+    ),
+  ) catch {
+    issue => Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -199,13 +210,18 @@ pub fn client_program_prepare_request_model_provider_binding(
   installation : String,
   contract : String,
   configuration : String,
-) -> Result[
+) -> ClientNodeReply[
   @publication.RunEvidenceValue,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_provider_binding(
-    parent, input, provider_id, installation, contract, configuration,
-  ).map_err(issue => Preparation(issue))
+  let result = Ok(
+    @client_local_host.prepare_request_model_provider_binding(
+      parent, input, provider_id, installation, contract, configuration,
+    ),
+  ) catch {
+    issue => Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -222,11 +238,11 @@ pub fn client_program_prepare_request_model_source_free_module(
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   retained_output : Bool,
   query_time : @publication_host.ClientQueryTimePreparation?,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedSourceFreePreparation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_source_free_module(
+  let prepared = @client_local_host.prepare_request_model_source_free_module(
     parent,
     input,
     request,
@@ -238,11 +254,16 @@ pub fn client_program_prepare_request_model_source_free_module(
     installed_client_family_provider_count(),
     installed_client_family_providers,
     query_time~,
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
-#export_name("clientProgramPrepareRequestModelCaptureModule")
 pub fn client_program_prepare_request_model_capture_module(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -260,11 +281,11 @@ pub fn client_program_prepare_request_model_capture_module(
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   retained_output : Bool,
   query_time : @publication_host.ClientQueryTimePreparation?,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let prepared = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -281,7 +302,13 @@ pub fn client_program_prepare_request_model_capture_module(
     installed_client_family_provider_count(),
     installed_client_family_providers,
     query_time~,
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -294,22 +321,26 @@ pub fn client_program_prepare_request_model_graph(
   occurrence : @publication_host.ClientInferOccurrence,
   execution : @check_environment.ModelExecutionContract,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientInferPlanGraph,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  prepare_request_model_graph_with_file_declarations(
-    parent,
-    input,
-    occurrence,
-    execution,
-    contracts,
-    None,
-  )
+  let result = Ok(
+    prepare_request_model_graph_with_file_declarations(
+      parent,
+      input,
+      occurrence,
+      execution,
+      contracts,
+      None,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
-#export_name("clientProgramPrepareRequestDeclaredFileModelGraph")
 pub fn client_program_prepare_request_declared_file_model_graph(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -319,24 +350,28 @@ pub fn client_program_prepare_request_declared_file_model_graph(
   execution : @check_environment.ModelExecutionContract,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   declarations : Array[@client_row_source_host.RowDeclaration],
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientInferPlanGraph,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  prepare_request_model_graph_with_file_declarations(
-    parent,
-    input,
-    occurrence,
-    execution,
-    contracts,
-    Some(declarations),
-  )
+  let result = Ok(
+    prepare_request_model_graph_with_file_declarations(
+      parent,
+      input,
+      occurrence,
+      execution,
+      contracts,
+      Some(declarations),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
 /// Actual admitted Provider role selects only construction DATA. This does
 /// not supply dispatch permission or replace any original Graph/current fence.
-#export_name("clientProgramPrepareRequestProviderModelGraph")
 pub fn client_program_prepare_request_provider_model_graph(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -347,23 +382,28 @@ pub fn client_program_prepare_request_provider_model_graph(
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   admitted : @model.AdmittedModelProvider,
   declarations : Array[@client_row_source_host.RowDeclaration]?,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientInferPlanGraph,
   ClientRequestProgramModuleBridgeIssue,
 ] {
   guard @model.admitted_model_provider_for(admitted, execution)
     is Some(provider) else {
-    return Err(Provider(ForeignProvider))
+    return ClientNodeReply(Err(Provider(ForeignProvider)))
   }
-  prepare_request_model_graph_with_file_declarations(
-    parent,
-    input,
-    occurrence,
-    execution,
-    contracts,
-    declarations,
-    provider=Some(provider),
-  )
+  let result = Ok(
+    prepare_request_model_graph_with_file_declarations(
+      parent,
+      input,
+      occurrence,
+      execution,
+      contracts,
+      declarations,
+      provider=Some(provider),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -376,14 +416,11 @@ fn prepare_request_model_graph_with_file_declarations(
   execution : @check_environment.ModelExecutionContract,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   keyed_file_declarations : Array[@client_row_source_host.RowDeclaration]?,
-  provider? : @model.ModelProvider? = None,
-) -> Result[
-  @publication_host.ClientInferPlanGraph,
-  ClientRequestProgramModuleBridgeIssue,
-] {
+  provider~ : @model.ModelProvider? = None,
+) -> @publication_host.ClientInferPlanGraph raise ClientRequestProgramModuleBridgeIssue {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => raise Manifests(issue)
   }
   @client_local_host.prepare_request_model_graph(
     parent,
@@ -411,7 +448,9 @@ fn prepare_request_model_graph_with_file_declarations(
         }
       _ => None
     },
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue => raise Preparation(issue)
+  }
 }
 
 ///|
@@ -425,15 +464,15 @@ pub fn client_program_prepare_request_serialized_model_graph(
   serialization : @publication_host.ClientSerializationPlanGraph,
   execution : @check_environment.ModelExecutionContract,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientInferPlanGraph,
   ClientRequestProgramModuleBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_model_graph(
+  let graph = @client_local_host.prepare_request_model_graph(
     parent,
     input,
     occurrence,
@@ -442,7 +481,13 @@ pub fn client_program_prepare_request_serialized_model_graph(
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     serialization=Some(serialization),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(graph))
 }
 
 ///|
@@ -454,26 +499,31 @@ pub fn client_program_prepare_request_model_compilation(
   input : ClientLocalPreparationInputOriginal,
   graph : @publication_host.ClientInferPlanGraph,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientTaskCompilation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_model_compilation(
+  let compilation = @client_local_host.prepare_request_model_compilation(
     parent,
     input,
     graph,
     contracts,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(compilation))
 }
 
 ///|
-#export_name("clientProgramPrepareRequestModelsCompilation")
 pub fn client_program_prepare_request_models_compilation(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -481,26 +531,31 @@ pub fn client_program_prepare_request_models_compilation(
   input : ClientLocalPreparationInputOriginal,
   graphs : Array[@publication_host.ClientInferPlanGraph],
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientTaskCompilation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_models_compilation(
+  let compilation = @client_local_host.prepare_request_models_compilation(
     parent,
     input,
     graphs,
     contracts,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(compilation))
 }
 
 ///|
-#export_name("clientProgramPreparedInstalledManagedModelRequirements")
 pub fn client_program_prepared_installed_managed_model_requirements(
   original : @client_local_host.ClientInstalledManagedModelPlan,
 ) -> Array[Int64] {
@@ -606,7 +661,7 @@ pub fn client_program_cleanup_local_preparation_admission(
 #export_name("clientProgramRequestPreparationControl")
 pub fn client_program_request_preparation_control(
   policy : @client_local_host.ClientLocalResourcePolicy,
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   match @client_local_host.client_request_preparation_control_capacity(policy) {
     Some((retained, execution)) => [retained, execution]
     None => []
@@ -650,10 +705,10 @@ pub fn client_program_reserve_request_http_input(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  wire : Int,
-  chunks : Int,
-  quantum : Int,
-  wire_limit : Int,
+  wire : Int32,
+  chunks : Int32,
+  quantum : Int32,
+  wire_limit : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_http_input(
     parent, input, wire, chunks, quantum, wire_limit,
@@ -742,18 +797,25 @@ pub fn client_program_parse_request_query_syntax(
   input : ClientLocalPreparationInputOriginal,
   document : String,
   spelling : String,
-) -> Result[
+) -> ClientNodeReply[
   @query_syntax.Query,
   @client_local_host.ClientRequestQuerySyntaxIssue,
 ] {
   let format = match @source_frontend.select_format(spelling) {
     Err(issue) =>
-      return Err(
-        @client_local_host.ClientRequestQuerySyntaxIssue::Frontend(issue),
+      return ClientNodeReply(
+        Err(@client_local_host.ClientRequestQuerySyntaxIssue::Frontend(issue)),
       )
     Ok(value) => value
   }
-  @client_local_host.parse_request_query_syntax(parent, input, document, format)
+  let result = Ok(
+    @client_local_host.parse_request_query_syntax(
+      parent, input, document, format,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -767,7 +829,7 @@ pub fn client_program_lower_request_published_query(
   environment : @program_check.CheckEnvironment,
   declarations : String?,
   public_primary : Bool,
-) -> Result[
+) -> ClientNodeReply[
   (
     @source_frontend.Lowered,
     @program_check.PreparedSourceCatalog,
@@ -775,14 +837,19 @@ pub fn client_program_lower_request_published_query(
   ),
   @client_local_host.ClientRequestQueryLoweringIssue,
 ] {
-  @client_local_host.lower_request_published_query(
-    parent,
-    input,
-    publication,
-    environment,
-    declarations,
-    public_primary~,
-  )
+  let result = Ok(
+    @client_local_host.lower_request_published_query(
+      parent,
+      input,
+      publication,
+      environment,
+      declarations,
+      public_primary~,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -792,7 +859,7 @@ pub fn client_program_prepared_request_query_lowering(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-) -> Result[
+) -> ClientNodeReply[
   (
     @source_frontend.Lowered,
     @program_check.PreparedSourceCatalog,
@@ -800,7 +867,12 @@ pub fn client_program_prepared_request_query_lowering(
   ),
   @client_local_host.ClientRequestQueryLoweringIssue,
 ] {
-  @client_local_host.prepared_request_query_lowering(parent, input)
+  let result = Ok(
+    @client_local_host.prepared_request_query_lowering(parent, input),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -832,7 +904,7 @@ pub fn client_program_advance_program_json_preparation(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   @source.JsonSourcePreflightPoll,
   @client_local_host.ClientProgramJsonPreparationIssue,
@@ -875,7 +947,6 @@ pub fn client_program_reconcile_program_json_preparation_structure(
 
 ///|
 /// The parent takes and retains its original Program; no capacity or replacement body escapes.
-#export_name("clientProgramPrepareRequestProgramCheck")
 pub fn client_program_prepare_request_program_check(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -913,8 +984,14 @@ pub fn client_program_prepare_program_check_input(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[Unit, @client_local_host.ClientProgramCheckPreparationIssue] {
-  @client_local_host.prepare_program_check_input(owner)
+) -> ClientNodeReply[
+  Unit,
+  @client_local_host.ClientProgramCheckPreparationIssue,
+] {
+  let result = Ok(@client_local_host.prepare_program_check_input(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -924,11 +1001,14 @@ pub fn client_program_prepare_program_check_prelude(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[
+) -> ClientNodeReply[
   @program_check.ParsedCheckPrelude,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  @client_local_host.prepare_program_check_prelude(owner)
+  let result = Ok(@client_local_host.prepare_program_check_prelude(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -938,11 +1018,14 @@ pub fn client_program_prepare_program_check_registry(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[
+) -> ClientNodeReply[
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  @client_local_host.prepare_program_check_registry(owner)
+  let result = Ok(@client_local_host.prepare_program_check_registry(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -952,11 +1035,12 @@ pub fn client_program_prepare_program_check_contents(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[
+) -> ClientNodeReply[
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  @client_local_host.prepare_program_check_contents(owner)
+  let result = @client_local_host.prepare_program_check_contents(owner).0
+  ClientNodeReply(result)
 }
 
 ///|
@@ -966,11 +1050,14 @@ pub fn client_program_prepare_program_check_references(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[
+) -> ClientNodeReply[
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  @client_local_host.prepare_program_check_references(owner)
+  let result = Ok(@client_local_host.prepare_program_check_references(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -980,11 +1067,14 @@ pub fn client_program_prepare_program_check_policies(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[
+) -> ClientNodeReply[
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  @client_local_host.prepare_program_check_policies(owner)
+  let result = Ok(@client_local_host.prepare_program_check_policies(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -994,11 +1084,14 @@ pub fn client_program_prepare_program_check_values(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[
+) -> ClientNodeReply[
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  @client_local_host.prepare_program_check_values(owner)
+  let result = Ok(@client_local_host.prepare_program_check_values(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1008,11 +1101,14 @@ pub fn client_program_prepare_program_check_views(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[
+) -> ClientNodeReply[
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  @client_local_host.prepare_program_check_views(owner)
+  let result = Ok(@client_local_host.prepare_program_check_views(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1022,11 +1118,14 @@ pub fn client_program_prepare_program_check_carriers(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[
+) -> ClientNodeReply[
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  @client_local_host.prepare_program_check_carriers(owner)
+  let result = Ok(@client_local_host.prepare_program_check_carriers(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1036,11 +1135,14 @@ pub fn client_program_prepare_program_check_requests(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[
+) -> ClientNodeReply[
   @program_check.ParsedCheckRegistry,
   @client_local_host.ClientProgramCheckPreparationIssue,
 ] {
-  @client_local_host.prepare_program_check_requests(owner)
+  let result = Ok(@client_local_host.prepare_program_check_requests(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1050,8 +1152,14 @@ pub fn client_program_reconcile_program_check_registry(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[Unit, @client_local_host.ClientProgramCheckPreparationIssue] {
-  @client_local_host.reconcile_program_check_registry(owner)
+) -> ClientNodeReply[
+  Unit,
+  @client_local_host.ClientProgramCheckPreparationIssue,
+] {
+  let result = Ok(@client_local_host.reconcile_program_check_registry(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1061,8 +1169,14 @@ pub fn client_program_reconcile_program_check_contents(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[Unit, @client_local_host.ClientProgramCheckPreparationIssue] {
-  @client_local_host.reconcile_program_check_contents(owner)
+) -> ClientNodeReply[
+  Unit,
+  @client_local_host.ClientProgramCheckPreparationIssue,
+] {
+  let result = Ok(@client_local_host.reconcile_program_check_contents(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1072,8 +1186,14 @@ pub fn client_program_reconcile_program_check_references(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[Unit, @client_local_host.ClientProgramCheckPreparationIssue] {
-  @client_local_host.reconcile_program_check_references(owner)
+) -> ClientNodeReply[
+  Unit,
+  @client_local_host.ClientProgramCheckPreparationIssue,
+] {
+  let result = Ok(@client_local_host.reconcile_program_check_references(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1083,8 +1203,14 @@ pub fn client_program_reconcile_program_check_policies(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[Unit, @client_local_host.ClientProgramCheckPreparationIssue] {
-  @client_local_host.reconcile_program_check_policies(owner)
+) -> ClientNodeReply[
+  Unit,
+  @client_local_host.ClientProgramCheckPreparationIssue,
+] {
+  let result = Ok(@client_local_host.reconcile_program_check_policies(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1094,8 +1220,14 @@ pub fn client_program_reconcile_program_check_values(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[Unit, @client_local_host.ClientProgramCheckPreparationIssue] {
-  @client_local_host.reconcile_program_check_values(owner)
+) -> ClientNodeReply[
+  Unit,
+  @client_local_host.ClientProgramCheckPreparationIssue,
+] {
+  let result = Ok(@client_local_host.reconcile_program_check_values(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1105,8 +1237,14 @@ pub fn client_program_reconcile_program_check_views(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[Unit, @client_local_host.ClientProgramCheckPreparationIssue] {
-  @client_local_host.reconcile_program_check_views(owner)
+) -> ClientNodeReply[
+  Unit,
+  @client_local_host.ClientProgramCheckPreparationIssue,
+] {
+  let result = Ok(@client_local_host.reconcile_program_check_views(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1116,8 +1254,14 @@ pub fn client_program_reconcile_program_check_carriers(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[Unit, @client_local_host.ClientProgramCheckPreparationIssue] {
-  @client_local_host.reconcile_program_check_carriers(owner)
+) -> ClientNodeReply[
+  Unit,
+  @client_local_host.ClientProgramCheckPreparationIssue,
+] {
+  let result = Ok(@client_local_host.reconcile_program_check_carriers(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1127,8 +1271,14 @@ pub fn client_program_reconcile_program_check_requests(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-) -> Result[Unit, @client_local_host.ClientProgramCheckPreparationIssue] {
-  @client_local_host.reconcile_program_check_requests(owner)
+) -> ClientNodeReply[
+  Unit,
+  @client_local_host.ClientProgramCheckPreparationIssue,
+] {
+  let result = Ok(@client_local_host.reconcile_program_check_requests(owner)) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1151,18 +1301,80 @@ pub fn client_program_preparation_capacity_refusal(
 }
 
 ///|
-#export_name("strategyCapturedRunPreparationLimits")
-pub fn strategy_captured_run_preparation_limits(
-  original : @publication.CapturedRunIssuancePreparation,
-) -> Array[Int]? {
-  @publication.captured_run_preparation_limits(original).map(values => {
-    [values.0, values.1, values.2]
-  })
+/// Preserve the JavaScript bridge's tagged presence and raw three-value payload.
+pub enum JsCapturedRunPreparationLimits {
+  LimitsUnavailable
+  LimitsAvailable(FixedArray[Int32])
 }
 
 ///|
-#export_name("strategyBeginOriginalEffectFreeCapturedRun")
+#export_name("strategyCapturedRunPreparationLimits")
+pub fn strategy_captured_run_preparation_limits(
+  original : @publication.CapturedRunIssuancePreparation,
+) -> JsCapturedRunPreparationLimits {
+  match @publication.captured_run_preparation_limits(original) {
+    None => LimitsUnavailable
+    Some((bytes, nodes, depth)) => LimitsAvailable([bytes, nodes, depth])
+  }
+}
+
+///|
+pub type ClientCaptureInputArray[T] = (Int32, (Int32) -> T) -> Array[T]
+
+///|
+pub type ClientCaptureFixedInputArray[T] = (Int32, (Int32) -> T) -> FixedArray[
+  T,
+]
+
+///|
+fn[T] fixed_capture_input_builder(
+  build : ClientCaptureInputArray[T],
+) -> ClientCaptureFixedInputArray[T] {
+  (count, at) => FixedArray::from_array(build(count, at))
+}
+
+///|
+pub type ClientStartEffectFreeCapture = (
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Array[@publication.PublicationContract],
+  Array[@publication.PublicationContract],
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+  Array[@publication.CapturedResultSnapshot],
+  Array[@publication.PendingSourceStateAdvance],
+  @publication.RunEvidenceValue,
+  Array[@publication.RunEvidenceValue],
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Array[@publication.BoundContentGeneration],
+) -> @publication.CapturedRunIssuancePreparation
+
+///|
 pub fn strategy_begin_original_effect_free_captured_run(
+  prepare : (
+    ClientStartEffectFreeCapture,
+    ClientCaptureInputArray[@publication.PublicationContract],
+    ClientCaptureInputArray[@publication.CapturedResultSnapshot],
+    ClientCaptureInputArray[@publication.PendingSourceStateAdvance],
+    ClientCaptureInputArray[@publication.RunEvidenceValue],
+    ClientCaptureInputArray[@publication.BoundContentGeneration],
+  ) -> @publication.CapturedRunIssuancePreparation,
+) -> @publication.CapturedRunIssuancePreparation {
+  prepare(
+    start_original_effect_free_capture,
+    Array::makei,
+    Array::makei,
+    Array::makei,
+    Array::makei,
+    Array::makei,
+  )
+}
+
+///|
+fn start_original_effect_free_capture(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],
@@ -1173,10 +1385,10 @@ pub fn strategy_begin_original_effect_free_captured_run(
   advances : Array[@publication.PendingSourceStateAdvance],
   authoring : @publication.RunEvidenceValue,
   models : Array[@publication.RunEvidenceValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
   content_generations : Array[@publication.BoundContentGeneration],
 ) -> @publication.CapturedRunIssuancePreparation {
   @publication.start_original_effect_free_captured_run(
@@ -1230,7 +1442,6 @@ pub fn client_program_close_host_initialization_preparation(
 }
 
 ///|
-#export_name("clientProgramPrepareRequestComputationCheck")
 pub fn client_program_prepare_request_computation_check(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -1274,15 +1485,17 @@ pub fn client_program_finish_request_computation(
   input : ClientLocalPreparationInputOriginal,
   environment : @program_check.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-) -> Result[String, @client_local_host.ClientRequestTerminalIssue] {
-  @client_local_host.finish_request_checked_computation(
+) -> ClientNodeReply[String, @client_local_host.ClientRequestTerminalIssue] {
+  let kind = @client_local_host.finish_request_checked_computation(
     parent, input, environment, publication,
-  ).map(kind => {
-    match kind {
-      @client_local_host.Pure => "effect_free"
-      @client_local_host.Effect => "effectful"
-    }
-  })
+  ) catch {
+    issue => return ClientNodeReply(Err(issue))
+  }
+  let spelling = match kind {
+    @client_local_host.Pure => "effect_free"
+    @client_local_host.Effect => "effectful"
+  }
+  ClientNodeReply(Ok(spelling))
 }
 
 ///|
@@ -1303,11 +1516,16 @@ pub fn client_program_prepare_request_program_normalization(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientLocalNormalization,
   @client_local_host.ClientRequestNormalizationIssue,
 ] {
-  @client_local_host.prepare_request_program_normalization(parent, input)
+  let result = Ok(
+    @client_local_host.prepare_request_program_normalization(parent, input),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1319,11 +1537,16 @@ pub fn client_program_prepare_request_program_authoring_context(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientAuthoringContextPreparation,
   @client_local_host.ClientRequestAuthoringIssue,
 ] {
-  @client_local_host.prepare_request_program_authoring_context(parent, input)
+  let result = Ok(
+    @client_local_host.prepare_request_program_authoring_context(parent, input),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1358,9 +1581,9 @@ pub fn client_program_request_program_authoring_context_issue_code(
 pub fn client_program_prepared_authoring_context_evidence(
   prepared : @publication_host.PreparedClientProgram,
   original : @publication_host.ClientAuthoringContextPreparation,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.RunEvidenceValue,
   @publication_host.ClientAuthoringContextIssue,
@@ -1376,9 +1599,9 @@ pub fn client_program_prepared_authoring_context_evidence(
 #export_name("clientProgramPreparedLocalNormalizationEvidence")
 pub fn client_program_prepared_local_normalization_evidence(
   prepared : @publication_host.PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.RunEvidenceValue,
   @publication_host.ClientLocalNormalizationIssue,
@@ -1414,20 +1637,20 @@ pub fn client_program_prepare_request_program_compilation(
   input : ClientLocalPreparationInputOriginal,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   retained_output : Bool,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientRunCompilation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  let compilation_limits = match
-    @client_local_host.request_program_compilation_limits(parent, input) {
-    Ok(value) => value
-    Err(issue) => return Err(Preparation(issue))
+  let compilation_limits = @client_local_host.request_program_compilation_limits(
+    parent, input,
+  ) catch {
+    issue => return ClientNodeReply(Err(Preparation(issue)))
   }
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_program_compilation(
+  let compilation = @client_local_host.prepare_request_program_compilation(
     parent,
     input,
     contracts,
@@ -1435,7 +1658,13 @@ pub fn client_program_prepare_request_program_compilation(
     compilation_limits~,
     retained_output~,
     provider_factory=installed_client_family_providers,
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(compilation))
 }
 
 ///|
@@ -1446,10 +1675,15 @@ pub fn client_program_reserve_request_query_time_invocation(
   ],
   input : ClientLocalPreparationInputOriginal,
   compilation : @publication_host.ClientRunCompilation,
-) -> Result[Unit, ClientRequestProgramModuleBridgeIssue] {
-  @client_local_host.reserve_request_query_time_invocation(
-    parent, input, compilation,
-  ).map_err(issue => Preparation(issue))
+) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
+  let result = Ok(
+    @client_local_host.reserve_request_query_time_invocation(
+      parent, input, compilation,
+    ),
+  ) catch {
+    issue => Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1467,16 +1701,16 @@ pub fn client_program_prepare_request_program_module_body(
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )?,
-  source_free_max_work : Int?,
-) -> Result[Unit, ClientRequestProgramModuleBridgeIssue] {
-  let compilation_limits = match
-    @client_local_host.request_program_compilation_limits(parent, input) {
-    Ok(value) => value
-    Err(issue) => return Err(Preparation(issue))
+  source_free_max_work : Int32?,
+) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
+  let compilation_limits = @client_local_host.request_program_compilation_limits(
+    parent, input,
+  ) catch {
+    issue => return ClientNodeReply(Err(Preparation(issue)))
   }
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
   @client_local_host.prepare_request_program_module_body(
     parent,
@@ -1489,7 +1723,13 @@ pub fn client_program_prepare_request_program_module_body(
     invocation~,
     source_free_max_work~,
     runtime_compilation_limits=Some(compilation_limits),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(()))
 }
 
 ///|
@@ -1510,10 +1750,10 @@ pub fn client_program_request_program_module_issue_code(
       Preparation(
         Construction(
           Graph(
-            Fragment(AoA(Pipeline(Sequence(ValuesFailure(_, ValuesLimit)))))
-          )
-        )
-      )
+            Fragment(AoA(Pipeline(Sequence(ValuesFailure(_, ValuesLimit))))),
+          ),
+        ),
+      ),
     ) => Some("values_profile_unsupported")
     // The original error owner projects only its exact sequence-budget cause.
     // No caller reconstructs this read-only error or treats a current/foreign
@@ -1667,7 +1907,6 @@ pub fn client_program_borrow_request_program_plan_input(
 /// The Host supplies the complete original capture inventory on the same
 /// Request before this constructor. These immutable bounds grant no backing,
 /// read permission or physical-child retirement acknowledgement.
-#export_name("clientProgramInstalledManagedCapturePlanPrepare")
 pub fn client_program_installed_managed_capture_plan_prepare(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -1744,8 +1983,8 @@ pub fn client_program_reserve_request_effect_original_material(
   ],
   input : ClientLocalPreparationInputOriginal,
   prepared : @publication_host.PreparedClientEffectComputation,
-  count : Int,
-  wire_at : (Int) -> String,
+  count : Int32,
+  wire_at : (Int32) -> String,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_effect_original_material(
     parent, input, prepared, count, wire_at,
@@ -1834,29 +2073,34 @@ pub fn client_program_prepare_request_native_computation(
   parameters : NativeJsonValue,
   environment : @program_check.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  values_max_rows : Int?,
-) -> Result[Unit, @client_local_host.ClientRequestTerminalIssue] {
-  let selected = match
-    @client_local_host.request_default_program_preparation_limits(parent, input) {
-    Ok(limits) => limits
-    Err(issue) => return Err(issue)
+  values_max_rows : Int32?,
+) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
+  let selected = @client_local_host.request_default_program_preparation_limits(
+    parent, input,
+  ) catch {
+    issue => return ClientNodeReply(Err(issue))
   }
-  @client_local_host.prepare_request_native_computation_check(
-    parent,
-    input,
-    captured,
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    { ..selected, values_max_rows, },
-    @publication_host.client_standard_effect_computation_limits(),
-    supplied=if native_json_parameter_is_absent(parameters) {
-      None
-    } else {
-      Some(parameters)
-    },
-  )
+  let result = Ok(
+    @client_local_host.prepare_request_native_computation_check(
+      parent,
+      input,
+      captured,
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      { ..selected, values_max_rows, },
+      @publication_host.client_standard_effect_computation_limits(),
+      supplied=if native_json_parameter_is_absent(parameters) {
+        None
+      } else {
+        Some(parameters)
+      },
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1894,24 +2138,29 @@ pub fn client_program_prepare_request_source_computation(
   parameters : NativeJsonValue,
   environment : @program_check.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  values_max_rows : Int?,
-) -> Result[Unit, @client_local_host.ClientRequestTerminalIssue] {
-  @client_local_host.prepare_request_default_source_computation_check(
-    parent,
-    input,
-    captured,
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    values_max_rows,
-    @publication_host.client_standard_effect_computation_limits(),
-    supplied=if native_json_parameter_is_absent(parameters) {
-      None
-    } else {
-      Some(parameters)
-    },
-  )
+  values_max_rows : Int32?,
+) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
+  let result = Ok(
+    @client_local_host.prepare_request_default_source_computation_check(
+      parent,
+      input,
+      captured,
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      values_max_rows,
+      @publication_host.client_standard_effect_computation_limits(),
+      supplied=if native_json_parameter_is_absent(parameters) {
+        None
+      } else {
+        Some(parameters)
+      },
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1923,13 +2172,18 @@ pub fn client_program_prepare_request_policy_subjects(
   ],
   input : ClientLocalPreparationInputOriginal,
   environment : @program_check.CheckEnvironment,
-) -> Result[Int, @client_local_host.ClientRequestTerminalIssue] {
-  @client_local_host.prepare_request_computation_policy_subjects(
-    parent,
-    input,
-    environment,
-    client_request_value_policy_limits(),
-  )
+) -> ClientNodeReply[Int32, @client_local_host.ClientRequestTerminalIssue] {
+  let result = Ok(
+    @client_local_host.prepare_request_computation_policy_subjects(
+      parent,
+      input,
+      environment,
+      client_request_value_policy_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1940,11 +2194,16 @@ pub fn client_program_read_request_policy_subject(
   ],
   input : ClientLocalPreparationInputOriginal,
   environment : @program_check.CheckEnvironment,
-  index : Int,
-) -> Result[String, @client_local_host.ClientRequestTerminalIssue] {
-  @client_local_host.request_computation_policy_subject(
-    parent, input, environment, index,
-  )
+  index : Int32,
+) -> ClientNodeReply[String, @client_local_host.ClientRequestTerminalIssue] {
+  let result = Ok(
+    @client_local_host.request_computation_policy_subject(
+      parent, input, environment, index,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1956,12 +2215,17 @@ pub fn client_program_bind_request_policy_subject(
   ],
   input : ClientLocalPreparationInputOriginal,
   environment : @program_check.CheckEnvironment,
-  index : Int,
+  index : Int32,
   policy_cid : String?,
-) -> Result[Unit, @client_local_host.ClientRequestTerminalIssue] {
-  @client_local_host.bind_request_computation_policy_subject(
-    parent, input, environment, index, policy_cid,
-  )
+) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
+  let result = Ok(
+    @client_local_host.bind_request_computation_policy_subject(
+      parent, input, environment, index, policy_cid,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1973,10 +2237,15 @@ pub fn client_program_finish_request_policy_subjects(
   ],
   input : ClientLocalPreparationInputOriginal,
   environment : @program_check.CheckEnvironment,
-) -> Result[Unit, @client_local_host.ClientRequestTerminalIssue] {
-  @client_local_host.finish_request_computation_policy_subjects(
-    parent, input, environment,
-  )
+) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
+  let result = Ok(
+    @client_local_host.finish_request_computation_policy_subjects(
+      parent, input, environment,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -2087,23 +2356,23 @@ pub fn client_program_prepare_request_serialization_graph(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   policy_cid : String,
   policy_wire : String,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientSerializationPlanGraph,
   ClientRequestProgramModuleBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_serialization_graph(
+  let graph = @client_local_host.prepare_request_serialization_graph(
     parent,
     input,
     task,
@@ -2116,7 +2385,13 @@ pub fn client_program_prepare_request_serialization_graph(
     contracts,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(graph))
 }
 
 ///|
@@ -2126,21 +2401,21 @@ pub fn client_program_prepare_request_acquired_serialization_graph(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientSerializationPlanGraph,
   ClientRequestProgramModuleBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_acquired_serialization_graph(
+  let graph = @client_local_host.prepare_request_acquired_serialization_graph(
     parent,
     input,
     task,
@@ -2151,7 +2426,13 @@ pub fn client_program_prepare_request_acquired_serialization_graph(
     contracts,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(graph))
 }
 
 ///|
@@ -2163,22 +2444,28 @@ pub fn client_program_prepare_request_serialization_compilation(
   input : ClientLocalPreparationInputOriginal,
   component : @publication_host.ClientSerializationPlanGraph,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientTaskCompilation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_serialization_compilation(
+  let compilation = @client_local_host.prepare_request_serialization_compilation(
     parent,
     input,
     component,
     contracts,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(compilation))
 }
 
 ///|
@@ -2190,22 +2477,28 @@ pub fn client_program_prepare_request_keyed_serialization_compilation(
   input : ClientLocalPreparationInputOriginal,
   selected : @client_local_host.ClientInstalledManagedKeyedPreparation,
   component : @publication_host.ClientSerializationPlanGraph,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientTaskCompilation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_keyed_serialization_compilation(
+  let compilation = @client_local_host.prepare_request_keyed_serialization_compilation(
     parent,
     input,
     selected,
     component,
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(compilation))
 }
 
 ///|
@@ -2223,25 +2516,24 @@ pub fn client_program_adopt_request_content_preparation(
 }
 
 ///|
-#export_name("clientProgramInstalledManagedKeyedContentPrepare")
 pub fn client_program_installed_managed_keyed_content_prepare(
   prepared : @publication_host.PreparedClientProgram,
   direct : @client_local_host.ClientInstalledCaptureCapacity,
   keyed : @publication_host.ClientKeyedAcquisition,
   declaration : @client_row_source_host.RowDeclaration,
-  max_page_bytes : Int,
-  max_text_bytes : Int,
-  row_work : Int,
+  max_page_bytes : Int32,
+  max_text_bytes : Int32,
+  row_work : Int32,
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   prefix_retained_bytes : Int64,
   prefix_execution_bytes : Int64,
 ) -> Result[
@@ -2280,23 +2572,23 @@ pub fn client_program_prepare_request_model_serialization_graph(
   ],
   input : ClientLocalPreparationInputOriginal,
   occurrence : @publication_host.ClientInferOccurrence,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   policy_cid : String,
   policy_wire : String,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientSerializationPlanGraph,
   ClientRequestProgramModuleBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_serialization_graph(
+  let graph = @client_local_host.prepare_request_serialization_graph(
     parent,
     input,
     task,
@@ -2310,7 +2602,13 @@ pub fn client_program_prepare_request_model_serialization_graph(
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     model_occurrence=Some(occurrence),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(graph))
 }
 
 ///|
@@ -2322,21 +2620,21 @@ pub fn client_program_prepare_request_model_acquired_serialization_graph(
   ],
   input : ClientLocalPreparationInputOriginal,
   occurrence : @publication_host.ClientInferOccurrence,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientSerializationPlanGraph,
   ClientRequestProgramModuleBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.prepare_request_acquired_serialization_graph(
+  let graph = @client_local_host.prepare_request_acquired_serialization_graph(
     parent,
     input,
     task,
@@ -2348,11 +2646,16 @@ pub fn client_program_prepare_request_model_acquired_serialization_graph(
     manifests~,
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     model_occurrence=Some(occurrence),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(graph))
 }
 
 ///|
-#export_name("clientProgramPrepareRequestModelsReadScopes")
 pub fn client_program_prepare_request_models_read_scopes(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2367,7 +2670,6 @@ pub fn client_program_prepare_request_models_read_scopes(
 }
 
 ///|
-#export_name("clientProgramPrepareRequestModelsReadScopesWithPlannedQuantities")
 pub fn client_program_prepare_request_models_read_scopes_with_planned_quantities(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2387,7 +2689,6 @@ pub fn client_program_prepare_request_models_read_scopes_with_planned_quantities
 }
 
 ///|
-#export_name("clientProgramPrepareRequestModelsReadScopesWithQuantities")
 pub fn client_program_prepare_request_models_read_scopes_with_quantities(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2410,7 +2711,6 @@ pub fn client_program_prepare_request_models_read_scopes_with_quantities(
 }
 
 ///|
-#export_name("clientProgramAdoptRequestModelsPreparation")
 pub fn client_program_adopt_request_models_preparation(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2446,9 +2746,9 @@ fn prepare_request_model_recovery_scopes_original(
   model_execution_bytes : Array[Int64],
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
   quantities : @resources.QuantityAmounts?,
 ) -> Result[
   Array[@publication_host.ClientModelReadScope],
@@ -2507,7 +2807,6 @@ fn prepare_request_model_recovery_scopes_original(
 }
 
 ///|
-#export_name("clientProgramPrepareRequestModelRecoveryReadScopes")
 pub fn client_program_prepare_request_model_recovery_read_scopes(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2523,9 +2822,9 @@ pub fn client_program_prepare_request_model_recovery_read_scopes(
   model_execution_bytes : Array[Int64],
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[
   Array[@publication_host.ClientModelReadScope],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -2551,7 +2850,6 @@ pub fn client_program_prepare_request_model_recovery_read_scopes(
 }
 
 ///|
-#export_name("clientProgramPrepareRequestModelRecoveryReadScopesWithQuantities")
 pub fn client_program_prepare_request_model_recovery_read_scopes_with_quantities(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2567,9 +2865,9 @@ pub fn client_program_prepare_request_model_recovery_read_scopes_with_quantities
   model_execution_bytes : Array[Int64],
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
   tokens : Int64,
   cost_units : Int64,
   duration_ms : Int64,
@@ -2615,7 +2913,6 @@ pub fn client_program_request_model_recovery_ledger(
 ///|
 /// Open the existing Local driver on this recovery Request's original Ledger.
 /// Captures/providers retain their old current and cleanup responsibilities.
-#export_name("clientProgramOpenRequestModelRecoveryHost")
 pub fn client_program_open_request_model_recovery_host(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2709,7 +3006,6 @@ pub fn client_program_request_model_recovery_usage_isolated(
 }
 
 ///|
-#export_name("clientProgramRequestModelRecoverySourceCoordinates")
 pub fn client_program_request_model_recovery_source_coordinates(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2719,7 +3015,7 @@ pub fn client_program_request_model_recovery_source_coordinates(
   definition : @publication.PublicationContract,
   prepared : @publication_host.PreparedClientProgram,
 ) -> Result[
-  Array[Array[Int]],
+  Array[Array[Int32]],
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
   let selected = match
@@ -2763,7 +3059,6 @@ pub fn client_program_complete_installed_effect_capture_recovery(
 }
 
 ///|
-#export_name("clientProgramPrepareRequestEffectModelsReadScopes")
 pub fn client_program_prepare_request_effect_models_read_scopes(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2780,7 +3075,6 @@ pub fn client_program_prepare_request_effect_models_read_scopes(
 }
 
 ///|
-#export_name("clientProgramPrepareRequestEffectModelsReadScopesWithQuantities")
 pub fn client_program_prepare_request_effect_models_read_scopes_with_quantities(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2803,7 +3097,6 @@ pub fn client_program_prepare_request_effect_models_read_scopes_with_quantities(
 }
 
 ///|
-#export_name("clientProgramAdoptRequestEffectModelsPreparation")
 pub fn client_program_adopt_request_effect_models_preparation(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -2826,7 +3119,6 @@ pub fn client_program_adopt_request_effect_models_preparation(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectModelsDemandPrepare")
 pub fn client_program_installed_effect_models_demand_prepare(
   originals : Array[@client_local_host.ClientInstalledEffectModelDemand],
 ) -> Result[
@@ -2844,9 +3136,9 @@ pub fn client_program_prepare_request_original_explanation(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   debug_entry_installed : Bool,
 ) -> Result[
   @client_local_host.ClientRequestOriginalExplanation[
@@ -2872,23 +3164,22 @@ pub suberror ClientRequestStaticPlanBridgeIssue {
 
 ///|
 /// The already-finished original Request, before any Effect body borrow.
-#export_name("clientProgramReadRequestCheckedStaticPlan")
 pub fn client_program_read_request_checked_static_plan(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
   inspect_installed : Bool,
-) -> Result[String, ClientRequestStaticPlanBridgeIssue] {
+) -> ClientNodeReply[String, ClientRequestStaticPlanBridgeIssue] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.request_prepared_static_plan_view(
+  let wire = @client_local_host.request_prepared_static_plan_view(
     parent,
     input,
     manifests,
@@ -2897,7 +3188,13 @@ pub fn client_program_read_request_checked_static_plan(
     max_depth,
     infers~,
     inspect_installed~,
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestStaticPlanBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(wire))
 }
 
 ///|
@@ -2923,27 +3220,26 @@ pub suberror ClientRequestStaticExplanationBridgeIssue {
 ///|
 /// Borrow this loaded compiler's manifests and forward the same prepared
 /// Request and installed Model graphs. Disclosure stays with the Host.
-#export_name("clientProgramReadRequestCheckedStaticEffectExplanation")
 pub fn client_program_read_request_checked_static_effect_explanation(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
   debug_entry_installed : Bool,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientRequestStaticEffectExplanation,
   ClientRequestStaticExplanationBridgeIssue,
 ] {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
-    Err(issue) => return Err(Manifests(issue))
+    Err(issue) => return ClientNodeReply(Err(Manifests(issue)))
   }
-  @client_local_host.request_prepared_static_explanation(
+  let result = @client_local_host.request_prepared_static_explanation(
     parent,
     input,
     manifests,
@@ -2953,7 +3249,10 @@ pub fn client_program_read_request_checked_static_effect_explanation(
     max_work,
     infers,
     debug_entry_installed~,
-  ).map_err(issue => Projection(issue))
+  ).map_err(issue => {
+    ClientRequestStaticExplanationBridgeIssue::Projection(issue)
+  })
+  ClientNodeReply(result)
 }
 
 ///|
@@ -2989,10 +3288,10 @@ pub fn client_program_try_capture_effect_run_explanation(
   input : ClientLocalPreparationInputOriginal,
   allowed : @publication_host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  work : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  work : Int32,
 ) -> Result[
   @client_local_host.ClientRequestEffectRunExplanation[
     ClientLocalPreparationInputOriginal,
@@ -3005,7 +3304,6 @@ pub fn client_program_try_capture_effect_run_explanation(
 }
 
 ///|
-#export_name("clientProgramEffectRunExplanationWires")
 pub fn client_program_effect_run_explanation_wires(
   original : @client_local_host.ClientRequestEffectRunExplanation[
     ClientLocalPreparationInputOriginal,
@@ -3148,7 +3446,16 @@ pub fn client_program_observe_original_dispatch_failure(
   original : @client_local_host.ClientOriginalExplanationCapture,
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
 ) -> Result[
-  (String, String, Int, Int, Bool, Bool, Array[(Int, String?)], String)?,
+  (
+    String,
+    String,
+    Int32,
+    Int32,
+    Bool,
+    Bool,
+    FixedArray[(Int32, String?)],
+    String,
+  )?,
   @client_local_host.ClientOriginalExplanationCaptureIssue,
 ] {
   @client_local_host.observe_installed_original_dispatch_failure(original, host)
@@ -3185,10 +3492,10 @@ pub fn client_program_reserve_request_explanation_read(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestExplanationReadIssue] {
   @client_local_host.reserve_request_explanation_read(
     parent, input, stored_bytes, max_bytes, max_nodes, max_depth,
@@ -3213,10 +3520,10 @@ pub fn client_program_read_request_explanation(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue] {
   @client_local_host.read_request_explanation_view(
     parent, input, definition_wire, plan_wire, plan_view_wire, facts_wire, program_cid,
@@ -3246,12 +3553,12 @@ pub fn client_program_reserve_request_explanation_context_read(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  stored_bytes : Int,
-  context_bytes : Int,
-  template_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  context_bytes : Int32,
+  template_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestExplanationReadIssue] {
   @client_local_host.reserve_request_explanation_context_read(
     parent, input, stored_bytes, context_bytes, template_bytes, max_bytes, max_nodes,
@@ -3279,10 +3586,10 @@ pub fn client_program_read_request_explanation_context(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue] {
   @client_local_host.read_request_explanation_context(
     parent, input, definition_wire, plan_wire, plan_view_wire, facts_wire, context_wire,
@@ -3308,9 +3615,9 @@ pub fn client_program_check_relation_sample_profile(
   observation : @client_local_host.ClientLogicalObservation,
   original_reference_wire : String,
   records : @client_local_host.InstalledRelationSampleProfileEvidence,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     @client_local_host.ClientCheckedRelationSampleProfile,
@@ -3360,9 +3667,9 @@ pub fn client_program_issue_relation_sample_profile(
   observation : @client_local_host.ClientLogicalObservation,
   original_reference_wire : String,
   installed_profile_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     @client_local_host.ClientCheckedRelationSampleProfile,
@@ -3393,7 +3700,7 @@ pub fn client_program_with_relation_sample_journal(
   profile : @client_local_host.ClientCheckedRelationSampleProfile,
   prefix : @client_local_host.InstalledRelationSamplePrefix,
   require_current : () -> Bool,
-  consume : (String, String, String, String, String, () -> Bool, Int) -> Bool,
+  consume : (String, String, String, String, String, () -> Bool, Int32) -> Bool,
 ) -> Result[Unit, @client_local_host.InstalledRelationSampleAdoptionIssue] {
   @client_local_host.with_installed_relation_sample_journal(
     owner,
@@ -3423,9 +3730,9 @@ pub fn client_program_reserve_relation_sample_start(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  journal_bytes : Int,
+  journal_bytes : Int32,
   debug_entry : Bool,
-  previous_journal_bytes : Int,
+  previous_journal_bytes : Int32,
 ) -> Result[Unit, @client_local_host.InstalledRelationSampleStartIssue] {
   @client_local_host.reserve_installed_relation_sample_start(
     owner,
@@ -3449,7 +3756,7 @@ pub fn client_program_acknowledge_relation_sample_start(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   captured : @strategy.CapturedDAG,
-  revision : Int,
+  revision : Int32,
 ) -> Result[Unit, @client_local_host.InstalledRelationSampleStartIssue] {
   @client_local_host.acknowledge_installed_relation_sample_start(
     owner, prepared, request, compiled, definition, captured, revision,
@@ -3463,9 +3770,9 @@ pub fn client_program_prepare_logical_observation(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[
   @client_local_host.ClientLogicalObservation,
   @client_local_host.ClientLogicalObservationIssue,
@@ -3562,4 +3869,861 @@ pub fn client_program_capture_logical_observation_record(
   value : @client_local_host.ClientLogicalObservationRecord,
 ) -> Result[Unit, @client_local_host.ClientLogicalObservationIssue] {
   @client_local_host.capture_installed_logical_observation_record(value)
+}
+
+///|
+#export_name("clientProgramBeginInstalledEffectCapturePublication")
+pub fn client_program_begin_installed_effect_capture_publication__js(
+  js_arg_0 : @client_local_host.ClientInstalledEffectCaptureRecovery,
+  js_arg_1 : Bool,
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_begin_installed_effect_capture_publication(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareRequestModelCaptureModule")
+pub fn client_program_prepare_request_model_capture_module__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @publication_host.ClientCompiledRun,
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : @publication_host.ClientTaskCompilation,
+  js_arg_6 : FixedArray[@client_row_source_host.RowDeclaration],
+  js_arg_7 : String,
+  js_arg_8 : String,
+  js_arg_9 : FixedArray[Int64],
+  js_arg_10 : FixedArray[Int64],
+  js_arg_11 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_12 : Bool,
+  js_arg_13 : @publication_host.ClientQueryTimePreparation?,
+) -> ClientNodeReply[
+  @client_local_host.ClientInstalledManagedCapturePlan,
+  ClientRequestProgramModuleBridgeIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_model_capture_module(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    js_arg_7,
+    js_arg_8,
+    Array::from_fixed_array(js_arg_9),
+    Array::from_fixed_array(js_arg_10),
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareRequestDeclaredFileModelGraph")
+pub fn client_program_prepare_request_declared_file_model_graph__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @publication_host.ClientInferOccurrence,
+  js_arg_3 : @check_environment.ModelExecutionContract,
+  js_arg_4 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_5 : FixedArray[@client_row_source_host.RowDeclaration],
+) -> ClientNodeReply[
+  @publication_host.ClientInferPlanGraph,
+  ClientRequestProgramModuleBridgeIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_declared_file_model_graph(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareRequestProviderModelGraph")
+pub fn client_program_prepare_request_provider_model_graph__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @publication_host.ClientInferOccurrence,
+  js_arg_3 : @check_environment.ModelExecutionContract,
+  js_arg_4 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_5 : @model.AdmittedModelProvider,
+  js_arg_6 : FixedArray[@client_row_source_host.RowDeclaration]?,
+) -> ClientNodeReply[
+  @publication_host.ClientInferPlanGraph,
+  ClientRequestProgramModuleBridgeIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_provider_model_graph(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    match js_arg_6 {
+      Some(js_boundary_present_0) =>
+        Some(Array::from_fixed_array(js_boundary_present_0))
+      None => None
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareRequestModelsCompilation")
+pub fn client_program_prepare_request_models_compilation__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : FixedArray[@publication_host.ClientInferPlanGraph],
+  js_arg_3 : @client_local_host.ClientInstalledSequenceContracts,
+) -> ClientNodeReply[
+  @publication_host.ClientTaskCompilation,
+  ClientRequestProgramModuleBridgeIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_models_compilation(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPreparedInstalledManagedModelRequirements")
+pub fn client_program_prepared_installed_managed_model_requirements__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedModelPlan,
+) -> FixedArray[Int64] {
+  let js_boundary_export_result = client_program_prepared_installed_managed_model_requirements(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramPrepareRequestProgramCheck")
+pub fn client_program_prepare_request_program_check__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @program_check.CheckEnvironment,
+  js_arg_3 : @decode.Cursor?,
+  js_arg_4 : FixedArray[@context.StageCapacityInput],
+  js_arg_5 : @program_check.CheckLimits,
+  js_arg_6 : @program_check.PreparedSourceCatalog?,
+  js_arg_7 : @stage_parameters.Source?,
+) -> Result[
+  @client_local_host.ClientProgramCheckPreparation[
+    ClientLocalPreparationInputOriginal,
+    Unit,
+  ],
+  @client_local_host.ClientRequestPreparationIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_program_check(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyBeginOriginalEffectFreeCapturedRun")
+pub fn strategy_begin_original_effect_free_captured_run__js(
+  js_arg_0 : (
+    (
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      FixedArray[@publication.CapturedResultSnapshot],
+      FixedArray[@publication.PendingSourceStateAdvance],
+      @publication.RunEvidenceValue,
+      FixedArray[@publication.RunEvidenceValue],
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+      FixedArray[@publication.BoundContentGeneration],
+    ) -> @publication.CapturedRunIssuancePreparation,
+    ClientCaptureFixedInputArray[@publication.PublicationContract],
+    ClientCaptureFixedInputArray[@publication.CapturedResultSnapshot],
+    ClientCaptureFixedInputArray[@publication.PendingSourceStateAdvance],
+    ClientCaptureFixedInputArray[@publication.RunEvidenceValue],
+    ClientCaptureFixedInputArray[@publication.BoundContentGeneration],
+  ) -> @publication.CapturedRunIssuancePreparation,
+) -> @publication.CapturedRunIssuancePreparation {
+  let js_boundary_export_result = strategy_begin_original_effect_free_captured_run(
+    {
+      let js_boundary_callback_0 = js_arg_0
+      let js_boundary_callback_wrapper_1 = fn(
+        js_boundary_argument_2 : (
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Array[@publication.CapturedResultSnapshot],
+          Array[@publication.PendingSourceStateAdvance],
+          @publication.RunEvidenceValue,
+          Array[@publication.RunEvidenceValue],
+          Int32,
+          Int32,
+          Int32,
+          Int32,
+          Array[@publication.BoundContentGeneration],
+        ) -> @publication.CapturedRunIssuancePreparation,
+        js_boundary_argument_3 : ClientCaptureInputArray[
+          @publication.PublicationContract,
+        ],
+        js_boundary_argument_4 : ClientCaptureInputArray[
+          @publication.CapturedResultSnapshot,
+        ],
+        js_boundary_argument_5 : ClientCaptureInputArray[
+          @publication.PendingSourceStateAdvance,
+        ],
+        js_boundary_argument_6 : ClientCaptureInputArray[
+          @publication.RunEvidenceValue,
+        ],
+        js_boundary_argument_7 : ClientCaptureInputArray[
+          @publication.BoundContentGeneration,
+        ],
+      ) -> @publication.CapturedRunIssuancePreparation {
+        let js_boundary_returned_8 = js_boundary_callback_0(
+          {
+            let js_boundary_callback_9 = js_boundary_argument_2
+            let js_boundary_callback_wrapper_10 = fn(
+              js_boundary_argument_11 : @publication.PublicationContract,
+              js_boundary_argument_12 : @publication.PublicationContract,
+              js_boundary_argument_13 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_14 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_15 : @publication.PublicationContract,
+              js_boundary_argument_16 : @publication.PublicationContract,
+              js_boundary_argument_17 : FixedArray[
+                @publication.CapturedResultSnapshot,
+              ],
+              js_boundary_argument_18 : FixedArray[
+                @publication.PendingSourceStateAdvance,
+              ],
+              js_boundary_argument_19 : @publication.RunEvidenceValue,
+              js_boundary_argument_20 : FixedArray[
+                @publication.RunEvidenceValue,
+              ],
+              js_boundary_argument_21 : Int32,
+              js_boundary_argument_22 : Int32,
+              js_boundary_argument_23 : Int32,
+              js_boundary_argument_24 : Int32,
+              js_boundary_argument_25 : FixedArray[
+                @publication.BoundContentGeneration,
+              ],
+            ) -> @publication.CapturedRunIssuancePreparation {
+              let js_boundary_returned_26 = js_boundary_callback_9(
+                js_boundary_argument_11,
+                js_boundary_argument_12,
+                Array::from_fixed_array(js_boundary_argument_13),
+                Array::from_fixed_array(js_boundary_argument_14),
+                js_boundary_argument_15,
+                js_boundary_argument_16,
+                Array::from_fixed_array(js_boundary_argument_17),
+                Array::from_fixed_array(js_boundary_argument_18),
+                js_boundary_argument_19,
+                Array::from_fixed_array(js_boundary_argument_20),
+                js_boundary_argument_21,
+                js_boundary_argument_22,
+                js_boundary_argument_23,
+                js_boundary_argument_24,
+                Array::from_fixed_array(js_boundary_argument_25),
+              )
+              js_boundary_returned_26
+            }
+            js_boundary_callback_wrapper_10
+          },
+          fixed_capture_input_builder(js_boundary_argument_3),
+          fixed_capture_input_builder(js_boundary_argument_4),
+          fixed_capture_input_builder(js_boundary_argument_5),
+          fixed_capture_input_builder(js_boundary_argument_6),
+          fixed_capture_input_builder(js_boundary_argument_7),
+        )
+        js_boundary_returned_8
+      }
+      js_boundary_callback_wrapper_1
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareRequestComputationCheck")
+pub fn client_program_prepare_request_computation_check__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @program_check.CheckEnvironment,
+  js_arg_3 : @decode.Cursor?,
+  js_arg_4 : FixedArray[@context.StageCapacityInput],
+  js_arg_5 : @publication_host.ClientProgramPreparationLimits,
+  js_arg_6 : @publication_host.ClientEffectComputationLimits,
+  js_arg_7 : @program_check.PreparedSourceCatalog?,
+  js_arg_8 : @stage_parameters.Source?,
+) -> Result[
+  @client_local_host.ClientProgramCheckPreparation[
+    ClientLocalPreparationInputOriginal,
+    Unit,
+  ],
+  @client_local_host.ClientRequestPreparationIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_computation_check(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledManagedCapturePlanPrepare")
+pub fn client_program_installed_managed_capture_plan_prepare__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : @publication_host.ClientRequestIdentity,
+  js_arg_2 : FixedArray[@client_local_host.ClientInstalledCaptureCapacity],
+  js_arg_3 : FixedArray[Int64],
+  js_arg_4 : FixedArray[Int64],
+  js_arg_5 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_6 : String,
+  js_arg_7 : String?,
+  js_arg_8 : String?,
+  js_arg_9 : Bool,
+  js_arg_10 : @publication_host.ClientQueryTimePreparation?,
+) -> Result[
+  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_managed_capture_plan_prepare(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledManagedKeyedContentPrepare")
+pub fn client_program_installed_managed_keyed_content_prepare__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : @client_local_host.ClientInstalledCaptureCapacity,
+  js_arg_2 : @publication_host.ClientKeyedAcquisition,
+  js_arg_3 : @client_row_source_host.RowDeclaration,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : FixedArray[Int64],
+  js_arg_8 : FixedArray[Int64],
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_12 : String,
+  js_arg_13 : String?,
+  js_arg_14 : String?,
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+  js_arg_17 : Int64,
+  js_arg_18 : Int64,
+) -> Result[
+  @client_local_host.ClientInstalledManagedKeyedPreparation,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_managed_keyed_content_prepare(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+    js_arg_18,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareRequestModelsReadScopes")
+pub fn client_program_prepare_request_models_read_scopes__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @client_local_host.ClientInstalledManagedModelPlan,
+) -> Result[
+  FixedArray[@publication_host.ClientModelReadScope],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_models_read_scopes(
+    js_arg_0, js_arg_1, js_arg_2,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPrepareRequestModelsReadScopesWithPlannedQuantities")
+pub fn client_program_prepare_request_models_read_scopes_with_planned_quantities__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @client_local_host.ClientInstalledManagedModelPlan,
+) -> Result[
+  FixedArray[@publication_host.ClientModelReadScope],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_models_read_scopes_with_planned_quantities(
+    js_arg_0, js_arg_1, js_arg_2,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPrepareRequestModelsReadScopesWithQuantities")
+pub fn client_program_prepare_request_models_read_scopes_with_quantities__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @client_local_host.ClientInstalledManagedModelPlan,
+  js_arg_3 : Int64,
+  js_arg_4 : Int64,
+  js_arg_5 : Int64,
+) -> Result[
+  FixedArray[@publication_host.ClientModelReadScope],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_models_read_scopes_with_quantities(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramAdoptRequestModelsPreparation")
+pub fn client_program_adopt_request_models_preparation__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : @publication_host.ClientRequestIdentity,
+  js_arg_2 : FixedArray[@publication_host.ClientModelReadScope],
+) -> Result[
+  @client_local_host.ClientInstalledManagedRun,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_adopt_request_models_preparation(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareRequestModelRecoveryReadScopes")
+pub fn client_program_prepare_request_model_recovery_read_scopes__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : @publication_host.PreparedClientProgram,
+  js_arg_5 : @publication_host.ClientCompiledRun,
+  js_arg_6 : FixedArray[@publication_host.ClientInferPlanGraph],
+  js_arg_7 : FixedArray[@infer_host.Limits],
+  js_arg_8 : FixedArray[Int64],
+  js_arg_9 : FixedArray[Int64],
+  js_arg_10 : FixedArray[Int64],
+  js_arg_11 : FixedArray[Int64],
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+) -> Result[
+  FixedArray[@publication_host.ClientModelReadScope],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_model_recovery_read_scopes(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    Array::from_fixed_array(js_arg_9),
+    Array::from_fixed_array(js_arg_10),
+    Array::from_fixed_array(js_arg_11),
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPrepareRequestModelRecoveryReadScopesWithQuantities")
+pub fn client_program_prepare_request_model_recovery_read_scopes_with_quantities__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : @publication_host.PreparedClientProgram,
+  js_arg_5 : @publication_host.ClientCompiledRun,
+  js_arg_6 : FixedArray[@publication_host.ClientInferPlanGraph],
+  js_arg_7 : FixedArray[@infer_host.Limits],
+  js_arg_8 : FixedArray[Int64],
+  js_arg_9 : FixedArray[Int64],
+  js_arg_10 : FixedArray[Int64],
+  js_arg_11 : FixedArray[Int64],
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : Int64,
+  js_arg_16 : Int64,
+  js_arg_17 : Int64,
+) -> Result[
+  FixedArray[@publication_host.ClientModelReadScope],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_model_recovery_read_scopes_with_quantities(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    Array::from_fixed_array(js_arg_9),
+    Array::from_fixed_array(js_arg_10),
+    Array::from_fixed_array(js_arg_11),
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramOpenRequestModelRecoveryHost")
+pub fn client_program_open_request_model_recovery_host__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : @publication_host.PreparedClientProgram,
+  js_arg_5 : FixedArray[@query.CapturedInputSource],
+  js_arg_6 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_7 : String,
+  js_arg_8 : String?,
+  js_arg_9 : String?,
+  js_arg_10 : FixedArray[@local.ManagedProvider],
+) -> Result[
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue]?,
+  @client_local_host.ClientRequestPreparationIssue,
+] {
+  let js_boundary_export_result = client_program_open_request_model_recovery_host(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    Array::from_fixed_array(js_arg_10),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRequestModelRecoverySourceCoordinates")
+pub fn client_program_request_model_recovery_source_coordinates__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : @publication_host.PreparedClientProgram,
+) -> Result[
+  FixedArray[FixedArray[Int32]],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_request_model_recovery_source_coordinates(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let js_boundary_collection_2 = js_boundary_success_0
+          FixedArray::makei(js_boundary_collection_2.length(), js_boundary_index_3 => {
+            FixedArray::from_array(
+              js_boundary_collection_2[js_boundary_index_3][:],
+            )
+          })
+        },
+      )
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPrepareRequestEffectModelsReadScopes")
+pub fn client_program_prepare_request_effect_models_read_scopes__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @client_local_host.ClientInstalledEffectManagedPlan,
+) -> Result[
+  FixedArray[@publication_host.ClientModelReadScope],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_effect_models_read_scopes(
+    js_arg_0, js_arg_1, js_arg_2,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPrepareRequestEffectModelsReadScopesWithQuantities")
+pub fn client_program_prepare_request_effect_models_read_scopes_with_quantities__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @client_local_host.ClientInstalledEffectManagedPlan,
+  js_arg_3 : Int64,
+  js_arg_4 : Int64,
+  js_arg_5 : Int64,
+) -> Result[
+  FixedArray[@publication_host.ClientModelReadScope],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_effect_models_read_scopes_with_quantities(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramAdoptRequestEffectModelsPreparation")
+pub fn client_program_adopt_request_effect_models_preparation__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : @publication_host.ClientRequestIdentity,
+  js_arg_2 : FixedArray[@publication_host.ClientModelReadScope],
+) -> Result[
+  @client_local_host.ClientInstalledManagedRun,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_adopt_request_effect_models_preparation(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectModelsDemandPrepare")
+pub fn client_program_installed_effect_models_demand_prepare__js(
+  js_arg_0 : FixedArray[@client_local_host.ClientInstalledEffectModelDemand],
+) -> Result[
+  @client_local_host.ClientInstalledEffectModelDemand,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_effect_models_demand_prepare(
+    Array::from_fixed_array(js_arg_0),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramReadRequestCheckedStaticPlan")
+pub fn client_program_read_request_checked_static_plan__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : FixedArray[@publication_host.ClientInferPlanGraph],
+  js_arg_6 : Bool,
+) -> ClientNodeReply[String, ClientRequestStaticPlanBridgeIssue] {
+  let js_boundary_export_result = client_program_read_request_checked_static_plan(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramReadRequestCheckedStaticEffectExplanation")
+pub fn client_program_read_request_checked_static_effect_explanation__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : FixedArray[@publication_host.ClientInferPlanGraph],
+  js_arg_7 : Bool,
+) -> ClientNodeReply[
+  @client_local_host.ClientRequestStaticEffectExplanation,
+  ClientRequestStaticExplanationBridgeIssue,
+] {
+  let js_boundary_export_result = client_program_read_request_checked_static_effect_explanation(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    js_arg_7,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramEffectRunExplanationWires")
+pub fn client_program_effect_run_explanation_wires__js(
+  js_arg_0 : @client_local_host.ClientRequestEffectRunExplanation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : @publication.PublicationContract,
+) -> Result[
+  FixedArray[String],
+  @client_local_host.ClientRequestStaticContextIssue,
+] {
+  let js_boundary_export_result = client_program_effect_run_explanation_wires(
+    js_arg_0, js_arg_1,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
 }

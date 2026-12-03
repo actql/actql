@@ -64,7 +64,7 @@ pub fn configured_compute_plan(
 ///|
 struct StrategyComputeHostConfiguration {
   graph : @strategy.CapturedDAG
-  task : Int
+  task : Int32
   compute : ComputeHostConfiguration
   output_file_bytes : Int64?
 }
@@ -72,7 +72,7 @@ struct StrategyComputeHostConfiguration {
 ///|
 pub fn configure_strategy_compute_host(
   graph : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   compute : ComputeHostConfiguration,
   output_file_bytes? : Int64,
 ) -> StrategyComputeHostConfiguration {
@@ -131,7 +131,7 @@ pub fn configured_strategy_output_file_bytes(
 ///|
 pub fn configured_strategy_compute_graph(
   setup : StrategyComputeHostConfiguration,
-) -> (@strategy.CapturedDAG, Int) {
+) -> (@strategy.CapturedDAG, Int32) {
   (setup.graph, setup.task)
 }
 
@@ -156,9 +156,9 @@ pub fn borrow_configured_resident_inputs(
   setup : StrategyComputeHostConfiguration,
   env : DuckDBResidentStore,
   tables : Array[@strategy.ResidentTable],
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_sql_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[DuckDBResidentInputs, @strategy.RunIssue] {
   let c = setup.compute
   prepare_resident_inputs(
@@ -177,7 +177,7 @@ pub fn borrow_configured_resident_inputs(
 ///|
 pub fn configured_strategy_retention_capacity(
   setup : StrategyComputeHostConfiguration,
-  retained? : Bool = false,
+  retained~ : Bool = false,
 ) -> Int64? {
   if retained || (setup.output_file_bytes is Some(bytes) && bytes > 0L) {
     @compute.duckdb_stream_retention_capacity(setup.compute.limits)
@@ -189,7 +189,7 @@ pub fn configured_strategy_retention_capacity(
 ///|
 pub fn configured_strategy_scratch_capacity(
   setup : StrategyComputeHostConfiguration,
-  retained? : Bool = false,
+  retained~ : Bool = false,
 ) -> Int64? {
   if retained || (setup.output_file_bytes is Some(bytes) && bytes > 0L) {
     @compute.duckdb_stream_scratch_capacity(
@@ -213,7 +213,7 @@ pub fn configured_strategy_scratch_capacity(
 /// managed output. It derives from the selected request and checked schema.
 pub fn configured_strategy_managed_index_cells(
   setup : StrategyComputeHostConfiguration,
-) -> Int? {
+) -> Int32? {
   let c = setup.compute
   guard @connector.fixed_compute_choice_payload(c.choice, c.prepared)
     is Some(compute) else {
@@ -241,7 +241,7 @@ pub fn configured_strategy_managed_index_cells(
 /// performs no Store access or native I/O.
 struct ManagedStrategyComputeHostConfiguration[T] {
   graph : @strategy.CapturedDAG
-  task : Int
+  task : Int32
   choice : @connector.ManagedFixedComputeChoice[T]
   prepared : @connector.PreparedManagedCompute[T, @duckdb.ManagedFixedQuery[T]]
   generated : @execution.CompletionPreparation
@@ -249,14 +249,14 @@ struct ManagedStrategyComputeHostConfiguration[T] {
   limits : @compute.DuckDBComputeLimits
   transport : @duckdb.TransportColumnLimits
   output_file_bytes : Int64
-  max_index_cells : Int
-  join_output_ceilings : Array[(Int, Int64)]
+  max_index_cells : Int32
+  join_output_ceilings : Array[(Int32, Int64)]
 }
 
 ///|
 pub fn[T] configure_managed_strategy_compute_host(
   graph : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   choice : @connector.ManagedFixedComputeChoice[T],
   prepared : @connector.PreparedManagedCompute[T, @duckdb.ManagedFixedQuery[T]],
   generated : @execution.CompletionPreparation,
@@ -264,8 +264,8 @@ pub fn[T] configure_managed_strategy_compute_host(
   limits : @compute.DuckDBComputeLimits,
   transport : @duckdb.TransportColumnLimits,
   output_file_bytes : Int64,
-  max_index_cells : Int,
-  join_output_ceilings : Array[(Int, Int64)],
+  max_index_cells : Int32,
+  join_output_ceilings : Array[(Int32, Int64)],
 ) -> Result[ManagedStrategyComputeHostConfiguration[T], @strategy.RunIssue] {
   if output_file_bytes < 0L ||
     max_index_cells < 0 ||
@@ -363,7 +363,7 @@ pub fn[T] configured_managed_strategy_output_file_bytes(
 ///|
 pub fn[T] configured_managed_strategy_max_index_cells(
   setup : ManagedStrategyComputeHostConfiguration[T],
-) -> Int {
+) -> Int32 {
   setup.max_index_cells
 }
 

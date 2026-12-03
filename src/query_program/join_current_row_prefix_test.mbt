@@ -62,7 +62,7 @@ fn check_join_current_row(
     _ => fail("the independent JOIN current-row control is closed")
   }
   let query = @query.parse_query(source, syntax_limits()).unwrap()
-  let scripted = compile_query_script(
+  let scripted = @query_program.compile_query_script(
     @query.single_query_script(query),
     join_order_context(),
     construction_limits(),
@@ -73,7 +73,11 @@ fn check_join_current_row(
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the current-row script retains the ordinary closed inputs")
   }
-  let actual = compile(query, join_order_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(actual), semantic(expected))
 }
 
@@ -146,11 +150,11 @@ test "JOIN current-row AS does not restore either input range" {
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
     assert_true(
-      compile(query, join_order_context(), construction_limits())
+      @query_program.compile(query, join_order_context(), construction_limits())
       is Err(Expression({ issue: UnknownReference, .. })),
     )
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.single_query_script(query),
         join_order_context(),
         construction_limits(),

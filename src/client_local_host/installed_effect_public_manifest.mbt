@@ -3,9 +3,9 @@
 // complete inventory, plus its owned wire/UTF8 conversion and body carriers.
 // Dimensions come from an original immutable wire, not business policy.
 pub fn installed_effect_normalized_dependency_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @execution.execution_capacity(0L, 0L) is Some(empty) &&
     installed_json_effect_response_construction_capacity(
@@ -33,9 +33,9 @@ pub fn installed_effect_normalized_dependency_capacity(
 // construction/failure peak, but only these actual returned families accumulate
 // beside later constructors. The row decoder below keeps its separate recipe.
 pub fn installed_effect_canonical_body_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard installed_effect_normalized_dependency_capacity(bytes, nodes, depth)
     is Some(peak) &&
@@ -78,8 +78,8 @@ pub fn installed_effect_canonical_body_capacity(
 // The measured Artifact subtrees are already admitted. Only the root and
 // names use unordered keys, with one growing vector and the two pairing maps.
 pub fn installed_effect_public_manifest_inventory(
-  count : Int,
-  depth : Int,
+  count : Int32,
+  depth : Int32,
 ) -> Int64? {
   if count > 2147483643 {
     return None
@@ -113,11 +113,11 @@ pub fn installed_effect_public_manifest_inventory(
 ///|
 pub fn installed_effect_public_manifest_capacity(
   artifacts : Array[@publication.PublicationContract],
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  max_bytes : Int,
-  max_nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
   inventory : Int64,
 ) -> @execution.ExecutionCapacity? {
   // The self-CID key adds one String node and under 100 ASCII bytes.
@@ -146,7 +146,7 @@ pub fn installed_effect_public_manifest_capacity(
   guard installed_effect_canonical_body_capacity(
       skeleton_bytes.to_int(),
       skeleton_nodes,
-      Int::min(2, depth),
+      Int32::min(2, depth),
     )
     is Some(skeleton) &&
     @encode.text_writer_live_key_inventory(sealed_bytes, 0, depth)

@@ -3,7 +3,7 @@
 /// The resolver owns this convention; the caller records only its new work.
 pub fn source_registration_resolution_work_bound(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   guard read.state is SelectDeclarations &&
     read.arguments is Some(original) &&
     read.collected is Some(inputs) else {

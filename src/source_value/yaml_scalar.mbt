@@ -41,7 +41,10 @@ fn yaml_number_spelling(text : String) -> Bool {
 ///|
 /// Convert Core hexadecimal/octal integers with one ties-to-even rounding step.
 /// Syntax has already been checked; leading zeroes do not consume significant bits.
-fn yaml_radix_number(text : String, width : Int) -> Result[Double, ParseIssue] {
+fn yaml_radix_number(
+  text : String,
+  width : Int32,
+) -> Result[Double, ParseIssue] {
   let mut count = 0
   let mut leading = 0UL
   let mut guard_bit = false

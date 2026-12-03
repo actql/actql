@@ -58,7 +58,7 @@ pub(all) enum InstalledArenaOriginalReadAcquisition {
   ReadyOriginalRead(InstalledArenaOriginalRead)
   PendingOriginalRead(
     InstalledArenaOriginalRead,
-    InstalledArenaOriginalReadIssue
+    InstalledArenaOriginalReadIssue,
   )
 }
 
@@ -484,4 +484,4 @@ pub fn InstalledArenaHost::close_domain_original_read(
 }
 
 ///|
-extern "C" fn original_read_control_scope_clear_ffi() -> Int = "actql_bootstrap_control_scope_clear"
+extern "C" fn original_read_control_scope_clear_ffi() -> Int32 = "actql_bootstrap_control_scope_clear"

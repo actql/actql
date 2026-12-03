@@ -1,10 +1,11 @@
 ///|
 // Placement is independent of a producer's Carrier and runtime authority.
+#derive(Eq)
 priv enum QueryContext {
   PureQuery
   ComputeQuery
   StatementQuery
-} derive(Eq)
+}
 
 ///|
 // The first parenthesis is a CTAS Compute wrapper only when its matching close

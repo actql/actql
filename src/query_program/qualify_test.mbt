@@ -13,7 +13,7 @@ test "QUALIFY window alias matches an independent analytic filter Program" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("independent analytic filter Program is closed")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT x, ROW_NUMBER() OVER (ORDER BY y) AS n FROM t QUALIFY n <= 1 ORDER BY x",
       syntax_limits(),
@@ -47,7 +47,7 @@ test "QUALIFY shares evaluated scalar aliases with the final SELECT" {
   let text = checked_join_order(
     "SELECT x + 1 AS y, ROW_NUMBER() OVER (ORDER BY x) AS n FROM t QUALIFY y > 2 ORDER BY y",
   )
-  assert_eq(text.split("\"add\":").length() - 1, 1)
+  assert_eq(text.split("\"add\":").count() - 1, 1)
   assert_true(
     text.contains(
       "\"filter\":{\"gt\":[{\"field\":\"aql_qualify_expr_3\"},{\"literal\":2}]}",
@@ -72,7 +72,7 @@ test "QUALIFY qualified input ranges do not demand colliding SELECT aliases" {
 
 ///|
 test "QUALIFY qualified nullable object paths do not demand colliding SELECT aliases" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT 1 / (id - 1) AS objects, ROW_NUMBER() OVER (ORDER BY id) AS n FROM objects QUALIFY objects.id > 1 AND objects.payload.score > 5 ORDER BY n",
       syntax_limits(),
@@ -98,7 +98,7 @@ test "QUALIFY hidden calls grouping and composed scopes reach the common checker
       "SELECT l.x, ROW_NUMBER() OVER (ORDER BY l.x) AS n FROM t AS l JOIN r ON l.x = r.k MAX_OUTPUT_ROWS 10 QUALIFY n = 1 ORDER BY x",
       "WITH chosen AS (SELECT x FROM t QUALIFY ROW_NUMBER() OVER (ORDER BY y) = 1) SELECT x FROM chosen ORDER BY x",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -124,7 +124,7 @@ test "QUALIFY refuses missing windows and unbound names at the intended boundary
     is Err({ issue: @query.Syntax("QUALIFY requires a window function"), .. }),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT x, ROW_NUMBER() OVER (ORDER BY x) AS n FROM t QUALIFY missing > 0",
         syntax_limits(),
@@ -141,7 +141,7 @@ test "QUALIFY scalar slot reuse expires before a later Pipe input scope" {
   let text = checked_join_order(
     "SELECT x + 1 AS x, ROW_NUMBER() OVER (ORDER BY x) AS n FROM t QUALIFY x > 1 |> SET x = -x |> SELECT x + 1 AS y |> ORDER BY y",
   )
-  assert_eq(text.split("\"add\":").length() - 1, 2)
+  assert_eq(text.split("\"add\":").count() - 1, 2)
   assert_true(
     text.contains("\"add\":[{\"field\":\"aql_pipe_set_2\"},{\"literal\":1}]"),
   )

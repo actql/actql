@@ -169,9 +169,9 @@ pub fn client_source_input_parts(
 /// A failed or interrupted attempt is never silently parsed again.
 pub fn observe_client_source_input_query(
   input : ClientSourceInput,
-  source_path? : String = "<source>",
-  calls_out? : Ref[Int64]? = None,
-  limits? : @query_syntax.QueryLimits? = None,
+  source_path~ : String = "<source>",
+  calls_out~ : Ref[Int64]? = None,
+  limits~ : @query_syntax.QueryLimits? = None,
 ) -> Result[
   (Result[@query_syntax.Query, @source_frontend.Issue], Int64, Bool),
   ClientSourcePreparationIssue,
@@ -201,9 +201,9 @@ pub fn lower_client_source_input_query(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   environment : @checked.CheckEnvironment,
   query : @query_syntax.Query,
-  public_primary? : Bool = false,
-  calls_out? : Ref[Int64]? = None,
-  limits? : @update_targets.Limits? = None,
+  public_primary~ : Bool = false,
+  calls_out~ : Ref[Int64]? = None,
+  limits~ : @update_targets.Limits? = None,
 ) -> Result[
   (
     @source_frontend.Lowered,
@@ -304,10 +304,10 @@ pub fn observe_prepare_checked_client_source_effect_computation(
   input : ClientSourceInput,
   computation : @checked.EffectComputationCandidate,
   limits : ClientEffectComputationLimits,
-  update_targets? : @update_targets.UpdateTargetPublication? = None,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
-  command_targets? : @update_targets.CommandTargetPublication? = None,
-  debug_graph_work? : Int? = None,
+  update_targets~ : @update_targets.UpdateTargetPublication? = None,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
+  command_targets~ : @update_targets.CommandTargetPublication? = None,
+  debug_graph_work~ : Int32? = None,
 ) -> Result[
   (Result[PreparedClientEffectComputation, ClientEffectComputationIssue], Int64),
   ClientSourcePreparationIssue,

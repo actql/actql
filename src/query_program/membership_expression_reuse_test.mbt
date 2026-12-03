@@ -2,7 +2,7 @@
 fn membership_reuse_expected(
   tail : String,
   fields : String,
-  parameters? : Bool = false,
+  parameters~ : Bool = false,
 ) -> @program.Program {
   let declarations = if parameters {
     ",\"params\":{\"p\":{\"type\":\"number\",\"nullable\":true}}"
@@ -45,7 +45,7 @@ test "GROUP literal list and unannotated IN UNNEST reuse one checked key" {
       ("x IN (1,2,2,NULL)", "x IN UNNEST([1,2,2,NULL])"),
       ("t.x IN UNNEST(ARRAY[1,2,2,NULL])", "x IN (1,2,2,NULL)"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT " +
         selected +
@@ -81,7 +81,7 @@ test "DISTINCT ORDER literal list and IN UNNEST reuse the evaluated output" {
       ("x NOT IN (1,2,2,NULL)", "x NOT IN UNNEST([1,2,2,NULL])"),
       ("t.x NOT IN UNNEST(ARRAY[1,2,2,NULL])", "x NOT IN (1,2,2,NULL)"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT DISTINCT " +
         selected +
@@ -128,7 +128,7 @@ test "membership reuse retains immediate parameters and Pipe input meaning" {
         distinct,
       ),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       {
         ..join_order_context(),
@@ -163,7 +163,7 @@ test "membership reuse cannot erase modes annotations computations or alias chan
       "x IN UNNEST([1,1+1])", "y IN UNNEST([1,2])",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT DISTINCT x IN (1,2) AS included FROM t ORDER BY " + ordered,
           syntax_limits(),
@@ -175,7 +175,7 @@ test "membership reuse cannot erase modes annotations computations or alias chan
       msg=ordered,
     )
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT DISTINCT x IN (1,2) AS x FROM t ORDER BY x IN UNNEST([1,2])",
       syntax_limits(),

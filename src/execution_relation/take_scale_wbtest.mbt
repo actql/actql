@@ -1,5 +1,5 @@
 ///|
-fn check_take_scale(count : Int) -> Unit raise {
+fn check_take_scale(count : Int32) -> Unit raise {
   let input = order_table(
     Array::makei(count, i => Number((count - i).to_double())),
   )

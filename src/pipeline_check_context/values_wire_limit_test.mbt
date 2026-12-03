@@ -1,14 +1,21 @@
 ///|
 test "values wire limit retains its bound and policy with independent canonical identity" {
   let cells = wire_bound_cells()
-  let bound = check_values_wire_bound(cells, 0, values_wire_claim(25), 25, 7, 2).unwrap()
+  let bound = @pipeline_check_context.check_values_wire_bound(
+    cells,
+    0,
+    values_wire_claim(25),
+    25,
+    7,
+    2,
+  ).unwrap()
   let limits : @wire.LimitLimits = {
     max_bytes: 784,
     max_nodes: 25,
     max_depth: 4,
     max_candidates: 1,
   }
-  let resolved = create_values_wire_limit(bound, limits).unwrap()
+  let resolved = @pipeline_check_context.create_values_wire_limit(bound, limits).unwrap()
   assert_true(physical_equal(resolved.bound, bound))
   assert_eq(
     @wire.limit_cid(resolved.limit),
@@ -26,7 +33,7 @@ test "values wire limit retains its bound and policy with independent canonical 
     @wire.cid(@wire.program_proof_witness(bound.proof)),
   )
   // A second construction retains the same selected policy owner, not merely CID.
-  let again = create_values_wire_limit(bound, limits).unwrap()
+  let again = @pipeline_check_context.create_values_wire_limit(bound, limits).unwrap()
   assert_true(physical_equal(again.policy, resolved.policy))
   for
     short in [
@@ -36,7 +43,11 @@ test "values wire limit retains its bound and policy with independent canonical 
       { ..limits, max_candidates: 0, },
       { ..limits, max_candidates: -1, },
     ] {
-    assert_true(create_values_wire_limit(bound, short) is Err(_))
+    assert_true(
+      @pipeline_check_context.create_values_wire_limit(bound, short) is Err(_),
+    )
   }
-  assert_true(create_values_wire_limit(bound, limits) is Ok(_))
+  assert_true(
+    @pipeline_check_context.create_values_wire_limit(bound, limits) is Ok(_),
+  )
 }

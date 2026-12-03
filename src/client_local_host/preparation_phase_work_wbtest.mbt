@@ -9,7 +9,7 @@ test "preparation phase work is original one-shot per phase and not dispatch or 
     execution_bytes: 100L,
   }).unwrap()
   let input = [1]
-  let owner : @resources.PreparationCapacity[Array[Int], Array[Int]] = @resources.reserve_preparation_capacity(
+  let owner : @resources.PreparationCapacity[Array[Int32], Array[Int32]] = @resources.reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -75,7 +75,7 @@ test "preparation phase work is original one-shot per phase and not dispatch or 
   @resources.abort_preparation_capacity_after_cleanup(owner, input).unwrap()
   |> ignore
   // A later independent preparation is not limited by historical issuance.
-  let again : @resources.PreparationCapacity[Array[Int], Array[Int]] = @resources.reserve_preparation_capacity(
+  let again : @resources.PreparationCapacity[Array[Int32], Array[Int32]] = @resources.reserve_preparation_capacity(
     ledger,
     input,
     40L,

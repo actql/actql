@@ -16,14 +16,14 @@ extern "C" fn register_local_adoption_binding_roots_ffi(
       FixedArray[String],
       String,
       Bool,
-      Int,
+      Int32,
     ) -> NativeLocalAdoptionBinding,
   ],
   operate : FuncRef[
-    (NativeLocalAdoptionBinding, Int) -> NativeLocalAdoptionBindingReply,
+    (NativeLocalAdoptionBinding, Int32) -> NativeLocalAdoptionBindingReply,
   ],
   journal : FuncRef[
-    (NativeLocalAdoptionBinding, Double, Int, Int64) -> NativeLocalAdoptionBindingReply,
+    (NativeLocalAdoptionBinding, Double, Int32, Int64) -> NativeLocalAdoptionBindingReply,
   ],
   original : FuncRef[
     (NativeLocalAdoptionBindingReply) -> NativeLocalAdoptionBinding,
@@ -41,8 +41,8 @@ extern "C" fn register_local_adoption_binding_roots_ffi(
     (NativeLocalAdoptionBinding) -> NativeLocalJournalCapture?,
   ],
   cleanup_ack : FuncRef[(NativeLocalAdoptionBinding) -> Bool],
-  operation : FuncRef[(NativeLocalAdoptionBindingReply) -> Int],
-  issue : FuncRef[(NativeLocalAdoptionBindingReply) -> Int],
+  operation : FuncRef[(NativeLocalAdoptionBindingReply) -> Int32],
+  issue : FuncRef[(NativeLocalAdoptionBindingReply) -> Int32],
 ) -> Unit = "actql_native_control_register_local_adoption_binding_roots"
 
 ///|

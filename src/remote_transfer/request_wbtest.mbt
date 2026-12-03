@@ -23,7 +23,7 @@ fn transfer_manifest() -> @manifest.PhysicalManifest {
 ///|
 fn transfer_request(
   route : RemoteTransferRoute,
-  physical? : @manifest.PhysicalManifest = transfer_manifest(),
+  physical~ : @manifest.PhysicalManifest = transfer_manifest(),
 ) -> RemoteTransferRequest {
   prepare_request(
     "coordinator-a",

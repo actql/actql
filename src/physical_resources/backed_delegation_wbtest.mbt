@@ -5,8 +5,8 @@ fn backed_test_region() -> (
   Ledger,
   SharedCapacity,
   SharedAllocation,
-  Ref[Int],
-  BackedExecutionRegion[Ref[Int], Ref[Int]],
+  Ref[Int32],
+  BackedExecutionRegion[Ref[Int32], Ref[Int32]],
 ) {
   let ledger = create_ledger({
     planning_work: 50,
@@ -19,7 +19,7 @@ fn backed_test_region() -> (
   let capacity = reserve_shared_capacity(ledger, 80L).unwrap()
   let allocation = allocate_shared_capacity(capacity, 80L).unwrap()
   let provider = Ref(1)
-  let region : BackedExecutionRegion[Ref[Int], Ref[Int]] = issue_backed_execution_region(
+  let region : BackedExecutionRegion[Ref[Int32], Ref[Int32]] = issue_backed_execution_region(
     capacity, allocation, provider,
   ).unwrap()
   (ledger, capacity, allocation, provider, region)
@@ -190,7 +190,7 @@ test "backed physical windows exclude writers while original read windows can sh
 test "backed one-shot region and child reject foreign copied and duplicated originals" {
   let (ledger, capacity, allocation, provider, region) = backed_test_region()
   let duplicate : Result[
-    BackedExecutionRegion[Ref[Int], Ref[Int]],
+    BackedExecutionRegion[Ref[Int32], Ref[Int32]],
     BackedExecutionIssue,
   ] = issue_backed_execution_region(capacity, allocation, provider)
   assert_true(duplicate is Err(CleanupPending))
@@ -230,7 +230,7 @@ test "backed one-shot region and child reject foreign copied and duplicated orig
     backed_execution_delegation_description(region, provider, Ref(2), ticket)
     is Err(ForeignOriginal),
   )
-  let copied : BackedExecutionDelegation[Ref[Int], Ref[Int]] = { ..ticket, }
+  let copied : BackedExecutionDelegation[Ref[Int32], Ref[Int32]] = { ..ticket, }
   assert_true(
     backed_execution_delegation_description(region, provider, child, copied)
     is Err(ForeignOriginal),

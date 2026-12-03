@@ -81,8 +81,8 @@ fn aggregate_order_fields(
   reserved : Array[String],
   evaluated : Array[(@query.Expression, String)],
   derives : Array[(String, @builder.Node)],
-  max_work : Int,
-  namespace_check? : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
+  max_work : Int32,
+  namespace_check~ : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
 ) -> Array[String] raise Abort {
   let fields : Array[String] = []
   for term in call.order_by {
@@ -201,7 +201,7 @@ fn aggregate_order_total_conditional(expression : @query.Expression) -> Bool {
         | "AND"
         | "OR",
         left,
-        right
+        right,
       ) => total[left] && total[right]
       Predicate(
         "IS NULL"
@@ -220,7 +220,7 @@ fn aggregate_order_total_conditional(expression : @query.Expression) -> Bool {
         | "NOT IN"
         | "IN UNNEST"
         | "NOT IN UNNEST",
-        args
+        args,
       ) => args.all(child => total[child])
       Call(path, args) =>
         path.length() == 1 &&

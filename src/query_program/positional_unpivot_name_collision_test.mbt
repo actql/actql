@@ -1,7 +1,7 @@
 ///|
 test "positional UNPIVOT value name collision retains separate evaluated occurrences" {
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,0 AS c,'anchor' AS d UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> SELECT *) ORDER BY a,b,c,d",
         syntax_limits(),
@@ -32,7 +32,7 @@ test "positional UNPIVOT value name collision retains separate evaluated occurre
 ///|
 test "positional UNPIVOT label name collision retains separate evaluated occurrences" {
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 'anchor' AS a,0 AS b,0 AS c,'anchor' AS d UNION ALL (FROM t |> SELECT x AS kept,'user' AS extra,-y |> UNPIVOT INCLUDE NULLS(value FOR extra IN(kept)) |> SELECT *) ORDER BY a,b,c,d",
         syntax_limits(),
@@ -84,7 +84,7 @@ test "UNPIVOT name collision has an independent ordinary JSON control" {
 test "UNPIVOT duplicate output survives qualified star range" {
   let source = "SELECT 0 AS a,0 AS b,0 AS c,'anchor' AS d UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> AS fresh |> SELECT fresh.*) ORDER BY a,b,c,d"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -112,7 +112,7 @@ test "UNPIVOT duplicate output survives qualified star range" {
 test "UNPIVOT duplicate output survives DISTINCT" {
   let source = "SELECT 0 AS a,0 AS b,0 AS c,'anchor' AS d UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> DISTINCT |> SELECT *) ORDER BY a,b,c,d"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -140,7 +140,7 @@ test "UNPIVOT duplicate output survives DISTINCT" {
 test "UNPIVOT duplicate output survives DROP" {
   let source = "SELECT 0 AS a,'anchor' AS b UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> DROP extra |> SELECT *) ORDER BY a,b"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -168,7 +168,7 @@ test "UNPIVOT duplicate output survives DROP" {
 test "UNPIVOT duplicate output survives ordinal ORDER" {
   let source = "SELECT 0 AS a,0 AS b,0 AS c,'anchor' AS d UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> ORDER BY 1 DESC |> LIMIT 1 |> SELECT *) ORDER BY a,b,c,d"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -195,7 +195,7 @@ test "UNPIVOT duplicate output survives ordinal ORDER" {
 ///|
 test "UNPIVOT duplicate names remain ambiguous in bare and qualified expression lookup" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,0 AS c,'anchor' AS d UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> WHERE extra>0 |> SELECT *) ORDER BY a,b,c,d",
         syntax_limits(),
@@ -206,7 +206,7 @@ test "UNPIVOT duplicate names remain ambiguous in bare and qualified expression 
     is Err(AmbiguousColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,0 AS c,'anchor' AS d UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> AS fresh |> WHERE fresh.extra>0 |> SELECT *) ORDER BY a,b,c,d",
         syntax_limits(),
@@ -217,7 +217,7 @@ test "UNPIVOT duplicate names remain ambiguous in bare and qualified expression 
     is Err(AmbiguousColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,0 AS c,'anchor' AS d UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> RENAME extra AS renamed |> SELECT *) ORDER BY a,b,c,d",
         syntax_limits(),
@@ -231,7 +231,7 @@ test "UNPIVOT duplicate names remain ambiguous in bare and qualified expression 
 
 ///|
 test "UNPIVOT qualified star retains its immutable row values after a current SET" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT 0 AS a,0 AS b,0 AS c,'anchor' AS d UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> AS fresh |> SET label='changed' |> WHERE fresh.label='kept' |> SELECT fresh.*) ORDER BY a,b,c,d",
       syntax_limits(),
@@ -259,7 +259,7 @@ test "UNPIVOT output stars do not revive displaced or projected-away ranges" {
       "SELECT 'anchor' AS a UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> AS old |> AS fresh |> SELECT old.*) ORDER BY a",
       "SELECT 'anchor' AS a UNION ALL (FROM t |> SELECT x AS kept,y AS extra,-y |> UNPIVOT INCLUDE NULLS(extra FOR label IN(kept)) |> AS old |> SELECT label |> SELECT old.*) ORDER BY a",
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

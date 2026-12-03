@@ -36,9 +36,9 @@ fn run_append_validate(
 ///|
 fn run_append_plan(
   rows : Array[(String, ClientJournalPhysicalRow)],
-  request? : ClientRequestIdentity = journal_encoding_original().request,
-  definition? : @publication.PublicationContract = journal_encoding_original().definition,
-  max_records? : Int = 1024,
+  request~ : ClientRequestIdentity = journal_encoding_original().request,
+  definition~ : @publication.PublicationContract = journal_encoding_original().definition,
+  max_records~ : Int32 = 1024,
 ) -> Result[ClientRunJournalAppendPlan, ClientRunJournalAppendIssue[String]] {
   prepare_client_run_journal_append(
     request,

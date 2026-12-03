@@ -4,7 +4,7 @@ fn submission_lookup_current(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   if value.closing || value.runtime_closing || record.output_closed {
     return Err(-5)
   }
@@ -40,8 +40,8 @@ fn submission_lookup_current(
 // A lexically scoped synchronous journal read. Only the closed physical
 // Reader can lend its observation. Physical effects end that proof.
 priv struct SavedJournalReadPhase {
-  check : () -> Result[Unit, Int]
-  finish : (() -> Result[Unit, Int])?
+  check : () -> Result[Unit, Int32]
+  finish : (() -> Result[Unit, Int32])?
   closed_points : Bool
   publication_predecessor : InstalledJournalRead?
 }
@@ -51,12 +51,12 @@ fn open_saved_journal_read_phase(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-  permission : () -> Result[Unit, Int],
+  permission : () -> Result[Unit, Int32],
   eligible : Bool,
-  grouped_points? : Bool = false,
-  lend_publication_predecessor? : Bool = false,
-  retained_result? : Ref[StoredSavedResultRead?]? = None,
-) -> Result[SavedJournalReadPhase, Int] {
+  grouped_points~ : Bool = false,
+  lend_publication_predecessor~ : Bool = false,
+  retained_result~ : Ref[StoredSavedResultRead?]? = None,
+) -> Result[SavedJournalReadPhase, Int32] {
   match permission() {
     Err(code) => return Err(code)
     Ok(_) => ()
@@ -134,10 +134,10 @@ fn saved_journal_phase_current(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-  handle : Int,
+  handle : Int32,
   current : StoredHostCurrent,
-  retained_result? : Ref[StoredSavedResultRead?]? = None,
-) -> () -> Result[Unit, Int] {
+  retained_result~ : Ref[StoredSavedResultRead?]? = None,
+) -> () -> Result[Unit, Int32] {
   let saved = record.saved_result
   () => {
     if value.closing ||
@@ -163,7 +163,7 @@ fn saved_journal_phase_current(
 }
 
 ///|
-type SavedLookupRow = Result[@host.ClientJournalPhysicalRow?, Int]
+type SavedLookupRow = Result[@host.ClientJournalPhysicalRow?, Int32]
 
 ///|
 const SAVED_JOURNAL_LOOKUP_BYTES : Int64 = 2L * 524288L + 24576L
@@ -174,8 +174,8 @@ const SAVED_JOURNAL_LOOKUP_BYTES : Int64 = 2L * 524288L + 24576L
 /// peer and local generations, and return of the original reader. The next
 /// operation still runs its own authority and physical Publication checks.
 priv struct StoredSavedAttachment {
-  output : Int
-  configuration : Int
+  output : Int32
+  configuration : Int32
   facts : @host.ClientSavedAttachmentFacts
   capacity : @resources.CapacityReservation
 }
@@ -184,7 +184,7 @@ priv struct StoredSavedAttachment {
 fn retire_saved_attachment(
   ledger : @resources.Ledger,
   current : StoredHostCurrent,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   guard current.saved_attachment is Some(attachment) else { return Ok(()) }
   if @resources.settle_capacity(ledger, attachment.capacity) is Err(_) {
     return Err(-4)
@@ -196,7 +196,7 @@ fn retire_saved_attachment(
 ///|
 fn retain_saved_attachment(
   value : Instance,
-  output : Int,
+  output : Int32,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   snapshot : @host.ClientSavedSubmissionSnapshot,
@@ -256,8 +256,8 @@ fn select_saved_attachment(
 fn[T] with_saved_lookup_workspace(
   value : Instance,
   record : StoredSubmissionProjection,
-  inspect : () -> Result[T, Int],
-) -> Result[T, Int] {
+  inspect : () -> Result[T, Int32],
+) -> Result[T, Int32] {
   guard record.lookup_capacity is None else { return Err(-4) }
   let capacity = match
     @resources.reserve_capacity(value.root, 0L, SAVED_JOURNAL_LOOKUP_BYTES) {
@@ -277,17 +277,17 @@ fn[T] with_saved_lookup_workspace(
 /// Bounded rows from the original closed Saved lookup Reader. The caller
 /// chooses the keys from admitted coordinates and admits the returned bytes.
 fn read_saved_lookup_rows(
-  physical : Int,
-  targets : Array[(String, String, Int)],
-  oversized_code : (Int) -> Int,
-) -> Result[Array[SavedLookupRow], Int] {
+  physical : Int32,
+  targets : Array[(String, String, Int32)],
+  oversized_code : (Int32) -> Int32,
+) -> Result[Array[SavedLookupRow], Int32] {
   guard @local_run.local_sdk_ordered_body_window(targets)
     is Some((keys, request, maximum)) else {
     return Err(-4)
   }
   @local_run.read_local_sdk_saved_points(
     keys,
-    Int::min(16384, maximum).to_int64(),
+    Int32::min(16384, maximum).to_int64(),
     maximum.to_int64(),
     batch => {
       read_journal_physical_body_batch(
@@ -303,9 +303,9 @@ fn read_saved_lookup_rows(
 
 ///|
 fn saved_lookup_task_rows(
-  physical : Int,
-  check : () -> Result[Unit, Int],
-) -> (String, Int) -> SavedLookupRow {
+  physical : Int32,
+  check : () -> Result[Unit, Int32],
+) -> (String, Int32) -> SavedLookupRow {
   let saved : Ref[(String, Array[SavedLookupRow])?] = Ref(None)
   (run, ordinal) => {
     match check() {
@@ -355,11 +355,11 @@ fn observe_submission_lookup(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-  original? : @host.ClientSavedSubmissionSnapshot? = None,
-  read_phase? : SavedJournalReadPhase? = None,
-  effect_state? : Ref[Bytes?]? = None,
-  effect_read_fences? : Array[(String, String, Int64, Bytes)]? = None,
-) -> Result[@host.ClientSavedSubmissionSnapshot?, Int] {
+  original~ : @host.ClientSavedSubmissionSnapshot? = None,
+  read_phase~ : SavedJournalReadPhase? = None,
+  effect_state~ : Ref[Bytes?]? = None,
+  effect_read_fences~ : Array[(String, String, Int64, Bytes)]? = None,
+) -> Result[@host.ClientSavedSubmissionSnapshot?, Int32] {
   // The ordinary reference and Saved result paths perform only closed
   // journal reads. Effectful Project lookup keeps its original checks.
   let phase = match read_phase {
@@ -400,7 +400,7 @@ fn observe_submission_lookup(
     table : String,
     key : String,
     maximum : Int64,
-  ) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+  ) -> Result[@host.ClientJournalPhysicalRow?, Int32] {
     if phase.closed_points {
       check().bind(_ => {
         read_saved_lookup_rows(
@@ -459,7 +459,7 @@ fn observe_submission_lookup(
       fn retain_fences(
         inspect : (String, String) -> Result[
           @host.ClientJournalPhysicalRow?,
-          Int,
+          Int32,
         ],
       ) {
         (table, key) => {
@@ -534,7 +534,7 @@ fn observe_submission_lookup(
     }
     fn resolve(
       take : (String, String) -> SavedLookupRow,
-    ) -> Result[@host.ClientSavedSubmissionSnapshot?, Int] {
+    ) -> Result[@host.ClientSavedSubmissionSnapshot?, Int32] {
       submission_run_reference_snapshot(
         run_namespace,
         scope,
@@ -619,10 +619,10 @@ fn observe_submission_lookup(
 ///|
 fn confirm_submission_cancellation(
   snapshot : @host.ClientSavedSubmissionSnapshot?,
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-  audit : () -> Result[Unit, Int],
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+  audit : () -> Result[Unit, Int32],
   target : Bool,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   if !target {
     return audit()
   }
@@ -647,22 +647,22 @@ fn submission_run_reference_snapshot(
   scope : String,
   definition : String,
   original : @host.ClientSavedSubmissionSnapshot?,
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
   inspect_run : (@host.ClientJournalPhysicalRow) -> Result[
     @host.ClientRunJournalInspection,
-    Int,
+    Int32,
   ],
-  cancellation : () -> Result[Unit, Int],
-  target_cancellation? : Bool = false,
-  original_identity? : (
+  cancellation : () -> Result[Unit, Int32],
+  target_cancellation~ : Bool = false,
+  original_identity~ : (
     @host.ClientRequestIdentity,
     @publication.PublicationContract,
   )? = None,
-  read_task_slots? : ((String, Int) -> Result[
+  read_task_slots~ : ((String, Int32) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ])? = None,
-) -> Result[@host.ClientSavedSubmissionSnapshot?, Int] {
+) -> Result[@host.ClientSavedSubmissionSnapshot?, Int32] {
   guard original is Some(before) else {
     let selected = match
       @host.read_client_saved_run_reference(
@@ -781,8 +781,8 @@ fn submission_run_reference_snapshot(
 /// Private transport of existing Owner facts, not a new admission or state.
 fn submission_lookup_wire(
   snapshot : @host.ClientSavedSubmissionSnapshot?,
-  expected? : @host.ClientSubmittedIntent? = None,
-) -> Result[Bytes, Int] {
+  expected~ : @host.ClientSubmittedIntent? = None,
+) -> Result[Bytes, Int32] {
   let phase = snapshot
     .map(@host.client_saved_submission_public_phase)
     .unwrap_or("missing")
@@ -849,7 +849,7 @@ fn submission_lookup_wire(
 fn submission_lookup_expected_intent(
   value : Instance,
   record : StoredSubmissionProjection,
-) -> Result[@host.ClientSubmittedIntent?, Int] {
+) -> Result[@host.ClientSubmittedIntent?, Int32] {
   if record.kind != 4 {
     return Ok(None)
   }
@@ -880,7 +880,7 @@ fn submission_lookup_expected_intent(
 fn admit_submission_lookup_intent(
   wire : String,
   identity : String,
-) -> Result[@host.ClientSubmittedIntent, Int] {
+) -> Result[@host.ClientSubmittedIntent, Int32] {
   let units = wire.length()
   if units <= 0 || units > 715827882 {
     return Err(-31)
@@ -898,7 +898,7 @@ fn admit_submission_lookup_intent(
 /// original input/admission bytes are neither a prepared Program nor a grant.
 fn saved_sdk_original_descriptor_wire(
   snapshot : @host.ClientSavedSubmissionSnapshot?,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   guard snapshot is Some(snapshot) else { return Err(-42) }
   let admission = match @host.client_saved_submission_admission_wire(snapshot) {
     Ok(value) => value
@@ -934,7 +934,7 @@ fn produce_submission_lookup(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if record.output_closed {
     return -5
   }
@@ -1010,8 +1010,8 @@ fn produce_submission_lookup(
 /// copy by the same Host. They carry no authority into a later operation.
 pub fn read_saved_submission_admission(
   nonce : Int64,
-  handle : Int,
-  current : Int,
+  handle : Int32,
+  current : Int32,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.submissions.get(handle) is Some(record) &&
@@ -1092,9 +1092,9 @@ pub fn read_saved_submission_admission(
 ///|
 fn validate_submission_lookup(
   nonce : Int64,
-  handle : Int,
-  current : Int,
-) -> Int {
+  handle : Int32,
+  current : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.submissions.get(handle) is Some(record) &&
     (

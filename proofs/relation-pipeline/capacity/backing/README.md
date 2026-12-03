@@ -5,10 +5,11 @@ SHA-256. `core-profile.json` records source hashes compared byte-for-byte with
 that verified archive. A compiler version string alone cannot substitute for
 the installed core source. This is not a completed capacity certificate.
 
-On native and the existing Wasm target, Array contains a fixed buffer and a visible
-length. `capacity()` observes the former; `clear()` changes only the latter.
-Unused reference slots remain reachable. On JS, Array is an engine Array and
-`capacity()` returns its visible length. It does not reveal V8 backing capacity.
+The pinned RC1 core uses a fixed buffer and a visible length on JS, Wasm and
+Native. `capacity()` reports the current buffer's MoonBit slots. `clear()`
+sets the visible length to zero and leaves the buffer and unused references in
+place. The JS slot count gives no JavaScript engine allocation size. Historical
+reports retain the compiler, archive and profile of the commit that produced them.
 
 For admitted high-water length H and initial/reserved capacity I, ordinary push
 growth has current buffer slots at most `max(I, max(8, 2H))` for H > 0, and I
@@ -43,9 +44,9 @@ These are bounds for each current container. They are deliberately not summed
 as unique-allocation bytes: capture and accepted output can share an inner row,
 an Array wrapper can reallocate, the nested merge retains another index buffer,
 and previous buffers require a separate holder census. A scalar checkpoint
-does not observe the transient allocation inside core growth. On JS the gate
-checks visible lengths only; on native/Wasm it checks current fixed-buffer
-slots. Both are separately bound to the requested target's execution receipt.
+does not observe the transient allocation inside core growth. The gate checks
+current fixed-buffer slots and independently bounds filled entries on all three
+targets. Each observation is bound to the requested target's execution receipt.
 The audit also checks probe source, actual target facts, command, core profile,
 archived binaries and logs. Whole native probe executions copied into JS/Wasm
 slots are rejected at the existing audit entrypoint.
@@ -180,8 +181,9 @@ receipts below `.artifacts/relation-pipeline/capacity/backing-core/`. For a loca
 change use the touched backing Node tests, `backing/check.mjs` for the Lean model,
 and `core-probe.mjs js` for the four small core tests. Native layout changes use
 `core-probe.mjs native` for six small tests, rather than the full campaign.
-The runner copies the
-reviewed templates to `_build/array-backing-probe/`; run Moon formatting there,
+The runner copies the reviewed templates and the existing `src/map_capacity`
+package to `_build/array-backing-probe/`. The receipt binds both copied package
+files. Run Moon formatting in the copied probe,
 not inside the source template directory. Generated files in the template
 directory are rejected before execution or audit. Complete target and
 pipeline campaigns belong to exact-SHA CI; no new handwritten operator

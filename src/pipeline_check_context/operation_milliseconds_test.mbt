@@ -28,13 +28,17 @@ test "temporal millisecond domains bind fixed step signed offsets and session ga
         supplied=Some(cursor("{\"n\":" + text + "}")),
         tea=true,
       )
-      let orders = link_program_operation_orders(requirements, 10000000, 100).unwrap()
-      let result = check_program_operation_scalars(orders, 10000000, 3)
+      let orders = @pipeline_check_context.link_program_operation_orders(
+        requirements, 10000000, 100,
+      ).unwrap()
+      let result = @pipeline_check_context.check_program_operation_scalars(
+        orders, 10000000, 3,
+      )
       if signed || n > 0L {
         let result = result.unwrap()
-        assert_eq(operation_scalars_count(result), 3)
+        assert_eq(@pipeline_check_context.operation_scalars_count(result), 3)
         for i in 0..<3 {
-          let entry = operation_scalar_at(result, i).unwrap()
+          let entry = @pipeline_check_context.operation_scalar_at(result, i).unwrap()
           assert_eq(entry.value, Milliseconds(n))
           assert_eq(
             @pipeline.operation_scalar_demand(entry.site.requirement),
@@ -42,14 +46,25 @@ test "temporal millisecond domains bind fixed step signed offsets and session ga
           )
           assert_true(entry.parameter.origin is Supplied)
         }
-        let work = operation_scalars_work(result)
-        assert_true(check_program_operation_scalars(orders, work, 3) is Ok(_))
+        let work = @pipeline_check_context.operation_scalars_work(result)
         assert_true(
-          check_program_operation_scalars(orders, work - 1, 3)
+          @pipeline_check_context.check_program_operation_scalars(
+            orders, work, 3,
+          )
+          is Ok(_),
+        )
+        assert_true(
+          @pipeline_check_context.check_program_operation_scalars(
+            orders,
+            work - 1,
+            3,
+          )
           is Err(BudgetExceeded),
         )
         assert_true(
-          check_program_operation_scalars(orders, work, 2)
+          @pipeline_check_context.check_program_operation_scalars(
+            orders, work, 2,
+          )
           is Err(BudgetExceeded),
         )
       } else {
@@ -65,9 +80,13 @@ test "temporal millisecond domains bind fixed step signed offsets and session ga
         supplied=Some(cursor("{\"n\":" + text + "}")),
         tea=true,
       )
-      let orders = link_program_operation_orders(requirements, 10000000, 100).unwrap()
+      let orders = @pipeline_check_context.link_program_operation_orders(
+        requirements, 10000000, 100,
+      ).unwrap()
       assert_true(
-        check_program_operation_scalars(orders, 10000000, 100)
+        @pipeline_check_context.check_program_operation_scalars(
+          orders, 10000000, 100,
+        )
         is Err(InvalidValue(_, _)),
       )
     }
@@ -88,21 +107,32 @@ test "temporal duration bindings retain spelling and time series step requiremen
       parameters~,
       tea=true,
     )
-    let orders = link_program_operation_orders(requirements, 10000000, 100).unwrap()
-    let result = check_program_operation_scalars(orders, 10000000, 100).unwrap()
-    assert_true(operation_scalars_count(result) > 0)
-    for i in 0..<operation_scalars_count(result) {
-      let entry = operation_scalar_at(result, i).unwrap()
+    let orders = @pipeline_check_context.link_program_operation_orders(
+      requirements, 10000000, 100,
+    ).unwrap()
+    let result = @pipeline_check_context.check_program_operation_scalars(
+      orders, 10000000, 100,
+    ).unwrap()
+    assert_true(@pipeline_check_context.operation_scalars_count(result) > 0)
+    for i in 0..<@pipeline_check_context.operation_scalars_count(result) {
+      let entry = @pipeline_check_context.operation_scalar_at(result, i).unwrap()
       assert_eq(entry.value, Milliseconds(1000L))
       guard entry.parameter.value.value is @value.Text(text) else {
         abort("duration")
       }
       assert_eq(text, "01S")
     }
-    let work = operation_scalars_work(result)
-    assert_true(check_program_operation_scalars(orders, work, 100) is Ok(_))
+    let work = @pipeline_check_context.operation_scalars_work(result)
     assert_true(
-      check_program_operation_scalars(orders, work - 1, 100)
+      @pipeline_check_context.check_program_operation_scalars(orders, work, 100)
+      is Ok(_),
+    )
+    assert_true(
+      @pipeline_check_context.check_program_operation_scalars(
+        orders,
+        work - 1,
+        100,
+      )
       is Err(BudgetExceeded),
     )
   }

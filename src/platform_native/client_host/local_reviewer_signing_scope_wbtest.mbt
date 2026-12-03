@@ -28,7 +28,7 @@ fn[T, E] reviewer_signing_scope_require(
 // Even an exact retained reservation must not be queried outside that boundary.
 fn reviewer_signing_scope_installation_count(
   host : NativeLocalHostConnection,
-) -> Int raise {
+) -> Int32 raise {
   reviewer_signing_scope_require(
     host.journal.transaction(() => {
       host

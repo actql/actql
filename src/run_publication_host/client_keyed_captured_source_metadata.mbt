@@ -4,16 +4,16 @@
 /// neither the Source scan nor its observation issuer is repeated here.
 pub fn bind_client_keyed_query_source_metadata(
   lookup : ClientKeyedLookupInput,
-  index : Int,
+  index : Int32,
   requirement : @planning.QueryRequirement,
   identity : @query.CapturedSourceRelationIdentity,
   logical : @publication.RunEvidenceValue,
   observation : @publication.RunEvidenceValue,
   request : ClientRequestIdentity,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue] {
   bind_client_keyed_captured_source_metadata(
     lookup,
@@ -36,15 +36,15 @@ pub fn bind_client_keyed_query_source_metadata(
 /// Query substitute, reported coordinate or a reconstructed Source check.
 pub fn bind_client_keyed_whole_source_metadata(
   lookup : ClientKeyedLookupInput,
-  index : Int,
+  index : Int32,
   identity : @query.CapturedSourceRelationIdentity,
   logical : @publication.RunEvidenceValue,
   observation : @publication.RunEvidenceValue,
   request : ClientRequestIdentity,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue] {
   guard lookup.left.composed is Some(composed) &&
     @row_host.row_captured_inputs_source_original_at(composed.captures, index)
@@ -69,16 +69,16 @@ pub fn bind_client_keyed_whole_source_metadata(
 ///|
 fn bind_client_keyed_captured_source_metadata(
   lookup : ClientKeyedLookupInput,
-  index : Int,
+  index : Int32,
   original : ClientInferSourceOriginal,
   identity : @query.CapturedSourceRelationIdentity,
   logical : @publication.RunEvidenceValue,
   observation : @publication.RunEvidenceValue,
   request : ClientRequestIdentity,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue] {
   guard max_bytes > 0 &&
     max_nodes > 0 &&

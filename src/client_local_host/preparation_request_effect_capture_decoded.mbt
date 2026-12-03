@@ -2,22 +2,22 @@
 // DATA on the existing RequestEffectCaptureRecovery resident slot. No Ledger,
 // Owner, permission or transferable Read is created by this residue.
 priv struct ClientRequestEffectCaptureMaterial {
-  mut encrypted_bytes : Int?
-  mut plaintext_bytes : Int?
+  mut encrypted_bytes : Int32?
+  mut plaintext_bytes : Int32?
   mut wire : String?
   staged_envelope : Bool
   mut envelope_wire : String?
-  mut envelope_nodes : Int?
+  mut envelope_nodes : Int32?
   mut observed_wire : String?
-  mut nodes : Int?
-  mut decoded_nodes : Int?
-  mut decoded_key_units : Int?
-  mut decoded_key_total : Int?
+  mut nodes : Int32?
+  mut decoded_nodes : Int32?
+  mut decoded_key_units : Int32?
+  mut decoded_key_total : Int32?
   mut captured : @publication.PreparedCapturedEffectRun?
   mut work : @resources.PreparationPhaseWorkContinuation64?
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -70,7 +70,7 @@ fn[I] request_effect_capture_material(
     physical_equal(original, input) &&
     owner.program_domain_compilation_inputs
     is Some(
-      RequestEffectCaptureRecovery(old_request, old_definition, Some(material))
+      RequestEffectCaptureRecovery(old_request, old_definition, Some(material)),
     ) &&
     physical_equal(old_request, request) &&
     physical_equal(old_definition, definition) else {
@@ -81,8 +81,8 @@ fn[I] request_effect_capture_material(
 
 ///|
 fn request_effect_capture_decoded_capacity(
-  units : Int,
-  nodes : Int,
+  units : Int32,
+  nodes : Int32,
 ) -> @execution.ExecutionCapacity? {
   if units < 0 || nodes < 1 {
     return None
@@ -114,7 +114,7 @@ fn request_effect_capture_decoded_capacity(
 fn request_effect_capture_decoded_string_nodes(
   value : @identity.CanonicalValue,
   work : @resources.PreparationPhaseWorkContinuation64,
-) -> Result[(Int, Int, Int), ClientRequestPreparationIssue] {
+) -> Result[(Int32, Int32, Int32), ClientRequestPreparationIssue] {
   match @resources.spend_preparation_phase_work_continuation64(work, 1L) {
     Err(issue) => return Err(Work(issue))
     Ok(_) => ()
@@ -148,7 +148,7 @@ fn request_effect_capture_decoded_string_nodes(
           Ok(value) => value
         }
         nodes += amount.to_int64()
-        key_units = Int::max(key_units, longest)
+        key_units = Int32::max(key_units, longest)
         key_total += total.to_int64()
         if nodes > 2147483647L || key_total > 2147483647L {
           return Err(Policy)
@@ -183,7 +183,7 @@ fn request_effect_capture_decoded_string_nodes(
           Ok(value) => value
         }
         nodes += key_nodes.to_int64() + amount.to_int64()
-        key_units = Int::max(key_units, Int::max(key.length(), longest))
+        key_units = Int32::max(key_units, Int32::max(key.length(), longest))
         key_total += key.length().to_int64() + total.to_int64()
         if nodes > 2147483647L || key_total > 2147483647L {
           return Err(Policy)
@@ -200,9 +200,9 @@ fn request_effect_capture_decoded_string_nodes(
 // workspace is bounded by the longest DECODED key, while all returned key
 // text remains live. Values never select this key-only constructor budget.
 fn request_effect_capture_decoded_key_capacity(
-  nodes : Int,
-  key_units : Int,
-  key_total : Int,
+  nodes : Int32,
+  key_units : Int32,
+  key_total : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard nodes > 0 &&
     key_units >= 0 &&
@@ -250,7 +250,7 @@ fn[I] grow_request_effect_capture_decoded_capacity(
     physical_equal(original, input) &&
     owner.program_domain_compilation_inputs
     is Some(
-      RequestEffectCaptureRecovery(same_request, same_definition, Some(same))
+      RequestEffectCaptureRecovery(same_request, same_definition, Some(same)),
     ) &&
     physical_equal(same_request, request) &&
     physical_equal(same_definition, definition) &&
@@ -286,7 +286,7 @@ fn[I] grow_request_effect_capture_decoded_capacity(
     physical_equal(original, input) &&
     owner.program_domain_compilation_inputs
     is Some(
-      RequestEffectCaptureRecovery(same_request, same_definition, Some(same))
+      RequestEffectCaptureRecovery(same_request, same_definition, Some(same)),
     ) &&
     physical_equal(same_request, request) &&
     physical_equal(same_definition, definition) &&
@@ -305,7 +305,7 @@ fn[I] refine_request_effect_capture_decoded_nodes(
   material : ClientRequestEffectCaptureMaterial,
   wire : String,
   read : @execution.ExecutionCapacity,
-) -> Result[(Int, Int, Int), ClientRequestPreparationIssue] {
+) -> Result[(Int32, Int32, Int32), ClientRequestPreparationIssue] {
   guard material.work is Some(work) &&
     material.encrypted_bytes is Some(bytes) &&
     material.nodes is Some(coarse_nodes) else {
@@ -371,7 +371,7 @@ fn[I] refine_request_effect_capture_decoded_nodes(
       geometry.objects + geometry.arrays,
       geometry.objects,
       geometry.node_upper,
-      Int::min(geometry.quoted_tokens, geometry.node_upper),
+      Int32::min(geometry.quoted_tokens, geometry.node_upper),
       normalize_keys=false,
     )
     is Some(source_layout) &&
@@ -854,7 +854,7 @@ pub fn[I] admit_request_effect_captured_run(
     }
   }
   let refused : Ref[@resources.PreparationWorkIssue?] = Ref(None)
-  let spend = fn(units : Int) -> Bool {
+  let spend = fn(units : Int32) -> Bool {
     match
       @resources.spend_preparation_phase_work_continuation64(
         work,

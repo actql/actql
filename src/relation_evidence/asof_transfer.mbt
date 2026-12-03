@@ -19,7 +19,7 @@ fn asof_witness(
   op : CheckedAsOf,
   mapped : KeyedRelation,
   parent : KeyedRelation?,
-  name_bytes : Int,
+  name_bytes : Int32,
 ) -> KeyedRelation {
   {
     ..mapped,

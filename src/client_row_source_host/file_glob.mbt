@@ -2,7 +2,7 @@
 // The common file selection matcher, not a provider glob translation or a
 // new acquisition owner. Cursor steps are retained by the existing row read.
 priv enum ListingGlobToken {
-  Literal(Int)
+  Literal(Int32)
   One
   Many
   DeepBoundary
@@ -22,23 +22,23 @@ priv struct ListingGlobCursor {
   mut path : String
   mut active : Array[Bool]
   mut next : Array[Bool]
-  mut offset : Int
-  mut state : Int
+  mut offset : Int32
+  mut state : Int32
   mut transferring : Bool
-  mut scalar : Int
-  mut scalar_end : Int
+  mut scalar : Int32
+  mut scalar_end : Int32
   mut finished : Bool
   mut matched : Bool
 }
 
 ///|
 priv enum ListingGlobStep {
-  Continue(Int)
-  Complete(Bool, Int)
+  Continue(Int32)
+  Complete(Bool, Int32)
 }
 
 ///|
-fn listing_scalar(text : String, offset : Int) -> (Int, Int)? {
+fn listing_scalar(text : String, offset : Int32) -> (Int32, Int32)? {
   if offset < 0 || offset >= text.length() {
     return None
   }
@@ -62,7 +62,7 @@ fn listing_scalar(text : String, offset : Int) -> (Int, Int)? {
 ///|
 fn compile_listing_glob(
   pattern : String,
-  max_units : Int,
+  max_units : Int32,
 ) -> Result[ListingGlob, RowSourceIssue] {
   if max_units < 0 || pattern.length() > max_units {
     return Err(ListingLimit("glob_pattern_units"))
@@ -161,7 +161,7 @@ fn begin_listing_glob(
 // polls spend zero. No backtracking scan or hidden whole-string comparison.
 fn step_listing_glob(
   cursor : ListingGlobCursor,
-  allowance : Int,
+  allowance : Int32,
 ) -> Result[ListingGlobStep, RowSourceIssue] {
   if cursor.finished {
     return Ok(Complete(cursor.matched, 0))

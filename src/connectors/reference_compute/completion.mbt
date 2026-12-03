@@ -19,8 +19,8 @@ struct CompletedNumericOutput {
 pub fn complete_numeric_output(
   generated : @execution.CompletionPreparation,
   measured : MeasuredNumericOutput,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[CompletedNumericOutput, PlanIssue] {
   if measured.completed || !@execution.producer_read_available(measured.input) {
     return Err(Unsupported)

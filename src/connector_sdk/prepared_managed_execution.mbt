@@ -19,7 +19,7 @@ pub(all) struct ExecutionLifecycleOperations[E] {
 struct PreparedManagedExecution[I, T, E] {
   candidate : ManagedFixedComputeCandidate[I]
   capacity : ExecutionCapacity
-  join_output_ceilings : Array[(Int, Int64)]
+  join_output_ceilings : Array[(Int32, Int64)]
   aggregate_output_ceilings : Array[AggregateOutputCeiling]
   analytic_envelopes : Array[AnalyticEnvelope]
   prepare : () -> Result[(T, ExecutionLifecycleOperations[E]), E]
@@ -32,11 +32,11 @@ pub fn[I, T, E, P] bind_prepared_managed_execution(
   choice : ManagedFixedComputeChoice[I],
   prepared : PreparedManagedCompute[I, P],
   capacity : ExecutionCapacity,
-  join_output_ceilings : Array[(Int, Int64)],
+  join_output_ceilings : Array[(Int32, Int64)],
   prepare : (P) -> Result[(T, ExecutionLifecycleOperations[E]), E],
   retained_bytes? : () -> Result[Int64, E],
-  aggregate_output_ceilings? : Array[AggregateOutputCeiling] = [],
-  analytic_envelopes? : Array[AnalyticEnvelope] = [],
+  aggregate_output_ceilings~ : Array[AggregateOutputCeiling] = [],
+  analytic_envelopes~ : Array[AnalyticEnvelope] = [],
 ) -> Result[PreparedManagedExecution[I, T, E], FixedComputeIssue] {
   guard managed_fixed_compute_choice_payload(choice, prepared) is Some(payload) else {
     return Err(NotSelected)
@@ -113,7 +113,7 @@ pub fn[I, T, E] prepared_managed_execution_capacity(
 ///|
 pub fn[I, T, E] prepared_managed_execution_join_output_ceiling(
   prepared : PreparedManagedExecution[I, T, E],
-  step : Int,
+  step : Int32,
 ) -> Int64? {
   step_ceiling(prepared.join_output_ceilings, step)
 }
@@ -121,7 +121,7 @@ pub fn[I, T, E] prepared_managed_execution_join_output_ceiling(
 ///|
 pub fn[I, T, E] prepared_managed_execution_aggregate_output_ceiling(
   prepared : PreparedManagedExecution[I, T, E],
-  step : Int,
+  step : Int32,
   aggregate : String,
   unit : AggregateOutputUnit,
 ) -> Int64? {
@@ -136,7 +136,7 @@ pub fn[I, T, E] prepared_managed_execution_aggregate_output_ceiling(
 ///|
 pub fn[I, T, E] prepared_managed_execution_analytic_envelope(
   prepared : PreparedManagedExecution[I, T, E],
-  step : Int,
+  step : Int32,
 ) -> AnalyticEnvelope? {
   find_analytic_envelope(prepared.analytic_envelopes, step)
 }

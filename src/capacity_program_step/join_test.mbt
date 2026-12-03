@@ -57,9 +57,9 @@ fn join_pipeline(
   right : @pipeline.CheckedPipeline,
   family : String,
   kind : String,
-  assertion? : String? = None,
-  tail? : String = "",
-  direction? : String = "nearest",
+  assertion~ : String? = None,
+  tail~ : String = "",
+  direction~ : String = "nearest",
 ) -> @pipeline.CheckedPipeline {
   let body = match family {
     "asof_join" =>

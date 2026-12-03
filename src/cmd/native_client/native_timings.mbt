@@ -2,16 +2,16 @@
 // Optional process diagnostics only. These calls never acknowledge cleanup,
 // authorize work or change the command's result. The Native foundation owns
 // bounded recording and best-effort stderr emission when explicitly enabled.
-extern "C" fn native_timing_begin(tag : Int) -> Unit = "actql_native_timing_begin"
+extern "C" fn native_timing_begin(tag : Int32) -> Unit = "actql_native_timing_begin"
 
 ///|
-extern "C" fn native_timing_end(tag : Int) -> Unit = "actql_native_timing_end"
+extern "C" fn native_timing_end(tag : Int32) -> Unit = "actql_native_timing_end"
 
 ///|
-extern "C" fn native_timing_count(tag : Int) -> Unit = "actql_native_timing_count"
+extern "C" fn native_timing_count(tag : Int32) -> Unit = "actql_native_timing_count"
 
 ///|
-extern "C" fn native_timing_amount(tag : Int, amount : Int64) -> Unit = "actql_native_timing_amount"
+extern "C" fn native_timing_amount(tag : Int32, amount : Int64) -> Unit = "actql_native_timing_amount"
 
 ///|
 // Differences belong to the SAME existing entered Request interval. Repeated
@@ -53,7 +53,7 @@ fn LocalCommandPreparationOriginal::observe_extent_work(
 fn record_command_extent_work(
   before : @initial_bootstrap.NativeExtentWork?,
   after : @initial_bootstrap.NativeExtentWork?,
-  first_tag : Int,
+  first_tag : Int32,
 ) -> Unit {
   guard before is Some(before) && after is Some(after) else { return }
   if after.allocations < before.allocations ||
@@ -82,7 +82,7 @@ fn LocalCommandPreparationOriginal::record_domain_inventory(
   self : LocalCommandPreparationOriginal,
   host : @initial_arena.InstalledArenaHost,
   domain : @initial_arena.InstalledArenaDomain,
-  first_tag : Int,
+  first_tag : Int32,
 ) -> Bool {
   if !self.extent_diagnostics {
     return false
@@ -110,25 +110,25 @@ extern "C" fn native_acceptance_enabled() -> Bool = "actql_native_acceptance_ena
 ///|
 // The existing Model acceptance sink retains only the first fixed labels.
 extern "C" fn native_model_preview_failure(
-  stage : Int,
-  managed_reason : Int,
+  stage : Int32,
+  managed_reason : Int32,
 ) -> Unit = "actql_native_model_preview_failure"
 
 ///|
 #borrow(identity)
 extern "C" fn native_acceptance_identity_raw(
-  tag : Int,
-  ordinal : Int,
+  tag : Int32,
+  ordinal : Int32,
   identity : String,
-  length : Int,
+  length : Int32,
 ) -> Unit = "actql_native_acceptance_identity"
 
 ///|
 // Borrow original CID DATA; the fixed C recorder validates and copies <=71
 // UTF16 units. No payload allocation, authority or cleanup ACK is introduced.
 fn native_acceptance_identity(
-  tag : Int,
-  ordinal : Int,
+  tag : Int32,
+  ordinal : Int32,
   identity : String,
 ) -> Unit {
   native_acceptance_identity_raw(tag, ordinal, identity, identity.length())

@@ -5,11 +5,11 @@
 pub fn client_program_start_native_decision_projection(
   provider : @model.AdmittedModelProvider,
   request : @model.ModelRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_frames : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_frames : Int32,
+  max_work : Int32,
 ) -> Result[
   @model.NativeDecisionProjection,
   @model.NativeDecisionProjectionIssue,
@@ -73,7 +73,7 @@ pub fn client_program_native_decision_request_binding(
 #export_name("clientProgramNativeDecisionQuestionId")
 pub fn client_program_native_decision_question_id(
   value : @model.NativeDecisionRequest,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @model.native_decision_question_id(value, index)
 }
@@ -82,8 +82,8 @@ pub fn client_program_native_decision_question_id(
 #export_name("clientProgramNativeDecisionOptionId")
 pub fn client_program_native_decision_option_id(
   value : @model.NativeDecisionRequest,
-  question : Int,
-  option : Int,
+  question : Int32,
+  option : Int32,
 ) -> String? {
   @model.native_decision_option_id(value, question, option)
 }

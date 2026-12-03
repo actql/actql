@@ -12,7 +12,7 @@ pub(all) suberror ClientBroadResidualNodeIssue {
 #export_name("clientBroadResidualPrepare")
 pub fn client_broad_residual_prepare(
   run : @duckdb_host.BroadHostRun,
-  max_name_bytes : Int,
+  max_name_bytes : Int32,
 ) -> @client_local_host.ClientBroadResidual raise ClientBroadResidualNodeIssue {
   match @client_local_host.prepare_client_broad_residual(run, max_name_bytes) {
     Ok(owner) => owner
@@ -24,7 +24,7 @@ pub fn client_broad_residual_prepare(
 #export_name("clientBroadResidualAdvance")
 pub fn client_broad_residual_advance(
   owner : @client_local_host.ClientBroadResidual,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool raise ClientBroadResidualNodeIssue {
   match
     @local.advance_managed_provider(

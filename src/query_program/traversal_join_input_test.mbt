@@ -40,7 +40,7 @@ test "Traversal Relation output joins without a separate execution owner" {
     NeedsInputs(_) => fail("traversal selector remains an existing producer")
   }
   let body = semantic(actual)
-  assert_eq(body.split("\"traverse\":").length(), 2)
+  assert_eq(body.split("\"traverse\":").count(), 2)
   assert_true(body.contains("\"max_output_rows\":10"))
   assert_true(body.contains("\"emit\":\"nodes\""))
   assert_true(body.contains("\"min_hops\":0"))
@@ -78,7 +78,7 @@ test "Traversal path JOIN uses its own projected schema and rejects node-only fi
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

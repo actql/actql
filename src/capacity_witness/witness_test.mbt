@@ -171,56 +171,65 @@ test "all source and derivation shapes retain canonical identities" {
   ]
   for (text, expected) in fixtures {
     let bytes = @utf8.encode(text)
-    let limits : Limits = {
+    let limits : @capacity_witness.Limits = {
       max_bytes: bytes.length(),
       max_nodes: 100,
       max_depth: 4,
     }
-    let w = match admit(bytes, expected, limits) {
+    let w = match @capacity_witness.admit(bytes, expected, limits) {
       Ok(w) => w
       Err(_) => fail("unexpected rejection for \{text}")
     }
-    assert_eq(cid(w), expected)
-    assert_eq(value(w), 1L)
+    assert_eq(@capacity_witness.cid(w), expected)
+    assert_eq(@capacity_witness.value(w), 1L)
     let alternate = text.replace(old="\"value\":1", new="\"value\":1.0")
     assert_true(
-      admit(@utf8.encode(alternate), expected, {
+      @capacity_witness.admit(@utf8.encode(alternate), expected, {
         ..limits,
         max_bytes: bytes.length() + 2,
       })
       is Err(NoncanonicalArtifact),
     )
     assert_true(
-      admit(bytes, "sha256:" + "f".repeat(64), limits) is Err(IdentityMismatch),
+      @capacity_witness.admit(bytes, "sha256:" + "f".repeat(64), limits)
+      is Err(IdentityMismatch),
     )
     assert_true(
-      admit(bytes, expected, { ..limits, max_nodes: -1, }) is Err(InvalidLimits),
+      @capacity_witness.admit(bytes, expected, { ..limits, max_nodes: -1, })
+      is Err(InvalidLimits),
     )
     let writer = @encode.writer(bytes.length(), 100, 4)
-    emit(w, writer)
+    @capacity_witness.emit(w, writer)
     assert_eq(@encode.finish(writer), text)
-    let detached = dependencies(w)
+    let detached = @capacity_witness.dependencies(w)
     detached.clear()
-    assert_eq(dependencies(w).length(), 3)
-    match derivation(w) {
+    assert_eq(@capacity_witness.dependencies(w).length(), 3)
+    match @capacity_witness.derivation(w) {
       Minimum(ids) => {
         ids.clear()
-        assert_true(derivation(w) is Minimum(ids) && ids.length() == 2)
+        assert_true(
+          @capacity_witness.derivation(w) is Minimum(ids) && ids.length() == 2,
+        )
       }
       _ => ()
     }
     assert_true(
-      admit(bytes, expected, { ..limits, max_bytes: bytes.length() - 1, })
+      @capacity_witness.admit(bytes, expected, {
+        ..limits,
+        max_bytes: bytes.length() - 1,
+      })
       is Err(BudgetExceeded),
     )
     assert_true(
-      admit(bytes, expected, { ..limits, max_nodes: 0, }) is Err(BudgetExceeded),
+      @capacity_witness.admit(bytes, expected, { ..limits, max_nodes: 0, })
+      is Err(BudgetExceeded),
     )
     assert_true(
-      admit(bytes, expected, { ..limits, max_depth: 0, }) is Err(BudgetExceeded),
+      @capacity_witness.admit(bytes, expected, { ..limits, max_depth: 0, })
+      is Err(BudgetExceeded),
     )
     assert_true(
-      admit(@utf8.encode(" " + text), expected, {
+      @capacity_witness.admit(@utf8.encode(" " + text), expected, {
         ..limits,
         max_bytes: bytes.length() + 1,
       })
@@ -323,7 +332,7 @@ test "self consistent hashes do not admit malformed witness claims" {
   ]
   for (text, expected) in fixtures {
     assert_true(
-      admit(@utf8.encode(text), expected, {
+      @capacity_witness.admit(@utf8.encode(text), expected, {
         max_bytes: 4096,
         max_nodes: 100,
         max_depth: 4,

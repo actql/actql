@@ -7,11 +7,19 @@ test "CURRENT_TIMESTAMP remains a zero argument canonical operation" {
     assert_eq(emit(text), "{\"current_timestamp\":[]}")
   }
   assert_true(
-    lower(fixture("CURRENT_TIMESTAMP(1)"), _path => None, limits())
+    @query_expression.lower(
+      fixture("CURRENT_TIMESTAMP(1)"),
+      _path => None,
+      limits(),
+    )
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
-    lower(fixture("ACTQL.CURRENT_TIMESTAMP()"), _path => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.CURRENT_TIMESTAMP()"),
+      _path => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
 }

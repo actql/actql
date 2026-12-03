@@ -6,11 +6,11 @@ let policy_account_original : Bytes = b"{\"version\":\"actql-execution-account-c
 ///|
 fn policy_host_fixture(
   name : String,
-  existing? : Bool = false,
-  files? : Array[String] = [],
-  account_body? : Bytes = policy_account_original,
-  legacy_evidence? : Bool = false,
-  state_parent? : String? = None,
+  existing~ : Bool = false,
+  files~ : Array[String] = [],
+  account_body~ : Bytes = policy_account_original,
+  legacy_evidence~ : Bool = false,
+  state_parent~ : String? = None,
 ) -> NativeLocalHostConnection {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let parent_path = match state_parent {

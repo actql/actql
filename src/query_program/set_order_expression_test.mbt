@@ -6,7 +6,7 @@ test "set ORDER expressions use only evaluated combined output slots" {
       "SELECT a AS x, b FROM left_rows UNION DISTINCT SELECT c AS y, d FROM right_rows ORDER BY x + 1, b",
       "WITH chosen AS (SELECT a, b FROM left_rows UNION ALL SELECT c, d FROM right_rows ORDER BY a + 1, b) SELECT a, b FROM chosen",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       set_context(),
       construction_limits(),
@@ -18,7 +18,7 @@ test "set ORDER expressions use only evaluated combined output slots" {
       _ => fail(text)
     }
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT a, b FROM left_rows UNION ALL SELECT c, d FROM right_rows ORDER BY a + 1, a + 1 DESC, b",
       syntax_limits(),
@@ -34,7 +34,7 @@ test "set ORDER expressions use only evaluated combined output slots" {
       "\"derive\":{\"aql_set_sort_2\":{\"add\":[{\"field\":\"a\"},{\"literal\":1}]}}",
     ),
   )
-  assert_eq(wire.split("\"aql_set_sort_2\":").length(), 2)
+  assert_eq(wire.split("\"aql_set_sort_2\":").count(), 2)
   assert_true(
     wire.contains(
       "\"sort\":[{\"dir\":\"asc\",\"field\":\"aql_set_sort_2\",\"nulls\":\"first\"},{\"dir\":\"desc\",\"field\":\"aql_set_sort_2\",\"nulls\":\"last\"},{\"dir\":\"asc\",\"field\":\"b\",\"nulls\":\"first\"}]",
@@ -61,7 +61,7 @@ test "set ORDER expressions cannot recover operand columns or ranges" {
       "SELECT a AS x FROM left_rows UNION ALL SELECT c AS y FROM right_rows ORDER BY NULL",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         set_context(),
         construction_limits(),
@@ -79,7 +79,7 @@ test "set ORDER expression lowering respects the existing work ceiling" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, set_context(), {
+    @query_program.compile(query, set_context(), {
       ..construction_limits(),
       max_expression_work: 1,
     })

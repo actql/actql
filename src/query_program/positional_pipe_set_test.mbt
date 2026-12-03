@@ -2,7 +2,7 @@
 test "positional SET retains the prior anonymous value" {
   let source = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> SET kept = kept + 10) ORDER BY a, b"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -58,7 +58,7 @@ test "positional SET composes current aliases ordinals and simultaneous siblings
       "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> SET kept = kept + 10 |> SET kept = kept + 1) ORDER BY a, b",
       "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS x, -x |> SET x = -x |> ORDER BY -x |> LIMIT 1) ORDER BY a, b",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -86,7 +86,7 @@ test "positional SET cannot target or read a private anonymous slot" {
       "kept = aql_set_anonymous_4.member",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           head + assignment + ") ORDER BY a, b",
           syntax_limits(),
@@ -105,7 +105,7 @@ test "positional SET preserves duplicate alias ambiguity and unique assignments"
   let head = "SELECT 0 AS a, 0 AS b, 0 AS c UNION ALL (FROM t |> SELECT x AS v, -x AS `V`, x + 10 AS kept |> SET "
   for assignment in ["v = 0", "`V` = 0", "kept = v + 1", "kept = v.member"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           head + assignment + ") ORDER BY a, b, c",
           syntax_limits(),
@@ -119,7 +119,7 @@ test "positional SET preserves duplicate alias ambiguity and unique assignments"
   }
   let duplicate = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> SET kept = 1, `KEPT` = 2) ORDER BY a, b"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(duplicate, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -135,7 +135,7 @@ test "positional SET cannot recover the SELECT input or its old range" {
       receiver +
       ") ORDER BY a, b"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),

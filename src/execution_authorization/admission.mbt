@@ -65,7 +65,7 @@ pub fn AdmittedAccountConfiguration::original_wire_was_prepared(
 ///|
 pub fn AdmittedAccountConfiguration::entry_count(
   self : AdmittedAccountConfiguration,
-) -> Int {
+) -> Int32 {
   self.entries.length()
 }
 
@@ -126,7 +126,7 @@ fn compile_selector(
 ///|
 fn compile_box(
   entry_id : String,
-  exclusion : Int?,
+  exclusion : Int32?,
   box : SelectorBox,
 ) -> Region raise AdmissionStop {
   let selectors = [box.principal, box.connection, box.resource, box.operation]
@@ -208,8 +208,8 @@ pub fn admit_account_configuration(
 ///|
 fn admit_with_overlap_budget(
   raw : RawAccountConfiguration,
-  overlap_steps : Int,
-  geometry_out? : Ref[AccountCanonicalBounds?]? = None,
+  overlap_steps : Int32,
+  geometry_out~ : Ref[AccountCanonicalBounds?]? = None,
 ) -> Result[AdmittedAccountConfiguration, ConfigurationIssue] {
   if !valid_name(raw.account_id) {
     return Err(InvalidAccountId)
@@ -399,19 +399,21 @@ pub fn evaluate_account_state(
 ///|
 /// A Host-supplied durable adoption record for a bootstrap profile. The core
 /// neither generates nor persists it.
+#derive(Eq, Debug)
 pub(all) struct BootstrapAdoptionRecord {
   record_id : String
   account_id : String
   profile : BootstrapProfile
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BootstrapIssue {
   InvalidAdoptionRecord
   ConfigurationWithoutBootstrapProfile
   ProfileMismatch
   AccountMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// "Configuration admitted from bootstrap profile X, adopted at record R".

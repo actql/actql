@@ -114,7 +114,7 @@ pub fn prepare_native_remote_retained_task_input(
   receipt : @transfer.RemoteTransferDestinationReceipt,
   destination_use_id : String,
   current : NativeRemoteRetainedInputCurrent,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[NativeRemoteRetainedTaskInput, NativeRemoteRetainedTaskInputIssue] {
   let common = match
     @publication_host.prepare_client_retained_task_input(
@@ -148,7 +148,7 @@ pub fn admit_native_remote_retained_task_input(
   receipt : @transfer.RemoteTransferDestinationReceipt,
   destination_use_id : String,
   current : NativeRemoteRetainedInputCurrent,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[NativeRemoteRetainedTaskInput, NativeRemoteRetainedTaskInputIssue] {
   let common = match
     @publication_host.admit_client_retained_task_input(

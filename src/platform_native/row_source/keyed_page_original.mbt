@@ -4,16 +4,16 @@
 /// persistence; this entry itself issues neither adoption nor COMMIT/ACK.
 pub fn NativeRelationFileCapture::prepare_keyed_page_original(
   self : Self,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  workspace : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientKeyedNativeCapturedPage,
   NativeRelationFileFailure,

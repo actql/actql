@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectIdentityIssue {
   InvalidAuthorityScope
   InvalidPreview
@@ -11,21 +12,21 @@ pub(all) enum EffectIdentityIssue {
   InvalidLimits
   CapacityExceeded
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
-const EFFECT_DISPATCH_KEY_MAX_BYTES : Int = 1000000
+const EFFECT_DISPATCH_KEY_MAX_BYTES : Int32 = 1000000
 
 ///|
-const EFFECT_DISPATCH_KEY_MAX_NODES : Int = 1000
+const EFFECT_DISPATCH_KEY_MAX_NODES : Int32 = 1000
 
 ///|
-const EFFECT_DISPATCH_KEY_MAX_DEPTH : Int = 32
+const EFFECT_DISPATCH_KEY_MAX_DEPTH : Int32 = 32
 
 ///|
 /// Existing constructor ceilings, not a reservation or an authority grant.
 /// Callers use the same codec bounds instead of guessing a smaller profile.
-pub fn effect_dispatch_key_codec_limits() -> (Int, Int, Int) {
+pub fn effect_dispatch_key_codec_limits() -> (Int32, Int32, Int32) {
   (
     EFFECT_DISPATCH_KEY_MAX_BYTES,
     EFFECT_DISPATCH_KEY_MAX_NODES,
@@ -56,7 +57,7 @@ fn effect_cid_valid(value : String) -> Bool {
 }
 
 ///|
-fn canonical_bounded_text(value : String, max_bytes : Int) -> Bool {
+fn canonical_bounded_text(value : String, max_bytes : Int32) -> Bool {
   if value.is_empty() || max_bytes < 1 || value.length() > max_bytes {
     return false
   }
@@ -70,9 +71,9 @@ fn canonical_bounded_text(value : String, max_bytes : Int) -> Bool {
 ///|
 fn effect_canonical_json_value(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@json.CanonicalValue, EffectIdentityIssue] {
   if wire.is_empty() || @utf8.encode(wire).length() > max_bytes {
     return Err(InvalidRowKey)
@@ -105,7 +106,7 @@ fn effect_canonical_json_value(
 pub fn prepare_logical_request_scope(
   authority_scope_cid : String,
   caller_request_id : String,
-  max_caller_bytes : Int,
+  max_caller_bytes : Int32,
 ) -> Result[LogicalRequestScope, EffectIdentityIssue] {
   match
     @request_scope.prepare_logical_request_scope(
@@ -129,9 +130,9 @@ pub fn prepare_effect_dispatch_key(
   scope : LogicalRequestScope,
   effect_preview_cid : String,
   row_or_item_key_wire : String,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Result[EffectDispatchKey, EffectIdentityIssue] {
   if max_key_bytes < 1 ||
     max_key_bytes > EFFECT_DISPATCH_KEY_MAX_BYTES ||

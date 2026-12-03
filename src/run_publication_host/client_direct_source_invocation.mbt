@@ -24,9 +24,9 @@ pub fn issue_client_effect_direct_sources_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -77,9 +77,9 @@ fn issue_client_direct_source_observation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -105,9 +105,9 @@ fn prepare_client_direct_source_observation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientDirectSourceObservation, @publication.RunEvidenceValueIssue] {
   let original = match
     prepare_client_direct_source_inputs(
@@ -151,9 +151,9 @@ pub fn prepare_client_effect_direct_sources_publication(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectDirectSourcesPublication,
   @publication.RunEvidenceValueIssue,
@@ -202,7 +202,7 @@ pub fn prepare_client_effect_direct_sources_publication(
 fn client_direct_source_input_coverage(
   prepared : PreparedClientProgram,
   occurrences : ClientDirectAcquisitionOccurrences,
-  count : Int,
+  count : Int32,
   preconsumer : Bool,
 ) -> Bool {
   if !preconsumer {
@@ -232,10 +232,10 @@ fn prepare_client_direct_source_inputs(
   inputs : Array[@publication.RunEvidenceValue],
   authority_scope_cid : String,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  preconsumer? : Bool = false,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  preconsumer~ : Bool = false,
 ) -> Result[ClientDirectSourceInputs, @publication.RunEvidenceValueIssue] {
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(@publication.RunEvidenceInvalidLimits)
@@ -376,9 +376,9 @@ pub fn prepare_client_effect_source_unit_inputs(
   inputs : Array[@publication.RunEvidenceValue],
   authority_scope_cid : String,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectSourceUnitInputs, @publication.RunEvidenceValueIssue] {
   if !physical_equal(compilation.owner, prepared) ||
     !client_direct_acquisition_occurrences_match_effect_program(

@@ -12,7 +12,7 @@ test "caller claim refuses autocommit without consuming the original ordinal" {
 
 ///|
 #borrow(database)
-extern "C" fn suppress_fresh_insert(database : Database) -> Int = "actql_native_sqlite_test_suppress_fresh_insert"
+extern "C" fn suppress_fresh_insert(database : Database) -> Int32 = "actql_native_sqlite_test_suppress_fresh_insert"
 
 ///|
 test "a suppressed fresh record requires rollback of the earlier caller write" {

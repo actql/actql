@@ -1,7 +1,7 @@
 ///|
 fn sdk_terminal_issue(
-  issue : @local_run.LocalSDKDeliveryTerminalIssue[Int],
-) -> Int {
+  issue : @local_run.LocalSDKDeliveryTerminalIssue[Int32],
+) -> Int32 {
   match issue {
     Current(issue) => sdk_payload_codec_issue(issue)
     Observation(Observation(code))
@@ -22,7 +22,7 @@ fn sdk_terminal_observe(
   value : Instance,
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
-) -> Int {
+) -> Int32 {
   guard sdk_delivery_terminal(first) is Some(terminal) &&
     retained_sdk_read_request(value, first) is Some(request) else {
     return -33
@@ -62,9 +62,9 @@ fn sdk_terminal_observe(
 /// retry, read payload, issue a candidate or change original Run state.
 pub fn observe_publication_sdk_terminal(
   nonce : Int64,
-  first_handle : Int,
-  current_configuration : Int,
-) -> Int {
+  first_handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(first_handle) is Some(first) &&
     first.projection is Some(SDKReadDeliveryStorage(_, run)) else {
@@ -104,15 +104,15 @@ fn[T] with_sdk_terminal_read(
   value : Instance,
   output : StoredPublicationCommitExport,
   first : StoredPublicationCommitExport,
-  run : Int,
-  configuration : Int,
-  targets : Array[(String, String, Int)],
+  run : Int32,
+  configuration : Int32,
+  targets : Array[(String, String, Int32)],
   encoding : @local_run.LocalSDKPayloadEncoding,
   consume : (
     OriginalSDKReadContext,
-    (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-  ) -> Result[T, Int],
-) -> Result[T, Int] {
+    (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+  ) -> Result[T, Int32],
+) -> Result[T, Int32] {
   if value.publications.get(first.publication) is None {
     return with_saved_sdk_delivery_body(
       value,
@@ -151,8 +151,8 @@ fn sdk_terminal_finish_current(
   value : Instance,
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
-  configuration : Int,
-) -> Int {
+  configuration : Int32,
+) -> Int32 {
   if context.closed_saved_read {
     // The Host still checks that same Reader at export return and before the
     // physical COMMIT. The other transaction must admit its own observation.
@@ -171,12 +171,12 @@ fn sdk_terminal_finish_current(
 /// transaction; it remains precommit validation, never a durable ACK.
 pub fn produce_publication_sdk_terminal_storage(
   nonce : Int64,
-  handle : Int,
-  first_handle : Int,
+  handle : Int32,
+  first_handle : Int32,
   observed_at_ms : Int64,
-  current_configuration : Int,
-  mode : Int,
-) -> Int {
+  current_configuration : Int32,
+  mode : Int32,
+) -> Int32 {
   if mode != 0 && mode != 1 {
     return -3
   }
@@ -232,11 +232,11 @@ fn sdk_terminal_validate_applied(
   value : Instance,
   output : StoredPublicationCommitExport,
   first : StoredPublicationCommitExport,
-  run : Int,
-  configuration : Int,
-  holder : Int,
+  run : Int32,
+  configuration : Int32,
+  holder : Int32,
   terminal : @local_run.LocalSDKDeliveryTerminal,
-) -> Result[@local_run.LocalSDKTerminalApplied, Int] {
+) -> Result[@local_run.LocalSDKTerminalApplied, Int32] {
   let (serial, journal) = output.sdk_delivery_write
   guard serial > 0L && retained_sdk_read_request(value, first) is Some(request) else {
     return Err(-41)
@@ -300,9 +300,9 @@ fn sdk_terminal_validate_applied(
 /// validated the same record, head and receipt when applicable.
 pub fn confirm_publication_sdk_terminal_commit(
   nonce : Int64,
-  handle : Int,
-  first_handle : Int,
-) -> Int {
+  handle : Int32,
+  first_handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&
     value.commit_exports.get(first_handle) is Some(first) else {
@@ -339,14 +339,14 @@ fn sdk_terminal_prepare_output(
   value : Instance,
   output : StoredPublicationCommitExport,
   first : StoredPublicationCommitExport,
-  run : Int,
+  run : Int32,
   encoding : @local_run.LocalSDKPayloadEncoding,
   observed_at_ms : Int64,
   cancelled : Bool,
-  configuration : Int,
-  first_handle : Int,
-  output_handle : Int,
-) -> Int {
+  configuration : Int32,
+  first_handle : Int32,
+  output_handle : Int32,
+) -> Int32 {
   let targets = match sdk_first_delivery(first) {
     Some(prepared) => @local_run.sdk_read_delivery_phase_rows(prepared)
     None => []

@@ -4,7 +4,7 @@
 /// source and projection; the opaque occurrence fixes the live capture.
 struct ClientEffectLocalTableDefinition {
   owner : PreparedClientEffectComputation
-  unit : Int
+  unit : Int32
   occurrence : @execution.ManagedTableInputOccurrence
   name : String
   unit_definition_cid : String
@@ -37,10 +37,10 @@ fn emit_client_effect_local_table_definition(
 pub fn issue_captured_client_effect_local_table_definition(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  member_index : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalTableDefinition,
   ClientEffectLocalResultDefinitionIssue,

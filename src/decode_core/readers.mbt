@@ -1,7 +1,17 @@
 ///|
 fn issue(cursor : Cursor, kind : IssueKind) -> Issue {
   let node = cursor.tree[cursor.index]
-  at(cursor.tree, node.parent, node.edge, node.span, kind)
+  {
+    kind,
+    path: issue_path_at(
+      cursor.tree,
+      node.parent,
+      node.edge,
+      node.path_depth,
+      None,
+    ),
+    span: node.span,
+  }
 }
 
 ///|
@@ -34,10 +44,20 @@ pub fn cursor_path(cursor : Cursor) -> Array[PathSegment] {
 }
 
 ///|
+/// Return the detached path for an issue, including a final key if supplied.
+pub fn cursor_issue_path(
+  cursor : Cursor,
+  key? : String,
+) -> FixedArray[PathSegment] {
+  let node = cursor.tree[cursor.index]
+  issue_path_at(cursor.tree, node.parent, node.edge, node.path_depth, key)
+}
+
+///|
 pub fn open_object(cursor : Cursor) -> Result[ObjectView, Issue] {
   match cursor.tree[cursor.index].value {
     ObjectValue(entries) => {
-      let fields : Map[String, Int] = Map([])
+      let fields : Map[String, Int32] = Map([])
       for entry in entries {
         fields[entry.key] = entry.index
       }
@@ -210,7 +230,7 @@ pub fn safe_integer(cursor : Cursor) -> Result[Int64, Issue] {
 }
 
 ///|
-pub fn int32(cursor : Cursor) -> Result[Int, Issue] {
+pub fn int32(cursor : Cursor) -> Result[Int32, Issue] {
   match finite_number(cursor) {
     Err(error) => Err(error)
     Ok(value) =>

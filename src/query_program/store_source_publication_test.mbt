@@ -86,30 +86,30 @@ test "Host STORE publication binds original Catalog Mapping and installation" {
     )
     .unwrap()
     .unwrap()
-  let selected = resolve_store_target_binding(
+  let selected = @query_program.resolve_store_target_binding(
     publication,
     store_target_alias().name,
     100,
   ).unwrap()
   assert_eq(
-    resolved_store_target(selected),
+    @query_program.resolved_store_target(selected),
     ("connector://storage/archive", "mapping:fixture.archive.v1"),
   )
   assert_true(
     physical_equal(
-      store_target_publication_environment(publication),
+      @query_program.store_target_publication_environment(publication),
       @check.checking_environment_wire(environment),
     ),
   )
   let command = @environment.store_command_target(
-    resolved_store_target_command(selected).unwrap(),
+    @query_program.resolved_store_target_command(selected).unwrap(),
   )
   assert_eq(
     @environment.command_target_id(command),
     "command:fixture.upload.v1",
   )
   assert_eq(
-    resolved_store_target_identity(selected),
+    @query_program.resolved_store_target_identity(selected),
     (
       @check.checking_environment_cid(environment),
       "sha256:8cb37a084de7d9c2092baffabb3ab29a8663aad8ad9a4b9d806e15fd98e77295",
@@ -134,12 +134,12 @@ test "Host STORE publication preserves canonical relation-store and ambiguity" {
     )
     .unwrap()
     .unwrap()
-  let selected = resolve_store_target_binding(
+  let selected = @query_program.resolve_store_target_binding(
     publication,
     store_target_alias().name,
     100,
   ).unwrap()
-  assert_true(resolved_store_target_command(selected) is None)
+  assert_true(@query_program.resolved_store_target_command(selected) is None)
   let environment = store_source_environment("ambiguous")
   let publication = @source_publication.published_store_targets(
       environment,
@@ -148,7 +148,11 @@ test "Host STORE publication preserves canonical relation-store and ambiguity" {
     .unwrap()
     .unwrap()
   assert_eq(
-    resolve_store_target_binding(publication, store_target_alias().name, 100).unwrap_err(),
+    @query_program.resolve_store_target_binding(
+      publication,
+      store_target_alias().name,
+      100,
+    ).unwrap_err(),
     AmbiguousMapping,
   )
 }
@@ -254,12 +258,12 @@ test "Host STORE collection retains create none without inventing a row identity
     )
     .unwrap()
     .unwrap()
-  let selected = resolve_store_target_binding(
+  let selected = @query_program.resolve_store_target_binding(
     publication,
     store_target_alias().name,
     100,
   ).unwrap()
-  let mapping = resolved_store_target_mapping(selected)
+  let mapping = @query_program.resolved_store_target_mapping(selected)
   assert_true(@environment.mapping_shape_primary_identity(mapping) is None)
   assert_eq(
     @environment.mapping_supports_operation(mapping, "create", "none", 100).unwrap().0,
@@ -269,7 +273,7 @@ test "Host STORE collection retains create none without inventing a row identity
     @environment.mapping_supports_operation(mapping, "store", "none", 100).unwrap().0,
     false,
   )
-  let pair = resolved_store_target_command(selected).unwrap()
+  let pair = @query_program.resolved_store_target_command(selected).unwrap()
   assert_eq(
     @environment.store_command_mapping_operation(pair),
     ("create", "none"),
@@ -312,7 +316,11 @@ test "Host STORE collection retains create none without inventing a row identity
     .unwrap()
     .unwrap()
   assert_eq(
-    resolve_store_target_binding(publication, store_target_alias().name, 100).unwrap_err(),
+    @query_program.resolve_store_target_binding(
+      publication,
+      store_target_alias().name,
+      100,
+    ).unwrap_err(),
     UnresolvedMapping,
   )
   let foreign = store_source_environment("collectionForeignCatalog")

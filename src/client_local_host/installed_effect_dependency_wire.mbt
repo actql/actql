@@ -3,10 +3,10 @@
 // controls are prepaid by the managed group; no tree/admission is issued.
 fn installed_effect_dependency_wire_geometry(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> @source.JsonSourceGeometry? {
   if wire.length() == 2147483647 || !work(wire.length() + 1) {
     return None
@@ -39,12 +39,12 @@ fn installed_effect_dependency_wire_geometry(
 // entry credit is obtained from these byte quantities.
 fn installed_effect_dependency_wire_capacity(
   geometry : @source.JsonSourceGeometry,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
-  let nodes = Int::min(geometry.node_upper, max_nodes)
-  let depth = Int::max(1, Int::min(geometry.depth_upper, max_depth))
+  let nodes = Int32::min(geometry.node_upper, max_nodes)
+  let depth = Int32::max(1, Int32::min(geometry.depth_upper, max_depth))
   guard nodes > 0 &&
     geometry.input_bytes > 0 &&
     @source.json_source_geometry_construction_extent(geometry, nodes, depth)
@@ -71,11 +71,11 @@ fn installed_effect_dependency_wire_capacity(
     bytes: output_bytes,
     nodes,
     depth,
-    arrays: Int::min(geometry.arrays, nodes),
-    objects: Int::min(geometry.objects, nodes),
-    fields: Int::min(geometry.fields, nodes - 1),
-    largest_object: Int::min(geometry.fields, nodes - 1),
-    strings: Int::min(geometry.quoted_tokens, nodes),
+    arrays: Int32::min(geometry.arrays, nodes),
+    objects: Int32::min(geometry.objects, nodes),
+    fields: Int32::min(geometry.fields, nodes - 1),
+    largest_object: Int32::min(geometry.fields, nodes - 1),
+    strings: Int32::min(geometry.quoted_tokens, nodes),
     text_units: Int64::min(normalized, 2147483647L).to_int(),
   }
   guard installed_effect_dependency_body_capacity(shaped) is Some(body) &&
@@ -116,11 +116,11 @@ fn installed_effect_dependency_wire_capacity(
 fn installed_effect_dependency_original_relation_geometry(
   wire : String,
   cid : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   observed : @source.JsonSourceGeometry,
-  work : (Int) -> Bool,
+  work : (Int32) -> Bool,
 ) -> @encode.EncodingConstructionGeometry? {
   if bytes != observed.input_bytes ||
     nodes < 1 ||
@@ -137,11 +137,11 @@ fn installed_effect_dependency_original_relation_geometry(
     bytes,
     nodes,
     depth,
-    arrays: Int::min(observed.arrays, nodes),
-    objects: Int::min(observed.objects, nodes),
-    fields: Int::min(observed.fields, nodes - 1),
-    largest_object: Int::min(observed.fields, nodes - 1),
-    strings: Int::min(observed.quoted_tokens, nodes),
+    arrays: Int32::min(observed.arrays, nodes),
+    objects: Int32::min(observed.objects, nodes),
+    fields: Int32::min(observed.fields, nodes - 1),
+    largest_object: Int32::min(observed.fields, nodes - 1),
+    strings: Int32::min(observed.quoted_tokens, nodes),
     // The exact original canonical preimage cannot expand under NFC/LF or
     // canonical escaping. Raw quoted spelling still conservatively bounds
     // decoded text; no untrusted/raw body gets this conclusion.
@@ -154,7 +154,7 @@ fn installed_effect_dependency_original_relation_geometry(
 // Use the existing hashing owner's complete constructor/finish recipe, not a
 // hand-picked byte allowance. No data-sized buffer is made by text_hex.
 fn installed_effect_dependency_original_hash_capacity(
-  originals : Int,
+  originals : Int32,
 ) -> @execution.ExecutionCapacity? {
   if originals < 0 {
     return None

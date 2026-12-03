@@ -2,7 +2,7 @@
 // Existing independently authored Source/Compute fixture. No Provider I/O or
 // installed Host ceiling is established by this portable owner test.
 fn single_installed_prepared(
-  document? : String = source_query_original_document,
+  document~ : String = source_query_original_document,
 ) -> @publication_host.PreparedClientProgram {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
@@ -23,8 +23,8 @@ fn single_installed_prepared(
 fn single_installed_ledger(
   prepared : @publication_host.PreparedClientProgram,
   capacity : ClientInstalledCaptureCapacity,
-  transfer? : Int64 = 4096L,
-  execution? : Int64 = 4096L,
+  transfer~ : Int64 = 4096L,
+  execution~ : Int64 = 4096L,
 ) -> @resources.Ledger? {
   let source_contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,

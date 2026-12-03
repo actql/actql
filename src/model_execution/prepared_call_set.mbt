@@ -16,7 +16,7 @@ pub struct ModelPreparedCallSet {
 pub struct ModelCallEntry {
   prepared : ModelPreparedCallSet
   progress : ModelSlotProgress
-  slot : Int
+  slot : Int32
   trace : ModelAttemptTrace
   admission : @publication_host.ClientInferDispatchAdmission
   mut acknowledgement : ModelCallEntryAcknowledgement?
@@ -69,7 +69,7 @@ fn prepared_model_current(value : ModelPreparedCallSet) -> Bool {
 }
 
 ///|
-pub fn prepared_model_call_count(value : ModelPreparedCallSet) -> Int? {
+pub fn prepared_model_call_count(value : ModelPreparedCallSet) -> Int32? {
   if prepared_model_current(value) {
     Some(value.owner.state.requests.length())
   } else {
@@ -80,7 +80,7 @@ pub fn prepared_model_call_count(value : ModelPreparedCallSet) -> Int? {
 ///|
 pub fn prepared_model_call_at(
   value : ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.RunEvidenceValue? {
   if !prepared_model_current(value) {
     return None
@@ -95,7 +95,7 @@ pub fn prepared_model_call_at(
 /// The original typed request, not a send capability or a reconstructed row.
 pub fn prepared_model_request(
   value : ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
 ) -> ModelRequest? {
   if !prepared_model_current(value) {
     return None
@@ -124,7 +124,7 @@ pub fn prepared_model_awaits_portable_http(
 /// reserve copy custody and authorize capture before saving these strings.
 pub fn prepared_model_physical_request(
   value : ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
 ) -> (ModelRequest, ModelPhysicalRequestEvidence)? {
   guard prepared_model_request(value, slot) is Some(request) &&
     value.owner.state.physical_plans.get(slot) is Some(plan) &&
@@ -378,7 +378,7 @@ pub fn model_call_entry_current(
 ///|
 pub fn model_call_entry_originals(
   entry : ModelCallEntry,
-) -> (Int, String, String, String)? {
+) -> (Int32, String, String, String)? {
   if !model_call_entry_current(entry, entry.prepared) {
     return None
   }
@@ -417,7 +417,7 @@ pub fn prepared_model_scope(
 pub struct ModelCallSettlement {
   owner : ModelExecution
   progress : ModelSlotProgress
-  slot : Int
+  slot : Int32
 }
 
 ///|
@@ -435,7 +435,7 @@ pub fn model_call_settlement(
 }
 
 ///|
-pub fn model_call_settlement_slot(value : ModelCallSettlement) -> Int? {
+pub fn model_call_settlement_slot(value : ModelCallSettlement) -> Int32? {
   let state = value.owner.state
   if model_slot_progress_owned(state, value.progress) &&
     value.progress.settlement == Some(value.slot) &&

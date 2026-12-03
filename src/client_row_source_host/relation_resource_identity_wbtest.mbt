@@ -4,13 +4,13 @@ fn relation_resource_identity_fixture(identity : Json?) -> String raise {
     #|{"id":{"nullable":false,"type":"string"},"resource":{"nullable":false,"resource_kind":"file","type":"resource_ref"},"version":{"nullable":false,"type":"string"}}
   let schema = @identity.from_json(@json.parse(fields), 1000, 32, 100000)
   let view : Map[String, Json] = {
-    "resource": "files".to_json(),
-    "resource_kind": "file".to_json(),
-    "schema_wire": fields.to_json(),
-    "schema_cid": @identity.cid_value(schema, 100000, 1000, 32).to_json(),
+    "resource": Json("files"),
+    "resource_kind": Json("file"),
+    "schema_wire": Json(fields),
+    "schema_cid": Json(@identity.cid_value(schema, 100000, 1000, 32)),
   }
   if identity is Some(body) {
-    view["resource_identity_wire"] = body.stringify().to_json()
+    view["resource_identity_wire"] = Json(body.stringify())
   }
   ({ "views": [Json::object(view)] } : Json).stringify()
 }
@@ -85,7 +85,7 @@ test "relation Resource identity refuses changed fields kinds topology and extra
     ] {
     let contract = relation_resource_identity_contract()
     guard contract is Object(entries) else { fail("identity object") }
-    entries[field] = value.to_json()
+    entries[field] = Json(value)
     assert_true(
       restore_relation_row_declaration(
         "drive",
@@ -115,10 +115,9 @@ test "relation Resource identity validates its complete bounded wire without eva
     )
   }
   guard contract is Object(entries) else { fail("identity object") }
-  entries["provider_namespace"] = String::make(
-    declaration_limits.max_bytes + 1,
-    'a',
-  ).to_json()
+  entries["provider_namespace"] = Json(
+    String::make(declaration_limits.max_bytes + 1, 'a'),
+  )
   assert_true(
     restore_relation_row_declaration(
       "drive",

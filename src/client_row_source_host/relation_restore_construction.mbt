@@ -3,10 +3,10 @@
 // nor decodes nested strings. Punctuation inside strings deliberately counts
 // too, so malformed input and detached JSON cannot understate the node bound.
 priv struct RelationRestoreWireGeometry {
-  bytes : Int
-  units : Int
-  nodes : Int
-  depth : Int
+  bytes : Int32
+  units : Int32
+  nodes : Int32
+  depth : Int32
 }
 
 ///|
@@ -25,9 +25,9 @@ fn relation_restore_wire_geometry(
   for index in 0..<wire.length() {
     let unit = wire.code_unit_at(index).to_int()
     if unit == 123 || unit == 91 {
-      nodes = Int::min(declaration_limits.max_nodes, nodes + 2)
+      nodes = Int32::min(declaration_limits.max_nodes, nodes + 2)
     } else if unit == 58 || unit == 44 || unit == 92 {
-      nodes = Int::min(declaration_limits.max_nodes, nodes + 1)
+      nodes = Int32::min(declaration_limits.max_nodes, nodes + 1)
     }
     if quoted {
       if escaped {
@@ -41,16 +41,16 @@ fn relation_restore_wire_geometry(
       quoted = true
     } else if unit == 123 || unit == 91 {
       depth += 1
-      maximum = Int::max(maximum, depth)
+      maximum = Int32::max(maximum, depth)
     } else if unit == 125 || unit == 93 {
-      depth = Int::max(0, depth - 1)
+      depth = Int32::max(0, depth - 1)
     }
   }
   Some({
     bytes,
     units: wire.length(),
     nodes,
-    depth: Int::min(declaration_limits.max_depth, Int::max(1, maximum)),
+    depth: Int32::min(declaration_limits.max_depth, Int32::max(1, maximum)),
   })
 }
 
@@ -138,14 +138,14 @@ fn relation_restore_source(
 ) -> @execution.PreparationRepresentationUnits? {
   if indexed {
     return relation_construction_decoded_construction(
-      Int::max(1, geometry.bytes),
+      Int32::max(1, geometry.bytes),
       geometry.nodes,
       geometry.depth,
       true,
     )
   }
   guard @source.json_construction_extent(
-      Int::max(1, geometry.bytes),
+      Int32::max(1, geometry.bytes),
       geometry.nodes,
       geometry.depth,
       normalize_keys=true,
@@ -238,15 +238,15 @@ fn relation_restore_canonical(
 fn relation_restore_emission(
   bytes : Int64,
   nodes : Int64,
-  depth : Int,
+  depth : Int32,
   hash : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
   let bytes = Int64::min(bytes, declaration_limits.max_bytes.to_int64()).to_int()
   let nodes = Int64::min(nodes, declaration_limits.max_nodes.to_int64()).to_int()
-  let depth = Int::min(depth, declaration_limits.max_depth)
+  let depth = Int32::min(depth, declaration_limits.max_depth)
   guard relation_construction_writer_units(
-      Int::max(0, bytes),
-      Int::max(1, nodes),
+      Int32::max(0, bytes),
+      Int32::max(1, nodes),
       depth,
     )
     is Some(writer) else {
@@ -255,7 +255,7 @@ fn relation_restore_emission(
   if !hash {
     return Some(writer)
   }
-  guard @encode.hash_writer_construction_inventory(Int::max(1, nodes), depth)
+  guard @encode.hash_writer_construction_inventory(Int32::max(1, nodes), depth)
     is Some(hasher) else {
     return None
   }
@@ -386,8 +386,8 @@ fn relation_restore_inputs_inventory(
   connector_id : String,
   registration : String,
   version : String,
-  count : Int,
-  view_at : (Int) -> (
+  count : Int32,
+  view_at : (Int32) -> (
     String,
     String,
     String,
@@ -396,7 +396,7 @@ fn relation_restore_inputs_inventory(
     String?,
     String?,
   ),
-  local_file_root? : String? = None,
+  local_file_root~ : String? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   if count < 1 ||
     count > declaration_limits.max_views ||
@@ -453,9 +453,9 @@ fn relation_restore_inputs_inventory(
     // failed prefix can construct every input field, not only 1024 outputs.
     let fields = schema.nodes.to_int64()
     field_count += fields
-    largest_depth = Int::max(
+    largest_depth = Int32::max(
       largest_depth,
-      Int::max(schema.depth, Int::max(request.depth, facts.depth)),
+      Int32::max(schema.depth, Int32::max(request.depth, facts.depth)),
     )
     // validate_result_schema_wire: distinct Source parser, canonical tree,
     // SHA/text writers. The actual schema reader then parses/indexes again.
@@ -576,7 +576,7 @@ fn relation_restore_inputs_inventory(
         return None
       }
       input_bytes += value.bytes.to_int64()
-      largest_depth = Int::max(largest_depth, value.depth)
+      largest_depth = Int32::max(largest_depth, value.depth)
       if !relation_restore_body(parts, value, false) {
         return None
       }
@@ -596,7 +596,7 @@ fn relation_restore_inputs_inventory(
         acquisition_nodes,
         declaration_limits.max_nodes.to_int64(),
       ).to_int(),
-      depth: Int::min(largest_depth + 2, declaration_limits.max_depth),
+      depth: Int32::min(largest_depth + 2, declaration_limits.max_depth),
     }
     if !relation_restore_add(
         parts,
@@ -624,7 +624,7 @@ fn relation_restore_inputs_inventory(
         return None
       }
       input_bytes += value.bytes.to_int64()
-      largest_depth = Int::max(largest_depth, value.depth)
+      largest_depth = Int32::max(largest_depth, value.depth)
       if !relation_restore_body(parts, value, false) ||
         !relation_restore_add(parts, relation_restore_shape_validator(value)) {
         return None
@@ -694,7 +694,7 @@ fn relation_restore_inputs_inventory(
     }
     catalog_bytes += bytes
     catalog_nodes += nodes
-    largest_depth = Int::max(largest_depth, 3)
+    largest_depth = Int32::max(largest_depth, 3)
     export_text += text + "\"command_bodies\":[],".length().to_int64()
     2L
   } else {
@@ -809,7 +809,7 @@ fn relation_restore_inputs_read_inventory(
 // identity geometry per view. Each can keep at most 64 small geometry/extent
 // records before composition, including the nested reader and writer quotes.
 fn relation_restore_inputs_quote_inventory(
-  views : Int,
+  views : Int32,
 ) -> @execution.PreparationRepresentationUnits {
   let parts = 64L + 64L * views.to_int64()
   {

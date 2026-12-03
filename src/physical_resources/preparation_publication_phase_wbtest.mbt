@@ -10,7 +10,7 @@ test "publication phase preserves same token exact capacity and all borrower ret
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     30L,
@@ -68,7 +68,7 @@ test "publication phase latches reentry and rejects stopped original growth" {
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     30L,
@@ -147,7 +147,7 @@ test "publication phase cannot construct after callback cuts last original borro
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     30L,
@@ -210,7 +210,7 @@ test "publication selected borrower cannot be replaced by another live slot duri
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     30L,
@@ -270,7 +270,7 @@ test "body reserved extents are exact original DATA without another current obse
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     30L,

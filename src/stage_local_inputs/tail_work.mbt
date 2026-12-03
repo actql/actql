@@ -4,7 +4,7 @@
 /// nested parser/UTF work is not invented from this scalar policy amount.
 pub fn local_environment_tail_work_bound(
   read : LocalEnvironmentPreparation,
-) -> Int? {
+) -> Int32? {
   match read.state {
     ReadDeclaration(0) | AssembleStages => Some(read.work)
     _ => None
@@ -19,7 +19,7 @@ pub fn local_environment_tail_work_bound(
 /// The outer parent retains completed debits and the failed peak until clear.
 pub fn observe_advance_local_environment_tail(
   read : LocalEnvironmentPreparation,
-) -> (LocalEnvironmentPhase, Int?) {
+) -> (LocalEnvironmentPhase, Int32?) {
   match read.state {
     ReadDeclaration(_) => {
       let phase = advance_local_environment_preparation(read)

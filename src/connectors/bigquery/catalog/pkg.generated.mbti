@@ -22,9 +22,9 @@ pub fn column_name(ColumnDescription) -> String
 
 pub fn column_type(ColumnDescription) -> String
 
-pub fn description_column(TableDescription, Int) -> ColumnDescription?
+pub fn description_column(TableDescription, Int32) -> ColumnDescription?
 
-pub fn description_column_count(TableDescription) -> Int
+pub fn description_column_count(TableDescription) -> Int32
 
 pub fn description_declared_key(TableDescription) -> Array[String]
 
@@ -34,7 +34,7 @@ pub fn description_original(TableDescription) -> (String, String, String)
 
 pub fn generate_read_declaration(ReadProjection, String, String, String, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @client_row_source_host.RowHostIssue]
 
-pub fn prepare_query_job_material(ReadProjection, QueryJob, Int64, Int) -> Result[QueryJobMaterial, QueryIssue]
+pub fn prepare_query_job_material(ReadProjection, QueryJob, Int64, Int32) -> Result[QueryJobMaterial, QueryIssue]
 
 pub fn prepare_read_projection(TableDescription, Array[String], DescriptionLimits) -> Result[ReadProjection, DescriptionIssue]
 
@@ -44,7 +44,7 @@ pub fn project_query_page(ReadProjection, QueryJob, Bytes, QueryLimits) -> Resul
 
 pub fn project_table_description(TableTarget, Bytes, DescriptionLimits) -> Result[TableDescription, DescriptionIssue]
 
-pub fn query_job(String, String, String, Int) -> Result[QueryJob, QueryIssue]
+pub fn query_job(String, String, String, Int32) -> Result[QueryJob, QueryIssue]
 
 pub fn query_job_material_body(QueryJobMaterial) -> String
 
@@ -54,7 +54,7 @@ pub fn query_job_observation_state(QueryJobObservation, QueryJobMaterial) -> (Bo
 
 pub fn query_job_reference(QueryJob) -> (String, String, String)
 
-pub fn query_page_cell(QueryPage, Int, Int) -> @value_admission.CheckedValue?
+pub fn query_page_cell(QueryPage, Int32, Int32) -> @value_admission.CheckedValue?
 
 pub fn query_page_matches_original(QueryPage, ReadProjection, QueryJob) -> Bool
 
@@ -62,11 +62,11 @@ pub fn query_page_next_token(QueryPage) -> String?
 
 pub fn query_page_response_sha256(QueryPage) -> String
 
-pub fn query_page_row_count(QueryPage) -> Int
+pub fn query_page_row_count(QueryPage) -> Int32
 
 pub fn query_page_total_rows(QueryPage) -> Int64
 
-pub fn read_declaration_construction_capacity(Int, Int, Int, Int, Int, Int, DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
+pub fn read_declaration_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn read_projection_fields(ReadProjection) -> Array[String]
 
@@ -76,7 +76,7 @@ pub fn read_projection_schema(ReadProjection) -> (String, String)
 
 pub fn read_projection_statement(ReadProjection) -> String
 
-pub fn table_target(String, String, String, Int) -> Result[TableTarget, DescriptionIssue]
+pub fn table_target(String, String, String, Int32) -> Result[TableTarget, DescriptionIssue]
 
 // Errors
 
@@ -85,6 +85,7 @@ pub struct ColumnDescription {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DescriptionIssue {
   InvalidLimits
   DescriptionLimit
@@ -98,17 +99,18 @@ pub(all) enum DescriptionIssue {
   UnknownColumn(String)
   UnsupportedColumn(String, String)
   InvalidContract(String)
-} derive(Eq, @debug.Debug)
-
-pub(all) struct DescriptionLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_fields : Int
-  max_name_bytes : Int
-  max_schema_bytes : Int
 }
 
+pub(all) struct DescriptionLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_fields : Int32
+  max_name_bytes : Int32
+  max_schema_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum QueryIssue {
   InvalidQueryLimits
   QueryLimit
@@ -120,7 +122,7 @@ pub(all) enum QueryIssue {
   QuerySchemaMismatch(String)
   InvalidQueryCell(String)
   QueryValueAdmission(String, @value_admission.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct QueryJob {
   // private fields
@@ -136,12 +138,12 @@ pub struct QueryJobObservation {
 
 pub(all) struct QueryLimits {
   description : DescriptionLimits
-  max_rows : Int
+  max_rows : Int32
   max_total_rows : Int64
-  max_value_nodes : Int
-  max_value_text_bytes : Int
-  max_job_bytes : Int
-  max_page_token_bytes : Int
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
+  max_job_bytes : Int32
+  max_page_token_bytes : Int32
 }
 
 pub struct QueryPage {

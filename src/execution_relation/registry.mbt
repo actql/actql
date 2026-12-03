@@ -7,19 +7,20 @@ struct RegisteredRelationContracts {
 
 ///|
 pub(all) struct RegistryLimits {
-  max_body_bytes : Int
-  max_body_nodes : Int
-  max_body_depth : Int
+  max_body_bytes : Int32
+  max_body_nodes : Int32
+  max_body_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RegistryIssue {
   InvalidRegistryLimits
   RegistryBodyLimit
   ValuesContractBodyLimit
   UnsupportedRegistry
   ValuesContractMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Both arguments are already admitted immutable canonical values. Raw artifact

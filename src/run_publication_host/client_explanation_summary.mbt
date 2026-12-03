@@ -4,20 +4,20 @@
 pub struct ClientExplanationSummaryClause {
   kind : String
   text : String
-  context_items : Array[Int]
+  context_items : Array[Int32]
   step_ids : Array[String]
 }
 
 ///|
 pub enum ClientExplanationNarrativeItem {
-  ContextItem(Int)
-  FactStep(Int, String)
+  ContextItem(Int32)
+  FactStep(Int32, String)
 }
 
 ///|
 fn explanation_summary_append_separator(
   text : ExplanationNarrativeText,
-  index : Int,
+  index : Int32,
 ) -> Unit raise ClientExplanationNarrativeIssue {
   if index > 0 {
     text.say(", ", "、")
@@ -28,7 +28,7 @@ fn explanation_summary_append_separator(
 fn explanation_summary_sources(
   value : @canonical.CanonicalValue,
   text : ExplanationNarrativeText,
-  indices : Array[Int],
+  indices : Array[Int32],
 ) -> Unit raise ClientExplanationNarrativeIssue {
   let seen : Map[String, Map[String, Unit]] = Map([])
   let mut count = 0
@@ -217,10 +217,10 @@ fn explain_narrative_summary(
   Array[ClientExplanationNarrativeItem],
 ) raise ClientExplanationNarrativeIssue {
   let items : Array[ClientExplanationNarrativeItem] = []
-  let sources : Array[Int] = []
-  let models : Array[Int] = []
-  let results : Array[Int] = []
-  let effects : Array[Int] = []
+  let sources : Array[Int32] = []
+  let models : Array[Int32] = []
+  let results : Array[Int32] = []
+  let effects : Array[Int32] = []
   let joins : Array[String] = []
   let filters : Array[String] = []
   let read : ExplanationNarrativeText = { budget, out: StringBuilder(), }

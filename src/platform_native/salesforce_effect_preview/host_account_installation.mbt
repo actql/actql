@@ -37,8 +37,8 @@ pub(all) enum NativeEffectHostAccountInstallationIssue {
 /// supply Account Allow or replace the Common permission decision.
 struct NativeEffectHostAccountInstallation {
   selected : NativeEffectHostAccountFile
-  read_ceiling : Int
-  diagnostic_ceiling : Int?
+  read_ceiling : Int32
+  diagnostic_ceiling : Int32?
   // This stricter physical prerequisite creates no context, permission,
   // funding profile or cleanup acknowledgment.
   require_current_read_context : Bool
@@ -47,10 +47,10 @@ struct NativeEffectHostAccountInstallation {
 }
 
 ///|
-const HOST_ACCOUNT_READ_MAX_BYTES : Int = 1000000
+const HOST_ACCOUNT_READ_MAX_BYTES : Int32 = 1000000
 
 ///|
-fn host_account_read_ceiling_valid(read_ceiling : Int) -> Bool {
+fn host_account_read_ceiling_valid(read_ceiling : Int32) -> Bool {
   read_ceiling > 0 && read_ceiling <= HOST_ACCOUNT_READ_MAX_BYTES
 }
 
@@ -78,9 +78,9 @@ fn host_account_subject_valid(subject : NativeEffectHostAccountSubject) -> Bool 
 /// production permission callback. Production always reads the bounded file.
 fn host_account_configuration(
   selected : NativeEffectHostAccountFile,
-  read : (Int) -> Result[String, @bounded_files.NativeBoundedTextIssue],
-  read_ceiling? : Int = 1000000,
-  read_scope_current? : (() -> Bool)? = None,
+  read : (Int32) -> Result[String, @bounded_files.NativeBoundedTextIssue],
+  read_ceiling~ : Int32 = 1000000,
+  read_scope_current~ : (() -> Bool)? = None,
 ) -> Result[
   @authorization.AdmittedAccountConfiguration,
   NativeEffectHostAccountInstallationIssue,
@@ -122,12 +122,12 @@ fn host_account_configuration(
 ///|
 fn install_host_account_with_read(
   selection : NativeEffectHostAccountFile?,
-  read : (Int) -> Result[String, @bounded_files.NativeBoundedTextIssue],
-  read_ceiling? : Int = 1000000,
-  diagnostic_ceiling? : Int? = None,
-  require_current_read_context? : Bool = false,
-  on_read_failure? : ((@bounded_files.NativeBoundedTextFailure) -> Unit)? = None,
-  read_scope_current? : (() -> Bool)? = None,
+  read : (Int32) -> Result[String, @bounded_files.NativeBoundedTextIssue],
+  read_ceiling~ : Int32 = 1000000,
+  diagnostic_ceiling~ : Int32? = None,
+  require_current_read_context~ : Bool = false,
+  on_read_failure~ : ((@bounded_files.NativeBoundedTextFailure) -> Unit)? = None,
+  read_scope_current~ : (() -> Bool)? = None,
 ) -> Result[
   NativeEffectHostAccountInstallation?,
   NativeEffectHostAccountInstallationIssue,
@@ -191,11 +191,11 @@ fn install_host_account_with_read(
 /// and is not evidence of physical funding.
 pub fn install_native_effect_host_account(
   selection : NativeEffectHostAccountFile?,
-  read_ceiling? : Int = 1000000,
-  diagnostic_ceiling? : Int? = None,
-  require_current_read_context? : Bool = false,
-  on_read_failure? : ((@bounded_files.NativeBoundedTextFailure) -> Unit)? = None,
-  read_scope_current? : (() -> Bool)? = None,
+  read_ceiling~ : Int32 = 1000000,
+  diagnostic_ceiling~ : Int32? = None,
+  require_current_read_context~ : Bool = false,
+  on_read_failure~ : ((@bounded_files.NativeBoundedTextFailure) -> Unit)? = None,
+  read_scope_current~ : (() -> Bool)? = None,
 ) -> Result[
   NativeEffectHostAccountInstallation?,
   NativeEffectHostAccountInstallationIssue,
@@ -228,10 +228,10 @@ pub fn install_native_effect_host_account(
 /// this only lets the same funded Host caller retain its original failure.
 fn read_host_account_file_with_custody(
   selected : NativeEffectHostAccountFile,
-  limit : Int,
+  limit : Int32,
   on_failure : ((@bounded_files.NativeBoundedTextFailure) -> Unit)?,
-  diagnostic_ceiling? : Int? = None,
-  require_current_read_context? : Bool = false,
+  diagnostic_ceiling~ : Int32? = None,
+  require_current_read_context~ : Bool = false,
 ) -> Result[String, @bounded_files.NativeBoundedTextIssue] {
   let result = if require_current_read_context {
     guard diagnostic_ceiling is Some(ceiling) && ceiling > 0 else {
@@ -333,9 +333,9 @@ fn host_account_current_with_read(
   selected : NativeEffectHostAccountFile,
   dispatch_cid : String,
   publication : Bool,
-  read : (Int) -> Result[String, @bounded_files.NativeBoundedTextIssue],
-  read_ceiling? : Int = 1000000,
-  read_scope_current? : (() -> Bool)? = None,
+  read : (Int32) -> Result[String, @bounded_files.NativeBoundedTextIssue],
+  read_ceiling~ : Int32 = 1000000,
+  read_scope_current~ : (() -> Bool)? = None,
 ) -> Bool {
   guard host_account_configuration(
       selected,

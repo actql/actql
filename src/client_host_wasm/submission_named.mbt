@@ -1,8 +1,8 @@
 ///|
-const NAMED_SUBMISSION_KIND : Int = 31
+const NAMED_SUBMISSION_KIND : Int32 = 31
 
 ///|
-const NAMED_SUBMISSION_OUTPUT_LIMIT : Int = 4096
+const NAMED_SUBMISSION_OUTPUT_LIMIT : Int32 = 4096
 
 ///|
 fn observe_named_submission_inventory(
@@ -11,7 +11,7 @@ fn observe_named_submission_inventory(
   configuration : StoredRunConfiguration,
   current : StoredHostCurrent,
   key : @host.ClientSubmittedNameKey,
-) -> Result[@host.ClientSubmittedNameInventory, Int] {
+) -> Result[@host.ClientSubmittedNameInventory, Int32] {
   let check = () => submission_append_current(value, record, configuration)
   if physical_journal_schema(current.physical) != 1 {
     return Err(-41)
@@ -62,9 +62,9 @@ fn observe_named_submission_inventory(
 ///|
 fn named_submission_authenticator(
   current : StoredHostCurrent,
-  check : () -> Result[Unit, Int],
+  check : () -> Result[Unit, Int32],
   preimage : Bytes,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   if preimage.length() <= 0 || preimage.length() > 4096 {
     return Err(-31)
   }
@@ -90,7 +90,7 @@ fn produce_named_submission_observation(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   match submission_append_current(value, record, configuration) {
@@ -202,7 +202,7 @@ fn produce_named_submission_observation(
 ///|
 fn named_submission_observation_wire(
   named : @host.ClientSubmittedNameSelection,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   try {
     let writer = @encode.writer(NAMED_SUBMISSION_OUTPUT_LIMIT, 8, 1)
     @encode.begin_object(writer)
@@ -231,15 +231,15 @@ fn named_submission_observation_wire(
 }
 
 ///|
-const NAMED_SUBMISSION_APPEND_KIND : Int = 32
+const NAMED_SUBMISSION_APPEND_KIND : Int32 = 32
 
 ///|
-const NAMED_SUBMISSION_APPEND_LIMIT : Int = 32768
+const NAMED_SUBMISSION_APPEND_LIMIT : Int32 = 32768
 
 ///|
 priv struct StoredNamedSubmissionAppend {
   capacity : @resources.CapacityReservation
-  mut original : (Int, @host.ClientSubmittedNameKey, String, Int, Int64)?
+  mut original : (Int32, @host.ClientSubmittedNameKey, String, Int32, Int64)?
 }
 
 ///|
@@ -247,7 +247,7 @@ fn prepare_named_submission_append(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   match submission_append_current(value, record, configuration) {
@@ -397,7 +397,7 @@ fn validate_named_submission_append(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard record.produced &&
     !record.output_closed &&
     record.append_plan is NamedSubmissionAppend(held) &&

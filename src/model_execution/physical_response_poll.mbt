@@ -28,7 +28,7 @@ pub(all) struct ModelPhysicalEncodedResponse {
 /// the original Store. A CID string cannot construct this original-call view.
 pub struct ModelPhysicalChatResponse {
   priv body : String
-  priv status : Int
+  priv status : Int32
   priv transport_eof : Bool
   priv raw_response_artifact_cid : String
   priv observed_at : String
@@ -64,7 +64,7 @@ pub(all) enum ModelPhysicalCallPoll {
     ModelSavedRawReceipt,
     Int64,
     Int64,
-    ModelPhysicalCallPoll
+    ModelPhysicalCallPoll,
   )
 }
 
@@ -273,7 +273,7 @@ fn poll_model_physical_call(
 /// caller has independently established that its body cannot be decoded.
 /// A status supplies neither a transport nor a settlement proof.
 pub fn model_http_rejected_response_failure(
-  status : Int,
+  status : Int32,
 ) -> ModelProviderFailure {
   if status == 429 {
     RateLimit
@@ -290,7 +290,7 @@ pub fn model_http_rejected_response_failure(
 fn accept_saved_model_http_rejection_without_usage(
   state : ModelState,
   call : ModelPhysicalCall,
-  status : Int,
+  status : Int32,
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
   let unreported = PhysicalUnknown({ input_tokens: None, output_tokens: None, })
   if observe_model_physical_usage(state, call, unreported) is Err(issue) {

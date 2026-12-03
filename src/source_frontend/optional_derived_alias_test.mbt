@@ -15,8 +15,8 @@ test "derived optional public fixtures retain reserved CURRENT alias diagnostics
     ),
   ]
   for (source, position) in cases {
-    for format in [Format::Sql, Format::Text] {
-      guard lower(
+    for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
+      guard @source_frontend.lower(
           source,
           format,
           Some(test_context()),
@@ -28,8 +28,8 @@ test "derived optional public fixtures retain reserved CURRENT alias diagnostics
             {
               issue: Syntax("Reserved identifier requires backticks"),
               span: Some(span),
-            }
-          )
+            },
+          ),
         ) else {
         fail("the original ordinary CURRENT alias must remain refused")
       }
@@ -42,15 +42,20 @@ test "derived optional public fixtures retain reserved CURRENT alias diagnostics
 
 ///|
 test "derived optional public fixtures quote CURRENT without changing range binding" {
-  let context = bind_query_context([], "fixture.environment").unwrap()
+  let context = @source_frontend.bind_query_context([], "fixture.environment").unwrap()
   for
     source in [
       "SELECT r.x AS original,x AS `current`,y FROM (FROM (SELECT 1 AS x,20 AS y UNION ALL SELECT 2,10) base |> AS r |> SET x=x+10) ORDER BY original",
       "SELECT chosen.x AS `current`,chosen.y FROM (FROM (SELECT 1 AS x,20 AS y UNION ALL SELECT 2,10) base |> AS r |> SET x=x+10) chosen ORDER BY current",
     ] {
-    for format in [Format::Sql, Format::Text] {
+    for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
       let lowered = match
-        lower(source, format, Some(context), public_primary=true) {
+        @source_frontend.lower(
+          source,
+          format,
+          Some(context),
+          public_primary=true,
+        ) {
         Ok(value) => value
         Err(QuerySyntax(_)) => fail(source + ": QuerySyntax")
         Err(QueryLowering(UnknownColumn)) => fail(source + ": UnknownColumn")
@@ -63,9 +68,9 @@ test "derived optional public fixtures quote CURRENT without changing range bind
       assert_eq(@program.export_count(program), 1)
     }
   }
-  for format in [Format::Sql, Format::Text] {
+  for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
     assert_true(
-      parse_query(
+      @source_frontend.parse_query(
         "SELECT id,r.amount AS original,amount AS `current` FROM (FROM records |> AS r |> SET amount=99) ORDER BY id",
         format,
       )

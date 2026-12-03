@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TraversalRule {
   AdmitInputGraph
   RespectAuthoredHops
@@ -8,7 +9,7 @@ pub(all) enum TraversalRule {
   SelectMinimumEligibleNodeDepth
   OrderTraversalRows
   ShortestRule(@graph.ShortestObligation)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Future semantic checks retain the original operation and both input roles.
@@ -46,7 +47,7 @@ fn traversal_execution_check(
       ResolveShortestResources
       | ResolveShortestProfile
       | EnforceShortestOutputGuard
-      | BindShortestOutputGuard(_)
+      | BindShortestOutputGuard(_),
     ) => return Ok(None)
     // Retain the authored Shortest duty; TRAIL enumeration cannot discharge it.
     ShortestRequirement(rule) => ShortestRule(rule)

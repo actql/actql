@@ -66,7 +66,7 @@ test "prepared bounds and later original binding refuse foreign owners graphs an
       compiled, other_definition, occurrence, graph,
     )
     is Err(
-      OriginalCapacity(@publication_host.Read(@publication_host.ForeignRun))
+      OriginalCapacity(@publication_host.Read(@publication_host.ForeignRun)),
     ),
   )
   assert_true(
@@ -108,7 +108,7 @@ test "actual typed Node prepared Model bounds and late binder keep their origina
       compiled, other_definition, occurrence, graph,
     )
     is Err(
-      OriginalCapacity(@publication_host.Read(@publication_host.ForeignRun))
+      OriginalCapacity(@publication_host.Read(@publication_host.ForeignRun)),
     ),
   )
 }

@@ -11,7 +11,7 @@ struct ClientInstalledEffectOperationExtent {
   response_projection_retained : @execution.ExecutionCapacity?
   // Explicit empty header-selection contract and its successful-only return.
   // Unspecified/nonempty installations keep their original complete bound.
-  empty_response_headers : (Int, Int64)?
+  empty_response_headers : (Int32, Int64)?
   transfer_bytes : Int64
   physical_attempt : Bool
   // Pure capture templates are resolved once from the SAME completed Plan.
@@ -82,7 +82,7 @@ pub fn prepare_installed_effect_discarded_projection_extent(
 /// The transport/header peak stays full; no nonempty-name counting is selected.
 pub fn prepare_installed_effect_empty_response_headers_extent(
   original : ClientInstalledEffectOperationExtent,
-  max_header_bytes : Int,
+  max_header_bytes : Int32,
 ) -> Result[
   ClientInstalledEffectOperationExtent,
   ClientInstalledManagedRunIssue,
@@ -228,9 +228,9 @@ pub fn prepare_installed_effect_capture_recipe_extent(
 pub fn prepare_installed_effect_host_input_capture_recipe_extent(
   operation : String,
   recipe : Array[@execution.ExecutionCapacity],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientInstalledEffectOperationExtent,
   ClientInstalledManagedRunIssue,
@@ -317,7 +317,7 @@ fn resolve_installed_effect_id_extent(
 ///|
 fn resolve_installed_effect_capture_extent(
   original : ClientInstalledEffectOperationExtent,
-  rows : Int,
+  rows : Int32,
 ) -> ClientInstalledEffectOperationExtent? {
   let original = match original.maximum {
     None => original
@@ -371,8 +371,8 @@ fn resolve_installed_effect_capture_extent(
 /// These are implementation facts, not mandatory public profile knobs.
 struct ClientInstalledEffectOperationDemand {
   prepared : @publication_host.PreparedClientEffectComputation
-  member_index : Int
-  stage_index : Int
+  member_index : Int32
+  stage_index : Int32
   effect_id : String
   member_extents : Array[ClientInstalledEffectOperationExtent]
   row_extents : Array[ClientInstalledEffectOperationExtent]
@@ -385,7 +385,7 @@ struct ClientInstalledEffectOperationDemand {
 ///|
 pub fn prepare_installed_effect_operation_demand(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage_index : Int,
+  stage_index : Int32,
   effect_id : String,
   member_extents : Array[ClientInstalledEffectOperationExtent],
   row_extents : Array[ClientInstalledEffectOperationExtent],
@@ -439,7 +439,7 @@ pub fn prepare_installed_effect_operation_demand(
 /// row bound. The existing control reservation precedes any Node caller work.
 pub fn prepare_installed_effect_operation_demand_with_controls(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage_index : Int,
+  stage_index : Int32,
   effect_id : String,
   member_extents : Array[ClientInstalledEffectOperationExtent],
   row_extents : Array[ClientInstalledEffectOperationExtent],
@@ -488,9 +488,9 @@ struct ClientInstalledEffectManagedPlan {
   compute_sequences : Array[@execution.GeneratedSequence]
   capacity_plan : ClientLocalCapacityPlan
   configuration : ClientPreparedLocalConfiguration
-  rows : Int
-  closed_rows : Int?
-  held_children : Int
+  rows : Int32
+  closed_rows : Int32?
+  held_children : Int32
   operation_control_capacity : @execution.ExecutionCapacity
   operation_control_idle_execution : Int64
   _observed_compute_limits : @resources.LedgerLimits
@@ -501,6 +501,20 @@ struct ClientInstalledEffectManagedPlan {
 fn installed_effect_requirements(
   limits : @resources.LedgerLimits,
 ) -> Array[Int64] {
+  [
+    limits.planning_work.to_int64(),
+    limits.attempts.to_int64(),
+    limits.holdings.to_int64(),
+    limits.transfer_bytes,
+    limits.retained_bytes,
+    limits.execution_bytes,
+  ]
+}
+
+///|
+fn installed_effect_requirements_fixed(
+  limits : @resources.LedgerLimits,
+) -> FixedArray[Int64] {
   [
     limits.planning_work.to_int64(),
     limits.attempts.to_int64(),
@@ -613,11 +627,11 @@ pub fn prepare_installed_effect_managed_plan(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  source_providers? : Array[@execution.ExecutionCapacity]? = None,
-  model? : ClientInstalledEffectModelDemand? = None,
-  content? : ClientInstalledEffectContentPreparation? = None,
-  runtime_admission? : Bool = false,
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  source_providers~ : Array[@execution.ExecutionCapacity]? = None,
+  model~ : ClientInstalledEffectModelDemand? = None,
+  content~ : ClientInstalledEffectContentPreparation? = None,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue] {
   prepare_installed_effect_managed_plan_owned(
     prepared,
@@ -658,12 +672,12 @@ fn prepare_installed_effect_managed_plan_owned(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  source_providers? : Array[@execution.ExecutionCapacity]? = None,
-  model? : ClientInstalledEffectModelDemand? = None,
-  content? : ClientInstalledEffectContentPreparation? = None,
-  source_inputs? : Array[ClientInstalledEffectSourceInput]? = None,
-  runtime_admission? : Bool = false,
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  source_providers~ : Array[@execution.ExecutionCapacity]? = None,
+  model~ : ClientInstalledEffectModelDemand? = None,
+  content~ : ClientInstalledEffectContentPreparation? = None,
+  source_inputs~ : Array[ClientInstalledEffectSourceInput]? = None,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue] {
   if !installed_effect_managed_request_matches(prepared, request) {
     return Err(ForeignOriginal)
@@ -1474,11 +1488,18 @@ pub fn prepared_installed_effect_managed_requirements(
 }
 
 ///|
+pub fn prepared_installed_effect_managed_requirements_fixed(
+  plan : ClientInstalledEffectManagedPlan,
+) -> FixedArray[Int64] {
+  installed_effect_requirements_fixed(plan.limits)
+}
+
+///|
 /// Original operation-coordinate ceiling, not an initial reservation, observed
 /// row count, consumed send or authority. Unknown rows grow the SAME Run token.
 pub fn prepared_installed_effect_managed_capture_children(
   plan : ClientInstalledEffectManagedPlan,
-) -> Int {
+) -> Int32 {
   plan.held_children
 }
 
@@ -1487,7 +1508,7 @@ pub fn prepared_installed_effect_managed_capture_children(
 /// This cannot be used as installation-time catalogue admission or authority.
 pub fn prepared_installed_effect_managed_shape(
   plan : ClientInstalledEffectManagedPlan,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (plan.rows, plan.operations.length(), plan.held_children)
 }
 
@@ -1496,7 +1517,7 @@ pub fn prepared_installed_effect_managed_shape(
 /// not a re-created requirement/contract tuple with equal bytes.
 pub fn prepared_installed_effect_managed_source(
   plan : ClientInstalledEffectManagedPlan,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @row_source_host.RowDeclaration,
@@ -1529,9 +1550,9 @@ pub fn prepared_installed_effect_managed_source(
 /// request, Site, claim and actual before-use debit remain with the caller.
 pub fn prepared_installed_effect_managed_operation(
   plan : ClientInstalledEffectManagedPlan,
-  member_index : Int,
+  member_index : Int32,
   per_row : Bool,
-  operation_index : Int,
+  operation_index : Int32,
   operation : String,
 ) -> Result[
   ClientInstalledEffectOperationExtent,
@@ -1613,8 +1634,11 @@ pub fn prepared_installed_effect_model_sequence(
 /// No new lowering, Source read, current callback or execution grant occurs.
 pub fn prepared_installed_effect_source_sequence(
   plan : ClientInstalledEffectManagedPlan,
-  index : Int,
-) -> Result[(Int, @execution.GeneratedSequence), ClientInstalledManagedRunIssue] {
+  index : Int32,
+) -> Result[
+  (Int32, @execution.GeneratedSequence),
+  ClientInstalledManagedRunIssue,
+] {
   guard plan.direct_occurrences is Some(direct) &&
     @publication_host.client_direct_acquisition_occurrence_at(direct, index)
     is Some((_, _, task)) &&
@@ -1637,9 +1661,9 @@ pub fn prepared_installed_effect_source_sequence(
 pub fn installed_effect_operation_demand_original_index(
   demand : ClientInstalledEffectOperationDemand,
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage : Int,
+  stage : Int32,
   effect_id : String,
-) -> Int? {
+) -> Int32? {
   guard physical_equal(demand.prepared, prepared) &&
     demand.stage_index == stage &&
     demand.effect_id == effect_id else {

@@ -2,7 +2,9 @@
 // The Values seed and expected projection follow the independent INFER fixture.
 // The explicit uniqueness assertion supplies the existing ITEM KEY precondition.
 // This generated Values context is a compiler control, not a public Source.
-fn infer_input_field_context(environment : @check.CheckEnvironment) -> Context {
+fn infer_input_field_context(
+  environment : @check.CheckEnvironment,
+) -> @query_program.Context {
   let source = @wire.admit(
     @source.parse_json(
       (
@@ -52,7 +54,7 @@ test "INFER INPUT field lookup retains the admitted contract spelling" {
       "ITEM KEY (id) INPUT (" +
       field +
       " = text) AS assessment"
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       infer_input_field_context(environment),
       construction_limits(),
@@ -75,7 +77,7 @@ test "INFER INPUT binding preserves missing contract and field refusals" {
       "`model-task:risk-score.v1` ITEM KEY (id) INPUT (absent = text) AS assessment",
       "`MODEL-TASK:RISK-SCORE.V1` ITEM KEY (id) INPUT (TEXT = text) AS assessment",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(prefix + clause, syntax_limits()).unwrap(),
       infer_input_field_context(environment),
       construction_limits(),
@@ -87,7 +89,7 @@ test "INFER INPUT binding preserves missing contract and field refusals" {
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         prefix +
         "`model-task:risk-score.v1` ITEM KEY (id) INPUT (text = text, TEXT = text) AS assessment",
@@ -109,7 +111,7 @@ test "INFER INPUT contract binding reaches source-free and WITH compilation" {
       "SELECT DISTINCT 'a' AS id |> EXTEND 'urgent' AS text |> INFER `model-task:risk-score.v1` ITEM KEY (id) INPUT (TEXT = text) AS assessment",
       "WITH seed AS (SELECT DISTINCT 'a' AS id |> EXTEND 'urgent' AS text) FROM seed |> INFER `model-task:risk-score.v1` ITEM KEY (id) INPUT (`TeXt` = text) AS assessment",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       context,
       construction_limits(),

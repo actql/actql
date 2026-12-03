@@ -27,9 +27,9 @@ pub struct ClientEffectSavedReviewConfirmation {
 pub fn admit_client_effect_saved_review_reference(
   original : ClientEffectWaitingOriginal,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectSavedReviewReference, ClientCheckpointJournalIssue] {
   guard wire.length() > 0 && wire.length() <= max_bytes else {
     return Err(InvalidMaterial)
@@ -166,9 +166,9 @@ pub fn ClientEffectWaitingOriginal::review_opening(
 pub fn ClientEffectWaitingOriginal::confirm_public_review(
   self : ClientEffectWaitingOriginal,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientCheckpointJournalIssue] {
   let checkpoint = self.checkpoint.artifact.checkpoint
   guard @publication.admit_run_evidence_value(
@@ -230,10 +230,10 @@ pub fn ClientEffectSavedReviewReference::confirm_review_original(
   preview : String,
   capture : String,
   review : String,
-  max_review_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_review_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectSavedReviewConfirmation, ClientCheckpointJournalIssue] {
   guard preview == self.preview_wire &&
     @scalar.admit_utf8_length(review, max_review_bytes) is Ok(_) &&
@@ -279,10 +279,10 @@ pub fn ClientEffectSavedReviewReference::confirm_review(
   preview : String,
   capture : String,
   review : String,
-  max_review_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_review_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientCheckpointJournalIssue] {
   self
   .confirm_review_original(

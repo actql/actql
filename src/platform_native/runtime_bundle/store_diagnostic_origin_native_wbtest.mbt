@@ -1,8 +1,8 @@
 ///|
 fn diagnostic_origin_store(
   name : String,
-  database_ceiling : Int?,
-  signature_ceiling : Int?,
+  database_ceiling : Int32?,
+  signature_ceiling : Int32?,
 ) -> NativeRuntimeBundleStore {
   let parent = @env.get_env_var("ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT").unwrap()
   let root = @filesystem.open_root(parent).unwrap()

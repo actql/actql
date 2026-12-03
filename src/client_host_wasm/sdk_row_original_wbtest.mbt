@@ -3,7 +3,7 @@
 // current or dispatch authority is created by this component fixture.
 fn sdk_row_original_fixture(
   retention : Int64,
-  execution? : Int64 = 268435456L,
+  execution~ : Int64 = 268435456L,
 ) -> (Instance, StoredRun, @buffers.BufferSlot) raise {
   let root = @resources.create_ledger({
     planning_work: 100000,

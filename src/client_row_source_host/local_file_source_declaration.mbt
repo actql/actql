@@ -2,14 +2,14 @@
 /// The static ceilings of the Local files and contents views. Physical read
 /// and transfer limits stay on the owning Source read.
 pub(all) struct LocalFileSourceDeclarationLimits {
-  max_files : Int
-  max_entries : Int
-  max_pages : Int
-  max_attempts : Int
-  max_listing_bytes : Int
-  max_duration_ms : Int
-  max_path_bytes : Int
-  max_page_bytes : Int
+  max_files : Int32
+  max_entries : Int32
+  max_pages : Int32
+  max_attempts : Int32
+  max_listing_bytes : Int32
+  max_duration_ms : Int32
+  max_path_bytes : Int32
+  max_page_bytes : Int32
 }
 
 ///|
@@ -74,7 +74,7 @@ fn local_file_source_carrier_cid(
   let fields = @json.parse(view.schema_wire)
   let body = object([
     ("fields", fields),
-    ("version", "actql-relation-schema/0.1".to_json()),
+    ("version", Json("actql-relation-schema/0.1")),
   ])
   canonical_cid(
     object(
@@ -159,7 +159,7 @@ fn local_file_source_specification_peak(
 // acquisition defaults, source-view seal, and two evidence writers.
 // CSV declares neither a custom acquisition nor a resource identity.
 fn local_file_csv_declaration_inventory(
-  count : Int,
+  count : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let views = count.to_int64() + 2L
   let terms = 36L * count.to_int64()
@@ -284,7 +284,7 @@ fn local_file_source_specification(
       "paths": {
         "type": "array",
         "nullable": true,
-        "max_items": selected.max_files.to_json(),
+        "max_items": Json(selected.max_files),
         "items": string(false),
       },
       "glob": string(true),
@@ -360,13 +360,13 @@ fn local_file_source_specification(
             "admitted_scope_contract_cid": Json::string(scope),
             "listing_schema_contract_cid": Json::string(listing_carrier),
             "version_capability": version_capability,
-            "max_listing_items": selected.max_files.to_json(),
-            "max_examined_items": selected.max_entries.to_json(),
-            "max_listing_pages": selected.max_pages.to_json(),
-            "max_request_attempts": selected.max_attempts.to_json(),
-            "max_listing_bytes": selected.max_listing_bytes.to_json(),
-            "max_listing_duration_ms": selected.max_duration_ms.to_json(),
-            "maximum_path_length": selected.max_path_bytes.to_json(),
+            "max_listing_items": Json(selected.max_files),
+            "max_examined_items": Json(selected.max_entries),
+            "max_listing_pages": Json(selected.max_pages),
+            "max_request_attempts": Json(selected.max_attempts),
+            "max_listing_bytes": Json(selected.max_listing_bytes),
+            "max_listing_duration_ms": Json(selected.max_duration_ms),
+            "maximum_path_length": Json(selected.max_path_bytes),
           },
         },
         limits,
@@ -390,8 +390,8 @@ fn local_file_source_specification(
             "version": "actql-lookup-capacity/0.1",
             "completeness": "complete_per_requested_key",
             "max_rows_per_key": 1,
-            "max_pages_per_request": selected.max_pages.to_json(),
-            "max_response_bytes_per_page": selected.max_page_bytes.to_json(),
+            "max_pages_per_request": Json(selected.max_pages),
+            "max_response_bytes_per_page": Json(selected.max_page_bytes),
           },
         },
         limits,
@@ -411,7 +411,7 @@ pub struct PreparedLocalFileSourceDeclaration {
   priv scope : String
   priv version : String
   priv csv_inventory : @execution.PreparationRepresentationUnits?
-  priv csv_classification : (Int, @environment.DataClassification)?
+  priv csv_classification : (Int32, @environment.DataClassification)?
   priv mut issued : Bool
 }
 
@@ -420,7 +420,7 @@ fn valid_local_file_source_declaration_selection(
   connection : String,
   root : String,
   selected : LocalFileSourceDeclarationLimits,
-  csv_count : Int,
+  csv_count : Int32,
 ) -> Bool {
   valid_connector_id(connection) &&
   root.has_prefix("/") &&
@@ -447,7 +447,7 @@ pub fn local_file_source_specification_construction_capacity(
   connection : String,
   root : String,
   selected : LocalFileSourceDeclarationLimits,
-  csv_count : Int,
+  csv_count : Int32,
 ) -> Result[Int64, RowHostIssue] {
   guard valid_local_file_source_declaration_selection(
       connection, root, selected, csv_count,
@@ -475,7 +475,7 @@ pub fn prepare_local_file_source_declaration(
   content_version : Bool,
   selected : LocalFileSourceDeclarationLimits,
   csv_views : Array[RowRelationViewSpec],
-  csv_classification? : (Int, @environment.DataClassification)? = None,
+  csv_classification~ : (Int32, @environment.DataClassification)? = None,
 ) -> Result[PreparedLocalFileSourceDeclaration, RowHostIssue] {
   let csv_count = csv_views.length()
   guard valid_local_file_source_declaration_selection(

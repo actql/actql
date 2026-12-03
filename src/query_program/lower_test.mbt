@@ -17,7 +17,7 @@ test "LOWER source matches an independently authored checked Program" {
     text in [
       "SELECT LOWER('ΟΣ İ') AS value", "SELECT lower('ΟΣ İ') AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

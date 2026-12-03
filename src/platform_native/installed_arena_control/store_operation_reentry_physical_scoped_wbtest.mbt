@@ -5,9 +5,9 @@ struct StoreReentryReceiver {
   library : @sqlite.Library
   original : Ref[@sqlite.NativeStoreOperationOriginal?]
   mut active : Bool
-  mut probe : Int
+  mut probe : Int32
   mut nested_refused : Bool
-  mut normal_calls : Int
+  mut normal_calls : Int32
 }
 
 ///|
@@ -15,15 +15,15 @@ struct StoreReentryReceiver {
 extern "C" fn reentry_prepare_store_operation(
   library : @sqlite.Library,
   receiver : StoreReentryReceiver,
-  route : FuncRef[(StoreReentryReceiver, @sqlite.Library, Int) -> Int],
+  route : FuncRef[(StoreReentryReceiver, @sqlite.Library, Int32) -> Int32],
 ) -> @sqlite.NativeStoreOperationOriginal = "actql_native_sqlite_prepare_store_operation"
 
 ///|
 fn store_reentry_route(
   receiver : StoreReentryReceiver,
   library : @sqlite.Library,
-  tag : Int,
-) -> Int {
+  tag : Int32,
+) -> Int32 {
   if !physical_equal(library, receiver.library) {
     return 10
   }
@@ -75,7 +75,7 @@ fn store_reentry_route(
 fn store_reentry_original_call(
   host : InstalledArenaHost,
   sqlite : InstalledArenaSqliteLibrary,
-  probe : Int,
+  probe : Int32,
 ) -> Bool raise {
   let library = sqlite.library.unwrap()
   let receiver : StoreReentryReceiver = {
@@ -167,7 +167,7 @@ fn store_reentry_original_call(
 }
 
 ///|
-fn store_reentry_physical_case(probe : Int) -> Unit raise {
+fn store_reentry_physical_case(probe : Int32) -> Unit raise {
   let root = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
   let component = @env.get_env_var("ACTQL_TEST_SQLITE_COMPONENT").unwrap()
   let page = domain_page_bytes()

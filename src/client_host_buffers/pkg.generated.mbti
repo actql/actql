@@ -16,11 +16,11 @@ pub fn borrow_workspace(@physical_resources.SharedCapacity, @physical_resources.
 
 pub fn[T] borrow_workspace_original_read(OriginalWorkspaceRead[T], T, WorkspaceLoan) -> @physical_resources.FundedReadClaim[T]?
 
-pub fn buffer_byte(BufferPool, BufferSlot, Int) -> Byte?
+pub fn buffer_byte(BufferPool, BufferSlot, Int32) -> Byte?
 
-pub fn buffer_length(BufferPool, BufferSlot) -> Int?
+pub fn buffer_length(BufferPool, BufferSlot) -> Int32?
 
-pub fn buffer_output_limit(BufferPool, BufferSlot) -> Int?
+pub fn buffer_output_limit(BufferPool, BufferSlot) -> Int32?
 
 pub fn buffer_pool_ledger_usage(BufferPool) -> @physical_resources.LedgerUsage
 
@@ -28,7 +28,7 @@ pub fn buffer_pool_reserved(BufferPool) -> Int64
 
 pub fn buffer_pool_usage(BufferPool) -> @physical_resources.SharedCapacityUsage
 
-pub fn buffer_serial(BufferSlot) -> Int
+pub fn buffer_serial(BufferSlot) -> Int32
 
 pub fn buffer_source(BufferPool, BufferSlot) -> @source_value.Node?
 
@@ -40,27 +40,27 @@ pub fn close_pool(BufferPool) -> Result[Unit, BufferIssue]
 
 pub fn close_workspace(WorkspaceLoan) -> Result[Unit, BufferIssue]
 
-pub fn fill_buffer(BufferPool, BufferSlot, Int, Int, (Int) -> Byte?) -> Result[Unit, BufferIssue]
+pub fn fill_buffer(BufferPool, BufferSlot, Int32, Int32, (Int32) -> Byte?) -> Result[Unit, BufferIssue]
 
 pub fn filled_payload_input_bytes(BufferPool, BufferBorrow) -> Bytes?
 
-pub fn filled_raw_input_available(BufferPool, BufferSlot, Int) -> Bool
+pub fn filled_raw_input_available(BufferPool, BufferSlot, Int32) -> Bool
 
 pub fn[T] issue_workspace_original_read(@physical_resources.FundedReadClaim[T], T, WorkspaceLoan) -> Result[OriginalWorkspaceRead[T], @physical_resources.OriginalReadIssue]
 
-pub fn lookup_buffer(BufferPool, Int) -> BufferSlot?
+pub fn lookup_buffer(BufferPool, Int32) -> BufferSlot?
 
-pub fn open_pool(Int64, Int, Int) -> Result[BufferPool, BufferIssue]
+pub fn open_pool(Int64, Int32, Int32) -> Result[BufferPool, BufferIssue]
 
-pub fn open_pool_on_imported_vm_capacity(@physical_resources.ImportedChildLedger, @physical_resources.Ledger, @physical_resources.SharedCapacity, Int64, Int, Int) -> Result[BufferPool, BufferIssue]
+pub fn open_pool_on_imported_vm_capacity(@physical_resources.ImportedChildLedger, @physical_resources.Ledger, @physical_resources.SharedCapacity, Int64, Int32, Int32) -> Result[BufferPool, BufferIssue]
 
-pub fn open_pool_on_ledger(@physical_resources.Ledger, Int64, Int, Int) -> Result[BufferPool, BufferIssue]
+pub fn open_pool_on_ledger(@physical_resources.Ledger, Int64, Int32, Int32) -> Result[BufferPool, BufferIssue]
 
-pub fn open_pool_on_platform_vm_capacity(@physical_resources.PlatformVMCapacity, @physical_resources.Ledger, @physical_resources.SharedCapacity, Int64, Int, Int) -> Result[BufferPool, BufferIssue]
+pub fn open_pool_on_platform_vm_capacity(@physical_resources.PlatformVMCapacity, @physical_resources.Ledger, @physical_resources.SharedCapacity, Int64, Int32, Int32) -> Result[BufferPool, BufferIssue]
 
-pub fn reserve_buffer(BufferPool, Int, Int64, () -> Bool) -> Result[BufferSlot, BufferIssue]
+pub fn reserve_buffer(BufferPool, Int32, Int64, () -> Bool) -> Result[BufferSlot, BufferIssue]
 
-pub fn reserve_output_buffer(BufferPool, Int, Int64, () -> Bool, framing_bytes? : Int) -> Result[BufferSlot, BufferIssue]
+pub fn reserve_output_buffer(BufferPool, Int32, Int64, () -> Bool, framing_bytes? : Int32) -> Result[BufferSlot, BufferIssue]
 
 pub fn reserve_workspace(@physical_resources.Ledger, Int64, () -> Bool, () -> Bool) -> Result[WorkspaceLoan, BufferIssue]
 
@@ -70,9 +70,9 @@ pub fn[T] retire_workspace_original_read(OriginalWorkspaceRead[T], T, WorkspaceL
 
 pub fn return_buffer_borrow(BufferPool, BufferBorrow) -> Result[Unit, BufferIssue]
 
-pub fn seal_buffer(BufferPool, BufferSlot, Int, Int) -> Result[Unit, BufferIssue]
+pub fn seal_buffer(BufferPool, BufferSlot, Int32, Int32) -> Result[Unit, BufferIssue]
 
-pub fn snapshot_filled_raw_input(BufferPool, BufferSlot, Int) -> Bytes?
+pub fn snapshot_filled_raw_input(BufferPool, BufferSlot, Int32) -> Bytes?
 
 pub fn supply_buffer_output(BufferPool, BufferSlot, Bytes, exact_vm_transfer? : Bool) -> Result[Unit, BufferIssue]
 
@@ -89,6 +89,7 @@ pub struct BufferBorrow {
   mut returned : Bool
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum BufferIssue {
   InvalidLimits
   Closed
@@ -100,7 +101,7 @@ pub(all) enum BufferIssue {
   Input(@source_value.ParseError)
   CleanupPending
   Resource(@physical_resources.LedgerIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct BufferPool {
   ledger : @physical_resources.Ledger
@@ -109,10 +110,10 @@ pub struct BufferPool {
   total_bytes : Int64
   mut allocated_bytes : Int64
   mut copy_reserved_bytes : Int64
-  max_slots : Int
-  max_wire_bytes : Int
-  mut next_serial : Int
-  mut live_borrows : Int
+  max_slots : Int32
+  max_wire_bytes : Int32
+  mut next_serial : Int32
+  mut live_borrows : Int32
   mut slots : Array[BufferSlot]
   mut closing : Bool
   mut settled : Bool
@@ -120,17 +121,17 @@ pub struct BufferPool {
 
 pub struct BufferSlot {
   owner : BufferPool
-  serial : Int
+  serial : Int32
   mut allocation : @physical_resources.SharedAllocation?
   mut copy_capacity : @physical_resources.SharedCapacity?
   mut accounted_bytes : Int64
   mut published : Bool
-  mut wire_length : Int
+  mut wire_length : Int32
   cleanup : () -> Bool
   mut output_only : Bool
   mut bytes : Array[Byte]
   mut wire : Bytes?
-  mut written : Int
+  mut written : Int32
   mut source : @source_value.Node?
   mut input_complete : Bool
   mut retired : Bool

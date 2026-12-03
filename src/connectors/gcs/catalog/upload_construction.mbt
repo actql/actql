@@ -3,11 +3,11 @@
 // They issue no collection binding, original, permission or Resource. The
 // same-runtime caller must reserve their full peak BEFORE invoking a producer.
 fn upload_construction_inventory(
-  parser_bytes : Int,
-  parser_nodes : Int,
+  parser_bytes : Int32,
+  parser_nodes : Int32,
   raw_nodes : Int64,
-  writer_bytes : Int,
-  writer_nodes : Int,
+  writer_bytes : Int32,
+  writer_nodes : Int32,
   retained_text : Int64,
   retained_wire : Int64,
   limits : ObjectUploadDeclarationLimits,
@@ -107,7 +107,7 @@ fn upload_peak_capacity(
 // JSON vocabulary/punctuation is1508 bytes when connector/CID slots are empty:
 // input body18; sealed input24; sealed output11; Command46; bundle+array2.
 // Six connector occurrences and five canonical71-byte CIDs fill those slots.
-fn upload_bundle_bytes(connector_units : Int) -> Int64 {
+fn upload_bundle_bytes(connector_units : Int32) -> Int64 {
   1508L + 6L * 6L * connector_units.to_int64() + 5L * 71L
 }
 
@@ -137,9 +137,9 @@ fn upload_structural_node_bound(wire : String) -> Int64 {
 ///|
 fn upload_catalog_bounds(
   declared_wire : String,
-  connector_units : Int,
+  connector_units : Int32,
   limits : ObjectUploadDeclarationLimits,
-) -> (Int, Int, Int, Int, Int64, Int64, Int64)? {
+) -> (Int32, Int32, Int32, Int32, Int64, Int64, Int64)? {
   if connector_units < 0 ||
     limits.max_bytes < 1 ||
     limits.max_nodes < 1 ||
@@ -193,7 +193,7 @@ fn upload_catalog_bounds(
 // quantity below is additional, never subtracted from this conservative peak.
 fn upload_catalog_peak_inventory(
   declared_wire : String,
-  connector_units : Int,
+  connector_units : Int32,
   limits : ObjectUploadDeclarationLimits,
 ) -> @execution.PreparationRepresentationUnits? {
   guard upload_catalog_bounds(declared_wire, connector_units, limits)
@@ -287,7 +287,7 @@ fn upload_output_capacity(
 /// failure retains the complete original peak through initializer retirement.
 pub fn object_upload_catalog_construction_capacity(
   declared_wire : String,
-  connector_units : Int,
+  connector_units : Int32,
   limits : ObjectUploadDeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
   guard upload_catalog_bounds(declared_wire, connector_units, limits)
@@ -332,11 +332,11 @@ pub fn object_upload_catalog_construction_capacity(
 /// the complete Command Catalog by calling object_upload_catalog_json again.
 pub fn object_collection_mapping_construction_capacity(
   declared_wire : String,
-  project_units : Int,
-  bucket_units : Int,
-  prefix_units : Int,
-  target_ref_units : Int,
-  connector_units : Int,
+  project_units : Int32,
+  bucket_units : Int32,
+  prefix_units : Int32,
+  target_ref_units : Int32,
+  connector_units : Int32,
   limits : ObjectUploadDeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
   if project_units < 0 ||
@@ -396,8 +396,8 @@ pub fn object_collection_mapping_construction_capacity(
       3L * (identity + resource + declared_wire.length().to_int64()),
     ),
   )
-  let parser_nodes = Int::min(limits.max_nodes, Int::max(output_nodes, 13))
-  let writer_nodes = Int::min(limits.max_nodes, 103)
+  let parser_nodes = Int32::min(limits.max_nodes, Int32::max(output_nodes, 13))
+  let writer_nodes = Int32::min(limits.max_nodes, 103)
   guard upload_construction_inventory(
       parser_bytes.to_int(),
       parser_nodes,

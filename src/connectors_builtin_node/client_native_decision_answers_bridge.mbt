@@ -6,11 +6,11 @@ pub fn client_program_project_native_decision_answers(
   provider : @model.AdmittedModelProvider,
   request : @model.ModelRequest,
   response : @decode.Cursor,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
-) -> Result[(String, Int), @model.NativeDecisionAnswerIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+) -> Result[(String, Int32), @model.NativeDecisionAnswerIssue] {
   @model.project_native_decision_answers(
     original, provider, request, response, max_bytes, max_nodes, max_depth, max_work,
   )

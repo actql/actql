@@ -6,7 +6,7 @@ struct CheckedCountValue {
   value : CountValue
   parameters : @parameter.Declarations?
   pending : Array[PendingValidation]
-  usage : (Int, Int)
+  usage : (Int32, Int32)
 }
 
 ///|
@@ -76,19 +76,19 @@ pub fn count_value_parameters(
 }
 
 ///|
-pub fn count_value_usage(value : CheckedCountValue) -> (Int, Int) {
+pub fn count_value_usage(value : CheckedCountValue) -> (Int32, Int32) {
   value.usage
 }
 
 ///|
-pub fn count_value_pending_count(value : CheckedCountValue) -> Int {
+pub fn count_value_pending_count(value : CheckedCountValue) -> Int32 {
   value.pending.length()
 }
 
 ///|
 pub fn count_value_pending_at(
   value : CheckedCountValue,
-  index : Int,
+  index : Int32,
 ) -> PendingValidation? {
   value.pending.get(index)
 }

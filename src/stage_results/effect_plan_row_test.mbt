@@ -13,34 +13,36 @@ fn effect_plan_test_row(wire : String) -> @json.CanonicalValue {
 ///|
 test "checked Effect plan projects one source row with bounded work" {
   let effect = "{\"member\":{\"update\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"r\"},\"id\":\"amount\",\"set\":{\"Name\":{\"field\":\"amount\"}}}}}"
-  let terminal = prepare_effect_plan_terminal(
+  let terminal = @stage_results.prepare_effect_plan_terminal(
       effect_plan_rule(effect, "update", "id"),
       1,
     )
     .unwrap()
     .unwrap()
   let row = effect_plan_test_row("{\"amount\":7,\"unused\":null}")
-  let projected = project_effect_plan_row(terminal, row, 3, 1, 6).unwrap()
-  assert_true(physical_equal(effect_plan_row_terminal(projected), terminal))
-  assert_eq(effect_plan_row_source_index(projected), 3)
+  let projected = @stage_results.project_effect_plan_row(terminal, row, 3, 1, 6).unwrap()
+  assert_true(
+    physical_equal(@stage_results.effect_plan_row_terminal(projected), terminal),
+  )
+  assert_eq(@stage_results.effect_plan_row_source_index(projected), 3)
   let writer = @encode.writer(32, 4, 2)
-  emit_effect_plan_row_selector(projected, writer)
+  @stage_results.emit_effect_plan_row_selector(projected, writer)
   assert_eq(@encode.finish(writer), "7")
-  assert_eq(effect_plan_row_field_count(projected), 1)
-  let (name, value) = effect_plan_row_field_at(projected, 0).unwrap()
+  assert_eq(@stage_results.effect_plan_row_field_count(projected), 1)
+  let (name, value) = @stage_results.effect_plan_row_field_at(projected, 0).unwrap()
   assert_eq(name, "Name")
   assert_eq(@json.stringify_value(value, 32, 4, 2), "7")
-  assert_true(effect_plan_row_field_at(projected, 1) is None)
+  assert_true(@stage_results.effect_plan_row_field_at(projected, 1) is None)
   assert_eq(
-    project_effect_plan_row(terminal, row, 3, 0, 6).unwrap_err(),
+    @stage_results.project_effect_plan_row(terminal, row, 3, 0, 6).unwrap_err(),
     WorkLimit,
   )
   assert_eq(
-    project_effect_plan_row(terminal, row, 3, 1, 5).unwrap_err(),
+    @stage_results.project_effect_plan_row(terminal, row, 3, 1, 5).unwrap_err(),
     WorkLimit,
   )
   assert_eq(
-    project_effect_plan_row(terminal, row, -1, 1, 6).unwrap_err(),
+    @stage_results.project_effect_plan_row(terminal, row, -1, 1, 6).unwrap_err(),
     InvalidLimits,
   )
 }
@@ -48,14 +50,14 @@ test "checked Effect plan projects one source row with bounded work" {
 ///|
 test "Effect plan never invents missing selector or mapped source values" {
   let effect = "{\"member\":{\"update\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"r\"},\"id\":\"amount\",\"set\":{\"Name\":{\"field\":\"amount\"}}}}}"
-  let terminal = prepare_effect_plan_terminal(
+  let terminal = @stage_results.prepare_effect_plan_terminal(
       effect_plan_rule(effect, "update", "id"),
       1,
     )
     .unwrap()
     .unwrap()
   assert_eq(
-    project_effect_plan_row(
+    @stage_results.project_effect_plan_row(
       terminal,
       effect_plan_test_row("{\"other\":7}"),
       0,
@@ -65,17 +67,23 @@ test "Effect plan never invents missing selector or mapped source values" {
     MissingSelector,
   )
   assert_eq(
-    project_effect_plan_row(terminal, effect_plan_test_row("[7]"), 0, 1, 4).unwrap_err(),
+    @stage_results.project_effect_plan_row(
+      terminal,
+      effect_plan_test_row("[7]"),
+      0,
+      1,
+      4,
+    ).unwrap_err(),
     InvalidRow,
   )
-  let null_row = project_effect_plan_row(
+  let null_row = @stage_results.project_effect_plan_row(
     terminal,
     effect_plan_test_row("{\"amount\":null}"),
     0,
     1,
     4,
   ).unwrap()
-  let (_, null_value) = effect_plan_row_field_at(null_row, 0).unwrap()
+  let (_, null_value) = @stage_results.effect_plan_row_field_at(null_row, 0).unwrap()
   assert_eq(@json.stringify_value(null_value, 32, 4, 4), "null")
 }
 
@@ -86,22 +94,22 @@ test "checked selector and mapped source remain distinct row obligations" {
     effect,
     reference_nullable=Some(false),
   )
-  let bindings = bind_effect_results(headers, checked, 12).unwrap()
+  let bindings = @stage_results.bind_effect_results(headers, checked, 12).unwrap()
   let rules = "[{\"effect_kind\":\"update\",\"permissions\":[\"scope:update\"],\"selector_class\":\"id\",\"write_fields\":[\"Name\"]}]"
-  let shapes = bind_effect_mapping_shapes(
+  let shapes = @stage_results.bind_effect_mapping_shapes(
     bindings,
     effect_mapping_shape_fixture_with_rules(rules),
-    effect_result_binding_count(bindings),
+    @stage_results.effect_result_binding_count(bindings),
   ).unwrap()
-  let admitted = bind_effect_mapping_rules(shapes, 50).unwrap()
-  let terminal = prepare_effect_plan_terminal(
-      effect_mapping_rule_at(admitted, 0).unwrap(),
+  let admitted = @stage_results.bind_effect_mapping_rules(shapes, 50).unwrap()
+  let terminal = @stage_results.prepare_effect_plan_terminal(
+      @stage_results.effect_mapping_rule_at(admitted, 0).unwrap(),
       1,
     )
     .unwrap()
     .unwrap()
   assert_eq(
-    project_effect_plan_row(
+    @stage_results.project_effect_plan_row(
       terminal,
       effect_plan_test_row("{\"ref\":\"record-1\"}"),
       0,
@@ -116,28 +124,28 @@ test "checked selector and mapped source remain distinct row obligations" {
 test "checked Plan changes merge only same-owner literals and bounded rows" {
   let effect = "{\"member\":{\"update\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"r\"},\"id\":\"amount\",\"set\":{\"Name\":{\"literal\":5}}}}}"
   let rules = effect_plan_rules(effect, "update", "id")
-  let admitted = admit_effect_mapping_literals(rules, {
+  let admitted = @stage_results.admit_effect_mapping_literals(rules, {
     max_work: 50,
     max_value_nodes: 20,
     max_value_depth: 4,
     max_value_text_bytes: 100,
   }).unwrap()
-  let terminal = prepare_effect_plan_terminal(
-      effect_mapping_rule_at(rules, 0).unwrap(),
+  let terminal = @stage_results.prepare_effect_plan_terminal(
+      @stage_results.effect_mapping_rule_at(rules, 0).unwrap(),
       1,
     )
     .unwrap()
     .unwrap()
-  assert_eq(effect_mapping_literal_count(admitted), 2)
+  assert_eq(@stage_results.effect_mapping_literal_count(admitted), 2)
   assert_true(
     physical_equal(
-      effect_mapping_literal_rule(
-        effect_mapping_literal_at(admitted, 0).unwrap(),
+      @stage_results.effect_mapping_literal_rule(
+        @stage_results.effect_mapping_literal_at(admitted, 0).unwrap(),
       ),
-      effect_plan_terminal_rule(terminal),
+      @stage_results.effect_plan_terminal_rule(terminal),
     ),
   )
-  let row = project_effect_plan_row(
+  let row = @stage_results.project_effect_plan_row(
     terminal,
     effect_plan_test_row("{\"amount\":7}"),
     0,
@@ -146,7 +154,7 @@ test "checked Plan changes merge only same-owner literals and bounded rows" {
   ).unwrap()
   let expected = "{\"state\":\"present\",\"value\":{\"Name\":5}}"
   assert_eq(
-    effect_plan_row_intended_changes_wire(
+    @stage_results.effect_plan_row_intended_changes_wire(
       row,
       admitted,
       1,
@@ -158,7 +166,7 @@ test "checked Plan changes merge only same-owner literals and bounded rows" {
     Ok(expected),
   )
   assert_eq(
-    effect_plan_row_intended_changes_wire(
+    @stage_results.effect_plan_row_intended_changes_wire(
       row,
       admitted,
       1,
@@ -170,7 +178,7 @@ test "checked Plan changes merge only same-owner literals and bounded rows" {
     WorkLimit,
   )
   assert_eq(
-    effect_plan_row_intended_changes_wire(
+    @stage_results.effect_plan_row_intended_changes_wire(
       row,
       admitted,
       0,
@@ -182,7 +190,7 @@ test "checked Plan changes merge only same-owner literals and bounded rows" {
     WorkLimit,
   )
   assert_eq(
-    effect_plan_row_intended_changes_wire(
+    @stage_results.effect_plan_row_intended_changes_wire(
       row,
       admitted,
       1,
@@ -193,7 +201,7 @@ test "checked Plan changes merge only same-owner literals and bounded rows" {
     ).unwrap_err(),
     OutputLimit,
   )
-  let foreign = admit_effect_mapping_literals(
+  let foreign = @stage_results.admit_effect_mapping_literals(
     effect_plan_rules(effect, "update", "id"),
     {
       max_work: 50,
@@ -203,7 +211,7 @@ test "checked Plan changes merge only same-owner literals and bounded rows" {
     },
   ).unwrap()
   assert_eq(
-    effect_plan_row_intended_changes_wire(
+    @stage_results.effect_plan_row_intended_changes_wire(
       row,
       foreign,
       1,
@@ -220,14 +228,14 @@ test "checked Plan changes merge only same-owner literals and bounded rows" {
 test "checked Plan row changes retain projected value and null" {
   let effect = "{\"member\":{\"update\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"r\"},\"id\":\"amount\",\"set\":{\"Name\":{\"field\":\"amount\"}}}}}"
   let rules = effect_plan_rules(effect, "update", "id")
-  let admitted = admit_effect_mapping_literals(rules, {
+  let admitted = @stage_results.admit_effect_mapping_literals(rules, {
     max_work: 50,
     max_value_nodes: 20,
     max_value_depth: 4,
     max_value_text_bytes: 100,
   }).unwrap()
-  let terminal = prepare_effect_plan_terminal(
-      effect_mapping_rule_at(rules, 0).unwrap(),
+  let terminal = @stage_results.prepare_effect_plan_terminal(
+      @stage_results.effect_mapping_rule_at(rules, 0).unwrap(),
       1,
     )
     .unwrap()
@@ -237,7 +245,7 @@ test "checked Plan row changes retain projected value and null" {
       ("{\"amount\":7}", "{\"state\":\"present\",\"value\":{\"Name\":7}}"),
       ("{\"amount\":null}", "{\"state\":\"present\",\"value\":{\"Name\":null}}"),
     ] {
-    let row = project_effect_plan_row(
+    let row = @stage_results.project_effect_plan_row(
       terminal,
       effect_plan_test_row(source),
       0,
@@ -245,7 +253,7 @@ test "checked Plan row changes retain projected value and null" {
       4,
     ).unwrap()
     assert_eq(
-      effect_plan_row_intended_changes_wire(
+      @stage_results.effect_plan_row_intended_changes_wire(
         row,
         admitted,
         1,
@@ -263,19 +271,19 @@ test "checked Plan row changes retain projected value and null" {
 test "checked delete Plan has no invented intended payload" {
   let effect = "{\"member\":{\"delete\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"r\"},\"id\":\"amount\"}}}"
   let rules = effect_plan_rules(effect, "delete", "id", write_fields="[]")
-  let admitted = admit_effect_mapping_literals(rules, {
+  let admitted = @stage_results.admit_effect_mapping_literals(rules, {
     max_work: 50,
     max_value_nodes: 20,
     max_value_depth: 4,
     max_value_text_bytes: 100,
   }).unwrap()
-  let terminal = prepare_effect_plan_terminal(
-      effect_mapping_rule_at(rules, 0).unwrap(),
+  let terminal = @stage_results.prepare_effect_plan_terminal(
+      @stage_results.effect_mapping_rule_at(rules, 0).unwrap(),
       0,
     )
     .unwrap()
     .unwrap()
-  let row = project_effect_plan_row(
+  let row = @stage_results.project_effect_plan_row(
     terminal,
     effect_plan_test_row("{\"amount\":7}"),
     0,
@@ -283,7 +291,9 @@ test "checked delete Plan has no invented intended payload" {
     2,
   ).unwrap()
   assert_eq(
-    effect_plan_row_intended_changes_wire(row, admitted, 0, 2, 26, 2, 1),
+    @stage_results.effect_plan_row_intended_changes_wire(
+      row, admitted, 0, 2, 26, 2, 1,
+    ),
     Ok("{\"state\":\"not_applicable\"}"),
   )
 }

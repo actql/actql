@@ -5,7 +5,7 @@
 pub fn check_row_capture_compute_binding(
   capture : RowSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   guard task >= 0 &&
     task < @strategy.graph_captured_prefix(@strategy.captured_dag_graph(dag)) &&
@@ -23,7 +23,7 @@ pub fn check_row_capture_compute_binding(
 pub fn check_row_capture_compute_original(
   capture : RowSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   let run = capture.run
   // Source availability can call the original transport verifier. This pure

@@ -139,7 +139,7 @@ pub fn broad_host_sql(run : BroadNodeRun, metadata : Bool) -> String {
 #export_name("broadHostParameter")
 pub fn broad_host_parameter(
   run : BroadNodeRun,
-  index : Int,
+  index : Int32,
 ) -> String raise NodeHostFailure {
   let parameter = match
     @duckdb.broad_scan_metadata_parameter(
@@ -163,7 +163,7 @@ pub fn broad_host_parameter(
 #export_name("broadHostMetadata")
 pub fn broad_host_metadata(
   run : BroadNodeRun,
-  rows : Int,
+  rows : Int32,
   fields : String,
   data : String,
 ) -> Unit raise NodeHostFailure {
@@ -199,7 +199,7 @@ pub fn broad_host_begin(
 #export_name("broadHostAccept")
 pub fn broad_host_accept(
   run : BroadNodeRun,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Unit raise NodeHostFailure {
   match
@@ -239,7 +239,7 @@ pub fn broad_host_bind(
   run : BroadNodeRun,
   observation : @duckdb_query.DuckDBBroadObservation,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
 ) -> @execution.BoundProducerInput raise NodeHostFailure {
   // Accounted acquisitions enter through their retained DAG slot. A parallel
   // bound export must not outlive that allocation's original cleanup owner.
@@ -294,6 +294,6 @@ pub fn broad_host_acquisition(
 ///|
 /// The only completion-policy input needed by the Local composition.
 #export_name("broadHostMaxNameBytes")
-pub fn broad_host_max_name_bytes(run : BroadNodeRun) -> Int {
+pub fn broad_host_max_name_bytes(run : BroadNodeRun) -> Int32 {
   run.limits.completion.records.max_bytes
 }

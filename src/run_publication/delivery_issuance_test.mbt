@@ -4,15 +4,18 @@ fn delivery_test_cid(character : String) -> String {
 }
 
 ///|
-fn delivery_test_contract(name : String, body : String) -> PublicationContract {
-  seal_publication_contract(name, body, 32768, 256, 16).unwrap()
+fn delivery_test_contract(
+  name : String,
+  body : String,
+) -> @run_publication.PublicationContract {
+  @run_publication.seal_publication_contract(name, body, 32768, 256, 16).unwrap()
 }
 
 ///|
 fn delivery_test_root() -> (
-  PublicationContract,
-  PublicationContract,
-  PublicationContract,
+  @run_publication.PublicationContract,
+  @run_publication.PublicationContract,
+  @run_publication.PublicationContract,
 ) {
   let c = delivery_test_cid("a")
   let artifact = delivery_test_contract(
@@ -45,7 +48,7 @@ fn delivery_test_root() -> (
     "\",\"invocation_cid\":\"" +
     delivery_test_cid("b") +
     "\",\"results\":{\"answer\":" +
-    publication_contract_json(artifact) +
+    @run_publication.publication_contract_json(artifact) +
     "}}",
   )
   let index = delivery_test_contract(
@@ -58,7 +61,7 @@ fn delivery_test_root() -> (
     "\",\"invocation_cid\":\"" +
     delivery_test_cid("b") +
     "\",\"result_manifest_cid\":\"" +
-    publication_contract_identity(manifest) +
+    @run_publication.publication_contract_identity(manifest) +
     "\",\"run_receipt_cid\":\"" +
     delivery_test_cid("5") +
     "\",\"captured_run_cid\":\"" +
@@ -77,19 +80,19 @@ fn delivery_test_root() -> (
 ///|
 test "serialization profiles have independent fixed identities" {
   assert_eq(
-    result_serialization_contract_cid("json", 4096, 16, 4).unwrap(),
+    @run_publication.result_serialization_contract_cid("json", 4096, 16, 4).unwrap(),
     "sha256:f23fea019c655e7d23cc4636c1c766436ab3002aa24e00348aa8539735b848db",
   )
   assert_eq(
-    result_serialization_contract_cid("jsonl", 4096, 16, 4).unwrap(),
+    @run_publication.result_serialization_contract_cid("jsonl", 4096, 16, 4).unwrap(),
     "sha256:61035606b44ad7f4dc24127825bcc46636f40ce5e06881cf9c97996dcb3bde84",
   )
   assert_eq(
-    result_serialization_contract_cid("csv", 4096, 16, 4).unwrap(),
+    @run_publication.result_serialization_contract_cid("csv", 4096, 16, 4).unwrap(),
     "sha256:8bd0190f95dc6ae0aedea29755c907fd94ecdb677709b124b0f104fa339e9fd2",
   )
   assert_true(
-    result_serialization_contract_cid("other", 4096, 16, 4)
+    @run_publication.result_serialization_contract_cid("other", 4096, 16, 4)
     is Err(DeliveryIssuanceUnsupportedFormat("other")),
   )
 }
@@ -137,7 +140,7 @@ test "committed Result projection selects the exact indexed binding" {
     "\",\"invocation_cid\":\"" +
     invocation_cid +
     "\",\"results\":{\"answer\":" +
-    publication_contract_json(artifact) +
+    @run_publication.publication_contract_json(artifact) +
     "}}",
   )
   let binding = delivery_test_contract(
@@ -178,35 +181,38 @@ test "committed Result projection selects the exact indexed binding" {
     "\",\"invocation_cid\":\"" +
     invocation_cid +
     "\",\"result_manifest_cid\":\"" +
-    publication_contract_identity(manifest) +
+    @run_publication.publication_contract_identity(manifest) +
     "\",\"run_receipt_cid\":\"" +
     delivery_test_cid("f") +
     "\",\"captured_run_cid\":\"" +
     delivery_test_cid("0") +
     "\",\"durable_result_binding_cids\":[\"" +
-    publication_contract_identity(binding) +
+    @run_publication.publication_contract_identity(binding) +
     "\"],\"publication_request_cid\":\"" +
     delivery_test_cid("a") +
     "\",\"publication_attempt_cid\":\"" +
     delivery_test_cid("b") +
     "\",\"committed_at\":\"2026-09-18T00:00:00.000Z\"}",
   )
-  let index_read = project_public_index_read(index).unwrap()
+  let index_read = @run_publication.project_public_index_read(index).unwrap()
   assert_eq(
     index_read.result_manifest_cid,
-    publication_contract_identity(manifest),
+    @run_publication.publication_contract_identity(manifest),
   )
   assert_eq(index_read.publication_request_cid, delivery_test_cid("a"))
   assert_eq(index_read.publication_attempt_cid, delivery_test_cid("b"))
   assert_eq(index_read.durable_result_binding_cids, [
-    publication_contract_identity(binding),
+    @run_publication.publication_contract_identity(binding),
   ])
-  let resolved = project_committed_result_read(index, manifest, "answer", [
-    binding,
-  ]).unwrap()
+  let resolved = @run_publication.project_committed_result_read(
+    index,
+    manifest,
+    "answer",
+    [binding],
+  ).unwrap()
   assert_eq(
     resolved.result_artifact_cid,
-    publication_contract_identity(artifact),
+    @run_publication.publication_contract_identity(artifact),
   )
   assert_eq(resolved.material_generation_cid, material_cid)
   // The actual Artifact owns this identity; neither the retention contract
@@ -218,7 +224,7 @@ test "committed Result projection selects the exact indexed binding" {
   // A changed Policy creates a different Manifest. An old committed index
   // cannot be reused to make its Artifact Policy look current.
   let artifact_source = @source.parse_json(
-    publication_contract_json(artifact),
+    @run_publication.publication_contract_json(artifact),
     { max_input_bytes: 32768, max_nodes: 256, max_depth: 16, },
   ).unwrap()
   let artifact_value = @json.from_source(artifact_source, 256, 16, 32768)
@@ -235,11 +241,10 @@ test "committed Result projection selects the exact indexed binding" {
       new="\"effective_data_policy_cid\":\"" + delivery_test_cid("f") + "\"",
     ),
   )
-  let source = @source.parse_json(publication_contract_json(manifest), {
-    max_input_bytes: 32768,
-    max_nodes: 256,
-    max_depth: 16,
-  }).unwrap()
+  let source = @source.parse_json(
+    @run_publication.publication_contract_json(manifest),
+    { max_input_bytes: 32768, max_nodes: 256, max_depth: 16, },
+  ).unwrap()
   let value = @json.from_source(source, 256, 16, 32768)
   let changed_body = @json.stringify_value(
     @json.object_without_field(value, "result_manifest_cid").unwrap(),
@@ -250,20 +255,27 @@ test "committed Result projection selects the exact indexed binding" {
   let changed_manifest = delivery_test_contract(
     "result_manifest",
     changed_body.replace_all(
-      old=publication_contract_json(artifact),
-      new=publication_contract_json(changed_artifact),
+      old=@run_publication.publication_contract_json(artifact),
+      new=@run_publication.publication_contract_json(changed_artifact),
     ),
   )
   assert_true(
-    project_committed_result_read(index, changed_manifest, "answer", [binding])
+    @run_publication.project_committed_result_read(
+      index,
+      changed_manifest,
+      "answer",
+      [binding],
+    )
     is Err(DeliveryIssuanceReferenceMismatch("result_manifest_cid")),
   )
   assert_true(
-    project_committed_result_read(index, manifest, "missing", [binding])
+    @run_publication.project_committed_result_read(index, manifest, "missing", [
+      binding,
+    ])
     is Err(DeliveryIssuanceUnknownResult("missing")),
   )
   assert_true(
-    project_committed_result_read(index, manifest, "answer", [])
+    @run_publication.project_committed_result_read(index, manifest, "answer", [])
     is Err(DeliveryIssuanceReferenceMismatch("index.bindings")),
   )
 }
@@ -289,16 +301,16 @@ test "read grant and attempt bind an exact committed Result" {
     "\"}",
   )
   assert_eq(
-    result_read_retention_policy_cid(manifest, "answer"),
+    @run_publication.result_read_retention_policy_cid(manifest, "answer"),
     Ok(delivery_test_cid("1")),
   )
   assert_true(
-    result_read_availability(
+    @run_publication.result_read_availability(
       manifest, "answer", retention, "2026-09-18T01:00:00.000Z",
     )
     is Err(DeliveryIssuanceReferenceMismatch("effective_retention_policy_cid")),
   )
-  let grant = issue_result_read_grant(
+  let grant = @run_publication.issue_result_read_grant(
     index,
     manifest,
     ["answer"],
@@ -320,57 +332,75 @@ test "read grant and attempt bind an exact committed Result" {
   let egress = delivery_test_cid("c")
   let foreign = delivery_test_cid("d")
   assert_true(
-    result_read_grant_matches_evidence(grant, authorization, ceiling, egress),
+    @run_publication.result_read_grant_matches_evidence(
+      grant, authorization, ceiling, egress,
+    ),
   )
   assert_false(
-    result_read_grant_matches_evidence(grant, foreign, ceiling, egress),
+    @run_publication.result_read_grant_matches_evidence(
+      grant, foreign, ceiling, egress,
+    ),
   )
   assert_false(
-    result_read_grant_matches_evidence(grant, authorization, foreign, egress),
+    @run_publication.result_read_grant_matches_evidence(
+      grant, authorization, foreign, egress,
+    ),
   )
   assert_false(
-    result_read_grant_matches_evidence(grant, authorization, ceiling, foreign),
+    @run_publication.result_read_grant_matches_evidence(
+      grant, authorization, ceiling, foreign,
+    ),
   )
   assert_false(
-    result_read_grant_matches_evidence(manifest, authorization, ceiling, egress),
+    @run_publication.result_read_grant_matches_evidence(
+      manifest, authorization, ceiling, egress,
+    ),
   )
-  let grant_wire = publication_contract_json(grant)
+  let grant_wire = @run_publication.publication_contract_json(grant)
   assert_true(grant_wire.contains("\"formats\":[\"json\",\"csv\"]"))
   assert_true(
     grant_wire.contains(
       "\"results\":[{\"result_artifact_cid\":\"" +
-      publication_contract_identity(artifact) +
+      @run_publication.publication_contract_identity(artifact) +
       "\",\"result_name\":\"answer\"}]",
     ),
   )
-  let attempt = issue_delivery_attempt(
+  let attempt = @run_publication.issue_delivery_attempt(
     index, manifest, grant, "answer", "json", "attempt-1", "2026-09-18T01:00:00.000Z",
     32768, 256, 16,
   ).unwrap()
   assert_eq(
-    delivery_result_definition_cid(manifest, attempt),
+    @run_publication.delivery_result_definition_cid(manifest, attempt),
     Ok(delivery_test_cid("a")),
   )
-  assert_true(result_read_grant_allows_bytes(grant, 4096))
-  assert_false(result_read_grant_allows_bytes(grant, 4097))
-  assert_true(result_read_grant_valid_at(grant, "2026-09-19T00:00:00.000Z"))
-  assert_false(result_read_grant_valid_at(grant, "2026-09-19T00:00:00.001Z"))
+  assert_true(@run_publication.result_read_grant_allows_bytes(grant, 4096))
+  assert_false(@run_publication.result_read_grant_allows_bytes(grant, 4097))
   assert_true(
-    publication_contract_json(attempt).contains(
+    @run_publication.result_read_grant_valid_at(
+      grant, "2026-09-19T00:00:00.000Z",
+    ),
+  )
+  assert_false(
+    @run_publication.result_read_grant_valid_at(
+      grant, "2026-09-19T00:00:00.001Z",
+    ),
+  )
+  assert_true(
+    @run_publication.publication_contract_json(attempt).contains(
       "\"serialization_contract_cid\":\"" +
       "sha256:f23fea019c655e7d23cc4636c1c766436ab3002aa24e00348aa8539735b848db" +
       "\"",
     ),
   )
   assert_true(
-    issue_delivery_attempt(
+    @run_publication.issue_delivery_attempt(
       index, manifest, grant, "answer", "jsonl", "attempt-2", "2026-09-18T01:00:00.000Z",
       32768, 256, 16,
     )
     is Err(DeliveryIssuanceUnsupportedFormat("jsonl")),
   )
   assert_true(
-    issue_delivery_attempt(
+    @run_publication.issue_delivery_attempt(
       index, manifest, grant, "answer", "json", "attempt-expired", "2026-09-19T00:00:00.001Z",
       32768, 256, 16,
     )
@@ -381,7 +411,7 @@ test "read grant and attempt bind an exact committed Result" {
 ///|
 test "read grant use claims are durable, bounded, and retry-idempotent" {
   let (index, manifest, _) = delivery_test_root()
-  let grant = issue_result_read_grant(
+  let grant = @run_publication.issue_result_read_grant(
     index,
     manifest,
     ["answer"],
@@ -398,11 +428,11 @@ test "read grant use claims are durable, bounded, and retry-idempotent" {
     256,
     16,
   ).unwrap()
-  let first = issue_delivery_attempt(
+  let first = @run_publication.issue_delivery_attempt(
     index, manifest, grant, "answer", "json", "attempt-1", "2026-09-18T01:00:00.000Z",
     32768, 256, 16,
   ).unwrap()
-  let claim = prepare_delivery_grant_usage_claim(
+  let claim = @run_publication.prepare_delivery_grant_usage_claim(
     grant,
     None,
     first,
@@ -410,9 +440,9 @@ test "read grant use claims are durable, bounded, and retry-idempotent" {
     256,
     16,
   ).unwrap()
-  assert_true(delivery_grant_usage_claim_is_new(claim))
-  let wire = delivery_grant_usage_claim_wire(claim)
-  let retry = prepare_delivery_grant_usage_claim(
+  assert_true(@run_publication.delivery_grant_usage_claim_is_new(claim))
+  let wire = @run_publication.delivery_grant_usage_claim_wire(claim)
+  let retry = @run_publication.prepare_delivery_grant_usage_claim(
     grant,
     Some(wire),
     first,
@@ -420,14 +450,14 @@ test "read grant use claims are durable, bounded, and retry-idempotent" {
     256,
     16,
   ).unwrap()
-  assert_false(delivery_grant_usage_claim_is_new(retry))
-  assert_eq(delivery_grant_usage_claim_wire(retry), wire)
-  let second = issue_delivery_attempt(
+  assert_false(@run_publication.delivery_grant_usage_claim_is_new(retry))
+  assert_eq(@run_publication.delivery_grant_usage_claim_wire(retry), wire)
+  let second = @run_publication.issue_delivery_attempt(
     index, manifest, grant, "answer", "json", "attempt-2", "2026-09-18T01:00:01.000Z",
     32768, 256, 16,
   ).unwrap()
   assert_true(
-    prepare_delivery_grant_usage_claim(
+    @run_publication.prepare_delivery_grant_usage_claim(
       grant,
       Some(wire),
       second,
@@ -438,11 +468,11 @@ test "read grant use claims are durable, bounded, and retry-idempotent" {
     is Err(DeliveryGrantUsageExhausted),
   )
   assert_true(
-    prepare_delivery_grant_usage_claim(
+    @run_publication.prepare_delivery_grant_usage_claim(
       grant,
       Some(
         "{\"delivery_attempt_cids\":[],\"grant_cid\":\"" +
-        publication_contract_identity(grant) +
+        @run_publication.publication_contract_identity(grant) +
         "\",\"max_uses\":1,\"use_count\":1," +
         "\"version\":\"actql-result-read-grant-usage/0.1\"}",
       ),
@@ -494,7 +524,7 @@ test "delivery payload binding matches the committed logical Result" {
     "\",\"invocation_cid\":\"" +
     invocation_cid +
     "\",\"results\":{\"answer\":" +
-    publication_contract_json(artifact) +
+    @run_publication.publication_contract_json(artifact) +
     "}}",
   )
   let index = delivery_test_contract(
@@ -507,7 +537,7 @@ test "delivery payload binding matches the committed logical Result" {
     "\",\"invocation_cid\":\"" +
     invocation_cid +
     "\",\"result_manifest_cid\":\"" +
-    publication_contract_identity(manifest) +
+    @run_publication.publication_contract_identity(manifest) +
     "\",\"run_receipt_cid\":\"" +
     delivery_test_cid("4") +
     "\",\"captured_run_cid\":\"" +
@@ -520,7 +550,7 @@ test "delivery payload binding matches the committed logical Result" {
     delivery_test_cid("8") +
     "\",\"committed_at\":\"2026-09-18T00:00:00.000Z\"}",
   )
-  let grant = issue_result_read_grant(
+  let grant = @run_publication.issue_result_read_grant(
     index,
     manifest,
     ["answer"],
@@ -537,7 +567,7 @@ test "delivery payload binding matches the committed logical Result" {
     256,
     16,
   ).unwrap()
-  let attempt = issue_delivery_attempt(
+  let attempt = @run_publication.issue_delivery_attempt(
     index, manifest, grant, "answer", "json", "attempt-binding", "2026-09-18T01:00:00.000Z",
     32768, 256, 16,
   ).unwrap()
@@ -572,7 +602,7 @@ test "delivery payload binding matches the committed logical Result" {
     physical_digest +
     "\"}",
   )
-  let facts : DeliveryPayloadFacts = {
+  let facts : @run_publication.DeliveryPayloadFacts = {
     store_authority_cid: authority_cid,
     material_generation_cid: material_cid,
     logical_result_cid: logical_cid,
@@ -586,17 +616,17 @@ test "delivery payload binding matches the committed logical Result" {
     physical_sha256: physical_digest,
   }
   assert_eq(
-    validate_delivery_payload_binding(
+    @run_publication.validate_delivery_payload_binding(
       index, manifest, attempt, binding, facts, 32768, 256, 16,
     ),
     Ok(()),
   )
-  let wrong : DeliveryPayloadFacts = {
+  let wrong : @run_publication.DeliveryPayloadFacts = {
     ..facts,
     logical_result_cid: delivery_test_cid("f"),
   }
   assert_true(
-    validate_delivery_payload_binding(
+    @run_publication.validate_delivery_payload_binding(
       index, manifest, attempt, binding, wrong, 32768, 256, 16,
     )
     is Err(DeliveryIssuanceReferenceMismatch("binding.physical_facts")),
@@ -639,7 +669,7 @@ test "Result availability separates guarantee expiry and deletion deadline" {
     "\"effective_data_policy_cid\":\"" +
     delivery_test_cid("f") +
     "\",\"effective_retention_policy_cid\":\"" +
-    publication_contract_identity(retention) +
+    @run_publication.publication_contract_identity(retention) +
     "\",\"provenance_evidence_cids\":[\"" +
     delivery_test_cid("2") +
     "\"]}",
@@ -652,77 +682,83 @@ test "Result availability separates guarantee expiry and deletion deadline" {
     "\",\"invocation_cid\":\"" +
     delivery_test_cid("b") +
     "\",\"results\":{\"answer\":" +
-    publication_contract_json(matching_artifact) +
+    @run_publication.publication_contract_json(matching_artifact) +
     "}}",
   )
   assert_eq(
-    result_read_availability(
+    @run_publication.result_read_availability(
       matching_manifest, "answer", retention, "2026-09-18T02:00:00.000Z",
     ),
     Ok("available"),
   )
   assert_eq(
-    result_read_availability(
+    @run_publication.result_read_availability(
       matching_manifest, "answer", retention, "2026-09-18T02:00:00.001Z",
     ),
     Ok("retention_expired"),
   )
   assert_eq(
-    result_read_availability(
+    @run_publication.result_read_availability(
       matching_manifest, "answer", retention, "2026-09-18T03:00:00.000Z",
     ),
     Ok("delete_due"),
   )
   assert_eq(
-    result_metadata_retention_state(retention, "2026-09-18T04:59:59.999Z"),
+    @run_publication.result_metadata_retention_state(
+      retention, "2026-09-18T04:59:59.999Z",
+    ),
     Ok("retained"),
   )
   assert_eq(
-    result_metadata_retention_state(retention, "2026-09-18T05:00:00.000Z"),
+    @run_publication.result_metadata_retention_state(
+      retention, "2026-09-18T05:00:00.000Z",
+    ),
     Ok("delete_due"),
   )
   assert_eq(
-    result_retention_clock_contract_cid(retention),
+    @run_publication.result_retention_clock_contract_cid(retention),
     Ok(delivery_test_cid("d")),
   )
-  assert_true(trusted_clock_not_before(None, "2026-09-18T03:00:00.000Z"))
   assert_true(
-    trusted_clock_not_before(
+    @run_publication.trusted_clock_not_before(None, "2026-09-18T03:00:00.000Z"),
+  )
+  assert_true(
+    @run_publication.trusted_clock_not_before(
       Some("2026-09-18T03:00:00.000Z"),
       "2026-09-18T03:00:00.000Z",
     ),
   )
   assert_false(
-    trusted_clock_not_before(
+    @run_publication.trusted_clock_not_before(
       Some("2026-09-18T03:00:00.001Z"),
       "2026-09-18T03:00:00.000Z",
     ),
   )
-  let extended = issue_result_retention_extension(
+  let extended = @run_publication.issue_result_retention_extension(
     retention, "2026-09-18T02:30:00.000Z", "2026-09-18T01:30:00.000Z", 32768, 256,
     16,
   ).unwrap()
   assert_eq(
-    result_read_extended_availability(
+    @run_publication.result_read_extended_availability(
       matching_manifest, "answer", retention, extended, "2026-09-18T02:15:00.000Z",
     ),
     Ok("available"),
   )
   assert_eq(
-    result_read_extended_availability(
+    @run_publication.result_read_extended_availability(
       matching_manifest, "answer", retention, extended, "2026-09-18T02:30:00.001Z",
     ),
     Ok("retention_expired"),
   )
   assert_true(
-    issue_result_retention_extension(
+    @run_publication.issue_result_retention_extension(
       retention, "2026-09-18T03:00:00.001Z", "2026-09-18T01:30:00.000Z", 32768, 256,
       16,
     )
     is Err(DeliveryIssuanceReferenceMismatch("retention_extension")),
   )
   assert_true(
-    issue_result_retention_extension(
+    @run_publication.issue_result_retention_extension(
       retention, "2026-09-18T01:59:59.999Z", "2026-09-18T01:30:00.000Z", 32768, 256,
       16,
     )
@@ -733,7 +769,7 @@ test "Result availability separates guarantee expiry and deletion deadline" {
 ///|
 test "delivery receipt and records preserve attempt occurrence" {
   let (index, manifest, _) = delivery_test_root()
-  let grant = issue_result_read_grant(
+  let grant = @run_publication.issue_result_read_grant(
     index,
     manifest,
     ["answer"],
@@ -750,11 +786,11 @@ test "delivery receipt and records preserve attempt occurrence" {
     256,
     16,
   ).unwrap()
-  let attempt = issue_delivery_attempt(
+  let attempt = @run_publication.issue_delivery_attempt(
     index, manifest, grant, "answer", "json", "attempt-1", "2026-09-18T01:00:00.000Z",
     32768, 256, 16,
   ).unwrap()
-  let streaming = issue_delivery_record(
+  let streaming = @run_publication.issue_delivery_record(
     attempt,
     None,
     "streaming",
@@ -770,7 +806,7 @@ test "delivery receipt and records preserve attempt occurrence" {
     256,
     16,
   ).unwrap()
-  let receipt = issue_result_delivery_receipt(
+  let receipt = @run_publication.issue_result_delivery_receipt(
     index,
     manifest,
     grant,
@@ -781,7 +817,7 @@ test "delivery receipt and records preserve attempt occurrence" {
     256,
     16,
   ).unwrap()
-  let wrong_receipt = issue_result_delivery_receipt(
+  let wrong_receipt = @run_publication.issue_result_delivery_receipt(
     index,
     manifest,
     grant,
@@ -793,7 +829,7 @@ test "delivery receipt and records preserve attempt occurrence" {
     16,
   ).unwrap()
   assert_true(
-    issue_delivery_record(
+    @run_publication.issue_delivery_record(
       attempt,
       Some(streaming),
       "succeeded",
@@ -811,7 +847,7 @@ test "delivery receipt and records preserve attempt occurrence" {
     )
     is Err(DeliveryIssuanceReferenceMismatch("delivery_receipt")),
   )
-  let succeeded = issue_delivery_record(
+  let succeeded = @run_publication.issue_delivery_record(
     attempt,
     Some(streaming),
     "succeeded",
@@ -827,7 +863,7 @@ test "delivery receipt and records preserve attempt occurrence" {
     256,
     16,
   ).unwrap()
-  let (planned_receipt, planned_record) = prepare_result_delivery_success(
+  let (planned_receipt, planned_record) = @run_publication.prepare_result_delivery_success(
     index,
     manifest,
     grant,
@@ -841,15 +877,15 @@ test "delivery receipt and records preserve attempt occurrence" {
     16,
   ).unwrap()
   assert_eq(
-    publication_contract_json(planned_receipt),
-    publication_contract_json(receipt),
+    @run_publication.publication_contract_json(planned_receipt),
+    @run_publication.publication_contract_json(receipt),
   )
   assert_eq(
-    publication_contract_json(planned_record),
-    publication_contract_json(succeeded),
+    @run_publication.publication_contract_json(planned_record),
+    @run_publication.publication_contract_json(succeeded),
   )
   assert_true(
-    prepare_result_delivery_success(
+    @run_publication.prepare_result_delivery_success(
       index,
       manifest,
       grant,
@@ -865,14 +901,14 @@ test "delivery receipt and records preserve attempt occurrence" {
     is Err(DeliveryIssuanceTransition(DeliveryStateMismatch)),
   )
   assert_true(
-    publication_contract_json(succeeded).contains(
+    @run_publication.publication_contract_json(succeeded).contains(
       "\"result_delivery_receipt_cid\":\"" +
-      publication_contract_identity(receipt) +
+      @run_publication.publication_contract_identity(receipt) +
       "\"",
     ),
   )
   assert_true(
-    issue_delivery_record(
+    @run_publication.issue_delivery_record(
       attempt,
       Some(succeeded),
       "failed",
@@ -895,7 +931,7 @@ test "delivery receipt and records preserve attempt occurrence" {
 ///|
 test "foreign index and manifest cannot issue read authority" {
   let (index, manifest, artifact) = delivery_test_root()
-  let grant = issue_manifest_read_grant(
+  let grant = @run_publication.issue_manifest_read_grant(
     index,
     manifest,
     "principal",
@@ -911,10 +947,18 @@ test "foreign index and manifest cannot issue read authority" {
   )
   assert_true(grant is Ok(_))
   guard grant is Ok(grant) else { fail("expected Manifest grant") }
-  assert_true(manifest_read_grant_allows_bytes(grant, 4096))
-  assert_false(manifest_read_grant_allows_bytes(grant, 4097))
-  assert_true(manifest_read_grant_valid_at(grant, "2026-09-19T00:00:00.000Z"))
-  assert_false(manifest_read_grant_valid_at(grant, "2026-09-19T00:00:00.001Z"))
+  assert_true(@run_publication.manifest_read_grant_allows_bytes(grant, 4096))
+  assert_false(@run_publication.manifest_read_grant_allows_bytes(grant, 4097))
+  assert_true(
+    @run_publication.manifest_read_grant_valid_at(
+      grant, "2026-09-19T00:00:00.000Z",
+    ),
+  )
+  assert_false(
+    @run_publication.manifest_read_grant_valid_at(
+      grant, "2026-09-19T00:00:00.001Z",
+    ),
+  )
   let foreign = delivery_test_contract(
     "result_manifest",
     "{\"version\":\"actql-result-manifest/0.1\"," +
@@ -923,11 +967,11 @@ test "foreign index and manifest cannot issue read authority" {
     "\",\"invocation_cid\":\"" +
     delivery_test_cid("b") +
     "\",\"results\":{\"answer\":" +
-    publication_contract_json(artifact) +
+    @run_publication.publication_contract_json(artifact) +
     "}}",
   )
   assert_true(
-    issue_manifest_read_grant(
+    @run_publication.issue_manifest_read_grant(
       index,
       foreign,
       "principal",
@@ -956,7 +1000,7 @@ test "read grant preserves finite Core Int byte and node boundaries" {
       (2147483646, 2147483646),
     ] {
     match
-      issue_result_read_grant(
+      @run_publication.issue_result_read_grant(
         index,
         manifest,
         ["answer"],

@@ -3,10 +3,10 @@
 // Hashing, encoding and admission share that reservation; their individual caps
 // remain in force. This is preparation accounting, not a CPU or heap meter.
 priv struct ValuesMetadataBudget {
-  mut bytes : Int
-  mut nodes : Int
-  mut used_bytes : Int
-  mut used_nodes : Int
+  mut bytes : Int32
+  mut nodes : Int32
+  mut used_bytes : Int32
+  mut used_nodes : Int32
 }
 
 ///|
@@ -16,7 +16,7 @@ let values_metadata_cid : String = "sha256:" + "0".repeat(64)
 fn values_metadata_bytes(
   budget : ValuesMetadataBudget?,
   limits : @wire.LimitLimits,
-) -> Int {
+) -> Int32 {
   match budget {
     Some(b) => b.bytes.min(limits.max_bytes)
     None => limits.max_bytes
@@ -27,7 +27,7 @@ fn values_metadata_bytes(
 fn values_metadata_nodes(
   budget : ValuesMetadataBudget?,
   limits : @wire.LimitLimits,
-) -> Int {
+) -> Int32 {
   match budget {
     Some(b) => b.nodes.min(limits.max_nodes)
     None => limits.max_nodes

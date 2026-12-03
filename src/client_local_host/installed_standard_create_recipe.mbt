@@ -18,7 +18,7 @@ fn standard_create_representation_capacity(
 ///|
 fn standard_create_sum_capacities(
   values : Array[@execution.ExecutionCapacity],
-  sequential_workspace? : Bool = false,
+  sequential_workspace~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   if sequential_workspace {
     let mut retained = 0L
@@ -91,9 +91,9 @@ fn standard_create_sequence_pair_capacity(
 // keep this SAME retained floor; a canonical-only codec must not subtract a
 // smaller tree from a reservation that still contains these four families.
 fn standard_create_saved_receipt_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @execution.execution_capacity_inventory(
     [
@@ -130,10 +130,10 @@ fn standard_create_saved_receipt_capacity(
 // original Ledger result which can coexist during cross-reference admission.
 // Use only the existing executor units and fixed4096 Host-call allowance.
 fn standard_create_saved_control_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  defer_ledger_codec? : Bool = false,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  defer_ledger_codec~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   guard installed_effect_contract_response_construction_capacity(
       bytes, nodes, depth,
@@ -236,8 +236,8 @@ fn standard_create_grant_capacity() -> @execution.ExecutionCapacity? {
 // original resolver still owns construction/failed-prefix backing before its
 // return; this cannot turn a late secret-size check into a producer allowance.
 fn standard_create_secret_capacity(
-  bytes : Int,
-  prefix_units : Int,
+  bytes : Int32,
+  prefix_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   if bytes < 1 || prefix_units < 0 {
     return None
@@ -277,22 +277,22 @@ pub fn installed_standard_create_recipe_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
-  check_request_bytes : Int,
-  check_response_bytes : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  check_request_bytes : Int32,
+  check_response_bytes : Int32,
   before_send : Bool,
-  secret_bytes : Int,
-  secret_prefix_units : Int,
-  header_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  secret_bytes : Int32,
+  secret_prefix_units : Int32,
+  header_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum? : Int = 1,
+  response_read_quantum~ : Int32 = 1,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   installed_standard_recipe_capacities(
     original,
@@ -326,26 +326,26 @@ pub fn installed_standard_create_request_recipe_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  row_input_bytes : Int,
-  row_input_nodes : Int,
-  row_input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
-  check_request_bytes : Int,
-  check_response_bytes : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  row_input_bytes : Int32,
+  row_input_nodes : Int32,
+  row_input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  check_request_bytes : Int32,
+  check_response_bytes : Int32,
   before_send : Bool,
-  secret_bytes : Int,
-  secret_prefix_units : Int,
-  header_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  secret_bytes : Int32,
+  secret_prefix_units : Int32,
+  header_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum? : Int = 1,
-  defer_ledger_codec? : Bool = false,
+  response_read_quantum~ : Int32 = 1,
+  defer_ledger_codec~ : Bool = false,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   installed_standard_recipe_capacities(
     original,
@@ -383,25 +383,25 @@ pub fn installed_standard_driver_recipe_capacities(
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
   capture_original : Array[@execution.ExecutionCapacity]?,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  row_input_bytes : Int,
-  row_input_nodes : Int,
-  row_input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
-  check_request_bytes : Int,
-  check_response_bytes : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  row_input_bytes : Int32,
+  row_input_nodes : Int32,
+  row_input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  check_request_bytes : Int32,
+  check_response_bytes : Int32,
   before_send : Bool,
-  secret_bytes : Int,
-  secret_prefix_units : Int,
-  header_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  secret_bytes : Int32,
+  secret_prefix_units : Int32,
+  header_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum? : Int = 1,
+  response_read_quantum~ : Int32 = 1,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   guard capture_original is Some(capture) &&
     (capture.length() == 2 || capture.length() == 3) &&
@@ -441,28 +441,28 @@ fn installed_standard_recipe_capacities(
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
   capture_original : Array[@execution.ExecutionCapacity]?,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  row_input_bytes : Int,
-  row_input_nodes : Int,
-  row_input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
-  check_request_bytes : Int,
-  check_response_bytes : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  row_input_bytes : Int32,
+  row_input_nodes : Int32,
+  row_input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  check_request_bytes : Int32,
+  check_response_bytes : Int32,
   before_send : Bool,
-  secret_bytes : Int,
-  secret_prefix_units : Int,
-  header_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  secret_bytes : Int32,
+  secret_prefix_units : Int32,
+  header_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum? : Int = 1,
-  control_wire_bytes? : Int? = None,
-  host_input_bytes? : Int? = None,
-  defer_ledger_codec? : Bool = false,
+  response_read_quantum~ : Int32 = 1,
+  control_wire_bytes~ : Int32? = None,
+  host_input_bytes~ : Int32? = None,
+  defer_ledger_codec~ : Bool = false,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   let control_bytes = control_wire_bytes.unwrap_or(stored_bytes)
   guard control_bytes > 0 &&
@@ -768,10 +768,10 @@ fn installed_standard_recipe_capacities(
 // its private parser workspace wait for the same already-owned Preview wire.
 // Some(0) denotes an absent parser phase, never an invented JSON document.
 fn installed_standard_host_preview_input_parts(
-  policy_bytes : Int,
-  policy_nodes : Int,
-  policy_depth : Int,
-  input_bytes : Int?,
+  policy_bytes : Int32,
+  policy_nodes : Int32,
+  policy_depth : Int32,
+  input_bytes : Int32?,
 ) -> (
   @execution.PreparationRepresentationUnits,
   @execution.PreparationRepresentationUnits,
@@ -799,7 +799,7 @@ fn installed_standard_host_preview_input_parts(
     )
   }
   let nodes = if input_bytes is Some(_) {
-    Int::min(policy_nodes, bytes)
+    Int32::min(policy_nodes, bytes)
   } else {
     policy_nodes
   }
@@ -831,9 +831,9 @@ fn installed_standard_host_preview_input_parts(
 /// selected codec before parsing; no valid selected outcome is removed. Other
 /// composed implementations retain their existing full-codec fallback.
 pub fn installed_effect_control_wire_bound(
-  outcome_bytes : Int,
-  maximum_bytes : Int,
-) -> Result[Int, ClientInstalledManagedRunIssue] {
+  outcome_bytes : Int32,
+  maximum_bytes : Int32,
+) -> Result[Int32, ClientInstalledManagedRunIssue] {
   if outcome_bytes < 1 || maximum_bytes < 1 {
     return Err(Unsupported)
   }

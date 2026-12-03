@@ -3,7 +3,7 @@
 /// Provider/contract/input values are borrowed from their existing owners.
 pub fn model_http_chat_preflight_capacity(
   profile : @environment.ModelResponseProfile,
-  max_frames : Int,
+  max_frames : Int32,
 ) -> @relation.ExecutionCapacity? {
   let bounds = @environment.model_response_profile_limits(profile)
   guard @encode.text_writer_construction_inventory(
@@ -64,9 +64,9 @@ pub fn model_http_chat_preflight_capacity(
 /// their writers advance serially. Use the original upper bound on slots.
 pub fn model_http_chat_preflight_scope_capacity(
   profile : @environment.ModelResponseProfile,
-  max_frames : Int,
-  slots : Int,
-  scope? : @relation.ExecutionCapacity? = None,
+  max_frames : Int32,
+  slots : Int32,
+  scope~ : @relation.ExecutionCapacity? = None,
 ) -> @relation.ExecutionCapacity? {
   if slots < 0 {
     return None

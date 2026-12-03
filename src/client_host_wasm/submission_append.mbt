@@ -4,8 +4,8 @@ fn submission_append_current(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-  decoding_original? : @resources.CapacityReservation? = None,
-) -> Result[Unit, Int] {
+  decoding_original~ : @resources.CapacityReservation? = None,
+) -> Result[Unit, Int32] {
   if value.closing || value.runtime_closing {
     return Err(-5)
   }
@@ -39,7 +39,7 @@ fn submission_append_current(
 ///|
 fn submission_append_run_inspection(
   row : @host.ClientJournalPhysicalRow,
-) -> Result[@host.ClientRunJournalInspection, Int] {
+) -> Result[@host.ClientRunJournalInspection, Int32] {
   submission_run_inspection_with_identity(row, None)
 }
 
@@ -50,7 +50,7 @@ fn submission_run_inspection_with_identity(
     @host.ClientRequestIdentity,
     @publication.PublicationContract,
   )?,
-) -> Result[@host.ClientRunJournalInspection, Int] {
+) -> Result[@host.ClientRunJournalInspection, Int32] {
   submission_run_row_original_with_identity(row, retained_identity).map(record => {
     request: record.request,
     definition: record.definition,
@@ -65,7 +65,7 @@ fn submission_run_inspection_with_identity(
 // cancellation flag from an unvalidated or independently supplied summary.
 fn submission_cancellation_run_inspection(
   row : @host.ClientJournalPhysicalRow,
-) -> Result[@host.ClientCancellationRunJournalInspection, Int] {
+) -> Result[@host.ClientCancellationRunJournalInspection, Int32] {
   submission_run_row_original_with_identity(row, None).map(record => {
     request: record.request,
     definition: record.definition,
@@ -75,9 +75,9 @@ fn submission_cancellation_run_inspection(
 
 ///|
 fn submission_cancellation_inventory(
-  scan : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-) -> Result[Unit, Int] {
+  scan : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+) -> Result[Unit, Int32] {
   @host.inspect_client_cancellation_journal_inventory(
     1024, scan, read, submission_cancellation_run_inspection, -31,
   ).map(_ => ())
@@ -90,7 +90,7 @@ fn submission_run_row_original_with_identity(
     @host.ClientRequestIdentity,
     @publication.PublicationContract,
   )?,
-) -> Result[@host.ClientRunJournalEncoding, Int] {
+) -> Result[@host.ClientRunJournalEncoding, Int32] {
   let decoded = match retained_identity {
     None =>
       @host.decode_client_run_journal_row_with_observation_originals(row.body)
@@ -110,11 +110,11 @@ fn validate_sdk_run_row_decoded(
     (@host.ClientRunJournalEncoding, String?, String?),
     @host.ClientJournalDecodingIssue,
   ],
-  observation_original? : @host.ClientRunObservationOriginals? = None,
-  retain_observation? : ((@host.ClientRunObservationOriginals) -> Unit)? = None,
-  observation_construction_issue? : Int = 0,
-  before_observation? : (() -> Unit)? = None,
-) -> Result[@host.ClientRunJournalEncoding, Int] {
+  observation_original~ : @host.ClientRunObservationOriginals? = None,
+  retain_observation~ : ((@host.ClientRunObservationOriginals) -> Unit)? = None,
+  observation_construction_issue~ : Int32 = 0,
+  before_observation~ : (() -> Unit)? = None,
+) -> Result[@host.ClientRunJournalEncoding, Int32] {
   let (record, local_policy, observation_originals) = match decoded {
     Ok(value) => value
     Err(_) => return Err(-31)
@@ -189,7 +189,7 @@ fn validate_sdk_run_row_decoded(
 fn sdk_journal_reader_serial(
   value : Instance,
   configuration : StoredRunConfiguration,
-) -> Result[Int64, Int] {
+) -> Result[Int64, Int32] {
   guard configuration.sdk is Some(_) &&
     configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) else {
@@ -221,8 +221,8 @@ fn observe_submission_append(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-  original_run? : Int? = None,
-) -> Result[@host.ClientSubmittedJournalAppendPlan, Int] {
+  original_run~ : Int32? = None,
+) -> Result[@host.ClientSubmittedJournalAppendPlan, Int32] {
   match submission_append_current(value, record, configuration) {
     Ok(_) => ()
     Err(code) => return Err(code)
@@ -258,7 +258,7 @@ fn submission_snapshot_is_preparing(
 ///|
 fn submission_append_input(
   cursor : @decode.Cursor,
-) -> Result[(@decode.ObjectView, Bool), Int] {
+) -> Result[(@decode.ObjectView, Bool), Int32] {
   guard @decode.closed_object(cursor, [
       "reference", "intent", "now", "observe_only",
     ])
@@ -278,8 +278,8 @@ fn observe_submission_append_body(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   decoding_original : @resources.CapacityReservation,
-  original_run? : Int? = None,
-) -> Result[@host.ClientSubmittedJournalAppendPlan, Int] {
+  original_run~ : Int32? = None,
+) -> Result[@host.ClientSubmittedJournalAppendPlan, Int32] {
   // The wrapper performed the original Account/current check before opening
   // this exact private purpose. Do not repeat an independently authorized IO.
   if !submission_decode_prefix_current(value, record, decoding_original) {
@@ -517,7 +517,7 @@ fn produce_submission_append(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if record.output_closed {
     return -5
   }
@@ -605,9 +605,9 @@ fn produce_submission_append(
 ///|
 pub fn validate_submission_append(
   nonce : Int64,
-  handle : Int,
-  current : Int,
-) -> Int {
+  handle : Int32,
+  current : Int32,
+) -> Int32 {
   if selected(nonce) is Some(value) &&
     value.submissions.get(handle) is Some(record) &&
     record.kind == 12 &&
@@ -710,12 +710,12 @@ pub fn validate_submission_append(
 /// The existing output/loan Owner retains both inputs through CAS and cleanup.
 pub fn reserve_submission_preparation_failure(
   nonce : Int64,
-  configuration : Int,
-  preparation : Int,
-  input : Int,
-  physical_ticket : Int,
+  configuration : Int32,
+  preparation : Int32,
+  input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.preparations.get(preparation) is Some(original) &&
     original.kind == 3 &&
@@ -738,7 +738,7 @@ fn observe_submission_preparation_failure(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[(@host.ClientJournalPhysicalRow, Bytes), Int] {
+) -> Result[(@host.ClientJournalPhysicalRow, Bytes), Int32] {
   match submission_append_current(value, record, configuration) {
     Err(code) => return Err(code)
     Ok(_) => ()
@@ -782,7 +782,7 @@ fn produce_submission_preparation_failure(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if record.output_closed {
     return -5
   }
@@ -833,7 +833,7 @@ fn validate_submission_preparation_failure(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard record.produced &&
     !record.output_closed &&
     record.failure_plan is Some((before, body)) else {

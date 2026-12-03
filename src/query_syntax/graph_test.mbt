@@ -3,7 +3,7 @@ test "Graph LABELS property annotation is retired at the authored token" {
   let prefix = "FROM GRAPH g "
   let source = prefix +
     "LABELS {\"node\":{\"field\":\"entity_type\"}} |> MATCH WALK (a:Node) |> SELECT a.id"
-  match parse_query(source, query_limits()) {
+  match @query_syntax.parse_query(source, query_limits()) {
     Err({ issue: Syntax(message), span: Some(span), }) => {
       assert_eq(message, "Graph LABELS annotation is retired")
       assert_eq(span.start_byte, 13)
@@ -14,12 +14,14 @@ test "Graph LABELS property annotation is retired at the authored token" {
 
 ///|
 test "Graph MATCH retains source labels, mode and directed occurrences" {
-  let query = parse_query(
+  let query = @query_syntax.parse_query(
     "FROM GRAPH crm_graph |> MATCH ACYCLIC (a:Account)-[e:HAS_CONTACT]->(b:Contact) |> SELECT a.name AS account_name;",
     query_limits(),
   ).unwrap()
-  assert_eq(relation(query), [{ value: "crm_graph", quoted: false, }])
-  let graph = graph_query(query).unwrap()
+  assert_eq(@query_syntax.relation(query), [
+    { value: "crm_graph", quoted: false, },
+  ])
+  let graph = @query_syntax.graph_query(query).unwrap()
   let pattern = graph.pattern.unwrap()
   assert_eq(pattern.mode, Acyclic)
   assert_eq(pattern.nodes.length(), 2)
@@ -30,16 +32,16 @@ test "Graph MATCH retains source labels, mode and directed occurrences" {
   assert_eq(pattern.edges[0].label.unwrap().value, "HAS_CONTACT")
   assert_eq(pattern.edges[0].direction, "out")
   assert_eq(pattern.nodes[1].label.unwrap().value, "Contact")
-  assert_eq(operation_count(query), 1)
+  assert_eq(@query_syntax.operation_count(query), 1)
 }
 
 ///|
 test "Graph MATCH retains bounded path and local property expressions" {
-  let query = parse_query(
+  let query = @query_syntax.parse_query(
     "FROM GRAPH g |> MATCH p = ACYCLIC (a {id: 'missing'})-[:R]->{1,2}(b) |> SELECT b.id;",
     query_limits(),
   ).unwrap()
-  let pattern = graph_query(query).unwrap().pattern.unwrap()
+  let pattern = @query_syntax.graph_query(query).unwrap().pattern.unwrap()
   assert_eq(pattern.path_name.unwrap().value, "p")
   assert_eq(pattern.edges[0].min_hops, 1L)
   assert_eq(pattern.edges[0].max_hops, 2L)
@@ -57,7 +59,9 @@ test "Graph WHERE starts anonymous constraints but quoted WHERE remains a name" 
         "FROM GRAPH g |> MATCH WALK (a)-[WHERE src = 1]->(b) |> SELECT b.id", true,
       ),
     ] {
-    let pattern = graph_query(parse_query(text, query_limits()).unwrap()).unwrap().pattern.unwrap()
+    let pattern = @query_syntax.graph_query(
+      @query_syntax.parse_query(text, query_limits()).unwrap(),
+    ).unwrap().pattern.unwrap()
     if edge {
       assert_true(pattern.edges[0].variable is None)
       assert_true(pattern.edges[0].constraint is Some(Predicate(_)))
@@ -66,8 +70,8 @@ test "Graph WHERE starts anonymous constraints but quoted WHERE remains a name" 
       assert_true(pattern.nodes[0].constraint is Some(Predicate(_)))
     }
   }
-  let named = graph_query(
-    parse_query(
+  let named = @query_syntax.graph_query(
+    @query_syntax.parse_query(
       "FROM GRAPH g |> MATCH WALK (`WHERE` WHERE id = 1)-[`WHERE` WHERE src = 1]->(b) |> SELECT `WHERE`.id",
       query_limits(),
     ).unwrap(),
@@ -87,17 +91,20 @@ test "Graph MATCH rejects open, repeated and unowned patterns" {
       "FROM GRAPH g |> MATCH ACYCLIC (a)-[e:R]->{1,2}(b) |> SELECT a.id", "FROM GRAPH g |> MATCH WALK (a)-[:R]->{2,1}(b) |> SELECT a.id",
       "FROM GRAPH g |> MATCH UNKNOWN (a) |> SELECT a.id", "FROM GRAPH g |> MATCH WALK (a) |> MATCH WALK (b) |> SELECT a.id",
     ] {
-    assert_true(parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
 ///|
 test "Graph label syntax preserves membership without choosing a property" {
-  let parsed = parse_query(
+  let parsed = @query_syntax.parse_query(
     "FROM GRAPH g |> MATCH WALK (a:Account) |> SELECT a.id",
     query_limits(),
   ).unwrap()
-  let graph = graph_query(parsed).unwrap()
+  let graph = @query_syntax.graph_query(parsed).unwrap()
   assert_eq(
     graph.pattern.unwrap().nodes[0].label,
     Some({ value: "Account", quoted: false, }),
@@ -108,10 +115,11 @@ test "Graph label syntax preserves membership without choosing a property" {
 test "Graph MATCH uses the shared bounded query budget" {
   let text = "FROM GRAPH g |> MATCH WALK (a)-[:R]->(b) |> SELECT a.id"
   assert_true(
-    parse_query(text, { ..query_limits(), max_syntax_nodes: 1, }) is Err(_),
+    @query_syntax.parse_query(text, { ..query_limits(), max_syntax_nodes: 1, })
+    is Err(_),
   )
   assert_true(
-    parse_query(text, {
+    @query_syntax.parse_query(text, {
       ..query_limits(),
       lexical: { ..limits(), max_tokens: 9, },
     })
@@ -121,20 +129,23 @@ test "Graph MATCH uses the shared bounded query budget" {
 
 ///|
 test "retired Graph annotations have no alternate escape entry" {
-  assert_true(parse_query("SELECT \"id\" FROM rows", query_limits()) is Ok(_))
+  assert_true(
+    @query_syntax.parse_query("SELECT \"id\" FROM rows", query_limits())
+    is Ok(_),
+  )
   for
     source in [
       "FROM GRAPH g LABELS {\"node\":{\"field\":\"entity_type\"}} |> MATCH WALK (a:Person)",
       "FROM GRAPH g LABELS {\"node\":{\"field\":\"entity_\\u0074ype\"}} |> MATCH WALK (a:Person)",
     ] {
     assert_true(
-      parse_query(source, query_limits())
+      @query_syntax.parse_query(source, query_limits())
       is Err({ issue: Syntax("Graph LABELS annotation is retired"), .. }),
       msg=source,
     )
   }
   assert_true(
-    parse_query(
+    @query_syntax.parse_query(
       "FROM GRAPH g LABELS {\"node\":{\"field\":\"entity_\\x74ype\"}} |> MATCH WALK (a:Person)",
       query_limits(),
     )
@@ -144,7 +155,10 @@ test "retired Graph annotations have no alternate escape entry" {
     source in [
       "SELECT id AS \"name\" FROM rows", "SELECT id FROM \"rows\"", "SELECT \"memory\".\"main\".\"rows\" FROM rows",
     ] {
-    assert_true(parse_query(source, query_limits()) is Err(_), msg=source)
+    assert_true(
+      @query_syntax.parse_query(source, query_limits()) is Err(_),
+      msg=source,
+    )
   }
 }
 
@@ -155,16 +169,22 @@ test "Graph path mode defaults to WALK without changing shape or source bounds" 
       "FROM GRAPH g |> MATCH (a:Node) |> SELECT a.id", "FROM GRAPH g |> MATCH p = (a:Node)-[:R]->(b:Node) |> SELECT PATH_LENGTH(p) AS depth",
       "FROM GRAPH g |> MATCH (`WALK`:Node) |> SELECT `WALK`.id",
     ] {
-    let pattern = graph_query(parse_query(source, query_limits()).unwrap()).unwrap().pattern.unwrap()
+    let pattern = @query_syntax.graph_query(
+      @query_syntax.parse_query(source, query_limits()).unwrap(),
+    ).unwrap().pattern.unwrap()
     assert_eq(pattern.mode, Walk)
     assert_true(pattern.start < pattern.end)
     assert_true(pattern.end <= source.length())
     assert_true(
-      parse_query(source, { ..query_limits(), max_syntax_nodes: 1, }) is Err(_),
+      @query_syntax.parse_query(source, {
+        ..query_limits(),
+        max_syntax_nodes: 1,
+      })
+      is Err(_),
     )
   }
-  let path = graph_query(
-    parse_query(
+  let path = @query_syntax.graph_query(
+    @query_syntax.parse_query(
       "FROM GRAPH g |> MATCH p = (a:Node)-[:R]->(b:Node) |> SELECT PATH_LENGTH(p) AS depth",
       query_limits(),
     ).unwrap(),
@@ -174,7 +194,7 @@ test "Graph path mode defaults to WALK without changing shape or source bounds" 
   assert_eq(path.edges.length(), 1)
   assert_eq(path.edges[0].direction, "out")
   assert_true(
-    parse_query(
+    @query_syntax.parse_query(
       "FROM GRAPH g |> MATCH p = (a)-[:R]->{2,1}(b) |> SELECT PATH_LENGTH(p) AS depth",
       query_limits(),
     )
@@ -189,6 +209,9 @@ test "typed Graph source and unmarked MATCH leave Carrier checks to lowering" {
       "FROM GRAPH g |> SELECT id", "FROM g |> MATCH WALK (a:Node) |> SELECT a.id",
       "FROM rows |> MATCH WALK (a:Node) |> SELECT a.id",
     ] {
-    assert_true(parse_query(text, query_limits()) is Ok(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Ok(_),
+      msg=text,
+    )
   }
 }

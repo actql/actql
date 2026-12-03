@@ -41,14 +41,16 @@ pub struct ReferenceValue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ReferenceLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_units : Int
-} derive(Eq, Debug)
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_units : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReferenceIssue {
   InvalidLimits
   InvalidWire
@@ -57,7 +59,7 @@ pub(all) enum ReferenceIssue {
   InvalidIdentity
   IssuerRejected
   Unauthorized
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn bind_reference_issuer(
@@ -114,7 +116,7 @@ fn reference_string_equals(
 ///|
 // All admitted Resource envelope fields below are scalar Strings. Keep their
 // closed cardinality in this owner, shared by admission and its node bound.
-fn resource_reference_scalar_field_count() -> Int {
+fn resource_reference_scalar_field_count() -> Int32 {
   8
 }
 
@@ -125,7 +127,7 @@ fn resource_reference_scalar_field_count() -> Int {
 /// This says nothing about text, depth, availability, authority or admission.
 pub fn reference_contract_value_node_bound(
   contract : @contract.Contract,
-) -> Int? {
+) -> Int32? {
   match contract.shape {
     @contract.ResourceRef(_) =>
       Some(1 + resource_reference_scalar_field_count())

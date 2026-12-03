@@ -27,7 +27,7 @@ extern "C" fn native_remote_http_copy_body(original : Bytes) -> Bytes = "actql_n
 // copy. Parsing and rendering consume only detached DATA after Read leave.
 fn remote_http_budget(
   limits : @initial_arena.InstalledArenaOriginalReadBudget,
-  response_max : Int,
+  response_max : Int32,
 ) -> @initial_arena.InstalledArenaOriginalReadBudget? {
   if response_max <= 0 || response_max > 16777216 {
     return None
@@ -43,7 +43,7 @@ fn remote_http_budget(
 fn RemoteHttpOriginal::enter(
   self : RemoteHttpOriginal,
   owner : LocalCommandPreparationOriginal,
-  cleanup? : Bool = false,
+  cleanup~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard !self.read_open && owner.host is Some(host) && owner.read is Some(read) else {
     return Err(CommandUnavailable)
@@ -86,7 +86,7 @@ fn RemoteHttpOriginal::leave(
 fn RemoteHttpOriginal::acquire_library(
   self : RemoteHttpOriginal,
   path : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Bool {
   match
     @http.load_library_with_custody(
@@ -111,7 +111,7 @@ fn RemoteHttpOriginal::acquire_client(
   ca : String,
   certificate : String,
   key : String,
-  response_max : Int,
+  response_max : Int32,
 ) -> Bool {
   guard self.library is Some(library) else { return false }
   match
@@ -189,7 +189,7 @@ fn RemoteHttpOriginal::close(
 ///|
 fn begin_remote_http_transport(
   matches : @argparse.Matches,
-  response_max : Int,
+  response_max : Int32,
 ) -> RemoteHttpTransport raise ClientStop {
   let path = required(matches, "http-library")
   let ca = required(matches, "ca")

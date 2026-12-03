@@ -1,7 +1,7 @@
 ///|
 fn subtraction_receiver(
   owner : @lower.BoundPrepared,
-  merge? : String = "",
+  merge~ : String = "",
 ) -> @lower.BoundPrepared {
   union_receiver(
     owner,
@@ -257,7 +257,7 @@ test "formal Graph subtraction Plan retains binary occurrence order and its nati
     Err(@publication_host.Check(diagnostic)) =>
       match @program_check.diagnostic_cause(diagnostic) {
         @program_check.LocalConstructionFailure::Units(
-          @program_check.UnitBuildFailure::UnsupportedStaticPath(_)
+          @program_check.UnitBuildFailure::UnsupportedStaticPath(_),
         ) =>
           fail(
             "formal subtraction refused at the Local static operation boundary",

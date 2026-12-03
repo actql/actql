@@ -7,7 +7,7 @@ let pure_three_source_document : String =
 ///|
 fn pure_three_source_capture(
   prepared : PreparedClientProgram,
-  stage : Int,
+  stage : Int32,
   live : Ref[Bool],
 ) -> (
   @query.CapturedInputSource,

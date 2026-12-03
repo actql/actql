@@ -11,8 +11,8 @@ pub(all) enum ClientSourceAcquisitionIssue {
 /// whole-input capture, authority, parent backing and observation evidence.
 pub fn prepare_client_source_acquisition(
   prepared : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[@acquisition.SourceAcquisition, ClientSourceAcquisitionIssue] {
   let identity = @checked.source_identity(
     @strategy.graph_program(prepared.graph),
@@ -35,8 +35,8 @@ pub fn prepare_client_source_acquisition(
 /// second checked Program nor an Effect/read authority from the input DATA.
 pub fn prepare_client_effect_source_acquisition(
   prepared : PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[@acquisition.SourceAcquisition, ClientSourceAcquisitionIssue] {
   prepare_client_source_acquisition(
     client_effect_program_view(prepared),
@@ -49,8 +49,8 @@ pub fn prepare_client_effect_source_acquisition(
 /// Equal Programs and equal request wires cannot replace the issuing owner.
 pub fn client_source_acquisition_matches_program(
   prepared : PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   acquisition : @acquisition.SourceAcquisition,
 ) -> Bool {
   let identity = @checked.source_identity(
@@ -67,8 +67,8 @@ pub fn client_source_acquisition_matches_program(
 ///|
 pub fn client_source_acquisition_matches_effect_program(
   prepared : PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   acquisition : @acquisition.SourceAcquisition,
 ) -> Bool {
   client_source_acquisition_matches_program(

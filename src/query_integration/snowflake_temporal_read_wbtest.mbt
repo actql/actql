@@ -1,6 +1,6 @@
 ///|
 fn snowflake_temporal_body(
-  instant? : String = "1969-12-31T23:59:59.999999999Z",
+  instant~ : String = "1969-12-31T23:59:59.999999999Z",
 ) -> Bytes {
   @utf8.encode(
     "{\"statementHandle\":\"temporal-original\",\"sqlState\":\"00000\",\"resultSetMetaData\":{\"format\":\"jsonv2\",\"numRows\":2,\"rowType\":[{\"name\":\"ACCOUNT_ID\",\"type\":\"TEXT\",\"nullable\":false},{\"name\":\"ACTIVE_USERS\",\"type\":\"DATE\",\"nullable\":false},{\"name\":\"TREND\",\"type\":\"TIMESTAMP_LTZ\",\"scale\":9,\"nullable\":true}],\"partitionInfo\":[{\"rowCount\":2}]},\"data\":[[\"a1\",\"2024-02-29\",\"" +
@@ -58,7 +58,7 @@ test "Snowflake temporal Source request selects UTC and fixed formats from the s
   assert_true(
     @execution.producer_storage_cell(input, 0, 2)
     is Some(
-      @execution.Captured(@admitted.Timestamp("1969-12-31T23:59:59.999999999Z"))
+      @execution.Captured(@admitted.Timestamp("1969-12-31T23:59:59.999999999Z")),
     ),
   )
   assert_eq(

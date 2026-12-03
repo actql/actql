@@ -2,11 +2,12 @@
 /// Logical builtin linked Map construction, including old/new bucket backing
 /// during growth. Domains supply map/entry multiplicity and lifetime, then add
 /// their own wrappers. This owns no byte tariff, key verdict or allocation.
+#derive(Eq, Debug)
 pub(all) struct MapConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn map_construction_extent(

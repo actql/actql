@@ -61,7 +61,7 @@ fn Parser::named_key(self : Parser) -> (String, Token) raise {
 }
 
 ///|
-fn named_span(start : Int, end : Int) -> @source.Span {
+fn named_span(start : Int32, end : Int32) -> @source.Span {
   {
     start_byte: start,
     end_byte: end,
@@ -77,9 +77,9 @@ fn named_span(start : Int, end : Int) -> @source.Span {
 fn Parser::named_node(
   self : Parser,
   value : @source.Value,
-  start : Int,
-  end : Int,
-  depth : Int,
+  start : Int32,
+  end : Int32,
+  depth : Int32,
 ) -> @source.Node raise {
   self.scanner.budget.charge(SyntaxNodes, 1, start)
   self.scanner.budget.charge(SyntaxDepth, self.syntax_depth + depth, start)
@@ -96,7 +96,7 @@ fn Parser::named_node(
 // first uses absolute offsets and is shifted once to the containing body.
 fn offset_named_node(
   node : @source.Node,
-  delta : Int,
+  delta : Int32,
   budget : Budget,
 ) -> @source.Node raise LimitAbort {
   budget.charge(LoweringWork, 1, node.span.start_byte + delta)
@@ -130,8 +130,8 @@ fn Parser::named_value(
   self : Parser,
   operation : String,
   path : Array[String],
-  depth : Int,
-) -> (@source.Node, Int) raise {
+  depth : Int32,
+) -> (@source.Node, Int32) raise {
   self.scanner.trivia()
   let start = self.scanner.byte_offset
   if depth > self.limits.construction.source.max_depth {

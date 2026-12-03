@@ -2,7 +2,7 @@
 /// Eligibility for the existing Local engine, not a language or DAG limit.
 pub fn local_dispatch_rejection(
   installed : LocalDispatchModule,
-  task : Int,
+  task : Int32,
 ) -> String? {
   if installed.estimate_configuration is Some(configuration) &&
     configuration.eligible.get(task - 1) is Some(false) {
@@ -262,14 +262,14 @@ pub fn local_dispatch_rejection(
 /// A missing or foreign envelope keeps the task out of retained execution.
 fn local_task_expansion_output_ceilings(
   run : @strategy.CapturedDAG,
-  task : Int,
-) -> Array[(Int, Int64)]? {
+  task : Int32,
+) -> Array[(Int32, Int64)]? {
   let graph = @strategy.captured_dag_graph(run)
   guard @strategy.graph_task_operation_count(graph, task) is Some(count) else {
     return None
   }
-  let expansion_steps : Array[Int] = []
-  let ceilings : Array[(Int, Int64)] = []
+  let expansion_steps : Array[Int32] = []
+  let ceilings : Array[(Int32, Int64)] = []
   for index in 0..<count {
     let requirement = @strategy.graph_task_operation_at(graph, task, index).unwrap()
     if requirement.disposition is ExecutionCheck(AppendRows(check)) {
@@ -318,7 +318,7 @@ fn local_task_expansion_output_ceilings(
 /// This reuses its existing step-indexed expansion restriction carrier.
 fn local_task_constrain_expansion(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   sequence : @execution.GeneratedSequence,
 ) -> @execution.GeneratedSequence? {
   guard local_task_expansion_output_ceilings(run, task) is Some(ceilings) else {
@@ -342,13 +342,13 @@ fn local_task_constrain_expansion(
 /// projection that could discard rows after the private output was built.
 fn local_task_session_output_ceilings(
   run : @strategy.CapturedDAG,
-  task : Int,
-) -> Array[(Int, Int64)]? {
+  task : Int32,
+) -> Array[(Int32, Int64)]? {
   let graph = @strategy.captured_dag_graph(run)
   guard @strategy.graph_task_operation_count(graph, task) is Some(count) else {
     return None
   }
-  let ceilings : Array[(Int, Int64)] = []
+  let ceilings : Array[(Int32, Int64)] = []
   for index in 0..<count {
     let requirement = @strategy.graph_task_operation_at(graph, task, index).unwrap()
     if requirement.disposition is ExecutionCheck(EventEnvelope(check)) {
@@ -368,7 +368,7 @@ fn local_task_session_output_ceilings(
 /// Duplicate resource obligations do not create independent execution limits.
 fn local_task_constrain_traversal(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   sequence : @execution.GeneratedSequence,
 ) -> @execution.GeneratedSequence? {
   let graph = @strategy.captured_dag_graph(run)
@@ -407,7 +407,7 @@ fn local_task_constrain_traversal(
 /// overridden by that alternative representation.
 fn local_dispatch_offer_supported(
   installed : LocalDispatchModule,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   if installed.estimate_configuration is Some(configuration) &&
     configuration.eligible.get(task - 1) is Some(false) {
@@ -432,14 +432,14 @@ fn local_dispatch_offer_supported(
 /// Checked physical tasks are topologically ordered; index each dependency
 /// once, then propagate along predecessors in task order.
 fn carrier_path_table_from_edges(
-  first : Int,
+  first : Int32,
   own_carrier : Array[Bool],
-  edge_count : Int,
-  edge_at : (Int) -> (Int, Int),
-  scans : (Ref[Int], Ref[Int])?,
+  edge_count : Int32,
+  edge_at : (Int32) -> (Int32, Int32),
+  scans : (Ref[Int32], Ref[Int32])?,
 ) -> Array[Bool] {
   let count = own_carrier.length()
-  let predecessors : Array[Array[Int]] = Array::makei(count, _ => [])
+  let predecessors : Array[Array[Int32]] = Array::makei(count, _ => [])
   for index in 0..<edge_count {
     let (producer, consumer) = edge_at(index)
     if scans is Some((edge_scans, _)) {
@@ -503,7 +503,7 @@ fn local_dispatch_carrier_path_table(
 ///|
 fn local_dispatch_carrier_path(
   installed : LocalDispatchModule,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   installed.carrier_paths.get(task).unwrap_or(false)
 }
@@ -511,14 +511,14 @@ fn local_dispatch_carrier_path(
 ///|
 fn local_task_sequence_match_ceilings(
   run : @strategy.CapturedDAG,
-  task : Int,
-) -> Array[(Int, Int64, Int64)]? {
+  task : Int32,
+) -> Array[(Int32, Int64, Int64)]? {
   let graph = @strategy.captured_dag_graph(run)
   guard @strategy.graph_task_operation_count(graph, task) is Some(count) else {
     return None
   }
-  let ceilings : Array[(Int, Int64, Int64)] = []
-  let required_steps : Array[Int] = []
+  let ceilings : Array[(Int32, Int64, Int64)] = []
+  let required_steps : Array[Int32] = []
   for index in 0..<count {
     guard @strategy.graph_task_operation_at(graph, task, index)
       is Some(requirement) else {
@@ -558,8 +558,8 @@ fn local_task_sequence_match_ceilings(
 ///|
 fn local_task_interval_search_ceilings(
   run : @strategy.CapturedDAG,
-  task : Int,
-) -> Array[(Int, Int64)]? {
+  task : Int32,
+) -> Array[(Int32, Int64)]? {
   guard @strategy.captured_task_interval_search_count(run, task) is Some(count) else {
     return None
   }
@@ -577,8 +577,8 @@ fn local_task_interval_search_ceilings(
 ///|
 fn local_task_asof_search_ceilings(
   run : @strategy.CapturedDAG,
-  task : Int,
-) -> Array[(Int, Int64)]? {
+  task : Int32,
+) -> Array[(Int32, Int64)]? {
   guard @strategy.captured_task_asof_search_count(run, task) is Some(count) else {
     return None
   }
@@ -596,8 +596,8 @@ fn local_task_asof_search_ceilings(
 ///|
 fn local_task_join_output_ceilings(
   run : @strategy.CapturedDAG,
-  task : Int,
-) -> Array[(Int, Int64)]? {
+  task : Int32,
+) -> Array[(Int32, Int64)]? {
   guard @strategy.captured_task_join_output_count(run, task) is Some(count) else {
     return None
   }
@@ -615,7 +615,7 @@ fn local_task_join_output_ceilings(
 ///|
 fn local_task_aggregate_output_ceilings(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Array[@connector.AggregateOutputCeiling]? {
   guard @strategy.captured_task_aggregate_output_count(run, task) is Some(count) else {
     return None
@@ -634,7 +634,7 @@ fn local_task_aggregate_output_ceilings(
 ///|
 fn local_task_analytic_envelopes(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Array[@connector.AnalyticEnvelope]? {
   guard @strategy.captured_task_analytic_envelope_count(run, task)
     is Some(count) else {
@@ -656,7 +656,7 @@ fn local_task_analytic_envelopes(
 /// occurrence. The conservative capacity bound and actual output quota differ.
 fn local_task_constrain_calendar(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   sequence : @execution.GeneratedSequence,
 ) -> @execution.GeneratedSequence? {
   let graph = @strategy.captured_dag_graph(run)

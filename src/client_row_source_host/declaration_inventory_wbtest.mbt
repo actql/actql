@@ -1,5 +1,5 @@
 ///|
-fn inventory_views(count : Int) -> Array[RowViewSpec] {
+fn inventory_views(count : Int32) -> Array[RowViewSpec] {
   let views = []
   for index in 0..<count {
     views.push({
@@ -17,8 +17,8 @@ test "installed authored restore uses the original inventory and preserves expli
   let bodies : Array[Json] = []
   for view in views {
     bodies.push({
-      "resource": view.resource.to_json(),
-      "resource_kind": view.resource_kind.to_json(),
+      "resource": Json(view.resource),
+      "resource_kind": Json(view.resource_kind),
       "fields": [{ "name": "id", "type": "number", "nullable": false }],
     })
   }
@@ -69,10 +69,10 @@ test "installed Relation restore uses every original view without changing expli
   for index in 0..<65 {
     let resource = "records_" + index.to_string()
     bodies.push({
-      "resource": resource.to_json(),
+      "resource": Json(resource),
       "resource_kind": "record",
-      "schema_wire": field_map.to_json(),
-      "schema_cid": schema_cid.to_json(),
+      "schema_wire": Json(field_map),
+      "schema_cid": Json(schema_cid),
     })
     views.push({
       resource,

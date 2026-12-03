@@ -6,7 +6,7 @@
 pub fn ResidentSourceCompute::prepare_effect_result_export(
   self : ResidentSourceCompute,
   inputs : @strategy.CapturedEffectInputs,
-  local_result : Int,
+  local_result : Int32,
   limits : @host.PublicationOutputExportLimits,
 ) -> Result[
   @strategy.CapturedEffectLocalResultExport,

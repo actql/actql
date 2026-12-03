@@ -58,16 +58,16 @@ fn[C] emit_client_compilation_data_edge(
 ///|
 // Original pure compiler coordinate labels. Both the real constructor and
 // its pre-entry storage observation use these exact immutable DATA values.
-fn client_compilation_task_node_id(task : Int) -> String {
+fn client_compilation_task_node_id(task : Int32) -> String {
   "task_" + task.to_string()
 }
 
 ///|
-fn client_compilation_result_node_id(result : Int) -> String {
+fn client_compilation_result_node_id(result : Int32) -> String {
   "result_" + result.to_string()
 }
 
 ///|
-fn client_compilation_result_input_node_id(edge : Int) -> String {
+fn client_compilation_result_input_node_id(edge : Int32) -> String {
   "result_input_" + edge.to_string()
 }

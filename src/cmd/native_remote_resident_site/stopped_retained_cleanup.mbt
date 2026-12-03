@@ -6,8 +6,8 @@ fn recover_retained_input_command(
   matches : @argparse.Matches,
   entry : ResidentInitialControl,
   child : @argparse.Matches,
-  source_output? : Bool = false,
-  cancelled_receiver? : Bool = false,
+  source_output~ : Bool = false,
+  cancelled_receiver~ : Bool = false,
 ) -> Unit raise CommandStop {
   // Resolve configuration before acquiring any physical owner.
   let producer_attempt = required(child, "producer-attempt")

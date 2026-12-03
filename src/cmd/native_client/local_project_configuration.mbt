@@ -15,8 +15,8 @@ priv struct LocalProjectConfiguration {
 fn local_project_absolute_path(
   directory : String,
   selected : String,
-  ordinary_file? : Bool = false,
-  ordinary_directory? : Bool = false,
+  ordinary_file~ : Bool = false,
+  ordinary_directory~ : Bool = false,
 ) -> String raise ClientStop {
   if (directory != "/" && !local_product_path(directory)) ||
     (!ordinary_file && directory.contains("\\")) ||

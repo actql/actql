@@ -92,7 +92,7 @@ fn matched_projection(op : MatchedJoin) -> Array[@join.Projection]? {
 }
 
 ///|
-fn matched_key_count(op : MatchedJoin) -> Int {
+fn matched_key_count(op : MatchedJoin) -> Int32 {
   match op {
     Equality(v) => @join.key_count(v)
     Temporal(v) => @join.interval_key_count(v)
@@ -100,7 +100,7 @@ fn matched_key_count(op : MatchedJoin) -> Int {
 }
 
 ///|
-fn matched_key_at(op : MatchedJoin, index : Int) -> @join.KeyPair? {
+fn matched_key_at(op : MatchedJoin, index : Int32) -> @join.KeyPair? {
   match op {
     Equality(v) => @join.key_at(v, index)
     Temporal(v) => @join.interval_key_at(v, index)
@@ -154,7 +154,7 @@ pub fn key_interval_join_producer(
 }
 
 ///|
-pub fn key_interval_join_dependency_count(key : KeyedRelation) -> Int {
+pub fn key_interval_join_dependency_count(key : KeyedRelation) -> Int32 {
   match key.producer {
     Some(IntervalJoinProducer(_, parents)) => parents.length()
     _ => 0
@@ -164,7 +164,7 @@ pub fn key_interval_join_dependency_count(key : KeyedRelation) -> Int {
 ///|
 pub fn key_interval_join_dependency_at(
   key : KeyedRelation,
-  index : Int,
+  index : Int32,
 ) -> KeyedRelation? {
   match key.producer {
     Some(IntervalJoinProducer(_, parents)) => parents.get(index).map(p => p.1)
@@ -175,7 +175,7 @@ pub fn key_interval_join_dependency_at(
 ///|
 pub fn key_interval_join_dependency_side(
   key : KeyedRelation,
-  index : Int,
+  index : Int32,
 ) -> @row.Side? {
   match key.producer {
     Some(IntervalJoinProducer(_, parents)) => parents.get(index).map(p => p.0)

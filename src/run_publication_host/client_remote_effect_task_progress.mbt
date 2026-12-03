@@ -54,7 +54,7 @@ pub fn inspect_client_remote_effect_task_progress(
 ///|
 pub fn client_remote_effect_task_progress_next_task(
   value : ClientRemoteEffectTaskProgress,
-) -> Int? {
+) -> Int32? {
   client_remote_task_progress_next_task(value.progress)
 }
 
@@ -77,7 +77,7 @@ pub fn client_remote_effect_task_progress_task_cleanup_complete(
 ///|
 pub fn client_remote_effect_task_progress_result_tasks(
   value : ClientRemoteEffectTaskProgress,
-) -> Array[Int] {
+) -> Array[Int32] {
   client_remote_task_progress_result_tasks(value.progress)
 }
 

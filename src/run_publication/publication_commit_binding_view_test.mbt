@@ -5,7 +5,10 @@ test "commit binding view borrows original contract after bounded quantum prepar
     let work = commit_read_complete(fixture.preparation, quantum)
     let view = fixture.preparation.finish_view().unwrap()
     let binding = fixture.preparation.view_binding(view, 0).unwrap()
-    assert_eq(publication_contract_name(binding), "durable_result_binding")
+    assert_eq(
+      @run_publication.publication_contract_name(binding),
+      "durable_result_binding",
+    )
     assert_true(physical_equal(binding, fixture.originals[13]))
     assert_eq(fixture.preparation.view_count(view).unwrap(), 14)
     assert_true(
@@ -56,10 +59,10 @@ test "commit binding view refuses cancellation and cleanup while original contra
   commit_read_complete(fixture.preparation, 64) |> ignore
   let view = fixture.preparation.finish_view().unwrap()
   let binding = fixture.preparation.view_binding(view, 0).unwrap()
-  let original_wire = publication_contract_json(binding)
+  let original_wire = @run_publication.publication_contract_json(binding)
   fixture.preparation.cancel()
   assert_true(fixture.preparation.view_binding(view, 0) is Err(CommitEncoding))
-  assert_eq(publication_contract_json(binding), original_wire)
+  assert_eq(@run_publication.publication_contract_json(binding), original_wire)
   fixture.preparation.release_view(view).unwrap()
   fixture.preparation.release_view(view).unwrap()
   assert_true(fixture.preparation.view_binding(view, 0) is Err(CommitEncoding))

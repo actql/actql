@@ -79,8 +79,8 @@ fn managed_listing_fixture_declaration() -> @rows.RowDeclaration raise {
 
 ///|
 fn managed_listing_fixture_case(
-  clock_mode : Int,
-  query? : Bool = false,
+  clock_mode : Int32,
+  query~ : Bool = false,
 ) -> Unit raise {
   let (prototype, temporary, fields) = file_listing_page_fixture()
   assert_true(@rows.discard_relation_document_original(temporary))

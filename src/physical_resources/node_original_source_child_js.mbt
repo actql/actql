@@ -65,23 +65,23 @@ extern "js" fn original_node_source_child_present(
 ///|
 extern "js" fn original_node_source_child_status(
   ports : OriginalNodeSourceChildPorts,
-  operation : Int,
-) -> Int =
+  operation : Int32,
+) -> Int32 =
   #|(ports, operation) => ports.status(operation)
 
 ///|
 extern "js" fn original_node_source_child_amount(
   ports : OriginalNodeSourceChildPorts,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Int64 =
   #|(ports, ordinal) => ports.limit(ordinal)
 
 ///|
 extern "js" fn original_node_source_child_report(
   ports : OriginalNodeSourceChildPorts,
-  planning : Int,
-  attempts : Int,
-  holdings : Int,
+  planning : Int32,
+  attempts : Int32,
+  holdings : Int32,
   transferred : Int64,
   uncertain : Int64,
   reserved_transfer : Int64,
@@ -89,10 +89,10 @@ extern "js" fn original_node_source_child_report(
   reserved_retention : Int64,
   reserved_execution : Int64,
   peak_retention : Int64,
-  reserved_attempts : Int,
-  live_reservations : Int,
-  live_delegations : Int,
-) -> Int =
+  reserved_attempts : Int32,
+  live_reservations : Int32,
+  live_delegations : Int32,
+) -> Int32 =
   #|(ports, planning, attempts, holdings, transferred, uncertain, reservedTransfer,
   #|    held, reservedRetention, reservedExecution, peakRetention, reservedAttempts, liveReservations, liveDelegations) =>
   #|  ports.report(planning, attempts, holdings, transferred, uncertain,

@@ -26,7 +26,7 @@ test "Gmail unchanged public thread query preserves original temporal dependenci
       },
     ],
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     context,
     construction_limits(),

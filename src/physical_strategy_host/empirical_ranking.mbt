@@ -1,14 +1,15 @@
 ///|
 /// A diagnostic proposal over existing assignments. No reservation or authority.
+#derive(Eq, Debug)
 pub(all) struct EmpiricalRanking {
   request : PolicyRequest
   profile_revision : String
   policy_revision : String
-  task : Int
-  positions : Array[Int]
-  selected_position : Int?
+  task : Int32
+  positions : Array[Int32]
+  selected_position : Int32?
   reason : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Minimize the descriptive median of the explicitly requested measured quantity.
@@ -17,10 +18,10 @@ pub(all) struct EmpiricalRanking {
 pub fn rank_operational_candidates(
   candidates : PolicyCandidateSet,
   sidecar : OperationalEstimateSidecar,
-  task : Int,
+  task : Int32,
   policy_revision : String,
   now_ms : Int64,
-  quantity? : String = "task-processing",
+  quantity~ : String = "task-processing",
 ) -> Result[EmpiricalRanking, SearchIssue] {
   try {
     if !["task-processing", "run-caller-elapsed"].contains(quantity) ||
@@ -62,7 +63,7 @@ pub fn rank_operational_candidates(
         },
       ),
     )
-    let positions : Array[Int] = []
+    let positions : Array[Int32] = []
     for assignment in assignments {
       let fields = policy_wire_decoded(@decode.elements(assignment))
       if fields.length() != 6 {
@@ -99,7 +100,7 @@ pub fn rank_operational_candidates(
       now_ms - sidecar.oldest_ms > sidecar.max_age_ms {
       return Ok({ ..base, reason: "freshness-insufficient", })
     }
-    let mut best : (Int, Double)? = None
+    let mut best : (Int32, Double)? = None
     for position in positions {
       let references = sidecar.references.filter(reference => {
         reference.task == task &&

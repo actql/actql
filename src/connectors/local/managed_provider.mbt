@@ -2,16 +2,16 @@
 priv enum ManagedInferRelationPrefix {
   Prepaid(
     @execution.GeneratedSequence,
-    Int,
+    Int32,
     @execution.SequenceExecutionLimits,
-    @execution.FixedInputGuardMeasureLimits
+    @execution.FixedInputGuardMeasureLimits,
   )
   Metered(
     @execution.GeneratedSequence,
-    Int,
+    Int32,
     @execution.SequenceExecutionLimits,
     @execution.FixedInputGuardMeasureLimits,
-    @execution.ExecutionCapacity
+    @execution.ExecutionCapacity,
   )
 }
 
@@ -21,21 +21,21 @@ priv enum ManagedProviderStartExtension {
     (
       @execution.GeneratedSequence,
       Array[ManagedProviderInput],
-      Int,
-      Int,
+      Int32,
+      Int32,
       @execution.SequenceExecutionLimits,
       @execution.NumericAggregateExecution?,
-    ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue]
+    ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
   )
   TaskWorkspace(
     (
       @execution.GeneratedSequence,
       Array[ManagedProviderInput],
-      Int,
-      Int,
+      Int32,
+      Int32,
       @execution.SequenceExecutionLimits,
       @strategy.TaskOutputWorkspace?,
-    ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue]
+    ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
   )
 }
 
@@ -57,8 +57,8 @@ struct ManagedProvider {
   start : (
     @execution.GeneratedSequence,
     Array[ManagedProviderInput],
-    Int,
-    Int,
+    Int32,
+    Int32,
     @execution.SequenceExecutionLimits,
   ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue]
   // Borrow only the selected provider family's original Task controls.
@@ -101,7 +101,7 @@ pub fn managed_provider_carrier_input(
 
 ///|
 struct ManagedProviderExecution {
-  advance : (Int) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue]
+  advance : (Int32) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue]
   cancel : () -> Bool
   stopped : () -> Bool
   // True confirms that cleanup is complete. False keeps cleanup pending.
@@ -114,17 +114,18 @@ struct ManagedProviderExecution {
 
 ///|
 /// A diagnostic accounting failure, not permission to bill or resume Compute.
+#derive(Eq, Debug)
 pub(all) enum ManagedProviderWorkIssue {
   InvalidReport
   CounterOverflow
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum ManagedProviderPoll {
   Continue(progress~ : Int64, work~ : Int64)
   AwaitIo(progress~ : Int64, work~ : Int64)
   Waiting(progress~ : Int64, work~ : Int64)
-  Settling(Int, progress~ : Int64, work~ : Int64)
+  Settling(Int32, progress~ : Int64, work~ : Int64)
   Complete(@execution.CompletedOutput, progress~ : Int64, work~ : Int64)
   CarrierComplete(@carrier_runtime.Material, progress~ : Int64, work~ : Int64)
   Failed(@connector.FixedComputeIssue, progress~ : Int64, work~ : Int64)
@@ -170,7 +171,7 @@ pub fn managed_provider_waiting(
 ///|
 /// The same Model slot remains paused until its Store custody is acknowledged.
 pub fn managed_provider_settling(
-  slot : Int,
+  slot : Int32,
   progress : Int64,
   work : Int64,
 ) -> ManagedProviderPoll {
@@ -212,11 +213,11 @@ pub fn managed_provider(
   start : (
     @execution.GeneratedSequence,
     Array[@execution.ProducerRead],
-    Int,
-    Int,
+    Int32,
+    Int32,
     @execution.SequenceExecutionLimits,
   ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
-  bounded_relation_capacity? : ((
+  bounded_relation_capacity~ : ((
     @execution.GeneratedSequence,
     @execution.SequenceExecutionLimits,
     @execution.FixedInputGuardMeasureLimits,
@@ -249,11 +250,11 @@ pub fn managed_provider_with_inputs(
   start : (
     @execution.GeneratedSequence,
     Array[ManagedProviderInput],
-    Int,
-    Int,
+    Int32,
+    Int32,
     @execution.SequenceExecutionLimits,
   ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
-  bounded_relation_capacity? : ((
+  bounded_relation_capacity~ : ((
     @execution.GeneratedSequence,
     @execution.SequenceExecutionLimits,
     @execution.FixedInputGuardMeasureLimits,
@@ -279,8 +280,8 @@ pub fn managed_provider_with_task_workspace(
   start : (
     @execution.GeneratedSequence,
     Array[ManagedProviderInput],
-    Int,
-    Int,
+    Int32,
+    Int32,
     @execution.SequenceExecutionLimits,
     @strategy.TaskOutputWorkspace?,
   ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
@@ -307,8 +308,8 @@ pub fn managed_provider_with_numeric(
   start : (
     @execution.GeneratedSequence,
     Array[ManagedProviderInput],
-    Int,
-    Int,
+    Int32,
+    Int32,
     @execution.SequenceExecutionLimits,
     @execution.NumericAggregateExecution?,
   ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
@@ -333,10 +334,10 @@ pub fn managed_provider_with_numeric(
 pub fn managed_provider_with_infer_relation_prefix(
   provider : ManagedProvider,
   prefix : @execution.GeneratedSequence,
-  boundary_step : Int,
+  boundary_step : Int32,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  metered_output_start? : @execution.ExecutionCapacity? = None,
+  metered_output_start~ : @execution.ExecutionCapacity? = None,
 ) -> ManagedProvider {
   {
     ..provider,
@@ -352,7 +353,7 @@ pub fn managed_provider_with_infer_relation_prefix(
 
 ///|
 pub fn managed_provider_execution(
-  advance : (Int) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue],
+  advance : (Int32) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue],
   cancel : () -> Bool,
   stopped : () -> Bool,
   cleanup : () -> Result[Bool, @connector.FixedComputeIssue],
@@ -381,7 +382,7 @@ pub fn managed_provider_accepts(
 /// Internal composition binding, without changing the public constructor's
 /// four-callback function type or creating another accounting owner.
 fn managed_provider_execution_with_child_work_issue(
-  advance : (Int) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue],
+  advance : (Int32) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue],
   cancel : () -> Bool,
   stopped : () -> Bool,
   cleanup : () -> Result[Bool, @connector.FixedComputeIssue],
@@ -454,8 +455,8 @@ pub fn start_managed_provider_with_execution(
   provider : ManagedProvider,
   sequence : @execution.GeneratedSequence,
   inputs : Array[@execution.ProducerRead],
-  max_rows : Int,
-  max_value_bytes : Int,
+  max_rows : Int32,
+  max_value_bytes : Int32,
   execution : @execution.SequenceExecutionLimits,
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
   (provider.start)(
@@ -472,11 +473,11 @@ pub fn start_managed_provider_with_inputs_and_execution(
   provider : ManagedProvider,
   sequence : @execution.GeneratedSequence,
   inputs : Array[ManagedProviderInput],
-  max_rows : Int,
-  max_value_bytes : Int,
+  max_rows : Int32,
+  max_value_bytes : Int32,
   execution : @execution.SequenceExecutionLimits,
-  numeric? : @execution.NumericAggregateExecution? = None,
-  task_workspace? : @strategy.TaskOutputWorkspace? = None,
+  numeric~ : @execution.NumericAggregateExecution? = None,
+  task_workspace~ : @strategy.TaskOutputWorkspace? = None,
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
   match (provider.start_extension, task_workspace) {
     (Some(TaskWorkspace(start)), workspace) =>
@@ -498,7 +499,7 @@ pub fn managed_provider_runs_numeric(provider : ManagedProvider) -> Bool {
 ///|
 pub fn advance_managed_provider(
   execution : ManagedProviderExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue] {
   let result = (execution.advance)(quantum)
   if result is Ok(poll) {
@@ -615,7 +616,7 @@ pub fn managed_provider_cleanup_continuation(
 /// This observation is not provider reclamation, output release or a stop ACK.
 /// The original four-callback constructor and its cleanup meaning are unchanged.
 pub fn managed_provider_execution_with_retained_completion(
-  advance : (Int) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue],
+  advance : (Int32) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue],
   cancel : () -> Bool,
   stopped : () -> Bool,
   cleanup : () -> Result[Bool, @connector.FixedComputeIssue],
@@ -640,7 +641,7 @@ pub fn managed_provider_retained_completion(
 /// A fixed constructor may expose its stopped private reclamation cursor on
 /// the SAME execution. This is neither a cleanup ACK nor a new work owner.
 pub fn managed_provider_execution_with_cleanup_continuation(
-  advance : (Int) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue],
+  advance : (Int32) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue],
   cancel : () -> Bool,
   stopped : () -> Bool,
   cleanup : () -> Result[Bool, @connector.FixedComputeIssue],

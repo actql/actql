@@ -1,9 +1,9 @@
 ///|
 // Authored phase/linkage fixtures for the remaining funded driver. These use
 // original codecs, not an independent wire-identity or public Host oracle.
-fn snapshot_driver_source(inputs : Int) -> @stages.Source {
+fn snapshot_driver_source(inputs : Int32) -> @stages.Source {
   let declarations : Array[String] = []
-  for i in 0..<Int::max(1, inputs) {
+  for i in 0..<Int32::max(1, inputs) {
     declarations.push("\"b" + i.to_string() + "\":\"relation\"")
   }
   let stages : Array[String] = []
@@ -74,11 +74,16 @@ fn snapshot_driver_environment(
 fn snapshot_driver_read(
   source : @stages.Source,
   environment : @environment.WireEnvironment,
-  limits? : Limits = caps(),
-) -> LocalEnvironmentPreparation raise {
-  let read = begin_local_environment_preparation(source, environment, limits).unwrap()
-  assert_eq(advance_local_environment_preparation(read), LocalEnvironmentGroups)
-  let _ = advance_local_environment_preparation(read)
+  limits~ : @stage_local_inputs.Limits = caps(),
+) -> @stage_local_inputs.LocalEnvironmentPreparation raise {
+  let read = @stage_local_inputs.begin_local_environment_preparation(
+    source, environment, limits,
+  ).unwrap()
+  assert_eq(
+    @stage_local_inputs.advance_local_environment_preparation(read),
+    LocalEnvironmentGroups,
+  )
+  let _ = @stage_local_inputs.advance_local_environment_preparation(read)
   read
 }
 
@@ -86,12 +91,14 @@ fn snapshot_driver_read(
 // A finite bound on these authored fixtures' original remaining phases only.
 // No product budget, new synchronous production implementation or Host claim.
 fn snapshot_driver_finish(
-  read : LocalEnvironmentPreparation,
-) -> ProgramEnvironmentInputs raise {
+  read : @stage_local_inputs.LocalEnvironmentPreparation,
+) -> @stage_local_inputs.ProgramEnvironmentInputs raise {
   for _ in 0..<8 {
-    let phase = advance_local_environment_preparation(read)
+    let phase = @stage_local_inputs.advance_local_environment_preparation(read)
     if phase == LocalEnvironmentComplete {
-      return take_local_environment_preparation_result(read).unwrap().unwrap()
+      return @stage_local_inputs.take_local_environment_preparation_result(read)
+        .unwrap()
+        .unwrap()
     }
     assert_true(phase != LocalEnvironmentFailed)
   }
@@ -104,30 +111,42 @@ test "Snapshot driver zero members selects original declarations without a Refer
   let environment = snapshot_driver_environment([])
   let read = snapshot_driver_read(source, environment)
   assert_eq(
-    local_environment_preparation_phase(read),
+    @stage_local_inputs.local_environment_preparation_phase(read),
     LocalEnvironmentDeclaration,
   )
-  assert_true(local_environment_snapshots_work_bound(read) is None)
-  assert_true(observe_local_environment_snapshot_construction(read) is None)
   assert_true(
-    observe_local_environment_snapshot_reference_construction(read) is None,
+    @stage_local_inputs.local_environment_snapshots_work_bound(read) is None,
+  )
+  assert_true(
+    @stage_local_inputs.observe_local_environment_snapshot_construction(read)
+    is None,
+  )
+  assert_true(
+    @stage_local_inputs.observe_local_environment_snapshot_reference_construction(
+      read,
+    )
+    is None,
   )
   let result = snapshot_driver_finish(read)
-  assert_true(physical_equal(environment_program(result), source))
-  assert_true(physical_equal(program_environment(result), environment))
+  assert_true(
+    physical_equal(@stage_local_inputs.environment_program(result), source),
+  )
+  assert_true(
+    physical_equal(@stage_local_inputs.program_environment(result), environment),
+  )
   for stage in 0..<2 {
     assert_eq(
-      snapshot_count(
-        environment_assertions(
-          program_environment_stage(result, stage).unwrap(),
+      @stage_local_inputs.snapshot_count(
+        @stage_local_inputs.environment_assertions(
+          @stage_local_inputs.program_environment_stage(result, stage).unwrap(),
         ),
       ),
       0,
     )
   }
-  clear_local_environment_preparation(read)
+  @stage_local_inputs.clear_local_environment_preparation(read)
   assert_eq(
-    local_environment_preparation_phase(read),
+    @stage_local_inputs.local_environment_preparation_phase(read),
     LocalEnvironmentTransferred,
   )
 }
@@ -149,25 +168,34 @@ test "Snapshot driver one two and many members retain one original Local travers
     let environment = snapshot_driver_environment(bodies)
     let read = snapshot_driver_read(source, environment)
     assert_eq(
-      local_environment_preparation_phase(read),
+      @stage_local_inputs.local_environment_preparation_phase(read),
       LocalEnvironmentSnapshot,
     )
-    let allowance = local_environment_snapshots_work_bound(read).unwrap()
+    let allowance = @stage_local_inputs.local_environment_snapshots_work_bound(
+      read,
+    ).unwrap()
     let mut spent = 0
     for i in 0..<count {
       // The prelude is one-shot for the first Member, not a phase per Member.
       if i == 0 {
-        let _ = observe_local_environment_snapshot_construction(read).unwrap()
-        let first = observe_local_environment_snapshot_reference_construction(
+        let _ = @stage_local_inputs.observe_local_environment_snapshot_construction(
+          read,
+        ).unwrap()
+        let first = @stage_local_inputs.observe_local_environment_snapshot_reference_construction(
           read,
         ).unwrap()
         assert_true(first.0 is Some(_))
       } else {
         assert_true(
-          local_environment_snapshot_reference_construction(read) is None,
+          @stage_local_inputs.local_environment_snapshot_reference_construction(
+            read,
+          )
+          is None,
         )
       }
-      let (phase, debit) = observe_advance_local_environment_snapshot(read)
+      let (phase, debit) = @stage_local_inputs.observe_advance_local_environment_snapshot(
+        read,
+      )
       assert_eq(debit, Some(13)) // 12 authored JSON nodes + one Stage-name unit.
       spent += debit.unwrap()
       assert_true(spent <= allowance)
@@ -180,28 +208,42 @@ test "Snapshot driver one two and many members retain one original Local travers
         },
       )
       assert_true(
-        local_environment_snapshot_construction_geometry(read) is None,
+        @stage_local_inputs.local_environment_snapshot_construction_geometry(
+          read,
+        )
+        is None,
       )
     }
     assert_eq(spent, 13 * count)
     let result = snapshot_driver_finish(read)
-    assert_true(physical_equal(environment_program(result), source))
-    assert_true(physical_equal(program_environment(result), environment))
+    assert_true(
+      physical_equal(@stage_local_inputs.environment_program(result), source),
+    )
+    assert_true(
+      physical_equal(
+        @stage_local_inputs.program_environment(result),
+        environment,
+      ),
+    )
     assert_eq(
-      snapshot_count(
-        environment_assertions(program_environment_stage(result, 0).unwrap()),
+      @stage_local_inputs.snapshot_count(
+        @stage_local_inputs.environment_assertions(
+          @stage_local_inputs.program_environment_stage(result, 0).unwrap(),
+        ),
       ),
       (count + 1) / 2,
     )
     assert_eq(
-      snapshot_count(
-        environment_assertions(program_environment_stage(result, 1).unwrap()),
+      @stage_local_inputs.snapshot_count(
+        @stage_local_inputs.environment_assertions(
+          @stage_local_inputs.program_environment_stage(result, 1).unwrap(),
+        ),
       ),
       count / 2,
     )
-    clear_local_environment_preparation(read)
+    @stage_local_inputs.clear_local_environment_preparation(read)
     assert_eq(
-      local_environment_preparation_phase(read),
+      @stage_local_inputs.local_environment_preparation_phase(read),
       LocalEnvironmentTransferred,
     )
   }
@@ -219,7 +261,9 @@ test "Snapshot driver mixed Local and connector members preserves the original p
   let read = snapshot_driver_read(source, environment)
   let mut spent = 0
   for i in 0..<2 {
-    let (phase, debit) = observe_advance_local_environment_snapshot(read)
+    let (phase, debit) = @stage_local_inputs.observe_advance_local_environment_snapshot(
+      read,
+    )
     spent += debit.unwrap()
     assert_eq(
       phase,
@@ -233,18 +277,22 @@ test "Snapshot driver mixed Local and connector members preserves the original p
   assert_eq(spent, 22) // Local12+Stage1; connector's original nine nodes only.
   let result = snapshot_driver_finish(read)
   assert_eq(
-    snapshot_count(
-      environment_assertions(program_environment_stage(result, 0).unwrap()),
+    @stage_local_inputs.snapshot_count(
+      @stage_local_inputs.environment_assertions(
+        @stage_local_inputs.program_environment_stage(result, 0).unwrap(),
+      ),
     ),
     1,
   )
   assert_eq(
-    snapshot_count(
-      environment_assertions(program_environment_stage(result, 1).unwrap()),
+    @stage_local_inputs.snapshot_count(
+      @stage_local_inputs.environment_assertions(
+        @stage_local_inputs.program_environment_stage(result, 1).unwrap(),
+      ),
     ),
     0,
   )
-  clear_local_environment_preparation(read)
+  @stage_local_inputs.clear_local_environment_preparation(read)
 }
 
 ///|
@@ -260,27 +308,33 @@ test "Snapshot driver second member refusal retains the first member and actual 
     max_nodes: 23,
   })
   assert_eq(
-    observe_advance_local_environment_snapshot(read),
+    @stage_local_inputs.observe_advance_local_environment_snapshot(read),
     (LocalEnvironmentSnapshot, Some(13)),
   )
-  let (phase, debit) = observe_advance_local_environment_snapshot(read)
+  let (phase, debit) = @stage_local_inputs.observe_advance_local_environment_snapshot(
+    read,
+  )
   assert_eq((phase, debit), (LocalEnvironmentFailed, Some(0)))
-  let (index, emitted) = local_environment_preparation_snapshot_emission(read).unwrap()
+  let (index, emitted) = @stage_local_inputs.local_environment_preparation_snapshot_emission(
+    read,
+  ).unwrap()
   assert_eq(index, 1)
   let (_, nodes, _) = emitted.unwrap()
   assert_eq(nodes, 11)
   assert_eq(
-    local_environment_preparation_failure_phase(read),
+    @stage_local_inputs.local_environment_preparation_failure_phase(read),
     Some(LocalEnvironmentSnapshot),
   )
   assert_true(
-    take_local_environment_preparation_result(read)
+    @stage_local_inputs.take_local_environment_preparation_result(read)
     is Some(Err(Snapshot(1, BudgetExceeded))),
   )
-  assert_true(take_local_environment_preparation_result(read) is None)
-  clear_local_environment_preparation(read)
+  assert_true(
+    @stage_local_inputs.take_local_environment_preparation_result(read) is None,
+  )
+  @stage_local_inputs.clear_local_environment_preparation(read)
   assert_eq(
-    local_environment_preparation_phase(read),
+    @stage_local_inputs.local_environment_preparation_phase(read),
     LocalEnvironmentTransferred,
   )
 }

@@ -14,7 +14,7 @@ extern "js" fn cleanup_create_loader(url : String) -> CleanupTestLoader = "creat
 ///|
 extern "js" fn cleanup_original_root(
   loader : CleanupTestLoader,
-  prepared : Ref[Int],
+  prepared : Ref[Int32],
   current : () -> Unit,
 ) -> @resources.OriginalNodeManagedRunReference =
   #|(loader,prepared,current) => loader('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs').retainOrdinaryManagedRun(prepared,{planningWork:10000,attempts:10,holdings:10,transferBytes:300000n,retainedBytes:32000000n,executionBytes:134217728n},current,()=>false)

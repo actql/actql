@@ -19,14 +19,13 @@ pub fn gcs_compose_failure_code(issue : @catalog.ObjectUploadIssue) -> String {
 #export_name("gcsComposeBinding")
 pub fn gcs_compose_binding(
   target : @catalog.ObjectUploadBinding,
-  max_sources : Int,
+  max_sources : Int32,
   max_result_bytes : Int64,
 ) -> Result[@catalog.ObjectComposeBinding, @catalog.ObjectUploadIssue] {
   @catalog.prepare_object_compose_binding(target, max_sources, max_result_bytes)
 }
 
 ///|
-#export_name("gcsComposePrepare")
 pub fn gcs_compose_prepare(
   binding : @catalog.ObjectComposeBinding,
   before : @catalog.ObjectUploadObservation,
@@ -41,7 +40,7 @@ pub fn gcs_compose_prepare(
 pub fn gcs_compose_projection(
   binding : @catalog.ObjectComposeBinding,
   request : @catalog.ObjectComposeRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.ObjectUploadIssue] {
   @catalog.object_compose_projection_json(binding, request, max_bytes)
 }
@@ -56,7 +55,6 @@ pub fn gcs_compose_body(
 }
 
 ///|
-#export_name("gcsComposeRecheck")
 pub fn gcs_compose_recheck(
   binding : @catalog.ObjectComposeBinding,
   request : @catalog.ObjectComposeRequest,
@@ -81,11 +79,45 @@ pub fn gcs_compose_response_matches(
 pub fn gcs_compose_response_projection(
   binding : @catalog.ObjectComposeBinding,
   request : @catalog.ObjectComposeRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.ObjectUploadIssue] {
   @catalog.object_compose_response_projection_json(
     binding, request, status, body, max_bytes,
   )
+}
+
+///|
+#export_name("gcsComposePrepare")
+pub fn gcs_compose_prepare__js(
+  js_arg_0 : @catalog.ObjectComposeBinding,
+  js_arg_1 : @catalog.ObjectUploadObservation,
+  js_arg_2 : FixedArray[@catalog.ObjectMetadata],
+  js_arg_3 : String,
+) -> Result[@catalog.ObjectComposeRequest, @catalog.ObjectUploadIssue] {
+  let js_boundary_export_result = gcs_compose_prepare(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("gcsComposeRecheck")
+pub fn gcs_compose_recheck__js(
+  js_arg_0 : @catalog.ObjectComposeBinding,
+  js_arg_1 : @catalog.ObjectComposeRequest,
+  js_arg_2 : @catalog.ObjectUploadObservation,
+  js_arg_3 : FixedArray[@catalog.ObjectMetadata],
+) -> Result[Unit, @catalog.ObjectUploadIssue] {
+  let js_boundary_export_result = gcs_compose_recheck(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+  )
+  js_boundary_export_result
 }

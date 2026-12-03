@@ -7,8 +7,8 @@ pub fn admit_client_check_environment(
   evidence_bundle_cid : String,
   expressions : @context.ExpressionProfiles,
   operations : @context.PureOperationProfiles,
-  numeric_profile_cid? : String? = None,
-  graph? : Bool = false,
+  numeric_profile_cid~ : String? = None,
+  graph~ : Bool = false,
 ) -> @checked.CheckEnvironment? {
   let numeric = match numeric_profile_cid {
     None => None
@@ -104,8 +104,8 @@ pub fn admit_client_check_environment_from_wire(
   wire : @environment.WireEnvironment,
   expressions : @context.ExpressionProfiles,
   operations : @context.PureOperationProfiles,
-  numeric_profile? : @numeric.Profile? = None,
-  graph? : Bool = false,
+  numeric_profile~ : @numeric.Profile? = None,
+  graph~ : Bool = false,
 ) -> @checked.CheckEnvironment? {
   guard @environment.original_model_tasks_admission_limits(wire) is Some(limits) else {
     return None
@@ -134,7 +134,7 @@ pub fn admit_client_check_environment_from_wire_with_numeric_profile_cid(
   expressions : @context.ExpressionProfiles,
   operations : @context.PureOperationProfiles,
   numeric_profile_cid : String,
-  graph? : Bool = false,
+  graph~ : Bool = false,
 ) -> @checked.CheckEnvironment? {
   let numeric = @numeric.builtin_profile()
   if numeric_profile_cid != @numeric.cid(numeric) {

@@ -5,7 +5,7 @@ pub struct NotionReadSourceSelection {
   priv original_self : Ref[NotionReadSourceSelection?]
   priv declaration : NotionDatabaseReadDeclaration
   priv database : NotionDatabaseCatalog
-  priv index : Int
+  priv index : Int32
 }
 
 ///|
@@ -30,7 +30,7 @@ pub fn notion_database_read_declaration_source_cid(
 ///|
 pub fn notion_database_read_declaration_source_bytes(
   declaration : NotionDatabaseReadDeclaration,
-) -> Int {
+) -> Int32 {
   declaration.original_bytes.length()
 }
 
@@ -40,7 +40,7 @@ pub fn notion_database_read_declaration_source_bytes(
 pub fn select_notion_read_source(
   declaration : NotionDatabaseReadDeclaration,
   database : NotionDatabaseCatalog,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[NotionReadSourceSelection, NotionReadContractIssue] {
   if max_work <= 0 {
     return Err(InvalidLimits)

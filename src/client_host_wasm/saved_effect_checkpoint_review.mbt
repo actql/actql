@@ -1,18 +1,18 @@
 ///|
-const SAVED_EFFECT_CHECKPOINT_REVIEW_KIND : Int = 15
+const SAVED_EFFECT_CHECKPOINT_REVIEW_KIND : Int32 = 15
 
 ///|
-const SAVED_EFFECT_REVIEW_RESULT_MAX : Int = 65536
+const SAVED_EFFECT_REVIEW_RESULT_MAX : Int32 = 65536
 
 ///|
-const SAVED_EFFECT_REVIEW_PRIVATE_MAX : Int = 1048576
+const SAVED_EFFECT_REVIEW_PRIVATE_MAX : Int32 = 1048576
 
 ///|
 fn produce_saved_effect_checkpoint_review(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if record.produced {
     return validate_saved_effect_checkpoint_review(value, record, configuration)
   }
@@ -39,7 +39,7 @@ fn validate_saved_effect_checkpoint_review(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   match select_saved_effect_checkpoint_review(value, record, configuration) {
     Ok(bytes) if @buffers.buffer_wire(value.pool, record.slot) == Some(bytes) =>
       0
@@ -53,7 +53,7 @@ fn select_saved_effect_checkpoint_review(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   let check = () => submission_lookup_current(value, record, configuration)
   match check() {
     Err(code) => return Err(code)
@@ -151,19 +151,19 @@ fn project_saved_effect_checkpoint_review(
   current : StoredHostCurrent,
   configuration : StoredRunConfiguration,
   packet : Bytes,
-  stage : Int,
-  extent : Int,
+  stage : Int32,
+  extent : Int32,
   device : UInt64,
   inode : UInt64,
   sdk : StoredSDKRunConfiguration,
-  check : () -> Result[Unit, Int],
+  check : () -> Result[Unit, Int32],
   fixed : Int64,
   capacity : @resources.CapacityReservation,
   challenge : ((
     @host.ClientEffectSavedReviewConfirmation,
-    (Int, Int, Int) -> Result[Unit, Int],
-  ) -> Result[Bytes, Int])?,
-) -> Result[Bytes, Int] {
+    (Int32, Int32, Int32) -> Result[Unit, Int32],
+  ) -> Result[Bytes, Int32])?,
+) -> Result[Bytes, Int32] {
   let selected = @utf8.decode(packet[:71]) catch { _ => return Err(-31) }
   guard @host.client_publication_store_binding_body(
       configuration.run_namespace,
@@ -187,7 +187,7 @@ fn project_saved_effect_checkpoint_review(
     true
   }
   let retained = Ref(0L)
-  let fund = (bytes : Int, nodes : Int, _ : Int) => {
+  let fund = (bytes : Int32, nodes : Int32, _ : Int32) => {
     guard @host.client_protocol_metadata_construction_bytes(
         bytes,
         nodes.to_int64(),
@@ -257,16 +257,16 @@ fn project_saved_effect_review_part(
   sdk : StoredSDKRunConfiguration,
   binding : String,
   packet : Bytes,
-  stage : Int,
-  extent : Int,
+  stage : Int32,
+  extent : Int32,
   device : UInt64,
   inode : UInt64,
-  fund : (Int, Int, Int) -> Result[Unit, Int],
+  fund : (Int32, Int32, Int32) -> Result[Unit, Int32],
   challenge : ((
     @host.ClientEffectSavedReviewConfirmation,
-    (Int, Int, Int) -> Result[Unit, Int],
-  ) -> Result[Bytes, Int])?,
-) -> Result[Bytes, Int] {
+    (Int32, Int32, Int32) -> Result[Unit, Int32],
+  ) -> Result[Bytes, Int32])?,
+) -> Result[Bytes, Int32] {
   match fund(12288, 128, 8) {
     Err(code) => return Err(code)
     Ok(_) => ()
@@ -286,7 +286,7 @@ fn project_saved_effect_review_part(
     if bytes <= 0 || bytes > extent {
       return Err(-31)
     }
-    match fund(bytes, Int::min(max_nodes, bytes), max_depth) {
+    match fund(bytes, Int32::min(max_nodes, bytes), max_depth) {
       Err(code) => return Err(code)
       Ok(_) => ()
     }
@@ -305,7 +305,7 @@ fn project_saved_effect_review_part(
     return Err(-31)
   }
   let next = 80 + continuation_length
-  match fund(length, Int::min(max_nodes, length), max_depth) {
+  match fund(length, Int32::min(max_nodes, length), max_depth) {
     Err(code) => return Err(code)
     Ok(_) => ()
   }

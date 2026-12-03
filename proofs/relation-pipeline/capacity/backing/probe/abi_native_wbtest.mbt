@@ -1,19 +1,19 @@
 ///|
 #borrow(map)
-extern "C" fn map_layout(map : Map[String, Int], selector : Int) -> UInt64 = "actql_proof_map_layout"
+extern "C" fn map_layout(map : Map[String, Int32], selector : Int32) -> UInt64 = "actql_proof_map_layout"
 
 ///|
 #borrow(input, binding, projection)
 extern "C" fn map_json(
-  input : Map[String, Int],
-  binding : Map[String, Int],
-  projection : Map[String, Int],
+  input : Map[String, Int32],
+  binding : Map[String, Int32],
+  projection : Map[String, Int32],
 ) -> String = "actql_proof_map_json"
 
 ///|
 test "native Map extent and backing identity come from actual objects" {
-  let mut fields : Map[String, Int] = Map([])
-  let other : Map[String, Int] = Map([])
+  let mut fields : Map[String, Int32] = Map([])
+  let other : Map[String, Int32] = Map([])
   // Independent ABI derivation: header = two 32-bit words; the Map has two
   // references and five Int fields, padded to pointer alignment. Entry has
   // two references and four Int fields. Declared field order creates internal
@@ -38,9 +38,7 @@ test "native Map extent and backing identity come from actual objects" {
   assert_eq(map_layout(fields, 5), 144UL)
   assert_eq(map_layout(fields, 6), 264UL)
   assert_true(
-    map_json(fields, other, Map([])).contains(
-      "\"requestedBytes\":\"264\"",
-    ),
+    map_json(fields, other, Map([])).contains("\"requestedBytes\":\"264\""),
   )
   fields["k"] = 42
   assert_eq(map_layout(fields, 6), 264UL)
@@ -61,19 +59,22 @@ test "native Map extent and backing identity come from actual objects" {
 ///|
 #borrow(array)
 extern "C" fn int_array_layout(
-  array : Array[Int],
-  element : Int,
-  selector : Int,
+  array : Array[Int32],
+  element : Int32,
+  selector : Int32,
 ) -> UInt64 = "actql_proof_array_layout"
 
 ///|
 #borrow(array)
-extern "C" fn names_array_json(array : Array[String], element : Int) -> String = "actql_proof_array_json"
+extern "C" fn names_array_json(
+  array : Array[String],
+  element : Int32,
+) -> String = "actql_proof_array_json"
 
 ///|
 test "native Array extents distinguish owners, static empty buffers and growth" {
-  let values : Array[Int] = []
-  let other : Array[Int] = []
+  let values : Array[Int32] = []
+  let other : Array[Int32] = []
   assert_eq(int_array_layout(values, 1, 0), 24UL)
   assert_eq(int_array_layout(values, 1, 2), 0UL)
   assert_eq(int_array_layout(values, 1, 3), 8UL)
@@ -85,7 +86,7 @@ test "native Array extents distinguish owners, static empty buffers and growth" 
   }
   let old = int_array_layout(values, 1, 1)
   let same_array = values
-  let holder = values.view()
+  let holder = values.exact_view()
   assert_eq(int_array_layout(values, 1, 2), 8UL)
   assert_eq(int_array_layout(values, 1, 3), 40UL)
   assert_eq(int_array_layout(values, 1, 7), 0UL)

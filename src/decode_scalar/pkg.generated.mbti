@@ -6,11 +6,11 @@ import {
 }
 
 // Values
-pub fn admit_utf8_length(String, Int) -> Result[Int, Utf8AdmissionIssue]
+pub fn admit_utf8_length(String, Int32) -> Result[Int32, Utf8AdmissionIssue]
 
 pub fn admit_utf8_length64(String, Int64) -> Result[Int64, Utf8AdmissionIssue]
 
-pub fn copy_utf8_byte_range(String, Int, Int) -> Bytes?
+pub fn copy_utf8_byte_range(String, Int32, Int32) -> Bytes?
 
 pub fn read_decimal_int64(String) -> Result[Int64, DecimalIssue]
 
@@ -20,7 +20,7 @@ pub fn read_finite_number(Double) -> Double?
 
 pub fn read_hex_uint64(String) -> UInt64?
 
-pub fn read_int32(Double) -> Int?
+pub fn read_int32(Double) -> Int32?
 
 pub fn read_integer_number(Double) -> Double?
 
@@ -34,32 +34,34 @@ pub fn unicode_is_cased(Char) -> Bool
 
 pub fn unicode_lower_mapping(Char) -> String?
 
-pub fn unicode_scalar_count(String) -> Int?
+pub fn unicode_scalar_count(String) -> Int32?
 
 pub fn unicode_upper_mapping(Char) -> String?
 
 pub fn utf8_length_admission_construction_units() -> (Int64, Int64, Int64)
 
-pub fn utf8_length_within(String, Int) -> Int?
+pub fn utf8_length_within(String, Int32) -> Int32?
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum DecimalIssue {
   InvalidSyntax
   NonCanonical
   RangeExceeded
-} derive(Eq, @debug.Debug)
+}
 
 type Utf8Admission
 pub fn Utf8Admission::advance(Self) -> Utf8AdmissionPoll
 pub fn Utf8Admission::cancel(Self) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Utf8AdmissionIssue {
   InvalidLimit
   LimitExceeded
-  MalformedUtf16(Int)
-} derive(Eq, @debug.Debug)
+  MalformedUtf16(Int32)
+}
 
 pub enum Utf8AdmissionPoll {
   Utf8AdmissionContinue

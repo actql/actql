@@ -284,8 +284,8 @@ test "Local managed zero-input values feed two downstream Computes" {
 ///|
 fn run_standard_host_values_relation_step(
   assertion : Bool,
-  unique? : Bool = false,
-  relation_variant? : String = "",
+  unique~ : Bool = false,
+  relation_variant~ : String = "",
 ) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
     local_values_two_consumer_chain=true,
@@ -907,8 +907,8 @@ test "standard Host retains two consumers of an admitted nested projection" {
   ).unwrap()
   let task_count = @strategy.graph_task_count(@strategy.captured_dag_graph(run))
   assert_true(task_count >= 4)
-  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int]] = []
-  let outputs : Array[@execution.ManagedCompletedOutput[Int]] = []
+  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
+  let outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
   let lives : Array[Ref[Bool]] = []
   for task in 1..<task_count {
     let producers = @strategy.captured_next_managed_producers(run)

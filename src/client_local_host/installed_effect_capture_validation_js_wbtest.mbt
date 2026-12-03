@@ -3,7 +3,7 @@
 // These tests supply no AEAD, physical Store completion or captured authority.
 // The trusted completion call is the tested component seam, not a new ACK.
 fn capture_validation_geometry_fixture(
-  current? : () -> Unit = () => (),
+  current~ : () -> Unit = () => (),
 ) -> (
   ClientInstalledManagedRun,
   @resources.Ledger,

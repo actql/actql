@@ -1,5 +1,5 @@
 ///|
-fn reshape_scale_budget(maximum : Int) -> ValueBudget {
+fn reshape_scale_budget(maximum : Int32) -> ValueBudget {
   value_budget({
     max_nodes: maximum,
     max_text_bytes: maximum,
@@ -9,7 +9,7 @@ fn reshape_scale_budget(maximum : Int) -> ValueBudget {
 }
 
 ///|
-fn reshape_scale_levels(count : Int) -> Int {
+fn reshape_scale_levels(count : Int32) -> Int32 {
   let mut size = 1
   let mut levels = 0
   while size < count {
@@ -20,7 +20,7 @@ fn reshape_scale_levels(count : Int) -> Int {
 }
 
 ///|
-fn unnest_scale_sample(count : Int) -> (Int, Int) raise {
+fn unnest_scale_sample(count : Int32) -> (Int32, Int32) raise {
   let owner = unnest_sequence_owner(
     "{\"column\":\"items\",\"as\":\"item\",\"with_index\":\"position\"}",
   )
@@ -59,7 +59,7 @@ fn unnest_scale_sample(count : Int) -> (Int, Int) raise {
 }
 
 ///|
-fn unpivot_scale_sample(count : Int) -> (Int, Int) raise {
+fn unpivot_scale_sample(count : Int32) -> (Int32, Int32) raise {
   let owner = unpivot_sequence_owner()
   let input : Table = {
     owner,
@@ -97,7 +97,7 @@ fn unpivot_scale_sample(count : Int) -> (Int, Int) raise {
 }
 
 ///|
-fn pivot_scale_sample(count : Int) -> (Int, Int) raise {
+fn pivot_scale_sample(count : Int32) -> (Int32, Int32) raise {
   let owner = pivot_sequence_owner(
     "{\"index\":[\"id\"],\"column\":\"status\",\"values\":[\"open\",\"won\"],\"value\":\"amount\",\"aggregate\":\"count\"}",
   )

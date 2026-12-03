@@ -19,7 +19,7 @@ test "Pipe grouping-key aliases match an independent checked Program" {
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x AS bucket", "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x bucket",
       "FROM pair AS input |> AGGREGATE COUNT(*) AS n GROUP BY input.x AS `bucket`",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -52,7 +52,7 @@ test "Pipe grouping-key aliases cannot redirect sibling input keys" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("each key retains the pre-group input scope")
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x AS y, y AS original_y",
       syntax_limits(),
@@ -78,7 +78,7 @@ test "Pipe grouping-key aliases retain repeated physical keys" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("a repeated key does not invent rows or uniqueness")
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x AS first, x AS second",
       syntax_limits(),
@@ -96,7 +96,7 @@ test "Pipe grouping-key aliases reject collisions and discarded names" {
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x AS n", "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x AS bucket, y AS `BUCKET`",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -109,7 +109,7 @@ test "Pipe grouping-key aliases reject collisions and discarded names" {
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x AS bucket |> SELECT x", "FROM pair AS old |> AGGREGATE COUNT(*) AS n GROUP BY old.x AS bucket |> SELECT old.x",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),

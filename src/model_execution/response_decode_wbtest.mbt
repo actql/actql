@@ -1,5 +1,8 @@
 ///|
-fn null_response_decode(work : Int, bytes? : Int = 4) -> ModelResponseDecode {
+fn null_response_decode(
+  work : Int32,
+  bytes~ : Int32 = 4,
+) -> ModelResponseDecode {
   {
     phase: ParseAnswer(
       @source.start_json_parse(

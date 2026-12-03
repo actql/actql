@@ -46,7 +46,7 @@ pub fn produced_input(
 ///|
 pub fn input_producer(
   pipeline : CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> ProducedInput? {
   pipeline.produced_inputs.get(index).bind(v => v)
 }

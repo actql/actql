@@ -131,7 +131,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_state_for_original_in_ori
   connection : String,
   original : NativeClientOriginalRunSelection,
   now : Double,
-  model_store? : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
+  model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
 ) -> Result[
   Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue],
   NativeLocalAdoptionIssue,

@@ -3,7 +3,7 @@
 // original selected slots fund the existing tuple/key/seen collection, not the
 // whole Environment or a count-sized lookup index. One cursor is active.
 fn effect_unit_catalog_selection_capacity(
-  parts : Int,
+  parts : Int32,
 ) -> @execution.ExecutionCapacity? {
   if parts < 0 {
     return None

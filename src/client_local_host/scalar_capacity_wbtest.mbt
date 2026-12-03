@@ -1,5 +1,5 @@
 ///|
-fn client_local_scalar_node_limit(width : Int, max_rows : Int) -> Int? {
+fn client_local_scalar_node_limit(width : Int32, max_rows : Int32) -> Int32? {
   if width < 1 {
     return None
   }

@@ -11,9 +11,9 @@ pub fn issue_effect_reconciliation_run_state_wire(
   run_id : String,
   updated_at : String,
   declared_results : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
   match reconciliation_run_state_inputs(run_id, updated_at) {
     Err(issue) => return Err(issue)
@@ -39,9 +39,9 @@ pub fn issue_admitted_effect_reconciliation_run_state_wire(
   run_id : String,
   updated_at : String,
   declared_results : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
   match reconciliation_run_state_inputs(run_id, updated_at) {
     Err(issue) => return Err(issue)
@@ -67,9 +67,9 @@ pub fn issue_admitted_effect_failed_run_state_wire(
   run_id : String,
   updated_at : String,
   declared_results : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
   if effect_set_apply_receipt_run_status(outcomes) != "failed" {
     return Err(ActionStatusMismatch)
@@ -110,9 +110,9 @@ fn reconciliation_run_state_from_set(
   run_id : String,
   updated_at : String,
   declared_results : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
   if contract_string(set, "status") != Some("unknown_outcome") {
     return Err(ActionStatusMismatch)

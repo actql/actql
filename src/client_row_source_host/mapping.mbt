@@ -7,6 +7,7 @@
 // connector-computed Mapping CID.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RowWriteSpec {
   resource : String
   resource_kind : String
@@ -17,16 +18,17 @@ pub(all) struct RowWriteSpec {
   required_fields : Array[String]
   permission : String
   approval : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// One target field of a create, written from a field of the Effect's source
 /// result. `null_behavior` is "reject", "write_null" or "omit".
+#derive(Eq, Debug)
 pub(all) struct RowMappingSource {
   target : String
   field : String
   null_behavior : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct RowMapping {
@@ -39,6 +41,7 @@ pub struct RowMapping {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RowMappingIssue {
   InvalidSpecification
   NotWritable(String)
@@ -48,7 +51,7 @@ pub(all) enum RowMappingIssue {
   MissingRequiredField(String)
   InvalidNullBehavior(String)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 fn spec_strings(value : Json?) -> Array[String]? {
@@ -264,58 +267,58 @@ pub fn prepare_row_mapping(
       name,
       object([
         ("nullable", Json::boolean(field.nullable)),
-        ("type", field.value_type.to_json()),
+        ("type", Json(field.value_type)),
       ]),
     )
   })
   let target_schema = object([
-    ("type", "object".to_json()),
-    ("nullable", false.to_json()),
-    ("additional_properties", false.to_json()),
+    ("type", Json("object")),
+    ("nullable", Json(false)),
+    ("additional_properties", Json(false)),
     ("fields", object(schema_fields)),
   ])
   let row_mapping = sources.map(source => {
     (
       source.target,
       object([
-        ("field", source.field.to_json()),
-        ("null_behavior", source.null_behavior.to_json()),
+        ("field", Json(source.field)),
+        ("null_behavior", Json(source.null_behavior)),
       ]),
     )
   })
   let resource_identity = match spec.primary_identity {
     Some(identity) =>
       object([
-        ("version", "actql.resource_identity/0.1".to_json()),
-        ("provider_namespace", declaration.connector_registration.to_json()),
-        ("resource_kind", spec.resource_kind.to_json()),
-        ("provider_id_field", identity.to_json()),
-        ("output_field", identity.to_json()),
-        ("boundary_topology", "connector_connection".to_json()),
+        ("version", Json("actql.resource_identity/0.1")),
+        ("provider_namespace", Json(declaration.connector_registration)),
+        ("resource_kind", Json(spec.resource_kind)),
+        ("provider_id_field", Json(identity)),
+        ("output_field", Json(identity)),
+        ("boundary_topology", Json("connector_connection")),
       ])
     None =>
       object([
-        ("version", "actql.collection_resource_identity/0.1".to_json()),
-        ("provider_namespace", declaration.connector_registration.to_json()),
-        ("resource_kind", spec.resource_kind.to_json()),
+        ("version", Json("actql.collection_resource_identity/0.1")),
+        ("provider_namespace", Json(declaration.connector_registration)),
+        ("resource_kind", Json(spec.resource_kind)),
         (
           "target_ref",
-          ("connector://" + declaration.connector_id + "/" + resource).to_json(),
+          Json("connector://" + declaration.connector_id + "/" + resource),
         ),
         ("collection_identity", spec.collection_identity.unwrap()),
-        ("boundary_topology", "connector_connection".to_json()),
+        ("boundary_topology", Json("connector_connection")),
       ])
   }
   let primary_wire = match spec.primary_identity {
-    Some(identity) => identity.to_json()
+    Some(identity) => Json(identity)
     None => Json::null()
   }
   try {
     let request_identity = canonical_cid(
       object(
         [
-          ("resource", resource.to_json()),
-          ("kind", "create".to_json()),
+          ("resource", Json(resource)),
+          ("kind", Json("create")),
           ("key", Json::null()),
           // Row-addressable request preimages remain unchanged. Collection-only
           // mapping references must also distinguish their exact bound collection.
@@ -325,7 +328,7 @@ pub fn prepare_row_mapping(
             []
           },
           ("target_schema", target_schema),
-          ("write_fields", Json::array(written.map(name => name.to_json()))),
+          ("write_fields", Json::array(written.map(name => Json(name)))),
           ("row_mapping", object(row_mapping)),
         ],
       ),
@@ -340,40 +343,40 @@ pub fn prepare_row_mapping(
       ".v1"
     let (mapping, mapping_cid) = seal(
       [
-        ("schema", "actql.mapping_contract/0.1".to_json()),
-        ("mapping_ref", mapping_ref.to_json()),
-        ("version", declaration.connector_version.to_json()),
+        ("schema", Json("actql.mapping_contract/0.1")),
+        ("mapping_ref", Json(mapping_ref)),
+        ("version", Json(declaration.connector_version)),
         (
           "target_ref",
-          ("connector://" + declaration.connector_id + "/" + resource).to_json(),
+          Json("connector://" + declaration.connector_id + "/" + resource),
         ),
-        ("connector_manifest_cid", declaration.manifest_entry_cid.to_json()),
+        ("connector_manifest_cid", Json(declaration.manifest_entry_cid)),
         (
           "resource_identity_cid",
-          canonical_cid(resource_identity, declaration_limits).to_json(),
+          Json(canonical_cid(resource_identity, declaration_limits)),
         ),
         ("target_schema", target_schema),
         (
           "target_schema_identity",
-          canonical_cid(target_schema, declaration_limits).to_json(),
+          Json(canonical_cid(target_schema, declaration_limits)),
         ),
         ("primary_identity", primary_wire),
-        ("writable_fields", Json::array(written.map(name => name.to_json()))),
-        ("required_fields", Json::array(required.map(name => name.to_json()))),
+        ("writable_fields", Json::array(written.map(name => Json(name)))),
+        ("required_fields", Json::array(required.map(name => Json(name)))),
         ("conversions", Json::array([])),
         (
           "permission_rules",
           Json::array([
             object([
-              ("effect_kind", "create".to_json()),
-              ("selector_class", "none".to_json()),
-              ("write_fields", Json::array(written.map(name => name.to_json()))),
-              ("permissions", Json::array([spec.permission.to_json()])),
+              ("effect_kind", Json("create")),
+              ("selector_class", Json("none")),
+              ("write_fields", Json::array(written.map(name => Json(name)))),
+              ("permissions", Json::array([Json(spec.permission)])),
             ]),
           ]),
         ),
         ("required_permissions", Json::array([])),
-        ("minimum_approval", spec.approval.to_json()),
+        ("minimum_approval", Json(spec.approval)),
         ("row_mapping", object(row_mapping)),
       ],
       "mapping_contract_cid",

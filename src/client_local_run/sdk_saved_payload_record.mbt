@@ -29,8 +29,8 @@ pub fn[E] observe_local_sdk_saved_payload_original(
   view : @publication.PublicationCommitReadView,
   result_name : String,
   key : String,
-  extent : Int,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  extent : Int32,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
 ) -> Result[LocalSDKObservedPayload, LocalSDKPayloadOriginalIssue[E]] {
   observe_local_sdk_payload_original(key, extent, read, record => {
     validate_local_sdk_saved_payload_record(
@@ -42,8 +42,8 @@ pub fn[E] observe_local_sdk_saved_payload_original(
 ///|
 fn[E] observe_local_sdk_payload_original(
   key : String,
-  extent : Int,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  extent : Int32,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   admit_record : (@payload.PublicationPayloadRecord) -> Result[
     @publication.PublicationContract,
     LocalSDKReadOriginalsIssue,
@@ -117,7 +117,7 @@ fn[E] observe_local_sdk_payload_original(
 pub fn[E] match_local_sdk_payload_row(
   row : @host.ClientJournalPhysicalRow,
   namespace_name : String,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
 ) -> Result[Unit, LocalSDKPayloadOriginalIssue[E]] {
   match read(namespace_name, row.key, row.body.length()) {
     Err(issue) => Err(PayloadObservation(issue))

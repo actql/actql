@@ -1,16 +1,16 @@
 ///|
 fn bounded_unpivot_fixture(
   rows : String,
-  unused_payload? : Bool = false,
-  carried_contract? : String? = None,
-  constrain? : (GeneratedSequence) -> GeneratedSequence = generated => generated,
-  input_values? : ValueLimits = run_limits().input_values,
-  max_rows? : Int = 10,
-  max_work? : Int = 10000,
-  max_entries? : Int = 100,
-  name_bytes? : Int = 10000,
-  selected_ceiling? : Int64? = None,
-  output_funding? : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
+  unused_payload~ : Bool = false,
+  carried_contract~ : String? = None,
+  constrain~ : (GeneratedSequence) -> GeneratedSequence = generated => generated,
+  input_values~ : ValueLimits = run_limits().input_values,
+  max_rows~ : Int32 = 10,
+  max_work~ : Int32 = 10000,
+  max_entries~ : Int32 = 100,
+  name_bytes~ : Int32 = 10000,
+  selected_ceiling~ : Int64? = None,
+  output_funding~ : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
 ) -> (@bounded.Control, BoundedUnpivotExecution, CompletedOutput) raise {
   let schema = "{\"id\":{\"type\":\"number\",\"nullable\":false},\"jan\":{\"type\":\"number\",\"nullable\":true},\"feb\":{\"type\":\"number\",\"nullable\":true}" +
     (if carried_contract is Some(contract) {
@@ -128,7 +128,7 @@ fn bounded_unpivot_fixture(
 ///|
 /// Three unpivot_0 scans, three transitions, amount/id/jan/metric,
 /// four name pushes and one finish. Logical resource limits are unchanged.
-let unpivot_completion_poll_steps : Int = 3 * 9 + 3 + 6 + 2 + 3 + 6 + 4 + 1
+let unpivot_completion_poll_steps : Int32 = 3 * 9 + 3 + 6 + 2 + 3 + 6 + 4 + 1
 
 ///|
 test "bounded unpivot enforces the checked expansion ceiling per step" {
@@ -162,7 +162,7 @@ test "bounded unpivot enforces the checked expansion ceiling per step" {
 }
 
 ///|
-fn unpivot_unused_payload_rows(count : Int) -> String {
+fn unpivot_unused_payload_rows(count : Int32) -> String {
   let numbers = Array::makei(count, index => index.to_string()).join(",")
   "[{\"id\":1,\"jan\":10,\"feb\":20,\"payload\":[" + numbers + "]}]"
 }
@@ -511,7 +511,7 @@ test "unpivot funds original labelled rows before transfer and preserves refusal
 }
 
 ///|
-fn unpivot_fixture_column(schema : @schema.Schema, name : String) -> Int {
+fn unpivot_fixture_column(schema : @schema.Schema, name : String) -> Int32 {
   for column in 0..<@schema.field_count(schema) {
     if @schema.reference_name(@schema.field_at(schema, column).unwrap().name) ==
       name {

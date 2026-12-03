@@ -1,11 +1,11 @@
 ///|
 fn series_fixture(
-  table : Table,
+  table : @calendar_transition.Table,
   start : String,
   end : String,
-  quantum : Int,
-) -> (Array[(String, String)], Int) raise {
-  let cursor = start_series(
+  quantum : Int32,
+) -> (Array[(String, String)], Int32) raise {
+  let cursor = @calendar_transition.start_series(
     table,
     @value.timestamp_epoch_milliseconds(start).unwrap(),
     @value.timestamp_epoch_milliseconds(end).unwrap(),
@@ -17,7 +17,7 @@ fn series_fixture(
   let rows = []
   let mut work = 0
   for _ in 0..<10000 {
-    match advance_series(cursor, quantum).unwrap() {
+    match @calendar_transition.advance_series(cursor, quantum).unwrap() {
       CalendarSeriesContinue(work=used) => work += used
       CalendarSeriesComplete(work=used) => return (rows, work + used)
       CalendarSeriesRow(start_ms~, end_ms~, work=used) => {
@@ -58,7 +58,7 @@ test "series emits full unclipped buckets in UTC order with exclusive end" {
 
 ///|
 test "series collapses skipped day duplicates without clipping" {
-  let table = admit(
+  let table = @calendar_transition.admit(
     -62135596800000L,
     253402300800000L,
     -36000,
@@ -83,7 +83,7 @@ test "series collapses skipped day duplicates without clipping" {
 ///|
 test "empty reversed and exhausted series retain typed terminal limits" {
   let table = full_utc_table()
-  let empty = start_series(
+  let empty = @calendar_transition.start_series(
     table,
     0L,
     0L,
@@ -92,13 +92,24 @@ test "empty reversed and exhausted series retain typed terminal limits" {
     max_rows=0,
     max_work=0,
   ).unwrap()
-  assert_eq(advance_series(empty, 1), Ok(CalendarSeriesComplete(work=0)))
-  assert_eq(advance_series(empty, 1), Err(SeriesTerminal))
+  assert_eq(
+    @calendar_transition.advance_series(empty, 1),
+    Ok(CalendarSeriesComplete(work=0)),
+  )
+  assert_eq(@calendar_transition.advance_series(empty, 1), Err(SeriesTerminal))
   assert_true(
-    start_series(table, 1L, 0L, Day, week_start=None, max_rows=4, max_work=100)
+    @calendar_transition.start_series(
+      table,
+      1L,
+      0L,
+      Day,
+      week_start=None,
+      max_rows=4,
+      max_work=100,
+    )
     is Err(InvalidSeriesRange),
   )
-  let exhausted = start_series(
+  let exhausted = @calendar_transition.start_series(
     table,
     0L,
     1L,
@@ -108,10 +119,10 @@ test "empty reversed and exhausted series retain typed terminal limits" {
     max_work=100,
   ).unwrap()
   assert_eq(
-    advance_series(exhausted, 1),
+    @calendar_transition.advance_series(exhausted, 1),
     Ok(CalendarSeriesFailed(SeriesRowLimit, work=0)),
   )
-  let no_work = start_series(
+  let no_work = @calendar_transition.start_series(
     table,
     0L,
     1L,
@@ -121,7 +132,7 @@ test "empty reversed and exhausted series retain typed terminal limits" {
     max_work=0,
   ).unwrap()
   assert_eq(
-    advance_series(no_work, 1),
+    @calendar_transition.advance_series(no_work, 1),
     Ok(CalendarSeriesFailed(SeriesWorkLimit, work=0)),
   )
 }

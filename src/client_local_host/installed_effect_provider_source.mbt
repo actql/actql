@@ -35,7 +35,7 @@ pub fn prepared_installed_effect_source_occurrences(
 /// inputs retain their distinct acquisition; this observation grants no read.
 pub fn prepared_installed_effect_managed_query_requirement(
   plan : ClientInstalledEffectManagedPlan,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[@planning.QueryRequirement, ClientInstalledManagedRunIssue] {
   guard installed_effect_source_capture_index(plan, occurrence) is Some(index) &&
     plan.captures.get(index) is Some(capacity) else {
@@ -51,8 +51,8 @@ pub fn installed_effect_managed_source_occurrence(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  slot : Int,
-) -> Result[(Int, Int, Int), ClientInstalledManagedRunIssue] {
+  slot : Int32,
+) -> Result[(Int32, Int32, Int32), ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) &&
     physical_equal(original, owner) &&
     owner.ledger is Some(_) &&
@@ -81,7 +81,7 @@ pub fn installed_effect_managed_source_occurrence(
 pub fn begin_installed_effect_managed_source_read(
   owner : ClientInstalledManagedRun,
   declaration : @row_source_host.RowDeclaration,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     ClientInstalledSourceRead,
@@ -160,7 +160,7 @@ pub fn installed_effect_managed_source_input_kind(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[String, ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) &&
     physical_equal(original, owner) &&
@@ -181,7 +181,7 @@ pub fn begin_installed_effect_managed_whole_source_read(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   declaration : @row_source_host.RowDeclaration,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     ClientInstalledSourceRead,

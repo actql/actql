@@ -4,7 +4,7 @@
 fn openai_projection_fixture() -> (
   AdmittedModelProvider,
   ModelRequest,
-  () -> Int,
+  () -> Int32,
 ) {
   let limits : @environment.Limits = {
     max_bytes: 100000,

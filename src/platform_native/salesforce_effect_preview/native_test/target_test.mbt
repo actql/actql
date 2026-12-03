@@ -468,7 +468,7 @@ test "Native Effect grant revoked during claim cannot reach target I/O" {
       target_limits(),
     )
     is Err(
-      Credential(@resource.Credential(@credential.CredentialGrantInactive))
+      Credential(@resource.Credential(@credential.CredentialGrantInactive)),
     ),
   )
   assert_eq(

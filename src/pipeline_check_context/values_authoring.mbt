@@ -6,20 +6,20 @@ struct AuthoringValuesPublicationCheck {
   owner : ValuesResourceOwner
   recursive : ValuesRecursiveAdmission
   recursive_limit : @wire.LimitClaim?
-  work : Int
-  payload_bytes : Int
-  payload_nodes : Int
-  metadata_bytes : Int
-  metadata_nodes : Int
+  work : Int32
+  payload_bytes : Int32
+  payload_nodes : Int32
+  metadata_bytes : Int32
+  metadata_nodes : Int32
 }
 
 ///|
 pub fn resolve_authoring_values_resources(
   profiles : PipelineOperationProfileChecks,
-  step_index : Int,
+  step_index : Int32,
   capacity : @environment.Capacity,
   limits : ValuesPublicationLimits,
-  total_limits? : @wire.Limits? = None,
+  total_limits~ : @wire.Limits? = None,
 ) -> Result[AuthoringValuesPublicationCheck, ValuesPublicationIssue] {
   if limits.max_work < 0 ||
     limits.max_values < 0 ||
@@ -132,7 +132,7 @@ pub fn authoring_values_capacity(
 }
 
 ///|
-pub fn authoring_values_step(value : AuthoringValuesPublicationCheck) -> Int {
+pub fn authoring_values_step(value : AuthoringValuesPublicationCheck) -> Int32 {
   values_resource_step(value.owner)
 }
 
@@ -151,20 +151,20 @@ pub fn authoring_values_recursive_limit(
 }
 
 ///|
-pub fn authoring_values_work(value : AuthoringValuesPublicationCheck) -> Int {
+pub fn authoring_values_work(value : AuthoringValuesPublicationCheck) -> Int32 {
   value.work
 }
 
 ///|
 pub fn authoring_values_payload_usage(
   value : AuthoringValuesPublicationCheck,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (value.payload_bytes, value.payload_nodes)
 }
 
 ///|
 pub fn authoring_values_metadata_usage(
   value : AuthoringValuesPublicationCheck,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (value.metadata_bytes, value.metadata_nodes)
 }

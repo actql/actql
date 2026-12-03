@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalMode {
   PointInInterval
   Overlap
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TemporalOperand {
   Point(@schema.FieldName)
   Interval(@schema.FieldName, @schema.FieldName)
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedIntervalJoin {
@@ -250,12 +252,12 @@ pub fn interval_input_schema(
 }
 
 ///|
-pub fn interval_key_count(v : CheckedIntervalJoin) -> Int {
+pub fn interval_key_count(v : CheckedIntervalJoin) -> Int32 {
   v.keys.length()
 }
 
 ///|
-pub fn interval_key_at(v : CheckedIntervalJoin, index : Int) -> KeyPair? {
+pub fn interval_key_at(v : CheckedIntervalJoin, index : Int32) -> KeyPair? {
   v.keys.get(index)
 }
 
@@ -315,7 +317,7 @@ pub fn interval_pending_validations(
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn interval_pending_validation_count(v : CheckedIntervalJoin) -> Int {
+pub fn interval_pending_validation_count(v : CheckedIntervalJoin) -> Int32 {
   v.pending.length()
 }
 
@@ -323,7 +325,7 @@ pub fn interval_pending_validation_count(v : CheckedIntervalJoin) -> Int {
 /// O(1); invalid indices return None. Retains authored obligation order.
 pub fn interval_pending_validation_at(
   v : CheckedIntervalJoin,
-  index : Int,
+  index : Int32,
 ) -> Obligation? {
   v.pending.get(index)
 }

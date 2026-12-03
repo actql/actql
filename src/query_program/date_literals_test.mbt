@@ -7,7 +7,7 @@ test "SQL DATE literal preserves the original Gregorian Date contract" {
       ("SELECT DATE '0001-1-1' AS x", "0001-01-01"),
       ("SELECT DATE '9999-12-31' AS x", "9999-12-31"),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -29,7 +29,7 @@ test "SQL DATE literal preserves the original Gregorian Date contract" {
 ///|
 test "SQL DATE literal refuses impossible civil dates before execution" {
   for date in ["0000-02-29", "1900-02-29", "2026-04-31", "2026-13-01"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query("SELECT DATE '" + date + "' AS x", syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

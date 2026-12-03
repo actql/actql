@@ -5,17 +5,28 @@ test "Local snapshot construction captures the same member geometry once before 
     snapshot_in_stage("s", "b", schema_fields()),
     snapshot_in_stage("t", "b", schema_fields()),
   ])
-  let read = begin_local_environment_preparation(source, environment, caps()).unwrap()
-  assert_true(observe_local_environment_snapshot_construction(read) is None)
+  let read = @stage_local_inputs.begin_local_environment_preparation(
+    source,
+    environment,
+    caps(),
+  ).unwrap()
+  assert_true(
+    @stage_local_inputs.observe_local_environment_snapshot_construction(read)
+    is None,
+  )
   for _ in 0..<2 {
-    let _ = advance_local_environment_preparation(read)
+    let _ = @stage_local_inputs.advance_local_environment_preparation(read)
   }
   for i in 0..<2 {
-    let geometry = observe_local_environment_snapshot_construction(read)
+    let geometry = @stage_local_inputs.observe_local_environment_snapshot_construction(
+      read,
+    )
     let observed = geometry.unwrap()
     assert_true(
       physical_equal(
-        observe_local_environment_snapshot_construction(read),
+        @stage_local_inputs.observe_local_environment_snapshot_construction(
+          read,
+        ),
         geometry,
       ),
     )
@@ -25,36 +36,47 @@ test "Local snapshot construction captures the same member geometry once before 
       i,
     ).unwrap()
     assert_eq(observed, @environment.member_emission_geometry(original_member))
-    assert_eq(local_environment_snapshot_construction_geometry(read), geometry)
-    let _ = advance_local_environment_preparation(read)
-    let (at, emitted) = local_environment_preparation_snapshot_emission(read).unwrap()
+    assert_eq(
+      @stage_local_inputs.local_environment_snapshot_construction_geometry(read),
+      geometry,
+    )
+    let _ = @stage_local_inputs.advance_local_environment_preparation(read)
+    let (at, emitted) = @stage_local_inputs.local_environment_preparation_snapshot_emission(
+      read,
+    ).unwrap()
     assert_eq(at, i)
     assert_eq(emitted, Some(observed))
-    assert_true(local_environment_snapshot_construction_geometry(read) is None)
+    assert_true(
+      @stage_local_inputs.local_environment_snapshot_construction_geometry(read)
+      is None,
+    )
   }
-  assert_true(observe_local_environment_snapshot_construction(read) is None)
-  clear_local_environment_preparation(read)
-  assert_true(local_environment_snapshot_construction_geometry(read) is None)
-  assert_eq(local_environment_snapshot_construction_inspection_extent(), {
-    record_headers: 9L,
-    reference_slots: 11L,
-    scalar_words: 15L,
-  })
-  assert_eq(local_environment_snapshot_construction_retained_extent(), {
-    record_headers: 6L,
-    reference_slots: 8L,
-    scalar_words: 11L,
-  })
+  assert_true(
+    @stage_local_inputs.observe_local_environment_snapshot_construction(read)
+    is None,
+  )
+  @stage_local_inputs.clear_local_environment_preparation(read)
+  assert_true(
+    @stage_local_inputs.local_environment_snapshot_construction_geometry(read)
+    is None,
+  )
+  assert_eq(
+    @stage_local_inputs.local_environment_snapshot_construction_inspection_extent(),
+    { record_headers: 9L, reference_slots: 11L, scalar_words: 15L, },
+  )
+  assert_eq(
+    @stage_local_inputs.local_environment_snapshot_construction_retained_extent(),
+    { record_headers: 6L, reference_slots: 8L, scalar_words: 11L, },
+  )
   assert_eq(@environment.member_instance_construction_extent(), {
     record_headers: 1L,
     reference_slots: 2L,
     scalar_words: 2L,
   })
-  assert_eq(local_environment_snapshot_construction_metadata_extent(), {
-    record_headers: 5L,
-    reference_slots: 6L,
-    scalar_words: 9L,
-  })
+  assert_eq(
+    @stage_local_inputs.local_environment_snapshot_construction_metadata_extent(),
+    { record_headers: 5L, reference_slots: 6L, scalar_words: 9L, },
+  )
 }
 
 ///|
@@ -63,32 +85,44 @@ test "Local failed snapshot keeps its captured member until original clear" {
   let (environment, _) = environment_for([
     snapshot_in_stage("s", "b", schema_fields()),
   ])
-  let read = begin_local_environment_preparation(source, environment, {
-    ..caps(),
-    max_nodes: 8,
-  }).unwrap()
+  let read = @stage_local_inputs.begin_local_environment_preparation(
+    source,
+    environment,
+    { ..caps(), max_nodes: 8, },
+  ).unwrap()
   for _ in 0..<2 {
-    let _ = advance_local_environment_preparation(read)
+    let _ = @stage_local_inputs.advance_local_environment_preparation(read)
   }
-  let geometry = observe_local_environment_snapshot_construction(read)
+  let geometry = @stage_local_inputs.observe_local_environment_snapshot_construction(
+    read,
+  )
   assert_true(geometry is Some(_))
-  assert_eq(advance_local_environment_preparation(read), LocalEnvironmentFailed)
-  assert_true(observe_local_environment_snapshot_construction(read) is None)
+  assert_eq(
+    @stage_local_inputs.advance_local_environment_preparation(read),
+    LocalEnvironmentFailed,
+  )
+  assert_true(
+    @stage_local_inputs.observe_local_environment_snapshot_construction(read)
+    is None,
+  )
   assert_true(
     physical_equal(
-      local_environment_snapshot_construction_geometry(read),
+      @stage_local_inputs.local_environment_snapshot_construction_geometry(read),
       geometry,
     ),
   )
-  let _ = take_local_environment_preparation_result(read).unwrap()
+  let _ = @stage_local_inputs.take_local_environment_preparation_result(read).unwrap()
   assert_true(
     physical_equal(
-      local_environment_snapshot_construction_geometry(read),
+      @stage_local_inputs.local_environment_snapshot_construction_geometry(read),
       geometry,
     ),
   )
-  clear_local_environment_preparation(read)
-  assert_true(local_environment_snapshot_construction_geometry(read) is None)
+  @stage_local_inputs.clear_local_environment_preparation(read)
+  assert_true(
+    @stage_local_inputs.local_environment_snapshot_construction_geometry(read)
+    is None,
+  )
 }
 
 ///|
@@ -99,39 +133,59 @@ test "Local captured original Member supplies text quantity before read and acro
   ])
   for failed in [false, true] {
     let limits = if failed { { ..caps(), max_nodes: 8, } } else { caps() }
-    let read = begin_local_environment_preparation(source, environment, limits).unwrap()
-    assert_true(local_environment_snapshot_text_construction(read) is None)
+    let read = @stage_local_inputs.begin_local_environment_preparation(
+      source, environment, limits,
+    ).unwrap()
+    assert_true(
+      @stage_local_inputs.local_environment_snapshot_text_construction(read)
+      is None,
+    )
     for _ in 0..<2 {
-      let _ = advance_local_environment_preparation(read)
+      let _ = @stage_local_inputs.advance_local_environment_preparation(read)
     }
-    assert_true(local_environment_snapshot_text_construction(read) is None)
-    let _ = observe_local_environment_snapshot_construction(read).unwrap()
+    assert_true(
+      @stage_local_inputs.local_environment_snapshot_text_construction(read)
+      is None,
+    )
+    let _ = @stage_local_inputs.observe_local_environment_snapshot_construction(
+      read,
+    ).unwrap()
     let original = @environment.member_at(environment, SchemaSnapshots, 0).unwrap()
-    let quantity = local_environment_snapshot_text_construction(read).unwrap()
+    let quantity = @stage_local_inputs.local_environment_snapshot_text_construction(
+      read,
+    ).unwrap()
     assert_eq(
       quantity,
       @environment.member_text_emission_construction_extent(original),
     )
-    let _ = advance_local_environment_preparation(read)
+    let _ = @stage_local_inputs.advance_local_environment_preparation(read)
     if failed {
       assert_eq(
-        local_environment_preparation_phase(read),
+        @stage_local_inputs.local_environment_preparation_phase(read),
         LocalEnvironmentFailed,
       )
       assert_eq(
-        local_environment_snapshot_text_construction(read),
+        @stage_local_inputs.local_environment_snapshot_text_construction(read),
         Some(quantity),
       )
-      let _ = take_local_environment_preparation_result(read).unwrap()
+      let _ = @stage_local_inputs.take_local_environment_preparation_result(
+        read,
+      ).unwrap()
       assert_eq(
-        local_environment_snapshot_text_construction(read),
+        @stage_local_inputs.local_environment_snapshot_text_construction(read),
         Some(quantity),
       )
     } else {
-      assert_true(local_environment_snapshot_text_construction(read) is None)
+      assert_true(
+        @stage_local_inputs.local_environment_snapshot_text_construction(read)
+        is None,
+      )
     }
-    clear_local_environment_preparation(read)
-    assert_true(local_environment_snapshot_text_construction(read) is None)
+    @stage_local_inputs.clear_local_environment_preparation(read)
+    assert_true(
+      @stage_local_inputs.local_environment_snapshot_text_construction(read)
+      is None,
+    )
     // A quantity retained by the caller is still its own DATA after clear.
     assert_eq(quantity.owned_wire_bytes, 0L)
     assert_true(quantity.owned_utf16_units > 0L)
@@ -144,16 +198,28 @@ test "Local selector quantity requires the captured original member and clears w
   let (environment, _) = environment_for([
     snapshot_in_stage("s", "b", schema_fields()),
   ])
-  let read = begin_local_environment_preparation(source, environment, caps()).unwrap()
-  assert_true(local_environment_snapshot_selector_construction(read) is None)
+  let read = @stage_local_inputs.begin_local_environment_preparation(
+    source,
+    environment,
+    caps(),
+  ).unwrap()
+  assert_true(
+    @stage_local_inputs.local_environment_snapshot_selector_construction(read)
+    is None,
+  )
   for _ in 0..<2 {
-    let _ = advance_local_environment_preparation(read)
+    let _ = @stage_local_inputs.advance_local_environment_preparation(read)
   }
-  assert_true(local_environment_snapshot_selector_construction(read) is None)
-  let _ = observe_local_environment_snapshot_construction(read).unwrap()
+  assert_true(
+    @stage_local_inputs.local_environment_snapshot_selector_construction(read)
+    is None,
+  )
+  let _ = @stage_local_inputs.observe_local_environment_snapshot_construction(
+    read,
+  ).unwrap()
   let original_member = @environment.member_at(environment, SchemaSnapshots, 0).unwrap()
   assert_eq(
-    local_environment_snapshot_selector_construction(read),
+    @stage_local_inputs.local_environment_snapshot_selector_construction(read),
     Some(
       @environment.connector_source_snapshot_selector_construction(
         original_member,
@@ -161,8 +227,17 @@ test "Local selector quantity requires the captured original member and clears w
     ),
   )
   // Quotation does not advance the original reader or issue an allowance.
-  assert_eq(local_environment_preparation_phase(read), LocalEnvironmentSnapshot)
-  clear_local_environment_preparation(read)
-  assert_true(local_environment_snapshot_selector_construction(read) is None)
-  assert_eq(local_environment_preparation_phase(read), LocalEnvironmentRetired)
+  assert_eq(
+    @stage_local_inputs.local_environment_preparation_phase(read),
+    LocalEnvironmentSnapshot,
+  )
+  @stage_local_inputs.clear_local_environment_preparation(read)
+  assert_true(
+    @stage_local_inputs.local_environment_snapshot_selector_construction(read)
+    is None,
+  )
+  assert_eq(
+    @stage_local_inputs.local_environment_preparation_phase(read),
+    LocalEnvironmentRetired,
+  )
 }

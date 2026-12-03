@@ -2,7 +2,7 @@
 // Existing checked environment with an independently authored source-free
 // Program. These quote tests supply no operational admission or test Ledger.
 fn source_free_managed_prepared_fixture(
-  document? : String = (
+  document~ : String = (
     #|{"version":"actql/0.1","id":"source-free-managed","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
   ),
 ) -> @publication_host.PreparedClientProgram {

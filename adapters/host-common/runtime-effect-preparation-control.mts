@@ -1,4 +1,4 @@
-import {runtimeField, runtimeIsBoxedSome, runtimeIsError, runtimeOptionalField}
+import {runtimeField, runtimeIsError, runtimeOptionalField}
   from './compiler-binding.generated.mjs';
 import {checked} from './runtime-result.mjs';
 
@@ -316,10 +316,7 @@ export function createEffectPreparationControls(moon: CommonEffectPreparationBin
         limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
       // Borrow exactly the completed inventory. Core performs current and
       // retention-bound checks; this never exports or admits lookup DATA again.
-      let cached = moon.clientProgramEffectKeyedCachedDependencyBodies(original, lookup, token(retention));
-      // This actual compiled export returns boxed Option<Array<Body>>. Borrow
-      // its SAME payload through the pinned binding; None never means empty.
-      cached = runtimeIsBoxedSome(cached) ? runtimeField(cached, 0) : undefined;
+      const cached = moon.clientProgramEffectKeyedCachedDependencyBodies(original, lookup, token(retention));
       if (!Array.isArray(cached)) throw new TypeError('OriginalEffectKeyedInventoryUnavailable');
       const bodies = cached.map(body => Object.freeze({
         kind: moon.clientProgramEffectDependencyBodyKind(body),

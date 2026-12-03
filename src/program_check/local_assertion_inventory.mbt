@@ -5,9 +5,9 @@
 fn audit_local_completion_free_assertion(
   operation : @relation.CheckedOperation,
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
-  available : Int,
-) -> Int? {
+  step : Int32,
+  available : Int32,
+) -> Int32? {
   guard available > 0 &&
     @relation.operation(operation) == @relation.AssertRows &&
     @pipeline.step_at(pipeline, step) is Some(original) &&

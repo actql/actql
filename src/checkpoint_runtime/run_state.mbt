@@ -19,7 +19,7 @@ fn lifecycle_run_state_body(
   checkpoint : SealedCheckpoint?,
   limits : WireLimits,
   terminal_error? : (String, String),
-  reconcile_effects? : Array[String] = [],
+  reconcile_effects~ : Array[String] = [],
 ) -> Result[String, RunStateWireIssue] {
   if !canonical_text(run_id) {
     return Err(RunStateInvalidField("run_id"))

@@ -13,9 +13,9 @@ pub fn ClientEffectSavedApplication::complete_file_evidence(
   self : ClientEffectSavedApplication,
   terminals : Array[ClientEffectSavedFileTerminal],
   limits : @checkpoint.WireLimits,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
   fund_exact : (Int64) -> Bool,
-  work : (Int) -> Bool,
+  work : (Int32) -> Bool,
 ) -> Result[
   ClientEffectSavedFileCompletion,
   ClientEffectResolutionOriginalIssue,
@@ -168,7 +168,7 @@ fn fund_saved_effect_completion(
 ///|
 pub fn ClientEffectSavedFileCompletion::result_count(
   self : ClientEffectSavedFileCompletion,
-) -> Int {
+) -> Int32 {
   @publication.retained_effectful_computation_result_count(
     self.application.computation.retained,
   )

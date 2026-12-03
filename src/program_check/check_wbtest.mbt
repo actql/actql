@@ -192,7 +192,7 @@ test "check rejects unsupported or malformed later steps without a partial resul
       )
     catch {
       LocalConstructionFailure::Units(
-        UnitBuildFailure::UnsupportedStaticPath(_)
+        UnitBuildFailure::UnsupportedStaticPath(_),
       ) =>
         if source_error {
           fail("unexpected static-path refusal for " + steps)
@@ -219,7 +219,7 @@ test "malformed later subgraph reports its exact source error without a partial 
     )
   catch {
     LocalConstructionFailure::Source(
-      SourceView(Program(Program(Pipeline(stage, issue))))
+      SourceView(Program(Program(Pipeline(stage, issue)))),
     ) => {
       assert_eq(stage, 1)
       assert_eq(issue.kind, @pipeline.InvalidBody)

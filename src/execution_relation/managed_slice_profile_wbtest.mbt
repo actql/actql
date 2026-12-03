@@ -27,7 +27,7 @@ test "managed slice metadata paired diagnostic" {
         managed_row_measurements_from_cells(cells).unwrap(),
       ),
     }
-    let source : ManagedCompletedOutput[Int] = {
+    let source : ManagedCompletedOutput[Int32] = {
       ..template,
       material: { ..template.material, receipt, },
     }

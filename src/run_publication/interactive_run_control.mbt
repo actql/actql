@@ -5,9 +5,9 @@
 pub fn parse_interactive_run_control_shape(
   name : String,
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@json.CanonicalValue, PublicationContractIssue] {
   if !generated_interactive_protocol_schema(name) {
     return Err(UnknownContract)
@@ -36,9 +36,9 @@ pub fn admit_interactive_run_control_value(
   name : String,
   wire : String,
   value : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@json.CanonicalValue, PublicationContractIssue] {
   if !generated_interactive_protocol_schema(name) {
     return Err(UnknownContract)
@@ -72,20 +72,21 @@ pub fn admit_interactive_run_control_value(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunControlReadIssue {
   ControlReadContract(PublicationContractIssue)
   RunStateVersionUnsupported
   LegacyProjectionMismatch(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact old-state projection is intentionally not a lifecycle decision.
 /// A paused/manual-origin state never acquires fabricated approval evidence.
 pub fn project_interactive_legacy_state(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunControlReadIssue] {
   let state = match
     parse_interactive_run_control_shape(

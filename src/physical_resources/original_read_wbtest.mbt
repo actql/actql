@@ -10,7 +10,7 @@ fn[T] issue_original_ledger_descriptor(
   reservations : Array[Reservation],
   holdings : Array[Holding],
   delegations : Array[ExecutionDelegation],
-  max_items : Int,
+  max_items : Int32,
 ) -> Result[OriginalLedgerDescriptor[T], OriginalReadIssue] {
   if max_items < 0 ||
     reservations.length() > max_items ||

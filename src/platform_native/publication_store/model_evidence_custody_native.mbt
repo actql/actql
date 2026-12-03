@@ -11,7 +11,7 @@ struct ModelEvidenceCustody {
 let model_raw_descriptor_aad_role : String = "model_raw_response_descriptor"
 
 ///|
-let model_raw_descriptor_max_wire : Int = 8192
+let model_raw_descriptor_max_wire : Int32 = 8192
 
 ///|
 /// Quote this original private wire before UTF8, AEAD or Store construction.
@@ -38,7 +38,7 @@ pub fn Store::private_evidence_custody_construction(
 fn model_raw_evidence_plaintext(
   descriptor : String,
   content_cid : String,
-  byte_count : Int,
+  byte_count : Int32,
   bytes : Bytes,
 ) -> Result[String, NativePublicationStoreIssue] {
   if bytes.length() != byte_count || "sha256:" + @sha.hex(bytes) != content_cid {
@@ -105,7 +105,7 @@ pub fn Store::prepare_model_raw_evidence_custody(
   bytes : Bytes,
   crypto : @signature.Library,
   key : Bytes,
-  retain? : (ModelEvidenceCustody) -> Unit = _ => (),
+  retain~ : (ModelEvidenceCustody) -> Unit = _ => (),
 ) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     match require_store_open(self) {
@@ -154,7 +154,7 @@ pub fn ModelEvidenceCustody::reconcile_original_store_return(
 ///|
 fn Store::prepare_model_raw_payload_in_scope(
   self : Store,
-  selection : (String, String, String, String, Int),
+  selection : (String, String, String, String, Int32),
   bytes : Bytes,
   crypto : @signature.Library,
   key : Bytes,
@@ -182,7 +182,7 @@ struct ModelEnteredRawReadExtent {
   holding : String
   descriptor : String
   content : String
-  count : Int
+  count : Int32
   header : @sqlite.NativeJournalHeader
 }
 
@@ -211,7 +211,7 @@ pub fn Store::model_entered_raw_read_construction(
 ///|
 fn Store::observe_entered_model_raw_extent(
   self : Store,
-  selection : (String, String, String, String, Int),
+  selection : (String, String, String, String, Int32),
 ) -> Result[
   (ModelEnteredRawReadExtent, PrivateEvidenceCustodyConstruction),
   NativePublicationStoreIssue,
@@ -316,7 +316,7 @@ pub fn Store::prepare_model_evidence_custody(
   original : @publication.RunEvidenceValue,
   crypto : @signature.Library,
   key : Bytes,
-  raw_descriptor? : @publication.BoundModelRawResponse? = None,
+  raw_descriptor~ : @publication.BoundModelRawResponse? = None,
 ) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     self.prepare_model_evidence_custody_in_scope(
@@ -342,7 +342,7 @@ fn Store::prepare_model_evidence_custody_in_scope(
   original : @publication.RunEvidenceValue,
   crypto : @signature.Library,
   key : Bytes,
-  raw_descriptor? : @publication.BoundModelRawResponse? = None,
+  raw_descriptor~ : @publication.BoundModelRawResponse? = None,
 ) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -426,7 +426,7 @@ struct ModelSettlementReadExtent {
   holding : String
   evidence_cid : String
   aad_role : String
-  max_wire : Int
+  max_wire : Int32
   header : @sqlite.NativeJournalHeader
 }
 
@@ -461,7 +461,7 @@ pub fn Store::model_settlement_restore_construction(
     let (aad_role, max_wire) = match role {
       RawDescriptor =>
         (model_raw_descriptor_aad_role, model_raw_descriptor_max_wire)
-      CaptureBundle(maximum) => (semantic_role, Int::min(maximum, 1048576))
+      CaptureBundle(maximum) => (semantic_role, Int32::min(maximum, 1048576))
       _ => (semantic_role, 16384)
     }
     if max_wire <= 0 {

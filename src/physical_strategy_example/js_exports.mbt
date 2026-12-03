@@ -58,7 +58,6 @@ pub fn prepare_application_with_data(
 
 ///|
 #cfg(target="js")
-#export_name("applicationTaskManifest")
 pub fn application_task_manifest(
   program_json : String,
   environment_json : String,
@@ -77,7 +76,6 @@ pub fn application_task_manifest(
 
 ///|
 #cfg(target="js")
-#export_name("applicationTaskManifestDefault")
 pub fn application_task_manifest_default(
   program_json : String,
   environment_json : String,
@@ -104,13 +102,12 @@ pub fn application_acquisition(
 
 ///|
 #cfg(target="js")
-#export_name("applicationSelectAcquisition")
 pub fn application_select_acquisition(
   app : Application,
   query_json : String,
   evidence_json : String,
   two_receipt_json : String,
-  priority : Array[Int],
+  priority : Array[Int32],
 ) -> ApplicationAcquisitionSelection raise {
   core_application_select_acquisition(
     app, query_json, evidence_json, two_receipt_json, priority,
@@ -154,7 +151,7 @@ pub fn application_graph(app : Application) -> @strategy.CheckedDAG {
 ///|
 #cfg(target="js")
 #export_name("applicationComputeCount")
-pub fn application_compute_count(app : Application) -> Int {
+pub fn application_compute_count(app : Application) -> Int32 {
   core_application_compute_count(app)
 }
 
@@ -163,18 +160,26 @@ pub fn application_compute_count(app : Application) -> Int {
 #export_name("applicationTaskReference")
 pub fn application_task_reference(
   app : Application,
-  task : Int,
+  task : Int32,
 ) -> @strategy.CheckedTaskReference raise {
   core_application_task_reference(app, task)
 }
 
 ///|
 #cfg(target="js")
-#export_name("applicationTaskIdentity")
 pub fn application_task_identity(
   reference : @strategy.CheckedTaskReference,
 ) -> @strategy.CheckedTaskIdentity {
   core_application_task_identity(reference)
+}
+
+///|
+#cfg(target="js")
+#export_name("applicationTaskIdentity")
+pub fn application_task_identity_snapshot(
+  reference : @strategy.CheckedTaskReference,
+) -> @strategy.CheckedTaskIdentitySnapshot {
+  @strategy.checked_task_identity_snapshot(reference)
 }
 
 ///|
@@ -192,7 +197,7 @@ pub fn application_task_output_matches(
 #export_name("applicationTaskContentRead")
 pub fn application_task_content_read(
   app : Application,
-  task : Int,
+  task : Int32,
   descriptor : @execution.RetainedCompletionDescriptor,
 ) -> @execution.RetainedContentRead raise {
   core_application_task_content_read(app, task, descriptor)
@@ -203,7 +208,7 @@ pub fn application_task_content_read(
 #export_name("applicationTaskCompletionPreparation")
 pub fn application_task_completion_preparation(
   app : Application,
-  task : Int,
+  task : Int32,
 ) -> @execution.CompletionPreparation raise {
   core_application_task_completion_preparation(app, task)
 }
@@ -213,9 +218,9 @@ pub fn application_task_completion_preparation(
 #export_name("applicationBindReadmittedOutput")
 pub fn application_bind_readmitted_output(
   app : Application,
-  producer : Int,
-  consumer : Int,
-  input : Int,
+  producer : Int32,
+  consumer : Int32,
+  input : Int32,
   output : @execution.CompletedOutput,
 ) -> @execution.ProducerRead raise {
   core_application_bind_readmitted_output(
@@ -228,7 +233,7 @@ pub fn application_bind_readmitted_output(
 #export_name("applicationOutputCid")
 pub fn application_output_cid(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> String? {
   core_application_output_cid(run, task)
 }
@@ -239,7 +244,7 @@ pub fn application_output_cid(
 pub fn application_profile_output_cid(
   app : Application,
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> String? {
   core_application_profile_output_cid(app, run, task)
 }
@@ -341,7 +346,6 @@ pub fn application_materializing_dispatch(
 
 ///|
 #cfg(target="js")
-#export_name("applicationRetainedLocalDispatch")
 pub fn application_retained_local_dispatch(
   app : Application,
   run : @strategy.CapturedDAG,
@@ -354,14 +358,47 @@ pub fn application_retained_local_dispatch(
   resident : Bool,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
   core_application_retained_local_dispatch(
-    app, run, native_fixed_ms, file_bytes, file_work_ms, local_import_ms, local_export_ms,
-    native_task_ms, resident,
+    app,
+    run,
+    native_fixed_ms,
+    file_bytes,
+    file_work_ms,
+    local_import_ms,
+    local_export_ms,
+    native_task_ms[:],
+    resident,
   )
 }
 
 ///|
 #cfg(target="js")
-#export_name("applicationRetainedTaskEstimateDispatch")
+#export_name("applicationRetainedLocalDispatch")
+pub fn application_retained_local_dispatch_fixed(
+  app : Application,
+  run : @strategy.CapturedDAG,
+  native_fixed_ms : Int64,
+  file_bytes : Int64,
+  file_work_ms : Int64,
+  local_import_ms : Int64,
+  local_export_ms : Int64,
+  native_task_ms : FixedArray[Int64],
+  resident : Bool,
+) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
+  core_application_retained_local_dispatch(
+    app,
+    run,
+    native_fixed_ms,
+    file_bytes,
+    file_work_ms,
+    local_import_ms,
+    local_export_ms,
+    native_task_ms[:],
+    resident,
+  )
+}
+
+///|
+#cfg(target="js")
 pub fn application_retained_task_estimate_dispatch(
   app : Application,
   run : @strategy.CapturedDAG,
@@ -376,7 +413,98 @@ pub fn application_retained_task_estimate_dispatch(
   resident : Bool,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
   core_application_retained_task_estimate_dispatch(
-    app, run, native_fixed_ms, file_bytes, file_work_ms, local_import_ms, local_export_ms,
-    local_task_ms, native_task_ms, local_eligible, resident,
+    app,
+    run,
+    native_fixed_ms,
+    file_bytes,
+    file_work_ms,
+    local_import_ms,
+    local_export_ms,
+    local_task_ms[:],
+    native_task_ms[:],
+    local_eligible,
+    resident,
   )
+}
+
+///|
+#cfg(target="js")
+#export_name("applicationRetainedTaskEstimateDispatch")
+pub fn application_retained_task_estimate_dispatch_fixed(
+  app : Application,
+  run : @strategy.CapturedDAG,
+  native_fixed_ms : Int64,
+  file_bytes : Int64,
+  file_work_ms : Int64,
+  local_import_ms : Int64,
+  local_export_ms : Int64,
+  local_task_ms : FixedArray[Int64],
+  native_task_ms : FixedArray[Int64],
+  local_eligible : Bool,
+  resident : Bool,
+) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
+  core_application_retained_task_estimate_dispatch(
+    app,
+    run,
+    native_fixed_ms,
+    file_bytes,
+    file_work_ms,
+    local_import_ms,
+    local_export_ms,
+    local_task_ms[:],
+    native_task_ms[:],
+    local_eligible,
+    resident,
+  )
+}
+
+///|
+#export_name("applicationTaskManifest")
+#cfg(target="js")
+pub fn application_task_manifest__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : DataProfile,
+) -> FixedArray[@strategy.CheckedTaskIdentity] raise {
+  let js_boundary_export_result = application_task_manifest(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("applicationTaskManifestDefault")
+#cfg(target="js")
+pub fn application_task_manifest_default__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+) -> FixedArray[@strategy.CheckedTaskIdentity] raise {
+  let js_boundary_export_result = application_task_manifest_default(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("applicationSelectAcquisition")
+#cfg(target="js")
+pub fn application_select_acquisition__js(
+  js_arg_0 : Application,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : FixedArray[Int32],
+) -> ApplicationAcquisitionSelection raise {
+  let js_boundary_export_result = application_select_acquisition(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+  )
+  js_boundary_export_result
 }

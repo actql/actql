@@ -2,7 +2,7 @@
 pub struct ParsedReferencesInput {
   priv owner : ParsedCheckRegistry
   priv geometry : @environment.CatalogReferenceGeometry?
-  priv initial_work : Int
+  priv initial_work : Int32
   priv inspection_work : Int64
 }
 
@@ -50,7 +50,7 @@ pub fn parsed_references_inspection_work(
 }
 
 ///|
-pub fn parsed_references_semantic_work(input : ParsedReferencesInput) -> Int {
+pub fn parsed_references_semantic_work(input : ParsedReferencesInput) -> Int32 {
   input.initial_work
 }
 
@@ -107,7 +107,7 @@ pub fn parsed_references_retained_extent(
 ///|
 pub fn observe_parsed_check_references(
   input : ParsedReferencesInput,
-) -> (Result[Unit, ParsedCatalogPreparationIssue], Int) {
+) -> (Result[Unit, ParsedCatalogPreparationIssue], Int32) {
   let owner = input.owner
   if !owner.available {
     return (Err(Prelude(AlreadyConsumed)), 0)

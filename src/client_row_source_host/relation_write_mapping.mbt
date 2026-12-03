@@ -1,24 +1,26 @@
 ///|
 /// Closed operation DATA for a Mapping of the original declared Relation.
 /// Static support does not issue a current grant, Preview or dispatch claim.
+#derive(Eq, Debug)
 pub(all) enum RowRelationWriteKind {
   RelationCreate
   RelationUpdate
   /// Original physical identity field and the additional update permission.
   RelationKeyUpsert(native_identity~ : String, update_permission~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The connector supplies its original writable/required facts. Common checks
 /// them against the retained Relation; it does not derive provider permission
 /// or writable support merely from a readable carrier.
+#derive(Eq, Debug)
 pub(all) struct RowRelationWriteSpec {
   kind : RowRelationWriteKind
   writable_fields : Array[String]
   required_fields : Array[String]
   permission : String
   approval : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Copied names from this Owner's immutable Mapping body, not escaped mutable
@@ -90,7 +92,7 @@ fn prepare_relation_row_write_mapping_original(
   spec : RowRelationWriteSpec,
   sources : Array[RowMappingSource],
   limits : RowDeclarationLimits,
-  tuple? : (FileMappingKind, Array[String])? = None,
+  tuple~ : (FileMappingKind, Array[String])? = None,
 ) -> Result[RowMapping, RowMappingIssue] {
   let ordered = tuple.map(value => value.1)
   let delete = tuple is Some((FileDelete, _))
@@ -236,8 +238,8 @@ fn prepare_relation_row_write_mapping_original(
     (
       source.target,
       object([
-        ("field", source.field.to_json()),
-        ("null_behavior", source.null_behavior.to_json()),
+        ("field", Json(source.field)),
+        ("null_behavior", Json(source.null_behavior)),
       ]),
     )
   })
@@ -281,7 +283,7 @@ fn prepare_relation_row_write_mapping_original(
   let target_ref = "connector://" + declaration.connector_id + "/" + resource
   let primary = match ordered {
     Some(fields) => file_tuple_identity_body(fields)
-    None => primary_identity.to_json()
+    None => Json(primary_identity)
   }
   try {
     let request_key = if ordered is Some(_) ||
@@ -293,16 +295,16 @@ fn prepare_relation_row_write_mapping_original(
     let request_cid = canonical_cid(
       object(
         [
-          ("resource", resource.to_json()),
-          ("kind", kind.to_json()),
+          ("resource", Json(resource)),
+          ("kind", Json(kind)),
           ("key", request_key),
           ..if spec.kind is RelationKeyUpsert(..) {
-            [("native_identity", provider_identity.to_json())]
+            [("native_identity", Json(provider_identity))]
           } else {
             []
           },
           ("target_schema", target_schema),
-          ("write_fields", Json::array(written.map(name => name.to_json()))),
+          ("write_fields", Json::array(written.map(name => Json(name)))),
           ("row_mapping", object(row_mapping)),
         ],
       ),
@@ -323,25 +325,25 @@ fn prepare_relation_row_write_mapping_original(
       // original target. A field of the tuple is never a scalar row identity.
       canonical_cid(
         object([
-          ("kind", "file_mock_tuple".to_json()),
-          ("provider_namespace", declaration.connector_registration.to_json()),
-          ("resource_kind", resource_kind.to_json()),
-          ("target_ref", target_ref.to_json()),
-          ("target_schema_identity", target_schema_identity.to_json()),
+          ("kind", Json("file_mock_tuple")),
+          ("provider_namespace", Json(declaration.connector_registration)),
+          ("resource_kind", Json(resource_kind)),
+          ("target_ref", Json(target_ref)),
+          ("target_schema_identity", Json(target_schema_identity)),
           ("primary_identity", primary),
-          ("boundary_topology", "connector_connection".to_json()),
+          ("boundary_topology", Json("connector_connection")),
         ]),
         limits,
       )
     } else {
       canonical_cid(
         object([
-          ("version", "actql.resource_identity/0.1".to_json()),
-          ("provider_namespace", declaration.connector_registration.to_json()),
-          ("resource_kind", resource_kind.to_json()),
-          ("provider_id_field", provider_identity.to_json()),
-          ("output_field", provider_identity.to_json()),
-          ("boundary_topology", "connector_connection".to_json()),
+          ("version", Json("actql.resource_identity/0.1")),
+          ("provider_namespace", Json(declaration.connector_registration)),
+          ("resource_kind", Json(resource_kind)),
+          ("provider_id_field", Json(provider_identity)),
+          ("output_field", Json(provider_identity)),
+          ("boundary_topology", Json("connector_connection")),
         ]),
         limits,
       )
@@ -351,45 +353,42 @@ fn prepare_relation_row_write_mapping_original(
         (
           "schema",
           if ordered is Some(_) {
-            "actql.mapping_contract/0.2".to_json()
+            Json("actql.mapping_contract/0.2")
           } else {
-            "actql.mapping_contract/0.1".to_json()
+            Json("actql.mapping_contract/0.1")
           },
         ),
-        ("version", declaration.connector_version.to_json()),
-        ("mapping_ref", mapping_ref.to_json()),
-        ("target_ref", target_ref.to_json()),
-        ("connector_manifest_cid", declaration.manifest_entry_cid.to_json()),
-        ("resource_identity_cid", identity.to_json()),
+        ("version", Json(declaration.connector_version)),
+        ("mapping_ref", Json(mapping_ref)),
+        ("target_ref", Json(target_ref)),
+        ("connector_manifest_cid", Json(declaration.manifest_entry_cid)),
+        ("resource_identity_cid", Json(identity)),
         ("target_schema", target_schema),
-        ("target_schema_identity", target_schema_identity.to_json()),
+        ("target_schema_identity", Json(target_schema_identity)),
         ("primary_identity", primary),
-        ("writable_fields", Json::array(written.map(name => name.to_json()))),
-        ("required_fields", Json::array(required.map(name => name.to_json()))),
+        ("writable_fields", Json::array(written.map(name => Json(name)))),
+        ("required_fields", Json::array(required.map(name => Json(name)))),
         ("conversions", Json::array([])),
         (
           "permission_rules",
           Json::array([
             object([
-              ("effect_kind", kind.to_json()),
-              ("selector_class", selector.to_json()),
-              ("write_fields", Json::array(written.map(name => name.to_json()))),
+              ("effect_kind", Json(kind)),
+              ("selector_class", Json(selector)),
+              ("write_fields", Json::array(written.map(name => Json(name)))),
               (
                 "permissions",
                 if spec.kind is RelationKeyUpsert(update_permission~, ..) {
-                  Json::array([
-                    permission.to_json(),
-                    update_permission.to_json(),
-                  ])
+                  Json::array([Json(permission), Json(update_permission)])
                 } else {
-                  Json::array([permission.to_json()])
+                  Json::array([Json(permission)])
                 },
               ),
             ]),
           ]),
         ),
         ("required_permissions", Json::array([])),
-        ("minimum_approval", approval.to_json()),
+        ("minimum_approval", Json(approval)),
         ("row_mapping", object(row_mapping)),
       ],
       "mapping_contract_cid",

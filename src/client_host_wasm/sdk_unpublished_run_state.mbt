@@ -2,7 +2,7 @@
 /// Same-Run observation custody in the existing Submission projection. The
 /// actual Run remains borrowed until this original metadata/readback closes.
 priv struct StoredSDKUnpublishedState {
-  run : Int
+  run : Int32
   original : @host.ClientSavedSubmissionSnapshot
   row : @host.ClientJournalPhysicalRow
   publication : StoredSDKPublicationObservation
@@ -15,7 +15,7 @@ priv struct StoredSDKUnpublishedState {
 fn sdk_unpublished_state_fields(
   value : Instance,
   record : StoredSubmissionProjection,
-) -> Result[(Int, String), Int] {
+) -> Result[(Int32, String), Int32] {
   guard record.borrow is Ok(borrow) &&
     input_cursor(value, borrow.slot) is Some(cursor) &&
     @decode.closed_object(cursor, [
@@ -36,7 +36,7 @@ fn sdk_unpublished_state_fields(
 // This is the original strategy Owner's complete stop/retirement inventory,
 // not a missing process-local worker or task map. The Model Call must
 // independently return its actual transport and execution stop.
-fn sdk_unpublished_execution_retired(value : Instance, run : Int) -> Bool {
+fn sdk_unpublished_execution_retired(value : Instance, run : Int32) -> Bool {
   let mut selected = None
   for compute in value.computes.values() {
     if compute.origin is SourceFree(original, _) && original == run {
@@ -57,7 +57,7 @@ fn sdk_unpublished_execution_retired(value : Instance, run : Int) -> Bool {
 // A Run claim, a closed socket or the absence of Raw is insufficient alone.
 fn sdk_unpublished_model_entry(
   value : Instance,
-  run : Int,
+  run : Int32,
   plan : @local_run.LocalRunPlan,
 ) -> PortableModelEntryJournal? {
   guard value.runs.get(run)
@@ -95,7 +95,7 @@ fn inspect_sdk_unpublished_model_entry(
   configuration : StoredRunConfiguration,
   retained : StoredSDKUnpublishedState,
   plan : @local_run.LocalRunPlan,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   guard retained.model_entry is Some(original) else { return Ok(()) }
   guard sdk_unpublished_model_entry(value, retained.run, plan) is Some(entry) &&
     physical_equal(entry, original) &&
@@ -154,7 +154,7 @@ fn sdk_unpublished_candidate_wire(
   retained : StoredSDKUnpublishedState,
   plan : @local_run.LocalRunPlan,
   at : String,
-) -> Result[String, Int] {
+) -> Result[String, Int32] {
   let encoding = retained.publication.run
   let prepared = @local_run.local_run_prepared(plan)
   let execution_unknown = retained.model_entry is Some(_)
@@ -241,7 +241,7 @@ fn sdk_unpublished_state_current(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   committed : Bool,
-) -> Int {
+) -> Int32 {
   guard !record.output_closed &&
     record.unpublished_state is Some(retained) &&
     retained.update is Some(update) &&
@@ -304,7 +304,7 @@ fn produce_sdk_unpublished_run_state(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if record.produced {
     return sdk_unpublished_state_current(value, record, configuration, true)
   }
@@ -414,7 +414,9 @@ fn produce_sdk_unpublished_run_state(
 }
 
 ///|
-fn close_sdk_unpublished_run_state(record : StoredSubmissionProjection) -> Int {
+fn close_sdk_unpublished_run_state(
+  record : StoredSubmissionProjection,
+) -> Int32 {
   guard record.unpublished_state is Some(retained) else { return 0 }
   let code = close_sdk_publication_observation(retained.publication)
   if code != 0 {

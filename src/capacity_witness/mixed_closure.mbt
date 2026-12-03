@@ -1,33 +1,34 @@
 ///|
 pub(all) struct MixedLimits {
-  max_entities : Int
-  max_references : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_entities : Int32
+  max_references : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MixedIssue {
   InvalidMixedLimits
   MixedBudgetExceeded
   MixedArithmetic(ClosureIssue)
-  InvalidLimit(Int, Issue)
+  InvalidLimit(Int32, Issue)
   DuplicateLimit(String)
-  MissingLimit(Int, String)
-  InvalidEnforcedClaim(Int)
+  MissingLimit(Int32, String)
+  InvalidEnforcedClaim(Int32)
   CyclicLimitDependencies
-} derive(Eq, Debug)
+}
 
 ///|
 /// Arithmetic and limit dependency consistency, not source or execution proof.
 struct MixedClaims {
   arithmetic : ArithmeticClaims
   limits : Array[LimitClaim]
-  bound : Array[Int?]
-  references : Int
-  bytes : Int
-  nodes : Int
+  bound : Array[Int32?]
+  references : Int32
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -60,7 +61,7 @@ pub fn check_mixed_claims(
     Err(e) => return Err(MixedArithmetic(e))
   }
   let admitted : Array[LimitClaim] = []
-  let index : Map[String, Int] = Map([])
+  let index : Map[String, Int32] = Map([])
   let mut references = arithmetic.references
   let mut bytes_used = 0
   let mut nodes_used = 0
@@ -85,13 +86,13 @@ pub fn check_mixed_claims(
     index[cid] = i
     admitted.push(v)
   }
-  let successors : Array[Array[Int]] = Array::makei(n + admitted.length(), _ => {
+  let successors : Array[Array[Int32]] = Array::makei(n + admitted.length(), _ => {
     []
   })
   let indegrees = Array::make(n + admitted.length(), 0)
-  let bound : Array[Int?] = Array::make(n, None)
+  let bound : Array[Int32?] = Array::make(n, None)
   for i, w in arithmetic.witnesses {
-    let inputs : Array[Int] = match w.derivation {
+    let inputs : Array[Int32] = match w.derivation {
       EnforcedCeiling(id) => {
         guard index.get(id) is Some(j) else { return Err(MissingLimit(i, id)) }
         let limit = admitted[j]
@@ -150,19 +151,19 @@ pub fn mixed_arithmetic(v : MixedClaims) -> ArithmeticClaims {
 }
 
 ///|
-pub fn mixed_limit_count(v : MixedClaims) -> Int {
+pub fn mixed_limit_count(v : MixedClaims) -> Int32 {
   v.limits.length()
 }
 
 ///|
-pub fn mixed_limit_at(v : MixedClaims, index : Int) -> LimitClaim? {
+pub fn mixed_limit_at(v : MixedClaims, index : Int32) -> LimitClaim? {
   v.limits.get(index)
 }
 
 ///|
 pub fn mixed_enforced_limit(
   v : MixedClaims,
-  witness_index : Int,
+  witness_index : Int32,
 ) -> LimitClaim? {
   match v.bound.get(witness_index) {
     Some(Some(i)) => Some(v.limits[i])
@@ -171,6 +172,6 @@ pub fn mixed_enforced_limit(
 }
 
 ///|
-pub fn mixed_usage(v : MixedClaims) -> (Int, Int, Int) {
+pub fn mixed_usage(v : MixedClaims) -> (Int32, Int32, Int32) {
   (v.references, v.bytes, v.nodes)
 }

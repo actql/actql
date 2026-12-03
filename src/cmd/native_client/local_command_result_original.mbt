@@ -42,10 +42,10 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
   runtime : LocalPackagedRuntime,
   sqlite : @local_sqlite.Library,
   child : @argparse.Matches,
-  publication? : LocalCommandBusinessPreparation? = None,
-  configuration? : LocalCommandConfiguration? = None,
-  retained? : @local_host.NativeClientSavedRunStateSelection? = None,
-  adopted? : LocalCommandAdoptedResultSettings? = None,
+  publication~ : LocalCommandBusinessPreparation? = None,
+  configuration~ : LocalCommandConfiguration? = None,
+  retained~ : @local_host.NativeClientSavedRunStateSelection? = None,
+  adopted~ : LocalCommandAdoptedResultSettings? = None,
 ) -> LocalCommandResultOriginal raise ClientStop {
   native_timing_begin(6)
   defer native_timing_end(6)

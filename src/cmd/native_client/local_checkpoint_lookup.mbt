@@ -5,7 +5,7 @@ fn local_checkpoint_metadata_lookup_with_capture(
   crypto : @local_crypto.Library,
   input_root : String,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   let scope = local_host_result(
     host.authority_scope_cid(

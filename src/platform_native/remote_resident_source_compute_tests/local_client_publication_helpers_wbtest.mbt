@@ -15,8 +15,8 @@ fn local_client_publication_context(
   change_source_authorization : (Bool) -> Unit,
   journal : @client.NativeClientRunJournal,
   race : Bool,
-  original_normalization? : Bool = false,
-  source_completion? : Bool = false,
+  original_normalization~ : Bool = false,
+  source_completion~ : Bool = false,
 ) -> @store.Store raise {
   let authority = local_client_publication_cid("native-client-original-store")
   let store = @store.open_store(
@@ -196,10 +196,10 @@ fn local_client_publication_context(
       @client.Publication(
         @resident.Publication(
           @native_publication.Prepare(
-            @native_publication.Publication(@native_publication.AccessDenied)
-          )
-        )
-      )
+            @native_publication.Publication(@native_publication.AccessDenied),
+          ),
+        ),
+      ),
     ),
   )
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)

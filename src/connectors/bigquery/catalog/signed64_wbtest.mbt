@@ -33,7 +33,7 @@ test "INT64 page preserves full range and adjacent binary64 boundary integers" {
     let page = project_query_page(
       projection,
       qjob(),
-      qbody([field("n", "INT64")], [qrow([text.to_json()])]),
+      qbody([field("n", "INT64")], [qrow([Json(text)])]),
       qlimits(),
     ).unwrap()
     let checked = query_page_cell(page, 0, 0).unwrap()
@@ -60,19 +60,13 @@ test "INT64 cells delegate canonical spelling overflow and node kind to Common" 
       project_query_page(
         projection,
         qjob(),
-        qbody(fields, [qrow([text.to_json()])]),
+        qbody(fields, [qrow([Json(text)])]),
         qlimits(),
       )
       is Err(QueryValueAdmission("n", _)),
     )
   }
-  for
-    cell in [
-      1.0.to_json(),
-      true.to_json(),
-      Json::array([]),
-      Json::object(Map([])),
-    ] {
+  for cell in [Json(1.0), Json(true), Json::array([]), Json::object(Map([]))] {
     assert_true(
       project_query_page(
         projection,
@@ -105,7 +99,7 @@ test "INT64 NULL remains distinct from absent cells and required fields" {
     )
     is Err(InvalidQueryCell("n")),
   )
-  let missing = Json::object(Map([("f", [Json::object(Map([]))].to_json())]))
+  let missing = Json::object(Map([("f", Json([Json::object(Map([]))]))]))
   assert_true(
     project_query_page(
       qprojection(fields),
@@ -129,8 +123,8 @@ test "INT64 recursive records and repeated fields retain exact element contracts
       ]),
     ),
   ]
-  let repeated = [Json::object(Map([("v", "9223372036854775807".to_json())]))].to_json()
-  let record = qrow(["-9223372036854775808".to_json(), repeated])
+  let repeated = Json([Json::object(Map([("v", Json("9223372036854775807"))]))])
+  let record = qrow([Json("-9223372036854775808"), repeated])
   let page = project_query_page(
     qprojection(fields),
     qjob(),
@@ -147,12 +141,12 @@ test "INT64 recursive records and repeated fields retain exact element contracts
     @admitted.element_at(items, 0)
     is Some(@admitted.Signed64(9223372036854775807L)),
   )
-  let invalid = [Json::object(Map([("v", Json::null())]))].to_json()
+  let invalid = Json([Json::object(Map([("v", Json::null())]))])
   assert_true(
     project_query_page(
       qprojection(fields),
       qjob(),
-      qbody(fields, [qrow([qrow(["1".to_json(), invalid])])]),
+      qbody(fields, [qrow([qrow([Json("1"), invalid])])]),
       qlimits(),
     )
     is Err(InvalidQueryCell("ns")),
@@ -163,7 +157,7 @@ test "INT64 recursive records and repeated fields retain exact element contracts
 test "INT64 text and node budgets account for exact digits before admission" {
   let fields = [field("n", "INT64")]
   let projection = qprojection(fields)
-  let raw = qbody(fields, [qrow(["-9223372036854775808".to_json()])])
+  let raw = qbody(fields, [qrow([Json("-9223372036854775808")])])
   let exact = { ..qlimits(), max_value_text_bytes: 20, max_value_nodes: 1, }
   assert_true(project_query_page(projection, qjob(), raw, exact) is Ok(_))
   assert_true(
@@ -173,11 +167,7 @@ test "INT64 text and node budgets account for exact digits before admission" {
     })
     is Err(QueryLimit),
   )
-  let two = qbody(
-    fields,
-    [qrow(["1".to_json()]), qrow(["2".to_json()])],
-    total="2",
-  )
+  let two = qbody(fields, [qrow([Json("1")]), qrow([Json("2")])], total="2")
   assert_true(
     project_query_page(projection, qjob(), two, exact) is Err(QueryLimit),
   )
@@ -191,7 +181,7 @@ test "INT64 result metadata cannot replace the original contract with number dec
       project_query_page(
         original,
         qjob(),
-        qbody([field("n", kind)], [qrow(["1".to_json()])]),
+        qbody([field("n", kind)], [qrow([Json("1")])]),
         qlimits(),
       )
       is Err(QuerySchemaMismatch("n")),

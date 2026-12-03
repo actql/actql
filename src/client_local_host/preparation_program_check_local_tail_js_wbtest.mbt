@@ -5,12 +5,12 @@ test "same Request parent completes Local declarations reconciliation and assemb
       count,
       local_declarations=true,
     )
-    prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
+    prepare_program_check_source_local_snapshots(owner) |> ignore
     let read = @checked.parsed_source_registration_read(
       owner.source_registration.unwrap(),
     )
     assert_eq(
-      prepare_program_check_source_local_tail(owner).unwrap(),
+      prepare_program_check_source_local_tail(owner),
       RegistrationComplete,
     )
     assert_true(owner.phase == SourceLocalTailPrepared)
@@ -27,12 +27,15 @@ test "same Request parent completes Local declarations reconciliation and assemb
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_local_tail(owner).unwrap()
+    reconcile_program_check_source_local_tail(owner)
     assert_true(owner.phase == SourceLocalTailComplete)
     assert_true(
-      prepare_program_check_source_local_tail(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_local_tail(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(
       @resources.ledger_usage(parent.ledger).reserved_retention_bytes,
@@ -48,13 +51,13 @@ test "Local body one-short grow retains completed metadata and the same quote wi
       2,
       local_declarations=true,
     )
-    prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
-    inspect_program_check_local_tail_metadata(owner).unwrap()
+    prepare_program_check_source_local_snapshots(owner) |> ignore
+    inspect_program_check_local_tail_metadata(owner)
     let read = @checked.parsed_source_registration_read(
       owner.source_registration.unwrap(),
     )
     let metadata = @context.source_registration_local_tail_construction(read).unwrap()
-    quote_program_check_local_tail_body(owner, read).unwrap()
+    quote_program_check_local_tail_body(owner, read)
     let original = owner.source_body_quote.unwrap()
     let usage = @resources.ledger_usage(parent.ledger)
     let limits = @resources.ledger_limits(parent.ledger)
@@ -78,7 +81,9 @@ test "Local body one-short grow retains completed metadata and the same quote wi
         1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_local_tail(owner)
+    let refused = Ok(prepare_program_check_source_local_tail(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -107,13 +112,13 @@ test "Local body one-short grow retains completed metadata and the same quote wi
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     assert_eq(
-      prepare_program_check_source_local_tail(owner).unwrap(),
+      prepare_program_check_source_local_tail(owner),
       RegistrationComplete,
     )
     assert_true(
       @context.source_registration_local_tail_construction(read) is None,
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -125,14 +130,11 @@ test "later Local reconciliation failure keeps missing Usage and active receipt 
     local_declarations=true,
     bad_tail=true,
   )
-  prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
+  prepare_program_check_source_local_snapshots(owner) |> ignore
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
-  assert_eq(
-    prepare_program_check_source_local_tail(owner).unwrap(),
-    RegistrationFailed,
-  )
+  assert_eq(prepare_program_check_source_local_tail(owner), RegistrationFailed)
   assert_true(owner.phase == SourceLocalTailFailed)
   assert_true(@context.source_registration_local_tail_work(read) is None)
   let work = owner.work.unwrap()
@@ -145,9 +147,19 @@ test "later Local reconciliation failure keeps missing Usage and active receipt 
     )
     is Err(WrongPhase),
   )
-  assert_true(prepare_program_check_source_local_tail(owner) is Err(WrongPhase))
-  assert_true(take_program_check_source_registration(owner) is Err(WrongPhase))
-  clear_program_check_preparation(owner).unwrap()
+  assert_true(
+    (Ok(prepare_program_check_source_local_tail(owner)) catch {
+      issue => Err(issue)
+    })
+    is Err(WrongPhase),
+  )
+  assert_true(
+    (Ok(take_program_check_source_registration(owner)) catch {
+      issue => Err(issue)
+    })
+    is Err(WrongPhase),
+  )
+  clear_program_check_preparation(owner)
   assert_eq(@resources.finish_preparation_phase_work64(work), Err(Closed))
   assert_true(@context.source_registration_local_tail_work(read) is None)
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -164,26 +176,37 @@ test "Local tail current callback cannot reenter or construct metadata after sto
     }
     !stop.val
   })
-  prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_snapshots(owner).unwrap()
+  prepare_program_check_source_local_snapshots(owner) |> ignore
+  reconcile_program_check_source_local_snapshots(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
   let reentry = Ref(0)
   action.val = Some(() => {
-    if prepare_program_check_source_local_tail(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_source_local_tail(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 1
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 4
     }
   })
   stop.val = true
   assert_true(
-    prepare_program_check_source_local_tail(owner)
+    (Ok(prepare_program_check_source_local_tail(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -192,7 +215,7 @@ test "Local tail current callback cannot reenter or construct metadata after sto
     @context.source_registration_local_tail_construction(read) is None,
   )
   assert_true(@context.source_registration_local_tail_work(read) is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -204,15 +227,15 @@ test "original Local scoring tail completes with separate Connector Snapshot evi
     scores=true,
     mixed=true,
   )
-  prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
+  prepare_program_check_source_local_snapshots(owner) |> ignore
   assert_eq(
-    prepare_program_check_source_local_tail(owner).unwrap(),
+    prepare_program_check_source_local_tail(owner),
     RegistrationComplete,
   )
   assert_true(owner.phase == SourceLocalTailPrepared)
   assert_true(owner.work is None)
-  reconcile_program_check_source_local_tail(owner).unwrap()
-  clear_program_check_preparation(owner).unwrap()
+  reconcile_program_check_source_local_tail(owner)
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
 }

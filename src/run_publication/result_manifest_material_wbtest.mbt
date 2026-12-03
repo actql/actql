@@ -1,7 +1,7 @@
 ///|
 fn manifest_material_root_inputs(
-  provenance_count : Int,
-) -> PublicationRootInputs {
+  provenance_count : Int32,
+) -> PublicationRootInputs[Array[PublicationContract]] {
   let fixture = inventory_fixture(1, provenance_count~)
   let template = inventory_fixture_cid("1")
   let invocation = seal_publication_contract(
@@ -67,9 +67,9 @@ fn manifest_material_root_inputs(
 
 ///|
 fn manifest_material_root_work(
-  inputs : PublicationRootInputs,
+  inputs : PublicationRootInputs[Array[PublicationContract]],
   cold : Bool,
-) -> Int raise {
+) -> Int32 raise {
   let original = if cold {
     {
       ..inputs,
@@ -120,10 +120,10 @@ test "issued Manifest Root retains original child work independent of payload si
 
 ///|
 fn manifest_material_text_issuer(
-  inputs : PublicationRootInputs,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  inputs : PublicationRootInputs[Array[PublicationContract]],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, ResultManifestIssuanceIssue] {
   let entries = inputs.definitions.mapi((i, definition) => {
     name: contract_string(definition, "result_name").unwrap(),
@@ -175,9 +175,9 @@ test "Manifest material preserves complete wire CID and tighter-bound failures" 
   // Apply the original issuer with a refusal at each allocation boundary.
   // A successful funded call must retain the exact same canonical contract.
   for refusal in [0, 1, 2] {
-    let calls : Array[Int] = []
+    let calls : Array[Int32] = []
     let mut observed_count = -1
-    let mut measured : (Int, Int, Int)? = None
+    let mut measured : (Int32, Int32, Int32)? = None
     let funded = issue_result_manifest(
       inputs.run_definition,
       inputs.invocation,

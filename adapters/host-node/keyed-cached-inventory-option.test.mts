@@ -3,8 +3,8 @@ import test from 'node:test';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 
 // Actual runtimeCore consumer with explicit Core ports. The selected compiled
-// export returns a boxed Option<Array<Body>>; this is not an installed Run.
-function fixture({cached, currentFailure}: {cached?: unknown; currentFailure?: object} = {}) {
+// export returns a raw Array for Some and undefined for None.
+function fixture({cached, currentFailure}: {cached?: () => unknown; currentFailure?: object} = {}) {
   const original = {}, lookup = {}, retention = {}, issued = {}, invocation = {};
   const parent = {}, prepared = {}, request = {}, plan = {}, host = {};
   const body = {}, calls: string[] = [];
@@ -22,7 +22,7 @@ function fixture({cached, currentFailure}: {cached?: unknown; currentFailure?: o
     },
     clientProgramEffectKeyedCachedDependencyBodies(...args: unknown[]) {
       assert.deepEqual(args, [original, lookup, retention]); calls.push('borrow');
-      return cached === undefined ? {$tag: 1, _0: [body]} : cached;
+      return cached === undefined ? [body] : cached();
     },
     clientProgramEffectDependencyBodyKind(value: unknown) {assert.strictEqual(value, body); calls.push('project'); return 'source_contract';},
     clientProgramEffectDependencyBodyCid(value: unknown) {assert.strictEqual(value, body); return 'source';},
@@ -36,7 +36,7 @@ function fixture({cached, currentFailure}: {cached?: unknown; currentFailure?: o
     parent, prepared, request, plan, host, original, lookup, view, limits, true)};
 }
 
-test('keyed Source borrows the actual boxed Some inventory after original Core current checks', () => {
+test('keyed Source borrows the raw Some inventory after original Core current checks', () => {
   const f = fixture(), value = f.run();
   assert.deepEqual(f.calls, ['current-original', 'borrow', 'project']);
   assert.strictEqual(value.invocation, f.invocation);
@@ -45,9 +45,15 @@ test('keyed Source borrows the actual boxed Some inventory after original Core c
   assert.equal(value.catalogDeferred, true);
 });
 
-test('keyed Source rejects None malformed Some and an unqualified unboxed inventory', () => {
-  for (const cached of [{$tag: 0}, {$tag: 1, _0: 'invalid'}, []]) {
-    const f = fixture({cached});
+test('keyed Source distinguishes an empty Some inventory from None', () => {
+  const f = fixture({cached: () => []});
+  assert.deepEqual(f.run().bodies, []);
+  assert.deepEqual(f.calls, ['current-original', 'borrow']);
+});
+
+test('keyed Source rejects None and values outside the compiled Array shape', () => {
+  for (const cached of [undefined, null, {$tag: 0}, {$tag: 1, _0: []}, {buf: [], len: 0}]) {
+    const f = fixture({cached: () => cached});
     assert.throws(f.run, /OriginalEffectKeyedInventoryUnavailable/);
     assert.deepEqual(f.calls, ['current-original', 'borrow']);
   }

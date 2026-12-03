@@ -1,12 +1,16 @@
 ///|
 test "parsed frontend continuation retains the admitted Program and explicit public Result laws" {
-  let cases : Array[(String, Format, String)] = [
+  let cases : Array[(String, @source_frontend.Format, String)] = [
     ("SELECT 1 AS id", Sql, "main"),
     ("SELECT 1 AS id |> RESULT saved", Text, "saved"),
   ]
   for (text, format, expected) in cases {
-    let parsed = parse_query(text, format, source_path="original-query.aql").unwrap()
-    let (lowered, source) = lower_parsed_with_source(
+    let parsed = @source_frontend.parse_query(
+      text,
+      format,
+      source_path="original-query.aql",
+    ).unwrap()
+    let (lowered, source) = @source_frontend.lower_parsed_with_source(
       parsed,
       Some(test_context()),
       public_primary=true,
@@ -22,15 +26,16 @@ test "parsed frontend continuation retains the admitted Program and explicit pub
 
 ///|
 test "parsed frontend continuation preserves original authored error spans without another text input" {
-  let parsed = parse_query(
+  let parsed = @source_frontend.parse_query(
     "SELECT missing AS x FROM records",
     Sql,
     source_path="original.sql",
   ).unwrap()
-  guard lower_parsed_with_source(parsed, Some(test_context())) is Err(issue) else {
+  guard @source_frontend.lower_parsed_with_source(parsed, Some(test_context()))
+    is Err(issue) else {
     fail("the original unresolved field must remain invalid")
   }
-  let origin = unknown_column_origin(issue).unwrap()
+  let origin = @source_frontend.unknown_column_origin(issue).unwrap()
   let span = @origin.span(origin)
   assert_eq(span.source_path, "original.sql")
   assert_eq(span.start_line, 1)

@@ -39,7 +39,7 @@ fn validate_record_delete_selector(
 pub fn record_delete_target_read_body(
   mapping : RecordDeleteMapping,
   identity : String,
-  max_fields : Int,
+  max_fields : Int32,
   limits : @catalog.RecordMutationLimits,
 ) -> Result[String, @catalog.RecordMutationIssue] {
   match validate_record_delete_selector(mapping, identity, limits) {

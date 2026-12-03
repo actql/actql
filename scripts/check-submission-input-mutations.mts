@@ -590,9 +590,10 @@ try {
       }
     }
     if (phase === 'operation-input-range') {
-      const capacity = '                | InvalidSeriesCount(ReversedRange)\n';
+      const capacity = '                | InvalidBoundMilliseconds(_)\n' +
+        '                | InvalidSeriesCount(ReversedRange),\n';
       if (altered.split(capacity).length !== 2) throw new Error(`Capacity fault anchor not unique: ${name}`);
-      altered = altered.replace(capacity, '');
+      altered = altered.replace(capacity, '                | InvalidBoundMilliseconds(_),\n');
     }
     writeFileSync(file, altered);
     if (phase.startsWith('operation-input-')) buildOperationInputRuntime();

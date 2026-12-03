@@ -4,7 +4,7 @@
 struct Utf8Admission {
   mut text : String?
   limit : Int64
-  mut offset : Int
+  mut offset : Int32
   mut bytes : Int64
 }
 
@@ -77,8 +77,8 @@ pub fn Utf8Admission::cancel(self : Utf8Admission) -> Unit {
 /// One shared scalar rule for both synchronous and resumable byte admission.
 fn utf8_scalar_extent(
   text : String,
-  index : Int,
-) -> Result[(Int, Int), Utf8AdmissionIssue] {
+  index : Int32,
+) -> Result[(Int32, Int32), Utf8AdmissionIssue] {
   let unit = text[index].to_int()
   if unit < 0x80 {
     Ok((index + 1, 1))

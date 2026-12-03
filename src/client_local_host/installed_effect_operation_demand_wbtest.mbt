@@ -80,9 +80,9 @@ fn effect_plan_fixture_failure(
 // Checked authored Effect Program and immutable implementation DATA only.
 // No physical dispatcher, permission, Resource root or ordinary package here.
 fn effect_operation_plan_inputs(
-  rows? : String = "[{\"id\":1}]",
-  suffix? : Bool = false,
-  selected_environment? : @checked.CheckEnvironment? = None,
+  rows~ : String = "[{\"id\":1}]",
+  suffix~ : Bool = false,
+  selected_environment~ : @checked.CheckEnvironment? = None,
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientRequestIdentity,
@@ -113,9 +113,9 @@ fn effect_operation_plan_fixture(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   contracts : ClientInstalledSequenceContracts,
-  stage? : Int = 0,
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  stage~ : Int32 = 0,
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> ClientInstalledEffectManagedPlan {
@@ -263,27 +263,27 @@ test "original implementation control material shares the checked row inventory 
 // generation supplies only fixture inputs; no Source/physical observation is
 // generated, and expected identities/rows are not taken from execution output.
 fn effect_operation_source_plan_fixture(
-  bounded_output? : Bool = false,
-  controls_per_row? : @execution.ExecutionCapacity? = None,
-  source_width? : Int = 1,
-  additional_source? : Bool = false,
-  second_result? : Bool = false,
-  same_unit_results? : Bool = false,
-  provider? : @execution.ExecutionCapacity? = None,
-  whole_inputs? : Bool = false,
-  source_request? : String? = None,
-  source_declaration? : @row_source_host.RowDeclaration? = None,
-  whole_policy? : @row_source_host.RowInputLimits? = None,
-  host_listing_items? : Int? = None,
-  host_artifact_bytes? : Int? = None,
-  whole_policy_for? : ((@publication_host.PreparedClientEffectComputation) -> @row_source_host.RowInputLimits)? = None,
-  query_time_for? : ((
+  bounded_output~ : Bool = false,
+  controls_per_row~ : @execution.ExecutionCapacity? = None,
+  source_width~ : Int32 = 1,
+  additional_source~ : Bool = false,
+  second_result~ : Bool = false,
+  same_unit_results~ : Bool = false,
+  provider~ : @execution.ExecutionCapacity? = None,
+  whole_inputs~ : Bool = false,
+  source_request~ : String? = None,
+  source_declaration~ : @row_source_host.RowDeclaration? = None,
+  whole_policy~ : @row_source_host.RowInputLimits? = None,
+  host_listing_items~ : Int32? = None,
+  host_artifact_bytes~ : Int32? = None,
+  whole_policy_for~ : ((@publication_host.PreparedClientEffectComputation) -> @row_source_host.RowInputLimits)? = None,
+  query_time_for~ : ((
     @publication_host.PreparedClientEffectComputation,
     @publication_host.ClientRequestIdentity,
   ) -> @publication_host.ClientQueryTimePreparation)? = None,
-  document_for? : ((String) -> String)? = None,
-  prepare_original? : ((String, @checked.CheckEnvironment) -> @publication_host.PreparedClientEffectComputation)? = None,
-  runtime_admission? : Bool = false,
+  document_for~ : ((String) -> String)? = None,
+  prepare_original~ : ((String, @checked.CheckEnvironment) -> @publication_host.PreparedClientEffectComputation)? = None,
+  runtime_admission~ : Bool = false,
 ) -> ClientInstalledEffectManagedPlan raise {
   let fields : Array[@row_source_host.RowField] = [
     { name: "id", value_type: "number", nullable: false, },
@@ -386,10 +386,7 @@ fn effect_operation_source_plan_fixture(
   let document = if source_width == 1 || whole_inputs {
     document
   } else {
-    let names = fields
-      .map(field => Json::string(field.name))
-      .to_json()
-      .stringify()
+    let names = Json(fields.map(field => Json::string(field.name))).stringify()
     document.replace(
       old="{\"select\":[\"id\"],\"as\":\"captured\"}",
       new="{\"select\":" + names + ",\"as\":\"captured\"}",

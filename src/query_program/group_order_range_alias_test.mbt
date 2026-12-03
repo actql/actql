@@ -31,7 +31,7 @@ fn group_order_range_alias_values() -> @wire.Cursor {
 }
 
 ///|
-fn group_order_range_alias_context() -> Context {
+fn group_order_range_alias_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       (
@@ -91,7 +91,7 @@ test "GROUP ORDER alias receiver shadows a same-named range in a complete indepe
     order in [
       "payload.score NULLS LAST", "(payload).score NULLS LAST", "`PAYLOAD`.`score` NULLS LAST",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(group_order_range_alias_source(order), syntax_limits()).unwrap(),
       group_order_range_alias_context(),
       construction_limits(),
@@ -116,7 +116,7 @@ test "GROUP ORDER preserves a nonshadowed range and rejects missing alias proper
     old="objects AS payload",
     new="objects AS original",
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     group_order_range_alias_context(),
     construction_limits(),
@@ -129,7 +129,7 @@ test "GROUP ORDER preserves a nonshadowed range and rejects missing alias proper
     format=Json,
   ).unwrap()
   assert_eq(semantic(actual), semantic(expected))
-  let missing = compile(
+  let missing = @query_program.compile(
     @query.parse_query(
       group_order_range_alias_source("payload.missing NULLS LAST"),
       syntax_limits(),

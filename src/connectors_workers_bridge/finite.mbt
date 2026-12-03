@@ -171,8 +171,8 @@ pub fn workers_finite_compile(
   prepared : @publication_host.PreparedClientProgram,
   manifests : @publication_host.ClientCompilationManifests,
   sequence : @lower.SequenceLimits,
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> @publication_host.ClientValuesCompilation raise WorkersFiniteFailure {
   workers_finite_profile(prepared)
   match
@@ -195,8 +195,8 @@ pub fn workers_finite_admit_materials(
   operations : @context.PureOperationProfiles,
   manifests : @publication_host.ClientCompilationManifests,
   sequence : @lower.SequenceLimits,
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
   numeric_profile_cid : String?,
 ) -> (
   @publication_host.PreparedClientProgram,
@@ -282,8 +282,8 @@ pub fn workers_finite_open(
   ledger : @resources.Ledger,
   search : @strategy.SearchLimits,
   milliseconds : Int64,
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
   fragment : @execution.FragmentContract?,
   ordered : @execution.RegisteredOrderedContract?,
   fragment_limits : @execution.SequenceFragmentLimits?,

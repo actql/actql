@@ -77,19 +77,19 @@ export function decisionVectors() {
   let moon = `// Generated from independent scripts/fixtures/decision-contract.mjs.
 
 ///|
-fn decision_fixture_limits() -> DecisionLimits {
+fn decision_fixture_limits() -> @check_environment.DecisionLimits {
   {max_questions: 8, max_options: 8, max_levels: 8, max_name_bytes: 10000, max_work: 10000}
 }
 
 ///|
-fn decision_fixture_task() -> ModelTaskContract {
-  let tasks = check_model_tasks(model_wire([${literal(taskFixture)}]), model_limits()).unwrap()
-  resolve_model_task(tasks, "model-task:decision-fixture").unwrap()
+fn decision_fixture_task() -> @check_environment.ModelTaskContract {
+  let tasks = @check_environment.check_model_tasks(model_wire([${literal(taskFixture)}]), model_limits()).unwrap()
+  @check_environment.resolve_model_task(tasks, "model-task:decision-fixture").unwrap()
 }
 
 ///|
-fn decision_fixture_prompt() -> ModelDependency {
-  read_model_dependency(ModelPrompt, @utf8.encode(${literal(promptFixture)}), ${JSON.stringify(promptFixture.self_cid)}, model_limits().bodies, 100000).unwrap()
+fn decision_fixture_prompt() -> @check_environment.ModelDependency {
+  @check_environment.read_model_dependency(ModelPrompt, @utf8.encode(${literal(promptFixture)}), ${JSON.stringify(promptFixture.self_cid)}, model_limits().bodies, 100000).unwrap()
 }
 
 ///|
@@ -102,27 +102,27 @@ fn decision_fixture_cursor(wire : String) -> @decode.Cursor {
 test "Decision independent Task/prompt CID, output correspondence and no generation defaults" {
   let task = decision_fixture_task()
   let prompt = decision_fixture_prompt()
-  assert_eq(model_task_identity(task).2, ${JSON.stringify(taskFixture.contract_cid)})
-  assert_eq(model_task_prompt_cid(task), ${JSON.stringify(promptFixture.self_cid)})
-  assert_eq(model_task_kind(task), Decision)
-  assert_true(model_task_generation_config(task) is None)
-  let checked = read_decision_contract(task, prompt, decision_fixture_limits()).unwrap()
-  assert_true(decision_contract_matches(checked, task, prompt))
-  assert_eq(decision_state_input(checked), "state")
-  assert_false(decision_contract_matches(checked, decision_fixture_task(), prompt))
-  assert_eq(@value_contract.stringify_checked(decision_output_contract(checked), 10000, 1000, 50), ${literal(decisionOutput)})
-  let generated = check_model_tasks(model_wire([${literal(generationFixture)}]), model_limits()).unwrap()
-  let generation = resolve_model_task(generated, "model-task:decision-fixture").unwrap()
-  assert_eq(model_task_identity(generation).2, ${JSON.stringify(generationFixture.contract_cid)})
-  assert_eq(model_task_kind(generation), StructuredGenerate)
-  assert_eq(model_task_generation_config(generation).unwrap().max_output_tokens, 32L)
+  assert_eq(@check_environment.model_task_identity(task).2, ${JSON.stringify(taskFixture.contract_cid)})
+  assert_eq(@check_environment.model_task_prompt_cid(task), ${JSON.stringify(promptFixture.self_cid)})
+  assert_eq(@check_environment.model_task_kind(task), Decision)
+  assert_true(@check_environment.model_task_generation_config(task) is None)
+  let checked = @check_environment.read_decision_contract(task, prompt, decision_fixture_limits()).unwrap()
+  assert_true(@check_environment.decision_contract_matches(checked, task, prompt))
+  assert_eq(@check_environment.decision_state_input(checked), "state")
+  assert_false(@check_environment.decision_contract_matches(checked, decision_fixture_task(), prompt))
+  assert_eq(@value_contract.stringify_checked(@check_environment.decision_output_contract(checked), 10000, 1000, 50), ${literal(decisionOutput)})
+  let generated = @check_environment.check_model_tasks(model_wire([${literal(generationFixture)}]), model_limits()).unwrap()
+  let generation = @check_environment.resolve_model_task(generated, "model-task:decision-fixture").unwrap()
+  assert_eq(@check_environment.model_task_identity(generation).2, ${JSON.stringify(generationFixture.contract_cid)})
+  assert_eq(@check_environment.model_task_kind(generation), StructuredGenerate)
+  assert_eq(@check_environment.model_task_generation_config(generation).unwrap().max_output_tokens, 32L)
 }
 `;
   for (const [id, change] of taskCases) {
     const core = mutate(taskFixture, change);
     delete (core as Partial<typeof core>).contract_cid;
     const task = seal(core, 'contract_cid');
-    moon += `\n///|\ntest ${JSON.stringify('Decision Task refusal: ' + id)} {\n  assert_true(check_model_tasks(model_wire([${literal(task)}]), model_limits()) is Err({kind: InvalidBody, ..}))\n}\n`;
+    moon += `\n///|\ntest ${JSON.stringify('Decision Task refusal: ' + id)} {\n  assert_true(@check_environment.check_model_tasks(model_wire([${literal(task)}]), model_limits()) is Err({kind: InvalidBody, ..}))\n}\n`;
   }
   for (const [id, change, issue] of promptCases) {
     const prompt = seal({version: 'actql-model-prompt/0.1', payload: mutate(decisionPayload, change)}, 'self_cid');
@@ -130,9 +130,9 @@ test "Decision independent Task/prompt CID, output correspondence and no generat
     void ignored;
     const task = seal({...core, prompt_template_cid: prompt.self_cid}, 'contract_cid');
     moon += `\n///|\ntest ${JSON.stringify('Decision prompt refusal: ' + id)} {
-  let task = resolve_model_task(check_model_tasks(model_wire([${literal(task)}]), model_limits()).unwrap(), "model-task:decision-fixture").unwrap()
-  let prompt = read_model_dependency(ModelPrompt, @utf8.encode(${literal(prompt)}), ${JSON.stringify(prompt.self_cid)}, model_limits().bodies, 100000).unwrap()
-  assert_true(read_decision_contract(task, prompt, decision_fixture_limits()) is Err({kind: ${issue}, ..}))
+  let task = @check_environment.resolve_model_task(@check_environment.check_model_tasks(model_wire([${literal(task)}]), model_limits()).unwrap(), "model-task:decision-fixture").unwrap()
+  let prompt = @check_environment.read_model_dependency(ModelPrompt, @utf8.encode(${literal(prompt)}), ${JSON.stringify(prompt.self_cid)}, model_limits().bodies, 100000).unwrap()
+  assert_true(@check_environment.read_decision_contract(task, prompt, decision_fixture_limits()) is Err({kind: ${issue}, ..}))
 }
 `;
   }
@@ -142,16 +142,16 @@ test "Decision independent Task/prompt CID, output correspondence and no generat
     void ignored;
     const task = seal({...core, prompt_template_cid: prompt.self_cid}, 'contract_cid');
     moon += `\n///|\ntest ${JSON.stringify('Decision preserves empty ' + id)} {
-  let task = resolve_model_task(check_model_tasks(model_wire([${literal(task)}]), model_limits()).unwrap(), "model-task:decision-fixture").unwrap()
-  let prompt = read_model_dependency(ModelPrompt, @utf8.encode(${literal(prompt)}), ${JSON.stringify(prompt.self_cid)}, model_limits().bodies, 100000).unwrap()
-  assert_eq(model_task_prompt_cid(task), ${JSON.stringify(prompt.self_cid)})
-  assert_true(read_decision_contract(task, prompt, decision_fixture_limits()) is Ok(_))
+  let task = @check_environment.resolve_model_task(@check_environment.check_model_tasks(model_wire([${literal(task)}]), model_limits()).unwrap(), "model-task:decision-fixture").unwrap()
+  let prompt = @check_environment.read_model_dependency(ModelPrompt, @utf8.encode(${literal(prompt)}), ${JSON.stringify(prompt.self_cid)}, model_limits().bodies, 100000).unwrap()
+  assert_eq(@check_environment.model_task_prompt_cid(task), ${JSON.stringify(prompt.self_cid)})
+  assert_true(@check_environment.read_decision_contract(task, prompt, decision_fixture_limits()) is Ok(_))
 }
 `;
   }
   for (const [id, body, issue] of answerCases) {
-    const call = `validate_decision_answers(checked, decision_fixture_cursor(${literal(body)}), initial_jev_decision_profile(), 10000)`;
-    moon += `\n///|\ntest ${JSON.stringify('Decision answer: ' + id)} {\n  let checked = read_decision_contract(decision_fixture_task(), decision_fixture_prompt(), decision_fixture_limits()).unwrap()\n`;
+    const call = `@check_environment.validate_decision_answers(checked, decision_fixture_cursor(${literal(body)}), @check_environment.initial_jev_decision_profile(), 10000)`;
+    moon += `\n///|\ntest ${JSON.stringify('Decision answer: ' + id)} {\n  let checked = @check_environment.read_decision_contract(decision_fixture_task(), decision_fixture_prompt(), decision_fixture_limits()).unwrap()\n`;
     moon += issue ? `  assert_true(${call} is Err({kind: ${issue}, ..}))\n` : `  assert_true(${call} is Ok(_))\n`;
     moon += '}\n';
   }
@@ -186,26 +186,26 @@ test "Decision independent Task/prompt CID, output correspondence and no generat
   let task = decision_fixture_task()
   let prompt = decision_fixture_prompt()
   let limits = {..decision_fixture_limits(), max_work: ${readerWork}}
-  let checked = read_decision_contract(task, prompt, limits).unwrap()
-  assert_eq(decision_contract_usage(checked), ${readerWork})
-  assert_true(read_decision_contract(task, prompt, {..limits, max_work: ${readerWork - 1}}) is Err({kind: WorkLimit, ..}))
+  let checked = @check_environment.read_decision_contract(task, prompt, limits).unwrap()
+  assert_eq(@check_environment.decision_contract_usage(checked), ${readerWork})
+  assert_true(@check_environment.read_decision_contract(task, prompt, {..limits, max_work: ${readerWork - 1}}) is Err({kind: WorkLimit, ..}))
   let answer = decision_fixture_cursor(${literal(good)})
-  assert_eq(validate_decision_answers(checked, answer, initial_jev_decision_profile(), ${answerWork}).unwrap(), ${answerWork})
-  assert_true(validate_decision_answers(checked, answer, initial_jev_decision_profile(), ${answerWork - 1}) is Err({kind: WorkLimit, ..}))
+  assert_eq(@check_environment.validate_decision_answers(checked, answer, @check_environment.initial_jev_decision_profile(), ${answerWork}).unwrap(), ${answerWork})
+  assert_true(@check_environment.validate_decision_answers(checked, answer, @check_environment.initial_jev_decision_profile(), ${answerWork - 1}) is Err({kind: WorkLimit, ..}))
 }
 \n///|
 test "Decision dependencies connect the original checked Task and prompt" {
   let task = decision_fixture_task()
-  let execution = read_model_execution_contract(task, @utf8.encode(${literal(executionFixture)}), ${JSON.stringify(executionFixture.self_cid)}, model_limits().bodies, 100000).unwrap()
-  let dependencies = read_single_attempt_model_dependencies(execution, Some(@utf8.encode(${literal(promptFixture)})), Some(@utf8.encode(${literal(retryFixture)})), Some(@utf8.encode(${literal(backoffFixture)})), model_limits().bodies, 100000).unwrap()
-  let decision = single_attempt_model_decision(dependencies).unwrap()
-  assert_true(single_attempt_model_dependencies_match(dependencies, execution))
-  assert_true(decision_contract_matches(decision, task, single_attempt_model_prompt(dependencies)))
-  assert_eq(decision_contract_usage(decision), ${readerWork})
+  let execution = @check_environment.read_model_execution_contract(task, @utf8.encode(${literal(executionFixture)}), ${JSON.stringify(executionFixture.self_cid)}, model_limits().bodies, 100000).unwrap()
+  let dependencies = @check_environment.read_single_attempt_model_dependencies(execution, Some(@utf8.encode(${literal(promptFixture)})), Some(@utf8.encode(${literal(retryFixture)})), Some(@utf8.encode(${literal(backoffFixture)})), model_limits().bodies, 100000).unwrap()
+  let decision = @check_environment.single_attempt_model_decision(dependencies).unwrap()
+  assert_true(@check_environment.single_attempt_model_dependencies_match(dependencies, execution))
+  assert_true(@check_environment.decision_contract_matches(decision, task, @check_environment.single_attempt_model_prompt(dependencies)))
+  assert_eq(@check_environment.decision_contract_usage(decision), ${readerWork})
 }
 \n///|
 test "Decision rejects typed NaN and infinity without repair" {
-  let checked = read_decision_contract(decision_fixture_task(), decision_fixture_prompt(), decision_fixture_limits()).unwrap()
+  let checked = @check_environment.read_decision_contract(decision_fixture_task(), decision_fixture_prompt(), decision_fixture_limits()).unwrap()
   for value in [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0] {
     let tree = @source.parse_json_bytes_preserving(@utf8.encode(${literal(good)}), {max_input_bytes: 10000, max_nodes: 1000, max_depth: 50}).unwrap()
     guard tree.value is @source.Object(fields) else { fail("fixture root") }
@@ -217,7 +217,7 @@ test "Decision rejects typed NaN and infinity without repair" {
       }
     }
     let cursor = @decode.admit(tree, {max_nodes: 1000, max_depth: 50, max_string_bytes: 10000, max_total_string_bytes: 10000}).unwrap()
-    assert_true(validate_decision_answers(checked, cursor, initial_jev_decision_profile(), 10000) is Err({kind: InvalidAnswer, ..}))
+    assert_true(@check_environment.validate_decision_answers(checked, cursor, @check_environment.initial_jev_decision_profile(), 10000) is Err({kind: InvalidAnswer, ..}))
   }
 }
 `;

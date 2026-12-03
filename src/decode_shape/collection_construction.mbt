@@ -2,6 +2,7 @@
 /// Constructor-owned collection counts. Keys/element bodies and String backing
 /// stay with their original owners. These DATA units carry no byte tariff,
 /// capacity policy, allocation, semantic verdict or permission.
+#derive(Eq, Debug)
 pub(all) struct CollectionConstructionInventory {
   records : Int64
   record_references : Int64
@@ -12,14 +13,15 @@ pub(all) struct CollectionConstructionInventory {
   scalar_items : Int64
   maps : Int64
   map_entries : Int64
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CollectionConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn compose_collection_construction_inventories(

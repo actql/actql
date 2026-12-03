@@ -9,7 +9,7 @@ fn limits() -> PageLimits {
 }
 
 ///|
-fn issue_json(number : Int, extra : String) -> String {
+fn issue_json(number : Int32, extra : String) -> String {
   let n = number.to_string()
   "{\"number\":" +
   n +

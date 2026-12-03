@@ -2,11 +2,11 @@
 priv enum StoredPayloadReplayIssue {
   Output(@host.PublicationOutputExportIssue)
   Buffer(@buffers.BufferIssue)
-  Current(Int)
+  Current(Int32)
 }
 
 ///|
-fn payload_replay_issue_code(issue : StoredPayloadReplayIssue) -> Int {
+fn payload_replay_issue_code(issue : StoredPayloadReplayIssue) -> Int32 {
   match issue {
     Output(issue) => if issue is InvalidState { -33 } else { -32 }
     Buffer(issue) => issue_code(issue)
@@ -18,7 +18,7 @@ fn payload_replay_issue_code(issue : StoredPayloadReplayIssue) -> Int {
 /// Physical custody of one bounded replay chunk. The existing completed-output
 /// Owner determines bytes and EOF; this handle cannot seal or publish a payload.
 priv struct StoredPayloadChunk {
-  request : Int
+  request : Int32
   slot : @buffers.BufferSlot
   mut invoked : Bool
   mut pending : Bool
@@ -31,8 +31,8 @@ priv struct StoredPayloadChunk {
 fn payload_replay_current(
   value : Instance,
   record : StoredPayloadRequest,
-  current_configuration : Int,
-  pending_confirmation? : Bool = false,
+  current_configuration : Int32,
+  pending_confirmation~ : Bool = false,
 ) -> Bool {
   guard record.produced &&
     record.request is Some(_) &&
@@ -47,9 +47,9 @@ fn payload_replay_current(
 ///|
 pub fn start_payload_replay(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_requests.get(handle) is Some(record) &&
     value.publications.get(record.publication) is Some(parent) &&
@@ -106,7 +106,7 @@ pub fn start_payload_replay(
       let (bytes, _, depth) = @publication.captured_result_snapshot_payload_extent(
         snapshot,
       )
-      let chunk = Int::min(bytes, 65536)
+      let chunk = Int32::min(bytes, 65536)
       guard chunk > 0 &&
         @host.client_protocol_metadata_construction_bytes(
           chunk,
@@ -163,10 +163,10 @@ pub fn start_payload_replay(
 ///|
 pub fn reserve_payload_chunk(
   nonce : Int64,
-  request : Int,
-  physical_ticket : Int,
+  request : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_requests.get(request) is Some(record) &&
     value.publications.get(record.publication) is Some({ closing: false, .. }) &&
@@ -227,9 +227,9 @@ pub fn reserve_payload_chunk(
 ///|
 pub fn produce_payload_chunk(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_chunks.get(handle) is Some(chunk) &&
     value.payload_requests.get(chunk.request) is Some(record) &&
@@ -315,9 +315,9 @@ pub fn produce_payload_chunk(
 ///|
 pub fn validate_payload_chunk(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_chunks.get(handle) is Some(chunk) &&
     value.payload_requests.get(chunk.request) is Some(record) else {
@@ -337,7 +337,7 @@ pub fn validate_payload_chunk(
 }
 
 ///|
-pub fn payload_chunk_length(nonce : Int64, handle : Int) -> Int {
+pub fn payload_chunk_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_chunks.get(handle) is Some(chunk) &&
     chunk.produced &&
@@ -349,7 +349,7 @@ pub fn payload_chunk_length(nonce : Int64, handle : Int) -> Int {
 
 ///|
 /// This final marker proves only exact original Result replay completion.
-pub fn payload_chunk_final(nonce : Int64, handle : Int) -> Int {
+pub fn payload_chunk_final(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_chunks.get(handle) is Some(chunk) &&
     chunk.produced &&
@@ -364,7 +364,7 @@ pub fn payload_chunk_final(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_payload_chunk(nonce : Int64, handle : Int) -> Int {
+pub fn close_payload_chunk(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_chunks.get(handle) is Some(chunk) else {
     return -2

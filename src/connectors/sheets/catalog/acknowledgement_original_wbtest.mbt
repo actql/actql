@@ -48,7 +48,7 @@ fn original_acknowledgement_admit(
 
 ///|
 fn original_acknowledgement_append(
-  status : Int,
+  status : Int32,
   body : Bytes,
   spreadsheet_id : String,
   limits : Limits,
@@ -72,7 +72,7 @@ fn original_acknowledgement_append(
 
 ///|
 fn original_acknowledgement_clear(
-  status : Int,
+  status : Int32,
   body : Bytes,
   spreadsheet_id : String,
   range : GridRange,

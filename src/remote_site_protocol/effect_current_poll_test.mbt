@@ -1,7 +1,10 @@
 ///|
-fn effect_current_poll_fixture() -> (RemoteEffectCurrentQuery, String) {
+fn effect_current_poll_fixture() -> (
+  @remote_site_protocol.RemoteEffectCurrentQuery,
+  String,
+) {
   let (report, _, _, _, _) = effect_resume_fixture()
-  let query = prepare_remote_effect_current_query(
+  let query = @remote_site_protocol.prepare_remote_effect_current_query(
     report,
     "write-1",
     "query-original",
@@ -15,27 +18,43 @@ fn effect_current_poll_fixture() -> (RemoteEffectCurrentQuery, String) {
 ///|
 test "Effect current poll retains exact query without dispatch or resume authority" {
   let (query, fixed) = effect_current_poll_fixture()
-  assert_eq(remote_poll_effect_current_json(query), Ok(fixed))
-  let operation = admit_remote_poll_operation_json(fixed).unwrap()
-  assert_true(remote_poll_operation_is_effect_current(operation))
-  assert_false(remote_poll_operation_is_effect_resume(operation))
-  assert_false(remote_poll_operation_is_query(operation))
-  assert_false(remote_poll_operation_is_output(operation))
-  assert_false(remote_poll_operation_is_release(operation))
-  assert_false(remote_poll_operation_is_cancel(operation))
-  let routed = admit_remote_poll_effect_current_json(fixed).unwrap()
-  assert_eq(remote_poll_effect_current_envelope_json(routed), Ok(fixed))
   assert_eq(
-    dispatch_request_identity(remote_poll_effect_current_request(routed)),
-    dispatch_request_identity(
-      remote_effect_checkpoint_report_dispatch(
-        remote_effect_current_query_report(query),
+    @remote_site_protocol.remote_poll_effect_current_json(query),
+    Ok(fixed),
+  )
+  let operation = @remote_site_protocol.admit_remote_poll_operation_json(fixed).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_poll_operation_is_effect_current(operation),
+  )
+  assert_false(
+    @remote_site_protocol.remote_poll_operation_is_effect_resume(operation),
+  )
+  assert_false(@remote_site_protocol.remote_poll_operation_is_query(operation))
+  assert_false(@remote_site_protocol.remote_poll_operation_is_output(operation))
+  assert_false(
+    @remote_site_protocol.remote_poll_operation_is_release(operation),
+  )
+  assert_false(@remote_site_protocol.remote_poll_operation_is_cancel(operation))
+  let routed = @remote_site_protocol.admit_remote_poll_effect_current_json(
+    fixed,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.remote_poll_effect_current_envelope_json(routed),
+    Ok(fixed),
+  )
+  assert_eq(
+    @remote_site_protocol.dispatch_request_identity(
+      @remote_site_protocol.remote_poll_effect_current_request(routed),
+    ),
+    @remote_site_protocol.dispatch_request_identity(
+      @remote_site_protocol.remote_effect_checkpoint_report_dispatch(
+        @remote_site_protocol.remote_effect_current_query_report(query),
       ),
     ),
   )
   assert_eq(
-    remote_poll_effect_current_query_json(routed),
-    remote_effect_current_query_json(query),
+    @remote_site_protocol.remote_poll_effect_current_query_json(routed),
+    @remote_site_protocol.remote_effect_current_query_json(query),
   )
 }
 
@@ -57,7 +76,8 @@ test "Effect current poll rejects substituted dispatch and noncanonical query" {
       "x".repeat(131073),
     ] {
     assert_true(
-      admit_remote_poll_effect_current_json(body) is Err(InvalidDispatch),
+      @remote_site_protocol.admit_remote_poll_effect_current_json(body)
+      is Err(InvalidDispatch),
     )
   }
 }
@@ -70,13 +90,18 @@ test "Effect current routing cannot adopt a substituted holder report" {
     old="sha256:31bcdabc6df955bda9b2f862d7a8ef59554b566b19ca4a3406ba13a861d85996",
     new="sha256:0000000000000000000000000000000000000000000000000000000000000000",
   )
-  let routed = admit_remote_poll_effect_current_json(changed).unwrap()
+  let routed = @remote_site_protocol.admit_remote_poll_effect_current_json(
+    changed,
+  ).unwrap()
   // Re-emission preserves the untrusted routing input; it cannot turn it
   // into evidence for the receiving holder's original report.
-  assert_eq(remote_poll_effect_current_envelope_json(routed), Ok(changed))
+  assert_eq(
+    @remote_site_protocol.remote_poll_effect_current_envelope_json(routed),
+    Ok(changed),
+  )
   assert_true(
-    admit_remote_effect_current_query_json(
-      remote_poll_effect_current_query_json(routed),
+    @remote_site_protocol.admit_remote_effect_current_query_json(
+      @remote_site_protocol.remote_poll_effect_current_query_json(routed),
       report,
       { ..review_limits(), max_wire_bytes: 65536, },
     )

@@ -65,7 +65,7 @@ priv enum LocalCommandNativeStorageIssue {
 extern "C" fn native_storage_page_bytes() -> Int64 = "actql_native_command_storage_page_bytes"
 
 ///|
-extern "C" fn native_inspection_layout_field(field : Int) -> Int64 = "actql_journal_inspection_layout_field"
+extern "C" fn native_inspection_layout_field(field : Int32) -> Int64 = "actql_journal_inspection_layout_field"
 
 ///|
 priv struct LocalCommandNativeStorageQuote {
@@ -466,7 +466,7 @@ fn quote_local_command_native_storage(
 fn LocalCommandNativeStorageQuote::covers_journal(
   self : LocalCommandNativeStorageQuote,
   source : String,
-  records : Int,
+  records : Int32,
   snapshot_bytes : Int64,
 ) -> Bool {
   native_storage_journal_bounds_cover(
@@ -487,7 +487,7 @@ fn native_storage_journal_bounds_cover(
   original_source : String,
   original_snapshot_bytes : Int64,
   source : String,
-  records : Int,
+  records : Int32,
   snapshot_bytes : Int64,
 ) -> Bool {
   source == original_source &&

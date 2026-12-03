@@ -17,8 +17,8 @@ fn scalar_pair_test_admit(wire : String) -> ClientNativeLocalRuntime {
 ///|
 fn scalar_pair_test_inspect(
   current : ClientNativeLocalRuntime,
-  original_assets? : ClientLocalProductAssets = scalar_pair_test_original_assets(),
-  current_assets? : ClientLocalProductAssets = scalar_pair_test_reviewed_current_assets(),
+  original_assets~ : ClientLocalProductAssets = scalar_pair_test_original_assets(),
+  current_assets~ : ClientLocalProductAssets = scalar_pair_test_reviewed_current_assets(),
 ) -> Result[
   ClientNativeLocalScalarRuntimePair,
   ClientNativeLocalScalarRuntimePairIssue,

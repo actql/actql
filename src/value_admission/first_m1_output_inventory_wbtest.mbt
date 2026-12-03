@@ -96,13 +96,13 @@ test "first M1 typed answer bounds frames and transfers the same output backing"
       let (current_object, current_builder) = first_m1_answer_inventory(
         admission, root,
       )
-      peak_frames = Int::max(peak_frames, admission.frames.length())
+      peak_frames = Int32::max(peak_frames, admission.frames.length())
       if current_object is Some(value) {
         if object is Some(prior) {
           assert_true(physical_equal(prior, value))
         }
         object = Some(value)
-        peak_children = Int::max(peak_children, value.children.length())
+        peak_children = Int32::max(peak_children, value.children.length())
       }
       if current_builder is Some(value) {
         if builder is Some(prior) {

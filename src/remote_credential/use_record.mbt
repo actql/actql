@@ -4,7 +4,7 @@
 fn credential_use_record_body(
   grant_cid : String,
   use_id : String,
-  use_ordinal : Int,
+  use_ordinal : Int32,
   version : String,
 ) -> Result[String, RemoteCredentialIssue] {
   let writer = @encode.writer(4096, 12, 2) catch {

@@ -6,9 +6,9 @@ fn nearest_long_role(prefix : String) -> String {
 
 ///|
 fn nearest_named_source(
-  id : Int,
+  id : Int32,
   carrier : Bool,
-  unused? : Bool = false,
+  unused~ : Bool = false,
 ) -> @lower.BoundPrepared {
   let identity = nearest_long_role("m")
   let component = nearest_long_role("z")
@@ -134,7 +134,7 @@ fn nearest_named_owner(
 ///|
 fn nearest_named_carrier(
   source : @lower.BoundPrepared,
-  id : Int,
+  id : Int32,
 ) -> @carrier_runtime.Material {
   let output = @records.prepare_output(
     source,

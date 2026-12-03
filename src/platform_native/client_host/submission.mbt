@@ -140,10 +140,10 @@ pub fn native_client_submitted_preparation_problem(
 fn submitted_intent_body(
   reference : NativeClientSubmissionReference,
   intent : @host.ClientSubmittedIntent,
-  run_admission? : NativeClientSubmittedRunAdmission? = None,
-  run_state_original? : String? = None,
-  run_state_observation? : (Int64, String?)? = None,
-  before_construction? : ((Int, Int, Int) -> Result[
+  run_admission~ : NativeClientSubmittedRunAdmission? = None,
+  run_state_original~ : String? = None,
+  run_state_observation~ : (Int64, String?)? = None,
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     @host.ClientJournalEncodingIssue,
   ])? = None,
@@ -168,13 +168,13 @@ fn submitted_intent_body(
 ///|
 fn NativeClientRunJournal::submitted_intent_custody(
   self : NativeClientRunJournal,
-  reads? : NativeClientJournalReadAccess? = None,
-  runs? : Map[String, NativeClientRunRecord]? = None,
-  observe? : ((@host.ClientSubmittedJournalEncoding) -> Result[
+  reads~ : NativeClientJournalReadAccess? = None,
+  runs~ : Map[String, NativeClientRunRecord]? = None,
+  observe~ : ((@host.ClientSubmittedJournalEncoding) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,
-) -> Result[(Int, Int64, Int64), NativeClientRunJournalIssue] {
+) -> Result[(Int32, Int64, Int64), NativeClientRunJournalIssue] {
   @host.inspect_client_submitted_journal_inventory(
     self.max_records,
     (table_name, cursor) => {
@@ -205,8 +205,8 @@ fn NativeClientRunJournal::submitted_intent_custody(
 fn NativeClientRunJournal::inspect_submitted_intent_row(
   self : NativeClientRunJournal,
   row : @host.ClientJournalPhysicalRow,
-  reads? : NativeClientJournalReadAccess? = None,
-  runs? : Map[String, NativeClientRunRecord]? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
+  runs~ : Map[String, NativeClientRunRecord]? = None,
 ) -> Result[@host.ClientSubmittedJournalEncoding, NativeClientRunJournalIssue] {
   self
   .inspect_submitted_intent_row_with_record(row, reads~, runs~)
@@ -219,8 +219,8 @@ fn NativeClientRunJournal::inspect_submitted_intent_row(
 fn NativeClientRunJournal::inspect_submitted_intent_row_with_record(
   self : NativeClientRunJournal,
   row : @host.ClientJournalPhysicalRow,
-  reads? : NativeClientJournalReadAccess? = None,
-  runs? : Map[String, NativeClientRunRecord]? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
+  runs~ : Map[String, NativeClientRunRecord]? = None,
 ) -> Result[
   (@host.ClientSubmittedJournalEncoding, NativeClientSubmittedIntentRecord),
   NativeClientRunJournalIssue,
@@ -264,7 +264,7 @@ fn NativeClientRunJournal::verify_submission_locked(
   reference : NativeClientSubmissionReference,
   authority_scope_cid : String,
   current_authorization : Bool,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[@scope.SubmissionEpochValidity, NativeClientRunJournalIssue] {
   if !physical_equal(self.database, authority.database) {
     return Err(InvalidSubmission)
@@ -283,7 +283,7 @@ fn NativeClientRunJournal::verify_submission_locked(
 fn NativeClientRunJournal::retained_submission(
   self : NativeClientRunJournal,
   reference : NativeClientSubmissionReference,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientSubmittedIntentRecord?, NativeClientRunJournalIssue] {
   self
   .retained_submission_with_run(reference, reads~)
@@ -294,7 +294,7 @@ fn NativeClientRunJournal::retained_submission(
 fn NativeClientRunJournal::retained_submission_with_run(
   self : NativeClientRunJournal,
   reference : NativeClientSubmissionReference,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[
   (NativeClientSubmittedIntentRecord, NativeClientRunRecord?)?,
   NativeClientRunJournalIssue,
@@ -463,7 +463,7 @@ fn NativeClientRunJournal::record_submitted_intent_with_operations(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -507,7 +507,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
   intent : @host.ClientSubmittedIntent,
   authority_scope_cid : String,
   current_authorization : Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = operations.map(original => original.reads)
   let validity = match
@@ -679,7 +679,7 @@ fn NativeClientRunJournal::lookup_submitted_intent_with_operations(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientSubmittedIntentLookup, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if !current_authorization {

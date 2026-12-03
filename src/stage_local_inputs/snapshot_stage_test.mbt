@@ -23,12 +23,15 @@ test "same-named local snapshot in another actual stage is not applicable" {
     max_text_bytes: 10000,
   }).unwrap()
   let index = @refs.prepare(source, { max_work: 10000, max_text_bytes: 10000, }).unwrap()
-  let first = prepare(source, 0, caps()).unwrap()
-  let second = prepare(source, 1, caps()).unwrap()
+  let first = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
+  let second = @stage_local_inputs.prepare(source, 1, caps()).unwrap()
   let supplied = [snapshot_for("b", schema_fields())]
-  assert_true(reconcile_snapshots(first, index, supplied, caps()) is Ok(_))
   assert_true(
-    reconcile_snapshots(second, index, supplied, caps())
+    @stage_local_inputs.reconcile_snapshots(first, index, supplied, caps())
+    is Ok(_),
+  )
+  assert_true(
+    @stage_local_inputs.reconcile_snapshots(second, index, supplied, caps())
     is Err(ForeignStage("source:local/s/b")),
   )
 }

@@ -13,10 +13,10 @@ pub fn normalized_public_model_task_schema_cids(
 /// The existing prompt emitter preserves instruction text exactly.
 pub fn normalized_public_model_task_provider_data(
   value : NormalizedPublicModelTask,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
 ) -> Result[(String, String, String), ModelTaskIssue] {
   let source = Some(value.declaration.original)
   if max_bytes < 0 || max_nodes < 0 || max_depth < 0 || max_work < 0 {

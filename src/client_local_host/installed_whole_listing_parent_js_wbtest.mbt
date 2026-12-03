@@ -1,7 +1,7 @@
 ///|
 #cfg(target="js")
 fn whole_listing_effect_declaration(
-  catalog_maximum? : Int? = Some(3),
+  catalog_maximum~ : Int32? = Some(3),
 ) -> @row_source_host.RowDeclaration raise {
   let fields : Json = {
     "id": { "type": "number", "nullable": false },

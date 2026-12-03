@@ -128,8 +128,8 @@ test "as-of join preparation enforces exact entry budget" {
     is Err(
       @lowering_relation.AsOfJoinFailure(
         1,
-        @lowering_relation.AsOfJoinPreparationLimit
-      )
+        @lowering_relation.AsOfJoinPreparationLimit,
+      ),
     ),
   )
 }

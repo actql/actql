@@ -14,8 +14,8 @@ pub(all) enum ClientProgramValidationReadPhase {
 pub(all) struct ClientProgramValidationReadDemand {
   retained_bytes : Int64
   execution_bytes : Int64
-  copied_slots : Int
-  copied_arrays : Int
-  metadata_nodes : Int
+  copied_slots : Int32
+  copied_arrays : Int32
+  metadata_nodes : Int32
   phase : ClientProgramValidationReadPhase
 }

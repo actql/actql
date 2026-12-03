@@ -2,11 +2,11 @@
 // Closed-form expectations: unique id is N-i, rank is either 1 or N-i.
 // No reference engine or product comparator computes expected survivors.
 fn sequence_scale(
-  count : Int,
-  width : Int,
+  count : Int32,
+  width : Int32,
   same : Bool,
-  profile? : Bool = false,
-  candidate? : LayoutCandidate = RowLayout,
+  profile~ : Bool = false,
+  candidate~ : LayoutCandidate = RowLayout,
 ) -> Unit raise {
   let total_clock = @bench.monotonic_clock_start()
   let (phases, counters) = measure_legacy_layout(count, width, same, candidate)
@@ -28,7 +28,7 @@ fn sequence_scale(
       ",\"same_keys\":" +
       same.to_string() +
       ",\"disposal_included\":true,\"phases_us\":" +
-      phases.to_json().stringify() +
+      Json(phases).stringify() +
       ",\"end_to_end_us\":" +
       total_us.to_string() +
       ",\"retained_slots\":" +
@@ -52,11 +52,11 @@ fn sequence_scale(
 
 ///|
 fn measure_legacy_layout(
-  count : Int,
-  width : Int,
+  count : Int32,
+  width : Int32,
   same : Bool,
   candidate : LayoutCandidate,
-) -> (Array[Double], Array[Int]) raise {
+) -> (Array[Double], Array[Int32]) raise {
   let phases = []
   let (generated, input) = legacy_layout_fixture(count, width, same, phases)
   let fixture_us = phases[0]
@@ -104,8 +104,8 @@ fn measure_legacy_layout(
 
 ///|
 fn legacy_layout_fixture(
-  count : Int,
-  width : Int,
+  count : Int32,
+  width : Int32,
   same : Bool,
   phases : Array[Double],
 ) -> (GeneratedSequence, CapturedRows) raise {
@@ -186,7 +186,7 @@ fn legacy_layout_fixture(
 ///|
 fn[T : RelationRows] verify_legacy_layout_store(
   store : TableStore[T],
-  width : Int,
+  width : Int32,
   same : Bool,
 ) -> Unit raise {
   let unique = store.tables[6].unwrap().table
@@ -197,7 +197,7 @@ fn[T : RelationRows] verify_legacy_layout_store(
   assert_eq(IndexedRows::column_count(unique), 1)
   assert_eq(RelationRows::field_names(unique), ["rank"])
   assert_eq(IndexedRows::row_count(chosen), expected)
-  let positions : Map[String, Int] = Map([])
+  let positions : Map[String, Int32] = Map([])
   for i = 0; i < names.length(); i = i + 1 {
     positions[names[i]] = i
   }

@@ -2,7 +2,7 @@
 priv struct RowKeyedProgress {
   facts : @sourcequery.KeyedSourceFacts
   request : @sourcequery.KeyedRowRequest
-  indices : Array[Int]
+  indices : Array[Int32]
   limits : @sourcequery.RequestLimits
   cardinality : @environment.SourceCardinality
   max_pages : Int64
@@ -10,7 +10,7 @@ priv struct RowKeyedProgress {
   mut pages : Int64
   mut bytes : Int64
   mut rows : Int64
-  mut work : Int
+  mut work : Int32
   mut complete : Bool
   mut page : RowKeyedPage?
 }
@@ -18,19 +18,19 @@ priv struct RowKeyedProgress {
 ///|
 priv struct RowKeyedPage {
   items : Array[@decode.Cursor]
-  mut index : Int
+  mut index : Int32
   mut cells : Array[@admitted.CheckedValue?]?
   values : Array[@admitted.Value]
-  mut role : Int
+  mut role : Int32
   mut cursor : @sourcequery.KeyedRowResponseCursor?
-  mut cursor_work : Int
+  mut cursor_work : Int32
   mut validated : Bool
 }
 
 ///|
 pub enum RowKeyedPagePoll {
-  KeyedPageContinue(work~ : Int)
-  KeyedPageComplete(rows~ : Int, work~ : Int)
+  KeyedPageContinue(work~ : Int32)
+  KeyedPageComplete(rows~ : Int32, work~ : Int32)
 }
 
 ///|
@@ -44,10 +44,10 @@ pub fn begin_declared_keyed_row_read(
   connector_id : String,
   view : RowDeclaredView,
   page_limits : RowPageLimits,
-  max_capture_rows : Int,
+  max_capture_rows : Int32,
   retention : @execution.ValueLimits,
   limits : @sourcequery.RequestLimits,
-  reference_issuer? : @admitted.ReferenceIssuer? = None,
+  reference_issuer~ : @admitted.ReferenceIssuer? = None,
 ) -> Result[RowSourceRead, RowSourceIssue] {
   if page_limits.max_bytes <= 0 ||
     page_limits.max_nodes <= 0 ||
@@ -246,7 +246,7 @@ pub fn begin_keyed_row_page(
 // this API does not claim those synchronous boundaries are scalar cursors.
 pub fn advance_keyed_row_page(
   read : RowSourceRead,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[RowKeyedPagePoll, RowSourceIssue] {
   if !read.open {
     return Err(Closed)
@@ -380,7 +380,7 @@ fn cancel_keyed_row_page(progress : RowKeyedProgress) -> Unit {
 pub fn accept_keyed_row_page(
   read : RowSourceRead,
   bytes : Bytes,
-) -> Result[Int, RowSourceIssue] {
+) -> Result[Int32, RowSourceIssue] {
   match begin_keyed_row_page(read, bytes) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -426,7 +426,7 @@ pub fn cancel_keyed_row_read(read : RowSourceRead) -> Bool {
 }
 
 ///|
-pub fn keyed_row_read_usage(read : RowSourceRead) -> (Int, Int64, Int64) {
+pub fn keyed_row_read_usage(read : RowSourceRead) -> (Int32, Int64, Int64) {
   match read.keyed {
     Some(progress) => (progress.work, progress.pages, progress.bytes)
     None => (0, 0L, 0L)

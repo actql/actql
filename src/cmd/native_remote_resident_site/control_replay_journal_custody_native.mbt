@@ -74,7 +74,7 @@ fn open_control_replay_journal(
 /// The same reference remains available to control/terminal progress on error.
 fn close_control_replay_journal(
   retained : Ref[ControlReplayJournalCustody?],
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Unit {
   if !retry_control_replay_journal_cleanup(retained) {
     report_progress("control-journal-cleanup-pending", [])
@@ -89,7 +89,7 @@ fn accepted_control_request(
   environment : ControlEnvironment,
   retained : Ref[ControlReplayJournalCustody?],
   attempt : String,
-  failures : Array[Int],
+  failures : Array[Int32],
 ) -> @remote.DispatchRequest? {
   if failures[0] > 0 {
     failures[0] -= 1

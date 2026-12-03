@@ -2,7 +2,7 @@
 // The original captured RowRun remains the Source owner; this child holds only
 // the shared Pure host and its original selected Plan.
 priv struct StoredSDKFileCaptureWork {
-  source : Int
+  source : Int32
   prepared : @host.PreparedClientProgram
   request : @host.ClientRequestIdentity
   capacity : @resources.CapacityReservation
@@ -51,10 +51,10 @@ fn sdk_file_capture_work_capacity() -> Int64? {
 ///|
 fn open_sdk_file_capture_work(
   value : Instance,
-  start : Int,
+  start : Int32,
   at : String,
   record : StoredOriginalMetadata,
-) -> Int {
+) -> Int32 {
   let (custody, managed, owner, journal, selected) = match
     sdk_file_source_current(value, start) {
     Ok(selected) => selected
@@ -112,19 +112,21 @@ fn open_sdk_file_capture_work(
   // Place the existing source dependency before the Common open. A failed
   // configuration can already own a captured DAG and must use its cleanup.
   managed.capture_work = Some(work)
-  let opened = match
-    @local_host.open_installed_managed_capture_host(
-      owner,
-      work.prepared,
-      work.request,
-      [acquired],
-    ) {
-    Ok(host) => host
-    Err(Managed(InsufficientCapacity | MetadataCapacityUnavailable)) =>
-      return -4
-    Err(Managed(CleanupPending)) => return -9
-    Err(Managed(ForeignOriginal)) => return -35
-    Err(_) => return -23
+  let opened = @local_host.open_installed_managed_capture_host(
+    owner,
+    work.prepared,
+    work.request,
+    [acquired],
+  ) catch {
+    @local_host.ClientInstalledCaptureHostIssue::Managed(
+      InsufficientCapacity
+      | MetadataCapacityUnavailable,
+    ) => return -4
+    @local_host.ClientInstalledCaptureHostIssue::Managed(CleanupPending) =>
+      return -9
+    @local_host.ClientInstalledCaptureHostIssue::Managed(ForeignOriginal) =>
+      return -35
+    _ => return -23
   }
   work.host = Some(opened)
   let bound = bind_sdk_file_invocation(
@@ -220,7 +222,7 @@ fn bind_sdk_file_invocation(
   child : StoredMockEffectCapture,
   finite_policy : @host.ClientLocalRunPolicyOriginal,
   at : String,
-) -> Int {
+) -> Int32 {
   guard work.invocation_capacity is None &&
     work.host is Some((_, dag, _)) &&
     child.captured is Some(capture) &&
@@ -343,7 +345,7 @@ fn begin_sdk_file_task_driver(
   owner : @local_host.ClientInstalledManagedRun,
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   dag : @strategy.CapturedDAG,
-) -> Int {
+) -> Int32 {
   if work.task_capacity is Some(_) {
     return -33
   }
@@ -391,10 +393,10 @@ fn begin_sdk_file_task_driver(
 ///|
 fn advance_sdk_file_tasks(
   value : Instance,
-  start : Int,
+  start : Int32,
   at : String,
   record : StoredOriginalMetadata,
-) -> Int {
+) -> Int32 {
   guard value.physical_starts.get(start) is Some(original_start) &&
     original_start.file_managed is Some(original_holder) &&
     original_holder.capture_work is Some(work) &&
@@ -446,7 +448,7 @@ fn advance_sdk_file_tasks(
     }
   }
   guard work.tasks is Some(tasks) else { return -33 }
-  let primary : Ref[Int?] = Ref(None)
+  let primary : Ref[Int32?] = Ref(None)
   fn current() -> Bool {
     if primary.val is Some(_) {
       return false
@@ -510,9 +512,9 @@ fn advance_sdk_file_tasks(
 ///|
 fn retire_sdk_file_capture_work(
   value : Instance,
-  start : Int,
-  source : Int,
-) -> Int {
+  start : Int32,
+  source : Int32,
+) -> Int32 {
   guard value.physical_starts.get(start) is Some(custody) &&
     custody.file_managed is Some(managed) &&
     managed.source.capture == Some(source) else {

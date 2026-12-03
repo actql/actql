@@ -53,7 +53,7 @@ test "independent grouped navigation and running sum operand Programs check" {
 ///|
 test "navigation consumes evaluated ordinary COUNT rather than a scalar function" {
   // Counts are 2 and 1 in ascending x order; previous is NULL then 2.
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT t.x, LAG(COUNT(*)) OVER (ORDER BY t.x) AS value FROM t GROUP BY t.x ORDER BY t.x",
       syntax_limits(),
@@ -75,7 +75,7 @@ test "navigation consumes evaluated ordinary COUNT rather than a scalar function
 ///|
 test "analytic SUM consumes ordinary grouped SUM with an explicit ROWS frame" {
   // Grouped sums are 41 and 10; the running sum must be 41 then 51.
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT t.x, SUM(SUM(t.y)) OVER (ORDER BY t.x ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS value FROM t GROUP BY t.x ORDER BY t.x",
       syntax_limits(),
@@ -96,7 +96,7 @@ test "analytic SUM consumes ordinary grouped SUM with an explicit ROWS frame" {
 
 ///|
 fn checked_window_aggregate_operand(text : String) -> String raise {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     qualify_group_collision_context(),
     construction_limits(),
@@ -125,10 +125,10 @@ test "window argument extraction reuses evaluated aggregate slots without siblin
   let actual = checked_window_aggregate_operand(
     "SELECT t.x AS original, COUNT(*) AS x, LAG(COUNT(*)) OVER (ORDER BY t.x) AS value FROM t GROUP BY t.x ORDER BY original",
   )
-  assert_eq(actual.split("\"fn\":\"count\"").length(), 2)
+  assert_eq(actual.split("\"fn\":\"count\"").count(), 2)
   assert_true(actual.contains("\"expr\":{\"field\":\"aql_select_aggregate_"))
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT t.y AS invented, LAG(SUM(invented)) OVER (ORDER BY t.x) AS value FROM t GROUP BY t.x, t.y",
         syntax_limits(),
@@ -169,10 +169,10 @@ test "ordinary aggregate nesting and nested windows remain typed syntax refusals
       is Err(
         {
           issue: @query.Syntax(
-            "Ordinary aggregate cannot contain an aggregate call"
+            "Ordinary aggregate cannot contain an aggregate call",
           ),
           ..
-        }
+        },
       ),
       msg=text,
     )
@@ -193,7 +193,7 @@ test "ordinary aggregate nesting and nested windows remain typed syntax refusals
 
 ///|
 test "grouped aggregate window operands retain the authored default frame" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT SUM(SUM(t.y)) OVER (ORDER BY t.x) AS value FROM t GROUP BY t.x",
       syntax_limits(),
@@ -218,7 +218,7 @@ test "grouped aggregate window operands retain the authored default frame" {
 ///|
 test "aggregate window operands reject a grouped column as navigation offset" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT t.x, LAG(COUNT(*), t.x) OVER (ORDER BY t.x) AS value FROM t GROUP BY t.x",
         syntax_limits(),

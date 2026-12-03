@@ -7,9 +7,9 @@ extern "js" fn original_node_authoring_runtime_view(
   project : (
     @publication_host.PreparedClientProgram,
     @publication_host.ClientAuthoringContextPreparation,
-    Int,
-    Int,
-    Int,
+    Int32,
+    Int32,
+    Int32,
   ) -> Result[
     @publication.RunEvidenceValue,
     @publication_host.ClientAuthoringContextIssue,
@@ -24,15 +24,15 @@ extern "js" fn original_node_authoring_runtime_view(
 ///|
 test "Node authoring bridge and imported Runtime read the same issued Request original without reissue" {
   let (parent, input) = original_node_normalization_parent()
-  client_program_prepare_request_program_normalization(parent, input).unwrap()
+  client_program_prepare_request_program_normalization(parent, input).0.unwrap()
   |> ignore
   let original = client_program_prepare_request_program_authoring_context(
     parent, input,
-  ).unwrap()
+  ).0.unwrap()
   assert_true(
     physical_equal(
       original,
-      client_program_prepare_request_program_authoring_context(parent, input).unwrap(),
+      client_program_prepare_request_program_authoring_context(parent, input).0.unwrap(),
     ),
   )
   let holder = client_program_borrow_request_program_plan_input(parent, input).unwrap()
@@ -62,7 +62,7 @@ test "Node authoring bridge and imported Runtime read the same issued Request or
     ),
   )
   assert_true(
-    client_program_prepare_request_program_authoring_context(parent, input)
+    client_program_prepare_request_program_authoring_context(parent, input).0
     is Err(Preparation(WrongPhase)),
   )
   ignore(client_program_abort_request_preparation(parent))

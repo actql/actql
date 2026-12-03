@@ -1,15 +1,15 @@
 ///|
-fn identity(n : Int) -> String {
+fn identity(n : Int32) -> String {
   let digits = n.to_string()
   "sha256:" + "0".repeat(64 - digits.length()) + digits
 }
 
 ///|
 fn reference_node(
-  n : Int,
+  n : Int32,
   value : Int64,
-  d : ReferencedDerivation,
-) -> ReferencedNode {
+  d : @capacity_derivation.ReferencedDerivation,
+) -> @capacity_derivation.ReferencedNode {
   { cid: identity(n), unit: Rows, claimed: value, derivation: d, }
 }
 
@@ -25,34 +25,40 @@ test "CID references close forward shared repeated and detached arithmetic" {
     reference_node(5, 2L, ClampReference(Some(identity(0)), 2L)),
     reference_node(6, 7L, ClampReference(None, 7L)),
   ]
-  let graph = link_references(nodes, { max_nodes: 7, max_edges: 7, }).unwrap()
-  let arithmetic = linked_arithmetic(graph)
-  assert_eq(edge_count(arithmetic), 7)
+  let graph = @capacity_derivation.link_references(nodes, {
+    max_nodes: 7,
+    max_edges: 7,
+  }).unwrap()
+  let arithmetic = @capacity_derivation.linked_arithmetic(graph)
+  assert_eq(@capacity_derivation.edge_count(arithmetic), 7)
   for i, value in [6L, 3L, 3L, 9L, 3L, 2L, 7L] {
-    assert_eq(linked_index(graph, identity(i)), Some(i))
-    assert_eq(linked_identity_at(graph, i), Some(identity(i)))
-    assert_eq(value_at(arithmetic, i), Some(value))
+    assert_eq(@capacity_derivation.linked_index(graph, identity(i)), Some(i))
+    assert_eq(
+      @capacity_derivation.linked_identity_at(graph, i),
+      Some(identity(i)),
+    )
+    assert_eq(@capacity_derivation.value_at(arithmetic, i), Some(value))
   }
-  assert_eq(linked_identity_at(graph, -1), None)
-  assert_eq(linked_identity_at(graph, 7), None)
-  assert_eq(linked_index(graph, identity(99)), None)
+  assert_eq(@capacity_derivation.linked_identity_at(graph, -1), None)
+  assert_eq(@capacity_derivation.linked_identity_at(graph, 7), None)
+  assert_eq(@capacity_derivation.linked_index(graph, identity(99)), None)
   assert_true(
-    link_references(nodes, { max_nodes: 6, max_edges: 7, })
+    @capacity_derivation.link_references(nodes, { max_nodes: 6, max_edges: 7, })
     is Err(ReferenceBudgetExceeded),
   )
   assert_true(
-    link_references(nodes, { max_nodes: 7, max_edges: 6, })
+    @capacity_derivation.link_references(nodes, { max_nodes: 7, max_edges: 6, })
     is Err(ReferenceBudgetExceeded),
   )
   refs.clear()
   nodes.clear()
-  assert_eq(value_at(arithmetic, 0), Some(6L))
-  assert_eq(linked_index(graph, identity(4)), Some(4))
+  assert_eq(@capacity_derivation.value_at(arithmetic, 0), Some(6L))
+  assert_eq(@capacity_derivation.linked_index(graph, identity(4)), Some(4))
 }
 
 ///|
 test "reference closure refuses invalid identities missing inputs and unused cycles" {
-  let limits : Limits = { max_nodes: 10, max_edges: 10, }
+  let limits : @capacity_derivation.Limits = { max_nodes: 10, max_edges: 10, }
   for
     id in [
       "",
@@ -61,37 +67,41 @@ test "reference closure refuses invalid identities missing inputs and unused cyc
       "bad:" + "a".repeat(67),
     ] {
     assert_true(
-      link_references(
+      @capacity_derivation.link_references(
         [{ cid: id, unit: Rows, claimed: 1L, derivation: Source, }],
         limits,
       )
       is Err(InvalidIdentity(0)),
     )
     assert_true(
-      link_references([reference_node(0, 1L, PreserveReference(id))], limits)
+      @capacity_derivation.link_references(
+        [reference_node(0, 1L, PreserveReference(id))],
+        limits,
+      )
       is Err(InvalidReference(0)),
     )
   }
   let leaf = reference_node(0, 1L, Source)
   assert_true(
-    link_references([leaf, leaf], limits) is Err(DuplicateIdentity(1)),
+    @capacity_derivation.link_references([leaf, leaf], limits)
+    is Err(DuplicateIdentity(1)),
   )
   assert_true(
-    link_references(
+    @capacity_derivation.link_references(
       [leaf, reference_node(1, 1L, PreserveReference(identity(2)))],
       limits,
     )
     is Err(MissingReference(1, _)),
   )
   assert_true(
-    link_references(
+    @capacity_derivation.link_references(
       [leaf, reference_node(1, 1L, PreserveReference(identity(1)))],
       limits,
     )
     is Err(ArithmeticFailure(Cycle)),
   )
   assert_true(
-    link_references(
+    @capacity_derivation.link_references(
       [
         reference_node(0, 1L, PreserveReference(identity(1))),
         reference_node(1, 1L, PreserveReference(identity(0))),
@@ -101,24 +111,27 @@ test "reference closure refuses invalid identities missing inputs and unused cyc
     is Err(ArithmeticFailure(Cycle)),
   )
   assert_true(
-    link_references(
+    @capacity_derivation.link_references(
       [leaf, reference_node(1, 2L, PreserveReference(identity(0)))],
       limits,
     )
     is Err(ArithmeticFailure(ValueMismatch(1))),
   )
   assert_true(
-    link_references([reference_node(0, 1L, MinimumReferences([]))], limits)
+    @capacity_derivation.link_references(
+      [reference_node(0, 1L, MinimumReferences([]))],
+      limits,
+    )
     is Err(ArithmeticFailure(EmptyMinimum(0))),
   )
   assert_true(
-    link_references([], { max_nodes: -1, max_edges: 0, })
+    @capacity_derivation.link_references([], { max_nodes: -1, max_edges: 0, })
     is Err(InvalidReferenceLimits),
   )
   assert_eq(
-    count(
-      linked_arithmetic(
-        link_references([], { max_nodes: 0, max_edges: 0, }).unwrap(),
+    @capacity_derivation.count(
+      @capacity_derivation.linked_arithmetic(
+        @capacity_derivation.link_references([], { max_nodes: 0, max_edges: 0, }).unwrap(),
       ),
     ),
     0,
@@ -127,7 +140,7 @@ test "reference closure refuses invalid identities missing inputs and unused cyc
 
 ///|
 test "reference closure handles a reversed ten thousand node chain iteratively" {
-  let nodes : Array[ReferencedNode] = []
+  let nodes : Array[@capacity_derivation.ReferencedNode] = []
   for i = 9999; i >= 0; i = i - 1 {
     nodes.push(
       reference_node(
@@ -141,7 +154,16 @@ test "reference closure handles a reversed ten thousand node chain iteratively" 
       ),
     )
   }
-  let graph = link_references(nodes, { max_nodes: 10000, max_edges: 9999, }).unwrap()
-  assert_eq(linked_index(graph, identity(0)), Some(9999))
-  assert_eq(value_at(linked_arithmetic(graph), 0), Some(1L))
+  let graph = @capacity_derivation.link_references(nodes, {
+    max_nodes: 10000,
+    max_edges: 9999,
+  }).unwrap()
+  assert_eq(@capacity_derivation.linked_index(graph, identity(0)), Some(9999))
+  assert_eq(
+    @capacity_derivation.value_at(
+      @capacity_derivation.linked_arithmetic(graph),
+      0,
+    ),
+    Some(1L),
+  )
 }

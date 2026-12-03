@@ -15,13 +15,13 @@ struct LogicalOrder {
 
 ///|
 /// Ordered operand occurrences required by the originating operation.
-pub fn order_dependency_count(order : LogicalOrder) -> Int {
+pub fn order_dependency_count(order : LogicalOrder) -> Int32 {
   order.dependencies.length()
 }
 
 ///|
 /// Repeated operand targets remain separate occurrences, in operand order.
-pub fn order_dependency_at(order : LogicalOrder, index : Int) -> Target? {
+pub fn order_dependency_at(order : LogicalOrder, index : Int32) -> Target? {
   order.dependencies.get(index)
 }
 
@@ -88,7 +88,7 @@ pub fn order_key_completion(order : LogicalOrder) -> @evidence.KeyedRelation? {
 ///|
 /// Conditional order available before this take's offset/count selection.
 /// None means unresolved, never permission to consume provider return order.
-pub fn take_order(p : CheckedPipeline, index : Int) -> LogicalOrder? {
+pub fn take_order(p : CheckedPipeline, index : Int32) -> LogicalOrder? {
   match p.steps.get(index) {
     Some({ operation: Unary(op), .. }) if @relation.operation(op) ==
       @relation.Take => p.logical_orders.get(index).bind(v => v)
@@ -363,7 +363,7 @@ fn derive_logical_orders(
 /// The originating pipeline retains the lag operation and its input edge.
 pub fn lag_order_completion(
   p : CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> SortCompletion? {
   p.lag_orders.get(index).bind(v => v)
 }

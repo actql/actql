@@ -12,12 +12,14 @@ const diagnosticHost: ts.FormatDiagnosticsHost = {
   getNewLine: () => '\n',
 };
 
-export function compileWireTemplate(
-  name: string,
-  bindings: string,
-  header: string,
-  predicates?: ReadonlyArray<Readonly<{name: string; type: string; schema: string}>>,
-) {
+type WireTemplate = Readonly<{
+  name: string;
+  bindings: string;
+  header: string;
+  predicates?: ReadonlyArray<Readonly<{name: string; type: string; schema: string}>>;
+}>;
+
+function materializeWireTemplate({name, bindings, header, predicates}: WireTemplate) {
   const template = fileURLToPath(new URL(`./templates/${name}.mts`, import.meta.url));
   const pieces = readFileSync(template, 'utf8').split(marker);
   if (pieces.length !== 2) throw new Error(`InvalidWireTemplate:${name}`);
@@ -32,7 +34,13 @@ export function compileWireTemplate(
       `  return valid(value, schemas[${JSON.stringify(schema)}]);\n}\n`);
     materialized = parts.join(functions.join('\n'));
   }
+  return {name, header, template, materialized};
+}
 
+export function compileWireTemplates(templates: readonly WireTemplate[]) {
+  const entries = templates.map(materializeWireTemplate);
+  const sources = new Map(entries.map(({template, materialized}) => [template, materialized]));
+  if (sources.size !== entries.length) throw new Error('DuplicateWireTemplate');
   const diagnostics: ts.Diagnostic[] = [];
   const config = ts.getParsedCommandLineOfConfigFile(configuration, {}, {...ts.sys,
     onUnRecoverableConfigFileDiagnostic: value => diagnostics.push(value)});
@@ -42,21 +50,36 @@ export function compileWireTemplate(
   const options: ts.CompilerOptions = {...config.options, types: [], declaration: true, noEmitOnError: true};
   const host = ts.createCompilerHost(options);
   const getSource = host.getSourceFile;
-  host.getSourceFile = (path, target, onError, forceNew) => path === template
-    ? ts.createSourceFile(template, materialized, target, true)
-    : getSource(path, target, onError, forceNew);
-  const program = ts.createProgram([template], options, host);
-  const entry = program.getSourceFile(template);
-  if (entry === undefined) throw new Error(`MissingWireTemplate:${name}`);
-  const outputs = new Map<string, string>();
-  const result = program.emit(entry, (path, content) => outputs.set(path, content));
-  if (result.emitSkipped || result.diagnostics.length) {
-    throw new Error(`InvalidWireTemplate:${name}\n${ts.formatDiagnostics(result.diagnostics, diagnosticHost)}`);
-  }
-  const module = outputs.get(template.replace(/\.mts$/u, '.mjs'));
-  const declarations = outputs.get(template.replace(/\.mts$/u, '.d.mts'));
-  if (outputs.size !== 2 || module === undefined || declarations === undefined) {
-    throw new Error(`IncompleteWireTemplateEmit:${name}`);
-  }
-  return {module: header + module, types: header + declarations};
+  host.getSourceFile = (path, target, onError, forceNew) => {
+    const source = sources.get(path);
+    return source === undefined ? getSource(path, target, onError, forceNew)
+      : ts.createSourceFile(path, source, target, true);
+  };
+  // Share compiler setup and library checking, then keep each template's
+  // diagnostics and output scoped to that template's emit.
+  const program = ts.createProgram([...sources.keys()], options, host);
+  return entries.map(({name, header, template}) => {
+    const entry = program.getSourceFile(template);
+    if (entry === undefined) throw new Error(`MissingWireTemplate:${name}`);
+    const outputs = new Map<string, string>();
+    const result = program.emit(entry, (path, content) => outputs.set(path, content));
+    if (result.emitSkipped || result.diagnostics.length) {
+      throw new Error(`InvalidWireTemplate:${name}\n${ts.formatDiagnostics(result.diagnostics, diagnosticHost)}`);
+    }
+    const module = outputs.get(template.replace(/\.mts$/u, '.mjs'));
+    const declarations = outputs.get(template.replace(/\.mts$/u, '.d.mts'));
+    if (outputs.size !== 2 || module === undefined || declarations === undefined) {
+      throw new Error(`IncompleteWireTemplateEmit:${name}`);
+    }
+    return {module: header + module, types: header + declarations};
+  });
+}
+
+export function compileWireTemplate(
+  name: string,
+  bindings: string,
+  header: string,
+  predicates?: WireTemplate['predicates'],
+) {
+  return compileWireTemplates([{name, bindings, header, predicates}])[0];
 }

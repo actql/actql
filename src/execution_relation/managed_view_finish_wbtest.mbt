@@ -1,14 +1,14 @@
 ///|
 fn bounded_view_finish_fixture(
-  work? : Int = 206,
-  bytes? : Int = 212,
-  nodes? : Int = 204,
+  work~ : Int32 = 206,
+  bytes~ : Int32 = 212,
+  nodes~ : Int32 = 204,
 ) -> (
-  ManagedViewOutputPort[Unit, Int],
+  ManagedViewOutputPort[Unit, Int32],
   ManagedOutputValues,
-  ManagedCompletedOutput[Int],
+  ManagedCompletedOutput[Int32],
   Ref[Bool],
-  Ref[Int],
+  Ref[Int32],
 ) raise {
   let owner = capture_fixture()
   let live = Ref(true)
@@ -118,7 +118,7 @@ test "wide selected view one-short work and capacity remain typed" {
               assert_true(
                 issue
                 is Values(
-                  Guard(Measurement(Output, 1, 101, @encode.OutputLimit))
+                  Guard(Measurement(Output, 1, 101, @encode.OutputLimit)),
                 ),
               )
             }

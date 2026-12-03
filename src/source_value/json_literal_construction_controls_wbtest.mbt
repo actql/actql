@@ -69,7 +69,7 @@ test "literal parser retires sibling key owners while retaining all original fie
         live += 1
       }
     }
-    peak = Int::max(peak, live)
+    peak = Int32::max(peak, live)
     if document.step() is Some(node) {
       completed = Some(node)
       break

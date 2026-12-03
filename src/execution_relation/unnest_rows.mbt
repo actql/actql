@@ -5,7 +5,7 @@
 fn[T : RelationRows] evaluate_unnest_into(
   kernel : @lower.PreparedKernel,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -31,7 +31,7 @@ fn[T : RelationRows] evaluate_unnest_into(
   }
   let source_name = @schema.reference_name(column)
   let mut source_column = -1
-  let ordinals : Map[String, Int] = Map([])
+  let ordinals : Map[String, Int32] = Map([])
   for i = 0; i < width; i = i + 1 {
     if !spend_control(control, 1) || !spend_control_text(control, names[i]) {
       return Err(RowLimit)
@@ -155,7 +155,7 @@ fn[T : RelationRows] evaluate_unnest_rows(
   kernel : @lower.PreparedKernel,
   input : T,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -185,7 +185,7 @@ fn evaluate_unnest_columns(
   kernel : @lower.PreparedKernel,
   input : CompletedTable,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,

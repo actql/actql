@@ -1,7 +1,7 @@
 ///|
 fn numeric_import_fixture(
   supplied : @decode.Cursor?,
-  window? : Bool = false,
+  window~ : Bool = false,
 ) -> CheckedProgram raise LocalConstructionFailure {
   let checked : Array[CheckedProgram] = []
   let _ = local_construction_fixture(

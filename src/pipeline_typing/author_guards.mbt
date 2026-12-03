@@ -1,23 +1,24 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum GuardScope {
   JoinOutputRows
   CrossJoinOutputRows
   IntervalJoinOutputRows
   NestedArrayItems
-  AggregateArrayItems(Int)
-  AggregateStringBytes(Int)
+  AggregateArrayItems(Int32)
+  AggregateStringBytes(Int32)
   SequenceMatchesPerKey
   SequenceOutputRows
   ComponentOutputRows
   TraverseOutputRows
   ShortestOutputRows
-} derive(Eq, Debug)
+}
 
 ///|
 /// An authored occurrence, not a bound value or a runnable capacity witness.
 struct AuthorGuard {
   pipeline : CheckedPipeline
-  step : Int
+  step : Int32
   scope : GuardScope
   value : @relation.CountValue
   source : @decode.Cursor
@@ -27,9 +28,9 @@ struct AuthorGuard {
 struct AuthorGuards {
   pipeline : CheckedPipeline
   entries : Array[AuthorGuard]
-  step_ranges : Array[(Int, Int)]
-  work : Int
-  text : Int
+  step_ranges : Array[(Int32, Int32)]
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -38,7 +39,7 @@ pub fn author_guard_pipeline(v : AuthorGuard) -> CheckedPipeline {
 }
 
 ///|
-pub fn author_guard_step(v : AuthorGuard) -> Int {
+pub fn author_guard_step(v : AuthorGuard) -> Int32 {
   v.step
 }
 
@@ -63,12 +64,12 @@ pub fn author_guards_pipeline(v : AuthorGuards) -> CheckedPipeline {
 }
 
 ///|
-pub fn author_guard_count(v : AuthorGuards) -> Int {
+pub fn author_guard_count(v : AuthorGuards) -> Int32 {
   v.entries.length()
 }
 
 ///|
-pub fn author_guard_at(v : AuthorGuards, index : Int) -> AuthorGuard? {
+pub fn author_guard_at(v : AuthorGuards, index : Int32) -> AuthorGuard? {
   v.entries.get(index)
 }
 
@@ -76,12 +77,15 @@ pub fn author_guard_at(v : AuthorGuards, index : Int) -> AuthorGuard? {
 /// Half-open range of original occurrence indices for one local step, in O(1).
 /// An existing step without guards has an empty range; an invalid step is None.
 /// No occurrences are copied or rebound to a different pipeline.
-pub fn author_guard_step_range(v : AuthorGuards, step : Int) -> (Int, Int)? {
+pub fn author_guard_step_range(
+  v : AuthorGuards,
+  step : Int32,
+) -> (Int32, Int32)? {
   v.step_ranges.get(step)
 }
 
 ///|
-pub fn author_guards_usage(v : AuthorGuards) -> (Int, Int) {
+pub fn author_guards_usage(v : AuthorGuards) -> (Int32, Int32) {
   (v.work, v.text)
 }
 
@@ -110,8 +114,8 @@ fn join_guard(value : @join.Guard?) -> @relation.CountValue? {
 /// retain their own occurrences and must be visited by the combined checker.
 pub fn collect_author_guards(
   p : CheckedPipeline,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[AuthorGuards, Issue] {
   try {
     if max_work < 0 || max_text_bytes < 0 {
@@ -134,7 +138,7 @@ pub fn collect_author_guards(
     spend(b, p.source, p.steps.length())
     let entries : Array[AuthorGuard] = []
     // The existing per-step reservation also bounds this retained index.
-    let step_ranges : Array[(Int, Int)] = []
+    let step_ranges : Array[(Int32, Int32)] = []
     for index, step in p.steps {
       let first = entries.length()
       let add = fn(

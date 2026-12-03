@@ -3,9 +3,9 @@
 /// declaration is authenticated with its selected settings file and carries
 /// no successful attempt, typed result, input-read, or exchange authority.
 priv struct NativeModelOutputDeclaration {
-  input : Int
-  stage : Int
-  step : Int
+  input : Int32
+  stage : Int32
+  step : Int32
   task : String
   binding : String
   profile : String
@@ -247,12 +247,12 @@ pub fn native_model_http_output_policies_match(
 ///|
 priv struct NativeRetainedModelDependencyPort {
   declaration : NativeModelOutputDeclaration
-  producer_index : Int
+  producer_index : Int32
   producer : NativeClientMockModelWork
   held : @infer.OutputUse
   artifact : @host.ClientWholeLocalResultArtifact
   manifest : @host.ClientWholeLocalResultManifest
-  position : Int
+  position : Int32
   read : @execution.ProducerRead
   mut reader : @host.ClientInferWholeResultReaderOriginal?
 }
@@ -282,8 +282,8 @@ pub fn NativeClientMockModelWork::requires_model_output_dependencies(
 
 ///|
 fn native_retained_model_dependency_capacity(
-  producers : Int,
-  ports : Int,
+  producers : Int32,
+  ports : Int32,
   in_read~ : Bool,
 ) -> (Int64, Int64)? {
   let producers = producers.to_int64()
@@ -685,7 +685,7 @@ fn native_retained_model_dependency_producers_current(
 /// Lend the exact staged Reader to the existing completed-prefix issuer.
 pub fn NativeClientMockModelWork::model_output_dependency_reader(
   self : Self,
-  input : Int,
+  input : Int32,
 ) -> @host.ClientInferWholeResultReaderOriginal? {
   guard self.provider_role is PortableHttp(receiver) &&
     receiver.dependencies is Some(staged) &&
@@ -840,7 +840,7 @@ fn NativeClientMockModelWork::select_model_output_dependency_original(
   receiver : NativeClientModelHttpWork,
   works : Array[NativeClientMockModelWork],
   completions : Array[@infer.OutputUse?],
-) -> (Int, NativeClientMockModelWork, @infer.OutputUse)? {
+) -> (Int32, NativeClientMockModelWork, @infer.OutputUse)? {
   let mut selected = None
   for index, producer in works {
     let (_, stage, step) = @host.client_infer_occurrence_coordinates(

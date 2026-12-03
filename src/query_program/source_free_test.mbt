@@ -16,7 +16,11 @@ test "source-free SELECT lowers to an independently authored ordinary Program" {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
     for captured_stage in [None, Some("capture")] {
       let context = { ..fixture_context(), captured_stage, inputs: [], }
-      let program = compile(query, context, construction_limits()).unwrap()
+      let program = @query_program.compile(
+        query,
+        context,
+        construction_limits(),
+      ).unwrap()
       assert_eq(semantic(program), semantic(expected))
       match
         @check.check_parsed(program, check_environment(), None, check_limits()) {
@@ -44,7 +48,7 @@ test "quoted values preserve exact text in an independent checked Program" {
       "SELECT \"\\r\" AS cr, \"\\n\" AS lf, \"\\r\\n\" AS crlf, \"é\" AS composed, \"e\\u0301\" AS decomposed, \"\\\\n\" AS slash_n",
       "SELECT '''\\r''' AS cr, '''\n''' AS lf, '\\r' /*join*/ '\\n' AS crlf, r\"é\" AS composed, R'e\u0301' AS decomposed, r'\\n' AS slash_n",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -69,7 +73,7 @@ test "source-free SELECT uses common scopes in Pipe, CTE and sets" {
       "WITH seed AS (SELECT 2 AS x |> WHERE x > 0 |> SELECT x) SELECT x FROM seed",
       "SELECT COUNT(*) AS n", "SELECT x FROM (SELECT 2 AS x) AS seed ORDER BY x",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], captured_stage: Some("capture"), },
       construction_limits(),
@@ -92,7 +96,7 @@ test "source-free witness and SELECT siblings are not visible names" {
       "SELECT 1 AS x, 2 AS X",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -108,7 +112,7 @@ test "source-free witness construction is bounded by normal builder limits" {
   let query = @query.parse_query("SELECT 1 AS x", syntax_limits()).unwrap()
   let limits = construction_limits()
   assert_true(
-    compile(query, fixture_context(), {
+    @query_program.compile(query, fixture_context(), {
       ..limits,
       source: { ..limits.source, max_output_bytes: 1, },
     })

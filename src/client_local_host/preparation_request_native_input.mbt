@@ -7,7 +7,7 @@ fn request_native_tree_units(
   units : Int64,
   values : Int64,
   limits : @syntax.Limits,
-  max_key_units? : Int? = None,
+  max_key_units~ : Int32? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   guard request_native_input_geometry(
       units,
@@ -62,7 +62,7 @@ fn request_native_input_units(
   units : Int64,
   values : Int64,
   limits : @syntax.Limits,
-  max_key_units? : Int? = None,
+  max_key_units~ : Int32? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   guard request_native_tree_units(units, values, limits, max_key_units~)
     is Some(tree) else {
@@ -83,7 +83,7 @@ pub fn[I, T] prepare_request_native_program_input(
   captured : T,
   reader : @source.JsonDataReader[T],
   limits : @syntax.Limits,
-  supplied? : T? = None,
+  supplied~ : T? = None,
 ) -> Result[
   ClientProgramJsonPreparation[I, Unit],
   ClientRequestPreparationIssue,
@@ -259,9 +259,9 @@ fn[I] request_program_index_preparation(
 fn request_native_input_geometry(
   units : Int64,
   values : Int64,
-  max_bytes : Int,
-  max_depth : Int,
-) -> (Int, Int, Int)? {
+  max_bytes : Int32,
+  max_depth : Int32,
+) -> (Int32, Int32, Int32)? {
   if units < 1L || values < 1L || values > units || values > 2147483646L {
     return None
   }
@@ -270,7 +270,7 @@ fn request_native_input_geometry(
   // Text/key units are at most six. 32 covers either per-visited-value case.
   // Key enumeration retains all original keys before a node-limit refusal,
   // so nodes remain bounded by the observed snapshot, not a tighter policy.
-  let maximum = Int::max(1, max_bytes).to_int64()
+  let maximum = Int32::max(1, max_bytes).to_int64()
   let text_units = units - values
   let text_bytes = if text_units > maximum / 6L {
     maximum
@@ -280,6 +280,6 @@ fn request_native_input_geometry(
   let value_bytes = if values > maximum / 32L { maximum } else { 32L * values }
   let bytes = Int64::min(maximum, text_bytes + value_bytes).to_int()
   let nodes = values.to_int()
-  let depth = Int::max(1, Int::min(max_depth, nodes))
+  let depth = Int32::max(1, Int32::min(max_depth, nodes))
   Some((bytes, nodes, depth))
 }

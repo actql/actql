@@ -1,6 +1,6 @@
 ///|
 priv struct BoundedSequencePartial {
-  positions : Array[Int]
+  positions : Array[Int32]
 }
 
 ///|
@@ -33,7 +33,7 @@ fn bounded_sequence_input_available(input : BoundedSequenceInput) -> Bool {
 }
 
 ///|
-fn bounded_sequence_input_row_count(input : BoundedSequenceInput) -> Int? {
+fn bounded_sequence_input_row_count(input : BoundedSequenceInput) -> Int32? {
   match input {
     RelationInput(value) => Some(producer_read_row_count(value))
     EventsInput(value) => @managed_carrier.producer_view_record_count(value)
@@ -43,8 +43,8 @@ fn bounded_sequence_input_row_count(input : BoundedSequenceInput) -> Int? {
 ///|
 fn bounded_sequence_input_cell(
   input : BoundedSequenceInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   match input {
     RelationInput(value) => producer_read_cell(value, row, column)
@@ -105,19 +105,19 @@ priv struct BoundedSequenceState {
   input : BoundedSequenceInput
   input_schema : @schema.Schema
   kernel : @lower.PreparedSequenceMatch
-  key_columns : Array[Int]
-  mut identity_column : Int
-  mut time_column : Int
+  key_columns : Array[Int32]
+  mut identity_column : Int32
+  mut time_column : Int32
   input_names : Array[String]
   output_schema : @schema.Schema
   output_names : Array[String]
-  mut resolve_field : Int
+  mut resolve_field : Int32
   mut metadata_lookup : ChargedRowMetadataLookup?
   mut name_charge : RowNameCharge?
   timestamp : Bool
-  pattern_count : Int
-  per_key_limit : Int
-  output_limit : Int
+  pattern_count : Int32
+  per_key_limit : Int32
+  output_limit : Int32
   engine : @bounded.Control
   control : ControlBudget
   workspace : RowWorkspace
@@ -132,49 +132,49 @@ priv struct BoundedSequenceState {
   mut continuation : BoundedSequenceResume
   mut sort : BoundedIndexSort?
   mut comparison : BoundedCompleteValueComparison?
-  mut compare_left : Int
-  mut compare_right : Int
+  mut compare_left : Int32
+  mut compare_right : Int32
   mut compare_kind : BoundedSequenceComparisonKind?
-  mut compare_column : Int
-  mut identity_order : Array[Int]
-  mut ordered : Array[Int]
+  mut compare_column : Int32
+  mut identity_order : Array[Int32]
+  mut ordered : Array[Int32]
   clocks : Array[Int64]
-  predicates : Array[Array[Int]]
-  predicate_entries : Ref[Int]
-  mut predicate_initialize_pattern : Int
-  mut predicate_initialize_row : Int
-  mut identity_row : Int
-  mut unique_index : Int
-  mut group_start : Int
-  mut group_end : Int
-  mut group_match_start : Int
-  mut cursor : Int
-  mut position : Int
-  mut pattern : Int
-  mut prior_index : Int
-  mut per_key_start : Int
-  selected : Array[Int]
+  predicates : Array[Array[Int32]]
+  predicate_entries : Ref[Int32]
+  mut predicate_initialize_pattern : Int32
+  mut predicate_initialize_row : Int32
+  mut identity_row : Int32
+  mut unique_index : Int32
+  mut group_start : Int32
+  mut group_end : Int32
+  mut group_match_start : Int32
+  mut cursor : Int32
+  mut position : Int32
+  mut pattern : Int32
+  mut prior_index : Int32
+  mut per_key_start : Int32
+  selected : Array[Int32]
   partials : Array[Array[BoundedSequencePartial]]
   row_matches : Array[Bool]
   matches : Array[BoundedSequencePartial]
-  mut copy_source : Array[Int]?
-  mut copy_positions : Array[Int]
-  mut copy_index : Int
-  mut copy_extra : Int?
+  mut copy_source : Array[Int32]?
+  mut copy_positions : Array[Int32]
+  mut copy_index : Int32
+  mut copy_extra : Int32?
   mut copy_kind : BoundedSequenceCopy
-  mut copy_reserved : Int
+  mut copy_reserved : Int32
   predicate_input : Array[(String, Value)]
-  mut predicate_field : Int
-  mut predicate_position : Int
-  mut predicate_pattern : Int
+  mut predicate_field : Int32
+  mut predicate_position : Int32
+  mut predicate_pattern : Int32
   mut predicate_execution : PredicateExpressionExecution?
-  mut output_match : Int
-  mut output_column : Int
-  mut output_key : Int
-  mut output_pattern : Int
-  mut output_name_offset : Int
+  mut output_match : Int32
+  mut output_column : Int32
+  mut output_key : Int32
+  mut output_pattern : Int32
+  mut output_name_offset : Int32
   mut output_key_started : Bool
-  mut output_label_part : Int
+  mut output_label_part : Int32
   mut output_label_started : Bool
   output_label_charge : BoundedTextCharge
   mut output_scope : SlotScope?
@@ -219,25 +219,25 @@ pub enum BoundedSequenceMatchPoll {
   BoundedSequenceMatchComplete(
     CompletedOutput,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   BoundedSequenceMatchFailed(
     BoundedSequenceMatchIssue,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   BoundedSequenceMatchStopped(
     @bounded.StopReason,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
 }
 
 ///|
 fn bounded_sequence_failure(
   issue : BoundedSequenceMatchIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedSequenceMatchIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -352,10 +352,10 @@ fn cleanup_bounded_sequence_state(state : BoundedSequenceState) -> Bool {
 ///|
 fn bounded_sequence_compare_value(
   state : BoundedSequenceState,
-  left : Int,
-  right : Int,
-  column : Int,
-) -> Result[Int?, BoundedSequenceMatchIssue] {
+  left : Int32,
+  right : Int32,
+  column : Int32,
+) -> Result[Int32?, BoundedSequenceMatchIssue] {
   guard bounded_sequence_input_cell(state.input, left, column) is Some(a) &&
     bounded_sequence_input_cell(state.input, right, column) is Some(b) else {
     return Err(InvalidExecution)
@@ -370,7 +370,7 @@ fn bounded_sequence_compare_value(
     state.comparison = Some(bounded_complete_value_comparison())
   }
   if state.comparison is Some(cursor) {
-    let result : Result[Int?, BoundedSequenceMatchIssue] = bounded_complete_value_comparison_step(
+    let result : Result[Int32?, BoundedSequenceMatchIssue] = bounded_complete_value_comparison_step(
       cursor,
       a,
       b,
@@ -391,9 +391,9 @@ fn bounded_sequence_compare_value(
 ///|
 fn bounded_sequence_compare_identity(
   state : BoundedSequenceState,
-  left : Int,
-  right : Int,
-) -> Result[Int?, RowIssue] {
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, RowIssue] {
   if !begin_bounded_sequence_comparison(state, left, right, IdentityComparison) {
     return Err(InvalidRows)
   }
@@ -417,9 +417,9 @@ fn bounded_sequence_compare_identity(
 ///|
 fn bounded_sequence_compare_order(
   state : BoundedSequenceState,
-  left : Int,
-  right : Int,
-) -> Result[Int?, RowIssue] {
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, RowIssue] {
   if !begin_bounded_sequence_comparison(state, left, right, OrderedComparison) {
     return Err(InvalidRows)
   }
@@ -472,7 +472,7 @@ fn bounded_sequence_compare_order(
 ///|
 fn bounded_sequence_start_sort(
   state : BoundedSequenceState,
-  compare : (Int, Int) -> Result[Int?, RowIssue],
+  compare : (Int32, Int32) -> Result[Int32?, RowIssue],
 ) -> Bool {
   guard bounded_sequence_input_row_count(state.input) is Some(count) else {
     return false
@@ -488,8 +488,8 @@ fn bounded_sequence_start_sort(
 ///|
 fn bounded_sequence_same_key(
   state : BoundedSequenceState,
-  left_position : Int,
-  right_position : Int,
+  left_position : Int32,
+  right_position : Int32,
 ) -> Result[Bool?, BoundedSequenceMatchIssue] {
   let left = state.ordered[left_position]
   let right = state.ordered[right_position]
@@ -523,8 +523,8 @@ fn bounded_sequence_same_key(
 ///|
 fn bounded_sequence_cached_predicate(
   state : BoundedSequenceState,
-  position : Int,
-  pattern : Int,
+  position : Int32,
+  pattern : Int32,
 ) -> Bool? {
   let row = state.ordered[position]
   if state.predicates[pattern][row] < 0 {
@@ -537,8 +537,8 @@ fn bounded_sequence_cached_predicate(
 ///|
 fn bounded_sequence_request_predicate(
   state : BoundedSequenceState,
-  position : Int,
-  pattern : Int,
+  position : Int32,
+  pattern : Int32,
   continuation : BoundedSequenceResume,
 ) -> Unit {
   state.predicate_position = position
@@ -598,7 +598,7 @@ fn bounded_sequence_resume_predicate(state : BoundedSequenceState) -> Unit {
 ///|
 fn bounded_sequence_append_match(
   state : BoundedSequenceState,
-  positions : Array[Int],
+  positions : Array[Int32],
 ) -> Result[Unit, BoundedSequenceMatchIssue] {
   if state.matches.length() - state.per_key_start >= state.per_key_limit ||
     state.matches.length() >= state.output_limit ||
@@ -682,7 +682,7 @@ fn bounded_sequence_within(first : Int64, last : Int64, within : Int64) -> Bool 
 ///|
 fn bounded_sequence_step(
   state : BoundedSequenceState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedSequenceMatchIssue] {
   let mut used = 0
@@ -1823,14 +1823,14 @@ fn start_bounded_sequence_match_input(
   generated : GeneratedSequence,
   input : BoundedSequenceInput,
   schema : @schema.Schema,
-  step : Int,
+  step : Int32,
   trusted_inputs : Array[TrustedOutputInput],
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedSequenceMatchExecution, BoundedSequenceMatchIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -1875,7 +1875,7 @@ fn start_bounded_sequence_match_input(
   if !reserve_slots(workspace, metadata) {
     return Err(Rows(RowLimit))
   }
-  let key_columns : Array[Int] = []
+  let key_columns : Array[Int32] = []
   let mut output_limit = match @lower.sequence_match_output_limit(kernel) {
     Some(value) => Int64::min(value, max_rows.to_int64()).to_int()
     None => max_rows
@@ -2024,12 +2024,12 @@ pub fn start_bounded_sequence_match(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedSequenceMatchExecution, BoundedSequenceMatchIssue] {
   let sequence = generated.sequence
   let owner = @lower.sequence_owner(sequence)
@@ -2060,12 +2060,12 @@ pub fn start_bounded_sequence_match_events(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : @managed_carrier.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedSequenceMatchExecution, BoundedSequenceMatchIssue] {
   let sequence = generated.sequence
   let owner = @lower.sequence_owner(sequence)
@@ -2103,7 +2103,7 @@ pub fn start_bounded_sequence_match_events(
 ///|
 pub fn advance_bounded_sequence_match(
   value : BoundedSequenceMatchExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedSequenceMatchPoll, BoundedSequenceMatchIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {runtimeIsBoxedSome, runtimeField, runtimeUnboxedReferenceOption} from '../../../host-common/compiler-binding.generated.mjs';
+import {runtimeUnboxedReferenceOption} from '../../../host-common/compiler-binding.generated.mjs';
 import type {RowEffectMember} from '../../../../packages/local-node/connector-installation.js';
 
 type BodyBounds = readonly [maxInputBytes: number, maxNodes: number, maxDepth: number, maxFields: number,
@@ -151,13 +151,12 @@ export function createHubSpotUpdateRequestAdapter({moon, origin, portalId, conne
     return Object.freeze({request: carrier, requestCid});
   };
   const assertFinalized = (request: unknown, requestTag?: string) => {
-    const original = get(request), marker = native.hubspotRecordBatchMarkerFields(original.batch);
+    const original = get(request), fields = native.hubspotRecordBatchMarkerFields(original.batch);
     if (original.requestTag !== requestTag || !cidPattern.test(requestTag ?? '') ||
-        !runtimeIsBoxedSome(marker) || native.hubspotRecordBatchCount(original.batch) !== 1) {
+        !Array.isArray(fields) || native.hubspotRecordBatchCount(original.batch) !== 1) {
       fail('HubSpotUpdateRequestNotFinalized');
     }
-    const fields = runtimeField(marker, 0);
-    if (!Array.isArray(fields) || fields.length !== 2 || fields[0] !== original.selected.markerProperty ||
+    if (fields.length !== 2 || fields[0] !== original.selected.markerProperty ||
         fields[1] !== requestTag || native.hubspotRecordBatchBody(original.batch) !== original.body) {
       fail('HubSpotUpdateRequestNotFinalized');
     }

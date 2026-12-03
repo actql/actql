@@ -34,15 +34,15 @@ fn emit_result_plan_ref(
 /// Projection and order are selected from the Result owner, not Host JSON.
 fn issue_client_result_plan_parts(
   owner : PreparedClientProgram,
-  result : Int,
+  result : Int32,
   producer_node : String,
   producer_port : String,
   producer_contract : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  infer_output? : (ClientInferOccurrence, Int)? = None,
-  serialization_output? : @lower.PreparedSerialization? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  infer_output~ : (ClientInferOccurrence, Int32)? = None,
+  serialization_output~ : @lower.PreparedSerialization? = None,
 ) -> Result[ClientResultPlanParts, ClientResultPlanPartsIssue] {
   if infer_output is Some((inference, selected)) {
     // A direct root must not bypass the same original correspondence merely

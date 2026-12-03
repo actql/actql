@@ -35,8 +35,8 @@ fn installed_source_listing_policy(
 pub fn select_installed_source_input(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
   let identity = @publication_host.prepared_client_identity(prepared)
   if identity.program_definition_cid !=
@@ -81,8 +81,8 @@ pub fn select_installed_source_input(
 fn installed_terminal_serialization_whole_source(
   prepared : @publication_host.PreparedClientProgram,
   graph : @strategy.CheckedDAG,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Bool {
   guard @publication_host.prepared_client_serialization_occurrences(prepared)
     is [(task, _)] &&
@@ -132,8 +132,8 @@ fn installed_terminal_serialization_whole_source(
 pub fn select_installed_effect_source_input(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
   if !installed_effect_managed_request_matches(prepared, request) {
     return Err(ForeignOriginal)
@@ -148,8 +148,8 @@ pub fn select_installed_effect_source_input(
 ///|
 fn select_installed_source_input_graph(
   graph : @strategy.CheckedDAG,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
   guard @context.program_identity_stage_requests(
       @checked.source_identity(@strategy.graph_program(graph)),
@@ -169,11 +169,11 @@ fn select_installed_source_input_graph(
 /// constructors. Source row/page policy is retained exactly as configured;
 /// this DATA neither admits resources nor grants a physical read.
 pub fn installed_row_input_policy(
-  max_rows : Int,
-  max_page_bytes : Int,
-  max_page_nodes : Int,
-  max_page_depth : Int,
-  max_page_rows : Int,
+  max_rows : Int32,
+  max_page_bytes : Int32,
+  max_page_nodes : Int32,
+  max_page_depth : Int32,
+  max_page_rows : Int32,
 ) -> @row_source_host.RowInputLimits {
   {
     max_rows,
@@ -206,12 +206,12 @@ pub fn installed_row_input_policy(
 /// actual page and retained input still grows the SAME Request reservation.
 /// Explicit RowInputLimits callers keep their independently selected bounds.
 pub fn installed_source_row_input_policy(
-  max_pages : Int,
-  max_rows : Int,
-  max_page_bytes : Int,
-  max_page_nodes : Int,
-  max_page_depth : Int,
-  max_page_rows : Int,
+  max_pages : Int32,
+  max_rows : Int32,
+  max_page_bytes : Int32,
+  max_page_nodes : Int32,
+  max_page_depth : Int32,
+  max_page_rows : Int32,
 ) -> Result[@row_source_host.RowInputLimits, ClientInstalledManagedRunIssue] {
   if max_pages <= 0 || max_page_bytes <= 0 {
     return Err(Unsupported)
@@ -248,7 +248,7 @@ pub fn prepare_installed_whole_source_capacity(
   contracts : ClientInstalledSequenceContracts,
   limits : @row_source_host.RowInputLimits,
   provider : @execution.ExecutionCapacity?,
-  serialization? : @publication_host.ClientSerializationPlanGraph? = None,
+  serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   prepare_installed_whole_source_capacity_original(
     prepared,
@@ -269,7 +269,7 @@ pub fn prepare_installed_catalog_whole_source_capacity(
   original : @sourceviews.SourceAcquisition,
   contracts : ClientInstalledSequenceContracts,
   limits : @row_source_host.RowInputLimits,
-  serialization? : @publication_host.ClientSerializationPlanGraph? = None,
+  serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   // This installed table binding has no parameterized Source Request compiler.
   // Preserve that checked payload by refusing it, never by dropping fields.
@@ -298,8 +298,8 @@ fn prepare_installed_whole_source_capacity_original(
   contracts : ClientInstalledSequenceContracts,
   limits : @row_source_host.RowInputLimits,
   provider : @execution.ExecutionCapacity?,
-  serialization? : @publication_host.ClientSerializationPlanGraph? = None,
-  input_only? : Bool = false,
+  serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
+  input_only~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   let stage = @sourceviews.declaration(
       @sourceviews.mode_input(@sourceviews.source_acquisition_mode(original)),
@@ -767,7 +767,7 @@ pub fn begin_installed_managed_whole_source_read_at(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   declaration : @row_source_host.RowDeclaration,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     ClientInstalledSourceRead,
@@ -794,7 +794,7 @@ fn begin_installed_managed_whole_source_read_original(
   request : @publication_host.ClientRequestIdentity,
   declaration : @row_source_host.RowDeclaration?,
   expected : ClientInstalledWholeSourceCapacity?,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     ClientInstalledSourceRead,
@@ -851,7 +851,7 @@ pub fn start_installed_whole_source_read_rows(
   original_stop : (@row_source_host.RowAttempt) -> Bool,
   transfer_bytes : Int64,
   execution_bytes : Int64,
-  expected_ledger? : @resources.Ledger? = None,
+  expected_ledger~ : @resources.Ledger? = None,
 ) -> Result[@row_source_host.RowRun, ClientInstalledSourceReadIssue] {
   let ledger = match require_installed_source_read_current(read) {
     Ok(value) => value
@@ -900,7 +900,7 @@ pub fn prepare_installed_managed_whole_source_plan(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  runtime_admission? : Bool = false,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_whole_source_plan_owned(
     prepared,
@@ -943,7 +943,7 @@ pub fn prepare_installed_managed_whole_source_plan_at_query_time(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  runtime_admission? : Bool = false,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   guard invocation is Some((original, original_request, compiled, definition)) &&
     physical_equal(original_request, request) else {
@@ -989,7 +989,7 @@ fn prepare_installed_managed_whole_source_plan_owned(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  runtime_admission? : Bool = false,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_whole_sources_plan(
     prepared,
@@ -1025,8 +1025,8 @@ pub fn prepare_installed_managed_whole_sources_plan(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  runtime_admission? : Bool = false,
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if sources.is_empty() {
     return Err(Unsupported)
@@ -1071,7 +1071,7 @@ pub fn prepare_installed_managed_whole_sources_plan_at_query_time(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  runtime_admission? : Bool = false,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   guard invocation is Some((original, original_request, compiled, definition)) &&
     physical_equal(original_request, request) else {
@@ -1108,7 +1108,7 @@ pub fn render_installed_catalog_source_sql(
   capacity : ClientInstalledWholeSourceCapacity,
   database_schema : String,
   table : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @row_source_host.RowHostIssue] {
   if @sourceviews.parameterized_request_field_count(
       @sourceviews.source_acquisition_request(capacity.original),

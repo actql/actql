@@ -3,10 +3,10 @@
 /// binary64 conversion.
 fn coefficient_magnitude_compare(
   left : String,
-  left_start : Int,
+  left_start : Int32,
   right : String,
-  right_start : Int,
-) -> Int {
+  right_start : Int32,
+) -> Int32 {
   let left_count = left.length() - left_start
   let right_count = right.length() - right_start
   if left_count != right_count {
@@ -42,11 +42,11 @@ fn add_decimal_coefficients(
   let right_start = if right_negative { 1 } else { 0 }
   let left_count = left.length() - left_start
   let right_count = right.length() - right_start
-  let capacity = Int::max(left_count, right_count) + 1
+  let capacity = Int32::max(left_count, right_count) + 1
   if !spend_control(control, capacity) || !reserve_slots(workspace, capacity) {
     return Err(RowLimit)
   }
-  let reverse : Array[Int] = []
+  let reverse : Array[Int32] = []
   let mut negative = false
   if left_negative == right_negative {
     negative = left_negative

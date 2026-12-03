@@ -6,15 +6,16 @@ priv struct NativePublicationStampOwner {
 }
 
 ///|
+#derive(Eq)
 priv struct NativeCommittedResultSelection {
   namespace_id : String
   authority_scope_cid : String
   run_definition_cid : String
   result_name : String
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-} derive(Eq)
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
 
 ///|
 struct NativeCommittedResultFact {
@@ -24,7 +25,7 @@ struct NativeCommittedResultFact {
 }
 
 ///|
-extern "C" fn native_publication_result_timing_count(tag : Int) -> Unit = "actql_native_timing_count"
+extern "C" fn native_publication_result_timing_count(tag : Int32) -> Unit = "actql_native_timing_count"
 
 ///|
 /// Whether this is the installed AQLP Store. Its independent physical Read
@@ -232,10 +233,10 @@ pub fn Store::resolve_stamped_committed_result(
   authority_scope_cid : String,
   run_definition_cid : String,
   result_name : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prior? : NativeCommittedResultFact? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prior~ : NativeCommittedResultFact? = None,
 ) -> Result[
   (NativeCommittedResult?, NativeCommittedResultFact?),
   NativePublicationStoreIssue,

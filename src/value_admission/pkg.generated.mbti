@@ -18,23 +18,23 @@ pub fn admit(@value_contract.Contract, @decode_core.Cursor, Limits) -> Result[Ch
 
 pub fn admit_host(ReferenceIssuer, @value_contract.Contract, @decode_core.Cursor, Limits, ReferenceLimits, wire? : Bool) -> Result[CheckedValue, Issue]
 
-pub fn admit_host_usage(ReferenceIssuer, @value_contract.Contract, @decode_core.Cursor, Limits, ReferenceLimits, wire? : Bool) -> Result[(CheckedValue, Int, Int), Issue]
+pub fn admit_host_usage(ReferenceIssuer, @value_contract.Contract, @decode_core.Cursor, Limits, ReferenceLimits, wire? : Bool) -> Result[(CheckedValue, Int32, Int32), Issue]
 
-pub fn admit_json_literal(String, Limits) -> Result[(CheckedValue, Int, Int), JsonLiteralIssue]
+pub fn admit_json_literal(String, Limits) -> Result[(CheckedValue, Int32, Int32), JsonLiteralIssue]
 
-pub fn admit_number_usage(@value_contract.Contract, @decode_core.Cursor, Limits) -> Result[(CheckedValue, Int, Int), Issue]
+pub fn admit_number_usage(@value_contract.Contract, @decode_core.Cursor, Limits) -> Result[(CheckedValue, Int32, Int32), Issue]
 
-pub fn admit_usage(@value_contract.Contract, @decode_core.Cursor, Limits, authored_fields? : Bool) -> Result[(CheckedValue, Int, Int), Issue]
+pub fn admit_usage(@value_contract.Contract, @decode_core.Cursor, Limits, authored_fields? : Bool) -> Result[(CheckedValue, Int32, Int32), Issue]
 
 pub fn admit_wire(@value_contract.Contract, @decode_core.Cursor, Limits) -> Result[CheckedValue, Issue]
 
-pub fn advance_bounded_key_comparison(BoundedKeyComparison, Int) -> Result[BoundedKeyComparisonPoll, KeyOrderIssue]
+pub fn advance_bounded_key_comparison(BoundedKeyComparison, Int32) -> Result[BoundedKeyComparisonPoll, KeyOrderIssue]
 
 pub fn advance_canonical_conversion(CanonicalConversion) -> CanonicalConversionPoll
 
-pub fn advance_complete_equality(CompleteEquality, Int) -> CompleteEqualityPoll
+pub fn advance_complete_equality(CompleteEquality, Int32) -> CompleteEqualityPoll
 
-pub fn advance_complete_order(CompleteOrder, Int) -> CompleteOrderPoll
+pub fn advance_complete_order(CompleteOrder, Int32) -> CompleteOrderPoll
 
 pub fn advance_json_admission(JsonAdmission) -> JsonAdmissionPoll
 
@@ -50,7 +50,7 @@ pub fn advance_wire_emit(WireEmitCursor) -> Bool raise @encode_core.EncodeFailur
 
 pub fn append_array_item(ArrayBuilder, Value) -> Bool
 
-pub fn append_contract_object_field(ObjectBuilder, Int, Value) -> Bool
+pub fn append_contract_object_field(ObjectBuilder, Int32, Value) -> Bool
 
 pub fn append_object_field(ObjectBuilder, String, Value) -> Bool
 
@@ -66,11 +66,11 @@ pub fn bind_reference_reissuer((@value_contract.Contract, String) -> ReferenceVa
 
 pub fn boolean_value(Bool) -> Value
 
-pub fn bytes_at(BinaryValue, Int) -> Byte?
+pub fn bytes_at(BinaryValue, Int32) -> Byte?
 
-pub fn bytes_count(BinaryValue) -> Int
+pub fn bytes_count(BinaryValue) -> Int32
 
-pub fn bytes_value(Bytes, Int) -> Value?
+pub fn bytes_value(Bytes, Int32) -> Value?
 
 pub fn bytes_wire_text(BinaryValue) -> String
 
@@ -98,7 +98,7 @@ pub fn cancel_vector_value(VectorBuilder) -> Bool
 
 pub fn cancel_wire_emit(WireEmitCursor) -> Unit
 
-pub fn canonical_scalar_text(CheckedValue, Int) -> String?
+pub fn canonical_scalar_text(CheckedValue, Int32) -> String?
 
 pub fn checked_boolean_value(Bool, @value_contract.Contract) -> CheckedValue?
 
@@ -116,35 +116,35 @@ pub fn checked_timestamp_conversion(String, @value_contract.Contract) -> Checked
 
 pub fn checked_timestamp_value(String, @value_contract.Contract) -> CheckedValue?
 
-pub fn compare_author_order_values(CheckedValue, CheckedValue) -> Result[Int, KeyOrderIssue]
+pub fn compare_author_order_values(CheckedValue, CheckedValue) -> Result[Int32, KeyOrderIssue]
 
-pub fn compare_group_key_values(CheckedValue, CheckedValue) -> Result[Int, KeyOrderIssue]
+pub fn compare_group_key_values(CheckedValue, CheckedValue) -> Result[Int32, KeyOrderIssue]
 
-pub fn compare_key_values(CheckedValue, CheckedValue) -> Result[Int, KeyOrderIssue]
+pub fn compare_key_values(CheckedValue, CheckedValue) -> Result[Int32, KeyOrderIssue]
 
-pub fn compare_present_key_values(CheckedValue, CheckedValue) -> Result[Int, KeyOrderIssue]
+pub fn compare_present_key_values(CheckedValue, CheckedValue) -> Result[Int32, KeyOrderIssue]
 
-pub fn compare_timestamp_text(String, String) -> Int?
+pub fn compare_timestamp_text(String, String) -> Int32?
 
-pub fn complete_equality_next_frame_bound(CompleteEquality) -> Int
+pub fn complete_equality_next_frame_bound(CompleteEquality) -> Int32
 
-pub fn complete_equality_pending_frames(CompleteEquality) -> Int
+pub fn complete_equality_pending_frames(CompleteEquality) -> Int32
 
 pub fn complete_order_key(CheckedValue, Limits) -> Result[String, CompleteOrderIssue]
 
 pub fn contract_value_body_construction_inventory(@value_contract.Contract, @decode_core.SubtreeConstructionGeometry) -> ParameterValueBodyConstructionInventory?
 
-pub fn contract_value_phase_construction_inventory(@value_contract.Contract, @decode_core.SubtreeConstructionGeometry, Int64, Int) -> ParameterValuePhaseConstructionInventory?
+pub fn contract_value_phase_construction_inventory(@value_contract.Contract, @decode_core.SubtreeConstructionGeometry, Int64, Int32) -> ParameterValuePhaseConstructionInventory?
 
-pub fn decimal_from_coefficient(String, Int, Int) -> Value?
+pub fn decimal_from_coefficient(String, Int32, Int32) -> Value?
 
 pub fn decimal_wire_text(DecimalValue) -> String
 
-pub fn decode_canonical_base64(StringView, Int) -> Bytes?
+pub fn decode_canonical_base64(StringView, Int32) -> Bytes?
 
-pub fn[T] element_at(FrozenArray[T], Int) -> T?
+pub fn[T] element_at(FrozenArray[T], Int32) -> T?
 
-pub fn[T] element_count(FrozenArray[T]) -> Int
+pub fn[T] element_count(FrozenArray[T]) -> Int32
 
 pub fn[T] elements(FrozenArray[T]) -> Array[T]
 
@@ -156,7 +156,7 @@ pub fn encode_canonical_base64(BytesView) -> String
 
 pub fn epoch_milliseconds_timestamp(Int64) -> String?
 
-pub fn epoch_parts_timestamp(Int64, Int) -> String?
+pub fn epoch_parts_timestamp(Int64, Int32) -> String?
 
 pub fn event_time_milliseconds(CheckedValue, Bool) -> Double?
 
@@ -172,11 +172,11 @@ pub fn issue_reference(ReferenceIssuer, @value_contract.Contract, String, Refere
 
 pub fn json_payload(Value) -> Value?
 
-pub fn normalize_decimal_text(String, Int, Int, Int) -> Result[String, DecimalTextIssue]
+pub fn normalize_decimal_text(String, Int32, Int32, Int32) -> Result[String, DecimalTextIssue]
 
 pub fn normalize_sql_timestamp_literal(String) -> String?
 
-pub fn normalize_timestamp_text(String, Int) -> String?
+pub fn normalize_timestamp_text(String, Int32) -> String?
 
 pub fn null_value() -> Value
 
@@ -186,25 +186,25 @@ pub fn object_value(Array[(String, Value)]) -> Value?
 
 pub fn parameter_syntax_value_body_construction_inventory(@value_contract.ParameterSyntax, @decode_core.SubtreeConstructionGeometry) -> ParameterValueBodyConstructionInventory?
 
-pub fn parameter_syntax_value_phase_construction_inventory(@value_contract.ParameterSyntax, @decode_core.SubtreeConstructionGeometry, Int64, Int) -> ParameterValuePhaseConstructionInventory?
+pub fn parameter_syntax_value_phase_construction_inventory(@value_contract.ParameterSyntax, @decode_core.SubtreeConstructionGeometry, Int64, Int32) -> ParameterValuePhaseConstructionInventory?
 
 pub fn parameter_value_body_construction_inventory(@value_contract.ParameterType, @decode_core.SubtreeConstructionGeometry) -> ParameterValueBodyConstructionInventory?
 
-pub fn prepare_array_value(Int) -> ArrayBuilder?
+pub fn prepare_array_value(Int32) -> ArrayBuilder?
 
 pub fn prepare_contract_object_value(@value_contract.Contract) -> ObjectBuilder?
 
-pub fn prepare_object_value(Int, data_keys? : Bool) -> ObjectBuilder?
+pub fn prepare_object_value(Int32, data_keys? : Bool) -> ObjectBuilder?
 
-pub fn prepare_vector_value(Int) -> VectorBuilder?
+pub fn prepare_vector_value(Int32) -> VectorBuilder?
 
-pub fn recheck_json_payload_usage(Value, Limits) -> (CheckedValue, Int, Int)?
+pub fn recheck_json_payload_usage(Value, Limits) -> (CheckedValue, Int32, Int32)?
 
-pub fn recheck_pending_frames(RecheckCursor) -> Int
+pub fn recheck_pending_frames(RecheckCursor) -> Int32
 
 pub fn recheck_runtime_value(Value, @value_contract.Contract, Limits) -> CheckedValue?
 
-pub fn recheck_runtime_value_usage(Value, @value_contract.Contract, Limits, max_work? : Int?) -> (CheckedValue, Int, Int)?
+pub fn recheck_runtime_value_usage(Value, @value_contract.Contract, Limits, max_work? : Int32?) -> (CheckedValue, Int32, Int32)?
 
 pub fn reference_available(ReferenceValue) -> Bool
 
@@ -212,7 +212,7 @@ pub fn reference_compatible(ReferenceValue, @value_contract.Contract) -> Bool
 
 pub fn reference_content_metadata(ReferenceValue) -> (String, @canonical_json.CanonicalValue)?
 
-pub fn reference_contract_value_node_bound(@value_contract.Contract) -> Int?
+pub fn reference_contract_value_node_bound(@value_contract.Contract) -> Int32?
 
 pub fn reference_identity_cid(ReferenceValue) -> String
 
@@ -224,7 +224,7 @@ pub fn reference_wire(ReferenceValue) -> String
 
 pub fn signed64_comparison_literal_value(Double) -> Value?
 
-pub fn signed64_progression_count(Int64, Int64, Int64) -> Int?
+pub fn signed64_progression_count(Int64, Int64, Int64) -> Int32?
 
 pub fn signed64_value(Int64) -> Value
 
@@ -242,7 +242,7 @@ pub fn start_canonical_conversion(@canonical_json.CanonicalValue, Limits, contra
 
 pub fn start_complete_equality(CheckedValue, CheckedValue, Limits) -> Result[CompleteEquality, CompleteEqualityIssue]
 
-pub fn start_complete_order(CheckedValue, Limits, max_output_bytes? : Int?) -> Result[CompleteOrder, CompleteOrderIssue]
+pub fn start_complete_order(CheckedValue, Limits, max_output_bytes? : Int32?) -> Result[CompleteOrder, CompleteOrderIssue]
 
 pub fn start_host_typed_admission(ReferenceIssuer, @value_contract.Contract, @decode_core.Cursor, Limits, ReferenceLimits, wire? : Bool) -> Result[TypedAdmission, Issue]
 
@@ -256,15 +256,15 @@ pub fn start_recheck_runtime_value(Value, @value_contract.Contract, Limits) -> R
 
 pub fn start_reference_admission(ReferenceIssuer, @value_contract.Contract, @decode_core.Cursor, ReferenceLimits) -> Result[ReferenceAdmission, ReferenceIssue]
 
-pub fn start_scalar_text(CheckedValue, Int) -> ScalarText?
+pub fn start_scalar_text(CheckedValue, Int32) -> ScalarText?
 
 pub fn start_typed_admission(@value_contract.Contract, @decode_core.Cursor, Limits, wire? : Bool, authored_fields? : Bool) -> Result[TypedAdmission, Issue]
 
 pub fn start_wire_emit(Value, @encode_core.Writer) -> WireEmitCursor
 
-pub fn text_value(String, Int) -> Value?
+pub fn text_value(String, Int32) -> Value?
 
-pub fn timestamp_components_valid(Int, Int, Int, Int, Int, Int) -> Bool
+pub fn timestamp_components_valid(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
 
 pub fn timestamp_epoch_milliseconds(String) -> Int64?
 
@@ -276,19 +276,19 @@ pub fn timestamp_order_text(String) -> String?
 
 pub fn typed_key_order_text(CheckedValue) -> Result[String, KeyOrderIssue]
 
-pub fn wire_emit_bounded_construction_inventory(Int) -> WireEmitConstructionInventory?
+pub fn wire_emit_bounded_construction_inventory(Int32) -> WireEmitConstructionInventory?
 
-pub fn wire_emit_fragment_byte_bound() -> Int
+pub fn wire_emit_fragment_byte_bound() -> Int32
 
 pub fn wire_emit_next_construction_inventory(WireEmitCursor) -> WireEmitConstructionInventory?
 
 pub fn wire_emit_next_reference(WireEmitCursor) -> ReferenceValue?
 
-pub fn wire_emit_pending_frames(WireEmitCursor) -> Int
+pub fn wire_emit_pending_frames(WireEmitCursor) -> Int32
 
 pub fn wire_emit_start_construction_inventory() -> WireEmitConstructionInventory
 
-pub fn wire_emit_workspace_construction_inventory(Int) -> WireEmitConstructionInventory?
+pub fn wire_emit_workspace_construction_inventory(Int32) -> WireEmitConstructionInventory?
 
 // Errors
 
@@ -302,8 +302,8 @@ pub struct BinaryValue {
 type BoundedKeyComparison
 
 pub enum BoundedKeyComparisonPoll {
-  KeyComparisonContinue(work~ : Int)
-  KeyComparisonComplete(order~ : Int, work~ : Int)
+  KeyComparisonContinue(work~ : Int32)
+  KeyComparisonComplete(order~ : Int32, work~ : Int32)
 }
 
 type CanonicalConversion
@@ -321,55 +321,60 @@ pub struct CheckedValue {
 
 type CompleteEquality
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CompleteEqualityIssue {
   InvalidCompleteEqualityLimits
   CompleteEqualityLimit
   CompleteEqualityReferenceUnavailable
   CompleteEqualityReferenceDomain
   CompleteEqualityTerminal
-} derive(Eq, @debug.Debug)
+}
 
 pub enum CompleteEqualityPoll {
-  EqualityContinue(work~ : Int)
-  EqualityComplete(equal~ : Bool, work~ : Int)
-  EqualityFailed(CompleteEqualityIssue, work~ : Int)
+  EqualityContinue(work~ : Int32)
+  EqualityComplete(equal~ : Bool, work~ : Int32)
+  EqualityFailed(CompleteEqualityIssue, work~ : Int32)
 }
 
 type CompleteOrder
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CompleteOrderIssue {
   InvalidCompleteOrderLimits
   CompleteOrderLimit
   CompleteOrderReferenceUnavailable
-} derive(Eq, @debug.Debug)
-
-pub enum CompleteOrderPoll {
-  OrderContinue(work~ : Int)
-  OrderComplete(String, bytes~ : Int, work~ : Int)
-  OrderFailed(CompleteOrderIssue, work~ : Int)
 }
 
+pub enum CompleteOrderPoll {
+  OrderContinue(work~ : Int32)
+  OrderComplete(String, bytes~ : Int32, work~ : Int32)
+  OrderFailed(CompleteOrderIssue, work~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DecimalTextIssue {
   InvalidLimits
   InputLimit
   InvalidFormat
   OutOfRange
   BeyondScale
-} derive(Eq, @debug.Debug)
+}
 
 pub struct DecimalValue {
   coefficient : String
-  precision : Int
-  scale : Int
+  precision : Int32
+  scale : Int32
 }
 
 type FrozenArray[T]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   Decode(@decode_core.Issue)
-  ValueIssue(IssueKind, path~ : Array[@source_value.PathSegment], span~ : @source_span.Span)
-} derive(Eq, @debug.Debug)
+  ValueIssue(IssueKind, path~ : FixedArray[@source_value.PathSegment], span~ : @source_span.Span)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   WrongType
@@ -389,36 +394,40 @@ pub(all) enum IssueKind {
   BudgetExceeded
   InvalidSigned64
   InvalidBytes
-} derive(Eq, @debug.Debug)
+}
 
 type JsonAdmission
 
 pub enum JsonAdmissionPoll {
   JsonAdmissionContinue
-  JsonAdmissionComplete(CheckedValue, Int, Int)
+  JsonAdmissionComplete(CheckedValue, Int32, Int32)
   JsonAdmissionFailed(Issue)
   JsonAdmissionTerminal
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum JsonLiteralIssue {
   JsonLiteralParse(@source_value.ParseError)
   JsonLiteralAdmission(Issue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum KeyOrderIssue {
   InvalidKey
   UnavailableReference
   DifferentReferenceDomain
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+}
 
 type ObjectBuilder
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ParameterValueBodyConstructionInventory {
   values : @decode_shape.CollectionConstructionInventory
   traversal : @decode_shape.CollectionConstructionInventory
@@ -428,21 +437,22 @@ pub(all) struct ParameterValueBodyConstructionInventory {
   owned_value_utf16_units : Int64
   owned_decimal_scratch_utf16_units : Int64
   key_normalization : @canonical_value.NormalizationConstructionExtent?
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ParameterValuePhaseConstructionInventory {
   returned : @decode_shape.CollectionConstructionExtent
   temporary : @decode_shape.CollectionConstructionExtent
   normalization : @canonical_value.NormalizationConstructionExtent?
   returned_utf16_units : Int64
   temporary_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type RecheckCursor
 
 pub enum RecheckPoll {
   RecheckContinue
-  RecheckComplete(CheckedValue, Int, Int)
+  RecheckComplete(CheckedValue, Int32, Int32)
   RecheckFailed
 }
 
@@ -450,13 +460,14 @@ type ReferenceAdmission
 
 pub enum ReferenceAdmissionPoll {
   ReferenceAdmissionContinue
-  ReferenceAdmissionComplete(CheckedValue, Int, Int)
+  ReferenceAdmissionComplete(CheckedValue, Int32, Int32)
   ReferenceAdmissionFailed(ReferenceIssue)
   ReferenceAdmissionTerminal
 }
 
 type ReferenceDomain
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ReferenceIssue {
   InvalidLimits
   InvalidWire
@@ -465,7 +476,7 @@ pub(all) enum ReferenceIssue {
   InvalidIdentity
   IssuerRejected
   Unauthorized
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ReferenceIssuer {
   identity : ReferenceIssuerIdentity
@@ -476,12 +487,13 @@ type ReferenceIssuerIdentity
 
 type ReferenceIssuerMode
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ReferenceLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_units : Int
-} derive(Eq, @debug.Debug)
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_units : Int32
+}
 
 pub struct ReferenceValue {
   issuer : ReferenceIssuerIdentity
@@ -496,20 +508,21 @@ type ScalarText
 
 pub enum ScalarTextPoll {
   ScalarTextContinue
-  ScalarTextComplete(String, Int, Int)
+  ScalarTextComplete(String, Int32, Int32)
   ScalarTextFailed
 }
 
+#derive(Eq, @debug.Debug)
 pub struct TimestampInstant {
   seconds : Int64
-  nanoseconds : Int
-} derive(Eq, @debug.Debug)
+  nanoseconds : Int32
+}
 
 type TypedAdmission
 
 pub enum TypedAdmissionPoll {
   TypedAdmissionContinue
-  TypedAdmissionComplete(CheckedValue, Int, Int)
+  TypedAdmissionComplete(CheckedValue, Int32, Int32)
   TypedAdmissionFailed(Issue)
   TypedAdmissionTerminal
 }
@@ -533,12 +546,13 @@ pub enum Value {
 
 type VectorBuilder
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WireEmitConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type WireEmitCursor
 

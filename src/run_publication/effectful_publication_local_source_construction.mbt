@@ -125,8 +125,8 @@ fn publication_local_source_contract_inventory(
 
 ///|
 fn publication_local_source_identity_inventory(
-  fields : Int,
-  depth : Int,
+  fields : Int32,
+  depth : Int32,
 ) -> EffectPreviewIdentityConstructionInventory? {
   guard fields >= 0 &&
     depth > 0 &&
@@ -149,7 +149,8 @@ fn publication_local_source_identity_inventory(
     is Some(control) &&
     // The five-key physical holding hash is the only unordered writer here;
     // local_value Canonical identity emitters use fewer simultaneously live keys.
-    @encode.hash_writer_live_key_inventory(5, Int::max(2, depth)) is Some(hash) else {
+    @encode.hash_writer_live_key_inventory(5, Int32::max(2, depth))
+    is Some(hash) else {
     return None
   }
   Some({
@@ -168,10 +169,10 @@ fn publication_local_source_identity_inventory(
 // sequential maximum. Nothing from this check escapes to the next member.
 fn publication_local_source_construction_inventory(
   context : @json.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work? : ((Int) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> EffectPreviewIdentityConstructionInventory? {
   let zero : EffectPreviewIdentityConstructionInventory = {
     record_headers: 0L,

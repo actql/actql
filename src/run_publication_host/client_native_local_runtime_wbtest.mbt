@@ -1,7 +1,7 @@
 ///|
 // Synthetic library descriptors only. These tests do not load physical libs.
 // Asset inputs come from the existing original source-bound fixture bodies.
-fn runtime_test_manifest(platform? : String = "darwin-arm64") -> Json {
+fn runtime_test_manifest(platform~ : String = "darwin-arm64") -> Json {
   let library = fn(role : String) {
     product_object([
       ("role", Json::string(role)),
@@ -76,7 +76,7 @@ fn runtime_test_manifest(platform? : String = "darwin-arm64") -> Json {
 ///|
 fn runtime_test_admit(
   json : Json,
-  platform? : String = "darwin-arm64",
+  platform~ : String = "darwin-arm64",
 ) -> Result[ClientNativeLocalRuntime, ClientNativeLocalRuntimeIssue] {
   // Caller identity over declared input bytes, not an expected product output.
   let wire = json.stringify()
@@ -89,7 +89,7 @@ fn runtime_test_admit(
 }
 
 ///|
-fn runtime_test_library(value : Json, index : Int) -> Map[String, Json] {
+fn runtime_test_library(value : Json, index : Int32) -> Map[String, Json] {
   match value {
     Object(root) =>
       match root.get("libraries") {

@@ -1,5 +1,5 @@
 ///|
-fn empirical_test_candidates(single? : Bool = false) -> PolicyCandidateSet {
+fn empirical_test_candidates(single~ : Bool = false) -> PolicyCandidateSet {
   {
     cid: "snapshot",
     canonical_json: if single {

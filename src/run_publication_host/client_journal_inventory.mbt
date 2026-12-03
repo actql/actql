@@ -23,10 +23,10 @@ pub(all) struct ClientRunJournalInspection {
 // does not request a full integrity audit of unrelated retained originals.
 fn[E] journal_issuance_anchor(
   table_name : String,
-  max_records : Int,
+  max_records : Int32,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
-) -> Result[(Int, Int64), E] {
+) -> Result[(Int32, Int64), E] {
   let retained = match read(table_name, "issued") {
     Ok(Some(row)) if row.key == "issued" && row.revision >= 0L => row
     Err(issue) => return Err(issue)
@@ -42,11 +42,11 @@ fn[E] journal_issuance_anchor(
 ///|
 fn[E] journal_inventory_count(
   table_name : String,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
-) -> Result[(Int, Int64), E] {
+) -> Result[(Int32, Int64), E] {
   match scan(table_name, "") {
     Ok(Some(row)) if row.key == "issued" => ()
     Err(issue) => return Err(issue)
@@ -75,7 +75,7 @@ fn[E] journal_inventory_count(
 /// the existing semantic validators; partial scans do not close this check.
 /// Successful inspection is neither a COMMIT ACK nor permission to start.
 pub fn[E] inspect_client_run_journal_inventory(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -84,7 +84,7 @@ pub fn[E] inspect_client_run_journal_inventory(
   ],
   confirm_cancellation : () -> Result[Unit, E],
   custody_lost : E,
-) -> Result[(Int, Int64), E] {
+) -> Result[(Int32, Int64), E] {
   let original : ClientTaskMaterialsOriginal[Unit]? = None
   inspect_client_run_journal_inventory_with_task_original(
     max_records, scan, read, validate_run, confirm_cancellation, custody_lost, original,
@@ -95,7 +95,7 @@ pub fn[E] inspect_client_run_journal_inventory(
 /// The same complete inventory with one already retained pure material value.
 /// Only exact same material can skip repeated codec work, never physical reads.
 pub fn[Plan, E] inspect_client_run_journal_inventory_with_task_original(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -105,12 +105,12 @@ pub fn[Plan, E] inspect_client_run_journal_inventory_with_task_original(
   confirm_cancellation : () -> Result[Unit, E],
   custody_lost : E,
   original : ClientTaskMaterialsOriginal[Plan]?,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
-  validate_cancellation_run? : ((
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
+  validate_cancellation_run~ : ((
     ClientJournalPhysicalRow,
     (ClientRequestIdentity, @publication.PublicationContract)?,
   ) -> Result[ClientCancellationRunJournalInspection, E])? = None,
-) -> Result[(Int, Int64), E] {
+) -> Result[(Int32, Int64), E] {
   inspect_client_run_journal_inventory_with_index_funding(
     max_records,
     scan,
@@ -130,14 +130,14 @@ pub fn[Plan, E] inspect_client_run_journal_inventory_with_task_original(
 /// Complete semantic validation of one observed SDK Run inventory. The Host
 /// must establish the same Store and snapshot before another use.
 pub struct ClientRunJournalInventoryOriginal {
-  count : Int
+  count : Int32
   revision : Int64
-  maximum : Int
+  maximum : Int32
 }
 
 ///|
 pub fn[E] capture_client_sdk_run_journal_inventory(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -148,7 +148,7 @@ pub fn[E] capture_client_sdk_run_journal_inventory(
     ClientCancellationRunJournalInspection,
     E,
   ],
-  task_material_count : (Int) -> Result[Bool?, E],
+  task_material_count : (Int32) -> Result[Bool?, E],
   custody_lost : E,
 ) -> Result[ClientRunJournalInventoryOriginal, E] {
   let task_original : ClientTaskMaterialsOriginal[Unit]? = None
@@ -169,7 +169,7 @@ pub fn[E] capture_client_sdk_run_journal_inventory(
 // The SDK File admission uses the existing Task-only Run validator. The five
 // maps below are still scanned. Only Definitions and Task chunk keys can
 // acquire entries on this SDK route, at most one and three per observed Run.
-fn client_task_only_inventory_index_capacity(count : Int) -> Int64? {
+fn client_task_only_inventory_index_capacity(count : Int32) -> Int64? {
   let records = count.to_int64()
   guard @shape.map_construction_extent(5L, 4L * records) is Some(maps) else {
     return None
@@ -187,7 +187,7 @@ fn client_task_only_inventory_index_capacity(count : Int) -> Int64? {
 
 ///|
 fn[Plan, E] inspect_client_run_journal_inventory_with_index_funding(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -199,12 +199,12 @@ fn[Plan, E] inspect_client_run_journal_inventory_with_index_funding(
   original : ClientTaskMaterialsOriginal[Plan]?,
   fund_task_indexes : ((Int64) -> Result[Unit, E])?,
   fund_task_read : ((Int64) -> Result[Unit, E])?,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
-  validate_cancellation_run? : ((
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
+  validate_cancellation_run~ : ((
     ClientJournalPhysicalRow,
     (ClientRequestIdentity, @publication.PublicationContract)?,
   ) -> Result[ClientCancellationRunJournalInspection, E])? = None,
-) -> Result[(Int, Int64), E] {
+) -> Result[(Int32, Int64), E] {
   let (count, revision) = match
     journal_inventory_count(
       "client_run_custody", max_records, scan, read, custody_lost,
@@ -456,7 +456,7 @@ fn[E] inspect_client_task_chunk_membership(
 // Actual original byte metadata only; no future policy is allocated as RAM.
 fn journal_retained_intent_bytes_add(
   retained : Int64,
-  wire_bytes : Int,
+  wire_bytes : Int32,
 ) -> Int64? {
   let bytes = wire_bytes.to_int64()
   if retained < 0L || bytes < 0L || retained > 9223372036854775807L - bytes {
@@ -471,7 +471,7 @@ fn journal_retained_intent_bytes_add(
 /// validate_submission uses the original reference/intent decoder and retained
 /// Run relationship before returning the original intent for byte accounting.
 pub fn[E] inspect_client_submitted_journal_inventory(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_submission : (ClientJournalPhysicalRow) -> Result[
@@ -479,7 +479,7 @@ pub fn[E] inspect_client_submitted_journal_inventory(
     E,
   ],
   custody_lost : E,
-) -> Result[(Int, Int64, Int64), E] {
+) -> Result[(Int32, Int64, Int64), E] {
   let (count, revision) = match
     journal_inventory_count(
       "client_submitted_intent_custody", max_records, scan, read, custody_lost,

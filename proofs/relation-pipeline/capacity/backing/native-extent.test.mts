@@ -17,8 +17,7 @@ test('three ordinal tables exclude the tuple Array snapshot', () => {
 });
 test('a matching compiler name does not replace installed runtime source identity', () => {
   const home = process.env.MOON_HOME; assert(home);
-  const pin = JSON.parse(readFileSync(new URL('../../../../toolchain.json', import.meta.url), 'utf8'));
-  checkNativeRuntime(home, pin);
-  assert.throws(() => checkNativeRuntime(home, pin, p => p.endsWith('moonbit.h')
+  checkNativeRuntime(home);
+  assert.throws(() => checkNativeRuntime(home, p => p.endsWith('moonbit.h')
     ? Buffer.from('another object header') : readFileSync(p)));
 });

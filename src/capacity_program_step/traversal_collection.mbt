@@ -1,19 +1,20 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TraversalCollectionIssue {
   InvalidLimits
   WorkLimit
   ForeignClaims
   MissingMixedClosure
-  ForeignPipeline(Int)
-  ForeignSources(Int)
-  ForeignProgram(Int)
-  ForeignPolicy(Int)
-  ForeignGuardBindings(Int)
-  DuplicateApplication(Int)
-  DuplicateConsumption(Int)
-  MissingApplication(Int)
-  UnconsumedLimits(Int)
-} derive(Eq, Debug)
+  ForeignPipeline(Int32)
+  ForeignSources(Int32)
+  ForeignProgram(Int32)
+  ForeignPolicy(Int32)
+  ForeignGuardBindings(Int32)
+  DuplicateApplication(Int32)
+  DuplicateConsumption(Int32)
+  MissingApplication(Int32)
+  UnconsumedLimits(Int32)
+}
 
 ///|
 struct TraversalApplications {
@@ -23,8 +24,8 @@ struct TraversalApplications {
   policy : @policy.Policy
   entries : Array[TraversalLimits?]
   consumed : Array[Bool]
-  remaining : Int
-  work : Int
+  remaining : Int32
+  work : Int32
   guards : @pipeline.BoundAuthorGuards?
 }
 
@@ -37,7 +38,7 @@ pub fn check_traversal_applications(
   program : Applications,
   policy : @policy.Policy,
   applications : Array[TraversalLimits],
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[TraversalApplications, TraversalCollectionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -120,7 +121,7 @@ pub fn check_traversal_complete(
   program : Applications,
   policy : @policy.Policy,
   applications : Array[TraversalLimits],
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[TraversalApplications, TraversalCollectionIssue] {
   match
     check_traversal_applications(
@@ -144,7 +145,7 @@ pub fn check_traversal_complete(
 ///|
 pub fn traversal_application_at(
   v : TraversalApplications,
-  step : Int,
+  step : Int32,
 ) -> TraversalLimits? {
   v.entries.get(step).bind(x => x)
 }
@@ -176,17 +177,20 @@ pub fn traversal_application_policy(
 }
 
 ///|
-pub fn traversal_consumes_limit(v : TraversalApplications, index : Int) -> Bool {
+pub fn traversal_consumes_limit(
+  v : TraversalApplications,
+  index : Int32,
+) -> Bool {
   v.consumed.get(index).unwrap_or(false)
 }
 
 ///|
-pub fn traversal_unconsumed_limit_count(v : TraversalApplications) -> Int {
+pub fn traversal_unconsumed_limit_count(v : TraversalApplications) -> Int32 {
   v.remaining
 }
 
 ///|
-pub fn traversal_application_work(v : TraversalApplications) -> Int {
+pub fn traversal_application_work(v : TraversalApplications) -> Int32 {
   v.work
 }
 

@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum MappingRowFieldsIssue {
   InvalidLimits
   WorkLimit
   InvalidRowMapping
   NonWritableField(String)
   MissingRequiredField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct MappingRowFields {
@@ -14,7 +15,7 @@ pub struct MappingRowFields {
   sources : Array[String?]
   literals : Array[@decode.Cursor?]
   null_behaviors : Array[String]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -30,14 +31,14 @@ pub fn mapping_row_fields_names(value : MappingRowFields) -> Array[String] {
 }
 
 ///|
-pub fn mapping_row_fields_count(value : MappingRowFields) -> Int {
+pub fn mapping_row_fields_count(value : MappingRowFields) -> Int32 {
   value.fields.length()
 }
 
 ///|
 pub fn mapping_row_fields_source_at(
   value : MappingRowFields,
-  index : Int,
+  index : Int32,
 ) -> (String, String?)? {
   if index < 0 || index >= value.fields.length() {
     None
@@ -49,7 +50,7 @@ pub fn mapping_row_fields_source_at(
 ///|
 pub fn mapping_row_fields_literal_at(
   value : MappingRowFields,
-  index : Int,
+  index : Int32,
 ) -> @decode.Cursor? {
   match value.literals.get(index) {
     Some(literal) => literal
@@ -60,13 +61,13 @@ pub fn mapping_row_fields_literal_at(
 ///|
 pub fn mapping_row_fields_null_behavior_at(
   value : MappingRowFields,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.null_behaviors.get(index)
 }
 
 ///|
-pub fn mapping_row_fields_work(value : MappingRowFields) -> Int {
+pub fn mapping_row_fields_work(value : MappingRowFields) -> Int32 {
   value.work
 }
 
@@ -76,7 +77,7 @@ pub fn mapping_row_fields_work(value : MappingRowFields) -> Int {
 /// separate obligations; this is not a Preview or apply permit.
 pub fn check_mapping_row_fields(
   shape : MappingContractShape,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[MappingRowFields, MappingRowFieldsIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)

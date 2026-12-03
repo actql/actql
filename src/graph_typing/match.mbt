@@ -6,6 +6,7 @@ pub enum MatchIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MatchObligation {
   AdmitMatchGraphData
   ValidateSelectedIdentityMembership
@@ -14,7 +15,7 @@ pub(all) enum MatchObligation {
   CanonicalMatchOrder
   ResolveMatchResources
   ResolveGraphMatchProfile
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedMatch {
@@ -251,12 +252,12 @@ pub fn match_predicate(c : CheckedMatch) -> CheckedPredicate? {
 }
 
 ///|
-pub fn match_field_count(c : CheckedMatch) -> Int {
+pub fn match_field_count(c : CheckedMatch) -> Int32 {
   c.fields.length()
 }
 
 ///|
-pub fn match_field_at(c : CheckedMatch, index : Int) -> @row.FieldName? {
+pub fn match_field_at(c : CheckedMatch, index : Int32) -> @row.FieldName? {
   c.fields.get(index)
 }
 
@@ -266,22 +267,22 @@ pub fn match_ids(c : CheckedMatch) -> Array[@value.CheckedValue] {
 }
 
 ///|
-pub fn match_id_count(c : CheckedMatch) -> Int {
+pub fn match_id_count(c : CheckedMatch) -> Int32 {
   c.ids.length()
 }
 
 ///|
-pub fn match_id_at(c : CheckedMatch, index : Int) -> @value.CheckedValue? {
+pub fn match_id_at(c : CheckedMatch, index : Int32) -> @value.CheckedValue? {
   c.ids.get(index)
 }
 
 ///|
-pub fn match_type_count(c : CheckedMatch) -> Int? {
+pub fn match_type_count(c : CheckedMatch) -> Int32? {
   c.types.map(xs => xs.length())
 }
 
 ///|
-pub fn match_type_at(c : CheckedMatch, index : Int) -> String? {
+pub fn match_type_at(c : CheckedMatch, index : Int32) -> String? {
   match c.types {
     Some(xs) => xs.get(index)
     None => None
@@ -323,7 +324,7 @@ fn match_pending_each(
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn match_pending_count(c : CheckedMatch) -> Int {
+pub fn match_pending_count(c : CheckedMatch) -> Int32 {
   let mut count = 0
   match_pending_each(c, _ => count += 1)
   count
@@ -331,7 +332,7 @@ pub fn match_pending_count(c : CheckedMatch) -> Int {
 
 ///|
 /// O(1), without copying the obligation array; invalid indices return None.
-pub fn match_pending_at(c : CheckedMatch, index : Int) -> MatchObligation? {
+pub fn match_pending_at(c : CheckedMatch, index : Int32) -> MatchObligation? {
   if index < 0 {
     return None
   }

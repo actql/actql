@@ -4,8 +4,8 @@
 /// issued here; only the completed common cursor may authorize its use.
 fn relation_cell_recheck(
   read : @execution.ProducerRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   limits : @value.Limits,
 ) -> (@schema.FieldName, @value.RecheckCursor)? {
   guard @schema.field_at(@execution.producer_read_schema(read), column)

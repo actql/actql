@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEffectImportedEvidenceIssue {
   Invocation(ClientEffectLocalInvocationIssue)
   MissingScope
   IncompatibleScope
   Relation(@publication.AcquisitionRelationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Dependency edges originate in actual retained import observations. This
@@ -22,12 +23,12 @@ struct ClientEffectImportedEvidence {
 pub fn issue_client_effect_imported_evidence(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  unit : Int,
+  unit : Int32,
   observations : Array[ClientEffectResultImportObservation],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
   // Construction callbacks may re-enter their caller. Keep the originally
   // validated observation sequence identical through issuance and retention.
@@ -145,8 +146,8 @@ pub fn client_effect_imported_relation_bodies(
 /// Each observation element and the checked owner/inputs are original borrows.
 pub fn client_effect_imported_evidence_retained_bytes(
   value : ClientEffectImportedEvidence,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Int64? {
   guard @shape.reference_array_retained_extent(
       2L,
@@ -197,9 +198,9 @@ pub fn issue_imported_client_effect_local_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
@@ -299,9 +300,9 @@ pub fn client_effect_imported_result_artifact_construction_geometry(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @encode.EncodingConstructionGeometry)],
   ClientEffectLocalResultArtifactIssue,

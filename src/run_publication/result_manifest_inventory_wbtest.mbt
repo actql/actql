@@ -1,6 +1,6 @@
 ///|
 fn manifest_inventory_fixture(
-  count : Int,
+  count : Int32,
 ) -> (
   PublicationContract,
   PublicationContract,

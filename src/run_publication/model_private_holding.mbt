@@ -6,7 +6,7 @@ pub fn model_private_holding_cid(
   definition : PublicationContract,
   store_authority_cid : String,
   role : String,
-  slot : Int,
+  slot : Int32,
 ) -> String? {
   if definition.name != "run_definition" ||
     !valid_contract_cid(store_authority_cid) {
@@ -59,7 +59,7 @@ pub fn model_scoped_private_holding_cid(
   scope_cid : String,
   slot_cid : String,
   attempt_cid : String,
-  attempt_index : Int,
+  attempt_index : Int32,
   phase : String,
   role : String,
 ) -> String? {

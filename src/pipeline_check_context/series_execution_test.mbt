@@ -13,10 +13,12 @@ test "series execution counts complete bound submillisecond ranges exactly" {
         "\"}}",
     ),
   )
-  let index = index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
+  let index = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 1000,
+  ).unwrap()
   let mut checked = 0
-  for i in 0..<operation_resolution_count(index) {
-    guard operation_resolution_at(index, i)
+  for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
+    guard @pipeline_check_context.operation_resolution_at(index, i)
       is Some(Execution(SeriesExecution(check))) else {
       continue
     }
@@ -69,20 +71,22 @@ test "series execution retains exact bound ranges and counts without generating 
             "}",
         ),
       )
-      let index = index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
+      let index = @pipeline_check_context.index_program_operation_resolutions(
+        profiles, 10000000, 1000,
+      ).unwrap()
       let mut generated = 0
       let mut counted = 0
       let mut enforced = 0
-      for i in 0..<operation_resolution_count(index) {
-        guard operation_resolution_at(index, i)
+      for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
+        guard @pipeline_check_context.operation_resolution_at(index, i)
           is Some(Execution(SeriesExecution(check))) else {
           continue
         }
         assert_true(
           physical_equal(
             check.site,
-            operation_requirements_at(
-              operation_resolution_requirements(index),
+            @pipeline_check_context.operation_requirements_at(
+              @pipeline_check_context.operation_resolution_requirements(index),
               i,
             ).unwrap(),
           ),
@@ -95,14 +99,20 @@ test "series execution retains exact bound ranges and counts without generating 
         assert_eq(check.range.end, z)
         assert_eq(check.range.start_parameter is Some(_), endpoints)
         assert_eq(check.range.end_parameter is Some(_), endpoints)
-        guard operation_resolution_at(index, check.range.requirement_index)
+        guard @pipeline_check_context.operation_resolution_at(
+            index,
+            check.range.requirement_index,
+          )
           is Some(Resolved(Range(range))) else {
           fail("range")
         }
         assert_true(physical_equal(range, check.range))
         assert_eq(check.step_resolution is Some(_), symbolic_step)
         if check.step_resolution is Some(scalar) {
-          guard operation_resolution_at(index, scalar.requirement_index)
+          guard @pipeline_check_context.operation_resolution_at(
+              index,
+              scalar.requirement_index,
+            )
             is Some(Resolved(Scalar(original))) else {
             fail("scalar")
           }
@@ -117,11 +127,15 @@ test "series execution retains exact bound ranges and counts without generating 
           physical_equal(@policy.ceiling_policy(check.ceiling), check.policy),
         )
         assert_eq(
-          operation_execution_phase(SeriesExecution(check)),
+          @pipeline_check_context.operation_execution_phase(
+            SeriesExecution(check),
+          ),
           BeforeOperationOutput,
         )
         assert_eq(
-          operation_execution_failure(SeriesExecution(check)),
+          @pipeline_check_context.operation_execution_failure(
+            SeriesExecution(check),
+          ),
           RejectOperationOutput,
         )
         match check.rule {
@@ -140,12 +154,19 @@ test "series execution retains exact bound ranges and counts without generating 
           0
         },
       )
-      let work = operation_resolution_work(index)
+      let work = @pipeline_check_context.operation_resolution_work(index)
       assert_true(
-        index_program_operation_resolutions(profiles, work, 1000) is Ok(_),
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles, work, 1000,
+        )
+        is Ok(_),
       )
       assert_true(
-        index_program_operation_resolutions(profiles, work - 1, 1000)
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles,
+          work - 1,
+          1000,
+        )
         is Err(BudgetExceeded),
       )
     }

@@ -12,23 +12,23 @@ priv struct GraphRowsSource {
   definition : @carrier.GraphDefinition
   selected_definition : String?
   selected_label : String?
-  mut selection_label_index : Int
-  mut selection_name_offset : Int
+  mut selection_label_index : Int32
+  mut selection_name_offset : Int32
   edge : Bool
   limits : @execution.ValueLimits
   mut label_builder : @value.ArrayBuilder?
   mut label_recheck : @value.RecheckCursor?
-  mut label_workspace : Int
-  mut label_reserved : Int
-  mut label_index : Int
-  mut label_bytes : Int
+  mut label_workspace : Int32
+  mut label_reserved : Int32
+  mut label_index : Int32
+  mut label_bytes : Int32
   order_keys : Array[Array[String]]
   mut order : @sort.Sort?
-  order_slots : Int
+  order_slots : Int32
 }
 
 ///|
-fn graph_rows_order_key(source : GraphRowsSource, record : Int) -> String? {
+fn graph_rows_order_key(source : GraphRowsSource, record : Int32) -> String? {
   match source.source {
     StoredGraph(storage) =>
       if source.edge {
@@ -53,7 +53,7 @@ priv enum GraphRowFieldRead {
 }
 
 ///|
-fn graph_rows_count(source : GraphRowsSource) -> Int? {
+fn graph_rows_count(source : GraphRowsSource) -> Int32? {
   match source.source {
     StoredGraph(storage) =>
       Some(
@@ -75,7 +75,7 @@ fn graph_rows_count(source : GraphRowsSource) -> Int? {
 ///|
 fn graph_row_definition(
   source : GraphRowsSource,
-  record : Int,
+  record : Int32,
 ) -> @carrier.GraphNodeDefinition? {
   let index = match source.source {
     StoredGraph(storage) =>
@@ -113,7 +113,7 @@ priv enum GraphRowSelection {
 /// Each call inspects one fragment of one admitted selector candidate.
 fn graph_row_selected(
   source : GraphRowsSource,
-  record : Int,
+  record : Int32,
 ) -> GraphRowSelection? {
   guard source.order.bind(sort => @sort.index_at(sort, record)) is Some(record) else {
     return None
@@ -137,9 +137,9 @@ fn graph_definition_selected(
   definition : @carrier.GraphNodeDefinition,
   selected_definition : String?,
   selected_label : String?,
-  index : Int,
-  offset : Int,
-) -> (GraphRowSelection, Int, Int) {
+  index : Int32,
+  offset : Int32,
+) -> (GraphRowSelection, Int32, Int32) {
   let (compared, next, _) = if selected_definition is Some(name) {
     @canonical.compare_utf16_fragment(
       @carrier.graph_element_definition_name(definition),
@@ -173,7 +173,7 @@ fn graph_definition_selected(
 }
 
 ///|
-fn graph_rows_field_count(source : GraphRowsSource, record : Int) -> Int? {
+fn graph_rows_field_count(source : GraphRowsSource, record : Int32) -> Int32? {
   source.order
   .bind(sort => @sort.index_at(sort, record))
   .bind(record => graph_row_definition(source, record))
@@ -189,7 +189,7 @@ fn graph_rows_field_count(source : GraphRowsSource, record : Int) -> Int? {
 ///|
 fn graph_row_identity(
   source : GraphRowsSource,
-  record : Int,
+  record : Int32,
   edge : Bool,
 ) -> @value.CheckedValue? {
   match source.source {
@@ -211,8 +211,8 @@ fn graph_row_identity(
 ///|
 fn graph_rows_field(
   source : GraphRowsSource,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> Result[GraphRowFieldRead, EventsBridgeIssue] {
   guard source.order.bind(sort => @sort.index_at(sort, record)) is Some(record) else {
     return Err(InvalidRecord(record))
@@ -361,13 +361,13 @@ pub fn start_graph_view_to_rows(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit? : Int? = None,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit~ : Int32? = None,
 ) -> Result[EventsToRowsExecution, EventsBridgeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -442,14 +442,14 @@ pub fn start_graph_to_rows(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @graph.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[EventsToRowsExecution, EventsBridgeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(

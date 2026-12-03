@@ -13,23 +13,23 @@ fn request_dedupe_original_lowering_cause(
         QueryLowering(
           BindingPreparation(
             SourceProgram(
-              Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. }))
-            )
-          )
-        )
-      )
+              Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
+            ),
+          ),
+        ),
+      ),
     )
     | Publication(
       Frontend(
         QueryLowering(
           BindingPreparationSource(
             SourceProgram(
-              Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. }))
+              Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
             ),
-            _
-          )
-        )
-      )
+            _,
+          ),
+        ),
+      ),
     ) => "event_decode_missing_field"
     _ => "other_original_lowering"
   }
@@ -80,27 +80,27 @@ test "Request quoted Dedupe missing null placement retains its typed public refu
   |> ignore
   client_program_finish_request_submitted_intent(parent, receipt).unwrap()
   let checked = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_dedupe_original_fixture_source(captured),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  )
+      parent,
+      receipt,
+      request_dedupe_original_fixture_source(captured),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   let original_cause = match result {
     Err(QueryLowering(issue)) => request_dedupe_original_lowering_cause(issue)
     Err(QuerySyntax(Request(issue))) =>
-      "query_syntax_request/" + issue.to_repr().to_string()
+      "query_syntax_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(QuerySyntax(Work(issue))) =>
-      "query_syntax_work/" + issue.to_repr().to_string()
+      "query_syntax_work/" + @debug.Debug::to_repr(issue).to_string()
     Err(QuerySyntax(Frontend(_))) => "query_syntax_frontend"
     Err(QuerySyntax(Overflow)) => "query_syntax_overflow"
     Err(Preparation(_)) => "preparation"
@@ -141,30 +141,31 @@ test "Request original accepted Dedupe sibling validates the same input setup" {
   |> ignore
   client_program_finish_request_submitted_intent(parent, receipt).unwrap()
   let checked = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_dedupe_original_fixture_source(captured),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  )
+      parent,
+      receipt,
+      request_dedupe_original_fixture_source(captured),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   client_program_abort_request_preparation(parent).unwrap()
   let reason = match result {
     Err(QueryLowering(Request(issue))) =>
-      "query_lowering_request/" + issue.to_repr().to_string()
+      "query_lowering_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(QueryLowering(Overflow)) => "query_lowering_overflow"
     Err(QueryLowering(issue)) => request_dedupe_original_lowering_cause(issue)
     Err(QuerySyntax(Request(issue))) =>
-      "query_syntax_request/" + issue.to_repr().to_string()
-    Err(Preparation(issue)) => "preparation/" + issue.to_repr().to_string()
+      "query_syntax_request/" + @debug.Debug::to_repr(issue).to_string()
+    Err(Preparation(issue)) =>
+      "preparation/" + @debug.Debug::to_repr(issue).to_string()
     Err(_) => "other preparation refusal"
     Ok(kind) => kind
   }
@@ -207,21 +208,21 @@ test "Request original scoped positional analytic prepares with ordinary limits"
       environment,
       publication,
       None,
-    ) {
+    ).0 {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   client_program_abort_request_preparation(parent).unwrap()
   let reason = match result {
     Err(QueryLowering(Request(issue))) =>
-      "query_lowering_request/" + issue.to_repr().to_string()
+      "query_lowering_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(QueryLowering(Publication(_))) => "query_lowering_publication"
     Err(Preparation(issue)) => @debug.to_string(issue)
     Err(QuerySyntax(Request(issue))) =>
-      "query_syntax_request/" + issue.to_repr().to_string()
+      "query_syntax_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(_) => "other preparation refusal"
     Ok(kind) => kind
   }
@@ -296,8 +297,8 @@ extern "js" fn request_corresponding_refusal_keeps_cause(
 fn check_request_original_corresponding_fixture(
   name : String,
   refusal : Bool,
-  numeric? : Bool = false,
-  graph? : Bool = false,
+  numeric~ : Bool = false,
+  graph~ : Bool = false,
 ) -> Unit raise {
   let loader = request_diagnostic_test_loader(request_diagnostic_test_url())
   let environment = @publication_host.admit_client_check_environment(
@@ -330,21 +331,21 @@ fn check_request_original_corresponding_fixture(
       environment,
       publication,
       None,
-    ) {
+    ).0 {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   client_program_abort_request_preparation(parent).unwrap()
   let reason = match result {
     Err(QueryLowering(Request(issue))) =>
-      "query_lowering_request/" + issue.to_repr().to_string()
+      "query_lowering_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(QueryLowering(Publication(_))) => "query_lowering_publication"
     Err(Preparation(issue)) => @debug.to_string(issue)
     Err(QuerySyntax(Request(issue))) =>
-      "query_syntax_request/" + issue.to_repr().to_string()
+      "query_syntax_request/" + @debug.Debug::to_repr(issue).to_string()
     Err(CheckOutcome(Rejected(issue))) =>
       "check_rejected/" +
       @debug.to_string(@program_check.diagnostic_category(issue))
@@ -361,8 +362,8 @@ fn check_request_original_corresponding_fixture(
         name == "set-join-refuse-anonymous-by-name"
       Err(
         QueryLowering(
-          Publication(Frontend(QueryLowering(UnsupportedProjection)))
-        )
+          Publication(Frontend(QueryLowering(UnsupportedProjection))),
+        ),
       ) =>
         name == "set-corresponding-refuse-parenthesized-by-name" ||
         name == "graph-row-set-anonymous-by-name"

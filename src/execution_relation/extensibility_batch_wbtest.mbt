@@ -10,7 +10,7 @@ fn ext_test_batch_plan(owner : @lower.BoundPrepared) -> ExtBatchPlan {
 }
 
 ///|
-fn ext_batch_budget(rows : Int, work : Int64, live : Int64) -> LogicalBudget {
+fn ext_batch_budget(rows : Int32, work : Int64, live : Int64) -> LogicalBudget {
   logical_budget(
     {
       max_input_rows: rows.to_int64(),
@@ -239,7 +239,7 @@ test "typed batch temporary buffers enforce exact capacity and never fallback" {
   for width in [1, 7, 1000] {
     // Output: 3 columns * 2 rows * 9 bytes. Two numeric slot+mask
     // buffers: 2 * active lanes * (9+1). Borrowed input is not this ledger's owner.
-    let peak = 54 + 20 * Int::min(width, 2)
+    let peak = 54 + 20 * Int32::min(width, 2)
     for (cap, succeeds) in [(peak - 1, false), (peak, true)] {
       let ledger = layout_ledger(100000, cap, 100000)
       let b = ordered_row_budget(110L, 57L)

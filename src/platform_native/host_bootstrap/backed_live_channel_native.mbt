@@ -5,9 +5,9 @@ priv type PhysicalLiveChannel
 #borrow(domain)
 extern "C" fn capture_live_channel_ffi(
   domain : PhysicalExtentDomain,
-  child : Int,
-  read_fd : Int,
-  write_fd : Int,
+  child : Int32,
+  read_fd : Int32,
+  write_fd : Int32,
   nonce : Int64,
 ) -> PhysicalLiveChannel = "actql_bootstrap_capture_live_channel"
 
@@ -15,8 +15,8 @@ extern "C" fn capture_live_channel_ffi(
 #borrow(domain)
 extern "C" fn prepare_live_channel_ffi(
   domain : PhysicalExtentDomain,
-  read_fd : Int,
-  write_fd : Int,
+  read_fd : Int32,
+  write_fd : Int32,
   nonce : Int64,
 ) -> PhysicalLiveChannel = "actql_bootstrap_prepare_live_channel"
 
@@ -24,20 +24,20 @@ extern "C" fn prepare_live_channel_ffi(
 #borrow(channel)
 extern "C" fn bind_live_child_ffi(
   channel : PhysicalLiveChannel,
-  child : Int,
-) -> Int = "actql_bootstrap_bind_live_child"
+  child : Int32,
+) -> Int32 = "actql_bootstrap_bind_live_child"
 
 ///|
 #borrow(channel)
-extern "C" fn live_channel_status_ffi(channel : PhysicalLiveChannel) -> Int = "actql_bootstrap_live_channel_status"
+extern "C" fn live_channel_status_ffi(channel : PhysicalLiveChannel) -> Int32 = "actql_bootstrap_live_channel_status"
 
 ///|
 #borrow(channel)
 extern "C" fn match_live_channel_descriptors_ffi(
   channel : PhysicalLiveChannel,
-  read_fd : Int,
-  write_fd : Int,
-) -> Int = "actql_bootstrap_match_live_channel_descriptors"
+  read_fd : Int32,
+  write_fd : Int32,
+) -> Int32 = "actql_bootstrap_match_live_channel_descriptors"
 
 ///|
 #borrow(channel)
@@ -46,24 +46,24 @@ extern "C" fn bind_live_span_ffi(
   nonce : Int64,
   offset : Int64,
   bytes : Int64,
-) -> Int = "actql_bootstrap_bind_live_span"
+) -> Int32 = "actql_bootstrap_bind_live_span"
 
 ///|
 #borrow(channel)
-extern "C" fn live_vm_current_ffi(channel : PhysicalLiveChannel) -> Int = "actql_bootstrap_live_vm_current"
+extern "C" fn live_vm_current_ffi(channel : PhysicalLiveChannel) -> Int32 = "actql_bootstrap_live_vm_current"
 
 ///|
 #borrow(channel)
 extern "C" fn live_baseline_bytes_ffi(
   channel : PhysicalLiveChannel,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Int64 = "actql_bootstrap_live_baseline_bytes"
 
 ///|
 #borrow(channel)
 extern "C" fn retire_live_channel_metadata_ffi(
   channel : PhysicalLiveChannel,
-) -> Int = "actql_bootstrap_retire_live_channel_metadata"
+) -> Int32 = "actql_bootstrap_retire_live_channel_metadata"
 
 ///|
 /// The original physical caller retains its process/descriptor/frame custody.
@@ -108,9 +108,9 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel(
   original : T,
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
-  child_pid : Int,
-  read_fd : Int,
-  write_fd : Int,
+  child_pid : Int32,
+  read_fd : Int32,
+  write_fd : Int32,
   nonce : Int64,
 ) -> Result[
   NativeBackedLiveChannelAcquisition[T, C],
@@ -137,8 +137,8 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_live_channel_before_spawn(
   original : T,
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
-  read_fd : Int,
-  write_fd : Int,
+  read_fd : Int32,
+  write_fd : Int32,
   nonce : Int64,
 ) -> Result[
   NativeBackedLiveChannelAcquisition[T, C],
@@ -161,9 +161,9 @@ fn[T, C] NativeHostBootstrap::capture_backed_live_channel(
   original : T,
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
-  child_pid : Int?,
-  read_fd : Int,
-  write_fd : Int,
+  child_pid : Int32?,
+  read_fd : Int32,
+  write_fd : Int32,
   nonce : Int64,
 ) -> Result[
   NativeBackedLiveChannelAcquisition[T, C],
@@ -328,7 +328,7 @@ pub fn[T, C] NativeHostBootstrap::bind_backed_live_channel_child(
   self : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedLiveChannel[T, C],
-  child_pid : Int,
+  child_pid : Int32,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
   match self.original_live_channel(original, record) {
     Err(issue) => return Err(issue)

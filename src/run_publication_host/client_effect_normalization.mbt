@@ -152,7 +152,7 @@ fn same_client_effect_normalization_profile(
 ///|
 fn checked_client_effect_normalization_inventory(
   owner : PreparedClientEffectComputation,
-  allow_file_mutation? : Bool = false,
+  allow_file_mutation~ : Bool = false,
 ) -> Result[ClientEffectNormalizationInventory, ClientEffectNormalizationIssue] {
   if owner.normalization is Some(original) &&
     physical_equal(original.owner, owner) &&
@@ -337,8 +337,8 @@ pub fn issue_prepared_client_effect_local_update_normalization(
 /// neither a caller profile nor a failed alternate issuer selects this kind.
 pub fn issue_prepared_client_effect_selected_normalization(
   owner : PreparedClientEffectComputation,
-  allow_source_completion? : Bool = false,
-  allow_file_mutation? : Bool = false,
+  allow_source_completion~ : Bool = false,
+  allow_file_mutation~ : Bool = false,
 ) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue] {
   let selected = match
     checked_client_effect_normalization_inventory(owner, allow_file_mutation~) {

@@ -195,6 +195,17 @@ test('same original material authenticates once then the original parent API use
   assert.equal(f.tokenRequests(), 1); assert.equal(f.resourceRequests(), 1);
 });
 
+test('a token response without an advertised scope retains the declared API authority', async t => {
+  const f = await fixture(t, {
+    response: '{"access_token":"LOCAL_ONLY_ORIGINAL_TOKEN","token_type":"Bearer","expires_in":60}',
+  });
+  await f.exchange();
+  const response = await f.resource();
+  assert.equal(response.body.toString(), '{"records":[1]}');
+  assert.equal(f.tokenRequests(), 1);
+  assert.equal(f.resourceRequests(), 1);
+});
+
 test('missing actual codec or response ceilings refuses before auth claim or send', async t => {
   for (const option of ['missingCodec', 'missingLimits'] as const) {
     const f = await fixture(t, {[option]: true});
@@ -270,12 +281,18 @@ test('revocation during token response prevents token use and preserves the sent
 });
 
 test('strict original token response and scope mismatch never become API authority or public token data', async t => {
-  for (const response of [
-    '{"access_token":"PRIVATE_SENTINEL","access_token":"X","token_type":"Bearer","expires_in":60}',
-    '{"access_token":"PRIVATE_SENTINEL","token_type":"Bearer","expires_in":60,"scope":"foreign:scope"}',
-  ]) {
+  for (const [response, code] of [
+    ['{"access_token":"PRIVATE_SENTINEL","access_token":"X","token_type":"Bearer","expires_in":60}',
+      'MoonBitHostFailure'],
+    ['{"access_token":"PRIVATE_SENTINEL","token_type":"Bearer","expires_in":60,"scope":"foreign:scope"}',
+      'RemoteCredentialAuthenticationScopeMismatch'],
+  ] as const) {
     const f = await fixture(t, {response});
-    await assert.rejects(f.exchange(), error => {assert.equal(JSON.stringify(error).includes('PRIVATE_SENTINEL'), false);return true;});
+    await assert.rejects(f.exchange(), error => {
+      assert.equal((error as OutcomeFailure).code, code);
+      assert.equal(JSON.stringify(error).includes('PRIVATE_SENTINEL'), false);
+      return true;
+    });
     assert.equal(f.journal.recover().find(x => x.useId === 'original-auth')?.outcome, 'unknown');
     await assert.rejects(f.resource(), {code: 'RemoteCredentialAuthenticationUnavailable'});
     assert.equal(f.resourceRequests(), 0);

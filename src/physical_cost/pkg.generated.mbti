@@ -6,58 +6,62 @@ import {
 }
 
 // Values
-pub fn assess_serial(Int, Array[SerialEstimateLine], Int) -> Result[DurationEstimate, CostIssue]
+pub fn assess_serial(Int32, Array[SerialEstimateLine], Int32) -> Result[DurationEstimate, CostIssue]
 
-pub fn choose_serial(Array[DurationEstimate], Array[Int]?, Int) -> Result[CostChoice, CostIssue]
+pub fn choose_serial(Array[DurationEstimate], Array[Int32]?, Int32) -> Result[CostChoice, CostIssue]
 
 pub fn evaluate_rate_schedule(RateSchedule, Int64?, Int64?, Int64?) -> Result[Array[SerialEstimateLine], RateIssue]
 
-pub fn prepare_rate_schedule(Int, Array[WorkRate], Int) -> Result[RateSchedule, RateIssue]
+pub fn prepare_rate_schedule(Int32, Array[WorkRate], Int32) -> Result[RateSchedule, RateIssue]
 
-pub fn rate_schedule_work(RateSchedule) -> Int
+pub fn rate_schedule_work(RateSchedule) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub enum CostChoice {
   NoCandidates
-  EstimatedFastest(Int, Int64)
-  HostPreferred(Int)
+  EstimatedFastest(Int32, Int64)
+  HostPreferred(Int32)
   Deferred
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub enum CostIssue {
   InvalidLimit
   PlanningLimit
-  EmptyCoverage(Int)
-  InvalidSlot(Int, Int)
-  DuplicateSlot(Int)
-  NegativeDuration(Int)
+  EmptyCoverage(Int32)
+  InvalidSlot(Int32, Int32)
+  DuplicateSlot(Int32)
+  NegativeDuration(Int32)
   DurationOverflow
   InvalidPreference
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DurationEstimate {
   Complete(Int64)
   Unknown
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub enum RateIssue {
   InvalidQuantity
   InvalidCoefficient
   Overflow
   Coverage(CostIssue)
-} derive(Eq, @debug.Debug)
+}
 
 type RateSchedule
 
 pub(all) struct SerialEstimateLine {
-  work_slots : Array[Int]
+  work_slots : Array[Int32]
   milliseconds : Int64?
 }
 
 pub(all) struct WorkRate {
-  work_slots : Array[Int]
+  work_slots : Array[Int32]
   fixed_ms : Int64?
   per_row_ms : Int64?
   per_wire_byte_ms : Int64?

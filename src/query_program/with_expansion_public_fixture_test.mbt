@@ -453,9 +453,9 @@ test "WITH captured expansion reuses resolved common Result input order" {
     Err(
       QueryLowering(
         BindingPreparation(
-          SourceProgram(Program(Order(stage, PipelineOrder(issue))))
-        )
-      )
+          SourceProgram(Program(Order(stage, PipelineOrder(issue)))),
+        ),
+      ),
     ) =>
       fail(
         "Source pipeline order stage " +
@@ -476,7 +476,7 @@ test "WITH captured expansion reuses resolved common Result input order" {
   // order to JOIN and correlated UNNEST. No physical arrival order is assumed.
   let body = semantic(program)
   assert_eq(@program.stage_count(program), 2)
-  assert_eq(body.split("\"connector\":\"crm/main\"").length(), 2)
+  assert_eq(body.split("\"connector\":\"crm/main\"").count(), 2)
   assert_true(body.contains("\"with_index\":\"aql_unnest_offset_7\""))
   assert_true(
     body.contains("\"fields\":[\"id\",\"code\",\"label\",\"position\"]"),

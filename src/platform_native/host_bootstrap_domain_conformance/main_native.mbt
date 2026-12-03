@@ -1,11 +1,11 @@
 ///|
 struct DomainOriginal {
-  marker : Int
+  marker : Int32
 }
 
 ///|
 struct DomainChild {
-  marker : Int
+  marker : Int32
 }
 
 ///|
@@ -19,14 +19,14 @@ extern "C" fn probe(bytes : Int64) -> Probe = "actql_domain_probe"
 
 ///|
 #borrow(value)
-extern "C" fn probe_status(value : Probe) -> Int = "actql_domain_probe_status"
+extern "C" fn probe_status(value : Probe) -> Int32 = "actql_domain_probe_status"
 
 ///|
 #borrow(value)
-extern "C" fn probe_retire(value : Probe) -> Int = "actql_domain_probe_retire"
+extern "C" fn probe_retire(value : Probe) -> Int32 = "actql_domain_probe_retire"
 
 ///|
-fn require(count : Ref[Int], condition : Bool, name : String) -> Unit {
+fn require(count : Ref[Int32], condition : Bool, name : String) -> Unit {
   if !condition {
     abort("domain custody conformance failed: " + name)
   }

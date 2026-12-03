@@ -102,7 +102,6 @@ pub fn subgraph_cancel_create(
 }
 
 ///|
-#export_name("subgraphCancelAdvance")
 pub fn subgraph_cancel_advance(f : SubgraphCancelFixture) -> Array[Int64] {
   match @local_connector.advance_managed_provider(f.execution, 1).unwrap() {
     @local_connector.Continue(progress~, work~) => [0L, progress, work]
@@ -134,4 +133,13 @@ pub fn subgraph_cancel_cleanup(f : SubgraphCancelFixture) -> Bool {
 #export_name("subgraphCancelInputAvailable")
 pub fn subgraph_cancel_input_available(f : SubgraphCancelFixture) -> Bool {
   @execution.producer_read_available(f.input)
+}
+
+///|
+#export_name("subgraphCancelAdvance")
+pub fn subgraph_cancel_advance__js(
+  js_arg_0 : SubgraphCancelFixture,
+) -> FixedArray[Int64] {
+  let js_boundary_export_result = subgraph_cancel_advance(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
 }

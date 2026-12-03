@@ -16,7 +16,7 @@ import {
 // Values
 pub fn bind(Source, @decode_core.Cursor?, @value_admission.Limits) -> Result[@parameter_binding.BindingResult, @parameter_binding.Issue]
 
-pub fn bind_operations(CollectedOperations, @parameter_binding.BoundValues, max_work~ : Int) -> Result[BoundOperations, BindingsIssue]
+pub fn bind_operations(CollectedOperations, @parameter_binding.BoundValues, max_work~ : Int32) -> Result[BoundOperations, BindingsIssue]
 
 pub fn bindings_usage(BoundOperations) -> OperationsUsage
 
@@ -24,9 +24,9 @@ pub fn bound_operations(BoundOperations) -> CollectedOperations
 
 pub fn bound_program_index(BoundOperations) -> @parameter_references.BoundIndex
 
-pub fn bound_stage_at(BoundOperations, Int) -> @parameter_references.BoundIndex?
+pub fn bound_stage_at(BoundOperations, Int32) -> @parameter_references.BoundIndex?
 
-pub fn collect(Source, Int, @pipeline_typing.CheckedPipeline, @pipeline_parameters.Limits) -> Result[CollectedStage, Issue]
+pub fn collect(Source, Int32, @pipeline_typing.CheckedPipeline, @pipeline_parameters.Limits) -> Result[CollectedStage, Issue]
 
 pub fn collect_operations(Source, Array[@pipeline_typing.CheckedPipeline], @pipeline_parameters.Limits) -> Result[CollectedOperations, OperationsIssue]
 
@@ -34,7 +34,7 @@ pub fn collect_prepared_operations(Source, Array[CollectedStage], @pipeline_para
 
 pub fn collection(CollectedStage) -> @pipeline_parameters.Collected
 
-pub fn collection_work(CollectedStage) -> Int
+pub fn collection_work(CollectedStage) -> Int32
 
 pub fn complete_program(Source) -> @stage_syntax.Program?
 
@@ -44,7 +44,7 @@ pub fn operations_index(CollectedOperations) -> @parameter_references.Index
 
 pub fn operations_source(CollectedOperations) -> Source
 
-pub fn operations_stage_at(CollectedOperations, Int) -> CollectedStage?
+pub fn operations_stage_at(CollectedOperations, Int32) -> CollectedStage?
 
 pub fn operations_usage(CollectedOperations) -> OperationsUsage
 
@@ -72,21 +72,22 @@ pub fn source_body(Source) -> @decode_core.Cursor
 
 pub fn source_construction_inventory(@stage_syntax.Program) -> SourceConstructionInventory?
 
-pub fn stage_at(Source, Int) -> @stage_syntax.Stage?
+pub fn stage_at(Source, Int32) -> @stage_syntax.Stage?
 
-pub fn stage_count(Source) -> Int
+pub fn stage_count(Source) -> Int32
 
-pub fn stage_index(CollectedStage) -> Int
+pub fn stage_index(CollectedStage) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum BindingsIssue {
   InvalidLimits
   WorkLimit
   ProgramBinding(@parameter_references.BindingIssue)
-  StageBinding(Int, @parameter_references.BindingIssue)
-} derive(Eq, @debug.Debug)
+  StageBinding(Int32, @parameter_references.BindingIssue)
+}
 
 type BoundOperations
 
@@ -94,6 +95,7 @@ type CollectedOperations
 
 type CollectedStage
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   Declarations(@parameter_binding.Issue)
   InvalidStage
@@ -103,32 +105,35 @@ pub(all) enum Issue {
   InputCountMismatch
   ForeignInput(String)
   Collection(@pipeline_parameters.Issue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationsIssue {
   InvalidLimits
   PipelineCountMismatch
-  ForeignStage(Int)
+  ForeignStage(Int32)
   WorkLimit
-  Stage(Int, Issue)
+  Stage(Int32, Issue)
   References(@parameter_references.Issue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct OperationsUsage {
-  work : Int
-  slots : Int
-  references : Int
-  pointer_units : Int
-  direct_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  slots : Int32
+  references : Int32
+  pointer_units : Int32
+  direct_text_bytes : Int32
+}
 
 type Source
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SourceConstructionInventory {
   returned : @decode_shape.CollectionConstructionExtent
   temporary : @decode_shape.CollectionConstructionExtent
   maximum_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

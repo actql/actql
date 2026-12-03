@@ -9,17 +9,17 @@ import {
 }
 
 // Values
-pub fn at(Slots, Int) -> Slot?
+pub fn at(Slots, Int32) -> Slot?
 
 pub fn bindings(Slots) -> @binding_declarations.Declarations
 
 pub fn collect(@stage_parameters.Source, @binding_declarations.Declarations, Limits) -> Result[Slots, Issue]
 
-pub fn count(Slots) -> Int
+pub fn count(Slots) -> Int32
 
 pub fn source(Slots) -> @stage_parameters.Source
 
-pub fn work(Slots) -> Int
+pub fn work(Slots) -> Int32
 
 // Errors
 
@@ -36,12 +36,12 @@ pub enum Issue {
 }
 
 pub(all) struct Limits {
-  max_work : Int
-  max_slots : Int
+  max_work : Int32
+  max_slots : Int32
 }
 
 pub struct Slot {
-  stage_index : Int
+  stage_index : Int32
   input_name : String
   field_name : String
   source : @decode_core.Cursor

@@ -13,7 +13,7 @@ struct PublicationPayloadAllocationObservation {
 /// record. It neither advances that record nor creates another payload Owner.
 struct PublicationPayloadAllocationWrite {
   record : PublicationPayloadRecord
-  record_revision : Int
+  record_revision : Int32
   previous : PublicationPayloadAllocationObservation?
   allocation : PublicationPayloadAllocation
   body : Bytes

@@ -28,7 +28,7 @@ struct CapturedEffectInputs {
 struct CapturedEffectPreviewInputs {
   preview : @effect_binding.EffectProgramRunPreview
   inputs : CapturedEffectInputs
-  member_indexes : Array[Int]
+  member_indexes : Array[Int32]
 }
 
 ///|
@@ -36,14 +36,14 @@ struct CapturedEffectPreviewInputs {
 /// foreign, or over-limit source cannot strand earlier consumer holdings.
 pub fn pin_captured_effect_sources(
   run : CapturedEffectRunDAG,
-  max_pins : Int,
-  max_dependency_work? : Int = 65536,
-  max_dependency_depth? : Int = 64,
+  max_pins : Int32,
+  max_dependency_work~ : Int32 = 65536,
+  max_dependency_depth~ : Int32 = 64,
 ) -> Result[CapturedEffectInputs, RunIssue] {
   let local_ports = match
     effect_dependency_ports(
       run.checked.computation,
-      Int::min(max_pins, 4096),
+      Int32::min(max_pins, 4096),
       max_dependency_work,
       max_dependency_depth,
     ) {
@@ -56,13 +56,13 @@ pub fn pin_captured_effect_sources(
 ///|
 fn pin_captured_effect_sources_with_ports(
   run : CapturedEffectRunDAG,
-  max_pins : Int,
+  max_pins : Int32,
   local_ports : Array[CheckedLocalUnitResultPort],
-  admission? : CapturedEffectPinAdmission? = None,
+  admission~ : CapturedEffectPinAdmission? = None,
 ) -> Result[CapturedEffectInputs, RunIssue] {
-  let requests : Array[(Int, @execution.ManagedResultOccurrence)] = []
+  let requests : Array[(Int32, @execution.ManagedResultOccurrence)] = []
   let sources : Array[CheckedEffectSourcePort?] = []
-  let indexes : Map[String, Int] = Map([])
+  let indexes : Map[String, Int32] = Map([])
   for index in 0..<captured_effect_run_source_count(run) {
     let source = captured_effect_run_source_at(run, index)
     if source is Some(source) {
@@ -76,7 +76,7 @@ fn pin_captured_effect_sources_with_ports(
     }
     sources.push(source)
   }
-  let local_indexes : Array[Int] = []
+  let local_indexes : Array[Int32] = []
   for port in local_ports {
     let key = port.stage.to_string() +
       "/" +
@@ -101,7 +101,7 @@ fn pin_captured_effect_sources_with_ports(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let table_requests : Array[(Int, @execution.ManagedTableInputOccurrence)] = []
+  let table_requests : Array[(Int32, @execution.ManagedTableInputOccurrence)] = []
   for source in run.checked.computation.table_sources_iter() {
     if source is Some(source) {
       table_requests.push((source.task, source.occurrence))
@@ -178,8 +178,8 @@ fn pin_captured_effect_sources_with_ports(
 pub fn checked_effect_preview_member_indexes(
   run : CheckedEffectRunDAG,
   preview : @effect_binding.EffectProgramRunPreview,
-  max_work : Int,
-) -> Result[Array[Int], RunIssue] {
+  max_work : Int32,
+) -> Result[Array[Int32], RunIssue] {
   if max_work < 0 {
     return Err(PreviewWorkLimit)
   }
@@ -195,7 +195,7 @@ pub fn checked_effect_preview_member_indexes(
     @effect_binding.effect_program_run_static_candidate(run.run),
   )
   let mut remaining = max_work
-  let member_indexes : Map[String, Int] = Map([])
+  let member_indexes : Map[String, Int32] = Map([])
   for index in 0..<@syntax.effect_header_count(headers) {
     if remaining == 0 {
       return Err(PreviewWorkLimit)
@@ -206,7 +206,7 @@ pub fn checked_effect_preview_member_indexes(
       member_indexes[@syntax.effect_header_id(header)] = index
     }
   }
-  let indexes : Array[Int] = []
+  let indexes : Array[Int32] = []
   for preview_index in 0..<@publication.effect_preview_member_count(identity) {
     if remaining == 0 {
       return Err(PreviewWorkLimit)
@@ -261,7 +261,7 @@ pub fn bind_captured_effect_preview_inputs(
   run : CapturedEffectRunDAG,
   inputs : CapturedEffectInputs,
   preview : @effect_binding.EffectProgramRunPreview,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[CapturedEffectPreviewInputs, RunIssue] {
   if !physical_equal(inputs.run, run) {
     return Err(ForeignCandidate)
@@ -287,7 +287,7 @@ pub fn bind_captured_effect_preview_inputs(
 ///|
 fn captured_effect_source_available(
   inputs : CapturedEffectInputs,
-  index : Int,
+  index : Int32,
 ) -> Bool {
   match
     (
@@ -319,7 +319,7 @@ pub fn captured_effect_preview_ledger_identity(
 ///|
 pub fn captured_effect_preview_input_at(
   value : CapturedEffectPreviewInputs,
-  preview_index : Int,
+  preview_index : Int32,
 ) -> CapturedEffectInput? {
   if !value.inputs.live {
     return None
@@ -341,7 +341,7 @@ pub fn captured_effect_preview_input_at(
 /// cannot be borrowed through the ordinary Result accessor.
 pub fn captured_effect_preview_table_input_at(
   value : CapturedEffectPreviewInputs,
-  preview_index : Int,
+  preview_index : Int32,
 ) -> CapturedEffectTableInput? {
   value.member_indexes
   .get(preview_index)
@@ -351,7 +351,7 @@ pub fn captured_effect_preview_table_input_at(
 ///|
 fn captured_effect_preview_expects_source(
   value : CapturedEffectPreviewInputs,
-  preview_index : Int,
+  preview_index : Int32,
 ) -> Bool {
   @publication.effect_preview_member_relation_source(
     captured_effect_preview_ledger_identity(value),
@@ -363,19 +363,20 @@ fn captured_effect_preview_expects_source(
 ///|
 fn captured_effect_preview_source_available(
   value : CapturedEffectPreviewInputs,
-  preview_index : Int,
+  preview_index : Int32,
 ) -> Bool {
   value.member_indexes.get(preview_index) is Some(index) &&
   captured_effect_source_available(value.inputs, index)
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectPlanIssue {
   InvalidMember
   NotReady
   ForeignBinding
   Plan(@results.EffectPlanBindingIssue)
-} derive(Debug)
+}
 
 ///|
 /// Recover the checked Plan for a Preview member from the same captured Run
@@ -383,9 +384,9 @@ pub(all) enum CapturedEffectPlanIssue {
 /// name, or physical producer. Row evaluation and apply remain separate.
 pub fn captured_effect_preview_plan_terminal(
   value : CapturedEffectPreviewInputs,
-  preview_index : Int,
-  max_fields : Int,
-  max_work : Int,
+  preview_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[@results.EffectPlanTerminal?, CapturedEffectPlanIssue] {
   if !value.inputs.live {
     return Err(NotReady)
@@ -455,11 +456,12 @@ pub fn captured_effect_preview_plan_terminal(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectGuardIssue {
   InvalidLimits
   NotReady
   Current(@effect.EffectPreviewTargetGuardIssue)
-} derive(Debug)
+}
 
 ///|
 /// Check all current target guards while every required checked input remains
@@ -468,8 +470,8 @@ pub(all) enum CapturedEffectGuardIssue {
 pub fn check_captured_effect_preview_target_guards(
   value : CapturedEffectPreviewInputs,
   observations : Array[@effect.EffectTargetVersionObservation],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Unit, CapturedEffectGuardIssue] {
   if max_rows < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -492,16 +494,17 @@ pub fn check_captured_effect_preview_target_guards(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectCurrentBindingIssue {
   InvalidLimits
   CapacityExceeded
   NotReady
   InventoryMismatch
-  ForeignSource(Int)
-  ForeignContract(Int)
-  ForeignCapability(Int)
-  ForeignAuthority(Int)
-} derive(Debug)
+  ForeignSource(Int32)
+  ForeignContract(Int32)
+  ForeignCapability(Int32)
+  ForeignAuthority(Int32)
+}
 
 ///|
 /// Current physical availability is distinct from the semantic bindings in
@@ -558,8 +561,8 @@ pub fn check_captured_effect_preview_current_bindings(
   resolved_contract_cids : Array[String],
   capability_evidence_cids : Array[String],
   authority_scope_cids : Array[String],
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[Unit, CapturedEffectCurrentBindingIssue] {
   if !captured_effect_preview_inputs_available(value) {
     return Err(NotReady)
@@ -585,8 +588,8 @@ pub fn check_effect_preview_current_bindings(
   resolved_contract_cids : Array[String],
   capability_evidence_cids : Array[String],
   authority_scope_cids : Array[String],
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[Unit, CapturedEffectCurrentBindingIssue] {
   if max_members < 1 || max_members > 1000 || max_work < 1 {
     return Err(InvalidLimits)
@@ -627,10 +630,11 @@ pub fn check_effect_preview_current_bindings(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectCapabilityIssue {
   NotReady
   Current(@effect.EffectApplyCapabilityIssue)
-} derive(Debug)
+}
 
 ///|
 /// Selected-route capability must be rechecked for every member while the
@@ -639,8 +643,8 @@ pub(all) enum CapturedEffectCapabilityIssue {
 pub fn check_captured_effect_preview_capabilities(
   value : CapturedEffectPreviewInputs,
   observations : Array[@effect.EffectApplyCapabilityObservation],
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[Unit, CapturedEffectCapabilityIssue] {
   if !value.inputs.live {
     return Err(NotReady)
@@ -660,10 +664,11 @@ pub fn check_captured_effect_preview_capabilities(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectRiskIssue {
   NotReady
   Risk(@effect.EffectRiskAcceptanceIssue)
-} derive(Debug)
+}
 
 ///|
 /// The risk body must name this exact live Preview. The Host authenticates
@@ -709,12 +714,13 @@ pub fn check_captured_effect_risk_acceptance_body(
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectApplyKeyIssue {
   InvalidLimits
   CapacityExceeded
   NotReady
   Keys(@effect.EffectPreviewApplyIdentityIssue)
-} derive(Debug)
+}
 
 ///|
 /// Check the derived keys of the whole Effect Set against the same captured
@@ -724,8 +730,8 @@ pub fn check_captured_effect_preview_apply_keys(
   value : CapturedEffectPreviewInputs,
   scope : @effect.LogicalRequestScope,
   keys : Array[Array[@effect.EffectDispatchKey]],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Unit, CapturedEffectApplyKeyIssue] {
   if !captured_effect_preview_inputs_available(value) {
     return Err(NotReady)
@@ -747,8 +753,8 @@ pub fn check_effect_preview_apply_keys(
   identity : @publication.EffectPreviewIdentity,
   scope : @effect.LogicalRequestScope,
   keys : Array[Array[@effect.EffectDispatchKey]],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Unit, CapturedEffectApplyKeyIssue] {
   if max_rows < 0 || max_work < 1 {
     return Err(InvalidLimits)
@@ -783,7 +789,7 @@ pub fn release_captured_effect_preview_inputs(
 }
 
 ///|
-pub fn captured_effect_inputs_count(value : CapturedEffectInputs) -> Int {
+pub fn captured_effect_inputs_count(value : CapturedEffectInputs) -> Int32 {
   value.entries.length()
 }
 
@@ -845,8 +851,8 @@ pub fn captured_effect_inputs_retained(value : CapturedEffectInputs) -> Bool {
 /// material is not zero. No export, provider read or compilation is performed.
 pub fn captured_effect_inputs_row_inventory(
   value : CapturedEffectInputs,
-  max_rows : Int,
-) -> Int? {
+  max_rows : Int32,
+) -> Int32? {
   if !value.live || value.run.captured.stopped || max_rows < 0 {
     return None
   }
@@ -861,7 +867,7 @@ pub fn captured_effect_inputs_row_inventory(
     guard count is Some(count) && count >= 0 && count <= max_rows else {
       return None
     }
-    rows = Int::max(rows, count)
+    rows = Int32::max(rows, count)
   }
   Some(rows)
 }
@@ -888,7 +894,7 @@ pub fn captured_effect_inputs_run_definition_cid(
 /// a task or member before custody has been acquired.
 pub fn close_captured_effect_source_port(
   value : CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
 ) -> Bool {
   if !value.live {
     return false
@@ -908,7 +914,7 @@ pub fn close_captured_effect_source_port(
 ///|
 pub fn captured_effect_input_at(
   value : CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
 ) -> CapturedEffectInput? {
   if !value.live {
     return None
@@ -933,8 +939,8 @@ pub fn captured_effect_input_at(
 /// equal names or CIDs alone cannot substitute for the owner comparison.
 pub fn captured_effect_inputs_share_view(
   value : CapturedEffectInputs,
-  first_index : Int,
-  second_index : Int,
+  first_index : Int32,
+  second_index : Int32,
 ) -> Bool {
   if captured_effect_table_input_at(value, first_index) is Some(first) {
     guard captured_effect_table_input_at(value, second_index) is Some(second) else {
@@ -982,8 +988,8 @@ pub fn release_captured_effect_inputs(value : CapturedEffectInputs) -> Bool {
 /// checked Result view must still be supplied before any Effect payload exists.
 pub fn pin_captured_effect_source(
   run : CapturedEffectRunDAG,
-  member_index : Int,
-  max_pins : Int,
+  member_index : Int32,
+  max_pins : Int32,
 ) -> Result[CapturedEffectInput, RunIssue] {
   guard captured_effect_run_source_at(run, member_index) is Some(source) &&
     source.member_index == member_index else {
@@ -1003,19 +1009,19 @@ pub fn pin_captured_effect_source(
 }
 
 ///|
-pub fn captured_effect_input_member_index(value : CapturedEffectInput) -> Int {
+pub fn captured_effect_input_member_index(value : CapturedEffectInput) -> Int32 {
   value.source.member_index
 }
 
 ///|
 /// The producer Task selected by the checked graph expansion. The logical
 /// Stage remains on the source occurrence and must not index physical output.
-pub fn captured_effect_input_task(value : CapturedEffectInput) -> Int {
+pub fn captured_effect_input_task(value : CapturedEffectInput) -> Int32 {
   value.source.task
 }
 
 ///|
-pub fn captured_effect_input_stage(value : CapturedEffectInput) -> Int {
+pub fn captured_effect_input_stage(value : CapturedEffectInput) -> Int32 {
   value.source.stage
 }
 
@@ -1072,12 +1078,12 @@ pub fn captured_effect_input_matches_carrier(
 pub fn start_captured_effect_input_export(
   value : CapturedEffectInput,
   result_view : @execution.CompletedResultViewLimits,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[
   @execution.CompletedResultRelationExportPreparation,
   @execution.CompletedExportIssue,
@@ -1123,7 +1129,7 @@ pub fn captured_effect_preview_subject_cid(
 /// Number of members of the live captured Preview.
 pub fn captured_effect_preview_member_count(
   value : CapturedEffectPreviewInputs,
-) -> Int? {
+) -> Int32? {
   if !value.inputs.live {
     return None
   }
@@ -1136,8 +1142,8 @@ pub fn captured_effect_preview_member_count(
 /// the Effect ledger and the current Site still own dispatch admission.
 pub fn captured_effect_preview_member_occurrence(
   value : CapturedEffectPreviewInputs,
-  preview_index : Int,
-) -> Result[(Int, Int, String, String), RunIssue] {
+  preview_index : Int32,
+) -> Result[(Int32, Int32, String, String), RunIssue] {
   if !value.inputs.live || value.inputs.run.captured.stopped {
     return Err(NotReady)
   }

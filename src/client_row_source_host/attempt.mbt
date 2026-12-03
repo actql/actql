@@ -5,6 +5,7 @@
 // a captured source unless the whole attempt completed and was settled.
 
 ///|
+#derive(Debug)
 pub(all) enum RowSourceIssue {
   ForeignSource
   UndeclaredSource
@@ -29,7 +30,7 @@ pub(all) enum RowSourceIssue {
   KeyedIncomplete
   KeyedCardinality
   KeyedLimit(String)
-} derive(Debug)
+}
 
 ///|
 /// One exact checked source bound to a declared view: the columns of the
@@ -38,7 +39,7 @@ struct RowSourcePreparation {
   requirement : @planning.QueryRequirement
   view : RowDeclaredView
   owner : @lower.BoundPrepared
-  input_index : Int
+  input_index : Int32
   columns : Array[String]
   schema : @schema.Schema
   request : @sourcequery.ParameterizedRequest
@@ -141,12 +142,13 @@ pub fn row_source_columns(preparation : RowSourcePreparation) -> Array[String] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RowPageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-} derive(Eq, Debug)
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+}
 
 ///|
 /// Admitted rows of one attempt. Each page is admitted whole before the next
@@ -171,10 +173,10 @@ struct RowSourceRead {
 fn begin_row_source_read(
   preparation : RowSourcePreparation,
   page_limits : RowPageLimits,
-  max_capture_rows : Int,
+  max_capture_rows : Int32,
   retention : @execution.ValueLimits,
-  reference_issuer? : @admitted.ReferenceIssuer? = None,
-  listing_rows? : RowListingRows? = None,
+  reference_issuer~ : @admitted.ReferenceIssuer? = None,
+  listing_rows~ : RowListingRows? = None,
 ) -> Result[RowSourceRead, RowSourceIssue] {
   if page_limits.max_bytes <= 0 ||
     page_limits.max_nodes <= 0 ||
@@ -214,12 +216,12 @@ fn begin_row_source_read(
 // consumption evidence; the selected attempt still has to settle transport.
 fn new_row_source_read(
   owner : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   schema : @schema.Schema,
   columns : Array[String],
   declared_fields : Array[String],
   page_limits : RowPageLimits,
-  max_capture_rows : Int,
+  max_capture_rows : Int32,
   retention : @execution.ValueLimits,
   reference_issuer : @admitted.ReferenceIssuer?,
   listing : RowListingProgress?,
@@ -288,8 +290,8 @@ fn[T] fail_read(
 fn accept_row_source_page(
   read : RowSourceRead,
   bytes : Bytes,
-  parsed? : @source.Node? = None,
-) -> Result[Int, RowSourceIssue] {
+  parsed~ : @source.Node? = None,
+) -> Result[Int32, RowSourceIssue] {
   if !read.open {
     return Err(Closed)
   }
@@ -336,7 +338,7 @@ fn accept_row_source_page(
 fn accept_row_source_items(
   read : RowSourceRead,
   items : Array[@decode.Cursor],
-) -> Result[Int, RowSourceIssue] {
+) -> Result[Int32, RowSourceIssue] {
   if read.keyed is Some(_) {
     return fail_read(read, KeyedIncomplete)
   }
@@ -387,7 +389,7 @@ fn append_row_source_object(
   item : @decode.Cursor,
   values : @admitted.Limits,
   retention : @execution.ValueLimits,
-  references? : (@admitted.ReferenceIssuer, @admitted.ReferenceLimits)? = None,
+  references~ : (@admitted.ReferenceIssuer, @admitted.ReferenceLimits)? = None,
 ) -> Result[Unit, RowSourceIssue] {
   let cells = match
     admit_row_source_object(schema, declared_fields, item, values, references~) {
@@ -405,8 +407,8 @@ fn admit_row_source_object(
   declared_fields : Array[String],
   item : @decode.Cursor,
   values : @admitted.Limits,
-  references? : (@admitted.ReferenceIssuer, @admitted.ReferenceLimits)? = None,
-  listing_retention? : RowListingRetention? = None,
+  references~ : (@admitted.ReferenceIssuer, @admitted.ReferenceLimits)? = None,
+  listing_retention~ : RowListingRetention? = None,
 ) -> Result[Array[@admitted.CheckedValue?], RowSourceIssue] {
   guard @decode.object_field_names(item) is Ok(names) &&
     @decode.open_object(item) is Ok(object) else {
@@ -436,11 +438,11 @@ fn admit_row_source_object(
           Some(budget) =>
             {
               ..values,
-              max_nodes: Int::min(
+              max_nodes: Int32::min(
                 values.max_nodes,
                 budget.max_nodes - budget.nodes,
               ),
-              max_text_bytes: Int::min(
+              max_text_bytes: Int32::min(
                 values.max_text_bytes,
                 budget.max_text - budget.text,
               ),
@@ -453,8 +455,8 @@ fn admit_row_source_object(
               Some(_) =>
                 {
                   ..limits,
-                  max_nodes: Int::min(limits.max_nodes, remaining.max_nodes),
-                  max_text_units: Int::min(
+                  max_nodes: Int32::min(limits.max_nodes, remaining.max_nodes),
+                  max_text_units: Int32::min(
                     limits.max_text_units,
                     remaining.max_text_bytes,
                   ),
@@ -547,7 +549,7 @@ fn execute_row_source_residual(
   limits : @execution.SequenceExecutionLimits,
   measurement : @query.QueryGuardMeasureLimits,
 ) -> Result[
-  (@execution.CompletedSequence, (Int, Int, Int)),
+  (@execution.CompletedSequence, (Int32, Int32, Int32)),
   @query.QueryGuardIssue,
 ] {
   let sequence = @planning.query_material_owner(
@@ -600,7 +602,7 @@ fn row_source_value_indices(
   read : RowSourceRead,
   columns : Array[String],
   rows : Array[Array[@admitted.CheckedValue]],
-) -> Result[Array[Int], RowSourceIssue] {
+) -> Result[Array[Int32], RowSourceIssue] {
   if !read.open {
     return Err(Closed)
   }
@@ -632,8 +634,8 @@ fn append_row_source_values(
   read : RowSourceRead,
   columns : Array[String],
   rows : Array[Array[@admitted.CheckedValue]],
-  indices : Array[Int],
-) -> Result[Int, RowSourceIssue] {
+  indices : Array[Int32],
+) -> Result[Int32, RowSourceIssue] {
   for row in rows {
     if row.length() != columns.length() {
       return fail_read(read, InvalidPage)
@@ -657,7 +659,7 @@ fn accept_row_source_values(
   read : RowSourceRead,
   columns : Array[String],
   rows : Array[Array[@admitted.CheckedValue]],
-) -> Result[Int, RowSourceIssue] {
+) -> Result[Int32, RowSourceIssue] {
   let indices = match row_source_value_indices(read, columns, rows) {
     Ok(value) => value
     Err(issue) => return Err(issue)

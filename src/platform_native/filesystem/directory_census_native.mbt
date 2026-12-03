@@ -3,18 +3,18 @@
 extern "C" fn directory_census_ffi(
   root : Root,
   frame : Bytes,
-  length : Int,
-  count : Int,
-) -> Int = "actql_native_filesystem_directory_census"
+  length : Int32,
+  count : Int32,
+) -> Int32 = "actql_native_filesystem_directory_census"
 
 ///|
 #borrow(root, frame)
 extern "C" fn command_directory_census_ffi(
   root : Root,
   frame : Bytes,
-  length : Int,
-  count : Int,
-) -> Int = "actql_native_filesystem_command_directory_census"
+  length : Int32,
+  count : Int32,
+) -> Int32 = "actql_native_filesystem_command_directory_census"
 
 ///|
 // Census-only directory spelling required by the selected npm scope route.
@@ -33,7 +33,7 @@ fn valid_census_member_name(entry : NativeDirectoryMember) -> Bool {
 pub fn Root::check_directory_members(
   self : Root,
   expected : Array[NativeDirectoryMember],
-  command_preparation? : Bool = false,
+  command_preparation~ : Bool = false,
 ) -> Result[Unit, NativeFilesystemIssue] {
   // Existing product inventory intake ceilings only; not workspace funding.
   if expected.length() > (8192 - 5) / 5 {

@@ -30,7 +30,7 @@ test "physical change stamp distinguishes matching marks on a reopened database"
 
 ///|
 test "SQLite signed data_version preserves all 32 physical bits" {
-  let cases : Array[(Int64, UInt)] = [
+  let cases : Array[(Int64, UInt32)] = [
     (0L, 0U),
     (2147483647L, 2147483647U),
     (-2147483648L, 2147483648U),

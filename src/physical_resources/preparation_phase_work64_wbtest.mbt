@@ -9,7 +9,7 @@ test "wide preparation work retains original phase ownership beyond Int without 
     execution_bytes: 100L,
   }).unwrap()
   let input = [1]
-  let owner : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -60,7 +60,7 @@ test "wide preparation work preserves selected original parent phase and cleanup
     execution_bytes: 100L,
   }).unwrap()
   let input = [1]
-  let owner : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -96,7 +96,7 @@ test "original snapshot intent and lexical work retain ordered single claims acr
     execution_bytes: 100L,
   }).unwrap()
   let input = [1]
-  let owner : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -149,7 +149,7 @@ test "policy continuation is one later original phase without replay or work ref
     execution_bytes: 100L,
   }).unwrap()
   let input = [1]
-  let owner : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     40L,

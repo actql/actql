@@ -5,29 +5,29 @@
 ///|
 fn acquisition_runtime_case(
   through_consumer : Bool,
-  effect? : Bool = false,
-  completion_free? : Bool = false,
-  completion_free_review? : Bool = false,
-  mapped_create_write? : Bool = false,
-  provider? : Bool = false,
-  parent_ack_failure? : Bool = false,
-  revoke_effect_at_start? : Bool = false,
-  expire_effect_at_start? : Bool = false,
-  expire_effect_before_start? : Bool = false,
-  fail_effect_capture_cleanup? : Bool = false,
-  chain? : Bool = false,
-  cancel_chain_tail? : Bool = false,
-  through_resident? : Bool = false,
-  through_consumer_holder? : Bool = false,
-  cancel_consumer_before_start? : Bool = false,
-  cancel_consumer_after_borrow? : Bool = false,
-  consumer_output_unavailable? : Bool = false,
-  cancel_receiver? : Bool = false,
-  deny_after_admission? : Bool = false,
-  consumer_start_expiry? : Bool = false,
-  producer_cleanup_at_handoff? : Bool = false,
-  cleanup_after_preparation? : Bool = false,
-  cancel_producer_before_handoff? : Bool = false,
+  effect~ : Bool = false,
+  completion_free~ : Bool = false,
+  completion_free_review~ : Bool = false,
+  mapped_create_write~ : Bool = false,
+  provider~ : Bool = false,
+  parent_ack_failure~ : Bool = false,
+  revoke_effect_at_start~ : Bool = false,
+  expire_effect_at_start~ : Bool = false,
+  expire_effect_before_start~ : Bool = false,
+  fail_effect_capture_cleanup~ : Bool = false,
+  chain~ : Bool = false,
+  cancel_chain_tail~ : Bool = false,
+  through_resident~ : Bool = false,
+  through_consumer_holder~ : Bool = false,
+  cancel_consumer_before_start~ : Bool = false,
+  cancel_consumer_after_borrow~ : Bool = false,
+  consumer_output_unavailable~ : Bool = false,
+  cancel_receiver~ : Bool = false,
+  deny_after_admission~ : Bool = false,
+  consumer_start_expiry~ : Bool = false,
+  producer_cleanup_at_handoff~ : Bool = false,
+  cleanup_after_preparation~ : Bool = false,
+  cancel_producer_before_handoff~ : Bool = false,
 ) -> Unit raise {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     return
@@ -302,7 +302,7 @@ fn acquisition_runtime_case(
         @resident.resident_dispatch_execution_family(admission, polled)
         is Ok(@host.EffectComputation),
       )
-      let offer = fn(generation : Int) {
+      let offer = fn(generation : Int32) {
         @resident.accept_resident_effect_source_dispatch(
           journal,
           client,
@@ -399,7 +399,7 @@ fn acquisition_runtime_case(
       assert_true(
         failure.issue
         is @resident.Compute(
-          @resident.ObservationUnrecorded(@resident.ProducerCaptured)
+          @resident.ObservationUnrecorded(@resident.ProducerCaptured),
         ),
       )
       assert_true(failure.cleanup_issue is Some(_))
@@ -440,7 +440,7 @@ fn acquisition_runtime_case(
       assert_true(
         failure.issue
         is @resident.Host(
-          @resident.Runtime(@runtime.StartAuthorizationRejected)
+          @resident.Runtime(@runtime.StartAuthorizationRejected),
         ),
       )
       assert_true(failure.pending_runtime is None)

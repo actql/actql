@@ -1,11 +1,11 @@
 ///|
 priv struct RelationPublicProjectionGeometry {
   input : RelationRestoreWireGeometry
-  body_bytes : Int
-  output_bytes : Int
-  output_nodes : Int
-  output_depth : Int
-  aggregate_depth : Int
+  body_bytes : Int32
+  output_bytes : Int32
+  output_nodes : Int32
+  output_depth : Int32
+  aggregate_depth : Int32
 }
 
 ///|
@@ -44,9 +44,9 @@ fn relation_public_projection_geometry(
       quoted = true
     } else if code == 123 || code == 91 {
       depth += 1
-      peak = Int::max(peak, depth)
+      peak = Int32::max(peak, depth)
     } else if code == 125 || code == 93 {
-      depth = Int::max(0, depth - 1)
+      depth = Int32::max(0, depth - 1)
     }
   }
   let u = wire.length().to_int64()
@@ -87,7 +87,7 @@ fn relation_public_projection_geometry(
       bytes,
       units: wire.length(),
       nodes: nodes.to_int(),
-      depth: Int::max(1, peak),
+      depth: Int32::max(1, peak),
     },
     body_bytes: body.to_int(),
     output_bytes: output.to_int(),
@@ -102,8 +102,8 @@ fn relation_public_projection_geometry(
 // copied. Sum every call's controls; all body subtrees are disjoint. The same
 // existing canonical forest and Map/Array growth helpers own their layouts.
 fn relation_public_projection_canonical(
-  nodes : Int,
-  frames : Int,
+  nodes : Int32,
+  frames : Int32,
   calls : Int64,
 ) -> @execution.PreparationRepresentationUnits? {
   guard relation_construction_json_forest(nodes.to_int64()) is Some(tree) &&

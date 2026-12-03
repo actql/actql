@@ -1,6 +1,6 @@
 ///|
-fn graph_hop_node_context() -> Context {
-  let inputs : Array[Input] = []
+fn graph_hop_node_context() -> @query_program.Context {
+  let inputs : Array[@query_program.Input] = []
   for
     (name, text) in [
       (
@@ -66,7 +66,7 @@ test "Graph hop node independent Program passes the ordinary checker" {
 
 ///|
 test "fixed Graph hop node predicate preserves its independent complete Program" {
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       graph_hop_node_source(
         "(a:Node WHERE id = 1)-[:R]->(b:Node WHERE b.payload.score > 10)",
@@ -91,7 +91,7 @@ test "fixed Graph hop node predicate preserves local anonymous and quoted receiv
     target in [
       "(:Node WHERE payload.score > 10)", "(b:Node WHERE `B`.`PAYLOAD`.`score` > 10)",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_hop_node_source("(a:Node WHERE id = 1)-[:R]->" + target),
         syntax_limits(),
@@ -104,8 +104,10 @@ test "fixed Graph hop node predicate preserves local anonymous and quoted receiv
 }
 
 ///|
-fn graph_hop_node_compile(pattern : String) -> Result[@program.Program, Issue] {
-  compile_query_script(
+fn graph_hop_node_compile(
+  pattern : String,
+) -> Result[@program.Program, @query_program.Issue] {
+  @query_program.compile_query_script(
     @query.parse_query_script(graph_hop_node_source(pattern), syntax_limits()).unwrap(),
     graph_hop_node_context(),
     construction_limits(),
@@ -166,7 +168,7 @@ test "Graph hop node constraints do not acquire another node variable scope" {
         "(a:Node WHERE id = 1)-[:R]->(b:Node WHERE " + predicate + ")",
       )
       is Err(
-        Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+        Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
       ),
     )
   }
@@ -202,7 +204,7 @@ test "quantified terminal conditions are not rewritten as every-hop conditions" 
 }
 
 ///|
-fn graph_hop_definition_prefix(extra? : Bool = false) -> String {
+fn graph_hop_definition_prefix(extra~ : Bool = false) -> String {
   let prefix = "WITH n AS (SELECT 1 AS id, 20 AS score), e AS (SELECT 10 AS key, 1 AS src, 1 AS dst), g AS (GRAPH (NODE TABLES (n AS S KEY (id) LABEL Start NO PROPERTIES, n AS T KEY (id) LABEL Target PROPERTIES (score)"
   let nodes = if extra {
     ", n AS U KEY (id) LABEL Other NO PROPERTIES"
@@ -259,7 +261,7 @@ test "Graph hop scope does not invent property presence in other reached definit
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       parsed,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -273,7 +275,7 @@ test "Graph fixed hop retains both node and edge predicates after integration" {
   let source = graph_hop_node_source(
     "(a:Node WHERE id = 1)-[:R WHERE key = 10]->(b:Node WHERE payload.score > 10)",
   ).replace(old="LABEL R NO PROPERTIES", new="LABEL R PROPERTIES (key)")
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     graph_hop_node_context(),
     construction_limits(),

@@ -16,7 +16,7 @@ fn storage_limits() -> @storage.Limits {
 }
 
 ///|
-fn diff_limits(workspace : Int) -> Limits {
+fn diff_limits(workspace : Int32) -> Limits {
   {
     max_workspace_slots: workspace,
     max_output_nodes: 1000,

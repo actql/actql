@@ -42,9 +42,9 @@ pub fn[I, P] grow_running_preparation_capacity_inventory(
   identity : OriginalLedgerIdentity,
   retained_peak : Int64,
   execution_peak : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[Unit, PreparationCapacityIssue] {
   match enter_preparation_inventory_growth(owner, body, None) {
     Err(issue) => return Err(issue)
@@ -73,9 +73,9 @@ fn[I, P] grow_running_preparation_capacity_inventory_owned(
   identity : OriginalLedgerIdentity,
   retained_peak : Int64,
   execution_peak : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
   borrowed : PreparationCapacityBorrow[I, P]?,
 ) -> Result[Unit, PreparationCapacityIssue] {
   if !owner.inventory_growth_active {
@@ -174,9 +174,9 @@ pub fn[P] grow_preparation_body_inventory(
   identity : OriginalLedgerIdentity,
   retained_peak : Int64,
   execution_peak : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[Unit, PreparationCapacityIssue] {
   match (holder.reserve_phase_original)(body, 0L, 0L, EnterRunningInventory) {
     Err(issue) => return Err(issue)
@@ -199,9 +199,9 @@ fn[I, P] grow_original_preparation_body_inventory(
   identity : OriginalLedgerIdentity,
   retained_peak : Int64,
   execution_peak : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[Unit, PreparationCapacityIssue] {
   guard borrowed.owner.input is Some(input) else { return Err(Retired) }
   grow_running_preparation_capacity_inventory_owned(
@@ -229,11 +229,12 @@ fn[I, P] grow_original_preparation_body_inventory(
 /// and caller Result (ten controls). Ten references and sixteen words cover
 /// their original pointers/tags and the payload's three counts without sharing.
 /// This is constructor DATA, not the variable census quote or an admission.
+#derive(Eq, Debug)
 pub(all) struct PreparationInventoryGrowthConstruction {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 let preparation_inventory_growth_entry : PreparationInventoryGrowthConstruction = {

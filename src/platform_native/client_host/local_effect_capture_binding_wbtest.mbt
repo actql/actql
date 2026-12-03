@@ -8,7 +8,7 @@ fn local_capture_binding_fixture_call(
   journal : NativeClientRunJournal,
   materials : @host.ClientEffectRunMaterials,
   definition : @publication.PublicationContract,
-  principal? : String = "operator",
+  principal~ : String = "operator",
 ) -> Result[Unit, NativeClientSubmittedEffectMaterialsIssue] {
   check_local_effect_capture_binding(
     host,

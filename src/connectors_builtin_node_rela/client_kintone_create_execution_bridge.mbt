@@ -4,7 +4,6 @@
 // These DATA projections issue no provider use, Preview, claim or authority.
 
 ///|
-#export_name("clientProgramKintonePrepareCreateMapping")
 pub fn client_program_kintone_prepare_create_mapping(
   original : @kintone_host.RecordDeclaration,
   resource : String,
@@ -54,7 +53,7 @@ pub fn client_program_kintone_create_mapping_matches_request(
 pub fn client_program_kintone_create_execution_request(
   mapping : @kintone_host.RecordCreateMapping,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @kintone_catalog.RecordWriteLimits,
   request_limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[
@@ -70,9 +69,9 @@ pub fn client_program_kintone_create_execution_request(
 #export_name("clientProgramKintoneCreateValuesJson")
 pub fn client_program_kintone_create_values_json(
   request : @kintone_catalog.RecordCreateRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @kintone_catalog.RecordCreateJsonIssue] {
   @kintone_catalog.record_create_request_values_json(
     request, max_bytes, max_nodes, max_depth,
@@ -86,9 +85,9 @@ pub fn client_program_kintone_create_preview_outcome(
   request : @kintone_catalog.RecordCreateRequest,
   response : @kintone_catalog.RecordCreateAcknowledgement,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
-  max_value_bytes : Int,
+  member_index : Int32,
+  row_index : Int32,
+  max_value_bytes : Int32,
   write_limits : @kintone_catalog.RecordWriteLimits,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[
@@ -132,8 +131,8 @@ pub fn client_program_kintone_create_preview_outcome_matches(
   mapping : @kintone_host.RecordCreateMapping,
   request : @kintone_catalog.RecordCreateRequest,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> Bool {
   @kintone_host.record_create_preview_outcome_matches(
     value, mapping, request, preview, member_index, row_index,
@@ -187,7 +186,7 @@ pub fn client_program_kintone_create_effect_outcome_matches_request(
 #export_name("clientProgramKintoneCreateRequestConstructionCapacity")
 pub fn client_program_kintone_create_request_construction_capacity(
   mapping : @kintone_host.RecordCreateMapping,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write : @kintone_catalog.RecordWriteLimits,
   request : @kintone_catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -200,7 +199,7 @@ pub fn client_program_kintone_create_request_construction_capacity(
 #export_name("clientProgramKintoneCreateProposalConstructionCapacity")
 pub fn client_program_kintone_create_proposal_construction_capacity(
   mapping : @kintone_host.RecordCreateMapping,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write : @kintone_catalog.RecordWriteLimits,
   request : @kintone_catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -244,7 +243,7 @@ pub fn client_program_kintone_create_mapping_resource(
 pub fn client_program_kintone_prepare_create_execution_proposal(
   mapping : @kintone_host.RecordCreateMapping,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @kintone_catalog.RecordWriteLimits,
   request_limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[
@@ -262,7 +261,7 @@ pub fn client_program_kintone_restore_create_execution_proposal(
   mapping : @kintone_host.RecordCreateMapping,
   bytes : Bytes,
   original_body : String,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @kintone_catalog.RecordWriteLimits,
   request_limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[
@@ -272,4 +271,26 @@ pub fn client_program_kintone_restore_create_execution_proposal(
   @kintone_host.restore_record_create_execution_proposal(
     mapping, bytes, original_body, max_input_bytes, write_limits, request_limits,
   )
+}
+
+///|
+#export_name("clientProgramKintonePrepareCreateMapping")
+pub fn client_program_kintone_prepare_create_mapping__js(
+  js_arg_0 : @kintone_host.RecordDeclaration,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[@client_row_source_host.RowMappingSource],
+  js_arg_3 : String,
+  js_arg_4 : @client_row_source_host.RowDeclarationLimits,
+) -> Result[
+  @kintone_host.RecordCreateMapping,
+  @client_row_source_host.RowMappingIssue,
+] {
+  let js_boundary_export_result = client_program_kintone_prepare_create_mapping(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+  )
+  js_boundary_export_result
 }

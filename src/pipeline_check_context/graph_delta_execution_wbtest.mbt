@@ -34,7 +34,7 @@ fn delta_execution_pipeline(body : String) -> @pipeline.CheckedPipeline {
 ///|
 fn delta_execution_site(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> OperationRequirementSite {
   let step = @pipeline.step_at(pipeline, 0).unwrap()
   let obligations = @pipeline.operation_obligation_group_at(step.operation, 0).unwrap()

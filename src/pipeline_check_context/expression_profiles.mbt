@@ -2,24 +2,26 @@
 /// Checker declarations, not Host capabilities or a conformance certificate.
 /// Each flag declares the complete named profile, never partial op support.
 /// This boundary checks only the demands carried by typed expressions.
+#derive(Eq, Debug)
 pub(all) struct ExpressionProfiles {
   text_time : Bool
   veca : Bool
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionProfilesIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedProfile(Int, String)
-} derive(Eq, Debug)
+  UnsupportedProfile(Int32, String)
+}
 
 ///|
 struct ExpressionProfileChecks {
   context : ExpressionValidationContext
   profiles : ExpressionProfiles
-  count : Int
-  work : Int
+  count : Int32
+  work : Int32
 }
 
 ///|
@@ -28,7 +30,7 @@ struct ExpressionProfileChecks {
 pub fn check_expression_profiles(
   context : ExpressionValidationContext,
   profiles : ExpressionProfiles,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ExpressionProfileChecks, ExpressionProfilesIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -73,12 +75,12 @@ pub fn expression_profiles_declared(
 }
 
 ///|
-pub fn expression_profiles_count(v : ExpressionProfileChecks) -> Int {
+pub fn expression_profiles_count(v : ExpressionProfileChecks) -> Int32 {
   v.count
 }
 
 ///|
-pub fn expression_profiles_work(v : ExpressionProfileChecks) -> Int {
+pub fn expression_profiles_work(v : ExpressionProfileChecks) -> Int32 {
   v.work
 }
 

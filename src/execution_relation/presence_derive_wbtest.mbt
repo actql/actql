@@ -1,8 +1,8 @@
 ///|
 fn presence_derive_fixture(
-  operations? : String = "[{\"derive\":{\"z\":\"id + 1\"}}]",
-  empty? : Bool = false,
-  workspace_limit? : Int = 10000,
+  operations~ : String = "[{\"derive\":{\"z\":\"id + 1\"}}]",
+  empty~ : Bool = false,
+  workspace_limit~ : Int32 = 10000,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, ProducerRead) raise {
   presence_filter_fixture(operations=Some(operations), empty~, workspace_limit~)
 }

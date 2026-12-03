@@ -8,14 +8,14 @@ pub struct NormalizedParameterReference {
 struct ParameterOccurrences {
   expression : Expression
   entries : Array[NormalizedParameterReference]
-  work : Int
+  work : Int32
 }
 
 ///|
 priv enum ReferenceFrame {
   Visit(@decode.Cursor, Role)
-  ArrayNext(@decode.Cursor, Role, Int, Int)
-  ObjectNext(@decode.Cursor, Role, Int, Int)
+  ArrayNext(@decode.Cursor, Role, Int32, Int32)
+  ObjectNext(@decode.Cursor, Role, Int32, Int32)
 }
 
 ///|
@@ -23,7 +23,7 @@ priv enum ReferenceFrame {
 /// Work bounds frame visits; retained input text and paths are not recopied.
 pub fn collect_parameter_occurrences(
   expression : Expression,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[ParameterOccurrences, Issue] {
   try {
     if max_work < 0 {
@@ -111,14 +111,14 @@ pub fn collect_parameter_occurrences(
 }
 
 ///|
-pub fn parameter_occurrence_count(v : ParameterOccurrences) -> Int {
+pub fn parameter_occurrence_count(v : ParameterOccurrences) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn parameter_occurrence_at(
   v : ParameterOccurrences,
-  index : Int,
+  index : Int32,
 ) -> NormalizedParameterReference? {
   v.entries.get(index)
 }
@@ -129,6 +129,6 @@ pub fn parameter_occurrence_expression(v : ParameterOccurrences) -> Expression {
 }
 
 ///|
-pub fn parameter_occurrence_work(v : ParameterOccurrences) -> Int {
+pub fn parameter_occurrence_work(v : ParameterOccurrences) -> Int32 {
   v.work
 }

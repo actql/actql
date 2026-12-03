@@ -129,7 +129,7 @@ pub fn observe_and_retain_native_salesforce_named_catalog(
   api_version : String,
   resource : String,
   limits : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
   store : @store.Store,
   crypto : @signature.Library,
   key : Bytes,

@@ -38,7 +38,7 @@ fn prepare_native_effect_ledger_entry_key(
 // returned entry/Strings, normalizing Source parse, CanonicalValue and text
 // and hash emission are charged under the single existing Read.
 fn native_effect_ledger_entry_admission_quote(
-  bytes : Int,
+  bytes : Int32,
   limits : @checkpoint.WireLimits,
 ) -> (Int64, Int64, Int64)? {
   if bytes <= 0 || bytes > limits.max_wire_bytes {

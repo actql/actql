@@ -8,9 +8,9 @@ fn effect_result_work_start(
   owner : ClientInstalledManagedRun,
   captured : @strategy.CapturedEffectRunDAG,
   execution : LocalValuesExecution,
-  order_work? : Int? = None,
+  order_work~ : Int32? = None,
 ) -> (
-  @execution.ManagedPublicationBridge[Int],
+  @execution.ManagedPublicationBridge[Int32],
   @publication_host.CapturedClientResultTransformation,
 ) {
   let original = installed_effect_managed_publication_limits(

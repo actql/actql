@@ -4,9 +4,9 @@
 /// and register a physical provider before accepting a Run.
 pub struct ClientInferPlanGraph {
   owner : PreparedClientProgram
-  task : Int
-  stage : Int
-  source_ordinal : Int
+  task : Int32
+  stage : Int32
+  source_ordinal : Int32
   execution : @environment.ModelExecutionContract
   item_limit : @checked.InferItemLimit
   graph : ClientTaskPlanGraph
@@ -17,7 +17,7 @@ pub struct ClientInferPlanGraph {
   input : ClientTaskFragmentNode
   output : ClientTaskFragmentNode
   occurrence : ClientInferOccurrence
-  result_producers : Array[(Int, String, String, String)]
+  result_producers : Array[(Int32, String, String, String)]
   serialization : ClientSerializationPlanGraph?
 
   // Same issuer-owned component arrays and completed writer facts. They are
@@ -27,9 +27,9 @@ pub struct ClientInferPlanGraph {
   priv graph_nodes : Array[@canonical.CanonicalValue]
   priv graph_edges : Array[@canonical.CanonicalValue]
   priv graph_roots : Array[@canonical.CanonicalValue]
-  priv graph_wire_bytes : Int
-  priv graph_wire_nodes : Int
-  priv graph_wire_depth : Int
+  priv graph_wire_bytes : Int32
+  priv graph_wire_nodes : Int32
+  priv graph_wire_depth : Int32
 }
 
 ///|
@@ -40,9 +40,9 @@ pub struct ClientInferPlanGraph {
 fn client_infer_graph_original_parts(
   value : ClientInferPlanGraph,
   owner : PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> (
   Array[@canonical.CanonicalValue],
   Array[@canonical.CanonicalValue],
@@ -81,11 +81,11 @@ pub(all) enum ClientInferPlanGraphIssue {
 /// egress authority are implicitly admitted by this reader.
 pub fn read_prepared_client_infer_model_execution(
   value : PreparedClientProgram,
-  step : Int,
+  step : Int32,
   body : Bytes,
   expected_cid : String,
   limits : @environment.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[@environment.ModelExecutionContract, ClientInferPlanGraphIssue] {
   guard client_infer_metadata_owner(value, 0, step) is Some(owner) &&
     @lower.node_at(@lower.bound_preparation(owner), step) is Some(_) else {
@@ -99,11 +99,11 @@ pub fn read_prepared_client_infer_model_execution(
 ///|
 fn read_client_infer_owner_model_execution(
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
   body : Bytes,
   expected_cid : String,
   limits : @environment.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[@environment.ModelExecutionContract, ClientInferPlanGraphIssue] {
   guard @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
     @lower.payload(node) is @lower.Infer(infer) else {
@@ -134,7 +134,7 @@ pub fn client_infer_plan_graph_matches(
 pub fn client_infer_plan_graph_matches_occurrence(
   value : ClientInferPlanGraph,
   owner : PreparedClientProgram,
-  step : Int,
+  step : Int32,
 ) -> Bool {
   physical_equal(value.owner, owner) && value.source_ordinal == step
 }
@@ -150,9 +150,9 @@ pub fn client_infer_plan_graph_wire(value : ClientInferPlanGraph) -> String {
 /// These tuples are retained by the compiler, never reconstructed by a Host.
 fn client_infer_result_producer(
   occurrence : ClientInferOccurrence,
-  result : Int,
-  producers : Array[(Int, String, String, String)],
-) -> (Int, String, String, String)? {
+  result : Int32,
+  producers : Array[(Int32, String, String, String)],
+) -> (Int32, String, String, String)? {
   let graph = occurrence.owner.graph
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
     @strategy.graph_result_task(graph, result) == Some(occurrence.task) &&
@@ -186,7 +186,7 @@ pub fn client_infer_plan_graph_serialization(
 ///|
 pub fn client_infer_plan_graph_coordinates(
   value : ClientInferPlanGraph,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.task, value.stage, value.source_ordinal)
 }
 
@@ -243,12 +243,12 @@ pub fn client_infer_plan_graph_execution_contract(
 /// permission: the current Host observation and account are admitted separately.
 pub fn issue_installed_client_infer_plan_graph(
   value : PreparedClientProgram,
-  step : Int,
+  step : Int32,
   execution : @environment.ModelExecutionContract,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
   issue_prepared_client_infer_plan_graph(
     value,
@@ -286,11 +286,11 @@ pub fn issue_installed_client_composed_infer_plan_graph(
   occurrence : ClientInferOccurrence,
   execution : @environment.ModelExecutionContract,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  construction? : ClientInferGraphConstruction? = None,
-  keyed_native_read? : (
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  construction~ : ClientInferGraphConstruction? = None,
+  keyed_native_read~ : (
     ClientKeyedAcquisition,
     @publication.PublicationContract,
   )? = None,
@@ -365,15 +365,15 @@ pub fn issue_installed_client_composed_infer_plan_graph(
 /// Result transformations consume the barrier's actual Relation port.
 pub fn issue_prepared_client_infer_plan_graph(
   value : PreparedClientProgram,
-  step : Int,
+  step : Int32,
   execution : @environment.ModelExecutionContract,
   limits_cid : String,
   egress_requirements_cid : String,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  capacity_work? : Int = 1000000,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  capacity_work~ : Int32 = 1000000,
 ) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
   guard client_infer_metadata_owner(value, 0, step) is Some(owner) else {
     return Err(UnsupportedProgram)
@@ -402,11 +402,11 @@ pub fn issue_prepared_client_composed_infer_plan_graph(
   limits_cid : String,
   egress_requirements_cid : String,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  capacity_work? : Int = 1000000,
-  include_results? : Bool = true,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  capacity_work~ : Int32 = 1000000,
+  include_results~ : Bool = true,
 ) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
   if !client_infer_occurrence_matches(occurrence, occurrence.owner) {
     return Err(UnsupportedProgram)
@@ -426,11 +426,11 @@ pub fn issue_prepared_client_serialized_infer_plan_graph(
   serialization : ClientSerializationPlanGraph,
   execution : @environment.ModelExecutionContract,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  include_results? : Bool = true,
-  construction? : ClientInferGraphConstruction? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  include_results~ : Bool = true,
+  construction~ : ClientInferGraphConstruction? = None,
 ) -> Result[ClientInferPlanGraph, ClientInferPlanGraphIssue] {
   if !client_infer_occurrence_matches(occurrence, occurrence.owner) {
     return Err(UnsupportedProgram)
@@ -492,18 +492,18 @@ fn issue_client_infer_plan_graph_for_occurrence(
   limits_cid : String,
   egress_requirements_cid : String,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  capacity_work : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  capacity_work : Int32,
   include_results : Bool,
-  serialization? : ClientSerializationPlanGraph? = None,
-  construction? : ClientInferGraphConstruction? = None,
-  keyed_native_read? : (
+  serialization~ : ClientSerializationPlanGraph? = None,
+  construction~ : ClientInferGraphConstruction? = None,
+  keyed_native_read~ : (
     ClientKeyedAcquisition,
     @publication.PublicationContract,
   )? = None,
-  prepare_mappings? : (
+  prepare_mappings~ : (
     @infer.CheckedInfer,
     @parameter.BoundValues?,
     @lower.ExpressionLimits,
@@ -788,7 +788,7 @@ fn issue_client_infer_plan_graph_for_occurrence(
     let roots : Array[@canonical.CanonicalValue] = []
     let transformations : Array[ClientResultTransformation] = []
     let result_plans : Array[ClientResultPlanIdentity] = []
-    let content_producers : Array[(Int, String, String, String)] = []
+    let content_producers : Array[(Int32, String, String, String)] = []
     if serialization is Some(component) {
       guard client_serialization_graph_original_parts(
           component, value, max_wire_bytes, max_nodes, max_depth,
@@ -934,7 +934,7 @@ fn issue_client_infer_plan_graph_for_occurrence(
       return Err(Encoding)
     }
     edges.push(edge)
-    let producers : Array[(Int, String, String, String)] = [
+    let producers : Array[(Int32, String, String, String)] = [
       (step - 1, prefix.node_id, prefix.output_port, prefix.output_contract_cid),
       (step, barrier_id, output_port, output_contract_cid),
     ]
@@ -999,7 +999,7 @@ fn issue_client_infer_plan_graph_for_occurrence(
           is Some(@pipeline.Step(source)) else {
           return Err(UnsupportedProgram)
         }
-        let mut producer : (Int, String, String, String)? = None
+        let mut producer : (Int32, String, String, String)? = None
         for candidate in producers {
           if candidate.0 == source {
             producer = Some(candidate)
@@ -1140,7 +1140,7 @@ fn issue_client_infer_plan_graph_for_occurrence(
 /// an occurrence; its first and only strategy revision is zero.
 pub fn client_infer_plan_boundary(
   value : ClientInferPlanGraph,
-) -> (Int, Int, Int, String) {
+) -> (Int32, Int32, Int32, String) {
   (value.task, value.stage, 0, value.barrier_cid)
 }
 

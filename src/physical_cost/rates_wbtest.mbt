@@ -1,5 +1,5 @@
 ///|
-fn fixed_rate(slots : Array[Int], fixed : Int64) -> WorkRate {
+fn fixed_rate(slots : Array[Int32], fixed : Int64) -> WorkRate {
   {
     work_slots: slots,
     fixed_ms: Some(fixed),

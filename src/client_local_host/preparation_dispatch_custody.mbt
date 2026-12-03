@@ -149,7 +149,7 @@ pub fn installed_effect_managed_publication_limits(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : ClientInstalledEffectManagedPlan,
-  max_payload_bytes : Int,
+  max_payload_bytes : Int32,
 ) -> @publication_host.PublicationOutputExportLimits? {
   guard check_installed_effect_managed_run(value, prepared, request) is Ok(_) &&
     physical_equal(plan.prepared, prepared) &&
@@ -222,7 +222,7 @@ fn effect_unit_sealed_geometry(
 fn effect_unit_publication_capacity(
   bodies : Array[(String, @encode.EncodingConstructionGeometry)],
   identity : String,
-  complete_body? : Bool = false,
+  complete_body~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   let mut held : @execution.PreparationRepresentationUnits = {
     record_headers: 0L,
@@ -356,11 +356,11 @@ pub fn prepare_installed_effect_model_source_unit(
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   sources : @publication_host.ClientEffectSourceUnitInputs,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectCombinedSourceUnit,
   ClientEffectUnitPreparationIssue,
@@ -436,9 +436,9 @@ pub fn prepare_installed_effect_model_source_unit(
 // Direct Source publication measures existing emitters. A pending unordered
 // key can precede its value's node debit.
 fn installed_effect_direct_publication_control(
-  entries : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  entries : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard max_nodes > 0 &&
     max_nodes < 2147483647 &&
@@ -490,8 +490,8 @@ fn installed_effect_direct_publication_control(
 /// Source wrappers and their two direct-source views stay charged separately.
 pub fn installed_effect_imported_model_evidence_frame_capacity(
   source_slots : Int64,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if source_slots < 0L ||
     max_nodes <= 0 ||
@@ -684,11 +684,11 @@ pub fn prepare_installed_effect_combined_source_unit(
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   publication : @publication_host.ClientEffectDirectSourcesPublication,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectCombinedSourceUnit,
   ClientEffectUnitPreparationIssue,
@@ -779,10 +779,10 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
   combined : @publication_host.ClientEffectCombinedSourceUnit,
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  imported? : (
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  imported~ : (
     @publication_host.ClientEffectImportedEvidence,
     @publication.PublicationContract,
   )? = None,
@@ -953,9 +953,9 @@ pub fn prepare_installed_effect_model_source_unit_catalog(
   request : @publication_host.ClientRequestIdentity,
   sources : @publication_host.ClientEffectSourceUnitInputs,
   unit : @publication_host.ClientEffectCombinedSourceUnit,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[(String, String, String)], ClientEffectUnitPreparationIssue] {
   if value.effect_operation_opening || value.effect_operation_closing {
     return Err(Run(AlreadyBound))
@@ -1085,7 +1085,7 @@ pub fn pin_installed_effect_model_unit_results(
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   run : @strategy.CapturedEffectRunDAG,
-  unit : Int,
+  unit : Int32,
 ) -> Result[
   @strategy.CapturedEffectLocalUnitInputs,
   ClientEffectUnitPreparationIssue,
@@ -1182,8 +1182,8 @@ fn installed_effect_model_unit_result_export_limits(
   request : @publication_host.ClientRequestIdentity,
   run : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  index : Int,
-  managed? : @execution.ManagedPublicationBridgeLimits? = None,
+  index : Int32,
+  managed~ : @execution.ManagedPublicationBridgeLimits? = None,
 ) -> Result[
   @publication_host.PublicationOutputExportLimits,
   ClientEffectUnitPreparationIssue,
@@ -1209,7 +1209,7 @@ fn reserve_installed_effect_result_view(
   request : @publication_host.ClientRequestIdentity,
   borrow : @strategy.CapturedAnyResultBorrow,
   managed : @execution.ManagedPublicationBridgeLimits?,
-  measured_codec? : Bool = false,
+  measured_codec~ : Bool = false,
 ) -> Result[
   @publication_host.PublicationOutputExportLimits,
   ClientEffectUnitPreparationIssue,
@@ -1271,7 +1271,7 @@ fn reserve_installed_effect_result_view(
   }
   Ok({
     ..limits,
-    max_result_mapping_work: Int::max(limits.max_result_mapping_work, mapping),
+    max_result_mapping_work: Int32::max(limits.max_result_mapping_work, mapping),
   })
 }
 
@@ -1280,7 +1280,7 @@ fn reserve_installed_effect_result_view(
 // regardless of which caller owns the original Unit's Open.
 fn completed_unit_result_export_capacity(
   borrow : @strategy.CapturedAnyResultBorrow,
-  rows : Int,
+  rows : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
   codec : Int64,
   managed : @execution.ManagedPublicationBridgeLimits?,
@@ -1341,7 +1341,7 @@ fn completed_unit_result_export_capacity(
           max_depth: geometry.row.max_depth,
         },
         row: geometry.row,
-        max_batch_bytes: Int::max(1, geometry.row.max_bytes),
+        max_batch_bytes: Int32::max(1, geometry.row.max_bytes),
       })
       is Some(importing) &&
       @execution.checked_preparation_add_product(
@@ -1374,7 +1374,7 @@ pub fn[T] installed_effect_model_unit_managed_export_limits(
   request : @publication_host.ClientRequestIdentity,
   run : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  index : Int,
+  index : Int32,
   output : @execution.ManagedCompletedOutput[T],
   material : @execution.ManagedRetainedOutput[T],
 ) -> Result[
@@ -1414,7 +1414,7 @@ pub fn prepare_installed_effect_model_unit_result_export(
   request : @publication_host.ClientRequestIdentity,
   run : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  index : Int,
+  index : Int32,
 ) -> Result[
   @strategy.CapturedEffectLocalResultExport,
   ClientEffectUnitPreparationIssue,
@@ -1473,9 +1473,9 @@ pub fn prepare_installed_effect_model_source_unit_artifact(
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
   run_definition : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   ClientEffectUnitPreparationIssue,
@@ -1551,9 +1551,9 @@ pub fn prepare_installed_effect_model_unit_manifest(
   request : @publication_host.ClientRequestIdentity,
   invocation : @publication_host.ClientEffectLocalInvocation,
   artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalManifest,
   ClientEffectUnitPreparationIssue,

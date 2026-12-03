@@ -68,7 +68,7 @@ test "Native intake refuses foreign decreasing and retired inputs without anothe
 ///|
 test "Native intake current reentry and later denial preserve the same pending parent" {
   let input = [1]
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let allowed = Ref(true)
   let attempted = Ref(false)

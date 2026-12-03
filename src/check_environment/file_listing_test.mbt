@@ -20,9 +20,9 @@ fn file_listing_fixture_schema() -> Json raise {
 fn file_listing_fixture_carriers(
   profile : Json?,
   schema? : Json,
-  request? : Json? = None,
-  extension? : Bool = false,
-) -> CarrierSchemas raise {
+  request~ : Json? = None,
+  extension~ : Bool = false,
+) -> @check_environment.CarrierSchemas raise {
   let schema = match schema {
     Some(value) => value
     None => file_listing_fixture_schema()
@@ -80,7 +80,11 @@ test "File-list Request declares two nullable alternatives with nonnull path mem
       request=Some(@json.parse(text)),
     )
     assert_true(
-      check_source_request_contracts(carriers, request_limits()) is Err(issue) &&
+      @check_environment.check_source_request_contracts(
+        carriers,
+        request_limits(),
+      )
+      is Err(issue) &&
       issue.kind == InvalidFileListProfile,
     )
   }
@@ -90,24 +94,27 @@ test "File-list Request declares two nullable alternatives with nonnull path mem
 fn file_listing_fixture_admit(
   bodies : Map[String, Json],
   facts : Json,
-) -> CarrierSchemas raise {
+) -> @check_environment.CarrierSchemas raise {
   bodies["carrier_facts"] = facts
   let contents = reference_fixture(
     complete_view=true,
     bodies~,
     policy_body=Some(policy_body_fixture("unknown")),
   )
-  let refs = check_catalog_references(contents, reference_caps()).unwrap()
-  let values = check_protocol_value_contracts(
-    check_source_data_policies(refs, policy_limits()).unwrap(),
+  let refs = @check_environment.check_catalog_references(
+    contents,
+    reference_caps(),
+  ).unwrap()
+  let values = @check_environment.check_protocol_value_contracts(
+    @check_environment.check_source_data_policies(refs, policy_limits()).unwrap(),
     protocol_value_limits(),
   ).unwrap()
-  let shapes = check_source_view_shapes(values, {
+  let shapes = @check_environment.check_source_view_shapes(values, {
     max_views: 10,
     max_work: 100000,
   }).unwrap()
-  check_carrier_schemas(
-    check_source_read_modes(shapes, 100000).unwrap(),
+  @check_environment.check_carrier_schemas(
+    @check_environment.check_source_read_modes(shapes, 100000).unwrap(),
     carrier_limits(),
   ).unwrap()
 }
@@ -117,50 +124,70 @@ test "common listing ceiling retains the admitted profile and Host policy" {
   let carriers = file_listing_fixture_carriers(
     Some(file_listing_fixture_profile()),
   )
-  let requests = check_source_request_contracts(carriers, request_limits()).unwrap()
-  let profile = source_request_file_listing(
-    source_request_at(requests, 0).unwrap(),
+  let requests = @check_environment.check_source_request_contracts(
+    carriers,
+    request_limits(),
   ).unwrap()
-  let rows = resolve_file_listing_rows(profile, None, "file-listing:owned").unwrap()
-  assert_true(physical_equal(file_listing_rows_profile(rows), profile))
-  assert_true(file_listing_rows_policy(rows) is None)
-  assert_eq(file_listing_rows_maximum(rows), 5L)
-  let maximums = file_listing_limit_candidates(file_listing_rows_profile(rows))
+  let profile = @check_environment.source_request_file_listing(
+    @check_environment.source_request_at(requests, 0).unwrap(),
+  ).unwrap()
+  let rows = @check_environment.resolve_file_listing_rows(
+    profile,
+    None,
+    "file-listing:owned",
+  ).unwrap()
+  assert_true(
+    physical_equal(@check_environment.file_listing_rows_profile(rows), profile),
+  )
+  assert_true(@check_environment.file_listing_rows_policy(rows) is None)
+  assert_eq(@check_environment.file_listing_rows_maximum(rows), 5L)
+  let maximums = @check_environment.file_listing_limit_candidates(
+    @check_environment.file_listing_rows_profile(rows),
+  )
   maximums.clear()
-  assert_eq(file_listing_rows_maximum(rows), 5L)
-  assert_eq(file_listing_limit_candidates(profile).length(), 3)
+  assert_eq(@check_environment.file_listing_rows_maximum(rows), 5L)
+  assert_eq(
+    @check_environment.file_listing_limit_candidates(profile).length(),
+    3,
+  )
   let policy_wire = capacity_body().replace(
     old="\"max_effect_items\":1,",
     new="\"max_effect_items\":1,\"max_file_listing_items\":2,",
   )
-  let policy = capacity_policy(
-    read_capacity(capacity_wire("{\"capacity\":" + policy_wire + "}"), {
-      max_bytes: 4096,
-      max_nodes: 100,
-      max_depth: 4,
-    }).unwrap(),
+  let policy = @check_environment.capacity_policy(
+    @check_environment.read_capacity(
+      capacity_wire("{\"capacity\":" + policy_wire + "}"),
+      { max_bytes: 4096, max_nodes: 100, max_depth: 4, },
+    ).unwrap(),
   )
-  let limited = resolve_file_listing_rows(
+  let limited = @check_environment.resolve_file_listing_rows(
     profile,
     Some(policy),
     "file-listing:owned",
   ).unwrap()
   assert_true(
-    physical_equal(file_listing_rows_policy(limited).unwrap(), policy),
+    physical_equal(
+      @check_environment.file_listing_rows_policy(limited).unwrap(),
+      policy,
+    ),
   )
-  assert_true(physical_equal(file_listing_rows_profile(limited), profile))
-  assert_eq(file_listing_rows_maximum(limited), 2L)
+  assert_true(
+    physical_equal(
+      @check_environment.file_listing_rows_profile(limited),
+      profile,
+    ),
+  )
+  assert_eq(@check_environment.file_listing_rows_maximum(limited), 2L)
   // Generic Relation output ceiling one is not this acquisition's row scope.
-  let generic_only = capacity_policy(
-    read_capacity(capacity_wire("{\"capacity\":" + capacity_body() + "}"), {
-      max_bytes: 4096,
-      max_nodes: 100,
-      max_depth: 4,
-    }).unwrap(),
+  let generic_only = @check_environment.capacity_policy(
+    @check_environment.read_capacity(
+      capacity_wire("{\"capacity\":" + capacity_body() + "}"),
+      { max_bytes: 4096, max_nodes: 100, max_depth: 4, },
+    ).unwrap(),
   )
   assert_eq(
-    file_listing_rows_maximum(
-      resolve_file_listing_rows(
+    @check_environment.file_listing_rows_maximum(
+      @check_environment.resolve_file_listing_rows(
         profile,
         Some(generic_only),
         "file-listing:owned",
@@ -168,11 +195,18 @@ test "common listing ceiling retains the admitted profile and Host policy" {
     ),
     5L,
   )
-  assert_true(resolve_file_listing_rows(profile, None, "") is Err(Unresolved))
-  let different = resolve_file_listing_rows(profile, None, "file-listing:other").unwrap()
   assert_true(
-    @bound_wire.limit_cid(file_listing_rows_claim(rows)) !=
-    @bound_wire.limit_cid(file_listing_rows_claim(different)),
+    @check_environment.resolve_file_listing_rows(profile, None, "")
+    is Err(Unresolved),
+  )
+  let different = @check_environment.resolve_file_listing_rows(
+    profile,
+    None,
+    "file-listing:other",
+  ).unwrap()
+  assert_true(
+    @bound_wire.limit_cid(@check_environment.file_listing_rows_claim(rows)) !=
+    @bound_wire.limit_cid(@check_environment.file_listing_rows_claim(different)),
   )
 }
 
@@ -182,19 +216,28 @@ test "File listing body dependency admission refuses unknown facts without dropp
     Some(file_listing_fixture_profile()),
     extension=true,
   )
-  let requests = check_source_request_contracts(carriers, request_limits()).unwrap()
-  let values = source_view_shape_values(
-    read_mode_shapes(carrier_schema_modes(carriers)),
+  let requests = @check_environment.check_source_request_contracts(
+    carriers,
+    request_limits(),
+  ).unwrap()
+  let values = @check_environment.source_view_shape_values(
+    @check_environment.read_mode_shapes(
+      @check_environment.carrier_schema_modes(carriers),
+    ),
   )
-  let facts = check_lookup_capacities(
-    data_policy_references(value_contract_policies(values)),
+  let facts = @check_environment.check_lookup_capacities(
+    @check_environment.data_policy_references(
+      @check_environment.value_contract_policies(values),
+    ),
     { max_work: 100000, max_facts: 10, },
   ).unwrap()
-  let envelope = lookup_facts_envelope(lookup_facts_at(facts, 0).unwrap())
+  let envelope = @check_environment.lookup_facts_envelope(
+    @check_environment.lookup_facts_at(facts, 0).unwrap(),
+  )
   assert_true(
-    check_listing_body_dependencies(
+    @check_environment.check_listing_body_dependencies(
       requests,
-      source_request_at(requests, 0).unwrap(),
+      @check_environment.source_request_at(requests, 0).unwrap(),
       facts,
       envelope,
     )
@@ -207,77 +250,101 @@ test "File listing declaration retains exact Catalog facts and candidates withou
   let carriers = file_listing_fixture_carriers(
     Some(file_listing_fixture_profile()),
   )
-  let checked = check_source_request_contracts(carriers, request_limits()).unwrap()
-  let values = source_view_shape_values(
-    read_mode_shapes(carrier_schema_modes(carriers)),
+  let checked = @check_environment.check_source_request_contracts(
+    carriers,
+    request_limits(),
+  ).unwrap()
+  let values = @check_environment.source_view_shape_values(
+    @check_environment.read_mode_shapes(
+      @check_environment.carrier_schema_modes(carriers),
+    ),
   )
-  let references = data_policy_references(value_contract_policies(values))
-  let facts = check_lookup_capacities(references, {
+  let references = @check_environment.data_policy_references(
+    @check_environment.value_contract_policies(values),
+  )
+  let facts = @check_environment.check_lookup_capacities(references, {
     max_work: 100000,
     max_facts: 10,
   }).unwrap()
-  let envelope = lookup_facts_envelope(lookup_facts_at(facts, 0).unwrap())
-  let view = source_request_at(checked, 0).unwrap()
-  let dependencies = check_listing_body_dependencies(
+  let envelope = @check_environment.lookup_facts_envelope(
+    @check_environment.lookup_facts_at(facts, 0).unwrap(),
+  )
+  let view = @check_environment.source_request_at(checked, 0).unwrap()
+  let dependencies = @check_environment.check_listing_body_dependencies(
     checked, view, facts, envelope,
   ).unwrap()
-  assert_true(catalog_body_admission(dependencies) is ListingFactsBody(_, _))
-  assert_eq(catalog_body_dependency_count(dependencies), 1)
   assert_true(
-    check_lookup_body_dependencies(facts, envelope)
+    @check_environment.catalog_body_admission(dependencies)
+    is ListingFactsBody(_, _),
+  )
+  assert_eq(@check_environment.catalog_body_dependency_count(dependencies), 1)
+  assert_true(
+    @check_environment.check_lookup_body_dependencies(facts, envelope)
     is Err(UnsupportedBodyGrammar("carrier_facts")),
   )
   let foreign_carriers = file_listing_fixture_carriers(
     Some(file_listing_fixture_profile()),
   )
-  let foreign = check_source_request_contracts(
+  let foreign = @check_environment.check_source_request_contracts(
     foreign_carriers,
     request_limits(),
   ).unwrap()
   assert_true(
-    check_listing_body_dependencies(foreign, view, facts, envelope)
+    @check_environment.check_listing_body_dependencies(
+      foreign, view, facts, envelope,
+    )
     is Err(ForeignEnvironment),
   )
-  let profile = source_request_file_listing(
-    source_request_at(checked, 0).unwrap(),
+  let profile = @check_environment.source_request_file_listing(
+    @check_environment.source_request_at(checked, 0).unwrap(),
   ).unwrap()
-  assert_true(file_listing_accepts(profile, "paths"))
-  assert_true(file_listing_accepts(profile, "glob"))
-  assert_false(file_listing_accepts(profile, "all"))
-  assert_false(file_listing_accepts(profile, "unknown"))
-  let limits = file_listing_limit_candidates(profile)
+  assert_true(@check_environment.file_listing_accepts(profile, "paths"))
+  assert_true(@check_environment.file_listing_accepts(profile, "glob"))
+  assert_false(@check_environment.file_listing_accepts(profile, "all"))
+  assert_false(@check_environment.file_listing_accepts(profile, "unknown"))
+  let limits = @check_environment.file_listing_limit_candidates(profile)
   assert_eq(limits, [
     ("max_examined_items", 9L),
     ("max_listing_items", 5L),
     ("max_listing_pages", 3L),
   ])
   limits.clear()
-  assert_eq(file_listing_limit_candidates(profile).length(), 3)
-  assert_true(file_listing_facts_cid(profile).has_prefix("sha256:"))
-  let path = @decode.cursor_path(file_listing_source(profile))
-  assert_eq(path[path.length() - 1], @source.Key("file_listing"))
-  let (work, roles, _) = source_request_usage(checked)
+  assert_eq(
+    @check_environment.file_listing_limit_candidates(profile).length(),
+    3,
+  )
   assert_true(
-    check_source_request_contracts(carriers, {
+    @check_environment.file_listing_facts_cid(profile).has_prefix("sha256:"),
+  )
+  let path = @decode.cursor_path(
+    @check_environment.file_listing_source(profile),
+  )
+  assert_eq(path[path.length() - 1], @source.Key("file_listing"))
+  let (work, roles, _) = @check_environment.source_request_usage(checked)
+  assert_true(
+    @check_environment.check_source_request_contracts(carriers, {
       max_work: work,
       max_roles: roles,
     })
     is Ok(_),
   )
   assert_true(
-    check_source_request_contracts(carriers, {
+    @check_environment.check_source_request_contracts(carriers, {
       max_work: work - 1,
       max_roles: roles,
     })
     is Err(e) &&
     e.kind == WorkLimit,
   )
-  let plain = check_source_request_contracts(
+  let plain = @check_environment.check_source_request_contracts(
     file_listing_fixture_carriers(None),
     request_limits(),
   ).unwrap()
   assert_true(
-    source_request_file_listing(source_request_at(plain, 0).unwrap()) is None,
+    @check_environment.source_request_file_listing(
+      @check_environment.source_request_at(plain, 0).unwrap(),
+    )
+    is None,
   )
 }
 
@@ -310,14 +377,22 @@ test "File listing declaration rejects malformed profiles instead of inferring r
     mutate_reference_fixture(profile, path, 0, replacement)
     let carriers = file_listing_fixture_carriers(Some(profile))
     assert_true(
-      check_source_request_contracts(carriers, request_limits()) is Err(e) &&
+      @check_environment.check_source_request_contracts(
+        carriers,
+        request_limits(),
+      )
+      is Err(e) &&
       e.kind == InvalidFileListProfile,
     )
   }
   for malformed in [Json::null(), Json::array([]), Json::string("listing")] {
     let carriers = file_listing_fixture_carriers(Some(malformed))
     assert_true(
-      check_source_request_contracts(carriers, request_limits()) is Err(e) &&
+      @check_environment.check_source_request_contracts(
+        carriers,
+        request_limits(),
+      )
+      is Err(e) &&
       e.kind == InvalidFileListProfile,
     )
   }
@@ -339,7 +414,11 @@ test "File listing declaration enforces fixed required roles independently from 
       schema~,
     )
     assert_true(
-      check_source_request_contracts(carriers, request_limits()) is Err(e) &&
+      @check_environment.check_source_request_contracts(
+        carriers,
+        request_limits(),
+      )
+      is Err(e) &&
       e.kind == InvalidFileListProfile,
     )
   }
@@ -358,7 +437,7 @@ test "File listing declaration enforces fixed required roles independently from 
     Some(Json::boolean(false)),
   )
   assert_true(
-    check_source_request_contracts(
+    @check_environment.check_source_request_contracts(
       file_listing_fixture_carriers(Some(profile), schema~),
       request_limits(),
     )
@@ -392,36 +471,40 @@ test "File listing admits the complete native metadata schema and stronger nonnu
     Some(file_listing_fixture_profile()),
     schema~,
   )
-  let checked = check_source_request_contracts(carriers, request_limits()).unwrap()
-  let profile = source_request_file_listing(
-    source_request_at(checked, 0).unwrap(),
+  let checked = @check_environment.check_source_request_contracts(
+    carriers,
+    request_limits(),
   ).unwrap()
-  assert_true(file_listing_accepts(profile, "paths"))
-  assert_true(file_listing_accepts(profile, "glob"))
+  let profile = @check_environment.source_request_file_listing(
+    @check_environment.source_request_at(checked, 0).unwrap(),
+  ).unwrap()
+  assert_true(@check_environment.file_listing_accepts(profile, "paths"))
+  assert_true(@check_environment.file_listing_accepts(profile, "glob"))
   // Each full output contract was admitted by the existing Carrier Owner;
   // this profile retains its complete output-schema CID, not a seven-field CID.
-  let seven = check_source_request_contracts(
+  let seven = @check_environment.check_source_request_contracts(
     file_listing_fixture_carriers(Some(file_listing_fixture_profile())),
     request_limits(),
   ).unwrap()
-  let old_profile = source_request_file_listing(
-    source_request_at(seven, 0).unwrap(),
+  let old_profile = @check_environment.source_request_file_listing(
+    @check_environment.source_request_at(seven, 0).unwrap(),
   ).unwrap()
   assert_true(
-    file_listing_facts_cid(profile) != file_listing_facts_cid(old_profile),
+    @check_environment.file_listing_facts_cid(profile) !=
+    @check_environment.file_listing_facts_cid(old_profile),
   )
-  let (work, roles, _) = source_request_usage(checked)
-  let (old_work, _, _) = source_request_usage(seven)
+  let (work, roles, _) = @check_environment.source_request_usage(checked)
+  let (old_work, _, _) = @check_environment.source_request_usage(seven)
   assert_true(work > old_work)
   assert_true(
-    check_source_request_contracts(carriers, {
+    @check_environment.check_source_request_contracts(carriers, {
       max_work: work,
       max_roles: roles,
     })
     is Ok(_),
   )
   assert_true(
-    check_source_request_contracts(carriers, {
+    @check_environment.check_source_request_contracts(carriers, {
       max_work: work - 1,
       max_roles: roles,
     })
@@ -437,7 +520,7 @@ test "File listing admits the complete native metadata schema and stronger nonnu
       Some(Json::boolean(false)),
     )
     assert_true(
-      check_source_request_contracts(
+      @check_environment.check_source_request_contracts(
         file_listing_fixture_carriers(
           Some(file_listing_fixture_profile()),
           schema=refined,
@@ -458,7 +541,7 @@ test "Native listing metadata cannot replace canonical roles or their exact sche
     let schema = native_file_listing_fixture_schema()
     mutate_reference_fixture(schema, ["fields", name], 0, None)
     assert_true(
-      check_source_request_contracts(
+      @check_environment.check_source_request_contracts(
         file_listing_fixture_carriers(
           Some(file_listing_fixture_profile()),
           schema~,
@@ -484,7 +567,7 @@ test "Native listing metadata cannot replace canonical roles or their exact sche
       Some(Json::string(wrong)),
     )
     assert_true(
-      check_source_request_contracts(
+      @check_environment.check_source_request_contracts(
         file_listing_fixture_carriers(
           Some(file_listing_fixture_profile()),
           schema~,
@@ -504,7 +587,7 @@ test "Native listing metadata cannot replace canonical roles or their exact sche
     Some(Json::string("sha256:" + "c".repeat(64))),
   )
   assert_true(
-    check_source_request_contracts(
+    @check_environment.check_source_request_contracts(
       file_listing_fixture_carriers(Some(wrong_profile), schema~),
       request_limits(),
     )

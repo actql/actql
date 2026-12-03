@@ -3,7 +3,7 @@
 // diagnostic executes them, compiler success establishes no restart/ACK result.
 fn policy_upgrade_host_fixture(
   name : String,
-  existing? : Bool = false,
+  existing~ : Bool = false,
 ) -> NativeLocalHostConnection {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let names = [name + ".read", name + ".run", name + ".keep", name + ".store"]
@@ -56,7 +56,7 @@ fn policy_upgrade_host_fixture(
 fn policy_upgrade_test_append(
   host : NativeLocalHostConnection,
   name : String,
-  operation? : String = "explicit-upgrade",
+  operation~ : String = "explicit-upgrade",
 ) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue] {
   host.upgrade_run_policy(
     epoch_test_crypto(),

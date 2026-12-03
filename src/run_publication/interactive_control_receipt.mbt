@@ -7,11 +7,11 @@ pub fn issue_local_debug_resume_receipt(
   run : PublicationContract,
   command : RunEvidenceValue,
   park_wire : String,
-  accepted_revision : Int,
+  accepted_revision : Int32,
   accepted_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RunEvidenceValue, RunControlReadIssue] {
   let wrong_command = ControlReadContract(InvalidField("control_command"))
   guard run.name == "run_definition" &&
@@ -99,11 +99,11 @@ pub fn issue_local_effect_write_confirmation_receipt(
   run : PublicationContract,
   command : RunEvidenceValue,
   park_wire : String,
-  accepted_revision : Int,
+  accepted_revision : Int32,
   accepted_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RunEvidenceValue, RunControlReadIssue] {
   let wrong_command = ControlReadContract(InvalidField("control_command"))
   guard run.name == "run_definition" &&
@@ -182,9 +182,9 @@ fn admit_local_effect_write_park(
   ref_value : @json.CanonicalValue,
   revision : Int64,
   park : @json.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[LocalEffectWritePark, RunControlReadIssue] {
   let wrong_park = ControlReadContract(InvalidField("effect_write_park"))
   guard @json.object_field_count(park) == Some(7) &&
@@ -241,11 +241,11 @@ fn issue_accepted_local_debug_control_receipt(
   run : PublicationContract,
   command : RunEvidenceValue,
   original : LocalDebugControlAcceptance,
-  accepted_revision : Int,
+  accepted_revision : Int32,
   accepted_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RunEvidenceValue, RunControlReadIssue] {
   let {
     ref_value,

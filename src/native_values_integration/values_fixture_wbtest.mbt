@@ -595,7 +595,7 @@ test "ordinary AQL values root reaches the installed Local kernel" {
   assert_true(
     endpoint.output_plan_json(output_poll, second_cid)
     is Err(
-      @native_remote_values.Journal(@native_remote_journal.MissingDispatch)
+      @native_remote_values.Journal(@native_remote_journal.MissingDispatch),
     ),
   )
   assert_true(
@@ -604,7 +604,7 @@ test "ordinary AQL values root reaches the installed Local kernel" {
       second_cid,
     )
     is Err(
-      @native_remote_values.Journal(@native_remote_journal.MissingDispatch)
+      @native_remote_values.Journal(@native_remote_journal.MissingDispatch),
     ),
   )
   assert_true(
@@ -622,13 +622,13 @@ test "ordinary AQL values root reaches the installed Local kernel" {
   assert_true(
     endpoint.cancel_json(control_body, second_cid)
     is Err(
-      @native_remote_values.Journal(@native_remote_journal.MissingDispatch)
+      @native_remote_values.Journal(@native_remote_journal.MissingDispatch),
     ),
   )
   assert_true(
     endpoint.release_json(control_body, second_cid)
     is Err(
-      @native_remote_values.Journal(@native_remote_journal.MissingDispatch)
+      @native_remote_values.Journal(@native_remote_journal.MissingDispatch),
     ),
   )
   assert_true(

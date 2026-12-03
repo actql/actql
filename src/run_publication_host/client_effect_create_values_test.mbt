@@ -1,8 +1,8 @@
 ///|
 fn client_create_values_prepared(
   value : String,
-  parameter? : Bool = false,
-) -> PreparedClientEffectComputation {
+  parameter~ : Bool = false,
+) -> @run_publication_host.PreparedClientEffectComputation {
   let (document, environment, limits) = client_effect_fixture()
   let document = document.replace(
     old="\"from\":{\"result\":\"out\"}",
@@ -35,7 +35,7 @@ fn client_create_values_prepared(
   } else {
     None
   }
-  prepare_client_effect_computation(
+  @run_publication_host.prepare_client_effect_computation(
     document,
     Json,
     environment,
@@ -47,11 +47,11 @@ fn client_create_values_prepared(
 
 ///|
 fn client_create_values_projection(
-  prepared : PreparedClientEffectComputation,
-  literal_owner : PreparedClientEffectComputation,
+  prepared : @run_publication_host.PreparedClientEffectComputation,
+  literal_owner : @run_publication_host.PreparedClientEffectComputation,
 ) -> Result[String, @stage_results.EffectCreateRowIssue] {
   let original = @checked.effect_program_static_effects(
-    prepared_client_effect_computation_candidate(prepared),
+    @run_publication_host.prepared_client_effect_computation_candidate(prepared),
   )
   let rule = @stage_results.effect_static_candidate_mapping_rules(original)
   let terminal = @stage_results.effect_create_row_terminal_for_member(
@@ -61,7 +61,9 @@ fn client_create_values_projection(
     .unwrap()
   let literals = @stage_results.effect_static_candidate_mapping_literals(
     @checked.effect_program_static_effects(
-      prepared_client_effect_computation_candidate(literal_owner),
+      @run_publication_host.prepared_client_effect_computation_candidate(
+        literal_owner,
+      ),
     ),
   )
   let row = @canonical.from_source(

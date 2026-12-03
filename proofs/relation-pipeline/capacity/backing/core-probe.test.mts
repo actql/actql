@@ -3,20 +3,22 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { auditCoreProbe, type CoreProbeReport, type CoreProbeRun } from './core-probe.mjs';
 import { hash } from '../../inventory.mjs';
-import { nativeProfile } from './source.mjs';
+import { coreProfile, nativeProfile, toolchain } from './source.mjs';
 const directory = '.artifacts/relation-pipeline/capacity/backing-core';
 const sources = Object.fromEntries(['moon.mod', 'moon.pkg', 'backing_wbtest.mbt',
   'backend_js_wbtest.mbt', 'backend_wasm_wbtest.mbt', 'backend_native_wbtest.mbt',
   'abi_native_wbtest.mbt', 'layout_stub.c']
   .map(p => [p, hash(readFileSync(new URL(`./probe/${p}`, import.meta.url)))]));
+for (const p of ['map_capacity/moon.pkg', 'map_capacity/map_capacity.mbt']) {
+  sources[p] = hash(readFileSync(new URL(`../../../../src/${p}`, import.meta.url)));
+}
 function evidence() {
   const read = new Map<string, Buffer>();
   const report: CoreProbeReport = { version: 'actql-array-core-probe/0.1',
-    toolchain: JSON.parse(readFileSync(new URL('../../../../toolchain.json', import.meta.url)).toString('utf8')),
-    profile: JSON.parse(readFileSync(new URL('./core-profile.json', import.meta.url)).toString('utf8')), sources, runs: {} };
+    toolchain, profile: coreProfile, sources, runs: {} };
   for (const target of ['js', 'wasm', 'native'] as const) {
-    const facts: CoreProbeRun['facts'] = [{ target, case: 'clear', before: target === 'js' ? 17 : 32, after: target === 'js' ? 0 : 32 },
-      { target, case: 'growth', prior: target === 'js' ? 9 : 16, current: target === 'js' ? 17 : 32 },
+    const facts: CoreProbeRun['facts'] = [{ target, case: 'clear', before: 32, after: 32 },
+      { target, case: 'growth', prior: 16, current: 32 },
       { target, case: 'map', default: 8, threeKeys: 8, seventhKey: 16, cleared: 16 }];
     if (target === 'native') facts.push({ target, case: 'native-map', headerBytes: 8,
       pointerBytes: 8, mapBytes: 48, tableBytes: 72, entryBytes: 48,
@@ -60,6 +62,8 @@ test('source substitution and false physical interpretations are refused', () =>
   const { report, read } = evidence();
   const modified = structuredClone(report); modified.sources['backing_wbtest.mbt'] = hash('new fixture');
   assert.throws(() => auditCoreProbe(modified, ['js', 'wasm', 'native'], read), /Probe source changed/);
+  const mismatched = structuredClone(report); mismatched.toolchain.core.sha256 = hash('unreviewed core archive');
+  assert.throws(() => auditCoreProbe(mismatched, ['js', 'wasm', 'native'], read));
   const relabeled = structuredClone(report); relabeled.profile.capacityMeaning.js = 'physical backing bytes';
   assert.throws(() => auditCoreProbe(relabeled, ['js', 'wasm', 'native'], read));
 });

@@ -1,9 +1,9 @@
 ///|
 pub(all) struct Limits {
-  max_steps : Int
-  max_results : Int
-  max_work : Int
-  max_text_bytes : Int
+  max_steps : Int32
+  max_results : Int32
+  max_work : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -25,8 +25,8 @@ struct PipelineContext {
   guards : @pipeline.BoundGuardClosure
   capacity : @capacity.ApplicationClosure
   expressions : ExpressionRequirements
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -36,15 +36,15 @@ struct PipelineOrderPreparation {
   results : @results.CheckedResults
   orders : @results.CheckedOrders
   expressions : ExpressionRequirements
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
 pub fn prepare_pipeline_orders(
   orders : @results.CheckedOrders,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[PipelineOrderPreparation, Issue] {
   if max_work < 0 || max_text_bytes < 0 {
     return Err(InvalidIntegrationLimits)
@@ -90,21 +90,21 @@ pub fn prepared_pipeline_results(
 ///|
 pub fn prepared_pipeline_order_usage(
   value : PipelineOrderPreparation,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (value.work, value.text)
 }
 
 ///|
 pub fn prepared_expression_requirement_count(
   value : PipelineOrderPreparation,
-) -> Int {
+) -> Int32 {
   value.expressions.entries.length()
 }
 
 ///|
 pub fn prepared_expression_requirement_at(
   value : PipelineOrderPreparation,
-  index : Int,
+  index : Int32,
 ) -> ExpressionRequirement? {
   value.expressions.entries.get(index)
 }
@@ -120,8 +120,8 @@ pub fn check(
   applications : Array[@capacity.ApplicationCoverage],
   selected_policy : @policy.Policy,
   limits : Limits,
-  proof_owners? : Array[(Int, Int, Int)] = [],
-  input_owners? : Array[(Int, Int, Int, Int)] = [],
+  proof_owners~ : Array[(Int32, Int32, Int32)] = [],
+  input_owners~ : Array[(Int32, Int32, Int32, Int32)] = [],
 ) -> Result[PipelineContext, Issue] {
   let orders = match
     @results.resolve_all_orders(results, {
@@ -155,10 +155,10 @@ pub fn check_resolved_orders(
   bindings : Array[@parameter.BoundValues?],
   applications : Array[@capacity.ApplicationCoverage],
   selected_policy : @policy.Policy,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
-  proof_owners? : Array[(Int, Int, Int)] = [],
-  input_owners? : Array[(Int, Int, Int, Int)] = [],
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
+  proof_owners~ : Array[(Int32, Int32, Int32)] = [],
+  input_owners~ : Array[(Int32, Int32, Int32, Int32)] = [],
 ) -> Result[PipelineContext, Issue] {
   let prepared = match
     prepare_pipeline_orders(orders, max_work~, max_text_bytes~) {
@@ -185,10 +185,10 @@ pub fn bind_prepared_pipeline_orders(
   bindings : Array[@parameter.BoundValues?],
   applications : Array[@capacity.ApplicationCoverage],
   selected_policy : @policy.Policy,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
-  proof_owners? : Array[(Int, Int, Int)] = [],
-  input_owners? : Array[(Int, Int, Int, Int)] = [],
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
+  proof_owners~ : Array[(Int32, Int32, Int32)] = [],
+  input_owners~ : Array[(Int32, Int32, Int32, Int32)] = [],
 ) -> Result[PipelineContext, Issue] {
   if max_work < 0 || max_text_bytes < 0 {
     return Err(InvalidIntegrationLimits)
@@ -257,6 +257,6 @@ pub fn checked_capacity(v : PipelineContext) -> @capacity.ApplicationClosure {
 ///|
 /// Integration cost, including retained local capacity coverage costs; excludes
 /// prior source/type admission and construction of the supplied local evidence.
-pub fn usage(v : PipelineContext) -> (Int, Int) {
+pub fn usage(v : PipelineContext) -> (Int32, Int32) {
   (v.work, v.text)
 }

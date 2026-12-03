@@ -2,7 +2,7 @@
 #export_name("residentBegin")
 pub fn resident_begin(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   bytes : Int64,
 ) -> @duckdb_driver.DuckDBResidentStore raise NodeHostFailure {
   match @strategy.begin_resident_environment(run, task, bytes) {
@@ -47,16 +47,18 @@ pub fn resident_close(
 pub fn resident_borrow_setup(
   setup : @duckdb_driver.StrategyComputeHostConfiguration,
   env : @duckdb_driver.DuckDBResidentStore,
-  tables : Array[@duckdb_driver.DuckDBResidentTable],
-  entries : Int,
-  names : Int,
-  sql : Int,
+  tables : FixedArray[@duckdb_driver.DuckDBResidentTable],
+  entries : Int32,
+  names : Int32,
+  sql : Int32,
 ) -> @duckdb_driver.DuckDBResidentInputs raise NodeHostFailure {
   match
     @duckdb_driver.borrow_configured_resident_inputs(
       setup,
       env,
-      tables.map(@duckdb_driver.resident_table_handle),
+      Array::makei(tables.length(), index => {
+        @duckdb_driver.resident_table_handle(tables[index])
+      }),
       entries,
       names,
       sql,
@@ -70,18 +72,19 @@ pub fn resident_borrow_setup(
 #export_name("residentInputsSql")
 pub fn resident_inputs_sql(
   inputs : @duckdb_driver.DuckDBResidentInputs,
-) -> Array[String] {
-  @duckdb_driver.resident_inputs_read_plans(inputs).map(
-    @duckdb_compute.duckdb_resident_read_sql,
-  )
+) -> FixedArray[String] {
+  let plans = @duckdb_driver.resident_inputs_read_plans(inputs)
+  FixedArray::makei(plans.length(), index => {
+    @duckdb_compute.duckdb_resident_read_sql(plans[index])
+  })
 }
 
 ///|
 #export_name("residentInputScanSql")
 pub fn resident_input_scan_sql(
   inputs : @duckdb_driver.DuckDBResidentInputs,
-  port : Int,
-  max_bytes : Int,
+  port : Int32,
+  max_bytes : Int32,
 ) -> String? {
   guard @duckdb_driver.resident_inputs_read_plans(inputs).get(port)
     is Some(read) else {
@@ -97,9 +100,9 @@ pub fn resident_input_scan_sql(
 #export_name("residentInputDemandScanSql")
 pub fn resident_input_demand_scan_sql(
   inputs : @duckdb_driver.DuckDBResidentInputs,
-  port : Int,
-  column : Int,
-  max_bytes : Int,
+  port : Int32,
+  column : Int32,
+  max_bytes : Int32,
 ) -> String? {
   guard @duckdb_driver.resident_inputs_read_plans(inputs).get(port)
     is Some(read) else {
@@ -128,11 +131,11 @@ pub fn resident_cancel_inputs(
 pub fn resident_table_prepare(
   run : @strategy.CapturedDAG,
   env : @duckdb_driver.DuckDBResidentStore,
-  producer : Int,
+  producer : Int32,
   bytes : Int64,
-  entries : Int,
-  names : Int,
-  sql : Int,
+  entries : Int32,
+  names : Int32,
+  sql : Int32,
 ) -> @duckdb_driver.DuckDBResidentTable raise NodeHostFailure {
   match
     @duckdb_driver.prepare_resident_table(
@@ -148,7 +151,7 @@ pub fn resident_table_prepare(
 pub fn resident_table_at(
   run : @strategy.CapturedDAG,
   env : @duckdb_driver.DuckDBResidentStore,
-  producer : Int,
+  producer : Int32,
 ) -> @duckdb_driver.DuckDBResidentTable raise NodeHostFailure {
   guard @strategy.resident_table_at(
       run,
@@ -182,7 +185,7 @@ pub fn resident_table_cancel(
 pub fn resident_has_table(
   run : @strategy.CapturedDAG,
   env : @duckdb_driver.DuckDBResidentStore,
-  producer : Int,
+  producer : Int32,
 ) -> Bool {
   @strategy.resident_table_at(
     run,
@@ -283,7 +286,7 @@ pub fn resident_import_sql(
 pub fn resident_import_count(
   table : @duckdb_driver.DuckDBResidentTable,
   columns : Bool,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   guard @duckdb_driver.resident_table_import(table) is Some(imported) else {
     raise InvalidCommand
   }
@@ -309,10 +312,10 @@ pub fn resident_import_table_name(
 #export_name("residentImportBatch")
 pub fn resident_import_batch(
   table : @duckdb_driver.DuckDBResidentTable,
-  rows : Int,
-  max_parameters : Int,
-  max_sql_bytes : Int,
-) -> (Int, String) raise NodeHostFailure {
+  rows : Int32,
+  max_parameters : Int32,
+  max_sql_bytes : Int32,
+) -> (Int32, String) raise NodeHostFailure {
   guard @duckdb_driver.resident_table_import(table) is Some(imported) else {
     raise InvalidCommand
   }
@@ -329,10 +332,10 @@ pub fn resident_import_batch(
 #export_name("residentImportParameter")
 pub fn resident_import_parameter(
   table : @duckdb_driver.DuckDBResidentTable,
-  row : Int,
-  column : Int,
-  bytes : Int,
-  nodes : Int,
+  row : Int32,
+  column : Int32,
+  bytes : Int32,
+  nodes : Int32,
 ) -> String raise NodeHostFailure {
   guard @duckdb_driver.resident_table_import(table) is Some(imported) else {
     raise InvalidCommand

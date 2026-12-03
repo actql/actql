@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TableContractIssue {
   InvalidLimits
   InvalidWire
@@ -6,7 +7,7 @@ pub(all) enum TableContractIssue {
   InvalidIdentity
   ForeignOperation
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Content admission only. This is not approval, a dispatch claim, current
@@ -47,10 +48,10 @@ pub struct TableReceipt {
 fn table_sealed_value(
   wire : String,
   self_field : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_allowed_nodes? : Int = 4096,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_allowed_nodes~ : Int32 = 4096,
 ) -> Result[(@json.CanonicalValue, String), TableContractIssue] {
   if max_bytes < 1 ||
     max_bytes > 65536 ||
@@ -124,9 +125,9 @@ fn table_name_valid(value : String) -> Bool {
 ///|
 pub fn admit_table_operation(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[TableOperation, TableContractIssue] {
   let (value, cid) = match
     table_sealed_value(wire, "request_cid", max_bytes, max_nodes, max_depth) {
@@ -206,9 +207,9 @@ pub fn admit_table_operation(
 pub fn admit_table_receipt(
   request : TableOperation,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[TableReceipt, TableContractIssue] {
   let (value, cid) = match
     table_sealed_value(wire, "receipt_cid", max_bytes, max_nodes, max_depth) {

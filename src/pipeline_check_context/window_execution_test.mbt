@@ -11,28 +11,40 @@ test "window time and membership checks preserve exact owners without closing re
         tea=true,
       ),
     )
-    let index = index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
-    let requirements = operation_resolution_requirements(index)
+    let index = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 1000,
+    ).unwrap()
+    let requirements = @pipeline_check_context.operation_resolution_requirements(
+      index,
+    )
     let mut times = 0
     let mut memberships = 0
     let mut resources = 0
     let mut bindings = 0
-    for i in 0..<operation_resolution_count(index) {
-      let site = operation_requirements_at(requirements, i).unwrap()
+    for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
+      let site = @pipeline_check_context.operation_requirements_at(
+        requirements, i,
+      ).unwrap()
       guard site.requirement is @pipeline.WindowRequirement(pending) else {
         continue
       }
       match pending {
         BindMilliseconds(_, _) => {
           bindings += 1
-          assert_true(operation_resolution_at(index, i) is Some(Resolved(_)))
+          assert_true(
+            @pipeline_check_context.operation_resolution_at(index, i)
+            is Some(Resolved(_)),
+          )
         }
         ResolveMembershipBound | ResolvePublicationResources => {
           resources += 1
-          assert_true(operation_resolution_at(index, i) is Some(Unresolved))
+          assert_true(
+            @pipeline_check_context.operation_resolution_at(index, i)
+            is Some(Unresolved),
+          )
         }
         ValidateTimeValues | CheckedWindowArithmetic => {
-          guard operation_resolution_at(index, i)
+          guard @pipeline_check_context.operation_resolution_at(index, i)
             is Some(Execution(WindowExecution(check))) else {
             fail("missing window check")
           }
@@ -43,14 +55,18 @@ test "window time and membership checks preserve exact owners without closing re
           }
           assert_true(physical_equal(window, check.window))
           assert_eq(
-            operation_execution_failure(WindowExecution(check)),
+            @pipeline_check_context.operation_execution_failure(
+              WindowExecution(check),
+            ),
             RejectOperationOutput,
           )
           match check.rule {
             AdmitTimeValues => {
               times += 1
               assert_eq(
-                operation_execution_phase(WindowExecution(check)),
+                @pipeline_check_context.operation_execution_phase(
+                  WindowExecution(check),
+                ),
                 BeforeOperationInputUse,
               )
             }
@@ -74,7 +90,9 @@ test "window time and membership checks preserve exact owners without closing re
                 },
               )
               assert_eq(
-                operation_execution_phase(WindowExecution(check)),
+                @pipeline_check_context.operation_execution_phase(
+                  WindowExecution(check),
+                ),
                 BeforeOperationOutput,
               )
             }
@@ -83,17 +101,24 @@ test "window time and membership checks preserve exact owners without closing re
       }
     }
     assert_eq((times, memberships, resources, bindings), (3, 3, 6, 3))
-    let work = operation_resolution_work(index)
-    let count = operation_resolution_count(index)
+    let work = @pipeline_check_context.operation_resolution_work(index)
+    let count = @pipeline_check_context.operation_resolution_count(index)
     assert_true(
-      index_program_operation_resolutions(profiles, work, count) is Ok(_),
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles, work, count,
+      )
+      is Ok(_),
     )
     assert_true(
-      index_program_operation_resolutions(profiles, work - 1, count)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work - 1,
+        count,
+      )
       is Err(BudgetExceeded),
     )
     assert_true(
-      close_program_operations(index, 10000000, 1000)
+      @pipeline_check_context.close_program_operations(index, 10000000, 1000)
       is Err(IncompleteResolution(_)),
     )
   }
@@ -137,10 +162,12 @@ test "window execution uses exact integer factors and retains absent and unused 
         tea=true,
       ),
     )
-    let index = index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
+    let index = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 1000,
+    ).unwrap()
     let mut found = 0
-    for i in 0..<operation_resolution_count(index) {
-      guard operation_resolution_at(index, i)
+    for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
+      guard @pipeline_check_context.operation_resolution_at(index, i)
         is Some(Execution(WindowExecution(check))) &&
         check.rule is AssignMemberships(options) else {
         continue
@@ -177,10 +204,12 @@ test "window execution retains owned repeated duration and numeric bindings" {
         tea=true,
       ),
     )
-    let index = index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
+    let index = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 1000,
+    ).unwrap()
     let mut found = 0
-    for i in 0..<operation_resolution_count(index) {
-      guard operation_resolution_at(index, i)
+    for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
+      guard @pipeline_check_context.operation_resolution_at(index, i)
         is Some(Execution(WindowExecution(check))) &&
         check.rule is AssignMemberships(options) else {
         continue
@@ -203,7 +232,10 @@ test "window execution retains owned repeated duration and numeric bindings" {
         assert_true(
           physical_equal(resolution.site.pipeline, check.site.pipeline),
         )
-        guard operation_resolution_at(index, resolution.requirement_index)
+        guard @pipeline_check_context.operation_resolution_at(
+            index,
+            resolution.requirement_index,
+          )
           is Some(Resolved(Scalar(original))) else {
           fail("missing scalar")
         }
@@ -219,12 +251,19 @@ test "window execution retains owned repeated duration and numeric bindings" {
       )
     }
     assert_eq(found, 3)
-    let work = operation_resolution_work(index)
+    let work = @pipeline_check_context.operation_resolution_work(index)
     assert_true(
-      index_program_operation_resolutions(profiles, work, 1000) is Ok(_),
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles, work, 1000,
+      )
+      is Ok(_),
     )
     assert_true(
-      index_program_operation_resolutions(profiles, work - 1, 1000)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work - 1,
+        1000,
+      )
       is Err(BudgetExceeded),
     )
   }

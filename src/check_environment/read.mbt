@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Section {
   SchemaSnapshots
   ConnectorCapabilities
@@ -8,17 +9,18 @@ pub(all) enum Section {
   ModelTaskContracts
   ContractRegistry
   ConnectorCatalogs
-} derive(Eq, Debug)
-
-///|
-pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_members : Int
 }
 
 ///|
+pub(all) struct Limits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_members : Int32
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -30,15 +32,15 @@ pub(all) enum Issue {
   DuplicateContract(String)
   /// A supplied `connector_manifest` is not an admissible manifest.
   InvalidManifest(ConnectorManifestIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Entry {
   cursor : @decode.Cursor
   cid : String
-  bytes : Int
-  nodes : Int
-  depth : Int
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
 }
 
 ///|
@@ -50,16 +52,16 @@ struct WireEnvironment {
   manifest : @decode.Cursor?
   cid : String
   sections : Array[Array[Entry]]
-  bytes : Int
-  nodes : Int
-  members : Int
+  bytes : Int32
+  nodes : Int32
+  members : Int32
 }
 
 ///|
 struct Member {
   owner : WireEnvironment
   section : Section
-  index : Int
+  index : Int32
   entry : Entry
 }
 
@@ -69,7 +71,7 @@ priv suberror Stop {
 }
 
 ///|
-fn position(s : Section) -> Int {
+fn position(s : Section) -> Int32 {
   match s {
     SchemaSnapshots => 0
     ConnectorCapabilities => 1
@@ -120,9 +122,9 @@ fn hash(
   cursor : @decode.Cursor,
   limits : Limits,
   omit : Bool,
-  usage? : ((Int, Int) -> Unit)? = None,
-  depth_out? : Ref[Int]? = None,
-) -> (String, Int, Int) raise @encode.EncodeFailure {
+  usage~ : ((Int32, Int32) -> Unit)? = None,
+  depth_out~ : Ref[Int32]? = None,
+) -> (String, Int32, Int32) raise @encode.EncodeFailure {
   let writer = @encode.hashing_writer(
     limits.max_bytes,
     limits.max_nodes,
@@ -222,7 +224,7 @@ pub fn read(
     let mut members = 0
     // One private scalar scratch, allocated only for the first actual member.
     // A failed hash never publishes an Entry or its unobserved initial value.
-    let mut member_depth_out : Ref[Int]? = None
+    let mut member_depth_out : Ref[Int32]? = None
     let snapshots : Map[String, Bool] = Map([])
     for
       section in [
@@ -330,14 +332,14 @@ pub fn cid(v : WireEnvironment) -> String {
 }
 
 ///|
-pub fn usage(v : WireEnvironment) -> (Int, Int, Int) {
+pub fn usage(v : WireEnvironment) -> (Int32, Int32, Int32) {
   (v.bytes, v.nodes, v.members)
 }
 
 ///|
 /// Canonical bytes and nodes from the original admission hash, with its
 /// admitted container depth. This does not emit, inspect or admit the tree.
-pub fn emission_geometry(v : WireEnvironment) -> (Int, Int, Int) {
+pub fn emission_geometry(v : WireEnvironment) -> (Int32, Int32, Int32) {
   (v.bytes, v.nodes, @decode.admission_usage(v.root).depth)
 }
 
@@ -347,12 +349,12 @@ pub fn host_policy(v : WireEnvironment) -> @decode.Cursor {
 }
 
 ///|
-pub fn member_count(v : WireEnvironment, s : Section) -> Int {
+pub fn member_count(v : WireEnvironment, s : Section) -> Int32 {
   v.sections[position(s)].length()
 }
 
 ///|
-pub fn member_at(v : WireEnvironment, s : Section, i : Int) -> Member? {
+pub fn member_at(v : WireEnvironment, s : Section, i : Int32) -> Member? {
   v.sections[position(s)]
   .get(i)
   .map(entry => { owner: v, section: s, index: i, entry, })
@@ -369,7 +371,7 @@ pub fn member_section(v : Member) -> Section {
 }
 
 ///|
-pub fn member_index(v : Member) -> Int {
+pub fn member_index(v : Member) -> Int32 {
   v.index
 }
 
@@ -401,7 +403,7 @@ pub fn emit_member(
 
 ///|
 /// Reuse the exact canonical member measurement from envelope admission.
-pub fn member_usage(value : Member) -> (Int, Int) {
+pub fn member_usage(value : Member) -> (Int32, Int32) {
   (value.entry.bytes, value.entry.nodes)
 }
 
@@ -409,6 +411,6 @@ pub fn member_usage(value : Member) -> (Int, Int) {
 /// Original canonical member bytes/value-nodes/peak open-container depth from
 /// its SAME envelope-admission hash. This is metadata, never a new measure,
 /// schema admission, Resource budget or configured policy ceiling.
-pub fn member_emission_geometry(value : Member) -> (Int, Int, Int) {
+pub fn member_emission_geometry(value : Member) -> (Int32, Int32, Int32) {
   (value.entry.bytes, value.entry.nodes, value.entry.depth)
 }

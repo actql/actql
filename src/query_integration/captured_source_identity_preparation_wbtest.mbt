@@ -25,7 +25,7 @@ fn cell_identity_source_fixture() -> (
 ///|
 fn cell_identity_preparation(
   source : @query.CapturedInputSource,
-  work? : Int = 10000,
+  work~ : Int32 = 10000,
 ) -> @query.CapturedSourceIdentityPreparation {
   @query.start_captured_source_identity(
     source,

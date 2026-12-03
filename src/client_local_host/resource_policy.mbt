@@ -5,9 +5,9 @@
 struct ClientLocalResourcePolicy {
   retained_bytes : Int64
   execution_bytes : Int64
-  dispatch_planning_work : Int
-  graph_work : Int
-  relation_wire_bytes : Int
+  dispatch_planning_work : Int32
+  graph_work : Int32
+  relation_wire_bytes : Int32
 }
 
 ///|
@@ -49,9 +49,9 @@ fn client_local_joint_byte_ceiling() -> Int64 {
 /// This fact does not apply to streaming or independently installed backends.
 pub fn client_local_materialized_row_ceiling(
   policy : ClientLocalResourcePolicy,
-  retained_bytes? : Int64? = None,
-  execution_bytes? : Int64? = None,
-) -> Int? {
+  retained_bytes~ : Int64? = None,
+  execution_bytes~ : Int64? = None,
+) -> Int32? {
   guard client_local_preparation_initial_limits(
       policy,
       retained_bytes~,
@@ -83,8 +83,8 @@ pub fn client_local_materialized_row_ceiling(
 /// This does not cover Native acquisition, Model, Effect or Content recipes.
 pub fn client_local_preparation_initial_limits(
   policy : ClientLocalResourcePolicy,
-  retained_bytes? : Int64? = None,
-  execution_bytes? : Int64? = None,
+  retained_bytes~ : Int64? = None,
+  execution_bytes~ : Int64? = None,
 ) -> @resources.LedgerLimits? {
   if !physical_equal(policy, local_materialization_policy) ||
     policy.graph_work < 0 ||
@@ -119,7 +119,7 @@ pub fn client_local_preparation_initial_limits(
 ///|
 // Installed source-free Compute work policy. This is a finite counter limit,
 // not physical backing, currentness, permission or a replacement Ledger.
-fn client_local_source_free_max_work(selected : Int?) -> Int? {
+fn client_local_source_free_max_work(selected : Int32?) -> Int32? {
   let work = selected.unwrap_or(20000000)
   if work > 0 {
     Some(work)

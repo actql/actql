@@ -36,7 +36,7 @@ pub fn select_client_duckdb_acquisition(
   two_receipt_contract_body : String,
   native_estimate : ClientDuckDBAcquisitionEstimate,
   broad_estimate : ClientDuckDBAcquisitionEstimate,
-  host_priority? : Array[String]? = None,
+  host_priority~ : Array[String]? = None,
 ) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue] {
   let (contracts, receipts, preparation, registry) = match
     prepare_client_duckdb_acquisition_parts(
@@ -280,7 +280,7 @@ pub fn client_duckdb_selection_document(
 ///|
 fn validate_client_duckdb_estimate(
   estimate : ClientDuckDBAcquisitionEstimate,
-  slots : Int,
+  slots : Int32,
 ) -> Bool {
   @cost.assess_serial(slots, estimate.estimates, 100) is Ok(_) &&
   @connector.valid_quantity(estimate.quantities.transfer_bytes) &&
@@ -317,7 +317,7 @@ fn client_duckdb_estimate_json(
 /// Bounded structural ABI for the trusted Host. The common estimator validates
 /// slot coverage; this constructor only preserves the supplied typed inputs.
 pub fn client_duckdb_acquisition_estimate(
-  work_slots : Array[Array[Int]],
+  work_slots : Array[Array[Int32]],
   milliseconds : Array[Int64?],
   quantities : Array[Int64?],
 ) -> Result[ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionIssue] {

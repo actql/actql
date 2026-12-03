@@ -10,19 +10,19 @@ pub fn client_program_project_original_query_issue(
   visible_publication : String,
   context_ref : String,
   input_revision : String,
-  input_bytes : Int,
+  input_bytes : Int32,
   declarations_revision : String?,
-  declarations_bytes : Int,
+  declarations_bytes : Int32,
   parameters_revision : String?,
-  parameters_bytes : Int,
+  parameters_bytes : Int32,
   correlation_ref : String,
   source_namespace : ClientCheckSourceNamespace?,
-  query_original? : @query_syntax.Query? = None,
-  binding_original? : @parameters.BindingReadInput? = None,
-  binding_declarations? : @parameters.Declarations? = None,
-  binding_supplied? : @decode.Cursor? = None,
-  binding_limits? : @admitted.Limits? = None,
-  original_parameters? : String? = None,
+  query_original~ : @query_syntax.Query? = None,
+  binding_original~ : @parameters.BindingReadInput? = None,
+  binding_declarations~ : @parameters.Declarations? = None,
+  binding_supplied~ : @decode.Cursor? = None,
+  binding_limits~ : @admitted.Limits? = None,
+  original_parameters~ : String? = None,
 ) -> String {
   if source_namespace is Some(complete) &&
     (
@@ -53,11 +53,11 @@ pub fn client_program_project_original_query_issue(
     issue
     is (BindingInput(
       Supplied,
-      Value(ValueIssue(WrongType | UnexpectedNull, ..))
+      Value(ValueIssue(WrongType | UnexpectedNull, ..)),
     )
     | BindingInput(
       Supplied,
-      Value(Decode({ kind: WrongType | UnexpectedNull, .. }))
+      Value(Decode({ kind: WrongType | UnexpectedNull, .. })),
     )) {
     // Match the existing semantic-report projection of these SAME admitted
     // declaration and supplied originals. This names only absent caller

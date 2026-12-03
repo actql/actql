@@ -1,5 +1,5 @@
 ///|
-fn hex_value(unit : Int) -> Int? {
+fn hex_value(unit : Int32) -> Int32? {
   if unit >= 0x30 && unit <= 0x39 {
     Some(unit - 0x30)
   } else if unit >= 0x41 && unit <= 0x46 {
@@ -15,7 +15,7 @@ fn hex_value(unit : Int) -> Int? {
 fn Parser::parse_hex4(
   self : Parser,
   path : Array[PathSegment],
-) -> Int raise ParseAbort {
+) -> Int32 raise ParseAbort {
   let mut value = 0
   for digit_index = 0; digit_index < 4; digit_index = digit_index + 1 {
     let point = self.point()
@@ -37,7 +37,7 @@ fn Parser::parse_hex4(
 fn Parser::parse_escape_scalar(
   self : Parser,
   path : Array[PathSegment],
-) -> Int raise ParseAbort {
+) -> Int32 raise ParseAbort {
   let first = self.parse_hex4(path)
   if first >= 0xD800 && first <= 0xDBFF {
     if self.peek() != Some(0x5C) {
@@ -65,7 +65,7 @@ fn Parser::parse_escape_scalar(
 /// Escapes are finite leaves; long decoded Text yields after 64 scalars.
 priv struct JsonString {
   start : Point
-  content_start : Int
+  content_start : Int32
   mut output : StringBuilder?
   key : Bool
 }
@@ -74,7 +74,7 @@ priv struct JsonString {
 fn Parser::start_string(
   self : Parser,
   path : Array[PathSegment],
-  key? : Bool = false,
+  key~ : Bool = false,
 ) -> JsonString raise ParseAbort {
   let start = self.point()
   if self.peek() != Some(0x22) {
@@ -192,7 +192,7 @@ fn JsonString::advance(
 }
 
 ///|
-fn is_digit(unit : Int) -> Bool {
+fn is_digit(unit : Int32) -> Bool {
   unit >= 0x30 && unit <= 0x39
 }
 

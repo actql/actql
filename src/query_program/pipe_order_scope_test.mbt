@@ -1,6 +1,6 @@
 ///|
 test "Pipe ORDER evaluates a rebound alias against its selected value" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AS original |> SELECT -x AS x |> ORDER BY -x",
       syntax_limits(),
@@ -31,7 +31,7 @@ test "Pipe ORDER collision checks survive DISTINCT materialization" {
   let wire = checked_join_order(
     "FROM t |> AS original |> SELECT DISTINCT -x AS x |> ORDER BY -x",
   )
-  assert_eq(wire.split("\"negate\":").length(), 3)
+  assert_eq(wire.split("\"negate\":").count(), 3)
   assert_true(wire.contains("\"distinct\":[\"x\"]"))
   assert_true(wire.contains("\"negate\":{\"field\":\"x\"}"))
   assert_true(wire.contains("\"fields\":[\"x\"]"))
@@ -45,7 +45,7 @@ test "Pipe ORDER reuses an unchanged selected expression once" {
       distinct +
       "-x AS score |> ORDER BY -x",
     )
-    assert_eq(wire.split("\"negate\":").length(), 2)
+    assert_eq(wire.split("\"negate\":").count(), 2)
     assert_false(wire.contains("aql_pipe_sort_"))
     assert_true(wire.contains("\"fields\":[\"score\"]"))
   }
@@ -56,7 +56,7 @@ test "Pipe ORDER qualified input keeps its preprojection meaning" {
   let wire = checked_join_order(
     "FROM t |> AS original |> SELECT -original.x AS x |> ORDER BY -original.x",
   )
-  assert_eq(wire.split("\"negate\":").length(), 2)
+  assert_eq(wire.split("\"negate\":").count(), 2)
   assert_false(wire.contains("aql_pipe_sort_"))
 }
 
@@ -65,14 +65,14 @@ test "Pipe ORDER shares hidden expressions without reevaluating SELECT" {
   let wire = checked_join_order(
     "FROM t |> AS original |> SELECT -x AS x |> ORDER BY -x, -x DESC",
   )
-  assert_eq(wire.split("\"negate\":").length(), 3)
+  assert_eq(wire.split("\"negate\":").count(), 3)
   assert_true(wire.contains("\"fields\":[\"x\"]"))
 }
 
 ///|
 test "Pipe ORDER cannot recover a displaced input range" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM t AS before |> AS original |> SELECT -x AS x |> ORDER BY -before.x",
         syntax_limits(),
@@ -86,7 +86,7 @@ test "Pipe ORDER cannot recover a displaced input range" {
 
 ///|
 test "RESULT supplies the only projection after a hidden scoped ORDER expression" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AS original |> SELECT DISTINCT -x AS x |> ORDER BY -x |> RESULT answer",
       syntax_limits(),
@@ -114,7 +114,7 @@ test "RESULT supplies the only projection after a hidden scoped ORDER expression
 
 ///|
 test "a continuing RESULT keeps its checkpoint after hidden ORDER projection" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AS original |> SELECT DISTINCT -x AS x |> ORDER BY -x |> RESULT prefix |> WHERE x < 0 |> RESULT answer",
       syntax_limits(),
@@ -125,8 +125,8 @@ test "a continuing RESULT keeps its checkpoint after hidden ORDER projection" {
   let wire = semantic(program)
   // One projection binds the prefix; the other binds the filtered terminal
   // Result. The ORDER expression and SELECT expression are each evaluated once.
-  assert_eq(wire.split("\"select\":[\"x\"]").length(), 3)
-  assert_eq(wire.split("\"negate\":").length(), 3)
+  assert_eq(wire.split("\"select\":[\"x\"]").count(), 3)
+  assert_eq(wire.split("\"negate\":").count(), 3)
   assert_eq(@program.export_count(program), 2)
   assert_true(
     wire.contains(
@@ -143,7 +143,7 @@ test "a continuing RESULT keeps its checkpoint after hidden ORDER projection" {
 
 ///|
 test "intervening LIMIT keeps immediate hidden ORDER cleanup" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM pair |> AS original |> SELECT DISTINCT -x AS x |> ORDER BY -x |> LIMIT 1 |> RESULT answer",
       syntax_limits(),
@@ -153,5 +153,5 @@ test "intervening LIMIT keeps immediate hidden ORDER cleanup" {
   ).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"select\":[\"x\"]},{\"take\":"))
-  assert_eq(wire.split("\"select\":[\"x\"]").length(), 3)
+  assert_eq(wire.split("\"select\":[\"x\"]").count(), 3)
 }

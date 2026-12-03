@@ -4,7 +4,9 @@ test "abbreviated Graph edges preserve direction and have no filler" {
     let source = "FROM GRAPH g |> MATCH p = (a)" +
       edge +
       "(`b`) |> SELECT PATH_LENGTH(p) AS depth"
-    let pattern = graph_query(parse_query(source, query_limits()).unwrap()).unwrap().pattern.unwrap()
+    let pattern = @query_syntax.graph_query(
+      @query_syntax.parse_query(source, query_limits()).unwrap(),
+    ).unwrap().pattern.unwrap()
     let actual = pattern.edges[0]
     assert_eq(actual.direction, direction)
     assert_eq(actual.variable, None)
@@ -27,7 +29,9 @@ test "abbreviated Graph edges share bounded quantifiers and explicit path modes"
         " (a)" +
         edge +
         "{0,2}(b) |> SELECT PATH_LENGTH(p) AS depth"
-      let pattern = graph_query(parse_query(source, query_limits()).unwrap()).unwrap().pattern.unwrap()
+      let pattern = @query_syntax.graph_query(
+        @query_syntax.parse_query(source, query_limits()).unwrap(),
+      ).unwrap().pattern.unwrap()
       let actual = pattern.edges[0]
       assert_eq(actual.direction, direction)
       assert_true(actual.quantified)
@@ -39,11 +43,11 @@ test "abbreviated Graph edges share bounded quantifiers and explicit path modes"
 
 ///|
 test "mixed full and abbreviated fixed hops retain authored node scopes" {
-  let query = parse_query(
+  let query = @query_syntax.parse_query(
     "FROM GRAPH g |> MATCH p = TRAIL (a)-(`b` WHERE b.id = 2)<-[:R]-(c)->(d) |> SELECT PATH_LENGTH(p) AS depth",
     query_limits(),
   ).unwrap()
-  let pattern = graph_query(query).unwrap().pattern.unwrap()
+  let pattern = @query_syntax.graph_query(query).unwrap().pattern.unwrap()
   assert_eq(pattern.edges.map(edge => edge.direction), ["both", "in", "out"])
   assert_eq(pattern.edges[0].label, None)
   assert_true(pattern.edges[1].label is Some(_))
@@ -56,7 +60,7 @@ test "abbreviated Graph arrows do not consume malformed fillers or SQL comments"
   for
     edge in ["<->", "->>", "<-<", "-:R", "-[", "-*", "->+", "<-{1,}", "-{2,1}"] {
     assert_true(
-      parse_query(
+      @query_syntax.parse_query(
         "FROM GRAPH g |> MATCH (a)" + edge + "(b) |> SELECT a.id",
         query_limits(),
       )
@@ -64,9 +68,12 @@ test "abbreviated Graph arrows do not consume malformed fillers or SQL comments"
       msg=edge,
     )
   }
-  let comment = parse_query(
+  let comment = @query_syntax.parse_query(
     "FROM GRAPH g |> MATCH (a)--(b)\n|> SELECT a.id",
     query_limits(),
   ).unwrap()
-  assert_eq(graph_query(comment).unwrap().pattern.unwrap().edges.length(), 0)
+  assert_eq(
+    @query_syntax.graph_query(comment).unwrap().pattern.unwrap().edges.length(),
+    0,
+  )
 }

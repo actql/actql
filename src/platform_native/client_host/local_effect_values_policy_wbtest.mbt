@@ -19,9 +19,9 @@ let effect_values_policy_test_account : Bytes = b"{\"version\":\"actql-execution
 // pinned diagnostic inputs, never invented installation paths. No Run starts.
 fn effect_values_policy_test_host(
   name : String,
-  existing? : Bool = false,
-  account? : Bytes = effect_values_policy_test_account,
-  wrong_policy_cid? : Bool = false,
+  existing~ : Bool = false,
+  account~ : Bytes = effect_values_policy_test_account,
+  wrong_policy_cid~ : Bool = false,
 ) -> NativeLocalHostConnection raise {
   let base = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let path = base + "/" + name
@@ -99,10 +99,10 @@ fn effect_values_policy_test_host(
 fn effect_values_policy_test_prepared(
   host : NativeLocalHostConnection,
   nonce : String,
-  principal? : String = "operator",
-  connection? : String = "cli",
-  created_at? : String = "2026-10-10T00:00:00.000Z",
-  valid_until? : String = "2026-10-11T00:00:00.000Z",
+  principal~ : String = "operator",
+  connection~ : String = "cli",
+  created_at~ : String = "2026-10-10T00:00:00.000Z",
+  valid_until~ : String = "2026-10-11T00:00:00.000Z",
 ) -> (
   NativeClientSubmissionReference,
   NativeClientSubmittedPreparation,
@@ -241,7 +241,7 @@ fn effect_values_policy_test_accept(
   allowed : @host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   issued : @host.ClientEffectIssuedNormalizationMaterials,
-  file? : String? = Some("selected.run"),
+  file~ : String? = Some("selected.run"),
 ) -> Result[
   NativeClientSubmittedIntentRecord,
   NativeClientSubmittedEffectMaterialsIssue,
@@ -552,7 +552,7 @@ test "Effect Values original policy and packet roll back together at terminal cu
       reference, request, definition, "selected.run",
     )
     .unwrap()
-  let calls : Ref[Int] = Ref(0)
+  let calls : Ref[Int32] = Ref(0)
   let refused = host.journal.accept_original_submitted_run(
     host.epoch,
     reference,

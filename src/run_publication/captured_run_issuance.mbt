@@ -9,9 +9,9 @@ struct CapturedResultSnapshot {
   rows : @json.CanonicalValue
   fields : Array[String]
   // Exact bare-row extent from the original successful logical hash.
-  row_wire_bytes : Int
-  row_nodes : Int
-  row_depth : Int
+  row_wire_bytes : Int32
+  row_nodes : Int32
+  row_depth : Int32
 }
 
 ///|
@@ -34,10 +34,10 @@ priv struct CapturedEffectSourceContext {
   invocation : PublicationContract
   artifact : PublicationContract
   store_authority_cid : String
-  member_index : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  member_index : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -138,6 +138,7 @@ struct PendingSourceStateAdvance {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapturedRunIssuanceIssue {
   CaptureIssuanceWrongContract(String)
   CaptureIssuanceReferenceMismatch(String)
@@ -148,14 +149,14 @@ pub(all) enum CapturedRunIssuanceIssue {
   CaptureIssuanceEncoding
   CaptureIssuanceContract(PublicationContractIssue)
   CaptureIssuanceChain(RunEvidenceChainIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn captured_relation_cid(
   rows : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String? {
   let writer = @encode.hashing_writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return None
@@ -212,10 +213,10 @@ fn captured_fields_valid(
 pub fn inspect_canonical_result_rows(
   rows_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(String, Int), CapturedRunIssuanceIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(String, Int32), CapturedRunIssuanceIssue] {
   let rows = match
     parse_contract_wire(
       rows_wire,
@@ -258,16 +259,48 @@ pub fn admit_captured_result_snapshot(
   artifact : PublicationContract,
   rows_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue] {
   // Explicit synchronous callers drain the same owner; environments poll it.
-  let preparation = match
+  finish_captured_result_snapshot_preparation(
     start_captured_result_snapshot(
       definition, artifact, rows_wire, fields, max_wire_bytes, max_nodes, max_depth,
       2147483647,
-    ) {
+    ),
+  )
+}
+
+///|
+pub fn admit_captured_result_snapshot_from_view(
+  definition : PublicationContract,
+  artifact : PublicationContract,
+  rows_wire : String,
+  fields : ArrayView[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue] {
+  finish_captured_result_snapshot_preparation(
+    start_captured_result_snapshot_selected(
+      definition,
+      artifact,
+      rows_wire,
+      FieldView(fields),
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      2147483647,
+    ),
+  )
+}
+
+///|
+fn finish_captured_result_snapshot_preparation(
+  selected : Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue],
+) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue] {
+  let preparation = match selected {
     Ok(preparation) => preparation
     Err(issue) => return Err(issue)
   }
@@ -287,7 +320,7 @@ pub fn admit_captured_result_snapshot(
 /// admission does not turn a caller-supplied CID into physical Store custody.
 pub fn admit_captured_effect_source_artifact(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   artifact : PublicationContract,
   store_authority_cid : String,
@@ -308,7 +341,7 @@ pub fn admit_captured_effect_source_artifact(
 /// logical content/schema/measurement must agree; a matching CID is not custody.
 pub fn admit_captured_effect_source_from_result(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   artifact : PublicationContract,
   result : PublicationContract,
@@ -336,7 +369,7 @@ pub fn admit_captured_effect_source_from_result(
 /// export facts; it is not proof of durable capture or current Store custody.
 pub fn admit_captured_effect_source_from_table_input(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   artifact : PublicationContract,
   table_artifact : PublicationContract,
@@ -366,12 +399,12 @@ pub fn admit_captured_effect_source_from_table_input(
 ///|
 fn admit_captured_effect_source_binding(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   artifact : PublicationContract,
   preview_artifact_cid : String,
   store_authority_cid : String,
-  context_binding? : CapturedEffectSourceContext? = None,
+  context_binding~ : CapturedEffectSourceContext? = None,
 ) -> Result[CapturedEffectSourceArtifact, CapturedRunIssuanceIssue] {
   guard effect_preview_member_effect_id(preview, member_index)
     is Some(effect_id) &&
@@ -410,9 +443,9 @@ fn admit_captured_effect_source_binding(
 pub fn admit_pending_source_state_advance(
   complete_wire : String,
   observation : RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PendingSourceStateAdvance, CapturedRunIssuanceIssue] {
   if observation.name != "observation_set" {
     return Err(CaptureIssuanceWrongContract("observation_set"))
@@ -477,10 +510,10 @@ pub fn issue_effect_free_captured_run(
   advances : Array[PendingSourceStateAdvance],
   authoring : RunEvidenceValue,
   models : Array[RunEvidenceValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  content_generations? : Array[BoundContentGeneration] = [],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  content_generations~ : Array[BoundContentGeneration] = [],
 ) -> Result[PublicationContract, CapturedRunIssuanceIssue] {
   issue_captured_computation_run(
     run_definition,
@@ -523,10 +556,10 @@ pub fn issue_effectful_captured_run(
   models : Array[RunEvidenceValue],
   preview : EffectPreviewIdentity,
   plan_values : Array[(String, String)],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  dependency_inventory? : CapturedEffectDependencyInventory? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  dependency_inventory~ : CapturedEffectDependencyInventory? = None,
 ) -> Result[PublicationContract, CapturedRunIssuanceIssue] {
   issue_captured_computation_run(
     run_definition,
@@ -643,7 +676,7 @@ fn prepare_captured_context_inputs(
   ordered_sources : Array[CapturedEffectSourceArtifact],
   ordered_local_sources : Array[CapturedLocalEffectSourceEvidence],
   ordered_models : Array[RunEvidenceValue],
-  work? : ((Int) -> Bool)? = None,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[EffectContextInputs, CapturedRunIssuanceIssue] {
   let {
     advances,
@@ -657,7 +690,7 @@ fn prepare_captured_context_inputs(
     ..
   } = inputs
   let plans : Array[(String, @json.CanonicalValue)] = []
-  let members : Map[String, Int] = Map([])
+  let members : Map[String, Int32] = Map([])
   let seen : Map[String, Bool] = Map([])
   if preview is Some(identity) {
     for index in 0..<identity.member_effect_ids.length() {
@@ -778,11 +811,11 @@ fn issue_captured_computation_run(
   models : Array[RunEvidenceValue],
   preview : EffectPreviewIdentity?,
   plan_values : Array[(String, String)],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  dependency_inventory? : CapturedEffectDependencyInventory? = None,
-  content_generations? : Array[BoundContentGeneration] = [],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  dependency_inventory~ : CapturedEffectDependencyInventory? = None,
+  content_generations~ : Array[BoundContentGeneration] = [],
 ) -> Result[PublicationContract, CapturedRunIssuanceIssue] {
   let workspace = publication_evidence_workspace(max_nodes)
   let preparation = start_captured_computation_preparation(
@@ -824,7 +857,7 @@ fn issue_captured_computation_run(
 fn captured_source_position(
   sources : Array[CapturedEffectSourceArtifact],
   name : String,
-) -> Int? {
+) -> Int32? {
   let mut lower = 0
   let mut upper = sources.length()
   while lower < upper {

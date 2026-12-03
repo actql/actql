@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphConstructionRule {
   AdmitPropertyInputRows
   RejectDuplicateKeys
   ExcludeNullKeysAndMissingEndpoints
   EnforcePropertyConstructionEnvelope
-} derive(Eq, Debug)
+}
 
 ///|
 /// A retained check on the existing obligation owner, not an execution owner.

@@ -26,7 +26,7 @@ fn calendar_bucket_provider_accepts(
 ///|
 fn calendar_bucket_provider_poll(
   value : CalendarBucketProviderExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if value.terminal || quantum <= 0 {
     return Err(@connector.InvalidLimits)
@@ -136,19 +136,19 @@ pub fn calendar_bucket_provider(
           input,
           max_rows,
           {
-            max_nodes: Int::min(
+            max_nodes: Int32::min(
               limits.max_value_nodes,
               execution.rows.output_values.max_nodes,
             ),
-            max_text_bytes: Int::min(
+            max_text_bytes: Int32::min(
               max_value_bytes,
               execution.rows.output_values.max_text_bytes,
             ),
-            max_depth: Int::min(
+            max_depth: Int32::min(
               limits.max_value_depth,
               execution.rows.output_values.max_depth,
             ),
-            max_work: Int::min(
+            max_work: Int32::min(
               limits.max_work,
               execution.rows.output_values.max_work,
             ),

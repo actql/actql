@@ -16,8 +16,8 @@ pub fn sheets_append_request_identity(
 pub fn sheets_range_failure_json(issue : @catalog.RangeFailure) -> String {
   let code = @catalog.range_failure_code(issue)
   let value : Json = match @catalog.range_failure_refusal(issue) {
-    Some(issue) => { "code": code.to_json(), "refused": issue_json(issue) }
-    None => { "code": code.to_json() }
+    Some(issue) => { "code": Json(code), "refused": issue_json(issue) }
+    None => { "code": Json(code) }
   }
   value.stringify()
 }
@@ -28,10 +28,10 @@ pub fn sheets_range_command_json(
   connector_id : String,
   columns : String,
   range_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[String, @catalog.RangeFailure] {
   @catalog.range_command_json(connector_id, columns, range_wire, {
     max_bytes,
@@ -46,10 +46,10 @@ pub fn sheets_range_command_json(
 pub fn sheets_range_catalog_json(
   declaration : String,
   command : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[String, @catalog.RangeFailure] {
   @catalog.range_catalog_json(declaration, command, {
     max_bytes,
@@ -64,17 +64,17 @@ pub fn sheets_range_catalog_json(
 pub fn sheets_range_reference_json(
   origin : String,
   spreadsheet_id : String,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
   catalog_cid : String,
   binding_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[String, @catalog.RangeFailure] {
   @catalog.range_reference(
     origin,
@@ -93,10 +93,10 @@ pub fn sheets_range_binding(
   command_cid : String,
   binding_cid : String,
   target : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[@catalog.RangeBinding, @catalog.RangeFailure] {
   @catalog.admit_range_binding(
     configuration,
@@ -165,15 +165,14 @@ pub fn sheets_range_recovery_entry_json(
 }
 
 ///|
-#export_name("sheetsRangeRecover")
 pub fn sheets_range_recover(
   binding : @catalog.RangeBinding,
   effects : String,
   recovery : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[Array[Array[@catalog.RangeRequest]], @catalog.RangeFailure] {
   @catalog.recover_range_requests(binding, effects, recovery, {
     max_bytes,
@@ -181,4 +180,37 @@ pub fn sheets_range_recover(
     max_depth,
     max_cells,
   })
+}
+
+///|
+#export_name("sheetsRangeRecover")
+pub fn sheets_range_recover__js(
+  js_arg_0 : @catalog.RangeBinding,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[
+  FixedArray[FixedArray[@catalog.RangeRequest]],
+  @catalog.RangeFailure,
+] {
+  let js_boundary_export_result = sheets_range_recover(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let js_boundary_collection_2 = js_boundary_success_0
+          FixedArray::makei(js_boundary_collection_2.length(), js_boundary_index_3 => {
+            FixedArray::from_array(
+              js_boundary_collection_2[js_boundary_index_3][:],
+            )
+          })
+        },
+      )
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
 }

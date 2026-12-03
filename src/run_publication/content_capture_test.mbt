@@ -11,11 +11,11 @@ fn content_capture_test_string(
 
 ///|
 fn content_capture_test_generation(
-  template : RunEvidenceValue,
-  run : PublicationContract,
+  template : @run_publication.RunEvidenceValue,
+  run : @run_publication.PublicationContract,
   live : Ref[Bool],
-  available? : () -> Bool = () => true,
-) -> BoundContentGeneration raise {
+  available~ : () -> Bool = () => true,
+) -> @run_publication.BoundContentGeneration raise {
   let schema = @schema.from_fields(
     [
       (
@@ -26,7 +26,7 @@ fn content_capture_test_generation(
     max_fields=1,
     max_name_bytes=64,
   ).unwrap()
-  let profile = prepare_content_serialization_profile(
+  let profile = @run_publication.prepare_content_serialization_profile(
     ContentJsonl,
     schema,
     ["id"],
@@ -40,7 +40,7 @@ fn content_capture_test_generation(
       max_options_depth: 8,
     },
   ).unwrap()
-  let encoder = start_content_byte_encoder(
+  let encoder = @run_publication.start_content_byte_encoder(
     profile,
     max_rows=10,
     max_bytes=4096,
@@ -48,9 +48,12 @@ fn content_capture_test_generation(
     max_value_depth=8,
     max_frames=20,
   ).unwrap()
-  assert_true(advance_content_bytes(encoder, 7) is ContentBytesReady("", ..))
+  assert_true(
+    @run_publication.advance_content_bytes(encoder, 7)
+    is ContentBytesReady("", ..),
+  )
   assert_eq(
-    finish_content_bytes(encoder).unwrap().content_cid,
+    @run_publication.finish_content_bytes(encoder).unwrap().content_cid,
     "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   )
   let limits : @admitted.ReferenceLimits = {
@@ -59,7 +62,7 @@ fn content_capture_test_generation(
     max_depth: 8,
     max_text_units: 4096,
   }
-  let binding : GeneratedContentBinding = {
+  let binding : @run_publication.GeneratedContentBinding = {
     content_store_id: "fixture",
     content_store_cid: ordering_test_cid("1"),
     workspace_scope_cid: ordering_test_cid("2"),
@@ -72,13 +75,20 @@ fn content_capture_test_generation(
     issuer_contract_cid: ordering_test_cid("5"),
     capture_authority_cid: ordering_test_cid("6"),
   }
-  let candidate = prepare_generated_content_reference(encoder, binding, limits).unwrap()
+  let candidate = @run_publication.prepare_generated_content_reference(
+    encoder, binding, limits,
+  ).unwrap()
   let issuer = @admitted.bind_reference_issuer(
-    (_, wire) => live.val && wire == generated_content_reference_wire(candidate),
+    (_, wire) => {
+      live.val &&
+      wire == @run_publication.generated_content_reference_wire(candidate)
+    },
     _ => live.val && available(),
   )
-  let content = issue_generated_content_reference(candidate, issuer, limits).unwrap()
-  let input = seal_run_evidence_value(
+  let content = @run_publication.issue_generated_content_reference(
+    candidate, issuer, limits,
+  ).unwrap()
+  let input = @run_publication.seal_run_evidence_value(
     "content_input_artifact",
     "{\"version\":\"actql-content-input-artifact/0.1\",\"program_definition_cid\":\"" +
     ordering_test_cid("8") +
@@ -102,10 +112,10 @@ fn content_capture_test_generation(
     32,
   ).unwrap()
   let input_body = @json.object_without_field(
-    captured_test_value(run_evidence_value_json(input)),
+    captured_test_value(@run_publication.run_evidence_value_json(input)),
     "input_artifact_cid",
   ).unwrap()
-  let wrong_input = seal_run_evidence_value(
+  let wrong_input = @run_publication.seal_run_evidence_value(
     "content_input_artifact",
     captured_test_wire(input_body).replace(
       old="\"effective_data_policy_cid\":\"" + ordering_test_cid("e") + "\"",
@@ -116,9 +126,9 @@ fn content_capture_test_generation(
     32,
   ).unwrap()
   assert_true(
-    bind_generated_content_observation(
+    @run_publication.bind_generated_content_observation(
       template,
-      publication_contract_identity(run),
+      @run_publication.publication_contract_identity(run),
       "content-1",
       ordering_test_cid("b"),
       wrong_input,
@@ -130,9 +140,9 @@ fn content_capture_test_generation(
     )
     is Err(_),
   )
-  bind_generated_content_observation(
+  @run_publication.bind_generated_content_observation(
     template,
-    publication_contract_identity(run),
+    @run_publication.publication_contract_identity(run),
     "content-1",
     ordering_test_cid("b"),
     input,
@@ -145,14 +155,16 @@ fn content_capture_test_generation(
 }
 
 ///|
-fn content_capture_test_template() -> RunEvidenceValue {
+fn content_capture_test_template() -> @run_publication.RunEvidenceValue {
   let template_body = @json.object_without_field(
     captured_test_value(
-      run_evidence_value_json(receipt_test_template(ordering_test_cid("8"))),
+      @run_publication.run_evidence_value_json(
+        receipt_test_template(ordering_test_cid("8")),
+      ),
     ),
     "bound_invocation_template_cid",
   ).unwrap()
-  seal_run_evidence_value(
+  @run_publication.seal_run_evidence_value(
     "bound_invocation_template",
     captured_test_wire(template_body).replace(
       old="\"required_profile_contracts\":[]",
@@ -169,12 +181,12 @@ fn content_capture_test_template() -> RunEvidenceValue {
 ///|
 fn content_capture_test_chain(
   live : Ref[Bool],
-  available? : () -> Bool = () => true,
-) -> (CapturedRunTestChain, BoundContentGeneration) raise {
+  available~ : () -> Bool = () => true,
+) -> (CapturedRunTestChain, @run_publication.BoundContentGeneration) raise {
   let original = captured_run_test_chain()
   let template = content_capture_test_template()
   let admission = receipt_test_admission(template, ordering_test_cid("8"))
-  let run = issue_run_definition(
+  let run = @run_publication.issue_run_definition(
     admission,
     "scope",
     "run",
@@ -193,7 +205,9 @@ fn content_capture_test_chain(
   )
   let observation_body = @json.object_without_field(
     captured_test_value(
-      run_evidence_value_json(receipt_test_observation(template)),
+      @run_publication.run_evidence_value_json(
+        receipt_test_observation(template),
+      ),
     ),
     "observation_set_cid",
   ).unwrap()
@@ -203,11 +217,11 @@ fn content_capture_test_chain(
       old="\"availability_evidence_cids\":[]",
       new="\"availability_evidence_cids\":[\"" + ordering_test_cid("3") + "\"]",
     )
-  let observation = seal_run_evidence_value(
+  let observation = @run_publication.seal_run_evidence_value(
     "observation_set",
     "{\"content_generation_cids\":[\"" +
-    run_evidence_value_identity(
-      bound_content_generation_value(generation).unwrap(),
+    @run_publication.run_evidence_value_identity(
+      @run_publication.bound_content_generation_value(generation).unwrap(),
     ) +
     "\"]," +
     observation_wire[1:].to_owned(),
@@ -215,7 +229,7 @@ fn content_capture_test_chain(
     4096,
     32,
   ).unwrap()
-  let invocation = issue_content_run_invocation(
+  let invocation = @run_publication.issue_content_run_invocation(
     template,
     observation,
     [generation],
@@ -223,10 +237,12 @@ fn content_capture_test_chain(
     4096,
     32,
   ).unwrap()
-  let evidence = issue_result_occurrence_evidence(
+  let evidence = @run_publication.issue_result_occurrence_evidence(
     original.definition,
     content_capture_test_string(
-      captured_test_value(publication_contract_json(original.artifact)),
+      captured_test_value(
+        @run_publication.publication_contract_json(original.artifact),
+      ),
       "logical_result_cid",
     ),
     ordering_test_cid("9"),
@@ -240,7 +256,7 @@ fn content_capture_test_chain(
     128,
     8,
   ).unwrap()
-  let artifact = issue_complete_result_artifact(
+  let artifact = @run_publication.issue_complete_result_artifact(
     original.definition,
     invocation,
     evidence,
@@ -250,7 +266,7 @@ fn content_capture_test_chain(
     256,
     8,
   ).unwrap()
-  let manifest = issue_result_manifest(
+  let manifest = @run_publication.issue_result_manifest(
     run,
     invocation,
     [original.definition],
@@ -260,7 +276,7 @@ fn content_capture_test_chain(
     32,
   ).unwrap()
   assert_true(
-    issue_effect_free_run_receipt(
+    @run_publication.issue_effect_free_run_receipt(
       admission,
       run,
       invocation,
@@ -280,7 +296,7 @@ fn content_capture_test_chain(
     )
     is Err(ReceiptIssuanceInventoryMismatch("content_generation_cids")),
   )
-  let receipt = issue_effect_free_run_receipt(
+  let receipt = @run_publication.issue_effect_free_run_receipt(
     admission,
     run,
     invocation,
@@ -308,9 +324,9 @@ fn content_capture_test_chain(
 ///|
 fn content_capture_test_start(
   chain : CapturedRunTestChain,
-  generations : Array[BoundContentGeneration],
-) -> CapturedRunIssuancePreparation {
-  let snapshot = admit_captured_result_snapshot(
+  generations : Array[@run_publication.BoundContentGeneration],
+) -> @run_publication.CapturedRunIssuancePreparation {
+  let snapshot = @run_publication.admit_captured_result_snapshot(
     chain.definition,
     chain.artifact,
     "[{\"value\":7}]",
@@ -319,7 +335,7 @@ fn content_capture_test_start(
     4096,
     32,
   ).unwrap()
-  start_effect_free_captured_run(
+  @run_publication.start_effect_free_captured_run(
     chain.run,
     chain.invocation,
     [chain.definition],
@@ -340,9 +356,12 @@ fn content_capture_test_start(
 
 ///|
 fn content_capture_test_finish(
-  preparation : CapturedRunIssuancePreparation,
-  quantum : Int,
-) -> Result[(PublicationContract, Int), CapturedRunIssuanceIssue] raise {
+  preparation : @run_publication.CapturedRunIssuancePreparation,
+  quantum : Int32,
+) -> Result[
+  (@run_publication.PublicationContract, Int32),
+  @run_publication.CapturedRunIssuanceIssue,
+] raise {
   let mut total = 0
   for _ in 0..<100000 {
     match preparation.advance(quantum) {
@@ -364,10 +383,12 @@ fn content_capture_test_finish(
 test "terminal Content observation cannot substitute its own policy" {
   let (chain, generation) = content_capture_test_chain(Ref(true))
   let body = @json.object_without_field(
-    captured_test_value(run_evidence_value_json(chain.observation)),
+    captured_test_value(
+      @run_publication.run_evidence_value_json(chain.observation),
+    ),
     "observation_set_cid",
   ).unwrap()
-  let observation = seal_run_evidence_value(
+  let observation = @run_publication.seal_run_evidence_value(
     "observation_set",
     captured_test_wire(body).replace(
       old="\"data_policy_cid\":\"" + ordering_test_cid("e") + "\"",
@@ -378,7 +399,7 @@ test "terminal Content observation cannot substitute its own policy" {
     32,
   ).unwrap()
   assert_true(
-    issue_content_run_invocation(
+    @run_publication.issue_content_run_invocation(
       content_capture_test_template(),
       observation,
       [generation],
@@ -394,20 +415,22 @@ test "terminal Content observation cannot substitute its own policy" {
 test "Content receipt and capture retain the original proofs even without a Ref Result column" {
   let live = Ref(true)
   let (chain, generation) = content_capture_test_chain(live)
-  let receipt = publication_contract_json(chain.receipt)
+  let receipt = @run_publication.publication_contract_json(chain.receipt)
   assert_true(receipt.contains("\"kind\":\"content_generation\""))
   assert_true(!receipt.contains("\"kind\":\"model_invocation\""))
-  let mut previous : (String, Int)? = None
+  let mut previous : (String, Int32)? = None
   for quantum in [1, 7, 64] {
     let preparation = content_capture_test_start(chain, [generation])
     let (captured, work) = content_capture_test_finish(preparation, quantum).unwrap()
     if previous is Some((wire, used)) {
-      assert_eq(publication_contract_json(captured), wire)
+      assert_eq(@run_publication.publication_contract_json(captured), wire)
       assert_eq(work, used)
     }
-    previous = Some((publication_contract_json(captured), work))
+    previous = Some(
+      (@run_publication.publication_contract_json(captured), work),
+    )
     let context = @json.object_field(
-      captured_test_value(publication_contract_json(captured)),
+      captured_test_value(@run_publication.publication_contract_json(captured)),
       "effect_context",
     ).unwrap()
     let records = @json.object_field(context, "content_generations").unwrap()
@@ -418,31 +441,34 @@ test "Content receipt and capture retain the original proofs even without a Ref 
       (name, evidence) in [
         (
           "content_evidence",
-          bound_content_generation_derivation(generation).unwrap(),
+          @run_publication.bound_content_generation_derivation(generation).unwrap(),
         ),
         (
           "content_generation",
-          bound_content_generation_value(generation).unwrap(),
+          @run_publication.bound_content_generation_value(generation).unwrap(),
         ),
         (
           "content_input_artifact",
-          bound_content_generation_input_artifact(generation).unwrap(),
+          @run_publication.bound_content_generation_input_artifact(generation).unwrap(),
         ),
       ] {
       let saved = @json.object_field(record, name).unwrap()
-      assert_eq(captured_test_wire(saved), run_evidence_value_json(evidence))
+      assert_eq(
+        captured_test_wire(saved),
+        @run_publication.run_evidence_value_json(evidence),
+      )
     }
     let reference = @json.object_field(record, "content_reference").unwrap()
     assert_eq(
       content_capture_test_string(reference, "content_ref_cid"),
-      bound_content_generation_reference(generation).unwrap(),
+      @run_publication.bound_content_generation_reference(generation).unwrap(),
     )
     let metadata = @json.object_field(reference, "metadata").unwrap()
     assert_eq(
       content_capture_test_string(metadata, "content_cid"),
       "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     )
-    validate_effect_free_run_evidence_chain(
+    @run_publication.validate_effect_free_run_evidence_chain(
       chain.run,
       chain.invocation,
       [chain.definition],
@@ -454,8 +480,11 @@ test "Content receipt and capture retain the original proofs even without a Ref 
       4096,
       32,
     ).unwrap()
-    assert_eq(captured_content_generation_count(captured), Some(1))
-    let storage = captured_content_generation_storage(
+    assert_eq(
+      @run_publication.captured_content_generation_count(captured),
+      Some(1),
+    )
+    let storage = @run_publication.captured_content_generation_storage(
       captured,
       chain.run,
       ordering_test_cid("1"),
@@ -463,7 +492,7 @@ test "Content receipt and capture retain the original proofs even without a Ref 
     ).unwrap()
     assert_eq(
       storage.0,
-      content_generation_private_holding_cid(
+      @run_publication.content_generation_private_holding_cid(
         chain.run,
         ordering_test_cid("1"),
         "content-1",
@@ -472,7 +501,7 @@ test "Content receipt and capture retain the original proofs even without a Ref 
     )
     assert_eq(
       storage.1,
-      bound_content_generation_reference(generation).unwrap(),
+      @run_publication.bound_content_generation_reference(generation).unwrap(),
     )
     assert_eq(
       storage.2,
@@ -483,12 +512,12 @@ test "Content receipt and capture retain the original proofs even without a Ref 
     assert_eq(storage.4[0].0, "content_input_artifact")
     assert_eq(
       storage.4[0].2,
-      run_evidence_value_json(
-        bound_content_generation_input_artifact(generation).unwrap(),
+      @run_publication.run_evidence_value_json(
+        @run_publication.bound_content_generation_input_artifact(generation).unwrap(),
       ),
     )
     assert_true(
-      captured_content_generation_storage(
+      @run_publication.captured_content_generation_storage(
         captured,
         chain.run,
         ordering_test_cid("9"),
@@ -497,7 +526,7 @@ test "Content receipt and capture retain the original proofs even without a Ref 
       is None,
     )
     assert_true(
-      captured_content_generation_storage(
+      @run_publication.captured_content_generation_storage(
         captured,
         chain.run,
         ordering_test_cid("1"),
@@ -513,7 +542,9 @@ test "Content receipt and capture retain the original proofs even without a Ref 
   assert_true(cancelled.advance(7) is Ok((false, 7)))
   cancelled.cancel()
   cancelled.cancel()
-  assert_true(bound_content_generation_value(generation) is Some(_))
+  assert_true(
+    @run_publication.bound_content_generation_value(generation) is Some(_),
+  )
   let revoked = content_capture_test_start(chain, [generation])
   live.val = false
   assert_true(content_capture_test_finish(revoked, 7) is Err(_))
@@ -527,7 +558,7 @@ test "Saved Content proof tampering cannot be hidden by resealing the outer capt
     7,
   ).unwrap()
   let body = @json.object_without_field(
-    captured_test_value(publication_contract_json(captured)),
+    captured_test_value(@run_publication.publication_contract_json(captured)),
     "captured_run_cid",
   ).unwrap()
   let context = @json.object_field(body, "effect_context").unwrap()
@@ -560,7 +591,7 @@ test "Saved Content proof tampering cannot be hidden by resealing the outer capt
         new=captured_test_wire(missing_report),
       )
       assert_true(
-        seal_publication_contract(
+        @run_publication.seal_publication_contract(
           "captured_run", missing_report_wire, 65536, 4096, 32,
         )
         is Err(InvalidField("protocol_schema")),
@@ -589,11 +620,11 @@ test "Saved Content proof tampering cannot be hidden by resealing the outer capt
       old=captured_test_wire(context),
       new=captured_test_wire(changed),
     )
-    let changed = seal_publication_contract(
+    let changed = @run_publication.seal_publication_contract(
       "captured_run", changed_wire, 65536, 4096, 32,
     ).unwrap()
     assert_true(
-      validate_effect_free_run_evidence_chain(
+      @run_publication.validate_effect_free_run_evidence_chain(
         chain.run,
         chain.invocation,
         [chain.definition],

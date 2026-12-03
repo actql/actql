@@ -1,8 +1,11 @@
 ///|
 fn create_row_fixture(
   mapping : String,
-  required? : String = "[]",
-) -> (EffectCreateRowTerminal, EffectMappingLiterals) {
+  required~ : String = "[]",
+) -> (
+  @stage_results.EffectCreateRowTerminal,
+  @stage_results.EffectMappingLiterals,
+) {
   let effects = "{\"create\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"r\"}}}}"
   let permission = "[{\"effect_kind\":\"create\",\"permissions\":[\"scope:create\"],\"selector_class\":\"none\",\"write_fields\":[\"Name\"]}]"
   let rules = effect_mapping_literal_rules(
@@ -14,10 +17,12 @@ fn create_row_fixture(
       row_mapping=mapping,
     ),
   )
-  let terminal = effect_create_row_terminal_for_member(rules, 0, 1, 50)
+  let terminal = @stage_results.effect_create_row_terminal_for_member(
+      rules, 0, 1, 50,
+    )
     .unwrap()
     .unwrap()
-  let literals = admit_effect_mapping_literals(
+  let literals = @stage_results.admit_effect_mapping_literals(
     rules,
     effect_mapping_literal_limits(work=20, nodes=10, text=100),
   ).unwrap()
@@ -29,9 +34,12 @@ test "checked create row mapping projects exact values before Preview" {
   let (terminal, literals) = create_row_fixture(
     "{\"Name\":{\"field\":\"amount\",\"null_behavior\":\"reject\"}}",
   )
-  assert_eq(effect_create_row_terminal_source_result(terminal), "r")
   assert_eq(
-    effect_create_row_intended_changes_wire(
+    @stage_results.effect_create_row_terminal_source_result(terminal),
+    "r",
+  )
+  assert_eq(
+    @stage_results.effect_create_row_intended_changes_wire(
       terminal,
       literals,
       effect_plan_test_row("{\"amount\":7}"),
@@ -44,7 +52,7 @@ test "checked create row mapping projects exact values before Preview" {
     "{\"state\":\"present\",\"value\":{\"Name\":7}}",
   )
   assert_eq(
-    effect_create_row_intended_changes_wire(
+    @stage_results.effect_create_row_intended_changes_wire(
       terminal,
       literals,
       effect_plan_test_row("{\"other\":7}"),
@@ -57,7 +65,7 @@ test "checked create row mapping projects exact values before Preview" {
     MissingSourceField("amount"),
   )
   assert_eq(
-    effect_create_row_intended_changes_wire(
+    @stage_results.effect_create_row_intended_changes_wire(
       terminal,
       literals,
       effect_plan_test_row("{\"amount\":7}"),
@@ -78,7 +86,7 @@ test "create row null policy and admitted literals remain distinct" {
     "{\"Name\":{\"field\":\"amount\",\"null_behavior\":\"reject\"}}",
   )
   assert_eq(
-    effect_create_row_intended_changes_wire(
+    @stage_results.effect_create_row_intended_changes_wire(
       reject, literals, null, 1, 20, 100, 10, 4,
     ).unwrap_err(),
     RejectedNull("Name"),
@@ -87,7 +95,7 @@ test "create row null policy and admitted literals remain distinct" {
     "{\"Name\":{\"field\":\"amount\",\"null_behavior\":\"omit\"}}",
   )
   assert_eq(
-    effect_create_row_intended_changes_wire(
+    @stage_results.effect_create_row_intended_changes_wire(
       omit, literals, null, 1, 20, 100, 10, 4,
     ).unwrap(),
     "{\"state\":\"present\",\"value\":{}}",
@@ -96,7 +104,7 @@ test "create row null policy and admitted literals remain distinct" {
     "{\"Name\":{\"field\":\"amount\",\"null_behavior\":\"write_null\"}}",
   )
   assert_eq(
-    effect_create_row_intended_changes_wire(
+    @stage_results.effect_create_row_intended_changes_wire(
       write_null, literals, null, 1, 20, 100, 10, 4,
     ).unwrap(),
     "{\"state\":\"present\",\"value\":{\"Name\":null}}",
@@ -105,7 +113,7 @@ test "create row null policy and admitted literals remain distinct" {
     "{\"Name\":{\"literal\":7,\"null_behavior\":\"reject\"}}",
   )
   assert_eq(
-    effect_create_row_intended_changes_wire(
+    @stage_results.effect_create_row_intended_changes_wire(
       literal,
       literals,
       effect_plan_test_row("{\"amount\":null}"),
@@ -118,7 +126,7 @@ test "create row null policy and admitted literals remain distinct" {
     "{\"state\":\"present\",\"value\":{\"Name\":7}}",
   )
   assert_eq(
-    effect_create_row_intended_changes_wire(
+    @stage_results.effect_create_row_intended_changes_wire(
       write_null, literals, null, 1, 20, 100, 10, 4,
     ).unwrap_err(),
     ForeignLiterals,

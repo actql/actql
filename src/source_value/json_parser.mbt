@@ -5,13 +5,14 @@ priv enum Container {
 }
 
 ///|
+#derive(Eq)
 priv enum Phase {
   First
   Next
   Waiting
   AfterValue
   BeforeColon
-} derive(Eq)
+}
 
 ///|
 priv struct Frame {
@@ -74,7 +75,7 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
               issue: DuplicateKey(text),
               source_path: self.source_path,
               location: Source(span),
-              path: Some(self.path.copy()),
+              path: Some(FixedArray::from_array(self.path)),
             })
           }
         }
@@ -124,7 +125,7 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
         if frames.length() >= self.limits.max_depth {
           self.fail(DepthLimit, self.path)
         }
-        self.deepest = Int::max(self.deepest, frames.length() + 1)
+        self.deepest = Int32::max(self.deepest, frames.length() + 1)
         let container = if lookahead == Some(0x5b) {
           ArrayItems([])
         } else {

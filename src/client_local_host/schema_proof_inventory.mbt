@@ -22,21 +22,21 @@ fn client_local_record_value_schema(
 // `_observed_*` fields retain exact bound observations for white-box tests;
 // production consumes the admitted totals, not these diagnostic projections.
 priv struct ClientLocalSchemaProofInventory {
-  original_count : Int
-  _observed_owner_count : Int
-  _observed_work_used : Int
+  original_count : Int32
+  _observed_owner_count : Int32
+  _observed_work_used : Int32
   max_node_width : Int64
   // Same contextual owner: actual per-node cardinalities, not global rows.
   closed_value_nodes : Int64?
   max_name_width : Int64
-  fields : Int
-  names : Int
-  ports : Int
-  bindings : Int
+  fields : Int32
+  names : Int32
+  ports : Int32
+  bindings : Int32
   // Complete-node bound by default. The explicit original Effect-source
   // mode selects member Result endpoints ONLY for operation multiplicity;
   // that scoped value must not replace Compute/input demand.
-  closed_rows : Int?
+  closed_rows : Int32?
   // Carrier storage is still priced by its original provider. This marks the
   // separate closed-item proof, not a synthetic Relation schema for that value.
   carrier_values : Bool
@@ -50,14 +50,14 @@ priv struct ClientLocalSchemaProofInventory {
 // optional observer records extents even when a schema proof returns None;
 // visits/comparisons are not storage and never become array-slot allowances.
 priv struct ClientLocalSchemaProofWorkspace {
-  mut owners : Int
-  mut rows : Int
-  mut input_rows : Int
-  mut row_bounds : Int
+  mut owners : Int32
+  mut rows : Int32
+  mut input_rows : Int32
+  mut row_bounds : Int32
 }
 
 ///|
-fn client_local_schema_proof_work() -> Int {
+fn client_local_schema_proof_work() -> Int32 {
   // This proof phase has its own counter, like the existing graph preparation
   // phase. It is not represented as aggregate compiler/Run work consumption.
   @publication_host.client_standard_program_preparation_limits().max_graph_work
@@ -66,15 +66,15 @@ fn client_local_schema_proof_work() -> Int {
 ///|
 fn client_local_schema_proof_inventory(
   sequences : Array[@execution.GeneratedSequence],
-  max_work? : Int = client_local_schema_proof_work(),
-  graph? : @strategy.CheckedDAG? = None,
-  graph_offset? : Int = 0,
-  scalar_only? : Bool = true,
-  leaf_only? : Bool = false,
-  workspace? : ClientLocalSchemaProofWorkspace? = None,
-  effect_sources? : @strategy.CheckedEffectComputationDAG? = None,
-  closed_carriers? : Bool = false,
-  content? : ClientInstalledEffectContentPreparation? = None,
+  max_work~ : Int32 = client_local_schema_proof_work(),
+  graph~ : @strategy.CheckedDAG? = None,
+  graph_offset~ : Int32 = 0,
+  scalar_only~ : Bool = true,
+  leaf_only~ : Bool = false,
+  workspace~ : ClientLocalSchemaProofWorkspace? = None,
+  effect_sources~ : @strategy.CheckedEffectComputationDAG? = None,
+  closed_carriers~ : Bool = false,
+  content~ : ClientInstalledEffectContentPreparation? = None,
 ) -> ClientLocalSchemaProofInventory? {
   if sequences.is_empty() || max_work < 1 || sequences.length() > max_work {
     return None
@@ -138,7 +138,7 @@ fn client_local_schema_proof_inventory(
   let mut names = 0
   let mut ports = 0
   let mut bindings = 0
-  let mut closed_rows : Int? = Some(0)
+  let mut closed_rows : Int32? = Some(0)
   let mut weighted_total : Int64? = if content is Some(_) && leaf_only {
     Some(0L)
   } else {
@@ -174,7 +174,7 @@ fn client_local_schema_proof_inventory(
     }
     seen.push(owner)
     if workspace is Some(actual) {
-      actual.owners = Int::max(actual.owners, seen.length())
+      actual.owners = Int32::max(actual.owners, seen.length())
     }
     let prepared = @lower.bound_preparation(owner)
     let content_nodes = match content {
@@ -189,13 +189,13 @@ fn client_local_schema_proof_inventory(
         }
     }
     let inputs = @lower.preparation_input_count(prepared)
-    let rows : Array[Int?] = []
+    let rows : Array[Int32?] = []
     let mut row_bounds = 0
     if inputs != 0 && effect_sources is None {
       closed_rows = None
     }
-    ports = Int::max(ports, inputs)
-    bindings = Int::max(bindings, inputs)
+    ports = Int32::max(ports, inputs)
+    bindings = Int32::max(bindings, inputs)
     let mut input_nodes = 0L
     let mut output_nodes = 0L
     let mut input_names = 0L
@@ -243,8 +243,8 @@ fn client_local_schema_proof_inventory(
       if name_bytes < 0 {
         return None
       }
-      fields = Int::max(fields, width)
-      names = Int::max(names, name_bytes)
+      fields = Int32::max(fields, width)
+      names = Int32::max(names, name_bytes)
       input_nodes += node_width
       output_nodes += node_width
       input_names += name_bytes.to_int64()
@@ -255,14 +255,14 @@ fn client_local_schema_proof_inventory(
         return None
       }
       let count = @lower.node_input_count(node)
-      ports = Int::max(ports, count)
-      bindings = Int::max(bindings, count)
+      ports = Int32::max(ports, count)
+      bindings = Int32::max(bindings, count)
       let row_ports = @lower.node_input_count(node)
       if row_ports > remaining {
         return None
       }
       remaining -= row_ports
-      let input_rows : Array[Int] = []
+      let input_rows : Array[Int32] = []
       let mut known = true
       for port in 0..<row_ports {
         match @lower.node_input_target(node, port) {
@@ -274,7 +274,7 @@ fn client_local_schema_proof_inventory(
           _ => known = false
         }
         if workspace is Some(actual) {
-          actual.input_rows = Int::max(actual.input_rows, input_rows.length())
+          actual.input_rows = Int32::max(actual.input_rows, input_rows.length())
         }
       }
       let bound = if known {
@@ -287,12 +287,12 @@ fn client_local_schema_proof_inventory(
         row_bounds += 1
       }
       if workspace is Some(actual) {
-        actual.rows = Int::max(actual.rows, rows.length())
-        actual.row_bounds = Int::max(actual.row_bounds, row_bounds)
+        actual.rows = Int32::max(actual.rows, rows.length())
+        actual.row_bounds = Int32::max(actual.row_bounds, row_bounds)
       }
       if effect_sources is None {
         closed_rows = match (closed_rows, bound) {
-          (Some(previous), Some(count)) => Some(Int::max(previous, count))
+          (Some(previous), Some(count)) => Some(Int32::max(previous, count))
           _ => None
         }
       }
@@ -333,8 +333,8 @@ fn client_local_schema_proof_inventory(
         if name_bytes < 0 {
           return None
         }
-        fields = Int::max(fields, width)
-        names = Int::max(names, name_bytes)
+        fields = Int32::max(fields, width)
+        names = Int32::max(names, name_bytes)
         output_nodes += node_width
         weighted_outputs = match (weighted_outputs, bound) {
           (Some(total), Some(count)) =>
@@ -451,7 +451,8 @@ fn client_local_schema_proof_inventory(
                 _ => None
               }
               closed_rows = match (closed_rows, bound) {
-                (Some(previous), Some(count)) => Some(Int::max(previous, count))
+                (Some(previous), Some(count)) =>
+                  Some(Int32::max(previous, count))
                 _ => None
               }
             }
@@ -487,8 +488,8 @@ fn client_local_schema_proof_inventory(
 ///|
 fn client_local_inventory_nodes(
   inventory : ClientLocalSchemaProofInventory,
-  max_rows : Int,
-) -> Int? {
+  max_rows : Int32,
+) -> Int32? {
   let ordinary = client_local_scalar_product(
     inventory.max_node_width,
     max_rows,
@@ -496,7 +497,7 @@ fn client_local_inventory_nodes(
   )
   match (ordinary, inventory.closed_value_nodes) {
     (Some(previous), Some(total)) if total >= 0L && total <= 2147483644L =>
-      Some(Int::min(previous, total.to_int()))
+      Some(Int32::min(previous, total.to_int()))
     _ => ordinary
   }
 }

@@ -31485,7 +31485,7 @@ fn generated_protocol_schema_nodes_11(
 }
 
 ///|
-fn generated_protocol_schema_root(name : String, complete : Bool) -> Int? {
+fn generated_protocol_schema_root(name : String, complete : Bool) -> Int32? {
   match (name, complete) {
     ("result_plan", false) => Some(22)
     ("result_plan", true) => Some(46)

@@ -234,8 +234,8 @@ test "scalar admission rejects invalid frame parameters before frame closure" {
       } catch {
         Closure(
           Operations(
-            Scalars(InvalidValue(_, @pipeline.SafeInteger("n", minimum=1L)))
-          )
+            Scalars(InvalidValue(_, @pipeline.SafeInteger("n", minimum=1L))),
+          ),
         ) as cause => {
           guard rejected(cause) is Rejected(diagnostic) else {
             fail("scalar input rejection became a request")
@@ -245,8 +245,8 @@ test "scalar admission rejects invalid frame parameters before frame closure" {
             diagnostic_cause(diagnostic)
             is Closure(
               Operations(
-                Scalars(InvalidValue(_, @pipeline.SafeInteger("n", minimum=1L)))
-              )
+                Scalars(InvalidValue(_, @pipeline.SafeInteger("n", minimum=1L))),
+              ),
             ),
           )
           assert_true(diagnostic_location(diagnostic) is None)

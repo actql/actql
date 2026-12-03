@@ -7,23 +7,23 @@ pub fn client_query_order_problem(issue : @frontend.Issue) -> (String, String)? 
       Some(("ClientProgramAggregateOrderRequired", "invalid_input"))
     QueryLowering(
       BindingPreparation(
-        LocalProgram(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. })))
+        LocalProgram(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. }))),
       )
       | BindingPreparation(
         SourceProgram(
-          Program(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. })))
-        )
+          Program(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. }))),
+        ),
       )
       | BindingPreparationSource(
         LocalProgram(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. }))),
-        _
+        _,
       )
       | BindingPreparationSource(
         SourceProgram(
-          Program(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. })))
+          Program(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. }))),
         ),
-        _
-      )
+        _,
+      ),
     ) => Some(("ClientProgramOrderUnresolved", "operation_failed"))
     _ => None
   }

@@ -7,7 +7,7 @@ struct ClientNodeValuesResultPayloadWrite {
 ///|
 fn node_values_payload_row_current(
   value : ClientNodeValuesResultPayload,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
 ) -> Bool {
   guard revision == @payload.publication_payload_record_revision(value.record) &&
@@ -26,16 +26,16 @@ fn node_values_payload_row_current(
 pub fn client_prepare_node_values_payload_record_write(
   value : ClientNodeValuesResultPayload,
   operation : String,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
-  reserved_bytes : Int,
-  reserved_objects : Int,
-  allocation_revision : Int,
+  reserved_bytes : Int32,
+  reserved_objects : Int32,
+  allocation_revision : Int32,
   allocation_body : Bytes?,
-  physical_words : Array[Double],
-  sealed_bytes : Int,
+  physical_words : FixedArray[Double],
+  sealed_bytes : Int32,
   sealed_digest : String,
-  stage : (Int, Bytes) -> Bool,
+  stage : (Int32, Bytes) -> Bool,
 ) -> Result[
   ClientNodeValuesResultPayloadWrite,
   ClientNodeValuesResultPayloadIssue,
@@ -60,9 +60,10 @@ pub fn client_prepare_node_values_payload_record_write(
         allocation_revision == retained_revision &&
         allocation_body == retained_body &&
         physical_words.length() == 8 &&
-        node_local_journal_identity(physical_words, 0)
+        node_local_journal_fixed_identity(physical_words, 0)
         is Some((area_device, area_inode)) &&
-        node_local_journal_identity(physical_words, 4) is Some((device, inode)) &&
+        node_local_journal_fixed_identity(physical_words, 4)
+        is Some((device, inode)) &&
         @payload.admit_observed_publication_payload_allocation(
           value.request,
           @payload.publication_payload_request_store_authority(value.request),
@@ -91,7 +92,8 @@ pub fn client_prepare_node_values_payload_record_write(
     "seal" => {
       guard value.replay is Finished &&
         physical_words.length() == 4 &&
-        node_local_journal_identity(physical_words, 0) is Some((device, inode)) &&
+        node_local_journal_fixed_identity(physical_words, 0)
+        is Some((device, inode)) &&
         value.output.content_cid() is Ok(digest) &&
         digest == sealed_digest &&
         sealed_bytes.to_int64() ==
@@ -127,7 +129,7 @@ pub fn client_prepare_node_values_payload_record_write(
 #export_name("clientConfirmNodeValuesPayloadRecordWrite")
 pub fn client_confirm_node_values_payload_record_write(
   plan : ClientNodeValuesResultPayloadWrite,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
 ) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
   let original = plan.original
@@ -172,8 +174,8 @@ pub fn client_confirm_node_values_payload_record_write(
 
 ///|
 fn node_values_payload_capacity_word(
-  words : Array[Double],
-  offset : Int,
+  words : FixedArray[Double],
+  offset : Int32,
 ) -> Int64? {
   guard client_journal_read_stamp_word(words[offset]) is Some(low) &&
     client_journal_read_stamp_word(words[offset + 1]) is Some(high) else {
@@ -191,17 +193,30 @@ fn node_values_payload_capacity_word(
 }
 
 ///|
+fn set_node_values_payload_capacity_word(
+  words : FixedArray[Double],
+  offset : Int32,
+  value : Int64,
+) -> Unit {
+  let word = @publication_host.client_journal_physical_split_word64(
+    value.reinterpret_as_uint64(),
+  )
+  words[offset] = word.low.to_double()
+  words[offset + 1] = word.high.to_double()
+}
+
+///|
 /// The existing Common capacity law selects a single new reservation and
 /// exact successor counters from the actual same-Write AQLP observations.
 /// An existing reservation is confirmed separately by the same-row Read.
 #export_name("clientVisitNodeValuesPayloadReservation")
 pub fn client_visit_node_values_payload_reservation(
   value : ClientNodeValuesResultPayload,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
   absent : Bool,
-  words : Array[Double],
-  visit : (String, String, Array[Double]) -> Bool,
+  words : FixedArray[Double],
+  visit : (String, String, FixedArray[Double]) -> Bool,
 ) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
   guard absent &&
     @payload.publication_payload_record_state(value.record) is Intent &&
@@ -231,21 +246,16 @@ pub fn client_visit_node_values_payload_reservation(
     ) {
     return Err(Record(InvalidTransition))
   }
-  let successor : Array[Double] = []
-  for
-    value in [
-      requested,
-      namespace_bytes + requested,
-      namespace_objects + 1L,
-      namespace_count + 1L,
-      store_count + 1L,
-    ] {
-    let word = @publication_host.client_journal_physical_split_word64(
-      value.reinterpret_as_uint64(),
-    )
-    successor.push(word.low.to_double())
-    successor.push(word.high.to_double())
-  }
+  let successor = FixedArray::make(10, 0.0)
+  set_node_values_payload_capacity_word(successor, 0, requested)
+  set_node_values_payload_capacity_word(
+    successor,
+    2,
+    namespace_bytes + requested,
+  )
+  set_node_values_payload_capacity_word(successor, 4, namespace_objects + 1L)
+  set_node_values_payload_capacity_word(successor, 6, namespace_count + 1L)
+  set_node_values_payload_capacity_word(successor, 8, store_count + 1L)
   if visit(
       @payload.PUBLICATION_PAYLOAD_NAMESPACE,
       @payload.publication_payload_material_identity(value.request),
@@ -261,7 +271,7 @@ pub fn client_visit_node_values_payload_reservation(
 #export_name("clientVisitNodeValuesOwnedPayloadNames")
 pub fn client_visit_node_values_owned_payload_names(
   value : ClientNodeValuesResultPayload,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
   visit : (String, String) -> Bool,
 ) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {

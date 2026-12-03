@@ -21,8 +21,8 @@ test "date_trunc lowers the existing original checked fixed UTC expression" {
 ///|
 fn truncation_expression(
   unit : String,
-  domain? : String = "timestamp",
-  timestamp_only? : Bool = false,
+  domain~ : String = "timestamp",
+  timestamp_only~ : Bool = false,
 ) -> @lower.Expression {
   let seed = if domain == "date" {
     "1970-01-01"

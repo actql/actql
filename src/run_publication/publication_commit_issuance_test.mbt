@@ -2,13 +2,13 @@
 test "publication request and attempt are issued from admitted intent" {
   let template = ordering_test_cid("1")
   let run = manifest_test_run(template)
-  let first = result_definition_contract(
-    prepare_result_definition(ordering_test_cid("2"), "zeta").unwrap(),
+  let first = @run_publication.result_definition_contract(
+    @run_publication.prepare_result_definition(ordering_test_cid("2"), "zeta").unwrap(),
   )
-  let second = result_definition_contract(
-    prepare_result_definition(ordering_test_cid("2"), "answer").unwrap(),
+  let second = @run_publication.result_definition_contract(
+    @run_publication.prepare_result_definition(ordering_test_cid("2"), "answer").unwrap(),
   )
-  let request = issue_publication_request(
+  let request = @run_publication.issue_publication_request(
     run,
     [first, second],
     "namespace-a",
@@ -22,13 +22,17 @@ test "publication request and attempt are issued from admitted intent" {
   ).unwrap()
   let expected_inventory = "\"inventory\":[{" +
     "\"result_definition_cid\":\"" +
-    publication_contract_identity(second) +
+    @run_publication.publication_contract_identity(second) +
     "\",\"result_name\":\"answer\"},{" +
     "\"result_definition_cid\":\"" +
-    publication_contract_identity(first) +
+    @run_publication.publication_contract_identity(first) +
     "\",\"result_name\":\"zeta\"}]"
-  assert_true(publication_contract_json(request).contains(expected_inventory))
-  let attempt = issue_publication_attempt(
+  assert_true(
+    @run_publication.publication_contract_json(request).contains(
+      expected_inventory,
+    ),
+  )
+  let attempt = @run_publication.issue_publication_attempt(
     request,
     run,
     "attempt-1",
@@ -39,17 +43,17 @@ test "publication request and attempt are issued from admitted intent" {
     128,
     6,
   ).unwrap()
-  let attempt_wire = publication_contract_json(attempt)
+  let attempt_wire = @run_publication.publication_contract_json(attempt)
   assert_true(
     attempt_wire.contains(
       "\"publication_request_cid\":\"" +
-      publication_contract_identity(request) +
+      @run_publication.publication_contract_identity(request) +
       "\"",
     ),
   )
   assert_true(attempt_wire.contains("\"attempt_id\":\"attempt-1\""))
   assert_true(!attempt_wire.contains("\"state\""))
-  let preparing = issue_publication_record(
+  let preparing = @run_publication.issue_publication_record(
     attempt,
     None,
     "preparing",
@@ -62,7 +66,7 @@ test "publication request and attempt are issued from admitted intent" {
     128,
     6,
   ).unwrap()
-  let preparing_wire = publication_contract_json(preparing)
+  let preparing_wire = @run_publication.publication_contract_json(preparing)
   assert_true(preparing_wire.contains("\"sequence\":0"))
   assert_true(
     preparing_wire.contains(
@@ -73,7 +77,7 @@ test "publication request and attempt are issued from admitted intent" {
       "\"]",
     ),
   )
-  let committing = issue_publication_record(
+  let committing = @run_publication.issue_publication_record(
     attempt,
     Some(preparing),
     "committing",
@@ -86,9 +90,13 @@ test "publication request and attempt are issued from admitted intent" {
     128,
     6,
   ).unwrap()
-  assert_true(publication_contract_json(committing).contains("\"sequence\":1"))
   assert_true(
-    issue_publication_record(
+    @run_publication.publication_contract_json(committing).contains(
+      "\"sequence\":1",
+    ),
+  )
+  assert_true(
+    @run_publication.issue_publication_record(
       attempt,
       Some(committing),
       "failed",
@@ -111,7 +119,7 @@ fn committed_content_test_index(
   receipt_cid : String,
   binding_cid : String,
   committed_at : String,
-) -> PublicationContract {
+) -> @run_publication.PublicationContract {
   let common = ordering_test_cid("1")
   let body = "{\"version\":\"actql-public-index-entry/0.1\"," +
     "\"namespace_id\":\"namespace-a\",\"authority_scope_cid\":\"" +
@@ -135,7 +143,9 @@ fn committed_content_test_index(
     "\",\"committed_at\":\"" +
     committed_at +
     "\"}"
-  seal_publication_contract("public_index_entry", body, 8192, 256, 12).unwrap()
+  @run_publication.seal_publication_contract(
+    "public_index_entry", body, 8192, 256, 12,
+  ).unwrap()
 }
 
 ///|
@@ -152,9 +162,11 @@ test "commit retries cannot relabel final receipt or Result custody" {
     ordering_test_cid("4"),
     "2026-09-18T00:01:00.000Z",
   )
-  assert_true(public_index_same_committed_content(first, retry))
   assert_true(
-    !public_index_same_committed_content(
+    @run_publication.public_index_same_committed_content(first, retry),
+  )
+  assert_true(
+    !@run_publication.public_index_same_committed_content(
       first,
       committed_content_test_index(
         ordering_test_cid("5"),
@@ -165,7 +177,7 @@ test "commit retries cannot relabel final receipt or Result custody" {
     ),
   )
   assert_true(
-    !public_index_same_committed_content(
+    !@run_publication.public_index_same_committed_content(
       first,
       committed_content_test_index(
         ordering_test_cid("5"),
@@ -180,11 +192,11 @@ test "commit retries cannot relabel final receipt or Result custody" {
 ///|
 test "publication issuance preserves empty Effect-only inventories and rejects foreign Runs" {
   let run = manifest_test_run(ordering_test_cid("1"))
-  let definition = result_definition_contract(
-    prepare_result_definition(ordering_test_cid("2"), "answer").unwrap(),
+  let definition = @run_publication.result_definition_contract(
+    @run_publication.prepare_result_definition(ordering_test_cid("2"), "answer").unwrap(),
   )
   assert_true(
-    issue_publication_request(
+    @run_publication.issue_publication_request(
       run,
       [],
       "namespace-a",
@@ -198,7 +210,7 @@ test "publication issuance preserves empty Effect-only inventories and rejects f
     )
     is Ok(_),
   )
-  let request = issue_publication_request(
+  let request = @run_publication.issue_publication_request(
     run,
     [definition],
     "namespace-a",
@@ -212,7 +224,7 @@ test "publication issuance preserves empty Effect-only inventories and rejects f
   ).unwrap()
   let foreign = manifest_test_run(ordering_test_cid("6"))
   assert_true(
-    issue_publication_attempt(
+    @run_publication.issue_publication_attempt(
       request,
       foreign,
       "attempt-1",
@@ -230,10 +242,12 @@ test "publication issuance preserves empty Effect-only inventories and rejects f
 ///|
 test "public index storage key fixes one commit per scoped Run" {
   let (index, _, _) = delivery_test_root()
-  let key = publication_index_storage_key(index, 32768, 256, 16).unwrap()
+  let key = @run_publication.publication_index_storage_key(
+    index, 32768, 256, 16,
+  ).unwrap()
   assert_eq(key.length(), 64)
   assert_eq(
-    publication_index_scope_storage_key(
+    @run_publication.publication_index_scope_storage_key(
       "namespace_id",
       delivery_test_cid("4"),
       delivery_test_cid("3"),
@@ -244,7 +258,7 @@ test "public index storage key fixes one commit per scoped Run" {
     key,
   )
   assert_true(
-    publication_index_scope_storage_key(
+    @run_publication.publication_index_scope_storage_key(
       "namespace_id",
       delivery_test_cid("4"),
       delivery_test_cid("0"),
@@ -261,7 +275,7 @@ test "publication preflight fixes the complete immutable inventory" {
   let program = ordering_test_cid("2")
   let template = receipt_test_template(program)
   let admission = receipt_test_admission(template, program)
-  let run = issue_run_definition(
+  let run = @run_publication.issue_run_definition(
     admission,
     "scope-a",
     "run-a",
@@ -272,20 +286,23 @@ test "publication preflight fixes the complete immutable inventory" {
     1024,
     12,
   ).unwrap()
-  let invocation = issue_run_invocation(
+  let invocation = @run_publication.issue_run_invocation(
     template,
     receipt_test_observation(template),
     65536,
     1024,
     12,
   ).unwrap()
-  let first = result_definition_contract(
-    prepare_result_definition(ordering_test_cid("2"), "answer").unwrap(),
+  let first = @run_publication.result_definition_contract(
+    @run_publication.prepare_result_definition(ordering_test_cid("2"), "answer").unwrap(),
   )
-  let second = result_definition_contract(
-    prepare_result_definition(ordering_test_cid("2"), "summary").unwrap(),
+  let second = @run_publication.result_definition_contract(
+    @run_publication.prepare_result_definition(
+      ordering_test_cid("2"),
+      "summary",
+    ).unwrap(),
   )
-  let request = issue_publication_request(
+  let request = @run_publication.issue_publication_request(
     run,
     [first, second],
     "namespace-a",
@@ -297,7 +314,7 @@ test "publication preflight fixes the complete immutable inventory" {
     256,
     8,
   ).unwrap()
-  let attempt = issue_publication_attempt(
+  let attempt = @run_publication.issue_publication_attempt(
     request,
     run,
     "attempt-1",
@@ -315,7 +332,7 @@ test "publication preflight fixes the complete immutable inventory" {
   let policies = [ordering_test_cid("7"), ordering_test_cid("7")]
   let authorities = [ordering_test_cid("3"), ordering_test_cid("3")]
   assert_true(
-    publication_preflight_valid(
+    @run_publication.publication_preflight_valid(
       admission,
       run,
       invocation,
@@ -331,7 +348,7 @@ test "publication preflight fixes the complete immutable inventory" {
       ordering_test_cid("2"),
     ),
   )
-  let early_metadata_deletion = seal_publication_contract(
+  let early_metadata_deletion = @run_publication.seal_publication_contract(
     "result_retention_policy",
     "{\"version\":\"actql-result-retention-policy/0.1\"," +
     "\"retention_contract_cid\":\"" +
@@ -352,7 +369,7 @@ test "publication preflight fixes the complete immutable inventory" {
     5,
   ).unwrap()
   assert_false(
-    publication_preflight_valid(
+    @run_publication.publication_preflight_valid(
       admission,
       run,
       invocation,
@@ -368,7 +385,7 @@ test "publication preflight fixes the complete immutable inventory" {
       ordering_test_cid("2"),
     ),
   )
-  let different_metadata_schedule = seal_publication_contract(
+  let different_metadata_schedule = @run_publication.seal_publication_contract(
     "result_retention_policy",
     "{\"version\":\"actql-result-retention-policy/0.1\"," +
     "\"retention_contract_cid\":\"" +
@@ -389,7 +406,7 @@ test "publication preflight fixes the complete immutable inventory" {
     5,
   ).unwrap()
   assert_false(
-    publication_preflight_valid(
+    @run_publication.publication_preflight_valid(
       admission,
       run,
       invocation,
@@ -406,7 +423,7 @@ test "publication preflight fixes the complete immutable inventory" {
     ),
   )
   assert_true(
-    !publication_preflight_valid(
+    !@run_publication.publication_preflight_valid(
       admission,
       run,
       invocation,
@@ -423,7 +440,7 @@ test "publication preflight fixes the complete immutable inventory" {
     ),
   )
   assert_true(
-    !publication_preflight_valid(
+    !@run_publication.publication_preflight_valid(
       admission,
       run,
       manifest_test_invocation(ordering_test_cid("8")),
@@ -439,7 +456,7 @@ test "publication preflight fixes the complete immutable inventory" {
       ordering_test_cid("2"),
     ),
   )
-  let incomplete_request = issue_publication_request(
+  let incomplete_request = @run_publication.issue_publication_request(
     run,
     [first],
     "namespace-a",
@@ -451,7 +468,7 @@ test "publication preflight fixes the complete immutable inventory" {
     256,
     8,
   ).unwrap()
-  let incomplete_attempt = issue_publication_attempt(
+  let incomplete_attempt = @run_publication.issue_publication_attempt(
     incomplete_request,
     run,
     "attempt-2",
@@ -463,7 +480,7 @@ test "publication preflight fixes the complete immutable inventory" {
     6,
   ).unwrap()
   assert_true(
-    !publication_preflight_valid(
+    !@run_publication.publication_preflight_valid(
       admission,
       run,
       invocation,
@@ -480,7 +497,7 @@ test "publication preflight fixes the complete immutable inventory" {
     ),
   )
   assert_true(
-    !publication_preflight_valid(
+    !@run_publication.publication_preflight_valid(
       admission,
       run,
       invocation,
@@ -497,7 +514,7 @@ test "publication preflight fixes the complete immutable inventory" {
     ),
   )
   assert_true(
-    !publication_preflight_valid(
+    !@run_publication.publication_preflight_valid(
       admission,
       run,
       invocation,
@@ -514,7 +531,7 @@ test "publication preflight fixes the complete immutable inventory" {
     ),
   )
   assert_true(
-    !publication_preflight_valid(
+    !@run_publication.publication_preflight_valid(
       admission,
       run,
       invocation,
@@ -536,7 +553,7 @@ test "publication preflight fixes the complete immutable inventory" {
     ordering_test_cid("b"),
   )
   assert_true(
-    !publication_preflight_valid(
+    !@run_publication.publication_preflight_valid(
       foreign_admission,
       run,
       invocation,

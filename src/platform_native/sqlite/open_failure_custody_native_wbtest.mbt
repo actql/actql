@@ -19,11 +19,11 @@ extern "C" fn fail_open_cleanup(database : Database) -> Unit = "actql_native_sql
 
 ///|
 #borrow(database)
-extern "C" fn fail_open_close(database : Database, failures : Int) -> Unit = "actql_native_sqlite_test_fail_close"
+extern "C" fn fail_open_close(database : Database, failures : Int32) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|
 #borrow(database)
-extern "C" fn open_cleanup_close_count(database : Database) -> Int = "actql_native_sqlite_test_checked_close_count"
+extern "C" fn open_cleanup_close_count(database : Database) -> Int32 = "actql_native_sqlite_test_checked_close_count"
 
 ///|
 test "failed SQLite open retains original handle and diagnosis through cleanup retry" {

@@ -2,8 +2,8 @@
 /// A bounded private name projection under the original current record. It
 /// retains transport custody only and cannot acquire or install a physical file.
 priv struct StoredPayloadNames {
-  parent : Int
-  revision : Int
+  parent : Int32
+  revision : Int32
   slot : @buffers.BufferSlot
   mut produced : Bool
   mut closing : Bool
@@ -12,10 +12,10 @@ priv struct StoredPayloadNames {
 ///|
 pub fn reserve_payload_names(
   nonce : Int64,
-  parent : Int,
-  physical_ticket : Int,
+  parent : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(parent)
     is Some(
@@ -25,7 +25,7 @@ pub fn reserve_payload_names(
         closing: false,
         record: Some(original),
         ..
-      }
+      },
     ) &&
     (
       @payload.publication_payload_record_state(original) is Writing ||
@@ -74,9 +74,9 @@ pub fn reserve_payload_names(
 ///|
 pub fn produce_payload_names(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_names.get(handle) is Some(child) &&
     value.payload_records.get(child.parent) is Some(parent) &&
@@ -111,9 +111,9 @@ pub fn produce_payload_names(
 ///|
 pub fn validate_payload_names(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_names.get(handle) is Some(child) &&
     value.payload_records.get(child.parent) is Some(parent) &&
@@ -136,7 +136,7 @@ pub fn validate_payload_names(
 }
 
 ///|
-pub fn payload_names_length(nonce : Int64, handle : Int) -> Int {
+pub fn payload_names_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_names.get(handle) is Some(child) else {
     return -2
@@ -148,7 +148,7 @@ pub fn payload_names_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_payload_names(nonce : Int64, handle : Int) -> Int {
+pub fn close_payload_names(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_names.get(handle) is Some(child) else {
     return -2

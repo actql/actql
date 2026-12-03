@@ -3,17 +3,17 @@
 /// are not an initial allocation quote. Repeated order terms and aliases are
 /// original occurrences; actual row workspace is funded before construction.
 priv struct ClientLocalResultEnvelope {
-  fields : Int
-  mapping_work : Int
-  order_terms : Int
-  publication_workspace_entries : Int
-  workspace_entries : Int
+  fields : Int32
+  mapping_work : Int32
+  order_terms : Int32
+  publication_workspace_entries : Int32
+  workspace_entries : Int32
 }
 
 ///|
 fn client_local_result_envelope(
   graph : @strategy.CheckedDAG,
-  max_rows : Int,
+  max_rows : Int32,
 ) -> ClientLocalResultEnvelope? {
   let count = @strategy.graph_result_count(graph)
   if max_rows < 1 || count < 1 || count > client_local_schema_proof_work() {
@@ -58,8 +58,8 @@ fn client_local_result_envelope(
       is Some(mapping) else {
       return None
     }
-    mapping_work = Int::max(mapping_work, mapping)
-    fields = Int::max(fields, Int::max(width, columns))
+    mapping_work = Int32::max(mapping_work, mapping)
+    fields = Int32::max(fields, Int32::max(width, columns))
     order_terms += terms
   }
   let row_slots = 2L * max_rows.to_int64() + order_terms.to_int64()
@@ -78,9 +78,9 @@ fn client_local_result_envelope(
     workspace_entries: row_slots,
     // Snapshot admission retains 8 owner entries +3F field tuples +2F sort
     // indices. Its counter is separate from Result view construction.
-    publication_workspace_entries: Int::max(
+    publication_workspace_entries: Int32::max(
       100,
-      Int::max(row_slots, field_slots.to_int()),
+      Int32::max(row_slots, field_slots.to_int()),
     ),
   })
 }
@@ -90,11 +90,11 @@ fn client_local_result_envelope(
 // per field. Order terms pay one reference plus C columns. Spelling remains
 // separately resumable under the export's existing quantum.
 fn client_local_result_port_mapping_work(
-  fields : Int,
-  columns : Int,
-  projected : Int,
-  terms : Int,
-) -> Int? {
+  fields : Int32,
+  columns : Int32,
+  projected : Int32,
+  terms : Int32,
+) -> Int32? {
   let columns = columns.to_int64()
   guard @execution.checked_preparation_add_product(
       0L,
@@ -120,8 +120,8 @@ fn client_local_result_port_mapping_work(
 /// keeps its retained contract limit, including every projected occurrence.
 fn client_local_result_scalar_wire_bytes(
   graph : @strategy.CheckedDAG,
-  max_rows : Int,
-) -> Int? {
+  max_rows : Int32,
+) -> Int32? {
   let count = @strategy.graph_result_count(graph)
   if count < 1 || count > client_local_schema_proof_work() {
     return None
@@ -161,8 +161,8 @@ fn client_local_result_scalar_wire_bytes(
         _ => return None
       }
     }
-    fields = Int::max(fields, width)
-    names = Int::max(names, @schema.field_reference_name_bytes(schema))
+    fields = Int32::max(fields, width)
+    names = Int32::max(names, @schema.field_reference_name_bytes(schema))
     payload_text = Int64::max(payload_text, text)
   }
   guard max_rows >= 0 &&
@@ -192,8 +192,8 @@ fn client_local_result_scalar_wire_bytes(
 fn client_local_result_schema_bytes(
   graph : @strategy.CheckedDAG,
   limits : @execution.RelationSchemaIdentityLimits,
-  max_work? : Int = client_local_schema_proof_work(),
-) -> Int? {
+  max_work~ : Int32 = client_local_schema_proof_work(),
+) -> Int32? {
   let count = @strategy.graph_result_count(graph)
   if count < 1 || count > max_work {
     return None
@@ -234,7 +234,7 @@ fn client_local_result_schema_bytes(
       match
         @execution.advance_relation_schema_identity(
           preparation,
-          Int::min(64, remaining),
+          Int32::min(64, remaining),
         ) {
         Ok((done, used)) => {
           remaining -= used
@@ -254,7 +254,7 @@ fn client_local_result_schema_bytes(
       return None
     }
     let (bytes, _, _) = @execution.relation_schema_usage(identity)
-    maximum = Int::max(maximum, bytes)
+    maximum = Int32::max(maximum, bytes)
     seen.push(schema)
   }
   Some(maximum)

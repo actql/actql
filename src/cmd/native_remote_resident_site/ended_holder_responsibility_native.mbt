@@ -249,7 +249,7 @@ priv struct ControlEndedHolderLifetime {
   recovery : Ref[StoppedReleaseRecovery?]
   recovery_cursor : Ref[String]
   matches : @argparse.Matches
-  recovery_close_failures : Ref[Int]
+  recovery_close_failures : Ref[Int32]
   mut pending_custody : PendingBundleCustody?
   replay_journal : Ref[ControlReplayJournalCustody?]
   pending_spawn : Ref[@slot.NativeScopedExecutorHolder?]
@@ -439,7 +439,7 @@ fn retain_control_ended_holder_lifetime(
   orphan_store : @publication_store.Store?,
   recovery : Ref[StoppedReleaseRecovery?],
   matches : @argparse.Matches,
-  recovery_close_failures : Ref[Int],
+  recovery_close_failures : Ref[Int32],
   pending_custody : PendingBundleCustody?,
   replay_journal : Ref[ControlReplayJournalCustody?],
   pending_spawn : Ref[@slot.NativeScopedExecutorHolder?],
@@ -447,7 +447,7 @@ fn retain_control_ended_holder_lifetime(
     @publication_store.NativePublicationStoreOpenFailure?,
   ],
   slot_progress : Ref[ControlTerminalClose],
-  cleanup_wait_ms : Int,
+  cleanup_wait_ms : Int32,
 ) -> (@slot.NativeExecutorSlot, Ref[ControlTerminalClose]) {
   let original : ControlEndedHolderLifetime = {
     ended,

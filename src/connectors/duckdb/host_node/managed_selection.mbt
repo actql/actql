@@ -2,17 +2,16 @@
 /// Opaque conditional selection preparation. It owns only private copied
 /// metadata; input authority and actual execution remain with existing owners.
 struct ManagedNodeSelection {
-  cursor : @execution.ManagedViewSelectionPreparation[Int]
+  cursor : @execution.ManagedViewSelectionPreparation[Int32]
   available : () -> Bool
 }
 
 ///|
-#export_name("managedQuerySelectionBegin")
 pub fn managed_query_selection_begin(
-  query : @duckdb.ManagedFixedQuery[Int],
-  rows : Array[Int],
-  max_cells : Int,
-  max_work : Int,
+  query : @duckdb.ManagedFixedQuery[Int32],
+  rows : Array[Int32],
+  max_cells : Int32,
+  max_work : Int32,
 ) -> ManagedNodeSelection raise NodeHostFailure {
   match
     @duckdb.begin_managed_fixed_query_selection(
@@ -27,8 +26,8 @@ pub fn managed_query_selection_begin(
 #export_name("managedSelectionAdvance")
 pub fn managed_selection_advance(
   selection : ManagedNodeSelection,
-  quantum : Int,
-) -> (Bool, Int) raise NodeHostFailure {
+  quantum : Int32,
+) -> (Bool, Int32) raise NodeHostFailure {
   if !(selection.available)() {
     managed_selection_cancel(selection) |> ignore
     raise InvalidCommand
@@ -43,7 +42,7 @@ pub fn managed_selection_advance(
 #export_name("managedSelectionTake")
 pub fn managed_selection_take(
   selection : ManagedNodeSelection,
-) -> @execution.ManagedViewSelection[Int] raise NodeHostFailure {
+) -> @execution.ManagedViewSelection[Int32] raise NodeHostFailure {
   if !(selection.available)() {
     managed_selection_cancel(selection) |> ignore
     raise InvalidCommand
@@ -61,10 +60,9 @@ pub fn managed_selection_cancel(selection : ManagedNodeSelection) -> Bool {
 }
 
 ///|
-#export_name("managedStrategySelectionBegin")
 pub fn managed_strategy_selection_begin(
   run : ManagedComputeNodeRun,
-  rows : Array[Int],
+  rows : Array[Int32],
 ) -> ManagedNodeSelection raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
@@ -76,4 +74,34 @@ pub fn managed_strategy_selection_begin(
     run.limits.values.max_work,
   )
   { ..selection, available: fn() { !run.closed }, }
+}
+
+///|
+#export_name("managedQuerySelectionBegin")
+pub fn managed_query_selection_begin__js(
+  js_arg_0 : @duckdb.ManagedFixedQuery[Int32],
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+) -> ManagedNodeSelection raise NodeHostFailure {
+  let js_boundary_export_result = managed_query_selection_begin(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("managedStrategySelectionBegin")
+pub fn managed_strategy_selection_begin__js(
+  js_arg_0 : ManagedComputeNodeRun,
+  js_arg_1 : FixedArray[Int32],
+) -> ManagedNodeSelection raise NodeHostFailure {
+  let js_boundary_export_result = managed_strategy_selection_begin(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
 }

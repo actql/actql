@@ -14,16 +14,20 @@ test "Native static direct11 uses shared ordinary input selection without compil
   reserve_request_native_intake_wire(owner, input, document.length()).unwrap()
   assert_eq(owner.snapshot_units, 0L)
   assert_eq(owner.snapshot_values, 0L)
-  let result = prepare_request_native_document_check(
-    owner,
-    input,
-    document,
-    @frontend.Sql,
-    None,
-    None,
-    environment,
-    publication,
-  )
+  let result = Ok(
+    prepare_request_native_document_check(
+      owner,
+      input,
+      document,
+      @frontend.Sql,
+      None,
+      None,
+      environment,
+      publication,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   let calls = request_preparation_work_calls(owner)
   let verified = owner.program_check is Some(check) &&
     check.check_outcome is Some(@checked.Checked(_))
@@ -63,14 +67,17 @@ test "Request actual work calls distinguish checking compilation getters and ret
     None,
     environment,
     publication,
-  ).unwrap()
+  )
   assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 0L))
   let child = owner.program_check.unwrap()
-  assert_true(finish_program_check_preparation(child) is Err(WrongPhase))
-  assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 0L))
   assert_true(
-    finish_request_checked_computation(owner, input, environment, publication)
-    is Ok(Pure),
+    (Ok(finish_program_check_preparation(child)) catch { issue => Err(issue) })
+    is Err(WrongPhase),
+  )
+  assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 0L))
+  assert_eq(
+    finish_request_checked_computation(owner, input, environment, publication),
+    Pure,
   )
   assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 1L))
   assert_true(request_prepared_computation_kind(owner, input) is Ok(Pure))
@@ -93,7 +100,9 @@ test "Request actual work calls exclude foreign and declined parse work but coun
     client_local_resource_policy(),
   ).unwrap()
   assert_true(
-    parse_request_query_syntax(owner, [1], "SELECT (", @frontend.Sql)
+    (Ok(parse_request_query_syntax(owner, [1], "SELECT (", @frontend.Sql)) catch {
+      issue => Err(issue)
+    })
     is Err(Request(ForeignOriginal)),
   )
   let before = @resources.ledger_usage(owner.ledger)
@@ -104,13 +113,17 @@ test "Request actual work calls exclude foreign and declined parse work but coun
     limits.execution_bytes - before.reserved_execution_bytes,
   ).unwrap()
   assert_true(
-    parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)
+    (Ok(parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)) catch {
+      issue => Err(issue)
+    })
     is Err(Request(Capacity(_))),
   )
   assert_eq(request_preparation_work_calls(owner), (0L, 0L, 0L, 0L))
   @resources.settle_capacity(owner.ledger, blocker).unwrap()
   assert_true(
-    parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)
+    (Ok(parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)) catch {
+      issue => Err(issue)
+    })
     is Err(_),
   )
   assert_eq(request_preparation_work_calls(owner), (1L, 0L, 0L, 0L))
@@ -118,7 +131,9 @@ test "Request actual work calls exclude foreign and declined parse work but coun
   assert_eq(request_preparation_work_calls(owner), (1L, 0L, 0L, 0L))
   assert_eq(current.val, calls)
   assert_true(
-    parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)
+    (Ok(parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)) catch {
+      issue => Err(issue)
+    })
     is Err(Request(WrongPhase)),
   )
   assert_eq(request_preparation_work_calls(owner), (1L, 0L, 0L, 0L))
@@ -136,12 +151,13 @@ test "Request actual work calls exclude declined semantic and compiler grows and
     limits.retained_bytes - usage.reserved_retention_bytes,
     limits.execution_bytes - usage.reserved_execution_bytes,
   ).unwrap()
-  assert_true(finish_program_check_preparation(child) is Err(Capacity(_)))
+  assert_true(
+    (Ok(finish_program_check_preparation(child)) catch { issue => Err(issue) })
+    is Err(Capacity(_)),
+  )
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 0L, 0L))
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
-  assert_true(
-    finish_program_check_preparation(child).unwrap() is @checked.Checked(_),
-  )
+  assert_true(finish_program_check_preparation(child) is @checked.Checked(_))
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 1L, 0L))
   let usage = @resources.ledger_usage(parent.ledger)
   let blocker = @resources.reserve_capacity(
@@ -151,11 +167,14 @@ test "Request actual work calls exclude declined semantic and compiler grows and
   ).unwrap()
   let compilation = @publication_host.client_standard_program_preparation_limits()
   assert_true(
-    compile_program_check_preparation(child, compilation) is Err(Capacity(_)),
+    (Ok(compile_program_check_preparation(child, compilation)) catch {
+      issue => Err(issue)
+    })
+    is Err(Capacity(_)),
   )
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 1L, 0L))
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
-  compile_program_check_preparation(child, compilation).unwrap() |> ignore
+  compile_program_check_preparation(child, compilation) |> ignore
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 1L, 1L))
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 1L, 1L))
@@ -220,7 +239,7 @@ test "observed semantic and compiler calls exclude consumed registries and Effec
   assert_eq(calls.val, 1L)
   abort_request_preparation_after_cleanup(parent).unwrap()
   let (parent, child, _, _) = request_effect_fixture()
-  finish_effect_program_check_preparation(child).unwrap() |> ignore
+  finish_effect_program_check_preparation(child) |> ignore
   let checked = @checked.effect_computation_checked_program(
     child.effect_candidate.unwrap(),
   )

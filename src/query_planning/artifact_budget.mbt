@@ -3,10 +3,10 @@
 /// replenish the ledger. Issuers retain cumulative usage across record/capture
 /// phases and separately enforce the live execution and retention relationship.
 pub fn query_artifact_budget(
-  work : Int,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  work : Int32,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> QueryMaterialBudget? {
   if work < 0 || bytes < 0 || nodes < 0 || depth < 0 {
     return None
@@ -15,14 +15,16 @@ pub fn query_artifact_budget(
 }
 
 ///|
-pub fn query_artifact_remaining(value : QueryMaterialBudget) -> (Int, Int, Int) {
+pub fn query_artifact_remaining(
+  value : QueryMaterialBudget,
+) -> (Int32, Int32, Int32) {
   (value.work, value.bytes, value.nodes)
 }
 
 ///|
 pub fn query_artifact_spend_work(
   value : QueryMaterialBudget,
-  amount : Int,
+  amount : Int32,
 ) -> Bool {
   if amount < 0 || amount > value.work {
     return false

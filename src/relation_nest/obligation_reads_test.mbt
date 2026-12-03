@@ -1,8 +1,8 @@
 ///|
 fn[T] indexed_obligation_copy(
   values : Array[T],
-  count : Int,
-  at : (Int) -> T?,
+  count : Int32,
+  at : (Int32) -> T?,
   same : (T, T) -> Bool,
 ) -> Array[T] raise {
   assert_eq(count, values.length())

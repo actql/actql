@@ -7,11 +7,12 @@ struct LocalSDKDeliveryDeletionFence {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalSDKDeliveryDeletionObservation {
   Absent
   Started
   Retired
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum LocalSDKDeliveryDeletionIssue[E] {
@@ -139,7 +140,10 @@ pub fn LocalSDKDeliveryDeletionFence::body(
 /// marker states stop delivery before any saved receipt or payload is exposed.
 pub fn[E] LocalSDKDeliveryDeletionFence::observe(
   self : Self,
-  read : (ClientJournalPhysicalKey, Int) -> Result[ClientJournalPhysicalRow?, E],
+  read : (ClientJournalPhysicalKey, Int32) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
   current : () -> Result[Unit, E],
 ) -> Result[
   LocalSDKDeliveryDeletionObservation,
@@ -175,7 +179,10 @@ pub fn[E] LocalSDKDeliveryDeletionFence::observe(
 /// scope. An admitted deletion and an invalid marker both refuse delivery.
 pub fn[E] LocalSDKDeliveryDeletionFence::require_available(
   self : Self,
-  read : (ClientJournalPhysicalKey, Int) -> Result[ClientJournalPhysicalRow?, E],
+  read : (ClientJournalPhysicalKey, Int32) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
   current : () -> Result[Unit, E],
   unavailable : E,
   changed : E,
@@ -193,13 +200,16 @@ pub fn[E] LocalSDKDeliveryDeletionFence::require_available(
 /// Write may borrow the matching absence without lending another Read fact.
 pub fn[E] LocalSDKDeliveryDeletionFence::require_available_with_original_read(
   self : Self,
-  read : (ClientJournalPhysicalKey, Int) -> Result[ClientJournalPhysicalRow?, E],
+  read : (ClientJournalPhysicalKey, Int32) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
   current : () -> Result[Unit, E],
   unavailable : E,
   changed : E,
-  active? : (Int64, ClientJournalOriginalDataStamp, Int64)? = None,
-  predecessor? : (Int64, ClientJournalOriginalDataStamp, Int64)? = None,
-  prior? : ClientJournalReadPoint? = None,
+  active~ : (Int64, ClientJournalOriginalDataStamp, Int64)? = None,
+  predecessor~ : (Int64, ClientJournalOriginalDataStamp, Int64)? = None,
+  prior~ : ClientJournalReadPoint? = None,
 ) -> Result[ClientJournalReadPoint?, E] {
   let entered = match active {
     Some(read) => Some(read)

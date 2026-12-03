@@ -11,7 +11,7 @@ fn advance_original_mock_effect_file_preview_rows(
   inputs : @strategy.CapturedEffectInputs,
   publication : @host.ClientEffectDirectSourcesPublication,
   run : @strategy.CapturedEffectRunDAG,
-) -> Int {
+) -> Int32 {
   while targets.preview_member < targets.members.length() {
     let member_index = targets.preview_member
     let selected_member = targets.members[member_index]
@@ -232,7 +232,7 @@ fn mock_effect_preview_document_charge(
 // builders with fifteen field pairs, their emitter closures and options
 // remain local to one traversal. Only two containers are open outside the
 // embedded documents. The writer pays for the exact measured output Text.
-fn mock_effect_file_preview_workspace(bytes : Int) -> Int64? {
+fn mock_effect_file_preview_workspace(bytes : Int32) -> Int64? {
   guard @encode.text_writer_live_key_inventory(bytes, 15, 2) is Some(writer) else {
     return None
   }
@@ -251,7 +251,7 @@ fn prepare_original_mock_effect_file_preview_row(
   targets : StoredMockEffectTargetDrive,
   identity : String,
   row : StoredMockEffectTargetRow,
-) -> Result[(@encode.EncodedDocument, Int64), Int] {
+) -> Result[(@encode.EncodedDocument, Int64), Int32] {
   guard targets.workspace is None &&
     targets.document is None &&
     targets.target is None &&

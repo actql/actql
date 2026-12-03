@@ -1,6 +1,6 @@
 ///|
 fn selected_metadata_filter(
-  name_bytes : Int,
+  name_bytes : Int32,
 ) -> BoundedBindingRowsExecution raise {
   indexed_snapshot_fixture(
     "x".repeat(128) + "😀é",

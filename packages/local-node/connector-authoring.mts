@@ -2,7 +2,7 @@
 // Common. No Host/session/store/secret/transport is constructed or imported.
 import {createRequire} from 'node:module';
 import {exchangeLimits} from './adapters/host-common/http-exchange.mjs';
-import {runtimeField, runtimeIsOk, runtimeIsError, runtimeIsBoxedSome}
+import {runtimeField, runtimeIsOk, runtimeIsError, runtimeUnboxedReferenceOption}
   from './adapters/host-common/compiler-binding.generated.mjs';
 
 type ValidatorMethods = Readonly<{
@@ -38,11 +38,14 @@ function validator() {
     if (!field || !Object.hasOwn(field, 'value') || typeof field.value !== 'function') throw unavailable();
     return [name, field.value.bind(moon)];
   })) as ValidatorMethods;
-  const selected = methods.clientProgramRowSourceGetReadAuthorLimits(exchangeLimits.maxQueryPairs,
-    exchangeLimits.maxQueryBytes, exchangeLimits.maxHeaderNameBytes, exchangeLimits.maxHeaderValueBytes);
-  if (!runtimeIsBoxedSome(selected)) throw unavailable();
-  const limits = runtimeField(selected, 0);
-  if (!Array.isArray(limits) || limits.length !== 8 || !limits.every(Number.isSafeInteger) || limits[0] <= 0) throw unavailable();
+  const limits = runtimeUnboxedReferenceOption(methods.clientProgramRowSourceGetReadAuthorLimits(
+    exchangeLimits.maxQueryPairs, exchangeLimits.maxQueryBytes, exchangeLimits.maxHeaderNameBytes,
+    exchangeLimits.maxHeaderValueBytes));
+  if (!Array.isArray(limits) || limits.length !== 8) throw unavailable();
+  for (let index = 0; index < limits.length; index++) {
+    if (!Object.hasOwn(limits, index) || !Number.isSafeInteger(limits[index])) throw unavailable();
+  }
+  if (limits[0] <= 0) throw unavailable();
   library = Object.freeze({...methods, limits: Object.freeze(limits)});
   return library;
 }

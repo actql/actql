@@ -1,11 +1,12 @@
 ///|
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -15,7 +16,7 @@ pub(all) enum Issue {
   UnsupportedVersion
   InvalidCeiling(String)
   NoncanonicalArtifact
-} derive(Eq, Debug)
+}
 
 ///|
 struct Policy {

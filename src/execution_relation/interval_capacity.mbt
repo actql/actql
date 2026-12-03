@@ -24,7 +24,7 @@ pub fn generated_bounded_interval_capacity(
   generated : GeneratedSequence,
   limits : SequenceExecutionLimits,
   measurement : FixedInputGuardMeasureLimits,
-  workspace_slots : Int,
+  workspace_slots : Int32,
 ) -> ExecutionCapacity? {
   if workspace_slots < 0 || limits.rows.operation_entries < workspace_slots {
     return None

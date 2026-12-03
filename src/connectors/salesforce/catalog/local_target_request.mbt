@@ -13,7 +13,7 @@ pub fn prepare_local_target_read_request(
   current : LocalCatalogObservationBinding,
   current_catalog : CatalogObservation,
   credential_org_id : String,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> Result[LocalTargetReadRequest, WriteRequestIssue] {
   if max_identity_bytes < 1 || max_identity_bytes > 1000000 {
     return Err(InvalidLimits)

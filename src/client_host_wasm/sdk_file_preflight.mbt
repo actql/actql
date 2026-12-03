@@ -13,8 +13,8 @@ fn file_publication_preflight(
 
 ///|
 fn file_preflight_issue(
-  issue : @local_run.LocalCapturedTaskPublicationPreflightIssue[Int],
-) -> Int {
+  issue : @local_run.LocalCapturedTaskPublicationPreflightIssue[Int32],
+) -> Int32 {
   match issue {
     Binding(issue) => sdk_publication_binding_issue(issue)
     Intent(InventoryLimit) => -4
@@ -37,17 +37,17 @@ fn[T] with_file_publication_preflight_read(
   value : Instance,
   file : StoredFilePublicationPreflight,
   consume : (
-    @local_run.LocalCapturedTaskStartObservation[Ref[Int], Int],
+    @local_run.LocalCapturedTaskStartObservation[Ref[Int32], Int32],
     @local_host.ClientInstalledManagedRun,
     @row_host.RowSourceCapture,
     @query.CapturedSourceRelationIdentity,
     StoredRunConfiguration,
     @host.ClientSavedSubmissionSnapshot,
     @host.ClientJournalPhysicalRow,
-    () -> Result[Unit, @local_run.LocalRunPublicationBindingIssue[Int]],
-  ) -> Result[T, Int],
-  selected_file_projection? : Bool = false,
-) -> Result[T, Int] {
+    () -> Result[Unit, @local_run.LocalRunPublicationBindingIssue[Int32]],
+  ) -> Result[T, Int32],
+  selected_file_projection~ : Bool = false,
+) -> Result[T, Int32] {
   let work = file.work
   guard !work.closing &&
     !work.failed &&
@@ -86,7 +86,7 @@ fn[T] with_file_publication_preflight_read(
     (_, _, configuration, snapshot, locator, current, _) => {
       fn recheck() -> Result[
         Unit,
-        @local_run.LocalRunPublicationBindingIssue[Int],
+        @local_run.LocalRunPublicationBindingIssue[Int32],
       ] {
         current()
         .map_err(code => {
@@ -138,8 +138,8 @@ fn file_publication_preflight_current(
   value : Instance,
   file : StoredFilePublicationPreflight,
   account : @authorization.AdmittedAccountConfiguration,
-  selected_file_projection? : Bool = false,
-) -> Int {
+  selected_file_projection~ : Bool = false,
+) -> Int32 {
   guard file.prepared is Some(preflight) else { return -2 }
   match
     with_file_publication_preflight_read(
@@ -169,7 +169,7 @@ fn checked_publication_preflight_capacity(
   prepared : @host.PreparedClientProgram,
   run_namespace : String,
   clock : @local_run.LocalCapturedTaskPublicationClock,
-  count : Int,
+  count : Int32,
   limits : @local_run.LocalPublicationIntentLimits,
   retention : @publication.PublicationContract,
 ) -> (Int64, Int64)? {
@@ -244,7 +244,7 @@ fn prepare_file_publication_preflight(
   record : StoredPublicationPreflight,
   file : StoredFilePublicationPreflight,
   current : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if value.closing || value.runtime_closing || record.closing {
     return -5
   }
@@ -293,7 +293,7 @@ fn build_file_publication_preflight(
   clock : @local_run.LocalCapturedTaskPublicationClock,
   limits : @local_run.LocalPublicationIntentLimits,
   ledger : @resources.Ledger,
-) -> Int {
+) -> Int32 {
   let held_bytes : Ref[Int64] = Ref(0L)
   let result = with_file_publication_preflight_read(value, file, (
     observed,
@@ -398,8 +398,8 @@ fn file_preflight_read_active(
 /// acknowledges no Reader, Stop, write or transaction.
 pub fn begin_file_prepublication_cleanup_after_unwind(
   nonce : Int64,
-  handle : Int,
-) -> Int {
+  handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publication_preflights.get(handle) is Some(parent) &&
     parent.origin is FilePublicationPreflight(file) &&
@@ -424,11 +424,11 @@ pub fn begin_file_prepublication_cleanup_after_unwind(
 /// actual preflight, physical start and adopted Work.
 fn seal_interrupted_file_prepublication(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   parent : StoredPublicationPreflight,
   file : StoredFilePublicationPreflight,
   claim : StoredSDKFileStart,
-) -> Int {
+) -> Int32 {
   let work = file.work
   match claim.reading {
     Some(FileStartPreflightRead(owner)) if !physical_equal(owner, file) =>
@@ -477,7 +477,7 @@ fn seal_interrupted_file_prepublication(
 ///|
 fn retire_file_publication_preflight(
   file : StoredFilePublicationPreflight,
-) -> Int {
+) -> Int32 {
   file.prepared = None
   if file.capacity is Some((ledger, capacity)) {
     if @resources.settle_capacity(ledger, capacity) is Err(_) {

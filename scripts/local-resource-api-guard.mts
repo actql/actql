@@ -151,7 +151,7 @@ function hasRequiredWorkspace(source: string, name: string) {
     if (depth === 0 && (is(item, ',') || is(item, ')'))) {
       if (is(parameter[0], 'external_workspace_slots')) {
         return parameter.length === 4 && is(parameter[1], '~') &&
-          is(parameter[2], ':') && is(parameter[3], 'Int');
+          is(parameter[2], ':') && is(parameter[3], 'Int32');
       }
       if (is(item, ')')) return false;
       parameter = [];
@@ -175,7 +175,7 @@ export function localResourceApiIssues(sources: ReadonlyMap<string, string>) {
   const issues: string[] = [];
   for (const [relative, name] of requiredWorkspaceEntries) {
     if (!hasRequiredWorkspace(sources.get(relative) ?? '', name)) {
-      issues.push(`${relative}: ${name} must require external_workspace_slots~ : Int without a default`);
+      issues.push(`${relative}: ${name} must require external_workspace_slots~ : Int32 without a default`);
     }
   }
   const packages = new Map<string, ReturnType<typeof boundedSorterAliases>>();

@@ -99,7 +99,7 @@ priv struct LocalStatusWatchOperations {
   read_original : () -> String raise ClientStop
   current : () -> Bool
   now_ms : () -> Int64
-  pause_ms : (Int) -> Bool
+  pause_ms : (Int32) -> Bool
   interrupted : () -> Bool
   progress : (String) -> Bool raise ClientStop
 }
@@ -225,13 +225,13 @@ extern "C" fn local_status_watch_interrupted_ffi() -> Bool = "actql_native_clien
 extern "C" fn local_status_watch_now_ffi() -> Int64 = "actql_native_client_status_watch_now"
 
 ///|
-extern "C" fn local_status_watch_pause_ffi(milliseconds : Int) -> Bool = "actql_native_client_status_watch_pause"
+extern "C" fn local_status_watch_pause_ffi(milliseconds : Int32) -> Bool = "actql_native_client_status_watch_pause"
 
 ///|
 #borrow(bytes)
 extern "C" fn local_status_watch_progress_ffi(
   bytes : Bytes,
-  length : Int,
+  length : Int32,
 ) -> Bool = "actql_native_client_status_watch_progress"
 
 ///|
@@ -241,10 +241,10 @@ fn local_saved_run_status_command(
   crypto : @local_crypto.Library,
   input_root : String,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
-  human_display? : ((String) -> String raise ClientStop)? = None,
-  original_reader? : ((String) -> @local_host.NativeClientSavedRunStateSelection raise ClientStop)? = None,
-  read_model_terminal? : ((@local_host.NativeClientOriginalRunSelection, String) -> @local_host.NativeClientSavedRunState raise ClientStop)? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
+  human_display~ : ((String) -> String raise ClientStop)? = None,
+  original_reader~ : ((String) -> @local_host.NativeClientSavedRunStateSelection raise ClientStop)? = None,
+  read_model_terminal~ : ((@local_host.NativeClientOriginalRunSelection, String) -> @local_host.NativeClientSavedRunState raise ClientStop)? = None,
 ) -> String raise ClientStop {
   guard local_status_watch_options(child) is Some(options) else {
     return local_saved_run_status(

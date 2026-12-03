@@ -89,7 +89,7 @@ test "ranking accumulation retains its global cap and keeps overflowing estimate
 }
 
 ///|
-fn ranking_count_seed(n : Int, name : String, lexical : Bool) -> String {
+fn ranking_count_seed(n : Int32, name : String, lexical : Bool) -> String {
   let payload = if lexical {
     "\"text\":\"term\""
   } else {

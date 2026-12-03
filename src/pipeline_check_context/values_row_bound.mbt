@@ -3,8 +3,8 @@
 /// row cardinality, not cell admission or successful runtime enforcement.
 pub struct ValuesRowBound {
   bound : @step_bounds.StepBound
-  metadata_bytes : Int
-  metadata_nodes : Int
+  metadata_bytes : Int32
+  metadata_nodes : Int32
 }
 
 ///|
@@ -13,7 +13,7 @@ pub struct ValuesRowBound {
 /// artifact is reserved once, including its embedded dependency references.
 pub fn prepare_values_row_bound(
   pipeline : @pipeline.CheckedPipeline,
-  step_index : Int,
+  step_index : Int32,
   limits : @wire.Limits,
 ) -> Result[ValuesRowBound, ValuesRowLimitIssue] {
   if limits.max_bytes < 0 || limits.max_nodes < 0 || limits.max_depth < 0 {
@@ -49,7 +49,7 @@ pub fn prepare_values_row_bound(
 ///|
 fn prepare_values_row_bound_metered(
   pipeline : @pipeline.CheckedPipeline,
-  step_index : Int,
+  step_index : Int32,
   limits : @wire.LimitLimits,
   meter : ValuesMetadataBudget?,
 ) -> Result[@step_bounds.StepBound, ValuesRowLimitIssue] {

@@ -6,14 +6,14 @@
 pub fn client_program_public_model_task_read_construction_capacity(
   wire : String,
   format : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
-  contract_text : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  contract_text : Int32,
+  max_work : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @check_environment.public_model_task_document_construction_extent(
       wire,
@@ -55,14 +55,14 @@ pub fn client_program_public_model_task_retained_capacity(
 pub fn client_program_public_model_task_normalization_construction_capacity(
   original : @check_environment.PublicModelTaskDeclaration,
   defaults : @publication_host.ClientModelProviderDefaults,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
-  contract_text : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  contract_text : Int32,
+  max_work : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @check_environment.public_model_task_normalization_construction_extent(
       original,
@@ -124,10 +124,10 @@ pub fn client_program_model_provider_defaults_read_construction_capacity(
   installation : String,
   contract : String,
   configuration : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @publication_host.client_model_provider_defaults_construction_extent(
       provider,
@@ -157,7 +157,6 @@ pub fn client_program_model_provider_defaults_retained_capacity(
 }
 
 ///|
-#export_name("clientProgramModelProviderDefaultsResolutionCapacities")
 pub fn client_program_model_provider_defaults_resolution_capacities(
   original : @publication_host.ClientModelProviderDefaults,
   tokens : Int64?,
@@ -191,15 +190,14 @@ pub fn client_program_project_model_task_selection_construction_capacity(
 }
 
 ///|
-#export_name("clientProgramPublicModelTaskEnvironmentLimits")
 pub fn client_program_public_model_task_environment_limits(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  members : Int,
-  existing_tasks : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  members : Int32,
+  existing_tasks : Int32,
   tasks : Array[@check_environment.NormalizedPublicModelTask],
-) -> Array[Int]? {
+) -> Array[Int32]? {
   guard @check_environment.public_model_task_environment_limits(
       bytes, nodes, depth, members, existing_tasks, tasks,
     )
@@ -219,13 +217,12 @@ pub fn client_program_public_model_task_environment_limits(
 }
 
 ///|
-#export_name("clientProgramPublicModelTaskEnvironmentConstructionCapacity")
 pub fn client_program_public_model_task_environment_construction_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  members : Int,
-  existing_tasks : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  members : Int32,
+  existing_tasks : Int32,
   tasks : Array[@check_environment.NormalizedPublicModelTask],
 ) -> @execution.ExecutionCapacity? {
   guard @check_environment.public_model_task_environment_construction_extent(
@@ -249,4 +246,62 @@ pub fn client_program_project_model_task_selection_retained_capacity() -> @execu
     owned_wire_bytes: 0L,
   }
   client_check_environment_capacity(retained, retained)
+}
+
+///|
+#export_name("clientProgramModelProviderDefaultsResolutionCapacities")
+pub fn client_program_model_provider_defaults_resolution_capacities__js(
+  js_arg_0 : @publication_host.ClientModelProviderDefaults,
+  js_arg_1 : Int64?,
+) -> FixedArray[@execution.ExecutionCapacity?] {
+  let js_boundary_export_result = client_program_model_provider_defaults_resolution_capacities(
+    js_arg_0, js_arg_1,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramPublicModelTaskEnvironmentLimits")
+pub fn client_program_public_model_task_environment_limits__js(
+  js_arg_0 : Int32,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : FixedArray[@check_environment.NormalizedPublicModelTask],
+) -> FixedArray[Int32]? {
+  let js_boundary_export_result = client_program_public_model_task_environment_limits(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("clientProgramPublicModelTaskEnvironmentConstructionCapacity")
+pub fn client_program_public_model_task_environment_construction_capacity__js(
+  js_arg_0 : Int32,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : FixedArray[@check_environment.NormalizedPublicModelTask],
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_public_model_task_environment_construction_capacity(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
+  js_boundary_export_result
 }

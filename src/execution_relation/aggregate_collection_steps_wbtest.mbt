@@ -7,7 +7,7 @@ fn step_collection_limits() -> ValueLimits {
 fn[T] drain_counting(
   advance : () -> Result[T?, RowIssue],
   control : ControlBudget,
-) -> (Result[T, RowIssue], Bool, Int) {
+) -> (Result[T, RowIssue], Bool, Int32) {
   let mut at_most_one = true
   let mut advances = 0
   while true {

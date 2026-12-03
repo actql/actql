@@ -13,8 +13,8 @@ pub fn client_program_check_program(
   correlation_ref : String,
   scope : String,
   selector_namespace : ClientCheckSourceSelectorNamespace?,
-  runtime_available? : Bool = true,
-  original_project_catalog? : Bool = false,
+  runtime_available~ : Bool = true,
+  original_project_catalog~ : Bool = false,
 ) -> String {
   client_program_check_program_with_format(
     document,
@@ -49,8 +49,8 @@ pub fn client_program_check_program_with_format(
   correlation_ref : String,
   scope : String,
   selector_namespace : ClientCheckSourceSelectorNamespace?,
-  runtime_available? : Bool = true,
-  original_project_catalog? : Bool = false,
+  runtime_available~ : Bool = true,
+  original_project_catalog~ : Bool = false,
 ) -> String {
   let format = match admit_local_program_input(format, None) {
     Ok((format, _)) => format
@@ -525,9 +525,9 @@ fn check_program_diagnostic(
   supplied : @decode.Cursor?,
   parameters : String?,
   locate : (String?) -> Unit,
-  format? : @syntax.Format = Json,
-  original_body? : @decode.Cursor? = None,
-  retained_program? : @syntax.Program? = None,
+  format~ : @syntax.Format = Json,
+  original_body~ : @decode.Cursor? = None,
+  retained_program~ : @syntax.Program? = None,
 ) -> CheckStop {
   let mut original_pointer = None
   if retained_program is None &&
@@ -581,7 +581,7 @@ fn check_program_diagnostic(
         if location is Some(location) &&
           @checked.diagnostic_location_path(location) is Some(path) &&
           path.get(0) is Some(Key("params")) {
-          let relative = path[1:].to_owned()
+          let relative = path[1:]
           findings.push(
             check_default_type_finding(
               issue, params, relative, original_pointer,
@@ -646,15 +646,15 @@ fn check_program_diagnostic(
 fn check_program_original_pointer(
   document : String,
   path : Array[@decode.PathSegment],
-  format? : @syntax.Format = Json,
-  original_body? : @decode.Cursor? = None,
+  format~ : @syntax.Format = Json,
+  original_body~ : @decode.Cursor? = None,
 ) -> String? {
   guard path.length() <= 65 &&
     check_program_document_cursor(document, format, original_body) is Some(root) else {
     return None
   }
   for length = path.length(); length >= 0; length = length - 1 {
-    let parent = path[:length].to_owned()
+    let parent = path[:length]
     if check_original_pointer(document, root, parent, format~) is Some(pointer) {
       return Some(pointer)
     }
@@ -726,11 +726,11 @@ pub fn client_program_project_original_static_effect_check(
   context_ref : String,
   input_kind : String,
   input_revision : String,
-  input_bytes : Int,
+  input_bytes : Int32,
   declarations_revision : String?,
-  declarations_bytes : Int,
+  declarations_bytes : Int32,
   parameters_revision : String?,
-  parameters_bytes : Int,
+  parameters_bytes : Int32,
   correlation_ref : String,
 ) -> String {
   let findings : Array[CheckFinding] = []

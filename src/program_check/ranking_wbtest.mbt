@@ -23,9 +23,9 @@ test "formal score fusion cannot authenticate computed scores from authored opti
         Source(
           SourceView(
             Program(
-              Program(Pipeline(0, { kind: Vector(MissingScoreContract), .. }))
-            )
-          )
+              Program(Pipeline(0, { kind: Vector(MissingScoreContract), .. })),
+            ),
+          ),
         ) => true
         error => raise error
       }

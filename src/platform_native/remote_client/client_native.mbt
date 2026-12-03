@@ -261,7 +261,7 @@ pub fn acknowledge_retained_output_report(
   client : @http.Client,
   url : String,
   key : String,
-  checkpoint? : (String) -> Unit = fn(_) {  },
+  checkpoint~ : (String) -> Unit = fn(_) {  },
 ) -> Result[Unit, NativeRemoteClientIssue] {
   let (custody, reply) = match journal.output_report(key) {
     Ok(value) => value
@@ -427,7 +427,7 @@ pub fn acknowledge_retained_effect_checkpoint(
   url : String,
   request : @remote.DispatchRequest,
   limits : @checkpoint.WireLimits,
-  checkpoint? : (String) -> Unit = fn(_) {  },
+  checkpoint~ : (String) -> Unit = fn(_) {  },
 ) -> Result[Unit, NativeRemoteClientIssue] {
   let (report, saved) = match
     journal.effect_checkpoint_report(request, limits) {

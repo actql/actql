@@ -105,7 +105,7 @@ pub fn NativeRemoteRuntime::restore_completed(
   binding : @remote.RemoteInputBinding,
   current : () -> Bool,
   restore_output : (@journal.RecoveredSiteDispatch) -> NativeCompletedOutputRestoration,
-  cleanup? : NativeCompletedCleanupRestoration? = None,
+  cleanup~ : NativeCompletedCleanupRestoration? = None,
 ) -> NativeCompletedRuntimeRestoration {
   if self.closed {
     return CompletedRuntimeRefused(Closed)

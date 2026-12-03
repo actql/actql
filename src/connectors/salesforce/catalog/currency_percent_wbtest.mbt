@@ -2,8 +2,8 @@
 /// Independent provider Describe bytes; no public grant or real org.
 fn money_rate_describe(
   native_type : String,
-  precision? : Int? = Some(16),
-  scale? : Int? = Some(2),
+  precision~ : Int32? = Some(16),
+  scale~ : Int32? = Some(2),
 ) -> String {
   let digits = match precision {
     Some(value) => ",\"precision\":" + value.to_string()
@@ -26,8 +26,8 @@ fn money_rate_describe(
 ///|
 fn money_rate_observation(
   native_type : String,
-  precision? : Int? = Some(16),
-  scale? : Int? = Some(2),
+  precision~ : Int32? = Some(16),
+  scale~ : Int32? = Some(2),
 ) -> (CatalogObservation, CatalogObservationBinding) {
   declared_observation(money_rate_describe(native_type, precision~, scale~))
 }

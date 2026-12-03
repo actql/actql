@@ -4,9 +4,9 @@
 // neither interprets a supplied expression nor supplies type/bound evidence.
 fn evaluation_position(
   root : RootArtifact,
-  root_index : Int,
+  root_index : Int32,
   pointer : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> (String, @identity.CanonicalValue)? {
   let prefix = "/roots/" + root_index.to_string() + "/source"
   if !pointer.has_prefix(prefix) || pointer.length() > max_bytes {
@@ -77,7 +77,7 @@ fn evaluation_child(
 fn emit_text_envelope_pattern(
   out : @encode.Writer,
   cid : String,
-  original_bytes : Int,
+  original_bytes : Int32,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.key(out, "pattern")
   @encode.begin_object(out)
@@ -245,9 +245,9 @@ fn emit_text_evaluation_envelope(
 fn prepare_fragment_evaluations(
   demands : @lower.DemandIndex,
   roots : Array[RootArtifact],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[GeneratedArtifact], RootArtifactIssue] {
   let index = @lower.demand_roots(demands)
   let ordered : Array[(String, GeneratedArtifact)] = []
@@ -360,7 +360,7 @@ fn prepare_fragment_evaluations(
         @encode.end_object(out)
         match
           canonicalize_generated_artifact(
-            @encode.finish(out),
+            @encode.finish_document(out),
             bytes,
             nodes,
             max_depth,

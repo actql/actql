@@ -16,7 +16,7 @@ priv struct CalendarSeriesState {
   start_contract : @contract.Contract
   end_contract : @contract.Contract
   start_first : Bool
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
   mut phase : CalendarSeriesPhase
 }
 
@@ -40,6 +40,7 @@ pub enum CalendarSeriesPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarSeriesExecutionIssue {
   InvalidCalendarKernel
   InvalidCalendarExecutionLimits
@@ -49,12 +50,12 @@ pub(all) enum CalendarSeriesExecutionIssue {
   CalendarOutput(@execution.CaptureIssue)
   CalendarCompletion(@execution.TrustedOutputIssue)
   CalendarExecution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn calendar_series_step(
   state : CalendarSeriesState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[
   @execution.CompletedOutput,
@@ -74,7 +75,7 @@ fn calendar_series_step(
         guard state.cursor is Some(cursor) else {
           return @bounded.Failed(InvalidCalendarKernel, progress, used)
         }
-        let remaining = Int::min(quantum - used, state.control_work_remaining)
+        let remaining = Int32::min(quantum - used, state.control_work_remaining)
         let poll = match @calendar_cursor.advance_series(cursor, remaining) {
           Ok(value) => value
           Err(issue) =>
@@ -177,12 +178,12 @@ fn cleanup_calendar_series_state(state : CalendarSeriesState) -> Bool {
 pub fn start_calendar_series(
   control : @bounded.Control,
   generated : @execution.GeneratedSequence,
-  step : Int,
-  max_rows : Int,
+  step : Int32,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit? : Int? = None,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit~ : Int32? = None,
 ) -> Result[CalendarSeriesExecution, CalendarSeriesExecutionIssue] {
   if max_rows < 0 || max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidCalendarExecutionLimits)
@@ -298,7 +299,7 @@ pub fn start_calendar_series(
 ///|
 pub fn advance_calendar_series(
   value : CalendarSeriesExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[CalendarSeriesPoll, CalendarSeriesExecutionIssue] {
   guard value.token is Some(token) else {
     return Err(CalendarExecution(@bounded.Terminal))

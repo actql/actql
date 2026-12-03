@@ -10,7 +10,7 @@ test "closed Values empty normalization has fixed original tree and wire extent"
     "sha256:e245b445e5014e5764dab4bf1b9ddc3b3abdf821ddf75950f9bee9df29007164",
   )
   assert_eq(evidence.wire.length(), 239)
-  let extent = @json.representation_extent(evidence.value, 5, 2, 214).unwrap()
+  let extent = @json.representation_extent(evidence.value, 5, 2, 214)
   let layout = empty_normalization_journal_retained_layout()
   assert_eq(layout.body_wire_units, body.length().to_int64())
   assert_eq(layout.sealed_wire_units, evidence.wire.length().to_int64())
@@ -34,8 +34,22 @@ test "closed Values empty normalization has fixed original tree and wire extent"
   // Copy three fields, append one: JS reports four live slots; the portable
   // growable backing ceiling retains six. This is a bound, not an RSS claim.
   assert_true(extent.object_backing_slots <= 6L)
-  assert_true(@json.representation_extent(evidence.value, 4, 2, 214) is Err(_))
-  assert_true(@json.representation_extent(evidence.value, 5, 2, 213) is Err(_))
+  assert_true(
+    try {
+      let _ = @json.representation_extent(evidence.value, 4, 2, 214)
+      false
+    } catch {
+      _ => true
+    },
+  )
+  assert_true(
+    try {
+      let _ = @json.representation_extent(evidence.value, 5, 2, 213)
+      false
+    } catch {
+      _ => true
+    },
+  )
   // The CID string is one owner shared by the evidence and canonical tree.
   guard @json.object_field(evidence.value, "journal_cid")
     is Some(@json.String(identity)) else {
@@ -84,7 +98,7 @@ test "closed Values normalization schema validation has two-frame frontier" {
     let mut peak = cursor.pending.length()
     while !cursor.pending.is_empty() {
       cursor.step()
-      peak = Int::max(peak, cursor.pending.length())
+      peak = Int32::max(peak, cursor.pending.length())
     }
     assert_true(cursor.result)
     assert_eq(peak, layout.pending_frames_upper)

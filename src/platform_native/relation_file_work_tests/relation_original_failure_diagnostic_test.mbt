@@ -3,7 +3,7 @@
 // The exact failed original call is observed without formatting its SQL,
 // identity, paths or receivers, and without allocating a diagnostic payload.
 extern "C" fn relation_original_submission_amount(
-  tag : Int,
+  tag : Int32,
   amount : Int64,
 ) -> Unit = "actql_native_timing_amount"
 
@@ -61,7 +61,7 @@ fn relation_original_submission_sql_tag(
 fn relation_original_submission_backing_tags(
   issue : @bootstrap.NativeBackedExecutionIssue,
   base : Int64,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   let leaf = match issue {
     Bootstrap(cause) => {
@@ -110,7 +110,7 @@ fn relation_original_submission_backing_tags(
 ///|
 fn relation_original_submission_pair_tags(
   issue : @arena.InstalledArenaLocalHostResourcesIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   match issue {
     Read(Domain(cause)) =>
@@ -162,8 +162,8 @@ fn relation_original_submission_pair_tags(
 fn relation_original_submission_original_tags(
   issue : @client.NativeLocalAdoptionIssue,
   path : Int64,
-  remaining : Int,
-  emit : (Int, Int64) -> Unit,
+  remaining : Int32,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   if remaining <= 0 {
     emit(10, path * 16L + 15L)
@@ -209,7 +209,7 @@ fn relation_original_submission_original_tags(
 ///|
 fn relation_original_submission_failure_tags(
   issue : @client.NativeLocalAdoptionIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   // Slots8-15 were unselected in the existing64-counter recorder. They identify
   // this single failed acceptance, its original typed cause and transaction

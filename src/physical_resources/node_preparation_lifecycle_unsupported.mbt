@@ -31,9 +31,9 @@ pub fn[I] begin_node_preparation_inventory(
   _input : I,
   _retained_bytes : Int64,
   _execution_bytes : Int64,
-  _max_reservations : Int,
-  _max_holdings : Int,
-  _max_delegations : Int,
+  _max_reservations : Int32,
+  _max_holdings : Int32,
+  _max_delegations : Int32,
 ) -> Result[OriginalLedgerIdentity, ImportedChildLedgerIssue] {
   match owner {
 

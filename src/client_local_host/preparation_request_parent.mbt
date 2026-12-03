@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ClientRequestPreparationPhase {
   Open
   ResultRead
@@ -6,8 +7,8 @@ priv enum ClientRequestPreparationPhase {
   ExplanationContextRead
   // Selected read-only bounds live in this existing phase slot, not a new
   // unconditional parent field. Other phases remain their inline unit tags.
-  ExplanationReadReady(Int, Int, Int, Int)
-  ExplanationContextReadReady(Int, Int, Int, Int, Int, Int)
+  ExplanationReadReady(Int32, Int32, Int32, Int32)
+  ExplanationContextReadReady(Int32, Int32, Int32, Int32, Int32, Int32)
   ExplanationReadComplete
   Selecting
   QuerySyntaxQuoted
@@ -44,7 +45,7 @@ priv enum ClientRequestPreparationPhase {
   Selected
   Retiring
   Closed
-} derive(Eq)
+}
 
 ///|
 // Replace the former four-field Model input tuple in its existing resident
@@ -56,20 +57,20 @@ priv enum ClientRequestDomainCompilationInputs {
   RequestEffectCaptureRecovery(
     @publication_host.ClientRequestIdentity,
     @publication.PublicationContract,
-    ClientRequestEffectCaptureMaterial?
+    ClientRequestEffectCaptureMaterial?,
   )
   // A saved Model continuation keeps its Journal-selected pair while the
   // existing Request reservation funds reconstruction. It cannot compile a
   // new Program, admit another Run or replace the saved physical call scope.
   RequestModelRecovery(
     @publication_host.ClientRequestIdentity,
-    @publication.PublicationContract
+    @publication.PublicationContract,
   )
   RequestModelCompilation(
     @publication_host.ClientCompilationManifests,
     @publication_host.ClientPureCompilationLimits,
     ClientInstalledSequenceContracts,
-    @publication_host.ClientInferPlanGraph
+    @publication_host.ClientInferPlanGraph,
   )
   // The original component is already backed before the caller can compile
   // it. Reuse this same four-reference slot, then transfer it to that compiler.
@@ -82,55 +83,55 @@ priv enum ClientRequestDomainCompilationInputs {
     @publication_host.ClientCompilationManifests,
     @publication_host.ClientPureCompilationLimits,
     ClientInstalledSequenceContracts,
-    Array[@publication_host.ClientInferPlanGraph]
+    Array[@publication_host.ClientInferPlanGraph],
   )
   RequestModelGraphs(
     @publication_host.ClientCompilationManifests,
     @publication_host.ClientPureCompilationLimits,
     ClientInstalledSequenceContracts,
-    Array[@publication_host.ClientInferPlanGraph]
+    Array[@publication_host.ClientInferPlanGraph],
   )
   RequestModelGraphConstruction(
     @publication_host.ClientCompilationManifests,
     @publication_host.ClientPureCompilationLimits,
     ClientInstalledSequenceContracts,
-    @publication_host.ClientInferGraphConstruction
+    @publication_host.ClientInferGraphConstruction,
   )
   RequestEffectKeyedGraphConstruction(
     @publication_host.PreparedClientEffectComputation,
     @publication_host.ClientKeyedAcquisition,
     ClientInstalledSequenceContracts,
-    @publication_host.ClientEffectKeyedPlanConstruction
+    @publication_host.ClientEffectKeyedPlanConstruction,
   )
   RequestEffectKeyedGraph(
     @publication_host.PreparedClientEffectComputation,
     @publication_host.ClientKeyedAcquisition,
     ClientInstalledSequenceContracts,
-    @publication_host.ClientEffectKeyedPlanGraph
+    @publication_host.ClientEffectKeyedPlanGraph,
   )
   RequestModelGraph(
     @publication_host.ClientCompilationManifests,
     @publication_host.ClientPureCompilationLimits,
     ClientInstalledSequenceContracts,
-    @publication_host.ClientInferPlanGraph
+    @publication_host.ClientInferPlanGraph,
   )
   RequestSerializationGraph(
     @publication_host.ClientCompilationManifests,
     @publication_host.ClientPureCompilationLimits,
     ClientInstalledSequenceContracts,
-    @publication_host.ClientSerializationPlanGraph
+    @publication_host.ClientSerializationPlanGraph,
   )
   RequestSerializationCompilation(
     @publication_host.ClientCompilationManifests,
     @publication_host.ClientPureCompilationLimits,
     ClientInstalledSequenceContracts,
-    @publication_host.ClientSerializationPlanGraph
+    @publication_host.ClientSerializationPlanGraph,
   )
   RequestKeyedSerializationCompilation(
     @publication_host.ClientCompilationManifests,
     @publication_host.ClientPureCompilationLimits,
     ClientInstalledManagedKeyedPreparation,
-    @publication_host.ClientSerializationPlanGraph
+    @publication_host.ClientSerializationPlanGraph,
   )
 }
 
@@ -152,13 +153,13 @@ struct ClientRequestPreparation[I] {
   mut result_read_metadata : ClientRequestResultMetadataBudget?
   mut snapshot_units : Int64
   mut snapshot_values : Int64
-  snapshot_key_units : Ref[Int]
+  snapshot_key_units : Ref[Int32]
   mut submitted_intent : @publication_host.ClientSubmittedIntent?
   mut source_input : ClientRequestSourceInput?
   mut intent_base : (Int64, Int64)?
   mut intent_source_quote : (Int64, Int64)?
   mut native_intake_base : (Int64, Int64)?
-  mut native_intake_wire_bytes : Int
+  mut native_intake_wire_bytes : Int32
   mut http_input : ClientRequestHttpInput?
   mut intent_attempted : Bool
   mut intent_peak_live : Bool
@@ -215,7 +216,7 @@ struct ClientRequestPreparation[I] {
   // One existing resident output slot for either ordinary or Model emission.
   // Its original sum is moved to the selected Plan, never a parallel cache.
   mut program_compilation : @publication_host.ClientRunCompilation?
-  mut program_source_free_max_work : Int?
+  mut program_source_free_max_work : Int32?
   mut program_source_free : ClientInstalledManagedSourceFreePreparation?
   mut program_captured : ClientInstalledManagedCapturePlan?
   mut program_model_direct : @publication_host.ClientDirectAcquisitionOccurrences?
@@ -233,7 +234,7 @@ struct ClientRequestPreparation[I] {
 // logical observation capture (1), and the original explanation retained
 // through dispatch after its Journal payload ACK (1). This SAME census prices
 // Resource inventory below; no byte/work policy or borrower guard is relaxed.
-let request_preparation_borrow_limit : Int = 8
+let request_preparation_borrow_limit : Int32 = 8
 
 ///|
 // Fixed Resource-owned census layout, priced by the existing common tariff.
@@ -243,6 +244,7 @@ let request_preparation_inventory_slots : (Int64, Int64, Int64) = @resources.pre
 ).unwrap()
 
 ///|
+#derive(Debug)
 pub(all) enum ClientRequestPreparationIssue {
   ForeignOriginal
   WrongPhase
@@ -251,7 +253,7 @@ pub(all) enum ClientRequestPreparationIssue {
   Capacity(@resources.PreparationCapacityIssue)
   SnapshotCapacityExceeded(
     @resources.PreparationCapacityIssue,
-    ClientPreparationCapacityRefusal
+    ClientPreparationCapacityRefusal,
   )
   ProgramJson(ClientProgramJsonPreparationIssue)
   ProgramCheck(ClientProgramCheckPreparationIssue)
@@ -261,7 +263,7 @@ pub(all) enum ClientRequestPreparationIssue {
   Work(@resources.PreparationWorkIssue)
   ParameterDeclarations(@parameters.Issue)
   ParameterSource(@stages.Issue)
-} derive(Debug)
+}
 
 ///|
 // Preserve the original typed suberror for this caller's existing Debug sum.
@@ -430,7 +432,7 @@ fn[I] begin_request_preparation_original(
   initial : ClientPreparationInitial[I],
   input : I,
   policy : ClientLocalResourcePolicy,
-  recovered? : @resources.LedgerContinuationState? = None,
+  recovered~ : @resources.LedgerContinuationState? = None,
 ) -> Result[ClientRequestPreparation[I], ClientRequestPreparationIssue] {
   guard client_local_preparation_initial_limits(policy) is Some(expected) &&
     client_request_preparation_control_capacity(policy)
@@ -604,8 +606,8 @@ pub fn[I] prepare_request_program_check_preparation(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : @checked.CheckLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> Result[
   ClientProgramCheckPreparation[I, Unit],
   ClientRequestPreparationIssue,
@@ -630,8 +632,8 @@ pub fn[I] prepare_request_effect_check_preparation(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : @publication_host.ClientEffectComputationLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> Result[
   ClientProgramCheckPreparation[I, Unit],
   ClientRequestPreparationIssue,
@@ -657,10 +659,10 @@ fn[I] prepare_request_check_preparation_owned(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : @checked.CheckLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
-  effect_limits? : @publication_host.ClientEffectComputationLimits? = None,
-  computation_limits? : (
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
+  effect_limits~ : @publication_host.ClientEffectComputationLimits? = None,
+  computation_limits~ : (
     @publication_host.ClientProgramPreparationLimits,
     @publication_host.ClientEffectComputationLimits,
   )? = None,
@@ -818,17 +820,15 @@ pub fn[I] abort_request_preparation_after_cleanup(
   if owner.program_check is Some(child) {
     let previous = owner.phase
     owner.phase = Selecting
-    match clear_program_check_preparation(child) {
-      Err(issue) => {
+    clear_program_check_preparation(child) catch {
+      issue => {
         owner.phase = previous
         return Err(ProgramCheck(issue))
       }
-      Ok(_) => {
-        owner._observed_semantic_check_calls = child._observed_semantic_check_calls
-        owner._observed_program_compile_calls = child._observed_program_compile_calls
-        owner.program_check = None
-      }
     }
+    owner._observed_semantic_check_calls = child._observed_semantic_check_calls
+    owner._observed_program_compile_calls = child._observed_program_compile_calls
+    owner.program_check = None
     owner.phase = previous
   }
   if owner.program_json is Some(child) {

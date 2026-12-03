@@ -13,7 +13,7 @@ import {
 }
 
 // Values
-pub fn cell_at(Row, Int) -> Cell?
+pub fn cell_at(Row, Int32) -> Cell?
 
 pub fn cells(Row) -> Array[Cell]
 
@@ -21,17 +21,17 @@ pub fn check(@decode_core.Cursor, @parameter_binding.Declarations?, Limits) -> R
 
 pub fn output_schema(CheckedValues) -> @relation_schema.Schema
 
-pub fn pending_binding_cell_at(CheckedValues, Int) -> BindingCell?
+pub fn pending_binding_cell_at(CheckedValues, Int32) -> BindingCell?
 
-pub fn pending_validation_at(CheckedValues, Int) -> Obligation?
+pub fn pending_validation_at(CheckedValues, Int32) -> Obligation?
 
-pub fn pending_validation_count(CheckedValues) -> Int
+pub fn pending_validation_count(CheckedValues) -> Int32
 
 pub fn pending_validations(CheckedValues) -> Array[Obligation]
 
-pub fn row_at(CheckedValues, Int) -> Row?
+pub fn row_at(CheckedValues, Int32) -> Row?
 
-pub fn row_count(CheckedValues) -> Int
+pub fn row_count(CheckedValues) -> Int32
 
 pub fn row_source(Row) -> @decode_core.Cursor
 
@@ -43,8 +43,8 @@ pub fn usage(CheckedValues) -> Usage
 
 // Types and methods
 pub struct BindingCell {
-  row : Int
-  column : Int
+  row : Int32
+  column : Int32
   cell : Cell
   target : @value_contract.Contract
 }
@@ -63,6 +63,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -75,28 +76,31 @@ pub(all) enum IssueKind {
   Decode(@decode_core.IssueKind)
   Contract(@value_contract.ContractIssue)
   Value(@value_admission.IssueKind)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_rows : Int
-  max_work : Int
-  max_nodes : Int
-  max_text_bytes : Int
-  max_depth : Int
-} derive(Eq, @debug.Debug)
+  max_rows : Int32
+  max_work : Int32
+  max_nodes : Int32
+  max_text_bytes : Int32
+  max_depth : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Obligation {
   BindCell(String)
   ResolvePublicationResources
-} derive(Eq, @debug.Debug)
+}
 
 type Row
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+}
 
 // Type aliases
 

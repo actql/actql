@@ -30,7 +30,7 @@ pub struct InstalledSalesforceSite {
   connection_revision : String
   org_id : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   resource_origin : String
 }
 
@@ -42,7 +42,7 @@ pub fn installed_salesforce_site(
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   resource_origin : String,
 ) -> Result[InstalledSalesforceSite, InstalledSalesforceIssue] {
   if [
@@ -94,11 +94,11 @@ pub fn recover_installed_salesforce_observation(
   sync_occurrence : String,
   names : Array[String],
   describe_bytes : Array[Bytes?],
-  outcomes : Array[Int],
+  outcomes : Array[Int32],
   describe_use_cids : Array[String?],
   describe_response_sha256 : Array[String?],
   describe_limits : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
   expected_run_invocation_cid : String?,
 ) -> Result[@catalog.CatalogObservation, InstalledSalesforceIssue] {
   if observation_json.length() > max_observation_bytes ||
@@ -244,7 +244,7 @@ pub fn recheck_installed_salesforce_row_projection(
   declaration : InstalledSalesforceDeclaration,
   acquisition : @rows.RowAcquisition,
   current : @catalog.CatalogObservation,
-  max_soql_bytes : Int,
+  max_soql_bytes : Int32,
 ) -> Result[@catalog.ReadProjection, InstalledSalesforceIssue] {
   guard current.binding is @catalog.SiteCatalog(binding) else {
     return Err(ForeignBinding)
@@ -284,7 +284,7 @@ pub fn recheck_installed_salesforce_input_projection(
   declaration : InstalledSalesforceDeclaration,
   acquisition : @rows.RowInputAcquisition,
   current : @catalog.CatalogObservation,
-  max_soql_bytes : Int,
+  max_soql_bytes : Int32,
 ) -> Result[@catalog.ReadProjection, InstalledSalesforceIssue] {
   guard current.binding is @catalog.SiteCatalog(binding) else {
     return Err(ForeignBinding)
@@ -360,7 +360,7 @@ pub fn prepare_installed_salesforce_row_acquisition(
   current : @catalog.CatalogObservation,
   query_contract_body : String,
   evidence_contract_body : String,
-  max_soql_bytes : Int,
+  max_soql_bytes : Int32,
 ) -> Result[
   (@catalog.ReadProjection, @rows.RowAcquisition),
   InstalledSalesforceIssue,

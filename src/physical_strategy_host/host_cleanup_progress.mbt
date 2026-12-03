@@ -2,13 +2,14 @@
 /// Common progression for one Host cleanup invocation. Environment adapters
 /// retry physical handles and await close operations; they do not choose the
 /// ordering or decide whether unresolved ownership is complete.
+#derive(Eq, Debug)
 pub(all) enum HostCleanupRuntimeAction {
   HostCleanupRetryKnown
   HostCleanupAwaitCloses
   HostCleanupPending
   HostCleanupFailed
   HostCleanupFinished
-} derive(Eq, Debug)
+}
 
 ///|
 /// Common invocation state for one Host cleanup pass. Current physical
@@ -100,7 +101,7 @@ pub fn prepare_host_cleanup_step(
 ///|
 pub fn host_cleanup_runtime_action_code(
   action : HostCleanupRuntimeAction,
-) -> Int {
+) -> Int32 {
   match action {
     HostCleanupRetryKnown => 0
     HostCleanupAwaitCloses => 1

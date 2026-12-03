@@ -7,41 +7,41 @@ type NativeStoreOperationOriginal
 #borrow(original)
 extern "C" fn store_operation_activate_ffi(
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_activate"
+) -> Int32 = "actql_native_sqlite_store_operation_activate"
 
 ///|
 #borrow(original)
 extern "C" fn store_operation_enter_ffi(
   original : NativeStoreOperationOriginal,
-  cleanup : Int,
-) -> Int = "actql_native_sqlite_store_operation_enter"
+  cleanup : Int32,
+) -> Int32 = "actql_native_sqlite_store_operation_enter"
 
 ///|
 #borrow(original)
 extern "C" fn store_operation_leave_ffi(
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_leave"
+) -> Int32 = "actql_native_sqlite_store_operation_leave"
 
 ///|
 #borrow(original)
 extern "C" fn store_operation_close_ffi(
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_close"
+) -> Int32 = "actql_native_sqlite_store_operation_close"
 
 ///|
 #borrow(original)
 extern "C" fn store_operation_primary_ffi(
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_primary"
+) -> Int32 = "actql_native_sqlite_store_operation_primary"
 
 ///|
 #borrow(original)
 extern "C" fn store_operation_cleanup_ffi(
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_cleanup"
+) -> Int32 = "actql_native_sqlite_store_operation_cleanup"
 
 ///|
-fn store_operation_result(code : Int) -> Result[Unit, NativeSqliteIssue] {
+fn store_operation_result(code : Int32) -> Result[Unit, NativeSqliteIssue] {
   if code == 0 {
     Ok(())
   } else {
@@ -68,7 +68,7 @@ pub fn NativeStoreOperationOriginal::enter_store(
 #borrow(original)
 extern "C" fn store_operation_publication_constructor_ffi(
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_publication_constructor"
+) -> Int32 = "actql_native_sqlite_store_operation_publication_constructor"
 
 ///|
 /// Classify only this live original's immutable constructor duty. False is
@@ -88,15 +88,15 @@ pub fn NativeStoreOperationOriginal::has_publication_constructor(
 #borrow(original)
 extern "C" fn store_operation_publication_scaffold_ffi(
   original : NativeStoreOperationOriginal,
-  index : Int,
-) -> Int = "actql_native_sqlite_store_operation_prepare_publication_scaffold"
+  index : Int32,
+) -> Int32 = "actql_native_sqlite_store_operation_prepare_publication_scaffold"
 
 ///|
 /// Fund the finite Native callback/demand/error carriers before their first
 /// construction. The actual Read owner still decides all current and backing.
 pub fn NativeStoreOperationOriginal::prepare_publication_scaffold(
   self : NativeStoreOperationOriginal,
-  index? : Bool = false,
+  index~ : Bool = false,
 ) -> Result[Unit, NativeSqliteIssue] {
   store_operation_result(
     store_operation_publication_scaffold_ffi(self, if index { 1 } else { 0 }),
@@ -110,8 +110,8 @@ extern "C" fn store_operation_publication_construction_ffi(
   retained : Int64,
   execution : Int64,
   contiguous : Int64,
-  retained_output : Int,
-) -> Int = "actql_native_sqlite_store_operation_prepare_publication_construction"
+  retained_output : Int32,
+) -> Int32 = "actql_native_sqlite_store_operation_prepare_publication_construction"
 
 ///|
 /// The SAME entered Read owns metadata construction and any live index output.
@@ -142,17 +142,17 @@ pub fn NativeStoreOperationOriginal::prepare_publication_construction(
 /// Actual ABI largest-block bound for metadata copies and closed index codec.
 /// Geometry only; no original, scope, reservation or authority is issued.
 pub extern "C" fn publication_construction_block_bound(
-  slots : Int,
-  nodes : Int,
-  bytes : Int,
+  slots : Int32,
+  nodes : Int32,
+  bytes : Int32,
 ) -> Int64 = "actql_native_sqlite_publication_construction_block"
 
 ///|
 #borrow(original)
 extern "C" fn store_operation_delivery_window_ffi(
   original : NativeStoreOperationOriginal,
-  target : Int,
-) -> Int = "actql_native_sqlite_store_operation_prepare_delivery_window"
+  target : Int32,
+) -> Int32 = "actql_native_sqlite_store_operation_prepare_delivery_window"
 
 ///|
 /// Fund the bounded delivery accumulator/copy on this SAME active Read before
@@ -160,7 +160,7 @@ extern "C" fn store_operation_delivery_window_ffi(
 /// Store flight nor issues a Ledger, permission or cleanup acknowledgement.
 pub fn NativeStoreOperationOriginal::prepare_delivery_window(
   self : NativeStoreOperationOriginal,
-  target : Int,
+  target : Int32,
 ) -> Result[Unit, NativeSqliteIssue] {
   store_operation_result(store_operation_delivery_window_ffi(self, target))
 }
@@ -169,11 +169,11 @@ pub fn NativeStoreOperationOriginal::prepare_delivery_window(
 #borrow(original)
 extern "C" fn store_operation_delivery_workspace_ffi(
   original : NativeStoreOperationOriginal,
-  row : Int,
-  frame : Int,
-  schema_units : Int,
-  nodes : Int,
-) -> Int = "actql_native_sqlite_store_operation_prepare_delivery_workspace"
+  row : Int32,
+  frame : Int32,
+  schema_units : Int32,
+  nodes : Int32,
+) -> Int32 = "actql_native_sqlite_store_operation_prepare_delivery_workspace"
 
 ///|
 /// Complete original READ workspace BEFORE framer/serializer construction.
@@ -181,10 +181,10 @@ extern "C" fn store_operation_delivery_workspace_ffi(
 /// extents issue no resource, grant, replacement Read or cleanup owner.
 pub fn NativeStoreOperationOriginal::prepare_delivery_workspace(
   self : NativeStoreOperationOriginal,
-  row : Int,
-  frame : Int,
-  schema_units : Int,
-  nodes : Int,
+  row : Int32,
+  frame : Int32,
+  schema_units : Int32,
+  nodes : Int32,
 ) -> Result[Unit, NativeSqliteIssue] {
   store_operation_result(
     store_operation_delivery_workspace_ffi(
@@ -221,14 +221,14 @@ pub fn NativeStoreOperationOriginal::close_checked(
 /// Closed diagnostic observations, never current/permission or cleanup ACKs.
 pub fn NativeStoreOperationOriginal::primary_code(
   self : NativeStoreOperationOriginal,
-) -> Int {
+) -> Int32 {
   store_operation_primary_ffi(self)
 }
 
 ///|
 pub fn NativeStoreOperationOriginal::cleanup_code(
   self : NativeStoreOperationOriginal,
-) -> Int {
+) -> Int32 {
   store_operation_cleanup_ffi(self)
 }
 
@@ -236,7 +236,7 @@ pub fn NativeStoreOperationOriginal::cleanup_code(
 #borrow(original)
 extern "C" fn store_operation_pending_scope_ffi(
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_pending_scope"
+) -> Int32 = "actql_native_sqlite_store_operation_pending_scope"
 
 ///|
 /// True or Err retains the original parent duty. False acknowledges no
@@ -256,12 +256,12 @@ pub fn NativeStoreOperationOriginal::pending_scope(
 #borrow(database)
 extern "C" fn database_enter_store_sql_ffi(
   database : Database,
-  cleanup_allowed : Int,
-) -> Int = "actql_native_sqlite_database_enter_store_sql"
+  cleanup_allowed : Int32,
+) -> Int32 = "actql_native_sqlite_database_enter_store_sql"
 
 ///|
 #borrow(database)
-extern "C" fn database_leave_store_sql_ffi(database : Database) -> Int = "actql_native_sqlite_database_leave_store_sql"
+extern "C" fn database_leave_store_sql_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_leave_store_sql"
 
 ///|
 /// The actual result and any later routing failure remain distinct. Returned
@@ -304,9 +304,9 @@ extern "C" fn open_original_store_database_ffi(
   library : Library,
   original : NativeStoreOperationOriginal,
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_body_bytes : Int64,
-  existing : Int,
+  existing : Int32,
 ) -> Database = "actql_native_sqlite_open_original_store_database"
 
 ///|
@@ -315,41 +315,41 @@ extern "C" fn open_original_shared_publication_ffi(
   library : Library,
   original : NativeStoreOperationOriginal,
   path : Bytes,
-  length : Int,
+  length : Int32,
   device : UInt64,
   inode : UInt64,
   max_body_bytes : Int64,
   shared_wal_bytes : Int64,
-  existing : Int,
+  existing : Int32,
 ) -> Database = "actql_native_sqlite_open_original_shared_publication"
 
 ///|
 #borrow(original)
 extern "C" fn store_operation_finish_open_ffi(
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_finish_open"
+) -> Int32 = "actql_native_sqlite_store_operation_finish_open"
 
 ///|
 #borrow(original, library)
 extern "C" fn store_operation_enter_inspection_ffi(
   original : NativeStoreOperationOriginal,
   library : Library,
-  cleanup : Int,
-) -> Int = "actql_native_sqlite_store_operation_enter_inspection"
+  cleanup : Int32,
+) -> Int32 = "actql_native_sqlite_store_operation_enter_inspection"
 
 ///|
 #borrow(original, library)
 extern "C" fn store_operation_inspection_read_current_ffi(
   original : NativeStoreOperationOriginal,
   library : Library,
-  cleanup : Int,
-) -> Int = "actql_native_sqlite_store_operation_inspection_read_current"
+  cleanup : Int32,
+) -> Int32 = "actql_native_sqlite_store_operation_inspection_read_current"
 
 ///|
 #borrow(original)
 extern "C" fn store_operation_leave_inspection_ffi(
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_leave_inspection"
+) -> Int32 = "actql_native_sqlite_store_operation_leave_inspection"
 
 ///|
 /// Borrow the exact Store operation's pre-open SQLite scope for the isolated
@@ -422,7 +422,7 @@ pub fn Library::open_original_local_store_database_with_custody(
   original : NativeStoreOperationOriginal,
   path : String,
   max_body_bytes : Int64,
-  existing? : Bool = false,
+  existing~ : Bool = false,
 ) -> Result[Database, NativeSqliteOpenFailure] {
   if max_body_bytes < 0L {
     return Err({ original_issue: InvalidLimit, database: None, })
@@ -517,9 +517,9 @@ extern "C" fn open_original_remote_database_ffi(
   library : Library,
   original : NativeStoreOperationOriginal,
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_body_bytes : Int64,
-  existing : Int,
+  existing : Int32,
 ) -> Database = "actql_native_sqlite_open_original_remote_database"
 
 ///|
@@ -531,7 +531,7 @@ pub fn Library::open_original_remote_database_with_custody(
   original : NativeStoreOperationOriginal,
   path : String,
   max_body_bytes : Int64,
-  existing? : Bool = false,
+  existing~ : Bool = false,
 ) -> Result[Database, NativeSqliteOpenFailure] {
   if max_body_bytes < 0L {
     return Err({ original_issue: InvalidLimit, database: None, })
@@ -588,7 +588,7 @@ pub fn NativeSqliteOpenFailure::borrow_original_database_cleanup(
 #borrow(original)
 extern "C" fn store_operation_enter_recovery_ffi(
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_enter_recovery"
+) -> Int32 = "actql_native_sqlite_store_operation_enter_recovery"
 
 ///|
 /// Healthy cleanup work retains normal currentness. A previous routing failure
@@ -640,7 +640,7 @@ pub fn Database::insert_original_store_cleanup(
 extern "C" fn bind_database_store_operation_ffi(
   database : Database,
   original : NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_bind_database_store_operation"
+) -> Int32 = "actql_native_sqlite_bind_database_store_operation"
 
 ///|
 /// Bind the already-open Database once to the same activated original Read

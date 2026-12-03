@@ -21,7 +21,7 @@ struct ResidentProfile {
 ///|
 pub fn strategy_resident_profile(
   revision : StrategyRevision,
-  task : Int,
+  task : Int32,
 ) -> ResidentProfile? {
   revision.choices.get(task).bind(value => value).bind(offer => offer.resident)
 }
@@ -29,7 +29,7 @@ pub fn strategy_resident_profile(
 ///|
 pub fn resident_profile_import(
   profile : ResidentProfile,
-  producer : Int,
+  producer : Int32,
 ) -> ResidentImportEstimate? {
   profile.imports.get(producer)
 }
@@ -129,7 +129,7 @@ priv struct ResidentComposition {
   transfer : Int64
   execution : Int64
   database : Int64
-  attempts : Int
+  attempts : Int32
   rejected : Bool
 }
 

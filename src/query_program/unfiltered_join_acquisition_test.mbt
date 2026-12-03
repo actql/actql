@@ -46,7 +46,7 @@ fn check_pair_acquisitions(
     max_work: 100000,
     max_order_keys: 100,
   }).unwrap()
-  let counts : Map[Int, Int] = Map([])
+  let counts : Map[Int32, Int32] = Map([])
   let mut count = 0
   let mut whole_count = 0
   let names = []
@@ -122,7 +122,7 @@ fn check_pair_acquisitions(
 }
 
 ///|
-fn direct_pair_context() -> Context {
+fn direct_pair_context() -> @query_program.Context raise @check.EnvironmentFailure {
   let base = chain_right_context(direct=true, captured=true, parameters=false)
   let original = base.inputs[0]
   {
@@ -152,7 +152,7 @@ test "unfiltered SQL and Pipe JOIN retain two independent Source acquisitions" {
       "SELECT l.id AS id FROM remote AS l JOIN second AS r ON l.id = r.id MAX_OUTPUT_ROWS 4",
       "FROM remote AS l |> JOIN second AS r ON l.id = r.id MAX_OUTPUT_ROWS 4 |> SELECT l.id AS id",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -171,7 +171,7 @@ test "unfiltered SQL and Pipe JOIN retain two independent Source acquisitions" {
 ///|
 test "simple JOIN preserves keyed right occurrence instead of direct capture" {
   let query = "FROM (SELECT 1 AS id) AS l |> JOIN remote AS r ON l.id = r.id MAX_OUTPUT_ROWS 4 |> SELECT l.id AS id"
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(query, syntax_limits()).unwrap(),
     chain_right_context(direct=false, captured=true, parameters=false),
     construction_limits(),
@@ -193,7 +193,7 @@ test "independent JOIN acquisition preserves authored parameter identity" {
     { max_parameters: 10, max_nodes: 100, max_depth: 10, max_text_bytes: 1000, },
   ).unwrap()
   let context = { ..base, parameter_declarations: Some(declarations), }
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       "FROM remote AS l |> WHERE l.id > @minimum |> JOIN second AS r ON l.id = r.id MAX_OUTPUT_ROWS 4 |> WHERE r.extra > 0 |> SELECT l.id AS id",
       syntax_limits(),
@@ -251,7 +251,7 @@ test "unfiltered scan JOIN captures both Sources before local computation" {
     ],
     input_schemas: [base.input_schemas[0], ("second", base.input_schemas[0].1)],
   }
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       "SELECT l.id AS id FROM objects AS l JOIN second AS r ON l.id = r.id MAX_OUTPUT_ROWS 4",
       syntax_limits(),

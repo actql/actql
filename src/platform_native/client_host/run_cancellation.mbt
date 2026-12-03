@@ -47,7 +47,7 @@ fn read_cancellation(
 ///|
 priv struct NativeLegacyCancellationRead {
   database : @sqlite.Database
-  max_records : Int
+  max_records : Int32
   reads : NativeClientJournalReadAccess?
   mut heads : @host.ClientLegacyCancellationHeads?
 }
@@ -55,7 +55,7 @@ priv struct NativeLegacyCancellationRead {
 ///|
 fn native_legacy_cancellation_read(
   database : @sqlite.Database,
-  max_records : Int,
+  max_records : Int32,
   reads : NativeClientJournalReadAccess?,
 ) -> NativeLegacyCancellationRead {
   { database, max_records, reads, heads: None, }
@@ -174,9 +174,9 @@ fn validate_native_cancellation_inventory_run(
 /// empty cancellation history by any public operation.
 fn cancellation_custody(
   database : @sqlite.Database,
-  max_records : Int,
-  reads? : NativeClientJournalReadAccess? = None,
-) -> Result[(Int, Int64), NativeClientRunJournalIssue] {
+  max_records : Int32,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[(Int32, Int64), NativeClientRunJournalIssue] {
   let legacy = native_legacy_cancellation_read(database, max_records, reads)
   @host.inspect_client_cancellation_journal_inventory_with_run_identity(
     max_records,
@@ -205,9 +205,9 @@ struct NativeClientCancellationPublication {
 pub fn install_native_client_cancellation_publication(
   store : @publication_store.Store,
   namespace_id : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[NativeClientCancellationPublication, NativeClientRunJournalIssue] {
   if namespace_id == "" || max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(Encoding)
@@ -304,7 +304,7 @@ pub fn NativeClientRunJournal::cancel_operation(
   request : @host.ClientRequestIdentity,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
+  expected_revision : Int32,
   current : () -> Bool,
   publication : NativeClientCancellationPublication,
 ) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
@@ -321,10 +321,10 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   request : @host.ClientRequestIdentity,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
+  expected_revision : Int32,
   current : () -> Bool,
   publication : NativeClientCancellationPublication,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if reads is Some(access) && !physical_equal(access.database, self.database) {
@@ -441,7 +441,7 @@ pub fn NativeClientRunJournal::lookup_cancellation(
   request : @host.ClientRequestIdentity,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
+  expected_revision : Int32,
   current : () -> Bool,
 ) -> Result[NativeClientCancellationLookup, NativeClientRunJournalIssue] {
   self.lookup_cancellation_with_reads(
@@ -456,9 +456,9 @@ fn NativeClientRunJournal::lookup_cancellation_with_reads(
   request : @host.ClientRequestIdentity,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
+  expected_revision : Int32,
   current : () -> Bool,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientCancellationLookup, NativeClientRunJournalIssue] {
   if reads is Some(access) && !physical_equal(access.database, self.database) {
     return Err(Physical(@sqlite.Collision))

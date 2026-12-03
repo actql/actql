@@ -1,15 +1,16 @@
 ///|
 pub(all) struct CalendarListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_cursor_units : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_cursor_units : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarListIssue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +19,7 @@ pub(all) enum CalendarListIssue {
   InvalidSelection(String)
   DuplicateCalendar(String)
   InvalidCell(String)
-} derive(Eq, Debug)
+}
 
 ///|
 // A bounded observation in the Calendar runtime, not a Source receipt or a
@@ -175,7 +176,7 @@ pub fn project_calendar_list(
 }
 
 ///|
-pub fn calendar_list_row_count(page : CalendarListPage) -> Int {
+pub fn calendar_list_row_count(page : CalendarListPage) -> Int32 {
   page.rows.length()
 }
 
@@ -195,15 +196,15 @@ pub fn calendar_list_ids(page : CalendarListPage) -> Array[String] {
 pub fn calendar_list_rows_wire(
   page : CalendarListPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CalendarListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let columns = calendar_list_columns()
-  let selected : Array[(String, Int)] = []
+  let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
       return Err(InvalidSelection(name))
@@ -242,9 +243,9 @@ pub fn calendar_list_rows_wire(
 
 ///|
 pub fn calendar_list_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CalendarListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

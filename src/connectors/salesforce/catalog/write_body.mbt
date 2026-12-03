@@ -1,11 +1,12 @@
 ///|
 pub(all) struct WriteBodyLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WriteBodyIssue {
   InvalidLimits
   BudgetExceeded
@@ -21,7 +22,7 @@ pub(all) enum WriteBodyIssue {
   SubsecondTimestamp(String)
   /// A written or observed decimal has a nonzero digit beyond its scale.
   ValueBeyondScale(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One bounded row body. This is not an Effect admission or permission
@@ -76,8 +77,8 @@ fn emit_write_cell(
   output : @encode.Writer,
   cursor : @decode.Cursor,
   field : FieldMetadata,
-  observed_source? : Bytes? = None,
-  value_output? : @encode.Writer? = None,
+  observed_source~ : Bytes? = None,
+  value_output~ : @encode.Writer? = None,
 ) -> Result[Unit, WriteBodyIssue] {
   let writers = match value_output {
     Some(value) => [output, value]
@@ -386,10 +387,10 @@ pub fn write_body_value_refusal_json(
   }
   Some(
     object([
-      ("expected_type", expected_type.to_json()),
-      ("field", field.to_json()),
-      ("kind", kind.to_json()),
-      ("resource", projection.resource.to_json()),
+      ("expected_type", Json(expected_type)),
+      ("field", Json(field)),
+      ("kind", Json(kind)),
+      ("resource", Json(projection.resource)),
     ]).stringify(),
   )
 }

@@ -3,7 +3,7 @@
 // This is a route/full generic append count, not an NFC, UTF8 or CPU count.
 fn finish_contract_builder_path(
   admission : TypedAdmission,
-) -> (Result[(CheckedValue, Int, Int), Issue], Int, Int) {
+) -> (Result[(CheckedValue, Int32, Int32), Issue], Int32, Int32) {
   let mut generic = 0
   let mut original_contract = 0
   for _ in 0..<10000 {

@@ -8,12 +8,13 @@ let topology_zero_extent : @shape.CollectionConstructionExtent = {
 ///|
 /// Original constructor overlap, not a checked Program, Resource grant or
 /// byte tariff. All counts come from the SAME current typed read state.
+#derive(Eq, Debug)
 pub(all) struct LocalProgramReadStepConstruction {
   peak : @shape.CollectionConstructionExtent
   peak_utf16_units : Int64
   replaced : @shape.CollectionConstructionExtent
   replaced_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn topology_reference_array_peak(
@@ -81,7 +82,7 @@ fn topology_input_peak(
   local_count : Int64,
   imports : Int64,
   remote_count : Int64,
-  fields : Int,
+  fields : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   guard @counts.checked_nonnegative_add_product(local_count, imports, 1L)
     is Some(total) &&

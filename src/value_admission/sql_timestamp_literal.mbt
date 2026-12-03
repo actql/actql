@@ -1,5 +1,9 @@
 ///|
-fn sql_timestamp_digits(text : String, start : Int, width : Int) -> (Int, Int)? {
+fn sql_timestamp_digits(
+  text : String,
+  start : Int32,
+  width : Int32,
+) -> (Int32, Int32)? {
   let mut end = start
   let mut value = 0
   while end < text.length() && end - start < width {
@@ -18,7 +22,7 @@ fn sql_timestamp_digits(text : String, start : Int, width : Int) -> (Int, Int)? 
 }
 
 ///|
-fn sql_timestamp_offset(text : String, start : Int) -> Int? {
+fn sql_timestamp_offset(text : String, start : Int32) -> Int32? {
   let end = text.length()
   if start == end ||
     (start + 1 == end && (text[start] == 'Z' || text[start] == 'z')) {

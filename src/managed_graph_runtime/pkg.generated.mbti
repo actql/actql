@@ -12,9 +12,9 @@ import {
 }
 
 // Values
-pub fn append_edge(OutputBuilder, Int, Array[@value_admission.CheckedValue], Array[@value_admission.CheckedValue], Array[@value_admission.CheckedValue], Array[@value_admission.CheckedValue]) -> Result[Unit, Issue]
+pub fn append_edge(OutputBuilder, Int32, Array[@value_admission.CheckedValue], Array[@value_admission.CheckedValue], Array[@value_admission.CheckedValue], Array[@value_admission.CheckedValue]) -> Result[Unit, Issue]
 
-pub fn append_node(OutputBuilder, Int, Array[@value_admission.CheckedValue], Array[@value_admission.CheckedValue]) -> Result[Unit, Issue]
+pub fn append_node(OutputBuilder, Int32, Array[@value_admission.CheckedValue], Array[@value_admission.CheckedValue]) -> Result[Unit, Issue]
 
 pub fn append_snapshot_edge(OutputBuilder, @decode_core.Cursor, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, Issue]
 
@@ -42,17 +42,17 @@ pub fn completed_storage_bytes(Completed) -> Int64?
 
 pub fn discard_completed(Completed) -> Bool
 
-pub fn evidence_construction_work(Evidence) -> Int
+pub fn evidence_construction_work(Evidence) -> Int32
 
-pub fn evidence_input_rows(Evidence) -> Int
+pub fn evidence_input_rows(Evidence) -> Int32
 
-pub fn evidence_measured_value_bytes(Evidence) -> Int
+pub fn evidence_measured_value_bytes(Evidence) -> Int32
 
 pub fn evidence_mode(Evidence) -> @managed_graph_storage.Mode
 
-pub fn evidence_retained_value_bytes(Evidence) -> Int
+pub fn evidence_retained_value_bytes(Evidence) -> Int32
 
-pub fn evidence_workspace_slots(Evidence) -> Int
+pub fn evidence_workspace_slots(Evidence) -> Int32
 
 pub fn finish_output(OutputBuilder) -> Result[Completed, Issue]
 
@@ -60,21 +60,21 @@ pub fn finish_output_storage(OutputBuilder, @managed_graph_storage.Storage) -> R
 
 pub fn output_storage_builder(OutputBuilder) -> @managed_graph_storage.Builder?
 
-pub fn output_workspace_slots(OutputBuilder) -> Int
+pub fn output_workspace_slots(OutputBuilder) -> Int32
 
 pub fn prepare_output(@lowering_relation.BoundPrepared, @pipeline_typing.Target, @managed_graph_storage.Mode, @managed_graph_storage.Limits, Int64, () -> Bool) -> Result[OutputBuilder, Issue]
 
-pub fn prepare_producer_read(@lowering_relation.BoundPrepared, Int, @lowering_relation.BoundPrepared, Completed) -> Result[ProducerRead, Issue]
+pub fn prepare_producer_read(@lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared, Completed) -> Result[ProducerRead, Issue]
 
-pub fn prepare_step_read(@lowering_relation.BoundPrepared, Int, Int, Completed) -> Result[ProducerRead, Issue]
+pub fn prepare_step_read(@lowering_relation.BoundPrepared, Int32, Int32, Completed) -> Result[ProducerRead, Issue]
 
 pub fn producer_read_available(ProducerRead) -> Bool
 
 pub fn producer_read_carrier_reference(ProducerRead) -> @managed_carrier_runtime.ProducerReadReference
 
-pub fn producer_read_input_index(ProducerRead) -> Int
+pub fn producer_read_input_index(ProducerRead) -> Int32
 
-pub fn producer_read_matches_operation_input(ProducerRead, @lowering_relation.BoundPrepared, Int, Int) -> Bool
+pub fn producer_read_matches_operation_input(ProducerRead, @lowering_relation.BoundPrepared, Int32, Int32) -> Bool
 
 pub fn producer_read_matches_reference(ProducerRead, CompletionReference) -> Bool
 
@@ -95,13 +95,14 @@ type CompletionReference
 
 type Evidence
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   Lifecycle(@managed_carrier_runtime.Issue)
   Storage(@managed_graph_storage.Issue)
   Producer(@managed_carrier_runtime.ProducerReadIssue)
   InvalidStorageBytes
   Closed
-} derive(Eq, @debug.Debug)
+}
 
 type OutputBuilder
 

@@ -9,7 +9,7 @@ test "nested WITH declarations preserve lexical visibility and range spelling" {
       "WITH `Chosen` AS (SELECT a FROM left_rows) SELECT chosen.a FROM chosen", "WITH chosen AS (WITH `Hidden` AS (SELECT a FROM left_rows) SELECT hidden.a FROM hidden) SELECT a FROM chosen",
     ] {
     let program = match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         set_context(),
         construction_limits(),
@@ -37,7 +37,7 @@ test "hoisted nested WITH producers do not escape their authored scope" {
       "WITH chosen AS (WITH `Hidden` AS (SELECT a FROM left_rows), hidden AS (SELECT a FROM left_rows) SELECT a FROM hidden) SELECT a FROM chosen",
     ] {
     let result = @query.parse_query(text, syntax_limits()).map(query => {
-      compile(query, set_context(), construction_limits())
+      @query_program.compile(query, set_context(), construction_limits())
     })
     assert_true(result is Err(_) || result is Ok(Err(_)), msg=text)
   }
@@ -59,7 +59,7 @@ test "derived SQL and Pipe sources have the same independent checked Program" {
       "SELECT b, a FROM (SELECT a, b FROM left_rows WHERE a > 0) AS chosen", "SELECT b, a FROM (FROM left_rows |> WHERE a > 0 |> SELECT a, b) AS chosen",
       "FROM (FROM left_rows |> WHERE a > 0 |> SELECT a, b) AS chosen |> SELECT b, a",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       set_context(),
       construction_limits(),
@@ -80,7 +80,7 @@ test "derived Pipe projection exposes only its output scope" {
     text in [
       "SELECT a FROM (SELECT a FROM left_rows |> WHERE a > 0) AS chosen", "SELECT chosen.a FROM (FROM left_rows |> SELECT a |> WHERE a > 0) AS chosen",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       set_context(),
       construction_limits(),
@@ -97,7 +97,7 @@ test "derived Pipe projection exposes only its output scope" {
       "SELECT chosen.a FROM (FROM left_rows AS old |> AS fresh |> SELECT old.a) AS chosen",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         set_context(),
         construction_limits(),
@@ -124,7 +124,7 @@ test "derived captured Pipe binds one retained source producer" {
     text in [
       "SELECT id FROM (FROM orders |> WHERE amount > 10) AS chosen", "FROM (FROM orders |> WHERE amount > 10) AS chosen |> SELECT id",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -154,7 +154,7 @@ test "query-expression composition uses the existing checked set and CTE owners"
       "WITH base AS (SELECT a FROM left_rows) SELECT a FROM base UNION ALL SELECT c FROM right_rows",
     ] {
     let program = match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         set_context(),
         construction_limits(),
@@ -181,7 +181,7 @@ test "captured set CTE preserves differing filters after one source capture" {
       "WITH large AS (SELECT id FROM orders WHERE amount > 10), small AS (SELECT id FROM orders WHERE amount < 5) SELECT id FROM large UNION ALL SELECT id FROM small",
     ] {
     let program = match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         context,
         construction_limits(),
@@ -205,7 +205,7 @@ test "captured set CTE preserves differing filters after one source capture" {
     assert_true(
       wire.contains("\"lt\":[{\"field\":\"amount\"},{\"literal\":5}]"),
     )
-    assert_eq(wire.split("\"carrier\":\"relation\"").length(), 2)
+    assert_eq(wire.split("\"carrier\":\"relation\"").count(), 2)
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
       Checked(_) => ()
@@ -223,7 +223,7 @@ test "set composition does not leak source scopes or accept forward dependencies
       "WITH chosen AS (SELECT a FROM left_rows UNION ALL SELECT a FROM chosen) SELECT a FROM chosen",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         set_context(),
         construction_limits(),
@@ -247,7 +247,7 @@ test "captured set CTE matches an independently authored Program" {
     "WITH chosen AS (SELECT id FROM orders WHERE amount > 10 UNION ALL SELECT id FROM orders WHERE amount < 5) SELECT id FROM chosen",
     syntax_limits(),
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     { ..fixture_context(), captured_stage: Some("capture"), },
     construction_limits(),

@@ -34,11 +34,11 @@ let policy_supplement_program : String =
 ///|
 fn request_policy_supplement_fixture(
   environment : @checked.CheckEnvironment,
-  supplied? : Bool = false,
-  effect? : Bool = false,
-  document? : String? = None,
-  current? : () -> Bool = () => true,
-) -> (ClientRequestPreparation[Array[Int]], Array[Int]) {
+  supplied~ : Bool = false,
+  effect~ : Bool = false,
+  document~ : String? = None,
+  current~ : () -> Bool = () => true,
+) -> (ClientRequestPreparation[Array[Int32]], Array[Int32]) {
   let text = if effect {
     policy_supplement_program.replace(
       old="\"results\":{\"out\":{\"from\":\"selected\",\"fields\":[\"id\"]}}}",
@@ -81,21 +81,26 @@ fn request_policy_supplement_fixture(
     @checked.checking_environment_cid(environment) +
     "\",\"aliases\":[]}",
   ).unwrap()
-  prepare_request_original_computation_check(
-    parent,
-    input,
-    environment,
-    publication,
-    [],
-    limits,
-    @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  let checked = Ok(
+    prepare_request_original_computation_check(
+      parent,
+      input,
+      environment,
+      publication,
+      [],
+      limits,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  checked.unwrap()
   (parent, input)
 }
 
 ///|
 fn request_policy_checked_program(
-  parent : ClientRequestPreparation[Array[Int]],
+  parent : ClientRequestPreparation[Array[Int32]],
 ) -> @checked.CheckedProgram raise {
   let child = parent.program_check.unwrap()
   if child.effect_candidate is Some(candidate) {
@@ -110,7 +115,7 @@ fn request_policy_checked_program(
 
 ///|
 fn request_policy_checked_egress(
-  parent : ClientRequestPreparation[Array[Int]],
+  parent : ClientRequestPreparation[Array[Int32]],
 ) -> @checked.SourceExecution raise {
   let program = request_policy_checked_program(parent)
   for index in 0..<@checked.source_execution_count(program) {
@@ -124,7 +129,7 @@ fn request_policy_checked_egress(
 
 ///|
 fn request_policy_supplement_evidence(
-  parent : ClientRequestPreparation[Array[Int]],
+  parent : ClientRequestPreparation[Array[Int32]],
 ) -> @checked.HostRequestValuePolicyEvidence raise {
   // Explicit trusted verification port for this Core component only. It
   // establishes no ordinary Host verification, Source permission or I/O.

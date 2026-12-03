@@ -33,6 +33,11 @@ import {
   "moonbitlang/core/env",
 } for "wbtest"
 
+#cfg(target="native")
+import {
+  "actql/actql/map_capacity",
+}
+
 options(
   "native-stub": [ "store_format_stub.c" ],
   targets: {

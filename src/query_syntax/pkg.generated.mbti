@@ -12,7 +12,7 @@ pub fn after_first_query_operation(Query) -> Query?
 
 pub fn after_graph_calls(Query, current_source? : NamePart?) -> Query
 
-pub fn after_graph_row_calls(Query, Int, current_source? : NamePart?) -> Query?
+pub fn after_graph_row_calls(Query, Int32, current_source? : NamePart?) -> Query?
 
 pub fn after_producer_primary(Query) -> Query
 
@@ -20,19 +20,19 @@ pub fn after_query_bindings(Query) -> Query
 
 pub fn after_relation_generator(Query, NamePart) -> Query?
 
-pub fn anonymous_namespace_geometry(Query) -> (Int, Int, Int, Int, Int)
+pub fn anonymous_namespace_geometry(Query) -> (Int32, Int32, Int32, Int32, Int32)
 
 pub fn anonymous_namespace_may_use_publication(Query) -> Bool
 
 pub fn anonymous_output_context_required(Query) -> Bool
 
-pub fn anonymous_output_star_growth(Query) -> Int
+pub fn anonymous_output_star_growth(Query) -> Int32
 
 pub fn bound_source(Query) -> NamePart?
 
-pub fn command_effect_at(QueryScript, Int) -> CommandEffectClause?
+pub fn command_effect_at(QueryScript, Int32) -> CommandEffectClause?
 
-pub fn command_effect_count(QueryScript) -> Int
+pub fn command_effect_count(QueryScript) -> Int32
 
 pub fn contextual_integer_literal(String, Bool) -> Int64?
 
@@ -40,29 +40,29 @@ pub fn effect_result_continuation(Query, NamePart, has_postlude? : Bool) -> (Que
 
 pub fn exact_integer_literal(String) -> Int64?
 
-pub fn expression_child(Expression, Int) -> Expression?
+pub fn expression_child(Expression, Int32) -> Expression?
 
 pub fn expression_document(Expression) -> @frontend_source_map.Document
 
 pub fn expression_implicit_name(Expression) -> NamePart?
 
-pub fn expression_node(Expression, Int) -> ExpressionNode?
+pub fn expression_node(Expression, Int32) -> ExpressionNode?
 
-pub fn expression_node_count(Expression) -> Int
+pub fn expression_node_count(Expression) -> Int32
 
-pub fn expression_origin(Expression, Int) -> @frontend_source_map.Origin?
+pub fn expression_origin(Expression, Int32) -> @frontend_source_map.Origin?
 
-pub fn expression_root(Expression) -> Int
+pub fn expression_root(Expression) -> Int32
 
-pub fn expression_with_field_bindings(Expression, Array[(Int, NamePart)]) -> Expression?
+pub fn expression_with_field_bindings(Expression, Array[(Int32, NamePart)]) -> Expression?
 
-pub fn expression_work(Expression) -> Int
+pub fn expression_work(Expression) -> Int32
 
 pub fn file_list_selector(Query) -> FileListSelector?
 
-pub fn final_operation_at(Query, Int) -> QueryOperation?
+pub fn final_operation_at(Query, Int32) -> QueryOperation?
 
-pub fn final_operation_count(Query) -> Int
+pub fn final_operation_count(Query) -> Int32
 
 pub fn graph_query(Query) -> GraphQuery?
 
@@ -84,15 +84,15 @@ pub fn is_source_free_scalar_projection(Query) -> Bool
 
 pub fn is_standalone_reference_projection(Query) -> Bool
 
-pub fn join_part_at(Query, Int) -> JoinPart?
+pub fn join_part_at(Query, Int32) -> JoinPart?
 
-pub fn join_part_count(Query) -> Int
+pub fn join_part_count(Query) -> Int32
 
 pub fn observe_selected_query_script(String, QueryLimits, Bool, source_path? : String) -> (Result[QueryScript?, Diagnostic], Int64, Bool)
 
-pub fn operation_at(Query, Int) -> QueryOperation?
+pub fn operation_at(Query, Int32) -> QueryOperation?
 
-pub fn operation_count(Query) -> Int
+pub fn operation_count(Query) -> Int32
 
 pub fn parse_expression(String, ExpressionLimits, source_path? : String) -> Result[Expression, Diagnostic]
 
@@ -114,37 +114,37 @@ pub fn producer_primary(Query) -> ProducerPrimary?
 
 pub fn projection_public_name(Projection) -> NamePart?
 
-pub fn query_binding_at(Query, Int) -> QueryBinding?
+pub fn query_binding_at(Query, Int32) -> QueryBinding?
 
-pub fn query_binding_count(Query) -> Int
+pub fn query_binding_count(Query) -> Int32
 
 pub fn query_document(Query) -> @frontend_source_map.Document
 
 pub fn query_source(Query) -> Tokens
 
-pub fn query_work(Query) -> Int
+pub fn query_work(Query) -> Int32
 
 pub fn relation(Query) -> Array[NamePart]
 
 pub fn relation_alias(Query) -> NamePart?
 
-pub fn rollup_item_count(Query) -> Int
+pub fn rollup_item_count(Query) -> Int32
 
 pub fn same_relation_name(NamePart, NamePart) -> Bool
 
-pub fn scalar_projection_count(Query) -> Int
+pub fn scalar_projection_count(Query) -> Int32
 
 pub fn script_document(QueryScript) -> @frontend_source_map.Document
 
 pub fn script_query(QueryScript) -> Query
 
-pub fn script_work(QueryScript) -> Int
+pub fn script_work(QueryScript) -> Int32
 
-pub fn set_part_at(Query, Int) -> SetPart?
+pub fn set_part_at(Query, Int32) -> SetPart?
 
-pub fn set_part_count(Query) -> Int
+pub fn set_part_count(Query) -> Int32
 
-pub fn sga_argument_origin(SgaCall, Int, @frontend_source_map.Document) -> @frontend_source_map.Origin?
+pub fn sga_argument_origin(SgaCall, Int32, @frontend_source_map.Document) -> @frontend_source_map.Origin?
 
 pub fn sga_predicate_expression(SgaPredicate) -> Expression
 
@@ -156,9 +156,9 @@ pub fn starts_query(String, LexicalLimits, source_path? : String) -> Result[Bool
 
 pub fn starts_sql(String, LexicalLimits, source_path? : String) -> Result[Bool, Diagnostic]
 
-pub fn terminal_command_effect_at(Query, Int) -> CommandEffectClause?
+pub fn terminal_command_effect_at(Query, Int32) -> CommandEffectClause?
 
-pub fn terminal_command_effect_count(Query) -> Int
+pub fn terminal_command_effect_count(Query) -> Int32
 
 pub fn terminal_effect(Query) -> UpdateEffectClause?
 
@@ -170,19 +170,19 @@ pub fn terminal_store_effect(Query) -> StoreEffectClause?
 
 pub fn terminal_table_effect(Query) -> TableEffectClause?
 
-pub fn token_at(Tokens, Int) -> Token?
+pub fn token_at(Tokens, Int32) -> Token?
 
-pub fn token_count(Tokens) -> Int
+pub fn token_count(Tokens) -> Int32
 
-pub fn token_origin(Tokens, Int) -> @frontend_source_map.Origin?
+pub fn token_origin(Tokens, Int32) -> @frontend_source_map.Origin?
 
 pub fn tokenize(String, LexicalLimits, source_path? : String) -> Result[Tokens, Diagnostic]
 
 pub fn tokenize_bytes(Bytes, LexicalLimits, source_path? : String) -> Result[Tokens, Diagnostic]
 
-pub fn usage(Tokens, Resource) -> Int
+pub fn usage(Tokens, Resource) -> Int32
 
-pub fn with_integer_function_context(Query, Int) -> Result[Query, Diagnostic]
+pub fn with_integer_function_context(Query, Int32) -> Result[Query, Diagnostic]
 
 // Errors
 
@@ -202,18 +202,20 @@ pub(all) struct AnalyticCall {
   window : AnalyticWindow
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AnalyticFrame {
   start : FrameBoundary
   end : FrameBoundary
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct AnalyticWindow {
-  reference : (NamePart, Int)?
+  reference : (NamePart, Int32)?
   partition_by : Array[Expression]
   order_by : Array[SortTerm]
   frame : AnalyticFrame?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ArrayElementType {
   Boolean
   String
@@ -221,17 +223,18 @@ pub(all) enum ArrayElementType {
   Timestamp
   Json
   Signed64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CastType {
   Boolean
   String
   Number
   Signed64
   Timestamp
-  Decimal(Int, Int)
+  Decimal(Int32, Int32)
   Array(ArrayElementType)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct CommandEffectClause {
   name : NamePart
@@ -240,24 +243,26 @@ pub(all) struct CommandEffectClause {
   target : Expression
   contract : NamePart
   input : Array[(NamePart, Expression)]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
+#derive(@debug.Debug)
 pub(all) struct Diagnostic {
   issue : Issue
   span : @source_span.Span?
-} derive(@debug.Debug)
+}
 
 type Expression
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExpressionKind {
   Null
   Boolean(Bool)
   Number(String)
   ContextualInteger(Int64?)
   ContextualIntegerReference(Array[NamePart], NamePart)
-  ContextualIntegerCompanion(Int, NamePart?)
+  ContextualIntegerCompanion(Int32, NamePart?)
   StringLiteral(String)
   JsonLiteral(String)
   DateLiteral(String)
@@ -265,32 +270,32 @@ pub(all) enum ExpressionKind {
   TimestampLiteral(String)
   Reference(Array[NamePart])
   ParameterReference(String)
-  Property(Int, NamePart)
-  ArrayOffset(Int, Int, Bool)
-  Unary(String, Int)
-  Binary(String, Int, Int)
-  Call(Array[NamePart], Array[Int])
-  ArrayConstructor(Array[Int], ArrayElementType?)
-  StructConstructor(Array[(NamePart, Int)])
-  Parenthesized(Int)
-  Predicate(String, Array[Int])
-  SearchedCase(Array[(Int, Int)], Int)
-  SimpleCase(Int, Array[(Int, Int)], Int)
-  Cast(Int, CastType)
-  Interval(Int, String)
-} derive(Eq, @debug.Debug)
+  Property(Int32, NamePart)
+  ArrayOffset(Int32, Int32, Bool)
+  Unary(String, Int32)
+  Binary(String, Int32, Int32)
+  Call(Array[NamePart], Array[Int32])
+  ArrayConstructor(Array[Int32], ArrayElementType?)
+  StructConstructor(Array[(NamePart, Int32)])
+  Parenthesized(Int32)
+  Predicate(String, Array[Int32])
+  SearchedCase(Array[(Int32, Int32)], Int32)
+  SimpleCase(Int32, Array[(Int32, Int32)], Int32)
+  Cast(Int32, CastType)
+  Interval(Int32, String)
+}
 
 pub(all) struct ExpressionLimits {
   lexical : LexicalLimits
-  max_nodes : Int
-  max_depth : Int
-  max_work : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_work : Int32
 }
 
 pub struct ExpressionNode {
   kind : ExpressionKind
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 pub(all) enum FileListSelector {
@@ -299,6 +304,7 @@ pub(all) enum FileListSelector {
   Glob(Expression)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FrameBoundary {
   UnboundedPreceding
   CurrentRow
@@ -307,20 +313,22 @@ pub(all) enum FrameBoundary {
   Following(Int64)
   PrecedingParameter(String)
   FollowingParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum GraphConstraint {
   Predicate(Expression)
   Properties(Array[(NamePart, Expression)])
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct GraphConstructor {
   nodes : Array[GraphNodeDefinition]
   edges : Array[GraphEdgeDefinition]
-  start : Int
-  end : Int
-} derive(Eq, @debug.Debug)
+  start : Int32
+  end : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct GraphEdgeDefinition {
   producer : Array[NamePart]
   name : NamePart
@@ -328,7 +336,7 @@ pub(all) struct GraphEdgeDefinition {
   source : GraphEndpointReference
   destination : GraphEndpointReference
   labels : Array[GraphLabel]
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct GraphEdgePattern {
   variable : NamePart?
@@ -338,69 +346,75 @@ pub(all) struct GraphEdgePattern {
   quantified : Bool
   min_hops : Int64
   max_hops : Int64
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct GraphEndpointReference {
   key : Array[NamePart]
   definition : NamePart
   referenced_key : Array[NamePart]?
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct GraphLabel {
   name : NamePart
   properties : GraphPropertySelection
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct GraphNodeDefinition {
   producer : Array[NamePart]
   name : NamePart
   key : Array[NamePart]
   labels : Array[GraphLabel]
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct GraphNodePattern {
   variable : NamePart?
   label : NamePart?
   constraint : GraphConstraint?
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphPathMode {
   Walk
   Trail
   Acyclic
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct GraphPattern {
   path_name : NamePart?
   mode : GraphPathMode
   nodes : Array[GraphNodePattern]
   edges : Array[GraphEdgePattern]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphPropertySelection {
   AllColumns
   AllColumnsExcept(Array[NamePart])
   NoProperties
   Columns(Array[(NamePart, NamePart)])
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct GraphQuery {
   pattern : GraphPattern?
   expectation : @frontend_source_map.Origin?
 }
 
+#derive(Eq)
 pub(all) enum GroupingScope {
   SqlSelect
   SqlSelectAll
-  SqlRollup(Array[Int])
+  SqlRollup(Array[Int32])
   PipeAggregate(Array[NamePart?], Array[NamePart])
-} derive(Eq)
+}
 
 pub(all) struct InferClause {
   contract : NamePart
@@ -419,6 +433,7 @@ pub(all) struct InsertEffectClause {
   values : Array[Expression]?
 }
 
+#derive(@debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   Syntax(String)
@@ -426,7 +441,7 @@ pub(all) enum Issue {
   Source(@frontend_source_map.Issue)
   Lexical(LexicalIssue)
   Limit(Resource)
-} derive(@debug.Debug)
+}
 
 pub(all) struct JoinPart {
   kind : String
@@ -445,12 +460,14 @@ pub(all) struct KeepItem {
   name : NamePart?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum KeyedEffectKind {
   Update
   Upsert
   Delete
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Lexeme {
   Word(String)
   QuotedName(String)
@@ -458,11 +475,12 @@ pub(all) enum Lexeme {
   Numeric(String)
   Parameter(String)
   Operator(String)
-  Symbol(Int)
+  Symbol(Int32)
   Pipe
   End
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LexicalIssue {
   UnexpectedEnd
   UnexpectedToken
@@ -472,19 +490,20 @@ pub(all) enum LexicalIssue {
   UnterminatedComment
   InvalidNumber
   InvalidParameter
-} derive(Eq, @debug.Debug)
-
-pub(all) struct LexicalLimits {
-  max_source_bytes : Int
-  max_tokens : Int
-  max_literal_bytes : Int
-  max_work : Int
 }
 
+pub(all) struct LexicalLimits {
+  max_source_bytes : Int32
+  max_tokens : Int32
+  max_literal_bytes : Int32
+  max_work : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct NamePart {
   value : String
   quoted : Bool
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct NearestClause {
   relation : Array[NamePart]
@@ -539,24 +558,26 @@ pub(all) struct QueryBinding {
   carry_ranges : Bool
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum QueryBindingOrigin {
-  AuthoredWith(NamePart, Int, Int)
+  AuthoredWith(NamePart, Int32, Int32)
   RelationalContinuation
   ScalarSubquery(NamePart?)
   ExistsSubquery(NamePart?)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum QueryInteger {
   Integer(Int64)
   BoundParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct QueryLimits {
   lexical : LexicalLimits
   expression : ExpressionLimits
-  max_syntax_nodes : Int
-  max_cte_count : Int
-  max_work : Int
+  max_syntax_nodes : Int32
+  max_cte_count : Int32
+  max_work : Int32
 }
 
 pub(all) enum QueryOperation {
@@ -589,11 +610,12 @@ pub(all) enum QueryOperation {
 
 type QueryScript
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Resource {
   Tokens
   LiteralBytes
   Work
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct SerializeClause {
   format : String
@@ -612,6 +634,7 @@ pub(all) struct SetPart {
   right : Query
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SgaArgument {
   Producer(NamePart)
   FieldReference(Array[NamePart])
@@ -625,15 +648,16 @@ pub(all) enum SgaArgument {
   ObjectValue(Array[(String, SgaArgument)])
   FieldMapValue(Array[(Array[NamePart], SgaArgument)])
   ListValue(Array[SgaArgument])
-} derive(Eq, @debug.Debug)
+}
 
+#derive(@debug.Debug)
 pub struct SgaCall {
   operation : String
   arguments : Array[(String, SgaArgument)]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
   // private fields
-} derive(@debug.Debug)
+}
 pub impl Eq for SgaCall
 
 pub struct SgaPredicate {
@@ -649,8 +673,8 @@ pub(all) struct ShortCommandEffectClause {
   id : Array[NamePart]
   id_expression : Expression
   input : Array[(NamePart, Expression)]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 pub(all) struct SortTerm {
@@ -670,14 +694,15 @@ pub(all) struct StoreEffectClause {
   name : NamePart?
   target : Array[NamePart]
   set : Array[(NamePart, Expression)]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub struct StringLiteralOrigin {
   raw : Bool
   backslash : Bool
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct TableEffectClause {
   name : NamePart?
@@ -685,12 +710,13 @@ pub(all) struct TableEffectClause {
   allow_replace : Bool
 }
 
+#derive(Eq, @debug.Debug)
 pub struct Token {
   value : Lexeme
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
   string_origin : StringLiteralOrigin?
-} derive(Eq, @debug.Debug)
+}
 
 type Tokens
 
@@ -702,10 +728,11 @@ pub(all) struct UnpivotClause {
   include_nulls : Bool
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum UnpivotRowLabel {
   TextLabel(String)
   IntegerLabel(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct UpdateEffectClause {
   kind : KeyedEffectKind

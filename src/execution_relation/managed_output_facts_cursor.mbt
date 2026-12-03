@@ -13,14 +13,14 @@ priv enum ManagedOutputFactsPhase {
 priv struct ManagedOutputFactsCursor {
   stream : ManagedOutputValues
   facts : ManagedViewOutputFacts
-  validate_column : (Int, ManagedColumnMeasurement) -> Bool
+  validate_column : (Int32, ManagedColumnMeasurement) -> Bool
   index : ManagedRowMeasurements?
-  width : Int
+  width : Int32
   mut phase : ManagedOutputFactsPhase
-  mut column : Int
-  mut work : Int
-  mut bytes : Int
-  mut nodes : Int
+  mut column : Int32
+  mut work : Int32
+  mut bytes : Int32
+  mut nodes : Int32
   mut needs_ordered : Bool
   mut measurement : ManagedOutputIndexCursor?
 }
@@ -28,12 +28,12 @@ priv struct ManagedOutputFactsCursor {
 ///|
 priv struct ManagedOutputIndexCursor {
   index : ManagedRowMeasurements
-  rows : Int
-  width : Int
-  ceiling : Int
+  rows : Int32
+  width : Int32
+  ceiling : Int32
   budget : FixedInputGuardBudget
-  mut row : Int
-  mut column : Int
+  mut row : Int32
+  mut column : Int32
   mut row_started : Bool
 }
 
@@ -41,7 +41,7 @@ priv struct ManagedOutputIndexCursor {
 fn prepare_managed_output_facts_cursor(
   stream : ManagedOutputValues,
   facts : ManagedViewOutputFacts,
-  validate_column : (Int, ManagedColumnMeasurement) -> Bool,
+  validate_column : (Int32, ManagedColumnMeasurement) -> Bool,
   index : ManagedRowMeasurements?,
 ) -> Result[ManagedOutputFactsCursor, ManagedViewOutputIssue] {
   if !stream.open ||
@@ -84,8 +84,8 @@ fn prepare_managed_output_facts_cursor(
 ///|
 fn advance_managed_output_facts_cursor(
   cursor : ManagedOutputFactsCursor,
-  quantum : Int,
-) -> Result[(Bool, Int), ManagedViewOutputIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), ManagedViewOutputIssue] {
   if quantum <= 0 {
     return Err(Closed)
   }
@@ -195,9 +195,9 @@ fn advance_managed_output_facts_cursor(
 ///|
 fn prepare_managed_output_index_cursor(
   index : ManagedRowMeasurements,
-  rows : Int,
-  width : Int,
-  ceiling : Int,
+  rows : Int32,
+  width : Int32,
+  ceiling : Int32,
   budget : FixedInputGuardBudget,
 ) -> Result[ManagedOutputIndexCursor, FixedInputGuardIssue] {
   if (width == 0 && index.count != 0) ||
@@ -219,8 +219,8 @@ fn prepare_managed_output_index_cursor(
 ///|
 fn advance_managed_output_index_cursor(
   cursor : ManagedOutputIndexCursor,
-  quantum : Int,
-) -> Result[(Bool, Int), FixedInputGuardIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), FixedInputGuardIssue] {
   for step in 0..<quantum {
     if cursor.row == cursor.rows {
       return Ok((true, step + 1))

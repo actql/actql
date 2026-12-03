@@ -1,25 +1,27 @@
 ///|
 // Authored field coverage only. A template still needs its actual JoinRight
 // consumers; neither form grants completeness, capacity or execution authority.
+#derive(Eq, Debug)
 pub(all) enum RequestForm {
   DirectForm
   KeyedTemplate
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RequestFormIssue {
   InvalidLimits
   ForeignRequests
   WorkLimit
   PartialCorrelation
-} derive(Eq, Debug)
+}
 
 ///|
 struct RequestFormCheck {
   context : RequestContext
   input : ResolvedInput
   form : RequestForm
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -27,7 +29,7 @@ fn classify_authored_request_form(
   context : RequestContext,
   input : ResolvedInput,
   b : Budget,
-  index : Int,
+  index : Int32,
 ) -> RequestForm raise AcquisitionStop {
   let correlation = @environment.source_request_correlation(
     input.selected.contract,
@@ -70,7 +72,7 @@ fn classify_authored_request_form(
 pub fn check_request_form(
   context : RequestContext,
   input : ResolvedInput,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[RequestFormCheck, RequestFormIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -105,6 +107,6 @@ pub fn request_form_input(v : RequestFormCheck) -> ResolvedInput {
 }
 
 ///|
-pub fn request_form_work(v : RequestFormCheck) -> Int {
+pub fn request_form_work(v : RequestFormCheck) -> Int32 {
   v.work
 }

@@ -441,9 +441,9 @@ test "equal values retain distinct fields and the complete selected policy ident
 ///|
 fn emits(
   w : @capacity_host_witness.Witness,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Bool {
   try {
     let output = @encode.writer(bytes, nodes, depth)

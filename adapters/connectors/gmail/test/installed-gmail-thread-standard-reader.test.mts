@@ -109,7 +109,7 @@ test('generic Source service retains the original connector-selected complete re
   const f=fixture();await f.load();const input=f.implementationInput();
   const installation=Object.freeze({registration:'not-a-dispatch-key'});
   const moon={clientProgramInstalledSourceReaderPolicy:()=>[65536,100000,100],
-    clientProgramInstalledJsonSourceReaderProfile:()=>({$tag:1,_0:installedJsonSourceReaderProfileLimitNames.map(()=>100000)}),
+    clientProgramInstalledJsonSourceReaderProfile:()=>installedJsonSourceReaderProfileLimitNames.map(()=>100000),
     clientProgramInstalledJsonSourceReaderCapacity(){assert.fail('The original complete recipe must not be replaced');}};
   const services=createInstalledHostServices({root:'/UNOPENED',principalId:'component',moon: moon as unknown as HostRuntime,assertCurrent(){}});
   retainInstalledHostServiceInstallation(services,installation,'sha256:'+'a'.repeat(64));
@@ -178,7 +178,7 @@ test('Gmail Source hands its complete original list-get capacity and occurrences
 test('generic Source refuses invalid own construction fields without callbacks or capacity fallback',async()=>{
   const f=fixture();await f.load();const input=f.implementationInput(),installation=Object.freeze({});let observed=0;
   const moon={clientProgramInstalledSourceReaderPolicy:()=>[65536,100000,100],
-    clientProgramInstalledJsonSourceReaderProfile:()=>({$tag:1,_0:installedJsonSourceReaderProfileLimitNames.map(()=>100000)}),
+    clientProgramInstalledJsonSourceReaderProfile:()=>installedJsonSourceReaderProfileLimitNames.map(()=>100000),
     clientProgramInstalledJsonSourceReaderCapacity(){assert.fail('No fallback for an invalid selected construction');}};
   const services=createInstalledHostServices({root:'/UNOPENED',principalId:'component',moon: moon as unknown as HostRuntime,assertCurrent(){}});
   retainInstalledHostServiceInstallation(services,installation,'sha256:'+'a'.repeat(64));

@@ -57,7 +57,7 @@ test "Google scalar spellings preserve complete independently checked Programs" 
     let expected = google_scalar_literal_control(expression)
     for name in names {
       let source = "SELECT " + name + "(" + arguments + ") AS value"
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -94,7 +94,7 @@ test "Google scalar SQL and Pipe calls match one independent field Program" {
       "SELECT STARTS_WITH(status, 'op') AS starts, ENDS_WITH(status, 'en') AS ends, SIGN(amount) AS direction FROM orders",
       "FROM orders |> SELECT STARTS_WITH(status, 'op') AS starts, ENDS_WITH(status, 'en') AS ends, SIGN(amount) AS direction",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       fixture_context(),
       construction_limits(),
@@ -120,7 +120,7 @@ test "Google scalar calls refuse missing and extra arguments before admission" {
     ] {
     let source = "SELECT " + expression + " AS value"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -140,7 +140,7 @@ test "Google scalar calls retain ordinary type refusals even beside NULL" {
       "SIGN(CAST('1.25' AS DECIMAL(8,3)))",
     ] {
     let source = "SELECT " + expression + " AS value"
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -172,7 +172,7 @@ test "Google scalar parameter contracts admit nullable values and reject wrong b
       max_text_bytes: 10000,
     },
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT STARTS_WITH(@p, @q) AS starts, ENDS_WITH(@q, @p) AS ends, SIGN(@n) AS direction",
       syntax_limits(),

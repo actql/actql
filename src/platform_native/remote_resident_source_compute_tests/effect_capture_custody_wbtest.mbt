@@ -30,9 +30,9 @@ fn retained_effect_capture_store(
   preview : @strategy.CapturedEffectPreviewInputs,
   captured : @publication.PublicationContract,
   authority : String,
-  provider? : Bool = false,
-  private_preview? : (String, String)? = None,
-  checkpoint_custody? : Bool = false,
+  provider~ : Bool = false,
+  private_preview~ : (String, String)? = None,
+  checkpoint_custody~ : Bool = false,
 ) -> Unit raise {
   let root_path = @env.get_env_var("ACTQL_TEST_NATIVE_RETAINED_TASK_ROOT").unwrap()
   let child = "effect-capture-custody-" + @env.now().to_string()

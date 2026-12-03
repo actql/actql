@@ -4,9 +4,9 @@ fn fill_fixture(
   contract : String,
   cell : String,
   fill : String,
-  columns? : String = "[\"a\"]",
-  supplied? : @decode.Cursor? = None,
-) -> ProgramOperationFrames {
+  columns~ : String = "[\"a\"]",
+  supplied~ : @decode.Cursor? = None,
+) -> @pipeline_check_context.ProgramOperationFrames {
   let parameters = "{\"p\":{\"type\":\"string\",\"default\":\"x\"},\"n\":" +
     parameter +
     "}"
@@ -20,9 +20,13 @@ fn fill_fixture(
     fill +
     "}}]"
   let requirements = operation_order_fixture(steps, parameters~, supplied~)
-  let orders = link_program_operation_orders(requirements, 10000000, 100).unwrap()
-  let scalars = check_program_operation_scalars(orders, 10000000, 100).unwrap()
-  check_program_operation_frames(scalars, 10000000, 100).unwrap()
+  let orders = @pipeline_check_context.link_program_operation_orders(
+    requirements, 10000000, 100,
+  ).unwrap()
+  let scalars = @pipeline_check_context.check_program_operation_scalars(
+    orders, 10000000, 100,
+  ).unwrap()
+  @pipeline_check_context.check_program_operation_frames(scalars, 10000000, 100).unwrap()
 }
 
 ///|
@@ -44,11 +48,18 @@ test "pivot fill retains admitted scalar decimal and nullable values without con
       ),
     ] {
     let frames = fill_fixture(parameter, contract, cell, "{\"$param\":\"n\"}")
-    let result = check_program_operation_fills(frames, 10000000, 3).unwrap()
-    assert_true(physical_equal(operation_fills_frames(result), frames))
-    assert_eq(operation_fills_count(result), 3)
+    let result = @pipeline_check_context.check_program_operation_fills(
+      frames, 10000000, 3,
+    ).unwrap()
+    assert_true(
+      physical_equal(
+        @pipeline_check_context.operation_fills_frames(result),
+        frames,
+      ),
+    )
+    assert_eq(@pipeline_check_context.operation_fills_count(result), 3)
     for i in 0..<3 {
-      let entry = operation_fill_at(result, i).unwrap()
+      let entry = @pipeline_check_context.operation_fill_at(result, i).unwrap()
       assert_eq(entry.parameter.name, "n")
       assert_true(entry.parameter.origin is Default)
       if entry.parameter.value.value is @value.Decimal(decimal) {
@@ -59,23 +70,30 @@ test "pivot fill retains admitted scalar decimal and nullable values without con
       assert_true(
         @contract.assignable(entry.parameter.value.contract, entry.target, 100),
       )
-      let requirements = operation_orders_requirements(
-        operation_scalars_orders(operation_frames_scalars(frames)),
+      let requirements = @pipeline_check_context.operation_orders_requirements(
+        @pipeline_check_context.operation_scalars_orders(
+          @pipeline_check_context.operation_frames_scalars(frames),
+        ),
       )
       assert_true(
         physical_equal(
           entry.site,
-          operation_requirements_at(requirements, entry.requirement_index).unwrap(),
+          @pipeline_check_context.operation_requirements_at(
+            requirements,
+            entry.requirement_index,
+          ).unwrap(),
         ),
       )
-      let identity = expression_closure_identity(
-        operation_requirements_expressions(requirements),
+      let identity = @pipeline_check_context.expression_closure_identity(
+        @pipeline_check_context.operation_requirements_expressions(requirements),
       )
-      let stages = program_reference_stages(
-        program_sources_references(program_identity_sources(identity)),
+      let stages = @pipeline_check_context.program_reference_stages(
+        @pipeline_check_context.program_sources_references(
+          @pipeline_check_context.program_identity_sources(identity),
+        ),
       )
-      let visit = parameter_visit_at(
-        stage_context_at(stages, entry.site.stage).unwrap(),
+      let visit = @pipeline_check_context.parameter_visit_at(
+        @pipeline_check_context.stage_context_at(stages, entry.site.stage).unwrap(),
         entry.site.producer_visit,
       ).unwrap()
       assert_true(
@@ -85,22 +103,29 @@ test "pivot fill retains admitted scalar decimal and nullable values without con
         ),
       )
     }
-    let work = operation_fills_work(result)
-    assert_true(check_program_operation_fills(frames, work, 3) is Ok(_))
+    let work = @pipeline_check_context.operation_fills_work(result)
     assert_true(
-      check_program_operation_fills(frames, work - 1, 3) is Err(BudgetExceeded),
+      @pipeline_check_context.check_program_operation_fills(frames, work, 3)
+      is Ok(_),
     )
     assert_true(
-      check_program_operation_fills(frames, work, 2) is Err(BudgetExceeded),
+      @pipeline_check_context.check_program_operation_fills(frames, work - 1, 3)
+      is Err(BudgetExceeded),
     )
     assert_true(
-      check_program_operation_fills(frames, -1, 3) is Err(InvalidLimits),
+      @pipeline_check_context.check_program_operation_fills(frames, work, 2)
+      is Err(BudgetExceeded),
     )
     assert_true(
-      check_program_operation_fills(frames, work, -1) is Err(InvalidLimits),
+      @pipeline_check_context.check_program_operation_fills(frames, -1, 3)
+      is Err(InvalidLimits),
     )
-    assert_true(operation_fill_at(result, -1) is None)
-    assert_true(operation_fill_at(result, 3) is None)
+    assert_true(
+      @pipeline_check_context.check_program_operation_fills(frames, work, -1)
+      is Err(InvalidLimits),
+    )
+    assert_true(@pipeline_check_context.operation_fill_at(result, -1) is None)
+    assert_true(@pipeline_check_context.operation_fill_at(result, 3) is None)
   }
 }
 
@@ -113,24 +138,38 @@ test "supplied pivot fill replaces the default without changing its admitted own
     "{\"$param\":\"n\"}",
     supplied=Some(cursor("{\"n\":7}")),
   )
-  let result = check_program_operation_fills(frames, 10000000, 3).unwrap()
+  let result = @pipeline_check_context.check_program_operation_fills(
+    frames, 10000000, 3,
+  ).unwrap()
   for i in 0..<3 {
-    let parameter = operation_fill_at(result, i).unwrap().parameter
+    let parameter = @pipeline_check_context.operation_fill_at(result, i).unwrap().parameter
     assert_true(parameter.origin is Supplied)
     guard parameter.value.value is @value.Number(n) else { abort("number") }
     assert_eq(n, 7.0)
   }
   let boundary = "{\"preceding\":{\"$param\":\"n\"}}"
   let scalars = frame_fixture(boundary, boundary, "1")
-  let frames = check_program_operation_frames(scalars, 10000000, 0).unwrap()
-  let empty = check_program_operation_fills(frames, 10000000, 0).unwrap()
-  assert_eq(operation_fills_count(empty), 0)
+  let frames = @pipeline_check_context.check_program_operation_frames(
+    scalars, 10000000, 0,
+  ).unwrap()
+  let empty = @pipeline_check_context.check_program_operation_fills(
+    frames, 10000000, 0,
+  ).unwrap()
+  assert_eq(@pipeline_check_context.operation_fills_count(empty), 0)
   assert_true(
-    check_program_operation_fills(frames, operation_fills_work(empty), 0)
+    @pipeline_check_context.check_program_operation_fills(
+      frames,
+      @pipeline_check_context.operation_fills_work(empty),
+      0,
+    )
     is Ok(_),
   )
   assert_true(
-    check_program_operation_fills(frames, operation_fills_work(empty) - 1, 0)
+    @pipeline_check_context.check_program_operation_fills(
+      frames,
+      @pipeline_check_context.operation_fills_work(empty) - 1,
+      0,
+    )
     is Err(BudgetExceeded),
   )
 }
@@ -157,12 +196,18 @@ test "pivot empty columns still resolve whole object and array fill parameters" 
       "{\"$param\":\"n\"}",
       columns="[]",
     )
-    let result = check_program_operation_fills(frames, 10000000, 3).unwrap()
-    assert_eq(operation_fills_count(result), 3)
-    let work = operation_fills_work(result)
-    assert_true(check_program_operation_fills(frames, work, 3) is Ok(_))
+    let result = @pipeline_check_context.check_program_operation_fills(
+      frames, 10000000, 3,
+    ).unwrap()
+    assert_eq(@pipeline_check_context.operation_fills_count(result), 3)
+    let work = @pipeline_check_context.operation_fills_work(result)
     assert_true(
-      check_program_operation_fills(frames, work - 1, 3) is Err(BudgetExceeded),
+      @pipeline_check_context.check_program_operation_fills(frames, work, 3)
+      is Ok(_),
+    )
+    assert_true(
+      @pipeline_check_context.check_program_operation_fills(frames, work - 1, 3)
+      is Err(BudgetExceeded),
     )
   }
 }

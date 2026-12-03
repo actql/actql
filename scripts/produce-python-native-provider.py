@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,11 @@ ROOT = Path(__file__).resolve().parents[1]
 ENTRY = 'src/platform_native/installed_arena_entry'
 LIBRARY = 'libactql_native_control.dylib'
 PACKAGE_INPUT = ROOT / 'scripts/python-native-provider-packages.json'
+SCOPED_READ_SOURCE = ROOT / 'packages/python-local-runtime/native/pre-root/prepare_scoped_read.py'
+_scoped_read_spec = importlib.util.spec_from_file_location('scoped_allocator_source', SCOPED_READ_SOURCE)
+assert _scoped_read_spec is not None and _scoped_read_spec.loader is not None
+SCOPED_READ = importlib.util.module_from_spec(_scoped_read_spec)
+_scoped_read_spec.loader.exec_module(SCOPED_READ)
 # Exact ordinary entry dependency closure, including effect_program_binding
 # and the original scoped executor-slot process/descriptor Owner.
 # This is compiler recipe selection, never runtime compatibility or authority.
@@ -263,21 +269,16 @@ def prepare_allocator_source(moon_home: Path, destination: Path,
         raise ValueError('Explicit Native allocator source selection is required')
     if not scoped_read:
         return None, {'kind': 'selected-stock', 'toolchain_unchanged': True}
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('scoped_allocator_source',
-        ROOT / 'packages/python-local-runtime/native/pre-root/prepare_scoped_read.py')
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
     selected = destination / 'derived-read-source'
-    record = module.prepare(moon_home, selected)
+    record = SCOPED_READ.prepare(moon_home, selected)
     return selected, {'kind': 'derived-scoped-read',
         'patch_sha256': record['patch_sha256'], 'recipe_sha256': record['recipe_sha256'],
         'outputs': record['outputs'], 'toolchain_unchanged': True,
         'installed_supplier': False, 'normal_profile': None}
 
 def provider_c_sources(emitted: Path, moon_home: Path, allocator: Path | None,
-                       *, python_initial_control: bool) -> list[tuple[Path, str]]:
+                       *, python_initial_control: bool,
+                       runtime_sources: tuple[str, ...]) -> list[tuple[Path, str]]:
     """Select one provider and its image adapter in the same final library."""
     c_sources = [(emitted, 'original')]
     # Same ordinary Native foreign closure. Only host_bootstrap supplies the
@@ -298,8 +299,8 @@ def provider_c_sources(emitted: Path, moon_home: Path, allocator: Path | None,
         c_sources.append((ROOT / 'src/platform_native/host_bootstrap/python_initial_platform.c',
                           'python_initial_platform'))
     runtime_source = allocator if allocator is not None else moon_home / 'lib/runtime'
-    c_sources += [(runtime_source / (name + '.c'), 'runtime-' + name)
-                  for name in ('backtrace', 'env', 'runtime', 'sync_io', 'utf')]
+    c_sources += [(runtime_source / name, 'runtime-' + Path(name).stem)
+                  for name in runtime_sources]
     return c_sources
 
 
@@ -381,11 +382,16 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
                    if path.is_file() and path.suffix in ('.c', '.h', '.inc')]
     inputs += [original(ROOT / 'vendor/duckdb/1.4.3' / name)
                for name in ('duckdb.h', 'LICENSE', 'manifest.json')]
+    inputs += [original(SCOPED_READ_SOURCE),
+               original(SCOPED_READ_SOURCE.with_name('scoped-read-source.json'))]
+    runtime_originals = SCOPED_READ.scoped_runtime_originals(
+        moonbit=moon_home if allocator is None else None)
     if allocator is not None:
+        if any(allocator_record['outputs'].get(name) != identity
+               for name, identity in runtime_originals.items()):
+            raise ValueError('Selected scoped runtime source differs from its original')
         inputs += [original(path) for path in sorted(allocator.iterdir()) if path.is_file()]
-        candidate = ROOT / 'packages/python-local-runtime/native/pre-root'
-        inputs += [original(candidate / name) for name in (
-            'scoped-read-source.json', 'scoped-read-review.patch', 'prepare_scoped_read.py')]
+        inputs.append(original(SCOPED_READ_SOURCE.with_name('scoped-read-review.patch')))
     inputs += [original(moon_home / name) for name in
                ('bin/moon', 'bin/moonc', 'lib/libmoonbitrun.o', 'lib/libbacktrace.a')]
     inputs += [original(path) for path in sorted((moon_home / 'lib/core/_build/native/release/bundle').rglob('*'))
@@ -398,7 +404,8 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         run(command)
     emitted = generated / 'native/debug/build/platform_native/installed_arena_entry/installed_arena_entry.c'
     c_sources = provider_c_sources(emitted, moon_home, allocator,
-                                   python_initial_control=initial is not None)
+                                   python_initial_control=initial is not None,
+                                   runtime_sources=tuple(runtime_originals))
     objects = []
     compiler_inputs = []
     for path, name in c_sources:
@@ -457,7 +464,6 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     (destination / 'link-command.json').write_text(json.dumps(link, indent=2) + '\n')
     run(link)
     # Reuse the existing Mach-O target/system-dependency inspector, without load.
-    import importlib.util
     spec = importlib.util.spec_from_file_location('local_runtime_recipe', ROOT / 'scripts/prepare-python-local-runtime.py')
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

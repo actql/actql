@@ -12,7 +12,7 @@ type CompilerObservation = {inputs: string[]; flags: string[]; backend: string};
 type CompilerPlan = NonNullable<ReturnType<typeof compilerModule.nativeCoreCObjectCommands>>;
 import {nativeRuntimeReaderCustodyFixture, nativeRuntimeReaderCustodyCacheInput} from './native-runtime-reader-custody-fixture.mjs';
 
-test('the pinned Moon ordinary release command reaches the closed Darwin cache planner',
+test('the closed Darwin cache planner leaves the pinned Moon split compile command to its original driver',
   {skip: process.platform !== 'darwin'}, t => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-moon-cache-command-')));
     t.after(() => rmSync(root, {recursive: true, force: true}));
@@ -25,30 +25,37 @@ test('the pinned Moon ordinary release command reaches the closed Darwin cache p
     // Capture the actual original argv at Moon's normal PATH-selected cc,
     // rather than parsing dry-run quoting or using the different MOON_CC plan.
     // Refuse before C compilation; this never produces or executes a test exe.
-    writeFileSync(join(tools, 'cc'), '#!' + process.execPath + '\n' +
-      '(async()=>{const {writeFileSync}=await import("node:fs");' +
-      `const {nativeCoreCObjectCommands}=await import(${JSON.stringify(module)});` +
-      'const args=process.argv.slice(2);' +
-      'if(!args.some(x=>/\\.(?:internal|whitebox|blackbox)_test\\.c$/u.test(x))){' +
-      'const {spawnSync}=await import("node:child_process");' +
-      'const r=spawnSync("/usr/bin/cc",args,{stdio:"inherit"});' +
-      'if(r.signal)process.kill(process.pid,r.signal);process.exit(r.status??1);}' +
-      `writeFileSync(${JSON.stringify(captured)},JSON.stringify({args,` +
-      'plan:nativeCoreCObjectCommands(process.cwd(),"/usr/bin/cc",args)}));process.exit(23);})();\n', {mode: 0o700});
+    writeFileSync(join(tools, 'capture.mjs'), `#!${process.execPath}
+import {writeFileSync} from 'node:fs';
+import {nativeCoreCObjectCommands} from ${JSON.stringify(module)};
+const args = process.argv.slice(2);
+writeFileSync(${JSON.stringify(captured)}, JSON.stringify({
+  args, plan: nativeCoreCObjectCommands(process.cwd(), '/usr/bin/cc', args),
+}));
+process.exit(23);
+`, {mode: 0o700});
+    // A cold RC1 plan also compiles the runtime C objects. Only start Node
+    // for the generated test C whose arguments the fixture observes.
+    writeFileSync(join(tools, 'cc'), `#!/bin/sh
+for arg do
+  case "$arg" in
+    *.internal_test.c|*.whitebox_test.c|*.blackbox_test.c)
+      exec "\${0%/*}/capture.mjs" "$@" ;;
+  esac
+done
+exec /usr/bin/cc "$@"
+`, {mode: 0o700});
     symlinkSync(realpathSync('/usr/bin/ar'), join(tools, 'ar'));
     const env: NodeJS.ProcessEnv = {...process.env, PATH: tools + delimiter + process.env.PATH, MOONBIT_NEW_NATIVE: '0'};
     delete env.MOON_CC;
     const result = spawnSync(join(process.env.MOON_HOME!, 'bin/moon'),
       ['test', '--target', 'native', '--release', '--strip', '-j', '1'],
-      {cwd: root, encoding: 'utf8', timeout: 10000, env});
+      {cwd: root, encoding: 'utf8', timeout: 30000, env});
     assert.ifError(result.error); assert.notEqual(result.status, 0, 'the capture port intentionally refuses before C compilation');
     assert(existsSync(captured), result.stderr);
     const {args, plan} = JSON.parse(readFileSync(captured) as unknown as string) as {args: string[]; plan?: CompilerPlan};
-    assert(plan, JSON.stringify(args));
-    assert(args.includes('-DMOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC'));
-    assert(args.some(arg => arg.endsWith('/libmoonbitrun.o')));
-    assert(plan.compile.includes('-O0')); assert(!plan.compile.includes('-O2'));
-    assert(plan.link.includes('-O0')); assert.equal(plan.compile[0], '-c');
+    assert(args.includes('-c'), 'Observe the actual compiler-owned compile step');
+    assert.equal(plan, undefined, 'A compile step is not a combined compile and link command');
   });
 
 test('Reader compiler cache inputs refuse changed physical or recipe data without keying fresh library identities',
@@ -167,7 +174,7 @@ test('Native Core C profile changes only the default optimization of one generat
   ]) assert.strictEqual(nativeCoreCArguments(root, args), args);
 });
 
-test('Native Core compiler PATH routing retains package C++/stub drivers and the original mimalloc runtime plan', t => {
+test('Native Core compiler PATH routing retains package C++/stub drivers and the original compiler inputs', t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-native-cc-routing-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   for (const name of ['plain', 'custom', 'scratch']) mkdirSync(join(root, name));
@@ -188,8 +195,7 @@ test('Native Core compiler PATH routing retains package C++/stub drivers and the
     assert.ifError(result.error);assert.equal(result.status, 0, result.stderr);
     const lines = result.stdout.split('\n');
     const command = lines.find(line => line.includes('/plain/plain.internal_test.c') && !line.includes('moonc'));
-    assert(command);assert(command.includes('libmoonbitrun.o'));
-    assert(command.includes('MOONBIT_ALLOCATOR_MIMALLOC'));
+    assert(command);
     return {command, overrides: lines.filter(line =>
       line.includes(driver + ' ') || line.includes('c++ ') && line.includes('helper'))};
   };

@@ -1,6 +1,6 @@
 ///|
 test "valid nested calls retain an expression construction budget diagnostic" {
-  let context = bind_query_context(
+  let context = @source_frontend.bind_query_context(
     [],
     "sha256:" + "1".repeat(64),
     program_id="public.expression.budget",
@@ -10,11 +10,11 @@ test "valid nested calls retain an expression construction budget diagnostic" {
     "1" +
     ", 1)".repeat(40) +
     " AS n"
-  let formats : Array[Format] = [Sql, Text]
+  let formats : Array[@source_frontend.Format] = [Sql, Text]
   for format in formats {
-    assert_true(parse_query(source, format) is Ok(_))
+    assert_true(@source_frontend.parse_query(source, format) is Ok(_))
     assert_true(
-      lower(source, format, Some(context))
+      @source_frontend.lower(source, format, Some(context))
       is Err(QueryLowering(Expression({ issue: Construction(DepthLimit), .. }))),
     )
   }

@@ -1,30 +1,33 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct TimestampPatternLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TimestampPatternIssue {
   InvalidLimits
   BudgetExceeded
-  MissingPolicy(Int)
-  MissingBindings(Int)
-  InvalidSite(Int)
-  InvalidPatternValue(Int)
-  PatternCeiling(Int)
-  Pattern(Int, @timestamp.Issue)
-} derive(Eq, Debug)
+  MissingPolicy(Int32)
+  MissingBindings(Int32)
+  InvalidSite(Int32)
+  InvalidPatternValue(Int32)
+  PatternCeiling(Int32)
+  Pattern(Int32, @timestamp.Issue)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct TimestampPatternUsage {
-  work : Int
-  text_bytes : Int
-  ast_bytes : Int
-  ast_nodes : Int
-} derive(Eq, Debug)
+  work : Int32
+  text_bytes : Int32
+  ast_bytes : Int32
+  ast_nodes : Int32
+}
 
 ///|
 struct TimestampPatternResolution {
@@ -43,7 +46,7 @@ struct TimestampPatternChecks {
 
 ///|
 priv struct TimestampBudget {
-  mut work : Int
+  mut work : Int32
 }
 
 ///|
@@ -54,7 +57,7 @@ priv suberror TimestampStop {
 ///|
 fn timestamp_spend(
   budget : TimestampBudget,
-  count : Int,
+  count : Int32,
 ) -> Unit raise TimestampStop {
   if count > budget.work {
     raise TimestampStop(BudgetExceeded)
@@ -65,7 +68,7 @@ fn timestamp_spend(
 ///|
 fn[T] timestamp_decoded(
   value : Result[T, @decode.Issue],
-  index : Int,
+  index : Int32,
 ) -> T raise TimestampStop {
   match value {
     Ok(v) => v
@@ -77,7 +80,7 @@ fn[T] timestamp_decoded(
 fn timestamp_argument(
   site : ExpressionValidationSite,
   operation : String,
-  index : Int,
+  index : Int32,
   budget : TimestampBudget,
 ) -> (String, @parameter.BoundParameter?) raise TimestampStop {
   timestamp_spend(budget, 1)
@@ -187,7 +190,7 @@ pub fn check_timestamp_patterns(
             max_pattern_bytes: source.length(),
             max_components: budget.work,
             max_ast_bytes: limits.max_ast_bytes - ast_bytes,
-            max_ast_nodes: Int::min(
+            max_ast_nodes: Int32::min(
               limits.max_ast_nodes - ast_nodes,
               budget.work,
             ),
@@ -227,14 +230,14 @@ pub fn timestamp_pattern_context(
 }
 
 ///|
-pub fn timestamp_pattern_count(v : TimestampPatternChecks) -> Int {
+pub fn timestamp_pattern_count(v : TimestampPatternChecks) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn timestamp_pattern_at(
   v : TimestampPatternChecks,
-  index : Int,
+  index : Int32,
 ) -> TimestampPatternResolution? {
   v.entries.get(index)
 }

@@ -33,7 +33,7 @@ pub fn combination_valid(
 }
 
 ///|
-pub fn requirement_max_arity(kind : String) -> Int? {
+pub fn requirement_max_arity(kind : String) -> Int32? {
   match kind {
     "run_scope" => Some(1)
     "read_access" => Some(1)

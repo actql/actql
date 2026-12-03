@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramExtensionIssue {
   InvalidLimits
   BudgetExceeded
-  EnforcedProof(Int)
+  EnforcedProof(Int32)
   Arithmetic(ClosureIssue)
   Program(ProgramClosureIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Append ordinary admitted proof bodies to a closed claim collection. Existing

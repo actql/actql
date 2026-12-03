@@ -3,7 +3,7 @@
 /// Predicates are lowered once in authored pattern order.
 struct PreparedSequenceMatch {
   owner : BoundPrepared
-  step : Int
+  step : Int32
   checked : @relation.CheckedSequence
   predicates : Array[Expression]
   within : Int64
@@ -25,8 +25,8 @@ pub(all) enum SequenceMatchIssue {
 fn resolve_sequence_count(
   owner : BoundPrepared,
   value : @relation.CountValue?,
-  remaining_names : Int,
-) -> Result[(Int64?, Int, Int), SequenceMatchIssue] {
+  remaining_names : Int32,
+) -> Result[(Int64?, Int32, Int32), SequenceMatchIssue] {
   match value {
     None => Ok((None, 0, 0))
     Some(@relation.Literal(value)) => Ok((Some(value), 0, 0))
@@ -51,12 +51,12 @@ fn resolve_sequence_count(
 ///|
 fn prepare_sequence_match(
   owner : BoundPrepared,
-  step : Int,
-  max_entries~ : Int,
-  max_name_bytes~ : Int,
+  step : Int32,
+  max_entries~ : Int32,
+  max_name_bytes~ : Int32,
   expressions~ : ExpressionLimits,
 ) -> Result[
-  (PreparedSequenceMatch, Int, Int, ExpressionLimits),
+  (PreparedSequenceMatch, Int32, Int32, ExpressionLimits),
   SequenceMatchIssue,
 ] {
   if max_entries < 0 || max_name_bytes < 0 {
@@ -168,7 +168,7 @@ pub fn sequence_match_owner(value : PreparedSequenceMatch) -> BoundPrepared {
 }
 
 ///|
-pub fn sequence_match_step(value : PreparedSequenceMatch) -> Int {
+pub fn sequence_match_step(value : PreparedSequenceMatch) -> Int32 {
   value.step
 }
 
@@ -178,14 +178,14 @@ pub fn sequence_match_input(value : PreparedSequenceMatch) -> String {
 }
 
 ///|
-pub fn sequence_match_key_count(value : PreparedSequenceMatch) -> Int {
+pub fn sequence_match_key_count(value : PreparedSequenceMatch) -> Int32 {
   @relation.sequence_keys(value.checked).length()
 }
 
 ///|
 pub fn sequence_match_key_at(
   value : PreparedSequenceMatch,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   @relation.sequence_keys(value.checked).get(index).map(key => key.field)
 }
@@ -208,14 +208,14 @@ pub fn sequence_match_uses_timestamp(value : PreparedSequenceMatch) -> Bool {
 }
 
 ///|
-pub fn sequence_match_pattern_count(value : PreparedSequenceMatch) -> Int {
+pub fn sequence_match_pattern_count(value : PreparedSequenceMatch) -> Int32 {
   value.predicates.length()
 }
 
 ///|
 pub fn sequence_match_pattern_label(
   value : PreparedSequenceMatch,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @relation.sequence_pattern_at(value.checked, index).map(part => part.label)
 }
@@ -223,7 +223,7 @@ pub fn sequence_match_pattern_label(
 ///|
 pub fn sequence_match_predicate(
   value : PreparedSequenceMatch,
-  index : Int,
+  index : Int32,
 ) -> Expression? {
   value.predicates.get(index)
 }

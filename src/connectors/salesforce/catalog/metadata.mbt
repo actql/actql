@@ -2,14 +2,15 @@
 /// Bounded parsing limits for one authenticated Salesforce describe response.
 /// This projection is metadata, not execution authority or a complete Catalog.
 pub(all) struct DescribeLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_fields : Int
-  max_name_units : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_fields : Int32
+  max_name_units : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DescribeIssue {
   InvalidLimits
   BudgetExceeded
@@ -17,7 +18,7 @@ pub(all) enum DescribeIssue {
   ResourceMismatch
   DuplicateField(String)
   InvalidField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct FieldMetadata {
@@ -39,8 +40,8 @@ pub struct FieldMetadata {
   compound_field_name : String?
   // The described total digits and fractional digits of a Number, Currency or Percent field;
   // none for any other type.
-  precision : Int?
-  scale : Int?
+  precision : Int32?
+  scale : Int32?
 }
 
 ///|
@@ -131,7 +132,7 @@ fn references(
 
 ///|
 /// A described digit count: a non-negative integer up to 1000.
-fn digit_count(object : @decode.ObjectView, name : String) -> Int?? {
+fn digit_count(object : @decode.ObjectView, name : String) -> Int32?? {
   guard @decode.lookup(object, name) is Some(value) else { return Some(None) }
   match @decode.safe_integer(value) {
     Ok(count) if count >= 0L && count <= 1000L => Some(Some(count.to_int()))

@@ -10,8 +10,8 @@ struct GroupOrders {
   consumer : CheckedStep
   input : Target
   orders : Array[AggregateOrder?]
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -25,18 +25,18 @@ pub fn group_orders_input(v : GroupOrders) -> Target {
 }
 
 ///|
-pub fn group_orders_count(v : GroupOrders) -> Int {
+pub fn group_orders_count(v : GroupOrders) -> Int32 {
   v.orders.length()
 }
 
 ///|
 /// Unordered aggregates and invalid indices have no local order entry.
-pub fn group_order_at(v : GroupOrders, index : Int) -> AggregateOrder? {
+pub fn group_order_at(v : GroupOrders, index : Int32) -> AggregateOrder? {
   v.orders.get(index).bind(x => x)
 }
 
 ///|
-pub fn group_orders_usage(v : GroupOrders) -> (Int, Int) {
+pub fn group_orders_usage(v : GroupOrders) -> (Int32, Int32) {
   (v.work, v.text)
 }
 
@@ -60,9 +60,9 @@ pub fn aggregate_order_inherited(v : AggregateOrder) -> LogicalOrder? {
 /// not resolve group output order, execute filters, or validate result limits.
 pub fn resolve_group_orders(
   p : CheckedPipeline,
-  index : Int,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  index : Int32,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[GroupOrders, Issue] {
   try {
     if max_work < 0 || max_text_bytes < 0 {

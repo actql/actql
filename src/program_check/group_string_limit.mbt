@@ -64,7 +64,7 @@ fn prepare_program_group_string_limits(
   identity_charge(remaining, units.length())
   let result = Array::makei(units.length(), _ => [])
   let closure = @context.stage_requirement_operations(requirements)
-  let seen : Map[(Int, Int, String), Bool] = Map([])
+  let seen : Map[(Int32, Int32, String), Bool] = Map([])
   for index in 0..<@context.operation_closure_count(closure) {
     identity_charge(remaining, 1)
     guard @context.operation_closure_at(closure, index)
@@ -102,16 +102,16 @@ fn prepare_program_group_string_limits(
 ///|
 pub fn unit_group_string_limit_count(
   program : CheckedProgram,
-  stage : Int,
-) -> Int? {
+  stage : Int32,
+) -> Int32? {
   program.group_string_limits.get(stage).map(v => v.length())
 }
 
 ///|
 pub fn unit_group_string_limit_at(
   program : CheckedProgram,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> GroupStringLimit? {
   program.group_string_limits.get(stage).bind(v => v.get(index))
 }

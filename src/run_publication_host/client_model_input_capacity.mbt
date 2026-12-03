@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientModelInputCapacityIssue {
   ForeignCallScope
   ForeignInput
   Read(ClientModelReadPreparationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // Join original read custody to the exact live mapped-input owner. The caller

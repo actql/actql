@@ -30,9 +30,9 @@ test "completed Whole scan adopts its original identity before metadata on the s
 ///|
 fn run_original_source_completion(
   installed_rows : Bool,
-  distinct_requests? : Bool = false,
-  audit_scan_retention? : Bool = false,
-  scan_whole_source? : Bool = false,
+  distinct_requests~ : Bool = false,
+  audit_scan_retention~ : Bool = false,
+  scan_whole_source~ : Bool = false,
 ) -> Unit raise {
   // Installation-owned policy leaves are outside each lookup's cached bodies,
   // just as in ordinary publication. Use their real preimages and identities.
@@ -646,10 +646,10 @@ fn run_original_source_completion(
         .length()
     }
     assert_true(exact_references > 0)
-    let quotes : Array[(Int, Int, Int)] = []
-    let emissions : Array[(Int, Int)] = []
-    let tables : Array[(Int, Int64, Int64)] = []
-    let measurements : Array[(Int, Int)] = []
+    let quotes : Array[(Int32, Int32, Int32)] = []
+    let emissions : Array[(Int32, Int32)] = []
+    let tables : Array[(Int32, Int64, Int64)] = []
+    let measurements : Array[(Int32, Int32)] = []
     let measurements_before_table = Ref(0)
     let collected = client_keyed_lookup_native_dependency_bodies(
       lookup,

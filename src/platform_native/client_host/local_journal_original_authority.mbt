@@ -6,7 +6,7 @@
 // neither a successful metadata lookup nor a returned lease pays this cost.
 fn NativeLocalJournalCapture::retain_effect_journal_route_controls(
   self : NativeLocalJournalCapture,
-  additional_controls? : Int64 = 0L,
+  additional_controls~ : Int64 = 0L,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.closing && self.original_resources is Some(resources) else {
     return Err(OriginalResourceScopePending)
@@ -17,7 +17,7 @@ fn NativeLocalJournalCapture::retain_effect_journal_route_controls(
 ///|
 fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
   self : Self,
-  additional_controls? : Int64 = 0L,
+  additional_controls~ : Int64 = 0L,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.interrupted &&
     self.active_phase is Some(@arena.HostRead) &&
@@ -93,7 +93,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
     ],
     NativeClientJournalOperationAccess,
   ) -> Result[T, NativeLocalAdoptionIssue],
-  installation_written? : Ref[Bool]? = None,
+  installation_written~ : Ref[Bool]? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   if self.closing || self.read_operation_issue is Some(_) {
     return Err(
@@ -185,7 +185,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
       _,
       Err(
         Epoch(JournalStepFailed(_, _))
-        | Journal(JournalStepFailed(_, _) | Epoch(JournalStepFailed(_, _)))
+        | Journal(JournalStepFailed(_, _) | Epoch(JournalStepFailed(_, _))),
       ),
     ) => {
       self.read_operation_issue = Some(issue)

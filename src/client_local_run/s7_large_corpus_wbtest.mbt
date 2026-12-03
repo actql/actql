@@ -1,9 +1,9 @@
 ///|
 fn assert_s7_large_managed_refusal(
   source_text : String,
-  task : Int,
-  step : Int,
-  values_max_rows? : Int? = None,
+  task : Int32,
+  step : Int32,
+  values_max_rows~ : Int32? = None,
 ) -> Unit raise {
   exercise_original_s7_memory_refusal(
     source_text,
@@ -16,7 +16,7 @@ fn assert_s7_large_managed_refusal(
 fn assert_s7_large_start_capacity_refusal(
   source_text : String,
   cause : String,
-  values_max_rows? : Int? = None,
+  values_max_rows~ : Int32? = None,
 ) -> Unit raise {
   exercise_original_s7_memory_refusal(
     source_text,
@@ -28,7 +28,7 @@ fn assert_s7_large_start_capacity_refusal(
 ///|
 fn assert_s7_large_join_profile_refusal(
   source_text : String,
-  extent : Int,
+  extent : Int32,
 ) -> Unit raise {
   let report = original_s7_check_report(source_text)
   guard report.get("runnable") is Some(Object(runnable)) else {

@@ -1,5 +1,5 @@
 ///|
-fn keyed_file_reference_wire(identity? : String = "d") -> String {
+fn keyed_file_reference_wire(identity~ : String = "d") -> String {
   "{\"$actql_ref\":\"resource\",\"authority_scope_cid\":\"sha256:" +
   "b".repeat(64) +
   "\",\"boundary_cid\":\"sha256:" +
@@ -124,8 +124,12 @@ fn keyed_file_declared_catalog() -> (
 
 ///|
 fn keyed_file_checked_owner(
-  filtered? : Bool = false,
-) -> (@lower.BoundPrepared, KeyedSourceFacts, @rowhost.RowDeclaredView) raise {
+  filtered~ : Bool = false,
+) -> (
+  @lower.BoundPrepared,
+  @sourceview_resolution.KeyedSourceFacts,
+  @rowhost.RowDeclaredView,
+) raise {
   let (declaration, catalog) = keyed_file_declared_catalog()
   let body = if filtered {
     (
@@ -137,14 +141,17 @@ fn keyed_file_checked_owner(
     )
   }
   let inputs = fixture_inputs("{}", stage_bodies=Some(body))
-  let resolved = resolve(inputs, catalog, caps()).unwrap()
-  let prepared = prepare_pipeline_inputs(resolved, 1000000).unwrap()
+  let resolved = @sourceview_resolution.resolve(inputs, catalog, caps()).unwrap()
+  let prepared = @sourceview_resolution.prepare_pipeline_inputs(
+    resolved, 1000000,
+  ).unwrap()
   // Select registrations by their actual declaration names, not incidental
   // source-input collection order.
   let registrations = []
   for name in ["files", "contents"] {
-    for i in 0..<pipeline_input_count(prepared, 0).unwrap() {
-      let entry = pipeline_input_at(prepared, 0, i).unwrap()
+    for
+      i in 0..<@sourceview_resolution.pipeline_input_count(prepared, 0).unwrap() {
+      let entry = @sourceview_resolution.pipeline_input_at(prepared, 0, i).unwrap()
       if entry.0 == name {
         registrations.push(entry)
       }
@@ -162,7 +169,7 @@ fn keyed_file_checked_owner(
       max_direct_text_bytes: 1000000,
     },
   ).unwrap()
-  let attached = attach_pipeline_inputs(
+  let attached = @sourceview_resolution.attach_pipeline_inputs(
     prepared,
     @stages.operations_stage_at(operations, 0).unwrap(),
     1000000,
@@ -174,21 +181,31 @@ fn keyed_file_checked_owner(
     max_text_bytes: 1000000,
     max_depth: 100,
   }).unwrap()
-  let uses = collect_pipeline_uses(attached, results, 1000000).unwrap()
-  let context = prepare_requests(resolved, request_slots(inputs), 1000000).unwrap()
-  let parameters = prepare_request_parameters(
+  let uses = @sourceview_resolution.collect_pipeline_uses(
+    attached, results, 1000000,
+  ).unwrap()
+  let context = @sourceview_resolution.prepare_requests(
+    resolved,
+    request_slots(inputs),
+    1000000,
+  ).unwrap()
+  let parameters = @sourceview_resolution.prepare_request_parameters(
     context,
     supplied_values(inputs, "{}"),
     1000000,
   ).unwrap()
-  let requests = check_pipeline_requests(uses, parameters, request_caps()).unwrap()
-  let joined = check_keyed_joins(requests, 1000000).unwrap()
+  let requests = @sourceview_resolution.check_pipeline_requests(
+    uses,
+    parameters,
+    request_caps(),
+  ).unwrap()
+  let joined = @sourceview_resolution.check_keyed_joins(requests, 1000000).unwrap()
   let facts = @environment.check_lookup_capacities(
-    pipeline_catalog_references(prepared),
+    @sourceview_resolution.pipeline_catalog_references(prepared),
     { max_work: 1000000, max_facts: 100, },
   ).unwrap()
-  let facts = keyed_facts_at(
-    check_keyed_facts(joined, facts, 1000000).unwrap(),
+  let facts = @sourceview_resolution.keyed_facts_at(
+    @sourceview_resolution.check_keyed_facts(joined, facts, 1000000).unwrap(),
     0,
   ).unwrap()
   let lowered = @lower.prepare(
@@ -202,7 +219,7 @@ fn keyed_file_checked_owner(
   ).unwrap()
   let owner = @lower.bind_parameters(
     lowered,
-    Some(request_parameter_values(parameters)),
+    Some(@sourceview_resolution.request_parameter_values(parameters)),
     max_parameters=100,
     max_name_bytes=10000,
   ).unwrap()
@@ -216,12 +233,12 @@ fn keyed_file_checked_owner(
 ///|
 fn keyed_file_request_fixture(
   owner : @lower.BoundPrepared,
-  facts : KeyedSourceFacts,
+  facts : @sourceview_resolution.KeyedSourceFacts,
   issuer : @value.ReferenceIssuer,
-  occurrences? : Int = 1,
-) -> (KeyedRowRequest, @execution.CapturedRows) raise {
-  let join = keyed_source_join(facts)
-  guard keyed_join_left(join) is @pipeline.Input(index) else {
+  occurrences~ : Int32 = 1,
+) -> (@sourceview_resolution.KeyedRowRequest, @execution.CapturedRows) raise {
+  let join = @sourceview_resolution.keyed_source_join(facts)
+  guard @sourceview_resolution.keyed_join_left(join) is @pipeline.Input(index) else {
     fail("left port")
   }
   let schema = @lower.preparation_input_schema(
@@ -275,7 +292,7 @@ fn keyed_file_request_fixture(
   ).unwrap()
   let mut complete = None
   for _ in 0..<10000 {
-    match advance_keyed_row_request(cursor) {
+    match @sourceview_resolution.advance_keyed_row_request(cursor) {
       KeyedRowRequestContinue => ()
       KeyedRowRequestComplete(request) => {
         complete = Some(request)
@@ -402,10 +419,10 @@ test "keyed physical RowRun retains exact right input and pending cleanup on the
   assert_eq(retained_usage.reserved_execution_bytes, 0L)
   @rowhost.retain_keyed_row_run(run).unwrap() |> ignore
   assert_eq(@resources.ledger_usage(ledger), retained_usage)
-  let join = keyed_source_join(facts)
+  let join = @sourceview_resolution.keyed_source_join(facts)
   let left_read = @execution.prepare_supplied_relation_read(
     owner,
-    match keyed_join_left(join) {
+    match @sourceview_resolution.keyed_join_left(join) {
       @pipeline.Input(index) => index
       _ => abort("left port")
     },
@@ -418,7 +435,7 @@ test "keyed physical RowRun retains exact right input and pending cleanup on the
     max_work: 100000,
     max_text_bytes: 10000,
   }
-  let step = keyed_join_step(join)
+  let step = @sourceview_resolution.keyed_join_step(join)
   let sequence = @lower.prepare_sequence_prefix(owner, step, {
     max_steps: 100,
     max_rows: 100,
@@ -452,7 +469,7 @@ test "keyed physical RowRun retains exact right input and pending cleanup on the
   ).unwrap()
   let generated = @execution.select_generated_sequence_step(
     generated,
-    keyed_join_step(join),
+    @sourceview_resolution.keyed_join_step(join),
   ).unwrap()
   let session = @execution.start_bounded_join(
     @bounded.control(),
@@ -1021,7 +1038,7 @@ fn keyed_file_filtered_output(
 test "one captured keyed response joins every original left occurrence" {
   for quantum in [1, 7, 64] {
     let (owner, facts, view) = keyed_file_checked_owner()
-    let join = keyed_source_join(facts)
+    let join = @sourceview_resolution.keyed_source_join(facts)
     let issuer = @value.bind_reference_issuer(
       (_, wire) => wire == keyed_file_reference_wire(),
       _ => true,
@@ -1062,7 +1079,7 @@ test "one captured keyed response joins every original left occurrence" {
     let right = @rowhost.complete_keyed_row_read(read).unwrap()
     assert_eq(@execution.captured_row_count(left), 2)
     assert_eq(@execution.captured_row_count(right), 1)
-    let left_index = match keyed_join_left(join) {
+    let left_index = match @sourceview_resolution.keyed_join_left(join) {
       @pipeline.Input(index) => index
       _ => fail("expected original input occurrence")
     }
@@ -1078,11 +1095,11 @@ test "one captured keyed response joins every original left occurrence" {
     ).unwrap()
     let right_read = @execution.prepare_supplied_relation_read(
       owner,
-      keyed_join_input(join),
+      @sourceview_resolution.keyed_join_input(join),
       right,
       () => live.val,
     ).unwrap()
-    let step = keyed_join_step(join)
+    let step = @sourceview_resolution.keyed_join_step(join)
     let sequence = @lower.prepare_sequence_prefix(owner, step, {
       max_steps: 100,
       max_rows: 100,
@@ -1203,8 +1220,8 @@ test "one captured keyed response joins every original left occurrence" {
 ///|
 test "keyed request consumes only live completed WHERE rows and retains occurrences" {
   let (owner, facts, view) = keyed_file_checked_owner(filtered=true)
-  let join = keyed_source_join(facts)
-  assert_eq(keyed_join_left(join), @pipeline.Step(0))
+  let join = @sourceview_resolution.keyed_source_join(facts)
+  assert_eq(@sourceview_resolution.keyed_join_left(join), @pipeline.Step(0))
   let issuer = @value.bind_reference_issuer(
     (_, wire) => wire == keyed_file_reference_wire(),
     _ => true,
@@ -1215,7 +1232,7 @@ test "keyed request consumes only live completed WHERE rows and retains occurren
   let restricted = @execution.restrict_completed_output(filtered, () => live.val)
   let bound = @execution.bind_completed_operation_input(
     owner,
-    keyed_join_step(join),
+    @sourceview_resolution.keyed_join_step(join),
     0,
     owner,
     restricted,
@@ -1235,7 +1252,7 @@ test "keyed request consumes only live completed WHERE rows and retains occurren
     assert_eq(extraction_work, 53)
     let mut request = None
     for _ in 0..<10000 {
-      match advance_keyed_row_request(cursor) {
+      match @sourceview_resolution.advance_keyed_row_request(cursor) {
         KeyedRowRequestContinue => ()
         KeyedRowRequestComplete(value) => {
           request = Some(value)
@@ -1246,7 +1263,7 @@ test "keyed request consumes only live completed WHERE rows and retains occurren
     }
     let request = request.unwrap()
     assert_eq(
-      keyed_row_request_wire(request, 4096, 256, 16).unwrap(),
+      @sourceview_resolution.keyed_row_request_wire(request, 4096, 256, 16).unwrap(),
       "{\"resource\":" + keyed_file_reference_wire() + ",\"version\":\"v1\"}",
     )
     let read = @rowhost.begin_declared_keyed_row_read(
@@ -1308,10 +1325,10 @@ test "keyed request consumes only live completed WHERE rows and retains occurren
     0,
     request_caps(),
   ).unwrap()
-  advance_keyed_row_request(cancelled) |> ignore
-  let consumed = keyed_row_request_work(cancelled)
-  cancel_keyed_row_request(cancelled)
-  assert_eq(keyed_row_request_work(cancelled), consumed)
+  @sourceview_resolution.advance_keyed_row_request(cancelled) |> ignore
+  let consumed = @sourceview_resolution.keyed_row_request_work(cancelled)
+  @sourceview_resolution.cancel_keyed_row_request(cancelled)
+  assert_eq(@sourceview_resolution.keyed_row_request_work(cancelled), consumed)
   assert_true(@execution.producer_read_available(left))
   live.val = false
   assert_true(
@@ -1323,7 +1340,7 @@ test "keyed request consumes only live completed WHERE rows and retains occurren
   assert_eq(@execution.completed_row_count(empty), 0)
   let empty_binding = @execution.bind_completed_operation_input(
     owner,
-    keyed_join_step(join),
+    @sourceview_resolution.keyed_join_step(join),
     0,
     owner,
     empty,
@@ -1346,8 +1363,8 @@ test "keyed request consumes only live completed WHERE rows and retains occurren
 ///|
 test "keyed JOIN keeps the existing unsupported conditional-input refusal" {
   let (owner, facts, _) = keyed_file_checked_owner()
-  let join = keyed_source_join(facts)
-  guard keyed_join_left(join) is @pipeline.Input(index) else {
+  let join = @sourceview_resolution.keyed_source_join(facts)
+  guard @sourceview_resolution.keyed_join_left(join) is @pipeline.Input(index) else {
     fail("left port")
   }
   let schema = @lower.preparation_input_schema(
@@ -1512,7 +1529,11 @@ test "keyed resource version response preserves NULL and enforces exact cardinal
     assert_eq(@execution.captured_row_count(captured), 1)
     assert_eq(
       @execution.captured_origin(captured),
-      @execution.SuppliedInput(keyed_join_input(keyed_source_join(facts))),
+      @execution.SuppliedInput(
+        @sourceview_resolution.keyed_join_input(
+          @sourceview_resolution.keyed_source_join(facts),
+        ),
+      ),
     )
     match kind {
       1 =>

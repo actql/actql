@@ -60,7 +60,7 @@ fn valid_epoch_clock(now : Double) -> Bool {
 
 ///|
 fn epoch_hex(bytes : Bytes) -> String {
-  let out = StringBuilder(size_hint=bytes.length() * 2)
+  let out = StringBuilder(capacity=bytes.length() * 2)
   for byte in bytes {
     let text = byte.to_hex()
     if text.length() == 1 {
@@ -117,7 +117,7 @@ fn epoch_custody_body(
 ///|
 fn read_epoch_custody(
   database : @sqlite.Database,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[(Bytes, Double, Int64), NativeClientEpochIssue] {
   match
     scan_client_journal_value(database, "client_submission_epoch", "", reads) {
@@ -204,7 +204,7 @@ fn initialize_native_client_epoch_authority(
 fn initialize_native_client_epoch_in_transaction(
   database : @sqlite.Database,
   crypto : @crypto.Library,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
+  bootstrap~ : NativeClientJournalBootstrapAccess? = None,
 ) -> Result[Unit, NativeClientEpochIssue] {
   if client_journal_transaction_fenced(
       database,
@@ -256,7 +256,7 @@ fn open_native_client_epoch_authority_with_reads(
   database : @sqlite.Database,
   crypto : @crypto.Library,
   ttl_ms : Double,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientEpochAuthority, NativeClientEpochIssue] {
   if client_journal_transaction_fenced(database, reads) {
     return Err(Fenced)
@@ -372,7 +372,7 @@ fn NativeClientEpochAuthority::verify_control_payload_in_operation(
   self : NativeClientEpochAuthority,
   payload : Bytes,
   tag : Bytes,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Bool, NativeClientEpochIssue] {
   if !self.operation.is_entered() ||
     payload.length() > 2048 ||
@@ -400,7 +400,7 @@ fn NativeClientEpochAuthority::verify_control_payload_in_operation(
 fn NativeClientEpochAuthority::clock(
   self : NativeClientEpochAuthority,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[(Bytes, Double), NativeClientEpochIssue] {
   let reads = operations.map(original => original.reads)
   if !self.operation.is_entered() {
@@ -515,7 +515,7 @@ fn NativeClientEpochAuthority::verify_epoch_in_journal_transaction(
   current_authorization : Bool,
   now : Double,
   operations : NativeClientJournalOperationAccess?,
-  publication? : NativeLocalPublisherBinding? = None,
+  publication~ : NativeLocalPublisherBinding? = None,
 ) -> Result[@scope.SubmissionEpochValidity, NativeClientEpochIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -580,7 +580,7 @@ fn NativeClientEpochAuthority::issue_epoch_with_operations(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientSubmissionEpoch, NativeClientEpochIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -698,7 +698,7 @@ fn NativeClientEpochAuthority::verify_epoch_with_operations(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[@scope.SubmissionEpochValidity, NativeClientEpochIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -723,7 +723,7 @@ fn NativeClientEpochAuthority::verify_epoch_locked(
   epoch : NativeClientSubmissionEpoch,
   authority_scope_cid : String,
   current_authorization : Bool,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[@scope.SubmissionEpochValidity, NativeClientEpochIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)

@@ -427,7 +427,7 @@ test "WITH Relation rejects forward references without substituting a source" {
   ).unwrap()
   let body = mapping_semantic(program)
   assert_eq(@program.stage_count(program), 1)
-  assert_eq(body.split("\"values\"").length(), 2)
+  assert_eq(body.split("\"values\"").count(), 2)
   let unowned = {
     ..mapping_context(),
     inputs: [

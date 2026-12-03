@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientJournalEncodingIssue {
   Encoding
   CapacityExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// Serialization fields of the existing physical journal row, not admission,
@@ -33,11 +34,11 @@ pub fn ClientRunJournalEncoding::cancellation_requested(
 /// candidate data for the physical Journal transaction.
 pub fn client_run_journal_row_body(
   record : ClientRunJournalEncoding,
-  local_run_policy_originals? : String? = None,
-  run_observation_originals? : String? = None,
-  checkpoint_companion? : Bool = false,
-  measure_construction? : Bool = false,
-  before_construction? : ((Int, Int, Int) -> Result[
+  local_run_policy_originals~ : String? = None,
+  run_observation_originals~ : String? = None,
+  checkpoint_companion~ : Bool = false,
+  measure_construction~ : Bool = false,
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,
@@ -65,13 +66,13 @@ fn client_run_journal_row_body_from_wires(
   record : ClientRunJournalEncoding,
   request : String,
   definition : String,
-  local_run_policy_originals? : String? = None,
-  run_observation_originals? : String? = None,
-  comparison_bytes? : Int? = None,
-  checkpoint_companion? : Bool = false,
-  legacy_cancellation? : Bool? = None,
-  measure_construction? : Bool = false,
-  before_construction? : ((Int, Int, Int) -> Result[
+  local_run_policy_originals~ : String? = None,
+  run_observation_originals~ : String? = None,
+  comparison_bytes~ : Int32? = None,
+  checkpoint_companion~ : Bool = false,
+  legacy_cancellation~ : Bool? = None,
+  measure_construction~ : Bool = false,
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,
@@ -151,7 +152,7 @@ fn client_run_journal_row_body_from_wires(
   // body, including rejected noncanonical candidates. Ordinary writers retain
   // their independently observed construction bound.
   let maximum = match comparison_bytes {
-    Some(bytes) if bytes > 0 => Int::min(maximum, bytes)
+    Some(bytes) if bytes > 0 => Int32::min(maximum, bytes)
     Some(_) => return Err(CapacityExceeded)
     None => maximum
   }
@@ -248,13 +249,13 @@ fn write_original_client_run_journal_row(
   run_observation_originals : String?,
   legacy_cancellation : Bool?,
   version : String,
-  maximum : Int,
+  maximum : Int32,
   construction_base : Int64,
-  before_construction : ((Int, Int, Int) -> Result[
+  before_construction : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])?,
-) -> Result[Int, ClientJournalEncodingIssue] raise @encode.EncodeFailure {
+) -> Result[Int32, ClientJournalEncodingIssue] raise @encode.EncodeFailure {
   let batch_units = 65L * 256L
   let mut observed_field_bytes = 0
   @encode.begin_object(writer)
@@ -360,11 +361,11 @@ fn write_original_client_run_journal_row(
 pub fn client_submitted_intent_journal_row_body(
   reference_wire : String,
   intent : ClientSubmittedIntent,
-  run_admission? : (ClientRequestIdentity, String, Int64)? = None,
-  run_state_original? : String? = None,
-  run_state_observation? : (Int64, String?)? = None,
-  preparation_problem? : (String, String)? = None,
-  before_construction? : ((Int, Int, Int) -> Result[
+  run_admission~ : (ClientRequestIdentity, String, Int64)? = None,
+  run_state_original~ : String? = None,
+  run_state_observation~ : (Int64, String?)? = None,
+  preparation_problem~ : (String, String)? = None,
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,
@@ -450,7 +451,7 @@ pub fn client_submitted_intent_journal_row_body(
       }
       // Funded status updates keep the same extent as the saved row.
       let maximum = if run_state_original is Some(_) {
-        Int::min(bound.to_int(), CLIENT_SUBMITTED_JOURNAL_BODY_BYTES)
+        Int32::min(bound.to_int(), CLIENT_SUBMITTED_JOURNAL_BODY_BYTES)
       } else {
         bound.to_int()
       }
@@ -570,10 +571,10 @@ pub fn client_submitted_intent_journal_row_body(
 /// The preparing revision is the actual CAS coordinate, in decimal text.
 pub fn[Plan] client_submitted_run_candidate_wire(
   fields : (String, String, Bytes, Bytes, Bytes),
-  issued? : (Int64, Bytes)? = None,
-  reference_locator? : (String, Bytes)? = None,
-  run_id_locator? : ClientSavedRunIdLocatorPlan? = None,
-  task_materials? : ClientTaskMaterialsOriginal[Plan]? = None,
+  issued~ : (Int64, Bytes)? = None,
+  reference_locator~ : (String, Bytes)? = None,
+  run_id_locator~ : ClientSavedRunIdLocatorPlan? = None,
+  task_materials~ : ClientTaskMaterialsOriginal[Plan]? = None,
   preparing_revision~ : Int64,
 ) -> Result[String, ClientJournalEncodingIssue] {
   if preparing_revision < 0L || preparing_revision == 9223372036854775807L {

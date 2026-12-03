@@ -7,7 +7,7 @@ pub fn client_program_start_infer_original_current_state_decode(
   wire : String,
   parse_limits : @source.ParseLimits,
   tree_limits : @decode.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @infer_host.OriginalModelCurrentStateDecode,
   @infer_host.OriginalModelCurrentStateDecodeIssue,
@@ -24,7 +24,7 @@ pub fn client_program_advance_infer_original_current_state_decode(
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   value : @infer_host.OriginalModelCurrentStateDecode,
-  quantum : Int,
+  quantum : Int32,
 ) -> @infer_host.OriginalModelCurrentStateDecodePoll {
   @infer_host.advance_original_model_current_state_decode(
     active, scope, park, value, quantum,
@@ -37,7 +37,7 @@ pub fn client_program_infer_original_current_state_decode_poll(
   poll : @infer_host.OriginalModelCurrentStateDecodePoll,
 ) -> (
   String,
-  Int,
+  Int32,
   @infer_host.OriginalModelCurrentStateDecodeIssue?,
   @resources.OriginalCurrentStateDocument?,
 ) {
@@ -73,7 +73,7 @@ pub fn client_program_start_infer_original_current_state_comparison(
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   document : @resources.OriginalCurrentStateDocument,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @publication_host.ClientModelCurrentStateComparison,
   @resources.OriginalStateComparisonIssue,
@@ -90,7 +90,7 @@ pub fn client_program_advance_infer_original_current_state_comparison(
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   value : @publication_host.ClientModelCurrentStateComparison,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   @resources.OriginalStateComparisonPoll,
   @publication_host.ClientModelReadPreparationIssue,
@@ -104,7 +104,7 @@ pub fn client_program_advance_infer_original_current_state_comparison(
 #export_name("clientProgramInferOriginalCurrentStateComparisonPoll")
 pub fn client_program_infer_original_current_state_comparison_poll(
   poll : @resources.OriginalStateComparisonPoll,
-) -> (String, Int, @resources.OriginalStateComparisonIssue?) {
+) -> (String, Int32, @resources.OriginalStateComparisonIssue?) {
   match poll {
     @resources.ComparisonContinue(work~) => ("continue", work, None)
     @resources.ComparisonComplete(work~) => ("complete", work, None)
@@ -127,7 +127,7 @@ pub fn client_program_advance_infer_original_current_state_comparison_with_match
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   value : @publication_host.ClientModelCurrentStateComparison,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   @resources.OriginalCurrentStateMatchPoll[
     @publication_host.ClientModelReadOrigin,
@@ -147,7 +147,7 @@ pub fn client_program_infer_original_current_state_match_poll(
   ],
 ) -> (
   String,
-  Int,
+  Int32,
   @resources.OriginalStateComparisonIssue?,
   @publication_host.ClientModelCurrentStateMatch?,
 ) {

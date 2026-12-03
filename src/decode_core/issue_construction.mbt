@@ -4,7 +4,7 @@
 /// uses one growable Array and an in-place reverse, not another path copy.
 /// This is logical constructor DATA, not an Issue, verdict or allocation.
 pub fn issue_construction_extent(
-  max_path_segments : Int,
+  max_path_segments : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if max_path_segments < 0 {
     return None

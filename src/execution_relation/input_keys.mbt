@@ -2,25 +2,26 @@
 /// Admitted, homogeneous key fields keep their type domains. Arrays used as
 /// compound keys are private and never mutated while retained by the map.
 /// Retirement removes each map key before clearing its owned tuple.
+#derive(Eq, Hash)
 priv enum KeyAtom {
   KeyNumber(Double)
   KeyBoolean(Bool)
   KeyText(String)
   KeyDate(String)
   KeyTimestamp(String)
-  KeyDecimal(String, Int)
+  KeyDecimal(String, Int32)
   KeyReference(String)
   KeySigned64(Int64)
-} derive(Eq, Hash)
+}
 
 ///|
 pub(all) enum InputKeyIssue {
   WrongOrigin
   MissingField
-  NullKey(Int)
+  NullKey(Int32)
   UnsupportedKeyDomain
   NullableWitnessPending
-  DuplicateKey(Int, Int)
+  DuplicateKey(Int32, Int32)
   InvalidLimits
   Limit
 }
@@ -59,7 +60,7 @@ fn input_key_rows_schema(rows : InputKeyRows) -> @schema.Schema {
 }
 
 ///|
-fn input_key_rows_count(rows : InputKeyRows) -> Int {
+fn input_key_rows_count(rows : InputKeyRows) -> Int32 {
   match rows {
     CapturedKeyRows(value) => captured_row_count(value)
     ResultKeyRows(value) => IndexedRows::row_count(value)
@@ -67,7 +68,11 @@ fn input_key_rows_count(rows : InputKeyRows) -> Int {
 }
 
 ///|
-fn input_key_rows_cell(rows : InputKeyRows, row : Int, column : Int) -> Value? {
+fn input_key_rows_cell(
+  rows : InputKeyRows,
+  row : Int32,
+  column : Int32,
+) -> Value? {
   match rows {
     CapturedKeyRows(value) => captured_cell(value, row, column).map(capture)
     ResultKeyRows(value) =>
@@ -92,24 +97,24 @@ priv struct InputKeyCursor {
   mut keys : @evidence.KeySet?
   mut explicit_field : @schema.Field?
   mut type_equality : @contract.TypeEquality?
-  mut type_frames : Int
+  mut type_frames : Int32
   control : ControlBudget
   workspace : RowWorkspace
-  baseline : Int
-  columns : Array[Int]
-  mut seen : Map[Array[KeyAtom], Int]
-  mut retiring_entries : Iter[(Array[KeyAtom], Int)]?
+  baseline : Int32
+  columns : Array[Int32]
+  mut seen : Map[Array[KeyAtom], Int32]
+  mut retiring_entries : Iter[(Array[KeyAtom], Int32)]?
   mut retiring_tuple : Array[KeyAtom]?
   mut tuple : Array[KeyAtom]
   mut field : @evidence.KeyField?
   mut atom : KeyAtom?
   text_charge : BoundedTextCharge
   mut phase : InputKeyPhase
-  mut key_index : Int
-  mut field_index : Int
-  mut schema_index : Int
-  mut row_index : Int
-  mut cell_index : Int
+  mut key_index : Int32
+  mut field_index : Int32
+  mut schema_index : Int32
+  mut row_index : Int32
+  mut cell_index : Int32
 }
 
 ///|
@@ -186,7 +191,7 @@ fn input_key_selected_name(state : InputKeyCursor) -> @schema.FieldName {
 }
 
 ///|
-fn input_key_atom(cell : Value, row : Int) -> Result[KeyAtom, InputKeyIssue] {
+fn input_key_atom(cell : Value, row : Int32) -> Result[KeyAtom, InputKeyIssue] {
   match cell {
     Null => Err(NullKey(row))
     Number(n) => Ok(KeyNumber(n))
@@ -199,7 +204,7 @@ fn input_key_atom(cell : Value, row : Int) -> Result[KeyAtom, InputKeyIssue] {
 ///|
 fn input_key_admitted_atom(
   cell : @admitted.Value,
-  row : Int,
+  row : Int32,
 ) -> Result[KeyAtom, InputKeyIssue] {
   match cell {
     @admitted.Null => Err(NullKey(row))
@@ -425,7 +430,7 @@ fn step_input_key_cursor(state : InputKeyCursor) -> Result[Bool, InputKeyIssue] 
         ) {
         return Err(Limit)
       }
-      state.type_frames = Int::max(state.type_frames, frames)
+      state.type_frames = Int32::max(state.type_frames, frames)
       let done = @contract.advance_type_equality(cursor) catch {
         _ => return Err(Limit)
       }
@@ -556,7 +561,7 @@ fn validate_captured_keys(
 /// It borrows one exact complete supplied input and issues no Source evidence.
 struct SuppliedKeyValidation {
   state : InputKeyCursor
-  session : @bounded.Session[InputKeyCursor, Int, InputKeyIssue]
+  session : @bounded.Session[InputKeyCursor, Int32, InputKeyIssue]
   mut token : @bounded.Token
 }
 
@@ -564,9 +569,9 @@ struct SuppliedKeyValidation {
 pub fn start_supplied_key_validation(
   engine : @bounded.Control,
   input : SuppliedRelationRead,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
 ) -> Result[SuppliedKeyValidation?, InputKeyIssue] {
   if max_work < 0 || max_frames < 0 || max_entries < 0 {
     return Err(InvalidLimits)
@@ -619,8 +624,8 @@ pub fn start_supplied_key_validation(
 ///|
 pub fn advance_supplied_key_validation(
   validation : SuppliedKeyValidation,
-  quantum : Int,
-) -> Result[@bounded.Observation[Int, InputKeyIssue], @bounded.Issue] {
+  quantum : Int32,
+) -> Result[@bounded.Observation[Int32, InputKeyIssue], @bounded.Issue] {
   let poll = match
     @bounded.advance(validation.session, validation.token, quantum) {
     Ok(poll) => poll
@@ -646,6 +651,6 @@ pub fn cleanup_supplied_key_validation(
 ///|
 pub fn supplied_key_validation_peak_entries(
   validation : SuppliedKeyValidation,
-) -> Int {
+) -> Int32 {
   validation.state.workspace.peak
 }

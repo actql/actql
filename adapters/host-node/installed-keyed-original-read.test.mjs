@@ -7,7 +7,8 @@ import {runtimeTupleFromFields} from '../host-common/compiler-binding.generated.
 // Explicit Core/physical ports exercise the actual installed adapter. They do
 // not supply a nominal Common admission or qualify an installed filesystem Run.
 const ok = value => ({$tag: 1, _0: value});
-async function fixture({failCurrent = false, failReader = false, transport, effect = false, generic = false, failGenericFinish = false, failPlan = false, selectedRows, capacityObserved, publicationBounds, identityResponse = false, mutateResponse, afterEncoded, failRaw = false} = {}) {
+async function fixture({failCurrent = false, failReader = false, transport, effect = false, generic = false, failGenericFinish = false, failPlan = false, selectedRows, capacityObserved, publicationBounds, identityResponse = false, mutateResponse, afterEncoded, failRaw = false,
+  inputCoordinates = () => [0, 0, 0, 1]} = {}) {
   const preparedProgram = effect ? undefined : {}, preparedEffect = effect ? {} : undefined;
   const keyedAcquisition = {}, request = {}, declaration = {}, ledger = {}, managedRun = {};
   const duplicate = {}, originalRequests = [request, duplicate], lookup = {};
@@ -34,7 +35,7 @@ async function fixture({failCurrent = false, failReader = false, transport, effe
       capacityObserved?.(args.at(-1)); return ok({});
     },
     clientProgramKeyedAcquisitionSourceEvidenceFacts: () => ok(facts),
-    clientProgramKeyedAcquisitionInputCoordinates: () => ok([0, 0, 0, 1]),
+    clientProgramKeyedAcquisitionInputCoordinates: inputCoordinates,
     clientProgramKeyedAcquisitionCoordinates: () => [0, 0, 1],
     clientProgramKeyedRowCapacityTarget: () => ok(['contents', 'content']),
     clientRequestProgramCid: () => 'sha256:' + 'a'.repeat(64),
@@ -247,6 +248,14 @@ test('installed keyed original drives its same RowRun and consumes native bytes 
   await acquired.close(); await acquired.close();
   assert.equal(f.calls.filter(name => name === 'prepare-original').length, 1);
   assert.equal(f.calls.filter(name => name === 'close-original').length, 1);
+});
+
+test('installed keyed preparation refuses absent or invalid acquisition coordinates', async () => {
+  for (const value of [undefined, ok([0, 0, 0, 1]), [0, 0, 0], [0, 0, 0, 1, 2],
+    [0, 0, , 1], [0, 0, -1, 1], [0, 0, 0.5, 1], [0, 0, Number.MAX_SAFE_INTEGER + 1, 1],
+    [0, 0, '0', 1]]) {
+    await assert.rejects(fixture({inputCoordinates: () => value}), {code: 'InvalidAcquisitionOccurrence'});
+  }
 });
 
 test('installed keyed current refusal closes its original before any grant or physical start', async () => {

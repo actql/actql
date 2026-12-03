@@ -134,7 +134,7 @@ test('managed Slack keeps a pending response borrower and the original messages 
 test('generic Source service retains the complete original Slack construction without dispatch or a second quote',async()=>{
   const f=await sourceConstruction(),installation=Object.freeze({registration:'not-a-dispatch-key'});
   const moon={clientProgramInstalledSourceReaderPolicy:()=>[65536,100000,100],
-    clientProgramInstalledJsonSourceReaderProfile:()=>({$tag:1,_0:installedJsonSourceReaderProfileLimitNames.map(()=>100000)}),
+    clientProgramInstalledJsonSourceReaderProfile:()=>installedJsonSourceReaderProfileLimitNames.map(()=>100000),
     clientProgramInstalledJsonSourceReaderCapacity(){assert.fail('Generic pages must not replace the original complete recipe');}};
   const services=createInstalledHostServices({root:'/UNOPENED',principalId:'component',moon: moon as unknown as HostMoon,assertCurrent(){}});
   retainInstalledHostServiceInstallation(services,installation,'sha256:'+'a'.repeat(64));

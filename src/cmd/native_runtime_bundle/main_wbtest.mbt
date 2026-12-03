@@ -1,5 +1,5 @@
 ///|
-fn bundle_command_arguments(trust_config? : Bool = true) -> Array[String] {
+fn bundle_command_arguments(trust_config~ : Bool = true) -> Array[String] {
   let arguments = [
     "--store-root", "unopened-store", "--sqlite-library", "unloaded-sqlite", "--crypto-library",
     "unloaded-crypto", "--target-triple", "x86_64-unknown-linux-gnu", "--authority-root",
@@ -13,7 +13,7 @@ fn bundle_command_arguments(trust_config? : Bool = true) -> Array[String] {
 }
 
 ///|
-fn bundle_install_arguments(signature_key? : Bool = true) -> Array[String] {
+fn bundle_install_arguments(signature_key~ : Bool = true) -> Array[String] {
   let arguments = [
     "install", "--install-id", "install-a", "--bundle-cid", "sha256:fixture", "--input-root",
     "unopened-inputs", "--manifest-name", "manifest.json", "--signature-name", "signature.txt",
@@ -98,7 +98,9 @@ test "bundle CLI requires trust configuration and install signature key while pa
 }
 
 ///|
-fn snapshot_fixture(index : Int) -> @runtime_bundle.NativeRuntimeBundleSnapshot {
+fn snapshot_fixture(
+  index : Int32,
+) -> @runtime_bundle.NativeRuntimeBundleSnapshot {
   {
     runtime_bundle_cid: "sha256:" + index.to_string(),
     manifest_json: "{}",

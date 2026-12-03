@@ -49,9 +49,9 @@ fn legacy_claim_facts_match(
   intent : String,
   request : String,
   expected_scope : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Bool? {
   let prepared = match
     issue_prepared_effect_ledger_entry(basis, bytes, nodes, depth) {

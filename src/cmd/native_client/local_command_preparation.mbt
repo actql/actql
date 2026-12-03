@@ -17,7 +17,7 @@ priv struct LocalCommandPreparationProfile {
   consumer_execution_bytes : Int64
   sqlite_heap_bytes : Int64
   crypto_heap_bytes : Int64
-  diagnostic_ceiling : Int
+  diagnostic_ceiling : Int32
   native_storage : LocalCommandNativeStorageBounds
 }
 
@@ -39,7 +39,7 @@ priv enum LocalCommandPreparationIssue {
   CommandSavedFileEntry(@initial_arena.InstalledArenaNonModelWorkEntryIssue)
   CommandSavedFileResume(@local_host.NativeLocalInitialHostAttestationIssue)
   CommandSavedEffectPublication(
-    @local_host.NativeLocalSavedEffectPublicationIssue
+    @local_host.NativeLocalSavedEffectPublicationIssue,
   )
   CommandSavedEffectOutput(@local_publication.NativePublicationOutputIssue)
   CommandSavedEffectCompletion(LocalSavedEffectCompletionIssue)
@@ -55,7 +55,7 @@ priv enum LocalCommandPreparationIssue {
   CommandBusinessQueryCapture(@local_values.ClientInstalledManagedRunIssue)
   CommandBusinessEffectProposals(LocalNativeMockEffectProposalIssue)
   CommandBusinessEffectAcceptance(
-    @local_host.NativeClientSubmittedEffectMaterialsIssue
+    @local_host.NativeClientSubmittedEffectMaterialsIssue,
   )
   CommandBusinessEffectStart(@local_host.NativeClientSourceWorkIssue)
   CommandBusinessPublication
@@ -156,7 +156,7 @@ priv struct LocalCommandPreparationOriginal {
 ///|
 fn prepare_local_command_preparation_original(
   profile : LocalCommandPreparationProfile,
-  business? : LocalCommandBusinessProfile? = None,
+  business~ : LocalCommandBusinessProfile? = None,
 ) -> Result[LocalCommandPreparationOriginal, LocalCommandPreparationIssue] {
   if profile.source.length() != 40 ||
     profile.recipe.length() != 32 ||
@@ -369,7 +369,7 @@ fn LocalCommandPreparationOriginal::acquire(
 // Help, version and parse failure must never construct this physical original.
 fn LocalCommandPreparationOriginal::acquire_physical_read(
   self : LocalCommandPreparationOriginal,
-  remote_budget? : @initial_arena.InstalledArenaOriginalReadBudget? = None,
+  remote_budget~ : @initial_arena.InstalledArenaOriginalReadBudget? = None,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   native_timing_begin(9)
   defer native_timing_end(9)
@@ -812,7 +812,7 @@ fn LocalCommandPreparationOriginal::text_file(
   root : String,
   name : String,
   maximum : Int64,
-  ordinary_name? : Bool = false,
+  ordinary_name~ : Bool = false,
 ) -> Result[String, LocalCommandPreparationIssue] {
   if (!self.phase_open && !self.journal_read_open) ||
     self.closing ||
@@ -1361,10 +1361,10 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   self : LocalCommandPreparationOriginal,
   input : @local_host.NativeLocalExistingAdoptionInput,
   initialize : Bool,
-  model_configurations? : Array[
+  model_configurations~ : Array[
     @local_host.NativeLocalModelConfigurationSelection,
   ]? = None,
-  retained_sdk_read? : Bool = false,
+  retained_sdk_read~ : Bool = false,
   initialization~ : @local_host.NativeLocalJournalInitialization,
 ) -> Result[
   @local_host.NativeLocalAdoptionSession,

@@ -4,7 +4,7 @@ pub(all) struct DuckDBDispatchLimits {
   capacity : @connector.FixedComputeCapacity
   query : @duckdb.NativeQueryLimits
   join_validation : @execution.FixedJoinValidationLimits
-  candidate_work : Int
+  candidate_work : Int32
   execution : @compute.DuckDBComputeLimits
   transport : @duckdb.TransportColumnLimits
 }
@@ -60,7 +60,7 @@ pub fn prepare_duckdb_dispatch_plan(
   registration : @connector.CapabilityRegistration,
   sequences : Array[@execution.CompletionPreparation],
   limits : DuckDBDispatchLimits,
-  retained_output? : (Int64, Int64?)? = None,
+  retained_output~ : (Int64, Int64?)? = None,
 ) -> Result[DuckDBDispatchPreparation, DuckDBDispatchIssue] {
   if retained_output is Some((bytes, milliseconds)) &&
     (
@@ -206,8 +206,8 @@ pub fn prepare_duckdb_dispatch_module(
 /// binding remains mandatory even when static rejection is absent.
 pub fn duckdb_dispatch_rejection(
   installed : DuckDBDispatchModule,
-  task : Int,
-  resident? : Bool = false,
+  task : Int32,
+  resident~ : Bool = false,
 ) -> String? {
   let graph = @strategy.captured_dag_graph(installed.run)
   guard @strategy.graph_task_operation_count(graph, task) is Some(count) else {
@@ -239,7 +239,7 @@ pub fn duckdb_dispatch_rejection(
 ///|
 pub fn prepare_duckdb_dispatch(
   installed : DuckDBDispatchModule,
-  task : Int,
+  task : Int32,
   revision : @strategy.StrategyRevision,
   request : @connector.FixedComputeRequest,
 ) -> Result[@host.DispatchWork, DuckDBDispatchIssue] {
@@ -337,10 +337,13 @@ pub fn[C, E] take_duckdb_dispatch(
 /// candidate, compares it and fixes the common completion configuration.
 pub fn prepare_duckdb_managed_dispatch(
   installed : DuckDBDispatchModule,
-  outputs : Array[@execution.ManagedCompletedOutput[Int]],
+  outputs : Array[@execution.ManagedCompletedOutput[Int32]],
   obligations : @execution.ManagedObligations,
   output_file_bytes : Int64,
-) -> Result[ManagedStrategyComputeHostConfiguration[Int]?, DuckDBDispatchIssue] {
+) -> Result[
+  ManagedStrategyComputeHostConfiguration[Int32]?,
+  DuckDBDispatchIssue,
+] {
   guard @strategy.next_captured_task(installed.run) is Some(task) &&
     installed.sequences.get(task - 1) is Some(sequence) &&
     @connector.capability_registration_available(installed.registration) else {
@@ -373,7 +376,7 @@ pub fn prepare_duckdb_managed_dispatch(
     Err(
       LogicalIdentityUnsupported
       | CommonFragmentUnsupported
-      | UnsupportedInputShape
+      | UnsupportedInputShape,
     ) => return Ok(None)
     Err(issue) => return Err(Candidate(issue))
   }

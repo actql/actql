@@ -68,8 +68,8 @@ fn lower_script_nearest_carrier(
   reserved : Array[String],
   output : String,
   retained : Array[RetainedResult]?,
-  set_head? : Bool = false,
-  graphs? : Array[ScriptGraph] = [],
+  set_head~ : Bool = false,
+  graphs~ : Array[ScriptGraph] = [],
 ) -> Input raise Abort {
   guard @query.operation_at(query, 0) is Some(Nearest(clause)) else {
     raise Abort(InvalidQuery)

@@ -1,8 +1,8 @@
 ///|
 fn string_group_capacity_fixture(
-  recursive? : Bool = false,
-  fragment? : Bool = false,
-  aggregate? : String = "{\"fn\":\"string_agg\",\"field\":\"payload\",\"order_by\":[{\"id\":\"asc\"}],\"delimiter\":\"|\",\"max_bytes\":4096}",
+  recursive~ : Bool = false,
+  fragment~ : Bool = false,
+  aggregate~ : String = "{\"fn\":\"string_agg\",\"field\":\"payload\",\"order_by\":[{\"id\":\"asc\"}],\"delimiter\":\"|\",\"max_bytes\":4096}",
 ) -> GeneratedSequence raise {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"bucket\":{\"type\":\"number\",\"nullable\":false},\"payload\":{\"type\":\"string\",\"nullable\":true}" +

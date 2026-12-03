@@ -1,22 +1,24 @@
 ///|
 /// Host-private physical capacity, independent of connectors, DAGs and logical budgets.
+#derive(Eq, Debug)
 pub(all) struct LedgerLimits {
-  planning_work : Int
-  attempts : Int
-  holdings : Int
+  planning_work : Int32
+  attempts : Int32
+  holdings : Int32
   transfer_bytes : Int64
   retained_bytes : Int64
   execution_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LedgerUsage {
-  planning_work : Int
-  attempts : Int
-  reserved_attempts : Int
-  holdings : Int
-  live_reservations : Int
-  live_delegations : Int
+  planning_work : Int32
+  attempts : Int32
+  reserved_attempts : Int32
+  holdings : Int32
+  live_reservations : Int32
+  live_delegations : Int32
   transferred_bytes : Int64
   uncertain_transfer_bytes : Int64
   reserved_transfer_bytes : Int64
@@ -24,22 +26,22 @@ pub(all) struct LedgerUsage {
   reserved_retention_bytes : Int64
   reserved_execution_bytes : Int64
   peak_retention_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 struct Ledger {
   mut limits : LedgerLimits
   mut usage : LedgerUsage
-  mut next_attempt_serial : Int?
-  mut next_holding_serial : Int?
-  mut delegated_planning : Int
-  mut delegated_attempts : Int
-  mut delegated_holdings : Int
+  mut next_attempt_serial : Int32?
+  mut next_holding_serial : Int32?
+  mut delegated_planning : Int32
+  mut delegated_attempts : Int32
+  mut delegated_holdings : Int32
   mut quantity_limits : QuantityAmounts?
   mut quantity_usage : QuantityUsage
   // Capacity-only reads use disjoint identities without consuming send attempts.
   // None is exhausted; a settled identity is never made available again.
-  mut next_capacity_serial : Int?
+  mut next_capacity_serial : Int32?
   // Private opt-in census belongs to this Ledger. Its independently derived
   // control envelope must be funded before registration; no ordinary caller
   // enables it, and it is not a separate accounting owner.
@@ -55,7 +57,7 @@ struct Ledger {
 ///|
 struct Reservation {
   owner : Ledger
-  serial : Int
+  serial : Int32
   mut transfer : Int64
   mut retention : Int64
   mut execution : Int64
@@ -63,25 +65,26 @@ struct Reservation {
   mut attempt_reserved : Bool
   // Zero is unstarted. Once debited, the original attempt keeps its
   // positive ordinal even if earlier reserved slots start later.
-  mut attempt_sequence : Int
+  mut attempt_sequence : Int32
   mut cleanup_pending : Bool
   mut quantities : QuantityAmounts?
   mut uncertain_quantities : QuantityAmounts?
   mut observed_quantities : (Bool, Bool, Bool)
-  mut completed_output : (Int?, Int64, Int64)?
+  mut completed_output : (Int32?, Int64, Int64)?
 }
 
 ///|
 /// A holding is one physical allocation, never a content-identity cache entry.
 struct Holding {
   owner : Ledger
-  serial : Int
-  reservation_serial : Int
+  serial : Int32
+  reservation_serial : Int32
   bytes : Int64
   mut live : Bool
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LedgerIssue {
   InvalidLimits
   PlanningLimit
@@ -100,7 +103,7 @@ pub(all) enum LedgerIssue {
   DurationLimit
   ResourceParked
   ChildFundingUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 // One immutable initial DATA value owned beside the full LedgerUsage shape.
@@ -160,7 +163,7 @@ pub fn ledger_usage(ledger : Ledger) -> LedgerUsage {
 ///|
 pub fn charge_planning(
   ledger : Ledger,
-  work : Int,
+  work : Int32,
 ) -> Result[Unit, LedgerIssue] {
   match check_original_resources_mutable(ledger) {
     Err(issue) => return Err(issue)
@@ -174,7 +177,7 @@ pub fn charge_planning(
 // immediate mutable-state cut. It is never exported as a current bypass.
 fn charge_planning_current(
   ledger : Ledger,
-  work : Int,
+  work : Int32,
 ) -> Result[Unit, LedgerIssue] {
   if work < 0 {
     return Err(InvalidCharge)
@@ -201,7 +204,7 @@ pub fn reserve_attempt(
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  quantities? : QuantityAmounts? = None,
+  quantities~ : QuantityAmounts? = None,
 ) -> Result[Reservation, LedgerIssue] {
   if transfer_bytes < 0L || retained_bytes < 0L || execution_bytes < 0L {
     return Err(InvalidCharge)
@@ -225,7 +228,7 @@ fn reserve_attempt_current(
   retained_bytes : Int64,
   execution_bytes : Int64,
   quantities : QuantityAmounts?,
-  preparation_input? : Bool = false,
+  preparation_input~ : Bool = false,
 ) -> Result[Reservation, LedgerIssue] {
   match check_original_reservation_slot_current(ledger) {
     Err(issue) => return Err(issue)
@@ -764,7 +767,7 @@ pub fn reservation_pending(reservation : Reservation) -> Bool {
 pub fn settle_execution_reservation(
   ledger : Ledger,
   reservation : Reservation,
-  remaining_execution? : Int64 = 0L,
+  remaining_execution~ : Int64 = 0L,
 ) -> Result[Unit, LedgerIssue] {
   if imported_child_fixed_capacity(ledger, reservation) {
     return Err(ChildFundingUnavailable)
@@ -891,7 +894,7 @@ pub fn release_allocation(
 }
 
 ///|
-pub fn reservation_serial(reservation : Reservation) -> Int {
+pub fn reservation_serial(reservation : Reservation) -> Int32 {
   reservation.serial
 }
 
@@ -902,7 +905,7 @@ pub fn reservation_serial(reservation : Reservation) -> Int {
 pub fn completed_output_attempt_sequence(
   ledger : Ledger,
   reservation : Reservation,
-) -> Int {
+) -> Int32 {
   if physical_equal(ledger, reservation.owner) &&
     reservation.completed_output is Some(_) {
     reservation.attempt_sequence
@@ -912,7 +915,7 @@ pub fn completed_output_attempt_sequence(
 }
 
 ///|
-pub fn holding_serial(holding : Holding) -> Int {
+pub fn holding_serial(holding : Holding) -> Int32 {
   holding.serial
 }
 

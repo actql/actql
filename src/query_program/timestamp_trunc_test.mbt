@@ -1,6 +1,6 @@
 ///|
 test "SQL TIMESTAMP_TRUNC supports the original date part and nullable Timestamp" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "WITH t AS (SELECT TIMESTAMP '1969-12-31 23:59:59.999999+00' AS ts) SELECT TIMESTAMP_TRUNC(ts, dAy) AS day_start, TIMESTAMP_TRUNC(ts, MICROSECOND) AS at_micros, TIMESTAMP_TRUNC(NULL, SECOND) AS missing FROM t",
       syntax_limits(),
@@ -9,7 +9,7 @@ test "SQL TIMESTAMP_TRUNC supports the original date part and nullable Timestamp
     construction_limits(),
   ).unwrap()
   let identity = semantic(program)
-  assert_eq(identity.split("\"timestamp_trunc\":").length(), 4)
+  assert_eq(identity.split("\"timestamp_trunc\":").count(), 4)
   for unit in ["d", "us", "s"] {
     assert_true(identity.contains("{\"literal\":\"" + unit + "\"}"))
   }
@@ -33,7 +33,7 @@ test "SQL TIMESTAMP_TRUNC requires its selected unit and original Timestamp doma
   }
   for operand in ["1", "'2026-01-02T03:04:05.000Z'", "DATE '2026-01-02'"] {
     let text = "SELECT TIMESTAMP_TRUNC(" + operand + ", DAY) AS x"
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

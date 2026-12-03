@@ -3,3 +3,7 @@ supported_targets = "+js+wasm+native"
 import {
   "actql/actql/capacity_arithmetic" @counts,
 }
+
+import {
+  "actql/actql/map_capacity",
+} for "test"

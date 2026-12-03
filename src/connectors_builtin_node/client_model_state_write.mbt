@@ -12,9 +12,9 @@ pub fn client_program_prepare_infer_node_read_state(
   runtime_artifact_cid : String,
   layout_artifact_cid : String,
   probability : @check_environment.DecisionProbabilityProfile?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientNodeModelStateWriter,
   @publication_host.ClientNodeModelStateIssue,
@@ -43,7 +43,7 @@ pub fn client_program_advance_infer_node_read_state(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   graph : @publication_host.ClientInferPlanGraph,
-  quantum : Int,
+  quantum : Int32,
 ) -> @resources.OriginalStateWritePoll {
   @publication_host.advance_client_node_model_read_state(
     value, compiled, definition, graph, quantum,
@@ -54,7 +54,7 @@ pub fn client_program_advance_infer_node_read_state(
 #export_name("clientProgramInferNodeReadStatePoll")
 pub fn client_program_infer_node_read_state_poll(
   poll : @resources.OriginalStateWritePoll,
-) -> (String, Int, @resources.OriginalStateWriteIssue?) {
+) -> (String, Int32, @resources.OriginalStateWriteIssue?) {
   match poll {
     @resources.StateWriteContinue(work~) => ("continue", work, None)
     @resources.StateWriteComplete(work~) => ("complete", work, None)

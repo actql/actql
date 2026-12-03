@@ -28,9 +28,9 @@ pub fn[C, E] open_compute_host(
     ComputeContribution[C, E],
   ],
   capacity : @connector.FixedComputeCapacity,
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_implementations : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_implementations : Int32,
 ) -> Result[ComputeHost[C, E], ComputeHostIssue[E]] {
   if !physical_equal(
       registry,
@@ -68,7 +68,7 @@ pub fn[C, E] compute_host_dispatch(
 ///|
 /// Common bounded metadata budget used while deriving per-task managed
 /// obligations. Connector bridges must not replace it with a private limit.
-pub fn[C, E] compute_host_max_entries(host : ComputeHost[C, E]) -> Int {
+pub fn[C, E] compute_host_max_entries(host : ComputeHost[C, E]) -> Int32 {
   host.dispatch.max_entries
 }
 
@@ -80,9 +80,9 @@ pub fn[C, E] compute_host_has_estimates(host : ComputeHost[C, E]) -> Bool {
 ///|
 pub fn[C, E] configure_compute_host_estimates(
   host : ComputeHost[C, E],
-  output_rows_per_mille : Array[Int?],
+  output_rows_per_mille : Array[Int32?],
   limits : @strategy.SearchLimits,
-  estimate_work : Int,
+  estimate_work : Int32,
 ) -> Result[Unit, AdaptiveEstimateIssue[E]] {
   if host.estimates is Some(_) {
     return Err(InvalidConfiguration)
@@ -140,7 +140,7 @@ pub fn[C, E] compute_host_policy_search_diagnostics(
 ///|
 pub fn[C, E] commit_compute_host_policy_choice(
   host : ComputeHost[C, E],
-  position : Int?,
+  position : Int32?,
 ) -> Result[Unit, AdaptiveEstimateIssue[E]] {
   guard host.estimates is Some(policy) else { return Err(InvalidConfiguration) }
   commit_adaptive_policy_choice(policy, position)
@@ -198,7 +198,7 @@ pub fn[C, E] compute_host_policy_candidates(
 ///|
 pub fn[C, E] compute_host_offline_policy_position(
   host : ComputeHost[C, E],
-) -> Result[Int?, AdaptiveEstimateIssue[E]] {
+) -> Result[Int32?, AdaptiveEstimateIssue[E]] {
   guard host.estimates is Some(policy) else { return Err(InvalidConfiguration) }
   adaptive_offline_policy_position(policy)
 }

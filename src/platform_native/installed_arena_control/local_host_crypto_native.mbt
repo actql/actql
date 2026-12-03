@@ -73,8 +73,8 @@ pub fn InstalledArenaHost::prepare_local_host_read_crypto(
   read : InstalledArenaOriginalRead,
   path : String,
   heap_bytes : Int64,
-  diagnostic_ceiling : Int,
-  command_member? : @filesystem.NativeObservedComponentMember? = None,
+  diagnostic_ceiling : Int32,
+  command_member~ : @filesystem.NativeObservedComponentMember? = None,
 ) -> Result[InstalledArenaCryptoAcquisition, InstalledArenaLocalHostCryptoIssue] {
   match self.require_local_host_consuming_read_current(pair, read) {
     Err(issue) => return Err(Resources(issue))

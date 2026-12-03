@@ -6,14 +6,14 @@ priv struct RowInputValidation {
   input : @execution.AdmittedInput
   read : @execution.SuppliedRelationRead
   control : @bounded.Control
-  max_entries : Int
-  max_frames : Int
-  mut remaining : Int
+  max_entries : Int32
+  max_frames : Int32
+  mut remaining : Int32
   mut work : Int64
   mut score_base : Int64
   mut keys : @execution.SuppliedKeyValidation?
   mut scores : @execution.SuppliedScoreValidation?
-  mut phase : Int
+  mut phase : Int32
   mut constructing : Bool
 }
 
@@ -95,7 +95,7 @@ fn input_validation_current(
 ///|
 fn advance_input_row_capture(
   run : RowRun,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), RowHostIssue] {
   if quantum <= 0 {
     return Err(InvalidState)

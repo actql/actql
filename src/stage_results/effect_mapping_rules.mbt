@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectMappingRuleIssueKind {
   InvalidLimits
   WorkLimit
@@ -10,12 +11,12 @@ pub(all) enum EffectMappingRuleIssueKind {
   RowFields(@environment.MappingRowFieldsIssue)
   Conversion(@environment.MappingConversionIssue)
   Permission(@environment.MappingPermissionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectMappingRuleIssue {
   kind : EffectMappingRuleIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
@@ -27,7 +28,7 @@ pub fn effect_mapping_rule_issue_kind(
 }
 
 ///|
-pub fn effect_mapping_rule_issue_stage(issue : EffectMappingRuleIssue) -> Int {
+pub fn effect_mapping_rule_issue_stage(issue : EffectMappingRuleIssue) -> Int32 {
   issue.stage_index
 }
 
@@ -78,7 +79,7 @@ pub fn effect_mapping_rule_row_fields(
 pub struct EffectMappingRules {
   shapes : EffectMappingShapes
   entries : Array[EffectMappingRuleBinding]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -89,20 +90,20 @@ pub fn effect_mapping_rules_shapes(
 }
 
 ///|
-pub fn effect_mapping_rule_count(value : EffectMappingRules) -> Int {
+pub fn effect_mapping_rule_count(value : EffectMappingRules) -> Int32 {
   value.entries.length()
 }
 
 ///|
 pub fn effect_mapping_rule_at(
   value : EffectMappingRules,
-  index : Int,
+  index : Int32,
 ) -> EffectMappingRuleBinding? {
   value.entries.get(index)
 }
 
 ///|
-pub fn effect_mapping_rules_work(value : EffectMappingRules) -> Int {
+pub fn effect_mapping_rules_work(value : EffectMappingRules) -> Int32 {
   value.work
 }
 
@@ -121,7 +122,7 @@ fn effect_mapping_rule_issue(
 ///|
 fn effect_mapping_rule_fields(
   source : @decode.Cursor,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
   header : @syntax.EffectHeader,
 ) -> Result[Array[String], EffectMappingRuleIssue] {
   let count = match @decode.object_length(source) {
@@ -144,7 +145,7 @@ fn effect_mapping_rule_fields(
 fn effect_mapping_rule_required(
   mapping : @environment.MappingContractShape,
   fields : Array[String],
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
   header : @syntax.EffectHeader,
 ) -> Result[Unit, EffectMappingRuleIssue] {
   let count = @environment.mapping_shape_required_field_count(mapping)
@@ -170,7 +171,7 @@ fn effect_mapping_rule_sources(
   rows : @environment.MappingRowFields,
   effect : EffectResultBinding,
   mapping : @environment.MappingContractShape,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
   header : @syntax.EffectHeader,
 ) -> Result[Unit, EffectMappingRuleIssue] {
   let count = @environment.mapping_row_fields_count(rows)
@@ -255,7 +256,7 @@ fn effect_mapping_rule_direct_type(
   target : String,
   source : @contract.Contract,
   mapping : @environment.MappingContractShape,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
   header : @syntax.EffectHeader,
   row_null_policy : Bool,
 ) -> Result[@contract.Contract, EffectMappingRuleIssue] {
@@ -293,7 +294,7 @@ fn effect_mapping_rule_direct_type(
 fn effect_mapping_rule_bound_values(
   effect : EffectResultBinding,
   mapping : @environment.MappingContractShape,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
   header : @syntax.EffectHeader,
 ) -> Result[Unit, EffectMappingRuleIssue] {
   for index in 0..<effect_result_field_binding_count(effect) {
@@ -320,7 +321,7 @@ fn effect_mapping_rule_bound_values(
 fn effect_mapping_rule_tuple(
   effect : EffectResultBinding,
   mapping : @environment.MappingContractShape,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
   header : @syntax.EffectHeader,
 ) -> Result[Unit, EffectMappingRuleIssue] {
   let count = @environment.mapping_shape_tuple_field_count(mapping)
@@ -374,7 +375,7 @@ fn effect_mapping_rule_tuple(
 /// authority and Preview guards remain separate.
 pub fn bind_effect_mapping_rules(
   shapes : EffectMappingShapes,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[EffectMappingRules, EffectMappingRuleIssue] {
   if max_work < 0 {
     return Err({ kind: InvalidLimits, stage_index: -1, effect_id: "", })

@@ -55,8 +55,8 @@ fn lower_script_graph_calls(
   limits : Limits,
   steps : Array[@builder.Node],
   reserved : Array[String],
-  known? : Array[Input] = [],
-  graphs? : Array[ScriptGraph] = [],
+  known~ : Array[Input] = [],
+  graphs~ : Array[ScriptGraph] = [],
 ) -> ScriptGraph raise Abort {
   check_graph_range_alias(query)
   if @query.query_binding_count(query) > 0 ||

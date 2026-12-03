@@ -5,16 +5,17 @@ struct ClientModelProviderDefaults {
   provider_id : String
   binding : @publication.RunEvidenceValue
   profile : @environment.ModelProviderDefaults?
-  bytes : Int
-  nodes : Int
-  work : Int
+  bytes : Int32
+  nodes : Int32
+  work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientModelProviderDefaultsIssue {
   InvalidBinding(@publication.RunEvidenceValueIssue)
   InvalidDefaults(@environment.ModelTaskIssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Admit the same three canonical originals before reading their configuration.
@@ -26,7 +27,7 @@ pub fn read_client_model_provider_defaults(
   configuration_contract_wire : String,
   configuration_wire : String,
   limits : @environment.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ClientModelProviderDefaults, ClientModelProviderDefaultsIssue] {
   let binding = match
     issue_client_model_provider_binding(
@@ -59,7 +60,7 @@ pub fn client_model_provider_defaults_binding(
 /// separate canonical parsing/encoding is not included or claimed free.
 pub fn client_model_provider_defaults_usage(
   value : ClientModelProviderDefaults,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.work)
 }
 
@@ -68,7 +69,7 @@ pub fn resolve_client_model_provider_defaults(
   value : ClientModelProviderDefaults,
   selected_model : String?,
   task_max_output_tokens : Int64?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @environment.ResolvedModelProviderDefaults,
   @environment.ModelProviderDefaultsResolutionIssue,

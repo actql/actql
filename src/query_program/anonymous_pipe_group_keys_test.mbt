@@ -16,7 +16,11 @@ test "unnamed Pipe grouping keys use final visible positions and reserve real na
       ),
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
-    let program = compile(query, pair_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      pair_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(anonymous_result_fields(program), fields, msg=source)
     match
       @check.check_parsed(
@@ -46,7 +50,7 @@ test "unnamed Pipe grouping output never supplies a later SQL name" {
     let source = "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 |> " +
       tail
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -65,7 +69,7 @@ test "unnamed Pipe grouping output never supplies a later SQL name" {
       "WITH t AS (SELECT 1 AS x), grouped AS (FROM t |> AGGREGATE COUNT(*) AS n GROUP BY x + 1) SELECT * FROM grouped UNION ALL BY NAME SELECT 2 AS f0_, 1 AS n",
     ] {
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -88,7 +92,7 @@ test "Pipe grouping preserves genuine implicit explicit and authored display-spe
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1, y + 1 AS aql_group_output_0 |> SELECT aql_group_output_0, n",
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY pair.x, y + 1 |> SELECT x, n",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -137,7 +141,7 @@ test "unnamed Pipe grouping shorthand sorts its evaluated physical key once" {
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP AND ORDER BY x + 1 DESC NULLS LAST",
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 DESC NULLS LAST",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),

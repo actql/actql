@@ -92,10 +92,10 @@ pub fn serialization_completed_producer_input(
 /// invoked and no Model call is authorized by constructing this view.
 pub fn prepare_serialization_infer_input_segment(
   input : CompletedOutput,
-  infer_step : Int,
+  infer_step : Int32,
   limits : @lower.SequenceLimits,
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> GeneratedSequence? {
   guard completed_output_available(input) &&
     input.target is @pipeline.Step(step) &&
@@ -128,10 +128,10 @@ pub fn prepare_serialization_infer_input_segment(
 /// borrowed output. Physical holding and cleanup stay with its existing owner.
 pub fn prepare_serialization_consumer_segment(
   input : CompletedOutput,
-  terminal : Int,
+  terminal : Int32,
   limits : @lower.SequenceLimits,
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> GeneratedSequence? {
   guard completed_output_available(input) &&
     input.target is @pipeline.Step(step) &&
@@ -157,10 +157,10 @@ pub fn prepare_serialization_consumer_segment(
 fn prepare_serialization_consumer_segment_sequence(
   input : CompletedOutput,
   sequence : @lower.PreparedSequence,
-  step : Int,
-  terminal_step : Int,
-  max_work : Int,
-  max_entries : Int,
+  step : Int32,
+  terminal_step : Int32,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> GeneratedSequence? {
   guard @lower.node_at(
       @lower.bound_preparation(@lower.sequence_owner(sequence)),

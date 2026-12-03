@@ -48,7 +48,7 @@ test "chain carrier rejection retains terminal work through cleanup" {
     is @local_connector.Failed(
       @connector.Execution(@execution.InputSet),
       progress=0L,
-      work=1L
+      work=1L,
     ),
   )
   assert_eq(

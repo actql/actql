@@ -6,7 +6,7 @@ fn unnest_source_element(
   expression : @query.Expression,
   declarations : @parameters.Declarations?,
   limits : Limits,
-  max_work : Int,
+  max_work : Int32,
   resolve_parameter : ((String) -> Result[String, @expression.Issue])?,
   correlated~ : Bool,
 ) -> @contract.Contract? raise Abort {

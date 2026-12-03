@@ -2,20 +2,20 @@
 #export_name("notionReadPublicConnection")
 pub fn notion_read_public_connection(
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_data_sources : Int,
-  max_properties : Int,
-  max_identity_bytes : Int,
-  max_name_bytes : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
-  contract_text_bytes : Int,
-  max_columns : Int,
-  max_work : Int,
-  max_databases : Int,
-  max_reference_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_data_sources : Int32,
+  max_properties : Int32,
+  max_identity_bytes : Int32,
+  max_name_bytes : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  contract_text_bytes : Int32,
+  max_columns : Int32,
+  max_work : Int32,
+  max_databases : Int32,
+  max_reference_bytes : Int32,
 ) -> Result[@catalog.NotionPublicConnection, @catalog.NotionReadContractIssue] {
   @catalog.read_notion_public_connection(
     bytes,
@@ -95,7 +95,7 @@ pub fn notion_public_connection_source_cid(
 #export_name("notionPublicConnectionOriginalJson")
 pub fn notion_public_connection_original_json(
   value : @catalog.NotionPublicConnection,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.NotionReadContractIssue] {
   @catalog.notion_public_connection_original_json(value, max_bytes)
 }

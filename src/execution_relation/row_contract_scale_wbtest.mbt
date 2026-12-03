@@ -1,5 +1,5 @@
 ///|
-fn json_pick_scale(count : Int) -> Unit raise {
+fn json_pick_scale(count : Int32) -> Unit raise {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"payload\":{\"type\":\"object\",\"nullable\":true,\"fields\":{\"inner\":{\"type\":\"object\",\"nullable\":false,\"fields\":{\"leaf\":{\"type\":\"number\",\"nullable\":false}}}}}},\"rows\":[{\"id\":1,\"payload\":{\"inner\":{\"leaf\":3}}}]},\"as\":\"seed\"},{\"json_pick\":{\"column\":\"payload\",\"path\":[\"inner\",\"leaf\"],\"output\":\"picked\"}}]",
   )
@@ -25,7 +25,7 @@ fn json_pick_scale(count : Int) -> Unit raise {
 }
 
 ///|
-fn assert_rows_scale(count : Int, unique : Bool) -> Unit raise {
+fn assert_rows_scale(count : Int32, unique : Bool) -> Unit raise {
   let operation = if unique {
     ",{\"assert_rows\":{\"unique_by\":[\"a\",\"b\"]}}"
   } else {

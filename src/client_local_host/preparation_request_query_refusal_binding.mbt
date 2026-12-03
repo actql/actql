@@ -30,7 +30,7 @@ fn request_query_refusal_binding_control_bytes() -> Int64? {
 ///|
 fn request_query_binding_collection_bytes(
   value : @shape.CollectionConstructionExtent,
-  text? : Int64 = 0L,
+  text~ : Int64 = 0L,
 ) -> Int64? {
   @execution.preparation_representation_cost({
     record_headers: value.record_headers,
@@ -185,7 +185,7 @@ fn[I] finish_request_query_refusal_binding(
   // covers the one fact walk, header and semantic constructor visits, without
   // substituting a Host ceiling for observed input demand.
   let count = @parameters.declaration_count(declarations).to_int64()
-  let nodes = Int::max(
+  let nodes = Int32::max(
     @decode.admission_usage(declaration_root).nodes,
     @decode.admission_usage(supplied).nodes,
   ).to_int64()

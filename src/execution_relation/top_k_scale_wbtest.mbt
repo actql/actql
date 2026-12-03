@@ -1,5 +1,5 @@
 ///|
-fn top_k_scale_table(owner : @lower.BoundPrepared, count : Int) -> Table {
+fn top_k_scale_table(owner : @lower.BoundPrepared, count : Int32) -> Table {
   let template = table_from_capture(
     capture_input(
       owner,
@@ -21,7 +21,7 @@ fn top_k_scale_table(owner : @lower.BoundPrepared, count : Int) -> Table {
 }
 
 ///|
-fn top_k_scale_levels(count : Int) -> Int {
+fn top_k_scale_levels(count : Int32) -> Int32 {
   let mut size = 1
   let mut levels = 0
   while size < count {
@@ -32,7 +32,7 @@ fn top_k_scale_levels(count : Int) -> Int {
 }
 
 ///|
-fn check_top_k_scale(count : Int, partitioned : Bool) -> Unit raise {
+fn check_top_k_scale(count : Int32, partitioned : Bool) -> Unit raise {
   let tail = if partitioned {
     "[{\"top_k_by\":{\"partition_by\":[\"s\"],\"k\":3,\"by\":[{\"n\":\"desc\"}]}}]"
   } else {

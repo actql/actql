@@ -2,7 +2,7 @@
 test "standalone set retains the right original row namespace before final order" {
   let source = "SELECT STRUCT(1 AS f0_, 2 AS n) AS row FROM pair UNION ALL (FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 |> AS captured |> SELECT captured AS row) ORDER BY row.f0_"
   let query = @query.parse_query(source, syntax_limits()).unwrap()
-  match compile(query, pair_context(), construction_limits()) {
+  match @query_program.compile(query, pair_context(), construction_limits()) {
     Err(UnknownColumn) => ()
     Err(Expression({ issue: @expression.UnknownReference, .. })) => ()
     Err(issue) =>
@@ -32,7 +32,7 @@ test "standalone set namespace follows positional and BY NAME mappings" {
       field +
       ".f0_"
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -64,7 +64,7 @@ test "standalone set keeps legal named fields and returned whole row data" {
       " ORDER BY " +
       field +
       ".f0_"
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -83,7 +83,7 @@ test "standalone set keeps legal named fields and returned whole row data" {
         fail("the aligned set operands remain closed original Values")
     }
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT STRUCT(1 AS f0_, 2 AS n) AS row FROM pair UNION ALL (FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 |> AS captured |> SELECT captured AS row) ORDER BY row.n",
       syntax_limits(),
@@ -114,7 +114,7 @@ test "standalone set window checks original members before argument and output r
     let source = "SELECT STRUCT(1 AS f0_, 2 AS n) AS row FROM pair UNION ALL (FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 |> AS captured |> SELECT captured AS row) ORDER BY " +
       tail
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -140,8 +140,16 @@ test "standalone set window retains legal named arguments and result members" {
     let source = "SELECT STRUCT(1 AS f0_, 2 AS n) AS row FROM pair UNION ALL (FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 |> AS captured |> SELECT captured AS row) ORDER BY " +
       tail
     let query = @query.parse_query(source, syntax_limits()).unwrap()
-    let first = compile(query, pair_context(), construction_limits()).unwrap()
-    let second = compile(query, pair_context(), construction_limits()).unwrap()
+    let first = @query_program.compile(
+      query,
+      pair_context(),
+      construction_limits(),
+    ).unwrap()
+    let second = @query_program.compile(
+      query,
+      pair_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(anonymous_result_fields(first), ["row"])
     assert_eq(semantic(first), semantic(second))
   }
@@ -155,7 +163,7 @@ test "explicit uppercase ON keeps original SQL names physical slots and window v
       "protected.f0_", "LAG(protected.f0_) OVER (ORDER BY plain.f0_)", "(LAG(protected) OVER (ORDER BY plain.f0_)).f0_",
     ] {
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source + tail, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -172,7 +180,7 @@ test "explicit uppercase ON keeps original SQL names physical slots and window v
     }
   }
   for tail in ["plain.f0_", "protected.n"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source + tail, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -195,7 +203,7 @@ test "explicit uppercase ON keeps original SQL names physical slots and window v
     tail in [
       "LAG(plain.f0_) OVER (ORDER BY protected.n)", "(LAG(protected) OVER (ORDER BY plain.f0_)).n",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source + tail, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -211,7 +219,7 @@ test "explicit uppercase ON keeps original SQL names physical slots and window v
 test "first ON rename preserves the original left row namespace" {
   let source = "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 |> AS captured |> SELECT captured AS protected, STRUCT(3 AS f0_, 4 AS n) AS plain |> UNION ALL BY NAME ON (PLAIN, PROTECTED) (SELECT STRUCT(1 AS f0_, 2 AS n) AS protected, STRUCT(3 AS f0_, 4 AS n) AS plain FROM pair) |> ORDER BY "
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(source + "protected.f0_", syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -226,7 +234,7 @@ test "first ON rename preserves the original left row namespace" {
     Ok(_) => fail("first ON rename discarded the original left row namespace")
   }
   for tail in ["protected.n", "plain.f0_"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source + tail, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -254,7 +262,7 @@ test "first INNER ON subset keeps the original left namespace and exact output s
       "protected.f0_", "LAG(protected.f0_) OVER (ORDER BY plain.f0_)", "(LAG(protected) OVER (ORDER BY plain.f0_)).f0_",
     ] {
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source + tail, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -271,7 +279,7 @@ test "first INNER ON subset keeps the original left namespace and exact output s
     }
   }
   for tail in ["protected.n", "plain.f0_"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source + tail, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),

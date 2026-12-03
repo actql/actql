@@ -68,7 +68,7 @@ extern "js" fn original_node_managed_run_ports(
 ///|
 extern "js" fn abort_original_node_managed_run_unpublished(
   ports : OriginalNodeSourceChildPorts,
-) -> Int =
+) -> Int32 =
   #|ports => ports.cancelUnpublished()
 
 ///|

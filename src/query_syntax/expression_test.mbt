@@ -1,20 +1,23 @@
 ///|
-fn expression_limits() -> ExpressionLimits {
+fn expression_limits() -> @query_syntax.ExpressionLimits {
   { lexical: limits(), max_nodes: 1000, max_depth: 100, max_work: 10000, }
 }
 
 ///|
-fn kind(expression : Expression, index : Int) -> ExpressionKind {
-  expression_node(expression, index).unwrap().kind
+fn kind(
+  expression : @query_syntax.Expression,
+  index : Int32,
+) -> @query_syntax.ExpressionKind {
+  @query_syntax.expression_node(expression, index).unwrap().kind
 }
 
 ///|
 test "query expression precedence follows the adopted GoogleSQL operators" {
-  let e = parse_expression(
+  let e = @query_syntax.parse_expression(
     "NOT a = b OR c + d * e > f AND g",
     expression_limits(),
   ).unwrap()
-  match kind(e, expression_root(e)) {
+  match kind(e, @query_syntax.expression_root(e)) {
     Binary("OR", left, right) => {
       match kind(e, left) {
         Unary("NOT", comparison) =>
@@ -37,8 +40,11 @@ test "query expression precedence follows the adopted GoogleSQL operators" {
     }
     _ => fail("expected OR root")
   }
-  let concat = parse_expression("a + b || c * d", expression_limits()).unwrap()
-  match kind(concat, expression_root(concat)) {
+  let concat = @query_syntax.parse_expression(
+    "a + b || c * d",
+    expression_limits(),
+  ).unwrap()
+  match kind(concat, @query_syntax.expression_root(concat)) {
     Binary("+", _, product) =>
       match kind(concat, product) {
         Binary("*", joined, _) =>
@@ -51,11 +57,11 @@ test "query expression precedence follows the adopted GoogleSQL operators" {
 
 ///|
 test "query paths preserve quoted components and parameters without legacy text parsing" {
-  let e = parse_expression(
+  let e = @query_syntax.parse_expression(
     "ACTQL.CONCAT(`left.id`, t.`a.b`, @value)",
     expression_limits(),
   ).unwrap()
-  match kind(e, expression_root(e)) {
+  match kind(e, @query_syntax.expression_root(e)) {
     Call(path, args) => {
       assert_eq(path, [
         { value: "ACTQL", quoted: false, },
@@ -75,7 +81,7 @@ test "query paths preserve quoted components and parameters without legacy text 
       assert_eq(kind(e, args[2]), ParameterReference("value"))
       args.clear()
       assert_true(
-        kind(e, expression_root(e)) is Call(_, original) &&
+        kind(e, @query_syntax.expression_root(e)) is Call(_, original) &&
         original.length() == 3,
       )
     }
@@ -89,22 +95,30 @@ test "query expression syntax rejects ambiguous comparisons and unfinished expre
     text in [
       "a < b < c", "a = b = c", "a +", "f(a,)", "f(a", "(a", "a b", "", "()",
     ] {
-    assert_true(parse_expression(text, expression_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_expression(text, expression_limits()) is Err(_),
+      msg=text,
+    )
   }
-  assert_true(parse_expression("(a < b) = TRUE", expression_limits()) is Ok(_))
+  assert_true(
+    @query_syntax.parse_expression("(a < b) = TRUE", expression_limits())
+    is Ok(_),
+  )
 }
 
 ///|
 test "expression parentheses retain original source origins" {
-  let e = parse_expression(
+  let e = @query_syntax.parse_expression(
     "\r\n ('😀')",
     expression_limits(),
     source_path="e.sql",
   ).unwrap()
-  let root = expression_node(e, expression_root(e)).unwrap()
+  let root = @query_syntax.expression_node(e, @query_syntax.expression_root(e)).unwrap()
   assert_eq(root.start, 3)
   assert_eq(root.end, 11)
-  let span = @origin.span(expression_origin(e, expression_root(e)).unwrap())
+  let span = @origin.span(
+    @query_syntax.expression_origin(e, @query_syntax.expression_root(e)).unwrap(),
+  )
   assert_eq(span.source_path, "e.sql")
   assert_eq(span.start_line, 2)
   assert_eq(span.start_column, 2)
@@ -113,33 +127,42 @@ test "expression parentheses retain original source origins" {
 
 ///|
 test "expression node depth and work limits are checked during parsing" {
-  let e = parse_expression("f(1 + 2)", expression_limits()).unwrap()
-  assert_eq(expression_node_count(e), 4)
+  let e = @query_syntax.parse_expression("f(1 + 2)", expression_limits()).unwrap()
+  assert_eq(@query_syntax.expression_node_count(e), 4)
   assert_true(
-    parse_expression("f(1 + 2)", {
+    @query_syntax.parse_expression("f(1 + 2)", {
       ..expression_limits(),
       max_nodes: 4,
-      max_work: expression_work(e),
+      max_work: @query_syntax.expression_work(e),
     })
     is Ok(_),
   )
   assert_true(
-    parse_expression("f(1 + 2)", { ..expression_limits(), max_nodes: 3, })
-    is Err(_),
-  )
-  assert_true(
-    parse_expression("f(1 + 2)", {
+    @query_syntax.parse_expression("f(1 + 2)", {
       ..expression_limits(),
-      max_work: expression_work(e) - 1,
+      max_nodes: 3,
     })
     is Err(_),
   )
   assert_true(
-    parse_expression("(((1)))", { ..expression_limits(), max_depth: 3, })
+    @query_syntax.parse_expression("f(1 + 2)", {
+      ..expression_limits(),
+      max_work: @query_syntax.expression_work(e) - 1,
+    })
     is Err(_),
   )
   assert_true(
-    parse_expression("(((1)))", { ..expression_limits(), max_depth: 4, })
+    @query_syntax.parse_expression("(((1)))", {
+      ..expression_limits(),
+      max_depth: 3,
+    })
+    is Err(_),
+  )
+  assert_true(
+    @query_syntax.parse_expression("(((1)))", {
+      ..expression_limits(),
+      max_depth: 4,
+    })
     is Ok(_),
   )
 }
@@ -158,8 +181,8 @@ test "query predicates preserve BETWEEN IN and IS as single source operations" {
       ("x IS DISTINCT FROM y", "IS DISTINCT FROM", 2),
       ("x IS NOT DISTINCT FROM y", "IS NOT DISTINCT FROM", 2),
     ] {
-    let e = parse_expression(text, expression_limits()).unwrap()
-    match kind(e, expression_root(e)) {
+    let e = @query_syntax.parse_expression(text, expression_limits()).unwrap()
+    match kind(e, @query_syntax.expression_root(e)) {
       Predicate(actual, args) => {
         assert_eq(actual, op)
         assert_eq(args.length(), count)
@@ -167,26 +190,29 @@ test "query predicates preserve BETWEEN IN and IS as single source operations" {
       _ => fail(text)
     }
   }
-  let e = parse_expression(
+  let e = @query_syntax.parse_expression(
     "x BETWEEN 1 AND 2 AND y IS NOT NULL",
     expression_limits(),
   ).unwrap()
-  assert_true(kind(e, expression_root(e)) is Binary("AND", _, _))
+  assert_true(kind(e, @query_syntax.expression_root(e)) is Binary("AND", _, _))
   for
     text in [
       "x BETWEEN 1", "x IN ()", "x IN (1,)", "x IS MAYBE", "x NOT y", "x IS NULL IS TRUE",
     ] {
-    assert_true(parse_expression(text, expression_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_expression(text, expression_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
 ///|
 test "searched CASE preserves demand branches and does not evaluate them" {
-  let e = parse_expression(
+  let e = @query_syntax.parse_expression(
     "CASE WHEN x = 0 THEN 0 WHEN x IS NULL THEN NULL ELSE 10 / x END",
     expression_limits(),
   ).unwrap()
-  match kind(e, expression_root(e)) {
+  match kind(e, @query_syntax.expression_root(e)) {
     SearchedCase(branches, otherwise) => {
       assert_eq(branches.length(), 2)
       assert_true(kind(e, otherwise) is Binary("/", _, _))
@@ -194,14 +220,17 @@ test "searched CASE preserves demand branches and does not evaluate them" {
       assert_eq(kind(e, branches[0].1), Number("0"))
       branches.clear()
       assert_true(
-        kind(e, expression_root(e)) is SearchedCase(original, _) &&
+        kind(e, @query_syntax.expression_root(e)) is SearchedCase(original, _) &&
         original.length() == 2,
       )
     }
     _ => fail("expected searched CASE")
   }
-  let implicit = parse_expression("CASE WHEN x THEN 1 END", expression_limits()).unwrap()
-  match kind(implicit, expression_root(implicit)) {
+  let implicit = @query_syntax.parse_expression(
+    "CASE WHEN x THEN 1 END",
+    expression_limits(),
+  ).unwrap()
+  match kind(implicit, @query_syntax.expression_root(implicit)) {
     SearchedCase(_, otherwise) => assert_eq(kind(implicit, otherwise), Null)
     _ => fail("expected implicit ELSE NULL")
   }
@@ -209,20 +238,23 @@ test "searched CASE preserves demand branches and does not evaluate them" {
     text in [
       "CASE x THEN 2 END", "CASE WHEN x 1 END", "CASE WHEN x THEN 1", "CASE ELSE 1 END",
     ] {
-    assert_true(parse_expression(text, expression_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_expression(text, expression_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
 ///|
 test "simple CASE retains the selector and ordered branches" {
-  let expression = parse_expression(
+  let expression = @query_syntax.parse_expression(
     "CASE x + 1 WHEN 2 THEN 'first' WHEN 3 THEN 'second' END",
     expression_limits(),
   ).unwrap()
-  let root = expression_root(expression)
-  let original = expression_child(expression, root).unwrap()
+  let root = @query_syntax.expression_root(expression)
+  let original = @query_syntax.expression_child(expression, root).unwrap()
   for expression in [expression, original] {
-    guard kind(expression, expression_root(expression))
+    guard kind(expression, @query_syntax.expression_root(expression))
       is SimpleCase(operand, branches, otherwise) else {
       fail("expected simple CASE")
     }
@@ -233,7 +265,7 @@ test "simple CASE retains the selector and ordered branches" {
     assert_eq(kind(expression, otherwise), Null)
     branches.clear()
     assert_true(
-      kind(expression, expression_root(expression))
+      kind(expression, @query_syntax.expression_root(expression))
       is SimpleCase(_, retained, _) &&
       retained.length() == 2,
     )
@@ -244,16 +276,17 @@ test "simple CASE retains the selector and ordered branches" {
 test "query cast syntax preserves explicitly adopted target types" {
   for
     (text, expected) in [
-      ("CAST(x AS BOOL)", CastType::Boolean),
-      ("CAST(x AS STRING)", CastType::String),
-      ("CAST(x AS FLOAT64)", CastType::Number),
-      ("CAST(x AS INT64)", CastType::Signed64),
-      ("CAST(x AS TIMESTAMP)", CastType::Timestamp),
-      ("CAST('1.25' AS DECIMAL(38,2))", CastType::Decimal(38, 2)),
+      ("CAST(x AS BOOL)", @query_syntax.CastType::Boolean),
+      ("CAST(x AS STRING)", @query_syntax.CastType::String),
+      ("CAST(x AS FLOAT64)", @query_syntax.CastType::Number),
+      ("CAST(x AS INT64)", @query_syntax.CastType::Signed64),
+      ("CAST(x AS TIMESTAMP)", @query_syntax.CastType::Timestamp),
+      ("CAST('1.25' AS DECIMAL(38,2))", @query_syntax.CastType::Decimal(38, 2)),
     ] {
-    let e = parse_expression(text, expression_limits()).unwrap()
+    let e = @query_syntax.parse_expression(text, expression_limits()).unwrap()
     assert_true(
-      kind(e, expression_root(e)) is Cast(_, actual) && actual == expected,
+      kind(e, @query_syntax.expression_root(e)) is Cast(_, actual) &&
+      actual == expected,
     )
   }
   for
@@ -262,6 +295,9 @@ test "query cast syntax preserves explicitly adopted target types" {
       "CAST(x AS DECIMAL(0,0))", "CAST(x AS DECIMAL(39,1))", "CAST(x AS DECIMAL(1,2))",
       "CAST(x AS DECIMAL(2,1.0))",
     ] {
-    assert_true(parse_expression(text, expression_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_expression(text, expression_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

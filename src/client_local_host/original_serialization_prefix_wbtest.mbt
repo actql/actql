@@ -3,13 +3,13 @@
 // below are independently authored, never captured from a prefix execution.
 // This is a common Owner integration fixture, not installed-product acceptance.
 fn original_prefix_execution_fixture(
-  source? : Bool = false,
-  environment_override? : String? = None,
-  document_override? : String? = None,
-  serialization_coordinate? : (Int, Int)? = None,
-  serialization_bounds? : (Int, Int) = (2, 128),
-  model_task_override? : String? = None,
-  model_execution_override? : (String, String)? = None,
+  source~ : Bool = false,
+  environment_override~ : String? = None,
+  document_override~ : String? = None,
+  serialization_coordinate~ : (Int32, Int32)? = None,
+  serialization_bounds~ : (Int32, Int32) = (2, 128),
+  model_task_override~ : String? = None,
+  model_execution_override~ : (String, String)? = None,
 ) -> (
   @publication_host.PreparedClientProgram,
   @publication_host.ClientCompiledRun,
@@ -335,7 +335,7 @@ test "original checked Content prefix executes through the new Local entry on th
       measurement,
     )
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   let mut output : @execution.CompletedOutput? = None

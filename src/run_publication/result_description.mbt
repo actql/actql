@@ -9,9 +9,9 @@ pub fn describe_committed_result(
   definition : PublicationContract,
   schema_wire : String,
   format : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, DeliveryIssuanceIssue] {
   let selected = match
     project_committed_result_read(index, manifest, result_name, bindings) {

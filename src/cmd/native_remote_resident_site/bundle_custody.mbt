@@ -14,7 +14,7 @@ priv enum PendingBundleCustody {
 fn bundle_custody_configuration(
   matches : @argparse.Matches,
   delegation : @resident.ResidentSiteDelegation,
-  generation : Int,
+  generation : Int32,
 ) -> @agent.NativeBundleCustodyConfiguration? raise CommandStop {
   match
     (

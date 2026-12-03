@@ -1,29 +1,29 @@
 ///|
 priv enum PublicationInventoryPhase {
   Begin
-  Entry(Int)
-  Seek(Int, NamedCid, Int, Int)
-  Name(Int, NamedCid, Int, Int, String, Int)
+  Entry(Int32)
+  Seek(Int32, NamedCid, Int32, Int32)
+  Name(Int32, NamedCid, Int32, Int32, String, Int32)
   Done(Bool)
 }
 
 ///|
-priv struct PublicationInventoryPreparation {
-  mut inputs : (PublicationContract, Array[PublicationContract])?
+priv struct PublicationInventoryPreparation[List] {
+  mut inputs : (PublicationContract, List)?
   mut inventory : @json.FrozenArray[@json.CanonicalValue]?
-  max_workspace : Int?
+  max_workspace : Int32?
   mut phase : PublicationInventoryPhase
-  mut live : Int
-  peak : Int
+  mut live : Int32
+  peak : Int32
   mut closed : Bool
 }
 
 ///|
-fn start_publication_inventory_preparation(
+fn[List] start_publication_inventory_preparation(
   request : PublicationContract,
-  definitions : Array[PublicationContract],
-  max_workspace : Int?,
-) -> PublicationInventoryPreparation {
+  definitions : List,
+  max_workspace : Int32?,
+) -> PublicationInventoryPreparation[List] {
   {
     inputs: Some((request, definitions)),
     inventory: None,
@@ -36,8 +36,8 @@ fn start_publication_inventory_preparation(
 }
 
 ///|
-fn PublicationInventoryPreparation::step(
-  self : PublicationInventoryPreparation,
+fn[List : PublicationContractList] PublicationInventoryPreparation::step(
+  self : PublicationInventoryPreparation[List],
 ) -> Result[Unit, PublicationCommitIssue] {
   let (request, definitions) = self.inputs.unwrap()
   match self.phase {
@@ -47,7 +47,7 @@ fn PublicationInventoryPreparation::step(
       }
       match @json.object_field(request.value, "inventory") {
         Some(@json.Array(values)) if @json.array_count(values) ==
-          definitions.length() => {
+          definitions.publication_count() => {
           self.inventory = Some(values)
           self.phase = Entry(0)
         }
@@ -71,10 +71,11 @@ fn PublicationInventoryPreparation::step(
       }
     }
     Seek(entry, item, index, count) =>
-      if index == definitions.length() {
+      if index == definitions.publication_count() {
         self.phase = if count == 1 { Entry(entry + 1) } else { Done(false) }
-      } else if definitions[index].identity == item.cid {
-        self.phase = match contract_string(definitions[index], "result_name") {
+      } else if definitions.publication_at(index).identity == item.cid {
+        self.phase = match
+          contract_string(definitions.publication_at(index), "result_name") {
           Some(name) => Name(entry, item, index, count, name, 0)
           None => Seek(entry, item, index + 1, count)
         }
@@ -105,10 +106,10 @@ fn PublicationInventoryPreparation::step(
 }
 
 ///|
-fn PublicationInventoryPreparation::advance(
-  self : PublicationInventoryPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), PublicationCommitIssue] {
+fn[List : PublicationContractList] PublicationInventoryPreparation::advance(
+  self : PublicationInventoryPreparation[List],
+  quantum : Int32,
+) -> Result[(Bool, Int32), PublicationCommitIssue] {
   if self.closed || quantum < 1 {
     return Err(CommitEncoding)
   }
@@ -126,8 +127,8 @@ fn PublicationInventoryPreparation::advance(
 }
 
 ///|
-fn PublicationInventoryPreparation::finish(
-  self : PublicationInventoryPreparation,
+fn[List] PublicationInventoryPreparation::finish(
+  self : PublicationInventoryPreparation[List],
 ) -> Result[Bool, PublicationCommitIssue] {
   guard !self.closed && self.phase is Done(valid) else {
     return Err(CommitEncoding)
@@ -137,8 +138,8 @@ fn PublicationInventoryPreparation::finish(
 }
 
 ///|
-fn PublicationInventoryPreparation::cancel(
-  self : PublicationInventoryPreparation,
+fn[List] PublicationInventoryPreparation::cancel(
+  self : PublicationInventoryPreparation[List],
 ) -> Unit {
   self.inputs = None
   self.inventory = None
@@ -163,27 +164,27 @@ priv struct PublicationReferenceInputs {
 ///|
 priv enum PublicationReferencePhase {
   Begin
-  Inventory(PublicationInventoryPreparation)
+  Inventory(PublicationInventoryPreparation[Array[PublicationContract]])
   Attempt
-  Namespace(Int)
-  Fields(Int)
+  Namespace(Int32)
+  Fields(Int32)
   Done
 }
 
 ///|
 priv struct PublicationReferencePreparation {
   mut inputs : PublicationReferenceInputs?
-  max_workspace : Int?
+  max_workspace : Int32?
   mut phase : PublicationReferencePhase
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
 }
 
 ///|
 fn start_publication_reference_preparation(
   inputs : PublicationReferenceInputs,
-  max_workspace : Int?,
+  max_workspace : Int32?,
 ) -> PublicationReferencePreparation {
   {
     inputs: Some(inputs),
@@ -236,7 +237,7 @@ fn PublicationReferencePreparation::step(
       match child.advance(1) {
         Err(issue) => return Err(issue)
         Ok((done, _)) => {
-          self.peak = Int::max(self.peak, self.live + child.peak)
+          self.peak = Int32::max(self.peak, self.live + child.peak)
           if done {
             match child.finish() {
               Err(issue) => return Err(issue)
@@ -301,8 +302,8 @@ fn PublicationReferencePreparation::step(
 ///|
 fn PublicationReferencePreparation::advance(
   self : PublicationReferencePreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), PublicationCommitIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), PublicationCommitIssue] {
   if self.closed || quantum < 1 {
     return Err(CommitEncoding)
   }

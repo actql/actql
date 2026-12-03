@@ -4,37 +4,39 @@
 /// companion retains its own original and reuses this sizing DATA only.
 /// Every wire extent comes from the original codec, never an issued Plan,
 /// admission, work receipt or capacity reservation.
+#derive(Eq, Debug)
 pub(all) struct ClientPureCompilationConstruction {
   limits : ClientPureCompilationLimits
   parser_geometry : ClientPureCompilationParserGeometry
   tasks : Bool
   fragments : Array[ClientTaskFragmentConstruction]
-  borrowed_inputs : Array[(Int, Int, Int)]
-  results : Array[(Int, Int, Int)]
+  borrowed_inputs : Array[(Int32, Int32, Int32)]
+  results : Array[(Int32, Int32, Int32)]
   // Possible public-root and checked dependency Result projection scratch.
   projections : Array[ClientResultGraphConstruction]
-  nodes : (Int, Int, Int)
-  edges : (Int, Int, Int)
-  roots : (Int, Int, Int)
-  graph : (Int, Int, Int)
-  program : (Int, Int, Int)
-  material : (Int, Int, Int)
+  nodes : (Int32, Int32, Int32)
+  edges : (Int32, Int32, Int32)
+  roots : (Int32, Int32, Int32)
+  graph : (Int32, Int32, Int32)
+  program : (Int32, Int32, Int32)
+  material : (Int32, Int32, Int32)
   facts : ClientPublicationPlanFactGeometry
   witnesses : ClientPublicationWitnessGeometry
-  fact_manifest : (Int, Int, Int)
-  executable_plan : (Int, Int, Int)
-} derive(Eq, Debug)
+  fact_manifest : (Int32, Int32, Int32)
+  executable_plan : (Int32, Int32, Int32)
+}
 
 ///|
 /// Existing installed pure compiler codec configuration. These rejection
 /// bounds are independent of Resource capacity and are never work consumed.
+#derive(Eq, Debug)
 pub(all) struct ClientPureCompilationLimits {
-  max_facts : Int
-  max_witnesses : Int
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-} derive(Eq, Debug)
+  max_facts : Int32
+  max_witnesses : Int32
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
 
 ///|
 pub fn client_standard_pure_compilation_limits() -> ClientPureCompilationLimits {
@@ -53,12 +55,16 @@ pub fn client_standard_pure_compilation_limits() -> ClientPureCompilationLimits 
 // never retain a successful value larger than its codec limits; clipping this
 // SIZING bound does not admit the hypothetical graph or change those limits.
 fn client_compilation_successful_geometry(
-  value : (Int, Int, Int),
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-) -> (Int, Int, Int) {
-  (Int::min(value.0, bytes), Int::min(value.1, nodes), Int::min(value.2, depth))
+  value : (Int32, Int32, Int32),
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> (Int32, Int32, Int32) {
+  (
+    Int32::min(value.0, bytes),
+    Int32::min(value.1, nodes),
+    Int32::min(value.2, depth),
+  )
 }
 
 ///|
@@ -78,9 +84,9 @@ fn measure_client_compilation_array(
 fn measure_client_values_fragment_construction(
   value : PreparedClientProgram,
   limits : @lower.SequenceLimits,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[ClientTaskFragmentConstruction, ClientValuesFragmentIssue] {
   let pipeline = match
     measure_prepared_client_values_pipeline_construction(
@@ -141,11 +147,11 @@ pub fn measure_prepared_client_pure_compilation_construction(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
   measure_prepared_client_compilation_construction_owned(
     value,
@@ -168,11 +174,11 @@ pub fn measure_prepared_client_model_compilation_construction(
   components : Array[ClientInferPlanGraph],
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
   measure_prepared_client_compilation_construction_owned(
     value, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
@@ -185,14 +191,14 @@ fn measure_prepared_client_compilation_construction_owned(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   components : Array[ClientInferPlanGraph],
-  effect? : PreparedClientEffectComputation? = None,
-  extra_profiles? : Array[(String, Unit)] = [],
+  effect~ : PreparedClientEffectComputation? = None,
+  extra_profiles~ : Array[(String, Unit)] = [],
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
   if !client_pure_compilation_limits_valid(
       max_facts, max_witnesses, max_wire_bytes, max_nodes, max_depth,
@@ -234,7 +240,7 @@ fn measure_prepared_client_compilation_construction_owned(
     ) {
     return Err(TaskGraph(UnsupportedGraph))
   }
-  let by_task : Map[Int, ClientInferPlanGraph] = Map([])
+  let by_task : Map[Int32, ClientInferPlanGraph] = Map([])
   if !components.is_empty() {
     guard prepared_client_composed_infer_occurrences(value) is Some(occurrences) &&
       occurrences.length() == components.length() else {
@@ -251,7 +257,7 @@ fn measure_prepared_client_compilation_construction_owned(
     }
   }
   let fragments : Array[ClientTaskFragmentConstruction] = []
-  let borrowed_inputs : Array[(Int, Int, Int)] = []
+  let borrowed_inputs : Array[(Int32, Int32, Int32)] = []
   let borrowed_input_geometry : Array[@encode.EncodingConstructionGeometry?] = []
   let outputs : Array[(String, String, String)] = []
   let inputs : Array[String] = []
@@ -341,7 +347,7 @@ fn measure_prepared_client_compilation_construction_owned(
     )
     inputs.push(fragment.node_id)
   }
-  let results : Array[(Int, Int, Int)] = []
+  let results : Array[(Int32, Int32, Int32)] = []
   let projections : Array[ClientResultGraphConstruction] = []
   let names : Array[String] = []
   let result_cids : Array[Unit] = []
@@ -396,9 +402,9 @@ fn measure_prepared_client_compilation_construction_owned(
     graph_roots.push(
       unknown_client_compilation_geometry(
         (
-          Int::max(projection.root.0, projection.direct_root.0),
-          Int::max(projection.root.1, projection.direct_root.1),
-          Int::max(projection.root.2, projection.direct_root.2),
+          Int32::max(projection.root.0, projection.direct_root.0),
+          Int32::max(projection.root.1, projection.direct_root.1),
+          Int32::max(projection.root.2, projection.direct_root.2),
         ),
       ),
     )
@@ -552,15 +558,15 @@ fn measure_prepared_client_compilation_construction_owned(
 fn measure_client_compilation_final_construction(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   tasks : Bool,
   fragments : Array[ClientTaskFragmentConstruction],
-  borrowed_inputs : Array[(Int, Int, Int)],
-  results : Array[(Int, Int, Int)],
+  borrowed_inputs : Array[(Int32, Int32, Int32)],
+  results : Array[(Int32, Int32, Int32)],
   projections : Array[ClientResultGraphConstruction],
   names : Array[String],
   result_cids : Array[Unit],
@@ -568,9 +574,9 @@ fn measure_client_compilation_final_construction(
   graph_edges : Array[ClientMeasuredCompilationGeometry],
   graph_roots : Array[ClientMeasuredCompilationGeometry],
   required_profiles : Array[(String, Unit)],
-  borrowed_input_geometry? : Array[@encode.EncodingConstructionGeometry?] = [],
-  effect_plans? : Array[(String, String)] = [],
-  effect_targets? : @encode.EncodingConstructionGeometry? = None,
+  borrowed_input_geometry~ : Array[@encode.EncodingConstructionGeometry?] = [],
+  effect_plans~ : Array[(String, String)] = [],
+  effect_targets~ : @encode.EncodingConstructionGeometry? = None,
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
   try {
     let nodes = measure_client_compilation_array(graph_nodes)
@@ -733,6 +739,7 @@ fn measure_client_compilation_final_construction(
 ///|
 /// Named construction companions from the SAME emitting invocation. Missing
 /// shape is deliberately conservative; equal dimensions never identify a role.
+#derive(Eq, Debug)
 pub(all) struct ClientPureCompilationParserGeometry {
   nodes : @encode.EncodingConstructionGeometry?
   edges : @encode.EncodingConstructionGeometry?
@@ -742,11 +749,11 @@ pub(all) struct ClientPureCompilationParserGeometry {
   material : @encode.EncodingConstructionGeometry?
   executable_plan : @encode.EncodingConstructionGeometry?
   borrowed_inputs : Array[@encode.EncodingConstructionGeometry?]
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ClientMeasuredCompilationGeometry {
-  usage : (Int, Int, Int)
+  usage : (Int32, Int32, Int32)
   shape : @encode.EncodingConstructionGeometry?
 }
 
@@ -759,7 +766,7 @@ fn measured_client_compilation_geometry(
 
 ///|
 fn unknown_client_compilation_geometry(
-  usage : (Int, Int, Int),
+  usage : (Int32, Int32, Int32),
 ) -> ClientMeasuredCompilationGeometry {
   { usage, shape: None, }
 }

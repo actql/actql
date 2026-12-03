@@ -32,8 +32,8 @@ fn private_retention_cid(value : String?) -> Bool {
 pub fn check_client_private_continuation_retention(
   bytes : Bytes,
   prepare_attempt_id : String,
-  max_wire_bytes : Int,
-  max_entries : Int,
+  max_wire_bytes : Int32,
+  max_entries : Int32,
 ) -> Result[Unit, ClientPrivateContinuationRetentionIssue] {
   if max_wire_bytes <= 0 ||
     max_wire_bytes >= 2147483647 ||

@@ -14,17 +14,17 @@ struct QueryRequirement {
   stage : String
   input : String
   query_run_definition_cid : String?
-  work : Int
-  bytes : Int
-  nodes : Int
+  work : Int32
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
 /// Selected logical guards, not estimates or a claim that execution passed.
 /// This bounded Local implementation supports nonnegative machine Int limits.
 pub(all) struct QueryLogicalGuards {
-  max_rows : Int
-  max_value_bytes : Int
+  max_rows : Int32
+  max_value_bytes : Int32
 }
 
 ///|
@@ -328,7 +328,9 @@ pub fn query_requirement_document(
 }
 
 ///|
-pub fn query_requirement_usage(value : QueryRequirement) -> (Int, Int, Int) {
+pub fn query_requirement_usage(
+  value : QueryRequirement,
+) -> (Int32, Int32, Int32) {
   (value.work, value.bytes, value.nodes)
 }
 

@@ -24,12 +24,15 @@ pub fn window_limit_claim(v : WindowLimit) -> @wire.LimitClaim {
 }
 
 ///|
-pub fn window_limit_proof_count(v : WindowLimit) -> Int {
+pub fn window_limit_proof_count(v : WindowLimit) -> Int32 {
   v.proofs.length()
 }
 
 ///|
-pub fn window_limit_proof_at(v : WindowLimit, index : Int) -> WindowInputProof? {
+pub fn window_limit_proof_at(
+  v : WindowLimit,
+  index : Int32,
+) -> WindowInputProof? {
   v.proofs.get(index)
 }
 
@@ -39,7 +42,7 @@ fn assemble_window_limit(
   source : UnitOperationSource,
   selected : @context.WindowMembershipLimit,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> WindowLimit raise UnitBuildFailure {
   let execution = @context.window_membership_bound_execution(selected.bounds)
   guard physical_equal(selected.site.pipeline, source.pipeline) &&
@@ -89,7 +92,7 @@ fn prepare_program_window_limits(
   units : Array[BuiltUnit],
   requirements : @context.StageRequirementClosure,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> Array[Array[WindowLimit]] raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, units.length())
@@ -109,7 +112,7 @@ fn prepare_program_window_limits(
       raise ForeignOwner
     }
   }
-  let seen : Map[(Int, Int), Bool] = Map([])
+  let seen : Map[(Int32, Int32), Bool] = Map([])
   for index in 0..<@context.operation_closure_count(closure) {
     identity_charge(remaining, 1)
     guard @context.operation_closure_at(closure, index)
@@ -147,15 +150,18 @@ fn prepare_program_window_limits(
 }
 
 ///|
-pub fn unit_window_limit_count(program : CheckedProgram, stage : Int) -> Int? {
+pub fn unit_window_limit_count(
+  program : CheckedProgram,
+  stage : Int32,
+) -> Int32? {
   program.window_limits.get(stage).map(v => v.length())
 }
 
 ///|
 pub fn unit_window_limit_at(
   program : CheckedProgram,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> WindowLimit? {
   program.window_limits.get(stage).bind(v => v.get(index))
 }

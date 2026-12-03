@@ -27,14 +27,14 @@ pub fn Sha256Hasher::close_checked(
 
 ///|
 /// No installed Native Library fact exists on unsupported targets.
-pub fn Library::diagnostic_ceiling(_self : Library) -> Int? {
+pub fn Library::diagnostic_ceiling(_self : Library) -> Int32? {
   None
 }
 
 ///|
 pub fn Library::random_bytes(
   _self : Library,
-  _length : Int,
+  _length : Int32,
 ) -> Result[Bytes, NativeSignatureIssue] {
   Err(UnsupportedTarget)
 }
@@ -83,7 +83,7 @@ pub fn Sha256Hasher::finish_hex(
 ///|
 pub fn load_library(
   _path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Library, NativeSignatureIssue] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(InvalidInput)

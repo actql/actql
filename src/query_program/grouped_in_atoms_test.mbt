@@ -41,7 +41,7 @@ test "SQL and Pipe grouped IN atoms match a complete independent Program" {
     text in [
       "SELECT id FROM orders WHERE amount IN ((@p), -(2)) ORDER BY id", "FROM orders |> WHERE amount IN (((@p)), -((2))) |> SELECT id |> ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..values_context(),

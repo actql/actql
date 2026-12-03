@@ -47,7 +47,7 @@ test "empty-schema distinct and set operations retain conditional cardinality" {
 }
 
 ///|
-fn count_values(n : Int, binding : String) -> String {
+fn count_values(n : Int32, binding : String) -> String {
   let rows = Array::makei(n, i => "{\"id\":" + i.to_string() + "}").join(",")
   "{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[" +
   rows +
@@ -59,7 +59,7 @@ fn count_values(n : Int, binding : String) -> String {
 ///|
 fn assert_count(
   p : @pipeline_typing.CheckedPipeline,
-  i : Int,
+  i : Int32,
   upper : Int64,
   exact : Bool,
 ) -> Unit raise {

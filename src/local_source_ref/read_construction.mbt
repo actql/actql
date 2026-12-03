@@ -2,12 +2,13 @@
 /// Original read's logical constructor storage. The supplied input String is
 /// borrowed; successful output owns decoded names and reconstructed text.
 /// Quantities do not admit a Reference or issue bytes/resources/permission.
+#derive(Eq, Debug)
 pub(all) struct ReferenceReadConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   retained_utf16_units : Int64
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Use the SAME actual source_ref UTF16 length, not max_bytes or another field.
@@ -15,7 +16,7 @@ pub(all) struct ReferenceReadConstructionInventory {
 /// suffice for the sequential original calls; no per-character control copies.
 /// Caller quotation/input/VM frames, work and physical supply remain separate.
 pub fn reference_read_construction_inventory(
-  input_utf16_units : Int,
+  input_utf16_units : Int32,
 ) -> ReferenceReadConstructionInventory? {
   guard @canonical.nfc_lf_construction_extent(input_utf16_units) is Some(nfc) else {
     return None

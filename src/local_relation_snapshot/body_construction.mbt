@@ -2,17 +2,18 @@
 /// One original Member's logical constructor overlap and surviving Snapshot.
 /// Quantities are DATA, not semantic admission, a policy or physical backing.
 /// peak includes retained: callers do not add the two envelopes together.
+#derive(Eq, Debug)
 pub(all) struct MemberReadConstructionInventory {
   peak : @environment.RegistryConstructionExtent
   retained : @environment.RegistryConstructionExtent
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn member_extent(
   value : @shape.CollectionConstructionExtent,
-  utf16? : Int64 = 0L,
-  wire? : Int64 = 0L,
+  utf16~ : Int64 = 0L,
+  wire~ : Int64 = 0L,
 ) -> @environment.RegistryConstructionExtent {
   {
     record_headers: value.record_headers,
@@ -198,7 +199,7 @@ pub fn member_read_construction_inventory(
       g.max_selected_text_units,
     )
     is Some(scoped) &&
-    @contract.checked_emission_construction_extent(Int::max(1, g.fields))
+    @contract.checked_emission_construction_extent(Int32::max(1, g.fields))
     is Some(emitter) &&
     @encode.hash_writer_live_key_inventory(g.fields, depth) is Some(hash) else {
     return None

@@ -9,6 +9,7 @@ struct Source {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   Declarations(@parameter.Issue)
   InvalidStage
@@ -18,14 +19,14 @@ pub(all) enum Issue {
   InputCountMismatch
   ForeignInput(String)
   Collection(@collection.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct CollectedStage {
   source : Source
-  stage_index : Int
+  stage_index : Int32
   collection : @collection.Collected
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -33,7 +34,7 @@ struct CollectedStage {
 pub fn prepare(
   program : @stage.Program,
   limits : @parameter.DeclarationLimits,
-  original? : Source? = None,
+  original~ : Source? = None,
 ) -> Result[Source, Issue] {
   // Only this private holder has completed these exact Program declarations.
   // Relaxing resource ceilings cannot invalidate an already accepted value.
@@ -107,12 +108,12 @@ pub fn prefix(source : Source) -> @stage.Prefix? {
 }
 
 ///|
-pub fn stage_count(source : Source) -> Int {
+pub fn stage_count(source : Source) -> Int32 {
   source.stages.length()
 }
 
 ///|
-pub fn stage_at(source : Source, index : Int) -> @stage.Stage? {
+pub fn stage_at(source : Source, index : Int32) -> @stage.Stage? {
   source.stages.get(index)
 }
 
@@ -135,7 +136,7 @@ fn same_optional(a : @decode.Cursor?, b : @decode.Cursor?) -> Bool {
 /// This does not certify input contracts, Results, Effects or full Program use.
 pub fn collect(
   source : Source,
-  index : Int,
+  index : Int32,
   pipeline : @pipeline.CheckedPipeline,
   limits : @collection.Limits,
 ) -> Result[CollectedStage, Issue] {
@@ -213,7 +214,7 @@ pub fn source(value : CollectedStage) -> Source {
 }
 
 ///|
-pub fn stage_index(value : CollectedStage) -> Int {
+pub fn stage_index(value : CollectedStage) -> Int32 {
   value.stage_index
 }
 
@@ -224,7 +225,7 @@ pub fn collection(value : CollectedStage) -> @collection.Collected {
 
 ///|
 /// Source input-name checks plus local operation collection work.
-pub fn collection_work(value : CollectedStage) -> Int {
+pub fn collection_work(value : CollectedStage) -> Int32 {
   value.work
 }
 

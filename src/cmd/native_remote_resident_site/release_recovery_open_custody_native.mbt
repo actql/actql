@@ -180,7 +180,7 @@ fn retry_release_recovery_open_cleanup(
 /// EOF and termination do not turn cleanup Unknown into success.
 fn finish_failed_release_recovery_open(
   original : ReleaseRecoveryOpenCustody,
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Unit {
   install_partial_holder_cleanup_signal(report_progress~)
   ignore(

@@ -14,8 +14,8 @@ fn pool_name_equal_budget(
   state : PoolState,
   left : @schema.FieldName,
   right : @schema.FieldName,
-  allowance : Int,
-) -> (Bool?, Int) {
+  allowance : Int32,
+) -> (Bool?, Int32) {
   if pool_name_length(left) != pool_name_length(right) {
     state.name_offset = 0
     return (Some(false), 0)

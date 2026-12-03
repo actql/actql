@@ -5,8 +5,8 @@
 ///|
 fn test_observe_adoption(
   issue : NativeLocalAdoptionIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -100,8 +100,8 @@ fn test_observe_adoption(
 ///|
 fn test_observe_custody(
   issue : NativeClientCustodyIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -126,8 +126,8 @@ fn test_observe_custody(
 ///|
 fn test_observe_inspection(
   issue : NativeClientStateInspectionIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -156,8 +156,8 @@ fn test_observe_inspection(
 ///|
 fn test_observe_epoch(
   issue : NativeClientEpochIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -188,8 +188,8 @@ fn test_observe_epoch(
 ///|
 fn test_observe_run(
   issue : NativeClientRunJournalIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -232,8 +232,8 @@ fn test_observe_run(
 ///|
 fn test_observe_journal(
   issue : @journal.NativeRemoteJournalIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -271,8 +271,8 @@ fn test_observe_journal(
 ///|
 fn test_observe_arena(
   issue : @arena.InstalledArenaLocalHostResourcesIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -297,8 +297,8 @@ fn test_observe_arena(
 ///|
 fn test_observe_read(
   issue : @arena.InstalledArenaOriginalReadIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -324,8 +324,8 @@ fn test_observe_read(
 ///|
 fn test_observe_sqlite_library(
   issue : @arena.InstalledArenaSqliteIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -346,8 +346,8 @@ fn test_observe_sqlite_library(
 ///|
 fn test_observe_backed(
   issue : @bootstrap.NativeBackedExecutionIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -368,8 +368,8 @@ fn test_observe_backed(
 ///|
 fn test_observe_bootstrap(
   issue : @bootstrap.NativeBootstrapIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -395,8 +395,8 @@ fn test_observe_bootstrap(
 ///|
 fn test_observe_sql(
   issue : @sqlite.NativeSqliteIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -428,8 +428,8 @@ fn test_observe_sql(
 ///|
 fn test_observe_fs(
   issue : @filesystem.NativeFilesystemIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -459,8 +459,8 @@ fn test_observe_fs(
 ///|
 fn test_observe_crypto(
   issue : @crypto.NativeSignatureIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -483,8 +483,8 @@ fn test_observe_crypto(
 ///|
 fn test_observe_accounting(
   issue : @resources.BackedExecutionIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -512,8 +512,8 @@ fn test_observe_accounting(
 ///|
 fn test_observe_child(
   issue : @resources.ImportedChildLedgerIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -535,8 +535,8 @@ fn test_observe_child(
 ///|
 fn test_observe_original_read(
   issue : @resources.OriginalReadIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -559,8 +559,8 @@ fn test_observe_original_read(
 ///|
 fn test_observe_ledger(
   issue : @resources.LedgerIssue,
-  emit : (Int) -> Unit,
-  depth : Int,
+  emit : (Int32) -> Unit,
+  depth : Int32,
 ) -> Unit {
   if depth <= 0 {
     emit(9999)
@@ -590,7 +590,7 @@ fn test_observe_ledger(
 ///|
 fn test_observe_journal_reply(
   reply : NativeLocalJournalCaptureReply,
-  emit : (Int) -> Unit,
+  emit : (Int32) -> Unit,
 ) -> Unit {
   match reply.issue() {
     None => emit(3)
@@ -605,7 +605,7 @@ fn test_observe_journal_reply(
 
 ///|
 test "test-only Ledger observer keeps identity overflow distinct from token and ownership failures" {
-  let tags : Array[Int] = []
+  let tags : Array[Int32] = []
   test_observe_ledger(@resources.IdentityOverflow, tag => tags.push(tag), 32)
   test_observe_ledger(@resources.TokenLimit, tag => tags.push(tag), 32)
   test_observe_ledger(@resources.ForeignOwner, tag => tags.push(tag), 32)
@@ -615,7 +615,7 @@ test "test-only Ledger observer keeps identity overflow distinct from token and 
 ///|
 test "test-only original issue observer keeps phase and transaction causes" {
   let _observer = test_observe_journal_reply
-  let tags : Array[Int] = []
+  let tags : Array[Int32] = []
   test_observe_adoption(
     InstallationReadTransactionFailure(
       OriginalResourceLeave(
@@ -632,8 +632,8 @@ test "test-only original issue observer keeps phase and transaction causes" {
 
 ///|
 test "test-only original issue observer never renders private SQL diagnostics" {
-  let first : Array[Int] = []
-  let second : Array[Int] = []
+  let first : Array[Int32] = []
+  let second : Array[Int32] = []
   test_observe_adoption(
     Physical(@sqlite.DatabaseOpen("private-path-and-key-A")),
     tag => first.push(tag),
@@ -646,7 +646,7 @@ test "test-only original issue observer never renders private SQL diagnostics" {
   )
   assert_eq(first, second)
   assert_eq(first, [115, 1204])
-  let bounded : Array[Int] = []
+  let bounded : Array[Int32] = []
   test_observe_adoption(CustodyLost, tag => bounded.push(tag), 0)
   assert_eq(bounded, [9999])
 }

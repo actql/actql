@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fixture/external_effect/connectors/external_effect/host_node"
+
+import {
+  "actql/actql/execution_relation",
+  "actql/actql/source_value",
+}
+
+// Values
+pub fn external_effect_driver_construction_capacity(Int64) -> @execution_relation.ExecutionCapacity?
+
+pub fn external_effect_observation_json(Int32, Bytes, String) -> String
+
+pub fn external_effect_request_json(String, String) -> String
+
+pub fn installed_standard_create_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+
+pub fn installed_standard_create_construction_profile__js() -> FixedArray[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+
+pub fn installed_standard_create_http_limits() -> Array[Int32]
+
+pub fn installed_standard_create_http_limits__js() -> FixedArray[Int32]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

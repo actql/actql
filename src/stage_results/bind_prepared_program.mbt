@@ -27,8 +27,8 @@ struct LocalProgramBindingInput {
   limits : LocalProgramLimits
   used : LocalProgramUsage
   binding_limits : @value.Limits
-  declaration_nodes : Int
-  declaration_text : Int
+  declaration_nodes : Int32
+  declaration_text : Int32
   mut available : Bool
 }
 

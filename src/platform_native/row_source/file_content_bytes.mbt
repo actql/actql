@@ -16,7 +16,7 @@ pub fn project_native_relation_file_content_bytes(
   content_utf8 : String,
   identity : String,
   expected_version : String,
-  max_content_bytes : Int,
+  max_content_bytes : Int32,
 ) -> Result[(String, Bytes), NativeRelationFileIssue] {
   if max_content_bytes < 0 ||
     max_content_bytes > provider.limits.page.max_bytes ||
@@ -90,7 +90,7 @@ pub fn project_native_relation_file_content_bytes(
 /// writer have separate original lifetimes and are not paid by this quote.
 pub fn native_relation_file_content_construction_inventory(
   provider : NativeRelationFilePreparedProvider,
-  max_content_bytes : Int,
+  max_content_bytes : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard file_content_projection_workspace(provider, max_content_bytes, None)
     is Some(workspace) &&
@@ -105,8 +105,8 @@ pub fn native_relation_file_content_construction_inventory(
 // encoding, version checks and the returned content bytes.
 fn file_content_projection_workspace(
   provider : NativeRelationFilePreparedProvider,
-  max_content_bytes : Int,
-  response_bytes : Int?,
+  max_content_bytes : Int32,
+  response_bytes : Int32?,
 ) -> @execution.PreparationRepresentationUnits? {
   if max_content_bytes < 0 || max_content_bytes > provider.limits.page.max_bytes {
     return None

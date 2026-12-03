@@ -56,9 +56,9 @@ let source_readmission_header_quote_execution : Int64 = @execution.checked_prepa
 // database query, native/broad executor, new grant or separate Ledger. Input
 // strings remain borrowed from the original authenticated custody.
 fn source_capture_restore_json_units(
-  units : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  units : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   // Whole Input recovery has no Query descriptor to parse. Empty refused row
   // wires likewise allocate no parser/admission tree.
@@ -80,8 +80,8 @@ fn source_capture_restore_json_units(
   // UTF8 is at most three bytes per UTF16 unit. The retained-row preflight
   // checks its node/depth ceilings before Json allocation. Descriptor Json
   // precedes canonical admission, so its raw String length bounds both.
-  let nodes = Int::max(1, Int::min(units, max_nodes))
-  let depth = Int::min(nodes, max_depth)
+  let nodes = Int32::max(1, Int32::min(units, max_nodes))
+  let depth = Int32::min(nodes, max_depth)
   guard @decode.preserving_json_admission_construction_inventory(
       bytes.to_int(),
       nodes,
@@ -105,9 +105,9 @@ fn source_capture_restoration_capacity(
   rows : Array[String],
   original_input : (String, String, Array[String])?,
   input_policy? : @row_source_host.RowInputLimits,
-  input_columns? : Int,
+  input_columns? : Int32,
   original_capacity? : (Int64, Int64),
-  metadata_facts? : @execution.RetainedReadmissionFacts? = None,
+  metadata_facts~ : @execution.RetainedReadmissionFacts? = None,
 ) -> @execution.ExecutionCapacity? {
   let max_rows = input_policy.map(value => value.max_rows).unwrap_or(100)
   let wire = input_policy
@@ -173,7 +173,7 @@ fn source_capture_restoration_capacity(
       is Some(next_units) &&
       @execution.checked_preparation_add_product(
         total_nodes,
-        Int::min(units, decode.max_nodes).to_int64(),
+        Int32::min(units, decode.max_nodes).to_int64(),
         1L,
       )
       is Some(next_nodes) else {
@@ -185,7 +185,7 @@ fn source_capture_restoration_capacity(
     retained = next
     total_units = next_units
     total_nodes = next_nodes
-    largest = Int::max(largest, units)
+    largest = Int32::max(largest, units)
   }
   let row_count = count.to_int64()
   // Original rows.copy plus receiving/verification row and presence arrays,
@@ -213,8 +213,8 @@ fn source_capture_restoration_capacity(
     is Some(retained) &&
     source_capture_restore_json_units(
       descriptor_units,
-      Int::max(1, descriptor_units),
-      Int::max(1, descriptor_units),
+      Int32::max(1, descriptor_units),
+      Int32::max(1, descriptor_units),
     )
     is Some(descriptor_work) &&
     source_capture_restore_json_units(
@@ -256,9 +256,13 @@ fn source_capture_restoration_capacity(
   }
   let bytes = Int64::min(encoded, wire.max_bytes.to_int64()).to_int()
   let nodes = Int64::min(total_nodes + 1L, wire.max_nodes.to_int64()).to_int()
-  let depth = Int::min(Int::max(1, largest), decode.max_depth)
+  let depth = Int32::min(Int32::max(1, largest), decode.max_depth)
   guard @encode.hash_writer_construction_inventory(nodes, depth) is Some(hash) &&
-    @encode.text_writer_construction_inventory(bytes, Int::max(1, nodes), depth)
+    @encode.text_writer_construction_inventory(
+      bytes,
+      Int32::max(1, nodes),
+      depth,
+    )
     is Some(text) else {
     return None
   }
@@ -308,7 +312,7 @@ fn source_capture_restoration_capacity(
     // and one in-flight decoded row use the existing Value-node slot owner.
     retained_nodes: total_nodes,
     workspace_nodes: total_nodes +
-    Int::min(largest, decode.max_nodes).to_int64(),
+    Int32::min(largest, decode.max_nodes).to_int64(),
     retained_bytes: retained_original,
     workspace_bytes: original_execution - original_retained,
   })

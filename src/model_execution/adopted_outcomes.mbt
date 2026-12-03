@@ -27,7 +27,7 @@ fn adopted_model_slot_outcome(slot : AdoptedModelSlot) -> String {
 fn accept_failed_model_slot(
   state : ModelState,
   failure : ModelProviderFailure,
-  restored? : Bool = false,
+  restored~ : Bool = false,
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
   if model_failure_outcome(failure) is None {
     return @bounded.Failed(Provider(failure), 1, 1)
@@ -116,7 +116,7 @@ fn complete_model_slots(
 /// equal caller-authored bundle or CID cannot supply this owner observation.
 pub fn verified_model_capture_outcome(
   capture : VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
 ) -> String? {
   if capture.released ||
     !capture.owner.state.accepted ||

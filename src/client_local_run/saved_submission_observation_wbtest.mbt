@@ -349,7 +349,7 @@ test "claimed live continuation reads its actual Run locator and cancellation wi
   assert_eq(queries, ["client_submitted_intents", "client_runs"])
   assert_eq(original_reads.val, 1)
   stale_original.val = false
-  let census : () -> Result[(Int, Int64), String] = () => Ok((0, 0L))
+  let census : () -> Result[(Int32, Int64), String] = () => Ok((0, 0L))
   guard @host.prepare_client_cancellation_journal_append(
       plan.request,
       @publication.run_definition_namespace(plan.definition).unwrap(),

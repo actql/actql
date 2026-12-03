@@ -4,8 +4,8 @@ fn admission_test_cid(digit : String) -> String {
 }
 
 ///|
-fn admission_test_template() -> RunEvidenceValue {
-  seal_run_evidence_value(
+fn admission_test_template() -> @run_publication.RunEvidenceValue {
+  @run_publication.seal_run_evidence_value(
     "bound_invocation_template",
     "{\"version\":\"actql-bound-invocation-template/0.1\"," +
     "\"program_definition_cid\":\"" +
@@ -29,8 +29,10 @@ fn admission_test_template() -> RunEvidenceValue {
 }
 
 ///|
-fn admission_test_plan(program : String) -> PublicationContract {
-  seal_publication_contract(
+fn admission_test_plan(
+  program : String,
+) -> @run_publication.PublicationContract {
+  @run_publication.seal_publication_contract(
     "compiled_plan",
     "{\"version\":\"actql-compiled-plan/0.1\"," +
     "\"compiler_version\":\"compiler-0.1\"," +
@@ -54,17 +56,17 @@ fn admission_test_plan(program : String) -> PublicationContract {
 
 ///|
 fn admission_test_prepared(
-  template : RunEvidenceValue,
-  plan : PublicationContract,
+  template : @run_publication.RunEvidenceValue,
+  plan : @run_publication.PublicationContract,
   decision : String,
-) -> RunEvidenceValue {
-  seal_run_evidence_value(
+) -> @run_publication.RunEvidenceValue {
+  @run_publication.seal_run_evidence_value(
     "prepared_invocation",
     "{\"version\":\"actql-prepared-invocation/0.1\"," +
     "\"invocation_template_cid\":\"" +
-    run_evidence_value_identity(template) +
+    @run_publication.run_evidence_value_identity(template) +
     "\",\"compiled_plan_cid\":\"" +
-    publication_contract_identity(plan) +
+    @run_publication.publication_contract_identity(plan) +
     "\",\"execution_context_cid\":\"" +
     admission_test_cid("8") +
     "\",\"host_policy_cid\":\"" +
@@ -80,20 +82,20 @@ fn admission_test_prepared(
 
 ///|
 fn admission_test_authorization(
-  prepared : RunEvidenceValue,
+  prepared : @run_publication.RunEvidenceValue,
   decision : String,
   approval : Bool,
-) -> RunEvidenceValue {
+) -> @run_publication.RunEvidenceValue {
   let approval_field = if approval {
     ",\"run_scope_approval_cid\":\"" + admission_test_cid("a") + "\""
   } else {
     ""
   }
-  seal_run_evidence_value(
+  @run_publication.seal_run_evidence_value(
     "run_authorization",
     "{\"version\":\"actql-run-authorization/0.1\"," +
     "\"prepared_invocation_cid\":\"" +
-    run_evidence_value_identity(prepared) +
+    @run_publication.run_evidence_value_identity(prepared) +
     "\",\"execution_context_cid\":\"" +
     admission_test_cid("8") +
     "\",\"host_policy_cid\":\"" +
@@ -115,16 +117,18 @@ test "Run Definition is issued only from exact admitted allow authority" {
   let plan = admission_test_plan(admission_test_cid("1"))
   let prepared = admission_test_prepared(template, plan, "allow")
   let authorization = admission_test_authorization(prepared, "allowed", false)
-  let admission = admit_run_publication(template, prepared, authorization, plan).unwrap()
+  let admission = @run_publication.admit_run_publication(
+    template, prepared, authorization, plan,
+  ).unwrap()
   assert_eq(
-    run_publication_template_cid(admission),
-    run_evidence_value_identity(template),
+    @run_publication.run_publication_template_cid(admission),
+    @run_publication.run_evidence_value_identity(template),
   )
   assert_eq(
-    run_publication_compiled_plan_cid(admission),
-    publication_contract_identity(plan),
+    @run_publication.run_publication_compiled_plan_cid(admission),
+    @run_publication.publication_contract_identity(plan),
   )
-  let definition = issue_run_definition(
+  let definition = @run_publication.issue_run_definition(
     admission,
     "scope",
     "run",
@@ -135,14 +139,19 @@ test "Run Definition is issued only from exact admitted allow authority" {
     128,
     8,
   ).unwrap()
-  assert_eq(publication_contract_name(definition), "run_definition")
+  assert_eq(
+    @run_publication.publication_contract_name(definition),
+    "run_definition",
+  )
   assert_true(
-    publication_contract_json(definition).contains(
-      "\"compiled_plan_cid\":\"" + publication_contract_identity(plan) + "\"",
+    @run_publication.publication_contract_json(definition).contains(
+      "\"compiled_plan_cid\":\"" +
+      @run_publication.publication_contract_identity(plan) +
+      "\"",
     ),
   )
   assert_true(
-    publication_contract_json(definition).contains(
+    @run_publication.publication_contract_json(definition).contains(
       "\"authorization_context_cid\":\"" + admission_test_cid("8") + "\"",
     ),
   )
@@ -154,8 +163,10 @@ test "local Result evidence refs come from one admitted Run" {
   let plan = admission_test_plan(admission_test_cid("1"))
   let prepared = admission_test_prepared(template, plan, "allow")
   let authorization = admission_test_authorization(prepared, "allowed", false)
-  let admission = admit_run_publication(template, prepared, authorization, plan).unwrap()
-  let definition = issue_run_definition(
+  let admission = @run_publication.admit_run_publication(
+    template, prepared, authorization, plan,
+  ).unwrap()
+  let definition = @run_publication.issue_run_definition(
     admission,
     "scope",
     "run",
@@ -167,10 +178,10 @@ test "local Result evidence refs come from one admitted Run" {
     8,
   ).unwrap()
   let observe = (policy : String) => {
-    seal_run_evidence_value(
+    @run_publication.seal_run_evidence_value(
       "observation_set",
       "{\"version\":\"actql-observation-set/0.1\",\"invocation_template_cid\":\"" +
-      run_evidence_value_identity(template) +
+      @run_publication.run_evidence_value_identity(template) +
       "\",\"source_evidence_cids\":[],\"captured_input_artifact_cids\":[]," +
       "\"consistency\":\"no_external_sources\",\"capture_started_at\":null," +
       "\"capture_completed_at\":null,\"replayability\":{" +
@@ -184,9 +195,11 @@ test "local Result evidence refs come from one admitted Run" {
     ).unwrap()
   }
   let observation = observe(admission_test_cid("d"))
-  let invocation = issue_run_invocation(template, observation, 16384, 128, 8).unwrap()
+  let invocation = @run_publication.issue_run_invocation(
+    template, observation, 16384, 128, 8,
+  ).unwrap()
   let retention = (policy : String) => {
-    seal_publication_contract(
+    @run_publication.seal_publication_contract(
       "result_retention_policy",
       "{\"version\":\"actql-result-retention-policy/0.1\"," +
       "\"retention_contract_cid\":\"" +
@@ -208,7 +221,7 @@ test "local Result evidence refs come from one admitted Run" {
     ).unwrap()
   }
   assert_eq(
-    resolve_run_local_result_context(
+    @run_publication.resolve_run_local_result_context(
       admission, definition, invocation, observation,
     ),
     Ok(
@@ -220,7 +233,7 @@ test "local Result evidence refs come from one admitted Run" {
     ),
   )
   assert_eq(
-    resolve_run_local_result_evidence_refs(
+    @run_publication.resolve_run_local_result_evidence_refs(
       admission,
       definition,
       invocation,
@@ -236,7 +249,7 @@ test "local Result evidence refs come from one admitted Run" {
     ),
   )
   assert_true(
-    resolve_run_local_result_evidence_refs(
+    @run_publication.resolve_run_local_result_evidence_refs(
       admission,
       definition,
       invocation,
@@ -247,13 +260,13 @@ test "local Result evidence refs come from one admitted Run" {
   )
   let other_observation = observe(admission_test_cid("c"))
   assert_true(
-    resolve_run_local_result_context(
+    @run_publication.resolve_run_local_result_context(
       admission, definition, invocation, other_observation,
     )
     is Err(ForeignInvocation),
   )
   assert_true(
-    resolve_run_local_result_evidence_refs(
+    @run_publication.resolve_run_local_result_evidence_refs(
       admission,
       definition,
       invocation,
@@ -271,7 +284,7 @@ test "checked Run admission binds Program, Values, semantics, and environment" {
   let prepared = admission_test_prepared(template, plan, "allow")
   let authorization = admission_test_authorization(prepared, "allowed", false)
   assert_true(
-    admit_checked_run_publication(
+    @run_publication.admit_checked_run_publication(
       template,
       prepared,
       authorization,
@@ -305,7 +318,7 @@ test "checked Run admission binds Program, Values, semantics, and environment" {
       admission_test_cid("4")
     }
     assert_true(
-      admit_checked_run_publication(
+      @run_publication.admit_checked_run_publication(
         template, prepared, authorization, plan, program, parameters, semantics,
         environment,
       )
@@ -321,7 +334,7 @@ test "Run admission rejects substituted authority and unverified review" {
   let allowed = admission_test_prepared(template, plan, "allow")
   let reviewed = admission_test_prepared(template, plan, "review")
   assert_true(
-    admit_run_publication(
+    @run_publication.admit_run_publication(
       template,
       allowed,
       admission_test_authorization(reviewed, "approved", true),
@@ -330,7 +343,7 @@ test "Run admission rejects substituted authority and unverified review" {
     is Err(RunAdmissionPreparedMismatch),
   )
   assert_true(
-    admit_run_publication(
+    @run_publication.admit_run_publication(
       template,
       reviewed,
       admission_test_authorization(reviewed, "approved", false),
@@ -339,7 +352,7 @@ test "Run admission rejects substituted authority and unverified review" {
     is Err(RunAdmissionDecisionMismatch),
   )
   assert_true(
-    admit_run_publication(
+    @run_publication.admit_run_publication(
       template,
       allowed,
       admission_test_authorization(allowed, "approved", true),
@@ -352,7 +365,7 @@ test "Run admission rejects substituted authority and unverified review" {
     template, foreign_plan, "allow",
   )
   assert_true(
-    admit_run_publication(
+    @run_publication.admit_run_publication(
       template,
       foreign_prepared,
       admission_test_authorization(foreign_prepared, "allowed", false),
@@ -367,14 +380,14 @@ test "Run Definition cannot outlive admitted preparation" {
   let template = admission_test_template()
   let plan = admission_test_plan(admission_test_cid("1"))
   let prepared = admission_test_prepared(template, plan, "allow")
-  let admission = admit_run_publication(
+  let admission = @run_publication.admit_run_publication(
     template,
     prepared,
     admission_test_authorization(prepared, "allowed", false),
     plan,
   ).unwrap()
   assert_true(
-    issue_run_definition(
+    @run_publication.issue_run_definition(
       admission,
       "scope",
       "run",
@@ -394,13 +407,13 @@ test "Run program binding rejects foreign checked identities" {
   let template = admission_test_template()
   let plan = admission_test_plan(admission_test_cid("1"))
   let prepared = admission_test_prepared(template, plan, "allow")
-  let admission = admit_run_publication(
+  let admission = @run_publication.admit_run_publication(
     template,
     prepared,
     admission_test_authorization(prepared, "allowed", false),
     plan,
   ).unwrap()
-  let definition = issue_run_definition(
+  let definition = @run_publication.issue_run_definition(
     admission,
     "scope",
     "run",
@@ -412,7 +425,7 @@ test "Run program binding rejects foreign checked identities" {
     8,
   ).unwrap()
   assert_true(
-    check_run_publication_program_binding(
+    @run_publication.check_run_publication_program_binding(
       admission,
       definition,
       admission_test_cid("1"),
@@ -422,7 +435,7 @@ test "Run program binding rejects foreign checked identities" {
     is Ok(_),
   )
   assert_true(
-    check_run_publication_program_binding(
+    @run_publication.check_run_publication_program_binding(
       admission,
       definition,
       admission_test_cid("f"),
@@ -432,7 +445,7 @@ test "Run program binding rejects foreign checked identities" {
     is Err(RunProgramForeignPlan),
   )
   assert_true(
-    check_run_publication_program_binding(
+    @run_publication.check_run_publication_program_binding(
       admission,
       definition,
       admission_test_cid("1"),
@@ -442,7 +455,7 @@ test "Run program binding rejects foreign checked identities" {
     is Err(RunProgramForeignPlan),
   )
   assert_true(
-    check_run_publication_program_binding(
+    @run_publication.check_run_publication_program_binding(
       admission,
       definition,
       admission_test_cid("1"),
@@ -451,14 +464,14 @@ test "Run program binding rejects foreign checked identities" {
     )
     is Err(RunProgramForeignTemplate),
   )
-  let foreign_run = seal_publication_contract(
+  let foreign_run = @run_publication.seal_publication_contract(
     "run_definition",
     "{\"version\":\"actql-run-definition/0.1\"," +
     "\"scope_id\":\"scope\",\"run_id\":\"run\"," +
     "\"compiled_plan_cid\":\"" +
     admission_test_cid("f") +
     "\",\"invocation_template_cid\":\"" +
-    run_evidence_value_identity(template) +
+    @run_publication.run_evidence_value_identity(template) +
     "\",\"authorization_context_cid\":\"" +
     admission_test_cid("8") +
     "\",\"input_artifact_set_cid\":\"" +
@@ -470,7 +483,7 @@ test "Run program binding rejects foreign checked identities" {
     8,
   ).unwrap()
   assert_true(
-    check_run_publication_program_binding(
+    @run_publication.check_run_publication_program_binding(
       admission,
       foreign_run,
       admission_test_cid("1"),
@@ -479,14 +492,14 @@ test "Run program binding rejects foreign checked identities" {
     )
     is Err(RunProgramForeignRun),
   )
-  let outlived = seal_publication_contract(
+  let outlived = @run_publication.seal_publication_contract(
     "run_definition",
     "{\"version\":\"actql-run-definition/0.1\"," +
     "\"scope_id\":\"scope\",\"run_id\":\"run\"," +
     "\"compiled_plan_cid\":\"" +
-    publication_contract_identity(plan) +
+    @run_publication.publication_contract_identity(plan) +
     "\",\"invocation_template_cid\":\"" +
-    run_evidence_value_identity(template) +
+    @run_publication.run_evidence_value_identity(template) +
     "\",\"authorization_context_cid\":\"" +
     admission_test_cid("8") +
     "\",\"input_artifact_set_cid\":\"" +
@@ -498,7 +511,7 @@ test "Run program binding rejects foreign checked identities" {
     8,
   ).unwrap()
   assert_true(
-    check_run_publication_program_binding(
+    @run_publication.check_run_publication_program_binding(
       admission,
       outlived,
       admission_test_cid("1"),

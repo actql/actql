@@ -3,12 +3,12 @@
 /// caller must supply an admitted row frame. Full value/Relation accounting is
 /// a separate integration obligation; these limits bound control work only.
 priv struct ControlBudget {
-  mut remaining : Int
-  max_frames : Int
+  mut remaining : Int32
+  max_frames : Int32
 }
 
 ///|
-fn spend_control(budget : ControlBudget, units : Int) -> Bool {
+fn spend_control(budget : ControlBudget, units : Int32) -> Bool {
   if units < 0 || units > budget.remaining {
     return false
   }
@@ -25,6 +25,7 @@ fn spend_control_text(budget : ControlBudget, text : String) -> Bool {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EvalIssueKind {
   InvalidControlLimits
   ControlLimit
@@ -37,7 +38,7 @@ pub(all) enum EvalIssueKind {
   TextBounds(@text_bounds.Issue)
   NumberConversion(@source.ParseIssue)
   TimestampCanonicalRequired
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EvalIssue {
@@ -49,7 +50,7 @@ pub struct EvalIssue {
 priv enum Continuation {
   Forward(@lower.Expression)
   Unary(@lower.Expression, @lower.UnaryOperator)
-  Property(@lower.Expression, String, Int)
+  Property(@lower.Expression, String, Int32)
   SubscriptValue(@lower.Expression, @lower.Expression)
   SubscriptIndex(@lower.Expression, Value, ExpressionRootLease?)
   Array(ArrayExpressionState)
@@ -66,36 +67,36 @@ priv enum Continuation {
     @lower.Expression,
     @lower.VectorMetric,
     Value,
-    ExpressionRootLease?
+    ExpressionRootLease?,
   )
   VectorConcat(
     @lower.Expression,
     Array[@lower.Expression],
-    Int,
+    Int32,
     Array[@admitted.FrozenArray[Double]?],
     Array[ExpressionRootLease?],
     Bool,
-    Int
+    Int32,
   )
   Choose(@lower.Expression, @lower.Expression, @lower.Expression)
   Many(
     @lower.Expression,
     @lower.ManyOperator,
     Array[@lower.Expression],
-    Int,
+    Int32,
     Value,
-    ExpressionRootLease?
+    ExpressionRootLease?,
   )
   Case(
     @lower.Expression,
     Array[(@lower.Expression, @lower.Expression)],
-    Int,
-    @lower.Expression
+    Int32,
+    @lower.Expression,
   )
   SimpleCaseOperand(
     @lower.Expression,
     Array[(@lower.Expression, @lower.Expression)],
-    @lower.Expression
+    @lower.Expression,
   )
   SimpleCaseMatch(SimpleCaseState)
   BetweenArguments(BetweenArgumentsState)
@@ -112,7 +113,7 @@ priv struct SimpleCaseState {
   otherwise : @lower.Expression
   selector : Value
   selector_root : ExpressionRootLease?
-  mut index : Int
+  mut index : Int32
 }
 
 ///|
@@ -127,7 +128,7 @@ priv enum Evaluation {
     @lower.Expression,
     ExpressionRootLease,
     Value,
-    LogicalMeasureCursor
+    LogicalMeasureCursor,
   )
   ArrayText(ArrayExpressionState, RawTextAdmission)
   FinishObject(ObjectExpressionState)
@@ -138,14 +139,14 @@ priv enum Evaluation {
     @lower.Expression,
     DecimalRounding,
     ExpressionRootLease?,
-    ExpressionRootLease?
+    ExpressionRootLease?,
   )
   CompareBinary(BinaryComparisonState)
   CompareSimpleCase(SimpleCaseState, BinaryComparisonState)
   CompareMembership(MembershipState, BinaryComparisonState)
   TextFunction(TextFunctionState)
   RegexMatching(RegexMatchFrame)
-  RegexExtracting(TextFunctionState, RegexMatchFrame, Int, Int64)
+  RegexExtracting(TextFunctionState, RegexMatchFrame, Int32, Int64)
   RegexCaptureText(TextFunctionState, RegexCaptureText)
   RegexReplacing(RegexReplaceFrame)
   ArrayTextJoin(TextFunctionState, ArrayTextJoin)
@@ -172,8 +173,8 @@ priv struct BinaryComparisonState {
   left_root : ExpressionRootLease?
   right_root : ExpressionRootLease?
   charge : BoundedTextCharge
-  mut phase : Int
-  mut offset : Int
+  mut phase : Int32
+  mut offset : Int32
 }
 
 ///|
@@ -183,7 +184,7 @@ priv struct ArrayExpressionState {
   builder : @admitted.ArrayBuilder
   roots : Array[ExpressionRootLease?]
   root : ExpressionRootLease?
-  mut index : Int
+  mut index : Int32
 }
 
 ///|
@@ -193,7 +194,7 @@ priv struct ObjectExpressionState {
   builder : @admitted.ObjectBuilder
   roots : Array[ExpressionRootLease?]
   root : ExpressionRootLease?
-  mut index : Int
+  mut index : Int32
 }
 
 ///|
@@ -204,7 +205,7 @@ priv struct MembershipState {
   items : @admitted.FrozenArray[@admitted.Value]?
   left_root : ExpressionRootLease?
   right_root : ExpressionRootLease?
-  mut index : Int
+  mut index : Int32
   mut matched : Bool
   mut unknown : Bool
 }
@@ -217,7 +218,7 @@ priv struct VectorScoreState {
   right : @admitted.FrozenArray[Double]
   left_root : ExpressionRootLease?
   right_root : ExpressionRootLease?
-  mut index : Int
+  mut index : Int32
 }
 
 ///|
@@ -226,9 +227,9 @@ priv struct VectorConcatState {
   builder : @admitted.VectorBuilder
   vectors : Array[@admitted.FrozenArray[Double]?]
   roots : Array[ExpressionRootLease?]
-  expected_dimension : Int
-  mut child : Int
-  mut component : Int
+  expected_dimension : Int32
+  mut child : Int32
+  mut component : Int32
 }
 
 ///|
@@ -238,8 +239,8 @@ fn evaluate_expression_with_workspace(
   slots : Array[Value],
   budget : ControlBudget,
   workspace : RowWorkspace,
-  logical_work? : LogicalBudget? = None,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  logical_work~ : LogicalBudget? = None,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[Value, EvalIssue] {
   release_expression_result(
     root,
@@ -281,8 +282,8 @@ fn evaluate_expression_retained(
   slots : Array[Value],
   budget : ControlBudget,
   workspace : RowWorkspace,
-  logical_work? : LogicalBudget? = None,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  logical_work~ : LogicalBudget? = None,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[EvaluatedValue, EvalIssue] {
   let scope = logical_work.map(b => expression_roots(b, workspace.limit))
   let result = evaluate_expression_impl(
@@ -343,16 +344,16 @@ priv struct ExpressionFrame {
   stack : Array[Continuation]
   arrays : Array[@admitted.ArrayBuilder]
   objects : Array[@admitted.ObjectBuilder]
-  mut object_context : Int
-  mut membership_context : Int
+  mut object_context : Int32
+  mut membership_context : Int32
   mut state : Evaluation
   mut active : @lower.Expression
   mut current_root : ExpressionRootLease?
   mut selection_root : ExpressionRootLease?
   mut selection_pending : Bool
   mut result_prepaid : Bool
-  mut measurement_slots : Int
-  workspace_baseline : Int
+  mut measurement_slots : Int32
+  workspace_baseline : Int32
   mut closed : Bool
 }
 
@@ -364,7 +365,7 @@ fn expression_frame(
   budget : ControlBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots?,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[ExpressionFrame, EvalIssue] {
   expression_frame_with_input(
     root,
@@ -385,7 +386,7 @@ fn expression_frame_with_input(
   budget : ControlBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots?,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[ExpressionFrame, EvalIssue] {
   if budget.remaining < 0 ||
     budget.max_frames < 0 ||
@@ -498,7 +499,7 @@ fn close_expression_frame(frame : ExpressionFrame) -> Unit {
 ///|
 fn advance_expression_frame(
   frame : ExpressionFrame,
-  drain? : Bool = false,
+  drain~ : Bool = false,
 ) -> Result[EvaluatedValue?, EvalIssue] {
   if frame.closed {
     return Err({ kind: InvalidControlLimits, expression: frame.root, })
@@ -525,7 +526,7 @@ fn evaluate_expression_impl(
   budget : ControlBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots?,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[EvaluatedValue, EvalIssue] {
   let frame = match
     expression_frame(root, input, slots, budget, workspace, scope, query_time~) {
@@ -2049,7 +2050,7 @@ fn advance_expression_frame_impl(
             vectors,
             roots,
             null_seen,
-            expected_dimension
+            expected_dimension,
           ) => {
             frame.active = expr
             if charge_value(value, frame.current_root) is Some(issue) {

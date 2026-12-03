@@ -3,12 +3,12 @@
 // This returns only codec construction DATA; no Fragment, Graph or CID exists.
 fn measure_client_infer_fragment_construction(
   occurrence : ClientInferOccurrence,
-  step : Int,
+  step : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  serialization_boundary? : Int? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  serialization_boundary~ : Int32? = None,
 ) -> Result[
   (ClientTaskFragmentConstruction, ClientTaskPipelineInput),
   ClientTaskFragmentIssue,
@@ -65,11 +65,11 @@ fn measure_client_infer_fragment_construction(
 // No second prepare_sequence/prepare_sequence_prefix enters this path.
 fn issue_constructed_client_infer_fragment(
   occurrence : ClientInferOccurrence,
-  step : Int,
+  step : Int32,
   input : ClientTaskPipelineInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   let owner = occurrence.preparation
   let before = step < occurrence.step
@@ -112,11 +112,11 @@ fn issue_constructed_client_infer_fragment(
 fn measure_client_serialized_infer_fragment_construction(
   occurrence : ClientInferOccurrence,
   component : ClientSerializationPlanGraph,
-  step : Int,
+  step : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (ClientTaskFragmentConstruction, ClientTaskPipelineInput),
   ClientTaskFragmentIssue,
@@ -165,11 +165,11 @@ fn measure_client_serialized_infer_fragment_construction(
 fn issue_constructed_client_serialized_infer_fragment(
   occurrence : ClientInferOccurrence,
   component : ClientSerializationPlanGraph,
-  step : Int,
+  step : Int32,
   input : ClientTaskPipelineInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   let owner = occurrence.preparation
   guard physical_equal(component.owner, occurrence.owner) &&

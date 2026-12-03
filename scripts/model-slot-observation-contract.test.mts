@@ -70,61 +70,61 @@ const corpus = {version: 'actql-model-slot-observation-vectors/0.1',
     expected_canonical_bytes: canonicalText(body), expected_cid: machineCid(body)}))};
 const corpusPath = 'portability/corpus/model-slot-observation.json';
 const moonPath = 'src/run_publication/model_slot_observation.generated_test.mbt';
-const seal = (kind: string, body: unknown) => `seal_run_evidence_value(${JSON.stringify(kind)}, ` +
+const seal = (kind: string, body: unknown) => `@run_publication.seal_run_evidence_value(${JSON.stringify(kind)}, ` +
   `${JSON.stringify(canonicalText(body))}, 16384, 1024, 20).unwrap()`;
 let moonSource = '// Generated independent slot/ObservationSet vectors.\n';
 for (const fixture of corpus.cases) {
   moonSource += `\n///|\ntest ${JSON.stringify('model slot observation: ' + fixture.id)} {\n` +
     `  let value = ${seal(fixture.kind, fixture.body)}\n` +
-    `  assert_eq(run_evidence_value_identity(value), ${JSON.stringify(fixture.expected_cid)})\n` +
-    `  let restored = admit_run_evidence_value(${JSON.stringify(fixture.kind)},\n` +
-    `    run_evidence_value_json(value), 16384, 1024, 20).unwrap()\n` +
-    `  assert_eq(run_evidence_value_identity(restored), run_evidence_value_identity(value))\n}\n`;
+    `  assert_eq(@run_publication.run_evidence_value_identity(value), ${JSON.stringify(fixture.expected_cid)})\n` +
+    `  let restored = @run_publication.admit_run_evidence_value(${JSON.stringify(fixture.kind)},\n` +
+    `    @run_publication.run_evidence_value_json(value), 16384, 1024, 20).unwrap()\n` +
+    `  assert_eq(@run_publication.run_evidence_value_identity(restored), @run_publication.run_evidence_value_identity(value))\n}\n`;
 }
 moonSource += `\n///|\ntest "slot observation exact ordered success and failure bindings" {\n` +
   `  let first = ${seal('model_call_slot', first)}\n` +
   `  let second = ${seal('model_call_slot', second)}\n` +
   `  let success = ${seal('model_slot_capture', ok)}\n` +
   `  let timeout = ${seal('model_slot_capture', timeout)}\n` +
-  `  let a = bind_model_slot_capture(first, success).unwrap()\n` +
-  `  let b = bind_model_slot_capture(second, timeout).unwrap()\n` +
-  `  assert_true(bind_model_slot_capture(first, timeout) is Err(_))\n` +
-  `  assert_true(bind_model_slot_capture(second, success) is Err(_))\n`;
+  `  let a = @run_publication.bind_model_slot_capture(first, success).unwrap()\n` +
+  `  let b = @run_publication.bind_model_slot_capture(second, timeout).unwrap()\n` +
+  `  assert_true(@run_publication.bind_model_slot_capture(first, timeout) is Err(_))\n` +
+  `  assert_true(@run_publication.bind_model_slot_capture(second, success) is Err(_))\n`;
 for (const [references, accepted] of [[expected, true], [[], false],
   [[expected[0]], false], [[...expected, pin('a')], false],
   [expected.toReversed(), false]]) {
-  moonSource += `  assert_${accepted ? 'true' : 'false'}(verify_model_observation_slots(\n` +
+  moonSource += `  assert_${accepted ? 'true' : 'false'}(@run_publication.verify_model_observation_slots(\n` +
     `    ${seal('observation_set', {...base, model_slot_capture_cids: references})}, [a, b]) is Ok(_))\n`;
 }
 moonSource += `  let observation = ${seal('observation_set', {...base, model_slot_capture_cids: expected})}\n` +
-  `  assert_true(verify_model_observation_slots(observation, [b, a]) is Err(_))\n` +
-  `  assert_true(verify_model_observation_slots(observation, [a, a]) is Err(_))\n` +
-  `  assert_true(verify_model_observation_slots(${seal('observation_set', base)}, []) is Err(_))\n` +
-  `  assert_true(verify_model_observation_slots(${seal('observation_set', {...base, model_slot_capture_cids: []})}, []) is Ok(_))\n` +
+  `  assert_true(@run_publication.verify_model_observation_slots(observation, [b, a]) is Err(_))\n` +
+  `  assert_true(@run_publication.verify_model_observation_slots(observation, [a, a]) is Err(_))\n` +
+  `  assert_true(@run_publication.verify_model_observation_slots(${seal('observation_set', base)}, []) is Err(_))\n` +
+  `  assert_true(@run_publication.verify_model_observation_slots(${seal('observation_set', {...base, model_slot_capture_cids: []})}, []) is Ok(_))\n` +
   `  let template = ${seal('bound_invocation_template', modelTemplate('1'))}\n` +
-  `  assert_true(issue_run_invocation(template, observation, 16384, 1024, 20) is Err(_))\n` +
+  `  assert_true(@run_publication.issue_run_invocation(template, observation, 16384, 1024, 20) is Err(_))\n` +
   `  let wire = ${JSON.stringify(canonicalText({...base, model_slot_capture_cids: expected}))}\n` +
-  `    .replace(old=${JSON.stringify(pin('1'))}, new=run_evidence_value_identity(template))\n` +
-  `  let matched = seal_run_evidence_value("observation_set", wire, 16384, 1024, 20).unwrap()\n` +
-  `  assert_true(issue_model_run_invocation(template, matched, [a, b], 16384, 1024, 20) is Ok(_))\n` +
-  `  assert_true(issue_model_run_invocation(template, matched, [b, a], 16384, 1024, 20) is Err(_))\n` +
-  `  assert_true(issue_model_run_invocation(template, matched, [a], 16384, 1024, 20) is Err(_))\n` +
+  `    .replace(old=${JSON.stringify(pin('1'))}, new=@run_publication.run_evidence_value_identity(template))\n` +
+  `  let matched = @run_publication.seal_run_evidence_value("observation_set", wire, 16384, 1024, 20).unwrap()\n` +
+  `  assert_true(@run_publication.issue_model_run_invocation(template, matched, [a, b], 16384, 1024, 20) is Ok(_))\n` +
+  `  assert_true(@run_publication.issue_model_run_invocation(template, matched, [b, a], 16384, 1024, 20) is Err(_))\n` +
+  `  assert_true(@run_publication.issue_model_run_invocation(template, matched, [a], 16384, 1024, 20) is Err(_))\n` +
   `  let foreign = ${seal('bound_invocation_template', modelTemplate('0'))}\n` +
-  `  assert_true(issue_model_run_invocation(foreign, matched, [a, b], 16384, 1024, 20) is\n` +
+  `  assert_true(@run_publication.issue_model_run_invocation(foreign, matched, [a, b], 16384, 1024, 20) is\n` +
   `    Err(RunEvidenceReferenceMismatch("observation.invocation_template_cid")))\n` +
-  `  let wire = wire.replace(old=run_evidence_value_identity(template),\n` +
-  `    new=run_evidence_value_identity(foreign))\n` +
-  `  let other_program = seal_run_evidence_value("observation_set", wire, 16384, 1024, 20).unwrap()\n` +
-  `  assert_true(issue_model_run_invocation(foreign, other_program, [a, b], 16384, 1024, 20) is\n` +
+  `  let wire = wire.replace(old=@run_publication.run_evidence_value_identity(template),\n` +
+  `    new=@run_publication.run_evidence_value_identity(foreign))\n` +
+  `  let other_program = @run_publication.seal_run_evidence_value("observation_set", wire, 16384, 1024, 20).unwrap()\n` +
+  `  assert_true(@run_publication.issue_model_run_invocation(foreign, other_program, [a, b], 16384, 1024, 20) is\n` +
   `    Err(RunEvidenceReferenceMismatch("model_slot_capture.program_definition_cid")))\n` +
   `  let wire = ${JSON.stringify(canonicalText({...base, model_slot_capture_cids: []}))}\n` +
-  `    .replace(old=${JSON.stringify(pin('1'))}, new=run_evidence_value_identity(template))\n` +
-  `  let zero = seal_run_evidence_value("observation_set", wire, 16384, 1024, 20).unwrap()\n` +
-  `  assert_true(issue_model_run_invocation(template, zero, [], 16384, 1024, 20) is Ok(_))\n` +
-  `  assert_true(issue_run_invocation(template, evidence_test_observation(template),\n` +
+  `    .replace(old=${JSON.stringify(pin('1'))}, new=@run_publication.run_evidence_value_identity(template))\n` +
+  `  let zero = @run_publication.seal_run_evidence_value("observation_set", wire, 16384, 1024, 20).unwrap()\n` +
+  `  assert_true(@run_publication.issue_model_run_invocation(template, zero, [], 16384, 1024, 20) is Ok(_))\n` +
+  `  assert_true(@run_publication.issue_run_invocation(template, evidence_test_observation(template),\n` +
   `    16384, 1024, 20) is Err(RunEvidenceReferenceMismatch("model_slot_capture_cids")))\n` +
   `  let source_only = evidence_test_template(${JSON.stringify(pin('1'))})\n` +
-  `  assert_true(issue_model_run_invocation(source_only, evidence_test_observation(source_only),\n` +
+  `  assert_true(@run_publication.issue_model_run_invocation(source_only, evidence_test_observation(source_only),\n` +
   `    [], 16384, 1024, 20) is Err(RunEvidenceReferenceMismatch("model_slot_capture_cids")))\n` +
   `}\n`;
 const malformed = [
@@ -142,11 +142,11 @@ const malformed = [
 moonSource += `\n///|\ntest "slot capture cannot repair foreign inputs or fabricated outcomes" {\n` +
   `  let call = ${seal('model_call_slot', first)}\n`;
 for (const body of malformed) {
-  moonSource += `  assert_true(bind_model_slot_capture(call, ${seal('model_slot_capture', body)}) is Err(_))\n`;
+  moonSource += `  assert_true(@run_publication.bind_model_slot_capture(call, ${seal('model_slot_capture', body)}) is Err(_))\n`;
 }
 moonSource += `}\n`;
 moonSource += `\n///|\ntest "observation slot references reject duplicate identities before binding" {\n` +
-  `  assert_true(seal_run_evidence_value("observation_set",\n` +
+  `  assert_true(@run_publication.seal_run_evidence_value("observation_set",\n` +
   `    ${JSON.stringify(canonicalText({...base, model_slot_capture_cids: [expected[0], expected[0]]}))},\n` +
   `    16384, 1024, 20) is Err(RunEvidenceInvalidShape))\n}\n`;
 const savedEvidence = {
@@ -169,9 +169,9 @@ const savedRecord = (evidence: typeof savedEvidence) => ({model_call_slot_cid: e
 const bundle = (records: readonly ReturnType<typeof savedRecord>[]) => ({version: 'actql-model-capture-bundle/0.1',
   captures: records, barrier_receipts: []});
 moonSource += `\n///|\ntest "adopted slots match only exact successful saved bundle records" {\n` +
-  `  let a = bind_model_slot_capture(${seal('model_call_slot', first)},\n` +
+  `  let a = @run_publication.bind_model_slot_capture(${seal('model_call_slot', first)},\n` +
   `    ${seal('model_slot_capture', ok)}).unwrap()\n` +
-  `  let b = bind_model_slot_capture(${seal('model_call_slot', second)},\n` +
+  `  let b = @run_publication.bind_model_slot_capture(${seal('model_call_slot', second)},\n` +
   `    ${seal('model_slot_capture', timeout)}).unwrap()\n`;
 type SavedCase = readonly [records: readonly ReturnType<typeof savedRecord>[], slots: string, accepted: boolean];
 const savedCases: readonly SavedCase[] = [
@@ -188,11 +188,11 @@ const savedCases: readonly SavedCase[] = [
 ];
 for (const [records, slots, accepted] of savedCases) {
   moonSource += `  let saved = ${seal('model_capture_bundle', bundle(records))}\n` +
-    `  let read = read_model_capture_bundle(run_evidence_value_json(saved),\n` +
-    `    run_evidence_value_identity(saved), 16384, 1024, 20).unwrap()\n` +
-    `  assert_${accepted ? 'true' : 'false'}(verify_model_slot_capture_bundle(${slots}, read) is Ok(_))\n` +
-    `  assert_true(release_model_capture_bundle_read(read))\n` +
-    `  assert_true(verify_model_slot_capture_bundle(${slots}, read) is Err(_))\n`;
+    `  let read = @run_publication.read_model_capture_bundle(@run_publication.run_evidence_value_json(saved),\n` +
+    `    @run_publication.run_evidence_value_identity(saved), 16384, 1024, 20).unwrap()\n` +
+    `  assert_${accepted ? 'true' : 'false'}(@run_publication.verify_model_slot_capture_bundle(${slots}, read) is Ok(_))\n` +
+    `  assert_true(@run_publication.release_model_capture_bundle_read(read))\n` +
+    `  assert_true(@run_publication.verify_model_slot_capture_bundle(${slots}, read) is Err(_))\n`;
 }
 moonSource += `}\n`;
 const moon = execFileSync(process.env.MOON_HOME

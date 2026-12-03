@@ -12,7 +12,7 @@ pub(all) struct NativeResidentEffectReviewPublication {
   limits : @checkpoint.WireLimits
   report_url : String
   artifact_url : String
-  access : (Int, @catalog.SingleWriteRequest) -> Result[
+  access : (Int32, @catalog.SingleWriteRequest) -> Result[
     NativeSalesforceTargetAccess,
     NativeSalesforcePreviewIssue,
   ]

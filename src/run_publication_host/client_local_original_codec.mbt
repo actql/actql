@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalOriginalCodecIssue {
   Encoding
   InvalidOriginal
   ConfigurationLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Pure encoding of the existing ordered Local custody preimages.
@@ -93,25 +94,26 @@ pub(all) struct ClientLocalOriginalManagedRoot {
 
 ///|
 /// The ordinary Native installer admits two Task bindings in one selection.
-pub fn client_local_model_configuration_limit() -> Int {
+pub fn client_local_model_configuration_limit() -> Int32 {
   2
 }
 
 ///|
 /// Per binding, at most eleven nonsecret originals are selected. Shared
 /// Provider evidence may occupy the same file in multiple bindings.
-pub fn client_local_model_configuration_file_limit(bindings : Int) -> Int {
-  11 * Int::max(0, Int::min(bindings, client_local_model_configuration_limit()))
+pub fn client_local_model_configuration_file_limit(bindings : Int32) -> Int32 {
+  11 *
+  Int32::max(0, Int32::min(bindings, client_local_model_configuration_limit()))
 }
 
 ///|
 /// Restrict the ordinary inventory independently of the checked Model
 /// selection. One separately selected Host file keeps its existing slot.
 pub fn client_local_configuration_file_count_supported(
-  count : Int,
+  count : Int32,
   includes_host : Bool,
-  model_files : Int,
-  model_bindings : Int,
+  model_files : Int32,
+  model_bindings : Int32,
 ) -> Bool {
   client_local_configuration_selection_limits(model_files, model_bindings)
   is Some(_) &&
@@ -123,9 +125,9 @@ pub fn client_local_configuration_file_count_supported(
 ///|
 /// One additional file contributes its object plus five field values.
 pub fn client_local_configuration_selection_limits(
-  model_files : Int,
-  model_bindings : Int,
-) -> (Int, Int, Int)? {
+  model_files : Int32,
+  model_bindings : Int32,
+) -> (Int32, Int32, Int32)? {
   if model_bindings < 0 ||
     model_bindings > client_local_model_configuration_limit() ||
     model_files < 0 ||
@@ -143,8 +145,8 @@ pub fn client_local_configuration_selection_limits(
 pub fn client_local_configuration_selection_body(
   files : Array[ClientLocalOriginalConfigurationFile],
   managed : ClientLocalOriginalManagedRoot?,
-  model_files? : Int = 0,
-  model_bindings? : Int = 0,
+  model_files~ : Int32 = 0,
+  model_bindings~ : Int32 = 0,
 ) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
   if !client_local_configuration_file_count_supported(
       files.length(),
@@ -259,8 +261,8 @@ struct ClientLocalJournalSettingsOriginal {
 pub fn prepare_client_local_journal_settings_original(
   files : Array[ClientLocalJournalSettingsFile],
   managed : ClientLocalOriginalManagedRoot?,
-  model_files? : Int = 0,
-  model_bindings? : Int = 0,
+  model_files~ : Int32 = 0,
+  model_bindings~ : Int32 = 0,
 ) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue] {
   for index in 1..<files.length() {
     if files[index - 1].description.name.lexical_compare(

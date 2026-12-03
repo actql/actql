@@ -3,7 +3,7 @@
 /// It does not admit model dependencies, egress, attempts or a runnable Plan.
 pub struct InferItemLimit {
   owner : CheckedProgram
-  unit : Int
+  unit : Int32
   source : UnitOperationSource
   infer : @evidence.CheckedInfer
   limit : @wire.LimitClaim
@@ -16,8 +16,8 @@ pub struct InferItemLimit {
 pub fn infer_item_limit_matches(
   value : InferItemLimit,
   owner : CheckedProgram,
-  unit : Int,
-  step : Int,
+  unit : Int32,
+  step : Int32,
 ) -> Bool {
   physical_equal(value.owner, owner) &&
   value.unit == unit &&
@@ -35,27 +35,27 @@ pub fn infer_item_limit_maximum(value : InferItemLimit) -> Int64 {
 }
 
 ///|
-pub fn infer_item_limit_witness_count(value : InferItemLimit) -> Int {
+pub fn infer_item_limit_witness_count(value : InferItemLimit) -> Int32 {
   value.witnesses.length()
 }
 
 ///|
 pub fn infer_item_limit_witness_at(
   value : InferItemLimit,
-  index : Int,
+  index : Int32,
 ) -> @wire.WireWitness? {
   value.witnesses.get(index)
 }
 
 ///|
-pub fn infer_item_limit_proof_count(value : InferItemLimit) -> Int {
+pub fn infer_item_limit_proof_count(value : InferItemLimit) -> Int32 {
   value.proofs.length()
 }
 
 ///|
 pub fn infer_item_limit_proof_at(
   value : InferItemLimit,
-  index : Int,
+  index : Int32,
 ) -> ReidentifiedStep? {
   value.proofs.get(index)
 }
@@ -172,12 +172,12 @@ fn infer_contract_item_witness(
 /// input count; runtime key admission and the atomic pre-dispatch check remain.
 pub fn prepare_infer_item_limit(
   program : CheckedProgram,
-  unit : Int,
-  index : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit : Int32,
+  index : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> InferItemLimit raise UnitBuildFailure {
   if max_work < 0 || max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     raise BudgetExceeded

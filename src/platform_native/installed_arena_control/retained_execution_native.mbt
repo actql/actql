@@ -1,5 +1,5 @@
 ///|
-extern "C" fn retained_execution_control_scope_clear_ffi() -> Int = "actql_bootstrap_control_scope_clear"
+extern "C" fn retained_execution_control_scope_clear_ffi() -> Int32 = "actql_bootstrap_control_scope_clear"
 
 ///|
 pub(all) enum InstalledArenaRetainedExecutionIssue {
@@ -42,7 +42,7 @@ pub(all) enum InstalledArenaRetainedExecutionAcquisition {
   ReadyRetainedExecution(InstalledArenaRetainedExecution)
   PendingRetainedExecution(
     InstalledArenaRetainedExecution,
-    InstalledArenaRetainedExecutionIssue
+    InstalledArenaRetainedExecutionIssue,
   )
 }
 
@@ -115,11 +115,11 @@ fn InstalledArenaHost::prepare_domain_retained_execution_record(
 pub(all) enum InstalledArenaRequestExecutionAcquisition[I] {
   ReadyRequestExecution(
     InstalledArenaRetainedExecution,
-    @resources.BackedPreparationAdmission[I]
+    @resources.BackedPreparationAdmission[I],
   )
   PendingRequestExecution(
     InstalledArenaRetainedExecution,
-    InstalledArenaRetainedExecutionIssue
+    InstalledArenaRetainedExecutionIssue,
   )
 }
 

@@ -2,9 +2,9 @@
 // Complete preceding constructor retained for bytes, errors and bounds.
 fn preceding_plan_fact_manifest_identity(
   plan_facts_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PlanFactManifestIdentity, PlanFactManifestIdentityIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidBudget)

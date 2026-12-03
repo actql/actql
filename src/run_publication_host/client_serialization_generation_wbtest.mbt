@@ -1,8 +1,8 @@
 ///|
 fn serialization_generation_test_run(
   owner : PreparedClientProgram,
-  rows : Int,
-  bytes : Int,
+  rows : Int32,
+  bytes : Int32,
 ) -> ClientCompiledRun {
   let component = issue_prepared_client_serialization_plan_graph(
     owner,
@@ -58,7 +58,7 @@ fn serialization_generation_test_binding(
 ///|
 fn serialization_generation_test_definition(
   run : ClientCompiledRun,
-  name? : String = "content-generation",
+  name~ : String = "content-generation",
 ) -> @publication.PublicationContract {
   issue_client_compiled_run_definition(
     run, "local", name, "2026-10-09T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
@@ -69,7 +69,7 @@ fn serialization_generation_test_definition(
 fn serialization_generation_test_input_evidence(
   run : ClientCompiledRun,
   input : ClientSerializationInput,
-  codec? : (Int, Int, Int) = (16384, 256, 16),
+  codec~ : (Int32, Int32, Int32) = (16384, 256, 16),
 ) -> ClientSerializationInputEvidence raise {
   let wire : @execution.RowWireLimits = {
     max_columns: 100,
@@ -397,8 +397,8 @@ test "Serialize generation closes exact compiled component policy ceilings and l
     @canonical.object_field(derivation_body, "content_cid")
     is Some(
       @canonical.String(
-        "sha256:982974408fc3063d258439d976049c7f4863d98bedfe933132af17b3636ffd60"
-      )
+        "sha256:982974408fc3063d258439d976049c7f4863d98bedfe933132af17b3636ffd60",
+      ),
     ),
   )
   assert_true(
@@ -448,8 +448,8 @@ test "Serialize generation closes exact compiled component policy ceilings and l
     )
     is Err(
       @publication.RunEvidenceReferenceMismatch(
-        "content_generation.availability"
-      )
+        "content_generation.availability",
+      ),
     ),
   )
   assert_true(

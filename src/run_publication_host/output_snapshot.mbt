@@ -10,9 +10,9 @@ priv enum PublicationSnapshotPhase {
 /// Cancelling this child never releases the parent's retained Result pin.
 struct PublicationOutputSnapshotPreparation {
   mut parent : PublicationOutputExport?
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   mut phase : PublicationSnapshotPhase
   mut closed : Bool
 }
@@ -20,9 +20,9 @@ struct PublicationOutputSnapshotPreparation {
 ///|
 pub fn PublicationOutputExport::start_captured_snapshot(
   self : PublicationOutputExport,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationOutputSnapshotPreparation, PublicationOutputExportIssue] {
   guard self.retained_effect_result_available() &&
     self.receipt is Some(receipt) &&
@@ -56,8 +56,8 @@ pub fn PublicationOutputExport::start_captured_snapshot(
 ///|
 pub fn PublicationOutputSnapshotPreparation::advance(
   self : PublicationOutputSnapshotPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), PublicationOutputExportIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), PublicationOutputExportIssue] {
   guard !self.closed && quantum > 0 && self.parent is Some(parent) else {
     return Err(InvalidState)
   }

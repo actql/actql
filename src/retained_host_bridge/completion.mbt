@@ -7,8 +7,8 @@ suberror RetainedCompletionFailure {
 #export_name("retainedCompletionEvidence")
 pub fn retained_completion_evidence(
   output : @execution.CompletedOutput,
-  max_inputs : Int,
-  max_columns : Int,
+  max_inputs : Int32,
+  max_columns : Int32,
 ) -> @execution.RetainedCompletionEvidence raise RetainedCompletionFailure {
   match @execution.retain_completion_evidence(output, max_inputs, max_columns) {
     Ok(value) => value

@@ -55,7 +55,7 @@ pub fn advance_client_model_current_state_write(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
-  quantum : Int,
+  quantum : Int32,
 ) -> @resources.OriginalStateWritePoll {
   guard client_model_resource_park_current(
       park, scope, compiled, definition, plan,

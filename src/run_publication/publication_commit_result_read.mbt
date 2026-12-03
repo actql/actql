@@ -36,11 +36,11 @@ fn observed_result_read_original(
 pub fn PublicationCommitPreparation::observed_result_limit(
   preparation : PublicationCommitPreparation,
   view : PublicationCommitReadView,
-  default_limit : Int,
-) -> Int {
+  default_limit : Int32,
+) -> Int32 {
   match preparation.read_view_inputs(view) {
     Ok({ origin: StoredInputs(Some(count)), .. }) if default_limit > 0 =>
-      Int::max(default_limit, count)
+      Int32::max(default_limit, count)
     _ => default_limit
   }
 }
@@ -54,7 +54,7 @@ pub fn PublicationCommitPreparation::observed_result_read_materials(
   preparation : PublicationCommitPreparation,
   view : PublicationCommitReadView,
   result_name : String,
-  max_results : Int,
+  max_results : Int32,
 ) -> Result[ObservedResultReadMaterials, ObservedResultReadIssue] {
   let inputs = match preparation.read_view_inputs(view) {
     Ok(inputs) => inputs

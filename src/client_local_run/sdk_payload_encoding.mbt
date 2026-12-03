@@ -8,7 +8,7 @@ struct LocalSDKPayloadEncoding {
   source_hash : @sha.Hasher
   materials : @publication.ObservedResultReadMaterials
   first : LocalSDKReadDeliveryPreparation
-  max_bytes : Int
+  max_bytes : Int32
   mut saved_read : LocalSDKSavedRead?
   mut prefix : String?
   mut chunk_pending : Bool
@@ -33,6 +33,7 @@ fn LocalSDKSavedRead::is_current(self : LocalSDKSavedRead) -> Bool {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalSDKPayloadEncodingIssue {
   Frames(@publication.DurableResultRowFrameIssue)
   Serialization(@publication.DeliverySerializationIssue)
@@ -41,7 +42,7 @@ pub(all) enum LocalSDKPayloadEncodingIssue {
   CapacityExceeded
   HashFailure
   Receipt(@publication.DeliveryIssuanceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The caller keeps the genuine first preparation/current/physical loans and
@@ -55,8 +56,8 @@ fn prepare_local_sdk_payload_encoding(
     @publication.ResultDeliverySerializer,
   ),
   result_name : String,
-  max_results : Int,
-  max_bytes : Int,
+  max_results : Int32,
+  max_bytes : Int32,
 ) -> Result[LocalSDKPayloadEncoding, LocalSDKPayloadEncodingIssue] {
   if max_bytes < 1 ||
     !@publication.result_read_grant_allows_bytes(first.grant, max_bytes) {
@@ -116,12 +117,12 @@ pub fn[E] prepare_local_sdk_payload_encoding_for_source(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
-  max_row_bytes : Int,
-  input_chunk_bytes : Int,
+  max_results : Int32,
+  max_row_bytes : Int32,
+  input_chunk_bytes : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
-  saved_read? : LocalSDKSavedRead? = None,
+  saved_read~ : LocalSDKSavedRead? = None,
 ) -> Result[LocalSDKPayloadEncoding, LocalSDKPayloadPreparationIssue[E]] {
   guard first.first_phase is CommittedFirstDelivery else {
     return Err(FirstDeliveryUnconfirmed)
@@ -202,10 +203,10 @@ pub fn[E] validate_local_sdk_payload_encoding_source_current(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
-  saved_read? : (LocalSDKPayloadEncoding, LocalSDKSavedRead)? = None,
+  saved_read~ : (LocalSDKPayloadEncoding, LocalSDKSavedRead)? = None,
 ) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
   match current() {
     Err(issue) => return Err(Original(Observation(issue)))
@@ -468,8 +469,8 @@ fn local_sdk_payload_encode(
 /// simultaneous row backing before this call can grow the original frame.
 pub fn LocalSDKPayloadEncoding::grow_input(
   self : LocalSDKPayloadEncoding,
-  chunk_bytes : Int,
-  fund : (Int) -> Bool,
+  chunk_bytes : Int32,
+  fund : (Int32) -> Bool,
 ) -> Result[Unit, LocalSDKPayloadEncodingIssue] {
   match self.prepare_input() {
     Err(issue) => return Err(issue)
@@ -674,9 +675,9 @@ pub fn[E] prepare_local_sdk_payload_encoding_from_store(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
-  max_row_bytes : Int,
-  input_chunk_bytes : Int,
+  max_results : Int32,
+  max_row_bytes : Int32,
+  input_chunk_bytes : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[LocalSDKPayloadEncoding, LocalSDKPayloadPreparationIssue[E]] {
@@ -716,7 +717,7 @@ pub fn[E] validate_local_sdk_payload_encoding_current(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {

@@ -4,7 +4,7 @@
 /// originals have different owners and must not enter this alternative.
 fn client_effect_original_source_free_policy_input(
   compilation : ClientEffectCompilation,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[(String, String)?, ClientEffectRunMaterialsIssue] {
   // A Model component retains its own original execution/dependency policy.
   // Do not add an unrelated Host-policy alternative to those old materials.

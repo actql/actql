@@ -58,19 +58,19 @@ fn configure_local_managed_test_output(
 fn start_local_managed_test_task_operations(
   installed : @local_driver.LocalDispatchModule,
   run : @strategy.CapturedDAG,
-  task : Int,
-  inputs : Array[@execution.ManagedCompletedOutput[Int]],
+  task : Int32,
+  inputs : Array[@execution.ManagedCompletedOutput[Int32]],
   rows : Array[Array[String]],
   obligations? : @execution.ManagedObligations,
-  require_provider? : Bool = false,
-  finish_inputs? : Bool = true,
-  carrier_inputs? : Array[
+  require_provider~ : Bool = false,
+  finish_inputs~ : Bool = true,
+  carrier_inputs~ : Array[
     (@execution.CarrierManagedCompletedOutput, @carrier_runtime.Material),
   ] = [],
-  ordered_outputs? : Array[@local_driver.LocalManagedAvailableOutput[Int]]? = None,
+  ordered_outputs~ : Array[@local_driver.LocalManagedAvailableOutput[Int32]]? = None,
   grant? : @strategy.TaskActivationGrant,
   before_start? : () -> Unit,
-) -> @local_driver.LocalManagedDispatchOperations[Int] raise {
+) -> @local_driver.LocalManagedDispatchOperations[Int32] raise {
   let owner = @strategy.graph_task_owner(
     @strategy.captured_dag_graph(run),
     task,
@@ -251,7 +251,7 @@ fn start_local_managed_test_task_operations(
         Err(@local_driver.ControlWorkLimit(_)) =>
           fail("Local managed transfer exhausted control work")
         Err(
-          @local_driver.ExecutionCapacityRefusal(_, needed, available, policy)
+          @local_driver.ExecutionCapacityRefusal(_, needed, available, policy),
         ) =>
           fail(
             "Local managed transfer capacity refused: needed=" +
@@ -275,26 +275,26 @@ suberror ManagedFinalizationStopped
 fn run_local_managed_test_task(
   installed : @local_driver.LocalDispatchModule,
   run : @strategy.CapturedDAG,
-  task : Int,
-  inputs : Array[@execution.ManagedCompletedOutput[Int]],
+  task : Int32,
+  inputs : Array[@execution.ManagedCompletedOutput[Int32]],
   rows : Array[Array[String]],
-  payload : Int,
+  payload : Int32,
   available : Ref[Bool],
   obligations? : @execution.ManagedObligations,
-  finalization_quantum? : Int = 16,
-  execution_quantum? : Int = 0,
-  execution_advances? : Ref[Int]? = None,
-  require_provider? : Bool = false,
-  carrier_inputs? : Array[
+  finalization_quantum~ : Int32 = 16,
+  execution_quantum~ : Int32 = 0,
+  execution_advances~ : Ref[Int32]? = None,
+  require_provider~ : Bool = false,
+  carrier_inputs~ : Array[
     (@execution.CarrierManagedCompletedOutput, @carrier_runtime.Material),
   ] = [],
-  ordered_outputs? : Array[@local_driver.LocalManagedAvailableOutput[Int]]? = None,
+  ordered_outputs~ : Array[@local_driver.LocalManagedAvailableOutput[Int32]]? = None,
   grant? : @strategy.TaskActivationGrant,
   finalization_failure? : Ref[@local_driver.LocalDispatchIssue?],
   before_start? : () -> Unit,
 ) -> (
-  @local_driver.LocalManagedDispatchOperations[Int],
-  @execution.ManagedCompletedOutput[Int],
+  @local_driver.LocalManagedDispatchOperations[Int32],
+  @execution.ManagedCompletedOutput[Int32],
 ) raise {
   let operations = start_local_managed_test_task_operations(
     installed,
@@ -338,15 +338,15 @@ fn run_local_managed_test_task(
     Ok(_) => ()
     Err(
       @local_driver.Configuration(
-        @connector.Execution(@execution.Rows(_, @execution.RowLimit))
-      )
+        @connector.Execution(@execution.Rows(_, @execution.RowLimit)),
+      ),
     ) => fail("Local managed execution exceeded its row budget")
     Err(
       @local_driver.Configuration(
         @connector.Execution(
-          @execution.Rows(_, @execution.MissingOrderedResourceContext)
-        )
-      )
+          @execution.Rows(_, @execution.MissingOrderedResourceContext),
+        ),
+      ),
     ) => fail("Local managed execution lacked an ordered resource context")
     Err(@local_driver.Configuration(@connector.Execution(InputOwnership))) =>
       fail("Local managed sequence rejected input ownership")
@@ -358,22 +358,22 @@ fn run_local_managed_test_task(
     Err(@local_driver.Configuration(@connector.Execution(Wiring(_)))) =>
       fail("Local managed sequence rejected input wiring")
     Err(
-      @local_driver.Configuration(@connector.Execution(Rows(_, InputMismatch)))
+      @local_driver.Configuration(@connector.Execution(Rows(_, InputMismatch))),
     ) => fail("Local managed sequence rejected aligned input fields")
     Err(
-      @local_driver.Configuration(@connector.Execution(Rows(_, OwnerMismatch)))
+      @local_driver.Configuration(@connector.Execution(Rows(_, OwnerMismatch))),
     ) => fail("Local managed sequence rejected a row owner")
     Err(@local_driver.Configuration(@connector.Execution(InvalidLimits))) =>
       fail("Local managed sequence rejected its limits")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(InputExecutionEvidencePending(_))
-      )
+        @connector.Execution(InputExecutionEvidencePending(_)),
+      ),
     ) => fail("Local managed sequence lacked execution evidence")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(InputRepresentationRequired(_))
-      )
+        @connector.Execution(InputRepresentationRequired(_)),
+      ),
     ) => fail("Local managed sequence lacked an input representation")
     Err(@local_driver.Configuration(@connector.Execution(InputLimit))) =>
       fail("Local managed sequence exceeded an input limit")
@@ -381,28 +381,28 @@ fn run_local_managed_test_task(
       fail("Local managed sequence rejected an input key")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(Capture(_, @execution.CaptureLimit))
-      )
+        @connector.Execution(Capture(_, @execution.CaptureLimit)),
+      ),
     ) => fail("Local managed sequence failed capture limit")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(Capture(_, @execution.ForeignCheckedValue(_, _)))
-      )
+        @connector.Execution(Capture(_, @execution.ForeignCheckedValue(_, _))),
+      ),
     ) => fail("Local managed sequence failed capture contract")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(Capture(_, @execution.InvalidCheckedRow))
-      )
+        @connector.Execution(Capture(_, @execution.InvalidCheckedRow)),
+      ),
     ) => fail("Local managed sequence failed capture row")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(Capture(_, @execution.ClosedCapture))
-      )
+        @connector.Execution(Capture(_, @execution.ClosedCapture)),
+      ),
     ) => fail("Local managed sequence failed capture closed")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(Capture(_, @execution.NotRelationOutput))
-      )
+        @connector.Execution(Capture(_, @execution.NotRelationOutput)),
+      ),
     ) => fail("Local managed sequence failed capture target")
     Err(@local_driver.Configuration(@connector.Execution(Capture(_, _)))) =>
       fail("Local managed sequence failed capture")
@@ -411,22 +411,22 @@ fn run_local_managed_test_task(
     Err(@local_driver.Configuration(@connector.Execution(OrderedContext(_, _)))) =>
       fail("Local managed sequence rejected ordered context")
     Err(
-      @local_driver.Configuration(@connector.Execution(FragmentContext(_, _)))
+      @local_driver.Configuration(@connector.Execution(FragmentContext(_, _))),
     ) => fail("Local managed sequence rejected fragment context")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(MissingFragmentContext(_))
-      )
+        @connector.Execution(MissingFragmentContext(_)),
+      ),
     ) => fail("Local managed sequence missed fragment context")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(MixedExecutionConfiguration)
-      )
+        @connector.Execution(MixedExecutionConfiguration),
+      ),
     ) => fail("Local managed sequence mixed execution configuration")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(UnsupportedRowComparison(_, _))
-      )
+        @connector.Execution(UnsupportedRowComparison(_, _)),
+      ),
     ) => fail("Local managed sequence lacked row comparison support")
     Err(@local_driver.Preparation(_)) =>
       fail("Local managed execution failed preparation")
@@ -434,13 +434,13 @@ fn run_local_managed_test_task(
       fail("Local managed execution failed dispatch")
     Err(
       @local_driver.Execution(
-        @strategy.Compute(@connector.Execution(UnsupportedRowComparison(_, _)))
-      )
+        @strategy.Compute(@connector.Execution(UnsupportedRowComparison(_, _))),
+      ),
     ) => fail("Local managed runtime lacked row comparison support")
     Err(
       @local_driver.Execution(
-        @strategy.Compute(@connector.Execution(Rows(_, Comparison(_))))
-      )
+        @strategy.Compute(@connector.Execution(Rows(_, Comparison(_)))),
+      ),
     ) => fail("Local managed runtime failed scalar comparison")
     Err(@local_driver.Execution(@strategy.Compute(@connector.Execution(_)))) =>
       fail("Local managed runtime sequence failed")
@@ -476,14 +476,14 @@ fn run_local_managed_test_task(
       )
     Err(
       @local_driver.Configuration(
-        @connector.Execution(@execution.Rows(_, @execution.InvalidRows))
-      )
+        @connector.Execution(@execution.Rows(_, @execution.InvalidRows)),
+      ),
     ) =>
       fail("Local managed task " + task.to_string() + " produced invalid rows")
     Err(
       @local_driver.Configuration(
-        @connector.Execution(@execution.Rows(_, @execution.Aggregation(_)))
-      )
+        @connector.Execution(@execution.Rows(_, @execution.Aggregation(_))),
+      ),
     ) => fail("Local managed sequence failed aggregate arithmetic")
     Err(@local_driver.Configuration(_)) =>
       fail("Local managed dispatch configuration failed")
@@ -573,7 +573,7 @@ fn run_local_managed_test_task(
 
 ///|
 fn local_managed_test_rows(
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
 ) -> Array[String] {
   Array::makei((operations.output_rows)(), index => {
     (operations.output_row)(index).unwrap()
@@ -584,12 +584,12 @@ fn local_managed_test_rows(
 fn run_local_managed_carrier_test_task(
   installed : @local_driver.LocalDispatchModule,
   run : @strategy.CapturedDAG,
-  task : Int,
-  inputs : Array[@local_driver.LocalManagedAvailableOutput[Int]],
+  task : Int32,
+  inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]],
   rows : Array[Array[String]],
   obligations? : @execution.ManagedObligations,
 ) -> (
-  @local_driver.LocalManagedDispatchOperations[Int],
+  @local_driver.LocalManagedDispatchOperations[Int32],
   @execution.CarrierManagedCompletedOutput,
   @carrier_runtime.Material,
 ) raise {
@@ -646,7 +646,7 @@ fn run_local_managed_carrier_test_task(
 fn local_managed_start_refused(
   installed : @local_driver.LocalDispatchModule,
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Bool raise {
   let owner = @strategy.graph_task_owner(
     @strategy.captured_dag_graph(run),
@@ -671,9 +671,9 @@ fn run_local_managed_group_case(
   input_expected : Array[String],
   group_expected : Array[String],
   second_expected : Array[String],
-  activation? : Bool = false,
-  close_private_intermediates? : Bool = false,
-  retain_result_export? : Bool = false,
+  activation~ : Bool = false,
+  close_private_intermediates~ : Bool = false,
+  retain_result_export~ : Bool = false,
 ) -> Unit raise {
   let split = variant == "collections" ||
     variant == "numeric_filter" ||
@@ -734,8 +734,8 @@ fn run_local_managed_group_case(
   if variant == "numeric" ||
     variant == "numeric_filter" ||
     variant == "numeric_regroup" {
-    let numeric_steps : Array[Int] = []
-    let generated_steps : Array[Int] = []
+    let numeric_steps : Array[Int32] = []
+    let generated_steps : Array[Int32] = []
     for task in group_tasks {
       let count = @strategy.graph_task_numeric_observation_count(graph, task).unwrap()
       assert_eq(
@@ -934,7 +934,7 @@ fn run_local_managed_group_case(
   // Execute every selected task owned by the GROUP stage. Its assertion,
   // aggregate, filter, and second aggregate may now have independent owners.
   let intermediates : Array[
-    (Int, @local_driver.LocalManagedDispatchOperations[Int], Ref[Bool]),
+    (Int32, @local_driver.LocalManagedDispatchOperations[Int32], Ref[Bool]),
   ] = []
   let mut groups = values
   let mut group_rows = value_rows
@@ -1067,7 +1067,7 @@ fn run_local_managed_group_case(
         exported,
       ),
     )
-    let edge_at = (task : Int) => {
+    let edge_at = (task : Int32) => {
       for index in 0..<@strategy.graph_data_count(graph) {
         let edge = @strategy.graph_data_at(graph, index).unwrap()
         if @strategy.data_edge_consumer(edge) == task {
@@ -1447,7 +1447,7 @@ test "Local managed count with unused nested input reaches two consumers" {
 ///|
 fn assert_standard_host_cancels_bounded_count(
   variant : String,
-  before_cancel? : Int = 1,
+  before_cancel~ : Int32 = 1,
 ) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
     local_values_group_chain=true,

@@ -68,12 +68,9 @@ pub fn[I] continue_request_program_preparation(
 pub fn[I] request_program_compilation_limits(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[
-  @publication_host.ClientPureCompilationLimits,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientPureCompilationLimits raise ClientRequestProgramPlanIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   guard (
       owner.phase == ProgramCompiled ||
@@ -83,16 +80,16 @@ pub fn[I] request_program_compilation_limits(
     owner.compiled_program is Some(_) &&
     owner.program_capacity is Some(_) &&
     owner.computation_limits is Some(selected) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   let standard = @publication_host.client_standard_pure_compilation_limits()
   let codec = selected.checking.compilation.artifacts
-  Ok({
+  {
     ..standard,
     max_wire_bytes: codec.bytes,
     max_nodes: codec.nodes,
     max_depth: codec.depth,
-  })
+  }
 }
 
 ///|
@@ -198,7 +195,7 @@ pub fn[I] reserve_request_query_time_invocation(
   owner : ClientRequestPreparation[I],
   input : I,
   compilation : @publication_host.ClientRunCompilation,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == ProgramPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -207,7 +204,7 @@ pub fn[I] reserve_request_query_time_invocation(
     owner.program_compilation is Some(artifact) &&
     physical_equal(artifact, compilation) &&
     !owner.program_body_attempted else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let target = match owner.program_invocation_quote {
     Some(target) => target
@@ -215,17 +212,17 @@ pub fn[I] reserve_request_query_time_invocation(
       guard owner.program_artifact_geometry is Some(geometry) &&
         request_query_time_invocation_extent(geometry)
         is Some((retained, execution)) else {
-        return Err(Preparation(Policy))
+        raise Preparation(Policy)
       }
       let (r, e) = match
         @resources.preparation_capacity_working_extents(capacity, input) {
-        Err(issue) => return Err(Preparation(Capacity(issue)))
+        Err(issue) => raise Preparation(Capacity(issue))
         Ok(value) => value
       }
       guard @execution.checked_preparation_add_product(r, retained, 1L)
         is Some(r) &&
         @execution.checked_preparation_add_product(e, execution, 1L) is Some(e) else {
-        return Err(Preparation(Policy))
+        raise Preparation(Policy)
       }
       let target = (r, e)
       owner.program_invocation_quote = Some(target)
@@ -233,7 +230,7 @@ pub fn[I] reserve_request_query_time_invocation(
     }
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let reserved : Result[Unit, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
       let result = @resources.reserve_working_preparation_phase(
         capacity,
@@ -249,6 +246,9 @@ pub fn[I] reserve_request_query_time_invocation(
     // Original input/quote and occupied capacity remain for existing cleanup.
     ) => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  if reserved is Err(issue) {
+    raise issue
+  }
 }
 
 ///|
@@ -508,29 +508,25 @@ pub fn[I] prepare_request_program_compilation(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-) -> Result[
-  @publication_host.ClientRunCompilation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientRunCompilation raise ClientRequestProgramPlanIssue {
   if owner.program_compilation is Some(_) {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
-  let prepared = match
-    retain_request_program_module_inputs(
-      owner,
-      input,
-      contracts,
-      None,
-      manifests~,
-      compilation_limits~,
-      retained_output~,
-      provider_factory~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
+  let prepared = retain_request_program_module_inputs(
+    owner,
+    input,
+    contracts,
+    None,
+    manifests~,
+    compilation_limits~,
+    retained_output~,
+    provider_factory~,
+  )
   owner.phase = Selecting
-  preparation_module_call(
+  let selected : Result[
+    @publication_host.ClientRunCompilation,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       match
         @publication_host.bind_prepared_client_compiler_contracts(
@@ -540,16 +536,13 @@ pub fn[I] prepare_request_program_compilation(
         Err(_) => return Err(Preparation(ForeignOriginal))
         Ok(_) => ()
       }
-      match
-        prepare_request_compilation_owned(
-          owner, input, prepared, manifests, compilation_limits,
-        ) {
-        Err(issue) => Err(issue)
-        Ok(artifact) => {
-          owner.phase = ProgramPlanReserved
-          Ok(artifact)
-        }
+      let artifact = prepare_request_compilation_owned(
+        owner, input, prepared, manifests, compilation_limits,
+      ) catch {
+        issue => return Err(issue)
       }
+      owner.phase = ProgramPlanReserved
+      Ok(artifact)
     },
     () => {
       ignore(finish_request_program_artifact_work(owner))
@@ -558,6 +551,10 @@ pub fn[I] prepare_request_program_compilation(
       }
     },
   )
+  match selected {
+    Ok(artifact) => artifact
+    Err(issue) => raise issue
+  }
 }
 
 ///|
@@ -593,15 +590,15 @@ pub fn[I] prepare_request_program_module_body(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  source_free_max_work? : Int? = None,
-  invocation? : (
+  source_free_max_work~ : Int32? = None,
+  invocation~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )? = None,
-  runtime_compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+  runtime_compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
+) -> Unit raise ClientRequestProgramPlanIssue {
   prepare_request_program_module_body_owned(
     owner,
     input,
@@ -630,15 +627,15 @@ pub fn[I] prepare_request_capture_module_body(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  invocation? : (
+  invocation~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )? = None,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard plan.configuration is Some(configuration) else {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   prepare_request_program_module_body_owned(
     owner,
@@ -665,20 +662,17 @@ fn[I] retain_request_program_module_inputs(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-) -> Result[
-  @publication_host.PreparedClientProgram,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.PreparedClientProgram raise ClientRequestProgramPlanIssue {
   if owner.program_model is Some(_) ||
     owner.program_domain_compilation_inputs is Some(_) ||
     owner.program_body_attempted ||
     owner.program_artifact_work is Some(_) ||
     owner.program_artifact_work_issue is Some(_) {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   if owner.phase != ProgramPlanReserved {
     match reserve_request_program_plan(owner, input) {
-      Err(issue) => return Err(Preparation(issue))
+      Err(issue) => raise Preparation(issue)
       Ok(_) => ()
     }
   }
@@ -686,15 +680,15 @@ fn[I] retain_request_program_module_inputs(
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.compiled_program is Some(prepared) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   if !installed_managed_run_purpose_supported(prepared) {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   match (owner.program_captured, captured) {
     (Some(original), Some(plan)) if !physical_equal(original, plan) =>
-      return Err(Preparation(ForeignOriginal))
-    (Some(_), None) => return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
+    (Some(_), None) => raise Preparation(ForeignOriginal)
     _ => ()
   }
   if captured is Some(plan) {
@@ -707,7 +701,7 @@ fn[I] retain_request_program_module_inputs(
       .map(configuration => configuration.retained_output == retained_output)
       .unwrap_or(false) ||
       owner.program_source_free is Some(_) {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
     // Retain the original selected Plan before any callback/measurement can
     // fail. This adds no second compilation or cleanup owner.
@@ -721,14 +715,14 @@ fn[I] retain_request_program_module_inputs(
         original_contracts,
         original_output,
         original_factory,
-      )
+      ),
     ) {
     if !physical_equal(original_manifests, manifests) ||
       original_limits != compilation_limits ||
       !physical_equal(original_contracts, contracts) ||
       original_output != retained_output ||
       !physical_equal(original_factory, provider_factory) {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
   } else {
     owner.program_artifact_inputs = Some(
@@ -737,7 +731,7 @@ fn[I] retain_request_program_module_inputs(
       ),
     )
   }
-  Ok(prepared)
+  prepared
 }
 
 ///|
@@ -752,46 +746,42 @@ fn[I] prepare_request_program_module_body_owned(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  source_free_max_work? : Int? = None,
-  invocation? : (
+  source_free_max_work~ : Int32? = None,
+  invocation~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )? = None,
-  runtime_compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
-  guard !owner.debug_plan_read else { return Err(Preparation(WrongPhase)) }
-  let prepared = match
-    retain_request_program_module_inputs(
-      owner,
-      input,
-      contracts,
-      captured,
-      manifests~,
-      compilation_limits~,
-      retained_output~,
-      provider_factory~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
+  runtime_compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
+) -> Unit raise ClientRequestProgramPlanIssue {
+  guard !owner.debug_plan_read else { raise Preparation(WrongPhase) }
+  let prepared = retain_request_program_module_inputs(
+    owner,
+    input,
+    contracts,
+    captured,
+    manifests~,
+    compilation_limits~,
+    retained_output~,
+    provider_factory~,
+  )
   let selected_work = match
     client_local_source_free_max_work(source_free_max_work) {
     Some(work) => work
-    None => return Err(Preparation(Policy))
+    None => raise Preparation(Policy)
   }
   if captured is None {
     if owner.program_source_free_max_work is Some(original) &&
       original != selected_work {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
     owner.program_source_free_max_work = Some(selected_work)
   } else if source_free_max_work is Some(_) {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[Unit, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
       let installed = contracts.original
       // These are the original invocation objects, not a clock value or a
@@ -912,12 +902,10 @@ fn[I] prepare_request_program_module_body_owned(
           Ok(_) => ()
         }
       }
-      let artifact = match
-        prepare_request_compilation_owned(
-          owner, input, prepared, manifests, compilation_limits,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(value) => value
+      let artifact = prepare_request_compilation_owned(
+        owner, input, prepared, manifests, compilation_limits,
+      ) catch {
+        issue => return Err(issue)
       }
       owner.phase = ProgramPlanReserved
       let completed = match captured {
@@ -956,6 +944,10 @@ fn[I] prepare_request_program_module_body_owned(
       }
     },
   )
+  match result {
+    Ok(_) => ()
+    Err(issue) => raise issue
+  }
 }
 
 ///|
@@ -967,13 +959,10 @@ fn[I] prepare_request_compilation_owned(
   prepared : @publication_host.PreparedClientProgram,
   manifests : @publication_host.ClientCompilationManifests,
   compilation_limits : @publication_host.ClientPureCompilationLimits,
-  reserve_invocation_metadata? : Bool = true,
-) -> Result[
-  @publication_host.ClientRunCompilation,
-  ClientRequestProgramPlanIssue,
-] {
+  reserve_invocation_metadata~ : Bool = true,
+) -> @publication_host.ClientRunCompilation raise ClientRequestProgramPlanIssue {
   if owner.program_compilation is Some(original) {
-    return Ok(original)
+    return original
   }
   let limits = compilation_limits
   let domain = owner.program_domain_compilation_inputs
@@ -985,13 +974,12 @@ fn[I] prepare_request_compilation_owned(
     | Some(RequestSerializationGraph(_, _, _, _))
     | Some(RequestModelGraphConstruction(_, _, _, _))
     | Some(RequestModelGraph(_, _, _, _))
-    | Some(RequestModelGraphs(_, _, _, _)) =>
-      return Err(Preparation(WrongPhase))
+    | Some(RequestModelGraphs(_, _, _, _)) => raise Preparation(WrongPhase)
     Some(RequestModelCompilation(_, _, _, _)) => ModelPlanReserved
     Some(RequestModelsCompilation(selected_manifests, selected_limits, _, _)) => {
       if !physical_equal(selected_manifests, manifests) ||
         selected_limits != limits {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       ModelPlanReserved
     }
@@ -1022,7 +1010,7 @@ fn[I] prepare_request_compilation_owned(
               | Some(RequestModelGraphConstruction(_, _, _, _))
               | Some(RequestModelGraph(_, _, _, _))
               | Some(RequestModelGraphs(_, _, _, _)) =>
-                return Err(Preparation(WrongPhase))
+                raise Preparation(WrongPhase)
               Some(RequestModelCompilation(_, _, _, graph)) =>
                 @publication_host.prepared_client_model_measurement_storage(
                   prepared,
@@ -1043,21 +1031,21 @@ fn[I] prepare_request_compilation_owned(
                   prepared, limits,
                 )
             }) {
-            Err(issue) => return Err(Construction(issue))
+            Err(issue) => raise Construction(issue)
             Ok(value) => value
           }
           guard @execution.preparation_representation_cost(units) is Some(bytes) else {
-            return Err(Preparation(Policy))
+            raise Preparation(Policy)
           }
           let (r, e) = match
             @resources.preparation_capacity_working_extents(capacity, input) {
-            Err(issue) => return Err(Preparation(Capacity(issue)))
+            Err(issue) => raise Preparation(Capacity(issue))
             Ok(value) => value
           }
           guard @execution.checked_preparation_add_product(r, bytes, 1L)
             is Some(r) &&
             @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-            return Err(Preparation(Policy))
+            raise Preparation(Policy)
           }
           owner.program_measurement_quote = Some((r, e))
           (r, e)
@@ -1067,7 +1055,7 @@ fn[I] prepare_request_compilation_owned(
         @resources.reserve_working_preparation_phase(capacity, input, r, e) {
         Err(issue) => {
           owner.phase = continuation_phase
-          return Err(Preparation(Capacity(issue)))
+          raise Preparation(Capacity(issue))
         }
         Ok(_) => ()
       }
@@ -1081,7 +1069,7 @@ fn[I] prepare_request_compilation_owned(
           | Some(RequestModelGraphConstruction(_, _, _, _))
           | Some(RequestModelGraph(_, _, _, _))
           | Some(RequestModelGraphs(_, _, _, _)) =>
-            return Err(Preparation(WrongPhase))
+            raise Preparation(WrongPhase)
           Some(RequestModelCompilation(_, _, _, graph)) =>
             @publication_host.measure_prepared_client_model_compilation_construction(
               prepared,
@@ -1123,7 +1111,7 @@ fn[I] prepare_request_compilation_owned(
               limits.max_depth,
             )
         }) {
-        Err(issue) => return Err(Construction(issue))
+        Err(issue) => raise Construction(issue)
         Ok(value) => {
           owner.program_artifact_geometry = Some(value)
           value
@@ -1139,11 +1127,11 @@ fn[I] prepare_request_compilation_owned(
         is Some((retained, scratch)) &&
         @execution.checked_preparation_add_product(retained, scratch, 1L)
         is Some(bytes) else {
-        return Err(Preparation(Policy))
+        raise Preparation(Policy)
       }
       let (r, e) = match
         @resources.preparation_capacity_working_extents(capacity, input) {
-        Err(issue) => return Err(Preparation(Capacity(issue)))
+        Err(issue) => raise Preparation(Capacity(issue))
         Ok(value) => value
       }
       // Only the returned artifact escapes this constructor. Nonescaping
@@ -1151,7 +1139,7 @@ fn[I] prepare_request_compilation_owned(
       guard @execution.checked_preparation_add_product(r, retained, 1L)
         is Some(r) &&
         @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-        return Err(Preparation(Policy))
+        raise Preparation(Policy)
       }
       owner.program_artifact_quote = Some((r, e, scratch))
       (r, e, scratch)
@@ -1162,7 +1150,7 @@ fn[I] prepare_request_compilation_owned(
       // The original module, immutable measurement and absolute quote
       // survive a declined grow. Never repeat its factory on continuation.
       owner.phase = continuation_phase
-      return Err(Preparation(Capacity(issue)))
+      raise Preparation(Capacity(issue))
     }
     Ok(_) => ()
   }
@@ -1176,7 +1164,7 @@ fn[I] prepare_request_compilation_owned(
       @resources.ExecutionPlan,
       2L * geometry.executable_plan.1.to_int64(),
     ) {
-    Err(issue) => return Err(Preparation(Work(issue)))
+    Err(issue) => raise Preparation(Work(issue))
     Ok(value) => value
   }
   owner.program_artifact_work = Some(work)
@@ -1269,51 +1257,49 @@ fn[I] prepare_request_compilation_owned(
       }
   }
   match finish_request_program_artifact_work(owner) {
-    Err(issue) => return Err(Preparation(issue))
+    Err(issue) => raise Preparation(issue)
     Ok(_) => ()
   }
-  if attempted is Ok(artifact) {
-    owner.program_compilation = Some(artifact)
-    // The actual encoder/parser call and its work receipt have returned.
-    // Its output graph, wires, measurement and all earlier Request domains
-    // remain live. Only the SAME measured constructor's nonescaping scratch
-    // can now leave this reservation before runtime borrows the original body.
-    let (r, e) = match
-      @resources.preparation_capacity_working_extents(capacity, input) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
-      Ok(value) => value
-    }
-    if artifact_scratch > e {
-      return Err(Preparation(Policy))
-    }
-    match
-      @resources.reconcile_working_preparation_phase(
-        capacity,
-        input,
-        r,
-        e - artifact_scratch,
-      ) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
-      Ok(_) => ()
-    }
-    if reserve_invocation_metadata &&
-      (
-        domain is Some(RequestModelCompilation(_, _, _, _)) ||
-        domain is Some(RequestModelsCompilation(_, _, _, _)) ||
-        domain is Some(RequestSerializationCompilation(_, _, _, _)) ||
-        domain is Some(RequestKeyedSerializationCompilation(_, _, _, _))
-      ) {
-      // These actual callers issue their first compiled Run/Definition just
-      // after receiving this artifact. Back that co-held metadata NOW, rather
-      // than treating a raw TaskCompilation as constructor funding.
-      match
-        reserve_request_domain_run_metadata(owner, input, prepared, artifact) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
-      }
-    }
+  let artifact = match attempted {
+    Err(issue) => raise issue
+    Ok(value) => value
   }
-  attempted
+  owner.program_compilation = Some(artifact)
+  // The actual encoder/parser call and its work receipt have returned.
+  // Its output graph, wires, measurement and all earlier Request domains
+  // remain live. Only the SAME measured constructor's nonescaping scratch
+  // can now leave this reservation before runtime borrows the original body.
+  let (r, e) = match
+    @resources.preparation_capacity_working_extents(capacity, input) {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(value) => value
+  }
+  if artifact_scratch > e {
+    raise Preparation(Policy)
+  }
+  match
+    @resources.reconcile_working_preparation_phase(
+      capacity,
+      input,
+      r,
+      e - artifact_scratch,
+    ) {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(_) => ()
+  }
+  if reserve_invocation_metadata &&
+    (
+      domain is Some(RequestModelCompilation(_, _, _, _)) ||
+      domain is Some(RequestModelsCompilation(_, _, _, _)) ||
+      domain is Some(RequestSerializationCompilation(_, _, _, _)) ||
+      domain is Some(RequestKeyedSerializationCompilation(_, _, _, _))
+    ) {
+    // These actual callers issue their first compiled Run/Definition just
+    // after receiving this artifact. Back that co-held metadata NOW, rather
+    // than treating a raw TaskCompilation as constructor funding.
+    reserve_request_domain_run_metadata(owner, input, prepared, artifact)
+  }
+  artifact
 }
 
 ///|
@@ -1326,7 +1312,7 @@ fn[I] reserve_request_domain_run_metadata(
   input : I,
   prepared : @publication_host.PreparedClientProgram,
   artifact : @publication_host.ClientRunCompilation,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == Selecting &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -1339,16 +1325,16 @@ fn[I] reserve_request_domain_run_metadata(
     owner.program_invocation_quote is None &&
     request_query_time_invocation_extent(geometry)
     is Some((retained, execution)) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(r, retained, 1L) is Some(r) &&
     @execution.checked_preparation_add_product(e, execution, 1L) is Some(e) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   owner.program_invocation_quote = Some((r, e))
   let result = @resources.reserve_working_preparation_phase(
@@ -1364,9 +1350,12 @@ fn[I] reserve_request_domain_run_metadata(
     owner.program_compilation is Some(same_artifact) &&
     physical_equal(same_artifact, artifact) &&
     owner.program_invocation_quote == Some((r, e)) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  result.map_err(issue => Preparation(Capacity(issue)))
+  match result {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(_) => ()
+  }
 }
 
 ///|
@@ -1504,8 +1493,8 @@ fn[I, P] original_request_plan_construction_quote(
   capacity : @resources.PreparationCapacity[I, P],
   input : I,
   data : @checked.ParsedCheckDataEstimate,
-  tasks? : Int = 0,
-  text_bound_views? : (Int64, Int64) = (0L, 0L),
+  tasks~ : Int32 = 0,
+  text_bound_views~ : (Int64, Int64) = (0L, 0L),
 ) -> Result[(Int64, Int64), ClientRequestPreparationIssue] {
   guard program_check_data_extent_cost(data) is Some(bytes) &&
     client_local_value_node_proof_retained_bytes() is Some(proof_retained) &&

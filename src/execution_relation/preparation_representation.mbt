@@ -13,13 +13,14 @@
 /// are the installed runtime baseline rather than request-owned records.
 /// Allocated objects created by those calls remain charged, as do explicit
 /// dynamic work containers and input-dependent recursion/sort frames.
+#derive(Eq)
 pub(all) struct PreparationRepresentationUnits {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq)
+}
 
 ///|
 /// One internal accounting representation, version 1. A word is eight logical
@@ -216,7 +217,7 @@ pub fn preparation_array_representation(
 /// Pre-entry UTF8 Source text and the existing lexical preflight controls.
 /// The caller already owns received bytes and separately admits the grammar
 /// tree. This fixed constructor DATA grants no parse/current/permission proof.
-pub fn json_source_preflight_capacity(max_bytes : Int) -> ExecutionCapacity? {
+pub fn json_source_preflight_capacity(max_bytes : Int32) -> ExecutionCapacity? {
   if max_bytes < 1 {
     return None
   }

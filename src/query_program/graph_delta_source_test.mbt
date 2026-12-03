@@ -1,7 +1,7 @@
 ///|
 fn graph_delta_source_compile(text : String) -> @program.Program raise {
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -64,8 +64,8 @@ test "Graph Delta source preserves quoted WITH bindings and MATCH continuation" 
     ] {
     let actual = graph_delta_source_compile(graph_delta_source_prefix() + tail)
     let body = semantic(actual)
-    assert_eq(body.split("\"graph\":").length(), 2)
-    assert_eq(body.split("\"apply_graph_delta\":").length(), 2)
+    assert_eq(body.split("\"graph\":").count(), 2)
+    assert_eq(body.split("\"apply_graph_delta\":").count(), 2)
     assert_true(body.contains("\"field\":\"delta\""))
     match
       @check.check_parsed_with_evidence(
@@ -129,7 +129,7 @@ test "Graph Delta source rejects foreign names and a second Carrier transition" 
     ).unwrap()
     assert_true(
       exact_unresolved_relation(
-        compile_query_script(
+        @query_program.compile_query_script(
           script,
           { ..fixture_context(), inputs: [], },
           construction_limits(),
@@ -145,7 +145,7 @@ test "Graph Delta source rejects foreign names and a second Carrier transition" 
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

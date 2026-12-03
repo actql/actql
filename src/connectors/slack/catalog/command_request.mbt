@@ -1,21 +1,23 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SlackCommandKind {
   Post
   Reply
   React
   ArchiveChannel
-} derive(Eq, Debug)
+}
 
 ///|
 /// Codec bounds, not an installation, Effect, transport or capacity admission.
 pub(all) struct SlackCommandRequestLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SlackCommandRequestIssue {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +26,7 @@ pub(all) enum SlackCommandRequestIssue {
   InvalidInput
   InvalidField(String)
   TextWouldTruncate
-} derive(Eq, Debug)
+}
 
 ///|
 /// A vendor encoding of this original checked input. The consuming Command
@@ -49,7 +51,7 @@ fn command_expected_fields(kind : SlackCommandKind) -> Array[String] {
 }
 
 ///|
-fn command_bounded_text(text : String, bound : Int) -> Bool {
+fn command_bounded_text(text : String, bound : Int32) -> Bool {
   !text.is_empty() && @scalar.admit_utf8_length(text, bound) is Ok(_)
 }
 

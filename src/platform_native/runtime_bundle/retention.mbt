@@ -3,7 +3,7 @@
 pub(all) struct NativeRuntimeBundleRetentionContext {
   catalog_incarnation : String
   runtime_bundle_cid : String
-  initial_revision : Int
+  initial_revision : Int32
   manifest : @bundle.RemoteBundleManifest
 }
 
@@ -14,7 +14,7 @@ pub(all) struct NativeRuntimeBundleHoldReceipt {
   runtime_bundle_cid : String
   observation : @bundle.RemoteBundleHoldObservation
   catalog_incarnation : String?
-  record_revision : Int?
+  record_revision : Int32?
 }
 
 ///|

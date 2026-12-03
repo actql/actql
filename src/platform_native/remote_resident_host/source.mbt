@@ -37,8 +37,8 @@ pub(all) enum ResidentSourceIssue {
 /// still recheck current authority/lifetime and hold its exclusive start claim.
 pub fn prepare_resident_effect_source_requirement(
   prepared : @host.PreparedClientEffectComputation,
-  task : Int,
-  source_index : Int,
+  task : Int32,
+  source_index : Int32,
   installed_contracts : @local.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,

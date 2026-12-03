@@ -13,7 +13,7 @@ pub(all) enum StatementIssue {
   InvalidResponse
   ForeignHandle
   UnrepresentableHandle
-  HttpRejected(Int)
+  HttpRejected(Int32)
   TransportUnknown
   Read(ReadIssue)
 }
@@ -22,7 +22,7 @@ pub(all) enum StatementIssue {
 priv enum StatementRequestKind {
   Submit
   Status
-  Partition(Int)
+  Partition(Int32)
 }
 
 ///|
@@ -32,9 +32,9 @@ pub struct StatementRead {
   priv read : Read
   priv request_id : String
   priv body : String
-  priv max_requests : Int
-  priv max_request_bytes : Int
-  priv mut issued : Int
+  priv max_requests : Int32
+  priv max_request_bytes : Int32
+  priv mut issued : Int32
   priv mut pending : StatementRequest?
   priv mut pending_response : StatementResponse?
   priv mut next : StatementRequestKind?
@@ -47,7 +47,7 @@ pub struct StatementRead {
 /// dispatch still requires the existing current credential/Source authority.
 pub struct StatementRequest {
   priv owner : StatementRead
-  priv sequence : Int
+  priv sequence : Int32
   priv kind : StatementRequestKind
   priv http_method : String
   priv path : String
@@ -64,7 +64,7 @@ pub struct StatementResponse {
   priv owner : StatementRead
   priv request : StatementRequest
   priv charge : @rows.RowPageCharge
-  priv status_code : Int
+  priv status_code : Int32
   priv mut consumed : Bool
 }
 
@@ -93,8 +93,8 @@ fn statement_uuid(value : String) -> Bool {
 /// server-supplied status URL or interpret a handle as path/query syntax.
 fn statement_handle_path(
   handle : String,
-  partition : Int?,
-  max_bytes : Int,
+  partition : Int32?,
+  max_bytes : Int32,
 ) -> Result[String, StatementIssue] {
   // Standard URL construction removes exact dot segments, including %2E.
   // Keep the valid opaque observation, but issue no changed-handle candidate.
@@ -156,9 +156,9 @@ pub fn prepare_statement_read(
   request_id : String,
   warehouse : String,
   role : String,
-  timeout_seconds : Int,
-  max_requests : Int,
-  max_request_bytes : Int,
+  timeout_seconds : Int32,
+  max_requests : Int32,
+  max_request_bytes : Int32,
 ) -> Result[StatementRead, StatementIssue] {
   if !read_available(read) || read.finished || read.pages != 0 {
     return Err(Closed)
@@ -364,7 +364,7 @@ pub fn statement_request_body(request : StatementRequest) -> String? {
 }
 
 ///|
-pub fn statement_request_sequence(request : StatementRequest) -> Int {
+pub fn statement_request_sequence(request : StatementRequest) -> Int32 {
   request.sequence
 }
 
@@ -375,7 +375,7 @@ pub fn statement_request_sequence(request : StatementRequest) -> Int {
 pub fn charge_statement_response(
   value : StatementRead,
   request : StatementRequest,
-  status_code : Int,
+  status_code : Int32,
   wire_body : Bytes,
 ) -> Result[StatementResponse, StatementIssue] {
   if value.read.custody is ManagedBorrow(_) {
@@ -397,7 +397,7 @@ pub fn charge_statement_response(
 pub fn adopt_statement_response(
   value : StatementRead,
   request : StatementRequest,
-  status_code : Int,
+  status_code : Int32,
   charge : @rows.RowPageCharge,
 ) -> Result[StatementResponse, StatementIssue] {
   guard value.read.custody is ManagedBorrow(borrow) &&
@@ -433,7 +433,7 @@ fn check_statement_response_request(
 fn bind_statement_response(
   value : StatementRead,
   request : StatementRequest,
-  status_code : Int,
+  status_code : Int32,
   charge : @rows.RowPageCharge,
 ) -> StatementResponse {
   request.observed = true
@@ -567,7 +567,7 @@ pub fn accept_charged_statement_response(
 pub fn accept_statement_response(
   value : StatementRead,
   request : StatementRequest,
-  status_code : Int,
+  status_code : Int32,
   wire_body : Bytes,
   decoded_body : Bytes,
 ) -> Result[Unit, StatementIssue] {

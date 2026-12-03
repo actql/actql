@@ -59,9 +59,9 @@ pub fn NativeClientMockModelWork::closed_http_failure_observed(
 ///|
 fn NativeLocalJournalCapture::prepare_http_terminal_state_construction(
   self : Self,
-  max_wire : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.original_resources is Some(original) &&
     @publication.run_state_observation_construction_inventory(

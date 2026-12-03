@@ -57,7 +57,7 @@ fn local_account_read(
   name : String,
   max_bytes : Int64?,
   construction : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
-  retain? : Bool = false,
+  retain~ : Bool = false,
 ) -> Result[(Bytes, @filesystem.NativeFileGeneration), NativeLocalAdoptionIssue] {
   // Only the SAME numeric constructor can replace the standalone intake bound.
   // Keep that legacy refusal before Reader open, FixedArray and UTF8 allocation.

@@ -1,8 +1,8 @@
 ///|
 fn read_preimage_test_fields(
   policies : Array[String],
-  quantity? : @host.ClientLocalReadEvidenceValue = @host.Quantity(1),
-  target? : String = "answer",
+  quantity~ : @host.ClientLocalReadEvidenceValue = @host.Quantity(1),
+  target~ : String = "answer",
 ) -> Array[(String, @host.ClientLocalReadEvidenceValue)] {
   [
     ("domain", Text("native_local_read.test")),

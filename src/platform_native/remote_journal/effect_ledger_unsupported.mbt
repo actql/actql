@@ -46,7 +46,7 @@ pub fn Journal::record_effect_row_receipt(
   _key : @effect.EffectDispatchKey,
   _canonical_request_cid : String,
   _outcome_wire : String,
-  _max_response_bytes : Int,
+  _max_response_bytes : Int32,
   _limits : @checkpoint.WireLimits,
 ) -> Result[
   (@publication.PublicationContract, @effect.EffectLedgerEntry),

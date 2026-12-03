@@ -16,12 +16,12 @@ pub type ClientInferOriginalInputRead = (
 /// coheld export strings, receiving parser/readmission/import values, mapping
 /// cells and control arrays; no Task/row/token maximum is multiplied here.
 pub fn client_infer_retained_input_construction_capacity(
-  rows : Int,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  columns : Int,
-  text : Int,
+  rows : Int32,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  columns : Int32,
+  text : Int32,
 ) -> @execution.ExecutionCapacity? {
   if rows < 0 ||
     bytes < 0 ||
@@ -108,10 +108,10 @@ pub fn client_infer_retained_input_construction_capacity(
 /// compatibility quote above remains DATA only and cannot issue readmission.
 pub fn client_infer_retained_input_facts_capacity(
   facts : @execution.RetainedReadmissionFacts,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  text : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  text : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard client_infer_retained_input_construction_capacity(
       @execution.retained_readmission_rows(facts),
@@ -200,8 +200,8 @@ pub struct ClientInferInputMaterialization {
   retained : Int64
   execution : Int64
   artifact_cid : String
-  task : Int
-  revision : Int
+  task : Int32
+  revision : Int32
   mut used : Bool
 }
 

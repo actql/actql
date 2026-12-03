@@ -2,15 +2,15 @@
 // Copy of the existing independently authored STORE pair preimage. The test
 // supplies an explicit Core capacity recipe, not a normal physical profile.
 fn published_store_capture_with_completion(
-  input_key? : Bool = false,
+  input_key~ : Bool = false,
   rows? : String,
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @strategy.CapturedEffectRunDAG,
   @strategy.CapturedEffectInputs,
-  @local_driver.LocalManagedDispatchOperations[Int],
+  @local_driver.LocalManagedDispatchOperations[Int32],
   Ref[Bool],
-  @execution.ManagedCompletedOutput[Int],
+  @execution.ManagedCompletedOutput[Int32],
   @publication.RunEvidenceValue,
 ) raise {
   let wire =
@@ -83,12 +83,12 @@ fn published_store_capture_with_completion(
 
 ///|
 fn published_store_capture_fixture(
-  input_key? : Bool = false,
+  input_key~ : Bool = false,
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @strategy.CapturedEffectRunDAG,
   @strategy.CapturedEffectInputs,
-  @local_driver.LocalManagedDispatchOperations[Int],
+  @local_driver.LocalManagedDispatchOperations[Int32],
   Ref[Bool],
 ) raise {
   let (prepared, captured, inputs, operations, available, _, _) = published_store_capture_with_completion(

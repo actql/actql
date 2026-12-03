@@ -6,13 +6,13 @@ priv struct StoredRestoration {
   mut invoked : Bool
   mut expected_definition_cid : String?
   mut outcome : Result[@host.ClientTaskRunMaterials, @local_run.LocalRunIssue]?
-  mut sdk_configuration : Int?
-  mut sdk_submission : Int?
+  mut sdk_configuration : Int32?
+  mut sdk_submission : Int32?
   mut saved_original : @host.ClientSavedTaskMaterials?
 }
 
 ///|
-pub fn reserve_restoration(nonce : Int64, input : Int) -> Int {
+pub fn reserve_restoration(nonce : Int64, input : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.copies.get(input) is Some((slot, physical)) else {
     return -2
@@ -45,7 +45,7 @@ pub fn reserve_restoration(nonce : Int64, input : Int) -> Int {
 /// The trusted physical adapter supplies its retained original definition CID.
 /// Decoding a caller's strings supplies no authority, lifetime extension or
 /// permission to restart completed acquisition or Compute.
-pub fn restore_material(nonce : Int64, handle : Int) -> Int {
+pub fn restore_material(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.restorations.get(handle) is Some(record) else {
     return -2
@@ -75,10 +75,10 @@ pub fn restore_material(nonce : Int64, handle : Int) -> Int {
 /// no claimed material, expected CID, policy, preparation or retry authority.
 pub fn restore_sdk_material(
   nonce : Int64,
-  handle : Int,
-  configuration_handle : Int,
-  submission : Int,
-) -> Int {
+  handle : Int32,
+  configuration_handle : Int32,
+  submission : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.restorations.get(handle) is Some(record) &&
     value.run_configurations.get(configuration_handle) is Some(configuration) &&
@@ -168,7 +168,7 @@ pub fn restore_sdk_material(
 fn sdk_restoration_snapshot(
   value : Instance,
   record : StoredRestoration,
-) -> Result[@host.ClientSavedSubmissionSnapshot, Int] {
+) -> Result[@host.ClientSavedSubmissionSnapshot, Int32] {
   guard record.sdk_configuration is Some(configuration_handle) &&
     value.run_configurations.get(configuration_handle) is Some(configuration) &&
     configuration.sdk is Some(_) &&
@@ -221,7 +221,7 @@ fn sdk_restoration_snapshot(
 }
 
 ///|
-pub fn material_restored(nonce : Int64, handle : Int) -> Int {
+pub fn material_restored(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.restorations.get(handle) is Some(record) else {
     return -2
@@ -234,7 +234,7 @@ pub fn material_restored(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_restoration(nonce : Int64, handle : Int) -> Int {
+pub fn close_restoration(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.restorations.get(handle) is Some(record) else {
     return -2

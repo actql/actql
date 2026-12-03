@@ -814,6 +814,37 @@ test('selected packages preserve compiler-owned literal targets and refuse struc
   }
 });
 
+test('JS-only white-box imports retain dependency ownership and production scope', t => {
+  const f = fixture(t);
+  const path = join(f.connector, 'src/driver/moon.pkg');
+  const original = readFileSync(path, 'utf8');
+  const production = packageMetadata(path).productionImports;
+  const debug = 'moonbitlang/core/debug';
+  const declaration = `\n#cfg(target="js")\nimport {"${debug}",}`;
+  const source = original + declaration + ' for "wbtest"\n' +
+    'options(targets: {"first.mbt": ["js"], "second.mbt": ["not", "js"]})';
+  f.put(path, source);
+  assert.deepEqual(packageMetadata(path), {
+    imports: [...production, debug],
+    productionImports: production,
+    targets: [['first.mbt', ['js']], ['second.mbt', ['not', 'js']]],
+  });
+  assert.equal(resolveConnectorBuildInputs(f.configuration).resolvePackage('example/numeric/driver'), path);
+  assert.equal(readFileSync(path, 'utf8'), source);
+
+  for (const unsupported of [
+    declaration,
+    declaration + ' for "test"',
+    declaration.replace('target="js"', 'target="native"') + ' for "wbtest"',
+    '\n#cfg(target="js") formatter(ignore: [])',
+  ]) {
+    f.put(path, original + unsupported);
+    assert.throws(() => resolveConnectorBuildInputs(f.configuration), /Unsupported/);
+  }
+  f.put(path, original + declaration.replace(debug, 'unavailable/owner/debug') + ' for "wbtest"');
+  assert.throws(() => resolveConnectorBuildInputs(f.configuration), /Unavailable package namespace/);
+});
+
 test('compiler standard library cannot be shadowed and lookalikes require declared owners', t => {
   for (const namespace of ['moonbitlang/core', 'moonbitlang/core/encoding']) {
     const f = fixture(t);

@@ -89,7 +89,7 @@ fn equality_alignment_owner(
 fn equality_alignment_output(
   owner : @lower.BoundPrepared,
   edge : Bool,
-  values : Array[Int],
+  values : Array[Int32],
 ) -> @graphs.Completed {
   let number = @value_contract.primitive(
     @value_contract.NumberType,
@@ -158,7 +158,7 @@ fn equality_alignment_receiver(
 fn equality_alignment_case(
   edge : Bool,
   equal : Bool,
-  cancel? : Bool = false,
+  cancel~ : Bool = false,
 ) -> Unit raise {
   let first_carrier = equality_alignment_carrier(edge, false)
   let second_carrier = equality_alignment_carrier(edge, true)

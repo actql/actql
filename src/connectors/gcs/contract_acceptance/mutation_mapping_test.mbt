@@ -70,17 +70,17 @@ fn mutation_common_environment(
     "connector_id": "exports",
     "connector_registration": "gcs",
     "connector_version": "gcs/0.1",
-    "catalog": declaration.catalog.to_json(),
-    "catalog_cid": declaration.catalog_cid.to_json(),
-    "contracts": declaration.contracts.to_json(),
+    "catalog": Json(declaration.catalog),
+    "catalog_cid": Json(declaration.catalog_cid),
+    "contracts": Json(declaration.contracts),
     "views": Json::array(
       declaration.views.map(view => {
-        "source_ref": view.source_ref.to_json(),
-        "view_cid": view.view_cid.to_json(),
+        "source_ref": Json(view.source_ref),
+        "view_cid": Json(view.view_cid),
       }),
     ),
-    "manifest_entry": declaration.manifest_entry.to_json(),
-    "manifest_entry_cid": declaration.manifest_entry_cid.to_json(),
+    "manifest_entry": Json(declaration.manifest_entry),
+    "manifest_entry_cid": Json(declaration.manifest_entry_cid),
   })
   let binding = @gcs.prepare_object_mutation_binding(
     kind,
@@ -134,7 +134,7 @@ fn mutation_common_environment(
   }
   let expected = cid(body)
   guard body is Object(fields) else { abort("environment") }
-  fields["evidence_bundle_cid"] = expected.to_json()
+  fields["evidence_bundle_cid"] = Json(expected)
   @environment.read(@utf8.encode(canonical(body)), expected, caps()).unwrap()
 }
 

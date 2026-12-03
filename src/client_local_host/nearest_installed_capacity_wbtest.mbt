@@ -85,7 +85,7 @@ test "original nearest one-short transfer allowance remains a typed refusal" {
 
 ///|
 fn nearest_failed_capture_fixture(
-  historical_budget? : Bool = false,
+  historical_budget~ : Bool = false,
 ) -> Unit raise {
   let source_contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,

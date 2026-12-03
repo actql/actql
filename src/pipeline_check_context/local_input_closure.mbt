@@ -2,15 +2,15 @@
 pub enum LocalInputClosureIssue {
   InvalidLimits
   BudgetExceeded
-  UnresolvedInput(Int)
-  InvalidExecutionBinding(Int, Int)
+  UnresolvedInput(Int32)
+  InvalidExecutionBinding(Int32, Int32)
 }
 
 ///|
 struct ProgramLocalInputClosure {
   owner : ProgramIncomingLinks
   checks : Array[LocalInputExecutionCheck]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -18,9 +18,9 @@ struct ProgramLocalInputClosure {
 /// The result binds required future admission; it does not contain admitted rows.
 pub fn close_program_local_inputs(
   owner : ProgramIncomingLinks,
-  max_work~ : Int,
-  max_inputs~ : Int,
-  max_execution_checks~ : Int,
+  max_work~ : Int32,
+  max_inputs~ : Int32,
+  max_execution_checks~ : Int32,
 ) -> Result[ProgramLocalInputClosure, LocalInputClosureIssue] {
   if max_work < 0 || max_inputs < 0 || max_execution_checks < 0 {
     return Err(InvalidLimits)
@@ -87,19 +87,19 @@ pub fn local_input_closure_owner(
 }
 
 ///|
-pub fn local_input_closure_count(v : ProgramLocalInputClosure) -> Int {
+pub fn local_input_closure_count(v : ProgramLocalInputClosure) -> Int32 {
   v.checks.length()
 }
 
 ///|
 pub fn local_input_closure_at(
   v : ProgramLocalInputClosure,
-  index : Int,
+  index : Int32,
 ) -> LocalInputExecutionCheck? {
   v.checks.get(index)
 }
 
 ///|
-pub fn local_input_closure_work(v : ProgramLocalInputClosure) -> Int {
+pub fn local_input_closure_work(v : ProgramLocalInputClosure) -> Int32 {
   v.work
 }

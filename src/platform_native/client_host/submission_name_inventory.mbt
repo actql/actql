@@ -6,7 +6,7 @@ extern "C" fn submission_name_install_ffi(database : @sqlite.Database) -> Bool =
 
 ///|
 #borrow(database)
-extern "C" fn submission_name_schema_ffi(database : @sqlite.Database) -> Int = "actql_native_client_submission_name_schema"
+extern "C" fn submission_name_schema_ffi(database : @sqlite.Database) -> Int32 = "actql_native_client_submission_name_schema"
 
 ///|
 #borrow(database)
@@ -17,8 +17,8 @@ extern "C" fn submission_name_census_ffi(database : @sqlite.Database) -> Int64 =
 // still the Native Journal's same-transaction monotonic CAS. Never reset either.
 fn NativeClientRunJournal::submitted_name_control(
   self : NativeClientRunJournal,
-  reads? : NativeClientJournalReadAccess? = None,
-) -> Result[(Int, Int64), NativeClientRunJournalIssue] {
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[(Int32, Int64), NativeClientRunJournalIssue] {
   let issued = match
     read_client_journal_value(
       self.database,
@@ -62,7 +62,7 @@ fn NativeClientRunJournal::submitted_name_control(
 fn NativeClientRunJournal::inspect_submitted_name_control(
   self : NativeClientRunJournal,
   authority : NativeClientEpochAuthority,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !physical_equal(self.database, authority.database) {
     return Err(InvalidSubmission)

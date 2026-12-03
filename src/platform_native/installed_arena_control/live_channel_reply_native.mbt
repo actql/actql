@@ -60,9 +60,9 @@ fn live_channel_unit_reply(
 pub fn prepare_installed_arena_live_channel_reply(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  child_pid : Int,
-  read_fd : Int,
-  write_fd : Int,
+  child_pid : Int32,
+  read_fd : Int32,
+  write_fd : Int32,
   nonce : Int64,
 ) -> InstalledArenaLiveChannelReply {
   let (channel, issue) = match
@@ -88,8 +88,8 @@ pub fn prepare_installed_arena_live_channel_reply(
 pub fn prepare_installed_arena_live_channel_before_spawn_reply(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  read_fd : Int,
-  write_fd : Int,
+  read_fd : Int32,
+  write_fd : Int32,
   nonce : Int64,
 ) -> InstalledArenaLiveChannelReply {
   let (channel, issue) = match
@@ -119,7 +119,7 @@ pub fn bind_installed_arena_live_channel_child_reply(
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
-  child_pid : Int,
+  child_pid : Int32,
 ) -> InstalledArenaLiveChannelReply {
   live_channel_unit_reply(
     BindChild,
@@ -159,7 +159,7 @@ pub fn operate_installed_arena_live_channel_reply(
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
-  operation : Int,
+  operation : Int32,
 ) -> InstalledArenaLiveChannelReply {
   match operation {
     3 =>
@@ -250,9 +250,9 @@ pub fn report_installed_arena_live_channel_reply(
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
-  planning : Int,
-  attempts : Int,
-  holdings : Int,
+  planning : Int32,
+  attempts : Int32,
+  holdings : Int32,
   transferred : Int64,
   uncertain : Int64,
   reserved_transfer : Int64,
@@ -260,9 +260,9 @@ pub fn report_installed_arena_live_channel_reply(
   reserved_retention : Int64,
   reserved_execution : Int64,
   peak_retention : Int64,
-  reserved_attempts : Int,
-  live_reservations : Int,
-  live_delegations : Int,
+  reserved_attempts : Int32,
+  live_reservations : Int32,
+  live_delegations : Int32,
 ) -> InstalledArenaLiveChannelReply {
   live_channel_unit_reply(
     ReportLive,
@@ -313,7 +313,7 @@ pub fn InstalledArenaLiveChannelReply::original_channel(
 ///|
 pub fn InstalledArenaLiveChannelReply::operation_tag(
   self : InstalledArenaLiveChannelReply,
-) -> Int {
+) -> Int32 {
   match self.operation {
     PrepareLive => 1
     BindVM => 2
@@ -333,7 +333,7 @@ pub fn InstalledArenaLiveChannelReply::operation_tag(
 ///|
 pub fn InstalledArenaLiveChannelReply::issue_family(
   self : InstalledArenaLiveChannelReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(@bootstrap.Accounting(_)) => 8
@@ -345,7 +345,7 @@ pub fn InstalledArenaLiveChannelReply::issue_family(
 ///|
 pub fn InstalledArenaLiveChannelReply::state_tag(
   self : InstalledArenaLiveChannelReply,
-) -> Int {
+) -> Int32 {
   match self.state {
     Some(@resources.LiveOpen) => 0
     Some(@resources.LiveClosing) => 1
@@ -356,7 +356,7 @@ pub fn InstalledArenaLiveChannelReply::state_tag(
 ///|
 pub fn InstalledArenaLiveChannelReply::limit(
   self : InstalledArenaLiveChannelReply,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Int64 {
   // The existing exact i64 callback carries two additional closed ordinals
   // only on its distinct typed baseline observation. No signature or pointer

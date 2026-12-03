@@ -5,7 +5,7 @@ fn portfolio_profile(
   preparation : Int64,
   cleanup : Int64,
   import_ms : Int64,
-  database_bytes? : Int64 = 1000L,
+  database_bytes~ : Int64 = 1000L,
 ) -> @strategy.ResidentProfile {
   let work = fn(milliseconds) {
     @strategy.prepare_shared_work(
@@ -62,7 +62,7 @@ test "resident copy capacity rejection is execution not independent retention" {
   let report = @strategy.strategy_report_at(run, 0).unwrap()
   assert_eq(report.retained_bytes, 300L)
   assert_true(report.rejection is Some(ExecutionLimit))
-  let explanation = @strategy.explain_captured_strategy(run, 100000, 10000).unwrap()
+  let explanation = @strategy.explain_captured_strategy(run, 100000, 10000)
   assert_true(explanation.contains("execution_limit"))
   assert_false(explanation.contains("retention_limit"))
 }

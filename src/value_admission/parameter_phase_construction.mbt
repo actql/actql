@@ -2,20 +2,21 @@
 /// Complete Parameter-supported admit constructor, excluding its caller's
 /// later Parameter constraints and declaration carriers. Same source/Contract
 /// remain borrowed; DATA does not admit values or grant preparation capacity.
+#derive(Eq, Debug)
 pub(all) struct ParameterValuePhaseConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
   normalization : @canonical.NormalizationConstructionExtent?
   returned_utf16_units : Int64
   temporary_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn parameter_syntax_value_phase_construction_inventory(
   original : @contract.ParameterSyntax,
   geometry : @decode.SubtreeConstructionGeometry,
   root_path_depth : Int64,
-  max_depth : Int,
+  max_depth : Int32,
 ) -> ParameterValuePhaseConstructionInventory? {
   if root_path_depth < 0L || max_depth < 0 {
     return None
@@ -36,7 +37,7 @@ pub fn contract_value_phase_construction_inventory(
   original : @contract.Contract,
   geometry : @decode.SubtreeConstructionGeometry,
   root_path_depth : Int64,
-  max_depth : Int,
+  max_depth : Int32,
 ) -> ParameterValuePhaseConstructionInventory? {
   if root_path_depth < 0L || max_depth < 0 {
     return None
@@ -53,7 +54,7 @@ fn value_phase_construction_inventory(
   body : ParameterValueBodyConstructionInventory,
   geometry : @decode.SubtreeConstructionGeometry,
   root_path_depth : Int64,
-  max_depth : Int,
+  max_depth : Int32,
 ) -> ParameterValuePhaseConstructionInventory? {
   // CheckedValue1H2R. Its Value/containers/backing were expanded once by
   // the same body owner and are retained, not recomputed or duplicated here.

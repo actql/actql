@@ -28,7 +28,7 @@ pub fn model_outcomes_accepted(read : ModelOutcomeRead) -> Bool {
 
 ///|
 /// Count only actually adopted slots, not all prepared or reserved requests.
-pub fn model_outcomes_count(read : ModelOutcomeRead) -> Int? {
+pub fn model_outcomes_count(read : ModelOutcomeRead) -> Int32? {
   if read.released || read.owner.state.reclaimed {
     None
   } else {
@@ -39,7 +39,7 @@ pub fn model_outcomes_count(read : ModelOutcomeRead) -> Int? {
 ///|
 /// Logical Slot at an actually adopted observation position. Parallel arrival
 /// can be sparse after stop: count2 does not imply logical Slots0 and1.
-pub fn model_outcomes_slot_at(read : ModelOutcomeRead, index : Int) -> Int? {
+pub fn model_outcomes_slot_at(read : ModelOutcomeRead, index : Int32) -> Int32? {
   if read.released || read.owner.state.reclaimed || index < 0 {
     return None
   }
@@ -55,7 +55,7 @@ pub fn model_outcomes_slot_at(read : ModelOutcomeRead, index : Int) -> Int? {
 }
 
 ///|
-pub fn model_outcomes_outcome(read : ModelOutcomeRead, slot : Int) -> String? {
+pub fn model_outcomes_outcome(read : ModelOutcomeRead, slot : Int32) -> String? {
   if read.released || read.owner.state.reclaimed {
     None
   } else {
@@ -66,7 +66,7 @@ pub fn model_outcomes_outcome(read : ModelOutcomeRead, slot : Int) -> String? {
 ///|
 pub fn model_outcomes_call_at(
   read : ModelOutcomeRead,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.RunEvidenceValue? {
   let state = read.owner.state
   guard !read.released &&
@@ -84,7 +84,7 @@ pub fn model_outcomes_call_at(
 ///|
 pub fn model_outcomes_invocation_evidence(
   read : ModelOutcomeRead,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.RunEvidenceValue? {
   guard !read.released &&
     !read.owner.state.reclaimed &&

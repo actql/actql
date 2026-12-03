@@ -88,7 +88,7 @@ test "current path variants retain independent exact work workspace and every pr
   // empty edge-array slot (1) overlap until the private row commits.
   // Bounded identity equality peaks at the selector table (1), checked
   // root/comparator (2), and six independently counted live frames.
-  let workspace = Int::max(1 + 2 + 2 + 1, 1 + 2 + 6)
+  let workspace = Int32::max(1 + 2 + 2 + 1, 1 + 2 + 6)
   for mode in ["walk", "trail", "acyclic"] {
     for direction in ["out", "in", "both"] {
       let work = 3 +
@@ -181,7 +181,7 @@ test "current path variants retain independent exact work workspace and every pr
                 }
                 @local_sga.TraverseFailed(
                   @local_sga.TraversePathIssue(
-                    @local_sga.TraversePathsWorkspaceLimit
+                    @local_sga.TraversePathsWorkspaceLimit,
                   ),
                   ..
                 ) => {
@@ -191,7 +191,7 @@ test "current path variants retain independent exact work workspace and every pr
                 }
                 @local_sga.TraverseFailed(
                   @local_sga.TraversePathIssue(
-                    @local_sga.TraversePathsWorkLimit
+                    @local_sga.TraversePathsWorkLimit,
                   ),
                   work=spent,
                   ..
@@ -326,7 +326,7 @@ test "current path variants retain independent exact work workspace and every pr
       assert_true(
         finish_traverse(no_workspace, quantum~)
         is Err(
-          @local_sga.TraversePathIssue(@local_sga.TraversePathsWorkspaceLimit)
+          @local_sga.TraversePathIssue(@local_sga.TraversePathsWorkspaceLimit),
         ),
       )
       assert_true(@local_sga.cleanup_traverse(no_workspace).unwrap())

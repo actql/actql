@@ -21,7 +21,10 @@ pub fn resolved_insert_target_row_fields(
 }
 
 ///|
-fn insert_capture_work(remaining : Ref[Int], amount : Int) -> Unit raise Abort {
+fn insert_capture_work(
+  remaining : Ref[Int32],
+  amount : Int32,
+) -> Unit raise Abort {
   if amount < 0 || amount > remaining.val {
     raise Abort(UpdateTargetBinding(WorkLimit))
   }
@@ -31,7 +34,7 @@ fn insert_capture_work(remaining : Ref[Int], amount : Int) -> Unit raise Abort {
 ///|
 fn finish_insert_target(
   selection : ResolvedUpdateTarget,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedInsertTarget, UpdateTargetIssue] {
   match @environment.check_mapping_row_fields(selection.mapping, max_work) {
     Ok(row_fields) => Ok({ selection, row_fields, })
@@ -45,7 +48,7 @@ pub fn resolve_insert_effect_target_binding(
   publication : UpdateTargetPublication,
   name : Array[@query.NamePart],
   explicit_mapping : @query.NamePart?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedInsertTarget, UpdateTargetIssue] {
   if max_work < 0 {
     return Err(WorkLimit)
@@ -71,7 +74,7 @@ pub fn resolve_concrete_insert_effect_target_binding(
   publication : UpdateTargetPublication,
   target : String,
   mapping_reference : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedInsertTarget, UpdateTargetIssue] {
   if max_work < 0 {
     return Err(WorkLimit)
@@ -96,7 +99,7 @@ pub fn resolve_concrete_insert_effect_target_binding(
 fn resolve_insert_effect_target(
   clause : @query.InsertEffectClause,
   publication : UpdateTargetPublication?,
-  max_work : Int,
+  max_work : Int32,
 ) -> ResolvedInsertTarget raise Abort {
   guard publication is Some(publication) else {
     raise Abort(UpdateTargetBinding(UnresolvedTarget))
@@ -138,10 +141,10 @@ fn lower_insert_capture(
   visible : Array[(String, String)],
   ranges : Array[(@query.NamePart, Array[(String, String)])],
   physical : Array[String],
-  max_work : Int,
-  reserved_bindings? : Array[String] = [],
-  expression_columns? : Array[(String, String)]? = None,
-  value_ranges? : Array[@query.NamePart] = [],
+  max_work : Int32,
+  reserved_bindings~ : Array[String] = [],
+  expression_columns~ : Array[(String, String)]? = None,
+  value_ranges~ : Array[@query.NamePart] = [],
 ) -> (RetainedResult, Array[Array[(String, @builder.Node)]]) raise Abort {
   guard !clause.fields.is_empty() else { raise Abort(InvalidQuery) }
   if clause.values is Some(values) && values.length() != clause.fields.length() {

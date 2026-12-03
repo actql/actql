@@ -11,7 +11,7 @@ pub fn portable_model_scope_inventory(
   original : ClientInstalledManagedSourceFreePreparation,
   model_attempts : Int64,
   model_holdings : Int64,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   guard original.owner is Pure(_) &&
     original.configuration is Some(_) &&
     original.compilation is Some(@publication_host.Tasks(compilation)) &&
@@ -32,7 +32,7 @@ pub fn portable_file_model_scope_inventory(
   original : ClientInstalledManagedCapturePlan,
   model_attempts : Int64,
   model_holdings : Int64,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   guard original.whole_sources.length() == 1 &&
     original.compilation is Some(@publication_host.Tasks(compilation)) &&
     compilation.infers.length() == 1 else {
@@ -49,10 +49,10 @@ pub fn portable_file_model_scope_inventory(
 ///|
 fn portable_model_scope_inventory_from_limits(
   limits : @resources.LedgerLimits,
-  model_count : Int,
+  model_count : Int32,
   model_attempts : Int64,
   model_holdings : Int64,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   let max = 2147483647L
   guard model_attempts >= 0L &&
     model_attempts <= max &&
@@ -82,15 +82,15 @@ fn portable_model_scope_inventory_from_limits(
 fn[I, P] request_model_scope_construction_quote(
   capacity : @resources.PreparationCapacity[I, P],
   input : I,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  model_count? : Int = 1,
-  retain_model_limits? : Bool = false,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  model_count~ : Int32 = 1,
+  retain_model_limits~ : Bool = false,
 ) -> Result[(Int64, Int64), ClientInstalledManagedRunIssue] {
   let selected = match
     @resources.preparation_inventory_initial_control_slots(
-      Int::max(request_preparation_borrow_limit, max_reservations),
+      Int32::max(request_preparation_borrow_limit, max_reservations),
       max_holdings,
       max_delegations,
     ) {

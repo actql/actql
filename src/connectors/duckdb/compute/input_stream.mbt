@@ -1,7 +1,7 @@
 ///|
 pub fn reuse_duckdb_compute_input_identity(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
   evidence : @execution.RetainedScanReuse,
 ) -> Bool {
   guard value.live &&
@@ -15,7 +15,7 @@ pub fn reuse_duckdb_compute_input_identity(
 ///|
 pub fn reuse_duckdb_compute_input_values(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
 ) -> Bool {
   guard value.live &&
     value.receiving is None &&
@@ -29,7 +29,7 @@ pub fn reuse_duckdb_compute_input_values(
 /// Same attempt/port binding as the ordered demand scan it replaces.
 pub fn reuse_duckdb_compute_input_demand(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
 ) -> Bool {
   guard value.live &&
     value.receiving is None &&
@@ -42,8 +42,8 @@ pub fn reuse_duckdb_compute_input_demand(
 ///|
 pub fn duckdb_compute_input_demand_column(
   value : DuckDBComputeAttempt,
-  port : Int,
-) -> Int? {
+  port : Int32,
+) -> Int32? {
   guard value.live &&
     value.receiving is None &&
     value.input_streams.get(port) is Some(Some(stream)) else {
@@ -55,7 +55,7 @@ pub fn duckdb_compute_input_demand_column(
 ///|
 pub fn prepare_duckdb_compute_input_demand_physical(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
   fields : Array[(String, @duckdb.PhysicalType)],
 ) -> Result[@duckdb.PhysicalResult, DuckDBComputeIssue] {
   guard value.live &&
@@ -74,9 +74,9 @@ pub fn prepare_duckdb_compute_input_demand_physical(
 ///|
 pub fn verify_duckdb_compute_input_demand_chunk(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
   physical : @duckdb.PhysicalResult,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, DuckDBComputeIssue] {
   guard value.live &&
@@ -99,10 +99,10 @@ pub fn verify_duckdb_compute_input_demand_chunk(
 ///|
 pub fn duckdb_compute_input_file_sql(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
   wire : @execution.RowWireLimits,
-  max_row_bytes : Int,
-  max_sql_bytes : Int,
+  max_row_bytes : Int32,
+  max_sql_bytes : Int32,
 ) -> (String, String)? {
   guard value.live &&
     value.receiving is None &&
@@ -129,7 +129,7 @@ pub fn duckdb_compute_input_file_sql(
 /// Readiness before native query execution, not an SQL transport receipt.
 pub fn prepare_duckdb_compute_input_physical(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
   fields : Array[(String, @duckdb.PhysicalType)],
 ) -> Result[@duckdb.PhysicalResult, DuckDBComputeIssue] {
   guard value.live &&
@@ -148,9 +148,9 @@ pub fn prepare_duckdb_compute_input_physical(
 ///|
 pub fn verify_duckdb_compute_input_chunk(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
   physical : @duckdb.PhysicalResult,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, DuckDBComputeIssue] {
   guard value.live &&
@@ -180,9 +180,9 @@ pub fn duckdb_compute_inputs_ready(value : DuckDBComputeAttempt) -> Bool {
 ///|
 pub fn begin_duckdb_compute_input_stream(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[Unit, DuckDBComputeIssue] {
   if value.stream_transport is Some(bound) &&
     (max_batch_bytes <= 0 || max_batch_bytes > bound.max_bytes) {
@@ -245,10 +245,10 @@ pub fn begin_duckdb_compute_input_stream(
 ///|
 pub fn append_duckdb_compute_input_stream(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
   row : String,
   limits : @execution.RetainedRowDecodeLimits,
-  materialize_parameters? : Bool = true,
+  materialize_parameters~ : Bool = true,
 ) -> Result[Array[@duckdb.PhysicalParameter], DuckDBComputeIssue] {
   guard value.live &&
     value.receiving is None &&
@@ -260,9 +260,9 @@ pub fn append_duckdb_compute_input_stream(
     Some(bound) =>
       {
         ..limits,
-        max_bytes: Int::min(limits.max_bytes, bound.max_bytes),
-        max_nodes: Int::min(limits.max_nodes, bound.max_nodes),
-        max_text_bytes: Int::min(limits.max_text_bytes, bound.max_text_bytes),
+        max_bytes: Int32::min(limits.max_bytes, bound.max_bytes),
+        max_nodes: Int32::min(limits.max_nodes, bound.max_nodes),
+        max_text_bytes: Int32::min(limits.max_text_bytes, bound.max_text_bytes),
       }
   }
   match
@@ -283,7 +283,7 @@ pub fn append_duckdb_compute_input_stream(
 ///|
 pub fn finish_duckdb_compute_input_stream(
   value : DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
 ) -> Result[Unit, DuckDBComputeIssue] {
   guard value.live &&
     value.receiving is None &&

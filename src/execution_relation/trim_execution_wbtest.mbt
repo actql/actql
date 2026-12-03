@@ -16,7 +16,7 @@ fn trim_text_expression() -> @lower.Expression {
 fn trim_text_frame(
   logical : LogicalBudget,
   workspace : RowWorkspace,
-  input? : String = String::make(128, ' ') +
+  input~ : String = String::make(128, ' ') +
     String::make(128, '😀') +
     String::make(128, ' '),
 ) -> ExpressionFrame {

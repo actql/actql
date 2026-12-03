@@ -2,18 +2,18 @@
 priv enum Emission {
   Value(Contract)
   FieldMap(Fields)
-  FieldsAt(Fields, Int)
-  Members(Array[(String, Emission)], Int)
+  FieldsAt(Fields, Int32)
+  Members(Array[(String, Emission)], Int32)
   Key(String)
   TextValue(String)
   Enumeration(TextEnumeration)
-  EnumerantsAt(TextEnumeration, Int)
+  EnumerantsAt(TextEnumeration, Int32)
   NumberValue(Double)
   BoolValue(Bool)
   Schema(Contract)
   SchemaShape(Shape)
-  SchemaFieldsAt(Fields, Int)
-  RequiredAt(Fields, Int)
+  SchemaFieldsAt(Fields, Int32)
+  RequiredAt(Fields, Int32)
   Required(Fields)
   NullSchema
   EndArray
@@ -21,11 +21,12 @@ priv enum Emission {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JsonSchemaIssue {
   Unsupported
   Limit
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Initial strict structured-output profile. This is a read-only projection,
@@ -33,7 +34,7 @@ pub(all) enum JsonSchemaIssue {
 pub fn start_json_schema_emission(
   contract : Contract,
   writer : @encode.Writer,
-  max_frames : Int,
+  max_frames : Int32,
 ) -> Result[CheckedEmission, JsonSchemaIssue] {
   if contract.nullable || !(contract.shape is Object(_)) {
     return Err(Unsupported)
@@ -90,7 +91,7 @@ pub fn advance_json_schema_emission(
 struct CheckedEmission {
   writer : @encode.Writer
   mut pending : Array[Emission]
-  max_frames : Int
+  max_frames : Int32
   mut key : @encode.OrderedKeyEmitCursor?
   mut text : @encode.StringEmitCursor?
   mut done : Bool
@@ -101,7 +102,7 @@ struct CheckedEmission {
 pub fn start_checked_emission(
   contract : Contract,
   writer : @encode.Writer,
-  max_frames : Int,
+  max_frames : Int32,
 ) -> CheckedEmission raise @encode.EncodeFailure {
   if max_frames < 1 {
     raise @encode.OutputLimit
@@ -400,9 +401,9 @@ pub fn advance_checked_emission(
 ///|
 pub fn stringify_checked(
   contract : Contract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   let writer = @encode.writer(max_bytes, max_nodes, max_depth)
   emit_checked(contract, writer)

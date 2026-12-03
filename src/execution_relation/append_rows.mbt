@@ -6,7 +6,7 @@ fn[T : RelationRows] evaluate_append_rows(
   kernel : @lower.PreparedAppendKernel,
   left : T,
   right : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -38,8 +38,8 @@ fn[T : RelationRows] evaluate_append_rows(
   let left_names = RelationRows::field_names(left)
   let right_names = RelationRows::field_names(right)
   let names : Array[String] = []
-  let left_columns : Array[Int] = []
-  let right_columns : Array[Int] = []
+  let left_columns : Array[Int32] = []
+  let right_columns : Array[Int32] = []
   for index in 0..<width {
     guard @lower.append_kernel_field_at(kernel, index) is Some((field, li, ri)) else {
       return Err(InputMismatch)
@@ -74,7 +74,7 @@ fn[T : RelationRows] evaluate_append_rows(
     right_columns.push(ri)
   }
   let rows : Array[Array[Value]] = []
-  let append = fn(input : T, columns : Array[Int]) -> Result[Unit, RowIssue] {
+  let append = fn(input : T, columns : Array[Int32]) -> Result[Unit, RowIssue] {
     for row in 0..<IndexedRows::row_count(input) {
       if !spend_control(control, 1) ||
         !spend_control(control, width) ||

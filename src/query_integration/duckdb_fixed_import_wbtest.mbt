@@ -1,13 +1,13 @@
 ///|
 fn duckdb_captured_input(
-  filter? : String = "id > 0",
+  filter~ : String = "id > 0",
 ) -> @execution.ProducerRead raise {
   duckdb_captured_input_lifetime(filter~).0
 }
 
 ///|
 fn duckdb_captured_input_lifetime(
-  filter? : String = "id > 0",
+  filter~ : String = "id > 0",
 ) -> (@execution.ProducerRead, () -> Unit) raise {
   let (issuer, sequence) = query_issuer_fixture()
   let owner = @query.query_sequence_owner(sequence)
@@ -132,7 +132,7 @@ test "completed capture prepares exact isolated Compute import without source ac
 ///|
 fn duckdb_fixed_values(
   source : String,
-  steps? : String = "[{\"select\":[\"x\"]}]",
+  steps~ : String = "[{\"select\":[\"x\"]}]",
 ) -> @execution.ProducerRead raise {
   duckdb_fixed_values_storage(source, steps~).0
 }
@@ -140,7 +140,7 @@ fn duckdb_fixed_values(
 ///|
 fn duckdb_fixed_values_storage(
   source : String,
-  steps? : String = "[{\"select\":[\"x\"]}]",
+  steps~ : String = "[{\"select\":[\"x\"]}]",
 ) -> (@execution.ProducerRead, @execution.ProducerStorage) raise {
   let pipeline = @pipeline.check(input_cursor(source), [], None, None, {
     max_steps: 10,

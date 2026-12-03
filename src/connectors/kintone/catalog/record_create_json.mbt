@@ -1,13 +1,14 @@
 ///|
 /// Typed DATA refusal at the mapped-value/native-request boundary. No grant,
 /// target observation or acknowledged provider outcome is constructed here.
+#derive(Eq, Debug)
 pub(all) enum RecordCreateJsonIssue {
   InvalidLimits
   BudgetExceeded
   InvalidRecords
   Write(RecordWriteIssue)
   Request(RecordMutationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn create_json_issue(issue : RecordWriteJsonIssue) -> RecordCreateJsonIssue {
@@ -23,7 +24,7 @@ fn create_json_issue(issue : RecordWriteJsonIssue) -> RecordCreateJsonIssue {
 fn create_json_records(
   catalog : FormFieldCatalog,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : RecordWriteLimits,
   request_limits : RecordMutationLimits,
 ) -> Result[Array[RecordWriteValues], RecordCreateJsonIssue] {
@@ -60,7 +61,7 @@ fn create_json_records(
 pub fn prepare_record_create_request_json(
   catalog : FormFieldCatalog,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : RecordWriteLimits,
   request_limits : RecordMutationLimits,
 ) -> Result[RecordCreateRequest, RecordCreateJsonIssue] {
@@ -84,7 +85,7 @@ pub fn restore_record_create_request_json(
   catalog : FormFieldCatalog,
   bytes : Bytes,
   original_body : String,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : RecordWriteLimits,
   request_limits : RecordMutationLimits,
 ) -> Result[RecordCreateRequest, RecordCreateJsonIssue] {
@@ -119,9 +120,9 @@ pub fn restore_record_create_request_json(
 /// wrapper objects or newly observed provider data. No key/type normalization.
 pub fn record_create_request_values_json(
   request : RecordCreateRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RecordCreateJsonIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

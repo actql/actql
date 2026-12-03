@@ -6,28 +6,30 @@ extern "C" fn duplex_open_ffi() -> NativeScopedDuplexResource = "actql_executor_
 
 ///|
 #borrow(resource)
-extern "C" fn duplex_current_ffi(resource : NativeScopedDuplexResource) -> Int = "actql_executor_slot_duplex_current"
+extern "C" fn duplex_current_ffi(
+  resource : NativeScopedDuplexResource,
+) -> Int32 = "actql_executor_slot_duplex_current"
 
 ///|
 #borrow(resource)
 extern "C" fn duplex_descriptor_ffi(
   resource : NativeScopedDuplexResource,
-  role : Int,
-) -> Int = "actql_executor_slot_duplex_descriptor"
+  role : Int32,
+) -> Int32 = "actql_executor_slot_duplex_descriptor"
 
 ///|
 #borrow(resource)
 extern "C" fn duplex_close_child_ffi(
   resource : NativeScopedDuplexResource,
-) -> Int = "actql_executor_slot_duplex_close_child"
+) -> Int32 = "actql_executor_slot_duplex_close_child"
 
 ///|
 #borrow(resource)
-extern "C" fn duplex_close_ffi(resource : NativeScopedDuplexResource) -> Int = "actql_executor_slot_duplex_close"
+extern "C" fn duplex_close_ffi(resource : NativeScopedDuplexResource) -> Int32 = "actql_executor_slot_duplex_close"
 
 ///|
 #borrow(resource)
-extern "C" fn duplex_closed_ffi(resource : NativeScopedDuplexResource) -> Int = "actql_executor_slot_duplex_closed"
+extern "C" fn duplex_closed_ffi(resource : NativeScopedDuplexResource) -> Int32 = "actql_executor_slot_duplex_closed"
 
 ///|
 priv enum NativeScopedStopTransport {
@@ -56,7 +58,7 @@ struct NativeScopedDuplexBorrow {
 }
 
 ///|
-fn duplex_issue(status : Int) -> NativeExecutorSlotIssue {
+fn duplex_issue(status : Int32) -> NativeExecutorSlotIssue {
   match status {
     -2 => Closed
     -3 => OpenFailed
@@ -229,7 +231,7 @@ pub fn NativeScopedDuplexBorrow::require_current(
 pub fn NativeScopedDuplexBorrow::parent_descriptors(
   self : NativeScopedDuplexBorrow,
   expected : NativeScopedExecutorHolder,
-) -> Result[(Int, Int), NativeExecutorSlotIssue] {
+) -> Result[(Int32, Int32), NativeExecutorSlotIssue] {
   match self.require_current(expected) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

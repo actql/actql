@@ -6,7 +6,7 @@ fn begin_original_mock_effect_artifact_body(
   artifact : @host.ClientEffectLocalResultArtifact,
   stream : @execution.CompletedOutputExport,
   receipt : @execution.CompletedRelationExportReceipt,
-) -> Int {
+) -> Int32 {
   guard @execution.completed_relation_export_snapshot_extent(stream, receipt)
     is Ok((bytes, nodes, _, depth)) else {
     return -32
@@ -70,8 +70,8 @@ fn advance_original_mock_effect_artifact_body(
   drive : StoredMockEffectTaskDrive,
   body : StoredMockEffectArtifactBody,
   artifacts : Array[StoredMockEffectArtifact],
-  count : Int,
-) -> Int {
+  count : Int32,
+) -> Int32 {
   guard drive.artifact_capture is Some(capture) && capture.original() is Some(_) else {
     return -32
   }
@@ -113,7 +113,7 @@ fn retire_original_mock_effect_body_workspace(
 ///|
 fn mock_effect_artifact_body_issue(
   issue : @execution.CompletedExportIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     Admission(CaptureLimit) | Wire(Encoding(OutputLimit)) => -4
     Unavailable | ForeignMaterial => -32

@@ -42,7 +42,7 @@ test "Graph selectors preserve declared fields and common checking" {
     ] {
     let script = @query.parse_query_script(prefix + suffix, syntax_limits()).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),

@@ -4,12 +4,12 @@
 pub(all) struct ClientProgramPreparationLimits {
   checking : @checked.CheckLimits
   lowering : @lower.Limits
-  max_parameters : Int
-  max_parameter_name_bytes : Int
-  max_tasks : Int
-  max_graph_work : Int
+  max_parameters : Int32
+  max_parameter_name_bytes : Int32
+  max_tasks : Int32
+  max_graph_work : Int32
   // Selected Local Values execution envelope; None retains ordinary demand.
-  values_max_rows : Int?
+  values_max_rows : Int32?
 }
 
 ///|
@@ -19,8 +19,8 @@ pub(all) enum ClientProgramPreparationIssue {
   ValuesProfileUnsupported
   NeedsInputs(@checked.InputRequests)
   Check(@checked.CheckDiagnostic)
-  MissingCheckedStage(Int)
-  MissingStageIdentity(Int)
+  MissingCheckedStage(Int32)
+  MissingStageIdentity(Int32)
   Lowering(@lower.Issue)
   Binding(@lower.BindingIssue)
   Graph(@strategy.GraphIssue)
@@ -36,7 +36,7 @@ struct PreparedClientProgram {
   graph : @strategy.CheckedDAG
   check_environment_cid : String
   source : @syntax.Program
-  local_values_max_rows : Int
+  local_values_max_rows : Int32
   sequence_preparation_demand : @lower.SequencePreparationDemand
   mut local_normalization : ClientLocalNormalizationState
   full_sequences : Array[ClientFullSequence]
@@ -51,7 +51,7 @@ struct PreparedClientProgram {
 /// Other execution profiles keep their existing bounds.
 pub fn with_prepared_client_values_row_limit(
   value : PreparedClientProgram,
-  max_rows : Int,
+  max_rows : Int32,
 ) -> PreparedClientProgram? {
   if !client_values_row_limit_supported(value.graph, max_rows) {
     return None
@@ -67,7 +67,7 @@ pub fn with_prepared_client_values_row_limit(
 ///|
 fn client_values_row_limit_supported(
   graph : @strategy.CheckedDAG,
-  max_rows : Int,
+  max_rows : Int32,
 ) -> Bool {
   // Rows are an explicit finite Host policy, not a product ceiling inferred
   // from a different unit (cells). Authored cell demand and actual resources
@@ -104,7 +104,7 @@ pub fn prepared_client_values_sequence_limits(
     original,
     value.sequence_preparation_demand.full_sequence_steps,
     value.local_values_max_rows,
-    Int::max(
+    Int32::max(
       original.max_cells,
       value.sequence_preparation_demand.authored_literal_cells,
     ),
@@ -117,7 +117,7 @@ pub fn prepared_client_values_sequence_limits(
 /// this task consumes only one step. No graph/node walk or new check runs.
 pub fn prepared_client_values_task_sequence_limits(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> @lower.SequenceLimits? {
   guard @strategy.graph_task_owner(value.graph, task) is Some(owner) else {
     return None
@@ -129,7 +129,7 @@ pub fn prepared_client_values_task_sequence_limits(
       original,
       @lower.node_count(@lower.bound_preparation(owner)),
       value.local_values_max_rows,
-      Int::max(
+      Int32::max(
         original.max_cells,
         value.sequence_preparation_demand.authored_literal_cells,
       ),
@@ -142,7 +142,7 @@ pub fn prepared_client_values_task_sequence_limits(
 /// query-time binding, capacity and permission remain separate obligations.
 pub fn prepare_prepared_client_full_sequence(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
 ) -> Result[@lower.PreparedSequence, ClientValuesPipelineIssue] {
   prepared_client_full_sequence(value, task, limits)
@@ -151,9 +151,9 @@ pub fn prepare_prepared_client_full_sequence(
 ///|
 fn prepared_client_full_sequence(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  prepare? : (@lower.BoundPrepared, @lower.SequenceLimits) -> Result[
+  prepare~ : (@lower.BoundPrepared, @lower.SequenceLimits) -> Result[
     @lower.PreparedSequence,
     @lower.SequenceIssue,
   ] = @lower.prepare_sequence,
@@ -190,7 +190,7 @@ fn prepared_client_full_sequence(
 
 ///|
 priv struct ClientFullSequence {
-  task : Int
+  task : Int32
   limits : @lower.SequenceLimits
   sequence : @lower.PreparedSequence
 }
@@ -209,7 +209,7 @@ fn client_full_sequence_limits_match(
 }
 
 ///|
-pub fn prepared_client_values_max_rows(value : PreparedClientProgram) -> Int {
+pub fn prepared_client_values_max_rows(value : PreparedClientProgram) -> Int32 {
   value.local_values_max_rows
 }
 
@@ -267,8 +267,8 @@ pub fn prepared_client_requires_task_compilation(
 /// The same checked Stage lowering is used by Effect-free and Effectful
 /// computations. This does not admit an Effect or grant physical execution.
 pub(all) enum ClientStageOwnerIssue {
-  MissingCheckedStage(Int)
-  MissingStageIdentity(Int)
+  MissingCheckedStage(Int32)
+  MissingStageIdentity(Int32)
   Lowering(@lower.Issue)
   Binding(@lower.BindingIssue)
 }
@@ -277,10 +277,11 @@ pub(all) enum ClientStageOwnerIssue {
 /// Checked identity components of one prepared Program. Request admission
 /// additionally binds scope, authority, grants, owner and durability; these
 /// two CIDs alone are not a complete Client request fingerprint.
+#derive(Eq, Debug)
 pub(all) struct ClientProgramIdentity {
   program_definition_cid : String
   parameter_values_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepared_client_identity(
@@ -317,9 +318,9 @@ pub(all) enum ClientIdentityMaterialIssue {
 /// Program. A saved Plan must still replan this document with exact bindings.
 pub fn emit_prepared_client_semantic_program(
   value : PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientIdentityMaterialIssue] {
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(Encoding)
@@ -337,9 +338,9 @@ pub fn emit_prepared_client_semantic_program(
 /// not authorize a Run or establish an Executable Plan.
 pub fn emit_prepared_client_program_definition(
   value : PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientIdentityMaterialIssue] {
   let source = @checked.source_identity(@strategy.graph_program(value.graph))
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
@@ -361,9 +362,9 @@ pub fn emit_prepared_client_program_definition(
 /// replace the stage inventory or semantic references here.
 pub fn emit_prepared_client_program_semantics(
   value : PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientIdentityMaterialIssue] {
   let source = @checked.source_identity(@strategy.graph_program(value.graph))
   let definition = @context.program_identity_definition(source)
@@ -384,10 +385,10 @@ pub fn emit_prepared_client_program_semantics(
 /// Emit one checked Stage Semantics body by its declared stage ordinal.
 pub fn emit_prepared_client_stage_semantics(
   value : PreparedClientProgram,
-  stage : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stage : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientIdentityMaterialIssue] {
   let source = @checked.source_identity(@strategy.graph_program(value.graph))
   guard @context.program_identity_stage_at(source, stage) is Some(stage_owner) else {
@@ -496,14 +497,14 @@ pub fn open_prepared_captured_client_run(
 }
 
 ///|
-pub fn prepared_client_result_count(value : PreparedClientProgram) -> Int {
+pub fn prepared_client_result_count(value : PreparedClientProgram) -> Int32 {
   @strategy.graph_result_count(value.graph)
 }
 
 ///|
 pub fn prepared_client_result_name(
   value : PreparedClientProgram,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @strategy.graph_result_name(value.graph, index)
 }
@@ -515,10 +516,11 @@ pub(all) enum ClientPublicationLimitScope {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationLimitIssue {
   MissingPublication
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Emit the already checked publication limit for one Unit Result. Its
@@ -527,12 +529,12 @@ pub(all) enum ClientPublicationLimitIssue {
 /// Result selection or a new Host policy decision.
 pub fn emit_prepared_client_publication_limit(
   value : PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
   scope : ClientPublicationLimitScope,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientPublicationLimitIssue] {
   let program = @strategy.graph_program(value.graph)
   guard @checked.unit_publication_at(program, unit, index) is Some(publication) else {
@@ -564,11 +566,11 @@ pub(all) enum ClientTaskAoAStepsIssue {
 /// These bytes are compilation material, not an Executable Plan or Run grant.
 pub fn emit_prepared_client_task_aoa_steps(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientTaskAoAStepsIssue] {
   let sequence = match
     prepare_prepared_client_full_sequence(value, task, limits) {
@@ -611,9 +613,9 @@ pub(all) enum ClientTaskPipelineIssue {
 /// prefix end, or the terminal step of an unsplit pipeline.
 fn client_task_output_step(
   graph : @strategy.CheckedDAG,
-  task : Int,
-  count : Int,
-) -> Int? {
+  task : Int32,
+  count : Int32,
+) -> Int32? {
   if count <= 0 {
     return None
   }
@@ -632,7 +634,7 @@ fn client_task_output_step(
 /// has a receiving input port, not a fabricated operation or output node.
 fn client_task_output_target(
   graph : @strategy.CheckedDAG,
-  task : Int,
+  task : Int32,
 ) -> @pipeline.Target? {
   guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
     return None
@@ -671,31 +673,31 @@ fn client_task_target_port(
 priv struct ClientTaskPipelineInput {
   owner : @lower.BoundPrepared
   sequence : @lower.PreparedSequence
-  end_step : Int
+  end_step : Int32
   output : String
-  selected : Int?
-  prefix_end : Int?
-  first_sequence_step : Int
-  sequence_end : Int
+  selected : Int32?
+  prefix_end : Int32?
+  first_sequence_step : Int32
+  sequence_end : Int32
   mut emission : ClientTaskPipelineEmission?
   compiler_contracts : ClientCompilerContracts?
 }
 
 ///|
 priv struct ClientTaskPipelineEmission {
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   steps : ClientSequenceEmission
 }
 
 ///|
 fn client_task_pipeline_emission(
   input : ClientTaskPipelineInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepare? : (@lower.PreparedSequence, Int, Int, @execution.RegistryLimits) -> ClientSequenceEmission raise @encode.EncodeFailure = prepare_client_sequence_steps,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepare~ : (@lower.PreparedSequence, Int32, Int32, @execution.RegistryLimits) -> ClientSequenceEmission raise @encode.EncodeFailure = prepare_client_sequence_steps,
 ) -> ClientSequenceEmission raise @encode.EncodeFailure {
   if input.emission is Some(retained) &&
     retained.max_wire_bytes == max_wire_bytes &&
@@ -733,7 +735,7 @@ fn client_task_pipeline_emission(
 
 ///|
 priv struct ClientTaskPipelineRetained {
-  task : Int
+  task : Int32
   limits : @lower.SequenceLimits
   input : ClientTaskPipelineInput
 }
@@ -741,7 +743,7 @@ priv struct ClientTaskPipelineRetained {
 ///|
 fn retain_client_task_pipeline_input(
   original : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
   prepared : Result[ClientTaskPipelineInput, ClientTaskPipelineIssue],
 ) -> Result[ClientTaskPipelineInput, ClientTaskPipelineIssue] {
@@ -765,11 +767,11 @@ fn retain_client_task_pipeline_input(
 ///|
 pub fn emit_prepared_client_task_pipeline(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientTaskPipelineIssue] {
   construct_prepared_client_task_pipeline(
     value, task, limits, max_wire_bytes, max_nodes, max_depth,
@@ -789,11 +791,11 @@ priv struct ClientTaskPipelineConstruction {
 ///|
 fn construct_prepared_client_task_pipeline(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskPipelineConstruction, ClientTaskPipelineIssue] {
   let input = match
     prepare_prepared_client_task_pipeline_input(value, task, limits) {
@@ -810,12 +812,12 @@ fn construct_prepared_client_task_pipeline(
 /// The same original task/limits retain the selected sequence for construction.
 pub fn measure_prepared_client_task_pipeline_input(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Int, Int), ClientTaskPipelineIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), ClientTaskPipelineIssue] {
   let input = match
     prepare_prepared_client_task_pipeline_input(value, task, limits) {
     Ok(input) => input
@@ -829,11 +831,11 @@ pub fn measure_prepared_client_task_pipeline_input(
 ///|
 fn measure_client_task_pipeline_input(
   input : ClientTaskPipelineInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  source_selection? : Array[Int]? = None,
-) -> Result[(Int, Int, Int), ClientTaskPipelineIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  source_selection~ : Array[Int32]? = None,
+) -> Result[(Int32, Int32, Int32), ClientTaskPipelineIssue] {
   try {
     let writer = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth)
     emit_client_task_pipeline_input_body(
@@ -857,12 +859,15 @@ fn measure_client_task_pipeline_input(
 /// replaces the original constructor's canonical, reference or codec checks.
 pub fn measure_prepared_client_task_pipeline_construction(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[((Int, Int, Int), (Int, Int, Int)), ClientTaskPipelineIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  ((Int32, Int32, Int32), (Int32, Int32, Int32)),
+  ClientTaskPipelineIssue,
+] {
   let input = match
     prepare_prepared_client_task_pipeline_input(value, task, limits) {
     Ok(input) => input
@@ -878,11 +883,14 @@ pub fn measure_prepared_client_task_pipeline_construction(
 // Content/Model prefix constructors. No pipeline wire or identity is issued.
 fn measure_client_task_pipeline_construction(
   input : ClientTaskPipelineInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  source_selection? : Array[Int]? = None,
-) -> Result[((Int, Int, Int), (Int, Int, Int)), ClientTaskPipelineIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  source_selection~ : Array[Int32]? = None,
+) -> Result[
+  ((Int32, Int32, Int32), (Int32, Int32, Int32)),
+  ClientTaskPipelineIssue,
+] {
   let initial = match
     measure_client_task_pipeline_input(
       input,
@@ -998,7 +1006,7 @@ fn measure_client_task_pipeline_construction(
 ///|
 fn prepare_prepared_client_task_pipeline_input(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
 ) -> Result[ClientTaskPipelineInput, ClientTaskPipelineIssue] {
   guard @strategy.graph_task_owner(value.graph, task) is Some(owner) else {
@@ -1085,18 +1093,18 @@ fn prepare_prepared_client_task_pipeline_input(
 /// Acquisition steps after that output must not enter its AoA fragment.
 fn prepare_client_task_pipeline_input(
   owner : @lower.BoundPrepared,
-  end_step : Int,
+  end_step : Int32,
   output : String,
-  selected : Int?,
-  prefix_end : Int?,
+  selected : Int32?,
+  prefix_end : Int32?,
   acquisition_prefix : Bool,
   limits : @lower.SequenceLimits,
-  original_input? : Int? = None,
-  infer_boundary? : Int? = None,
-  serialization_input? : @lower.PreparedSerialization? = None,
-  completed_serialization? : (Int, Int)? = None,
-  serialization_boundary? : Int? = None,
-  preparation? : (PreparedClientProgram, Int)? = None,
+  original_input~ : Int32? = None,
+  infer_boundary~ : Int32? = None,
+  serialization_input~ : @lower.PreparedSerialization? = None,
+  completed_serialization~ : (Int32, Int32)? = None,
+  serialization_boundary~ : Int32? = None,
+  preparation~ : (PreparedClientProgram, Int32)? = None,
 ) -> Result[ClientTaskPipelineInput, ClientTaskPipelineIssue] {
   let prepared_sequence = if completed_serialization
     is Some((producer, terminal)) {
@@ -1174,20 +1182,20 @@ fn prepare_client_task_pipeline_input(
 ///|
 fn construct_client_task_pipeline_prefix(
   owner : @lower.BoundPrepared,
-  end_step : Int,
+  end_step : Int32,
   output : String,
-  selected : Int?,
-  prefix_end : Int?,
+  selected : Int32?,
+  prefix_end : Int32?,
   acquisition_prefix : Bool,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  infer_boundary? : Int? = None,
-  serialization_input? : @lower.PreparedSerialization? = None,
-  completed_serialization? : (Int, Int)? = None,
-  serialization_boundary? : Int? = None,
-  preparation? : (PreparedClientProgram, Int)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  infer_boundary~ : Int32? = None,
+  serialization_input~ : @lower.PreparedSerialization? = None,
+  completed_serialization~ : (Int32, Int32)? = None,
+  serialization_boundary~ : Int32? = None,
+  preparation~ : (PreparedClientProgram, Int32)? = None,
 ) -> Result[ClientTaskPipelineConstruction, ClientTaskPipelineIssue] {
   let input = match
     prepare_client_task_pipeline_input(
@@ -1212,7 +1220,7 @@ fn construct_client_task_pipeline_prefix(
 
 ///|
 fn emit_client_task_pipeline_measurement(
-  measurement : (Int, Int, Int),
+  measurement : (Int32, Int32, Int32),
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.emit_measurement(writer, measurement)
@@ -1225,7 +1233,7 @@ fn[T] emit_client_task_pipeline_body(
   steps : T,
   emit_steps : (T, @encode.Writer) -> Unit raise @encode.EncodeFailure,
   writer : @encode.Writer,
-  source_selection? : Array[Int]? = None,
+  source_selection~ : Array[Int32]? = None,
 ) -> Result[Unit, ClientTaskPipelineIssue] raise @encode.EncodeFailure {
   let prepared = @lower.bound_preparation(input.owner)
   let pipeline = @lower.pipeline(prepared)
@@ -1273,7 +1281,7 @@ fn[T] emit_client_task_pipeline_body(
 
 ///|
 fn emit_client_task_pipeline_initial_steps(
-  input : (ClientTaskPipelineInput, Int, Int, Int),
+  input : (ClientTaskPipelineInput, Int32, Int32, Int32),
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   emit_prepared_client_sequence_steps(
@@ -1285,11 +1293,11 @@ fn emit_client_task_pipeline_initial_steps(
 ///|
 fn emit_client_task_pipeline_input_body(
   input : ClientTaskPipelineInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   writer : @encode.Writer,
-  source_selection? : Array[Int]? = None,
+  source_selection~ : Array[Int32]? = None,
 ) -> Unit raise @encode.EncodeFailure {
   match
     emit_client_task_pipeline_body(
@@ -1307,7 +1315,7 @@ fn emit_client_task_pipeline_input_body(
 
 ///|
 priv struct ClientTaskPipelineProjection {
-  selected : Int?
+  selected : Int32?
   included : Array[String]
   remap : Array[(String, String)]
   step_values : @canonical.FrozenArray[@canonical.CanonicalValue]
@@ -1379,10 +1387,10 @@ fn emit_client_task_pipeline_projected_steps(
 ///|
 fn construct_client_task_pipeline(
   input : ClientTaskPipelineInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  source_selection? : Array[Int]? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  source_selection~ : Array[Int32]? = None,
 ) -> Result[ClientTaskPipelineConstruction, ClientTaskPipelineIssue] {
   let { owner, sequence, end_step, selected, prefix_end, .. } = input
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
@@ -1488,11 +1496,11 @@ pub(all) enum ClientValuesPipelineIssue {
 /// compilation path. Its identity still needs complete Plan bindings.
 pub fn emit_prepared_client_values_pipeline(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientValuesPipelineIssue] {
   emit_client_values_pipeline_graph(
     value.graph,
@@ -1508,12 +1516,12 @@ pub fn emit_prepared_client_values_pipeline(
 ///|
 fn emit_client_values_pipeline_graph(
   graph : @strategy.CheckedDAG,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  preparation? : PreparedClientProgram? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  preparation~ : PreparedClientProgram? = None,
 ) -> Result[String, ClientValuesPipelineIssue] {
   // The enclosing original funds this measuring pass before construction.
   // Materialization is bounded by the exact usage of this same serializer;
@@ -1557,13 +1565,13 @@ fn emit_client_values_pipeline_graph(
 /// the same checked preparation and supplies its funded encoding envelope.
 fn emit_client_values_pipeline_into(
   graph : @strategy.CheckedDAG,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   writer : @encode.Writer,
-  preparation? : PreparedClientProgram? = None,
+  preparation~ : PreparedClientProgram? = None,
 ) -> Result[Unit, ClientValuesPipelineIssue] {
   guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
     return Err(MissingTask)
@@ -1626,12 +1634,12 @@ fn emit_client_values_pipeline_into(
 /// not authority to enlarge the envelope or to compile a different owner.
 pub fn measure_prepared_client_values_pipeline(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Int, Int), ClientValuesPipelineIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), ClientValuesPipelineIssue] {
   measure_client_values_pipeline_graph(
     value.graph,
     task,
@@ -1646,13 +1654,13 @@ pub fn measure_prepared_client_values_pipeline(
 ///|
 fn measure_client_values_pipeline_graph(
   graph : @strategy.CheckedDAG,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  preparation? : PreparedClientProgram? = None,
-) -> Result[(Int, Int, Int), ClientValuesPipelineIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  preparation~ : PreparedClientProgram? = None,
+) -> Result[(Int32, Int32, Int32), ClientValuesPipelineIssue] {
   let writer = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(Encoding)
   }
@@ -1680,11 +1688,11 @@ fn measure_client_values_pipeline_graph(
 // existing visits. No second pipeline traversal or wire is constructed.
 fn measure_prepared_client_values_pipeline_construction(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodingConstructionGeometry, ClientValuesPipelineIssue] {
   let writer = @encode.construction_measuring_writer(
     max_wire_bytes, max_nodes, max_depth,
@@ -1759,11 +1767,11 @@ pub(all) enum ClientValuesUnitSourceIssue {
 /// resulting source is not an Executable Plan or a Run authorization.
 pub fn emit_prepared_client_values_unit_source(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientValuesUnitSourceIssue] {
   if task != 0 || @strategy.graph_task_count(value.graph) != 1 {
     return Err(UnsupportedSource)
@@ -1801,12 +1809,12 @@ pub(all) enum ClientValuesOutputSchemaIssue {
 /// schema; the CID alone is not a complete fragment or Plan.
 pub fn issue_prepared_client_values_output_schema(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   sequence_limits : @lower.SequenceLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@execution.RelationSchemaIdentity, ClientValuesOutputSchemaIssue] {
   match
     issue_prepared_client_values_aoa_identity(
@@ -1845,7 +1853,7 @@ pub(all) enum ClientTaskOutputSchemaIssue {
 /// projection. This is metadata, not evidence that its transform executed.
 pub fn issue_prepared_client_result_schema(
   value : PreparedClientProgram,
-  result : Int,
+  result : Int32,
   limits : @execution.RelationSchemaIdentityLimits,
 ) -> Result[@execution.RelationSchemaIdentity, ClientTaskOutputSchemaIssue] {
   guard @strategy.graph_result_occurrence(value.graph, result)
@@ -1867,12 +1875,12 @@ pub fn issue_prepared_client_result_schema(
 ///|
 pub fn issue_prepared_client_task_output_schema(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   sequence_limits : @lower.SequenceLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@execution.RelationSchemaIdentity, ClientTaskOutputSchemaIssue] {
   match
     issue_prepared_client_task_fragment(
@@ -1900,11 +1908,11 @@ pub fn issue_prepared_client_task_output_schema(
 /// or claimed CID enters this operation.
 pub fn issue_prepared_client_values_aoa_identity(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesAoAIdentity, ClientValuesAoAIdentityIssue] {
   issue_client_values_aoa_identity_graph(
     value.graph,
@@ -1920,12 +1928,12 @@ pub fn issue_prepared_client_values_aoa_identity(
 ///|
 fn issue_client_values_aoa_identity_graph(
   graph : @strategy.CheckedDAG,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  preparation? : PreparedClientProgram? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  preparation~ : PreparedClientProgram? = None,
 ) -> Result[ClientValuesAoAIdentity, ClientValuesAoAIdentityIssue] {
   issue_client_values_aoa_parts_graph(
     graph,
@@ -1941,12 +1949,12 @@ fn issue_client_values_aoa_identity_graph(
 ///|
 fn issue_client_values_aoa_parts_graph(
   graph : @strategy.CheckedDAG,
-  task : Int,
+  task : Int32,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  preparation? : PreparedClientProgram? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  preparation~ : PreparedClientProgram? = None,
 ) -> Result[ClientValuesAoAParts, ClientValuesAoAIdentityIssue] {
   let wire = match
     emit_client_values_pipeline_graph(
@@ -1981,10 +1989,10 @@ fn issue_client_values_aoa_parts_graph(
 fn finish_client_values_aoa_identity(
   wire : String,
   body : @canonical.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  emit? : (@canonical.CanonicalValue, @encode.Writer) -> Unit raise @encode.EncodeFailure = @canonical.emit_value,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  emit~ : (@canonical.CanonicalValue, @encode.Writer) -> Unit raise @encode.EncodeFailure = @canonical.emit_value,
 ) -> Result[ClientValuesAoAIdentity, ClientValuesAoAIdentityIssue] {
   try {
     let writer = @encode.buffered_hashing_writer(
@@ -2016,13 +2024,13 @@ pub(all) enum ClientValuesAoAAdmissionIssue {
 /// the saved JSON is not semantic, but rows, typed values and step order are.
 pub fn admit_prepared_client_values_aoa_identity(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   saved_wire : String,
   claimed_cid : String,
   limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientValuesAoAAdmissionIssue] {
   let expected = match
     issue_prepared_client_values_aoa_identity(
@@ -2065,13 +2073,13 @@ pub(all) enum ClientTaskSequenceIssue {
 /// adapter inputs; this does not select a Site or grant execution.
 pub fn prepare_client_task_sequence(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   contracts : @execution.RegisteredRelationContracts,
   contexts : Array[@execution.FragmentRuntimeContext],
   limits : @lower.SequenceLimits,
-  max_work : Int,
-  max_entries : Int,
-  prepared_sequence? : @lower.PreparedSequence? = None,
+  max_work : Int32,
+  max_entries : Int32,
+  prepared_sequence~ : @lower.PreparedSequence? = None,
 ) -> Result[@execution.GeneratedSequence, ClientTaskSequenceIssue] {
   let prepared_sequence = match prepared_sequence {
     Some(sequence) => Some(sequence)
@@ -2099,13 +2107,13 @@ pub fn prepare_client_task_sequence(
 /// The caller must retain the graph's original checked Program owner.
 fn prepare_client_task_sequence_graph(
   graph : @strategy.CheckedDAG,
-  task : Int,
+  task : Int32,
   contracts : @execution.RegisteredRelationContracts,
   contexts : Array[@execution.FragmentRuntimeContext],
   limits : @lower.SequenceLimits,
-  max_work : Int,
-  max_entries : Int,
-  prepared_sequence? : @lower.PreparedSequence? = None,
+  max_work : Int32,
+  max_entries : Int32,
+  prepared_sequence~ : @lower.PreparedSequence? = None,
 ) -> Result[@execution.GeneratedSequence, ClientTaskSequenceIssue] {
   guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
     return Err(MissingTask)
@@ -2154,9 +2162,9 @@ fn prepare_client_task_sequence_graph(
 fn prepare_client_stage_owners(
   checked : @checked.CheckedProgram,
   limits : @lower.Limits,
-  max_parameters~ : Int,
-  max_parameter_name_bytes~ : Int,
-  lowering_work_out? : Ref[Int64]? = None,
+  max_parameters~ : Int32,
+  max_parameter_name_bytes~ : Int32,
+  lowering_work_out~ : Ref[Int64]? = None,
 ) -> Result[Array[@lower.BoundPrepared], ClientStageOwnerIssue] {
   let identity = @checked.source_identity(checked)
   let selected = @checked.selected_expression_profiles(checked)
@@ -2223,7 +2231,7 @@ pub fn prepare_effect_free_client_program(
   environment : @checked.CheckEnvironment,
   supplied : @decode.Cursor?,
   limits : ClientProgramPreparationLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
 ) -> Result[PreparedClientProgram, ClientProgramPreparationIssue] {
   let parsed = match @syntax.parse(document, limits.checking.input, format~) {
     Ok(value) => value
@@ -2247,7 +2255,7 @@ pub fn prepare_parsed_effect_free_client_program(
   environment : @checked.CheckEnvironment,
   supplied : @decode.Cursor?,
   limits : ClientProgramPreparationLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
 ) -> Result[PreparedClientProgram, ClientProgramPreparationIssue] {
   for stage in @syntax.stages(parsed) {
     if !@syntax.effect_names(stage).is_empty() {
@@ -2289,11 +2297,11 @@ pub fn prepare_parsed_effect_free_client_program(
 pub fn prepare_checked_effect_free_client_program(
   checked : @checked.CheckedProgram,
   lowering : @lower.Limits,
-  max_parameters~ : Int,
-  max_parameter_name_bytes~ : Int,
-  max_tasks~ : Int,
-  max_graph_work~ : Int,
-  values_max_rows? : Int? = None,
+  max_parameters~ : Int32,
+  max_parameter_name_bytes~ : Int32,
+  max_tasks~ : Int32,
+  max_graph_work~ : Int32,
+  values_max_rows~ : Int32? = None,
 ) -> Result[PreparedClientProgram, ClientProgramPreparationIssue] {
   prepare_checked_effect_free_client_program_owned(
     checked,
@@ -2313,13 +2321,13 @@ pub fn prepare_checked_effect_free_client_program(
 pub fn observe_prepare_checked_effect_free_client_program(
   checked : @checked.CheckedProgram,
   lowering : @lower.Limits,
-  max_parameters~ : Int,
-  max_parameter_name_bytes~ : Int,
-  max_tasks~ : Int,
-  max_graph_work~ : Int,
-  values_max_rows? : Int? = None,
-  calls_out? : Ref[Int64]? = None,
-  execution_profile? : ClientExecutionProfile = Normal,
+  max_parameters~ : Int32,
+  max_parameter_name_bytes~ : Int32,
+  max_tasks~ : Int32,
+  max_graph_work~ : Int32,
+  values_max_rows~ : Int32? = None,
+  calls_out~ : Ref[Int64]? = None,
+  execution_profile~ : ClientExecutionProfile = Normal,
 ) -> (Result[PreparedClientProgram, ClientProgramPreparationIssue], Int64) {
   let work = Ref(0L)
   let result = prepare_checked_effect_free_client_program_owned(
@@ -2341,14 +2349,14 @@ pub fn observe_prepare_checked_effect_free_client_program(
 fn prepare_checked_effect_free_client_program_owned(
   checked : @checked.CheckedProgram,
   lowering : @lower.Limits,
-  max_parameters~ : Int,
-  max_parameter_name_bytes~ : Int,
-  max_tasks~ : Int,
-  max_graph_work~ : Int,
-  values_max_rows? : Int? = None,
-  lowering_work_out? : Ref[Int64]? = None,
-  calls_out? : Ref[Int64]? = None,
-  execution_profile? : ClientExecutionProfile = Normal,
+  max_parameters~ : Int32,
+  max_parameter_name_bytes~ : Int32,
+  max_tasks~ : Int32,
+  max_graph_work~ : Int32,
+  values_max_rows~ : Int32? = None,
+  lowering_work_out~ : Ref[Int64]? = None,
+  calls_out~ : Ref[Int64]? = None,
+  execution_profile~ : ClientExecutionProfile = Normal,
 ) -> Result[PreparedClientProgram, ClientProgramPreparationIssue] {
   // The checker already refused nonempty Effects on its Pure path. Read its
   // retained classification instead of copying/scanning every Stage again.
@@ -2378,14 +2386,14 @@ fn prepare_checked_effect_free_client_program_owned(
 fn compile_effect_free_checked_client_program(
   checked : @checked.CheckedProgram,
   lowering : @lower.Limits,
-  max_parameters~ : Int,
-  max_parameter_name_bytes~ : Int,
-  max_tasks~ : Int,
-  max_graph_work~ : Int,
-  values_max_rows? : Int? = None,
-  lowering_work_out? : Ref[Int64]? = None,
-  calls_out? : Ref[Int64]? = None,
-  execution_profile? : ClientExecutionProfile = Normal,
+  max_parameters~ : Int32,
+  max_parameter_name_bytes~ : Int32,
+  max_tasks~ : Int32,
+  max_graph_work~ : Int32,
+  values_max_rows~ : Int32? = None,
+  lowering_work_out~ : Ref[Int64]? = None,
+  calls_out~ : Ref[Int64]? = None,
+  execution_profile~ : ClientExecutionProfile = Normal,
 ) -> Result[PreparedClientProgram, ClientProgramPreparationIssue] {
   if calls_out is Some(observed) {
     observed.val += 1L
@@ -2465,9 +2473,9 @@ fn compile_effect_free_checked_client_program(
     local_values_max_rows: match values_max_rows {
       Some(max_rows) => max_rows
       None =>
-        Int::max(
+        Int32::max(
           client_standard_values_sequence_limits().max_rows,
-          Int::max(
+          Int32::max(
             sequence_preparation_demand.authored_literal_rows,
             client_closed_owner_rows(owners, max_graph_work).unwrap_or(0),
           ),
@@ -2479,7 +2487,9 @@ fn compile_effect_free_checked_client_program(
 ///|
 /// Infer the admitted contiguous Direct prefix from checked requests.
 /// The graph owner still validates independence, coverage, and topology.
-fn client_program_acquisition_prefix(program : @checked.CheckedProgram) -> Int {
+fn client_program_acquisition_prefix(
+  program : @checked.CheckedProgram,
+) -> Int32 {
   let identity = @checked.source_identity(program)
   let mut prefix = 0
   for stage in 0..<@checked.unit_count(program) {
@@ -2511,6 +2521,6 @@ fn client_program_acquisition_prefix(program : @checked.CheckedProgram) -> Int {
 /// owner, including copied Values views. Never substitute a standard profile.
 pub fn prepared_client_artifact_limits(
   value : PreparedClientProgram,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   @checked.checked_program_artifact_limits(@strategy.graph_program(value.graph))
 }

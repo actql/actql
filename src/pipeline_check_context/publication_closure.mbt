@@ -2,17 +2,17 @@
 pub enum PublicationClosureIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOrders(Int, Int)
-  MissingStage(Int)
-  RowTarget(Int, Int, @step_bounds.TargetRowsIssue)
-  RowMembership(Int, Int, @capacity.TargetMembershipIssue)
-  SourceInput(Int, Int, @step_bounds.SourceInputRowsIssue)
+  ForeignOrders(Int32, Int32)
+  MissingStage(Int32)
+  RowTarget(Int32, Int32, @step_bounds.TargetRowsIssue)
+  RowMembership(Int32, Int32, @capacity.TargetMembershipIssue)
+  SourceInput(Int32, Int32, @step_bounds.SourceInputRowsIssue)
 }
 
 ///|
 pub struct PublicationResolution {
-  stage : Int
-  result_index : Int
+  stage : Int32
+  result_index : Int32
   port : @results.ResultPort
   context : PipelineContext
   obligation : @results.Obligation
@@ -23,8 +23,8 @@ struct ProgramPublicationClosure {
   owner : ProgramIncomingLinks
   entries : Array[PublicationResolution]
   rows : Array[PublicationRowCandidate]
-  row_ranges : Array[(Int, Int)]
-  work : Int
+  row_ranges : Array[(Int32, Int32)]
+  work : Int32
 }
 
 ///|
@@ -40,8 +40,8 @@ pub struct PublicationRowCandidate {
 /// Conditional input checks and runtime publication enforcement are not receipts.
 pub fn close_program_publications(
   owner : ProgramIncomingLinks,
-  max_work : Int,
-  max_requirements : Int,
+  max_work : Int32,
+  max_requirements : Int32,
 ) -> Result[ProgramPublicationClosure, PublicationClosureIssue] {
   if max_work < 0 || max_requirements < 0 {
     return Err(InvalidLimits)
@@ -136,14 +136,14 @@ pub fn close_program_publications(
 }
 
 ///|
-pub fn publication_row_candidate_count(v : ProgramPublicationClosure) -> Int {
+pub fn publication_row_candidate_count(v : ProgramPublicationClosure) -> Int32 {
   v.rows.length()
 }
 
 ///|
 pub fn publication_row_candidate_at(
   v : ProgramPublicationClosure,
-  index : Int,
+  index : Int32,
 ) -> PublicationRowCandidate? {
   v.rows.get(index)
 }
@@ -156,19 +156,19 @@ pub fn publication_closure_owner(
 }
 
 ///|
-pub fn publication_closure_count(v : ProgramPublicationClosure) -> Int {
+pub fn publication_closure_count(v : ProgramPublicationClosure) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn publication_closure_at(
   v : ProgramPublicationClosure,
-  index : Int,
+  index : Int32,
 ) -> PublicationResolution? {
   v.entries.get(index)
 }
 
 ///|
-pub fn publication_closure_work(v : ProgramPublicationClosure) -> Int {
+pub fn publication_closure_work(v : ProgramPublicationClosure) -> Int32 {
   v.work
 }

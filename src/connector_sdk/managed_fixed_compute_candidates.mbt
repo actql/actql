@@ -58,11 +58,11 @@ pub fn[T, P] bind_managed_compute_candidate(
   registration : CapabilityRegistration,
   request : ManagedFixedComputeRequest[T],
   payload : P,
-  work_slots : Int,
+  work_slots : Int32,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : QueryQuantities,
-  max_entries : Int,
-  numeric_reductions? : Array[NumericReductionSupport] = [],
+  max_entries : Int32,
+  numeric_reductions~ : Array[NumericReductionSupport] = [],
 ) -> Result[PreparedManagedCompute[T, P], FixedComputeIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)
@@ -109,7 +109,7 @@ pub fn[T, P] bind_managed_compute_candidate(
 /// may use it to select a task-owned numeric reduction.
 fn checked_numeric_reduction_supports(
   declarations : Array[NumericReductionSupport],
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[Array[NumericReductionSupport], FixedComputeIssue] {
   if declarations.length() > max_entries {
     return Err(PlanningLimit)
@@ -156,8 +156,8 @@ pub fn[T] choose_managed_fixed_compute_candidate(
   registry : CapabilityRegistry,
   request : ManagedFixedComputeRequest[T],
   candidates : Array[ManagedFixedComputeCandidate[T]],
-  host_priority : Array[Int]?,
-  max_entries : Int,
+  host_priority : Array[Int32]?,
+  max_entries : Int32,
 ) -> Result[ManagedFixedComputeSelection[T], FixedComputeIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)
@@ -253,14 +253,14 @@ pub fn numeric_reduction_support(
 ///|
 pub fn[T] managed_fixed_compute_candidate_numeric_reduction_count(
   candidate : ManagedFixedComputeCandidate[T],
-) -> Int {
+) -> Int32 {
   candidate.numeric_reductions.length()
 }
 
 ///|
 pub fn[T] managed_fixed_compute_candidate_numeric_reduction_at(
   candidate : ManagedFixedComputeCandidate[T],
-  index : Int,
+  index : Int32,
 ) -> NumericReductionSupport? {
   candidate.numeric_reductions.get(index)
 }

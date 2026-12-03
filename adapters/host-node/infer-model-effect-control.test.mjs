@@ -41,11 +41,11 @@ function fixture() {
     },
     clientProgramOriginalModelObservationBody:()=>({_0:'model-cid',_1:'{"model":"original"}'}),
     clientProgramOriginalModelObservationCoordinates:()=>({_0:4,_1:2,_2:5}),
-    // This exported Array Option is boxed by the actual pinned compiler.
-    // The tuple/body and String Options beside it remain unboxed.
-    clientProgramOriginalModelObservationInputBodies:()=>({$tag:1,_0:[
+    // A current observation always retains both input bodies.
+    clientProgramOriginalModelObservationInputBodies:()=>[
       {_0:'relation_value',_1:'input-cid',_2:'{"input":"original"}'},
-    ]}),
+      {_0:'relation_schema',_1:'input-schema',_2:'{"fields":[{"name":"original"}]}'},
+    ],
     clientProgramInferModelIdentityBody(original,completed) {
       assert.strictEqual(original,scan);assert.strictEqual(completed,receipt);
       return '{"outcomes":"original"}';
@@ -116,12 +116,16 @@ test('same original Effect input body Read crosses only its existing compiled Mo
   assert.deepEqual(calls,['start']);
 });
 
-test('original Model input dependency Array Option keeps its qualified boxed export layout',()=>{
+test('original Model input dependencies use the direct fixed array export',()=>{
   const f=fixture();
   const model=f.capture();
   assert.equal(model.unit,2);
-  assert.deepEqual(model.bodies[1],{kind:'relation_value',cid:'input-cid',wire:'{"input":"original"}'});
-  for(const invalid of [{$tag:0},[],{$tag:1,_0:undefined}]) {
+  assert.deepEqual(model.bodies.slice(1,3),[
+    {kind:'relation_value',cid:'input-cid',wire:'{"input":"original"}'},
+    {kind:'relation_schema',cid:'input-schema',wire:'{"fields":[{"name":"original"}]}'},
+  ]);
+  const current=f.moon.clientProgramOriginalModelObservationInputBodies();
+  for(const invalid of [{$tag:0},{$tag:1,_0:current},{$tag:1,_0:undefined},[null]]) {
     f.moon.clientProgramOriginalModelObservationInputBodies=()=>invalid;
     assert.throws(f.capture,TypeError);
   }
@@ -131,7 +135,7 @@ test('same Model binding and typed Whole contribution reach complete Model Artif
   const f=fixture(),model=f.capture();
   assert.equal(model.unit,2,'actual Unit coordinate is not Source slot or task4');
   assert.deepEqual(model.bodies.map(value=>value.cid),
-    ['model-cid','input-cid','outcome-cid','outcome-schema']);
+    ['model-cid','input-cid','input-schema','outcome-cid','outcome-schema']);
   const dependency=f.control.issueOriginalModelEffectEvidence(model,f.run,undefined,f.limits);
   assert.equal(dependency.bodies.some(value=>value.wire==='{"kind":"Whole"}'),true);
   assert.deepEqual(dependency.bodies.filter(value=>value.kind==='result_import_observation'),

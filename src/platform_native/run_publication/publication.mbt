@@ -24,7 +24,7 @@ pub(all) enum NativePublicationOutputIssue {
   Snapshot(@publication.CapturedRunIssuanceIssue)
   SnapshotCleanup(
     @publication.CapturedRunIssuanceIssue,
-    @store.NativePublicationStoreIssue
+    @store.NativePublicationStoreIssue,
   )
   Preparation(@local.ClientClosedValuesPreparationIssue)
   Output(@publication_host.PublicationOutputExportIssue)
@@ -33,15 +33,15 @@ pub(all) enum NativePublicationOutputIssue {
   Binding(@publication.DurableResultBindingIssue)
   OutputCleanup(
     @publication_host.PublicationOutputExportIssue,
-    @store.NativePublicationStoreIssue
+    @store.NativePublicationStoreIssue,
   )
   StoreCleanup(
     @store.NativePublicationStoreIssue,
-    @store.NativePublicationStoreIssue
+    @store.NativePublicationStoreIssue,
   )
   BindingCleanup(
     @publication.DurableResultBindingIssue,
-    @store.NativePublicationStoreIssue
+    @store.NativePublicationStoreIssue,
   )
   TerminalWorkLimit
   TerminalWorkCleanup(@store.NativePublicationStoreIssue)
@@ -198,9 +198,9 @@ struct NativeRunPublicationAuthority {
 struct NativeRunPublicationService {
   store : @store.Store
   authority : NativeRunPublicationAuthority
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   client_request : @publication_host.ClientRequestIdentity?
   commit_guard : (
     () -> Result[NativeRunPublicationResult, NativeRunPublicationIssue],
@@ -231,11 +231,11 @@ pub fn install_native_run_publication_context_authority(
 pub fn install_native_run_publication_service(
   store : @store.Store,
   authority : NativeRunPublicationAuthority,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  client_request? : @publication_host.ClientRequestIdentity? = None,
-  commit_guard? : (
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  client_request~ : @publication_host.ClientRequestIdentity? = None,
+  commit_guard~ : (
     () -> Result[NativeRunPublicationResult, NativeRunPublicationIssue],
   ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] = work => {
     work()
@@ -312,16 +312,16 @@ priv enum NativeResultCursorIssue {
 /// The same allowance pays both the original identity pass and the verified
 /// Store replay. An exhausted cursor may only close its already-complete rows.
 fn native_result_next(
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
   complete : () -> Result[Bool, @publication_host.PublicationOutputExportIssue],
-  advance : (Int) -> (
+  advance : (Int32) -> (
     @execution.CompletedOutputExportAdvance?,
-    Int,
+    Int32,
     @publication_host.PublicationOutputExportIssue?,
   ),
 ) -> Result[String?, NativeResultCursorIssue] {
   while remaining.val > 0 {
-    let quantum = Int::min(32, remaining.val)
+    let quantum = Int32::min(32, remaining.val)
     let (progress, used, issue) = advance(quantum)
     if used < 0 || used > quantum {
       return Err(NativeResultCursorWorkLimit)
@@ -359,11 +359,11 @@ pub fn persist_publication_output_native(
   store : @store.Store,
   output : @publication_host.PublicationOutputExport,
   context : NativePublicationOutputContext,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  publication? : @local.ClientProgramPublication? = None,
-  work_remaining? : Ref[Int]? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  publication~ : @local.ClientProgramPublication? = None,
+  work_remaining~ : Ref[Int32]? = None,
 ) -> Result[NativePublishedOutput, NativePublicationOutputIssue] {
   if max_wire_bytes < 1 ||
     max_nodes < 1 ||
@@ -642,10 +642,10 @@ pub fn persist_publication_output_native(
 pub fn assemble_native_effect_free_publication(
   context : NativeEffectFreeRunContext,
   outputs : Array[NativePublishedOutput],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  publication? : @local.ClientProgramPublication? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  publication~ : @local.ClientProgramPublication? = None,
 ) -> Result[
   NativeEffectFreePublicationEvidence,
   NativeRunPublicationAssemblyIssue,
@@ -664,11 +664,11 @@ pub fn assemble_native_effect_free_publication(
 fn assemble_native_effect_free_publication_owned(
   context : NativeEffectFreeRunContext,
   outputs : Array[NativePublishedOutput],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  publication? : @local.ClientProgramPublication? = None,
-  content? : Array[@publication.BoundContentGeneration] = [],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  publication~ : @local.ClientProgramPublication? = None,
+  content~ : Array[@publication.BoundContentGeneration] = [],
 ) -> Result[
   (NativeEffectFreePublicationEvidence, @local.ClientProgramCapture?),
   NativeRunPublicationAssemblyIssue,
@@ -1038,7 +1038,7 @@ fn validate_existing_commit(
   evidence : NativeEffectFreePublicationEvidence,
   request : @publication.PublicationContract,
   index : @publication.PublicationContract,
-  capture? : @local.ClientProgramCapture? = None,
+  capture~ : @local.ClientProgramCapture? = None,
 ) -> Result[
   (@publication.PublicationContract, NativeRunPublicationResult),
   NativeRunPublicationIssue,
@@ -1134,7 +1134,7 @@ fn inspect_existing_commit(
   evidence : NativeEffectFreePublicationEvidence,
   intent : NativeRunPublicationIntent,
   request : @publication.PublicationContract,
-  capture? : @local.ClientProgramCapture? = None,
+  capture~ : @local.ClientProgramCapture? = None,
 ) -> Result[
   (
     @publication.PublicationContract,
@@ -1261,7 +1261,7 @@ fn drive_native_publication_request(
     NativeRunPublicationIssue,
   ],
   committed_at : String,
-  capture? : @local.ClientProgramCapture? = None,
+  capture~ : @local.ClientProgramCapture? = None,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
   let scope = match
     native_publication_publisher_scope(
@@ -1309,7 +1309,7 @@ fn commit_new_effect_free_run_native(
   port : @publication.PublicationPublisherPort,
   store_authority : String,
   denied : (@publication.PublicationPublisherIssue) -> NativeRunPublicationIssue,
-  capture? : @local.ClientProgramCapture? = None,
+  capture~ : @local.ClientProgramCapture? = None,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
   let issued = match capture {
     None =>
@@ -1422,7 +1422,7 @@ fn native_publication_physical_commit(
     Err(
       @store.OperationRouting(_, _)
       | @store.OperationCleanup(_, _)
-      | @store.Database(_) as issue
+      | @store.Database(_) as issue,
     ) => Unknown(Store(issue))
     Err(issue) => Refused(Store(issue))
   }
@@ -1438,7 +1438,7 @@ pub fn commit_prepared_effect_free_run_publication_native(
   intent : NativeRunPublicationIntent,
   occurrence : NativeRunPublicationOccurrence,
   preparation : NativeRunPublicationPreparation,
-  capture? : @local.ClientProgramCapture? = None,
+  capture~ : @local.ClientProgramCapture? = None,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
   if evidence.bindings.length() != evidence.binding_schema_wires.length() {
     return Err(InvalidConfiguration)

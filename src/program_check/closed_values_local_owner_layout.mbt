@@ -2,13 +2,14 @@
 /// Named local constructor dependencies outside the context scaffold. The
 /// original source, topology, identity, capacity proofs and Unit publication
 /// payloads are borrowed/separately reserved. This does not grant preparation.
+#derive(Eq, Debug)
 pub(all) struct ClosedValuesLocalOwnerLayout {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Before-construction bound for one literal Values producer and one Result.
@@ -16,7 +17,7 @@ pub(all) struct ClosedValuesLocalOwnerLayout {
 /// empty declaration indices in this earlier PipelineContext are distinct from
 /// the later ProgramSourceIdentity indices and are intentionally included.
 pub fn closed_values_local_owner_layout(
-  original_depth : Int,
+  original_depth : Int32,
 ) -> ClosedValuesLocalOwnerLayout? {
   if original_depth < 0 {
     return None

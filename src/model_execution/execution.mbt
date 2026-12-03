@@ -4,7 +4,7 @@
 /// synthesized from a row.
 pub(all) struct ModelRequest {
   task : @environment.ModelTaskContract
-  slot : Int
+  slot : Int32
   slot_cid : String
   fixed_request_cid : String
   key : Array[@admitted.CheckedValue]
@@ -22,6 +22,7 @@ pub(all) struct ModelResponse {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelProviderFailure {
   RateLimit
   Timeout
@@ -31,14 +32,14 @@ pub(all) enum ModelProviderFailure {
   SafetyRejected
   Truncated
   Cancelled
-} derive(Eq, Debug)
+}
 
 ///|
 /// A provider implementation is installed by the Host and cannot be
 /// selected by a Program value or by a model selector string alone.
 pub(all) enum ModelProviderInvocation {
   SynchronousFixture(
-    (ModelRequest) -> Result[ModelResponse, ModelProviderFailure]
+    (ModelRequest) -> Result[ModelResponse, ModelProviderFailure],
   )
   AsynchronousPhysical
   OriginalMock(ModelMockInstallation)
@@ -86,8 +87,8 @@ pub fn model_provider_synchronous_invoke(
 
 ///|
 pub(all) struct ModelExecutionLimits {
-  max_items : Int
-  max_work : Int
+  max_items : Int32
+  max_work : Int32
   max_request_bytes : Int64
   max_response_bytes : Int64
   value_limits : @admitted.Limits
@@ -103,6 +104,7 @@ pub(all) struct ModelQuantityCapacity {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelExecutionIssue {
   InvalidLimits
   InvalidProvider
@@ -125,14 +127,14 @@ pub(all) enum ModelExecutionIssue {
   Egress(@publication_host.ClientInferEgressIssue)
   CallEntryRefused
   UnknownCalls
-} derive(Eq, Debug)
+}
 
 ///|
 /// A private checked slot observation, not a durable model-slot capture or
 /// authority/accounting proof. Public evidence is issued by the execution
 /// owner separately; this constructible bundle cannot authorize completion.
 pub(all) struct ModelSlotCapture {
-  slot : Int
+  slot : Int32
   slot_cid : String
   input_key_cid : String
   fixed_request_cid : String
@@ -156,7 +158,7 @@ pub(all) struct ModelCaptureBundle {
 // The accepted inventory covers every logical key. Successful response records
 // remain a separate subset; failed calls never fabricate a typed response.
 priv enum AdoptedModelSlot {
-  Success(Int)
+  Success(Int32)
   NoResponseFailure(ModelProviderFailure)
   UnresolvedUnknown
 }
@@ -166,7 +168,7 @@ pub(all) enum ModelObservation {
   Continue(Int64, Int64)
   AwaitIo(Int64, Int64)
   Waiting(Int64, Int64)
-  Settling(Int, Int64, Int64)
+  Settling(Int32, Int64, Int64)
   Completed(ModelCaptureBundle, Int64, Int64)
   Failed(ModelExecutionIssue, Int64, Int64)
   Stopped(@bounded.StopReason, Int64, Int64)
@@ -183,24 +185,24 @@ priv enum ModelPhase {
   DecodePhysicalResponse(
     PreparedModelRequest,
     ModelPhysicalEncodedResponse,
-    ModelResponseDecode
+    ModelResponseDecode,
   )
   CheckPhysicalMetadata(
     PreparedModelRequest,
     ModelObservedResponse,
     @canonical.CanonicalEmit,
-    @encode.Writer
+    @encode.Writer,
   )
   CheckResponse(
     ModelRequest,
     ModelObservedResponse,
     String,
-    @admitted.RecheckCursor
+    @admitted.RecheckCursor,
   )
   RestoreResponse(
     PreparedModelRequest,
     @publication.ModelCaptureRecordRead,
-    @admitted.CanonicalConversion
+    @admitted.CanonicalConversion,
   )
   PrepareEvidence(ModelEvidencePreparation)
   Reclaimed
@@ -222,10 +224,10 @@ priv enum ModelSource {
 // moving existing fields does not establish a free layout or concurrency.
 struct ModelSlotProgress {
   mut phase : ModelPhase
-  mut slot : Int
+  mut slot : Int32
   mut entry : ModelCallEntry?
   mut call : ModelPhysicalCall?
-  mut settlement : Int?
+  mut settlement : Int32?
   mut observing_response : Bool
   // Additional original-owner holding; no numerical fee is inferred here.
   mut io_duty : ModelSlotIoDuty?
@@ -243,12 +245,12 @@ struct ModelState {
   call_scope : @publication_host.ClientInferCallScope?
   mut dispatch_admission : @publication_host.ClientInferDispatchAdmission?
   mut egress_admission : @publication_host.ClientInferEgressAdmission?
-  attempts : Map[Int, ModelAttemptTrace]
-  attempt_slots : Array[Int]
-  restored_calls : Map[Int, RestoredModelCall]
-  unknown_calls : Map[Int, UnknownModelAttempt]
-  reconciled_responses : Map[Int, ModelResponse]
-  response_reconciliations : Map[Int, ModelResponseReconciliation]
+  attempts : Map[Int32, ModelAttemptTrace]
+  attempt_slots : Array[Int32]
+  restored_calls : Map[Int32, RestoredModelCall]
+  unknown_calls : Map[Int32, UnknownModelAttempt]
+  reconciled_responses : Map[Int32, ModelResponse]
+  response_reconciliations : Map[Int32, ModelResponseReconciliation]
   ledger : @resources.Ledger
   mut prepared_capacity : @resources.CapacityReservation?
   // Private proposal; this extra reference has no adopted physical coefficient.
@@ -256,16 +258,16 @@ struct ModelState {
   // Pre-send proof construction stays on this SAME Task Ledger through stop
   // and Store custody; cancellation cannot create a publication borrow.
   mut attempt_proof_capacity : ModelAttemptProofCapacity?
-  reservations : Map[Int, @resources.Reservation]
+  reservations : Map[Int32, @resources.Reservation]
   send_mask : Array[Bool]?
-  mut reservation_next_slot : Int
+  mut reservation_next_slot : Int32
   requests : Array[PreparedModelRequest]
   mut physical_preflight : ModelPhysicalPreflight?
   physical_cursors : Array[ModelRequestPreflight]
-  physical_plans : Map[Int, ModelPhysicalRequestPlan]
-  mut physical_next_slot : Int
+  physical_plans : Map[Int32, ModelPhysicalRequestPlan]
+  mut physical_next_slot : Int32
   mut physical_pending : ModelRequestPreflight?
-  mut physical_cleanup_index : Int
+  mut physical_cleanup_index : Int32
   durable_calls : Bool
   mut enter_call : ((ModelCallEntry) -> Bool)?
   mut enter_persistence : ((ModelCallEntry) -> ModelCallEntryPersistence?)?
@@ -283,8 +285,8 @@ struct ModelState {
   // Additional managed reference, including None on legacy paths. The original
   // installation must fund its complete window before using this connection.
   mut slot_window : ModelSlotWindow?
-  mut work : Int
-  mut output_uses : Int
+  mut work : Int32
+  mut output_uses : Int32
   mut accepted : Bool
   mut reclaimed : Bool
 }
@@ -312,7 +314,7 @@ fn valid_cid(value : String) -> Bool {
 ///|
 fn slot_cid(
   fixed_request_cid : String,
-  index : Int,
+  index : Int32,
   key : Array[@admitted.CheckedValue],
 ) -> String? {
   let writer = @encode.hashing_writer(4096, 256, 8) catch { _ => return None }
@@ -357,7 +359,7 @@ fn key_cid(key : Array[@admitted.CheckedValue]) -> String? {
 ///|
 fn request_key(
   rows : @relation.PreparedInferRows,
-  slot : Int,
+  slot : Int32,
   task : @infer.CheckedInfer,
 ) -> Array[@admitted.CheckedValue]? {
   let output : Array[@admitted.CheckedValue] = []
@@ -373,7 +375,7 @@ fn request_key(
 ///|
 fn advance_model(
   state : ModelState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
   if state.progress.phase is FailAfterSettlement {
@@ -954,13 +956,13 @@ pub fn start_model_execution(
   provider : ModelProvider,
   fixed_request_cid : String,
   limits : ModelExecutionLimits,
-  call_scope? : @publication_host.ClientInferCallScope? = None,
-  dispatch_admission? : @publication_host.ClientInferDispatchAdmission? = None,
-  quantity_capacity? : ModelQuantityCapacity? = None,
-  physical_preflight? : ModelPhysicalPreflight? = None,
-  egress_admission? : @publication_host.ClientInferEgressAdmission? = None,
-  durable_calls? : Bool = false,
-  send_mask? : Array[Bool]? = None,
+  call_scope~ : @publication_host.ClientInferCallScope? = None,
+  dispatch_admission~ : @publication_host.ClientInferDispatchAdmission? = None,
+  quantity_capacity~ : ModelQuantityCapacity? = None,
+  physical_preflight~ : ModelPhysicalPreflight? = None,
+  egress_admission~ : @publication_host.ClientInferEgressAdmission? = None,
+  durable_calls~ : Bool = false,
+  send_mask~ : Array[Bool]? = None,
 ) -> Result[ModelExecution, ModelExecutionIssue] {
   start_model_owned(
     rows,
@@ -984,14 +986,14 @@ fn start_model_owned(
   fixed_request_cid : String,
   limits : ModelExecutionLimits,
   call_scope : @publication_host.ClientInferCallScope?,
-  dispatch_admission? : @publication_host.ClientInferDispatchAdmission? = None,
-  quantity_capacity? : ModelQuantityCapacity? = None,
-  physical_preflight? : ModelPhysicalPreflight? = None,
-  egress_admission? : @publication_host.ClientInferEgressAdmission? = None,
-  durable_calls? : Bool = false,
-  send_mask? : Array[Bool]? = None,
-  prepared_capacity? : PreparedModelCapacity? = None,
-  original_startup? : OriginalModelStartup? = None,
+  dispatch_admission~ : @publication_host.ClientInferDispatchAdmission? = None,
+  quantity_capacity~ : ModelQuantityCapacity? = None,
+  physical_preflight~ : ModelPhysicalPreflight? = None,
+  egress_admission~ : @publication_host.ClientInferEgressAdmission? = None,
+  durable_calls~ : Bool = false,
+  send_mask~ : Array[Bool]? = None,
+  prepared_capacity~ : PreparedModelCapacity? = None,
+  original_startup~ : OriginalModelStartup? = None,
 ) -> Result[ModelExecution, ModelExecutionIssue] {
   let task = @infer.model_task(@relation.prepared_infer_rows_owner(rows))
   // The actual mock is not the legacy synchronous fixture shortcut. Require
@@ -1167,7 +1169,7 @@ fn start_model_owned(
     original.task = Some(task)
     original.users += 1
   }
-  let reservations : Map[Int, @resources.Reservation] = Map([])
+  let reservations : Map[Int32, @resources.Reservation] = Map([])
   let state : ModelState = {
     rows,
     input_use,
@@ -1249,7 +1251,7 @@ fn start_model_owned(
 ///|
 pub fn advance_model_execution(
   execution : ModelExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ModelObservation, ModelExecutionIssue] {
   if quantum < 1 {
     return Err(InvalidLimits)
@@ -1269,7 +1271,7 @@ pub fn advance_model_execution(
 ///|
 fn advance_model_execution_owned(
   execution : ModelExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ModelObservation, ModelExecutionIssue] {
   let state = execution.state
   if !state.reclaimed &&
@@ -1426,7 +1428,7 @@ pub fn model_execution_preflighting(execution : ModelExecution) -> Bool {
 /// retained here so later dispatch cannot skip a failed row's preflight.
 pub fn model_execution_prepared_request_bytes(
   execution : ModelExecution,
-  slot : Int,
+  slot : Int32,
 ) -> Int64? {
   execution.state.requests.get(slot).map(value => value.wire_bytes)
 }
@@ -1561,9 +1563,9 @@ fn cleanup_model_execution_owned(
 /// cannot validate only the result values and silently lose input evidence.
 pub fn model_capture_bundle_json(
   bundle : ModelCaptureBundle,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String? {
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     _ => return None

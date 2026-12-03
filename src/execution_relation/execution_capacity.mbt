@@ -40,7 +40,7 @@ pub fn execution_capacity_execution_bytes(value : ExecutionCapacity) -> Int64 {
 /// validation, but only its selected operations can allocate fragment state.
 fn capacity_uses_fragment_step(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> Bool {
   if generated.selected_steps is None && generated.selected_prefix_end is None {
     return true
@@ -922,10 +922,10 @@ fn generated_sequence_capacity_with_roots(
   retained_roots : Int64,
   metadata_scratch : Int64,
   bounded_single : Bool,
-  borrowed_input_values? : Bool = false,
-  bounded_measurement? : Bool = false,
-  literal_output_nodes? : Int64 = -1L,
-  literal_output_text? : Int64 = -1L,
+  borrowed_input_values~ : Bool = false,
+  bounded_measurement~ : Bool = false,
+  literal_output_nodes~ : Int64 = -1L,
+  literal_output_text~ : Int64 = -1L,
 ) -> ExecutionCapacity? {
   let rows = limits.rows
   if rows.retained_entries < 0 ||

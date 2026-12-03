@@ -5,7 +5,7 @@
 struct RemoteTransferDestinationReceipt {
   request_cid : String
   destination_site_key : String
-  destination_site_generation : Int
+  destination_site_generation : Int32
   destination_material_generation : String
   physical_manifest_cid : String
   destination_grant_cid : String

@@ -11,6 +11,7 @@ pub fn inherited_text_time_for_expression(cid : String) -> InheritedTextTimeCont
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InheritedTextTimeContract {
   Base
   SourceSchema
@@ -23,7 +24,7 @@ pub(all) enum InheritedTextTimeContract {
   TimestampAst
   UnicodeSemantics
   UnicodeData
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct InheritedTextTimeDependency {

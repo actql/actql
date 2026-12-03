@@ -1,9 +1,10 @@
 ///|
 /// Optional descriptive references never confer execution authority.
+#derive(Eq, Debug)
 pub(all) enum NativePerformanceMode {
   DiagnosticReference
   SelectReference
-} derive(Eq, Debug)
+}
 
 ///|
 /// Trusted application/runtime settings, independent of the profile payload.
@@ -20,7 +21,7 @@ pub(all) struct NativePerformanceRuntime {
   process_state : String
   authorized_scope : String
   realization : String
-  concurrency : Int
+  concurrency : Int32
 }
 
 ///|
@@ -170,8 +171,8 @@ pub fn prepare_native_performance_configuration(
   authority : String,
   policy_revision : String,
   profile? : NativeLocalPerformanceProfile,
-  allow_uncontrolled_load? : Bool = false,
-  timeout_ms? : Int64 = 60000L,
+  allow_uncontrolled_load~ : Bool = false,
+  timeout_ms~ : Int64 = 60000L,
 ) -> Result[NativePerformanceConfiguration, NativeStandardPolicyIssue] {
   for
     value in [
@@ -217,8 +218,8 @@ pub fn prepare_native_performance_configuration(
 /// Bounded in-memory explanation. No arbitrary sink callback runs in admission
 /// or release. Serialization/storage is optional work owned by the caller.
 pub(all) struct NativePerformanceDecision {
-  task : Int
-  positions : Array[Int]
+  task : Int32
+  positions : Array[Int32]
   evaluated_ms : Int64
   max_age_ms : Int64?
   mode : NativePerformanceMode
@@ -226,8 +227,8 @@ pub(all) struct NativePerformanceDecision {
   request : @strategy.PolicyRequest
   profile_revision : String?
   reason : String
-  selected_position : Int?
-  offline_position : Int?
+  selected_position : Int32?
+  offline_position : Int32?
   conditions : @strategy.OperationalEstimateConditions?
   references : Array[@strategy.OperationalTimeReference]
   profile_creation_ms : Double?
@@ -251,7 +252,7 @@ priv struct NativePerformanceSession {
   // This is not a pending request, a grant or a history of candidate bodies.
   mut candidates : @strategy.PolicyCandidateSet?
   decisions : Array[NativePerformanceDecision]
-  mut omitted : Int
+  mut omitted : Int32
   mut unavailable_reason : String?
 }
 
@@ -282,7 +283,7 @@ pub fn native_performance_decisions(
 ///|
 pub fn native_performance_omitted_decisions(
   run : NativeStandardStrategyRun,
-) -> Int {
+) -> Int32 {
   match run.performance {
     Some(session) => session.omitted
     None => 0

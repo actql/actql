@@ -52,6 +52,7 @@ declare module '*/adapters/host-common/compiler-binding.generated.mjs' {
   export const runtimeIsError: typeof import('../../adapters/host-common/compiler-binding.generated.mjs').runtimeIsError;
   export const runtimeIsOk: typeof import('../../adapters/host-common/compiler-binding.generated.mjs').runtimeIsOk;
   export const runtimeIsBoxedSome: typeof import('../../adapters/host-common/compiler-binding.generated.mjs').runtimeIsBoxedSome;
+  export const runtimeUnboxedReferenceOption: typeof import('../../adapters/host-common/compiler-binding.generated.mjs').runtimeUnboxedReferenceOption;
 }
 
 // The staged runtime path resolves to the authoritative Embedded Local

@@ -147,7 +147,7 @@ test "keyed source refuses internal Graph star and unadapted identity binding" {
   )
   guard hidden_identity
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("an internal identity slot must not enter the authored column scope")
   }

@@ -17,7 +17,7 @@ priv struct BoundedCrossJoinState {
   right : ProducerRead
   profile : @lower.PreparedCrossJoin
   output_schema : @schema.Schema
-  output_ceiling : Int
+  output_ceiling : Int32
   control : ControlBudget
   workspace : RowWorkspace
   input_scan : BoundedBinaryInputScan
@@ -29,17 +29,17 @@ priv struct BoundedCrossJoinState {
   mut port : TrustedOutputPort[Unit]?
   mut port_preparation : TrustedOutputPreparation?
   mut names : Array[String]
-  mut columns : Array[(Bool, Int)]
+  mut columns : Array[(Bool, Int32)]
   mut phase : BoundedCrossJoinPhase
-  mut field : Int
-  mut source_column : Int
+  mut field : Int32
+  mut source_column : Int32
   mut source_name : String
   mut output_name : String
   mut on_left : Bool
-  mut left_row : Int
-  mut right_row : Int
-  mut column : Int
-  mut emitted : Int
+  mut left_row : Int32
+  mut right_row : Int32
+  mut column : Int32
+  mut emitted : Int32
   mut checked_row : Array[@admitted.Value]
   mut output_recheck : @admitted.RecheckCursor?
   mut output_charge : BoundedOutputRowCharge?
@@ -84,7 +84,7 @@ pub enum BoundedCrossJoinPoll {
   BoundedCrossJoinFailed(
     BoundedCrossJoinIssue,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   BoundedCrossJoinStopped(@bounded.StopReason, progress~ : Int64, work~ : Int64)
 }
@@ -92,8 +92,8 @@ pub enum BoundedCrossJoinPoll {
 ///|
 fn bounded_cross_join_failure(
   issue : BoundedCrossJoinIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedCrossJoinIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -140,7 +140,7 @@ fn cleanup_bounded_cross_join_state(state : BoundedCrossJoinState) -> Bool {
 ///|
 fn bounded_cross_join_step(
   state : BoundedCrossJoinState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedCrossJoinIssue] {
   let mut used = 0
@@ -470,13 +470,13 @@ pub fn start_bounded_cross_join(
   generated : GeneratedSequence,
   left : ProducerRead,
   right : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedCrossJoinExecution, BoundedCrossJoinIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -625,7 +625,7 @@ pub fn start_bounded_cross_join(
 ///|
 pub fn advance_bounded_cross_join(
   value : BoundedCrossJoinExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedCrossJoinPoll, BoundedCrossJoinIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

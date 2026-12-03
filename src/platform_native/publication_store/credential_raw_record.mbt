@@ -4,14 +4,14 @@
 priv struct LocalPreparationRawBinding {
   fields : Array[String]
   descriptor_wire : String
-  response_limit : Int
-  max_plaintext_bytes : Int
+  response_limit : Int32
+  max_plaintext_bytes : Int32
 }
 
 ///|
 pub struct NativeLocalPreparationRawObservation {
   use_cid : String
-  status : Int
+  status : Int32
   body : Bytes
   body_digest : String
 }
@@ -32,7 +32,7 @@ fn raw_observation_cid(value : String) -> Bool {
 ///|
 fn raw_observation_strings(
   fields : Array[String],
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NativePublicationStoreIssue] {
   try {
     let writer = @encode.writer(max_bytes, 16, 2)
@@ -147,7 +147,7 @@ fn local_preparation_raw_reservation_bytes(
 #warnings("-unused_value")
 fn local_preparation_raw_record(
   binding : LocalPreparationRawBinding,
-  status : Int,
+  status : Int32,
   body : Bytes,
 ) -> Result[String, NativePublicationStoreIssue] {
   if status < 0 || body.length() > binding.response_limit {

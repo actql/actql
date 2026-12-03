@@ -4,10 +4,10 @@
 priv struct LocalPreparationRawMetadata {
   use_cid : String
   outcome : String
-  use_status : Int?
+  use_status : Int32?
   raw_use_cid : String
-  raw_status : Int
-  body_bytes : Int
+  raw_status : Int32
+  body_bytes : Int32
   body_digest : String
 }
 

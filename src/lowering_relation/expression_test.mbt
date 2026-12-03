@@ -22,7 +22,7 @@ fn expression_pipeline(tail : String) -> @lowering_relation.BoundPrepared {
 ///|
 fn vector_expression_pipeline(
   expression : String,
-  admit? : Bool = true,
+  admit~ : Bool = true,
 ) -> @lowering_relation.BoundPrepared {
   let rows = @carrier.relation(
     @carrier.rows(

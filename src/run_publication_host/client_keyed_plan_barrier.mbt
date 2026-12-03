@@ -22,7 +22,7 @@ priv struct ClientKeyedPlanBarrierInput {
 ///|
 fn client_keyed_plan_field_names(
   carrier : @carrier.Carrier,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Array[String]? {
   guard @carrier.relation_rows(carrier) is Some(rows) &&
     @carrier.complete_schema(rows) is Some(schema) &&
@@ -45,10 +45,10 @@ fn client_keyed_plan_field_names(
 fn prepare_client_keyed_plan_barrier_input(
   fragments : ClientKeyedPlanFragmentInputs,
   profile : @publication.PublicationContract,
-  max_work : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedPlanBarrierInput, ClientInferPlanGraphIssue] {
   let acquisition = fragments.acquisition
   guard check_client_keyed_native_acquisition_profile(acquisition, profile)
@@ -439,9 +439,9 @@ fn[B] emit_client_keyed_plan_node_body(
 fn issue_client_keyed_plan_barrier(
   original : ClientKeyedPlanBarrierInput,
   left : ClientTaskFragmentNode,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (ClientTaskFragmentNode, @encode.EncodedDocument),
   ClientInferPlanGraphIssue,
@@ -495,9 +495,9 @@ fn prepare_client_keyed_plan_input(
   acquisition : ClientKeyedAcquisition,
   profile : @publication.PublicationContract,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedPlanBarrierInput, ClientInferPlanGraphIssue] {
   let fragments = match
     prepare_client_keyed_plan_fragment_inputs(
@@ -514,10 +514,13 @@ fn prepare_client_keyed_plan_input(
 ///|
 fn measure_client_keyed_plan_barrier(
   original : ClientKeyedPlanBarrierInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[((Int, Int, Int), (Int, Int, Int)), ClientInferPlanGraphIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  ((Int32, Int32, Int32), (Int32, Int32, Int32)),
+  ClientInferPlanGraphIssue,
+] {
   try {
     let body = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth)
     let cid = "sha256:" + "0".repeat(64)
@@ -536,9 +539,9 @@ fn measure_client_keyed_plan_barrier(
 ///|
 fn issue_client_keyed_plan_component(
   original : ClientKeyedPlanBarrierInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedPlanComponent, ClientInferPlanGraphIssue] {
   let (left, joined) = match
     issue_client_keyed_plan_fragments(
@@ -563,9 +566,9 @@ fn issue_client_keyed_plan_component(
 ///|
 fn client_keyed_plan_edges(
   component : ClientKeyedPlanComponent,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Array[@canonical.CanonicalValue]? {
   let edges = []
   for

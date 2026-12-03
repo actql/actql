@@ -4,9 +4,9 @@
 // This creates no Run, input observation, grant, Preview or execution.
 fn local_static_plan_view(
   preparation : @local_host.NativeClientPreparation,
-  max_bytes? : Int = 65536,
-  max_nodes? : Int = 8192,
-  max_depth? : Int = 64,
+  max_bytes~ : Int32 = 65536,
+  max_nodes~ : Int32 = 8192,
+  max_depth~ : Int32 = 64,
 ) -> String raise ClientStop {
   let acquisitions = match preparation {
     Computation(prepared) =>

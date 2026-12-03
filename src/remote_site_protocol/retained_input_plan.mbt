@@ -122,8 +122,8 @@ pub fn admit_remote_retained_input_plan_json(
   body : String,
   claimed_cid : String,
   intent : RemoteRetainedInputIntent,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[RemoteRetainedInputPlan, DispatchIssue] {
   try {

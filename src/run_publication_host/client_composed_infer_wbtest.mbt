@@ -1,6 +1,6 @@
 ///|
 fn client_composed_infer_test_program(
-  authored? : String? = None,
+  authored~ : String? = None,
 ) -> PreparedClientProgram raise {
   let fixture = client_infer_prefix_test_program()
   let environment = @checked.checking_environment(
@@ -414,10 +414,10 @@ test "composed egress follows checked source-free imports for each sibling" {
 
 ///|
 fn client_composed_whole_sibling_test_program(
-  confidential? : Bool = false,
-  unknown? : Bool = false,
-  authored? : String? = None,
-  project_second_model? : Bool = false,
+  confidential~ : Bool = false,
+  unknown~ : Bool = false,
+  authored~ : String? = None,
+  project_second_model~ : Bool = false,
 ) -> PreparedClientProgram raise {
   let base =
     #|{"version":"actql/0.1","id":"model-whole-egress","stages":[{"id":"source","inputs":{"left":{"connector":"crm/main","resource":"r","view":"v"},"right":{"connector":"crm/right","resource":"r","view":"v"}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":100,"select":{"id":"left.id","amount":"right.amount"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","amount"]}}},{"id":"first","inputs":{"rows":{"result":{"stage":"source","result":"rows"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}},{"id":"second","inputs":{"rows":{"result":{"stage":"source","result":"rows"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}}],"results":{"a":{"from":{"stage":"first","result":"rows"}},"b":{"from":{"stage":"second","result":"rows"}}}}
@@ -1418,9 +1418,9 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
     is Err(
       Graph(
         Fragment(
-          Pipeline(Sequence(@lower.KernelFailure(2, @lower.MissingKernelNode)))
-        )
-      )
+          Pipeline(Sequence(@lower.KernelFailure(2, @lower.MissingKernelNode))),
+        ),
+      ),
     ),
   )
   let occurrence = prepared_client_effect_infer_occurrence(owner).unwrap()
@@ -1757,9 +1757,9 @@ test "two acquired roots JOIN INFER KEEP and downstream Effect compile together"
     is Err(
       Graph(
         Fragment(
-          Pipeline(Sequence(@lower.KernelFailure(3, @lower.MissingKernelNode)))
-        )
-      )
+          Pipeline(Sequence(@lower.KernelFailure(3, @lower.MissingKernelNode))),
+        ),
+      ),
     ),
   )
   let execution = client_infer_graph_test_execution(

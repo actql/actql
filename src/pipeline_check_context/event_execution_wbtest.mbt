@@ -117,7 +117,7 @@ test "event execution retains roles and future validation across empty and dupli
                   ResolveTeaProfile
                   | ResolveEventResources
                   | SessionArithmetic
-                  | SessionIdentity
+                  | SessionIdentity,
                 ),
               )
             }

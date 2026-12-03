@@ -3,15 +3,15 @@
 /// Static pair DATA cannot construct this value or replace its live issuer.
 pub struct CapturedEffectCommandTarget {
   inputs : CapturedEffectInputs
-  member_index : Int
+  member_index : Int32
   target : @results.EffectPublishedStoreTarget
 }
 
 ///|
 fn captured_effect_command_input(
   inputs : CapturedEffectInputs,
-  member_index : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_work : Int32,
 ) -> Result[@results.EffectCommandInputBinding?, CapturedEffectProposalIssue] {
   guard captured_effect_input_at(inputs, member_index) is Some(_) else {
     return Err(NotReady)
@@ -31,8 +31,8 @@ fn captured_effect_command_input(
 /// it issues no Reference, current authorization, capture, or physical I/O.
 pub fn captured_effect_published_store_binding(
   inputs : CapturedEffectInputs,
-  member_index : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_work : Int32,
 ) -> Result[@environment.StoreCommandBinding?, CapturedEffectProposalIssue] {
   captured_effect_command_input(inputs, member_index, max_work).map(command => {
     command.bind(value => {
@@ -48,10 +48,10 @@ pub fn captured_effect_published_store_binding(
 /// An equal pair or target from another member cannot be substituted here.
 pub fn bind_captured_effect_command_target(
   inputs : CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   pair : @environment.StoreCommandBinding,
   reference : @value.CheckedValue,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[CapturedEffectCommandTarget, CapturedEffectProposalIssue] {
   let command = match
     captured_effect_command_input(inputs, member_index, max_work) {
@@ -70,7 +70,7 @@ pub fn bind_captured_effect_command_target(
 fn captured_effect_command_target_current(
   original : CapturedEffectCommandTarget,
   inputs : CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   command : @results.EffectCommandInputBinding,
 ) -> Bool {
   physical_equal(original.inputs, inputs) &&
@@ -83,7 +83,7 @@ fn captured_effect_command_target_current(
 fn captured_effect_optional_command_target_current(
   original : CapturedEffectCommandTarget?,
   inputs : CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   command : @results.EffectCommandInputBinding?,
 ) -> Bool {
   match original {

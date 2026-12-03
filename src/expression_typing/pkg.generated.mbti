@@ -15,15 +15,15 @@ pub fn check(@expression_syntax.Expression, Environment, Limits, root_null_conte
 
 pub fn check_argument(@expression_syntax.Expression, Environment, ArgumentDomain, Limits) -> Result[TypedExpression, Issue]
 
-pub fn child_at(TypedExpression, Int, Int) -> Int?
+pub fn child_at(TypedExpression, Int32, Int32) -> Int32?
 
-pub fn child_count(TypedExpression, Int) -> Int?
+pub fn child_count(TypedExpression, Int32) -> Int32?
 
 pub fn demand_expression(DemandPaths) -> TypedExpression
 
-pub fn demand_pointer(DemandPaths, Int, max_bytes~ : Int) -> Result[String?, DemandIssue]
+pub fn demand_pointer(DemandPaths, Int32, max_bytes~ : Int32) -> Result[String?, DemandIssue]
 
-pub fn demand_tests(DemandPaths, Int, max_tests~ : Int) -> Result[Array[DemandTest], DemandIssue]
+pub fn demand_tests(DemandPaths, Int32, max_tests~ : Int32) -> Result[Array[DemandTest], DemandIssue]
 
 pub fn demand_usage(DemandPaths) -> DemandUsage
 
@@ -33,17 +33,17 @@ pub fn environment(TypedExpression) -> Environment
 
 pub fn expression(TypedExpression) -> @expression_syntax.Expression
 
-pub fn node_at(TypedExpression, Int) -> TypedNode?
+pub fn node_at(TypedExpression, Int32) -> TypedNode?
 
-pub fn node_count(TypedExpression) -> Int
+pub fn node_count(TypedExpression) -> Int32
 
-pub fn node_form(TypedExpression, Int) -> NodeForm?
+pub fn node_form(TypedExpression, Int32) -> NodeForm?
 
-pub fn object_field_name_at(TypedExpression, Int, Int) -> String?
+pub fn object_field_name_at(TypedExpression, Int32, Int32) -> String?
 
-pub fn pending_validation_at(TypedExpression, Int) -> Obligation?
+pub fn pending_validation_at(TypedExpression, Int32) -> Obligation?
 
-pub fn pending_validation_count(TypedExpression) -> Int
+pub fn pending_validation_count(TypedExpression) -> Int32
 
 pub fn pending_validations(TypedExpression) -> Array[Obligation]
 
@@ -58,51 +58,58 @@ pub fn usage(TypedExpression) -> Usage
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum AnnotationRole {
   ExpressionNode
   MembershipList
   MembershipElement
   ImplicitElse
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ArgumentDomain {
   NumberArgument
   BooleanArgument
   StringArgument
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DemandIssue {
   InvalidLimits
   BudgetExceeded
   InvalidNode
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DemandLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_links : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_links : Int32
+}
 
 type DemandPaths
 
+#derive(Eq, @debug.Debug)
 pub struct DemandTest {
-  node_index : Int
+  node_index : Int32
   kind : DemandTestKind
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DemandTestKind {
   IsTrue
   NotTrue
   IsNull
   CaseMatch
   CaseNoMatch
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DemandUsage {
-  work : Int
-  text_bytes : Int
-  links : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+  links : Int32
+}
 
 pub(all) struct Environment {
   fields : @value_contract.Contract?
@@ -117,6 +124,7 @@ pub struct Issue {
   location : @expression_syntax.Location
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   InvalidScope(String)
@@ -129,14 +137,15 @@ pub(all) enum IssueKind {
   InvalidStaticOption(String)
   InvalidJsonLiteral(@value_admission.JsonLiteralIssue)
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_work : Int
-  max_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_nodes : Int32
+  max_depth : Int32
+  max_work : Int32
+  max_text_bytes : Int32
+}
 
 pub(all) enum NodeForm {
   Expression(String, @decode_core.Cursor)
@@ -145,15 +154,16 @@ pub(all) enum NodeForm {
 }
 
 pub struct Obligation {
-  node_index : Int
+  node_index : Int32
   kind : ObligationKind
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObligationKind {
   ProfileAdmission(String)
   PatternValidation(String)
   HostEnvelope
-} derive(Eq, @debug.Debug)
+}
 
 type TypedExpression
 
@@ -163,11 +173,12 @@ pub struct TypedNode {
   role : AnnotationRole
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  work : Int
-  text_bytes : Int
-  nodes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+  nodes : Int32
+}
 
 // Type aliases
 

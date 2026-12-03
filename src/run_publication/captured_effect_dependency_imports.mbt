@@ -3,8 +3,8 @@
 /// Reuse already admitted values: do not parse or hash the closure again.
 fn validate_effect_dependency_import_bindings(
   bodies : Array[CapturedEffectDependencyBody],
-  prepared? : Bool = false,
-  work? : ((Int) -> Bool)? = None,
+  prepared~ : Bool = false,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[Unit, CapturedEffectDependencyIssue] {
   // The prepared path builds each immutable Unit import index once. The
   // legacy branch keeps its original behavior. Every body/edge is still
@@ -262,7 +262,7 @@ fn validate_effect_dependency_import_bindings(
 fn dependency_binding_field(
   value : @json.CanonicalValue,
   name : String,
-  work : ((Int) -> Bool)?,
+  work : ((Int32) -> Bool)?,
 ) -> @json.CanonicalValue? {
   if work is None {
     return @json.object_field(value, name)
@@ -297,7 +297,7 @@ fn dependency_binding_field(
 fn dependency_binding_string(
   value : @json.CanonicalValue,
   field : String,
-  work : ((Int) -> Bool)?,
+  work : ((Int32) -> Bool)?,
 ) -> String? {
   guard dependency_binding_field(value, field, work) is Some(@json.String(text)) else {
     return None
@@ -311,7 +311,7 @@ fn dependency_binding_string(
 ///|
 fn dependency_binding_string_array(
   value : @json.CanonicalValue,
-  work : ((Int) -> Bool)?,
+  work : ((Int32) -> Bool)?,
 ) -> Array[String]? {
   if work is None {
     return evidence_string_array(value)
@@ -337,7 +337,7 @@ fn dependency_binding_string_array(
 ///|
 fn dependency_binding_fields(
   value : @json.CanonicalValue,
-  work : ((Int) -> Bool)?,
+  work : ((Int32) -> Bool)?,
 ) -> Result[Array[(String, @json.CanonicalValue)], PublicationContractIssue] {
   if work is Some(_) {
     guard @json.object_field_count(value) is Some(count) &&

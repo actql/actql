@@ -32,12 +32,12 @@ pub fn prepare_client_effect_waiting_step(
   store : (String, String, UInt64, UInt64),
   updated_at : String,
   current_authorization : Bool,
-  before_decode? : ((ClientRunJournalConstruction) -> Result[
+  before_decode~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  before_checkpoint? : (() -> Bool)? = None,
-  before_encode? : ((Int, Int, Int, Int) -> Result[
+  before_checkpoint~ : (() -> Bool)? = None,
+  before_encode~ : ((Int32, Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,

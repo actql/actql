@@ -6,7 +6,7 @@ struct PreparedGraphSubgraph {
 }
 
 ///|
-pub fn graph_subgraph_literal_id_count(value : PreparedGraphSubgraph) -> Int? {
+pub fn graph_subgraph_literal_id_count(value : PreparedGraphSubgraph) -> Int32? {
   let selector = @graph.subgraph_nodes(value.checked)
   if @graph.selector_form(selector) is @graph.ExplicitIds {
     Some(@graph.selector_id_count(selector))
@@ -18,7 +18,7 @@ pub fn graph_subgraph_literal_id_count(value : PreparedGraphSubgraph) -> Int? {
 ///|
 pub fn graph_subgraph_literal_id_at(
   value : PreparedGraphSubgraph,
-  index : Int,
+  index : Int32,
 ) -> @value.CheckedValue? {
   let selector = @graph.subgraph_nodes(value.checked)
   guard @graph.selector_form(selector) is @graph.ExplicitIds else {
@@ -72,9 +72,9 @@ pub fn graph_subgraph_edge_fields(
 ///|
 pub fn graph_subgraph_edge_property_position(
   value : PreparedGraphSubgraph,
-  definition : Int,
-  field : Int,
-) -> Int? {
+  definition : Int32,
+  field : Int32,
+) -> Int32? {
   @graph.subgraph_edge_property_position(value.checked, definition, field)
 }
 
@@ -89,12 +89,12 @@ pub(all) enum GraphSubgraphIssue {
 ///|
 fn prepare_graph_subgraph_node(
   owner : BoundPrepared,
-  step_index : Int,
-  max_entries~ : Int,
-  max_name_bytes~ : Int,
+  step_index : Int32,
+  max_entries~ : Int32,
+  max_name_bytes~ : Int32,
   expressions~ : ExpressionLimits,
 ) -> Result[
-  (PreparedGraphSubgraph, Int, Int, ExpressionLimits),
+  (PreparedGraphSubgraph, Int32, Int32, ExpressionLimits),
   GraphSubgraphIssue,
 ] {
   if max_entries < 0 || max_name_bytes < 0 {

@@ -1,8 +1,8 @@
 ///|
 pub struct ExpressionRequirement {
-  visit : Int
-  step : Int
-  slot : Int
+  visit : Int32
+  step : Int32
+  slot : Int32
   consumer : @pipeline.ExpressionConsumer
   filter : @pipeline.ExpressionFilter?
   expression : @typing.TypedExpression
@@ -11,14 +11,14 @@ pub struct ExpressionRequirement {
 
 ///|
 pub(all) enum ExpressionRequirementIssue {
-  WorkLimit(Int)
-  Slots(Int, @pipeline.ExpressionSlotIssue)
+  WorkLimit(Int32)
+  Slots(Int32, @pipeline.ExpressionSlotIssue)
 }
 
 ///|
 priv struct ExpressionRequirements {
   entries : Array[ExpressionRequirement]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -26,7 +26,7 @@ priv struct ExpressionRequirements {
 // No returned array from an individual expression is copied before charging it.
 fn collect_expression_requirements(
   closure : @pipeline.ContextualClosure,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ExpressionRequirements, ExpressionRequirementIssue] {
   let mut work = 0
   let entries : Array[ExpressionRequirement] = []
@@ -77,19 +77,19 @@ fn collect_expression_requirements(
 
 ///|
 /// Outstanding static expression requirements, not completed runtime checks.
-pub fn expression_requirement_count(v : PipelineContext) -> Int {
+pub fn expression_requirement_count(v : PipelineContext) -> Int32 {
   v.expressions.entries.length()
 }
 
 ///|
 pub fn expression_requirement_at(
   v : PipelineContext,
-  index : Int,
+  index : Int32,
 ) -> ExpressionRequirement? {
   v.expressions.entries.get(index)
 }
 
 ///|
-pub fn expression_requirement_work(v : PipelineContext) -> Int {
+pub fn expression_requirement_work(v : PipelineContext) -> Int32 {
   v.expressions.work
 }

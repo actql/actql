@@ -34,7 +34,7 @@ test "WITH NEAREST resolves both retained Relation producers" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     NeedsInputs(_) => fail("independent closed machine control must check")
   }
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(nearest_script_source(), syntax_limits()).unwrap(),
     nearest_context(),
     construction_limits(),
@@ -55,7 +55,7 @@ test "WITH NEAREST resolves both retained Relation producers" {
 
 ///|
 test "NEAREST WITH candidate reaches the unified public query entry" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(nearest_script_source(), syntax_limits()).unwrap(),
     nearest_context(),
     construction_limits(),
@@ -82,12 +82,12 @@ test "NEAREST WITH aliases retain one shared seed with both key roles" {
     "FROM qs AS q |> NEAREST cs AS c QUERY KEY (q.request_id) VECTOR q.embedding " +
     "CANDIDATE KEY (c.request_id) VECTOR c.embedding METRIC dot K 2 " +
     "KEEP (q.note AS query_note, c.note AS candidate_note) AS neighbor"
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     nearest_context(),
     construction_limits(),
   ).unwrap()
-  assert_eq(semantic(actual).split("\"values\":").length(), 2)
+  assert_eq(semantic(actual).split("\"values\":").count(), 2)
   assert_true(semantic(actual).contains("\"cardinality\":\"many_to_one\""))
   assert_false(semantic(actual).contains("\"cardinality\":\"one_to_one\""))
   match
@@ -114,7 +114,7 @@ test "NEAREST Script rejects undeclared and forward candidate references" {
       "later AS (FROM candidates) FROM matched",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         nearest_context(),
         construction_limits(),

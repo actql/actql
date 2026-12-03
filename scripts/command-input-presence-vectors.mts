@@ -36,14 +36,14 @@ for(const vector of corpus.cases){
   }
   output.push('','///|',`test ${JSON.stringify('Command presence fixed identity '+vector.id)} {`,
     `  let targets = presence_targets(${JSON.stringify('{"name":{"literal":"n"},"overwrite":{"literal":false}}')}, required=${JSON.stringify(JSON.stringify(vector.required_fields))})`,
-    '  let target = effect_command_target_contract(effect_command_target_at(targets, 0).unwrap())',
+    '  let target = @stage_results.effect_command_target_contract(@stage_results.effect_command_target_at(targets, 0).unwrap())',
     `  assert_eq(@environment.command_target_cid(target), ${JSON.stringify(vector.command_cid)})`,
     `  assert_eq(@environment.catalog_identity(@environment.command_target_catalog(target)).2, ${JSON.stringify(vector.catalog_cid)})`,
     '  let command = @decode.open_object(@environment.member_body(@environment.command_target_member(target))).unwrap()',
-    '  let reference = @environment.catalog_reference_for_cursor(effect_command_targets_references(targets), @decode.lookup(command, "input_schema").unwrap()).unwrap()',
+    '  let reference = @environment.catalog_reference_for_cursor(@stage_results.effect_command_targets_references(targets), @decode.lookup(command, "input_schema").unwrap()).unwrap()',
     `  assert_eq(@environment.contract_identity(@environment.reference_contract(reference)).2, ${JSON.stringify(vector.envelope_cid)})`,
-    '  let admitted = bind_effect_command_inputs(targets, presence_limits()).unwrap()',
-    '  assert_eq(effect_command_input_field_count(effect_command_input_at(admitted, 0).unwrap()), 2)',
+    '  let admitted = @stage_results.bind_effect_command_inputs(targets, presence_limits()).unwrap()',
+    '  assert_eq(@stage_results.effect_command_input_field_count(@stage_results.effect_command_input_at(admitted, 0).unwrap()), 2)',
     '}');
 }
 const path='src/stage_results/command_input_presence.generated_test.mbt';

@@ -6,7 +6,7 @@ fn[I] reserve_request_model_graph_construction(
   input : I,
   prepared : ClientLocalSequenceOwner,
   bytes : Int64,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   match prepared {
     Pure(original) =>
       reserve_request_domain_graph_construction(owner, input, original, bytes)
@@ -18,16 +18,16 @@ fn[I] reserve_request_model_graph_construction(
         owner.compiled_effect is Some(body) &&
         physical_equal(body, original) &&
         owner.effect_capacity is Some(capacity) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       let (r, e) = match
         @resources.preparation_capacity_working_extents(capacity, input) {
-        Err(issue) => return Err(Preparation(Capacity(issue)))
+        Err(issue) => raise Preparation(Capacity(issue))
         Ok(value) => value
       }
       guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
         @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-        return Err(Preparation(Policy))
+        raise Preparation(Policy)
       }
       owner.program_domain_quote = Some((r, e))
       let result = @resources.reserve_working_preparation_phase(
@@ -41,9 +41,12 @@ fn[I] reserve_request_model_graph_construction(
         owner.effect_capacity is Some(selected_capacity) &&
         physical_equal(selected_capacity, capacity) &&
         owner.program_domain_quote == Some((r, e)) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
-      result.map_err(issue => Preparation(Capacity(issue)))
+      match result {
+        Err(issue) => raise Preparation(Capacity(issue))
+        Ok(_) => ()
+      }
     }
   }
 }
@@ -62,20 +65,17 @@ pub fn[I] prepare_request_model_graph(
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-  serialization? : @publication_host.ClientSerializationPlanGraph? = None,
-  caller_material? : @execution.PreparationRepresentationUnits? = None,
-  keyed_native_profile? : @publication.PublicationContract? = None,
-  keyed_file_declarations? : Array[@row_source_host.RowDeclaration]? = None,
-) -> Result[
-  @publication_host.ClientInferPlanGraph,
-  ClientRequestProgramPlanIssue,
-] {
+  serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
+  caller_material~ : @execution.PreparationRepresentationUnits? = None,
+  keyed_native_profile~ : @publication.PublicationContract? = None,
+  keyed_file_declarations~ : Array[@row_source_host.RowDeclaration]? = None,
+) -> @publication_host.ClientInferPlanGraph raise ClientRequestProgramPlanIssue {
   let prepared : ClientLocalSequenceOwner = match owner.phase {
     ModelPlanReserved => {
       guard owner.compiled_program is Some(prepared) &&
         owner.program_capacity is Some(_) &&
         @publication_host.client_infer_occurrence_matches(occurrence, prepared) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Pure(prepared)
     }
@@ -86,11 +86,11 @@ pub fn[I] prepare_request_model_graph(
         @publication_host.client_infer_occurrence_matches_effect(
           occurrence, prepared,
         ) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Effect(prepared)
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   let original_phase = owner.phase
   guard owner.input is Some(original) &&
@@ -99,7 +99,7 @@ pub fn[I] prepare_request_model_graph(
     owner.program_compilation is None &&
     owner.program_model is None &&
     !owner.program_body_attempted else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   // Borrow the original installed file profile through the existing checked
   // occurrence identity projection. No second acquisition/compiler, JSON
@@ -121,7 +121,7 @@ pub fn[I] prepare_request_model_graph(
               @publication.file_read_profile_contract_bindings(profile)
               is Some((same_source, _, _)) &&
               same_source == source_cid else {
-              return Err(Preparation(ForeignOriginal))
+              raise Preparation(ForeignOriginal)
             }
             selected = Some(profile)
           }
@@ -129,7 +129,7 @@ pub fn[I] prepare_request_model_graph(
       }
       selected
     }
-    (Some(_), Some(_), _) => return Err(Preparation(ForeignOriginal))
+    (Some(_), Some(_), _) => raise Preparation(ForeignOriginal)
     (profile, _, _) => profile
   }
   // Keep earlier original graphs alive across this constructor/current and
@@ -152,7 +152,7 @@ pub fn[I] prepare_request_model_graph(
       @publication_host.client_infer_occurrence_coordinates(
         occurrences[prior_count],
       ) else {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
   }
   match (serialization, owner.program_domain_compilation_inputs) {
@@ -178,7 +178,7 @@ pub fn[I] prepare_request_model_graph(
             !@publication_host.prepared_client_serialization_occurrences(
               original,
             ).is_empty() {
-            return Err(Installed(Unsupported))
+            raise Installed(Unsupported)
           }
         Effect(original) =>
           // A Content component must first be retained by its existing owner.
@@ -186,13 +186,13 @@ pub fn[I] prepare_request_model_graph(
           if !@publication_host.prepared_client_effect_serialization_occurrences(
               original,
             ).is_empty() {
-            return Err(Installed(Unsupported))
+            raise Installed(Unsupported)
           }
       }
     (
       None,
       Some(
-        RequestModelGraph(old_manifests, old_limits, old_contracts, original)
+        RequestModelGraph(old_manifests, old_limits, old_contracts, original),
       ),
     ) => {
       guard multi is Some(occurrences) &&
@@ -204,13 +204,13 @@ pub fn[I] prepare_request_model_graph(
           original.occurrence,
         ) ==
         @publication_host.client_infer_occurrence_coordinates(occurrences[0]) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
     (
       None,
       Some(
-        RequestModelGraphs(old_manifests, old_limits, old_contracts, originals)
+        RequestModelGraphs(old_manifests, old_limits, old_contracts, originals),
       ),
     ) => {
       guard multi is Some(occurrences) &&
@@ -218,7 +218,7 @@ pub fn[I] prepare_request_model_graph(
         physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
     (
@@ -228,8 +228,8 @@ pub fn[I] prepare_request_model_graph(
           old_manifests,
           old_limits,
           old_contracts,
-          original_component
-        )
+          original_component,
+        ),
       ),
     ) => {
       guard physical_equal(old_manifests, manifests) &&
@@ -248,13 +248,16 @@ pub fn[I] prepare_request_model_graph(
         @publication_host.client_infer_occurrence_coordinates(occurrence).1 &&
         component.step <
         @publication_host.client_infer_occurrence_coordinates(occurrence).2 else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    @publication_host.ClientInferPlanGraph,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       guard @publication_host.prepared_client_infer_graph_measurement_storage(
           occurrence,
@@ -332,10 +335,8 @@ pub fn[I] prepare_request_model_graph(
       } else {
         bytes
       }
-      match
-        reserve_request_model_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
       if keyed_native_profile is Some(_) {
         // This existing inventory describes the same provenance walker; it
@@ -349,12 +350,8 @@ pub fn[I] prepare_request_model_graph(
           model_keyed_policy_construction_cost(policy) is Some(bytes) else {
           return Err(Preparation(Policy))
         }
-        match
-          reserve_request_model_graph_construction(
-            owner, input, prepared, bytes,
-          ) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
+        reserve_request_model_graph_construction(owner, input, prepared, bytes) catch {
+          issue => return Err(issue)
         }
       }
       // Selection itself allocates the original acquisition holder only AFTER
@@ -397,10 +394,8 @@ pub fn[I] prepare_request_model_graph(
       guard model_graph_construction_cost(geometry) is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
       guard owner.program_domain_compilation_inputs
         is Some(
@@ -408,8 +403,8 @@ pub fn[I] prepare_request_model_graph(
             original_manifests,
             original_limits,
             original_contracts,
-            original
-          )
+            original,
+          ),
         ) &&
         physical_equal(original_manifests, manifests) &&
         original_limits == compilation_limits &&
@@ -476,4 +471,5 @@ pub fn[I] prepare_request_model_graph(
       }
     },
   )
+  result.unwrap_or_error()
 }

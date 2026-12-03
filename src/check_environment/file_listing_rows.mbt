@@ -8,9 +8,10 @@ struct FileListingRows {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum FileListingRowsIssue {
   Unresolved
-} derive(Eq, Debug)
+}
 
 ///|
 let listing_record_bytes = 20000

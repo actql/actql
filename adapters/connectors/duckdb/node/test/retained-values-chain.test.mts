@@ -40,16 +40,37 @@ type LocalOperations = {
 };
 type Cursor = {live: number; inputs?: unknown};
 type StoreValidation = {state?: object};
+// These two white-box probes borrow the pinned compiler's live Array prefix.
+// The owner can retain spare capacity and release it independently.
+type CompilerArray<T> = Readonly<{buf: readonly T[]; len: number}>;
+function isCompilerArray(value: unknown): value is CompilerArray<unknown> {
+  if (value === null || typeof value !== 'object') return false;
+  const {buf, len} = value as Partial<CompilerArray<unknown>>;
+  return Array.isArray(buf) && typeof len === 'number' &&
+    Number.isSafeInteger(len) && len >= 0 && len <= buf.length;
+}
 type Snapshot = {
   parent: {receipt?: unknown; retained?: unknown};
-  phase: {$tag: number; _0: {live: number; fields: unknown[];
+  phase: {$tag: number; _0: {live: number; fields: CompilerArray<unknown>;
     phase: {$tag: number; _0: {text?: {offset: number}}}}};
 };
+type EmissionFrame = {_0?: {values?: unknown}; _1?: unknown};
 type Transformation = {core: {borrow?: unknown; preparation: {preparation: {
   rows: {closed: boolean; comparison: {phase: number; offset: number}};
   metadata?: {schema_cursor?: {phase: number;
-    contract?: {pending: {_0?: {values?: unknown}; _1: unknown}[]}}};
+    contract?: {pending: CompilerArray<EmissionFrame>}}};
 }}}};
+
+function schemaFieldsInProgress(pending: CompilerArray<EmissionFrame> | undefined) {
+  if (pending === undefined) return false;
+  assert(isCompilerArray(pending));
+  for (let index = 0; index < pending.len; index++) {
+    const frame = pending.buf[index];
+    if (typeof frame?._1 === 'number' && frame._1 >= 4 &&
+        isCompilerArray(frame._0?.values)) return true;
+  }
+  return false;
+}
 type FixtureMoon = typeof moonArtifact &
   Awaited<ReturnType<Parameters<typeof createNodeHostEntry>[0]>> &
   Parameters<typeof installStrategyContributions>[0] &
@@ -671,7 +692,8 @@ async function retainedRun(document: string, use: FixtureUse, mode = 'success',
             route.snapshotCancels = (route.snapshotCancels ?? 0) + 1;
             assert.equal(value.parent, undefined);
             assert.equal(admission!.live, 0);
-            assert.equal(admission!.fields.length, 0);
+            assert(isCompilerArray(admission!.fields));
+            assert.equal(admission!.fields.len, 0);
             // The child has no release authority over the parent Result pin.
             assert.notEqual(parent.receipt, undefined);
             assert.notEqual(parent.retained, undefined);
@@ -689,9 +711,7 @@ async function retainedRun(document: string, use: FixtureUse, mode = 'success',
             const rows = value.core.preparation.preparation.rows;
             const schema = value.core.preparation.preparation.metadata?.schema_cursor;
             if (route.observeSchemaPreparation && schema?.phase === 4 &&
-                schema.contract?.pending.some(frame =>
-                  typeof frame._1 === 'number' &&
-                  Array.isArray(frame._0?.values) && frame._1 >= 4)) {
+                schemaFieldsInProgress(schema.contract?.pending)) {
               resultSchemaReached = true;
               if (mode === 'cancel-during-result-schema' && !scheduled) {
                 assert.equal(completedDispatches, 3);

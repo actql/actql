@@ -12,7 +12,7 @@ fn limits() -> PropertyLimits {
 ///|
 fn catalog(
   body : String,
-  object_type? : String = "companies",
+  object_type~ : String = "companies",
 ) -> PropertyCatalog {
   project_properties(@utf8.encode(body), object_type, limits()).unwrap()
 }

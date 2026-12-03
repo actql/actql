@@ -24,13 +24,14 @@ pub(all) enum OperationResolutionState {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationResolutionIndexIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOccurrence(Int)
-  DuplicateResolution(Int)
-  MissingAnalyticCeiling(Int, String)
-} derive(Eq, Debug)
+  ForeignOccurrence(Int32)
+  DuplicateResolution(Int32)
+  MissingAnalyticCeiling(Int32, String)
+}
 
 ///|
 struct ProgramOperationResolutionIndex {
@@ -38,18 +39,18 @@ struct ProgramOperationResolutionIndex {
   cells : ProgramOperationCells
   requirements : ProgramOperationRequirements
   states : Array[OperationResolutionState]
-  unresolved : Int
-  work : Int
-  values_bytes : Int
-  values_nodes : Int
-  values_metadata_bytes : Int
-  values_metadata_nodes : Int
+  unresolved : Int32
+  work : Int32
+  values_bytes : Int32
+  values_nodes : Int32
+  values_metadata_bytes : Int32
+  values_metadata_nodes : Int32
 }
 
 ///|
 fn resolution_occurrence(
   v : OperationResolution,
-) -> (Int, OperationRequirementSite) {
+) -> (Int32, OperationRequirementSite) {
   match v {
     AsOfCompletion(r) => (r.requirement_index, r.site)
     WindowPublication(r) => (r.requirement_index, r.site)
@@ -75,8 +76,8 @@ fn resolution_occurrence(
 /// at the Program boundary, including fully bound execution checks where allowed.
 pub fn index_program_operation_resolutions(
   profiles : ProgramOperationProfileLinks,
-  max_work : Int,
-  max_requirements : Int,
+  max_work : Int32,
+  max_requirements : Int32,
 ) -> Result[ProgramOperationResolutionIndex, OperationResolutionIndexIssue] {
   if max_work < 0 || max_requirements < 0 {
     return Err(InvalidLimits)
@@ -174,8 +175,10 @@ pub fn index_program_operation_resolutions(
     }
   }
   let mut needs_consumption = false
-  let calendar_selections : Map[(Int, Int, Int), OperationCalendarResolution] = Map([],
-  )
+  let calendar_selections : Map[
+    (Int32, Int32, Int32),
+    OperationCalendarResolution,
+  ] = Map([])
   if profiles.calendar.entries.length() > max_work - work {
     return Err(BudgetExceeded)
   }
@@ -188,8 +191,10 @@ pub fn index_program_operation_resolutions(
     calendar_selections[key] = selection
   }
   // Reuse retained lexical selections without rescanning them per obligation.
-  let lexical_selections : Map[(Int, Int, Int), OperationLexicalResolution] = Map([],
-  )
+  let lexical_selections : Map[
+    (Int32, Int32, Int32),
+    OperationLexicalResolution,
+  ] = Map([])
   let lexical = profiles.calendar.lexical
   if lexical.entries.length() > max_work - work {
     return Err(BudgetExceeded)
@@ -439,7 +444,7 @@ pub fn operation_resolution_requirements(
 }
 
 ///|
-pub fn operation_resolution_count(v : ProgramOperationResolutionIndex) -> Int {
+pub fn operation_resolution_count(v : ProgramOperationResolutionIndex) -> Int32 {
   v.states.length()
 }
 
@@ -447,7 +452,7 @@ pub fn operation_resolution_count(v : ProgramOperationResolutionIndex) -> Int {
 /// None denotes an out-of-range index, not an unresolved obligation.
 pub fn operation_resolution_at(
   v : ProgramOperationResolutionIndex,
-  index : Int,
+  index : Int32,
 ) -> OperationResolutionState? {
   v.states.get(index)
 }
@@ -455,12 +460,12 @@ pub fn operation_resolution_at(
 ///|
 pub fn operation_resolution_unresolved_count(
   v : ProgramOperationResolutionIndex,
-) -> Int {
+) -> Int32 {
   v.unresolved
 }
 
 ///|
-pub fn operation_resolution_work(v : ProgramOperationResolutionIndex) -> Int {
+pub fn operation_resolution_work(v : ProgramOperationResolutionIndex) -> Int32 {
   v.work
 }
 
@@ -469,7 +474,7 @@ pub fn operation_resolution_work(v : ProgramOperationResolutionIndex) -> Int {
 /// artifact passes have the separate ceilings in ValuesPublicationLimits.
 pub fn operation_resolution_values_usage(
   v : ProgramOperationResolutionIndex,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (v.values_bytes, v.values_nodes)
 }
 
@@ -478,7 +483,7 @@ pub fn operation_resolution_values_usage(
 /// Their nodes are already included in operation_resolution_work.
 pub fn operation_resolution_values_metadata_usage(
   v : ProgramOperationResolutionIndex,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (v.values_metadata_bytes, v.values_metadata_nodes)
 }
 
@@ -487,7 +492,7 @@ pub fn operation_resolution_values_metadata_usage(
 /// unresolved occurrence. Partial indexes keep their original open obligations.
 pub fn unresolved_analytic_policy_issue(
   index : ProgramOperationResolutionIndex,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> ProgramOperationResolutionIssue? {
   guard occurrence >= 0 &&
     occurrence < index.states.length() &&

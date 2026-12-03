@@ -113,15 +113,17 @@ pub fn clear_range_request_json(
   let original = binding.original
   range_canonical(
     {
-      "origin": original.origin.to_json(),
-      "path": ("/v4/spreadsheets/" + original.spreadsheet_id + ":batchUpdate").to_json(),
-      "spreadsheetId": original.spreadsheet_id.to_json(),
-      "sheetId": original.range.sheet_id.to_json(),
-      "clearedRows": (original.range.end_row - original.range.start_row).to_json(),
+      "origin": Json(original.origin),
+      "path": Json(
+        "/v4/spreadsheets/" + original.spreadsheet_id + ":batchUpdate",
+      ),
+      "spreadsheetId": Json(original.spreadsheet_id),
+      "sheetId": Json(original.range.sheet_id),
+      "clearedRows": Json(original.range.end_row - original.range.start_row),
       "value": {},
       "target": original.target,
-      "marker": request.marker.to_json(),
-      "requestCid": request.cid.to_json(),
+      "marker": Json(request.marker),
+      "requestCid": Json(request.cid),
     },
     original.limits,
   )
@@ -131,7 +133,7 @@ pub fn clear_range_request_json(
 pub fn clear_range_request_outcome(
   binding : ClearRangeBinding,
   request : ClearRangeRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
 ) -> Result[AppendOutcome, RangeFailure] {
   admit_clear_range_request(binding, request).map(_ => {
@@ -175,15 +177,15 @@ fn clear_recovery_value(
   }
   Ok({
     "version": "actql-sheets-clear-recovery/0.1",
-    "bindingCid": original.binding_cid.to_json(),
-    "commandCid": original.command_cid.to_json(),
-    "origin": original.origin.to_json(),
-    "spreadsheetId": original.spreadsheet_id.to_json(),
+    "bindingCid": Json(original.binding_cid),
+    "commandCid": Json(original.command_cid),
+    "origin": Json(original.origin),
+    "spreadsheetId": Json(original.spreadsheet_id),
     "range": range_json_value(original.range),
     "columns": range_columns_json(original.columns),
     "target": target,
-    "effectId": effect_id.to_json(),
-    "markers": Json::array(markers.map(marker => marker.to_json())),
+    "effectId": Json(effect_id),
+    "markers": Json::array(markers.map(marker => Json(marker))),
   })
 }
 
@@ -218,8 +220,8 @@ pub fn clear_range_recovery_entry(
   range_canonical(
     {
       "kind": "sheets-clear-request",
-      "wire": wire.to_json(),
-      "observationCid": cid.to_json(),
+      "wire": Json(wire),
+      "observationCid": Json(cid),
     },
     binding.original.limits,
   )
@@ -240,13 +242,13 @@ pub fn recover_clear_range_requests(
     effects.length() <= limits.max_cells else {
     return Err(range_failure("SheetsClearRecoveryMismatch"))
   }
-  let by_index : Map[Int, Map[String, Json]] = Map([])
+  let by_index : Map[Int32, Map[String, Json]] = Map([])
   for value in saved {
     guard value is Object(entry) &&
       range_integer(entry.get("memberIndex")) is Some(index) &&
       index < effects.length() &&
       !by_index.contains(index) &&
-      entry.get("kind") == Some("sheets-clear-request".to_json()) else {
+      entry.get("kind") == Some(Json("sheets-clear-request")) else {
       return Err(range_failure("SheetsClearRecoveryMismatch"))
     }
     by_index[index] = entry
@@ -256,9 +258,9 @@ pub fn recover_clear_range_requests(
   for index, effect in effects {
     guard effect is Object(effect) &&
       effect.get("effect_id") is Some(String(effect_id)) &&
-      effect.get("effect_kind") == Some("command".to_json()) &&
+      effect.get("effect_kind") == Some(Json("command")) &&
       effect.get("resolved_command_contract_cid") ==
-      Some(binding.original.command_cid.to_json()) &&
+      Some(Json(binding.original.command_cid)) &&
       effect.get("changes") is Some(Array(changes)) &&
       by_index.get(index) is Some(entry) &&
       entry.get("wire") is Some(String(wire)) &&

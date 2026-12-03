@@ -4,9 +4,9 @@
 /// shape only, not key/order/capacity evidence or a Program's permission to run.
 pub fn capture_input(
   owner : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   supplied : Array[@decode.Cursor],
-  max_rows~ : Int,
+  max_rows~ : Int32,
   limits : ValueLimits,
 ) -> Result[CapturedRows, CaptureIssue] {
   if max_rows < 0 {
@@ -37,8 +37,8 @@ pub fn capture_input(
     let available_work = limits.max_work - budget.work
     let checked = match
       @admitted.admit(contract, supplied[index], {
-        max_nodes: Int::min(limits.max_nodes - budget.nodes, available_work),
-        max_text_bytes: Int::min(
+        max_nodes: Int32::min(limits.max_nodes - budget.nodes, available_work),
+        max_text_bytes: Int32::min(
           limits.max_text_bytes - budget.text,
           available_work,
         ),

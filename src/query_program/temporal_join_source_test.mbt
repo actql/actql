@@ -101,7 +101,7 @@ test "asof Events input retains its intrinsic identity and produces a Relation" 
   let actual = temporal_join_checked(text)
   let body = with_carrier_argument(actual, "asof_join")
   assert_true(!body.contains("left_id"))
-  assert_eq(semantic(actual).split("\"to_events\":").length(), 2)
+  assert_eq(semantic(actual).split("\"to_events\":").count(), 2)
 }
 
 ///|
@@ -111,7 +111,7 @@ test "temporal peer shadowing does not select an outer same-name producer" {
   let body = semantic(actual)
   assert_true(!body.contains("\"literal\":99"))
   assert_true(body.contains("\"literal\":2"))
-  assert_eq(body.split("\"asof_join\":").length(), 2)
+  assert_eq(body.split("\"asof_join\":").count(), 2)
 }
 
 ///|
@@ -119,7 +119,7 @@ test "temporal peer references share an original installed input once" {
   let text = "WITH l AS (SELECT x AS id, y AS `at` FROM pair), r AS (SELECT x AS id, y AS begin, y + 10 AS finish FROM pair), matched AS (FROM l |> interval_join(with: r, kind: 'left', mode: 'point_in_interval', on: [], left: {time: at}, right: {start: begin, end: finish}, select: {id: left.id, value: right.id}, max_output_rows: 2)) SELECT id, value FROM matched ORDER BY id"
   let actual = @frontend.lower(text, Sql, Some(pair_context())).unwrap().program.unwrap()
   event_window_common_checked(actual)
-  assert_eq(semantic(actual).split("\"values\":").length(), 2)
+  assert_eq(semantic(actual).split("\"values\":").count(), 2)
 }
 
 ///|

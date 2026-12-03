@@ -1,7 +1,7 @@
 ///|
 fn selected_join_issue(
   issue : @execution.BoundedJoinIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.InputLimit => @connector.Execution(@execution.InputLimit)
@@ -18,8 +18,8 @@ fn selected_join_execution(
   sequence : @execution.GeneratedSequence,
   inputs : Array[ManagedProviderInput],
   execution : @execution.SequenceExecutionLimits,
-  max_value_bytes : Int,
-  step : Int,
+  max_value_bytes : Int32,
+  step : Int32,
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
   let control = @bounded.control()
   guard inputs is [left, right] else {

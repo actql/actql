@@ -2,7 +2,7 @@
 /// One original Reserved transition and its uncertain physical CAS. The payload
 /// Owner determines every state; this child only retains transport and custody.
 priv struct StoredPayloadReservation {
-  parent : Int
+  parent : Int32
   slot : @buffers.BufferSlot
   mut transition : @payload.PublicationPayloadTransition?
   mut produced : Bool
@@ -14,10 +14,10 @@ priv struct StoredPayloadReservation {
 ///|
 pub fn reserve_payload_reservation(
   nonce : Int64,
-  parent : Int,
-  physical_ticket : Int,
+  parent : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(parent)
     is Some({ confirmed: true, closing: false, record: Some(original), .. }) &&
@@ -70,10 +70,10 @@ pub fn reserve_payload_reservation(
 ///|
 pub fn produce_payload_reservation(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_reservations.get(handle) is Some(record) &&
     value.payload_records.get(record.parent) is Some(parent) &&
@@ -139,9 +139,9 @@ pub fn produce_payload_reservation(
 ///|
 pub fn validate_payload_reservation(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_reservations.get(handle) is Some(record) &&
     value.payload_records.get(record.parent) is Some(parent) else {
@@ -163,9 +163,9 @@ pub fn validate_payload_reservation(
 ///|
 pub fn begin_payload_reservation(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   let result = validate_payload_reservation(
     nonce, handle, current_configuration,
   )
@@ -185,10 +185,10 @@ pub fn begin_payload_reservation(
 ///|
 pub fn confirm_payload_reservation(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_reservations.get(handle) is Some(record) &&
     record.transition is Some(transition) &&
@@ -247,7 +247,7 @@ pub fn confirm_payload_reservation(
 }
 
 ///|
-pub fn payload_reservation_length(nonce : Int64, handle : Int) -> Int {
+pub fn payload_reservation_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_reservations.get(handle) is Some(record) else {
     return -2
@@ -259,7 +259,7 @@ pub fn payload_reservation_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_payload_reservation(nonce : Int64, handle : Int) -> Int {
+pub fn close_payload_reservation(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_reservations.get(handle) is Some(record) else {
     return -2

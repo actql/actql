@@ -6,7 +6,7 @@ priv enum PublicationCommitObservation {
   ObservedStored(
     @publication.PublicationContract,
     @publication.PublicationContract,
-    @publication.PublicationContract
+    @publication.PublicationContract,
   )
   ObservedNotFound
   ObservedQueryFailed
@@ -85,11 +85,11 @@ fn original_publication_observation_contracts(
 fn publication_observation_text_matches(
   text : String,
   wire : Bytes,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
 ) -> Bool {
   let position = Ref(start)
-  let next = (value : Int) => {
+  let next = (value : Int32) => {
     if position.val >= end || wire[position.val] != value.to_byte() {
       false
     } else {
@@ -166,13 +166,13 @@ fn read_exact_publication_observation(
 fn publication_observation_publisher(
   value : Instance,
   record : StoredPublication,
-  publisher : Int,
-  current_configuration : Int,
+  publisher : Int32,
+  current_configuration : Int32,
   index : @publication.PublicationContract?,
-  file_state? : (Int, @host.ClientSavedRunStateUpdate)? = None,
-  fresh_sdk_transfer? : Bool = false,
-  physical_commit? : @publication.PublicationPublisherPhysicalCommit[Unit, Unit]? = None,
-) -> Int {
+  file_state~ : (Int32, @host.ClientSavedRunStateUpdate)? = None,
+  fresh_sdk_transfer~ : Bool = false,
+  physical_commit~ : @publication.PublicationPublisherPhysicalCommit[Unit, Unit]? = None,
+) -> Int32 {
   guard value.publishers.get(publisher) is Some(child) &&
     child.port is Some(port) &&
     child.parent == record.preflight &&
@@ -338,10 +338,10 @@ fn check_publication_observation_stage(
 ///|
 fn publication_observation_check_result(
   record : StoredPublication,
-  publisher : Int,
+  publisher : Int32,
   observation : PublicationCommitObservation?,
-  code : Int,
-) -> Int {
+  code : Int32,
+) -> Int32 {
   if code == 0 &&
     observation is Some(original) &&
     !publication_observation_still_retained(record, publisher, original) {
@@ -354,7 +354,7 @@ fn publication_observation_check_result(
 ///|
 fn publication_observation_still_retained(
   record : StoredPublication,
-  publisher : Int,
+  publisher : Int32,
   original : PublicationCommitObservation,
 ) -> Bool {
   !record.observation_closing &&
@@ -370,11 +370,11 @@ fn publication_observation_still_retained(
 /// Completion here is not Store ACK, durable Unknown recording or Run admission.
 pub fn prepare_publication_observation(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  publisher : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  publisher : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   prepare_original_publication_observation(
     nonce,
     handle,
@@ -388,11 +388,11 @@ pub fn prepare_publication_observation(
 ///|
 pub fn prepare_exact_publication_observation(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  publisher : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  publisher : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   prepare_original_publication_observation(
     nonce,
     handle,
@@ -406,12 +406,12 @@ pub fn prepare_exact_publication_observation(
 ///|
 fn prepare_original_publication_observation(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  publisher : Int,
-  current_configuration : Int,
+  handle : Int32,
+  input : Int32,
+  publisher : Int32,
+  current_configuration : Int32,
   exact~ : Bool,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
     value.copies.get(input) is Some((slot, physical)) &&
@@ -544,9 +544,9 @@ fn prepare_original_publication_observation(
 /// under the same Read when ready. Low three bits carry the existing action.
 pub fn advance_wait_publication_observation(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-  quantum : Int,
+  handle : Int32,
+  current_configuration : Int32,
+  quantum : Int32,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
@@ -580,7 +580,7 @@ pub fn advance_wait_publication_observation(
       return -32L
     }
     let requested = if record.file is Some(_) {
-      Int::min(quantum, 256)
+      Int32::min(quantum, 256)
     } else {
       quantum
     }
@@ -632,9 +632,9 @@ fn finish_wait_publication_observation(
   commit : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   observation : PublicationCommitObservation,
-  publisher : Int,
-  current_configuration : Int,
-) -> Int {
+  publisher : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   let index = match observation {
     ObservedStored(_, _, admitted) =>
       match commit.finish_observed_commit(view) {
@@ -680,8 +680,8 @@ fn finish_wait_publication_observation(
 /// Keep its observation and publisher while returning the physical byte loan.
 pub fn retire_publication_exact_observation_transport(
   nonce : Int64,
-  handle : Int,
-) -> Int {
+  handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
     record.observation_exact &&
@@ -705,7 +705,7 @@ pub fn retire_publication_exact_observation_transport(
 ///|
 /// Return only the same physical response borrow after all observed outputs
 /// stopped. Failed cleanup retains the exact input and blocks replacement.
-pub fn retire_publication_observation(nonce : Int64, handle : Int) -> Int {
+pub fn retire_publication_observation(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) else {
     return -2

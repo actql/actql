@@ -27,16 +27,16 @@ pub(all) enum Value[T] {
 struct Map[T] {
   root : @decode.Cursor
   annotations : Array[T]
-  peak_frames : Int
+  peak_frames : Int32
 }
 
 ///|
-pub fn[T] node_count(map : Map[T]) -> Int {
+pub fn[T] node_count(map : Map[T]) -> Int32 {
   map.annotations.length()
 }
 
 ///|
-pub fn[T] peak_frames(map : Map[T]) -> Int {
+pub fn[T] peak_frames(map : Map[T]) -> Int32 {
   map.peak_frames
 }
 
@@ -51,8 +51,8 @@ pub fn[T] annotation(map : Map[T], cursor : @decode.Cursor) -> T? {
 
 ///|
 priv enum Work[T] {
-  Visit(Node[T], Int)
-  Finish(Node[T], Int)
+  Visit(Node[T], Int32)
+  Finish(Node[T], Int32)
 }
 
 ///|

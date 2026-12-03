@@ -13,16 +13,16 @@ priv struct StoredJournalRunOriginal {
 ///|
 priv struct StoredJournalDecodeFrame {
   nonce : Int64
-  handle : Int
-  physical : Int
+  handle : Int32
+  physical : Int32
   selected_key : String
   capacity : @resources.CapacityReservation
   indexed_capacity : Int64
   mut index : FixedArray[StoredJournalRunOriginal?]?
-  mut indexed_rows : Int
+  mut indexed_rows : Int32
   mut active : Bool
   mut busy : Bool
-  mut issue : Int
+  mut issue : Int32
   mut rows : StoredJournalRunOriginal?
   mut selected : StoredJournalRunOriginal?
   mut pending : @resources.CapacityReservation?
@@ -30,16 +30,16 @@ priv struct StoredJournalDecodeFrame {
 
 ///|
 priv enum StoredJournalObservationOutcome {
-  ReservingDecode(@resources.CapacityReservation, Int)
+  ReservingDecode(@resources.CapacityReservation, Int32)
   Decoding(StoredJournalDecodeFrame)
   Observed(
-    Result[@local_run.LocalSavedSubmissionObservation, Int],
-    StoredJournalDecodeFrame?
+    Result[@local_run.LocalSavedSubmissionObservation, Int32],
+    StoredJournalDecodeFrame?,
   )
 }
 
 ///|
-fn journal_decode_frame_capacity(indexed? : Bool = false) -> Int64? {
+fn journal_decode_frame_capacity(indexed~ : Bool = false) -> Int64? {
   // Include the new optional index slot and the two fixed accounting words in
   // either phase. Active indexing additionally pays a FixedArray and its Some,
   // one Some(cell) per admitted entry, one replacement Some, and a probe pair.
@@ -72,7 +72,7 @@ let journal_decode_index_slots = 2048
 fn journal_decode_index_probe(
   index : FixedArray[StoredJournalRunOriginal?],
   key : String,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   if key.length() > 4096 {
     return (-1, 0)
   }
@@ -162,7 +162,7 @@ fn journal_decode_row_capacity(
 ///|
 fn open_journal_decode_frame(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   child : StoredJournalObservation,
   selected_key : String,
 ) -> StoredJournalDecodeFrame? {
@@ -222,7 +222,7 @@ fn journal_inspect_run_with_observation(
   row : @host.ClientJournalPhysicalRow,
   decoded : (@host.ClientRunJournalEncoding, String?, String?),
   before_observation : (() -> Unit)?,
-) -> Result[@host.ClientRunJournalInspection, Int] {
+) -> Result[@host.ClientRunJournalInspection, Int32] {
   let retained = cell.bind(cell => cell.observation)
   let admitted = if retained is None && decoded.2 is Some(wire) {
     match
@@ -309,12 +309,12 @@ fn journal_decode_run_inspection(
   child : StoredJournalObservation,
   frame : StoredJournalDecodeFrame,
   row : @host.ClientJournalPhysicalRow,
-  before_construction? : ((@host.ClientRunJournalConstruction) -> Result[
+  before_construction~ : ((@host.ClientRunJournalConstruction) -> Result[
     Unit,
     @host.ClientJournalDecodingIssue,
   ])? = None,
-  before_observation? : (() -> Unit)? = None,
-) -> Result[@host.ClientRunJournalInspection, Int] {
+  before_observation~ : (() -> Unit)? = None,
+) -> Result[@host.ClientRunJournalInspection, Int32] {
   if !journal_decode_frame_current(value, child, frame) {
     return Err(-2)
   }
@@ -480,7 +480,7 @@ fn journal_decode_run_inspection(
 fn settle_journal_decode_original(
   value : Instance,
   capacity : @resources.CapacityReservation,
-) -> Int {
+) -> Int32 {
   match @resources.settle_capacity(value.root, capacity) {
     Ok(_) => 0
     Err(@resources.ClosedReservation) if !@resources.capacity_reservation_open(
@@ -495,7 +495,7 @@ fn dispose_journal_decode_rows(
   value : Instance,
   frame : StoredJournalDecodeFrame,
   keep_selected : Bool,
-) -> Int {
+) -> Int32 {
   frame.active = false
   // Drop all index aliases under the original frame token before any cell can
   // settle. A failed cell close still has its original link and token.

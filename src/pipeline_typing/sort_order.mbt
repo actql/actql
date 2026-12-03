@@ -8,7 +8,7 @@ pub enum SortStrategy {
 /// Owned resolution for a nonempty sort, not an execution certificate.
 struct SortOrder {
   pipeline : CheckedPipeline
-  index : Int
+  index : Int32
   order : LogicalOrder
   strategy : SortStrategy
 }
@@ -16,7 +16,7 @@ struct SortOrder {
 ///|
 /// None for a non-sort, empty sort, invalid index, or unresolved nonempty sort.
 /// Empty sorts retain input evidence through logical_order without generating it.
-pub fn sort_order(p : CheckedPipeline, index : Int) -> SortOrder? {
+pub fn sort_order(p : CheckedPipeline, index : Int32) -> SortOrder? {
   guard p.steps.get(index) is Some({ operation: Unary(op), .. }) &&
     @relation.operation(op) == @relation.Sort &&
     @relation.sort_term_count(op) > 0 else {
@@ -37,7 +37,7 @@ pub fn sort_order_pipeline(v : SortOrder) -> CheckedPipeline {
 }
 
 ///|
-pub fn sort_order_step(v : SortOrder) -> Int {
+pub fn sort_order_step(v : SortOrder) -> Int32 {
   v.index
 }
 

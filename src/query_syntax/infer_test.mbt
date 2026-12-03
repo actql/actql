@@ -1,10 +1,10 @@
 ///|
 test "INFER preserves explicit input, key, KEEP and result roles" {
-  let query = parse_query(
+  let query = @query_syntax.parse_query(
     "FROM tickets AS t |> INFER `model-task:risk.v1` ITEM KEY (t.id, tenant) INPUT (text = t.body, weight = 1 + @p) KEEP (t.id AS ticket, t.*, *) AS assessment",
     query_limits(),
   ).unwrap()
-  match operation_at(query, 0) {
+  match @query_syntax.operation_at(query, 0) {
     Some(Infer(clause)) => {
       assert_eq(clause.contract.value, "model-task:risk.v1")
       assert_true(clause.contract.quoted)
@@ -21,11 +21,11 @@ test "INFER preserves explicit input, key, KEEP and result roles" {
     }
     _ => fail("INFER is a distinct operation")
   }
-  let empty = parse_query(
+  let empty = @query_syntax.parse_query(
     "FROM tickets |> INFER constant ITEM KEY (id) INPUT () AS assessment",
     query_limits(),
   ).unwrap()
-  match operation_at(empty, 0) {
+  match @query_syntax.operation_at(empty, 0) {
     Some(Infer(clause)) => {
       assert_true(clause.inputs.is_empty())
       assert_eq(clause.keep.length(), 1)
@@ -46,13 +46,14 @@ test "INFER INPUT and AS remain mandatory and KEEP is reference-only" {
       "FROM t |> INFER score ITEM KEY (id) INPUT () KEEP (* AS all) AS assessment",
       "WITH c AS (SELECT id FROM t |> INFER score ITEM KEY (id) INPUT () AS a) SELECT id FROM c",
     ] {
-    match parse_query(text, query_limits(), source_path="infer.pipe") {
+    match
+      @query_syntax.parse_query(text, query_limits(), source_path="infer.pipe") {
       Err({ span: Some(span), .. }) => assert_eq(span.source_path, "infer.pipe")
       _ => fail(text)
     }
   }
   assert_true(
-    parse_query(
+    @query_syntax.parse_query(
       "FROM t |> INFER score ITEM KEY (id) INPUT (text = body) KEEP (id, body) AS assessment",
       { ..query_limits(), max_syntax_nodes: 2, },
     )

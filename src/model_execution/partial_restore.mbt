@@ -19,7 +19,7 @@ priv struct UnknownModelAttempt {
 ///|
 pub fn restore_prepared_model_call(
   prepared : ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
   record : @publication.RunEvidenceValue,
   records : ModelAttemptRecords,
   bundle : @publication.ModelCaptureBundleRead?,
@@ -121,7 +121,7 @@ pub fn restore_prepared_model_call(
 /// be converted to an unsent slot or an ordinary provider-failure row.
 pub fn restore_prepared_model_unknown(
   prepared : ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
 ) -> Result[Unit, ModelExecutionIssue] {
@@ -155,7 +155,7 @@ pub fn restore_prepared_model_unknown(
 /// The common owner reserves its finite envelope before provider retrieval.
 pub struct ModelResponseReconciliation {
   prepared : ModelPreparedCallSet
-  slot : Int
+  slot : Int32
   attempt : @publication.RunEvidenceValue
   authority : @publication.RunEvidenceValue
   mut adopted : Bool
@@ -164,7 +164,7 @@ pub struct ModelResponseReconciliation {
 ///|
 pub fn prepare_model_response_reconciliation(
   prepared : ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
 ) -> Result[ModelResponseReconciliation, ModelExecutionIssue] {

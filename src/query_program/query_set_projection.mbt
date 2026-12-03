@@ -4,7 +4,7 @@
 // this role. Actual star expansion and visibility remain with the lowerer.
 fn positional_whole_range_star(
   query : @query.Query,
-  projection_index : Int,
+  projection_index : Int32,
   projection : @query.Projection,
 ) -> Bool {
   guard projection.expression is Some(receiver) else { return false }
@@ -39,9 +39,9 @@ fn positional_whole_range_star(
 ///|
 // Pure column edits, filters, ordering and analytic steps retain positional inputs.
 // EXCEPT/REPLACE address named columns without naming retained anonymous values.
-fn positional_set_terminal_projection(query : @query.Query) -> Int? {
+fn positional_set_terminal_projection(query : @query.Query) -> Int32? {
   let mut index = @query.operation_count(query) - 1
-  let mut projection : Int? = None
+  let mut projection : Int32? = None
   while index >= 0 {
     match @query.operation_at(query, index).unwrap() {
       Order(_)
@@ -173,7 +173,7 @@ fn anonymous_set_projection_name(
   projections : Array[@query.Projection],
   physical : Array[String],
   selected : Array[String],
-  reserved_names? : Array[@query.NamePart] = [],
+  reserved_names~ : Array[@query.NamePart] = [],
 ) -> String {
   let reserved = physical + selected
   for projection in projections {
@@ -202,11 +202,11 @@ fn privatize_positional_duplicate_columns(
   bindings : Array[(String, String)],
   selected : Array[@builder.Node],
   physical : Array[String],
-  authored_aliases? : Array[(String, String)]? = None,
-  reserved_names? : Array[@query.NamePart] = [],
+  authored_aliases~ : Array[(String, String)]? = None,
+  reserved_names~ : Array[@query.NamePart] = [],
 ) -> Array[String] raise Abort {
   let private_fields : Array[String] = []
-  let counts : Map[String, Int] = Map([])
+  let counts : Map[String, Int32] = Map([])
   for name in names {
     let key = ascii_upper(name)
     counts[key] = counts.get(key).unwrap_or(0) + 1
@@ -299,7 +299,7 @@ fn positional_set_aggregate_slot(
 fn fold_script_set_terminal_select(
   construction : Construction,
   steps : Array[@builder.Node],
-  first_step : Int,
+  first_step : Int32,
   producer : String,
   fields : Array[String],
   matched : Array[String],
@@ -408,7 +408,7 @@ fn set_operand_retains_result(query : @query.Query) -> Bool {
 fn rebind_script_set_terminal_output(
   construction : Construction,
   steps : Array[@builder.Node],
-  first_step : Int,
+  first_step : Int32,
   producer : String,
   output : String,
 ) -> Bool raise Abort {

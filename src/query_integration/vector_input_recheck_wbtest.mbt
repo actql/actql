@@ -1,12 +1,12 @@
 ///|
 fn vector_input_recheck_owner(
-  id : Int,
-  pooling? : Bool = false,
-  object_names? : Bool = false,
-  json_names? : Bool = false,
-  unused_items? : Int = 257,
-  group_name? : String = "group",
-  unused_name? : String = "zz_unused",
+  id : Int32,
+  pooling~ : Bool = false,
+  object_names~ : Bool = false,
+  json_names~ : Bool = false,
+  unused_items~ : Int32 = 257,
+  group_name~ : String = "group",
+  unused_name~ : String = "zz_unused",
 ) -> @lower.BoundPrepared {
   let name = String::make(130, 'x')
   let unused_schema = if object_names || json_names {

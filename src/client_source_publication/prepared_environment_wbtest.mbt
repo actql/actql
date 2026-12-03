@@ -224,8 +224,8 @@ test "prepared public Environment validates unused sections and distinct publica
 test "publication constructor shares Catalog indices only under proven target bounds" {
   let environment = prepared_publication_source_environment()
   let reads = Ref(0)
-  let depths : Array[Int] = []
-  let contents_depths : Array[Int] = []
+  let depths : Array[Int32] = []
+  let contents_depths : Array[Int32] = []
   let admission : PublicationEnvironmentAdmission = {
     environment,
     read_catalog: (owner, limits, contents_limits) => {

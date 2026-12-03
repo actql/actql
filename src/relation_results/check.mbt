@@ -40,7 +40,7 @@ fn contract_preflight(
   b : Budget,
   source : @decode.Cursor,
   root : @contract.Contract,
-  depth? : Int = 0,
+  depth~ : Int32 = 0,
 ) -> Unit raise Stop {
   let work = [(root, depth)]
   while work.pop() is Some((c, depth)) {
@@ -79,7 +79,7 @@ fn order_key(
         raise Stop({
           source: e.source,
           kind: Decode(d.kind),
-          path: d.path.copy(),
+          path: Array::from_fixed_array(d.path),
           span: d.span,
         })
       }
@@ -119,8 +119,8 @@ fn definition_fields(
   b : Budget,
   pipeline : @pipeline.CheckedPipeline,
   from : @decode.Cursor,
-  inputs : Map[Int, Map[String, @schema.Field]],
-  steps : Map[Int, Map[String, @schema.Field]],
+  inputs : Map[Int32, Map[String, @schema.Field]],
+  steps : Map[Int32, Map[String, @schema.Field]],
 ) -> (@pipeline.Target, Map[String, @schema.Field]) raise Stop {
   let from_name = decoded(@decode.text(from), from)
   valid_name(from, from_name)
@@ -222,7 +222,7 @@ fn check_impl(
   pipeline : @pipeline.CheckedPipeline,
   root : @decode.Cursor,
   limits : Limits,
-  empty_inventory? : Bool = false,
+  empty_inventory~ : Bool = false,
 ) -> CheckedResults raise Stop {
   if limits.max_results < 0 ||
     limits.max_work < 0 ||
@@ -247,10 +247,10 @@ fn check_impl(
   }
   source_preflight(b, root)
   // One schema index per referenced input/step, shared across all Results.
-  let inputs : Map[Int, Map[String, @schema.Field]] = Map([])
-  let steps : Map[Int, Map[String, @schema.Field]] = Map([])
+  let inputs : Map[Int32, Map[String, @schema.Field]] = Map([])
+  let steps : Map[Int32, Map[String, @schema.Field]] = Map([])
   let definitions : Array[ResultDefinition] = []
-  let index : Map[String, Int] = Map([])
+  let index : Map[String, Int32] = Map([])
   for name in names {
     let source = @decode.lookup(object, name).unwrap()
     spend(b, source, 1)

@@ -18,7 +18,7 @@ test "selected Native Result output ceiling backs complete long rows without wea
     let rows : Array[String] = []
     let mut refused = false
     while offset < payload.length() {
-      let end = Int::min(payload.length(), offset + 16384)
+      let end = Int32::min(payload.length(), offset + 16384)
       match
         @publication.feed_durable_result_row_frames(
           frames,

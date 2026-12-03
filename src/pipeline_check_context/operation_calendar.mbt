@@ -5,15 +5,15 @@ pub(all) enum OperationCalendarIssue {
   ForeignEnvironment
   MissingArtifact(@environment.CalendarSelection)
   Selection(@environment.CalendarSelectionIssue)
-  MissingProfile(Int, Int, Int)
-  ProfileMismatch(Int, Int, Int)
+  MissingProfile(Int32, Int32, Int32)
+  ProfileMismatch(Int32, Int32, Int32)
 }
 
 ///|
 pub struct OperationCalendarResolution {
-  stage : Int
-  producer_visit : Int
-  step : Int
+  stage : Int32
+  producer_visit : Int32
+  step : Int32
   operation : @calendar.CheckedCalendar
   selected : @environment.SelectedCalendarProfile
 }
@@ -24,15 +24,15 @@ struct ProgramOperationCalendar {
   lexical : ProgramOperationLexical
   profile : @environment.SelectedCalendarProfile?
   entries : Array[OperationCalendarResolution]
-  work : Int
+  work : Int32
 }
 
 ///|
 pub fn check_program_operation_calendar(
   lexical : ProgramOperationLexical,
   profile : @environment.SelectedCalendarProfile?,
-  max_work : Int,
-  max_resolutions : Int,
+  max_work : Int32,
+  max_resolutions : Int32,
 ) -> Result[ProgramOperationCalendar, OperationCalendarIssue] {
   if max_work < 0 || max_resolutions < 0 {
     return Err(InvalidLimits)
@@ -143,19 +143,19 @@ pub fn operation_calendar_profile(
 }
 
 ///|
-pub fn operation_calendar_count(v : ProgramOperationCalendar) -> Int {
+pub fn operation_calendar_count(v : ProgramOperationCalendar) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_calendar_at(
   v : ProgramOperationCalendar,
-  index : Int,
+  index : Int32,
 ) -> OperationCalendarResolution? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_calendar_work(v : ProgramOperationCalendar) -> Int {
+pub fn operation_calendar_work(v : ProgramOperationCalendar) -> Int32 {
   v.work
 }

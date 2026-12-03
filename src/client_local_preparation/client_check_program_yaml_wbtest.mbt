@@ -19,9 +19,9 @@ let yaml_check_values : String =
 ///|
 fn yaml_check_report(
   document : String,
-  format? : String = "yaml",
-  supplied? : String? = None,
-  scope? : String = "bound_input",
+  format~ : String = "yaml",
+  supplied~ : String? = None,
+  scope~ : String = "bound_input",
 ) -> String {
   let original = environment()
   let publication = "{\"environmentCid\":\"" +

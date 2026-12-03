@@ -69,10 +69,10 @@ pub fn admit_native_operational_estimate(
 pub fn rank_native_operational_estimate(
   dispatch : @duckdb_standard_host.StrategyHostDispatch,
   sidecar : @strategy.OperationalEstimateSidecar,
-  task : Int,
+  task : Int32,
   policy_revision : String,
   clock : @clock.NativeTrustedClock,
-  quantity? : String = "task-processing",
+  quantity~ : String = "task-processing",
 ) -> Result[@strategy.EmpiricalRanking, NativeStandardPolicyIssue] {
   let before = match clock.observe() {
     Ok(value) => value

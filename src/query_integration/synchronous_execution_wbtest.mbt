@@ -4,7 +4,7 @@ fn synchronous_test_choice(
 ) -> (
   @connector.CapabilityRegistry,
   @connector.FixedComputeChoice,
-  @connector.PreparedCompute[Int],
+  @connector.PreparedCompute[Int32],
 ) {
   let input = @strategy.captured_task_input(run, 1, 100, 10000).unwrap()
   let request = @connector.prepare_fixed_compute_request([input], {
@@ -126,7 +126,7 @@ test "both execution protocols bind immutable per-step ceiling declarations to t
     aggregate_output_ceilings=aggregate_ceilings,
   ).unwrap()
   let prepare = fn(
-    _payload : Int,
+    _payload : Int32,
   ) -> Result[(Unit, @connector.ExecutionLifecycleOperations[Unit]), Unit] {
     Err(())
   }

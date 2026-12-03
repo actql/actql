@@ -255,7 +255,7 @@ pub fn read_client_worker_resource_original(
     }
     None
   }
-  let occupation : Array[Int] = []
+  let occupation : Array[Int32] = []
   for i in 36..<39 {
     guard worker_resource_integer(fields[i]) is Some(value) &&
       value <= 2147483647L else {

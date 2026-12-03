@@ -1,11 +1,12 @@
 ///|
 // Original bounded input admission shared by the Host check and existing Node
 // preparation. This decodes DATA; it does not check a Program or issue a grant.
+#derive(Debug)
 pub(all) enum LocalProgramInputIssue {
   InvalidFormat
   SuppliedSyntax(@source.ParseError)
   SuppliedAdmission(@decode.Issue)
-} derive(Debug)
+}
 
 ///|
 pub fn admit_local_program_input(
@@ -82,7 +83,7 @@ pub fn local_parameter_input_limits() -> (@source.ParseLimits, @decode.Limits) {
 pub fn[T] admit_captured_local_parameters(
   input : T,
   reader : @source.JsonDataReader[T],
-  limits? : (@source.ParseLimits, @decode.Limits)? = None,
+  limits~ : (@source.ParseLimits, @decode.Limits)? = None,
 ) -> Result[@decode.Cursor, LocalProgramInputIssue] {
   let (source_limits, tree_limits) = match limits {
     Some(selected) => selected

@@ -3,8 +3,8 @@
 // run executes them. These never construct a started Work or authorize HTTP.
 fn local_installation_fixture(
   name : String,
-  existing? : Bool = false,
-  state_parent? : String? = None,
+  existing~ : Bool = false,
+  state_parent~ : String? = None,
 ) -> (
   NativeLocalHostConnection,
   NativeLocalSelectedFile,

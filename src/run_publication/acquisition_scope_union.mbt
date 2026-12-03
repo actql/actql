@@ -6,10 +6,10 @@
 /// including duplicates, before the bounded inventory is sorted and encoded.
 pub fn issue_combined_acquisition_scope(
   scopes : Array[PublicationContract],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if scopes.is_empty() {
     return Err(WrongScope)
@@ -93,12 +93,12 @@ pub fn issue_combined_acquisition_scope(
 pub fn source_unit_metadata_construction_geometry(
   sources : Array[RunEvidenceValue],
   inputs : Array[RunEvidenceValue],
-  rows : Array[Int],
+  rows : Array[Int32],
   retention : PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  include_union? : Bool = true,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  include_union~ : Bool = true,
 ) -> Result[
   Array[(String, @encode.EncodingConstructionGeometry)],
   AcquisitionRelationIssue,

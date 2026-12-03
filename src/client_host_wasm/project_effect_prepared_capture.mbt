@@ -16,7 +16,7 @@ fn advance_original_mock_effect_prepared_capture(
   publication : @host.ClientEffectDirectSourcesPublication,
   dependencies : @publication.CapturedEffectDependencyInventory,
   at : String,
-) -> Int {
+) -> Int32 {
   let materials = original.journal.materials
   let prepared = materials.prepared
   let request = original.effect.request

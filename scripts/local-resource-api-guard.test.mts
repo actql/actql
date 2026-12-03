@@ -8,8 +8,8 @@ import {boundedSorterAliases, isProductionMoonSource, loadLocalResourceApiSource
 const root = fileURLToPath(new URL('../', import.meta.url));
 const current = loadLocalResourceApiSources(root);
 const workspace = [
-  ['src/managed_record_storage/append_steps.mbt', 'pub fn start_append(external_workspace_slots~ : Int) -> Unit {}'],
-  ['src/managed_record_runtime/output.mbt', 'pub fn start_record_append(external_workspace_slots~ : Int) -> Unit {}'],
+  ['src/managed_record_storage/append_steps.mbt', 'pub fn start_append(external_workspace_slots~ : Int32) -> Unit {}'],
+  ['src/managed_record_runtime/output.mbt', 'pub fn start_record_append(external_workspace_slots~ : Int32) -> Unit {}'],
 ] as const;
 
 function consumer(code: string, descriptor = 'import { "actql/actql/bounded_tuple_sort" @sort }',
@@ -82,13 +82,14 @@ test('comments, literal text, test blocks, test files and test-only imports are 
 
 test('append entry points must take the caller workspace without a default', () => {
   for (const [file, declaration] of workspace) {
-    for (const replacement of ['external_workspace_slots? : Int = 0', 'external_workspace_slots? : Int',
-      'external_workspace_slots~ : Int = 0', 'external_workspace_slots : Int']) {
+    for (const replacement of ['external_workspace_slots? : Int32 = 0', 'external_workspace_slots? : Int32',
+      'external_workspace_slots~ : Int32 = 0', 'external_workspace_slots : Int32',
+      'external_workspace_slots~ : Int64']) {
       const changed = new Map<string, string>(workspace)
-        .set(file, declaration.replace('external_workspace_slots~ : Int', replacement));
+        .set(file, declaration.replace('external_workspace_slots~ : Int32', replacement));
       const issues = localResourceApiIssues(changed);
       assert.equal(issues.length, 1, replacement);
-      assert.match(issues[0], /must require external_workspace_slots~ : Int without a default/u);
+      assert.match(issues[0], /must require external_workspace_slots~ : Int32 without a default/u);
       assert.ok(issues[0].startsWith(file));
     }
   }

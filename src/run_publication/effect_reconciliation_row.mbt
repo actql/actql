@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectRowReconciliationIssue {
   Receipt(PublicationContractIssue)
   ForeignSet
@@ -8,7 +9,7 @@ pub(all) enum EffectRowReconciliationIssue {
   ForeignDispatch
   ForeignOutcome
   Encoding
-} derive(Debug)
+}
 
 ///|
 /// Admit one reconciliation observation for an unresolved row of the original
@@ -16,15 +17,15 @@ pub(all) enum EffectRowReconciliationIssue {
 /// obligations; this never authorizes another provider request.
 pub fn admit_effect_reconciliation_receipt_for_row(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   set_receipt : PublicationContract,
   member_receipt : PublicationContract,
   terminal_row_receipt : PublicationContract?,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowReconciliationIssue] {
   guard effect_preview_member_identity(preview, member_index)
     is Some(member_cid) &&

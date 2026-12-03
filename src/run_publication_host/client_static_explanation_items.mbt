@@ -38,9 +38,9 @@ fn write_static_explanation_binding(
 // declaration whose producer is missing from this map remains unprojected.
 fn static_explanation_output(
   steps : @canonical.FrozenArray[@canonical.CanonicalValue],
-  stage : Int,
+  stage : Int32,
   target : @pipeline.Target,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> (@canonical.CanonicalValue, @canonical.CanonicalValue)? raise {
   let (kind, field, ordinal) = match target {
     @pipeline.Step(step) => ("operation", "operation_ordinal", step)
@@ -75,9 +75,9 @@ fn static_explanation_output(
 fn write_static_explanation_output(
   writer : @encode.Writer,
   steps : @canonical.FrozenArray[@canonical.CanonicalValue],
-  stage : Int,
+  stage : Int32,
   target : @pipeline.Target,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> Unit raise {
   @encode.begin_object(writer)
   if static_explanation_output(steps, stage, target, remaining)
@@ -147,7 +147,7 @@ fn write_static_explanation_models(
   prepared : PreparedClientProgram,
   infers : Array[ClientInferPlanGraph],
   effect : ClientStaticEffectExplanationOriginal?,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> Unit raise {
   for component in infers {
     spend_static_explanation_work(remaining)
@@ -219,7 +219,7 @@ fn write_static_explanation_results(
   writer : @encode.Writer,
   steps : @canonical.FrozenArray[@canonical.CanonicalValue],
   graph : @strategy.CheckedDAG,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> Unit raise {
   let stages = @checked.unit_count(@strategy.graph_program(graph))
   let tasks = @strategy.graph_task_count(graph)
@@ -264,7 +264,7 @@ fn write_static_explanation_results(
 fn write_static_explanation_effect(
   writer : @encode.Writer,
   original : ClientStaticEffectExplanationOriginal,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> Unit raise {
   let declarations = original.declarations
   let effects = @checked.effect_program_static_effects(
@@ -319,7 +319,7 @@ fn write_static_explanation_mapping_fields(
   writer : @encode.Writer,
   mappings : @stage_results.EffectMappingRules,
   binding : @stage_results.EffectResultBinding,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> Unit raise {
   for index in 0..<@stage_results.effect_mapping_rule_count(mappings) {
     spend_static_explanation_work(remaining)

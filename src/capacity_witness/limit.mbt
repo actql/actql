@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Enforcement {
   Static
   UnitPreflight
@@ -6,12 +7,12 @@ pub(all) enum Enforcement {
   BeforeEffectCommit
   StreamingAtomic
   EngineAtomic
-} derive(Eq, Debug)
+}
 
 ///|
 /// Canonical limit assertions linked to arithmetic, not a runnable permission.
 struct LimitClaim {
-  nodes : Int
+  nodes : Int32
   body : LimitBody
   claims : ArithmeticClaims
   minimum : @arithmetic.CandidateMinimum
@@ -22,10 +23,10 @@ struct LimitClaim {
 
 ///|
 pub(all) struct LimitLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_candidates : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_candidates : Int32
 }
 
 ///|

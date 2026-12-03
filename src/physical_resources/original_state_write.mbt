@@ -8,27 +8,29 @@ struct OriginalStateWrite[T] {
   mut origin : T?
   mut writer : @encode.Writer?
   state : OriginalLedgerSnapshot
-  bounds : (Int, Int, Int)
-  total : Int
-  mut position : Int
+  bounds : (Int32, Int32, Int32)
+  total : Int32
+  mut position : Int32
   mut terminal : Bool
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalStateWriteIssue {
   InvalidQuantum
   Original(OriginalReadIssue)
   Resource(LedgerIssue)
   Encoding
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalStateWritePoll {
-  StateWriteContinue(work~ : Int)
-  StateWriteComplete(work~ : Int)
-  StateWriteFailed(OriginalStateWriteIssue, work~ : Int)
-} derive(Eq, Debug)
+  StateWriteContinue(work~ : Int32)
+  StateWriteComplete(work~ : Int32)
+  StateWriteFailed(OriginalStateWriteIssue, work~ : Int32)
+}
 
 ///|
 fn original_state_write_preparation_inventory(
@@ -78,7 +80,7 @@ pub fn[T] prepare_original_state_write(
   writer : @encode.Writer,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  binding_work? : Int = 0,
+  binding_work~ : Int32 = 0,
 ) -> Result[
   (FundedReadClaim[T], OriginalStateWrite[T]),
   OriginalStateWriteIssue,
@@ -150,7 +152,7 @@ pub fn[T] prepare_original_state_write(
 ///|
 fn state_write_int(
   writer : @encode.Writer,
-  value : Int,
+  value : Int32,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.string_value(writer, value.to_string())
 }
@@ -166,7 +168,7 @@ fn state_write_long(
 ///|
 fn state_write_optional_int(
   writer : @encode.Writer,
-  value : Int?,
+  value : Int32?,
 ) -> Unit raise @encode.EncodeFailure {
   match value {
     Some(value) => state_write_int(writer, value)
@@ -405,7 +407,7 @@ pub fn[T] cancel_original_state_write(value : OriginalStateWrite[T]) -> Unit {
 ///|
 pub fn[T] advance_original_state_write(
   value : OriginalStateWrite[T],
-  quantum : Int,
+  quantum : Int32,
 ) -> OriginalStateWritePoll {
   if quantum <= 0 {
     return StateWriteFailed(InvalidQuantum, work=0)
@@ -455,7 +457,7 @@ pub fn[T] advance_original_state_write(
 pub fn[T] advance_funded_read_state_write(
   claim : FundedReadClaim[T],
   origin : T,
-  quantum : Int,
+  quantum : Int32,
 ) -> OriginalStateWritePoll {
   if !physical_equal(origin, claim.descriptor.origin) {
     return StateWriteFailed(Original(ForeignOrigin), work=0)

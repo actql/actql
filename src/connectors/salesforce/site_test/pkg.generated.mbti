@@ -8,7 +8,7 @@ import {
 // Values
 pub fn salesforce_site_test_output_values() -> @execution_relation.ManagedOutputValues
 
-pub fn salesforce_site_test_receipt_rows(@execution_relation.ManagedOutputValueReceipt) -> Int
+pub fn salesforce_site_test_receipt_rows(@execution_relation.ManagedOutputValueReceipt) -> Int32
 
 // Errors
 

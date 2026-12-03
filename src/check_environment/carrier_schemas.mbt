@@ -1,11 +1,12 @@
 ///|
 pub(all) struct CarrierSchemaLimits {
-  max_work : Int
-  max_schemas : Int
+  max_work : Int32
+  max_schemas : Int32
   bodies : @graph.Limits
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CarrierSchemaIssueKind {
   InvalidLimits
   WorkLimit
@@ -16,7 +17,7 @@ pub(all) enum CarrierSchemaIssueKind {
   InvalidGraph(@graph.ReadIssue)
   InvalidRole(@carrier.Issue)
   CarrierMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct CarrierSchemaIssue {
@@ -41,14 +42,14 @@ struct SourceViewCarrier {
 
 ///|
 struct CarrierSchemas {
-  preparation_max_fields : Int
+  preparation_max_fields : Int32
   modes : SourceReadModes
   entries : Array[CarrierSchema]
   by_cid : Map[String, CarrierSchema]
-  views : Map[Int, SourceViewCarrier]
-  bytes : Int
-  nodes : Int
-  work : Int
+  views : Map[Int32, SourceViewCarrier]
+  bytes : Int32
+  nodes : Int32
+  work : Int32
 }
 
 ///|
@@ -117,9 +118,9 @@ fn carrier_records(
 fn carrier_relation_records(
   fields : @decode.Cursor,
   limits : @graph.Limits,
-  max_work : Int,
-  meter? : CarrierSchemaMeter? = None,
-) -> (@carrier.Knowledge, Int) raise CarrierStop {
+  max_work : Int32,
+  meter~ : CarrierSchemaMeter? = None,
+) -> (@carrier.Knowledge, Int32) raise CarrierStop {
   let names = @decode.object_field_names(fields).unwrap_or_else(() => {
     carrier_fail(InvalidBody, fields)
   })
@@ -196,11 +197,11 @@ fn carrier_relation_records(
 /// interpretation. It establishes types/presence only, never data or authority.
 pub fn read_relation_schema_fields(
   fields : @decode.Cursor,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
-) -> Result[(@row.Schema, Int), CarrierSchemaIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+) -> Result[(@row.Schema, Int32), CarrierSchemaIssue] {
   if max_bytes < 0 || max_nodes < 0 || max_depth < 0 || max_work < 0 {
     return Err({ kind: InvalidLimits, source: Some(fields), })
   }
@@ -222,7 +223,7 @@ pub fn read_relation_schema_fields(
 fn read_carrier_body(
   root : @decode.Cursor,
   limits : @graph.Limits,
-  max_contract_work : Int,
+  max_contract_work : Int32,
   meter : CarrierSchemaMeter,
 ) -> @carrier.Carrier raise CarrierStop {
   let count = @decode.object_length(root).unwrap_or(0)
@@ -330,10 +331,10 @@ pub fn check_carrier_schemas(
 
 ///|
 priv struct CarrierSchemaMeter {
-  mut bytes : Int
-  mut nodes : Int
-  mut work : Int
-  mut schemas : Int
+  mut bytes : Int32
+  mut nodes : Int32
+  mut work : Int32
+  mut schemas : Int32
 }
 
 ///|
@@ -342,7 +343,7 @@ priv struct CarrierSchemaMeter {
 pub fn observe_carrier_schemas(
   modes : SourceReadModes,
   limits : CarrierSchemaLimits,
-) -> (Result[CarrierSchemas, CarrierSchemaIssue], Int, Int, Int, Int) {
+) -> (Result[CarrierSchemas, CarrierSchemaIssue], Int32, Int32, Int32, Int32) {
   if limits.max_work < 0 ||
     limits.max_schemas < 0 ||
     limits.bodies.max_bytes < 0 ||
@@ -365,7 +366,7 @@ fn read_carrier_schemas(
   let entries = []
   let mut preparation_max_fields = 0
   let by_cid : Map[String, CarrierSchema] = Map([])
-  let views : Map[Int, SourceViewCarrier] = Map([])
+  let views : Map[Int32, SourceViewCarrier] = Map([])
   let key_facts : Map[String, RelationKeyFacts] = Map([])
   let score_facts : Map[String, RelationScoreFacts] = Map([])
   try {
@@ -427,7 +428,7 @@ fn read_carrier_schemas(
         Some(rows) => @carrier.field_count(rows)
         None => n
       }
-      preparation_max_fields = Int::max(preparation_max_fields, field_bound)
+      preparation_max_fields = Int32::max(preparation_max_fields, field_bound)
       let schema = { envelope, carrier, body_cid, }
       entries.push(schema)
       meter.schemas += 1
@@ -516,12 +517,12 @@ pub fn carrier_schema_modes(v : CarrierSchemas) -> SourceReadModes {
 }
 
 ///|
-pub fn carrier_schema_usage(v : CarrierSchemas) -> (Int, Int, Int, Int) {
+pub fn carrier_schema_usage(v : CarrierSchemas) -> (Int32, Int32, Int32, Int32) {
   (v.bytes, v.nodes, v.work, v.entries.length())
 }
 
 ///|
-pub fn carrier_schema_at(v : CarrierSchemas, i : Int) -> CarrierSchema? {
+pub fn carrier_schema_at(v : CarrierSchemas, i : Int32) -> CarrierSchema? {
   v.entries.get(i)
 }
 

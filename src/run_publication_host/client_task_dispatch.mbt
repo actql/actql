@@ -14,7 +14,7 @@ pub(all) enum ClientTaskDispatchIssue {
 /// and connection credentials remain trusted Site configuration.
 pub fn prepare_client_task_input_binding(
   prepared : PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[@remote.RemoteInputBinding, ClientTaskDispatchIssue] {
   let graph = prepared_client_graph(prepared)
   if task < 0 || task >= @strategy.graph_task_count(graph) {
@@ -66,11 +66,11 @@ pub fn prepare_client_task_dispatch(
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity,
-  task : Int,
-  task_attempt : Int,
+  task : Int32,
+  task_attempt : Int32,
   dispatch_id : String,
   selected : ClientValuesSiteSelection,
-  source? : ClientSourcePreparation? = None,
+  source~ : ClientSourcePreparation? = None,
 ) -> Result[@remote.DispatchRequest, ClientTaskDispatchIssue] {
   client_task_dispatch_with_input(
     prepared,
@@ -94,8 +94,8 @@ fn client_task_dispatch_with_input(
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity,
-  task : Int,
-  task_attempt : Int,
+  task : Int32,
+  task_attempt : Int32,
   dispatch_id : String,
   selected : ClientValuesSiteSelection,
   load_input : () -> Result[@remote.RemoteInputBinding, ClientTaskDispatchIssue],

@@ -1,5 +1,5 @@
 ///|
-fn join_implicit_property_context() -> Context {
+fn join_implicit_property_context() -> @query_program.Context {
   let context = implicit_property_context()
   let seed = @wire.admit(
     @source.parse_json(
@@ -68,7 +68,7 @@ test "JOIN implicit property alias matches an independent checked Program" {
       "SELECT (l.`payload`).`score`, l.id FROM objects AS l JOIN keys AS r ON l.id = r.k ORDER BY `score` NULLS LAST, id",
       "FROM objects AS l |> JOIN keys AS r ON l.id = r.k |> SELECT (l.payload).score, l.id |> ORDER BY score NULLS LAST, id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_implicit_property_context(),
       construction_limits(),
@@ -87,7 +87,7 @@ test "JOIN implicit property alias matches an independent checked Program" {
 test "JOIN implicit property alias preserves duplicate and receiver diagnostics" {
   for projection in ["(l.payload).score, (l.payload).score", "(missing).score"] {
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT " +
           projection +
@@ -113,7 +113,7 @@ test "JOIN implicit property alias reaches CTE and computed receiver checking" {
       "WITH lhs AS (SELECT id, payload FROM objects), rhs AS (SELECT k FROM keys) FROM lhs AS l |> JOIN rhs AS r ON l.id = r.k MAX_OUTPUT_ROWS 4 |> SELECT (l.payload).score, l.id |> ORDER BY score NULLS LAST, id",
       "SELECT (IF(TRUE, l.payload, NULL)).score, l.id FROM objects AS l JOIN keys AS r ON l.id = r.k ORDER BY score NULLS LAST, id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_implicit_property_context(),
       construction_limits(),

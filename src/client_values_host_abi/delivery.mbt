@@ -48,7 +48,7 @@ pub fn client_values_host_result_material_holds_wire(
 #export_name("clientValuesHostResultMaterialHoldsRevision")
 pub fn client_values_host_result_material_holds_revision(
   value : @publication.ResultMaterialHolds,
-) -> Int {
+) -> Int32 {
   @publication.result_material_holds_revision(value)
 }
 
@@ -110,7 +110,7 @@ pub fn client_values_host_publication_contract_identity_field(
 #export_name("clientValuesHostExistingDeliveryAttemptAction")
 pub fn client_values_host_existing_delivery_attempt_action(
   record : @publication.PublicationContract?,
-) -> Int {
+) -> Int32 {
   @publication.existing_delivery_attempt_action_code(
     @publication.prepare_existing_delivery_attempt(record),
   )
@@ -151,9 +151,9 @@ pub fn client_values_host_prepare_delivery_grant_usage_claim(
   grant : @publication.PublicationContract,
   existing_wire : String?,
   attempt : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.DeliveryGrantUsageClaim raise ClientValuesHostDeliveryIssue {
   match
     @publication.prepare_delivery_grant_usage_claim(
@@ -190,7 +190,7 @@ pub fn client_values_host_begin_result_access_progress() -> @publication.ResultA
 #export_name("clientValuesHostResultAccessProgressAction")
 pub fn client_values_host_result_access_progress_action(
   progress : @publication.ResultAccessProgress,
-) -> Int {
+) -> Int32 {
   @publication.result_access_progress_action_code(progress)
 }
 
@@ -245,7 +245,7 @@ pub fn client_values_host_record_result_access_grant(
 #export_name("clientValuesHostDeliveryFailureTerminalAction")
 pub fn client_values_host_delivery_failure_terminal_action(
   cancellation_observed : Bool,
-) -> Int {
+) -> Int32 {
   @publication.delivery_failure_terminal_action_code(
     @publication.prepare_delivery_failure_terminal(cancellation_observed),
   )
@@ -254,9 +254,9 @@ pub fn client_values_host_delivery_failure_terminal_action(
 ///|
 #export_name("clientValuesHostDeliveryRecordRetryAction")
 pub fn client_values_host_delivery_record_retry_action(
-  next_record : Int,
-  record_count : Int,
-) -> Int {
+  next_record : Int32,
+  record_count : Int32,
+) -> Int32 {
   @publication.delivery_record_retry_action_code(
     @publication.prepare_delivery_record_retry_step(next_record, record_count),
   )
@@ -267,25 +267,37 @@ pub fn client_values_host_delivery_record_retry_action(
 pub fn client_values_host_issue_result_read_grant(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
-  result_names : Array[String],
-  formats : Array[String],
+  result_names : FixedArray[String],
+  formats : FixedArray[String],
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int,
-  max_uses : Int,
+  max_bytes : Int32,
+  max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
   egress_admission_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise ClientValuesHostDeliveryIssue {
   match
-    @publication.issue_result_read_grant(
-      index, manifest, result_names, formats, principal_id, purpose, data_ceiling_cid,
-      max_bytes, max_uses, expires_at, authorization_context_cid, egress_admission_cid,
-      max_wire_bytes, max_nodes, max_depth,
+    @publication.issue_result_read_grant_from_views(
+      index,
+      manifest,
+      result_names.exact_view(),
+      formats.exact_view(),
+      principal_id,
+      purpose,
+      data_ceiling_cid,
+      max_bytes,
+      max_uses,
+      expires_at,
+      authorization_context_cid,
+      egress_admission_cid,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise Rejected
@@ -302,9 +314,9 @@ pub fn client_values_host_issue_delivery_attempt(
   format : String,
   attempt_id : String,
   requested_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise ClientValuesHostDeliveryIssue {
   match
     @publication.issue_delivery_attempt(
@@ -385,7 +397,7 @@ pub fn client_values_host_result_retention_clock_contract_cid(
 #export_name("clientValuesHostResultReadGrantAllowsBytes")
 pub fn client_values_host_result_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int,
+  byte_count : Int32,
 ) -> Bool {
   @publication.result_read_grant_allows_bytes(grant, byte_count)
 }
@@ -406,11 +418,11 @@ pub fn client_values_host_issue_result_delivery_receipt(
   manifest : @publication.PublicationContract,
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
-  delivered_byte_count : Int,
+  delivered_byte_count : Int32,
   delivered_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise ClientValuesHostDeliveryIssue {
   match
     @publication.issue_result_delivery_receipt(
@@ -423,22 +435,21 @@ pub fn client_values_host_issue_result_delivery_receipt(
 }
 
 ///|
-#export_name("clientValuesHostIssueDeliveryRecord")
 pub fn client_values_host_issue_delivery_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
   state : String,
-  confirmed_byte_count : Int,
+  confirmed_byte_count : Int32,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int?,
+  possible_unconfirmed_max_bytes : Int32?,
   delivered_sha256 : String?,
   receipt : @publication.PublicationContract?,
   failure_cid : String?,
   observed_at : String,
   cleanup_owner_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise ClientValuesHostDeliveryIssue {
   match
     @publication.issue_delivery_record(
@@ -459,13 +470,13 @@ pub fn client_values_host_prepare_result_delivery_success(
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   streaming : @publication.PublicationContract,
-  confirmed_bytes : Int,
+  confirmed_bytes : Int32,
   delivered_sha256 : String,
   observed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Array[@publication.PublicationContract] raise ClientValuesHostDeliveryIssue {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> FixedArray[@publication.PublicationContract] raise ClientValuesHostDeliveryIssue {
   match
     @publication.prepare_result_delivery_success(
       index, manifest, grant, attempt, streaming, confirmed_bytes, delivered_sha256,
@@ -481,14 +492,19 @@ pub fn client_values_host_prepare_result_delivery_success(
 pub fn client_values_host_prepare_result_delivery_serializer(
   format : String,
   schema_wire : String,
-  fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  fields : FixedArray[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.ResultDeliverySerializer raise ClientValuesHostDeliveryIssue {
   match
-    @publication.prepare_result_delivery_serializer(
-      format, schema_wire, fields, max_wire_bytes, max_nodes, max_depth,
+    @publication.prepare_result_delivery_serializer_from_view(
+      format,
+      schema_wire,
+      fields.exact_view(),
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise Rejected
@@ -532,11 +548,11 @@ pub fn client_values_host_finish_result_delivery(
 ///|
 #export_name("clientValuesHostPrepareDurableResultRowFrames")
 pub fn client_values_host_prepare_durable_result_row_frames(
-  max_bytes : Int,
-  max_rows : Int,
-  max_row_bytes : Int,
-  max_depth : Int,
-  max_frame_bytes : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
+  max_row_bytes : Int32,
+  max_depth : Int32,
+  max_frame_bytes : Int32,
 ) -> @publication.DurableResultRowFrames raise ClientValuesHostDeliveryIssue {
   match
     @publication.prepare_durable_result_row_frames(
@@ -552,8 +568,8 @@ pub fn client_values_host_prepare_durable_result_row_frames(
 pub fn client_values_host_feed_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
   chunk : Bytes,
-) -> Array[String] raise ClientValuesHostDeliveryIssue {
-  match @publication.feed_durable_result_row_frames(frames, chunk) {
+) -> @publication_js.JsDurableResultRows raise ClientValuesHostDeliveryIssue {
+  match @publication_js.feed_durable_result_row_frames(frames, chunk) {
     Ok(value) => value
     Err(_) => raise Rejected
   }
@@ -563,7 +579,7 @@ pub fn client_values_host_feed_durable_result_row_frames(
 #export_name("clientValuesHostFinishDurableResultRowFrames")
 pub fn client_values_host_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
-) -> Array[Int] raise ClientValuesHostDeliveryIssue {
+) -> FixedArray[Int32] raise ClientValuesHostDeliveryIssue {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(_) => raise Rejected
@@ -576,4 +592,41 @@ pub fn client_values_host_cancel_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
 ) -> Unit {
   @publication.cancel_durable_result_row_frames(frames)
+}
+
+///|
+#export_name("clientValuesHostIssueDeliveryRecord")
+pub fn client_values_host_issue_delivery_record__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract?,
+  js_arg_2 : String,
+  js_arg_3 : Int32,
+  js_arg_4 : String,
+  js_arg_5 : Int32?,
+  js_arg_6 : String?,
+  js_arg_7 : @publication.PublicationContract?,
+  js_arg_8 : String?,
+  js_arg_9 : String,
+  js_arg_10 : FixedArray[String],
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+) -> @publication.PublicationContract raise ClientValuesHostDeliveryIssue {
+  let js_boundary_export_result = client_values_host_issue_delivery_record(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    Array::from_fixed_array(js_arg_10),
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+  )
+  js_boundary_export_result
 }

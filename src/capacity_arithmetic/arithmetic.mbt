@@ -1,12 +1,14 @@
 ///|
 /// A nonnegative safe integer. This is numerical validation, not bound evidence.
-struct Value(Int64) derive(Eq, Debug)
+#derive(Eq, Debug)
+struct Value(Int64)
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidValue
   Overflow
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn read(value : Int64) -> Result[Value, Issue] {

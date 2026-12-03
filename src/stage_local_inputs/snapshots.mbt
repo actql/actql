@@ -104,7 +104,7 @@ pub fn reconcile_snapshots(
   work -= cost.work
   nodes -= cost.nodes
   text -= cost.text_bytes
-  let names : Map[String, Int] = Map([])
+  let names : Map[String, Int32] = Map([])
   for i in 0..<prepared.entries.length() {
     names[prepared.entries[i].0] = i
   }
@@ -153,12 +153,12 @@ pub fn snapshot_usage(v : CheckedSnapshots) -> Usage {
 }
 
 ///|
-pub fn snapshot_count(v : CheckedSnapshots) -> Int {
+pub fn snapshot_count(v : CheckedSnapshots) -> Int32 {
   v.bindings.length()
 }
 
 ///|
-pub fn snapshot_binding_at(v : CheckedSnapshots, i : Int) -> SnapshotBinding? {
+pub fn snapshot_binding_at(v : CheckedSnapshots, i : Int32) -> SnapshotBinding? {
   v.bindings.get(i)
 }
 

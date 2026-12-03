@@ -2,9 +2,9 @@
 priv struct PropertyNameState {
   expression : @lower.Expression
   name : String
-  index : Int
+  index : Int32
   value : Value
-  mut offset : Int
+  mut offset : Int32
   mut measured : Bool
   mut actual : String
   mut selected : Value?
@@ -48,7 +48,7 @@ fn advance_property_name(
     }
     return Ok(None)
   }
-  let end = state.offset + Int::min(64, state.name.length() - state.offset)
+  let end = state.offset + Int32::min(64, state.name.length() - state.offset)
   for index in state.offset..<end {
     if state.actual[index] != state.name[index] {
       return Err({ kind: MissingValue, expression, })

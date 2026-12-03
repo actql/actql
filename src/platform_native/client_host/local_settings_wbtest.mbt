@@ -107,7 +107,7 @@ test "Native Local reconnect cannot create state or finish partial adoption" {
 ///|
 fn local_settings_fixture(
   name : String,
-  state_parent? : String? = None,
+  state_parent~ : String? = None,
 ) -> NativeLocalAdoptionSession {
   let (path, account_name, parent, _) = local_selected_source(name)
   let writer = parent.create_writer(name + ".settings.stage", 65536L).unwrap()

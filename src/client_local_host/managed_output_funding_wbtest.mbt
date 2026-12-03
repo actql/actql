@@ -5,7 +5,7 @@ fn metered_tail_dispatch(
   value : CapturedTasksFixture,
 ) -> (
   @strategy.CapturedDAG,
-  @local_driver.LocalManagedDispatchConfiguration[Int],
+  @local_driver.LocalManagedDispatchConfiguration[Int32],
 ) {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
@@ -16,7 +16,7 @@ fn metered_tail_dispatch(
   let installed = @builtin.configured_local_module(
     @builtin.configured_host_modules(value.setup),
   ).unwrap()
-  let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int]] = [
+  let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = [
     @local_driver.local_managed_captured_relation_input(),
   ]
   let obligations = @strategy.captured_next_managed_obligations(run, 100000).unwrap()
@@ -76,8 +76,8 @@ test "actual Task output growth refusal preserves Source and returns only failed
         @resources.ExecutionLimit,
         needed,
         available,
-        policy
-      )
+        policy,
+      ),
     ) else {
     fail("expected the original typed ExecutionLimit reservation refusal")
   }
@@ -146,8 +146,8 @@ test "actual Task accepts exact output backing when a spare page cannot fit" {
             @resources.ExecutionLimit,
             needed,
             available,
-            _
-          )
+            _,
+          ),
         ) else {
         fail(
           "one-byte-short exact backing must preserve its typed ExecutionLimit",
@@ -220,7 +220,7 @@ test "small actual output completes on tight original retention despite large de
     completed: None,
   }
   let tasks : Array[LocalValuesTaskExecution?] = [None, Some(task), None]
-  let payload : Ref[Int?] = Ref(Some(1))
+  let payload : Ref[Int32?] = Ref(Some(1))
   let available = () => payload.val is Some(_)
   (operations.execute)().unwrap()
   (operations.prepare_finalization)(
@@ -307,8 +307,8 @@ test "real retention exhaustion refuses output before atomic capacity mutation" 
           @resources.RetentionLimit,
           needed,
           available,
-          policy
-        )
+          policy,
+        ),
       ) => {
         assert_true(
           needed > available && available >= 0L && policy >= available,

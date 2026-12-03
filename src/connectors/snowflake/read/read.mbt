@@ -131,11 +131,11 @@ pub struct Read {
   priv projection : @description.ReadProjection
   priv run : @rows.RowRun
   priv limits : @response.ResponseLimits
-  priv max_contract_pairs : Int
+  priv max_contract_pairs : Int32
   priv custody : ReadCustody
   priv mut transport_confirmed : Bool
   priv mut original : @response.ResultSet?
-  priv mut pages : Int
+  priv mut pages : Int32
   priv mut rows : Int64
   priv mut finished : Bool
   priv mut interrupted : Bool
@@ -146,7 +146,7 @@ pub struct Read {
 ///|
 fn valid_read_limits(
   limits : @response.ResponseLimits,
-  max_contract_pairs : Int,
+  max_contract_pairs : Int32,
 ) -> Bool {
   !(max_contract_pairs <= 0 ||
   limits.max_bytes <= 0 ||
@@ -170,7 +170,7 @@ pub fn start_accounted_read(
   transfer_bytes : Int64,
   execution_scratch : Int64,
   limits : @response.ResponseLimits,
-  max_contract_pairs : Int,
+  max_contract_pairs : Int32,
 ) -> Result[Read, ReadStartFailure] {
   // The existing response Owner still validates every received envelope. These
   // are pre-start bounds for its exact page and Common's Int-indexed capture.
@@ -238,7 +238,7 @@ pub fn adopt_managed_read(
   borrow : @rows.RowRunResponseBorrow,
   limits : @response.ResponseLimits,
   projection_limits : @description.DescriptionLimits,
-  max_contract_pairs : Int,
+  max_contract_pairs : Int32,
 ) -> Result[Read, ReadIssue] {
   if !valid_read_limits(limits, max_contract_pairs) {
     return Err(InvalidLimits)
@@ -286,7 +286,7 @@ pub fn retire_managed_read(read : Read) -> Bool {
 }
 
 ///|
-fn read_column_contract(read : Read, index : Int) -> @contract.Contract? {
+fn read_column_contract(read : Read, index : Int32) -> @contract.Contract? {
   match read.selection {
     QuerySelection(original) =>
       @rows.row_acquisition_column_contract(original, index)
@@ -320,7 +320,10 @@ fn first_values(
 ///|
 /// Charge the exact provider envelope before parsing. The response's contracts
 /// must equal the selected original metadata contracts, not just its names.
-pub fn accept_first_result(read : Read, body : Bytes) -> Result[Int, ReadIssue] {
+pub fn accept_first_result(
+  read : Read,
+  body : Bytes,
+) -> Result[Int32, ReadIssue] {
   if read.statement_bound {
     return Err(WrongStatement)
   }
@@ -343,7 +346,7 @@ fn accept_charged_first_result(
   charge : @rows.RowPageCharge,
   body : Bytes,
   expected_handle : String?,
-) -> Result[Int, ReadIssue] {
+) -> Result[Int32, ReadIssue] {
   if !read_available(read) || read.finished {
     return Err(Closed)
   }
@@ -394,9 +397,9 @@ fn accept_charged_first_result(
 /// statement handle. A partition cannot substitute metadata or a new handle.
 pub fn accept_result_partition(
   read : Read,
-  ordinal : Int,
+  ordinal : Int32,
   body : Bytes,
-) -> Result[Int, ReadIssue] {
+) -> Result[Int32, ReadIssue] {
   if read.statement_bound {
     return Err(WrongStatement)
   }
@@ -419,9 +422,9 @@ pub fn accept_result_partition(
 fn accept_charged_result_partition(
   read : Read,
   charge : @rows.RowPageCharge,
-  ordinal : Int,
+  ordinal : Int32,
   body : Bytes,
-) -> Result[Int, ReadIssue] {
+) -> Result[Int32, ReadIssue] {
   if !read_available(read) || read.finished {
     return Err(Closed)
   }
@@ -521,7 +524,7 @@ pub fn close_result_read(read : Read) -> Result[Unit, ReadIssue] {
 }
 
 ///|
-pub fn result_read_usage(read : Read) -> (Int, Int64) {
+pub fn result_read_usage(read : Read) -> (Int32, Int64) {
   (read.pages, read.rows)
 }
 
@@ -539,7 +542,7 @@ pub fn result_read_original(read : Read) -> @response.ResultSet? {
 /// advancement before close; pending cleanup never resumes capture or pages.
 pub fn advance_result_capture_cleanup(
   read : Read,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, ReadIssue] {
   if !(read.custody is Original(_)) {
     return Err(BorrowedRun)
@@ -567,7 +570,7 @@ pub fn begin_result_capture(read : Read) -> Result[Unit, ReadIssue] {
 /// transport or resource-release acknowledgement; final capture still checks it.
 pub fn advance_result_capture(
   read : Read,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), ReadIssue] {
   if !(read.custody is Original(_)) {
     return Err(BorrowedRun)

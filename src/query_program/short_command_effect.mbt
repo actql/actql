@@ -4,7 +4,7 @@
 fn resolve_short_command_effect_target(
   clause : @query.ShortCommandEffectClause,
   publication : CommandTargetPublication?,
-  max_work : Int,
+  max_work : Int32,
 ) -> ResolvedCommandTarget raise Abort {
   guard publication is Some(publication) else { raise Abort(UnsupportedEffect) }
   let selected = match
@@ -34,10 +34,10 @@ fn lower_short_command_capture(
   visible : Array[(String, String)],
   ranges : Array[(@query.NamePart, Array[(String, String)])],
   physical : Array[String],
-  max_work : Int,
-  reserved_bindings? : Array[String] = [],
-  expression_columns? : Array[(String, String)]? = None,
-  value_ranges? : Array[@query.NamePart] = [],
+  max_work : Int32,
+  reserved_bindings~ : Array[String] = [],
+  expression_columns~ : Array[(String, String)]? = None,
+  value_ranges~ : Array[@query.NamePart] = [],
 ) -> (RetainedResult, Array[Array[(String, @builder.Node)]]) raise Abort {
   let expression_visible = expression_columns.unwrap_or(visible)
   let resolve = path => {

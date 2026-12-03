@@ -4,8 +4,8 @@
 fn journal_test_bootstrap_access(
   database : @sqlite.Database,
   calls : Array[String],
-  fail_adoption? : Bool = false,
-  lose_commit_reply? : Bool = false,
+  fail_adoption~ : Bool = false,
+  lose_commit_reply~ : Bool = false,
 ) -> NativeClientJournalBootstrapAccess {
   let reads = journal_test_read_access(database, calls)
   let reads = if lose_commit_reply {

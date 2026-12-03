@@ -8,9 +8,9 @@ let local_issuer_fixture_account : Bytes = b"{\"version\":\"actql-execution-acco
 ///|
 fn local_issuer_fixture(
   name : String,
-  account_body? : Bytes = local_issuer_fixture_account,
-  issuer_wire? : String = local_issuer_fixture_wire,
-  state_parent? : String? = None,
+  account_body~ : Bytes = local_issuer_fixture_account,
+  issuer_wire~ : String = local_issuer_fixture_wire,
+  state_parent~ : String? = None,
 ) -> (NativeLocalHostConnection, String) {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let parent = @filesystem.open_private_root(root).unwrap()

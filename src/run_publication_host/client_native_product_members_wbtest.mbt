@@ -10,7 +10,7 @@ let product_inventory_fixture_1 = "{\"files\":[{\"bytes\":1,\"mode\":420,\"path\
 ///|
 fn product_inventory_fixture(
   wire : String,
-  package_name? : String = "@actql/cli-darwin-arm64",
+  package_name~ : String = "@actql/cli-darwin-arm64",
 ) -> Result[ClientNativeProductMembers, ClientNativeLocalRuntimeIssue] {
   admit_client_native_product_members(
     wire, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "darwin-arm64", package_name,

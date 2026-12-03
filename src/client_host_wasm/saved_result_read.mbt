@@ -14,14 +14,14 @@ priv struct StoredSavedResultRead {
   policy_capacity : Ref[@resources.CapacityReservation?]
   mut selection_capacity : @resources.CapacityReservation?
   mut metadata_transfer_capacity : @resources.CapacityReservation?
-  mut result_ordinal : Int
-  mut binding_ordinal : Int
+  mut result_ordinal : Int32
+  mut binding_ordinal : Int32
   mut expires_at : Int64
   mut selection : @publication.LocalSDKResultReadSelection?
   mut finite : @host.ClientLocalRunPolicyOriginal?
   mut planning : @local_run.LocalSavedReadPlan?
-  mut descriptor : Int?
-  mut reader_payload : Int?
+  mut descriptor : Int32?
+  mut reader_payload : Int32?
 }
 
 ///|
@@ -30,7 +30,7 @@ fn saved_result_read_current(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   result_name : String,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   match submission_lookup_current(value, record, configuration) {
     Err(code) => return Err(code)
     Ok(_) => ()
@@ -60,7 +60,7 @@ fn saved_result_read_current(
 ///|
 fn saved_read_request_object(
   cursor : @decode.Cursor,
-) -> Result[@decode.ObjectView, Int] {
+) -> Result[@decode.ObjectView, Int32] {
   @decode.closed_object(cursor, [
     "namespaceId", "authorityScopeCid", "runDefinitionCid", "resultName", "format",
     "attemptId", "operation",
@@ -70,7 +70,7 @@ fn saved_read_request_object(
 ///|
 fn saved_read_operation_input(
   object : @decode.ObjectView,
-) -> Result[@local_run.LocalSavedReadRequest, Int] {
+) -> Result[@local_run.LocalSavedReadRequest, Int32] {
   guard required_text(object, "resultName") is Some(result_name) &&
     !result_name.is_empty() &&
     required_text(object, "format") is Some(format) &&
@@ -92,7 +92,7 @@ fn begin_saved_result_read(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   operation : @local_run.LocalSavedReadOperation,
-) -> Result[SavedJournalReadPhase, Int] {
+) -> Result[SavedJournalReadPhase, Int32] {
   guard saved_result_projection_kind(record.kind) &&
     record.saved_result is None &&
     configuration.sdk is Some(sdk) &&
@@ -237,7 +237,7 @@ fn begin_saved_result_read(
         sdk_local_model_file_read_selection_needed(configuration, sdk)
       )
     )
-  fn select_alternate(read_cid : String) -> Result[Unit, Int] {
+  fn select_alternate(read_cid : String) -> Result[Unit, Int32] {
     guard sdk_accepted_file_read_selection_capacity(sdk)
       is Some((held, scratch)) &&
       @execution.checked_preparation_add_product(held, scratch, 1L)
@@ -266,7 +266,7 @@ fn begin_saved_result_read(
     retained.selection = Some(selected)
     Ok(())
   }
-  let alternate_issue : Ref[Int?] = Ref(None)
+  let alternate_issue : Ref[Int32?] = Ref(None)
   let admit_alternate = if can_select_file_policy {
     Some(read_cid => {
       match select_alternate(read_cid) {
@@ -459,10 +459,10 @@ fn begin_saved_result_read(
 ///|
 // The original decoder remains responsible for classifying a changed Run.
 fn observe_changed_saved_run(
-  physical : Int,
+  physical : Int32,
   original : @host.ClientJournalPhysicalRow,
-  check : () -> Result[Unit, Int],
-) -> Result[Unit, Int] {
+  check : () -> Result[Unit, Int32],
+) -> Result[Unit, Int32] {
   match
     physical_journal_row(
       physical,
@@ -485,7 +485,7 @@ fn observe_changed_saved_run(
 ///|
 // A planning turn consumes only the contracts already admitted in the
 // original Read. It has no current supplier and cannot produce coordinates.
-fn advance_saved_result_read(plan : @local_run.LocalSavedReadPlan) -> Int {
+fn advance_saved_result_read(plan : @local_run.LocalSavedReadPlan) -> Int32 {
   match plan.advance() {
     Ok(true) => 2
     Ok(false) => 1
@@ -500,8 +500,8 @@ fn finish_saved_result_read(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-  current_check : () -> Result[Unit, Int],
-) -> Result[@local_run.LocalSDKReadSource, Int] {
+  current_check : () -> Result[Unit, Int32],
+) -> Result[@local_run.LocalSDKReadSource, Int32] {
   guard record.saved_result is Some(retained) &&
     retained.planning is Some(plan) &&
     plan.context() is Some((owner, view)) &&
@@ -525,7 +525,7 @@ fn finish_saved_result_read(
         output_closed: false,
         installation: Some(installation),
         ..
-      }
+      },
     ) &&
     @host.client_local_publication_store_matches_run(
       sdk.publication_store,
@@ -606,7 +606,7 @@ fn finish_saved_delivery_observation(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if value.closing || value.runtime_closing || record.output_closed {
     return -5
   }
@@ -645,9 +645,9 @@ fn finish_saved_delivery_observation(
 /// the next source step and keeps the descriptor as a child of this Read.
 pub fn advance_saved_read_operation(
   nonce : Int64,
-  handle : Int,
-  current : Int,
-  descriptor_ticket : Int,
+  handle : Int32,
+  current : Int32,
+  descriptor_ticket : Int32,
   descriptor_copy_bytes : Int64,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
@@ -751,7 +751,7 @@ fn reobserve_saved_result_read(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   retained : StoredSavedResultRead,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   guard configuration.host_current is Some(current_handle) &&
     value.host_currents.get(current_handle) is Some(current) else {
     return Err(-32)
@@ -828,9 +828,9 @@ fn reobserve_saved_result_read(
 fn[T] with_saved_metadata_transfer(
   value : Instance,
   retained : StoredSavedResultRead,
-  bytes : Int,
-  inspect : () -> Result[T, Int],
-) -> Result[T, Int] {
+  bytes : Int32,
+  inspect : () -> Result[T, Int32],
+) -> Result[T, Int32] {
   guard retained.metadata_transfer_capacity is None else { return Err(-41) }
   let capacity = match
     @resources.reserve_capacity(value.root, 0L, 2L * bytes.to_int64() + 4096L) {
@@ -850,31 +850,31 @@ fn[T] with_saved_metadata_transfer(
 ///|
 fn rebind_saved_result_originals(
   retained : StoredSavedResultRead,
-  catalog_status : Int,
-  scan : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-  read_fence? : ((String, String) -> Result[
+  catalog_status : Int32,
+  scan : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+  read_fence~ : ((String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ])? = None,
-  read_identity? : ((String, String) -> Result[
+  read_identity~ : ((String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ])? = None,
-  read_task_slots? : (
-    (String, Int) -> Result[@host.ClientJournalPhysicalRow?, Int],
-    Int,
+  read_task_slots~ : (
+    (String, Int32) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+    Int32,
   )? = None,
-  census_ticket? : Int = 0,
-  compare_publication? : ((
-    Int,
+  census_ticket~ : Int32 = 0,
+  compare_publication~ : ((
+    Int32,
     () -> Array[@host.ClientJournalPhysicalExactRow],
-  ) -> Result[Bool, Int])? = None,
-  census_current? : (Int) -> Int64 = _ => -41L,
-  target_cancellation? : Bool = false,
-  reuse_proven_task_material? : Bool = false,
-  reuse_proven_fence_rows? : Bool = false,
-) -> Result[Unit, Int] {
+  ) -> Result[Bool, Int32])? = None,
+  census_current~ : (Int32) -> Int64 = _ => -41L,
+  target_cancellation~ : Bool = false,
+  reuse_proven_task_material~ : Bool = false,
+  reuse_proven_fence_rows~ : Bool = false,
+) -> Result[Unit, Int32] {
   if catalog_status != 1 {
     return Err(-41)
   }
@@ -978,8 +978,8 @@ fn validate_saved_delivery_source(
   parent : StoredSubmissionProjection,
   current : StoredRunConfiguration,
   retained : StoredSavedResultRead,
-  closed_read_phase? : Bool = false,
-) -> Result[Bool, Int] {
+  closed_read_phase~ : Bool = false,
+) -> Result[Bool, Int32] {
   guard retained.planning is Some(plan) && plan.is_ready() else {
     return Err(-32)
   }
@@ -1005,9 +1005,9 @@ fn observe_saved_delivery_availability(
   retained : StoredSavedResultRead,
   configuration : StoredRunConfiguration,
   original : StoredHostCurrent,
-  current : () -> Result[Unit, Int],
-  predecessor? : InstalledJournalRead? = None,
-) -> Result[@host.ClientJournalReadPoint?, Int] {
+  current : () -> Result[Unit, Int32],
+  predecessor~ : InstalledJournalRead? = None,
+) -> Result[@host.ClientJournalReadPoint?, Int32] {
   guard @host.client_saved_submission_run_identity(retained.snapshot)
     is Some((_, definition)) &&
     @host.local_sdk_delivery_deletion_fence_for_saved(
@@ -1047,10 +1047,10 @@ fn observe_saved_result_source_points(
   current : StoredRunConfiguration,
   retained : StoredSavedResultRead,
   closed_read_phase : Bool,
-  publication_predecessor? : Ref[InstalledJournalRead?]? = None,
-  borrow_delivery_source? : ((InstalledJournalRead?, InstalledJournalRead?) -> Bool)? = None,
-  initial_phase? : SavedJournalReadPhase? = None,
-) -> Result[Bool, Int] {
+  publication_predecessor~ : Ref[InstalledJournalRead?]? = None,
+  borrow_delivery_source~ : ((InstalledJournalRead?, InstalledJournalRead?) -> Bool)? = None,
+  initial_phase~ : SavedJournalReadPhase? = None,
+) -> Result[Bool, Int32] {
   guard current.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(original) &&
     saved_result_source_coordinates(retained)
@@ -1201,10 +1201,10 @@ fn observe_saved_source_point(
   table : String,
   original : @host.ClientJournalPhysicalRow,
   limit : Int64,
-  check : () -> Result[Unit, Int],
-  observe : () -> Result[Unit, Int],
-  retain? : Bool = true,
-) -> Result[@host.ClientJournalReadPoint?, Int] {
+  check : () -> Result[Unit, Int32],
+  observe : () -> Result[Unit, Int32],
+  retain~ : Bool = true,
+) -> Result[@host.ClientJournalReadPoint?, Int32] {
   let key : @host.ClientJournalPhysicalKey = {
     namespace_name: table,
     key: original.key,
@@ -1246,7 +1246,7 @@ fn retain_saved_source_point(
   table : String,
   row : @host.ClientJournalPhysicalRow,
 ) -> @host.ClientJournalReadPoint? {
-  let observed : Result[@host.ClientJournalPhysicalRow?, Int] = Ok(Some(row))
+  let observed : Result[@host.ClientJournalPhysicalRow?, Int32] = Ok(Some(row))
   entered.bind(read => {
     let (reader, stamp, _) = read
     @host.retain_client_journal_read_point(
@@ -1263,7 +1263,7 @@ fn validate_saved_result_read(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   guard record.saved_result is Some(retained) &&
     retained.planning is Some(plan) &&
     plan.is_ready() &&
@@ -1294,7 +1294,7 @@ fn validate_saved_result_read(
 fn close_saved_result_read(
   value : Instance,
   record : StoredSubmissionProjection,
-) -> Int {
+) -> Int32 {
   guard record.saved_result is Some(retained) else { return 0 }
   if retained.planning is Some(plan) {
     if !plan.close() {

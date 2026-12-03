@@ -4,7 +4,7 @@
 /// equal value identities or a caller's reconstructed entry are not witnesses.
 pub fn bound_value_declaration(
   values : BoundValues,
-  index : Int,
+  index : Int32,
 ) -> Declaration? {
   guard values.entries.get(index) is Some(value) &&
     values.declarations.entries.get(index) is Some(declaration) &&

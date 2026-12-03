@@ -2,7 +2,7 @@
 /// A synthetic describe: no real org. Admission of what the Salesforce
 /// Connector generates is checked by the existing Check Environment owners.
 fn salesforce_declaration_fixture(
-  connector_id? : String = "crm-main",
+  connector_id~ : String = "crm-main",
 ) -> @salesforce_catalog.StaticDeclaration {
   let describe = "{\"name\":\"Record__c\",\"queryable\":true,\"createable\":true,\"updateable\":true,\"fields\":[" +
     "{\"name\":\"Id\",\"type\":\"id\",\"nillable\":false,\"createable\":false,\"updateable\":false}," +
@@ -111,8 +111,8 @@ fn declaration_environment(
   contracts : Array[String],
   views : Array[String],
   mappings : Array[String],
-  host_policy? : String = "{}",
-  manifest_entries? : Array[String] = [],
+  host_policy~ : String = "{}",
+  manifest_entries~ : Array[String] = [],
 ) -> (String, String) {
   let manifest = if manifest_entries.is_empty() {
     ""

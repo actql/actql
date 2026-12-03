@@ -16,17 +16,18 @@ pub let add_comment_mutation : String = "mutation ActqlAddComment($subjectId: ID
 
 ///|
 /// GitHub's documented maximum comment body length, in characters.
-pub let max_comment_characters : Int = 65536
+pub let max_comment_characters : Int32 = 65536
 
 ///|
 /// The existing global-node-ID request bound, in UTF-16 units.
-pub let max_comment_subject_units : Int = 256
+pub let max_comment_subject_units : Int32 = 256
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CommentRequestIssue {
   InvalidSubjectId
   InvalidBody
-} derive(Eq, Debug)
+}
 
 ///|
 fn valid_subject_id(subject_id : String) -> Bool {
@@ -44,8 +45,8 @@ pub fn comment_subject_request(
   Ok(
     (
       {
-        "query": comment_subject_query.to_json(),
-        "variables": { "id": subject_id.to_json() },
+        "query": Json(comment_subject_query),
+        "variables": { "id": Json(subject_id) },
       } : Json).stringify(),
   )
 }
@@ -70,22 +71,20 @@ pub fn add_comment_request(
   Ok(
     (
       {
-        "query": add_comment_mutation.to_json(),
-        "variables": {
-          "subjectId": subject_id.to_json(),
-          "body": body.to_json(),
-        },
+        "query": Json(add_comment_mutation),
+        "variables": { "subjectId": Json(subject_id), "body": Json(body) },
       } : Json).stringify(),
   )
 }
 
 ///|
 /// The Issue a subject check resolved.
+#derive(Eq, Debug)
 pub(all) struct CommentSubject {
   node_id : String
   number : Int64
   repository : GraphqlRepository
-} derive(Eq, Debug)
+}
 
 ///|
 /// Project a subject check. The subject is accepted only when it is that
@@ -151,12 +150,13 @@ pub fn project_comment_subject_response(
 /// The settled meaning of one comment exchange. Only a documented success or
 /// a documented refusal settles the row; every other observation leaves the
 /// send unknown, and nothing here infers success from content.
+#derive(Eq, Debug)
 pub(all) enum CommentOutcome {
   Created(id~ : Int64, node_id~ : String)
-  Refused(status~ : Int)
+  Refused(status~ : Int32)
   Rejected(kind~ : String)
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
 /// Classify a comment mutation response.
@@ -172,7 +172,7 @@ pub(all) enum CommentOutcome {
 /// - 403/404/410/422 without rate-limit evidence: refused, as for REST.
 /// - Anything else, including a reply naming another subject: unknown.
 pub fn classify_comment_response(
-  status : Int,
+  status : Int32,
   headers : HeaderObservation,
   body : Bytes,
   limits : PageLimits,

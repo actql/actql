@@ -1,15 +1,15 @@
 ///|
 fn registration_local_groups_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let (parent, owner, input) = registration_local_index_fixture(current~)
-  inspect_program_check_source_local_index(owner).unwrap()
-  prepare_program_check_source_local_index(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_index(owner).unwrap()
+  inspect_program_check_source_local_index(owner)
+  prepare_program_check_source_local_index(owner) |> ignore
+  reconcile_program_check_source_local_index(owner)
   (parent, owner, input)
 }
 
@@ -43,7 +43,9 @@ test "same parent funds both Local groups quotation and bodies without replaying
         limits.execution_bytes - before.1 - 1248L + 1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_local_groups(owner)
+    let refused = Ok(prepare_program_check_source_local_groups(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -72,7 +74,10 @@ test "same parent funds both Local groups quotation and bodies without replaying
       },
     ).unwrap()
     assert_true(
-      prepare_program_check_source_local_groups(owner) is Err(Capacity(_)),
+      (Ok(prepare_program_check_source_local_groups(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(Capacity(_)),
     )
     assert_true(owner.phase == SourceLocalGroupsQuoted)
     let quote = owner.source_body_quote.unwrap()
@@ -96,7 +101,9 @@ test "same parent funds both Local groups quotation and bodies without replaying
         limits.execution_bytes - quoted.1 - quote.0 + 1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_local_groups(owner)
+    let refused = Ok(prepare_program_check_source_local_groups(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -107,7 +114,7 @@ test "same parent funds both Local groups quotation and bodies without replaying
     assert_true(physical_equal(owner.source_body_quote.unwrap(), quote))
     @resources.settle_capacity(parent.ledger, body_short).unwrap()
     assert_eq(
-      prepare_program_check_source_local_groups(owner).unwrap(),
+      prepare_program_check_source_local_groups(owner),
       RegistrationLocal,
     )
     // The authored fixture has two Stage groups and zero remote entries.
@@ -126,7 +133,10 @@ test "same parent funds both Local groups quotation and bodies without replaying
       is Some(LocalEnvironmentDeclaration),
     )
     assert_true(
-      prepare_program_check_source_local_groups(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_local_groups(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -137,18 +147,15 @@ test "same parent funds both Local groups quotation and bodies without replaying
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_local_groups(owner).unwrap()
+    reconcile_program_check_source_local_groups(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + quote.1, before.1 + quote.1)),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -180,19 +187,30 @@ test "Local groups funding keeps original custody when current stops between quo
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
-    if prepare_program_check_source_local_groups(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_source_local_groups(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })
   armed.val = true
   assert_true(
-    prepare_program_check_source_local_groups(owner)
+    (Ok(prepare_program_check_source_local_groups(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -207,6 +225,6 @@ test "Local groups funding keeps original custody when current stops between quo
     @context.source_registration_local_phase(read)
     is Some(LocalEnvironmentGroups),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

@@ -15,9 +15,9 @@ fn read_collection_units(
 // The preserving metadata parser and normalizing schema parser are distinct
 // original operations. This inventory neither parses nor admits their input.
 fn read_decoded_construction(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   normalize_keys : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
@@ -49,9 +49,9 @@ fn read_decoded_construction(
 
 ///|
 fn read_writer_units(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
@@ -78,12 +78,12 @@ fn read_writer_units(
 /// base64 comparison are included here. Host Environment parsing/merging is a
 /// separate constructor on that same parent, not part of this native quote.
 pub fn read_declaration_construction_capacity(
-  body_bytes : Int,
-  encoded_units : Int,
-  target_units : Int,
-  resource_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  body_bytes : Int32,
+  encoded_units : Int32,
+  target_units : Int32,
+  resource_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   description : DescriptionLimits,
   declaration : @rows.RowDeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -107,9 +107,9 @@ pub fn read_declaration_construction_capacity(
   // output/frame allocation. Thus these bounds may cap parser/writer work.
   // Raw declaration assembly below is separately counted WITHOUT a node cap:
   // constructing a Json template precedes its bounded writer's admission.
-  let b = Int::max(1, body_bytes)
-  let n = Int::min(b, description.max_nodes)
-  let f = Int::min(b, description.max_fields)
+  let b = Int32::max(1, body_bytes)
+  let n = Int32::min(b, description.max_nodes)
+  let f = Int32::min(b, description.max_fields)
   let names = target_units.to_int64() +
     resource_units.to_int64() +
     connector_units.to_int64() +

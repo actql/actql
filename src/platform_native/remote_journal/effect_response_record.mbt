@@ -42,7 +42,7 @@ pub fn effect_response_record_fields(
   metadata : Bytes,
   body : Bytes,
   max_body_bytes : Int64,
-) -> (String, Int)? {
+) -> (String, Int32)? {
   if max_body_bytes < 0L ||
     body.length().to_int64() > max_body_bytes ||
     metadata.length() != 140 {

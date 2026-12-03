@@ -5,7 +5,7 @@ test "public index geometry measures the actual sealed issuer including its iden
   let (attempt, _) = observed_commit_test_pair(fixture)
   let bindings = [originals[13]]
   let at = "2026-09-17T00:00:02.000Z"
-  let geometry = public_index_entry_construction_geometry(
+  let geometry = @run_publication.public_index_entry_construction_geometry(
     originals[0],
     originals[1],
     originals[2],
@@ -19,7 +19,7 @@ test "public index geometry measures the actual sealed issuer including its iden
     4096,
     32,
   ).unwrap()
-  let issued = issue_public_index_entry(
+  let issued = @run_publication.issue_public_index_entry(
     originals[0],
     originals[1],
     originals[2],
@@ -34,7 +34,7 @@ test "public index geometry measures the actual sealed issuer including its iden
     geometry.depth,
   ).unwrap()
   assert_eq(
-    @utf8.encode(publication_contract_json(issued)).length(),
+    @utf8.encode(@run_publication.publication_contract_json(issued)).length(),
     geometry.bytes,
   )
   assert_eq(geometry.fields, 13)
@@ -43,7 +43,7 @@ test "public index geometry measures the actual sealed issuer including its iden
   // One object, thirteen value fields (one array), and one binding item.
   assert_eq(geometry.nodes, 15)
   assert_true(
-    public_index_entry_construction_geometry(
+    @run_publication.public_index_entry_construction_geometry(
       originals[0],
       originals[1],
       originals[2],
@@ -60,7 +60,7 @@ test "public index geometry measures the actual sealed issuer including its iden
     is Err(CommitIssuanceEncoding),
   )
   assert_true(
-    public_index_entry_construction_geometry(
+    @run_publication.public_index_entry_construction_geometry(
       originals[0],
       originals[1],
       originals[2],
@@ -77,7 +77,7 @@ test "public index geometry measures the actual sealed issuer including its iden
     is Err(CommitIssuanceEncoding),
   )
   assert_true(
-    public_index_entry_construction_geometry(
+    @run_publication.public_index_entry_construction_geometry(
       originals[0],
       originals[1],
       originals[2],
@@ -93,7 +93,9 @@ test "public index geometry measures the actual sealed issuer including its iden
     )
     is Err(CommitIssuanceEncoding),
   )
-  let (retained, workspace) = publication_wire_construction_inventory(geometry).unwrap()
+  let (retained, workspace) = @run_publication.publication_wire_construction_inventory(
+    geometry,
+  ).unwrap()
   assert_true(retained.record_headers > 0L && retained.owned_utf16_units > 0L)
   assert_true(workspace.record_headers > retained.record_headers)
   assert_true(workspace.owned_wire_bytes >= geometry.bytes.to_int64())
@@ -107,7 +109,7 @@ test "public index measurement preserves nominal mismatches and binding occurren
   let (attempt, _) = observed_commit_test_pair(fixture)
   let at = "2026-09-17T00:00:02.000Z"
   assert_true(
-    public_index_entry_construction_geometry(
+    @run_publication.public_index_entry_construction_geometry(
       o[1],
       o[1],
       o[2],
@@ -124,7 +126,7 @@ test "public index measurement preserves nominal mismatches and binding occurren
     is Err(CommitIssuanceWrongContract),
   )
   assert_true(
-    public_index_entry_construction_geometry(
+    @run_publication.public_index_entry_construction_geometry(
       o[0],
       o[1],
       o[2],
@@ -140,7 +142,7 @@ test "public index measurement preserves nominal mismatches and binding occurren
     )
     is Err(CommitIssuanceInventoryMismatch),
   )
-  let other_request = issue_publication_request(
+  let other_request = @run_publication.issue_publication_request(
     o[0],
     [o[8]],
     "namespace-雪\"\\",
@@ -152,7 +154,7 @@ test "public index measurement preserves nominal mismatches and binding occurren
     4096,
     32,
   ).unwrap()
-  let other_attempt = issue_publication_attempt(
+  let other_attempt = @run_publication.issue_publication_attempt(
     other_request,
     o[0],
     "other-attempt",
@@ -164,7 +166,7 @@ test "public index measurement preserves nominal mismatches and binding occurren
     32,
   ).unwrap()
   assert_true(
-    public_index_entry_construction_geometry(
+    @run_publication.public_index_entry_construction_geometry(
       o[0],
       o[1],
       o[2],
@@ -180,7 +182,7 @@ test "public index measurement preserves nominal mismatches and binding occurren
     )
     is Err(CommitIssuanceReferenceMismatch("attempt.publication_request_cid")),
   )
-  let geometry = public_index_entry_construction_geometry(
+  let geometry = @run_publication.public_index_entry_construction_geometry(
     o[0],
     o[1],
     o[2],
@@ -194,7 +196,7 @@ test "public index measurement preserves nominal mismatches and binding occurren
     4096,
     32,
   ).unwrap()
-  let issued = issue_public_index_entry(
+  let issued = @run_publication.issue_public_index_entry(
     o[0],
     o[1],
     o[2],
@@ -209,7 +211,7 @@ test "public index measurement preserves nominal mismatches and binding occurren
     32,
   ).unwrap()
   assert_eq(
-    @utf8.encode(publication_contract_json(issued)).length(),
+    @utf8.encode(@run_publication.publication_contract_json(issued)).length(),
     geometry.bytes,
   )
   fixture.preparation.cancel()

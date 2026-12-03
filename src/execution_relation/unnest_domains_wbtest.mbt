@@ -43,7 +43,7 @@ fn unnest_domain_owner(item : @contract.Contract) -> @lower.BoundPrepared {
 }
 
 ///|
-fn unnest_domain_column(names : Array[String], wanted : String) -> Int {
+fn unnest_domain_column(names : Array[String], wanted : String) -> Int32 {
   for index, name in names {
     if name == wanted {
       return index

@@ -79,7 +79,8 @@ function fixture(t: TestContext) {
   // Actual external execution uses a separately compiled packed fixture.
   for (const path of ['connector_sdk', 'physical_host', 'physical_host_dispatch', 'execution_relation',
     'physical_strategy', 'physical_strategy_host', 'physical_resources', 'encode_core', 'run_publication',
-    'run_publication_host', 'publication_payload', 'execution_site', 'remote_site_protocol',
+    'run_publication_js', 'run_publication_host', 'publication_payload', 'execution_site',
+    'remote_site_protocol',
     'remote_credential', 'remote_bundle', 'physical_manifest', 'effect_application', 'remote_transfer']) {
     put(join(modules[0].root, 'src', path, 'moon.pkg'), 'supported_targets = "js"\n');
   }

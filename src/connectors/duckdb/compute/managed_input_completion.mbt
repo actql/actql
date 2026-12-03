@@ -9,7 +9,7 @@ struct ManagedInputDuckDBCompletion[T] {
     (@execution.ManagedOutputValueReceipt, @execution.ManagedRetainedOutput[T]),
     T,
   ]?
-  state : Ref[Int]
+  state : Ref[Int32]
   mut authorize : (() -> Bool)?
   mut input_available : (() -> Bool)?
   mut completing : Bool
@@ -23,8 +23,8 @@ pub fn[T] prepare_managed_input_duckdb_completion(
   generated : @execution.CompletionPreparation,
   profile : @execution.ManagedExecutionProfile,
   limits : DuckDBComputeLimits,
-  max_rows : Int,
-  max_value_bytes : Int,
+  max_rows : Int32,
+  max_value_bytes : Int32,
   authorize : () -> Bool,
   transport_matches : (@execution.ManagedOutputValueReceipt) -> Bool,
 ) -> Result[ManagedInputDuckDBCompletion[T], DuckDBComputeIssue] {

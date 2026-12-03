@@ -3,86 +3,86 @@
 ///|
 /// Fixture owner: query_integration/physical_graph_wbtest.mbt
 fn captured_graph_fixture(
-  duplicate_capture? : Ref[@strategy.CapturedDAG?]? = None,
-  checked_program? : @program_check.CheckedProgram? = None,
-  dag_two_consumers_of_compute_a? : Bool = false,
-  count? : Bool = false,
-  count_filter_chain? : Bool = false,
-  keyed_count_filter_chain? : Bool = false,
-  window_filter_chain? : Bool = false,
-  unpivot_filter_chain? : Bool = false,
-  dedupe_filter_chain? : Bool = false,
-  collections? : Bool = false,
-  join? : Bool = false,
-  self_join? : Bool = false,
-  numeric_dag? : Bool = false,
-  numeric_materializing_group? : Bool = false,
-  sort_take? : Bool = false,
-  values? : Bool = false,
-  local_values_two_consumer_chain? : Bool = false,
-  local_values_two_consumer_filter? : Bool = false,
-  local_values_two_consumer_assert? : Bool = false,
-  local_values_two_consumer_assert_unique? : Bool = false,
-  local_values_two_consumer_sort_take? : Bool = false,
-  local_values_two_consumer_relation_variant? : String = "",
-  local_values_managed_variant? : String = "",
-  local_values_group_chain? : Bool = false,
-  local_values_group_variant? : String = "keyed",
-  local_values_window_chain? : Bool = false,
-  local_values_window_variant? : String = "fixed",
-  local_values_window_group_chain? : Bool = false,
-  local_values_window_group_variant? : String = "fixed_keyed",
-  local_values_lag_chain? : Bool = false,
-  local_values_lag_variant? : String = "literal",
-  local_values_watermark_chain? : Bool = false,
-  local_values_watermark_variant? : String = "fixed_mark",
-  local_carrier_events_chain? : Bool = false,
-  local_carrier_events_variant? : String = "watermark",
-  local_carrier_graph_chain? : Bool = false,
-  local_carrier_graph_variant? : String = "current_filter",
-  local_time_series_chain? : Bool = false,
-  local_carrier_vectors_chain? : Bool = false,
-  local_carrier_vectors_variant? : String = "normalize",
-  local_supplied_ranking_chain? : Bool = false,
-  local_supplied_relation_chain? : Bool = false,
-  local_supplied_relation_variant? : String = "baseline",
-  local_supplied_ranking_policy? : String = "\"max\"",
-  local_vector_expression_chain? : Bool = false,
-  local_values_analytic_chain? : Bool = false,
-  local_values_analytic_variant? : String = "baseline",
-  local_values_append_chain? : Bool = false,
-  local_values_append_variant? : String = "local",
-  local_values_cross_chain? : Bool = false,
-  local_values_cross_direct? : Bool = false,
-  local_values_cross_external_chain? : Bool = false,
-  local_values_cross_external_filter? : Bool = false,
-  local_values_cross_singleton? : Bool = false,
-  local_values_cross_output_guard? : Int? = None,
-  local_values_set_operation? : String = "",
-  local_values_set_duplicates? : String = "all",
-  local_values_join_chain? : Bool = false,
-  local_values_join_kind? : String = "inner",
-  local_values_join_imported_full? : Bool = false,
-  local_values_interval_chain? : Bool = false,
-  local_values_asof_chain? : Bool = false,
-  local_values_sequence_chain? : Bool = false,
-  local_values_nest_chain? : Bool = false,
-  local_values_nest_unwrap_chain? : Bool = false,
-  local_relation_family_suffix? : Bool = false,
-  local_values_unary_chain? : String? = None,
-  local_select_qualified_chain? : Bool = false,
-  linear_compute_stages? : Int = 0,
-  preparation_work? : Int = 1000,
-  join_steps? : Array[Int] = [0],
-  managed_publication? : Bool = false,
-  nullable? : Bool = false,
-  rows? : Array[String]? = None,
-  retention? : @mock.MockRetentionLimits = query_retention_limits(),
-  ledger_limits? : @resources.LedgerLimits? = None,
-  original_ledger? : @resources.Ledger? = None,
-  compute_filter? : String = "id > 2",
-  parameter_json? : String = "{\"minimum\":1}",
-  supplied_local_rows? : Array[(Int, Int, Array[String])] = [],
+  duplicate_capture~ : Ref[@strategy.CapturedDAG?]? = None,
+  checked_program~ : @program_check.CheckedProgram? = None,
+  dag_two_consumers_of_compute_a~ : Bool = false,
+  count~ : Bool = false,
+  count_filter_chain~ : Bool = false,
+  keyed_count_filter_chain~ : Bool = false,
+  window_filter_chain~ : Bool = false,
+  unpivot_filter_chain~ : Bool = false,
+  dedupe_filter_chain~ : Bool = false,
+  collections~ : Bool = false,
+  join~ : Bool = false,
+  self_join~ : Bool = false,
+  numeric_dag~ : Bool = false,
+  numeric_materializing_group~ : Bool = false,
+  sort_take~ : Bool = false,
+  values~ : Bool = false,
+  local_values_two_consumer_chain~ : Bool = false,
+  local_values_two_consumer_filter~ : Bool = false,
+  local_values_two_consumer_assert~ : Bool = false,
+  local_values_two_consumer_assert_unique~ : Bool = false,
+  local_values_two_consumer_sort_take~ : Bool = false,
+  local_values_two_consumer_relation_variant~ : String = "",
+  local_values_managed_variant~ : String = "",
+  local_values_group_chain~ : Bool = false,
+  local_values_group_variant~ : String = "keyed",
+  local_values_window_chain~ : Bool = false,
+  local_values_window_variant~ : String = "fixed",
+  local_values_window_group_chain~ : Bool = false,
+  local_values_window_group_variant~ : String = "fixed_keyed",
+  local_values_lag_chain~ : Bool = false,
+  local_values_lag_variant~ : String = "literal",
+  local_values_watermark_chain~ : Bool = false,
+  local_values_watermark_variant~ : String = "fixed_mark",
+  local_carrier_events_chain~ : Bool = false,
+  local_carrier_events_variant~ : String = "watermark",
+  local_carrier_graph_chain~ : Bool = false,
+  local_carrier_graph_variant~ : String = "current_filter",
+  local_time_series_chain~ : Bool = false,
+  local_carrier_vectors_chain~ : Bool = false,
+  local_carrier_vectors_variant~ : String = "normalize",
+  local_supplied_ranking_chain~ : Bool = false,
+  local_supplied_relation_chain~ : Bool = false,
+  local_supplied_relation_variant~ : String = "baseline",
+  local_supplied_ranking_policy~ : String = "\"max\"",
+  local_vector_expression_chain~ : Bool = false,
+  local_values_analytic_chain~ : Bool = false,
+  local_values_analytic_variant~ : String = "baseline",
+  local_values_append_chain~ : Bool = false,
+  local_values_append_variant~ : String = "local",
+  local_values_cross_chain~ : Bool = false,
+  local_values_cross_direct~ : Bool = false,
+  local_values_cross_external_chain~ : Bool = false,
+  local_values_cross_external_filter~ : Bool = false,
+  local_values_cross_singleton~ : Bool = false,
+  local_values_cross_output_guard~ : Int32? = None,
+  local_values_set_operation~ : String = "",
+  local_values_set_duplicates~ : String = "all",
+  local_values_join_chain~ : Bool = false,
+  local_values_join_kind~ : String = "inner",
+  local_values_join_imported_full~ : Bool = false,
+  local_values_interval_chain~ : Bool = false,
+  local_values_asof_chain~ : Bool = false,
+  local_values_sequence_chain~ : Bool = false,
+  local_values_nest_chain~ : Bool = false,
+  local_values_nest_unwrap_chain~ : Bool = false,
+  local_relation_family_suffix~ : Bool = false,
+  local_values_unary_chain~ : String? = None,
+  local_select_qualified_chain~ : Bool = false,
+  linear_compute_stages~ : Int32 = 0,
+  preparation_work~ : Int32 = 1000,
+  join_steps~ : Array[Int32] = [0],
+  managed_publication~ : Bool = false,
+  nullable~ : Bool = false,
+  rows~ : Array[String]? = None,
+  retention~ : @mock.MockRetentionLimits = query_retention_limits(),
+  ledger_limits~ : @resources.LedgerLimits? = None,
+  original_ledger~ : @resources.Ledger? = None,
+  compute_filter~ : String = "id > 2",
+  parameter_json~ : String = "{\"minimum\":1}",
+  supplied_local_rows~ : Array[(Int32, Int32, Array[String])] = [],
 ) -> (@strategy.CapturedDAG, @mock.MockQueryIssuer) raise {
   let program = match checked_program {
     Some(program) => program
@@ -381,9 +381,9 @@ fn input_cursor(text : String) -> @decode.Cursor {
 fn join_graph_capacity_material(
   environment : @environment.WireEnvironment,
   stage : String,
-  steps? : Array[Int] = [0],
-  proofs? : Array[@wire.ProgramProofClaim] = [],
-  candidates? : Array[@wire.ProgramProofClaim] = [],
+  steps~ : Array[Int32] = [0],
+  proofs~ : Array[@wire.ProgramProofClaim] = [],
+  candidates~ : Array[@wire.ProgramProofClaim] = [],
 ) -> @context.StageCapacityInput raise {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {
@@ -463,7 +463,7 @@ fn join_graph_capacity_material(
 
 ///|
 /// Fixture owner: query_integration/query_checked_program_wbtest.mbt
-fn linear_compute_program(count : Int) -> String raise {
+fn linear_compute_program(count : Int32) -> String raise {
   if count < 1 || count > 32 {
     fail("invalid linear compute fixture")
   }
@@ -488,7 +488,7 @@ fn linear_compute_program(count : Int) -> String raise {
 
 ///|
 /// Fixture owner: query_integration/local_carrier_events_wbtest.mbt
-fn local_carrier_events_program(variant? : String = "watermark") -> String {
+fn local_carrier_events_program(variant~ : String = "watermark") -> String {
   let dedupe = variant == "dedupe" || variant == "dedupe_filter"
   let window = variant == "window_fixed" ||
     variant == "window_fixed_filter" ||
@@ -715,13 +715,13 @@ fn local_carrier_graph_environment(
 ///|
 /// Fixture owner: query_integration/graph_fixture_helpers_wbtest.mbt
 // Current keyed Graph fixtures only. Retired tuple fixtures are retained in Git.
-fn local_carrier_graph_program(variant? : String = "current_filter") -> String {
+fn local_carrier_graph_program(variant~ : String = "current_filter") -> String {
   current_graph_relation_program(variant)
 }
 
 ///|
 /// Fixture owner: query_integration/local_carrier_vectors_wbtest.mbt
-fn local_carrier_vectors_program(variant? : String = "normalize") -> String {
+fn local_carrier_vectors_program(variant~ : String = "normalize") -> String {
   if variant == "ranking_max" ||
     variant == "ranking_weighted" ||
     variant == "ranking_rrf" ||
@@ -1181,7 +1181,7 @@ fn local_select_qualified_program() -> String {
 
 ///|
 /// Fixture owner: query_integration/local_carrier_vectors_wbtest.mbt
-fn local_supplied_ranking_program(policy? : String = "\"max\"") -> String {
+fn local_supplied_ranking_program(policy~ : String = "\"max\"") -> String {
   let input = "{\"carrier\":\"relation\",\"schema\":{" +
     "\"id\":{\"type\":\"number\",\"nullable\":false}," +
     "\"q\":{\"type\":\"number\",\"nullable\":false}," +
@@ -2674,7 +2674,7 @@ fn physical_graph_owners(
 /// Fixture owner: query_integration/engine_fixtures_wbtest.mbt
 fn prepared_sequence(
   owner : @lower.BoundPrepared,
-  prefix_end? : Int? = None,
+  prefix_end~ : Int32? = None,
 ) -> @lower.PreparedSequence {
   let limits : @lower.SequenceLimits = {
     max_steps: 100,
@@ -2704,9 +2704,9 @@ fn query_capacity_proof(
   law : String,
   value : Int64,
   derivation : String,
-  inputs? : Array[String] = [],
-  step? : Int = 0,
-  unit? : String = "rows",
+  inputs~ : Array[String] = [],
+  step~ : Int32 = 0,
+  unit~ : String = "rows",
 ) -> @wire.ProgramProofClaim {
   let proof_inputs = inputs.copy()
   proof_inputs.sort()
@@ -2775,8 +2775,8 @@ fn query_capture_limits() -> @planning.QueryEvidenceLimits {
 /// Fixture owner: query_integration/query_catalog_fixture_wbtest.mbt
 fn query_catalog_from_wire(
   wire : String,
-  expected? : String = "sha256:8b7d6e867b4078f8ec1440aff53de9c73e980058b65827ec9a28707fcf5106d3",
-  analytic? : Bool = false,
+  expected~ : String = "sha256:8b7d6e867b4078f8ec1440aff53de9c73e980058b65827ec9a28707fcf5106d3",
+  analytic~ : Bool = false,
 ) -> @environment.SourceRequestContracts {
   let expected = if analytic {
     "sha256:bab3f460743379f098af60441c3f95ef75dfaea2caf462c4115792a1141d1c19"
@@ -2840,8 +2840,8 @@ fn query_catalog_from_wire(
 ///|
 /// Fixture owner: query_integration/query_checked_limits_wbtest.mbt
 fn query_checked_limits(
-  stage_count : Int,
-  parameter_count? : Int = 1,
+  stage_count : Int32,
+  parameter_count~ : Int32 = 1,
 ) -> @program_check.CompileLimits {
   {
     work: 100000000,
@@ -2875,82 +2875,82 @@ fn query_checked_limits(
 ///|
 /// Fixture owner: query_integration/query_checked_program_wbtest.mbt
 fn query_checked_program_fixture(
-  program_text? : String? = None,
-  nullable? : Bool = false,
-  catalog? : @environment.SourceRequestContracts? = None,
-  dag? : Bool = false,
-  dag_two_consumers_of_compute_a? : Bool = false,
-  dag_count? : Bool = false,
-  dag_count_filter_chain? : Bool = false,
-  dag_keyed_count_filter_chain? : Bool = false,
-  dag_window_filter_chain? : Bool = false,
-  dag_unpivot_filter_chain? : Bool = false,
-  dag_dedupe_filter_chain? : Bool = false,
-  dag_collections? : Bool = false,
-  dag_join? : Bool = false,
-  self_join? : Bool = false,
-  numeric_dag? : Bool = false,
-  numeric_materializing_group? : Bool = false,
-  sort_take? : Bool = false,
-  dag_values? : Bool = false,
-  local_values_two_consumer_chain? : Bool = false,
-  local_values_two_consumer_filter? : Bool = false,
-  local_values_two_consumer_assert? : Bool = false,
-  local_values_two_consumer_assert_unique? : Bool = false,
-  local_values_two_consumer_sort_take? : Bool = false,
-  local_values_two_consumer_relation_variant? : String = "",
-  local_values_managed_variant? : String = "",
-  local_values_group_chain? : Bool = false,
-  local_values_group_variant? : String = "keyed",
-  local_values_window_chain? : Bool = false,
-  local_values_window_variant? : String = "fixed",
-  local_values_window_group_chain? : Bool = false,
-  local_values_window_group_variant? : String = "fixed_keyed",
-  local_values_lag_chain? : Bool = false,
-  local_values_lag_variant? : String = "literal",
-  local_values_watermark_chain? : Bool = false,
-  local_values_watermark_variant? : String = "fixed_mark",
-  local_carrier_events_chain? : Bool = false,
-  local_carrier_events_variant? : String = "watermark",
-  local_carrier_graph_chain? : Bool = false,
-  local_carrier_graph_variant? : String = "current_filter",
-  local_time_series_chain? : Bool = false,
-  local_carrier_vectors_chain? : Bool = false,
-  local_carrier_vectors_variant? : String = "normalize",
-  local_supplied_ranking_chain? : Bool = false,
-  local_supplied_relation_chain? : Bool = false,
-  local_supplied_relation_variant? : String = "baseline",
-  local_supplied_ranking_policy? : String = "\"max\"",
-  local_vector_expression_chain? : Bool = false,
-  local_values_analytic_chain? : Bool = false,
-  local_values_analytic_variant? : String = "baseline",
-  local_values_append_chain? : Bool = false,
-  local_values_append_variant? : String = "local",
-  local_values_cross_chain? : Bool = false,
-  local_values_cross_direct? : Bool = false,
-  local_values_cross_external_chain? : Bool = false,
-  local_values_cross_external_filter? : Bool = false,
-  local_values_cross_singleton? : Bool = false,
-  local_values_cross_output_guard? : Int? = None,
-  local_values_set_operation? : String = "",
-  local_values_set_duplicates? : String = "all",
-  local_values_join_chain? : Bool = false,
-  local_values_join_kind? : String = "inner",
-  local_values_join_imported_full? : Bool = false,
-  local_values_interval_chain? : Bool = false,
-  local_values_asof_chain? : Bool = false,
-  local_values_sequence_chain? : Bool = false,
-  local_values_nest_chain? : Bool = false,
-  local_values_nest_unwrap_chain? : Bool = false,
-  local_relation_family_suffix? : Bool = false,
-  local_values_unary_chain? : String? = None,
-  local_select_qualified_chain? : Bool = false,
-  linear_compute_stages? : Int = 0,
-  join_steps? : Array[Int] = [0],
-  managed_publication? : Bool = false,
-  acquisition_filter? : String = "id > $minimum",
-  compute_filter? : String = "id > 2",
-  parameter_json? : String = "{\"minimum\":1}",
+  program_text~ : String? = None,
+  nullable~ : Bool = false,
+  catalog~ : @environment.SourceRequestContracts? = None,
+  dag~ : Bool = false,
+  dag_two_consumers_of_compute_a~ : Bool = false,
+  dag_count~ : Bool = false,
+  dag_count_filter_chain~ : Bool = false,
+  dag_keyed_count_filter_chain~ : Bool = false,
+  dag_window_filter_chain~ : Bool = false,
+  dag_unpivot_filter_chain~ : Bool = false,
+  dag_dedupe_filter_chain~ : Bool = false,
+  dag_collections~ : Bool = false,
+  dag_join~ : Bool = false,
+  self_join~ : Bool = false,
+  numeric_dag~ : Bool = false,
+  numeric_materializing_group~ : Bool = false,
+  sort_take~ : Bool = false,
+  dag_values~ : Bool = false,
+  local_values_two_consumer_chain~ : Bool = false,
+  local_values_two_consumer_filter~ : Bool = false,
+  local_values_two_consumer_assert~ : Bool = false,
+  local_values_two_consumer_assert_unique~ : Bool = false,
+  local_values_two_consumer_sort_take~ : Bool = false,
+  local_values_two_consumer_relation_variant~ : String = "",
+  local_values_managed_variant~ : String = "",
+  local_values_group_chain~ : Bool = false,
+  local_values_group_variant~ : String = "keyed",
+  local_values_window_chain~ : Bool = false,
+  local_values_window_variant~ : String = "fixed",
+  local_values_window_group_chain~ : Bool = false,
+  local_values_window_group_variant~ : String = "fixed_keyed",
+  local_values_lag_chain~ : Bool = false,
+  local_values_lag_variant~ : String = "literal",
+  local_values_watermark_chain~ : Bool = false,
+  local_values_watermark_variant~ : String = "fixed_mark",
+  local_carrier_events_chain~ : Bool = false,
+  local_carrier_events_variant~ : String = "watermark",
+  local_carrier_graph_chain~ : Bool = false,
+  local_carrier_graph_variant~ : String = "current_filter",
+  local_time_series_chain~ : Bool = false,
+  local_carrier_vectors_chain~ : Bool = false,
+  local_carrier_vectors_variant~ : String = "normalize",
+  local_supplied_ranking_chain~ : Bool = false,
+  local_supplied_relation_chain~ : Bool = false,
+  local_supplied_relation_variant~ : String = "baseline",
+  local_supplied_ranking_policy~ : String = "\"max\"",
+  local_vector_expression_chain~ : Bool = false,
+  local_values_analytic_chain~ : Bool = false,
+  local_values_analytic_variant~ : String = "baseline",
+  local_values_append_chain~ : Bool = false,
+  local_values_append_variant~ : String = "local",
+  local_values_cross_chain~ : Bool = false,
+  local_values_cross_direct~ : Bool = false,
+  local_values_cross_external_chain~ : Bool = false,
+  local_values_cross_external_filter~ : Bool = false,
+  local_values_cross_singleton~ : Bool = false,
+  local_values_cross_output_guard~ : Int32? = None,
+  local_values_set_operation~ : String = "",
+  local_values_set_duplicates~ : String = "all",
+  local_values_join_chain~ : Bool = false,
+  local_values_join_kind~ : String = "inner",
+  local_values_join_imported_full~ : Bool = false,
+  local_values_interval_chain~ : Bool = false,
+  local_values_asof_chain~ : Bool = false,
+  local_values_sequence_chain~ : Bool = false,
+  local_values_nest_chain~ : Bool = false,
+  local_values_nest_unwrap_chain~ : Bool = false,
+  local_relation_family_suffix~ : Bool = false,
+  local_values_unary_chain~ : String? = None,
+  local_select_qualified_chain~ : Bool = false,
+  linear_compute_stages~ : Int32 = 0,
+  join_steps~ : Array[Int32] = [0],
+  managed_publication~ : Bool = false,
+  acquisition_filter~ : String = "id > $minimum",
+  compute_filter~ : String = "id > 2",
+  parameter_json~ : String = "{\"minimum\":1}",
 ) -> @program_check.CheckedProgram raise {
   let text =
     #|{"version":"actql/0.1","id":"p","params":{"minimum":{"type":"number","nullable":false}},"stages":[{"id":"a","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id > $minimum","as":"filtered"},{"select":["id"],"as":"captured"}],"results":{"r":{"from":"captured","fields":["id"]}}}],"results":{"out":{"from":{"stage":"a","result":"r"}}}}
@@ -3500,7 +3500,7 @@ fn query_checked_program_fixture(
       max_string_bytes: 1000000,
       max_total_string_bytes: 1000000,
     },
-    max_stages: Int::max(10, linear_compute_stages + 1),
+    max_stages: Int32::max(10, linear_compute_stages + 1),
   }
   let program = @syntax.parse(text, input_limits, format=Json).unwrap()
   let policies = @environment.value_contract_policies(
@@ -3829,7 +3829,7 @@ fn query_checked_program_fixture(
       {
         input: input_limits,
         compilation: query_checked_limits(
-          Int::max(
+          Int32::max(
             2 * (linear_compute_stages + 1),
             if local_values_join_chain && local_values_join_kind == "full" {
               20
@@ -3856,7 +3856,7 @@ fn query_checked_program_fixture(
 /// Fixture owner: query_integration/query_checked_program_wbtest.mbt
 fn query_checked_sequence(
   checked : @program_check.CheckedProgram,
-  prefix_end? : Int? = None,
+  prefix_end~ : Int32? = None,
 ) -> @query.QuerySequence raise {
   let identity = @program_check.source_identity(checked)
   let requests = @context.program_identity_stage_requests(identity, 0).unwrap()
@@ -3927,8 +3927,8 @@ fn query_evidence_test_bodies() -> (
 /// Fixture owner: query_integration/query_sequence_wbtest.mbt
 fn query_generated(
   owner : @lower.BoundPrepared,
-  retained? : Array[String] = ["select_1"],
-  prefix_end? : Int? = None,
+  retained~ : Array[String] = ["select_1"],
+  prefix_end~ : Int32? = None,
 ) -> @execution.GeneratedSequence raise {
   let sequence = prepared_sequence(owner, prefix_end~)
   @execution.prepare_generated_sequence(
@@ -3953,7 +3953,7 @@ fn query_issuer_attempt(
   issuer : @mock.MockQueryIssuer,
   sequence : @query.QuerySequence,
   route : @mock.QueryRealization,
-  rows? : Array[String]? = None,
+  rows~ : Array[String]? = None,
 ) -> @mock.MockQueryAttempt {
   let inputs = match rows {
     Some(rows) => rows.map(input_cursor)
@@ -3976,7 +3976,7 @@ fn query_issuer_attempt(
 /// Fixture owner: query_integration/query_issuer_wbtest.mbt
 fn query_issuer_run(
   attempt : @mock.MockQueryAttempt,
-  retention? : @mock.MockRetentionLimits = query_retention_limits(),
+  retention~ : @mock.MockRetentionLimits = query_retention_limits(),
 ) -> Unit {
   @mock.execute_mock_query(
     attempt,
@@ -4014,9 +4014,9 @@ fn query_nullable_catalog_fixture() -> @environment.SourceRequestContracts {
 /// Fixture owner: query_integration/query_program_catalog_wbtest.mbt
 // Fixed scan catalog with explicit Host capacity. No execution success evidence.
 fn query_program_catalog_fixture(
-  analytic? : Bool = false,
-  schema_snapshots? : String = "[]",
-  connector_capabilities? : String = "[]",
+  analytic~ : Bool = false,
+  schema_snapshots~ : String = "[]",
+  connector_capabilities~ : String = "[]",
 ) -> @environment.SourceRequestContracts {
   let wire = "{\"command_contracts\":[],\"connector_capabilities\":[],\"connector_catalogs\":[{\"catalog_cid\":\"sha256:0fc7ba404624b0490f013122e852411fbd111d41cd61bb49545589c674285f7f\",\"commands\":[],\"connector_id\":\"crm/main\",\"connector_version\":\"fixture\",\"contracts\":[{\"body\":{\"additional_properties\":false,\"fields\":{\"id\":{\"nullable\":false,\"type\":\"number\"}},\"nullable\":false,\"type\":\"object\"},\"cid\":\"sha256:19f617653f557bcc5e2d851a889101df45e60326a4192a6fe5b109ccef4d0a1e\",\"id\":\"fixture-1\",\"kind\":\"carrier_schema\",\"schema\":\"actql.contract/0.1\",\"version\":\"fixture\"},{\"body\":{},\"cid\":\"sha256:804b56a824b1f2249b87fefa25e45e7e327d3aaf519b264df52bc6296d86c905\",\"id\":\"fixture-3\",\"kind\":\"carrier_facts\",\"schema\":\"actql.contract/0.1\",\"version\":\"fixture\"},{\"body\":{},\"cid\":\"sha256:b1632a74e9ccd886ba08fb5082e7e053fe9cc1b141e8a48da7fec928a2e9fc24\",\"id\":\"fixture-4\",\"kind\":\"pushdown\",\"schema\":\"actql.contract/0.1\",\"version\":\"fixture\"},{\"body\":{\"additional_properties\":false,\"fields\":{},\"nullable\":false,\"type\":\"object\"},\"cid\":\"sha256:bcb09919b8eef2947328d975739353f2717a7781b6ae42617da071a54930aa74\",\"id\":\"fixture-0\",\"kind\":\"request_schema\",\"schema\":\"actql.contract/0.1\",\"version\":\"fixture\"},{\"body\":{\"classification\":\"unknown\",\"source_ref\":\"connector://crm/main/r#v\",\"version\":\"actql-source-data-policy/0.1\"},\"cid\":\"sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf\",\"id\":\"fixture-2\",\"kind\":\"data_policy\",\"schema\":\"actql.contract/0.1\",\"version\":\"fixture\"}],\"schema\":\"actql.connector_catalog/0.1\",\"source_views\":[{\"acquisition\":{\"authority\":\"read_metadata\",\"default_mode\":\"snapshot\",\"kind\":\"scan\",\"modes\":[{\"bounded\":true,\"mode\":\"snapshot\"}],\"request_schema\":{\"cid\":\"sha256:bcb09919b8eef2947328d975739353f2717a7781b6ae42617da071a54930aa74\",\"id\":\"fixture-0\",\"version\":\"fixture\"}},\"connector_id\":\"crm/main\",\"connector_version\":\"fixture\",\"contract_cid\":\"sha256:1f5ce9a50072a24f9cf0673d174f4f0639a216cc5537277e15299fef59db921f\",\"output\":{\"carrier\":\"relation\",\"data_policy\":{\"cid\":\"sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf\",\"id\":\"fixture-2\",\"version\":\"fixture\"},\"facts\":{\"cid\":\"sha256:804b56a824b1f2249b87fefa25e45e7e327d3aaf519b264df52bc6296d86c905\",\"id\":\"fixture-3\",\"version\":\"fixture\"},\"schema\":{\"cid\":\"sha256:19f617653f557bcc5e2d851a889101df45e60326a4192a6fe5b109ccef4d0a1e\",\"id\":\"fixture-1\",\"version\":\"fixture\"}},\"pushdown\":{\"contract\":{\"cid\":\"sha256:b1632a74e9ccd886ba08fb5082e7e053fe9cc1b141e8a48da7fec928a2e9fc24\",\"id\":\"fixture-4\",\"version\":\"fixture\"},\"operations\":[]},\"request_processing\":{\"mutates_business_state\":false},\"resource_kind\":\"record\",\"schema\":\"actql.source_view/0.1\",\"view_id\":\"v\",\"view_version\":\"fixture\"}]}],\"contract_registry\":[{\"body\":{},\"cid\":\"sha256:804b56a824b1f2249b87fefa25e45e7e327d3aaf519b264df52bc6296d86c905\",\"id\":\"fixture-3\",\"kind\":\"carrier_facts\",\"schema\":\"actql.contract/0.1\",\"version\":\"fixture\"},{\"body\":{},\"cid\":\"sha256:b1632a74e9ccd886ba08fb5082e7e053fe9cc1b141e8a48da7fec928a2e9fc24\",\"id\":\"fixture-4\",\"kind\":\"pushdown\",\"schema\":\"actql.contract/0.1\",\"version\":\"fixture\"},{\"body\":{\"additional_properties\":false,\"fields\":{},\"nullable\":false,\"type\":\"object\"},\"cid\":\"sha256:bcb09919b8eef2947328d975739353f2717a7781b6ae42617da071a54930aa74\",\"id\":\"fixture-0\",\"kind\":\"request_schema\",\"schema\":\"actql.contract/0.1\",\"version\":\"fixture\"},{\"body\":{\"additional_properties\":false,\"fields\":{\"id\":{\"nullable\":false,\"type\":\"number\"}},\"nullable\":false,\"type\":\"object\"},\"cid\":\"sha256:19f617653f557bcc5e2d851a889101df45e60326a4192a6fe5b109ccef4d0a1e\",\"id\":\"fixture-1\",\"kind\":\"carrier_schema\",\"schema\":\"actql.contract/0.1\",\"version\":\"fixture\"},{\"body\":{\"classification\":\"unknown\",\"source_ref\":\"connector://crm/main/r#v\",\"version\":\"actql-source-data-policy/0.1\"},\"cid\":\"sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf\",\"id\":\"fixture-2\",\"kind\":\"data_policy\",\"schema\":\"actql.contract/0.1\",\"version\":\"fixture\"}],\"evidence_bundle_cid\":\"sha256:059b3d209d1c7577146bcd078a7b369186bf425ead03fd661b1cd216ddac0b74\",\"host_policy_profile\":{\"capacity\":{\"max_aggregate_array_items\":10000,\"max_artifact_bytes\":10000,\"max_artifact_rows\":10000,\"max_effect_items\":10000,\"max_graph_input_edges\":10000,\"max_graph_input_nodes\":10000,\"max_graph_output_rows\":10000,\"max_graph_paths\":10000,\"max_infer_items\":10000,\"max_model_input_tokens_per_item\":10000,\"max_model_request_bytes_per_item\":10000,\"max_model_total_duration_ms\":10000,\"max_nested_value_bytes\":10000,\"max_nested_value_depth\":10000,\"max_relation_output_rows\":10000,\"max_temporal_matches_per_key\":10000,\"max_temporal_output_rows\":10000,\"version\":\"actql-capacity-host-policy/0.1\"}},\"mapping_contracts\":[],\"model_task_contracts\":[],\"schema_snapshots\":[],\"source_views\":[{\"acquisition\":{\"authority\":\"read_metadata\",\"default_mode\":\"snapshot\",\"kind\":\"scan\",\"modes\":[{\"bounded\":true,\"mode\":\"snapshot\"}],\"request_schema\":{\"cid\":\"sha256:bcb09919b8eef2947328d975739353f2717a7781b6ae42617da071a54930aa74\",\"id\":\"fixture-0\",\"version\":\"fixture\"}},\"connector_id\":\"crm/main\",\"connector_version\":\"fixture\",\"contract_cid\":\"sha256:1f5ce9a50072a24f9cf0673d174f4f0639a216cc5537277e15299fef59db921f\",\"output\":{\"carrier\":\"relation\",\"data_policy\":{\"cid\":\"sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf\",\"id\":\"fixture-2\",\"version\":\"fixture\"},\"facts\":{\"cid\":\"sha256:804b56a824b1f2249b87fefa25e45e7e327d3aaf519b264df52bc6296d86c905\",\"id\":\"fixture-3\",\"version\":\"fixture\"},\"schema\":{\"cid\":\"sha256:19f617653f557bcc5e2d851a889101df45e60326a4192a6fe5b109ccef4d0a1e\",\"id\":\"fixture-1\",\"version\":\"fixture\"}},\"pushdown\":{\"contract\":{\"cid\":\"sha256:b1632a74e9ccd886ba08fb5082e7e053fe9cc1b141e8a48da7fec928a2e9fc24\",\"id\":\"fixture-4\",\"version\":\"fixture\"},\"operations\":[]},\"request_processing\":{\"mutates_business_state\":false},\"resource_kind\":\"record\",\"schema\":\"actql.source_view/0.1\",\"view_id\":\"v\",\"view_version\":\"fixture\"}],\"version\":\"actql-check-environment/0.1\"}"
   if schema_snapshots != "[]" || connector_capabilities != "[]" {
@@ -4192,8 +4192,8 @@ fn run_limits() -> @execution.SequenceRunLimits {
 fn sequence_capacity_material(
   environment : @environment.WireEnvironment,
   input_proof : @wire.ProgramProofClaim,
-  stage? : String = "matched",
-  step? : Int = 0,
+  stage~ : String = "matched",
+  step~ : Int32 = 0,
 ) -> @context.StageCapacityInput raise {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {
@@ -4297,7 +4297,7 @@ fn sequence_capacity_material(
 /// Fixture owner: query_integration/engine_fixtures_wbtest.mbt
 fn sequence_fragment_context(
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   rows : Int64,
 ) -> @execution.FragmentRuntimeContext raise {
   let logical : @lower.FragmentRowLimits = {

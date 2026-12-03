@@ -3,7 +3,7 @@
 // source of every displayed fact; this is neither a Plan nor an admission.
 priv struct LocalExplainText {
   text : StringBuilder
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -155,8 +155,8 @@ fn local_explain_effects_verbose(
 fn local_explain_reply(
   wire : String,
   json : Bool,
-  max_bytes? : Int = 65536,
-  verbose? : Bool = false,
+  max_bytes~ : Int32 = 65536,
+  verbose~ : Bool = false,
 ) -> String raise ClientStop {
   // JSON is the exact compiler-issued response, not a re-encoded display.
   if json {
@@ -251,7 +251,7 @@ fn local_explain_source(
 fn local_explain_computation(
   output : LocalExplainText,
   plan : Json,
-  verbose? : Bool = false,
+  verbose~ : Bool = false,
 ) -> Unit raise ClientStop {
   if verbose {
     local_explain_computation_verbose(output, plan)

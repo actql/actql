@@ -26,16 +26,17 @@ test "typed NULL ARRAY does not claim general array conversion or erase budget r
       "CAST(@value AS ARRAY<INT64>)", "CAST([1] AS ARRAY<INT64>)", "CAST(IF(TRUE, NULL, NULL) AS ARRAY<INT64>)",
     ] {
     assert_true(
-      lower(fixture(text), _ => None, limits())
+      @query_expression.lower(fixture(text), _ => None, limits())
       is Err({ issue: UnsupportedCast, origin: Some(_), }),
       msg=text,
     )
   }
   assert_true(
-    lower(fixture("CAST(((NULL)) AS ARRAY<INT64>)"), _ => None, {
-      ..limits(),
-      max_work: 0,
-    })
+    @query_expression.lower(
+      fixture("CAST(((NULL)) AS ARRAY<INT64>)"),
+      _ => None,
+      { ..limits(), max_work: 0, },
+    )
     is Err({ issue: WorkLimit, .. }),
   )
 }

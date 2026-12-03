@@ -32,9 +32,9 @@ export function modelObservationVectors() {
       provider_metadata: {}}],
   ] satisfies [string, Observation][]).map(([id, body]) => ({id, body: body as Observation, expected_cid: hash(body),
     expected_canonical_bytes: canonicalText(body)}));
-  const seal = (body: unknown) => `seal_run_evidence_value("model_invocation_evidence", ${literal(body)}, 16384, 1024, 20)`;
+  const seal = (body: unknown) => `@run_publication.seal_run_evidence_value("model_invocation_evidence", ${literal(body)}, 16384, 1024, 20)`;
   const readBundle = (value: object) => {
-    return `read_model_capture_bundle(${literal({...value, bundle_cid: hash(value)})}, ${JSON.stringify(hash(value))}, 16384, 1024, 20)`;
+    return `@run_publication.read_model_capture_bundle(${literal({...value, bundle_cid: hash(value)})}, ${JSON.stringify(hash(value))}, 16384, 1024, 20)`;
   };
   const read = (body: ObservationIdentity, version: string) => readBundle(bundle(body, version));
   let moon = '// Generated from independent scripts/fixtures/model-observation.mjs.\n';
@@ -42,10 +42,10 @@ export function modelObservationVectors() {
     const old = index === 0;
     moon += `\n///|\ntest ${JSON.stringify('Model observation: ' + fixture.id)} {\n` +
       `  let evidence = ${seal(fixture.body)}.unwrap()\n` +
-      `  assert_eq(run_evidence_value_identity(evidence), ${JSON.stringify(fixture.expected_cid)})\n` +
-      `  assert_eq(run_evidence_value_json(admit_run_evidence_value("model_invocation_evidence", run_evidence_value_json(evidence), 16384, 1024, 20).unwrap()), run_evidence_value_json(evidence))\n` +
+      `  assert_eq(@run_publication.run_evidence_value_identity(evidence), ${JSON.stringify(fixture.expected_cid)})\n` +
+      `  assert_eq(@run_publication.run_evidence_value_json(@run_publication.admit_run_evidence_value("model_invocation_evidence", @run_publication.run_evidence_value_json(evidence), 16384, 1024, 20).unwrap()), @run_publication.run_evidence_value_json(evidence))\n` +
       `  let saved = ${read(fixture.body, old ? 'actql-model-capture-bundle/0.1' : 'actql-model-capture-bundle/0.2')}.unwrap()\n` +
-      `  let value = model_capture_record_observation(model_capture_bundle_record(saved, 0).unwrap()).unwrap()\n` +
+      `  let value = @run_publication.model_capture_record_observation(@run_publication.model_capture_bundle_record(saved, 0).unwrap()).unwrap()\n` +
       `  assert_eq(value.origin, ${old ? 'HistoricalAdmitted' : 'Reported'})\n` +
       `  assert_eq(value.input_tokens, ${fixture.body.input_tokens === null ? 'None' : 'Some(' + fixture.body.input_tokens + 'L)'})\n` +
       `  assert_eq(value.output_tokens, ${fixture.body.output_tokens === null ? 'None' : 'Some(' + fixture.body.output_tokens + 'L)'})\n` +
@@ -56,8 +56,8 @@ export function modelObservationVectors() {
       `  assert_${fixture.body.provider_metadata == null ? 'true' : 'false'}(value.provider_metadata is None)\n` +
       (fixture.body.provider_metadata == null ? '' :
         `  assert_eq(@json.stringify_value(value.provider_metadata.unwrap(), 16384, 1024, 20), ${literal(fixture.body.provider_metadata)})\n`) +
-      `  assert_true(release_model_capture_bundle_read(saved))\n` +
-      `  assert_false(release_model_capture_bundle_read(saved))\n}\n`;
+      `  assert_true(@run_publication.release_model_capture_bundle_read(saved))\n` +
+      `  assert_false(@run_publication.release_model_capture_bundle_read(saved))\n}\n`;
   }
   for (const [id, metadata, bytes, depth] of [
     ['metadata byte ceiling', {long: 'x'.repeat(17000)}, 16384, 20],
@@ -65,7 +65,7 @@ export function modelObservationVectors() {
   ] as const) {
     const body = {...nullableModelObservation, provider_metadata: metadata};
     moon += `\n///|\ntest ${JSON.stringify('Model observation limit refusal: ' + id)} {\n` +
-      `  assert_true(seal_run_evidence_value("model_invocation_evidence", ${literal(body)}, ${bytes}, 1024, ${depth}) is Err(_))\n}\n`;
+      `  assert_true(@run_publication.seal_run_evidence_value("model_invocation_evidence", ${literal(body)}, ${bytes}, 1024, ${depth}) is Err(_))\n}\n`;
   }
   for (const [id, mutate] of observationRefusals) {
     const body = structuredClone(nullableModelObservation);
@@ -95,15 +95,15 @@ export function modelObservationVectors() {
   for (const fixture of bundleCases) {
     moon += `\n///|\ntest ${JSON.stringify('Model observation compatibility: ' + fixture.id)} {\n` +
       `  let saved = ${readBundle(fixture.body)}.unwrap()\n` +
-      `  assert_eq(model_capture_bundle_count(saved), ${fixture.body.captures.length})\n`;
+      `  assert_eq(@run_publication.model_capture_bundle_count(saved), ${fixture.body.captures.length})\n`;
     for (const [index, captured] of fixture.body.captures.entries()) {
       const old = captured.evidence.version === 'actql-model-invocation-evidence/0.1';
-      moon += `  let record_${index} = model_capture_bundle_record(saved, ${index}).unwrap()\n` +
-        `  assert_eq(run_evidence_value_json(model_capture_record_evidence(record_${index})), ${literal(captured.evidence)})\n` +
-        `  assert_eq(run_evidence_value_identity(model_capture_record_evidence(record_${index})), ${JSON.stringify(captured.evidence.model_invocation_evidence_cid)})\n` +
-        `  assert_eq(model_capture_record_observation(record_${index}).unwrap().origin, ${old ? 'HistoricalAdmitted' : 'Reported'})\n`;
+      moon += `  let record_${index} = @run_publication.model_capture_bundle_record(saved, ${index}).unwrap()\n` +
+        `  assert_eq(@run_publication.run_evidence_value_json(@run_publication.model_capture_record_evidence(record_${index})), ${literal(captured.evidence)})\n` +
+        `  assert_eq(@run_publication.run_evidence_value_identity(@run_publication.model_capture_record_evidence(record_${index})), ${JSON.stringify(captured.evidence.model_invocation_evidence_cid)})\n` +
+        `  assert_eq(@run_publication.model_capture_record_observation(record_${index}).unwrap().origin, ${old ? 'HistoricalAdmitted' : 'Reported'})\n`;
     }
-    moon += `  assert_true(release_model_capture_bundle_read(saved))\n}\n`;
+    moon += `  assert_true(@run_publication.release_model_capture_bundle_read(saved))\n}\n`;
   }
   for (const [id, original, wrongVersion] of [
     ['historical fields with new discriminator', historicalModelObservation,
@@ -123,21 +123,21 @@ export function modelObservationVectors() {
     const value = bundle(nullableModelObservation, 'actql-model-capture-bundle/0.2');
     mutate(value);
     moon += `\n///|\ntest ${JSON.stringify('Model observation original refusal: ' + id)} {\n` +
-      `  let saved = read_model_capture_bundle(${literal({...value, bundle_cid: hash(value)})}, ${JSON.stringify(hash(value))}, 16384, 1024, 20).unwrap()\n` +
-      `  assert_true(model_capture_bundle_record(saved, 0) is Err(_))\n` +
-      `  assert_true(release_model_capture_bundle_read(saved))\n}\n`;
+      `  let saved = @run_publication.read_model_capture_bundle(${literal({...value, bundle_cid: hash(value)})}, ${JSON.stringify(hash(value))}, 16384, 1024, 20).unwrap()\n` +
+      `  assert_true(@run_publication.model_capture_bundle_record(saved, 0) is Err(_))\n` +
+      `  assert_true(@run_publication.release_model_capture_bundle_read(saved))\n}\n`;
   }
   const body = {...reportedModelObservation,
     raw_response_artifact_cid: 'sha256:' + 'a'.repeat(64)};
   moon += `\n///|\ntest "Model observation original raw artifact CID is retained" {\n` +
     `  let original = ${seal(reportedModelObservation)}.unwrap()\n` +
     `  let changed = ${seal(body)}.unwrap()\n` +
-    `  assert_false(run_evidence_value_identity(original) == run_evidence_value_identity(changed))\n` +
+    `  assert_false(@run_publication.run_evidence_value_identity(original) == @run_publication.run_evidence_value_identity(changed))\n` +
     `  let saved = ${read(reportedModelObservation, 'actql-model-capture-bundle/0.2')}.unwrap()\n` +
-    `  let observed = model_capture_record_observation(model_capture_bundle_record(saved, 0).unwrap()).unwrap()\n` +
+    `  let observed = @run_publication.model_capture_record_observation(@run_publication.model_capture_bundle_record(saved, 0).unwrap()).unwrap()\n` +
     `  assert_eq(observed.raw_response_artifact_cid, Some(${JSON.stringify(reportedModelObservation.raw_response_artifact_cid)}))\n` +
     `  assert_eq(observed.response_profile_cid, Some(${JSON.stringify(reportedModelObservation.response_profile_cid)}))\n` +
-    `  assert_true(release_model_capture_bundle_read(saved))\n}\n`;
+    `  assert_true(@run_publication.release_model_capture_bundle_read(saved))\n}\n`;
   const currentReplay = {...reportedModelObservation, output_tokens: 11};
   const historicalReplay = {
     ...historicalModelObservation,
@@ -149,10 +149,10 @@ export function modelObservationVectors() {
   moon += `\n///|\ntest "Model replay preserves current observation instead of historical stop" {\n` +
     `  let original = ${seal(currentReplay)}.unwrap()\n` +
     `  let reconstructed = ${seal(historicalReplay)}.unwrap()\n` +
-    `  assert_true(check_model_replayed_observation(original, reconstructed) is Ok(_))\n` +
-    `  assert_true(check_model_replayed_observation(reconstructed, reconstructed) is Ok(_))\n` +
-    `  assert_false(run_evidence_value_identity(original) == run_evidence_value_identity(reconstructed))\n` +
-    `  assert_eq(run_evidence_value_json(original), ${literal(complete(currentReplay))})\n}\n`;
+    `  assert_true(@run_publication.check_model_replayed_observation(original, reconstructed) is Ok(_))\n` +
+    `  assert_true(@run_publication.check_model_replayed_observation(reconstructed, reconstructed) is Ok(_))\n` +
+    `  assert_false(@run_publication.run_evidence_value_identity(original) == @run_publication.run_evidence_value_identity(reconstructed))\n` +
+    `  assert_eq(@run_publication.run_evidence_value_json(original), ${literal(complete(currentReplay))})\n}\n`;
   for (const [field, changed] of [
     ['model_task_contract_cid', 'sha256:' + 'd'.repeat(64)],
     ['semantic_request_cid', 'sha256:' + 'd'.repeat(64)],
@@ -173,8 +173,8 @@ export function modelObservationVectors() {
     moon += `\n///|\ntest ${JSON.stringify('Model replay binding refusal: ' + field)} {\n` +
       `  let original = ${seal(currentReplay)}.unwrap()\n` +
       `  let changed = ${seal(mutated)}.unwrap()\n` +
-      `  assert_true(check_model_replayed_observation(original, changed) is Err(_))\n` +
-      `  assert_true(check_model_replayed_observation(${seal(historicalReplay)}.unwrap(), changed) is Err(_))\n}\n`;
+      `  assert_true(@run_publication.check_model_replayed_observation(original, changed) is Err(_))\n` +
+      `  assert_true(@run_publication.check_model_replayed_observation(${seal(historicalReplay)}.unwrap(), changed) is Err(_))\n}\n`;
   }
   return {corpus: {version: 'actql-model-observation-vectors/0.1', cases,
     bundle_cases: bundleCases}, moon};

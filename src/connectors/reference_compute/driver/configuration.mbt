@@ -4,7 +4,7 @@ pub(all) struct NumericComputeConfiguration {
   limits : @numeric.NumericExecutionLimits
   expressions : @lower.ExpressionLimits
   milliseconds : Int64?
-  max_work : Int
+  max_work : Int32
 }
 
 ///|

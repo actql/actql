@@ -11,8 +11,8 @@ pub(all) enum NativeRootGuardIssue {
 /// lifetime, source authority or completion. No row is evaluated to create it.
 struct NativeRootGuard {
   query : NativeQuery
-  ceiling : Int
-  bound : Int
+  ceiling : Int32
+  bound : Int32
 }
 
 ///|
@@ -23,7 +23,7 @@ struct NativeRootGuard {
 /// or the separately offered Local residual. Do not retry after execution.
 pub fn prepare_native_root_guard(
   query : NativeQuery,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
 ) -> Result[NativeRootGuard, NativeRootGuardIssue] {
   if max_value_bytes < 0 {
     return Err(InvalidLimit)
@@ -43,12 +43,12 @@ pub fn prepare_native_root_guard(
 pub fn native_root_guard_matches(
   witness : NativeRootGuard,
   query : NativeQuery,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
 ) -> Bool {
   physical_equal(witness.query, query) && witness.ceiling == max_value_bytes
 }
 
 ///|
-pub fn native_root_guard_bound(witness : NativeRootGuard) -> Int {
+pub fn native_root_guard_bound(witness : NativeRootGuard) -> Int32 {
   witness.bound
 }

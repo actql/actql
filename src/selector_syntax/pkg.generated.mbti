@@ -7,11 +7,11 @@ import {
 }
 
 // Values
-pub fn admit(@decode_core.Cursor, @expression_syntax.Limits, max_work~ : Int) -> Result[Selector, Issue]
+pub fn admit(@decode_core.Cursor, @expression_syntax.Limits, max_work~ : Int32) -> Result[Selector, Issue]
 
 pub fn expression(Selector) -> @expression_syntax.Expression
 
-pub fn work(Selector) -> Int
+pub fn work(Selector) -> Int32
 
 // Errors
 

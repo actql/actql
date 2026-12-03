@@ -66,10 +66,10 @@ test "invalid take in a later Stage returns no partial CheckedProgram" {
       SourceFailure::SourceView(
         @context.SourceViewContextIssue::Program(
           @context.SourceViewProgramIssue::Program(
-            @results.LocalProgramIssue::Pipeline(_, issue)
-          )
-        )
-      )
+            @results.LocalProgramIssue::Pipeline(_, issue),
+          ),
+        ),
+      ),
     ) => assert_true(issue.kind is @pipeline.Operation(_))
     e => raise e
   }

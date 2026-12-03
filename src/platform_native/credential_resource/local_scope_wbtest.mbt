@@ -40,7 +40,7 @@ fn local_resource_test_grant() -> @credential.LocalCredentialGrant {
 ///|
 fn local_resource_test_remote_grant(
   scope : NativeCredentialScope,
-  max_uses? : Int = 2,
+  max_uses~ : Int32 = 2,
 ) -> @credential.RemoteCredentialGrant {
   @credential.prepare_grant(
     "credential-authority-a",

@@ -3,10 +3,10 @@ fn recursive_values_rows(
   field : String,
   declaration : String,
   data : String,
-  bytes : Int,
-  depth : Int,
-  schema? : String? = None,
-) -> ValuesRowLimit {
+  bytes : Int32,
+  depth : Int32,
+  schema~ : String? = None,
+) -> @pipeline_check_context.ValuesRowLimit {
   let profile_body = capacity_profile(false)
     .replace(
       old="\"max_nested_value_bytes\":1",
@@ -31,7 +31,7 @@ fn recursive_values_rows(
       old="\"max_nested_value_depth\":1",
       new="\"max_nested_value_depth\":" + depth.to_string(),
     )
-  let cells = check_program_operation_cells(
+  let cells = @pipeline_check_context.check_program_operation_cells(
     cells_fixture(
       field,
       declaration,
@@ -49,8 +49,8 @@ fn recursive_values_rows(
     max_depth: 20,
     max_candidates: 2,
   }
-  resolve_values_row_limit(
-    resolve_values_wire_limit(
+  @pipeline_check_context.resolve_values_row_limit(
+    @pipeline_check_context.resolve_values_wire_limit(
       cells,
       0,
       { max_bytes: 4000, max_nodes: 1000, max_depth: 20, },
@@ -90,7 +90,9 @@ test "recursive values check repeated nullable and vector cells under exact poli
       bytes.max(1),
       depth.max(1),
     )
-    let result = check_values_recursive_resources(rows, 1000, bytes, depth).unwrap()
+    let result = @pipeline_check_context.check_values_recursive_resources(
+      rows, 1000, bytes, depth,
+    ).unwrap()
     assert_eq((result.bytes, result.type_depth), (bytes, depth))
     assert_true(physical_equal(result.rows, rows))
     assert_true(
@@ -106,15 +108,32 @@ test "recursive values check repeated nullable and vector cells under exact poli
       ),
     )
     assert_true(
-      check_values_recursive_resources(rows, result.work, bytes, depth) is Ok(_),
+      @pipeline_check_context.check_values_recursive_resources(
+        rows,
+        result.work,
+        bytes,
+        depth,
+      )
+      is Ok(_),
     )
     assert_true(
-      check_values_recursive_resources(rows, result.work - 1, bytes, depth)
+      @pipeline_check_context.check_values_recursive_resources(
+        rows,
+        result.work - 1,
+        bytes,
+        depth,
+      )
       is Err(_),
     )
     if bytes > 0 {
       assert_true(
-        check_values_recursive_resources(rows, 1000, bytes - 1, depth) is Err(_),
+        @pipeline_check_context.check_values_recursive_resources(
+          rows,
+          1000,
+          bytes - 1,
+          depth,
+        )
+        is Err(_),
       )
       let short = recursive_values_rows(
         field,
@@ -124,14 +143,18 @@ test "recursive values check repeated nullable and vector cells under exact poli
         depth,
       )
       assert_true(
-        check_values_recursive_resources(short, 1000, bytes, depth)
+        @pipeline_check_context.check_values_recursive_resources(
+          short, 1000, bytes, depth,
+        )
         is Err(BytesExceeded),
       )
     }
     for
       (work, bytes, depth) in [(-1, 1000, 20), (1000, -1, 20), (1000, 1000, -1)] {
       assert_true(
-        check_values_recursive_resources(rows, work, bytes, depth)
+        @pipeline_check_context.check_values_recursive_resources(
+          rows, work, bytes, depth,
+        )
         is Err(InvalidLimits),
       )
     }
@@ -144,18 +167,24 @@ test "declared recursive depth survives empty rows and containers without double
   let declaration = "{\"type\":\"object\",\"fields\":{\"a\":{\"type\":\"array\",\"items\":{\"type\":\"number\"}}},\"default\":{\"a\":[1]}}"
   for (data, bytes) in [("[]", 0), ("[{\"x\":{\"$param\":\"n\"}}]", 9)] {
     let rows = recursive_values_rows(field, declaration, data, bytes.max(1), 2)
-    let result = check_values_recursive_resources(rows, 1000, bytes, 2).unwrap()
+    let result = @pipeline_check_context.check_values_recursive_resources(
+      rows, 1000, bytes, 2,
+    ).unwrap()
     assert_eq(
       (result.bytes, result.type_depth, result.selected_fields),
       (bytes, 2, 1),
     )
     let short = recursive_values_rows(field, declaration, data, bytes.max(1), 1)
     assert_true(
-      check_values_recursive_resources(short, 1000, bytes, 2)
+      @pipeline_check_context.check_values_recursive_resources(
+        short, 1000, bytes, 2,
+      )
       is Err(DepthExceeded),
     )
     assert_true(
-      check_values_recursive_resources(rows, 1000, bytes, 1)
+      @pipeline_check_context.check_values_recursive_resources(
+        rows, 1000, bytes, 1,
+      )
       is Err(BudgetExceeded),
     )
   }
@@ -173,7 +202,9 @@ test "sibling structured cells share the recursive ceiling without row keys" {
       1,
       schema=Some(schema),
     )
-    let result = check_values_recursive_resources(rows, 1000, 12, 1)
+    let result = @pipeline_check_context.check_values_recursive_resources(
+      rows, 1000, 12, 1,
+    )
     if ceiling == 12 {
       let admitted = result.unwrap()
       assert_eq(

@@ -3,7 +3,7 @@
 // original and current permission. No displayed field issues state or authority.
 priv struct LocalRunStateText {
   buffer : StringBuilder
-  mut remaining_bytes : Int
+  mut remaining_bytes : Int32
 }
 
 ///|
@@ -73,7 +73,7 @@ fn local_run_display_boolean(value : @decode.Cursor) -> String raise ClientStop 
 // a fabricated State, a completed Run or an available Result.
 fn local_run_state_display(
   original : String,
-  maximum? : Int = 65536,
+  maximum~ : Int32 = 65536,
 ) -> String? {
   if maximum < 0 || maximum > 65536 {
     return None

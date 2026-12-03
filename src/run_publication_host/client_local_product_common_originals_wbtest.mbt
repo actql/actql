@@ -7,8 +7,8 @@ fn product_common_test_bytes(value : Bytes) -> String {
 
 ///|
 fn product_common_test_originals(
-  root? : String = "/Users/operator/.actql-local",
-  at? : String = "2026-10-12T00:00:00.000Z",
+  root~ : String = "/Users/operator/.actql-local",
+  at~ : String = "2026-10-12T00:00:00.000Z",
 ) -> ClientLocalProductCommonOriginals {
   client_local_product_common_originals(root, at, product_test_assets()).unwrap()
 }

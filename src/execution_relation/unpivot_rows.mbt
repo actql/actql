@@ -5,7 +5,7 @@
 fn[T : RelationRows] evaluate_unpivot_into(
   kernel : @lower.PreparedKernel,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -29,7 +29,7 @@ fn[T : RelationRows] evaluate_unpivot_into(
   if !reserve_slots(workspace, width) {
     return Err(RowLimit)
   }
-  let ordinals : Map[String, Int] = Map([])
+  let ordinals : Map[String, Int32] = Map([])
   for i = 0; i < width; i = i + 1 {
     if !spend_control(control, 1) || !spend_control_text(control, names[i]) {
       return Err(RowLimit)
@@ -49,7 +49,7 @@ fn[T : RelationRows] evaluate_unpivot_into(
     !spend_control(control, keep) {
     return Err(RowLimit)
   }
-  let column_ordinals : Array[Int] = []
+  let column_ordinals : Array[Int32] = []
   let labels : Array[String] = []
   for i = 0; i < columns; i = i + 1 {
     let field = @lower.kernel_unpivot_column_at(kernel, i).unwrap()
@@ -61,7 +61,7 @@ fn[T : RelationRows] evaluate_unpivot_into(
     column_ordinals.push(ordinal)
     labels.push(name)
   }
-  let kept : Map[String, Int] = Map([])
+  let kept : Map[String, Int32] = Map([])
   for i = 0; i < keep; i = i + 1 {
     let name = @schema.reference_name(
       @lower.kernel_unpivot_keep_at(kernel, i).unwrap(),
@@ -139,7 +139,7 @@ fn[T : RelationRows] evaluate_unpivot_rows(
   kernel : @lower.PreparedKernel,
   input : T,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -169,7 +169,7 @@ fn evaluate_unpivot_columns(
   kernel : @lower.PreparedKernel,
   input : CompletedTable,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,

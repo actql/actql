@@ -26,7 +26,7 @@ test "LIMIT Parameters match an independently checked complete Program" {
     text in [
       "SELECT id, amount FROM orders ORDER BY id LIMIT @p OFFSET @p", "FROM orders |> SELECT id, amount |> ORDER BY id |> LIMIT @p OFFSET @p",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..values_context(),
@@ -44,7 +44,7 @@ test "LIMIT Parameters retain missing declarations values and integer refusals" 
     "SELECT id FROM orders ORDER BY id LIMIT @p OFFSET @p",
     syntax_limits(),
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     {
       ..values_context(),
@@ -68,7 +68,11 @@ test "LIMIT Parameters retain missing declarations values and integer refusals" 
       msg=value,
     )
   }
-  let undeclared = compile(query, values_context(), construction_limits()).unwrap()
+  let undeclared = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   assert_true(
     @check.check_parsed(
       undeclared,
@@ -97,7 +101,7 @@ test "LIMIT Parameters survive set and JOIN final operation lowering" {
         join_order_context(),
       ),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..context,

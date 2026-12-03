@@ -73,7 +73,7 @@ fn NativeClientRunJournal::resolve_submitted_result_binding(
   now : Double,
   service : @result_access.NativeResultAccessService,
   namespace_id : String,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientSubmittedRunAdmission, NativeClientSubmittedResultIssue] {
   let reads = operations.map(value => value.reads)
   let original = match
@@ -155,7 +155,7 @@ fn NativeClientRunJournal::lookup_submitted_result_delivery_with_operations(
   now : Double,
   service : @result_access.NativeResultAccessService,
   selection : NativeClientDeliveryAttemptSelection,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   @publication_store.NativeResultDeliveryLookup?,
   NativeClientSubmittedResultIssue,

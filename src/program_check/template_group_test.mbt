@@ -1,7 +1,7 @@
 ///|
 fn group_template_fixture(
   call : String,
-  parameters? : String = "{}",
+  parameters~ : String = "{}",
 ) -> (
   @syntax.Program,
   @program_check.CheckEnvironment,
@@ -36,7 +36,7 @@ test "complete Group templates retain original Program and missing bindings" {
     )
     let prepared = @program_check.prepare_template_declarations(
       program, environment, limits,
-    ).unwrap()
+    )
     let checked = @program_check.complete_template_check(prepared).unwrap()
     assert_true(
       physical_equal(@program_check.template_checked_program(checked), program),

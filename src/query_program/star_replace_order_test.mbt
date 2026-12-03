@@ -20,7 +20,7 @@ fn assert_star_order_program(
     _ => fail("independent original-input aggregate Program is closed")
   }
   for source in sources {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -85,7 +85,7 @@ test "star REPLACE retains genuine ORDER-only aggregate alias inputs" {
       "SELECT * REPLACE (SUM(y) AS x, y + 1 AS y) FROM t GROUP BY y ORDER BY SUM(y)",
       "SELECT SUM(y) AS x, y + 1 AS y FROM t GROUP BY y ORDER BY SUM(y)",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

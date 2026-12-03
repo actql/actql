@@ -17,4 +17,5 @@ import {
   "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/physical_manifest" @manifest,
   "actql/actql/run_publication" @publication,
+  "actql/actql/run_publication_js" @publication_js,
 }

@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionClosureIssue {
   InvalidLimits
   BudgetExceeded
-  IncompleteResolution(Int)
-} derive(Eq, Debug)
+  IncompleteResolution(Int32)
+}
 
 ///|
 /// References existing owned resolutions, not independently attachable proofs.
@@ -23,7 +24,7 @@ pub struct ResolvedExpressionRequirement {
 struct ProgramExpressionClosure {
   identity : ProgramSourceIdentity
   entries : Array[ResolvedExpressionRequirement]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -31,8 +32,8 @@ struct ProgramExpressionClosure {
 /// and operation-level obligations are not discharged by this boundary.
 pub fn close_program_expressions(
   identity : ProgramSourceIdentity,
-  max_work : Int,
-  max_requirements : Int,
+  max_work : Int32,
+  max_requirements : Int32,
 ) -> Result[ProgramExpressionClosure, ExpressionClosureIssue] {
   if max_work < 0 || max_requirements < 0 {
     return Err(InvalidLimits)
@@ -108,19 +109,19 @@ pub fn expression_closure_identity(
 }
 
 ///|
-pub fn expression_closure_count(v : ProgramExpressionClosure) -> Int {
+pub fn expression_closure_count(v : ProgramExpressionClosure) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn expression_closure_at(
   v : ProgramExpressionClosure,
-  index : Int,
+  index : Int32,
 ) -> ResolvedExpressionRequirement? {
   v.entries.get(index)
 }
 
 ///|
-pub fn expression_closure_work(v : ProgramExpressionClosure) -> Int {
+pub fn expression_closure_work(v : ProgramExpressionClosure) -> Int32 {
   v.work
 }
