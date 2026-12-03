@@ -21,31 +21,11 @@ fn[T] LocalCommandPreparationOriginal::status_read_scope(
     @local_host.NativeLocalJournalCapture,
   ) -> Result[T, LocalCommonStatusIssue],
 ) -> Result[T, LocalCommonStatusIssue] {
-  guard !self.closing &&
-    !self.closed &&
-    !self.phase_open &&
-    !self.journal_read_open &&
-    self.primary is None &&
-    self.reply_outcome is None &&
-    self.journal is Some(capture) else {
+  guard self.command_journal() is Some(capture) else {
     return Err(@run_host.StatusOriginalUnavailable)
   }
-  capture
-  .with_original_read(host => {
-    self.journal_read_open = true
-    defer {
-      self.journal_read_open = false
-    }
-    let result = operation(host, capture)
-    if self.host is Some(physical) &&
-      self.read_domain is Some(domain) &&
-      !self.read_inventory_recorded {
-      self.read_inventory_recorded = self.record_domain_inventory(
-        physical, domain, 4,
-      )
-    }
-    result
-  })
+  self
+  .with_command_journal_read(capture, operation)
   .map_err(issue => {
     @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue))
   })
