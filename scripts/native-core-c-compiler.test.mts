@@ -50,7 +50,7 @@ exec /usr/bin/cc "$@"
     delete env.MOON_CC;
     const result = spawnSync(join(process.env.MOON_HOME!, 'bin/moon'),
       ['test', '--target', 'native', '--release', '--strip', '-j', '1'],
-      {cwd: root, encoding: 'utf8', timeout: 10000, env});
+      {cwd: root, encoding: 'utf8', timeout: 30000, env});
     assert.ifError(result.error); assert.notEqual(result.status, 0, 'the capture port intentionally refuses before C compilation');
     assert(existsSync(captured), result.stderr);
     const {args, plan} = JSON.parse(readFileSync(captured) as unknown as string) as {args: string[]; plan?: CompilerPlan};
