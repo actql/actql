@@ -44,7 +44,7 @@ export async function testNativeRemoteSiteControls({
     child.stdout.on('data', chunk => stdout.push(chunk));
     child.stderr.on('data', chunk => stderr.push(chunk));
     return (async () => {
-      const [code, signal] = await once(child, 'exit');
+      const [code, signal] = await once(child, 'close');
       return Object.freeze({
         code,
         signal,
@@ -65,10 +65,11 @@ export async function testNativeRemoteSiteControls({
     'poll-once',
   ]);
   assert.notEqual(rejectedDispatch.code, 0);
+  assert.equal(rejectedDispatch.stdout, '');
   assert.equal(
-    rejectedDispatch.stdout,
+    rejectedDispatch.stderr.split('\n', 1)[0],
     'actql-native-remote-site: dispatch requires a runtime-linked ' +
-      'Site component\n',
+      'Site component',
   );
   const queried = await runAgent([
     '--http-library', library,
