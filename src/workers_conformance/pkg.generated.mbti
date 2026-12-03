@@ -95,7 +95,7 @@ pub fn async_strategy_begin_effectful_captured_run__js(@run_publication.Publicat
 
 pub fn async_strategy_begin_result_access_progress() -> @run_publication.ResultAccessProgress
 
-pub fn async_strategy_begin_result_delivery(@run_publication.ResultDeliverySerializer) -> String raise AsyncHostFailure
+pub fn async_strategy_begin_result_delivery(@run_publication.ResultDeliverySerializer) -> Bytes raise AsyncHostFailure
 
 pub fn async_strategy_cancel_durable_result_row_frames(@run_publication.DurableResultRowFrames) -> Unit
 
@@ -341,7 +341,7 @@ pub fn async_strategy_feed_durable_result_row_frames(@run_publication.DurableRes
 
 pub fn async_strategy_finish_durable_result_row_frames(@run_publication.DurableResultRowFrames) -> FixedArray[Int32] raise AsyncHostFailure
 
-pub fn async_strategy_finish_result_delivery(@run_publication.ResultDeliverySerializer) -> String raise AsyncHostFailure
+pub fn async_strategy_finish_result_delivery(@run_publication.ResultDeliverySerializer) -> Bytes raise AsyncHostFailure
 
 pub fn async_strategy_grow_durable_result_row_frame_buffer(@run_publication.DurableResultRowFrames, Int32) -> Unit raise AsyncHostFailure
 
@@ -675,7 +675,7 @@ pub fn async_strategy_manifest_read_grant_valid_at(@run_publication.PublicationC
 
 pub fn async_strategy_manifest_result_names(@run_publication.PublicationContract, Int32, Int32, Int32) -> String raise AsyncHostFailure
 
-pub fn async_strategy_next_result_delivery_row(@run_publication.ResultDeliverySerializer, String) -> String raise AsyncHostFailure
+pub fn async_strategy_next_result_delivery_row(@run_publication.ResultDeliverySerializer, String) -> Bytes raise AsyncHostFailure
 
 pub fn async_strategy_prepare_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise AsyncHostFailure
 
@@ -1847,7 +1847,7 @@ pub fn strategy_begin_effectful_captured_run__js(@run_publication.PublicationCon
 
 pub fn strategy_begin_result_access_progress() -> @run_publication.ResultAccessProgress
 
-pub fn strategy_begin_result_delivery(@run_publication.ResultDeliverySerializer) -> String raise NodeHostFailure
+pub fn strategy_begin_result_delivery(@run_publication.ResultDeliverySerializer) -> Bytes raise NodeHostFailure
 
 pub fn strategy_cancel_durable_result_row_frames(@run_publication.DurableResultRowFrames) -> Unit
 
@@ -2093,7 +2093,7 @@ pub fn strategy_feed_durable_result_row_frames(@run_publication.DurableResultRow
 
 pub fn strategy_finish_durable_result_row_frames(@run_publication.DurableResultRowFrames) -> FixedArray[Int32] raise NodeHostFailure
 
-pub fn strategy_finish_result_delivery(@run_publication.ResultDeliverySerializer) -> String raise NodeHostFailure
+pub fn strategy_finish_result_delivery(@run_publication.ResultDeliverySerializer) -> Bytes raise NodeHostFailure
 
 pub fn strategy_grow_durable_result_row_frame_buffer(@run_publication.DurableResultRowFrames, Int32) -> Unit raise NodeHostFailure
 
@@ -2429,7 +2429,7 @@ pub fn strategy_manifest_read_grant_valid_at(@run_publication.PublicationContrac
 
 pub fn strategy_manifest_result_names(@run_publication.PublicationContract, Int32, Int32, Int32) -> String raise NodeHostFailure
 
-pub fn strategy_next_result_delivery_row(@run_publication.ResultDeliverySerializer, String) -> String raise NodeHostFailure
+pub fn strategy_next_result_delivery_row(@run_publication.ResultDeliverySerializer, String) -> Bytes raise NodeHostFailure
 
 pub fn strategy_prepare_durable_result_row_frames(Int32, Int32, Int32, Int32, Int32) -> @run_publication.DurableResultRowFrames raise NodeHostFailure
 

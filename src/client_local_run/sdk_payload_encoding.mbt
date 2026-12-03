@@ -10,7 +10,7 @@ struct LocalSDKPayloadEncoding {
   first : LocalSDKReadDeliveryPreparation
   max_bytes : Int32
   mut saved_read : LocalSDKSavedRead?
-  mut prefix : String?
+  mut prefix : Bytes?
   mut chunk_pending : Bool
   mut issue : LocalSDKPayloadEncodingIssue?
   mut terminal : LocalSDKDeliveryTerminal?
@@ -68,7 +68,7 @@ fn prepare_local_sdk_payload_encoding(
     Ok(value) => value
     Err(_) => return Err(ContentMismatch)
   }
-  let prefix = match @publication.begin_result_delivery(codecs.1) {
+  let prefix = match @publication.begin_result_delivery_bytes(codecs.1) {
     Ok(value) => value
     Err(issue) => return Err(Serialization(issue))
   }
@@ -356,7 +356,7 @@ fn[E] observe_sdk_delivery_rows(
     Ok(Some(_)) => return Err(ChangedOriginal)
   }
   let usage_wire = @utf8.decode(usage.body) catch {
-    _ => return Err(ChangedOriginal)
+    @utf8.Malformed(_) => return Err(ChangedOriginal)
   }
   let claimed = match
     @publication.prepare_delivery_grant_usage_claim(
@@ -400,7 +400,8 @@ fn local_sdk_payload_frame(
     Err(issue) => return Err(Frames(issue))
   }
   @sha.update(value.source_hash, chunk) catch {
-    _ => return Err(HashFailure)
+    @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
+      return Err(HashFailure)
   }
   Ok(rows)
 }
@@ -411,28 +412,30 @@ fn local_sdk_payload_encode(
   rows : Array[String],
   eof : Bool,
 ) -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
-  let builder = StringBuilder()
+  let parts : Array[Bytes] = []
   let mut bytes = 0
   if value.prefix is Some(prefix) {
-    bytes = @utf8.encode(prefix).length()
+    bytes = prefix.length()
     if bytes > value.max_bytes {
       return Err(CapacityExceeded)
     }
-    builder.write_string(prefix)
+    if bytes != 0 {
+      parts.push(prefix)
+    }
     value.prefix = None
   }
   for row in rows {
     let encoded = match
-      @publication.next_result_delivery_row(value.serializer, row) {
+      @publication.next_result_delivery_row_bytes(value.serializer, row) {
       Ok(value) => value
       Err(issue) => return Err(Serialization(issue))
     }
-    let count = @utf8.encode(encoded).length()
+    let count = encoded.length()
     if count > value.max_bytes - bytes {
       return Err(CapacityExceeded)
     }
     bytes += count
-    builder.write_string(encoded)
+    parts.push(encoded)
   }
   if eof {
     let summary = match
@@ -441,23 +444,40 @@ fn local_sdk_payload_encode(
       Err(issue) => return Err(Frames(issue))
     }
     let digest = @sha.finish_hex(value.source_hash) catch {
-      _ => return Err(HashFailure)
+      @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
+        return Err(HashFailure)
     }
     if summary.bytes.to_int64() != value.materials.read.byte_count ||
       summary.rows.to_int64() != value.materials.read.row_count ||
       digest != value.materials.read.physical_sha256 {
       return Err(ContentMismatch)
     }
-    let suffix = match @publication.finish_result_delivery(value.serializer) {
+    let suffix = match
+      @publication.finish_result_delivery_bytes(value.serializer) {
       Ok(value) => value
       Err(issue) => return Err(Serialization(issue))
     }
-    if @utf8.encode(suffix).length() > value.max_bytes - bytes {
+    if suffix.length() > value.max_bytes - bytes {
       return Err(CapacityExceeded)
     }
-    builder.write_string(suffix)
+    bytes += suffix.length()
+    if !suffix.is_empty() {
+      parts.push(suffix)
+    }
   }
-  let encoded = @utf8.encode(builder.to_string())
+  let encoded = match parts {
+    [] => b""
+    [one] => one
+    _ => {
+      let frame = FixedArray::make(bytes, (0 : Byte))
+      let mut offset = 0
+      for part in parts {
+        frame.blit_from_bytes(offset, part, 0, part.length())
+        offset += part.length()
+      }
+      frame.unsafe_reinterpret_as_bytes()
+    }
+  }
   match value.sink.offer(encoded, eof) {
     Ok(_) => Ok(encoded)
     Err(issue) => Err(Sink(issue))

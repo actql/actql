@@ -20,7 +20,7 @@ pub fn result_delivery_serializer_extent(
   ) catch {
     _ => return Err(DeliverySerializationInvalidSchema)
   }
-  let mut text = serializer.format.length().to_int64()
+  let mut text = 0L
   for field in serializer.fields {
     text += field.length().to_int64()
   }

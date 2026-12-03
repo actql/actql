@@ -299,3 +299,57 @@ test "SDK staged payload retains the original lexical row until encoding" {
   assert_eq(encoding.confirm_chunk(), Ok(8L))
   assert_true(encoding.confirm_finished() is Ok(_))
 }
+
+///|
+async test "saved payload drive waits for the receiver before confirming bytes" {
+  for refused in [false, true] {
+    let fixture = sdk_read_fixture()
+    defer (fixture.cleanup)()
+    let encoding = sdk_payload_encoding_fixture(fixture)
+    let acknowledged : Array[Int64] = []
+    let written : Array[Bytes] = []
+    let port : LocalSavedPayloadPort[String] = {
+      receive: offer => {
+        let outcome = offer(b"[{\"n\":1}]")
+        assert_true(
+          encoding.confirm_finished() is Err(Sink(DeliverySinkSourceIncomplete)),
+        )
+        outcome
+      },
+      grow: bytes => encoding.grow_input(bytes, _ => true).map_err(_ => "grow"),
+      fund_rows: _ => Ok(()),
+      current: () => Ok(()),
+      write: (bytes, before) => {
+        @async.pause()
+        assert_eq(before, 0L)
+        assert_true(acknowledged.is_empty())
+        assert_true(
+          encoding.confirm_finished() is Err(Sink(DeliverySinkSourceIncomplete)),
+        )
+        written.push(bytes)
+        if refused {
+          Err("receiver closed")
+        } else {
+          Ok(())
+        }
+      },
+      acknowledged: total => {
+        acknowledged.push(total)
+        Ok(())
+      },
+    }
+    let outcome = drive_local_saved_payload(encoding, port, _ => "codec")
+    assert_eq(written, [b"{\"n\":1}\n"])
+    if refused {
+      assert_eq(outcome, Err("receiver closed"))
+      assert_true(acknowledged.is_empty())
+      assert_true(
+        encoding.confirm_finished() is Err(Sink(DeliverySinkSourceIncomplete)),
+      )
+    } else {
+      assert_eq(outcome, Ok(8L))
+      assert_eq(acknowledged, [8L, 8L])
+      assert_true(encoding.confirm_finished() is Ok(_))
+    }
+  }
+}

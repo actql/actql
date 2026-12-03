@@ -153,9 +153,9 @@ function fixture(api: Pick<typeof source, 'installResultAccessAuthority' | 'inst
     },
     deliveryResultDefinitionCid: () => cid('8'),
     prepareResultDeliverySerializer: () => ({}),
-    beginResultDelivery: () => '',
-    nextResultDeliveryRow: (_serializer: unknown, row: string) => `${row}\n`,
-    finishResultDelivery: () => '',
+    beginResultDelivery: () => new Uint8Array(),
+    nextResultDeliveryRow: (_serializer: unknown, row: string) => Buffer.from(`${row}\n`),
+    finishResultDelivery: () => new Uint8Array(),
     prepareResultDeliverySuccess(_index: unknown, _manifest: unknown, _grant: unknown, _attempt: unknown,
       _streaming: unknown, value: {byteCount: number; sha256: string}, observedAt: string) {
       return {

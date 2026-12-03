@@ -122,6 +122,7 @@ fn local_captured_read_run_selection(
   child : @argparse.Matches,
   scope : String,
   current : () -> Bool,
+  authority~ : @local_host.NativeLocalPolicyAuthority? = None,
 ) -> LocalOriginalRunSelection raise ClientStop {
   local_captured_read_run_with_original(
     owner,
@@ -131,6 +132,7 @@ fn local_captured_read_run_selection(
     scope,
     current,
     (selection, _) => selection,
+    authority~,
   )
 }
 
@@ -146,6 +148,7 @@ fn[T] local_captured_read_run_with_original(
     LocalOriginalRunSelection,
     @local_host.NativeClientOriginalRunSelection,
   ) -> T raise ClientStop,
+  authority~ : @local_host.NativeLocalPolicyAuthority? = None,
 ) -> T raise ClientStop {
   if !current() {
     stop("LocalOriginalRunAuthorizationDenied")
@@ -153,13 +156,23 @@ fn[T] local_captured_read_run_with_original(
   let submission = @local_host.admit_native_client_submission_reference(
     text_file(input_root, required(child, "submission-ref-file"), 4096L),
   ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
-  let selected = match
-    owner.lookup_submitted_run_original_by_reference_in_original_read(
-      settings.principal,
-      settings.connection,
-      scope,
-      submission,
-    ) {
+  let selected = match authority {
+    Some(admitted) => {
+      local_host_result(owner.check_current_in_original_read()) |> ignore
+      owner.select_saved_run_original_in_original_read(
+        admitted,
+        @local_host.ReadSubmissionReference(submission),
+      )
+    }
+    None =>
+      owner.lookup_submitted_run_original_by_reference_in_original_read(
+        settings.principal,
+        settings.connection,
+        scope,
+        submission,
+      )
+  }
+  let selected = match selected {
     Ok(Ok(value)) => value
     Ok(Err(_)) => stop("LocalOriginalRunUnavailable")
     Err(issue) => stop(local_host_issue(issue))

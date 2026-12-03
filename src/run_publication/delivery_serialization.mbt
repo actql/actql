@@ -3,14 +3,28 @@
 /// environment adapter supplies one already bounded canonical row at a time;
 /// it never decides field order, scalar spelling, or CSV quoting.
 struct ResultDeliverySerializer {
-  format : String
+  format : DeliverySerializationFormat
   schema : @json.CanonicalValue
   fields : Array[String]
   max_wire_bytes : Int32
   max_nodes : Int32
   max_depth : Int32
-  mut state : Int32
-  mut rows : Int32
+  mut state : DeliverySerializationState
+}
+
+///|
+priv enum DeliverySerializationFormat {
+  JsonDocument
+  JsonLines
+  Csv
+}
+
+///|
+priv enum DeliverySerializationState {
+  BeforeDelivery
+  FirstDeliveryRow
+  AdditionalDeliveryRow
+  DeliveryFinished
 }
 
 ///|
@@ -28,14 +42,26 @@ pub(all) enum DeliverySerializationIssue {
 }
 
 ///|
-fn delivery_output(
+fn bounded_delivery_bytes(
+  text : String,
+  max_wire_bytes : Int32,
+) -> Result[Bytes, DeliverySerializationIssue] {
+  let bytes = @utf8.encode(text)
+  if bytes.length() > max_wire_bytes {
+    Err(DeliverySerializationOutputLimit)
+  } else {
+    Ok(bytes)
+  }
+}
+
+///|
+fn bounded_delivery_text(
   text : String,
   max_wire_bytes : Int32,
 ) -> Result[String, DeliverySerializationIssue] {
-  if @utf8.encode(text).length() > max_wire_bytes {
-    Err(DeliverySerializationOutputLimit)
-  } else {
-    Ok(text)
+  match @scalar.admit_utf8_length(text, max_wire_bytes) {
+    Ok(_) => Ok(text)
+    Err(_) => Err(DeliverySerializationOutputLimit)
   }
 }
 
@@ -221,8 +247,11 @@ pub fn prepare_result_delivery_serializer_from_view(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ResultDeliverySerializer, DeliverySerializationIssue] {
-  if !["json", "jsonl", "csv"].contains(format) {
-    return Err(DeliverySerializationUnsupportedFormat(format))
+  let format = match format {
+    "json" => JsonDocument
+    "jsonl" => JsonLines
+    "csv" => Csv
+    _ => return Err(DeliverySerializationUnsupportedFormat(format))
   }
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(DeliverySerializationInvalidLimits)
@@ -242,8 +271,7 @@ pub fn prepare_result_delivery_serializer_from_view(
     max_wire_bytes,
     max_nodes,
     max_depth,
-    state: 0,
-    rows: 0,
+    state: BeforeDelivery,
   })
 }
 
@@ -251,14 +279,32 @@ pub fn prepare_result_delivery_serializer_from_view(
 pub fn begin_result_delivery(
   serializer : ResultDeliverySerializer,
 ) -> Result[String, DeliverySerializationIssue] {
-  if serializer.state != 0 {
+  begin_delivery_text(serializer).bind(text => {
+    bounded_delivery_text(text, serializer.max_wire_bytes)
+  })
+}
+
+///|
+pub fn begin_result_delivery_bytes(
+  serializer : ResultDeliverySerializer,
+) -> Result[Bytes, DeliverySerializationIssue] {
+  begin_delivery_text(serializer).bind(text => {
+    bounded_delivery_bytes(text, serializer.max_wire_bytes)
+  })
+}
+
+///|
+fn begin_delivery_text(
+  serializer : ResultDeliverySerializer,
+) -> Result[String, DeliverySerializationIssue] {
+  guard serializer.state is BeforeDelivery else {
     return Err(DeliverySerializationClosed)
   }
-  serializer.state = 1
+  serializer.state = FirstDeliveryRow
   let text = match serializer.format {
-    "json" => "["
-    "jsonl" => ""
-    _ => {
+    JsonDocument => "["
+    JsonLines => ""
+    Csv => {
       let output = StringBuilder()
       for index, field in serializer.fields {
         if index > 0 {
@@ -274,7 +320,7 @@ pub fn begin_result_delivery(
       output.to_string()
     }
   }
-  delivery_output(text, serializer.max_wire_bytes)
+  Ok(text)
 }
 
 ///|
@@ -361,7 +407,7 @@ fn csv_delivery_row(
     output.write_string(cell)
   }
   output.write_char('\n')
-  delivery_output(output.to_string(), serializer.max_wire_bytes)
+  Ok(output.to_string())
 }
 
 ///|
@@ -369,39 +415,69 @@ pub fn next_result_delivery_row(
   serializer : ResultDeliverySerializer,
   row_wire : String,
 ) -> Result[String, DeliverySerializationIssue] {
-  if serializer.state != 1 {
-    return Err(DeliverySerializationClosed)
+  next_delivery_text(serializer, row_wire).bind(text => {
+    bounded_delivery_text(text, serializer.max_wire_bytes)
+  })
+}
+
+///|
+pub fn next_result_delivery_row_bytes(
+  serializer : ResultDeliverySerializer,
+  row_wire : String,
+) -> Result[Bytes, DeliverySerializationIssue] {
+  next_delivery_text(serializer, row_wire).bind(text => {
+    bounded_delivery_bytes(text, serializer.max_wire_bytes)
+  })
+}
+
+///|
+fn next_delivery_text(
+  serializer : ResultDeliverySerializer,
+  row_wire : String,
+) -> Result[String, DeliverySerializationIssue] {
+  let separator = match serializer.state {
+    FirstDeliveryRow => ""
+    AdditionalDeliveryRow => ","
+    BeforeDelivery | DeliveryFinished => return Err(DeliverySerializationClosed)
   }
   let row = match exact_delivery_row(serializer, row_wire) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let output = if serializer.format == "csv" {
-    match csv_delivery_row(serializer, row) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-  } else {
-    let text = match ordered_json_delivery_row(serializer, row) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    match serializer.format {
-      "json" => if serializer.rows == 0 { text } else { "," + text }
-      _ => text + "\n"
-    }
+  let output = match serializer.format {
+    Csv => csv_delivery_row(serializer, row)
+    JsonDocument =>
+      ordered_json_delivery_row(serializer, row).map(text => separator + text)
+    JsonLines =>
+      ordered_json_delivery_row(serializer, row).map(text => text + "\n")
   }
-  serializer.rows += 1
-  delivery_output(output, serializer.max_wire_bytes)
+  match output {
+    Ok(text) => {
+      serializer.state = AdditionalDeliveryRow
+      Ok(text)
+    }
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|
 pub fn finish_result_delivery(
   serializer : ResultDeliverySerializer,
 ) -> Result[String, DeliverySerializationIssue] {
-  if serializer.state != 1 {
-    return Err(DeliverySerializationClosed)
+  match serializer.state {
+    FirstDeliveryRow | AdditionalDeliveryRow =>
+      serializer.state = DeliveryFinished
+    BeforeDelivery | DeliveryFinished => return Err(DeliverySerializationClosed)
   }
-  serializer.state = 2
-  Ok(if serializer.format == "json" { "]" } else { "" })
+  match serializer.format {
+    JsonDocument => Ok("]")
+    JsonLines | Csv => Ok("")
+  }
+}
+
+///|
+pub fn finish_result_delivery_bytes(
+  serializer : ResultDeliverySerializer,
+) -> Result[Bytes, DeliverySerializationIssue] {
+  finish_result_delivery(serializer).map(text => @utf8.encode(text))
 }

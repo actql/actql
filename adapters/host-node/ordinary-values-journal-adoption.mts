@@ -200,11 +200,13 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
       const database = publicationDatabase;
       const observe = transaction === true ? database.observeTransactionPhysical : database.observePhysical;
       const physical = observe();
+      // Streaming keeps the original payload descriptor. Its egress checks
+      // the SQLite original in a fresh scope before offering bytes.
       return prepareLocalPayloadReader(native, join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory),
-        physical.managedRoot, () => {
+        physical.managedRoot, transaction === true ? () => {
           if (assertCurrent() !== undefined || observe() !== physical) return fail();
           return undefined;
-        });
+        } : assertCurrent);
     },
   });
   const journal: NodeValuesStateLoan = Object.freeze({...fields, withStartupFiles: lease.withStartupFiles});

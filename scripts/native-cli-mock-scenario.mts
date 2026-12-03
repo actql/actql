@@ -13,6 +13,7 @@ import {createHash} from 'node:crypto';
 import {fstatSync} from 'node:fs';
 import {lstat, mkdir, open, readFile, stat, unlink, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 
 type CaptureOptions = {cwd: string; env?: NodeJS.ProcessEnv; stderrPath: string;
   timeout?: number; maxBuffer?: number; killSignal?: NodeJS.Signals};
@@ -441,9 +442,14 @@ export function runNativeSharedFileMockScenario<Command extends CommandRecord>(
 }
 
 export async function runNativeFileNamedResults<Command extends CommandRecord>(
-  {root, run, launcherTimings = 'optional'}: Omit<ScenarioOptions<Command>, 'template'>,
+  {root, run, launcherTimings = 'optional', pairedRead = false}:
+    Omit<ScenarioOptions<Command>, 'template'> & {pairedRead?: boolean},
 ) {
   const project = join(root, 'native-file-named-results'), fixture = threeWriteMockProject();
+  // The installed compatibility run includes a row wider than Native's
+  // 16 KiB input window and smaller than the adopted 64 KiB output ceiling.
+  const selectedValue = pairedRead ? '界'.repeat(20_000) : 'A2-old';
+  const expectedSource = fixture.before.replace('"A2-old"', JSON.stringify(selectedValue));
   // One authored File Project, one original Run, two independently expected
   // Result occurrences. The second Result consumes the first step's relation.
   const program = "FROM salesforce.accounts |> SELECT id, value |> ORDER BY id |> RESULT original |> WHERE id = 'a2' |> RESULT selected\n";
@@ -456,11 +462,11 @@ export async function runNativeFileNamedResults<Command extends CommandRecord>(
   for (const [name, body] of Object.entries(fixture.files)) {
     const path = join(project, name);
     await mkdir(dirname(path), {recursive: true, mode: 0o700});
-    await writeFile(path, body, {flag: 'wx', mode: 0o600});
+    await writeFile(path, name === 'mock/data.json' ? expectedSource : body, {flag: 'wx', mode: 0o600});
   }
   await writeFile(programPath, program, {flag: 'wx', mode: 0o600});
   const before = await targetSnapshot(file);
-  assert.equal(before.bytes, fixture.before);
+  assert.equal(before.bytes, expectedSource);
   await invoke('file-results-adoption', projectInitialAdoptionArguments({configuration, stateDirectory}));
   function assertNoFreshRun(record: CommandRecord) {
     const {native} = nativeLauncherEnvelope(record.stderr, launcherTimings);
@@ -480,8 +486,8 @@ export async function runNativeFileNamedResults<Command extends CommandRecord>(
   requireOriginalNames(state);
   const runId = state.run_id;
   const expected = {
-    original: [{id: 'a-control', value: 'keep-account'}, {id: 'a1', value: 'A-old'}, {id: 'a2', value: 'A2-old'}],
-    selected: [{id: 'a2', value: 'A2-old'}],
+    original: [{id: 'a-control', value: 'keep-account'}, {id: 'a1', value: 'A-old'}, {id: 'a2', value: selectedValue}],
+    selected: [{id: 'a2', value: selectedValue}],
   };
   const read = (name: typeof names[number], phase: string) =>
     invoke(phase, ['result', runId, '--result', name, '--format', 'jsonl']);
@@ -500,6 +506,40 @@ export async function runNativeFileNamedResults<Command extends CommandRecord>(
     const record = await read(name, 'file-results-saved-result');
     assertNoFreshRun(record);
     assert.equal(record.stdout, live.get(name), 'Cold Result retains the original committed bytes');
+  }
+  if (pairedRead) {
+    // Read only the original submission identity created by this test's one
+    // Run. The public lookup supplies its reference with current authority.
+    const journal = new DatabaseSync(join(stateDirectory, 'state/client.sqlite3'), {readOnly: true});
+    let submission;
+    try {
+      const rows = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
+      assert.equal(rows.length, 1);
+      submission = rows[0]!.body;
+      assert(typeof submission === 'string' || submission instanceof Uint8Array);
+    } finally { journal.close(); }
+    const submissionFile = 'saved-submission.json', runFile = 'saved-run.json';
+    await writeFile(join(project, submissionFile), submission, {flag: 'wx', mode: 0o600});
+    const original = JSON.parse((await invoke('file-results-submission',
+      ['lookup-submission', '--submission-ref-file', submissionFile])).stdout);
+    assert.equal(original.requestId, runId);
+    await writeFile(join(project, runFile), JSON.stringify(original.ref), {flag: 'wx', mode: 0o600});
+    const selection = ['--submission-ref-file', submissionFile, '--ref-file', runFile,
+      '--result-name', 'selected', '--purpose', 'cli-read', '--attempt-id', 'saved-file-wide'];
+    const lookup = async (phase: string) => JSON.parse((await invoke(phase,
+      ['--mode', 'local', 'delivery-attempt', ...selection])).stdout);
+    assert.equal((await lookup('file-results-attempt-before')).history, 'unresolved');
+    const actual = await invoke('file-results-paired-read',
+      ['--mode', 'local', 'read', ...selection, '--format', 'jsonl', '--max-output-bytes', '65536']);
+    assertNoFreshRun(actual);
+    assert.equal(actual.stdout, live.get('selected'));
+    const observed = await lookup('file-results-attempt-after');
+    assert.equal(observed.history, 'retained');
+    assert.deepEqual(observed.ref, original.ref);
+    assert.equal(observed.record.state, 'succeeded');
+    assert.equal(observed.record.confirmed_byte_count, Buffer.byteLength(actual.stdout));
+    assert.equal(observed.hostReleaseReceipt.delivered_sha256, createHash('sha256').update(actual.stdout).digest('hex'));
+    assert.equal(observed.record.result_delivery_receipt_cid, observed.hostReleaseReceipt.result_delivery_receipt_cid);
   }
   const after = await targetSnapshot(file);
   assert.deepEqual(after, before, 'Read and cold Saved must retain the original physical file');

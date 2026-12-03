@@ -85,18 +85,22 @@ pub fn native_status_journal_issue(
 }
 
 ///|
-/// Derive this status operation's RunRead decision from the already entered
-/// original Read. Later Reads revalidate the same capture and adopted inputs.
+pub(all) enum NativeLocalRunReadAdmissionIssue {
+  RunReadUnavailable
+  RunReadDenied
+  RunReadScope(NativeLocalAdoptionIssue)
+}
+
+///|
+/// Admit RunRead once in the original Read. Subsequent checks revalidate the
+/// same capture and adopted inputs.
 pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(
   self : Self,
   principal : String,
   connection : String,
-) -> Result[
-  NativeLocalPolicyAuthority,
-  @host.ClientStatusIssue[NativeClientStatusCause],
-] {
+) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue] {
   guard self.read_operation.may_reuse() && self.opening is JournalAcquired(host) else {
-    return Err(@host.StatusOriginalUnavailable)
+    return Err(RunReadUnavailable)
   }
   let account = host.session.configuration
   native_timing_count(35)
@@ -107,7 +111,7 @@ pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(
       operation: "read",
     })
     is @authorization.Allow(_)) {
-    return Err(@host.StatusAccessDenied)
+    return Err(RunReadDenied)
   }
   @host.client_local_authority_scope_body(
     account,
@@ -116,9 +120,7 @@ pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(
     connection,
   )
   .map_err(issue => {
-    @host.StatusJournalFailure(
-      StatusAdoption(local_current_material_issue(@host.Scope(issue))),
-    )
+    RunReadScope(local_current_material_issue(@host.Scope(issue)))
   })
   .map(body => {
     (
@@ -153,16 +155,25 @@ pub fn NativeLocalPolicyAuthority::belongs_to_original_run_read(
 }
 
 ///|
-pub(all) enum NativeClientStatusSelector {
-  StatusRunId(String)
-  StatusSubmissionReference(NativeClientSubmissionReference)
+pub fn NativeLocalPolicyAuthority::current_in_original_run_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> Bool {
+  self.belongs_to_original_run_read(capture) &&
+  capture.check_current_in_original_read() is Ok(_)
 }
 
 ///|
-pub fn NativeLocalJournalCapture::select_status_original_in_original_read(
+pub(all) enum NativeClientSavedRunSelector {
+  ReadRunId(String)
+  ReadSubmissionReference(NativeClientSubmissionReference)
+}
+
+///|
+pub fn NativeLocalJournalCapture::select_saved_run_original_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
-  selector : NativeClientStatusSelector,
+  selector : NativeClientSavedRunSelector,
 ) -> Result[
   Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue],
   NativeLocalAdoptionIssue,
@@ -176,14 +187,14 @@ pub fn NativeLocalJournalCapture::select_status_original_in_original_read(
     let selected = host.journal.transaction_with_reads(
       () => {
         match selector {
-          StatusRunId(id) =>
+          ReadRunId(id) =>
             host.journal.select_saved_state_run_id_locked(
               host.epoch,
               scope,
               id,
               reads~,
             )
-          StatusSubmissionReference(reference) =>
+          ReadSubmissionReference(reference) =>
             host.journal.run_reference_original_locked(
               host.epoch,
               reference,

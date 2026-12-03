@@ -1129,7 +1129,6 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
           local_result_stream(
             host,
             settings,
-            crypto,
             sqlite,
             input_root,
             child,

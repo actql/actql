@@ -34,4 +34,5 @@ import {
   "actql/actql/canonical_json" @identity,
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonbitlang/core/async",
 } for "wbtest"

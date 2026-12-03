@@ -17,7 +17,7 @@ type RunStateObservation = Readonly<{
 type AvailableObservation = Extract<RunStateObservation, Readonly<{wire: string}>>;
 type SavedStatusSource = Readonly<{
   authorize(): Promise<boolean>;
-  refusal(cause: unknown): 'denied' | 'changed' | 'cancelled' | 'failure';
+  refusal<T>(cause: unknown, cancelled: () => T, denied: () => T, changed: () => T, failed: () => T): T;
   claim(): ReturnType<typeof borrowNodeValuesSettledStop> | undefined;
   read(rows: Rows, stamp: DataStamp | undefined, sameStamp: (before: DataStamp, after: DataStamp) => boolean): object;
   pointReader(rows: Rows): (namespace: string, key: string, low: number, high: number,
@@ -86,8 +86,10 @@ export function bindNodeValuesRunState(moon: unknown,
         if (saved === undefined) claim();
         return true;
       },
-      refusal: cause => !issued && signal?.aborted === true ? 'cancelled' :
-        cause instanceof RunObservationRefusal ? cause.kind : 'failure',
+      refusal(cause, cancelled, denied, changed, failed) {
+        if (!issued && signal?.aborted === true) return cancelled();
+        return cause instanceof RunObservationRefusal ? {denied, changed}[cause.kind]() : failed();
+      },
       claim,
       read: (rows, stamp, sameStamp) => {
         const selected = saved !== undefined && savedStamp !== undefined && stamp !== undefined &&

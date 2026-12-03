@@ -1,10 +1,11 @@
 ///|
-type ClientSavedStatusJournal[Evidence, Attempt, Cause] = ClientStatusJournalPort[
+type ClientSavedStatusJournal[Evidence, Attempt, Cause] = ClientOperationJournal[
+  ClientStatusReadPurpose,
   ClientSavedStatusOriginal,
   Evidence,
-  ClientJournalPhysicalWritePlan,
   Attempt,
   Cause,
+  ClientStatusIssue[Cause],
 ]
 
 ///|
@@ -25,7 +26,7 @@ pub async fn[Evidence, Attempt, Cause] client_status_saved_run(
   read_only~ : Bool = false,
   project_control~ : Bool = false,
   retain_unpublished~ : Bool = false,
-) -> Result[String, ClientStatusIssue[Cause]] {
+) -> Result[String, ClientStatusIssue[Cause]] noraise {
   @async.handle_cancellation(() => {
     if (observer.authorize)() is Err(issue) {
       return Err(issue)
@@ -62,7 +63,9 @@ pub async fn[Evidence, Attempt, Cause] client_status_saved_run(
     } else {
       released.val.bind(_ => result)
     }
-  }).unwrap_or(Err(StatusCancelled))
+  }).unwrap_or(Err(StatusCancelled)) catch {
+    cause => Err(StatusExecutionFailure(cause))
+  }
 }
 
 ///|
@@ -137,10 +140,10 @@ async fn[Evidence, Attempt, Cause] confirm_saved_status_commit(
   journal : ClientSavedStatusJournal[Evidence, Attempt, Cause],
   check : () -> Result[Unit, ClientStatusIssue[Cause]],
   update : ClientRunStateStorageUpdate,
-  committed : ClientStatusCommitObservation[Attempt, Cause],
+  committed : ClientJournalCommitObservation[Attempt, Cause],
 ) -> Result[String, ClientStatusIssue[Cause]] {
   let confirm = (
-    successor : ClientStatusJournalRead[ClientSavedStatusOriginal],
+    successor : ClientJournalReadReply[ClientSavedStatusOriginal],
     stamp,
   ) => {
     check().bind(_ => {

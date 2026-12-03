@@ -2052,7 +2052,7 @@ pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanatio
 
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
 
-pub async fn[Evidence, Attempt, Cause] client_status_saved_run(ClientStatusJournalPort[ClientSavedStatusOriginal, Evidence, ClientJournalPhysicalWritePlan, Attempt, Cause], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]]
+pub async fn[Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose, ClientSavedStatusOriginal, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]] noraise
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
 
@@ -5370,6 +5370,14 @@ pub(all) enum ClientInteractivePlanIssue {
   Contract(@run_publication.PublicationContractIssue)
 }
 
+pub(all) struct ClientJournalCommitObservation[Attempt, Cause] {
+  reply : ClientJournalTransactionScopeResult
+  state : ClientJournalPhysicalTransactionState?
+  stamp : ClientJournalOriginalDataStamp?
+  attempt : Attempt?
+  cause : Cause?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientJournalDecodingIssue {
   CustodyLost
@@ -5608,6 +5616,11 @@ pub fn ClientJournalReadOperation::try_enter(Self) -> Self?
 
 type ClientJournalReadPoint
 pub fn[E] ClientJournalReadPoint::lookup(Self, ClientJournalOriginalDataStamp, Int64, Int64, ClientJournalPhysicalKey, (Int64) -> Result[Unit, E]) -> Result[ClientJournalPointFactLookup, E]
+
+pub(all) struct ClientJournalReadReply[Original] {
+  original : Original
+  stamp : ClientJournalOriginalDataStamp?
+}
 
 pub struct ClientJournalRunRowObservation[Record] {
   key : String
@@ -6516,6 +6529,12 @@ pub struct ClientOperationExplanation {
   occurrence : Int32
   input_only : Bool
   meaning : ClientExplanationMeaning
+}
+
+pub(all) struct ClientOperationJournal[Plan, Original, Evidence, Attempt, Cause, Issue] {
+  read_original : async (Plan) -> Result[ClientJournalReadReply[Original], Issue]
+  compare_exchange : async (ClientJournalPhysicalWritePlan, Evidence) -> Result[ClientJournalCommitObservation[Attempt, Cause], Issue]
+  read_attempt : async (Attempt, Plan, (ClientJournalReadReply[Original]) -> Bool) -> Result[Bool, Issue]
 }
 
 type ClientOriginalKeyedPrefixLookup
@@ -7786,14 +7805,6 @@ pub(all) struct ClientStatusClock[Cause] {
   read : (ClientJournalPhysicalClock) -> Result[Int64, ClientStatusIssue[Cause]]
 }
 
-pub(all) struct ClientStatusCommitObservation[Attempt, Cause] {
-  reply : ClientJournalTransactionScopeResult
-  state : ClientJournalPhysicalTransactionState?
-  stamp : ClientJournalOriginalDataStamp?
-  attempt : Attempt?
-  cause : Cause?
-}
-
 pub(all) enum ClientStatusIssue[Cause] {
   StatusAccessDenied
   StatusCancelled
@@ -7805,17 +7816,7 @@ pub(all) enum ClientStatusIssue[Cause] {
   StatusObservationFailure(Cause)
   StatusClockFailure(Cause)
   StatusCommitUnknown(Cause?)
-}
-
-pub(all) struct ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause] {
-  read_original : async (ClientStatusReadPurpose) -> Result[ClientStatusJournalRead[Original], ClientStatusIssue[Cause]]
-  compare_exchange : async (Change, Evidence) -> Result[ClientStatusCommitObservation[Attempt, Cause], ClientStatusIssue[Cause]]
-  read_attempt : async (Attempt, ClientStatusReadPurpose, (ClientStatusJournalRead[Original]) -> Bool) -> Result[Bool, ClientStatusIssue[Cause]]
-}
-
-pub(all) struct ClientStatusJournalRead[Original] {
-  original : Original
-  stamp : ClientJournalOriginalDataStamp?
+  StatusExecutionFailure(Error)
 }
 
 pub(all) struct ClientStatusObservation[Evidence] {
@@ -8543,6 +8544,8 @@ pub type ClientEffectLocalInvocation = ClientLocalUnitInvocation[PreparedClientE
 pub type ClientEffectLocalResultArtifact = ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody]
 
 pub type ClientEffectLocalResultDefinition = ClientLocalUnitResultDefinition[PreparedClientEffectComputation]
+
+pub type ClientJournalOperationRead[Plan, Original, Issue] = async (Plan) -> Result[ClientJournalReadReply[Original], Issue]
 
 pub type ClientModelCurrentStateComparison = @physical_resources.OriginalCurrentStateComparison[ClientModelReadOrigin]
 

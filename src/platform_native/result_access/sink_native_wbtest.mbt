@@ -366,3 +366,35 @@ test "Native sink early close does not imply completion or permit a later write"
   assert_eq(finishes.val, 0)
   assert_true(store.close().unwrap())
 }
+
+///|
+test "Native sink can pause on an offer and close without certifying delivery" {
+  let (store, session, _) = sink_access_case("paused-close")
+  let offers = Ref(0)
+  let sink = install_native_result_sink(
+    session,
+    3,
+    64,
+    _ => {
+      offers.val += 1
+      SinkChunkConfirmed
+    },
+    () => abort("Closing a partial read must not finish its sink"),
+  ).unwrap()
+  for _ in 0..<12 {
+    assert_true(sink.poll() is Ok(SinkProgress))
+    if offers.val == 1 {
+      break
+    }
+  }
+  assert_eq(offers.val, 1)
+  sink.close().unwrap()
+  assert_true(sink.poll() is Err(Access(InvalidProgress)))
+  assert_eq(offers.val, 1)
+  let status = store
+    .inspect_result_delivery(session.request.attempt_id)
+    .unwrap()
+  assert_eq(status.confirmed_bytes, 0L)
+  assert_eq(status.result_delivery_receipt_cid, None)
+  assert_true(store.close().unwrap())
+}

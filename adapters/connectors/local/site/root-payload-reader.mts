@@ -21,10 +21,12 @@ export function prepareLocalPayloadReader(native: unknown, path: string, managed
       opened = openLocalFileRoot(options);
       return opened;
     });
+  // openLocalFileRoot already checks the same owner on every reader check.
+  const readerCurrent = () => undefined;
   return Object.freeze({
     observeGeneration(original: Parameters<ReturnType<ReturnType<typeof openLocalFileRoot>['openReader']>['observePayloadGeneration']>[0],
       maxFileBytes: number, signal?: AbortSignal) {
-      const reader = child.start({assertCurrent, signal,
+      const reader = child.start({assertCurrent: readerCurrent, signal,
         limits: {maxEntries: 1, maxDepth: 1, maxPathBytes: 256, maxFiles: 1, maxFileBytes, maxReadBytes: maxFileBytes}});
       if (opened?.metadata.dev !== managed.device || opened.metadata.ino !== managed.inode) return fail();
       return reader.observePayloadGeneration(original);
@@ -34,7 +36,7 @@ export function prepareLocalPayloadReader(native: unknown, path: string, managed
       if (original.name.includes('/') || !Number.isSafeInteger(windowBytes) ||
           windowBytes < 1 || windowBytes > 65536) return fail();
       const reader = child.start({
-        assertCurrent, signal,
+        assertCurrent: readerCurrent, signal,
         limits: {maxEntries: 1, maxDepth: 1, maxPathBytes: 256, maxFiles: 1, maxFileBytes, maxReadBytes},
       });
       if (opened?.metadata.dev !== managed.device || opened.metadata.ino !== managed.inode) return fail();
