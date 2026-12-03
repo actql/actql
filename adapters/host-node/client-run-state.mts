@@ -26,7 +26,7 @@ type Runtime = Readonly<{
   clientNodeStatusMatch(same: boolean): RuntimeData;
   clientNodeStatusClock(sample: bigint): RuntimeData;
   clientNodeStatusProblem(kind: string, cause: unknown): RuntimeData;
-  clientNodeStatusCommit(acknowledged: boolean, stamp: undefined, attempt: undefined, cause: unknown): RuntimeData;
+  clientNodeStatusCommit(acknowledged: boolean, stamp: undefined, hasAttempt: false, attempt: undefined, cause: unknown): RuntimeData;
   clientNodeRequestStatusRun(
     authorize: () => Promise<RuntimeData>,
     read: () => RuntimeData,
@@ -56,7 +56,6 @@ export function bindNodeRequestRunStatus({journal, requestControl, publicationCo
       await authorize();
       throw failure('RunStateObservationUnavailable');
     }
-    let observedFrame: Frame | undefined;
     let latestFrame = original;
     const problem = (cause: unknown, context: 'journal' | 'observation') =>
       runtime.clientNodeStatusProblem(codeOf(cause) === 'RunStateObservationChanged' ? 'changed' : context, cause);
@@ -84,7 +83,6 @@ export function bindNodeRequestRunStatus({journal, requestControl, publicationCo
       async (frame, sample) => {
         try {
           const observed = await observe(frame, new Date(Number(sample)).toISOString());
-          observedFrame = frame;
           const projected = journal.statusProjection(frame, observed.state, requestControl, publicationControl);
           return runtime.clientNodeStatusObservation(JSON.stringify(projected), undefined, observed);
         } catch (cause) {return problem(cause, 'observation');}
@@ -94,10 +92,10 @@ export function bindNodeRequestRunStatus({journal, requestControl, publicationCo
         try {
           if (!evidence.current()) return runtime.clientNodeStatusProblem('changed', undefined);
           journal.commitStatusFrame(frame, requestControl, publicationControl, Number(revision), key);
-          return runtime.clientNodeStatusCommit(true, undefined, undefined, undefined);
+          return runtime.clientNodeStatusCommit(true, undefined, false, undefined, undefined);
         } catch (cause) {
           if (codeOf(cause) === 'ClientRunStateObservationUnknown')
-            return runtime.clientNodeStatusCommit(false, undefined, undefined, cause);
+            return runtime.clientNodeStatusCommit(false, undefined, false, undefined, cause);
           return problem(cause, 'journal');
         }
       },
@@ -115,7 +113,7 @@ export function bindNodeRequestRunStatus({journal, requestControl, publicationCo
       if (result.cause !== undefined) throw result.cause;
       throw failure(result.wireOrCode);
     }
-    if (observedFrame !== undefined) retain?.(observedFrame);
+    if (latestFrame !== undefined) retain?.(latestFrame);
     return Object.freeze(JSON.parse(result.wireOrCode) as WireRunState);
   };
 }

@@ -99,8 +99,9 @@ pub fn client_node_status_stage(
 pub fn client_node_status_commit(
   acknowledged : Bool,
   stamp : @publication_host.ClientJournalOriginalDataStamp?,
-  attempt : ClientNodeStatusHandle?,
-  cause : ClientNodeStatusHandle?,
+  has_attempt : Bool,
+  attempt : ClientNodeStatusHandle,
+  cause : ClientNodeStatusHandle,
 ) -> Result[ClientNodeStatusCommit, ClientNodeStatusIssue] {
   if acknowledged {
     Ok({
@@ -115,8 +116,12 @@ pub fn client_node_status_commit(
       reply: @publication_host.ReturnedFailure(@publication_host.StepReplyLost),
       state: None,
       stamp: None,
-      attempt,
-      cause,
+      attempt: if has_attempt {
+        Some(attempt)
+      } else {
+        None
+      },
+      cause: Some(cause),
     })
   }
 }
@@ -197,7 +202,7 @@ pub fn client_node_status_run(
   sample_clock : (Bool) -> Result[Int64, ClientNodeStatusIssue],
   fund : (Double, Double, Double, Double) -> Bool,
   read_only : Bool,
-  finish : (Bool, String, ClientNodeStatusHandle?) -> ClientNodeStatusHandle,
+  finish : (Bool, String, ClientNodeStatusHandle) -> ClientNodeStatusHandle,
 ) -> @js_async.Promise[ClientNodeStatusHandle] {
   @js_async.Promise::from_async(() => {
     let journal : @publication_host.ClientStatusJournalPort[
@@ -272,34 +277,50 @@ extern "js" fn client_node_status_issue_data(
 ) -> ClientNodeStatusHandle = "(issue) => issue"
 
 ///|
+extern "js" fn client_node_status_absent_handle() -> ClientNodeStatusHandle = "() => undefined"
+
+///|
 fn finish_client_node_status(
   result : Result[String, ClientNodeStatusIssue],
-  finish : (Bool, String, ClientNodeStatusHandle?) -> ClientNodeStatusHandle,
+  finish : (Bool, String, ClientNodeStatusHandle) -> ClientNodeStatusHandle,
 ) -> ClientNodeStatusHandle {
   match result {
     Err(@publication_host.StatusStateFailure(issue)) =>
+      finish(false, "MoonBitHostFailure", client_node_status_issue_data(issue))
+    Ok(wire) => finish(true, wire, client_node_status_absent_handle())
+    Err(@publication_host.StatusAccessDenied) =>
+      finish(false, "RunStateAccessDenied", client_node_status_absent_handle())
+    Err(@publication_host.StatusObservationChanged) =>
       finish(
         false,
-        "MoonBitHostFailure",
-        Some(client_node_status_issue_data(issue)),
+        "RunStateObservationChanged",
+        client_node_status_absent_handle(),
       )
-    Ok(wire) => finish(true, wire, None)
-    Err(@publication_host.StatusAccessDenied) =>
-      finish(false, "RunStateAccessDenied", None)
-    Err(@publication_host.StatusObservationChanged) =>
-      finish(false, "RunStateObservationChanged", None)
     Err(@publication_host.StatusObservationUnstable) =>
-      finish(false, "RunStateObservationUnstable", None)
+      finish(
+        false,
+        "RunStateObservationUnstable",
+        client_node_status_absent_handle(),
+      )
     Err(@publication_host.StatusCancelled) =>
-      finish(false, "RunStateCancelled", None)
+      finish(false, "RunStateCancelled", client_node_status_absent_handle())
     Err(@publication_host.StatusCommitUnknown(cause)) =>
-      finish(false, "RunStateCommitUnknown", cause)
+      finish(
+        false,
+        "RunStateCommitUnknown",
+        cause.unwrap_or_else(client_node_status_absent_handle),
+      )
     Err(
       @publication_host.StatusJournalFailure(cause)
       | @publication_host.StatusObservationFailure(cause)
       | @publication_host.StatusClockFailure(cause),
-    ) => finish(false, "RunStateObservationUnavailable", Some(cause))
-    Err(_) => finish(false, "RunStateObservationUnavailable", None)
+    ) => finish(false, "RunStateObservationUnavailable", cause)
+    Err(_) =>
+      finish(
+        false,
+        "RunStateObservationUnavailable",
+        client_node_status_absent_handle(),
+      )
   }
 }
 
@@ -348,7 +369,7 @@ pub fn client_node_request_status_run(
     String,
   ) -> Result[Bool, ClientNodeStatusIssue],
   sample_clock : (Bool) -> Result[Int64, ClientNodeStatusIssue],
-  finish : (Bool, String, ClientNodeStatusHandle?) -> ClientNodeStatusHandle,
+  finish : (Bool, String, ClientNodeStatusHandle) -> ClientNodeStatusHandle,
 ) -> @js_async.Promise[ClientNodeStatusHandle] {
   @js_async.Promise::from_async(() => {
     let journal : @publication_host.ClientStatusJournalPort[

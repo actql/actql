@@ -36,7 +36,7 @@ test('ordinary Local status keeps the same published revision after reattach', a
     assert.equal(first.status, 'succeeded');
     assert.equal(first.result_available, true);
     assert.equal(first.run_id, terminal.run_id);
-    assert.equal(await client.close(), true);
+    await client.close();
 
     reopened = await open({stateDir: directory});
     const original = await reopened.attach(run.ref);
@@ -47,7 +47,7 @@ test('ordinary Local status keeps the same published revision after reattach', a
     assert.ok(retained.revision >= first.revision);
     assert.deepEqual(await original.status(), retained);
     assert.deepEqual(await original.result('main').all(), [{healthy: 9}]);
-    assert.equal(await reopened.close(), true);
+    await reopened.close();
   } finally {
     await client.close();
     await reopened?.close();

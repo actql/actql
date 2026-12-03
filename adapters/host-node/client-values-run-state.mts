@@ -38,7 +38,7 @@ type Runtime = Readonly<{
     evidence: RunStateObservation): RuntimeObject;
   clientNodeStatusStage(plan: RuntimeObject,
     ...visit: Parameters<Parameters<typeof stageSdkDeliveryStoragePlan>[1]>): boolean;
-  clientNodeStatusCommit(acknowledged: boolean, stamp: DataStamp | undefined, attempt: StatusAttempt | undefined, cause: unknown): RuntimeObject;
+  clientNodeStatusCommit(acknowledged: boolean, stamp: DataStamp | undefined, hasAttempt: boolean, attempt: StatusAttempt | undefined, cause: unknown): RuntimeObject;
   clientNodeStatusOpenAttempt(read: RuntimeObject | undefined): RuntimeObject;
   clientNodeStatusUnit(): RuntimeObject;
   clientNodeStatusClock(sample: bigint): RuntimeObject;
@@ -110,8 +110,8 @@ export function bindNodeValuesRunState(moon: unknown,
         if (policy === undefined) throw fail('RunStateObservationUnavailable');
         return use(() => readSaved(ref, rows, current, fund, policy));
       });
-    if (commonStatus !== undefined) {
-      if (typeof runtime.clientNodeStatusRun !== 'function' || settled !== undefined)
+    if (settled === undefined) {
+      if (commonStatus === undefined || typeof runtime.clientNodeStatusRun !== 'function')
         throw fail('RunStateObservationUnavailable');
       const {signal, release, settle} = commonStatus;
       const originals = new WeakMap<object, object>();
@@ -185,9 +185,9 @@ export function bindNodeValuesRunState(moon: unknown,
               settle(false);
               return undefined;
             });
-            return runtime.clientNodeStatusCommit(true, stamp, undefined, undefined);
+            return runtime.clientNodeStatusCommit(true, stamp, false, undefined, undefined);
           } catch (primary) {
-            if (staged && !rolledBack) return runtime.clientNodeStatusCommit(false, undefined, {primary}, primary);
+            if (staged && !rolledBack) return runtime.clientNodeStatusCommit(false, undefined, true, {primary}, primary);
             return resultProblem(primary, 'journal');
           }
         },
@@ -215,6 +215,7 @@ export function bindNodeValuesRunState(moon: unknown,
       if (result.cause !== undefined) throw result.cause;
       throw fail(result.wireOrCode);
     }
+    if (commonStatus !== undefined) throw fail('RunStateObservationUnavailable');
     const confirm = (plan: RuntimeObject, rows: Rows, read: () => object,
       acknowledged?: DataStamp, observed?: DataStamp) => {
       const wire = checked(runtime.clientConfirmNodeRunStateStorageUpdate(plan, acknowledged, observed, read,
@@ -229,10 +230,9 @@ export function bindNodeValuesRunState(moon: unknown,
     const before = journal.facts.read((rows, mark) => withRead(rows, read => {
       const saved = read();
       if (!saved.supported) throw fail('ClientOperationUnavailable');
-      const retained = settled === undefined ? restoreUnpublished(saved.original) : undefined;
-      return Object.freeze({saved, retained, mark});
+      return Object.freeze({saved, mark});
     }));
-    const observation = await observe(before.saved.original, before.retained);
+    const observation = await observe(before.saved.original, undefined);
     if (await authorize() !== true) throw fail('RunStateAccessDenied');
     assertCurrent();
     if ('issue' in observation) return observation.withCurrent(() => {
@@ -242,7 +242,7 @@ export function bindNodeValuesRunState(moon: unknown,
 
     const selected = journal.facts.read((rows, mark) => withRead(rows, read => {
       const physicalRead = bindDeliveryStorageRead(rows, fund.body);
-      const claim = settled === undefined ? undefined : borrowNodeValuesSettledStop(settled, ref);
+      const claim = borrowNodeValuesSettledStop(settled, ref);
       const plan = runtimeUnboxedReferenceOption(checked(runtime.clientPrepareNodeRunStateStorageUpdate(
         before.saved.snapshot, before.mark, mark, () => read().snapshot, manifest, wire, fund.state, claim,
         (namespace, key, low, high, present, missing) => {
