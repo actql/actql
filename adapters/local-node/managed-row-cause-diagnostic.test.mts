@@ -2,7 +2,7 @@ import {runtimeFailure} from '../host-common/compiler-binding.generated.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkedLocalManagedAdvance} from './managed-advance-diagnostic.mjs';
-import {dispatchFailureSnapshot, publicBudgetFailureMessage}
+import {dispatchFailureSnapshot, publicBudgetFailureMessage, retainedBudgetFailureMessage}
   from '../host-node/client-dispatch-diagnostic.mjs';
 
 type OriginalFailure = Error & {primaryDiagnostic?: unknown};
@@ -56,4 +56,27 @@ test('unavailable or malformed row diagnosis never replaces the original error o
     strategyModule_local_ManagedAdvanceCause() {throw new Error('optional inspection');},
     strategyModule_local_ManagedAdvanceRowStep() {assert.fail('no call after throw');},
   }, runtimeFailure({}), () => {throw original;}, 7), error => error === original);
+});
+
+test('only the same failed cold Run control frame retains its bounded original row cause', () => {
+  const message = publicBudgetFailureMessage({primaryDiagnostic: {code: 'MoonBitHostFailure',
+    phase: 'local_managed_advance', kind: 'row_failure', task: 7, step: 41,
+    cause: 'evaluation.arithmetic_failure'}})!;
+  const control = {revision: 4, physical_stop: 'confirmed', cancellation_requested: false};
+  const state = {run_id: 'original-run', status: 'failed', result_available: false,
+    next_action: {kind: 'none'}, terminal_error: {code: 'ACTQL_E_UNPUBLISHED_RUN', message}, control};
+  const key = JSON.stringify(state);
+  assert.equal(retainedBudgetFailureMessage(key, state, 'original-run', control), message);
+  assert.equal(retainedBudgetFailureMessage(key, state, 'foreign-run', control), undefined);
+  for (const status of ['running', 'needs_reconciliation', 'succeeded', 'cancelled']) {
+    assert.equal(retainedBudgetFailureMessage(key, {...state, status}, 'original-run', control), undefined);
+  }
+  for (const changed of [{...control, physical_stop: 'unknown'}, {...control, revision: 5}]) {
+    assert.equal(retainedBudgetFailureMessage(key, state, 'original-run', changed), undefined);
+  }
+  for (const bad of [message + ' private', message.replace('task=7', 'task=2147483648'),
+    message.replace('cause=evaluation.arithmetic_failure.', 'cause=private query.'),
+    message.replace('failure. Original', 'failure! Original')]) {
+    assert.equal(retainedBudgetFailureMessage(JSON.stringify({...state, terminal_error: {...state.terminal_error, message: bad}}), state, 'original-run', control), undefined);
+  }
 });

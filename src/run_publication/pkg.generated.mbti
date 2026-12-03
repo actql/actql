@@ -1121,7 +1121,7 @@ pub fn prepare_result_material_schema(String, Array[String], Int32, Int32, Int32
 
 pub fn prepare_retained_effectful_publication_commit_check(EffectfulFinalRunEvidence, Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, Int32, Int32, Int32, Int32) -> Result[PublicationCommitPreparation, EffectfulPublicationCommitIssue]
 
-pub fn prepare_run_state_observation(String, String, Int64, Int32, Int32, Int32, control? : RunControlFacts?, retained_failure_message? : ((@canonical_json.CanonicalValue) -> String?)?) -> Result[RunStateObservation, RunStateObservationIssue]
+pub fn prepare_run_state_observation(String, String, Int64, Int32, Int32, Int32, control? : RunControlFacts?) -> Result[RunStateObservation, RunStateObservationIssue]
 
 pub fn prepare_stored_captured_content_reference(String, GeneratedContentBinding, @value_admission.ReferenceLimits) -> Result[CapturedContentReference, GeneratedContentReferenceIssue]
 

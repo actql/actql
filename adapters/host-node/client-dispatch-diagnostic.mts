@@ -16,6 +16,18 @@ type LocalDiagnostic = Readonly<{phase: 'local_managed_advance'; task: number}> 
    Readonly<{kind: 'row_failure'; cause: string; step: number}> |
    Readonly<{kind: 'local_issue'; cause: string}>);
 type SerializationDiagnostic = Readonly<{phase: 'serialization_input'; kind: 'row_limit'}>;
+type RunControl = Readonly<Record<string, unknown>>;
+type JournalFailureState = Readonly<{
+  status?: unknown;
+  terminal_error?: Readonly<{code?: unknown; message?: unknown}> | null;
+}>;
+type PreviousJournalState = JournalFailureState & Readonly<{
+  run_id?: unknown;
+  result_available?: unknown;
+  next_action?: Readonly<{kind?: unknown}>;
+  control: RunControl;
+}>;
+
 // Resolve only the engine's own lazy Error stack. The managed cleanup wrapper
 // retains its original failure in one inert own slot; prefer that original
 // site without walking a cause chain or changing the cleanup owner. An
@@ -273,4 +285,45 @@ export function publicBudgetFailureMessage(error: unknown, describeCause?: Descr
   return `Budget exceeded: phase=${data.phase}; dimension=${dimension}; requested_delta=${requested}; remaining=${remaining}; policy=${policy}; unit=${unit}; setting=${setting}. ` +
     (memory ? 'Logical quota, not process RSS.'
       : 'Runtime work, not Program parsing/checking. A lower bound does not give the complete UTF8 demand.');
+}
+
+export function retainedBudgetFailureMessage(key: unknown, state: JournalFailureState, runId: string, control: RunControl,
+  describeCause?: DescribeCause) {
+  if (typeof key !== 'string' || state.status !== 'failed' ||
+      state.terminal_error?.code !== 'ACTQL_E_UNPUBLISHED_RUN' ||
+      control.physical_stop !== 'confirmed') return undefined;
+  let previous: PreviousJournalState | null;
+  try { previous = JSON.parse(key); } catch { return undefined; }
+  if (previous?.run_id !== runId || previous.status !== 'failed' ||
+      previous.result_available !== false || previous.next_action?.kind !== 'none' ||
+      previous.terminal_error?.code !== 'ACTQL_E_UNPUBLISHED_RUN' ||
+      previous.control === null || typeof previous.control !== 'object' ||
+      Object.keys(previous.control).sort().join('\0') !== Object.keys(control).sort().join('\0') ||
+      Object.keys(control).some(name => previous!.control[name] !== control[name])) return undefined;
+  const message = previous.terminal_error!.message;
+  if (typeof message !== 'string') return undefined;
+  if (message === serializationRowLimitMessage) return message;
+  const cause = message.length <= 512 &&
+    /^Execution failed: phase=local_managed_advance; task=(0|[1-9][0-9]{0,9}); (?:step=(0|[1-9][0-9]{0,9}); )?cause=([a-z_]+(?:\.[a-z_]+)*)\. Original execution failure; resource quantities were not retained\.(?: (.*))?$/u.exec(message);
+  if (cause && Number(cause[1]) <= 2147483647 &&
+      (cause[2] === undefined || Number(cause[2]) <= 2147483647) && cause[3].length <= 96) {
+    // Keep immutable old bare messages verbatim. A new suffix is accepted only
+    // when it exactly matches this installed Common catalogue; arbitrary
+    // stored text or another cause cannot become a canonical conversion fact.
+    if (cause[4] === undefined || cause[2] !== undefined &&
+        cause[4] === failureCauseExplanation(cause[3], describeCause)) return message;
+  }
+  const logical = /^Budget exceeded: phase=local_managed_advance; task=(0|[1-9][0-9]{0,9}); step=(0|[1-9][0-9]{0,9}); dimension=logical_work; requested_delta=unavailable; remaining=unavailable; policy=(0|[1-9][0-9]{0,18}); unit=work_units; setting=(?:installation\.sourceFreeMaxWork|unavailable)\. Runtime logical work; requested and remaining quantities were not retained\.$/u.exec(message);
+  if (message.length <= 512 && logical && Number(logical[1]) <= 2147483647 &&
+      Number(logical[2]) <= 2147483647 && BigInt(logical[3]) <= 9223372036854775807n) return message;
+  const amount = '(?:0|[1-9][0-9]{0,18}|unavailable)';
+  const prefix = 'Budget exceeded: phase=local_managed_advance; dimension=';
+  const memory = new RegExp('^' + prefix + '(retained_bytes|execution_bytes); requested_delta=' + amount +
+    '; remaining=' + amount + '; policy=' + amount + '; unit=logical_bytes; setting=installation\\.requestMemory\\.' +
+    '(retainedBytes|executionBytes)\\. Logical quota, not process RSS\\.$', 'u').exec(message);
+  if (memory && memory[2] === (memory[1] === 'retained_bytes' ? 'retainedBytes' : 'executionBytes')) return message;
+  const work = new RegExp('^' + prefix + '(?:value_capture_work|control_work); requested_delta=(?:>=[1-9][0-9]{0,18}|unavailable)' +
+    '; remaining=' + amount + '; policy=' + amount + '; unit=work_units; setting=installation\\.sourceFreeMaxWork\\. ' +
+    'Runtime work, not Program parsing/checking\\. A lower bound does not give the complete UTF8 demand\\.$', 'u');
+  return work.test(message) ? message : undefined;
 }

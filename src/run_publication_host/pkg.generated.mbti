@@ -2052,8 +2052,6 @@ pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanatio
 
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
 
-pub async fn[Frame, Evidence, Attempt, Cause] client_status_request_run(ClientStatusJournalPort[ClientStatusRequestOriginal[Frame], Evidence, (Frame, ClientStatusRequestStateWrite), Attempt, Cause], ClientStatusObservationPort[ClientStatusRequestOriginal[Frame], Evidence, Cause], ClientStatusClock[Cause], (Frame, Frame, ClientStatusRequestStateWrite?) -> Result[Bool, ClientStatusIssue[Cause]]) -> Result[String, ClientStatusIssue[Cause]]
-
 pub async fn[Evidence, Attempt, Cause] client_status_saved_run(ClientStatusJournalPort[ClientSavedSubmissionSnapshot, Evidence, ClientJournalPhysicalWritePlan, Attempt, Cause], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]]
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
@@ -3173,8 +3171,6 @@ pub fn[E] prepare_client_request_cancellation_journal_write(ClientRequestCancell
 pub fn[E] prepare_client_request_cancellation_run_transfer(ClientRequestCancellationTarget, ClientJournalPhysicalRow, (ClientRequestCancellationRun) -> Result[Bool, E], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], () -> Bool) -> Result[(ClientRunCancellationAction, ClientRequestCancellationRunTransfer?), ClientRequestCancellationTransferIssue[E]]
 
 pub fn prepare_client_request_identity(PreparedClientProgram, String, String, String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
-
-pub fn prepare_client_request_state_projection(String, String, Int64, String?, @run_publication.RunControlFacts?, Int32, Int32) -> Result[ClientRequestStateProjection, @run_publication.RunStateObservationIssue]
 
 pub fn prepare_client_result_transformation(PreparedClientProgram, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
 
@@ -7049,12 +7045,6 @@ pub(all) enum ClientRequestIdentityRelation {
   ChangedIntent
 }
 
-pub(all) struct ClientRequestStateProjection {
-  key : String
-  revision : Int64
-  wire : String
-}
-
 type ClientRequestedEffectStop
 
 pub(all) enum ClientRequestedEffectStopIssue {
@@ -7804,7 +7794,6 @@ pub(all) enum ClientStatusIssue[Cause] {
   StatusOriginalUnavailable
   StatusForeignOriginal
   StatusObservationChanged
-  StatusObservationUnstable
   StatusStateFailure(ClientSavedRunStateUpdateIssue)
   StatusJournalFailure(Cause)
   StatusObservationFailure(Cause)
@@ -7834,19 +7823,6 @@ pub(all) struct ClientStatusObservationPort[Original, Evidence, Cause] {
   observe : async (Original, Int64) -> Result[ClientStatusObservation[Evidence], ClientStatusIssue[Cause]]
   current : (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
   release : async (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
-}
-
-pub(all) struct ClientStatusRequestOriginal[Frame] {
-  frame : Frame
-  run_id : String
-  revision : Int64
-  key : String?
-  control : @run_publication.RunControlFacts?
-}
-
-pub(all) struct ClientStatusRequestStateWrite {
-  revision : Int64
-  key : String
 }
 
 pub struct ClientStructuralExplanationOriginal {

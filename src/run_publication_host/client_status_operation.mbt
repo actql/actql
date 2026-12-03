@@ -1,127 +1,173 @@
 ///|
-priv enum ClientStatusTransition[Update, Change] {
-  RetainStatus(String)
-  WriteStatus(Update, Change)
+type ClientSavedStatusJournal[Evidence, Attempt, Cause] = ClientStatusJournalPort[
+  ClientSavedSubmissionSnapshot,
+  Evidence,
+  ClientJournalPhysicalWritePlan,
+  Attempt,
+  Cause,
+]
+
+///|
+type ClientSavedStatusObserver[Evidence, Cause] = ClientStatusObservationPort[
+  ClientSavedSubmissionSnapshot,
+  Evidence,
+  Cause,
+]
+
+///|
+/// Observe a saved Run through the existing Submitted and Run storage law.
+/// The read-only profile may return an unchanged state without publishing.
+pub async fn[Evidence, Attempt, Cause] client_status_saved_run(
+  journal : ClientSavedStatusJournal[Evidence, Attempt, Cause],
+  observer : ClientSavedStatusObserver[Evidence, Cause],
+  clock : ClientStatusClock[Cause],
+  fund : (Int64, Int64) -> Bool,
+  read_only~ : Bool = false,
+  project_control~ : Bool = false,
+  retain_unpublished~ : Bool = false,
+) -> Result[String, ClientStatusIssue[Cause]] {
+  @async.handle_cancellation(() => {
+    if (observer.authorize)() is Err(issue) {
+      return Err(issue)
+    }
+    let before = match (journal.read_original)() {
+      Err(issue) => return Err(issue)
+      Ok(before) => before.original
+    }
+    let at = match (clock.read)(UnixMilliseconds) {
+      Err(issue) => return Err(issue)
+      Ok(at) => at
+    }
+    let observed = match (observer.observe)(before, at) {
+      Err(issue) => return Err(issue)
+      Ok(observed) => observed
+    }
+    let released = Ref(Ok(()))
+    let result = {
+      defer {
+        released.val = @async.protect_from_cancel(() => {
+          (observer.release)(observed.evidence)
+        })
+      }
+      @async.handle_cancellation(() => {
+        complete_saved_status(
+          journal, observer, before, observed, fund, read_only, project_control,
+          retain_unpublished,
+        )
+      }).unwrap_or(Err(StatusCancelled))
+    }
+    // An uncertain COMMIT retains its original cause if release also fails.
+    if result is Err(StatusCommitUnknown(_)) {
+      result
+    } else {
+      released.val.bind(_ => result)
+    }
+  }).unwrap_or(Err(StatusCancelled))
 }
 
 ///|
-priv enum ClientStatusCompletion[Cause] {
-  RetryStatus
-  CompletedStatus(Result[String, ClientStatusIssue[Cause]])
-}
-
-///|
-/// The caller supplies the existing storage law for its retained layout. The
-/// Host only runs physical requests and supplies evidence for that layout.
-priv struct ClientStatusStorage[Original, Evidence, Update, Change, Cause] {
-  prepare : (
-    ClientStatusJournalRead[Original],
-    ClientStatusJournalRead[Original],
-    ClientStatusObservation[Evidence],
-  ) -> Result[ClientStatusTransition[Update, Change], ClientStatusIssue[Cause]]
-  confirm : (
-    Update,
-    ClientStatusJournalRead[Original],
-    ClientJournalOriginalDataStamp?,
-  ) -> Result[String, ClientStatusIssue[Cause]]
-}
-
-///|
-async fn[Original, Evidence, Change, Attempt, Update, Cause] complete_client_status_observation(
-  journal : ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause],
-  observer : ClientStatusObservationPort[Original, Evidence, Cause],
-  storage : ClientStatusStorage[Original, Evidence, Update, Change, Cause],
-  before : ClientStatusJournalRead[Original],
+async fn[Evidence, Attempt, Cause] complete_saved_status(
+  journal : ClientSavedStatusJournal[Evidence, Attempt, Cause],
+  observer : ClientSavedStatusObserver[Evidence, Cause],
+  before : ClientSavedSubmissionSnapshot,
   observed : ClientStatusObservation[Evidence],
+  fund : (Int64, Int64) -> Bool,
   read_only : Bool,
-) -> ClientStatusCompletion[Cause] {
+  project_control : Bool,
+  retain_unpublished : Bool,
+) -> Result[String, ClientStatusIssue[Cause]] {
   if (observer.authorize)() is Err(issue) {
-    return CompletedStatus(Err(issue))
+    return Err(issue)
   }
   let current = match (journal.read_original)() {
-    Err(StatusObservationChanged) => return RetryStatus
-    Err(issue) => return CompletedStatus(Err(issue))
-    Ok(current) => current
+    Err(issue) => return Err(issue)
+    Ok(current) => current.original
   }
-  if (observer.current)(observed.evidence) is Err(issue) {
-    return match issue {
-      StatusObservationChanged => RetryStatus
-      _ => CompletedStatus(Err(issue))
+  let check = () => (observer.current)(observed.evidence)
+  if check() is Err(issue) {
+    return Err(issue)
+  }
+  if observed.manifest is None && retain_unpublished {
+    return match current_client_run_state_storage_original(before, current) {
+      Err(issue) => Err(StatusStateFailure(issue))
+      Ok(false) => Err(StatusObservationChanged)
+      Ok(true) => check().map(_ => observed.value)
     }
   }
-  let transition = match (storage.prepare)(before, current, observed) {
-    Err(StatusObservationChanged) => return RetryStatus
-    Err(issue) => return CompletedStatus(Err(issue))
-    Ok(transition) => transition
+  guard client_saved_submission_run_identity(current) is Some((_, definition)) else {
+    return Err(StatusOriginalUnavailable)
   }
-  match transition {
-    RetainStatus(wire) =>
-      match (observer.current)(observed.evidence) {
-        Ok(_) => CompletedStatus(Ok(wire))
-        Err(StatusObservationChanged) => RetryStatus
-        Err(issue) => CompletedStatus(Err(issue))
-      }
-    WriteStatus(_, _) if read_only => RetryStatus
-    WriteStatus(update, change) => {
-      if @async.is_being_cancelled() {
-        return CompletedStatus(Err(StatusCancelled))
-      }
-      @async.protect_from_cancel(() => {
-        let committed = match
-          (journal.compare_exchange)(change, observed.evidence) {
-          Err(StatusObservationChanged) => return RetryStatus
-          Err(issue) => return CompletedStatus(Err(issue))
-          Ok(committed) => committed
-        }
-        // Every result after the physical commit report is final for this call.
-        // In particular, a stale confirmation cannot start another Write.
-        CompletedStatus(
-          confirm_client_status_commit(
-            journal,
-            observer,
-            storage,
-            observed.evidence,
-            update,
-            committed,
-          ),
-        )
-      })
+  let update = match
+    prepare_client_run_state_storage_update(
+      before,
+      current,
+      definition,
+      observed.manifest,
+      observed.value,
+      fund,
+      project_control~,
+    ) {
+    Err(issue) => return Err(StatusStateFailure(issue))
+    Ok(None) => return Err(StatusObservationChanged)
+    Ok(Some(update)) => update
+  }
+  if client_run_state_storage_update_retained_wire(update) is Some(wire) {
+    return check().map(_ => wire)
+  }
+  if read_only {
+    return Err(StatusObservationChanged)
+  }
+  if @async.is_being_cancelled() {
+    return Err(StatusCancelled)
+  }
+  @async.protect_from_cancel(() => {
+    let plan = client_run_state_storage_update_plan(update)
+    let committed = match (journal.compare_exchange)(plan, observed.evidence) {
+      Err(issue) => return Err(issue)
+      Ok(committed) => committed
     }
-  }
+    confirm_saved_status_commit(journal, check, update, committed)
+  })
 }
 
 ///|
-async fn[Original, Evidence, Change, Attempt, Update, Cause] confirm_client_status_commit(
-  journal : ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause],
-  observer : ClientStatusObservationPort[Original, Evidence, Cause],
-  storage : ClientStatusStorage[Original, Evidence, Update, Change, Cause],
-  evidence : Evidence,
-  update : Update,
+async fn[Evidence, Attempt, Cause] confirm_saved_status_commit(
+  journal : ClientSavedStatusJournal[Evidence, Attempt, Cause],
+  check : () -> Result[Unit, ClientStatusIssue[Cause]],
+  update : ClientRunStateStorageUpdate,
   committed : ClientStatusCommitObservation[Attempt, Cause],
 ) -> Result[String, ClientStatusIssue[Cause]] {
-  let commit_outcome = client_journal_transaction_disposition(
-    Commit,
-    committed.reply,
-    committed.state,
-  )
-  if commit_outcome is TransactionAcknowledged {
+  let confirm = (
+    successor : ClientStatusJournalRead[ClientSavedSubmissionSnapshot],
+    stamp,
+  ) => {
+    check().bind(_ => {
+      confirm_client_run_state_storage_update(
+        update,
+        () => successor.original,
+        acknowledged=stamp,
+        observed=successor.stamp,
+      ).map_err(issue => StatusStateFailure(issue))
+    })
+  }
+  if client_journal_transaction_disposition(
+      Commit,
+      committed.reply,
+      committed.state,
+    )
+    is TransactionAcknowledged {
     let successor = match (journal.read_original)() {
       Err(issue) => return Err(issue)
       Ok(successor) => successor
     }
-    if (observer.current)(evidence) is Err(issue) {
-      return Err(issue)
-    }
-    return (storage.confirm)(update, successor, committed.stamp)
+    return confirm(successor, committed.stamp)
   }
-  // Reconciliation never turns an uncertain COMMIT into another Write.
-  // A successful lookup must prove this attempt as well as this update.
+  // Reconcile the issued attempt without submitting another mutation.
   let unknown = StatusCommitUnknown(committed.cause)
   guard committed.attempt is Some(attempt) else { return Err(unknown) }
   let confirmed : Ref[String?] = Ref(None)
   guard (journal.read_attempt)(attempt, successor => {
-      if (observer.current)(evidence) is Ok(_) &&
-        (storage.confirm)(update, successor, None) is Ok(wire) {
+      if confirm(successor, None) is Ok(wire) {
         confirmed.val = Some(wire)
         true
       } else {
@@ -133,160 +179,4 @@ async fn[Original, Evidence, Change, Attempt, Update, Cause] confirm_client_stat
     return Err(unknown)
   }
   Ok(wire)
-}
-
-///|
-async fn[Original, Evidence, Change, Attempt, Update, Cause] run_client_status_operation(
-  journal : ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause],
-  observer : ClientStatusObservationPort[Original, Evidence, Cause],
-  clock : ClientStatusClock[Cause],
-  storage : ClientStatusStorage[Original, Evidence, Update, Change, Cause],
-  read_only : Bool,
-  reobservations : Int32,
-) -> Result[String, ClientStatusIssue[Cause]] {
-  let mut retries = reobservations
-  while true {
-    if (observer.authorize)() is Err(issue) {
-      return Err(issue)
-    }
-    let before = match (journal.read_original)() {
-      Err(issue) => return Err(issue)
-      Ok(before) => before
-    }
-    let at = match (clock.read)(UnixMilliseconds) {
-      Err(issue) => return Err(issue)
-      Ok(at) => at
-    }
-    let observed = match (observer.observe)(before.original, at) {
-      Err(StatusObservationChanged) if !read_only && reobservations > 0 => {
-        if retries == 0 {
-          return Err(StatusObservationUnstable)
-        }
-        retries -= 1
-        continue
-      }
-      Err(issue) => return Err(issue)
-      Ok(observed) => observed
-    }
-    let released : Ref[Result[Unit, ClientStatusIssue[Cause]]?] = Ref(None)
-    let completed = {
-      defer {
-        released.val = Some(
-          @async.protect_from_cancel(() => (observer.release)(observed.evidence)),
-        )
-      }
-      @async.handle_cancellation(() => {
-        complete_client_status_observation(
-          journal, observer, storage, before, observed, read_only,
-        )
-      })
-    }
-    // Uncertain COMMIT retains its original cause if returning the evidence
-    // fails as well. Release still ran under cancellation protection.
-    if completed is Some(CompletedStatus(Err(StatusCommitUnknown(_) as issue))) {
-      return Err(issue)
-    }
-    if released.val is Some(Err(issue)) {
-      return Err(issue)
-    }
-    match completed {
-      None => return Err(StatusCancelled)
-      Some(RetryStatus) if !read_only && retries > 0 => retries -= 1
-      Some(RetryStatus) if !read_only && reobservations > 0 =>
-        return Err(StatusObservationUnstable)
-      Some(RetryStatus) => return Err(StatusObservationChanged)
-      Some(CompletedStatus(result)) => return result
-    }
-  }
-  abort("unreachable status observation loop")
-}
-
-///|
-/// Observe a saved Run through the existing Submitted and Run storage law.
-/// The read-only profile may return an unchanged state without publishing.
-pub async fn[Evidence, Attempt, Cause] client_status_saved_run(
-  journal : ClientStatusJournalPort[
-    ClientSavedSubmissionSnapshot,
-    Evidence,
-    ClientJournalPhysicalWritePlan,
-    Attempt,
-    Cause,
-  ],
-  observer : ClientStatusObservationPort[
-    ClientSavedSubmissionSnapshot,
-    Evidence,
-    Cause,
-  ],
-  clock : ClientStatusClock[Cause],
-  fund : (Int64, Int64) -> Bool,
-  read_only~ : Bool = false,
-  project_control~ : Bool = false,
-  retain_unpublished~ : Bool = false,
-) -> Result[String, ClientStatusIssue[Cause]] {
-  let storage : ClientStatusStorage[
-    ClientSavedSubmissionSnapshot,
-    Evidence,
-    ClientRunStateStorageUpdate,
-    ClientJournalPhysicalWritePlan,
-    Cause,
-  ] = {
-    prepare: (before, current, observation) => {
-      if observation.manifest is None && retain_unpublished {
-        return match
-          current_client_run_state_storage_original(
-            before.original,
-            current.original,
-          ) {
-          Err(issue) => Err(StatusStateFailure(issue))
-          Ok(false) => Err(StatusObservationChanged)
-          Ok(true) => Ok(RetainStatus(observation.value))
-        }
-      }
-      guard client_saved_submission_run_identity(current.original)
-        is Some((_, definition)) else {
-        return Err(StatusOriginalUnavailable)
-      }
-      match
-        prepare_client_run_state_storage_update(
-          before.original,
-          current.original,
-          definition,
-          observation.manifest,
-          observation.value,
-          fund,
-          project_control~,
-        ) {
-        Err(issue) => Err(StatusStateFailure(issue))
-        Ok(None) => Err(StatusObservationChanged)
-        Ok(Some(update)) =>
-          match client_run_state_storage_update_retained_wire(update) {
-            Some(wire) => Ok(RetainStatus(wire))
-            None =>
-              Ok(
-                WriteStatus(
-                  update,
-                  client_run_state_storage_update_plan(update),
-                ),
-              )
-          }
-      }
-    },
-    confirm: (update, successor, acknowledged) => {
-      confirm_client_run_state_storage_update(
-        update,
-        () => successor.original,
-        acknowledged~,
-        observed=successor.stamp,
-      ).map_err(issue => StatusStateFailure(issue))
-    },
-  }
-  match
-    @async.handle_cancellation(() => {
-      run_client_status_operation(
-        journal, observer, clock, storage, read_only, 0,
-      )
-    }) {
-    Some(result) => result
-    None => Err(StatusCancelled)
-  }
 }

@@ -1,6 +1,6 @@
 import {createClientDispatchCleanup} from '../host-node/client-dispatch-cleanup.mjs';
 import {runtimeFailure} from '../host-common/compiler-binding.generated.mjs';
-import {dispatchFailureSnapshot as snapshot, publicBudgetFailureMessage as publicBudgetMessage} from '../host-node/client-dispatch-diagnostic.mjs';
+import {dispatchFailureSnapshot as snapshot, publicBudgetFailureMessage as publicBudgetMessage, retainedBudgetFailureMessage as retainedBudgetMessage} from '../host-node/client-dispatch-diagnostic.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -264,6 +264,29 @@ test('missing or malformed budget projection never invents quantities or replace
   assert.equal(snapshot(invalid)!.primaryDiagnostic!.budget, undefined);
 });
 
+test('same failed Run and exact control frame retain the first budget message without granting state or cleanup', () => {
+  const primary = {primaryDiagnostic: {code: 'MoonBitHostFailure', phase: 'local_managed_advance',
+    kind: 'resource', task: 4, dimension: 'retained_bytes',
+    budget: {requested: '19', remaining: '7', policy: '512', requestedIsLowerBound: false}}};
+  const message = publicBudgetMessage(primary)!;
+  const control = {revision: 4, physical_stop: 'confirmed', cancellation_requested: false};
+  const state = {run_id: 'original-run', status: 'failed', result_available: false,
+    next_action: {kind: 'none'}, terminal_error: {code: 'ACTQL_E_UNPUBLISHED_RUN', message}, control};
+  const key = JSON.stringify(state);
+  assert.equal(retainedBudgetMessage(key, state, 'original-run', control), message);
+  assert.equal(retainedBudgetMessage(key, {...state, terminal_error: {...state.terminal_error, message: 'later cause'}}, 'original-run', control), message);
+  for (const status of ['running', 'preparing', 'needs_reconciliation', 'cancelled', 'succeeded']) {
+    assert.equal(retainedBudgetMessage(key, {...state, status}, 'original-run', control), undefined);
+  }
+  for (const changed of [{...control, revision: 5}, {...control, physical_stop: 'unknown'},
+    {...control, cancellation_requested: true}]) {
+    assert.equal(retainedBudgetMessage(key, state, 'original-run', changed), undefined);
+  }
+  assert.equal(retainedBudgetMessage(key, state, 'foreign-run', control), undefined);
+  assert.equal(retainedBudgetMessage(JSON.stringify({...state, terminal_error: {...state.terminal_error, message: message + ' private'}}), state, 'original-run', control), undefined);
+  assert.equal(retainedBudgetMessage('not json', state, 'original-run', control), undefined);
+});
+
 test('original failed retirement publishes only after cleanup and fences callback reentry before returning the parent', () => {
   for (const callback of ['reenter', 'new-pending', 'replace-entry']) {
     let parentReturns = 0, publications = 0;
@@ -286,7 +309,9 @@ test('original failed retirement publishes only after cleanup and fences callbac
         clientRequestAuthorityScopeCid: unused, clientRequestCallerId: unused, clientRequestScopeCid: unused,
         clientRequestIntentCid: unused, clientRequestProgramCid: unused, clientRequestParametersCid: unused,
         clientRequestInputCid: unused,
-        clientProgramProjectRunState: unused,
+        clientProgramPrepareRunStateObservation: unused, clientProgramRunStateObservationKey: unused,
+        clientProgramRunStateObservationRevision: unused, clientProgramRunStateObservationWire: unused,
+        clientRunControlObservation: unused,
         clientProgramIssueControlledUnpublishedRunState: () => ({
           $tag: 1, _0: JSON.stringify({status: 'failed',
             terminal_error: {code: 'ACTQL_E_UNPUBLISHED_RUN', message: 'Run ended before publication'}}),
@@ -476,7 +501,19 @@ test('managed nonrow optional projections preserve malformed foreign frozen and 
   }
 });
 
-test('managed nonrow diagnostics refuse row, memory and accessor fields', () => {
+test('managed nonrow retained message stays bound to the original failed confirmed-stop Journal frame', () => {
+  const message = 'Execution failed: phase=local_managed_advance; task=42; cause=capture.capture_limit. Original execution failure; resource quantities were not retained.';
+  const control = {physical_stop: 'confirmed', revision: 1};
+  const state = {run_id: 'original', status: 'failed', result_available: false, next_action: {kind: 'none'},
+    terminal_error: {code: 'ACTQL_E_UNPUBLISHED_RUN', message}, control};
+  const key = JSON.stringify(state);
+  assert.equal(retainedBudgetMessage(key, state, 'original', control), message);
+  for (const changed of [{...control, physical_stop: 'unknown'}, {...control, revision: 2}]) assert.equal(retainedBudgetMessage(key, state, 'original', changed), undefined);
+  assert.equal(retainedBudgetMessage(key, {...state, status: 'running'}, 'original', control), undefined);
+  assert.equal(retainedBudgetMessage(key, state, 'foreign', control), undefined);
+  for (const bad of [message + ' private', message.replace('task=42', 'task=2147483648'), message.replace('capture.capture_limit', 'private input')]) {
+    assert.equal(retainedBudgetMessage(JSON.stringify({...state, terminal_error: {...state.terminal_error, message: bad}}), state, 'original', control), undefined);
+  }
   const data = {code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'local_issue', task: 42, cause: 'sequence.input_limit'};
   for (const extra of [{step: -1}, {dimension: 'execution_bytes'}, {budget: {}}, {get cause() {return assert.fail('no getter');}}]) {
     const invalid = Object.defineProperties({...data}, Object.getOwnPropertyDescriptors(extra));
@@ -484,7 +521,7 @@ test('managed nonrow diagnostics refuse row, memory and accessor fields', () => 
   }
 });
 
-test('logical work keeps Core selected policy and setting in the public message', () => {
+test('logical work keeps Core selected policy and setting through the same failure and cold observation', () => {
   for (const [policy, setting] of [[20000000n, 'installation.sourceFreeMaxWork'], [10000000n, 'unavailable'], [20000000n, 'unavailable']]) {
     const result = runtimeFailure({}), primary = Object.assign(new Error('original'), {code: 'MoonBitHostFailure'});
     let calls = 0;
@@ -497,6 +534,12 @@ test('logical work keeps Core selected policy and setting in the public message'
     assert.deepEqual(snapshot(primary)!.primaryDiagnostic, {code:'MoonBitHostFailure',phase:'local_managed_advance',kind:'logical_work',task:43,step:43,workLimit:String(policy),setting});
     const message = publicBudgetMessage(primary)!;
     assert(message.includes(`dimension=logical_work; requested_delta=unavailable; remaining=unavailable; policy=${policy}; unit=work_units; setting=${setting}.`));
+    const state = {status:'failed',terminal_error:{code:'ACTQL_E_UNPUBLISHED_RUN',message}};
+    const control = {physical_stop:'confirmed'};
+    const key = JSON.stringify({...state,run_id:'original',result_available:false,next_action:{kind:'none'},control});
+    assert.equal(retainedBudgetMessage(key, state, 'original', control), message);
+    assert.equal(retainedBudgetMessage(key, state, 'other', control), undefined);
+    assert.equal(retainedBudgetMessage(key, state, 'original', {physical_stop:'unknown'}), undefined);
   }
 });
 

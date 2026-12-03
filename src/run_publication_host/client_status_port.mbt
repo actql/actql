@@ -6,8 +6,6 @@ pub(all) enum ClientStatusIssue[Cause] {
   StatusOriginalUnavailable
   StatusForeignOriginal
   StatusObservationChanged
-  // The entry exhausted its pre-write observation attempts.
-  StatusObservationUnstable
   StatusStateFailure(ClientSavedRunStateUpdateIssue)
   StatusJournalFailure(Cause)
   StatusObservationFailure(Cause)
@@ -21,13 +19,6 @@ pub(all) enum ClientStatusIssue[Cause] {
 pub(all) struct ClientStatusJournalRead[Original] {
   original : Original
   stamp : ClientJournalOriginalDataStamp?
-}
-
-///|
-/// A new observation counter and key in the existing Request Journal row.
-pub(all) struct ClientStatusRequestStateWrite {
-  revision : Int64
-  key : String
 }
 
 ///|

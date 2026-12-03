@@ -13,7 +13,7 @@ import './client-two-source-checkpoints.test.mjs';
 import {installNodeClientRunStart} from './client-run-start.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {issueInstalledUnpublishedRunState, prepareInstalledRunStateObservation} from
+import {issueInstalledRunControlObservation} from
   '../host-common/run-state-observation.mjs';
 
 const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
@@ -37,17 +37,20 @@ const fixture = Object.freeze({
 });
 const expires = '2099-01-01T00:00:00.000Z';
 
-test('invalid Run control retains the Common failure at the request projection boundary', () => {
-  assert.throws(() => prepareInstalledRunStateObservation(moon, {
-    state: {run_id: 'original-run'}, runId: 'original-run', revision: 0, priorKey: null,
-    control: {revision: -1, cancellationRequested: false, physicallyUnstarted: false,
-      preDispatchFailureConfirmed: false, physicalCloseConfirmed: false},
-  }), error => {
-    assert.equal(error.code, 'MoonBitHostFailure');
-    assert.equal(typeof error.cause?.$tag, 'number');
-    return true;
+test('Run-control issuer failure retains its typed reason across the Host JS bridge',
+  () => {
+    assert.throws(() => issueInstalledRunControlObservation(moon, {
+      revision: -1, cancellationRequested: false,
+      physicallyUnstarted: false, preDispatchFailureConfirmed: false,
+      physicalCloseConfirmed: false,
+    }), error => {
+      assert.equal(error.message, 'InvalidRunControl');
+      assert.equal(error.cause.code, 'MoonBitHostFailure');
+      assert.equal(error.primaryFailure, error.cause.cause);
+      assert.equal(typeof error.primaryFailure?.$tag, 'number');
+      return true;
+    });
   });
-});
 const publicationControl = runtimeCore(moon).publicationControl;
 const contractLimits = Object.freeze({
   maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64,
@@ -1055,17 +1058,6 @@ test('different requests cannot alias one Run and capacity rejects before commit
   });
 
 
-function readPublishedControl(journal, frame) {
-  const state = issueInstalledUnpublishedRunState(moon, {
-    runId: publicationControl.runDefinitionRunId(frame.runDefinition), observedAt: '2026-10-16T00:00:00.000Z',
-    resultNames: frame.resultNames, dispatchReserved: frame.dispatchReserved,
-    preDispatchFailureConfirmed: frame.preDispatchFailureConfirmed,
-    cancelledBeforeStart: frame.cancellationRequested && frame.physicalStartReserved === false,
-    observedTerminalOutcome: frame.observedTerminalOutcome ?? 'none', executionUnknown: false,
-  });
-  return JSON.parse(journal.publishRunState(frame, state, moon, publicationControl)).control;
-}
-
 test('durable cancellation excludes physical start after restart', async t => {
   const path = await directory(t);
   let journal = openClientRequestJournal(path);
@@ -1095,7 +1087,8 @@ test('durable cancellation excludes physical start after restart', async t => {
     publicationControl);
   assert.equal(retained.cancellationRequested, true);
   assert.equal(retained.physicalStartReserved, false);
-  assert.deepEqual(readPublishedControl(journal, retained), {
+  assert.deepEqual(JSON.parse(checked(moon.clientRunControlObservation(
+    retained.revision, true, true, false, false))), {
     cancellation_requested: true, physical_stop: 'confirmed',
     revision: cancelled.revision,
   });
@@ -1119,10 +1112,8 @@ test('started cancellation never invents stop and terminal completion wins',
     const cancelled = journal.requestCancellation(accepted.ref, {
       currentAuthorization: true, publicationCommitted: false,
     }, moon, publicationControl);
-    const stopping = journal.lookupRunDefinition(accepted.ref, moon, publicationControl);
-    assert.deepEqual(readPublishedControl(journal, stopping), {
-      cancellation_requested: true, physical_stop: 'unknown', revision: cancelled.revision,
-    });
+    assert.equal(JSON.parse(checked(moon.clientRunControlObservation(
+      cancelled.revision, true, false, false, false))).physical_stop, 'unknown');
     assert.equal(claimPhysicalStart(journal, accepted.ref), false);
     journal.markPhysicalClose(accepted.ref);
     const retained = journal.lookupRunDefinition(accepted.ref, moon,
