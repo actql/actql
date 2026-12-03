@@ -6,7 +6,7 @@ import {parse} from 'acorn';
 import {createInstalledCredentialSourceReader, installedJsonSourceReaderLimitNames,
   installedJsonSourceReaderProfileLimitNames} from './installed-credential-source-reader.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeField, runtimeIsBoxedSome} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {startInstalledRowRun} from './installed-row-run.mjs';
 import {createInstalledSourceContextCustody} from './installed-source-context-custody.mjs';
 import {createProcessFrameReader} from './process-frames.mjs';
@@ -47,12 +47,12 @@ function serviceFixture(){
   const limits={...Object.fromEntries([...installedJsonSourceReaderLimitNames,'maxSecretBytes'].map(name=>[name,100])),
     maxPages:3,maxResponseBytes:256,maxRows:2,maxTotalRows:4,maxNodes:64,maxDepth:6,maxCursorBytes:32};
   const moon={clientProgramInstalledSourceReaderPolicy:()=>[1000,1000,100],
-    clientProgramInstalledJsonSourceReaderProfile:()=>ok(installedJsonSourceReaderProfileLimitNames.map(name=>policy[name])),
+    clientProgramInstalledJsonSourceReaderProfile:()=>installedJsonSourceReaderProfileLimitNames.map(name=>policy[name]),
     clientProgramInstalledJsonSourceReaderCapacity(actual,columns,secret){
       assert.deepEqual(actual,installedJsonSourceReaderLimitNames.map(name=>limits[name]));
       assert.equal(columns,3);assert.equal(secret,100);return capacity;}};
   const {requireSourceConstructor}=createInstalledSourceContextCustody({fail,installations,sourceContexts});
-  const ports={installations,sourceContexts,fail,checked,runtimeField,runtimeIsBoxedSome,nodeTypes,
+  const ports={installations,sourceContexts,fail,checked,runtimeField,nodeTypes,
     requireSourceConstructor,createInstalledCredentialSourceReader,installedJsonSourceReaderLimitNames,
     installedJsonSourceReaderProfileLimitNames,
     installedRowCredentialOperationSite(actual){assert.equal(actual,credential);return originalSite;}};
