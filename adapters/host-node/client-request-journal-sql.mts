@@ -422,12 +422,8 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
     withTransactionCurrent<Data extends SynchronousRuntimeData>(run: () => Data): Data {
       const previous = transactionCurrent;
       transactionCurrent = true;
-      try {
-        const value = run();
-        if (value !== null && (typeof value === 'object' || typeof value === 'function') &&
-            Reflect.has(value, 'then')) fail('LocalSqliteStoreBodyMustBeSynchronous');
-        return value;
-      } finally { transactionCurrent = previous; }
+      try { return run(); }
+      finally { transactionCurrent = previous; }
     },
     assertTransactionCurrent(): undefined {
       if (!transactionCurrent || retired || applyOriginal(isTransaction, connection, []) !== true) {

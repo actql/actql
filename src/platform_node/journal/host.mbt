@@ -85,32 +85,3 @@ pub async fn[Issue] await_action(
     unavailable,
   )
 }
-
-///|
-#external
-pub type Budget
-
-///|
-extern "js" fn Budget::words(
-  self : Self,
-  rl : Double,
-  rh : Double,
-  wl : Double,
-  wh : Double,
-) -> Bool = "(reserve, rl, rh, wl, wh) => reserve(rl, rh, wl, wh)"
-
-///|
-pub fn Budget::reserve(self : Self, retained : Int64, working : Int64) -> Bool {
-  let retained = @publication_host.client_journal_physical_split_word64(
-    retained.reinterpret_as_uint64(),
-  )
-  let working = @publication_host.client_journal_physical_split_word64(
-    working.reinterpret_as_uint64(),
-  )
-  self.words(
-    retained.low.to_double(),
-    retained.high.to_double(),
-    working.low.to_double(),
-    working.high.to_double(),
-  )
-}

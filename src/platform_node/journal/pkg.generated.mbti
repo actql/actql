@@ -1,0 +1,40 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/platform_node/journal"
+
+import {
+  "actql/actql/run_publication_host",
+  "moonbitlang/core/async/js_async",
+}
+
+// Values
+pub fn[T] attempt(() -> T) -> Result[T, HostError]
+
+pub async fn[Issue] await_action(() -> @js_async.Promise[Unit], (HostError) -> Issue, Issue) -> Result[Unit, Issue]
+
+pub async fn[T, Issue] await_host(((T) -> Unit, (HostError) -> Unit) -> @js_async.Promise[Unit], (HostError) -> Issue, Issue) -> Result[T, Issue]
+
+pub fn host_clock() -> @run_publication_host.ClientStatusClock[HostError]
+
+pub fn same_stamp(@run_publication_host.ClientJournalOriginalDataStamp, @run_publication_host.ClientJournalOriginalDataStamp) -> Bool
+
+// Errors
+
+// Types and methods
+#external
+pub type HostError
+pub fn HostError::code(Self) -> String
+
+#external
+pub type Journal
+pub fn[Original, Evidence, Change] Journal::bind(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp?) -> Original, (WriteRows, Change, Evidence) -> Unit, () -> Unit, (HostError) -> @run_publication_host.ClientStatusIssue[HostError]) -> @run_publication_host.ClientStatusJournalPort[Original, Evidence, Change, HostError, HostError]
+
+#external
+pub type ReadRows
+
+#external
+pub type WriteRows
+
+// Type aliases
+pub type WriteVisitor = ((String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
+
+// Traits

@@ -3622,15 +3622,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (settled !== undefined) return allowed;
         return admitted = allowed === true && checkCurrent();
       };
-      const construction = (low: number, high: number): boolean => {
-        const peak = journalNonnegativeI64([low, high]);
-        if (peak > 2147483647n) return false;
+      const construction = (peak: bigint): boolean => {
+        if (peak < 0n || peak > 2147483647n) return false;
         workspace.construction(request, Number(peak));
         return true;
       };
+      const constructionWords = (low: number, high: number) =>
+        construction(journalNonnegativeI64([low, high]));
       const fund = Object.freeze({...bindNodeJournalReadFunding(workspace, request),
         state(_retainedLow: number, _retainedHigh: number, workingLow: number, workingHigh: number) {
-          return construction(workingLow, workingHigh);
+          return constructionWords(workingLow, workingHigh);
         }, encode: (bytes: number, nodes: number, depth: number) =>
           workspace.journalConstruction(request, bytes, nodes, depth)});
       const physicalReaders: ReturnType<typeof local.publisher.preparePayloadReader>[] = [];
@@ -3653,6 +3654,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       try {
         return await readRunState({ref, current: authorized, fund, settled, readOnly,
           ...(settled === undefined ? {commonStatus: {signal: request.signal, release,
+            fund: (_retained, working) => construction(working),
             settle(issued) {
               if (issued && !(admitted = checkCurrent())) throw clientOperationError('RunStateAccessDenied');
               settling = issued;
@@ -3669,7 +3671,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               (owner, view, _index, read, current, saved) => {
                 const value = checked(moon.clientObserveNodeValuesRunAvailability(saved, owner, view,
                   at, maxResults, read,
-                  (words: readonly number[]) => construction(words[2], words[3]),
+                  (words: readonly number[]) => constructionWords(words[2], words[3]),
                   (key: string) => {
                     const prior = read('trusted_clock', key, 64, 0,
                       (_key, _low, _high, body) => new TextDecoder('utf-8', {fatal: true}).decode(body), undefined);

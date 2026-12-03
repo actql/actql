@@ -50,7 +50,7 @@ type SavedStatusSource = Readonly<{
   stage(rows: Parameters<Parameters<NodeValuesJournal['facts']['write']>[0]>[0],
     evidence: RunStateObservation, visit: Parameters<typeof stageSdkDeliveryStoragePlan>[1]): void;
   rollback(): void;
-  fund: Funding['state'];
+  fund(retained: bigint, working: bigint): boolean;
 }>;
 type RetainedRunState =
   | Readonly<{kind: 'terminal'; wire: string}>
@@ -63,7 +63,8 @@ type Operation = Readonly<{
   fund: Funding;
   settled?: NodeValuesSettledStop;
   readOnly?: true;
-  commonStatus?: Readonly<{signal?: AbortSignal; release(): Promise<void>; settle(issued: boolean): void; confirm(): void}>;
+  commonStatus?: Readonly<{signal?: AbortSignal; release(): Promise<void>; settle(issued: boolean): void;
+    confirm(): void; fund(retained: bigint, working: bigint): boolean}>;
 }>;
 type StatusResult = Readonly<{ok: boolean; wireOrCode: string; cause: unknown}>;
 
@@ -108,7 +109,7 @@ export function bindNodeValuesRunState(moon: unknown,
     if (settled === undefined) {
       if (commonStatus === undefined || typeof runtime.clientNodeStatusRun !== 'function')
         throw fail('RunStateObservationUnavailable');
-      const {signal, release, settle, confirm} = commonStatus;
+      const {signal, release, settle, confirm, fund: fundStatus} = commonStatus;
       let saved: ReturnType<ReadSaved> | undefined;
       let savedStamp: DataStamp | undefined;
       let issued = false;
@@ -159,7 +160,7 @@ export function bindNodeValuesRunState(moon: unknown,
           issued = false;
           settle(false);
         },
-        fund: fund.state,
+        fund: fundStatus,
       }, readOnly === true);
       if (result.ok) return Object.freeze(JSON.parse(result.wireOrCode) as WireRunState);
       if (result.wireOrCode === 'RunStateCancelled') signal?.throwIfAborted();

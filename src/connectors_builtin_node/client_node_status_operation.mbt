@@ -69,7 +69,9 @@ extern "js" fn NodeStatusServices::rollback(self : Self) -> Unit = "(services) =
 extern "js" fn NodeStatusServices::cancelled(self : Self) -> Bool = "(services) => services.cancelled()"
 
 ///|
-extern "js" fn NodeStatusServices::budget(self : Self) -> @node_journal.Budget = "(services) => services.fund"
+extern "js" fn NodeStatusServices::budget(
+  self : Self,
+) -> (Int64, Int64) -> Bool = "(services) => services.fund"
 
 ///|
 fn NodeStatusServices::issue(
@@ -147,12 +149,11 @@ pub fn client_node_status_run(
         )
       },
     }
-    let budget = services.budget()
     let result = @publication_host.client_status_saved_run(
       journal,
       observer,
       @node_journal.host_clock(),
-      (retained, working) => budget.reserve(retained, working),
+      services.budget(),
       read_only~,
       project_control=true,
     )
