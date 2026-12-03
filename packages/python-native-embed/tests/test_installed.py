@@ -29,6 +29,7 @@ class InstalledTransport(unittest.TestCase):
             with self.assertRaises(TypeError):
                 _native.submit(b"embed-probe", b"binary name")
             self.check_fork(bridge)
+            self.check_taken_capsules()
 
             async def observe(body: bytes) -> Reply:
                 return await bridge.invoke_async("embed-probe", body)
@@ -67,6 +68,34 @@ class InstalledTransport(unittest.TestCase):
         with self.assertRaises(OSError) as restarted:
             Runtime()
         self.assertEqual(restarted.exception.errno, errno.EALREADY)
+
+    def check_taken_capsules(self) -> None:
+        body = b"x" * (16 * 1024 * 1024)
+        first = _native.submit("embed-probe", body)
+        _native.wait(first)
+        # Two maximum bodies plus their operation names exceed the input budget.
+        # The first reply still occupies its slot when the second is admitted.
+        second = _native.submit("embed-probe", body)
+        _native.wait(second)
+        self.assertEqual(_native.take(first), (2, body))
+        self.assertEqual(_native.take(second), (2, body))
+
+        pending = [_native.submit("embed-probe", b"pending") for _ in range(16)]
+        for request in pending:
+            _native.wait(request)
+        with self.assertRaises(OSError) as full:
+            _native.submit("embed-probe", body)
+        self.assertEqual(full.exception.errno, errno.EBUSY)
+        self.assertEqual(_native.take(pending[0]), (2, b"pending"))
+        third = _native.submit("embed-probe", body)
+        _native.wait(third)
+        self.assertEqual(_native.take(third), (2, body))
+        for request in (first, second, pending[0]):
+            with self.assertRaises(OSError) as consumed:
+                _native.take(request)
+            self.assertEqual(consumed.exception.errno, errno.EALREADY)
+        for request in pending[1:]:
+            self.assertEqual(_native.take(request), (2, b"pending"))
 
     def check_fork(self, bridge: Runtime) -> None:
         child = os.fork()

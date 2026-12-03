@@ -76,7 +76,7 @@ pub fn allocate_shared_capacity(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match check_original_resources_mutable(owner.ledger) {
+  match check_original_resources_mutable_current(owner.ledger) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -107,7 +107,7 @@ pub fn borrow_shared_capacity(
   if !physical_equal(owner, allocation.owner) {
     return Err(ForeignOwner)
   }
-  match check_original_resources_mutable(owner.ledger) {
+  match check_original_resources_mutable_current(owner.ledger) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }

@@ -97,6 +97,10 @@ test "original Resource park freezes current ledger tokens shared readers and de
   assert_eq(release_allocation(ledger, holding), Err(ResourceParked))
   assert_true(allocate_shared_capacity(shared, 1L) is Err(ResourceParked))
   assert_true(borrow_shared_capacity(shared, allocation) is Err(ResourceParked))
+  assert_eq(
+    grow_unborrowed_shared_allocation(shared, allocation, 4L, 5L),
+    Err(ResourceParked),
+  )
   assert_eq(retire_shared_capacity(allocation), Err(ResourceParked))
   assert_eq(return_shared_capacity(borrowed), Err(ResourceParked))
   assert_eq(release_shared_capacity(allocation), Err(ResourceParked))
@@ -135,6 +139,7 @@ test "original Resource park freezes current ledger tokens shared readers and de
   assert_true(original_reservation_snapshot(send) == send_before)
   assert_eq(original_delegation_snapshot(delegation), delegated)
   assert_eq(shared_capacity_usage(shared).allocated, shared_before.allocated)
+  assert_eq(shared_allocation_usage(allocation).bytes, allocation_before.bytes)
   assert_eq(
     shared_allocation_usage(allocation).readers,
     allocation_before.readers,
