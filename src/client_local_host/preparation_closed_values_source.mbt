@@ -57,7 +57,8 @@ fn closed_values_source_inventories(
     containers +
     8L * objects +
     11L,
-    scalar_words: 3L * nodes +
+    // Each OwnedNode retains its admitted path depth.
+    scalar_words: 4L * nodes +
     4L * edges +
     fields +
     2L * containers +

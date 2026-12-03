@@ -442,6 +442,8 @@ test "Source caller preparation inventory matches independent constructor vector
   // selector each retain one header, reference and scalar: +2H/+2R/+2S.
   // At the existing 16/8/8-byte tariff this adds 64 bytes; neither selector
   // owns text/wire or changes the preceding inventory-evaluation frontier.
+  // Indexed admission retains one path-depth word per node, both for the
+  // cumulative decode and for each of the max_nodes + 1 reader minima.
   // Managed input additionally borrows its original read, selected capacity
   // and provider in the same selector: +3R, or 24 bytes, in every vector.
   for
@@ -457,10 +459,10 @@ test "Source caller preparation inventory matches independent constructor vector
         0,
         4930L,
         4278L,
-        13393L,
+        13396L,
         997L,
         297L,
-        222539L,
+        222563L,
         23832L,
       ),
       (
@@ -474,10 +476,10 @@ test "Source caller preparation inventory matches independent constructor vector
         0,
         250530L,
         590744L,
-        1582531L,
+        1583556L,
         836435L,
         8488L,
-        23076038L,
+        23084238L,
         23832L,
       ),
       (
@@ -491,10 +493,10 @@ test "Source caller preparation inventory matches independent constructor vector
         16,
         3937966L,
         9394548L,
-        18054027L,
+        18070412L,
         6874451L,
         65832L,
-        296410790L,
+        296541870L,
         26312L,
       ),
     ] {
