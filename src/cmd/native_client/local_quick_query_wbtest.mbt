@@ -308,7 +308,7 @@ test "the existing file-backed AQL route retains original format and correlation
 }
 
 ///|
-test "quick query Remote refusal precedes connection or input IO" {
+async test "quick query Remote refusal precedes connection or input IO" {
   for operation in ["sql", "aql"] {
     let parsed = quick_query_arguments([
       "--mode", "remote", operation, "SELECT 1 AS id", "--format", "jsonl",

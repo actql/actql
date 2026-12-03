@@ -408,10 +408,10 @@ fn LocalCommandPreparationOriginal::read_model_terminal_observation_state(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
   runtime : LocalPackagedRuntime,
+  authority : @local_host.NativeLocalPolicyAuthority,
   original : @local_host.NativeClientOriginalRunSelection,
   namespace_id : String,
 ) -> @local_host.NativeClientSavedRunState raise ClientStop {
-  let settings = configuration.settings
   let run_file = self.bind_run_observation_runtime(
     host, capture, configuration, runtime,
   )
@@ -420,71 +420,13 @@ fn LocalCommandPreparationOriginal::read_model_terminal_observation_state(
   )
   match
     local_host_result(
-      capture.lookup_submitted_run_state_for_original_in_original_read(
-        settings.principal,
-        settings.connection,
+      capture.restore_status_original_in_original_read(
+        authority,
         original,
         @env.now().to_double(),
         model_store=Some((store, namespace_id, operation)),
       ),
     ) {
-    Ok(value) => value
-    Err(issue) => stop(local_saved_state_issue(issue))
-  }
-}
-
-///|
-// Exact current ID selection precedes Store open or availability refresh.
-fn LocalCommandPreparationOriginal::refresh_run_observation_state(
-  self : LocalCommandPreparationOriginal,
-  host : @local_host.NativeLocalHostConnection,
-  capture : @local_host.NativeLocalJournalCapture,
-  configuration : LocalCommandConfiguration,
-  runtime : LocalPackagedRuntime,
-  id : String,
-) -> @local_host.NativeClientSavedRunStateSelection raise ClientStop {
-  let settings = configuration.settings
-  let run_file = self.bind_run_observation_runtime(
-    host, capture, configuration, runtime,
-  )
-  let original = match
-    local_host_result(
-      capture.lookup_submitted_run_original_by_id_in_original_read(
-        settings.principal,
-        settings.connection,
-        id,
-      ),
-    ) {
-    Ok(value) => value
-    Err(issue) => stop(local_saved_state_issue(issue))
-  }
-  let scope = local_host_result(
-    capture.authority_scope_cid_in_original_read(
-      settings.principal,
-      settings.connection,
-    ),
-  )
-  let reference = local_original_run_reference(original.definition(), scope)
-  guard reference is Object(fields) &&
-    json_text(fields, "namespaceId") is Some(namespace_id) else {
-    stop("LocalOriginalRunUnavailable")
-  }
-  let (store, operation) = self.open_selected_run_observation_store(
-    capture, configuration, run_file, namespace_id,
-  )
-  let refreshed = local_host_result(
-    capture.refresh_original_run_availability_in_original_read(
-      settings.principal,
-      settings.connection,
-      original,
-      store,
-      namespace_id,
-      operation,
-      local_utc_now(),
-      @env.now().to_double(),
-    ),
-  )
-  match refreshed {
     Ok(value) => value
     Err(issue) => stop(local_saved_state_issue(issue))
   }

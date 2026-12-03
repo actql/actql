@@ -22,6 +22,18 @@ extern size_t mi_good_size(size_t size);
 #include <sys/time.h>
 #include <time.h>
 
+// The stock async worker pool ignores SIGPIPE after module initialization.
+// Restore the inherited CLI disposition before any command output.
+static struct sigaction actql_inherited_sigpipe;
+
+int32_t actql_native_client_capture_sigpipe(void) {
+  return sigaction(SIGPIPE, NULL, &actql_inherited_sigpipe) == 0;
+}
+
+int32_t actql_native_client_restore_sigpipe(void) {
+  return sigaction(SIGPIPE, &actql_inherited_sigpipe, NULL) == 0;
+}
+
 int32_t actql_native_client_write_stdout(moonbit_bytes_t bytes, int32_t length) {
   if (length < 0) return 0;
   if (fwrite(bytes, 1, (size_t)length, stdout) != (size_t)length) return 0;

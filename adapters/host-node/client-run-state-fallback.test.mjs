@@ -199,6 +199,24 @@ test('fallback reobserves a genuinely stale original frame but preserves current
   f.scratch.passed();
 });
 
+test('fallback exhausts only eight stale observations without issuing a CAS', async t => {
+  const f = await fixture(t);
+  const physical = new DatabaseSync(join(f.scratch.path, 'client-requests.sqlite3'));
+  t.after(() => physical.close());
+  let changes = 0;
+  f.beforeManifest(() => {
+    const expires = changes++ % 2 === 0 ? '2099-02-01T00:00:00.000Z' : '2099-03-01T00:00:00.000Z';
+    physical.prepare('UPDATE client_requests SET lookup_expires_at=?').run(expires);
+  });
+  await assert.rejects(f.observe(), {code: 'RunStateObservationUnstable'});
+  assert.equal(f.inspections(), 8);
+  assert.equal(changes, 8);
+  const row = physical.prepare('SELECT state_revision, state_observation_key FROM client_requests').get();
+  assert.equal(row.state_revision, 0);
+  assert.equal(row.state_observation_key, null);
+  f.scratch.passed();
+});
+
 test('fallback propagates uncertain observation COMMIT without retrying or issuing replacement state', async t => {
   const f = await fixture(t);
   const exec = DatabaseSync.prototype.exec;

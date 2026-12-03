@@ -22,32 +22,19 @@ pub fn NativeClientSavedRunState::control_revision(
 }
 
 ///|
+/// The absence of a stored State original is admitted only by the existing
+/// Checkpoint restore path. It does not supply an observation revision.
+pub fn NativeClientSavedRunState::is_original_checkpoint(
+  self : NativeClientSavedRunState,
+) -> Bool {
+  self.original is None
+}
+
+///|
 pub(all) enum NativeClientSavedRunStateIssue {
   Unavailable
   ModelProofRequired
   Journal(NativeClientRunJournalIssue)
-}
-
-///|
-// Original issuer metadata plus the actual counter from the same retained row.
-// Preparation is not current authority or a COMMIT acknowledgement.
-fn native_saved_state_observation(
-  run : NativeClientRunRecord,
-  state : @host.ClientRunStateOriginal,
-  revision : Int64,
-) -> Result[@publication.RunStateObservation, NativeClientRunJournalIssue] {
-  let run_id = match @publication.run_definition_run_id(run.definition) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  @publication.prepare_run_state_observation(
-    state.state_wire(),
-    run_id,
-    revision,
-    65536,
-    8192,
-    64,
-  ).map_err(_ => CustodyLost)
 }
 
 ///|
@@ -430,7 +417,6 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
   capture~ : NativeLocalJournalCapture? = None,
   model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
-  let reads = operations.map(value => value.reads)
   let authority = match
     native_local_policy_authority_for(
       self,
@@ -444,12 +430,38 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
+  self.lookup_submitted_run_state_with_authority(
+    reference,
+    request,
+    now,
+    authority,
+    operations~,
+    model_store~,
+  )
+}
+
+///|
+fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
+  self : NativeLocalHostConnection,
+  reference : NativeClientSubmissionReference,
+  request : @host.ClientRequestIdentity,
+  now : Double,
+  authority : NativeLocalPolicyAuthority,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
+) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
+  let reads = operations.map(value => value.reads)
+  // Status is already admitted in this Read. The Model evidence readers
+  // still check it across external Store calls.
+  let current = () => {
+    authority.material is None || authority.current_for(self.journal, request)
+  }
   match
     self.journal.lookup_submitted_intent_with_operations(
       self.epoch,
       reference,
       authority.scope,
-      authority.current_for(self.journal, request),
+      current(),
       now,
       operations~,
     ) {
@@ -460,14 +472,14 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
   self.journal
   .transaction_with_reads(
     () => {
-      if !authority.current_for(self.journal, request) {
+      if !current() {
         return Err(AuthorizationDenied)
       }
       let read = self.journal
         .saved_run_state_locked(reference, request, reads~)
         .bind(saved => {
           let (submitted, run) = saved
-          let model = match (capture, reads, model_store) {
+          let model = match (authority.capture, reads, model_store) {
             (
               Some(captured),
               Some(physical),
@@ -507,7 +519,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
             other => other
           }
         })
-      if !authority.current_for(self.journal, request) {
+      if !current() {
         return Err(AuthorizationDenied)
       }
       read

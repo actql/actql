@@ -79,7 +79,7 @@ fn normalize_native_query_arguments(
 ///|
 // Share the original settings and both database owners with ordinary adopt.
 // Once a directory exists it must admit as the same retained installation.
-fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
+async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   self : LocalCommandPreparationOriginal,
   location : LocalProductLocation,
   parent : String,
@@ -117,20 +117,86 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     (!observe_only && !quick_query && !child.flags.get("json").unwrap_or(false)) {
     command_preparation_result(self.prepare_run_observation_operation())
   }
+  let sdk_settings = fn(
+    capture : @local_host.NativeLocalJournalCapture,
+  ) -> (LocalCommandAdoptedResultSettings, LocalHostSettings) raise ClientStop {
+    let adopted = self.adopted_result_settings(capture, roles, runtime)
+    let (principal, connection) = adopted.policy.subjects()
+    let account = local_host_result(capture.configuration_in_original_read())
+    let settings : LocalHostSettings = {
+      ..local_sdk_product_host_settings(parent, roles, runtime),
+      principal,
+      connection,
+      account_id: account.account_id(),
+    }
+    (adopted, settings)
+  }
+  let sdk_configuration = fn(
+    capture : @local_host.NativeLocalJournalCapture,
+    adopted : LocalCommandAdoptedResultSettings,
+    settings : LocalHostSettings,
+  ) -> LocalCommandConfiguration raise ClientStop {
+    let assets = runtime.assets
+    let environment = @decode.open_object(
+      local_input_cursor(assets.environment),
+    ).unwrap_or_else(() => stop("InvalidLocalCheckEnvironment"))
+    let values : LocalValuesInstallation = {
+      _observed_registry_body: assets.registry,
+      installed_contracts: runtime.installed_contracts,
+      values_body: assets.values,
+      fragment_body: Some(assets.fragment),
+      ordered_body: assets.ordered,
+      result_policy_wire: assets.result_policy,
+      result_policy_cid: "sha256:" +
+      @sha.hex(@utf8.encode(assets.result_policy)),
+    }
+    let original = local_host_result(
+      capture.selected_configuration_in_original_read(roles.compute),
+    )
+    {
+      configuration_name: roles.compute,
+      configuration_body: original,
+      settings,
+      environment_name: roles.environment,
+      environment_body: @utf8.encode(assets.environment),
+      environment: local_command_check_environment(
+        operation,
+        child,
+        assets.environment,
+        run_text(environment, "evidence_bundle_cid"),
+      ),
+      run_original: Some({
+        name: roles.compute,
+        body: original,
+        installation: { ..adopted.run, source_free: Some(values), },
+        sdk: Some(adopted),
+      }),
+      declared_file_source: None,
+    }
+  }
+  if status {
+    let primary : Ref[String?] = Ref(None)
+    let configuration = match
+      self.status_read_scope((_, capture) => {
+        try {
+          let (adopted, settings) = sdk_settings(capture)
+          Ok(sdk_configuration(capture, adopted, settings))
+        } catch {
+          ClientStop(message) => {
+            primary.val = Some(message)
+            Err(@run_host.StatusOriginalUnavailable)
+          }
+        }
+      }) {
+      Ok(value) => value
+      Err(issue) => stop(local_common_status_failure(issue, primary.val))
+    }
+    return self.read_selected_status(configuration, runtime, input_root, child)
+  }
   command_preparation_result(
     self.read_command(fn(host, capture) {
       try {
-        let adopted = self.adopted_result_settings(capture, roles, runtime)
-        let (principal, connection) = adopted.policy.subjects()
-        let account = local_host_result(
-          capture.configuration_in_original_read(),
-        )
-        let settings = {
-          ..local_sdk_product_host_settings(parent, roles, runtime),
-          principal,
-          connection,
-          account_id: account.account_id(),
-        }
+        let (adopted, settings) = sdk_settings(capture)
         if saved_explain {
           guard self.inner_library is Some(crypto) else {
             stop("LocalBusinessOriginalUnavailable")
@@ -145,43 +211,7 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
             ),
           )
         }
-        let assets = runtime.assets
-        let environment = @decode.open_object(
-          local_input_cursor(assets.environment),
-        ).unwrap_or_else(() => stop("InvalidLocalCheckEnvironment"))
-        let values : LocalValuesInstallation = {
-          _observed_registry_body: assets.registry,
-          installed_contracts: runtime.installed_contracts,
-          values_body: assets.values,
-          fragment_body: Some(assets.fragment),
-          ordered_body: assets.ordered,
-          result_policy_wire: assets.result_policy,
-          result_policy_cid: "sha256:" +
-          @sha.hex(@utf8.encode(assets.result_policy)),
-        }
-        let original = local_host_result(
-          capture.selected_configuration_in_original_read(roles.compute),
-        )
-        let configuration : LocalCommandConfiguration = {
-          configuration_name: roles.compute,
-          configuration_body: original,
-          settings,
-          environment_name: roles.environment,
-          environment_body: @utf8.encode(assets.environment),
-          environment: local_command_check_environment(
-            operation,
-            child,
-            assets.environment,
-            run_text(environment, "evidence_bundle_cid"),
-          ),
-          run_original: Some({
-            name: roles.compute,
-            body: original,
-            installation: { ..adopted.run, source_free: Some(values), },
-            sdk: Some(adopted),
-          }),
-          declared_file_source: None,
-        }
+        let configuration = sdk_configuration(capture, adopted, settings)
         if quick_query {
           Ok(
             self.execute_original_quick_query(
@@ -193,16 +223,10 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
             stop("LocalBusinessOriginalUnavailable")
           }
           Ok(
-            if status {
-              self.read_selected_status(
-                host, capture, configuration, runtime, crypto, input_root, child,
-              )
-            } else {
-              self.execute_selected_run(
-                host, capture, configuration, runtime, crypto, input_root, operation,
-                child,
-              )
-            },
+            self.execute_selected_run(
+              host, capture, configuration, runtime, crypto, input_root, operation,
+              child,
+            ),
           )
         }
       } catch {

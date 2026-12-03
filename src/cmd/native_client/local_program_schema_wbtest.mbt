@@ -1,5 +1,5 @@
 ///|
-test "Program schema discovery does not acquire a project or physical Host" {
+async test "Program schema discovery does not acquire a project or physical Host" {
   let pending : Ref[String?] = Ref(None)
   let parsed = command().parse(
     argv=["--config-root", "/not-an-existing-project", "schema"],

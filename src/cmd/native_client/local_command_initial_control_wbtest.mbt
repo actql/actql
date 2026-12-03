@@ -89,7 +89,7 @@ test "Local original home selection preserves missing original refusal" {
 }
 
 ///|
-test "Initial command control transfers mutable Matches before caller cleanup" {
+async test "Initial command control transfers mutable Matches before caller cleanup" {
   let arguments = ["original executable", "check", "SELECT 1"]
   let control = parse_native_initial_arguments(arguments, false)
   let calls = Ref(0)
@@ -113,7 +113,7 @@ test "Initial command control transfers mutable Matches before caller cleanup" {
 }
 
 ///|
-test "Initial command control does not redispatch consumed Matches after failure" {
+async test "Initial command control does not redispatch consumed Matches after failure" {
   let control = parse_native_initial_arguments(
     ["original executable", "check", "SELECT 1"],
     false,

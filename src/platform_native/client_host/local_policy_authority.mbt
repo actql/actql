@@ -9,7 +9,7 @@ priv enum NativeLocalPolicyAuthorityPurpose {
 }
 
 ///|
-priv struct NativeLocalPolicyAuthority {
+struct NativeLocalPolicyAuthority {
   host : NativeLocalHostConnection
   crypto : @crypto.Library
   principal : String
@@ -17,10 +17,11 @@ priv struct NativeLocalPolicyAuthority {
   scope : String
   purpose : NativeLocalPolicyAuthorityPurpose
   capture : NativeLocalJournalCapture?
+  // Status reuses its granted RunRead with the same capture.
   material : @host.ClientLocalAdoptedHostMaterial[
     @sqlite.Database,
     NativeLocalAdoptionIssue,
-  ]
+  ]?
 }
 
 ///|
@@ -29,6 +30,11 @@ fn NativeLocalPolicyAuthority::current_for(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
 ) -> Bool {
+  if self.material is None && self.capture is Some(capture) {
+    return physical_equal(self.host.journal, journal) &&
+      @host.client_request_authority_scope_cid(request) == self.scope &&
+      capture.check_current_in_original_read() is Ok(_)
+  }
   guard self.current_material_for(journal, request) is Some(material) else {
     return false
   }
@@ -69,7 +75,7 @@ fn NativeLocalPolicyAuthority::current_material_for(
   }
   // Selection is pure. The immediately following scope/Account operation
   // invokes this material's original current port before consuming its facts.
-  Some(self.material)
+  self.material
 }
 
 ///|
@@ -215,7 +221,7 @@ fn native_local_policy_authority_for(
     scope: @host.client_request_authority_scope_cid(request),
     purpose,
     capture,
-    material,
+    material: Some(material),
   }
   let allowed = if fresh_account {
     authority.current_signing_for(host.journal, request)

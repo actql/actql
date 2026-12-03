@@ -24,26 +24,13 @@ pub fn prepare_client_run_state_storage_update(
   ])? = None,
   project_control~ : Bool = false,
 ) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue] {
-  guard before.run is Some(prior_run) &&
-    before.inspection is Some(_) &&
-    current.run is Some(run) &&
-    current.inspection is Some(original) &&
-    prior_run.key == run.key &&
-    before.submission.key == current.submission.key &&
-    prior_run.revision <= run.revision &&
-    before.submission.revision <= current.submission.revision else {
-    return Err(OriginalUnavailable)
+  match current_client_run_state_storage_original(before, current) {
+    Err(issue) => return Err(issue)
+    Ok(false) => return Ok(None)
+    Ok(true) => ()
   }
-  if (prior_run.revision == run.revision && prior_run.body != run.body) ||
-    (
-      before.submission.revision == current.submission.revision &&
-      before.submission.body != current.submission.body
-    ) {
+  guard current.run is Some(run) && current.inspection is Some(original) else {
     return Err(OriginalUnavailable)
-  }
-  if prior_run.revision < run.revision ||
-    before.submission.revision < current.submission.revision {
-    return Ok(None)
   }
   if settle is Some(observe_stop) {
     return observe_stop(current).bind(stopped => {
@@ -93,6 +80,34 @@ pub fn prepare_client_run_state_storage_update(
   ).map(update => {
     Some({ update, run, run_revision: run.revision, owner: None, })
   })
+}
+
+///|
+fn current_client_run_state_storage_original(
+  before : ClientSavedSubmissionSnapshot,
+  current : ClientSavedSubmissionSnapshot,
+) -> Result[Bool, ClientSavedRunStateUpdateIssue] {
+  guard before.run is Some(prior_run) &&
+    before.inspection is Some(_) &&
+    current.run is Some(run) &&
+    current.inspection is Some(_) &&
+    prior_run.key == run.key &&
+    before.submission.key == current.submission.key &&
+    prior_run.revision <= run.revision &&
+    before.submission.revision <= current.submission.revision else {
+    return Err(OriginalUnavailable)
+  }
+  if (prior_run.revision == run.revision && prior_run.body != run.body) ||
+    (
+      before.submission.revision == current.submission.revision &&
+      before.submission.body != current.submission.body
+    ) {
+    return Err(OriginalUnavailable)
+  }
+  Ok(
+    prior_run.revision == run.revision &&
+    before.submission.revision == current.submission.revision,
+  )
 }
 
 ///|

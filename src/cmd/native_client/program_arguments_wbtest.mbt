@@ -156,7 +156,7 @@ test "ambiguous Program or params inputs are rejected by the actual argument par
 }
 
 ///|
-test "missing Program or legacy format is rejected before project or input file IO" {
+async test "missing Program or legacy format is rejected before project or input file IO" {
   for
     (args, expected) in [
       (

@@ -2634,8 +2634,8 @@ test('public Effect dispatch waits for and obeys the Host barrier',
       submissionRef: submissionClient.newSubmission({nonce: 'effect-barrier-wait'})});
     assert.equal(captures, 0);
     assert.deepEqual(sends, []);
-    // Hold the real schema FD of the post-dispatch observation. Status opens
-    // its own reader and must still complete while this one is outstanding.
+    // Hold the real schema FD of the post-dispatch observation before making
+    // a public status request. Status must complete with that FD outstanding.
     const permitReaderClose = Promise.withResolvers();
     const contracts = join(directory, 'state', 'publication', 'contracts') + '/';
     const originalOpen = fsPromises.open;
@@ -2643,7 +2643,7 @@ test('public Effect dispatch waits for and obeys the Host barrier',
     fsPromises.open = async function (...args) {
       if (!selected && typeof args[0] === 'string' && args[0].startsWith(contracts)) {
         const stack = new Error().stack ?? '';
-        if (stack.includes('verifyDurableResultBinding') && stack.includes('settleHeldRun')) {
+        if (stack.includes('verifyDurableResultBinding')) {
           selected = true;
           const handle = await Reflect.apply(originalOpen, this, args);
           const close = handle.close.bind(handle);
@@ -2662,8 +2662,9 @@ test('public Effect dispatch waits for and obeys the Host barrier',
     syncBuiltinESMExports();
     try {
       release();
-      await waitFor(async () => (await run.status()).status === 'succeeded');
       await waitFor(() => readerWaiting);
+      await waitFor(async () => (await run.status()).status === 'succeeded');
+      assert.equal(readerClosed, false);
       assert.equal(captures, 1);
       assert.deepEqual(sends, [[0, 0], [0, 1]]);
       // Let the real FD close only after the Host has joined its first

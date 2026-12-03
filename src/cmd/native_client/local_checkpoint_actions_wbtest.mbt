@@ -63,7 +63,7 @@ test "public Checkpoint flags select only original inspection before resolution 
 }
 
 ///|
-test "configured Checkpoint decisions require the original Project operator supplier" {
+async test "configured Checkpoint decisions require the original Project operator supplier" {
   for operation in ["approve", "reject"] {
     let configured = [
       "--mode", "local", "--config-root", "relative-operator", "--config-file", "operator.json",

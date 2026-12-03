@@ -361,10 +361,10 @@ const findObserve = (value: unknown): AnyNode | null | undefined => {
 const observeNode = findObserve(hostInstaller);
 assert(observeNode, 'Actual installed Host observation closure');
 
-test('original revision-stable observation joins budget DATA only after actual failed stop and retries changed frames', async () => {
+test('original observation joins budget DATA only after confirmed failed stop and projects only a current frame', async () => {
   for (const mode of ['failed', 'pending-stop', 'unknown', 'running', 'cancelled', 'changed-frame', 'retired-entry']) {
     const ref = {namespaceId: 'namespace', authorityScopeCid: 'authority', runDefinitionCid: 'definition'};
-    let attempts = 0, projections = 0, diagnosticReads = 0;
+    let projections = 0, diagnosticReads = 0, journalReads = 0;
     const frame = {runDefinition: {}, revision: 4, resultNames: ['answer'], dispatchReserved: true,
       physicalStartReserved: true, preDispatchFailureConfirmed: false,
       physicalCloseConfirmed: mode !== 'pending-stop',
@@ -373,34 +373,58 @@ test('original revision-stable observation joins budget DATA only after actual f
     const originalState = {status, terminal_error: {code: 'ACTQL_E_UNPUBLISHED_RUN', message: 'original placeholder'}};
     const message = 'original closed budget message';
     const journal = {
-      lookupRunDefinition(value: unknown) {assert.strictEqual(value, ref); attempts++; return frame;},
-      observeRunCancellation(value: unknown, originalMoon: unknown, originalControl: unknown, retained: unknown) {
+      observeRunCancellation(value: unknown, _requestControl: unknown, _publicationControl: unknown, retained: unknown) {
         assert.strictEqual(value, ref); assert.strictEqual(retained, frame);
-        return () => ({revision: mode === 'changed-frame' && attempts === 1 ? 5 : 4});
-      },
-      publishRunState(retained: unknown, state: PublishedFailure) {
-        assert.strictEqual(retained, frame); projections++;
-        const expected = mode === 'failed' || mode === 'changed-frame' ? message : originalState.terminal_error.message;
-        assert.equal(state.terminal_error.message, expected);
-        assert.equal(state.status, status);
-        return JSON.stringify(state);
+        journalReads++;
+        return () => ({revision: mode === 'changed-frame' ? 5 : 4});
       },
     };
-    const observe: (input: {ref: typeof ref; principalId: string}) => Promise<PublishedFailure> = Function('principalId', 'namespaceId', 'authorityScopeCid', 'journal', 'moon', 'control',
-      'observeAuthorizedRunState', 'stateService', 'checkpoints', 'dispatchOwner', 'modelResumeFlights',
-      'issueInstalledUnpublishedRunState', 'now', 'projectRunObservation', 'clientOperationError',
-      `return (${embeddedSource.slice(observeNode.start, observeNode.end)});`)(
-      'principal', 'namespace', 'authority', journal, {}, {runDefinitionRunId: () => 'run'},
-      async () => undefined, {}, undefined, {
-        live: () => mode === 'running',
-        credentialRefusalPending(value: unknown) {assert.strictEqual(value, ref); return false;},
-        failureMessage(value: unknown) {assert.strictEqual(value, ref); diagnosticReads++; return mode === 'retired-entry' ? undefined : message;},
-      }, new Map(), () => ({...originalState}), () => 'now', () => {}, (code: string) => new Error(code));
-    const observed = await observe({ref, principalId: 'principal'});
-    assert.equal(observed.status, status); assert.equal(projections, 1);
-    assert.equal(attempts, mode === 'changed-frame' ? 2 : 1);
+    type StatusObservation = {
+      ref: typeof ref;
+      original?: typeof frame;
+      authorize(): void;
+      observe(retained: typeof frame, at: string): Promise<{state: PublishedFailure; current(): boolean}>;
+    };
+    let operation: StatusObservation | undefined;
+    const response = Promise.resolve(originalState);
+    const observe: (input: {ref: typeof ref; principalId: string}, original: typeof frame) => Promise<PublishedFailure> =
+      Function('principalId', 'namespaceId', 'authorityScopeCid', 'journal', 'moon', 'control',
+        'observeAuthorizedRunState', 'stateService', 'checkpoints', 'dispatchOwner', 'modelResumeFlights',
+        'issueInstalledUnpublishedRunState', 'projectRunObservation', 'clientOperationError',
+        'readRequestRunStatus', 'authorizeRunStateRequest',
+        `return (${embeddedSource.slice(observeNode.start, observeNode.end)});`)(
+        'principal', 'namespace', 'authority', journal, {}, {runDefinitionRunId: () => 'run'},
+        async () => undefined, {}, undefined, {
+          live: () => mode === 'running',
+          credentialRefusalPending(value: unknown) {assert.strictEqual(value, ref); return false;},
+          failureMessage(value: unknown) {assert.strictEqual(value, ref); diagnosticReads++; return mode === 'retired-entry' ? undefined : message;},
+        }, new Map(), () => ({...originalState}),
+        (value: unknown, state: PublishedFailure, retained: unknown) => {
+          assert.strictEqual(value, ref); assert.strictEqual(retained, frame);
+          assert.equal(state.status, status);
+          projections++;
+        }, (code: string) => new Error(code),
+        (input: StatusObservation) => {operation = input; return response;},
+        () => {});
+    assert.strictEqual(observe({ref, principalId: 'foreign'}, frame), response);
+    assert(operation);
+    assert.throws(operation.authorize, /RunStateAccessDenied/u);
+    assert.equal(journalReads, 0);
+    assert.strictEqual(observe({ref, principalId: 'principal'}, frame), response);
+    assert.strictEqual(operation.ref, ref);
+    assert.strictEqual(operation.original, frame);
+    operation.authorize();
+    // Common owns retries. Inspect the effects of one observation at its port.
+    const evidence = await operation.observe(frame, 'now');
+    assert.equal(evidence.state.status, status);
+    assert.equal(evidence.state.terminal_error.message,
+      mode === 'failed' || mode === 'changed-frame' ? message : originalState.terminal_error.message);
+    assert.equal(projections, 0);
+    assert.equal(evidence.current(), mode !== 'changed-frame');
+    assert.equal(evidence.current(), mode !== 'changed-frame');
+    assert.equal(projections, mode === 'changed-frame' ? 0 : 1);
+    assert.equal(journalReads, 1);
     assert.equal(diagnosticReads, ['failed', 'changed-frame', 'retired-entry'].includes(mode) ? 1 : 0);
-    await assert.rejects(observe({ref, principalId: 'foreign'}), /RunStateAccessDenied/u);
   }
 });
 

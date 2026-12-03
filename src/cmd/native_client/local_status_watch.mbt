@@ -93,10 +93,16 @@ fn local_status_watch_options(
 }
 
 ///|
+priv struct LocalStatusWatchSample {
+  wire : String
+  original_checkpoint : Bool
+}
+
+///|
 // The existing Host supplies actual saved originals/current. Private test
 // callbacks exercise polling/output failures; no callback issues a Run state.
 priv struct LocalStatusWatchOperations {
-  read_original : () -> String raise ClientStop
+  read_original : async () -> LocalStatusWatchSample raise ClientStop
   current : () -> Bool
   now_ms : () -> Int64
   pause_ms : (Int32) -> Bool
@@ -125,7 +131,7 @@ fn local_status_watch_deadline(
 }
 
 ///|
-fn local_status_watch_loop(
+async fn local_status_watch_loop(
   options : LocalStatusWatchOptions,
   operations : LocalStatusWatchOperations,
 ) -> String raise ClientStop {
@@ -135,6 +141,7 @@ fn local_status_watch_loop(
   }
   let mut last = start
   let mut prior_revision : Int64? = None
+  let mut prior_checkpoint : (String, String)? = None
   let mut original_id : String? = None
   while true {
     last = local_status_watch_deadline(
@@ -146,7 +153,7 @@ fn local_status_watch_loop(
     if !(operations.current)() {
       stop("LocalRunStateReadAuthorizationDenied")
     }
-    let wire = (operations.read_original)()
+    let { wire, original_checkpoint, } = (operations.read_original)()
     last = local_status_watch_deadline(
       operations,
       start,
@@ -156,39 +163,70 @@ fn local_status_watch_loop(
     if !(operations.current)() {
       stop("LocalRunStateReadAuthorizationDenied")
     }
-    // Reuse the full public-state validator and original stable-state rule.
-    // Missing legacy state/revision never becomes a fresh counter or progress.
-    let ready = @publication.run_wait_ready_until(
-      wire,
-      None,
-      if options.final_only {
-        @publication.Final
-      } else {
-        @publication.Stable
-      },
-      65536,
-      8192,
-      64,
-    ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
-    let object = local_run_display_object(local_input_cursor(wire))
+    let object = local_run_display_object(local_input_cursor(wire)) catch {
+      _ => stop("LocalOriginalRunStateUnavailable")
+    }
+    let revision = @decode.lookup(object, "revision").bind(value => {
+      @decode.safe_integer(value).to_option()
+    })
+    // The original pre-observation Checkpoint already passed the saved
+    // owner's typed restore. Follow it without inventing a public revision.
+    let checkpoint = if options.watch &&
+      original_checkpoint &&
+      @decode.lookup(object, "revision") is None &&
+      run_text(object, "status") == "waiting_checkpoint" {
+      let original = local_run_display_object(
+        local_run_display_field(object, "checkpoint"),
+      )
+      Some(
+        (
+          run_text(original, "checkpoint_id"),
+          run_text(original, "checkpoint_cid"),
+        ),
+      )
+    } else {
+      None
+    }
+    let ready = if checkpoint is Some(_) {
+      if prior_revision is Some(_) {
+        stop("LocalRunStateRevisionRegressed")
+      }
+      !options.final_only
+    } else {
+      if revision is None {
+        stop("LocalOriginalRunStateUnavailable")
+      }
+      @publication.run_wait_ready_until(
+        wire,
+        None,
+        if options.final_only {
+          @publication.Final
+        } else {
+          @publication.Stable
+        },
+        65536,
+        8192,
+        64,
+      ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
+    }
     let id = local_run_display_text(local_run_display_field(object, "run_id"))
-    let revision = @decode.safe_integer(
-      local_run_display_field(object, "revision"),
-    ).unwrap_or_else(() => stop("LocalOriginalRunStateUnavailable"))
     if original_id is Some(expected) && id != expected {
       stop("LocalOriginalRunReferenceMismatch")
     }
-    if prior_revision is Some(prior) && revision < prior {
+    if prior_revision is Some(prior) &&
+      revision is Some(actual) &&
+      actual < prior {
       stop("LocalRunStateRevisionRegressed")
     }
     original_id = Some(id)
     if !options.watch || ready {
-      if !(operations.current)() {
-        stop("LocalRunStateReadAuthorizationDenied")
-      }
       return wire
     }
-    if prior_revision is None || prior_revision != Some(revision) {
+    let changed = match checkpoint {
+      Some(_) => checkpoint != prior_checkpoint
+      None => prior_revision != revision
+    }
+    if changed {
       if !(operations.progress)(wire) {
         stop("LocalStatusProgressWriteFailed")
       }
@@ -196,7 +234,11 @@ fn local_status_watch_loop(
         stop("LocalRunStateReadAuthorizationDenied")
       }
     }
-    prior_revision = Some(revision)
+    if checkpoint is Some(_) {
+      prior_checkpoint = checkpoint
+    } else {
+      prior_revision = revision
+    }
     last = local_status_watch_deadline(
       operations,
       start,
@@ -235,45 +277,13 @@ extern "C" fn local_status_watch_progress_ffi(
 ) -> Bool = "actql_native_client_status_watch_progress"
 
 ///|
-fn local_saved_run_status_command(
-  host : @local_host.NativeLocalHostConnection,
-  settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
-  input_root : String,
+async fn local_watch_saved_run_status(
   child : @argparse.Matches,
-  capture~ : @local_host.NativeLocalJournalCapture? = None,
-  human_display~ : ((String) -> String raise ClientStop)? = None,
-  original_reader~ : ((String) -> @local_host.NativeClientSavedRunStateSelection raise ClientStop)? = None,
-  read_model_terminal~ : ((@local_host.NativeClientOriginalRunSelection, String) -> @local_host.NativeClientSavedRunState raise ClientStop)? = None,
+  options : LocalStatusWatchOptions,
+  read_original : async () -> LocalStatusWatchSample raise ClientStop,
+  current : () -> Bool,
+  human_display : (String) -> String raise ClientStop,
 ) -> String raise ClientStop {
-  guard local_status_watch_options(child) is Some(options) else {
-    return local_saved_run_status(
-      host,
-      settings,
-      crypto,
-      input_root,
-      child,
-      capture~,
-      human_display~,
-      original_reader~,
-      read_model_terminal~,
-    )
-  }
-  let scope = local_host_result(
-    match capture {
-      None =>
-        host.authority_scope_cid(
-          settings.principal,
-          settings.connection,
-          crypto,
-        )
-      Some(original) =>
-        original.authority_scope_cid_in_original_read(
-          settings.principal,
-          settings.connection,
-        )
-    },
-  )
   if !local_status_watch_begin_ffi() {
     if !local_status_watch_end_ffi() {
       stop("LocalStatusWatchCleanupPending original=LocalStatusWaitUnavailable")
@@ -281,28 +291,8 @@ fn local_saved_run_status_command(
     stop("LocalStatusWaitUnavailable")
   }
   let wire = local_status_watch_loop(options, {
-    read_original: () => {
-      local_saved_run_status(
-        host,
-        settings,
-        crypto,
-        input_root,
-        child,
-        state_only=true,
-        capture~,
-        original_reader~,
-      )
-    },
-    current: () => {
-      local_run_operation_allowed(
-        host,
-        settings,
-        crypto,
-        scope,
-        "read",
-        capture~,
-      )
-    },
+    read_original,
+    current,
     now_ms: local_status_watch_now_ffi,
     pause_ms: local_status_watch_pause_ffi,
     interrupted: local_status_watch_interrupted_ffi,
@@ -310,13 +300,7 @@ fn local_saved_run_status_command(
       let text = if child.flags.get("json").unwrap_or(false) {
         wire
       } else {
-        match human_display {
-          Some(display) => display(wire)
-          None =>
-            local_run_state_display(wire).unwrap_or_else(() => {
-              stop("LocalRunStateDisplayUnavailable")
-            })
-        }
+        human_display(wire)
       }
       let bytes = @utf8.encode(text + "\n")
       local_status_watch_progress_ffi(bytes, bytes.length())
@@ -335,12 +319,6 @@ fn local_saved_run_status_command(
   if child.flags.get("json").unwrap_or(false) {
     wire
   } else {
-    match human_display {
-      Some(display) => display(wire)
-      None =>
-        local_run_state_display(wire).unwrap_or_else(() => {
-          stop("LocalRunStateDisplayUnavailable")
-        })
-    }
+    human_display(wire)
   }
 }

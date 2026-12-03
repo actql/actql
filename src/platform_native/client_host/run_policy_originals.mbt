@@ -119,7 +119,7 @@ fn NativeClientRunJournal::lookup_publication_policy_original(
   }
   self.transaction_with_reads(
     () => {
-      if !authority.current_for(self, request) {
+      if authority.material is Some(_) && !authority.current_for(self, request) {
         return Err(AuthorizationDenied)
       }
       let (wire, comparison) = match
@@ -132,7 +132,7 @@ fn NativeClientRunJournal::lookup_publication_policy_original(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      if !authority.current_for(self, request) {
+      if authority.material is Some(_) && !authority.current_for(self, request) {
         return Err(AuthorizationDenied)
       }
       Ok(body)
