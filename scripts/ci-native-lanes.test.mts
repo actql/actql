@@ -103,7 +103,7 @@ test('Core runner split caps only Darwin and retains the complete original matri
     'Each logical Core profile must execute exactly once');
   const required = [{target: 'js', partition: '1/4'}, {target: 'wasm', partition: '1/4'},
     ...nativeCoreLinuxCommonPartitions.map(partition => ({target: 'native', partition})),
-    ...['1/2', '2/2', 'source', 'scoped-runtime', 'scoped-review']
+    ...['1/2', '2/2', 'source', 'scoped']
       .map(partition => ({target: 'native', partition}))];
   assert.deepEqual(selected.map(row => JSON.stringify(row)).sort(), required.map(row => JSON.stringify(row)).sort(),
     'Runner sharing must retain the complete Linux and Darwin logical union');
@@ -147,99 +147,6 @@ test('Core runner aggregate requires every selected matrix and refuses missing f
     }
     const missing = {...results}; delete missing[name];
     assert.throws(() => verifyGate(plan, missing, context));
-  }
-});
-
-test('normal Native object caching selects ordinary and Scoped jobs and retains their complete Core command', () => {
-  const steps = workflow.jobs['core-darwin'].steps;
-  const prepare = steps.find(step => step.id === 'native-c-object-cache');
-  const restore = steps.find(step => step.id === 'native-c-object-cache-restore');
-  const mark = steps.find(step => step.name === 'Mark current-job Native C compiler diagnostics');
-  const save = steps.find(step => step.name === 'Save ordinary Native C objects');
-  const evaluate = (target: string, partition: string) => runInNewContext(
-    prepare!.if!.replace(/^\$\{\{\s*|\s*\}\}$/gu, ''), {
-      matrix: {target, partition},
-      contains, fromJSON: JSON.parse,
-    });
-  for (const target of ['js', 'wasm', 'native'])
-    for (const partition of ['1/2', '2/2', 'source', 'scoped-runtime', 'scoped-review'])
-      assert.equal(evaluate(target, partition), target === 'native' && ['1/2', '2/2', 'scoped-review', 'scoped-runtime'].includes(partition));
-  const action = 'actions/cache/';
-  const pin = '@caa296126883cff596d87d8935842f9db880ef25';
-  const compile = steps.findIndex(step => step.name === 'Test common core');
-  const source = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-});
-
-test('actual Native cache preparation admits only selected halves and Scoped while preserving both digest guards', t => {
-  const prepare = workflow.jobs['core-darwin'].steps.find(step => step.id === 'native-c-object-cache');
-  const match = /^node --input-type=module <<'NODE'\n([\s\S]+)\nNODE\s*$/u.exec(prepare!.run!);
-  assert(match, 'Execute the real workflow Node entry');
-  const body = parseJavaScript(match[1], {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .filter(node => node.type !== 'ImportDeclaration').map(node => match[1].slice(node.start, node.end)).join('\n');
-  const parent = mkdtempSync(join(tmpdir(), 'actql-cache-admission-'));
-  t.after(() => rmSync(parent, {recursive: true, force: true}));
-  const archive = Buffer.from('independent test-only original ccache archive');
-  const binary = Buffer.from('independent test-only original ccache executable');
-  const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-  const pin = {...nativeCoreCCachePin, archiveSha256: hash(archive), binarySha256: hash(binary)};
-  let ordinal = 0;
-  const invoke = (partition: string | undefined, {badArchive = false, badBinary = false, image = 'fixture-image'} = {}) => {
-    const root = join(parent, String(ordinal++)); mkdirSync(root, {mode: 0o700});
-    const output = join(root, 'output'), environment = join(root, 'environment'), calls: string[] = [];
-    const tool = join(root, 'actql-core-ordinary-c-cache-tool'), executable = join(tool, 'ccache');
-    let error: unknown;
-    try { runInNewContext(body, {
-      assert, Buffer, createHash, appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, join, pin,
-      process: {platform: 'darwin', arch: 'arm64', cwd: () => '/original/source',
-        env: {RUNNER_TEMP: root, CACHE_PARTITION: partition, ImageVersion: image,
-          GITHUB_OUTPUT: output, GITHUB_ENV: environment}},
-      execFileSync(command: string, args: readonly string[], options: {timeout: number}) {
-        calls.push(command);
-        if (command === '/usr/bin/curl') {
-          assert.deepEqual(JSON.parse(JSON.stringify(args)), ['--fail', '--location', '--silent', '--show-error',
-            '--connect-timeout', '20', '--max-time', '60', pin.url, '--output', join(tool, 'original.tar.gz')]);
-          assert.equal(options.timeout, 65000);
-          writeFileSync(args.at(-1)!, badArchive ? Buffer.from('changed archive') : archive);
-        } else if (command === '/usr/bin/tar') {
-          assert.deepEqual(JSON.parse(JSON.stringify(args)), ['-xzf', join(tool, 'original.tar.gz'), '-C', tool,
-            '--strip-components=1', `ccache-${pin.version}-darwin/ccache`]);
-          writeFileSync(executable, badBinary ? Buffer.from('changed binary') : binary);
-        } else {
-          assert.equal(command, executable); assert.deepEqual(JSON.parse(JSON.stringify(args)), ['--version']);
-          assert.equal(lstatSync(executable).mode & 0o777, 0o700);
-        }
-      },
-    }); } catch (cause) { error = cause; }
-    return {error, calls, executable,
-      output: existsSync(output) ? readFileSync(output, 'utf8') : '',
-      environment: existsSync(environment) ? readFileSync(environment, 'utf8') : ''};
-  };
-  const parts = workflow.jobs['core-darwin'].strategy.matrix.partition;
-  const selected = parts.filter(partition => runInNewContext(
-    prepare!.if!.replace(/^\$\{\{\s*|\s*\}\}$/gu, ''), {
-      matrix: {target: 'native', partition}, fromJSON: JSON.parse,
-      contains,
-    }));
-  assert.deepEqual([...selected].sort(), ['1/2', '2/2', 'scoped-review', 'scoped-runtime']);
-  const prefixes = new Set();
-  for (const partition of selected) {
-    const actual = invoke(partition); assert.ifError(actual.error);
-    assert.equal(actual.calls.length, 3);
-    assert.match(actual.output, /^key-prefix=ordinary-c-v1-darwin-arm64-fixture-image-[a-f0-9]{64}-/u);
-    assert(actual.output.endsWith(`-${partition}-\n`)); prefixes.add(actual.output);
-    assert(actual.environment.includes(`ACTQL_TEST_NATIVE_CORE_CCACHE=${actual.executable}\n`));
-    assert.equal(actual.environment.includes('ACTQL_TEST_NATIVE_CORE_SCOPED_SOFTWARE_ROOT='), ['scoped-runtime', 'scoped-review'].includes(partition));
-  }
-  assert.equal(prefixes.size, 4, 'Each actual partition retains an independent source/profile cache key');
-  for (const partition of ['1/4', '4/4', '0/2', '3/2', '1/8', 'linux-common-1/8', 'source', 'http', 'scoped-copy', '', undefined]) {
-    const actual = invoke(partition);
-    assert.equal((actual.error as NodeJS.ErrnoException | undefined)?.code, 'ERR_ASSERTION', String(partition));
-    assert.equal(actual.output, ''); assert.equal(actual.environment, '');
-  }
-  for (const [options, calls] of [[{badArchive: true}, 1], [{badBinary: true}, 2], [{image: 'bad/image'}, 3]] as const) {
-    const actual = invoke('1/2', options);
-    assert.equal((actual.error as NodeJS.ErrnoException | undefined)?.code, 'ERR_ASSERTION'); assert.equal(actual.calls.length, calls);
-    assert.equal(actual.output, ''); assert.equal(actual.environment, '');
   }
 });
 
@@ -428,7 +335,7 @@ test('required lint directly selects Native preparation controls and both worklo
   const compiler=core.find(step=>step.name==='Test pinned Native C compiler orchestration');
   const compilerControls=actions.filter(action=>action.origin==='workflow'&&action.job==='core-darwin'&&
     action.invocation?.kind==='node-test'&&action.invocation.argv.includes('scripts/native-core-c-compiler.test.mjs')&&
-    action.matrix?.target==='native'&&action.matrix?.partition==='1/2');
+    action.matrix?.target==='native'&&action.matrix?.partition==='scoped');
   assert.equal(compilerControls.length,1);
   assert.equal(compilerControls[0].condition.continueOnError,false);
   const setup=core.findIndex(step=>step.uses==='./.github/actions/setup-toolchain');

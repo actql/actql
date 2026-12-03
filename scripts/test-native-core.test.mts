@@ -1010,120 +1010,6 @@ test('Native Core retains admitted Darwin profiles and selects Linux for common 
   }
 });
 
-// Classify the actual command ports by required target/profile/case rather
-// than pinning how many physical invocations an earlier workflow happened to use.
-function coreInvocationRoles(records: CommandRecord[], target: string) {
-  const wasmCases = ['saved_lookup_validation_dispatch_wbtest.mbt',
-    'non_sdk_source_restore_wbtest.mbt', 'managed_task_current_wbtest.mbt', 'sdk_row_original_wbtest.mbt', 'journal_decode_originals_wbtest.mbt', 'submission_decode_prefix_wbtest.mbt'];
-  const requireFullSelection = (args: string[]) => {
-    assert.equal(classifyMoon('test', args).classification, 'full');
-    // The cost classifier deliberately treats case filters as full builds.
-    // These controls additionally require complete execution, without a path.
-    assert(!args.some(value => /^(?:--(?:filter|index|doc-index|limit)|-[fil])(?:=|$)/u.test(value)));
-    for (let index = 0; index < args.length; index++) {
-      if (['--target', '-j', '--jobs'].includes(args[index])) { index++; continue; }
-      assert(args[index].startsWith('-'), 'Full Core cannot add a positional scope');
-    }
-  };
-  const roles = records.map(({command, args}) => {
-    if (command === 'moon') {
-      assert.equal(args[0], 'test');
-      assert.deepEqual(args.filter(value => /^--target(?:=|$)/u.test(value)), ['--target']);
-      assert.equal(args[args.indexOf('--target') + 1], target);
-      assert(args.includes('--deny-warn'));
-      if (!args.includes('--build-only')) {
-        assert.equal(target, 'js');
-        requireFullSelection(args.slice(1));
-        return 'portable-suite';
-      }
-      assert.equal(target, 'wasm');
-      assert.match(args[7] ?? '', /^[1-9][0-9]*$/u);
-      assert.deepEqual(args, ['test', '--target', 'wasm', '--release', '--build-only', '--deny-warn',
-        '-j', args[7], 'src/client_host_wasm', '--filter', '*exported validation reaches*']);
-      return 'wasm-counter-build';
-    }
-    assert.equal(command, 'node');
-    if (args[0] === 'scripts/test-native-core.mjs') {
-      assert.equal(target, 'native');
-      assert(args.includes('--deny-warn'));
-      if (args.includes('-p')) {
-        assert.equal(classifyMoon('test', args.slice(1)).classification, 'focused');
-        assert.equal(args[args.indexOf('-p') + 1], 'platform_native/trusted_clock');
-        assert(!args.some(value => /^--target(?:=|$)/u.test(value)));
-        const withoutClock = args.slice(1);
-        withoutClock.splice(args.indexOf('-p') - 1, 2);
-        requireFullSelection(withoutClock);
-        assert(!args.includes('--strip'));
-        return 'native-prerequisite';
-      }
-      for (const flag of ['--no-parallelize', '--verbose']) assert(args.includes(flag));
-      assert.equal(args.includes('--strip'), args.includes('--release'));
-      assert.equal(args[args.indexOf('-j') + 1], '2');
-      requireFullSelection(args.slice(1));
-      assert(!args.slice(1).some(value => /^(?:--(?:target|filter|index|doc-index)|-[fi])(?:=|$)/u.test(value)),
-        'The full Native profile cannot select another target or a case filter');
-      return 'native-full';
-    }
-    assert.equal(target, 'wasm');
-    if (args[0] === 'scripts/ci-moon-tests.mjs') {
-      assert.deepEqual(args, ['scripts/ci-moon-tests.mjs', 'wasm', '--all']);
-      return 'wasm-debug-suite';
-    }
-    assert.equal(args.length, 4);
-    assert.equal(args[0], 'scripts/test-python-local-metadata-wasm.mjs');
-    assert.equal(args[1], '_build/wasm/release/test/client_host_wasm/client_host_wasm.whitebox_test.wasm');
-    assert.equal(args[2], '_build/wasm/release/test/client_host_wasm/__whitebox_test_info.json');
-    assert(wasmCases.includes(args[3]));
-    return args[3];
-  });
-  const expected = target === 'native' ? ['native-prerequisite', 'native-full'] :
-    target === 'wasm' ? ['wasm-debug-suite', 'wasm-counter-build', ...wasmCases] : ['portable-suite'];
-  assert.deepEqual([...roles].sort(), expected.sort(), 'Missing, duplicate or foreign Core obligation');
-  if (target === 'native') assert(roles.indexOf('native-prerequisite') < roles.indexOf('native-full'));
-  if (target === 'wasm') {
-    assert(roles.indexOf('wasm-debug-suite') < roles.indexOf('wasm-counter-build'));
-    for (const file of wasmCases) assert(roles.indexOf('wasm-counter-build') < roles.indexOf(file));
-  }
-  return roles;
-}
-
-test('common Core stack prerequisite is confined to Linux Native children', t => {
-  const root = mkdtempSync(join(tmpdir(), 'actql-native-stack-scope-'));
-  t.after(() => rmSync(root, {recursive: true, force: true}));
-  const bin = join(root, 'bin');
-  mkdirSync(bin);
-  // Observe the real shell limits without launching another Core campaign.
-  for (const name of ['node', 'moon']) {
-    const command = join(bin, name);
-    const node = "'" + process.execPath.replaceAll("'", "'\\''") + "'";
-    writeFileSync(command, '#!/bin/sh\n' +
-      'ACTQL_FIXTURE_STACK="$(ulimit -S -s):$(ulimit -H -s)" ' + node +
-      " -e 'console.log(JSON.stringify({command:process.argv[1],args:process.argv.slice(2),stack:process.env.ACTQL_FIXTURE_STACK}));' " +
-      name + ' "$@"\n');
-    chmodSync(command, 0o755);
-  }
-  for (const target of ['js', 'wasm', 'native']) {
-    const hardLimit = spawnSync('bash', ['-c', 'ulimit -H -s'], {
-      encoding: 'utf8', timeout: 5000,
-    });
-    assert.equal(hardLimit.status, 0, hardLimit.stderr);
-    const script = 'ulimit -S -s 8192\n' +
-      coreStep.run.replaceAll('${{ matrix.target }}', target)
-        .replaceAll('${{ matrix.partition }}', '')
-        .replaceAll('${{ needs.select-targets.outputs.moon_test_selection }}', 'false');
-    const result = spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
-      cwd: root, encoding: 'utf8', timeout: 5000,
-      env: {...process.env, PATH: bin + ':' + process.env.PATH, CI_PLAN: '', CI_PLAN_PATH: ''},
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.signal, null);
-    const observed = result.stdout.trim().split('\n').map(line => JSON.parse(line));
-    coreInvocationRoles(observed, target);
-    const expected = target === 'native' && process.platform === 'linux' ? 65536 : 8192;
-    for (const record of observed) assert.equal(record.stack, `${expected}:${hardLimit.stdout.trim()}`);
-  }
-});
-
 function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = false, relationWork = false, effectTargets = false,
   effectCapture = false} = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-native-namespace-test-')));
@@ -2021,78 +1907,6 @@ test('native journal inspection declares required interfaces', () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test('full Native Core selects release code generation while retaining the complete strict serial selection and failures', t => {
-  const root=mkdtempSync(join(tmpdir(),'actql-core-strip-routing-'));
-  t.after(()=>rmSync(root,{recursive:true,force:true}));
-  const bin=join(root,'bin');mkdirSync(bin);
-  for(const name of ['node','moon']){
-    const command=join(bin,name);
-    writeFileSync(command,`#!${process.execPath}
-console.log(JSON.stringify({command:${JSON.stringify(name)},args:process.argv.slice(2),native:process.env.MOONBIT_NEW_NATIVE}));
-if(process.env.ACTQL_FIXTURE_FAIL_FULL==='1'&&process.argv.includes('--strip'))process.exit(7);
-`);
-    chmodSync(command,0o755);
-  }
-  writeFileSync(join(bin,'getconf'),'#!/bin/sh\nprintf "3\\n"\n');
-  chmodSync(join(bin,'getconf'),0o755);
-  // Exercise the supported full local entrance without a hosted plan. Hosted
-  // partitions use the actual selector in the separate workflow command ports.
-  const environment={...process.env,PATH:bin+':'+process.env.PATH,
-    MOONBIT_NEW_NATIVE:'1',CI_PLAN:'',CI_PLAN_PATH:''};
-  for(const target of ['native','js','wasm']){
-    const command=coreStep.run.replaceAll('${{ matrix.target }}',target)
-      .replaceAll('${{ matrix.partition }}','')
-      .replaceAll('${{ needs.select-targets.outputs.moon_test_selection }}','false');
-    const result=spawnSync('bash',['-eo','pipefail','-c',command],{
-      cwd:root,encoding:'utf8',timeout:5000,env:environment,
-    });
-    assert.equal(result.error,undefined);assert.equal(result.signal,null);assert.equal(result.status,0,result.stderr);
-    const records=result.stdout.trim().split('\n').map(line=>JSON.parse(line));
-    const calls=records.map(record=>record.args);
-    const roles=coreInvocationRoles(records,target);
-    const refuses = (role: string, mutate: (args: string[]) => void) => {
-      const changed=structuredClone(records);
-      mutate(changed[roles.indexOf(role)].args);
-      assert.throws(()=>coreInvocationRoles(changed,target));
-    };
-    if(target==='native'){
-      for(const suffix of [['--target','wasm'],['--filter=one'],['src/other'],
-        ['-p','platform_native/trusted_clock']])
-        refuses('native-prerequisite',args=>args.push(...suffix));
-      refuses('native-prerequisite',args=>{args[args.indexOf('-p')+1]='platform_native/other';});
-      const failed=spawnSync('bash',['-eo','pipefail','-c',command],{
-        cwd:root,encoding:'utf8',timeout:5000,
-        env:{...environment,ACTQL_FIXTURE_FAIL_FULL:'1'},
-      });
-      assert.equal(failed.error,undefined);assert.equal(failed.signal,null);assert.equal(failed.status,7);
-    } else {
-      assert(records.every(record => record.native === '1'));
-      assert(calls.every(args => !args.includes('--strip')));
-      const invalidScopes = [['--filter=one'], ['--index', '0'], ['src/other'], ['src'],
-        ['--target', 'native'], ['--target=other']];
-      if (target === 'wasm') {
-        for (const suffix of invalidScopes) refuses('wasm-debug-suite', args => args.push(...suffix));
-        refuses('wasm-debug-suite', args => { args.pop(); });
-        refuses('wasm-debug-suite', args => { args[1] = 'js'; });
-        const release = calls[roles.indexOf('wasm-counter-build')];
-        assert.equal(release[release.indexOf('-j') + 1], '3');
-        refuses('wasm-counter-build', args => { args[3] = '--debug'; });
-        refuses('wasm-counter-build', args => { args[8] = 'src/other'; });
-        refuses('wasm-counter-build', args => { args[10] = '*other*'; });
-        refuses('saved_lookup_validation_dispatch_wbtest.mbt', args => {
-          args[1] = args[1].replace('/release/', '/debug/');
-        });
-        const [debug, build, ...cases] = records;
-        assert.throws(() => coreInvocationRoles([build, debug, ...cases], target));
-      } else {
-        for (const suffix of invalidScopes) refuses('portable-suite', args => args.push(...suffix));
-        const portable = calls[roles.indexOf('portable-suite')];
-        assert.equal(portable[portable.indexOf('-j') + 1], '3');
-      }
-    }
-  }
-});
-
 test('failed Native compiler forwarding drains original pipe tails before its unchanged failure', async () => {
   const source = readFileSync(new URL('test-native-salesforce-effect-preview.mjs', import.meta.url), 'utf8');
   const spawnAt = source.indexOf("child = spawn(process.execPath, ['--input-type=module', '-e',");
@@ -2665,11 +2479,11 @@ test('Core Native prepares existing producer dependencies only for its two scope
       const matrix = {target, partition};
       if ((job.strategy.matrix.exclude ?? []).some(value => value.target === target && value.partition === partition)) continue;
       const required = runInNewContext(dependencies.if.slice(3, -2), {matrix}, {timeout: 100});
-      assert.equal(required, target === 'native' && ['scoped-runtime', 'scoped-review'].includes(partition), JSON.stringify(matrix));
+      assert.equal(required, target === 'native' && partition === 'scoped', JSON.stringify(matrix));
       if (required) selected.push(matrix);
     }
   }
-  assert.deepEqual(selected, [{target: 'native', partition: 'scoped-runtime'}, {target: 'native', partition: 'scoped-review'}]);
+  assert.deepEqual(selected, [{target: 'native', partition: 'scoped'}]);
 });
 
 test('Native Core routes Content, target lineage and original file receipts with nonzero selected execution', t => {

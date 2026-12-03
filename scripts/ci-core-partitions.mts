@@ -10,15 +10,14 @@ export const nativeCoreReleaseArguments = Object.freeze([
   '--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize', '--verbose',
 ]);
 
-export const nativeCoreCiPartitions = Object.freeze([
-  '1/2', '2/2', 'scoped-runtime', 'scoped-review',
-]);
-// Logical profiles are distinct from runner acquisitions. The first ordinary
-// job retains HTTP and then runs the unchanged Source entrance in a fresh child.
-// Scoped allocation profiles retain their separate original runners.
+export const nativeCoreCiPartitions = Object.freeze(['ordinary', 'scoped']);
+// Logical profiles are distinct from runner acquisitions. Runner setup costs
+// more than the ordinary tests, so one job runs both ordinary halves (the
+// first retains HTTP) and then the unchanged Source entrance, each in a fresh
+// child. A second job runs both scoped allocation profiles.
 export function nativeCoreHostedPartitions(partition: string): string[] {
   if (!nativeCoreCiPartitions.includes(partition)) throw new Error('Unknown hosted Native Core partition');
-  return partition === '1/2' ? [partition, 'source'] : [partition];
+  return partition === 'ordinary' ? ['1/2', '2/2', 'source'] : ['scoped'];
 }
 export const nativeCoreScopedCiProfiles = Object.freeze({
   'scoped-runtime': 'runtime-values', 'scoped-review': 'scoped-review-values',

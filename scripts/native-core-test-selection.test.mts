@@ -320,8 +320,8 @@ test('combined Darwin profiles keep HTTP Source scoped and repeated geometry und
     nativeCorePartitionProfiles(profiles, value, {hostedDarwin: true})));
   for (const name of ['ordinary', 'http', 'source', 'scoped'] as const)
     assert.equal(selected.reduce((sum, value) => sum + value[name].cases, 0), profiles[name].cases);
-  const first = jobs[nativeCoreCiPartitions.indexOf('1/2')];
-  assert.deepEqual(first, ['1/2', 'source']);
+  const first = jobs[nativeCoreCiPartitions.indexOf('ordinary')];
+  assert.deepEqual(first, ['1/2', '2/2', 'source']);
   assert.equal(jobs.flat().filter(value => value === 'source').length, 1);
   assert.equal(selected.filter(value => value.source.args !== null).length, 1);
   assert.equal(selected.find(value => value.source.args !== null)!.source, profiles.source);
@@ -331,7 +331,7 @@ test('combined Darwin profiles keep HTTP Source scoped and repeated geometry und
   assert.throws(() => nativeCorePartitionProfiles({...profiles, http: {args: null, cases: 0}},
     '1/2', {hostedDarwin: true}), /retain the original HTTP/u);
   assert.throws(() => nativeCorePartitionProfiles(profiles, '1/2', {hostedDarwin: 'true' as never}), /Invalid/u);
-  for (const value of ['source', 'http', 'scoped', 'foreign', undefined])
+  for (const value of ['source', 'http', '1/2', 'foreign', undefined])
     assert.throws(() => nativeCoreHostedPartitions(value as string), /Unknown hosted/u);
 });
 
