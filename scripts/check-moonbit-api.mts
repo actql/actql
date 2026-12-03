@@ -3,6 +3,7 @@ import type { SpawnSyncReturns } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertMoonJsArrayBoundaries, worktreeMoonJsArrayBoundaries } from './moon-js-array-boundaries.mjs';
 
 const divergence = /^#\n# Package ([^ ]+) (?:has diverging interfaces across backends:|has requested interfaces different from canonical backend)[\s\S]*?^# ------\n?/gm;
 
@@ -85,6 +86,8 @@ export function checkInterfaces(root: string) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  checkInterfaces(process.cwd());
-  console.log('Public interfaces match across targets and tracked files.');
+  const root = process.cwd();
+  checkInterfaces(root);
+  assertMoonJsArrayBoundaries(worktreeMoonJsArrayBoundaries(root));
+  console.log('Public interfaces match the tracked files and the JavaScript boundary contract.');
 }

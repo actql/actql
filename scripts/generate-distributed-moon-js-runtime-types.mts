@@ -11,6 +11,8 @@ export function distributedMoonJsRuntimeTypes(root: string, boundaries = worktre
   return {
     declarations: projected.declarations,
     audit: {
+      compilerExports: boundaries.exports,
+      distributedExports: inventory.operations.length,
       runtimeBindingProperties: inventory.runtimeProperties,
       consumerDeclarations: inventory.matches.map(({exports, ...consumer}) => ({...consumer,
         producers: exports.map(entry => ({packageName: entry.packageName,

@@ -8,7 +8,6 @@ import {npmInterfaceRoots, repositoryFiles} from './distribution-interface-roots
 import {sourceInterfaceClosure} from './source-interface-closure.mjs';
 import {pythonInterfaceSources} from './python-interface-sources.mjs';
 import {interfaceGenerationFreshness} from './interface-generation-freshness.mjs';
-import {assertMoonJsArrayBoundaries, worktreeMoonJsArrayBoundaries} from './moon-js-array-boundaries.mjs';
 
 import type {assertInterfaceCoverage} from './interface-inventory.mjs';
 import type {viteInterfaceInventory} from './vite-interface-inventory.mjs';
@@ -31,9 +30,7 @@ export function checkedOriginalInterface(root: string, module: string, checked: 
 
 export async function checkInterfaceOwners(root: string, {manifests = [], authoredEntrances = []}: CheckOptions = {}) {
   root = resolve(root);
-  const files = repositoryFiles(root);
-  assertMoonJsArrayBoundaries(worktreeMoonJsArrayBoundaries(root, files));
-  const allRoots = npmInterfaceRoots(root, files);
+  const files = repositoryFiles(root), allRoots = npmInterfaceRoots(root, files);
   const python = pythonInterfaceSources(root);
   const allManifests = new Set([...allRoots, ...python.roots].map(value => value.manifest));
   assert(new Set(manifests).size === manifests.length, 'Duplicate interface manifest selection');

@@ -6,9 +6,11 @@ import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test, type TestContext} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {assertInterfaceCoverage, interfaceAttributes, javascriptClosure,
   javascriptInterface, packageEntrances} from './interface-inventory.mjs';
 import {assertMoonJsArrayBoundaries, worktreeMoonJsArrayBoundaries} from './moon-js-array-boundaries.mjs';
+import {moonJsRuntimeBindingInventory} from './moon-js-runtime-binding-inventory.mjs';
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'actql-if-coverage-'));
@@ -34,6 +36,16 @@ test('all export conditions, public types and CLI bins define entrances', () => 
     types: './index.d.ts'}}, bin: {actql: 'bin/cli.mjs'}}).map(path => path.split('/').at(-1)),
   ['cli.mjs', 'index.d.ts', 'node.mjs', 'web.mjs']);
   assert.throws(() => packageEntrances({exports: '../other.mjs'}), /Nonlocal distribution entrance/u);
+});
+
+test('distributed MoonBit export inventory includes exports absent from TypeScript declarations', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const boundaries = worktreeMoonJsArrayBoundaries(root);
+  const {matches, operations} = moonJsRuntimeBindingInventory(root, boundaries);
+  const declarations = new Set(matches.flatMap(match => match.exports));
+  assert(declarations.size > 0, 'Expected actual TypeScript consumers');
+  assert(operations.some(operation => !declarations.has(operation)),
+    'Compiler exports must remain in the inventory without a matching TypeScript declaration');
 });
 
 test('actual resolver retains outside-directory neutral helpers and private operations', t => {

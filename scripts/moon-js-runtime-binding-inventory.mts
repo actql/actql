@@ -1,4 +1,4 @@
-// Join distributed producer modules to authored runtime binding declarations.
+// Inventory compiler exports, then annotate them with matching TypeScript consumers.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {basename, dirname, join, relative} from 'node:path';
@@ -20,6 +20,8 @@ export function moonJsRuntimeBindingInventory(root: string, boundaries: Boundari
   const producers = new Map(Object.entries(plans).map(([name, plan]) =>
     [name, new Set(plan.sources.map(directory => 'src/' + directory))]));
   const workerOwners = new Set(productionRuntimeModules.map(([, owner]) => 'src/' + owner));
+  const distributedOwners = new Set([...workerOwners, ...[...producers.values()].flatMap(owners => [...owners])]);
+  const operations = boundaries.joinedExports.filter(entry => distributedOwners.has(dirname(entry.interface)));
   const local = npmInterfaceRoots(root, files).find(root => root.name === '@actql/local-node');
   assert(local, 'Missing installed Node runtime manifest');
   const localEntrances = new Set(local.entrances.filter(entry => plans['local-node'].files.includes(entry)));
@@ -28,7 +30,7 @@ export function moonJsRuntimeBindingInventory(root: string, boundaries: Boundari
   assert(localOwners.length, 'Missing installed Node runtime entrance');
   const commonOwners = new Set([...localOwners.map(directory => 'src/' + directory), ...workerOwners]);
   const candidates = new Map<string, Export[]>();
-  for (const entry of boundaries.joinedExports) {
+  for (const entry of operations) {
     const prior = candidates.get(entry.jsExport) ?? [];
     prior.push(entry);
     candidates.set(entry.jsExport, prior);
@@ -91,7 +93,5 @@ export function moonJsRuntimeBindingInventory(root: string, boundaries: Boundari
     visit(source);
   }
 
-  const selected = new Set(matches.flatMap(match => match.exports));
-  return {matches, operations: boundaries.joinedExports.filter(entry => selected.has(entry)),
-    runtimeProperties: properties.length};
+  return {matches, operations, runtimeProperties: properties.length};
 }
