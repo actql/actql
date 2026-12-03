@@ -20,7 +20,7 @@ pub(all) enum ClientStorePublicationValidationIssue {
 }
 
 ///|
-#export_name("clientStoreBeginOriginalChainValidation")
+
 pub fn client_store_begin_original_chain_validation(
   definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -119,4 +119,11 @@ pub fn client_store_cancel_original_validation(
     Some(Commit(checker)) => checker.cancel()
   }
   value.state = None
+}
+
+///|
+#export_name("clientStoreBeginOriginalChainValidation")
+pub fn client_store_begin_original_chain_validation__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : FixedArray[@publication.PublicationContract], js_arg_3 : FixedArray[@publication.PublicationContract], js_arg_4 : @publication.PublicationContract, js_arg_5 : @publication.PublicationContract, js_arg_6 : @publication.PublicationContract) -> Result[ClientStorePublicationValidation, ClientStorePublicationValidationIssue] {
+  let js_boundary_export_result = client_store_begin_original_chain_validation(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6)
+  js_boundary_export_result
 }

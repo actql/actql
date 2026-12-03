@@ -20,7 +20,7 @@ let external_effect_response_nodes : Int = 16
 let external_effect_response_depth : Int = 3
 
 ///|
-#export_name("installedStandardCreateHttpLimits")
+
 pub fn installed_standard_create_http_limits() -> Array[Int] {
   [
     external_effect_request_bytes, external_effect_response_bytes, external_effect_response_nodes,
@@ -81,7 +81,7 @@ fn external_effect_request_capacity() -> @execution.ExecutionCapacity? {
 }
 
 ///|
-#export_name("installedStandardCreateConstructionProfile")
+
 pub fn installed_standard_create_construction_profile() -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
@@ -184,4 +184,21 @@ pub fn external_effect_driver_construction_capacity(
     retained_bytes: 0L,
     workspace_bytes: 0L,
   })
+}
+
+///|
+#export_name("installedStandardCreateHttpLimits")
+pub fn installed_standard_create_http_limits__js() -> FixedArray[Int] {
+  let js_boundary_export_result = installed_standard_create_http_limits()
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("installedStandardCreateConstructionProfile")
+pub fn installed_standard_create_construction_profile__js() -> FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]? {
+  let js_boundary_export_result = installed_standard_create_construction_profile()
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
 }

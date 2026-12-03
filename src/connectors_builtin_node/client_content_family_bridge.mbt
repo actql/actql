@@ -2,7 +2,7 @@
 /// Use the existing family capacity selection on the same source-free Run.
 /// No captured Source, Model provider, or synthetic zero-capacity carrier is
 /// introduced; physical child ownership remains with the installed Host.
-#export_name("clientProgramOpenSourceFreeFamilyEffectHost")
+
 pub fn client_program_open_source_free_family_effect_host(
   prepared : @publication_host.PreparedClientEffectRun,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
@@ -23,7 +23,7 @@ pub fn client_program_open_source_free_family_effect_host(
 }
 
 ///|
-#export_name("clientProgramOpenSourceFreeFamilyEffectHostAtQueryTime")
+
 pub fn client_program_open_source_free_family_effect_host_at_query_time(
   prepared : @publication_host.PreparedClientEffectRun,
   original : @publication_host.ClientQueryTimePreparation,
@@ -245,7 +245,7 @@ pub fn client_program_prepare_content_effect_capture_ledger(
 ///|
 /// All checked families participate in the same original acquisition ledger.
 /// This does not open a family or dispatch a physical operation.
-#export_name("clientProgramPrepareFamilyEffectCaptureLedger")
+
 pub fn client_program_prepare_family_effect_capture_ledger(
   prepared : @publication_host.PreparedClientEffectComputation,
   capacity : @client_local_host.ClientInstalledCaptureCapacity,
@@ -439,4 +439,25 @@ pub fn client_program_admit_effect_serialization_whole_captured_input(
     started_at,
     completed_at,
   )
+}
+
+///|
+#export_name("clientProgramOpenSourceFreeFamilyEffectHost")
+pub fn client_program_open_source_free_family_effect_host__js(js_arg_0 : @publication_host.PreparedClientEffectRun, js_arg_1 : @client_local_host.ClientInstalledSequenceContracts, js_arg_2 : String, js_arg_3 : String?, js_arg_4 : String?, js_arg_5 : FixedArray[@local.ManagedProvider]) -> ClientLocalEffectHost? {
+  let js_boundary_export_result = client_program_open_source_free_family_effect_host(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOpenSourceFreeFamilyEffectHostAtQueryTime")
+pub fn client_program_open_source_free_family_effect_host_at_query_time__js(js_arg_0 : @publication_host.PreparedClientEffectRun, js_arg_1 : @publication_host.ClientQueryTimePreparation, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @client_local_host.ClientInstalledSequenceContracts, js_arg_4 : String, js_arg_5 : String?, js_arg_6 : String?, js_arg_7 : FixedArray[@local.ManagedProvider]) -> ClientLocalEffectHost? {
+  let js_boundary_export_result = client_program_open_source_free_family_effect_host_at_query_time(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, Array::from_fixed_array(js_arg_7))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareFamilyEffectCaptureLedger")
+pub fn client_program_prepare_family_effect_capture_ledger__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : @client_local_host.ClientInstalledCaptureCapacity, js_arg_2 : Int64, js_arg_3 : Int64, js_arg_4 : @client_local_host.ClientInstalledSequenceContracts, js_arg_5 : String, js_arg_6 : String?, js_arg_7 : String?, js_arg_8 : FixedArray[@local.ManagedProvider]) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_family_effect_capture_ledger(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, Array::from_fixed_array(js_arg_8))
+  js_boundary_export_result
 }

@@ -148,7 +148,7 @@ pub fn client_program_normalized_public_model_task_response_profile(
 ///|
 /// Canonical outer-Environment DATA only. The installed Host retains every
 /// normalized Task original and uses its ordinary full checker afterward.
-#export_name("clientProgramProjectPublicModelTaskEnvironment")
+
 pub fn client_program_project_public_model_task_environment(
   wire : String,
   evidence_cid : String,
@@ -187,4 +187,11 @@ pub fn client_program_composed_infer_sources_match(
   occurrence : @publication_host.ClientInferOccurrence,
 ) -> Bool {
   @publication_host.client_infer_composed_sources_matches(sources, occurrence)
+}
+
+///|
+#export_name("clientProgramProjectPublicModelTaskEnvironment")
+pub fn client_program_project_public_model_task_environment__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : FixedArray[@check_environment.NormalizedPublicModelTask], js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32) -> Result[(String, String, Int32), @check_environment.ModelTaskIssue] {
+  let js_boundary_export_result = client_program_project_public_model_task_environment(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10)
+  js_boundary_export_result
 }

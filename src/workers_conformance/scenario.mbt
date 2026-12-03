@@ -13,7 +13,7 @@ priv suberror ScenarioFailure {
 }
 
 ///|
-#export_name("prepareWorkersScenario")
+
 pub fn prepare_scenario(
   rows : Array[String],
   nullable : Bool,
@@ -174,7 +174,7 @@ pub fn failure_text(error : Error) -> String {
 }
 
 ///|
-#export_name("workersArithmeticFailure")
+
 pub fn arithmetic_failure(scenario : Scenario) -> Array[Int32] {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(scenario.installed),
@@ -194,7 +194,7 @@ pub fn arithmetic_failure(scenario : Scenario) -> Array[Int32] {
 ///|
 /// Adversarial use of ordinary public dispatch APIs, not a test-only authority.
 /// Both Runs are constructed inside the same module instance.
-#export_name("workersForeignDispatch")
+
 pub fn foreign_dispatch() -> Array[Bool] raise {
   let a = prepare_scenario(["{\"id\":3}"], false, 100, "id > 2")
   let b = prepare_scenario(["{\"id\":3}"], false, 100, "id > 2")
@@ -235,4 +235,25 @@ pub fn reject_invalid_program() -> Bool raise {
     @program_check.LocalConstructionFailure::Source(_) => true
     error => raise error
   }
+}
+
+///|
+#export_name("prepareWorkersScenario")
+pub fn prepare_scenario__js(js_arg_0 : FixedArray[String], js_arg_1 : Bool, js_arg_2 : Int32, js_arg_3 : String) -> Scenario raise {
+  let js_boundary_export_result = prepare_scenario(Array::from_fixed_array(js_arg_0), js_arg_1, js_arg_2, js_arg_3)
+  js_boundary_export_result
+}
+
+///|
+#export_name("workersArithmeticFailure")
+pub fn arithmetic_failure__js(js_arg_0 : Scenario) -> FixedArray[Int32] {
+  let js_boundary_export_result = arithmetic_failure(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("workersForeignDispatch")
+pub fn foreign_dispatch__js() -> FixedArray[Bool] raise {
+  let js_boundary_export_result = foreign_dispatch()
+  FixedArray::from_array(js_boundary_export_result[:])
 }

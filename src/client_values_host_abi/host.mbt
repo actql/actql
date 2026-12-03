@@ -361,7 +361,7 @@ pub(all) enum ClientValuesHostPublicationSnapshotIssue {
 ///|
 /// The caller must first establish the latest admitted record and perform an
 /// authoritative index query. An unknown query never means confirmed absence.
-#export_name("clientValuesHostProjectPublicationSnapshot")
+
 pub fn client_values_host_project_publication_snapshot(
   record : @publication.PublicationContract?,
   index_mode : Int32,
@@ -420,7 +420,7 @@ pub fn client_values_host_output_contract_cid(
 }
 
 ///|
-#export_name("clientValuesHostResultNames")
+
 pub fn client_values_host_result_names(
   value : @host.ClientValuesCompilation,
 ) -> Array[String] {
@@ -430,7 +430,7 @@ pub fn client_values_host_result_names(
 ///|
 /// Checked schema of the direct Values output. The Host binds this to the
 /// admitted compilation before permitting payload identity inspection.
-#export_name("clientValuesHostResultSchema")
+
 pub fn client_values_host_result_schema(
   prepared : @host.PreparedClientProgram,
 ) -> Result[Array[String], @host.ClientValuesOutputSchemaIssue] {
@@ -526,7 +526,7 @@ pub fn client_values_host_task_execution_shape(
 /// The complete checked Result inventory for the single Values task. The
 /// flattened triples are name, CID and canonical body in declaration order.
 /// These identities do not authorize publication or payload access.
-#export_name("clientValuesHostResultDefinitions")
+
 pub fn client_values_host_result_definitions(
   prepared : @host.PreparedClientProgram,
   compilation : @host.ClientValuesCompilation,
@@ -574,7 +574,7 @@ pub fn client_values_host_result_definitions(
 }
 
 ///|
-#export_name("clientValuesHostTaskResultDefinitions")
+
 pub fn client_values_host_task_result_definitions(
   prepared : @host.PreparedClientProgram,
   compilation : @host.ClientTaskCompilation,
@@ -628,7 +628,7 @@ pub fn client_values_host_task_result_definitions(
 ///|
 /// Issue the no-external-source Observation Set for this compiled Values
 /// Template and bind it into a Run Invocation. Policy is Host-issued.
-#export_name("clientValuesHostIssueSourceFreeInvocation")
+
 pub fn client_values_host_issue_source_free_invocation(
   compilation : @host.ClientValuesCompilation,
   data_policy_cid : String,
@@ -652,7 +652,7 @@ pub fn client_values_host_issue_source_free_invocation(
 }
 
 ///|
-#export_name("clientValuesHostIssueSourceFreeTaskInvocation")
+
 pub fn client_values_host_issue_source_free_task_invocation(
   compilation : @host.ClientTaskCompilation,
   data_policy_cid : String,
@@ -717,7 +717,7 @@ pub fn client_values_host_admit_completed_source_observation(
 /// Form the acquired task Invocation from one completed, checked source
 /// observation. The physical Host remains responsible for issuing the source
 /// evidence from its live capture and for current provider authorization.
-#export_name("clientValuesHostIssueTaskInvocation")
+
 pub fn client_values_host_issue_task_invocation(
   prepared : @host.PreparedClientProgram,
   compilation : @host.ClientTaskCompilation,
@@ -1481,7 +1481,7 @@ fn client_host_unpublished_run_state_wire(
 ///|
 /// Project a committed Run and current per-Result Store observations through
 /// the common state validator. The caller must first prove the index commit.
-#export_name("clientValuesHostIssueSucceededRunStateWire")
+
 pub fn client_values_host_issue_succeeded_run_state_wire(
   definition : @publication.PublicationContract,
   compilation : @host.ClientValuesCompilation,
@@ -1503,7 +1503,7 @@ pub fn client_values_host_issue_succeeded_run_state_wire(
 }
 
 ///|
-#export_name("clientValuesHostIssueTaskSucceededRunStateWire")
+
 pub fn client_values_host_issue_task_succeeded_run_state_wire(
   definition : @publication.PublicationContract,
   compilation : @host.ClientTaskCompilation,
@@ -1565,7 +1565,7 @@ pub fn client_values_host_result_read_availability(
 ///|
 /// Resolve the committed named Result through the portable publication
 /// owner. Store adapters use this projection to open one exact generation.
-#export_name("clientValuesHostProjectCommittedResultReadWire")
+
 pub fn client_values_host_project_committed_result_read_wire(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
@@ -1701,7 +1701,7 @@ pub fn client_values_host_dispatch_wire(
 }
 
 ///|
-#export_name("clientValuesHostSourceEvidenceFacts")
+
 pub fn client_values_host_source_evidence_facts(
   prepared : @host.PreparedClientProgram,
   stage : Int32,
@@ -1856,7 +1856,7 @@ pub fn client_values_host_publication_contract_wire(
 ///|
 /// The owner derives the complete named inventory; the adapter cannot
 /// substitute an arbitrary Manifest for admitted Definitions and Artifacts.
-#export_name("clientValuesHostIssueResultManifest")
+
 pub fn client_values_host_issue_result_manifest(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -1878,7 +1878,7 @@ pub fn client_values_host_issue_result_manifest(
 ///|
 /// The Host supplies identities from the checked Result export and current
 /// policy; the shared owner seals the derivation and occurrence witness.
-#export_name("clientValuesHostIssueResultOccurrenceEvidence")
+
 pub fn client_values_host_issue_result_occurrence_evidence(
   definition : @publication.PublicationContract,
   logical_value_cid : String,
@@ -2035,7 +2035,7 @@ pub fn client_values_host_issue_complete_result_artifact(
 ///|
 /// Store physical observations are supplied after independent holding and
 /// verification; the owner validates semantic references before issuance.
-#export_name("clientValuesHostIssueDurableResultBinding")
+
 pub fn client_values_host_issue_durable_result_binding(
   run_definition : @publication.PublicationContract,
   definition : @publication.PublicationContract,
@@ -2068,7 +2068,7 @@ pub fn client_values_host_issue_durable_result_binding(
 ///|
 /// A physical Store calls this on its own bounded bytes. No bulk payload
 /// needs to return to the Coordinator merely to establish logical identity.
-#export_name("clientValuesHostInspectCanonicalResultRows")
+
 pub fn client_values_host_inspect_canonical_result_rows(
   rows_wire : String,
   fields : Array[String],
@@ -2087,7 +2087,7 @@ pub fn client_values_host_inspect_canonical_result_rows(
 
 ///|
 /// The shared owner checks the exact Named Result inventory and references.
-#export_name("clientValuesHostValidatePublicationChain")
+
 pub fn client_values_host_validate_publication_chain(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -2120,7 +2120,7 @@ pub fn client_values_host_validate_publication_record_transition(
 ///|
 /// The Host supplies one checked inventory and policy decision. The portable
 /// owner fixes the publication request identity and its canonical order.
-#export_name("clientValuesHostIssuePublicationRequest")
+
 pub fn client_values_host_issue_publication_request(
   run_definition : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],
@@ -2168,7 +2168,7 @@ pub fn client_values_host_issue_publication_attempt(
 ///|
 /// This exact entry still requires the Store to validate and commit the full
 /// chain atomically before a Host may report publication success.
-#export_name("clientValuesHostIssuePublicIndexEntry")
+
 pub fn client_values_host_issue_public_index_entry(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -2195,7 +2195,7 @@ pub fn client_values_host_issue_public_index_entry(
 ///|
 /// Before a Store installs the public index, validate the entire captured
 /// Effect-free chain and its exact publication request and attempt.
-#export_name("clientValuesHostValidateEffectFreePublicationCommit")
+
 pub fn client_values_host_validate_effect_free_publication_commit(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -2224,7 +2224,7 @@ pub fn client_values_host_validate_effect_free_publication_commit(
 
 ///|
 /// Sequence and predecessor are derived by the portable publication owner.
-#export_name("clientValuesHostIssuePublicationRecord")
+
 pub fn client_values_host_issue_publication_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
@@ -2249,7 +2249,7 @@ pub fn client_values_host_issue_publication_record(
 
 ///|
 /// The shared issuer checks the complete Effect-free Run evidence chain.
-#export_name("clientValuesHostIssueEffectFreeRunReceipt")
+
 pub fn client_values_host_issue_effect_free_run_receipt(
   admission : @publication.RunPublicationAdmission,
   run_definition : @publication.PublicationContract,
@@ -2280,7 +2280,7 @@ pub fn client_values_host_issue_effect_free_run_receipt(
 
 ///|
 /// Captured rows must match the previously issued logical Result Artifact.
-#export_name("clientValuesHostAdmitCapturedResultSnapshot")
+
 pub fn client_values_host_admit_captured_result_snapshot(
   definition : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
@@ -2302,7 +2302,7 @@ pub fn client_values_host_admit_captured_result_snapshot(
 /// Values and read-only snapshot Sources have no pending source-state
 /// advances. The common receipt still validates the acquired inventory.
 /// Other capture modes must expose checked advances through a shared API.
-#export_name("clientValuesHostIssueSourceFreeCapturedRun")
+
 pub fn client_values_host_issue_source_free_captured_run(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -2340,7 +2340,7 @@ pub fn client_values_host_issue_source_free_captured_run(
 ///|
 /// Restore admitted Site facts and bind them to this checked Run and task.
 /// Projection cannot dispatch, claim a retry or release physical resources.
-#export_name("clientValuesHostProjectSiteRun")
+
 pub fn client_values_host_project_site_run(
   definition : @publication.PublicationContract,
   compilation : @host.ClientValuesCompilation,
@@ -2366,7 +2366,7 @@ pub fn client_values_host_project_site_run(
 /// The initial resident Source profile has one checked acquisition task.
 /// Derive its task key from the same fragment owner that issues dispatch;
 /// projection never infers an extra task from a Result transformation node.
-#export_name("clientValuesHostProjectTaskSiteRun")
+
 pub fn client_values_host_project_task_site_run(
   prepared : @host.PreparedClientProgram,
   compilation : @host.ClientTaskCompilation,
@@ -2653,4 +2653,219 @@ pub fn client_values_host_run_control_observation(
   @publication.issue_run_control_observation_wire(
     revision, requested, unstarted, false, stopped,
   )
+}
+
+///|
+#export_name("clientValuesHostProjectPublicationSnapshot")
+pub fn client_values_host_project_publication_snapshot__js(js_arg_0 : @publication.PublicationContract?, js_arg_1 : Int32, js_arg_2 : @publication.PublicationContract?) -> Result[FixedArray[String], ClientValuesHostPublicationSnapshotIssue] {
+  let js_boundary_export_result = client_values_host_project_publication_snapshot(js_arg_0, js_arg_1, js_arg_2)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientValuesHostResultNames")
+pub fn client_values_host_result_names__js(js_arg_0 : @host.ClientValuesCompilation) -> FixedArray[String] {
+  let js_boundary_export_result = client_values_host_result_names(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientValuesHostResultSchema")
+pub fn client_values_host_result_schema__js(js_arg_0 : @host.PreparedClientProgram) -> Result[FixedArray[String], @host.ClientValuesOutputSchemaIssue] {
+  let js_boundary_export_result = client_values_host_result_schema(js_arg_0)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientValuesHostResultDefinitions")
+pub fn client_values_host_result_definitions__js(js_arg_0 : @host.PreparedClientProgram, js_arg_1 : @host.ClientValuesCompilation) -> Result[FixedArray[String], @publication.PublicationInventoryIssue] {
+  let js_boundary_export_result = client_values_host_result_definitions(js_arg_0, js_arg_1)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientValuesHostTaskResultDefinitions")
+pub fn client_values_host_task_result_definitions__js(js_arg_0 : @host.PreparedClientProgram, js_arg_1 : @host.ClientTaskCompilation) -> Result[FixedArray[String], @publication.PublicationInventoryIssue] {
+  let js_boundary_export_result = client_values_host_task_result_definitions(js_arg_0, js_arg_1)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientValuesHostIssueSourceFreeInvocation")
+pub fn client_values_host_issue_source_free_invocation__js(js_arg_0 : @host.ClientValuesCompilation, js_arg_1 : String, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32) -> Result[FixedArray[String], @publication.RunEvidenceValueIssue] {
+  let js_boundary_export_result = client_values_host_issue_source_free_invocation(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientValuesHostIssueSourceFreeTaskInvocation")
+pub fn client_values_host_issue_source_free_task_invocation__js(js_arg_0 : @host.ClientTaskCompilation, js_arg_1 : String, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32) -> Result[FixedArray[String], @publication.RunEvidenceValueIssue] {
+  let js_boundary_export_result = client_values_host_issue_source_free_task_invocation(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientValuesHostIssueTaskInvocation")
+pub fn client_values_host_issue_task_invocation__js(js_arg_0 : @host.PreparedClientProgram, js_arg_1 : @host.ClientTaskCompilation, js_arg_2 : @publication.RunPublicationAdmission, js_arg_3 : @publication.PublicationContract, js_arg_4 : String, js_arg_5 : String, js_arg_6 : String, js_arg_7 : String, js_arg_8 : String, js_arg_9 : String, js_arg_10 : String, js_arg_11 : String, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32) -> Result[FixedArray[String], @publication.RunEvidenceValueIssue] {
+  let js_boundary_export_result = client_values_host_issue_task_invocation(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientValuesHostIssueSucceededRunStateWire")
+pub fn client_values_host_issue_succeeded_run_state_wire__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @host.ClientValuesCompilation, js_arg_2 : String, js_arg_3 : FixedArray[String], js_arg_4 : FixedArray[String], js_arg_5 : FixedArray[String], js_arg_6 : FixedArray[String]) -> String? {
+  let js_boundary_export_result = client_values_host_issue_succeeded_run_state_wire(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostIssueTaskSucceededRunStateWire")
+pub fn client_values_host_issue_task_succeeded_run_state_wire__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @host.ClientTaskCompilation, js_arg_2 : String, js_arg_3 : FixedArray[String], js_arg_4 : FixedArray[String], js_arg_5 : FixedArray[String], js_arg_6 : FixedArray[String]) -> String? {
+  let js_boundary_export_result = client_values_host_issue_task_succeeded_run_state_wire(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostProjectCommittedResultReadWire")
+pub fn client_values_host_project_committed_result_read_wire__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : String, js_arg_3 : FixedArray[@publication.PublicationContract]) -> String? {
+  let js_boundary_export_result = client_values_host_project_committed_result_read_wire(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostSourceEvidenceFacts")
+pub fn client_values_host_source_evidence_facts__js(js_arg_0 : @host.PreparedClientProgram, js_arg_1 : Int32, js_arg_2 : Int32) -> FixedArray[String]? {
+  let js_boundary_export_result = client_values_host_source_evidence_facts(js_arg_0, js_arg_1, js_arg_2)
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("clientValuesHostIssueResultManifest")
+pub fn client_values_host_issue_result_manifest__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : FixedArray[@publication.PublicationContract], js_arg_3 : FixedArray[@publication.PublicationContract], js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32) -> Result[@publication.PublicationContract, @publication.ResultManifestIssuanceIssue] {
+  let js_boundary_export_result = client_values_host_issue_result_manifest(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostIssueResultOccurrenceEvidence")
+pub fn client_values_host_issue_result_occurrence_evidence__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : String, js_arg_2 : String, js_arg_3 : String, js_arg_4 : FixedArray[String], js_arg_5 : String, js_arg_6 : String, js_arg_7 : String, js_arg_8 : String, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32) -> Result[@publication.ResultOrderingEvidence, @publication.ResultEvidenceIssuanceIssue] {
+  let js_boundary_export_result = client_values_host_issue_result_occurrence_evidence(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4), js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostIssueDurableResultBinding")
+pub fn client_values_host_issue_durable_result_binding__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : @publication.PublicationContract, js_arg_3 : @publication.PublicationContract, js_arg_4 : @publication.PublicationContract, js_arg_5 : @publication.PublicationContract, js_arg_6 : String, js_arg_7 : FixedArray[String], js_arg_8 : String, js_arg_9 : String, js_arg_10 : String, js_arg_11 : Int32, js_arg_12 : Int32, js_arg_13 : String, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32) -> Result[@publication.PublicationContract, @publication.DurableResultBindingIssue] {
+  let js_boundary_export_result = client_values_host_issue_durable_result_binding(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostInspectCanonicalResultRows")
+pub fn client_values_host_inspect_canonical_result_rows__js(js_arg_0 : String, js_arg_1 : FixedArray[String], js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32) -> Result[FixedArray[String], @publication.CapturedRunIssuanceIssue] {
+  let js_boundary_export_result = client_values_host_inspect_canonical_result_rows(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientValuesHostValidatePublicationChain")
+pub fn client_values_host_validate_publication_chain__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : FixedArray[@publication.PublicationContract], js_arg_3 : FixedArray[@publication.PublicationContract], js_arg_4 : @publication.PublicationContract, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32) -> Result[Unit, @publication.RunPublicationChainIssue] {
+  let js_boundary_export_result = client_values_host_validate_publication_chain(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostIssuePublicationRequest")
+pub fn client_values_host_issue_publication_request__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : FixedArray[@publication.PublicationContract], js_arg_2 : String, js_arg_3 : String, js_arg_4 : String, js_arg_5 : String, js_arg_6 : String, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32) -> Result[@publication.PublicationContract, @publication.PublicationCommitIssuanceIssue] {
+  let js_boundary_export_result = client_values_host_issue_publication_request(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostIssuePublicIndexEntry")
+pub fn client_values_host_issue_public_index_entry__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : @publication.PublicationContract, js_arg_3 : @publication.PublicationContract, js_arg_4 : @publication.PublicationContract, js_arg_5 : FixedArray[@publication.PublicationContract], js_arg_6 : @publication.PublicationContract, js_arg_7 : @publication.PublicationContract, js_arg_8 : String, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32) -> Result[@publication.PublicationContract, @publication.PublicationCommitIssuanceIssue] {
+  let js_boundary_export_result = client_values_host_issue_public_index_entry(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5), js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostValidateEffectFreePublicationCommit")
+pub fn client_values_host_validate_effect_free_publication_commit__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : FixedArray[@publication.PublicationContract], js_arg_3 : FixedArray[@publication.PublicationContract], js_arg_4 : FixedArray[@publication.PublicationContract], js_arg_5 : FixedArray[@publication.PublicationContract], js_arg_6 : FixedArray[@publication.PublicationContract], js_arg_7 : FixedArray[@publication.PublicationContract], js_arg_8 : @publication.PublicationContract, js_arg_9 : @publication.PublicationContract, js_arg_10 : @publication.PublicationContract, js_arg_11 : @publication.PublicationContract, js_arg_12 : @publication.PublicationContract, js_arg_13 : @publication.PublicationContract, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32) -> Result[Unit, @publication.PublicationCommitIssue] {
+  let js_boundary_export_result = client_values_host_validate_effect_free_publication_commit(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostIssuePublicationRecord")
+pub fn client_values_host_issue_publication_record__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract?, js_arg_2 : String, js_arg_3 : String, js_arg_4 : @publication.PublicationContract?, js_arg_5 : String?, js_arg_6 : FixedArray[String], js_arg_7 : Bool, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32) -> Result[@publication.PublicationContract, @publication.PublicationCommitIssuanceIssue] {
+  let js_boundary_export_result = client_values_host_issue_publication_record(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), js_arg_7, js_arg_8, js_arg_9, js_arg_10)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostIssueEffectFreeRunReceipt")
+pub fn client_values_host_issue_effect_free_run_receipt__js(js_arg_0 : @publication.RunPublicationAdmission, js_arg_1 : @publication.PublicationContract, js_arg_2 : @publication.PublicationContract, js_arg_3 : @publication.RunEvidenceValue, js_arg_4 : FixedArray[@publication.PublicationContract], js_arg_5 : FixedArray[@publication.PublicationContract], js_arg_6 : @publication.PublicationContract, js_arg_7 : @publication.RunEvidenceValue, js_arg_8 : FixedArray[String], js_arg_9 : FixedArray[String], js_arg_10 : FixedArray[@publication.RunEvidenceValue], js_arg_11 : FixedArray[@publication.RunEvidenceValue], js_arg_12 : FixedArray[String], js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int32) -> Result[@publication.PublicationContract, @publication.RunReceiptIssuanceIssue] {
+  let js_boundary_export_result = client_values_host_issue_effect_free_run_receipt(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), js_arg_6, js_arg_7, Array::from_fixed_array(js_arg_8), Array::from_fixed_array(js_arg_9), Array::from_fixed_array(js_arg_10), Array::from_fixed_array(js_arg_11), Array::from_fixed_array(js_arg_12), js_arg_13, js_arg_14, js_arg_15)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostAdmitCapturedResultSnapshot")
+pub fn client_values_host_admit_captured_result_snapshot__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : String, js_arg_3 : FixedArray[String], js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32) -> Result[@publication.CapturedResultSnapshot, @publication.CapturedRunIssuanceIssue] {
+  let js_boundary_export_result = client_values_host_admit_captured_result_snapshot(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostIssueSourceFreeCapturedRun")
+pub fn client_values_host_issue_source_free_captured_run__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : FixedArray[@publication.PublicationContract], js_arg_3 : FixedArray[@publication.PublicationContract], js_arg_4 : @publication.PublicationContract, js_arg_5 : @publication.PublicationContract, js_arg_6 : FixedArray[@publication.CapturedResultSnapshot], js_arg_7 : @publication.RunEvidenceValue, js_arg_8 : FixedArray[@publication.RunEvidenceValue], js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32) -> Result[@publication.PublicationContract, @publication.CapturedRunIssuanceIssue] {
+  let js_boundary_export_result = client_values_host_issue_source_free_captured_run(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), js_arg_7, Array::from_fixed_array(js_arg_8), js_arg_9, js_arg_10, js_arg_11)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostProjectSiteRun")
+pub fn client_values_host_project_site_run__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @host.ClientValuesCompilation, js_arg_2 : String, js_arg_3 : String, js_arg_4 : String, js_arg_5 : Bool, js_arg_6 : Bool) -> Result[FixedArray[String], Unit] {
+  let js_boundary_export_result = client_values_host_project_site_run(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientValuesHostProjectTaskSiteRun")
+pub fn client_values_host_project_task_site_run__js(js_arg_0 : @host.PreparedClientProgram, js_arg_1 : @host.ClientTaskCompilation, js_arg_2 : @publication.RunPublicationAdmission, js_arg_3 : @publication.PublicationContract, js_arg_4 : String, js_arg_5 : String, js_arg_6 : String, js_arg_7 : Bool, js_arg_8 : Bool) -> Result[FixedArray[String], Unit] {
+  let js_boundary_export_result = client_values_host_project_task_site_run(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
 }

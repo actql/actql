@@ -3,7 +3,7 @@
 // physical dispatcher, permission issuer or provider-owned Resource root.
 
 ///|
-#export_name("clientProgramInstalledEffectManagedHostOpen")
+
 pub fn client_program_installed_effect_managed_host_open(
   owner : @client_local_host.ClientInstalledManagedRun,
   bound : @publication_host.PreparedClientEffectRun,
@@ -61,7 +61,7 @@ pub fn client_program_installed_effect_operation_extent_from_capacity_prepare(
 }
 
 ///|
-#export_name("clientProgramInstalledStandardCreateRecipeCapacities")
+
 pub fn client_program_installed_standard_create_recipe_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -108,7 +108,7 @@ pub fn client_program_installed_standard_create_recipe_capacities(
 }
 
 ///|
-#export_name("clientProgramInstalledStandardCreateRequestRecipeCapacities")
+
 pub fn client_program_installed_standard_create_request_recipe_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -162,7 +162,7 @@ pub fn client_program_installed_standard_create_request_recipe_capacities(
 }
 
 ///|
-#export_name("clientProgramInstalledStandardDriverRecipeCapacities")
+
 pub fn client_program_installed_standard_driver_recipe_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -217,7 +217,7 @@ pub fn client_program_installed_standard_driver_recipe_capacities(
 }
 
 ///|
-#export_name("clientProgramInstalledDescribedEffectRecipeCapacities")
+
 pub fn client_program_installed_described_effect_recipe_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -294,7 +294,7 @@ pub fn client_program_installed_effect_capture_extent_prepare(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectCaptureRecipeExtentPrepare")
+
 pub fn client_program_installed_effect_capture_recipe_extent_prepare(
   operation : String,
   recipe : Array[@execution.ExecutionCapacity],
@@ -308,7 +308,7 @@ pub fn client_program_installed_effect_capture_recipe_extent_prepare(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectHostInputCaptureRecipeExtentPrepare")
+
 pub fn client_program_installed_effect_host_input_capture_recipe_extent_prepare(
   operation : String,
   recipe : Array[@execution.ExecutionCapacity],
@@ -333,7 +333,7 @@ pub fn client_program_installed_effect_managed_plan_has_host_input(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectOperationDemandPrepare")
+
 pub fn client_program_installed_effect_operation_demand_prepare(
   prepared : @publication_host.PreparedClientEffectComputation,
   stage_index : Int32,
@@ -352,7 +352,7 @@ pub fn client_program_installed_effect_operation_demand_prepare(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectOperationDemandWithControlsPrepare")
+
 pub fn client_program_installed_effect_operation_demand_with_controls_prepare(
   prepared : @publication_host.PreparedClientEffectComputation,
   stage_index : Int32,
@@ -372,7 +372,7 @@ pub fn client_program_installed_effect_operation_demand_with_controls_prepare(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectManagedPlanPrepare")
+
 pub fn client_program_installed_effect_managed_plan_prepare(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
@@ -411,7 +411,7 @@ pub fn client_program_installed_effect_managed_plan_prepare(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectManagedPlanPrepareAtQueryTime")
+
 pub fn client_program_installed_effect_managed_plan_prepare_at_query_time(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
@@ -535,7 +535,7 @@ pub fn client_program_installed_effect_managed_operation_plan(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectManagedProviderPlanPrepare")
+
 pub fn client_program_installed_effect_managed_provider_plan_prepare(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
@@ -576,7 +576,7 @@ pub fn client_program_installed_effect_managed_provider_plan_prepare(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectManagedProviderPlanPrepareAtQueryTime")
+
 pub fn client_program_installed_effect_managed_provider_plan_prepare_at_query_time(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
@@ -639,7 +639,7 @@ pub fn client_program_installed_effect_managed_source_read(
 }
 
 ///|
-#export_name("clientProgramInstalledLocalFileStoreRecipeCapacities")
+
 pub fn client_program_installed_local_file_store_recipe_capacities(
   body_bytes : Int32,
   body_nodes : Int32,
@@ -738,7 +738,7 @@ pub fn client_program_installed_effect_content_preparation_provider(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectContentManagedPlanPrepare")
+
 pub fn client_program_installed_effect_content_managed_plan_prepare(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
@@ -803,7 +803,7 @@ pub fn client_program_installed_effect_operation_staged_extent_prepare(
 }
 
 ///|
-#export_name("clientProgramInstalledDescribedEffectInputRecipeCapacities")
+
 pub fn client_program_installed_described_effect_input_recipe_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -888,7 +888,7 @@ pub fn client_program_installed_effect_control_wire_bound(
 }
 
 ///|
-#export_name("clientProgramInstalledPhysicalWriteRecipeCapacities")
+
 pub fn client_program_installed_physical_write_recipe_capacities(
   body_bytes : Int32,
   body_nodes : Int32,
@@ -966,7 +966,7 @@ pub fn client_program_installed_effect_duckdb_source_input_prepare(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectManagedSourcePlanPrepare")
+
 pub fn client_program_installed_effect_managed_source_plan_prepare(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
@@ -1057,7 +1057,7 @@ pub fn client_program_installed_file_effect_construction_capacity(
 }
 
 ///|
-#export_name("clientProgramInstalledPhysicalWriteRecipeCapacitiesWithRequest")
+
 pub fn client_program_installed_physical_write_recipe_capacities_with_request(
   body_bytes : Int32,
   body_nodes : Int32,
@@ -1102,7 +1102,7 @@ pub fn client_program_installed_physical_write_recipe_capacities_with_request(
 }
 
 ///|
-#export_name("clientProgramConstructInstalledUpdateTextRequest")
+
 pub fn client_program_construct_installed_update_text_request(
   identity_field : String,
   field : String,
@@ -1134,7 +1134,7 @@ pub fn client_program_construct_installed_update_text_request(
 }
 
 ///|
-#export_name("clientProgramConstructInstalledUpdateTextRecovery")
+
 pub fn client_program_construct_installed_update_text_recovery(
   boundary_cid : String,
   effect_id : String,
@@ -1162,7 +1162,7 @@ pub fn client_program_construct_installed_update_text_recovery(
 }
 
 ///|
-#export_name("clientProgramInstalledUpdateTextRequestBounds")
+
 pub fn client_program_installed_update_text_request_bounds(
   identity_field : String,
   field : String,
@@ -1181,7 +1181,7 @@ pub fn client_program_installed_update_text_request_bounds(
 }
 
 ///|
-#export_name("clientProgramInstalledUpdateTextRecipeProfiles")
+
 pub fn client_program_installed_update_text_recipe_profiles(
   body_bytes : Int32,
   request_bytes : Int32,
@@ -1207,5 +1207,235 @@ pub fn client_program_installed_update_text_recipe_profiles(
     // described-effect bridge. The Host only selects the two profile handles.
     Some((native, capture)) => Ok((Some(native), Some(capture)))
     None => Err(Unsupported)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledEffectManagedHostOpen")
+pub fn client_program_installed_effect_managed_host_open__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientEffectRun, js_arg_2 : FixedArray[@query.CapturedInputSource]) -> Result[ClientLocalEffectHost?, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_managed_host_open(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledStandardCreateRecipeCapacities")
+pub fn client_program_installed_standard_create_recipe_capacities__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Bool, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int64, js_arg_16 : Int32) -> Result[FixedArray[@execution.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_standard_create_recipe_capacities(match js_arg_0 {
+    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
+    None => None
+  }, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_1) => Ok(FixedArray::from_array(js_boundary_success_1[:]))
+    Err(js_boundary_error_2) => Err(js_boundary_error_2)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledStandardCreateRequestRecipeCapacities")
+pub fn client_program_installed_standard_create_request_recipe_capacities__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Bool, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32, js_arg_17 : Int32, js_arg_18 : Int64, js_arg_19 : Int32) -> Result[FixedArray[@execution.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_standard_create_request_recipe_capacities(match js_arg_0 {
+    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
+    None => None
+  }, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_1) => Ok(FixedArray::from_array(js_boundary_success_1[:]))
+    Err(js_boundary_error_2) => Err(js_boundary_error_2)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledStandardDriverRecipeCapacities")
+pub fn client_program_installed_standard_driver_recipe_capacities__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : FixedArray[@execution.ExecutionCapacity]?, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : Bool, js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32, js_arg_17 : Int32, js_arg_18 : Int32, js_arg_19 : Int64, js_arg_20 : Int32) -> Result[FixedArray[@execution.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_standard_driver_recipe_capacities(match js_arg_0 {
+    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
+    None => None
+  }, match js_arg_1 {
+    Some(js_boundary_present_1) => Some(Array::from_fixed_array(js_boundary_present_1))
+    None => None
+  }, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19, js_arg_20)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_2) => Ok(FixedArray::from_array(js_boundary_success_2[:]))
+    Err(js_boundary_error_3) => Err(js_boundary_error_3)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledDescribedEffectRecipeCapacities")
+pub fn client_program_installed_described_effect_recipe_capacities__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : FixedArray[@execution.ExecutionCapacity]?, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Bool, js_arg_11 : Int32, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32, js_arg_17 : Int32, js_arg_18 : Int32, js_arg_19 : Int32, js_arg_20 : Int32, js_arg_21 : Int64, js_arg_22 : Int32) -> Result[FixedArray[@execution.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_described_effect_recipe_capacities(match js_arg_0 {
+    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
+    None => None
+  }, match js_arg_1 {
+    Some(js_boundary_present_1) => Some(Array::from_fixed_array(js_boundary_present_1))
+    None => None
+  }, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19, js_arg_20, js_arg_21, js_arg_22)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_2) => Ok(FixedArray::from_array(js_boundary_success_2[:]))
+    Err(js_boundary_error_3) => Err(js_boundary_error_3)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledEffectCaptureRecipeExtentPrepare")
+pub fn client_program_installed_effect_capture_recipe_extent_prepare__js(js_arg_0 : String, js_arg_1 : FixedArray[@execution.ExecutionCapacity]) -> Result[@client_local_host.ClientInstalledEffectOperationExtent, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_capture_recipe_extent_prepare(js_arg_0, Array::from_fixed_array(js_arg_1))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectHostInputCaptureRecipeExtentPrepare")
+pub fn client_program_installed_effect_host_input_capture_recipe_extent_prepare__js(js_arg_0 : String, js_arg_1 : FixedArray[@execution.ExecutionCapacity], js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32) -> Result[@client_local_host.ClientInstalledEffectOperationExtent, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_host_input_capture_recipe_extent_prepare(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectOperationDemandPrepare")
+pub fn client_program_installed_effect_operation_demand_prepare__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : Int32, js_arg_2 : String, js_arg_3 : FixedArray[@client_local_host.ClientInstalledEffectOperationExtent], js_arg_4 : FixedArray[@client_local_host.ClientInstalledEffectOperationExtent]) -> Result[@client_local_host.ClientInstalledEffectOperationDemand, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_operation_demand_prepare(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectOperationDemandWithControlsPrepare")
+pub fn client_program_installed_effect_operation_demand_with_controls_prepare__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : Int32, js_arg_2 : String, js_arg_3 : FixedArray[@client_local_host.ClientInstalledEffectOperationExtent], js_arg_4 : FixedArray[@client_local_host.ClientInstalledEffectOperationExtent], js_arg_5 : @execution.ExecutionCapacity) -> Result[@client_local_host.ClientInstalledEffectOperationDemand, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_operation_demand_with_controls_prepare(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), js_arg_5)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectManagedPlanPrepare")
+pub fn client_program_installed_effect_managed_plan_prepare__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : @publication_host.ClientRequestIdentity, js_arg_2 : FixedArray[@client_row_source_host.RowDeclaration], js_arg_3 : String, js_arg_4 : String, js_arg_5 : FixedArray[Int64], js_arg_6 : FixedArray[Int64], js_arg_7 : @client_local_host.ClientInstalledSequenceContracts, js_arg_8 : String, js_arg_9 : String?, js_arg_10 : String?, js_arg_11 : FixedArray[@client_local_host.ClientInstalledEffectOperationDemand]) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_managed_plan_prepare(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), js_arg_7, js_arg_8, js_arg_9, js_arg_10, Array::from_fixed_array(js_arg_11))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectManagedPlanPrepareAtQueryTime")
+pub fn client_program_installed_effect_managed_plan_prepare_at_query_time__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : @publication_host.ClientRequestIdentity, js_arg_2 : @publication_host.ClientQueryTimePreparation, js_arg_3 : FixedArray[@client_row_source_host.RowDeclaration], js_arg_4 : String, js_arg_5 : String, js_arg_6 : FixedArray[Int64], js_arg_7 : FixedArray[Int64], js_arg_8 : @client_local_host.ClientInstalledSequenceContracts, js_arg_9 : String, js_arg_10 : String?, js_arg_11 : String?, js_arg_12 : FixedArray[@client_local_host.ClientInstalledEffectOperationDemand]) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_managed_plan_prepare_at_query_time(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10, js_arg_11, Array::from_fixed_array(js_arg_12))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectManagedProviderPlanPrepare")
+pub fn client_program_installed_effect_managed_provider_plan_prepare__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : @publication_host.ClientRequestIdentity, js_arg_2 : FixedArray[@client_row_source_host.RowDeclaration], js_arg_3 : FixedArray[@execution.ExecutionCapacity], js_arg_4 : String, js_arg_5 : String, js_arg_6 : FixedArray[Int64], js_arg_7 : FixedArray[Int64], js_arg_8 : @client_local_host.ClientInstalledSequenceContracts, js_arg_9 : String, js_arg_10 : String?, js_arg_11 : String?, js_arg_12 : FixedArray[@client_local_host.ClientInstalledEffectOperationDemand]) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_managed_provider_plan_prepare(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10, js_arg_11, Array::from_fixed_array(js_arg_12))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectManagedProviderPlanPrepareAtQueryTime")
+pub fn client_program_installed_effect_managed_provider_plan_prepare_at_query_time__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : @publication_host.ClientRequestIdentity, js_arg_2 : @publication_host.ClientQueryTimePreparation, js_arg_3 : FixedArray[@client_row_source_host.RowDeclaration], js_arg_4 : FixedArray[@execution.ExecutionCapacity], js_arg_5 : String, js_arg_6 : String, js_arg_7 : FixedArray[Int64], js_arg_8 : FixedArray[Int64], js_arg_9 : @client_local_host.ClientInstalledSequenceContracts, js_arg_10 : String, js_arg_11 : String?, js_arg_12 : String?, js_arg_13 : FixedArray[@client_local_host.ClientInstalledEffectOperationDemand]) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_managed_provider_plan_prepare_at_query_time(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), js_arg_5, js_arg_6, Array::from_fixed_array(js_arg_7), Array::from_fixed_array(js_arg_8), js_arg_9, js_arg_10, js_arg_11, js_arg_12, Array::from_fixed_array(js_arg_13))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledLocalFileStoreRecipeCapacities")
+pub fn client_program_installed_local_file_store_recipe_capacities__js(js_arg_0 : Int32, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : Int64, js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32, js_arg_17 : Int32, js_arg_18 : Int32?, js_arg_19 : Int32?) -> Result[FixedArray[@execution.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_local_file_store_recipe_capacities(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledEffectContentManagedPlanPrepare")
+pub fn client_program_installed_effect_content_managed_plan_prepare__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : @publication_host.ClientRequestIdentity, js_arg_2 : FixedArray[@client_row_source_host.RowDeclaration], js_arg_3 : FixedArray[@execution.ExecutionCapacity], js_arg_4 : String, js_arg_5 : String, js_arg_6 : FixedArray[Int64], js_arg_7 : FixedArray[Int64], js_arg_8 : @client_local_host.ClientInstalledSequenceContracts, js_arg_9 : String, js_arg_10 : String?, js_arg_11 : String?, js_arg_12 : FixedArray[@client_local_host.ClientInstalledEffectOperationDemand], js_arg_13 : @client_local_host.ClientInstalledEffectContentPreparation, js_arg_14 : @publication_host.ClientQueryTimePreparation?) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_content_managed_plan_prepare(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10, js_arg_11, Array::from_fixed_array(js_arg_12), js_arg_13, js_arg_14)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledDescribedEffectInputRecipeCapacities")
+pub fn client_program_installed_described_effect_input_recipe_capacities__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : FixedArray[@execution.ExecutionCapacity]?, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Bool, js_arg_11 : Int32, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32, js_arg_17 : Int32, js_arg_18 : Int32, js_arg_19 : Int32, js_arg_20 : Int32, js_arg_21 : Int64, js_arg_22 : Int32, js_arg_23 : Int32, js_arg_24 : Int32) -> Result[FixedArray[@execution.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_described_effect_input_recipe_capacities(match js_arg_0 {
+    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
+    None => None
+  }, match js_arg_1 {
+    Some(js_boundary_present_1) => Some(Array::from_fixed_array(js_boundary_present_1))
+    None => None
+  }, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19, js_arg_20, js_arg_21, js_arg_22, js_arg_23, js_arg_24)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_2) => Ok(FixedArray::from_array(js_boundary_success_2[:]))
+    Err(js_boundary_error_3) => Err(js_boundary_error_3)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledPhysicalWriteRecipeCapacities")
+pub fn client_program_installed_physical_write_recipe_capacities__js(js_arg_0 : Int32, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : @execution.ExecutionCapacity, js_arg_13 : Int32) -> Result[FixedArray[@execution.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_physical_write_recipe_capacities(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledEffectManagedSourcePlanPrepare")
+pub fn client_program_installed_effect_managed_source_plan_prepare__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : @publication_host.ClientRequestIdentity, js_arg_2 : FixedArray[@client_local_host.ClientInstalledEffectSourceInput], js_arg_3 : String, js_arg_4 : String, js_arg_5 : FixedArray[Int64], js_arg_6 : FixedArray[Int64], js_arg_7 : @client_local_host.ClientInstalledSequenceContracts, js_arg_8 : String, js_arg_9 : String?, js_arg_10 : String?, js_arg_11 : FixedArray[@client_local_host.ClientInstalledEffectOperationDemand], js_arg_12 : @publication_host.ClientQueryTimePreparation?, js_arg_13 : @client_local_host.ClientInstalledEffectModelDemand?, js_arg_14 : FixedArray[@local.ManagedProvider], js_arg_15 : @client_local_host.ClientInstalledEffectContentPreparation?) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_managed_source_plan_prepare(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), js_arg_7, js_arg_8, js_arg_9, js_arg_10, Array::from_fixed_array(js_arg_11), js_arg_12, js_arg_13, Array::from_fixed_array(js_arg_14), js_arg_15)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledPhysicalWriteRecipeCapacitiesWithRequest")
+pub fn client_program_installed_physical_write_recipe_capacities_with_request__js(js_arg_0 : Int32, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : @execution.ExecutionCapacity, js_arg_13 : Int32, js_arg_14 : @execution.ExecutionCapacity) -> Result[FixedArray[@execution.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_physical_write_recipe_capacities_with_request(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramConstructInstalledUpdateTextRequest")
+pub fn client_program_construct_installed_update_text_request__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : String, js_arg_3 : String, js_arg_4 : String, js_arg_5 : String, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Bool) -> Result[FixedArray[String], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_construct_installed_update_text_request(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramConstructInstalledUpdateTextRecovery")
+pub fn client_program_construct_installed_update_text_recovery__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : Int32, js_arg_3 : String, js_arg_4 : String, js_arg_5 : String, js_arg_6 : Int32, js_arg_7 : Bool) -> Result[FixedArray[String], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_construct_installed_update_text_recovery(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledUpdateTextRequestBounds")
+pub fn client_program_installed_update_text_request_bounds__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : String, js_arg_3 : String, js_arg_4 : Int32, js_arg_5 : Int32) -> Result[FixedArray[Int32], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_update_text_request_bounds(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledUpdateTextRecipeProfiles")
+pub fn client_program_installed_update_text_recipe_profiles__js(js_arg_0 : Int32, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32) -> Result[(FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, FixedArray[@execution.ExecutionCapacity]?), @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_update_text_recipe_profiles(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok({
+      let (js_boundary_field_2, js_boundary_field_3) = js_boundary_success_0
+      (match js_boundary_field_2 {
+        Some(js_boundary_present_4) => Some(FixedArray::from_array(js_boundary_present_4[:]))
+        None => None
+      }, match js_boundary_field_3 {
+        Some(js_boundary_present_5) => Some(FixedArray::from_array(js_boundary_present_5[:]))
+        None => None
+      })
+    })
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }

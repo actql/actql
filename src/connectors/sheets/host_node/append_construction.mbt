@@ -205,7 +205,7 @@ fn sheets_target_projection_construction(
 /// request nor grants capacity, I/O, retries, permission or cleanup.
 /// The return stays opaque through JS into the SAME typed Core composer.
 /// Order: write request, absent GET body, write response, metadata response.
-#export_name("sheetsAppendConstructionProfile")
+
 pub fn sheets_append_construction_profile(
   schema_bytes : Int32,
   columns : Int32,
@@ -226,7 +226,7 @@ pub fn sheets_append_construction_profile(
 ///|
 // Actual same-Request proposal bounds were enforced before the provider call.
 // Keep those inputs separate from arbitrary physical response geometry.
-#export_name("sheetsAppendRequestConstructionProfile")
+
 pub fn sheets_append_request_construction_profile(
   schema_bytes : Int32,
   columns : Int32,
@@ -772,4 +772,24 @@ pub fn sheets_range_read_construction_capacity(
       @execution.execution_capacity_execution_bytes(metadata),
     ),
   )
+}
+
+///|
+#export_name("sheetsAppendConstructionProfile")
+pub fn sheets_append_construction_profile__js(js_arg_0 : Int32, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32) -> FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]? {
+  let js_boundary_export_result = sheets_append_construction_profile(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6)
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("sheetsAppendRequestConstructionProfile")
+pub fn sheets_append_request_construction_profile__js(js_arg_0 : Int32, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32) -> FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]? {
+  let js_boundary_export_result = sheets_append_request_construction_profile(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8)
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
 }

@@ -174,7 +174,7 @@ pub fn client_program_hubspot_read_sequence_bounds(
 
 ///|
 /// Same Common capacity issuer; provider Catalogs remain in their own runtime.
-#export_name("clientProgramHubSpotSourceReaderCapacity")
+
 pub fn client_program_hubspot_source_reader_capacity(
   reader : Array[Int32],
   columns : Int32,
@@ -192,7 +192,7 @@ pub fn client_program_hubspot_source_reader_capacity(
 }
 
 ///|
-#export_name("clientProgramHubSpotSourceReaderObservedCapacity")
+
 pub fn client_program_hubspot_source_reader_observed_capacity(
   reader : Array[Int32],
   columns : Int32,
@@ -231,4 +231,18 @@ fn hubspot_reader_common_capacity(
     received=Some((total, received.length())),
     max_query_bytes=target_units,
   )
+}
+
+///|
+#export_name("clientProgramHubSpotSourceReaderCapacity")
+pub fn client_program_hubspot_source_reader_capacity__js(js_arg_0 : FixedArray[Int32], js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : FixedArray[Int32], js_arg_4 : Int32, js_arg_5 : FixedArray[Int32]) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_hubspot_source_reader_capacity(Array::from_fixed_array(js_arg_0), js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, Array::from_fixed_array(js_arg_5))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramHubSpotSourceReaderObservedCapacity")
+pub fn client_program_hubspot_source_reader_observed_capacity__js(js_arg_0 : FixedArray[Int32], js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : FixedArray[Int32], js_arg_4 : Int32, js_arg_5 : FixedArray[Int32], js_arg_6 : FixedArray[Int32]) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_hubspot_source_reader_observed_capacity(Array::from_fixed_array(js_arg_0), js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6))
+  js_boundary_export_result
 }

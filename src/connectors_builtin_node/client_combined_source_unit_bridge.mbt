@@ -1,6 +1,6 @@
 ///|
 /// Same installed Plan/Request originals; no new acquisition or completed output.
-#export_name("clientProgramPrepareInstalledEffectDirectSourcesPublication")
+
 pub fn client_program_prepare_installed_effect_direct_sources_publication(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -69,7 +69,7 @@ pub fn client_program_combined_effect_source_unit_invocation(
 }
 
 ///|
-#export_name("clientProgramCombinedEffectSourceUnitDependencyBodies")
+
 pub fn client_program_combined_effect_source_unit_dependency_bodies(
   value : @publication_host.ClientEffectCombinedSourceUnit,
 ) -> Array[(String, String, String)] {
@@ -95,7 +95,7 @@ pub fn client_program_prepare_combined_effect_source_unit(
 }
 
 ///|
-#export_name("clientProgramCombinedEffectSourceUnitCatalogBodies")
+
 pub fn client_program_combined_effect_source_unit_catalog_bodies(
   value : @publication_host.ClientEffectCombinedSourceUnit,
   max_bytes : Int32,
@@ -197,7 +197,7 @@ fn client_program_installed_effect_source_originals(
 
 ///|
 /// Source-only Unit custody, without claiming unfinished Model observations.
-#export_name("clientProgramPrepareInstalledEffectSourceUnitInputs")
+
 pub fn client_program_prepare_installed_effect_source_unit_inputs(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -279,7 +279,7 @@ pub fn client_program_prepare_installed_effect_model_source_unit(
 }
 
 ///|
-#export_name("clientProgramPrepareInstalledEffectModelSourceUnitCatalog")
+
 pub fn client_program_prepare_installed_effect_model_source_unit_catalog(
   run : @client_local_host.ClientInstalledManagedRun,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
@@ -557,7 +557,7 @@ pub fn client_program_prepare_installed_effect_model_source_unit_artifact(
 }
 
 ///|
-#export_name("clientProgramPrepareInstalledEffectModelUnitManifest")
+
 pub fn client_program_prepare_installed_effect_model_unit_manifest(
   run : @client_local_host.ClientInstalledManagedRun,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
@@ -677,7 +677,7 @@ pub fn client_program_check_original_effect_unit_artifact_export(
 }
 
 ///|
-#export_name("clientProgramOriginalEffectUnitManifestMatches")
+
 pub fn client_program_original_effect_unit_manifest_matches(
   manifest : @publication_host.ClientEffectLocalManifest,
   owner : @publication_host.PreparedClientEffectComputation,
@@ -687,4 +687,59 @@ pub fn client_program_original_effect_unit_manifest_matches(
   @publication_host.client_effect_local_manifest_matches(
     manifest, owner, invocation, artifacts,
   )
+}
+
+///|
+#export_name("clientProgramPrepareInstalledEffectDirectSourcesPublication")
+pub fn client_program_prepare_installed_effect_direct_sources_publication__js(js_arg_0 : @client_local_host.ClientInstalledEffectManagedPlan, js_arg_1 : @publication_host.PreparedClientEffectComputation, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @publication_host.ClientEffectCompilation, js_arg_4 : @publication.RunPublicationAdmission, js_arg_5 : @publication.PublicationContract, js_arg_6 : FixedArray[@query.CapturedInputSource], js_arg_7 : FixedArray[@query.CapturedSourceRelationIdentity], js_arg_8 : FixedArray[@publication.RunEvidenceValue], js_arg_9 : FixedArray[@publication.RunEvidenceValue], js_arg_10 : String, js_arg_11 : String, js_arg_12 : String, js_arg_13 : String, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32) -> Result[@publication_host.ClientEffectDirectSourcesPublication, @publication.RunEvidenceValueIssue] {
+  let js_boundary_export_result = client_program_prepare_installed_effect_direct_sources_publication(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), Array::from_fixed_array(js_arg_8), Array::from_fixed_array(js_arg_9), js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramCombinedEffectSourceUnitDependencyBodies")
+pub fn client_program_combined_effect_source_unit_dependency_bodies__js(js_arg_0 : @publication_host.ClientEffectCombinedSourceUnit) -> FixedArray[(String, String, String)] {
+  let js_boundary_export_result = client_program_combined_effect_source_unit_dependency_bodies(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramCombinedEffectSourceUnitCatalogBodies")
+pub fn client_program_combined_effect_source_unit_catalog_bodies__js(js_arg_0 : @publication_host.ClientEffectCombinedSourceUnit, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32) -> Result[FixedArray[(String, String, String)], @publication_host.ClientEffectAcquiredEvidenceIssue] {
+  let js_boundary_export_result = client_program_combined_effect_source_unit_catalog_bodies(js_arg_0, js_arg_1, js_arg_2, js_arg_3)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPrepareInstalledEffectSourceUnitInputs")
+pub fn client_program_prepare_installed_effect_source_unit_inputs__js(js_arg_0 : @client_local_host.ClientInstalledEffectManagedPlan, js_arg_1 : @publication_host.PreparedClientEffectComputation, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @publication_host.ClientEffectCompilation, js_arg_4 : @publication.RunPublicationAdmission, js_arg_5 : @publication.PublicationContract, js_arg_6 : FixedArray[@query.CapturedInputSource], js_arg_7 : FixedArray[@query.CapturedSourceRelationIdentity], js_arg_8 : FixedArray[@publication.RunEvidenceValue], js_arg_9 : FixedArray[@publication.RunEvidenceValue], js_arg_10 : String, js_arg_11 : String, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32) -> Result[@publication_host.ClientEffectSourceUnitInputs, @publication.RunEvidenceValueIssue] {
+  let js_boundary_export_result = client_program_prepare_installed_effect_source_unit_inputs(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), Array::from_fixed_array(js_arg_8), Array::from_fixed_array(js_arg_9), js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareInstalledEffectModelSourceUnitCatalog")
+pub fn client_program_prepare_installed_effect_model_source_unit_catalog__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @client_local_host.ClientInstalledEffectManagedPlan, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @publication_host.ClientEffectSourceUnitInputs, js_arg_4 : @publication_host.ClientEffectCombinedSourceUnit, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32) -> Result[FixedArray[(String, String, String)], @client_local_host.ClientEffectUnitPreparationIssue] {
+  let js_boundary_export_result = client_program_prepare_installed_effect_model_source_unit_catalog(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPrepareInstalledEffectModelUnitManifest")
+pub fn client_program_prepare_installed_effect_model_unit_manifest__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @client_local_host.ClientInstalledEffectManagedPlan, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @publication_host.ClientEffectLocalInvocation, js_arg_4 : FixedArray[@publication_host.ClientEffectLocalResultArtifact], js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32) -> Result[@publication_host.ClientEffectLocalManifest, @client_local_host.ClientEffectUnitPreparationIssue] {
+  let js_boundary_export_result = client_program_prepare_installed_effect_model_unit_manifest(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4), js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOriginalEffectUnitManifestMatches")
+pub fn client_program_original_effect_unit_manifest_matches__js(js_arg_0 : @publication_host.ClientEffectLocalManifest, js_arg_1 : @publication_host.PreparedClientEffectComputation, js_arg_2 : @publication_host.ClientEffectLocalInvocation, js_arg_3 : FixedArray[@publication_host.ClientEffectLocalResultArtifact]) -> Bool {
+  let js_boundary_export_result = client_program_original_effect_unit_manifest_matches(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3))
+  js_boundary_export_result
 }

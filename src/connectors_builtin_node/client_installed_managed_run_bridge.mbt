@@ -89,7 +89,7 @@ pub fn client_program_installed_managed_run_source_read(
 }
 
 ///|
-#export_name("clientProgramInstalledManagedRunRequirements")
+
 pub fn client_program_installed_managed_run_requirements(
   prepared : @publication_host.PreparedClientProgram,
   declarations : Array[@client_row_source_host.RowDeclaration],
@@ -109,7 +109,7 @@ pub fn client_program_installed_managed_run_requirements(
 }
 
 ///|
-#export_name("clientProgramPreparedInstalledManagedSourceFreeRequirements")
+
 pub fn client_program_prepared_installed_managed_source_free_requirements(
   original : @client_local_host.ClientInstalledManagedSourceFreePreparation,
 ) -> Array[Int64] {
@@ -141,7 +141,7 @@ pub fn client_program_installed_managed_source_free_begin(
 /// local Mock purpose before either Source starts. These are ordinary managed
 /// limits, not a RAM reservation or an allocation-success guarantee. The
 /// actual Host/Resource original still issues the distinct admission.
-#export_name("clientProgramInstalledMockModelManagedRunRequirements")
+
 pub fn client_program_installed_mock_model_managed_run_requirements(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
@@ -271,7 +271,7 @@ pub fn client_program_composed_infer_retained_limits(
 /// The legacy suffix above describes its read allowances. A physical Request
 /// Plan separately requires the SAME selected Model ledger floor. Read only
 /// those stored amounts; do not select bounds, quote, reserve or issue again.
-#export_name("clientProgramComposedInferModelLedgerBytes")
+
 pub fn client_program_composed_infer_model_ledger_bytes(
   selected : @infer_host.Limits,
 ) -> Array[Int64] {
@@ -279,7 +279,7 @@ pub fn client_program_composed_infer_model_ledger_bytes(
 }
 
 ///|
-#export_name("clientProgramInstalledManagedCaptureRunRequirements")
+
 pub fn client_program_installed_managed_capture_run_requirements(
   prepared : @publication_host.PreparedClientProgram,
   capacities : Array[@client_local_host.ClientInstalledCaptureCapacity],
@@ -297,7 +297,7 @@ pub fn client_program_installed_managed_capture_run_requirements(
 }
 
 ///|
-#export_name("clientProgramInstalledManagedRunPrepareLedger")
+
 pub fn client_program_installed_managed_run_prepare_ledger(
   value : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -478,4 +478,55 @@ pub fn client_program_installed_managed_run_quiesce(
   value : @client_local_host.ClientInstalledManagedRun,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.quiesce_installed_managed_run(value)
+}
+
+///|
+#export_name("clientProgramInstalledManagedRunRequirements")
+pub fn client_program_installed_managed_run_requirements__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : FixedArray[@client_row_source_host.RowDeclaration], js_arg_2 : String, js_arg_3 : String, js_arg_4 : FixedArray[Int64], js_arg_5 : FixedArray[Int64], js_arg_6 : @client_local_host.ClientInstalledSequenceContracts, js_arg_7 : String, js_arg_8 : String?, js_arg_9 : String?) -> Result[FixedArray[Int64], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_managed_run_requirements(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPreparedInstalledManagedSourceFreeRequirements")
+pub fn client_program_prepared_installed_managed_source_free_requirements__js(js_arg_0 : @client_local_host.ClientInstalledManagedSourceFreePreparation) -> FixedArray[Int64] {
+  let js_boundary_export_result = client_program_prepared_installed_managed_source_free_requirements(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramInstalledMockModelManagedRunRequirements")
+pub fn client_program_installed_mock_model_managed_run_requirements__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : @publication_host.ClientCompiledRun, js_arg_2 : @publication.PublicationContract, js_arg_3 : @publication_host.ClientInferOccurrence, js_arg_4 : @publication_host.ClientInferPlanGraph, js_arg_5 : FixedArray[@client_row_source_host.RowDeclaration], js_arg_6 : String, js_arg_7 : String, js_arg_8 : FixedArray[Int64], js_arg_9 : FixedArray[Int64], js_arg_10 : @client_local_host.ClientInstalledSequenceContracts, js_arg_11 : String, js_arg_12 : String?, js_arg_13 : String?) -> Result[FixedArray[Int64], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_mock_model_managed_run_requirements(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5), js_arg_6, js_arg_7, Array::from_fixed_array(js_arg_8), Array::from_fixed_array(js_arg_9), js_arg_10, js_arg_11, js_arg_12, js_arg_13)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramComposedInferModelLedgerBytes")
+pub fn client_program_composed_infer_model_ledger_bytes__js(js_arg_0 : @infer_host.Limits) -> FixedArray[Int64] {
+  let js_boundary_export_result = client_program_composed_infer_model_ledger_bytes(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramInstalledManagedCaptureRunRequirements")
+pub fn client_program_installed_managed_capture_run_requirements__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : FixedArray[@client_local_host.ClientInstalledCaptureCapacity], js_arg_2 : FixedArray[Int64], js_arg_3 : FixedArray[Int64], js_arg_4 : @client_local_host.ClientInstalledSequenceContracts, js_arg_5 : String, js_arg_6 : String?, js_arg_7 : String?) -> Result[FixedArray[Int64], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_managed_capture_run_requirements(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledManagedRunPrepareLedger")
+pub fn client_program_installed_managed_run_prepare_ledger__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientProgram, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : FixedArray[@client_local_host.ClientInstalledCaptureCapacity], js_arg_4 : FixedArray[Int64], js_arg_5 : FixedArray[Int64], js_arg_6 : @client_local_host.ClientInstalledSequenceContracts, js_arg_7 : String, js_arg_8 : String?, js_arg_9 : String?) -> Result[@resources.Ledger, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_managed_run_prepare_ledger(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+  js_boundary_export_result
 }

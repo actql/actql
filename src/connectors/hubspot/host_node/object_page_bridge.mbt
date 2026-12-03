@@ -43,7 +43,7 @@ pub fn hubspot_prepare_property_response_source(
 }
 
 ///|
-#export_name("hubspotPropertyResponseSourceGeometryData")
+
 pub fn hubspot_property_response_source_geometry_data(
   prepared : Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue],
 ) -> Array[Int32] {
@@ -87,7 +87,7 @@ pub fn hubspot_property_catalog_object_type(
 }
 
 ///|
-#export_name("hubspotProjectObjectPage")
+
 pub fn hubspot_project_object_page(
   bytes : Bytes,
   catalog : @catalog.PropertyCatalog,
@@ -131,4 +131,18 @@ pub fn hubspot_object_page_progress(
 ) -> (Int32, String) {
   // The page codec rejects empty cursors. Only an exhausted page projects "".
   (@catalog.object_page_row_count(page), page.next_after.unwrap_or(""))
+}
+
+///|
+#export_name("hubspotPropertyResponseSourceGeometryData")
+pub fn hubspot_property_response_source_geometry_data__js(js_arg_0 : Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue]) -> FixedArray[Int32] {
+  let js_boundary_export_result = hubspot_property_response_source_geometry_data(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("hubspotProjectObjectPage")
+pub fn hubspot_project_object_page__js(js_arg_0 : Bytes, js_arg_1 : @catalog.PropertyCatalog, js_arg_2 : FixedArray[String], js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32) -> Result[@catalog.ObjectPage, @catalog.ObjectPageIssue] {
+  let js_boundary_export_result = hubspot_project_object_page(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10)
+  js_boundary_export_result
 }

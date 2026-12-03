@@ -12,7 +12,7 @@ pub fn calendar_events_request_schema_wire(
 }
 
 ///|
-#export_name("calendarEventsColumnNames")
+
 pub fn calendar_events_column_names() -> Array[String] {
   @catalog.calendar_events_column_names()
 }
@@ -31,4 +31,11 @@ pub fn calendar_events_schema_wire(
 #export_name("calendarEventsFactsWire")
 pub fn calendar_events_facts_wire() -> String {
   @catalog.calendar_events_facts_wire()
+}
+
+///|
+#export_name("calendarEventsColumnNames")
+pub fn calendar_events_column_names__js() -> FixedArray[String] {
+  let js_boundary_export_result = calendar_events_column_names()
+  FixedArray::from_array(js_boundary_export_result[:])
 }

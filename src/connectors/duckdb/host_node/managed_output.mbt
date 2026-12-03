@@ -147,7 +147,7 @@ pub fn managed_completed_profile_cid(
 ///|
 /// Diagnostic state for the standard managed task-output identity. This is
 /// not an issuance entrypoint or a portable identity record.
-#export_name("managedCompletedTaskOutputIdentityStatus")
+
 pub fn managed_completed_task_output_identity_status(
   value : @execution.ManagedCompletedOutput[Int32],
 ) -> Array[String] raise NodeHostFailure {
@@ -223,7 +223,7 @@ pub fn managed_input_completion_cancel(
 }
 
 ///|
-#export_name("managedInputComparisonUsage")
+
 pub fn managed_input_comparison_usage(
   completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int32],
 ) -> Array[String] raise NodeHostFailure {
@@ -248,7 +248,7 @@ pub fn managed_input_comparison_usage(
 ///|
 /// Total form for common diagnostics. Direct count, view, and join demand are
 /// valid and report zero scalar-comparison usage.
-#export_name("managedInputLogicalComparisonUsage")
+
 pub fn managed_input_logical_comparison_usage(
   completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int32],
 ) -> Array[String] raise NodeHostFailure {
@@ -379,7 +379,7 @@ pub fn managed_view_output_open(
 }
 
 ///|
-#export_name("managedOutputAdmissionUsage")
+
 pub fn managed_output_admission_usage(
   value : ManagedNodeOutput,
 ) -> Array[Int32] raise NodeHostFailure {
@@ -890,7 +890,7 @@ pub fn managed_output_measurements(
 ///|
 /// Combined logical ledger for a managed-input output. This is not physical
 /// CPU/IO usage and must not be reported as repeated work actually performed.
-#export_name("managedOutputReusedMeasurements")
+
 pub fn managed_output_reused_measurements(
   value : ManagedNodeOutput,
 ) -> Array[Int32] raise NodeHostFailure {
@@ -917,4 +917,39 @@ pub fn managed_output_input_measurements(
   }
   guard usage is Some(pair) else { raise InvalidCommand }
   [pair.0, pair.1, pair.2]
+}
+
+///|
+#export_name("managedCompletedTaskOutputIdentityStatus")
+pub fn managed_completed_task_output_identity_status__js(js_arg_0 : @execution.ManagedCompletedOutput[Int32]) -> FixedArray[String] raise NodeHostFailure {
+  let js_boundary_export_result = managed_completed_task_output_identity_status(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("managedInputComparisonUsage")
+pub fn managed_input_comparison_usage__js(js_arg_0 : @duckdb_compute.ManagedInputDuckDBCompletion[Int32]) -> FixedArray[String] raise NodeHostFailure {
+  let js_boundary_export_result = managed_input_comparison_usage(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("managedInputLogicalComparisonUsage")
+pub fn managed_input_logical_comparison_usage__js(js_arg_0 : @duckdb_compute.ManagedInputDuckDBCompletion[Int32]) -> FixedArray[String] raise NodeHostFailure {
+  let js_boundary_export_result = managed_input_logical_comparison_usage(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("managedOutputAdmissionUsage")
+pub fn managed_output_admission_usage__js(js_arg_0 : ManagedNodeOutput) -> FixedArray[Int32] raise NodeHostFailure {
+  let js_boundary_export_result = managed_output_admission_usage(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("managedOutputReusedMeasurements")
+pub fn managed_output_reused_measurements__js(js_arg_0 : ManagedNodeOutput) -> FixedArray[Int32] raise NodeHostFailure {
+  let js_boundary_export_result = managed_output_reused_measurements(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
 }

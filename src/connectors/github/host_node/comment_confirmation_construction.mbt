@@ -163,7 +163,7 @@ fn github_comment_confirmation_projection_capacity(
 /// and add its own JS/grant/secret/transfer/retention overlap before invoking.
 /// No JavaScript Option/tuple reconstruction, resource grant or admission.
 /// Order: original4; confirmation request; confirmation reply; saved wire.
-#export_name("installedStandardCreateConfirmedConstructionProfile")
+
 pub fn installed_standard_create_confirmed_construction_profile() -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
@@ -203,4 +203,14 @@ pub fn installed_standard_create_confirmed_construction_profile() -> Array[
     (response, response_input, response_output),
     (saved, Some(saved_input), response_output),
   ])
+}
+
+///|
+#export_name("installedStandardCreateConfirmedConstructionProfile")
+pub fn installed_standard_create_confirmed_construction_profile__js() -> FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]? {
+  let js_boundary_export_result = installed_standard_create_confirmed_construction_profile()
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
 }

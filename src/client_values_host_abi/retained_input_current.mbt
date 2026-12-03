@@ -76,7 +76,7 @@ pub fn client_values_host_admit_retained_input_current_reply(
 }
 
 ///|
-#export_name("clientValuesHostRetainedInputCurrentReplyFacts")
+
 pub fn client_values_host_retained_input_current_reply_facts(
   reply : @remote.RemoteRetainedCurrentReply,
 ) -> Result[Array[String], @host.ClientRetainedTaskInputIssue] {
@@ -92,4 +92,14 @@ pub fn client_values_host_retained_input_current_reply_facts(
     @transfer.destination_receipt_cid(receipt),
     receipt_json,
   ])
+}
+
+///|
+#export_name("clientValuesHostRetainedInputCurrentReplyFacts")
+pub fn client_values_host_retained_input_current_reply_facts__js(js_arg_0 : @remote.RemoteRetainedCurrentReply) -> Result[FixedArray[String], @host.ClientRetainedTaskInputIssue] {
+  let js_boundary_export_result = client_values_host_retained_input_current_reply_facts(js_arg_0)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
 }

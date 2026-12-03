@@ -157,7 +157,7 @@ pub fn client_program_model_provider_defaults_retained_capacity(
 }
 
 ///|
-#export_name("clientProgramModelProviderDefaultsResolutionCapacities")
+
 pub fn client_program_model_provider_defaults_resolution_capacities(
   original : @publication_host.ClientModelProviderDefaults,
   tokens : Int64?,
@@ -191,7 +191,7 @@ pub fn client_program_project_model_task_selection_construction_capacity(
 }
 
 ///|
-#export_name("clientProgramPublicModelTaskEnvironmentLimits")
+
 pub fn client_program_public_model_task_environment_limits(
   bytes : Int32,
   nodes : Int32,
@@ -219,7 +219,7 @@ pub fn client_program_public_model_task_environment_limits(
 }
 
 ///|
-#export_name("clientProgramPublicModelTaskEnvironmentConstructionCapacity")
+
 pub fn client_program_public_model_task_environment_construction_capacity(
   bytes : Int32,
   nodes : Int32,
@@ -249,4 +249,28 @@ pub fn client_program_project_model_task_selection_retained_capacity() -> @execu
     owned_wire_bytes: 0L,
   }
   client_check_environment_capacity(retained, retained)
+}
+
+///|
+#export_name("clientProgramModelProviderDefaultsResolutionCapacities")
+pub fn client_program_model_provider_defaults_resolution_capacities__js(js_arg_0 : @publication_host.ClientModelProviderDefaults, js_arg_1 : Int64?) -> FixedArray[@execution.ExecutionCapacity?] {
+  let js_boundary_export_result = client_program_model_provider_defaults_resolution_capacities(js_arg_0, js_arg_1)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramPublicModelTaskEnvironmentLimits")
+pub fn client_program_public_model_task_environment_limits__js(js_arg_0 : Int32, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : FixedArray[@check_environment.NormalizedPublicModelTask]) -> FixedArray[Int32]? {
+  let js_boundary_export_result = client_program_public_model_task_environment_limits(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5))
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("clientProgramPublicModelTaskEnvironmentConstructionCapacity")
+pub fn client_program_public_model_task_environment_construction_capacity__js(js_arg_0 : Int32, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : FixedArray[@check_environment.NormalizedPublicModelTask]) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_public_model_task_environment_construction_capacity(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5))
+  js_boundary_export_result
 }

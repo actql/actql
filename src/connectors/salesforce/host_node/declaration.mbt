@@ -22,7 +22,7 @@ pub fn salesforce_implementation(
 }
 
 ///|
-#export_name("salesforceGenerateStaticDeclaration")
+
 pub fn salesforce_generate_static_declaration(
   observation : @catalog.CatalogObservation,
   namespace_id : String,
@@ -98,7 +98,7 @@ pub fn salesforce_static_declaration_json(
 /// 0 create with payload `fields`, 1 create from a Result through
 /// `targets`/`sources`/`null_behaviors`, 2 update by Id of `fields`, 3 upsert
 /// on `key` of `fields`.
-#export_name("salesforcePrepareExecutionMapping")
+
 pub fn salesforce_prepare_execution_mapping(
   declaration : @catalog.StaticDeclaration,
   resource : String,
@@ -242,7 +242,7 @@ pub fn salesforce_write_value_refusal(
 ///|
 /// The declaration's Check Environment source evidence members, as
 /// `[schema snapshots, connector capabilities]` canonical texts.
-#export_name("salesforceSourceEvidenceMembers")
+
 pub fn salesforce_source_evidence_members(
   declaration : @catalog.StaticDeclaration,
 ) -> Array[Array[String]] raise SalesforceDeclarationBridgeIssue {
@@ -252,4 +252,28 @@ pub fn salesforce_source_evidence_members(
     _ => raise OutputLimit
   }
   [schemas, capabilities]
+}
+
+///|
+#export_name("salesforceGenerateStaticDeclaration")
+pub fn salesforce_generate_static_declaration__js(js_arg_0 : @catalog.CatalogObservation, js_arg_1 : String, js_arg_2 : String, js_arg_3 : String, js_arg_4 : String, js_arg_5 : String, js_arg_6 : String, js_arg_7 : Int32, js_arg_8 : String, js_arg_9 : String, js_arg_10 : String, js_arg_11 : String, js_arg_12 : String, js_arg_13 : String, js_arg_14 : @catalog.SalesforceImplementation, js_arg_15 : String, js_arg_16 : FixedArray[String], js_arg_17 : Int32, js_arg_18 : Int32, js_arg_19 : Int32) -> @catalog.StaticDeclaration raise SalesforceDeclarationBridgeIssue {
+  let js_boundary_export_result = salesforce_generate_static_declaration(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, Array::from_fixed_array(js_arg_16), js_arg_17, js_arg_18, js_arg_19)
+  js_boundary_export_result
+}
+
+///|
+#export_name("salesforcePrepareExecutionMapping")
+pub fn salesforce_prepare_execution_mapping__js(js_arg_0 : @catalog.StaticDeclaration, js_arg_1 : String, js_arg_2 : Int32, js_arg_3 : FixedArray[String], js_arg_4 : String, js_arg_5 : FixedArray[String], js_arg_6 : FixedArray[String], js_arg_7 : FixedArray[String], js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32) -> @catalog.ExecutionMapping raise SalesforceDeclarationBridgeIssue {
+  let js_boundary_export_result = salesforce_prepare_execution_mapping(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10)
+  js_boundary_export_result
+}
+
+///|
+#export_name("salesforceSourceEvidenceMembers")
+pub fn salesforce_source_evidence_members__js(js_arg_0 : @catalog.StaticDeclaration) -> FixedArray[FixedArray[String]] raise SalesforceDeclarationBridgeIssue {
+  let js_boundary_export_result = salesforce_source_evidence_members(js_arg_0)
+  {
+    let js_boundary_collection_0 = js_boundary_export_result
+    FixedArray::makei(js_boundary_collection_0.length(), js_boundary_index_1 => FixedArray::from_array(js_boundary_collection_0[js_boundary_index_1][:]))
+  }
 }

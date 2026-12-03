@@ -138,7 +138,7 @@ pub fn client_program_capture_limits(
 }
 
 ///|
-#export_name("clientProgramPrepareChainValidation")
+
 pub fn client_program_prepare_chain_validation(
   capture : @client_local_host.ClientProgramCapture,
   definition : @publication.PublicationContract,
@@ -265,7 +265,7 @@ pub fn client_program_cancel_snapshot(
 }
 
 ///|
-#export_name("clientProgramIssueCapturedPublicationInvocation")
+
 pub fn client_program_issue_captured_publication_invocation(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -330,4 +330,18 @@ pub fn client_program_issue_node_values_installed_retention(
     owner, prepared, request, retention, policy, available, deletion, deletion, metadata,
     metadata_delete, clock, max_bytes, max_nodes, max_depth,
   )
+}
+
+///|
+#export_name("clientProgramPrepareChainValidation")
+pub fn client_program_prepare_chain_validation__js(js_arg_0 : @client_local_host.ClientProgramCapture, js_arg_1 : @publication.PublicationContract, js_arg_2 : @publication.PublicationContract, js_arg_3 : FixedArray[@publication.PublicationContract], js_arg_4 : FixedArray[@publication.PublicationContract], js_arg_5 : @publication.PublicationContract, js_arg_6 : @publication.PublicationContract, js_arg_7 : @publication.PublicationContract) -> Result[@client_local_host.ClientProgramValidation, @client_local_host.ClientProgramValidationIssue] {
+  let js_boundary_export_result = client_program_prepare_chain_validation(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramIssueCapturedPublicationInvocation")
+pub fn client_program_issue_captured_publication_invocation__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientProgram, js_arg_2 : @publication_host.ClientCompiledRun, js_arg_3 : @publication.PublicationContract, js_arg_4 : FixedArray[@query.CapturedInputSource], js_arg_5 : FixedArray[@query.CapturedSourceRelationIdentity], js_arg_6 : FixedArray[@planning.QueryRequirement], js_arg_7 : FixedArray[@publication.RunEvidenceValue], js_arg_8 : FixedArray[@publication.RunEvidenceValue], js_arg_9 : @publication_host.ClientKeyedLookupObservation?, js_arg_10 : String, js_arg_11 : String, js_arg_12 : String, js_arg_13 : String, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32) -> Result[(@publication.RunEvidenceValue, @publication.PublicationContract), @client_local_host.ClientClosedValuesPreparationIssue] {
+  let js_boundary_export_result = client_program_issue_captured_publication_invocation(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), Array::from_fixed_array(js_arg_8), js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16)
+  js_boundary_export_result
 }

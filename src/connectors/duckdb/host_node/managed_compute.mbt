@@ -161,7 +161,7 @@ pub fn managed_strategy_occurrence_sql(run : ManagedComputeNodeRun) -> String? {
 }
 
 ///|
-#export_name("managedStrategySelection")
+
 pub fn managed_strategy_selection(
   run : ManagedComputeNodeRun,
   rows : Array[Int32],
@@ -776,4 +776,11 @@ pub fn managed_strategy_failure_retry_action(
   @duckdb_driver.managed_duckdb_failure_retry_progress_action_code(
     progress, native_pending, output_pending,
   )
+}
+
+///|
+#export_name("managedStrategySelection")
+pub fn managed_strategy_selection__js(js_arg_0 : ManagedComputeNodeRun, js_arg_1 : FixedArray[Int32]) -> @execution.ManagedViewSelection[Int32] raise NodeHostFailure {
+  let js_boundary_export_result = managed_strategy_selection(js_arg_0, Array::from_fixed_array(js_arg_1))
+  js_boundary_export_result
 }

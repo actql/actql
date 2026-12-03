@@ -66,7 +66,7 @@ pub fn client_values_host_effect_preview_semantic_identity(
 ///|
 /// The existing owner derives the final Receipt from the actual computation,
 /// captured Run and admitted original Effect receipts, never from task progress.
-#export_name("clientValuesHostIssueEffectfulFinalRunReceipt")
+
 pub fn client_values_host_issue_effectful_final_run_receipt(
   run_definition : @publication.PublicationContract,
   computation_receipt : @publication.PublicationContract,
@@ -90,7 +90,7 @@ pub fn client_values_host_issue_effectful_final_run_receipt(
 ///|
 /// Validate the complete Effectful chain and Result evidence before the
 /// existing Store CAS. Validation is neither the CAS nor its acknowledgement.
-#export_name("clientValuesHostValidateEffectfulPublicationCommit")
+
 pub fn client_values_host_validate_effectful_publication_commit(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -142,7 +142,7 @@ pub fn client_values_host_validate_effectful_publication_commit(
 ///|
 /// Retain the existing complete chain/outcome admission, not an adapter Bool
 /// or a reissued final Receipt. Current authority and physical CAS stay separate.
-#export_name("clientValuesHostAdmitEffectfulFinalRunEvidence")
+
 pub fn client_values_host_admit_effectful_final_run_evidence(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -245,7 +245,7 @@ pub fn client_values_host_effectful_final_run_failed_state(
 ///|
 /// The returned original index is checked immutable publication DATA, never
 /// an observation that the Store committed it or released physical resources.
-#export_name("clientValuesHostValidateRetainedEffectfulPublicationCommit")
+
 pub fn client_values_host_validate_retained_effectful_publication_commit(
   value : @publication.EffectfulFinalRunEvidence,
   bindings : Array[@publication.PublicationContract],
@@ -299,7 +299,7 @@ pub fn client_values_host_admit_original_result_occurrence_evidence(
 }
 
 ///|
-#export_name("clientValuesHostIssueEffectSucceededRunStateWire")
+
 pub fn client_values_host_issue_effect_succeeded_run_state_wire(
   prepared : @host.PreparedClientEffectComputation,
   allowed : @host.ClientEffectAllowedRun,
@@ -333,4 +333,39 @@ pub fn client_values_host_issue_effect_succeeded_run_state_wire(
     reasons,
     result_observed_at,
   )
+}
+
+///|
+#export_name("clientValuesHostIssueEffectfulFinalRunReceipt")
+pub fn client_values_host_issue_effectful_final_run_receipt__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : @publication.PublicationContract, js_arg_3 : @publication.EffectPreviewIdentity, js_arg_4 : String, js_arg_5 : FixedArray[String], js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32) -> Result[@publication.PublicationContract, @publication.EffectfulFinalReceiptIssuanceIssue] {
+  let js_boundary_export_result = client_values_host_issue_effectful_final_run_receipt(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5), js_arg_6, js_arg_7, js_arg_8)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostValidateEffectfulPublicationCommit")
+pub fn client_values_host_validate_effectful_publication_commit__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : FixedArray[@publication.PublicationContract], js_arg_3 : FixedArray[@publication.PublicationContract], js_arg_4 : FixedArray[@publication.PublicationContract], js_arg_5 : FixedArray[@publication.PublicationContract], js_arg_6 : FixedArray[@publication.PublicationContract], js_arg_7 : FixedArray[@publication.PublicationContract], js_arg_8 : @publication.PublicationContract, js_arg_9 : @publication.PublicationContract, js_arg_10 : @publication.PublicationContract, js_arg_11 : @publication.EffectPreviewIdentity, js_arg_12 : String, js_arg_13 : FixedArray[String], js_arg_14 : @publication.PublicationContract, js_arg_15 : @publication.PublicationContract, js_arg_16 : @publication.PublicationContract, js_arg_17 : @publication.PublicationContract, js_arg_18 : Int32, js_arg_19 : Int32, js_arg_20 : Int32) -> Result[Unit, @publication.EffectfulPublicationCommitIssue] {
+  let js_boundary_export_result = client_values_host_validate_effectful_publication_commit(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, Array::from_fixed_array(js_arg_13), js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19, js_arg_20)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostAdmitEffectfulFinalRunEvidence")
+pub fn client_values_host_admit_effectful_final_run_evidence__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : FixedArray[@publication.PublicationContract], js_arg_3 : FixedArray[@publication.PublicationContract], js_arg_4 : FixedArray[@publication.PublicationContract], js_arg_5 : FixedArray[@publication.PublicationContract], js_arg_6 : FixedArray[@publication.PublicationContract], js_arg_7 : @publication.PublicationContract, js_arg_8 : @publication.PublicationContract, js_arg_9 : @publication.PublicationContract, js_arg_10 : @publication.EffectPreviewIdentity, js_arg_11 : String, js_arg_12 : FixedArray[String], js_arg_13 : @publication.PublicationContract, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32) -> Result[@publication.EffectfulFinalRunEvidence, @publication.EffectfulPublicationCommitIssue] {
+  let js_boundary_export_result = client_values_host_admit_effectful_final_run_evidence(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, Array::from_fixed_array(js_arg_12), js_arg_13, js_arg_14, js_arg_15, js_arg_16)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostValidateRetainedEffectfulPublicationCommit")
+pub fn client_values_host_validate_retained_effectful_publication_commit__js(js_arg_0 : @publication.EffectfulFinalRunEvidence, js_arg_1 : FixedArray[@publication.PublicationContract], js_arg_2 : @publication.PublicationContract, js_arg_3 : @publication.PublicationContract, js_arg_4 : @publication.PublicationContract) -> Result[@publication.PublicationContract, @publication.EffectfulPublicationCommitIssue] {
+  let js_boundary_export_result = client_values_host_validate_retained_effectful_publication_commit(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostIssueEffectSucceededRunStateWire")
+pub fn client_values_host_issue_effect_succeeded_run_state_wire__js(js_arg_0 : @host.PreparedClientEffectComputation, js_arg_1 : @host.ClientEffectAllowedRun, js_arg_2 : @publication.PublicationContract, js_arg_3 : @publication.EffectfulFinalRunEvidence, js_arg_4 : String, js_arg_5 : FixedArray[String], js_arg_6 : FixedArray[String], js_arg_7 : FixedArray[String], js_arg_8 : FixedArray[String]) -> String? {
+  let js_boundary_export_result = client_values_host_issue_effect_succeeded_run_state_wire(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), Array::from_fixed_array(js_arg_8))
+  js_boundary_export_result
 }

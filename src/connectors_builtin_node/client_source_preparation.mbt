@@ -413,7 +413,7 @@ pub(all) enum ClientSourceComputationBridgeOutcome {
 }
 
 ///|
-#export_name("clientProgramPrepareSourceComputationWithParameters")
+
 pub fn client_program_prepare_source_computation_with_parameters(
   document : String,
   format : String,
@@ -434,7 +434,7 @@ pub fn client_program_prepare_source_computation_with_parameters(
 /// A new public Source selects its primary in the same Common frontend.
 /// The original entry above retains the explicit historical answer recipe;
 /// neither entry renames an admitted or saved Program.
-#export_name("clientProgramPreparePublicSourceComputationWithParameters")
+
 pub fn client_program_prepare_public_source_computation_with_parameters(
   document : String,
   format : String,
@@ -601,4 +601,18 @@ pub fn client_program_source_computation_effect(
     SourcePure(_) => None
     SourceEffect(value) => Some(value)
   }
+}
+
+///|
+#export_name("clientProgramPrepareSourceComputationWithParameters")
+pub fn client_program_prepare_source_computation_with_parameters__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : @program_check.CheckEnvironment, js_arg_3 : String, js_arg_4 : String?, js_arg_5 : String?, js_arg_6 : Bool, js_arg_7 : FixedArray[@context.StageCapacityInput]) -> ClientSourceComputationBridgeOutcome {
+  let js_boundary_export_result = client_program_prepare_source_computation_with_parameters(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, Array::from_fixed_array(js_arg_7))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPreparePublicSourceComputationWithParameters")
+pub fn client_program_prepare_public_source_computation_with_parameters__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : @program_check.CheckEnvironment, js_arg_3 : String, js_arg_4 : String?, js_arg_5 : String?, js_arg_6 : Bool, js_arg_7 : FixedArray[@context.StageCapacityInput]) -> ClientSourceComputationBridgeOutcome {
+  let js_boundary_export_result = client_program_prepare_public_source_computation_with_parameters(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, Array::from_fixed_array(js_arg_7))
+  js_boundary_export_result
 }

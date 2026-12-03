@@ -39,9 +39,19 @@ pub fn google_service_account_token_response_lifetime_seconds(
 }
 
 ///|
-#export_name("googleServiceAccountTokenResponseScopes")
+
 pub fn google_service_account_token_response_scopes(
   response : @catalog.TokenResponse,
 ) -> Array[String]? {
   @catalog.token_response_scopes(response)
+}
+
+///|
+#export_name("googleServiceAccountTokenResponseScopes")
+pub fn google_service_account_token_response_scopes__js(js_arg_0 : @catalog.TokenResponse) -> FixedArray[String]? {
+  let js_boundary_export_result = google_service_account_token_response_scopes(js_arg_0)
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
 }

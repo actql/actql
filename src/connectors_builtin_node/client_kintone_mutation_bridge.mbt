@@ -2,7 +2,7 @@
 // prepare DATA; no opaque grant, current authority or Effect is reconstructed.
 
 ///|
-#export_name("clientProgramKintoneProjectRecordPage")
+
 pub fn client_program_kintone_project_record_page(
   bytes : Bytes,
   catalog : @kintone_catalog.FormFieldCatalog,
@@ -51,7 +51,7 @@ pub fn client_program_kintone_original_record_target(
 }
 
 ///|
-#export_name("clientProgramKintoneDeleteRequest")
+
 pub fn client_program_kintone_delete_request(
   targets : Array[@kintone_catalog.OriginalRecordTarget],
   limits : @kintone_catalog.RecordMutationLimits,
@@ -258,7 +258,7 @@ pub fn client_program_kintone_write_limits(
 }
 
 ///|
-#export_name("clientProgramKintoneWriteValues")
+
 pub fn client_program_kintone_write_values(
   catalog : @kintone_catalog.FormFieldCatalog,
   values : Array[(String, @admitted.CheckedValue)],
@@ -271,7 +271,7 @@ pub fn client_program_kintone_write_values(
 }
 
 ///|
-#export_name("clientProgramKintoneCreateRequest")
+
 pub fn client_program_kintone_create_request(
   catalog : @kintone_catalog.FormFieldCatalog,
   records : Array[@kintone_catalog.RecordWriteValues],
@@ -332,7 +332,7 @@ pub fn client_program_kintone_create_response_request(
 }
 
 ///|
-#export_name("clientProgramKintoneCreateResponseRecords")
+
 pub fn client_program_kintone_create_response_records(
   response : @kintone_catalog.RecordCreateAcknowledgement,
 ) -> Array[(String, String)] {
@@ -340,7 +340,7 @@ pub fn client_program_kintone_create_response_records(
 }
 
 ///|
-#export_name("clientProgramKintoneUpdateRequest")
+
 pub fn client_program_kintone_update_request(
   records : Array[
     (@kintone_catalog.OriginalRecordTarget, @kintone_catalog.RecordWriteValues),
@@ -402,7 +402,7 @@ pub fn client_program_kintone_update_response_request(
 }
 
 ///|
-#export_name("clientProgramKintoneUpdateResponseRecords")
+
 pub fn client_program_kintone_update_response_records(
   response : @kintone_catalog.RecordUpdateAcknowledgement,
 ) -> Array[(String, String)] {
@@ -445,7 +445,7 @@ pub fn client_program_kintone_checked_record_page(
 }
 
 ///|
-#export_name("clientProgramKintoneCheckedColumns")
+
 pub fn client_program_kintone_checked_columns(
   page : @kintone_catalog.CheckedRecordPage,
 ) -> Array[String] {
@@ -453,9 +453,75 @@ pub fn client_program_kintone_checked_columns(
 }
 
 ///|
-#export_name("clientProgramKintoneCheckedRows")
+
 pub fn client_program_kintone_checked_rows(
   page : @kintone_catalog.CheckedRecordPage,
 ) -> Array[Array[@admitted.CheckedValue]] {
   @kintone_catalog.checked_record_rows(page)
+}
+
+///|
+#export_name("clientProgramKintoneProjectRecordPage")
+pub fn client_program_kintone_project_record_page__js(js_arg_0 : Bytes, js_arg_1 : @kintone_catalog.FormFieldCatalog, js_arg_2 : FixedArray[String], js_arg_3 : @kintone_catalog.RecordPageLimits) -> Result[@kintone_catalog.OriginalRecordPage, @kintone_catalog.RecordPageIssue] {
+  let js_boundary_export_result = client_program_kintone_project_record_page(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramKintoneDeleteRequest")
+pub fn client_program_kintone_delete_request__js(js_arg_0 : FixedArray[@kintone_catalog.OriginalRecordTarget], js_arg_1 : @kintone_catalog.RecordMutationLimits) -> Result[@kintone_catalog.RecordDeleteRequest, @kintone_catalog.RecordMutationIssue] {
+  let js_boundary_export_result = client_program_kintone_delete_request(Array::from_fixed_array(js_arg_0), js_arg_1)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramKintoneWriteValues")
+pub fn client_program_kintone_write_values__js(js_arg_0 : @kintone_catalog.FormFieldCatalog, js_arg_1 : FixedArray[(String, @admitted.CheckedValue)], js_arg_2 : @kintone_catalog.RecordWriteLimits) -> Result[@kintone_catalog.RecordWriteValues, @kintone_catalog.RecordWriteIssue] {
+  let js_boundary_export_result = client_program_kintone_write_values(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramKintoneCreateRequest")
+pub fn client_program_kintone_create_request__js(js_arg_0 : @kintone_catalog.FormFieldCatalog, js_arg_1 : FixedArray[@kintone_catalog.RecordWriteValues], js_arg_2 : @kintone_catalog.RecordMutationLimits) -> Result[@kintone_catalog.RecordCreateRequest, @kintone_catalog.RecordMutationIssue] {
+  let js_boundary_export_result = client_program_kintone_create_request(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramKintoneCreateResponseRecords")
+pub fn client_program_kintone_create_response_records__js(js_arg_0 : @kintone_catalog.RecordCreateAcknowledgement) -> FixedArray[(String, String)] {
+  let js_boundary_export_result = client_program_kintone_create_response_records(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramKintoneUpdateRequest")
+pub fn client_program_kintone_update_request__js(js_arg_0 : FixedArray[(@kintone_catalog.OriginalRecordTarget, @kintone_catalog.RecordWriteValues)], js_arg_1 : @kintone_catalog.RecordMutationLimits) -> Result[@kintone_catalog.RecordUpdateRequest, @kintone_catalog.RecordMutationIssue] {
+  let js_boundary_export_result = client_program_kintone_update_request(Array::from_fixed_array(js_arg_0), js_arg_1)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramKintoneUpdateResponseRecords")
+pub fn client_program_kintone_update_response_records__js(js_arg_0 : @kintone_catalog.RecordUpdateAcknowledgement) -> FixedArray[(String, String)] {
+  let js_boundary_export_result = client_program_kintone_update_response_records(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramKintoneCheckedColumns")
+pub fn client_program_kintone_checked_columns__js(js_arg_0 : @kintone_catalog.CheckedRecordPage) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_kintone_checked_columns(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramKintoneCheckedRows")
+pub fn client_program_kintone_checked_rows__js(js_arg_0 : @kintone_catalog.CheckedRecordPage) -> FixedArray[FixedArray[@admitted.CheckedValue]] {
+  let js_boundary_export_result = client_program_kintone_checked_rows(js_arg_0)
+  {
+    let js_boundary_collection_0 = js_boundary_export_result
+    FixedArray::makei(js_boundary_collection_0.length(), js_boundary_index_1 => FixedArray::from_array(js_boundary_collection_0[js_boundary_index_1][:]))
+  }
 }

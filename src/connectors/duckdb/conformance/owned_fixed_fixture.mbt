@@ -406,7 +406,7 @@ pub fn owned_fixed_managed_input(
 }
 
 ///|
-#export_name("ownedFixedManagedInputUsage")
+
 pub fn owned_fixed_managed_input_usage(
   value : OwnedFixedFixture,
   input : @execution.ManagedProducerRead[Int32],
@@ -428,7 +428,7 @@ pub fn owned_fixed_managed_input_usage(
 
 ///|
 /// Conditional metadata only; this helper does not issue an executed take.
-#export_name("managedSelectedTextMeasurements")
+
 pub fn managed_selected_text_measurements(
   value : OwnedFixedFixture,
   output : @execution.ManagedCompletedOutput[Int32],
@@ -556,7 +556,7 @@ pub fn managed_fixed_query_parameter(
 }
 
 ///|
-#export_name("managedColumnMeasurement")
+
 pub fn managed_column_measurement(
   input : @execution.ManagedProducerRead[Int32],
 ) -> Array[Int32] {
@@ -603,7 +603,7 @@ pub fn managed_filter_occurrence_sql(
 }
 
 ///|
-#export_name("managedFilterSelection")
+
 pub fn managed_filter_selection(
   query : @duckdb.ManagedFixedQuery[Int32],
   rows : Array[Int32],
@@ -677,7 +677,7 @@ pub fn managed_fixed_query_matches(
 }
 
 ///|
-#export_name("managedFixedQuerySql")
+
 pub fn managed_fixed_query_sql(
   query : @duckdb.ManagedFixedQuery[Int32],
 ) -> Array[String] {
@@ -1067,4 +1067,39 @@ pub fn owned_fixed_abort(value : OwnedFixedFixture) -> Unit {
   value.receipt = None
   value.measured = None
   value.demand = None
+}
+
+///|
+#export_name("ownedFixedManagedInputUsage")
+pub fn owned_fixed_managed_input_usage__js(js_arg_0 : OwnedFixedFixture, js_arg_1 : @execution.ManagedProducerRead[Int32]) -> FixedArray[Int32] {
+  let js_boundary_export_result = owned_fixed_managed_input_usage(js_arg_0, js_arg_1)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("managedSelectedTextMeasurements")
+pub fn managed_selected_text_measurements__js(js_arg_0 : OwnedFixedFixture, js_arg_1 : @execution.ManagedCompletedOutput[Int32], js_arg_2 : FixedArray[Int32]) -> FixedArray[Int32] raise {
+  let js_boundary_export_result = managed_selected_text_measurements(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2))
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("managedColumnMeasurement")
+pub fn managed_column_measurement__js(js_arg_0 : @execution.ManagedProducerRead[Int32]) -> FixedArray[Int32] {
+  let js_boundary_export_result = managed_column_measurement(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("managedFilterSelection")
+pub fn managed_filter_selection__js(js_arg_0 : @duckdb.ManagedFixedQuery[Int32], js_arg_1 : FixedArray[Int32]) -> @execution.ManagedViewSelection[Int32] {
+  let js_boundary_export_result = managed_filter_selection(js_arg_0, Array::from_fixed_array(js_arg_1))
+  js_boundary_export_result
+}
+
+///|
+#export_name("managedFixedQuerySql")
+pub fn managed_fixed_query_sql__js(js_arg_0 : @duckdb.ManagedFixedQuery[Int32]) -> FixedArray[String] {
+  let js_boundary_export_result = managed_fixed_query_sql(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
 }

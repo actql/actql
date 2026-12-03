@@ -50,7 +50,7 @@ pub fn notion_read_row_json(
 }
 
 ///|
-#export_name("notionReadPageRowsJson")
+
 pub fn notion_read_page_rows_json(
   binding : @catalog.NotionDataSourceReadContracts,
   page : @catalog.OriginalNotionQueryPage,
@@ -77,4 +77,11 @@ pub fn notion_read_page_rows_json(
     max_nodes,
     max_depth,
   )
+}
+
+///|
+#export_name("notionReadPageRowsJson")
+pub fn notion_read_page_rows_json__js(js_arg_0 : @catalog.NotionDataSourceReadContracts, js_arg_1 : @catalog.OriginalNotionQueryPage, js_arg_2 : FixedArray[@catalog.NotionReadRow], js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32) -> Result[String, @catalog.NotionReadRowIssue] {
+  let js_boundary_export_result = notion_read_page_rows_json(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+  js_boundary_export_result
 }

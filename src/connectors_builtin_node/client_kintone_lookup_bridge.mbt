@@ -22,7 +22,7 @@ pub fn client_program_kintone_lookup_limits(
 }
 
 ///|
-#export_name("clientProgramKintoneLookupRequest")
+
 pub fn client_program_kintone_lookup_request(
   catalog : @kintone_catalog.FormFieldCatalog,
   key : String,
@@ -102,4 +102,11 @@ pub fn client_program_kintone_lookup_match(
   observed : @kintone_catalog.RecordLookupObservation,
 ) -> Result[Unit, @kintone_catalog.RecordLookupIssue] {
   @kintone_catalog.match_record_key_lookup(original, observed)
+}
+
+///|
+#export_name("clientProgramKintoneLookupRequest")
+pub fn client_program_kintone_lookup_request__js(js_arg_0 : @kintone_catalog.FormFieldCatalog, js_arg_1 : String, js_arg_2 : String, js_arg_3 : FixedArray[String], js_arg_4 : @kintone_catalog.RecordLookupLimits) -> Result[@kintone_catalog.RecordLookupRequest, @kintone_catalog.RecordLookupIssue] {
+  let js_boundary_export_result = client_program_kintone_lookup_request(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4)
+  js_boundary_export_result
 }

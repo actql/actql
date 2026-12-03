@@ -58,7 +58,7 @@ pub fn prepare_application_with_data(
 
 ///|
 #cfg(target="js")
-#export_name("applicationTaskManifest")
+
 pub fn application_task_manifest(
   program_json : String,
   environment_json : String,
@@ -77,7 +77,7 @@ pub fn application_task_manifest(
 
 ///|
 #cfg(target="js")
-#export_name("applicationTaskManifestDefault")
+
 pub fn application_task_manifest_default(
   program_json : String,
   environment_json : String,
@@ -104,7 +104,7 @@ pub fn application_acquisition(
 
 ///|
 #cfg(target="js")
-#export_name("applicationSelectAcquisition")
+
 pub fn application_select_acquisition(
   app : Application,
   query_json : String,
@@ -459,4 +459,28 @@ pub fn application_retained_task_estimate_dispatch_fixed(
     local_eligible,
     resident,
   )
+}
+
+///|
+#export_name("applicationTaskManifest")
+#cfg(target="js")
+pub fn application_task_manifest__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : String, js_arg_3 : String, js_arg_4 : DataProfile) -> FixedArray[@strategy.CheckedTaskIdentity] raise {
+  let js_boundary_export_result = application_task_manifest(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("applicationTaskManifestDefault")
+#cfg(target="js")
+pub fn application_task_manifest_default__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : String, js_arg_3 : String) -> FixedArray[@strategy.CheckedTaskIdentity] raise {
+  let js_boundary_export_result = application_task_manifest_default(js_arg_0, js_arg_1, js_arg_2, js_arg_3)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("applicationSelectAcquisition")
+#cfg(target="js")
+pub fn application_select_acquisition__js(js_arg_0 : Application, js_arg_1 : String, js_arg_2 : String, js_arg_3 : String, js_arg_4 : FixedArray[Int32]) -> ApplicationAcquisitionSelection raise {
+  let js_boundary_export_result = application_select_acquisition(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4))
+  js_boundary_export_result
 }

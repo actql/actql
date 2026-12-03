@@ -213,7 +213,7 @@ pub fn client_program_installed_effect_operation_controls_begin(
 // Forward the original provider-native Option/Array/tuple profile into the
 // existing Core JSON constructor owner. JavaScript supplies no ABI layout or
 // replacement quantities; this result is still constructor DATA only.
-#export_name("clientProgramInstalledStandardCreateConstructorCapacities")
+
 pub fn client_program_installed_standard_create_constructor_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -476,7 +476,7 @@ pub fn client_program_installed_effect_operation_empty_response_headers_extent_p
 }
 
 ///|
-#export_name("clientProgramInstalledEffectOperationResponseHeadersRequire")
+
 pub fn client_program_installed_effect_operation_response_headers_require(
   original : @client_local_host.ClientInstalledEffectOperationBorrow,
   selected_names : Array[String],
@@ -553,7 +553,7 @@ pub fn client_program_installed_effect_operation_ledger_open_begin(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectOperationLedgerFamilyBegin")
+
 pub fn client_program_installed_effect_operation_ledger_family_begin(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -645,7 +645,7 @@ pub fn client_program_installed_effect_dependency_sources_pin(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectStaticDependencyBodies")
+
 pub fn client_program_installed_effect_static_dependency_bodies(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -681,7 +681,7 @@ pub fn client_program_installed_effect_dependency_group_reserve(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectDependencyInventoryPrepare")
+
 pub fn client_program_installed_effect_dependency_inventory_prepare(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -743,7 +743,7 @@ pub fn client_program_installed_effect_dependency_capture_reserve(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectDependencyCaptureBegin")
+
 pub fn client_program_installed_effect_dependency_capture_begin(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -852,4 +852,55 @@ pub fn client_program_installed_local_file_store_observed_recovery_capacities(
   @client_local_host.installed_local_file_store_observed_recovery_capacities_fixed(
     bytes, nodes, depth,
   )
+}
+
+///|
+#export_name("clientProgramInstalledStandardCreateConstructorCapacities")
+pub fn client_program_installed_standard_create_constructor_capacities__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?) -> Result[FixedArray[@execution.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_standard_create_constructor_capacities(match js_arg_0 {
+    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
+    None => None
+  })
+  match js_boundary_export_result {
+    Ok(js_boundary_success_1) => Ok(FixedArray::from_array(js_boundary_success_1[:]))
+    Err(js_boundary_error_2) => Err(js_boundary_error_2)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledEffectOperationResponseHeadersRequire")
+pub fn client_program_installed_effect_operation_response_headers_require__js(js_arg_0 : @client_local_host.ClientInstalledEffectOperationBorrow, js_arg_1 : FixedArray[String], js_arg_2 : Int32) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_operation_response_headers_require(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectOperationLedgerFamilyBegin")
+pub fn client_program_installed_effect_operation_ledger_family_begin__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientEffectComputation, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @client_local_host.ClientInstalledEffectManagedPlan, js_arg_4 : FixedArray[Int32], js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_operation_ledger_family_begin(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4), js_arg_5, js_arg_6, js_arg_7, js_arg_8)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectStaticDependencyBodies")
+pub fn client_program_installed_effect_static_dependency_bodies__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientEffectComputation, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @client_local_host.ClientInstalledEffectManagedPlan, js_arg_4 : @strategy.CapturedEffectInputs, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32) -> Result[FixedArray[(String, @program_check.CheckedLocalDependencyBody)], @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_static_dependency_bodies(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledEffectDependencyInventoryPrepare")
+pub fn client_program_installed_effect_dependency_inventory_prepare__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientEffectComputation, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @client_local_host.ClientInstalledEffectManagedPlan, js_arg_4 : FixedArray[String], js_arg_5 : FixedArray[String?], js_arg_6 : FixedArray[String], js_arg_7 : FixedArray[@publication_host.ClientEffectLocalResultArtifact], js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : FixedArray[@publication_host.ClientEffectLocalResultArtifact]) -> Result[String, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_dependency_inventory_prepare(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10, Array::from_fixed_array(js_arg_11))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectDependencyCaptureBegin")
+pub fn client_program_installed_effect_dependency_capture_begin__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientEffectComputation, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @client_local_host.ClientInstalledEffectManagedPlan, js_arg_4 : @publication.PublicationContract, js_arg_5 : @publication.PublicationContract, js_arg_6 : FixedArray[@publication.PublicationContract], js_arg_7 : FixedArray[@publication.PublicationContract], js_arg_8 : @publication.PublicationContract, js_arg_9 : @publication.PublicationContract, js_arg_10 : FixedArray[@publication.CapturedResultSnapshot], js_arg_11 : FixedArray[@publication.CapturedEffectSourceArtifact], js_arg_12 : FixedArray[@publication.CapturedLocalEffectSourceEvidence], js_arg_13 : FixedArray[@publication.PendingSourceStateAdvance], js_arg_14 : @publication.RunEvidenceValue, js_arg_15 : FixedArray[@publication.RunEvidenceValue], js_arg_16 : @publication.EffectPreviewIdentity, js_arg_17 : FixedArray[String], js_arg_18 : FixedArray[String], js_arg_19 : String, js_arg_20 : FixedArray[@publication.BoundContentGeneration], js_arg_21 : Int32, js_arg_22 : Int32, js_arg_23 : Int32) -> Result[@publication.CapturedRunIssuancePreparation, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_dependency_capture_begin(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, Array::from_fixed_array(js_arg_10), Array::from_fixed_array(js_arg_11), Array::from_fixed_array(js_arg_12), Array::from_fixed_array(js_arg_13), js_arg_14, Array::from_fixed_array(js_arg_15), js_arg_16, Array::from_fixed_array(js_arg_17), Array::from_fixed_array(js_arg_18), js_arg_19, Array::from_fixed_array(js_arg_20), js_arg_21, js_arg_22, js_arg_23)
+  js_boundary_export_result
 }

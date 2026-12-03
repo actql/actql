@@ -76,7 +76,7 @@ pub fn client_program_installed_effect_keyed_input_work_limit(
 }
 
 ///|
-#export_name("clientProgramStartInstalledEffectKeyedCaptureInput")
+
 pub fn client_program_start_installed_effect_keyed_capture_input(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -156,7 +156,7 @@ pub fn client_program_effect_single_keyed_acquisition(
 }
 
 ///|
-#export_name("clientProgramPrepareRequestEffectKeyedPlan")
+
 pub fn client_program_prepare_request_effect_keyed_plan(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -303,7 +303,7 @@ pub fn client_program_effect_keyed_source_unit_invocation(
 }
 
 ///|
-#export_name("clientProgramEffectKeyedSourceUnitMetadataBodies")
+
 pub fn client_program_effect_keyed_source_unit_metadata_bodies(
   value : @publication_host.ClientEffectKeyedSourceUnit,
 ) -> Array[(String, String, String)] {
@@ -311,7 +311,7 @@ pub fn client_program_effect_keyed_source_unit_metadata_bodies(
 }
 
 ///|
-#export_name("clientProgramEffectKeyedCachedDependencyBodies")
+
 pub fn client_program_effect_keyed_cached_dependency_bodies(
   original : @publication_host.ClientEffectKeyedOriginal,
   lookup : @publication_host.ClientKeyedLookupInput,
@@ -410,4 +410,35 @@ pub fn client_program_effect_keyed_generic_publication_input(
   @publication_host.finish_client_effect_keyed_generic_publication_input(
     parent, lookup, observed_at, max_bytes, max_nodes, max_depth,
   )
+}
+
+///|
+#export_name("clientProgramStartInstalledEffectKeyedCaptureInput")
+pub fn client_program_start_installed_effect_keyed_capture_input__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientEffectComputation, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @publication_host.ClientCompiledRun, js_arg_4 : @publication.PublicationContract, js_arg_5 : @publication_host.ClientEffectKeyedPlanGraph, js_arg_6 : @publication_host.ClientKeyedAcquisition, js_arg_7 : FixedArray[@client_row_source_host.RowSourceCapture], js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32) -> Result[@publication_host.ClientKeyedLookupInput, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_start_installed_effect_keyed_capture_input(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10, js_arg_11)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareRequestEffectKeyedPlan")
+pub fn client_program_prepare_request_effect_keyed_plan__js(js_arg_0 : @client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], js_arg_1 : ClientLocalPreparationInputOriginal, js_arg_2 : @publication_host.ClientKeyedAcquisition, js_arg_3 : @client_local_host.ClientInstalledSequenceContracts, js_arg_4 : FixedArray[@client_row_source_host.RowDeclaration]) -> ClientNodeReply[@publication_host.ClientEffectKeyedPlanGraph, @client_local_host.ClientRequestProgramPlanIssue] {
+  let js_boundary_export_result = client_program_prepare_request_effect_keyed_plan(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramEffectKeyedSourceUnitMetadataBodies")
+pub fn client_program_effect_keyed_source_unit_metadata_bodies__js(js_arg_0 : @publication_host.ClientEffectKeyedSourceUnit) -> FixedArray[(String, String, String)] {
+  let js_boundary_export_result = client_program_effect_keyed_source_unit_metadata_bodies(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramEffectKeyedCachedDependencyBodies")
+pub fn client_program_effect_keyed_cached_dependency_bodies__js(js_arg_0 : @publication_host.ClientEffectKeyedOriginal, js_arg_1 : @publication_host.ClientKeyedLookupInput, js_arg_2 : @publication.PublicationContract) -> FixedArray[@publication.CapturedEffectDependencyBody]? {
+  let js_boundary_export_result = client_program_effect_keyed_cached_dependency_bodies(js_arg_0, js_arg_1, js_arg_2)
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
 }

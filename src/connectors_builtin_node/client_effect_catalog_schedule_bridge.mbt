@@ -1,7 +1,7 @@
 ///|
 // Private registered scheduling only: keep checked policy DATA, defer only
 // immutable Catalog wires to the actual Run dependency inventory constructor.
-#export_name("clientProgramEffectPublicationPolicyBodiesDeferredCatalog")
+
 pub fn client_program_effect_publication_policy_bodies_deferred_catalog(
   value : @publication_host.PreparedClientEffectComputation,
   max_bytes : Int32,
@@ -42,4 +42,14 @@ pub fn client_program_keyed_lookup_declared_file_publication_input_deferred_cata
     native_completion=Some((recorded_at, now_ms)),
     defer_catalog=true,
   )
+}
+
+///|
+#export_name("clientProgramEffectPublicationPolicyBodiesDeferredCatalog")
+pub fn client_program_effect_publication_policy_bodies_deferred_catalog__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32) -> Result[FixedArray[(String, String, String)], @program_check.LocalDependencyBodyIssue] {
+  let js_boundary_export_result = client_program_effect_publication_policy_bodies_deferred_catalog(js_arg_0, js_arg_1, js_arg_2, js_arg_3)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
 }

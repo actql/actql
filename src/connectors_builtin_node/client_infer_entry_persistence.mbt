@@ -125,7 +125,7 @@ fn client_program_model_journal_capacity(
 }
 
 ///|
-#export_name("clientProgramVisitInferEntryJournalWrite")
+
 pub fn client_program_visit_infer_entry_journal_write(
   selected : @model.ModelCallEntryJournalWrite,
   maximum_words : Array[Double],
@@ -252,7 +252,7 @@ pub fn client_program_prepare_infer_settlement_journal_write(
 }
 
 ///|
-#export_name("clientProgramVisitInferSettlementJournalWrite")
+
 pub fn client_program_visit_infer_settlement_journal_write(
   selected : @infer_host.ModelCallSettlementJournalWrite,
   maximum_words : Array[Double],
@@ -318,4 +318,46 @@ pub fn client_program_observe_infer_entry_journal_write(
       selected, prepared, actual,
     )
   })
+}
+
+///|
+#export_name("clientProgramVisitInferEntryJournalWrite")
+pub fn client_program_visit_infer_entry_journal_write__js(js_arg_0 : @model.ModelCallEntryJournalWrite, js_arg_1 : FixedArray[Double], js_arg_2 : (String, String, Double, Double, Bytes) -> Bool, js_arg_3 : (String, String, (Bool, FixedArray[Double]) -> FixedArray[Double]) -> Bool, js_arg_4 : (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool {
+  let js_boundary_export_result = client_program_visit_infer_entry_journal_write(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, {
+    let js_boundary_callback_0 = js_arg_3
+    let js_boundary_callback_wrapper_1 = fn (js_boundary_argument_2 : String, js_boundary_argument_3 : String, js_boundary_argument_4 : (Bool, Array[Double]) -> Array[Double]) -> Bool {
+      let js_boundary_returned_5 = js_boundary_callback_0(js_boundary_argument_2, js_boundary_argument_3, {
+        let js_boundary_callback_6 = js_boundary_argument_4
+        let js_boundary_callback_wrapper_7 = fn (js_boundary_argument_8 : Bool, js_boundary_argument_9 : FixedArray[Double]) -> FixedArray[Double] {
+          let js_boundary_returned_10 = js_boundary_callback_6(js_boundary_argument_8, Array::from_fixed_array(js_boundary_argument_9))
+          FixedArray::from_array(js_boundary_returned_10[:])
+        }
+        js_boundary_callback_wrapper_7
+      })
+      js_boundary_returned_5
+    }
+    js_boundary_callback_wrapper_1
+  }, js_arg_4)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramVisitInferSettlementJournalWrite")
+pub fn client_program_visit_infer_settlement_journal_write__js(js_arg_0 : @infer_host.ModelCallSettlementJournalWrite, js_arg_1 : FixedArray[Double], js_arg_2 : (String, String, Double, Double, Bytes) -> Bool, js_arg_3 : (String, String, (Bool, FixedArray[Double]) -> FixedArray[Double]) -> Bool, js_arg_4 : (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool {
+  let js_boundary_export_result = client_program_visit_infer_settlement_journal_write(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, {
+    let js_boundary_callback_0 = js_arg_3
+    let js_boundary_callback_wrapper_1 = fn (js_boundary_argument_2 : String, js_boundary_argument_3 : String, js_boundary_argument_4 : (Bool, Array[Double]) -> Array[Double]) -> Bool {
+      let js_boundary_returned_5 = js_boundary_callback_0(js_boundary_argument_2, js_boundary_argument_3, {
+        let js_boundary_callback_6 = js_boundary_argument_4
+        let js_boundary_callback_wrapper_7 = fn (js_boundary_argument_8 : Bool, js_boundary_argument_9 : FixedArray[Double]) -> FixedArray[Double] {
+          let js_boundary_returned_10 = js_boundary_callback_6(js_boundary_argument_8, Array::from_fixed_array(js_boundary_argument_9))
+          FixedArray::from_array(js_boundary_returned_10[:])
+        }
+        js_boundary_callback_wrapper_7
+      })
+      js_boundary_returned_5
+    }
+    js_boundary_callback_wrapper_1
+  }, js_arg_4)
+  js_boundary_export_result
 }

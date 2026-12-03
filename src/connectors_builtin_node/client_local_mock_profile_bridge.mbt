@@ -36,7 +36,7 @@ pub fn client_program_local_mock_account_profile_known(
 }
 
 ///|
-#export_name("clientProgramLocalMockAccountConfiguration")
+
 pub fn client_program_local_mock_account_configuration(
   account_id : String,
   principal : String,
@@ -60,7 +60,7 @@ pub fn client_program_local_mock_account_configuration(
 }
 
 ///|
-#export_name("clientProgramLocalMockAccountInventoryPrepared")
+
 pub fn client_program_local_mock_account_inventory_prepared(
   control_connection : String,
   sources : Array[(String, String)],
@@ -86,7 +86,7 @@ pub fn client_program_local_mock_account_inventory_prepared(
 }
 
 ///|
-#export_name("clientProgramLocalMockAccountConfigurationPrepared")
+
 pub fn client_program_local_mock_account_configuration_prepared(
   account_id : String,
   principal : String,
@@ -123,7 +123,7 @@ pub fn client_program_local_mock_account_configuration_prepared(
 ///|
 /// Admit the SAME Read's constructor envelope before key generation. True is
 /// only that actual preparation callback's result, not policy/Allow/adoption.
-#export_name("clientProgramLocalMockAccountBeforeSigningPrepared")
+
 pub fn client_program_local_mock_account_before_signing_prepared(
   account_id : String,
   principal : String,
@@ -161,7 +161,7 @@ pub fn client_program_local_mock_account_before_signing_prepared(
 
 ///|
 /// Additive String DATA projection; the existing inventory Unit ABI is intact.
-#export_name("clientProgramLocalMockAccountControlConnectionPrepared")
+
 pub fn client_program_local_mock_account_control_connection_prepared(
   preferred : String,
   saved_profile : (String, String, String)?,
@@ -204,4 +204,39 @@ pub fn client_program_local_mock_account_control_connection_prepared(
       prepare(r, e)
     },
   )
+}
+
+///|
+#export_name("clientProgramLocalMockAccountConfiguration")
+pub fn client_program_local_mock_account_configuration__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : String, js_arg_3 : FixedArray[(String, String)], js_arg_4 : FixedArray[String], js_arg_5 : (String, String)?, js_arg_6 : (String, String)?, js_arg_7 : String?) -> Result[String, @authorization.LocalMockProfileIssue] {
+  let js_boundary_export_result = client_program_local_mock_account_configuration(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramLocalMockAccountInventoryPrepared")
+pub fn client_program_local_mock_account_inventory_prepared__js(js_arg_0 : String, js_arg_1 : FixedArray[(String, String)], js_arg_2 : FixedArray[String], js_arg_3 : (String, String)?, js_arg_4 : FixedArray[(String, String)], js_arg_5 : (Int64, Int64) -> Bool) -> Result[Unit, @authorization.LocalMockProfileIssue]? {
+  let js_boundary_export_result = client_program_local_mock_account_inventory_prepared(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), js_arg_3, Array::from_fixed_array(js_arg_4), js_arg_5)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramLocalMockAccountConfigurationPrepared")
+pub fn client_program_local_mock_account_configuration_prepared__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : String, js_arg_3 : FixedArray[(String, String)], js_arg_4 : FixedArray[String], js_arg_5 : (String, String)?, js_arg_6 : FixedArray[(String, String)], js_arg_7 : String?, js_arg_8 : (Int64, Int64) -> Bool) -> Result[String, @authorization.LocalMockProfileIssue]? {
+  let js_boundary_export_result = client_program_local_mock_account_configuration_prepared(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), js_arg_5, Array::from_fixed_array(js_arg_6), js_arg_7, js_arg_8)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramLocalMockAccountBeforeSigningPrepared")
+pub fn client_program_local_mock_account_before_signing_prepared__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : String, js_arg_3 : FixedArray[(String, String)], js_arg_4 : FixedArray[String], js_arg_5 : (String, String)?, js_arg_6 : FixedArray[(String, String)], js_arg_7 : Int32, js_arg_8 : (Int64, Int64) -> Bool) -> Bool {
+  let js_boundary_export_result = client_program_local_mock_account_before_signing_prepared(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), js_arg_5, Array::from_fixed_array(js_arg_6), js_arg_7, js_arg_8)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramLocalMockAccountControlConnectionPrepared")
+pub fn client_program_local_mock_account_control_connection_prepared__js(js_arg_0 : String, js_arg_1 : (String, String, String)?, js_arg_2 : String?, js_arg_3 : FixedArray[(String, String)], js_arg_4 : FixedArray[(String, String)], js_arg_5 : (Int64, Int64) -> Bool) -> Result[String, @authorization.LocalMockProfileIssue]? {
+  let js_boundary_export_result = client_program_local_mock_account_control_connection_prepared(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), js_arg_5)
+  js_boundary_export_result
 }

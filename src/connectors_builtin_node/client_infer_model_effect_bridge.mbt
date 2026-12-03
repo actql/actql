@@ -44,7 +44,7 @@ pub fn client_program_original_model_observation_coordinates(
 }
 
 ///|
-#export_name("clientProgramOriginalModelAcquiredEffectEvidence")
+
 pub fn client_program_original_model_acquired_effect_evidence(
   value : @infer_host.LocalModelObservation,
   retention : @publication.PublicationContract,
@@ -143,7 +143,7 @@ pub fn client_program_original_model_acquired_effect_scope(
 }
 
 ///|
-#export_name("clientProgramOriginalModelAcquiredEffectSources")
+
 pub fn client_program_original_model_acquired_effect_sources(
   value : @publication_host.ClientEffectModelAcquiredEvidence,
 ) -> Array[@publication_host.ClientEffectAcquiredEvidence] {
@@ -159,7 +159,7 @@ pub fn client_program_original_model_acquired_effect_lookup_barrier(
 }
 
 ///|
-#export_name("clientProgramOriginalModelAcquiredLookupDependencyBodies")
+
 pub fn client_program_original_model_acquired_lookup_dependency_bodies(
   value : @publication_host.ClientEffectModelAcquiredEvidence,
 ) -> Result[
@@ -280,7 +280,7 @@ pub fn client_program_infer_model_observation_capacity(
 }
 
 ///|
-#export_name("clientProgramOriginalModelObservationInputBodies")
+
 pub fn client_program_original_model_observation_input_bodies(
   value : @infer_host.LocalModelObservation,
 ) -> Array[(String, String, String)]? {
@@ -326,7 +326,7 @@ pub fn client_program_infer_model_identity_receipt_cancel(
 ///|
 /// Borrow the original Scope import bodies retained by this Model; no final
 /// Run inputs, re-admission or replacement Result Artifact are synthesized.
-#export_name("clientProgramOriginalModelAcquiredScopeImportBodies")
+
 pub fn client_program_original_model_acquired_scope_import_bodies(
   value : @publication_host.ClientEffectModelAcquiredEvidence,
 ) -> Array[(String, String, String)] {
@@ -537,7 +537,7 @@ pub fn client_program_prepare_installed_effect_model_unit_artifact(
 }
 
 ///|
-#export_name("clientProgramPreconsumerModelUnitDependencyBodies")
+
 pub fn client_program_preconsumer_model_unit_dependency_bodies(
   value : @infer_host.PreconsumerModelUnitEvidence,
 ) -> Result[
@@ -562,5 +562,56 @@ pub fn client_program_bind_preconsumer_model_unit_observation(
   match @infer_host.bind_preconsumer_model_unit_observation(binding, original) {
     Some(value) => Ok(value)
     None => Err(ForeignOwner)
+  }
+}
+
+///|
+#export_name("clientProgramOriginalModelAcquiredEffectEvidence")
+pub fn client_program_original_model_acquired_effect_evidence__js(js_arg_0 : @infer_host.LocalModelObservation, js_arg_1 : @publication.PublicationContract, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : @publication_host.ClientEffectImportedEvidence?, js_arg_6 : FixedArray[@publication_host.ClientEffectAcquiredEvidence]) -> Result[@publication_host.ClientEffectModelAcquiredEvidence, @publication_host.ClientEffectAcquiredEvidenceIssue] {
+  let js_boundary_export_result = client_program_original_model_acquired_effect_evidence(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOriginalModelAcquiredEffectSources")
+pub fn client_program_original_model_acquired_effect_sources__js(js_arg_0 : @publication_host.ClientEffectModelAcquiredEvidence) -> FixedArray[@publication_host.ClientEffectAcquiredEvidence] {
+  let js_boundary_export_result = client_program_original_model_acquired_effect_sources(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramOriginalModelAcquiredLookupDependencyBodies")
+pub fn client_program_original_model_acquired_lookup_dependency_bodies__js(js_arg_0 : @publication_host.ClientEffectModelAcquiredEvidence) -> Result[FixedArray[(String, String, String)], @publication_host.ClientEffectLocalResultArtifactIssue] {
+  let js_boundary_export_result = client_program_original_model_acquired_lookup_dependency_bodies(js_arg_0)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramOriginalModelObservationInputBodies")
+pub fn client_program_original_model_observation_input_bodies__js(js_arg_0 : @infer_host.LocalModelObservation) -> FixedArray[(String, String, String)]? {
+  let js_boundary_export_result = client_program_original_model_observation_input_bodies(js_arg_0)
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("clientProgramOriginalModelAcquiredScopeImportBodies")
+pub fn client_program_original_model_acquired_scope_import_bodies__js(js_arg_0 : @publication_host.ClientEffectModelAcquiredEvidence) -> FixedArray[(String, String, String)] {
+  let js_boundary_export_result = client_program_original_model_acquired_scope_import_bodies(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramPreconsumerModelUnitDependencyBodies")
+pub fn client_program_preconsumer_model_unit_dependency_bodies__js(js_arg_0 : @infer_host.PreconsumerModelUnitEvidence) -> Result[FixedArray[(String, String, String)], @publication_host.ClientEffectLocalResultArtifactIssue] {
+  let js_boundary_export_result = client_program_preconsumer_model_unit_dependency_bodies(js_arg_0)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }

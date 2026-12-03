@@ -109,7 +109,7 @@ pub fn client_program_prepare_composed_infer_compute_suffix(
 }
 
 ///|
-#export_name("clientProgramCompileLocalInfers")
+
 pub fn client_program_compile_local_infers(
   prepared : @publication_host.PreparedClientProgram,
   graphs : Array[@publication_host.ClientInferPlanGraph],
@@ -142,7 +142,7 @@ pub fn client_program_compile_local_infers(
 }
 
 ///|
-#export_name("clientProgramStartCompleteInferObservationIssuance")
+
 pub fn client_program_start_complete_infer_observation_issuance(
   executions : Array[@infer_host.Execution],
   ledger : @resources.Ledger,
@@ -160,7 +160,7 @@ pub fn client_program_start_complete_infer_observation_issuance(
 ///|
 /// Complete inventories stay opaque across the installing adapter. No JSON
 /// metadata substitutes for the live generation or adopted Model slot owners.
-#export_name("clientProgramStartContentInferObservationIssuance")
+
 pub fn client_program_start_content_infer_observation_issuance(
   executions : Array[@infer_host.Execution],
   generations : Array[@publication_host.ClientSerializationGeneration],
@@ -178,7 +178,7 @@ pub fn client_program_start_content_infer_observation_issuance(
 }
 
 ///|
-#export_name("clientProgramOpenCapturedComposedInferHost")
+
 pub fn client_program_open_captured_composed_infer_host(
   prepared : @publication_host.PreparedClientProgram,
   source : @query.CapturedInputSource,
@@ -212,7 +212,7 @@ pub fn client_program_open_captured_composed_infer_host(
 ///|
 /// Source-free Mock components use the same admitted Run as their Local
 /// driver. Provider construction does not create a replacement Ledger.
-#export_name("clientProgramOpenInstalledManagedSourceFreeComposedInferHost")
+
 pub fn client_program_open_installed_managed_source_free_composed_infer_host(
   value : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -249,7 +249,7 @@ pub fn client_program_open_installed_managed_source_free_composed_infer_host(
 /// Both captured Sources and the Mock component borrow the already admitted
 /// Run. The Local driver remains the only scheduler; no scalar fallback or
 /// new resource parent is constructed by this provider connection.
-#export_name("clientProgramOpenMultiCapturedComposedInferHost")
+
 pub fn client_program_open_multi_captured_composed_infer_host(
   prepared : @publication_host.PreparedClientProgram,
   sources : Array[@query.CapturedInputSource],
@@ -554,7 +554,7 @@ pub fn client_program_admit_composed_infer_egress(
 }
 
 ///|
-#export_name("clientProgramStartComposedInferExecution")
+
 pub fn client_program_start_composed_infer_execution(
   occurrence : @publication_host.ClientInferOccurrence,
   graph : @publication_host.ClientInferPlanGraph,
@@ -577,7 +577,7 @@ pub fn client_program_start_composed_infer_execution(
 ///|
 /// Use the same bounded input owner as the Model component, without dispatch.
 /// Captured inputs must carry the matching admitted Source closure.
-#export_name("clientProgramStartComposedInferInput")
+
 pub fn client_program_start_composed_infer_input(
   occurrence : @publication_host.ClientInferOccurrence,
   prefix : @execution.GeneratedSequence,
@@ -646,7 +646,7 @@ pub fn client_program_advance_infer_root(
 }
 
 ///|
-#export_name("clientProgramComposedInferLocalProvider")
+
 pub fn client_program_composed_infer_local_provider(
   occurrence : @publication_host.ClientInferOccurrence,
   open : (Array[@local.ManagedProviderInput]) -> @infer_host.Execution?,
@@ -667,7 +667,7 @@ pub fn client_program_composed_infer_local_provider(
 }
 
 ///|
-#export_name("clientProgramComposedInferLocalProviderWithIo")
+
 pub fn client_program_composed_infer_local_provider_with_io(
   occurrence : @publication_host.ClientInferOccurrence,
   open : (Array[@local.ManagedProviderInput]) -> @infer_host.Execution?,
@@ -689,7 +689,7 @@ pub fn client_program_composed_infer_local_provider_with_io(
 }
 
 ///|
-#export_name("clientProgramGeneratedInferLocalProvider")
+
 pub fn client_program_generated_infer_local_provider(
   occurrence : @publication_host.ClientInferOccurrence,
   open : (Array[@local.ManagedProviderInput]) -> @infer_host.Execution?,
@@ -735,7 +735,7 @@ fn client_infer_local_provider(
 }
 
 ///|
-#export_name("clientProgramAdmitComposedInferSources")
+
 pub fn client_program_admit_composed_infer_sources(
   occurrence : @publication_host.ClientInferOccurrence,
   captures : Array[@query.CapturedInputSource],
@@ -785,7 +785,7 @@ pub fn client_program_admit_composed_infer_sources(
 }
 
 ///|
-#export_name("clientProgramOpenMultiCapturedInferEffectHost")
+
 pub fn client_program_open_multi_captured_infer_effect_host(
   prepared : @publication_host.PreparedClientEffectRun,
   sources : Array[@query.CapturedInputSource],
@@ -871,7 +871,7 @@ pub fn client_program_bind_infer_result_artifact_input(
 }
 
 ///|
-#export_name("clientProgramInferOccurrenceResultImports")
+
 pub fn client_program_infer_occurrence_result_imports(
   occurrence : @publication_host.ClientInferOccurrence,
 ) -> Array[(Int32, String)] {
@@ -893,4 +893,123 @@ pub fn client_program_infer_call_scope_issue_kind(
     CallScope(Evidence(_)) => Some("call_scope.evidence")
     _ => None
   }
+}
+
+///|
+#export_name("clientProgramCompileLocalInfers")
+pub fn client_program_compile_local_infers__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : FixedArray[@publication_host.ClientInferPlanGraph]) -> Result[@publication_host.ClientTaskCompilation, ClientProgramTaskCompilationBridgeIssue] {
+  let js_boundary_export_result = client_program_compile_local_infers(js_arg_0, Array::from_fixed_array(js_arg_1))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramStartCompleteInferObservationIssuance")
+pub fn client_program_start_complete_infer_observation_issuance__js(js_arg_0 : FixedArray[@infer_host.Execution], js_arg_1 : @resources.Ledger, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
+  let js_boundary_export_result = client_program_start_complete_infer_observation_issuance(Array::from_fixed_array(js_arg_0), js_arg_1, js_arg_2, js_arg_3, js_arg_4)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramStartContentInferObservationIssuance")
+pub fn client_program_start_content_infer_observation_issuance__js(js_arg_0 : FixedArray[@infer_host.Execution], js_arg_1 : FixedArray[@publication_host.ClientSerializationGeneration], js_arg_2 : @resources.Ledger, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
+  let js_boundary_export_result = client_program_start_content_infer_observation_issuance(Array::from_fixed_array(js_arg_0), Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4, js_arg_5)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOpenCapturedComposedInferHost")
+pub fn client_program_open_captured_composed_infer_host__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : @query.CapturedInputSource, js_arg_2 : @client_local_host.ClientInstalledSequenceContracts, js_arg_3 : String, js_arg_4 : String?, js_arg_5 : String?, js_arg_6 : FixedArray[@local.ManagedProvider]) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
+  let js_boundary_export_result = client_program_open_captured_composed_infer_host(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOpenInstalledManagedSourceFreeComposedInferHost")
+pub fn client_program_open_installed_managed_source_free_composed_infer_host__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientProgram, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @client_local_host.ClientInstalledSequenceContracts, js_arg_4 : String, js_arg_5 : String?, js_arg_6 : String?, js_arg_7 : FixedArray[@local.ManagedProvider]) -> Result[@builtin.ConfiguredComputeHost[@strategy.RunIssue]?, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_open_installed_managed_source_free_composed_infer_host(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, Array::from_fixed_array(js_arg_7))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOpenMultiCapturedComposedInferHost")
+pub fn client_program_open_multi_captured_composed_infer_host__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : FixedArray[@query.CapturedInputSource], js_arg_2 : @resources.Ledger, js_arg_3 : @client_local_host.ClientInstalledSequenceContracts, js_arg_4 : String, js_arg_5 : String?, js_arg_6 : String?, js_arg_7 : FixedArray[@local.ManagedProvider]) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
+  let js_boundary_export_result = client_program_open_multi_captured_composed_infer_host(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, Array::from_fixed_array(js_arg_7))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramStartComposedInferExecution")
+pub fn client_program_start_composed_infer_execution__js(js_arg_0 : @publication_host.ClientInferOccurrence, js_arg_1 : @publication_host.ClientInferPlanGraph, js_arg_2 : @execution.GeneratedSequence, js_arg_3 : FixedArray[@local.ManagedProviderInput], js_arg_4 : @model.ModelProvider, js_arg_5 : @publication_host.ClientInferComposedSources?) -> Result[@infer_host.Execution, @infer_host.Issue] {
+  let js_boundary_export_result = client_program_start_composed_infer_execution(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramStartComposedInferInput")
+pub fn client_program_start_composed_infer_input__js(js_arg_0 : @publication_host.ClientInferOccurrence, js_arg_1 : @execution.GeneratedSequence, js_arg_2 : FixedArray[@local.ManagedProviderInput], js_arg_3 : @publication_host.ClientInferComposedSources?) -> Result[@client_local_host.ClientInferInputExecution, @client_local_host.ClientInferInputIssue] {
+  let js_boundary_export_result = client_program_start_composed_infer_input(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramComposedInferLocalProvider")
+pub fn client_program_composed_infer_local_provider__js(js_arg_0 : @publication_host.ClientInferOccurrence, js_arg_1 : (FixedArray[@local.ManagedProviderInput]) -> @infer_host.Execution?, js_arg_2 : (@infer_host.Issue) -> Unit, js_arg_3 : (@infer_host.Execution) -> Bool, js_arg_4 : (@infer_host.Execution) -> Bool, js_arg_5 : @execution.GeneratedSequence?) -> @local.ManagedProvider {
+  let js_boundary_export_result = client_program_composed_infer_local_provider(js_arg_0, {
+    let js_boundary_callback_0 = js_arg_1
+    let js_boundary_callback_wrapper_1 = fn (js_boundary_argument_2 : Array[@local.ManagedProviderInput]) -> @infer_host.Execution? {
+      let js_boundary_returned_3 = js_boundary_callback_0(FixedArray::from_array(js_boundary_argument_2[:]))
+      js_boundary_returned_3
+    }
+    js_boundary_callback_wrapper_1
+  }, js_arg_2, js_arg_3, js_arg_4, js_arg_5)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramComposedInferLocalProviderWithIo")
+pub fn client_program_composed_infer_local_provider_with_io__js(js_arg_0 : @publication_host.ClientInferOccurrence, js_arg_1 : (FixedArray[@local.ManagedProviderInput]) -> @infer_host.Execution?, js_arg_2 : (@infer_host.Issue) -> Unit, js_arg_3 : (@infer_host.Execution) -> Bool, js_arg_4 : (@infer_host.Execution) -> Bool, js_arg_5 : @execution.GeneratedSequence?) -> @local.ManagedProvider {
+  let js_boundary_export_result = client_program_composed_infer_local_provider_with_io(js_arg_0, {
+    let js_boundary_callback_0 = js_arg_1
+    let js_boundary_callback_wrapper_1 = fn (js_boundary_argument_2 : Array[@local.ManagedProviderInput]) -> @infer_host.Execution? {
+      let js_boundary_returned_3 = js_boundary_callback_0(FixedArray::from_array(js_boundary_argument_2[:]))
+      js_boundary_returned_3
+    }
+    js_boundary_callback_wrapper_1
+  }, js_arg_2, js_arg_3, js_arg_4, js_arg_5)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramGeneratedInferLocalProvider")
+pub fn client_program_generated_infer_local_provider__js(js_arg_0 : @publication_host.ClientInferOccurrence, js_arg_1 : (FixedArray[@local.ManagedProviderInput]) -> @infer_host.Execution?, js_arg_2 : (@infer_host.Issue) -> Unit, js_arg_3 : (@infer_host.Execution) -> Bool, js_arg_4 : (@infer_host.Execution) -> Bool) -> @local.ManagedProvider {
+  let js_boundary_export_result = client_program_generated_infer_local_provider(js_arg_0, {
+    let js_boundary_callback_0 = js_arg_1
+    let js_boundary_callback_wrapper_1 = fn (js_boundary_argument_2 : Array[@local.ManagedProviderInput]) -> @infer_host.Execution? {
+      let js_boundary_returned_3 = js_boundary_callback_0(FixedArray::from_array(js_boundary_argument_2[:]))
+      js_boundary_returned_3
+    }
+    js_boundary_callback_wrapper_1
+  }, js_arg_2, js_arg_3, js_arg_4)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramAdmitComposedInferSources")
+pub fn client_program_admit_composed_infer_sources__js(js_arg_0 : @publication_host.ClientInferOccurrence, js_arg_1 : FixedArray[@query.CapturedInputSource], js_arg_2 : FixedArray[@query.CapturedSourceRelationIdentity], js_arg_3 : FixedArray[@planning.QueryRequirement], js_arg_4 : FixedArray[@publication.RunEvidenceValue], js_arg_5 : FixedArray[@publication.RunEvidenceValue], js_arg_6 : String, js_arg_7 : String, js_arg_8 : String, js_arg_9 : @publication_host.ClientKeyedLookupObservation?) -> Result[@publication_host.ClientInferComposedSources, @publication_host.ClientInferCallScopeIssue] {
+  let js_boundary_export_result = client_program_admit_composed_infer_sources(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOpenMultiCapturedInferEffectHost")
+pub fn client_program_open_multi_captured_infer_effect_host__js(js_arg_0 : @publication_host.PreparedClientEffectRun, js_arg_1 : FixedArray[@query.CapturedInputSource], js_arg_2 : @resources.Ledger, js_arg_3 : @client_local_host.ClientInstalledSequenceContracts, js_arg_4 : String, js_arg_5 : String?, js_arg_6 : String?, js_arg_7 : @local.ManagedProvider) -> ClientLocalEffectHost? {
+  let js_boundary_export_result = client_program_open_multi_captured_infer_effect_host(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInferOccurrenceResultImports")
+pub fn client_program_infer_occurrence_result_imports__js(js_arg_0 : @publication_host.ClientInferOccurrence) -> FixedArray[(Int32, String)] {
+  let js_boundary_export_result = client_program_infer_occurrence_result_imports(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
 }

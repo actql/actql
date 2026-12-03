@@ -16,7 +16,7 @@ pub fn client_program_captured_broad_configuration(
 }
 
 ///|
-#export_name("clientProgramCapturedAcquisitionCapacity")
+
 pub fn client_program_captured_acquisition_capacity(
   setup : @duckdb_host.CaptureConfiguration,
 ) -> Result[Array[Int64], @resources.LedgerIssue] {
@@ -51,7 +51,7 @@ pub fn client_program_installed_pending_duckdb_capture_capacity(
 }
 
 ///|
-#export_name("clientProgramPrepareMultiCapturedLocalInstalledLedger")
+
 pub fn client_program_prepare_multi_captured_local_installed_ledger(
   prepared : @publication_host.PreparedClientProgram,
   capacities : Array[@client_local_host.ClientInstalledCaptureCapacity],
@@ -90,7 +90,7 @@ pub fn client_program_prepare_serialization_captured_ledger(
 }
 
 ///|
-#export_name("clientProgramPrepareMultiCapturedEffectInstalledLedger")
+
 pub fn client_program_prepare_multi_captured_effect_installed_ledger(
   prepared : @publication_host.PreparedClientEffectComputation,
   capacities : Array[@client_local_host.ClientInstalledCaptureCapacity],
@@ -117,7 +117,7 @@ pub fn client_program_multi_captured_ledger_usage(
 }
 
 ///|
-#export_name("clientProgramPrepareMultiCapturedLocalLedger")
+
 pub fn client_program_prepare_multi_captured_local_ledger(
   prepared : @publication_host.PreparedClientProgram,
   acquisitions : Array[@duckdb_host.NativeHostConfiguration],
@@ -135,7 +135,7 @@ pub fn client_program_prepare_multi_captured_local_ledger(
 }
 
 ///|
-#export_name("clientProgramOpenMultiCapturedLocalHost")
+
 pub fn client_program_open_multi_captured_local_host(
   prepared : @publication_host.PreparedClientProgram,
   sources : Array[@query.CapturedInputSource],
@@ -163,7 +163,7 @@ pub fn client_program_open_multi_captured_local_host(
 ///|
 /// The two checked captures keep their existing ledger while the selected
 /// Local task writes its Relation output to the installed retained Store.
-#export_name("clientProgramOpenMultiCapturedLocalRetainedHost")
+
 pub fn client_program_open_multi_captured_local_retained_host(
   prepared : @publication_host.PreparedClientProgram,
   sources : Array[@query.CapturedInputSource],
@@ -189,7 +189,7 @@ pub fn client_program_open_multi_captured_local_retained_host(
 }
 
 ///|
-#export_name("clientProgramPrepareMultiCapturedEffectLocalLedger")
+
 pub fn client_program_prepare_multi_captured_effect_local_ledger(
   prepared : @publication_host.PreparedClientEffectComputation,
   acquisitions : Array[@duckdb_host.NativeHostConfiguration],
@@ -207,7 +207,7 @@ pub fn client_program_prepare_multi_captured_effect_local_ledger(
 }
 
 ///|
-#export_name("clientProgramOpenMultiCapturedLocalEffectHost")
+
 pub fn client_program_open_multi_captured_local_effect_host(
   prepared : @publication_host.PreparedClientEffectRun,
   sources : Array[@query.CapturedInputSource],
@@ -237,7 +237,7 @@ pub fn client_program_open_multi_captured_local_effect_host(
 }
 
 ///|
-#export_name("clientProgramPrepareMultiCapturedEffectAcquisitionLedger")
+
 pub fn client_program_prepare_multi_captured_effect_acquisition_ledger(
   prepared : @publication_host.PreparedClientEffectComputation,
   acquisitions : Array[@duckdb_host.CaptureConfiguration],
@@ -255,7 +255,7 @@ pub fn client_program_prepare_multi_captured_effect_acquisition_ledger(
 }
 
 ///|
-#export_name("clientProgramPrepareMultiCapturedLocalAcquisitionLedger")
+
 pub fn client_program_prepare_multi_captured_local_acquisition_ledger(
   prepared : @publication_host.PreparedClientProgram,
   acquisitions : Array[@duckdb_host.CaptureConfiguration],
@@ -270,4 +270,77 @@ pub fn client_program_prepare_multi_captured_local_acquisition_ledger(
     prepared, acquisitions, transport_bytes, transport_execution_bytes, installed_contracts,
     values_body, fragment_body, ordered_body,
   )
+}
+
+///|
+#export_name("clientProgramCapturedAcquisitionCapacity")
+pub fn client_program_captured_acquisition_capacity__js(js_arg_0 : @duckdb_host.CaptureConfiguration) -> Result[FixedArray[Int64], @resources.LedgerIssue] {
+  let js_boundary_export_result = client_program_captured_acquisition_capacity(js_arg_0)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPrepareMultiCapturedLocalInstalledLedger")
+pub fn client_program_prepare_multi_captured_local_installed_ledger__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : FixedArray[@client_local_host.ClientInstalledCaptureCapacity], js_arg_2 : FixedArray[Int64], js_arg_3 : FixedArray[Int64], js_arg_4 : @client_local_host.ClientInstalledSequenceContracts, js_arg_5 : String, js_arg_6 : String?, js_arg_7 : String?) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_multi_captured_local_installed_ledger(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareMultiCapturedEffectInstalledLedger")
+pub fn client_program_prepare_multi_captured_effect_installed_ledger__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : FixedArray[@client_local_host.ClientInstalledCaptureCapacity], js_arg_2 : FixedArray[Int64], js_arg_3 : FixedArray[Int64], js_arg_4 : @client_local_host.ClientInstalledSequenceContracts, js_arg_5 : String, js_arg_6 : String?, js_arg_7 : String?) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_multi_captured_effect_installed_ledger(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareMultiCapturedLocalLedger")
+pub fn client_program_prepare_multi_captured_local_ledger__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : FixedArray[@duckdb_host.NativeHostConfiguration], js_arg_2 : FixedArray[Int64], js_arg_3 : FixedArray[Int64], js_arg_4 : @client_local_host.ClientInstalledSequenceContracts, js_arg_5 : String, js_arg_6 : String?, js_arg_7 : String?) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_multi_captured_local_ledger(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOpenMultiCapturedLocalHost")
+pub fn client_program_open_multi_captured_local_host__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : FixedArray[@query.CapturedInputSource], js_arg_2 : @resources.Ledger, js_arg_3 : @client_local_host.ClientInstalledSequenceContracts, js_arg_4 : String, js_arg_5 : String?, js_arg_6 : String?) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
+  let js_boundary_export_result = client_program_open_multi_captured_local_host(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOpenMultiCapturedLocalRetainedHost")
+pub fn client_program_open_multi_captured_local_retained_host__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : FixedArray[@query.CapturedInputSource], js_arg_2 : @resources.Ledger, js_arg_3 : @client_local_host.ClientInstalledSequenceContracts, js_arg_4 : String, js_arg_5 : String?, js_arg_6 : String?) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
+  let js_boundary_export_result = client_program_open_multi_captured_local_retained_host(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareMultiCapturedEffectLocalLedger")
+pub fn client_program_prepare_multi_captured_effect_local_ledger__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : FixedArray[@duckdb_host.NativeHostConfiguration], js_arg_2 : FixedArray[Int64], js_arg_3 : FixedArray[Int64], js_arg_4 : @client_local_host.ClientInstalledSequenceContracts, js_arg_5 : String, js_arg_6 : String?, js_arg_7 : String?) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_multi_captured_effect_local_ledger(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOpenMultiCapturedLocalEffectHost")
+pub fn client_program_open_multi_captured_local_effect_host__js(js_arg_0 : @publication_host.PreparedClientEffectRun, js_arg_1 : FixedArray[@query.CapturedInputSource], js_arg_2 : @resources.Ledger, js_arg_3 : @client_local_host.ClientInstalledSequenceContracts, js_arg_4 : String, js_arg_5 : String?, js_arg_6 : String?) -> ClientLocalEffectHost? {
+  let js_boundary_export_result = client_program_open_multi_captured_local_effect_host(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareMultiCapturedEffectAcquisitionLedger")
+pub fn client_program_prepare_multi_captured_effect_acquisition_ledger__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : FixedArray[@duckdb_host.CaptureConfiguration], js_arg_2 : FixedArray[Int64], js_arg_3 : FixedArray[Int64], js_arg_4 : @client_local_host.ClientInstalledSequenceContracts, js_arg_5 : String, js_arg_6 : String?, js_arg_7 : String?) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_multi_captured_effect_acquisition_ledger(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareMultiCapturedLocalAcquisitionLedger")
+pub fn client_program_prepare_multi_captured_local_acquisition_ledger__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : FixedArray[@duckdb_host.CaptureConfiguration], js_arg_2 : FixedArray[Int64], js_arg_3 : FixedArray[Int64], js_arg_4 : @client_local_host.ClientInstalledSequenceContracts, js_arg_5 : String, js_arg_6 : String?, js_arg_7 : String?) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_multi_captured_local_acquisition_ledger(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
 }

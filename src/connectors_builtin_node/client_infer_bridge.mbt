@@ -260,7 +260,7 @@ pub fn client_program_finish_model_content_bytes(
 }
 
 ///|
-#export_name("clientProgramModelMediaPhysicalRequestPlan")
+
 pub fn client_program_model_media_physical_request_plan(
   request : @model.ModelRequest,
   wire_bytes : Int64,
@@ -768,7 +768,7 @@ pub fn client_program_start_generated_infer_execution(
 /// Borrow the exact completed Model edge in a mixed Content/Model Local chain.
 /// The original compiled owner and generation determine the occurrence; an
 /// Effect Program is never recast as a freshly prepared pure Program.
-#export_name("clientProgramStartGeneratedInferInputs")
+
 pub fn client_program_start_generated_infer_inputs(
   compiled : @publication_host.ClientCompiledRun,
   generation : @publication_host.ClientSerializationGeneration,
@@ -818,7 +818,7 @@ pub fn client_program_start_original_generated_infer_execution(
 }
 
 ///|
-#export_name("clientProgramStartOriginalGeneratedInferInputs")
+
 pub fn client_program_start_original_generated_infer_inputs(
   compiled : @publication_host.ClientCompiledRun,
   generation : @publication_host.ClientSerializationGeneration,
@@ -965,7 +965,7 @@ pub fn client_program_bind_issued_infer_invocation(
 ///|
 /// Existing bounded all-slot verification. External evidence and Store
 /// confirmation remain the installing capture owner's responsibilities.
-#export_name("clientProgramStartInferObservationVerification")
+
 pub fn client_program_start_infer_observation_verification(
   capture : @model.VerifiedModelCapture,
   observation : @publication.RunEvidenceValue,
@@ -1585,7 +1585,7 @@ pub fn client_program_release_infer_capture_bundle(
 ///|
 /// The capture owner authenticates and confirms each private holding first.
 /// This is structural admission, not permission to publish or dispatch.
-#export_name("clientProgramReadInferSlotReplay")
+
 pub fn client_program_read_infer_slot_replay(
   observation : @publication.RunEvidenceValue,
   records : Array[@publication.RunEvidenceValue],
@@ -1613,7 +1613,7 @@ pub fn client_program_infer_attempt_records(
 ///|
 /// The installing Store owner authenticates the saved holdings first. Replay
 /// verifies the original admitted Run and complete leaf chain per slot.
-#export_name("clientProgramReadVerifiedInferSlotReplay")
+
 pub fn client_program_read_verified_infer_slot_replay(
   observation : @publication.RunEvidenceValue,
   records : Array[@publication.RunEvidenceValue],
@@ -1971,7 +1971,7 @@ pub fn client_program_infer_dependency_references(
 }
 
 ///|
-#export_name("clientProgramInferMediaDependencyReferences")
+
 pub fn client_program_infer_media_dependency_references(
   execution : @check_environment.ModelExecutionContract,
 ) -> Array[(String, String)] {
@@ -1981,7 +1981,7 @@ pub fn client_program_infer_media_dependency_references(
 }
 
 ///|
-#export_name("clientProgramReadInferModelDependenciesWithMedia")
+
 pub fn client_program_read_infer_model_dependencies_with_media(
   execution : @check_environment.ModelExecutionContract,
   prompt : String?,
@@ -3408,7 +3408,7 @@ pub fn client_program_start_restored_infer_input(
 }
 
 ///|
-#export_name("clientProgramRestrictInferSendSlots")
+
 pub fn client_program_restrict_infer_send_slots(
   active : @infer_host.Execution,
   eligible : Array[Bool],
@@ -3455,7 +3455,7 @@ pub fn client_program_start_restored_generated_infer_input(
 }
 
 ///|
-#export_name("clientProgramStartRestoredGeneratedInferInputs")
+
 pub fn client_program_start_restored_generated_infer_inputs(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
@@ -3554,4 +3554,74 @@ pub fn client_program_prepare_original_infer_usage(
   @infer_host.prepare_original_infer_capture_usage(
     active, capacity, capture, retained_prefix, execution_prefix,
   )
+}
+
+///|
+#export_name("clientProgramModelMediaPhysicalRequestPlan")
+pub fn client_program_model_media_physical_request_plan__js(js_arg_0 : @model.ModelRequest, js_arg_1 : Int64, js_arg_2 : Int64, js_arg_3 : Int64, js_arg_4 : Int64, js_arg_5 : FixedArray[@model.ModelContentAdmission], js_arg_6 : () -> @model.ModelResponse?) -> Result[@model.ModelPhysicalRequestPlan, @model.ModelExecutionIssue] {
+  let js_boundary_export_result = client_program_model_media_physical_request_plan(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5), js_arg_6)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramStartGeneratedInferInputs")
+pub fn client_program_start_generated_infer_inputs__js(js_arg_0 : @publication_host.ClientCompiledRun, js_arg_1 : @publication_host.ClientSerializationGeneration, js_arg_2 : @publication_host.ClientInferPlanGraph, js_arg_3 : FixedArray[@local.ManagedProviderInput], js_arg_4 : @model.ModelProvider) -> Result[@infer_host.Execution, @infer_host.Issue] {
+  let js_boundary_export_result = client_program_start_generated_infer_inputs(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramStartOriginalGeneratedInferInputs")
+pub fn client_program_start_original_generated_infer_inputs__js(js_arg_0 : @publication_host.ClientCompiledRun, js_arg_1 : @publication_host.ClientSerializationGeneration, js_arg_2 : @publication_host.ClientInferPlanGraph, js_arg_3 : FixedArray[@local.ManagedProviderInput], js_arg_4 : @model.ModelProvider, js_arg_5 : @publication.PublicationContract, js_arg_6 : @publication_host.ClientModelReadConsumer, js_arg_7 : Int64, js_arg_8 : Int64, js_arg_9 : Int64, js_arg_10 : Int64) -> Result[@infer_host.Execution, @infer_host.Issue] {
+  let js_boundary_export_result = client_program_start_original_generated_infer_inputs(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramStartInferObservationVerification")
+pub fn client_program_start_infer_observation_verification__js(js_arg_0 : @model.VerifiedModelCapture, js_arg_1 : @publication.RunEvidenceValue, js_arg_2 : FixedArray[@publication.RunEvidenceValue], js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32) -> Result[@model.ModelObservationVerification, @model.ModelExecutionIssue] {
+  let js_boundary_export_result = client_program_start_infer_observation_verification(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4, js_arg_5)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramReadInferSlotReplay")
+pub fn client_program_read_infer_slot_replay__js(js_arg_0 : @publication.RunEvidenceValue, js_arg_1 : FixedArray[@publication.RunEvidenceValue], js_arg_2 : @publication.ModelCaptureBundleRead, js_arg_3 : Int32, js_arg_4 : Int32) -> Result[@model.ModelSlotReplayRead, @model.ModelExecutionIssue] {
+  let js_boundary_export_result = client_program_read_infer_slot_replay(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramReadVerifiedInferSlotReplay")
+pub fn client_program_read_verified_infer_slot_replay__js(js_arg_0 : @publication.RunEvidenceValue, js_arg_1 : FixedArray[@publication.RunEvidenceValue], js_arg_2 : @publication.ModelCaptureBundleRead, js_arg_3 : FixedArray[@model.ModelAttemptRecords], js_arg_4 : @publication_host.ClientCompiledRun, js_arg_5 : @publication.PublicationContract, js_arg_6 : Int32, js_arg_7 : Int32) -> Result[@model.ModelSlotReplayRead, @model.ModelExecutionIssue] {
+  let js_boundary_export_result = client_program_read_verified_infer_slot_replay(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInferMediaDependencyReferences")
+pub fn client_program_infer_media_dependency_references__js(js_arg_0 : @check_environment.ModelExecutionContract) -> FixedArray[(String, String)] {
+  let js_boundary_export_result = client_program_infer_media_dependency_references(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramReadInferModelDependenciesWithMedia")
+pub fn client_program_read_infer_model_dependencies_with_media__js(js_arg_0 : @check_environment.ModelExecutionContract, js_arg_1 : String?, js_arg_2 : String?, js_arg_3 : String?, js_arg_4 : FixedArray[(String, String)]) -> Result[@check_environment.SingleAttemptModelDependencies, @check_environment.ModelDependencyIssue] {
+  let js_boundary_export_result = client_program_read_infer_model_dependencies_with_media(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRestrictInferSendSlots")
+pub fn client_program_restrict_infer_send_slots__js(js_arg_0 : @infer_host.Execution, js_arg_1 : FixedArray[Bool]) -> Result[Unit, @infer_host.InvocationBindingIssue] {
+  let js_boundary_export_result = client_program_restrict_infer_send_slots(js_arg_0, Array::from_fixed_array(js_arg_1))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramStartRestoredGeneratedInferInputs")
+pub fn client_program_start_restored_generated_infer_inputs__js(js_arg_0 : @publication_host.ClientCompiledRun, js_arg_1 : @publication.PublicationContract, js_arg_2 : @publication_host.ClientSerializationGeneration, js_arg_3 : @publication_host.ClientInferPlanGraph, js_arg_4 : FixedArray[@local.ManagedProviderInput], js_arg_5 : @model.ModelProvider, js_arg_6 : String, js_arg_7 : String, js_arg_8 : () -> Bool) -> Result[@infer_host.Execution, @infer_host.Issue] {
+  let js_boundary_export_result = client_program_start_restored_generated_infer_inputs(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4), js_arg_5, js_arg_6, js_arg_7, js_arg_8)
+  js_boundary_export_result
 }

@@ -1,7 +1,7 @@
 ///|
 /// Independent parameterized compiler vectors over an existing real managed
 /// producer. Returns SQL and expected source occurrences, never completion.
-#export_name("managedTakeCompileFixture")
+
 pub fn managed_take_compile_fixture(
   source : OwnedFixedFixture,
   output : @execution.ManagedCompletedOutput[Int32],
@@ -28,7 +28,7 @@ pub fn managed_take_compile_fixture(
 }
 
 ///|
-#export_name("managedTakeChainCompileFixture")
+
 pub fn managed_take_chain_compile_fixture(
   source : OwnedFixedFixture,
   output : @execution.ManagedCompletedOutput[Int32],
@@ -106,4 +106,18 @@ fn managed_take_compile_steps(
     )
   }
   result
+}
+
+///|
+#export_name("managedTakeCompileFixture")
+pub fn managed_take_compile_fixture__js(js_arg_0 : OwnedFixedFixture, js_arg_1 : @execution.ManagedCompletedOutput[Int32], js_arg_2 : Int64, js_arg_3 : Int64, js_arg_4 : String, js_arg_5 : String, js_arg_6 : String, js_arg_7 : Int32, js_arg_8 : Bool) -> FixedArray[String] raise {
+  let js_boundary_export_result = managed_take_compile_fixture(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("managedTakeChainCompileFixture")
+pub fn managed_take_chain_compile_fixture__js(js_arg_0 : OwnedFixedFixture, js_arg_1 : @execution.ManagedCompletedOutput[Int32], js_arg_2 : String) -> FixedArray[String] raise {
+  let js_boundary_export_result = managed_take_chain_compile_fixture(js_arg_0, js_arg_1, js_arg_2)
+  FixedArray::from_array(js_boundary_export_result[:])
 }

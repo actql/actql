@@ -104,7 +104,7 @@ pub fn client_program_start_original_restored_composed_infer_execution(
 /// Thin same-Owner composed input connection. The actual installation supplies
 /// the original consumer and complete overlap; this entry issues no resources,
 /// Model IO access, Account permission or dispatch admission.
-#export_name("clientProgramStartOriginalComposedInferExecution")
+
 pub fn client_program_start_original_composed_infer_execution(
   occurrence : @publication_host.ClientInferOccurrence,
   graph : @publication_host.ClientInferPlanGraph,
@@ -138,4 +138,11 @@ pub fn client_program_start_original_composed_infer_execution(
     sources~,
     input_body_read~,
   )
+}
+
+///|
+#export_name("clientProgramStartOriginalComposedInferExecution")
+pub fn client_program_start_original_composed_infer_execution__js(js_arg_0 : @publication_host.ClientInferOccurrence, js_arg_1 : @publication_host.ClientInferPlanGraph, js_arg_2 : @execution.GeneratedSequence, js_arg_3 : FixedArray[@local.ManagedProviderInput], js_arg_4 : @model.ModelProvider, js_arg_5 : @publication_host.ClientCompiledRun, js_arg_6 : @publication.PublicationContract, js_arg_7 : @publication_host.ClientModelReadConsumer, js_arg_8 : Int64, js_arg_9 : Int64, js_arg_10 : Int64, js_arg_11 : Int64, js_arg_12 : @publication_host.ClientInferComposedSources?, js_arg_13 : @publication_host.ClientModelReadPreparation?) -> Result[@infer_host.Execution, @infer_host.Issue] {
+  let js_boundary_export_result = client_program_start_original_composed_infer_execution(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13)
+  js_boundary_export_result
 }

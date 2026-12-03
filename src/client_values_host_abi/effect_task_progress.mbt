@@ -1,5 +1,5 @@
 ///|
-#export_name("clientValuesHostInspectEffectTaskProgress")
+
 pub fn client_values_host_inspect_effect_task_progress(
   allowed : @host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
@@ -44,7 +44,7 @@ pub fn client_values_host_effect_task_progress_task_cleanup_complete(
 }
 
 ///|
-#export_name("clientValuesHostEffectTaskProgressResultTasks")
+
 pub fn client_values_host_effect_task_progress_result_tasks(
   value : @host.ClientRemoteEffectTaskProgress,
 ) -> Array[Int32] {
@@ -52,7 +52,7 @@ pub fn client_values_host_effect_task_progress_result_tasks(
 }
 
 ///|
-#export_name("clientValuesHostEffectTaskProgressFields")
+
 pub fn client_values_host_effect_task_progress_fields(
   value : @host.ClientRemoteEffectTaskProgress,
 ) -> Array[Array[String]] {
@@ -60,7 +60,7 @@ pub fn client_values_host_effect_task_progress_fields(
 }
 
 ///|
-#export_name("clientValuesHostEffectTaskProgressScopes")
+
 pub fn client_values_host_effect_task_progress_scopes(
   value : @host.ClientRemoteEffectTaskProgress,
 ) -> Array[Array[String]] {
@@ -86,4 +86,38 @@ pub fn client_values_host_prepare_effect_task_physical_start(
     progress, task_key, dispatch_cid, requested, retained, definition_cid, reserved,
     unstarted, authorized, cancelled, failed,
   ).map_err(_ => ())
+}
+
+///|
+#export_name("clientValuesHostInspectEffectTaskProgress")
+pub fn client_values_host_inspect_effect_task_progress__js(js_arg_0 : @host.ClientEffectAllowedRun, js_arg_1 : @publication.PublicationContract, js_arg_2 : String, js_arg_3 : FixedArray[String]) -> Result[@host.ClientRemoteEffectTaskProgress, Unit] {
+  let js_boundary_export_result = client_values_host_inspect_effect_task_progress(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientValuesHostEffectTaskProgressResultTasks")
+pub fn client_values_host_effect_task_progress_result_tasks__js(js_arg_0 : @host.ClientRemoteEffectTaskProgress) -> FixedArray[Int32] {
+  let js_boundary_export_result = client_values_host_effect_task_progress_result_tasks(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientValuesHostEffectTaskProgressFields")
+pub fn client_values_host_effect_task_progress_fields__js(js_arg_0 : @host.ClientRemoteEffectTaskProgress) -> FixedArray[FixedArray[String]] {
+  let js_boundary_export_result = client_values_host_effect_task_progress_fields(js_arg_0)
+  {
+    let js_boundary_collection_0 = js_boundary_export_result
+    FixedArray::makei(js_boundary_collection_0.length(), js_boundary_index_1 => FixedArray::from_array(js_boundary_collection_0[js_boundary_index_1][:]))
+  }
+}
+
+///|
+#export_name("clientValuesHostEffectTaskProgressScopes")
+pub fn client_values_host_effect_task_progress_scopes__js(js_arg_0 : @host.ClientRemoteEffectTaskProgress) -> FixedArray[FixedArray[String]] {
+  let js_boundary_export_result = client_values_host_effect_task_progress_scopes(js_arg_0)
+  {
+    let js_boundary_collection_0 = js_boundary_export_result
+    FixedArray::makei(js_boundary_collection_0.length(), js_boundary_index_1 => FixedArray::from_array(js_boundary_collection_0[js_boundary_index_1][:]))
+  }
 }

@@ -47,7 +47,7 @@ fn client_prepared_publication_issue(
 ///|
 /// Each new Source still parses, resolves names/types and checks its original
 /// Parameter values. Only the immutable installation facts are shared.
-#export_name("clientProgramPrepareSourceComputationInPublicEnvironment")
+
 pub fn client_program_prepare_source_computation_in_public_environment(
   document : String,
   format : String,
@@ -90,7 +90,7 @@ pub fn client_program_prepare_source_computation_in_public_environment(
 /// JSON Effects use the same installation's retained targets and Catalog.
 /// Their Program, values, Mapping/Preview, current authority and dispatch are
 /// still checked by the existing Effect owners for each operation.
-#export_name("clientProgramPrepareEffectComputationInPublicEnvironment")
+
 pub fn client_program_prepare_effect_computation_in_public_environment(
   document : String,
   format : String,
@@ -136,4 +136,18 @@ pub fn client_program_prepare_effect_computation_in_public_environment(
     Ok(value) => EffectPrepared(value)
     Err(issue) => EffectRejected(Preparation(issue))
   }
+}
+
+///|
+#export_name("clientProgramPrepareSourceComputationInPublicEnvironment")
+pub fn client_program_prepare_source_computation_in_public_environment__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : @program_check.CheckEnvironment, js_arg_3 : @source_publication.PreparedPublishedQueryEnvironment, js_arg_4 : String?, js_arg_5 : String?, js_arg_6 : Bool, js_arg_7 : FixedArray[@context.StageCapacityInput]) -> ClientSourceComputationBridgeOutcome {
+  let js_boundary_export_result = client_program_prepare_source_computation_in_public_environment(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, Array::from_fixed_array(js_arg_7))
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareEffectComputationInPublicEnvironment")
+pub fn client_program_prepare_effect_computation_in_public_environment__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : @program_check.CheckEnvironment, js_arg_3 : @source_publication.PreparedPublishedQueryEnvironment, js_arg_4 : String?, js_arg_5 : FixedArray[@context.StageCapacityInput]) -> ClientEffectProgramBridgeOutcome {
+  let js_boundary_export_result = client_program_prepare_effect_computation_in_public_environment(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5))
+  js_boundary_export_result
 }

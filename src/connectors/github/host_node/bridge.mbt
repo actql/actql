@@ -84,7 +84,7 @@ pub fn github_api_version() -> String {
 
 ///|
 /// Classify a non-success status with its declared header observation.
-#export_name("githubClassifyFailureJson")
+
 pub fn github_classify_failure_json(
   status : Int32,
   names : Array[String],
@@ -107,7 +107,7 @@ pub fn github_classify_failure_json(
 
 ///|
 /// The rate-limit basis of any response (also a successful page).
-#export_name("githubRateLimitBasisJson")
+
 pub fn github_rate_limit_basis_json(
   names : Array[String],
   values : Array[String],
@@ -285,7 +285,7 @@ pub fn github_comment_subject_json(
 /// Classify a comment mutation response: `{"outcome": "Created", "id": n,
 /// "nodeId": "..."}`, `{"outcome": "Refused", "status": n}`,
 /// `{"outcome": "Rejected", "type": "..."}` or `{"outcome": "Unknown"}`.
-#export_name("githubCommentOutcomeJson")
+
 pub fn github_comment_outcome_json(
   status : Int32,
   names : Array[String],
@@ -380,7 +380,7 @@ pub fn github_record_graphql_outer_cursor(
 ///|
 /// One Issue page request body for the published node ID, or a refusal:
 /// `{"body": "..."}` or `{"refused": "..."}`. Callers supply variables only.
-#export_name("githubIssuesRequestJson")
+
 pub fn github_issues_request_json(
   node_id : String,
   first : Int32,
@@ -502,4 +502,32 @@ fn graphql_page_json(page : @catalog.GraphqlIssuePage) -> Json {
     "endCursor": optional_text(page.end_cursor),
     "repository": graphql_repository_json(page.repository),
   }
+}
+
+///|
+#export_name("githubClassifyFailureJson")
+pub fn github_classify_failure_json__js(js_arg_0 : Int32, js_arg_1 : FixedArray[String], js_arg_2 : FixedArray[String]) -> String {
+  let js_boundary_export_result = github_classify_failure_json(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2))
+  js_boundary_export_result
+}
+
+///|
+#export_name("githubRateLimitBasisJson")
+pub fn github_rate_limit_basis_json__js(js_arg_0 : FixedArray[String], js_arg_1 : FixedArray[String]) -> String {
+  let js_boundary_export_result = github_rate_limit_basis_json(Array::from_fixed_array(js_arg_0), Array::from_fixed_array(js_arg_1))
+  js_boundary_export_result
+}
+
+///|
+#export_name("githubCommentOutcomeJson")
+pub fn github_comment_outcome_json__js(js_arg_0 : Int32, js_arg_1 : FixedArray[String], js_arg_2 : FixedArray[String], js_arg_3 : Bytes, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : String) -> String {
+  let js_boundary_export_result = github_comment_outcome_json(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+  js_boundary_export_result
+}
+
+///|
+#export_name("githubIssuesRequestJson")
+pub fn github_issues_request_json__js(js_arg_0 : String, js_arg_1 : Int32, js_arg_2 : Bool, js_arg_3 : String, js_arg_4 : String, js_arg_5 : FixedArray[String], js_arg_6 : Bool, js_arg_7 : String) -> String {
+  let js_boundary_export_result = github_issues_request_json(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5), js_arg_6, js_arg_7)
+  js_boundary_export_result
 }

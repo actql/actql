@@ -322,7 +322,7 @@ pub fn client_program_keyed_lookup_declared_file_publication_input(
 }
 
 ///|
-#export_name("clientProgramKeyedLookupBindDeclaredFilePhysicalSource")
+
 pub fn client_program_keyed_lookup_bind_declared_file_physical_source(
   lookup : @publication_host.ClientKeyedLookupInput,
   declarations : Array[@client_row_source_host.RowDeclaration],
@@ -330,4 +330,11 @@ pub fn client_program_keyed_lookup_bind_declared_file_physical_source(
   @publication_host.bind_client_keyed_declared_file_physical_source(
     lookup, declarations,
   )
+}
+
+///|
+#export_name("clientProgramKeyedLookupBindDeclaredFilePhysicalSource")
+pub fn client_program_keyed_lookup_bind_declared_file_physical_source__js(js_arg_0 : @publication_host.ClientKeyedLookupInput, js_arg_1 : FixedArray[@client_row_source_host.RowDeclaration]) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
+  let js_boundary_export_result = client_program_keyed_lookup_bind_declared_file_physical_source(js_arg_0, Array::from_fixed_array(js_arg_1))
+  js_boundary_export_result
 }
