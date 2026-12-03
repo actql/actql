@@ -48,6 +48,14 @@ test "resident capacity rejects foreign owners and never refunds spent transfer"
   let second = reserve_shared_capacity(ledger, 40L).unwrap()
   let table = allocate_shared_capacity(first, 40L).unwrap()
   assert_true(borrow_shared_capacity(second, table) is Err(ForeignOwner))
+  assert_eq(
+    grow_unborrowed_shared_allocation(second, table, 40L, 41L),
+    Err(ForeignOwner),
+  )
+  assert_eq(shared_capacity_usage(first).allocated, 40L)
+  assert_eq(shared_capacity_usage(second).allocated, 0L)
+  assert_eq(shared_allocation_usage(table).bytes, 40L)
+  assert_eq(shared_allocation_usage(table).readers, 0)
   assert_true(reserve_shared_capacity(ledger, 21L) is Err(ExecutionLimit))
   let transfer = reserve_attempt(ledger, 20L, 0L, 0L).unwrap()
   charge_transfer(ledger, transfer, 12L).unwrap()

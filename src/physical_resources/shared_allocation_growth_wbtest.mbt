@@ -30,6 +30,9 @@ test "unborrowed control growth preserves original reservation and refuses stale
     grow_unborrowed_shared_allocation(capacity, control, 50L, 60L),
     Err(ClosedHolding),
   )
+  assert_eq(shared_capacity_usage(capacity).allocated, 50L)
+  assert_eq(shared_allocation_usage(control).bytes, 50L)
+  assert_eq(shared_allocation_usage(control).readers, 1)
   return_shared_capacity(borrow).unwrap()
   grow_unborrowed_shared_allocation(capacity, control, 50L, 60L).unwrap()
   retire_shared_capacity(control).unwrap()
