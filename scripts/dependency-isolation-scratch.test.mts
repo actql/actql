@@ -55,12 +55,12 @@ test('isolated child', () => {
   const moon = join(bin, 'moon');
   writeFileSync(moon, `#!${process.execPath}
 const {mkdirSync, writeFileSync} = require('node:fs');
-const {join, basename} = require('node:path');
+const {join, basename, relative} = require('node:path');
 if (process.argv[2] === 'build') {
-  const name = basename(process.argv.at(-1));
-  const directory = join('_build/js/release/build', name);
+  const pkg = relative('src', process.argv.at(-1));
+  const directory = join('_build/js/release/build', pkg);
   mkdirSync(directory, {recursive: true});
-  writeFileSync(join(directory, name + '.js'), '// compiled fixture');
+  writeFileSync(join(directory, basename(pkg) + '.js'), '// compiled fixture');
 } else {
   ${mode === 'failed' ? "console.error('original isolation child failure'); process.exit(7);" : ''}
 }

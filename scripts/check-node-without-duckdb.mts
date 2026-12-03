@@ -6,8 +6,9 @@ import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 
 const root = fileURLToPath(new URL('../',import.meta.url));
+const packages = ['node_host_conformance', 'connectors_builtin_node', 'platform_node/sqlite_scope'];
 execFileSync(process.execPath,['scripts/node-host-fixtures.mjs'],{cwd:root,stdio:'inherit'});
-for (const pkg of ['node_host_conformance','connectors_builtin_node']) {
+for (const pkg of packages) {
   execFileSync('moon',['build','--target','js','--release',`src/${pkg}`],{cwd:root,stdio:'inherit'});
 }
 const scratch = await createOwnedScratch({parent: tmpdir(),
@@ -17,11 +18,11 @@ for (const path of ['adapters','scripts','packages/client-wire','package.json'])
   cpSync(join(root,path),join(isolated,path),{recursive:true,
     filter: path => basename(path) !== 'node_modules'});
 }
-// Copy the actual compiled product bridge and fixture, not a stub core.
-for (const pkg of ['node_host_conformance','connectors_builtin_node']) {
+for (const pkg of packages) {
   const directory = `_build/js/release/build/${pkg}`;
+  const artifact = `${basename(pkg)}.js`;
   mkdirSync(join(isolated,directory),{recursive:true});
-  cpSync(join(root,directory,`${pkg}.js`),join(isolated,directory,`${pkg}.js`));
+  cpSync(join(root,directory,artifact),join(isolated,directory,artifact));
 }
 execFileSync(process.execPath,['--input-type=module','-e',`
   import {createRequire} from 'node:module';
