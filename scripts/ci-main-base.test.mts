@@ -68,7 +68,7 @@ const clientMatrices = {
 };
 const matrixJobs = (family: string, versions: readonly string[]) => versions.map(node => `${family} (${node})`);
 const fullWorkflowJobs = ['check', 'select-targets', 'preflight', 'lint',
-  'core (js)', 'core (wasm)', 'core (native 1/2)', 'core (native 2/2)', 'core (native scoped-runtime)', 'core (native scoped-review)', 'host', 'client', 'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-mock', 'native-cli-linux-local-installed', 'native',
+  'core (js)', 'core (wasm)', 'core (native ordinary)', 'core (native scoped)', 'host', 'client', 'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-mock', 'native-cli-linux-local-installed', 'native',
   'spec', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-wheels',
   'native-separated-network (direct)', 'native-separated-network (store)', 'workers', 'connector-addition', 'duckdb-node',
   ...Object.entries(clientMatrices).flatMap(([family, versions]) => matrixJobs(family, versions))];
@@ -113,9 +113,7 @@ test('full checkpoint requires all original Native partitions and physical profi
       const f = fullWorkflowFixture();
       if (outcome === 'missing') f.state.jobs.jobs = f.state.jobs.jobs.filter(job => job.name !== name);
       else f.state.jobs.jobs.find(job => job.name === name)!.conclusion = outcome;
-      if (name === 'core (native 1/2)') f.state.jobs.jobs.push({name: 'core (native source)', run_id: 101,
-        run_attempt: 1, head_sha: base, status: 'completed', conclusion: 'success'});
-      if (name.startsWith('core (native scoped-')) f.state.jobs.jobs.push({name: 'core (native scoped)', run_id: 101,
+      if (name === 'core (native ordinary)') f.state.jobs.jobs.push({name: 'core (native source)', run_id: 101,
         run_attempt: 1, head_sha: base, status: 'completed', conclusion: 'success'});
       f.state.jobs.total_count = f.state.jobs.jobs.length;
       assert.equal((await resolveMainBaseline(f.options)).baseSha, null, `${name}: ${outcome}`);

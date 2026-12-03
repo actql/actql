@@ -493,11 +493,11 @@ jobs:
             test "$(uname -m)" = arm64
           fi
       - name: Test pinned Native C compiler orchestration
-        if: ${{ matrix.target == 'native' && matrix.partition == '1/2' }}
+        if: ${{ matrix.target == 'native' && matrix.partition == 'scoped' }}
         run: node --test scripts/native-core-c-compiler.test.mjs
       - name: Prepare pinned Native C object caching
         id: native-c-object-cache
-        if: ${{ matrix.target == 'native' && contains(fromJSON('["1/2","2/2","scoped-runtime","scoped-review"]'), matrix.partition) }}
+        if: ${{ matrix.target == 'native' && matrix.partition == 'scoped' }}
         env:
           CACHE_PARTITION: ${{ matrix.partition }}
         run: |
@@ -527,7 +527,7 @@ jobs:
           execFileSync(binary, ['--version'], {stdio: 'inherit', timeout: 5000});
           const image = process.env.ImageVersion ?? 'unreported-image';
           assert(/^[A-Za-z0-9_.-]+$/u.test(image));
-          assert(['1/2', '2/2', 'scoped-runtime', 'scoped-review'].includes(process.env.CACHE_PARTITION));
+          assert.equal(process.env.CACHE_PARTITION, 'scoped');
           const profile = hash(Buffer.concat([readFileSync('toolchain.json'),
             readFileSync('scripts/native-core-c-compiler.mjs'),
             readFileSync('scripts/native-core-scoped-profile.mjs')]));
@@ -535,7 +535,7 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `key-prefix=${prefix}\n`);
           appendFileSync(process.env.GITHUB_ENV,
             `ACTQL_TEST_NATIVE_CORE_CCACHE=${binary}\nACTQL_TEST_NATIVE_CORE_CCACHE_DIR=${cache}\n`);
-          if (['scoped-runtime', 'scoped-review'].includes(process.env.CACHE_PARTITION)) appendFileSync(process.env.GITHUB_ENV,
+          appendFileSync(process.env.GITHUB_ENV,
             `ACTQL_TEST_NATIVE_CORE_SCOPED_SOFTWARE_ROOT=${join(process.cwd(), '_build/native-core-scoped/compiler-software')}\n`);
           NODE
       - name: Restore ordinary Native C objects
@@ -563,12 +563,12 @@ jobs:
               sha256: createHash('sha256').update(prefix).digest('hex')}), {flag: 'wx'});
           NODE
       - name: Install existing scoped component producer dependencies
-        if: ${{ matrix.target == 'native' && (matrix.partition == 'scoped-runtime' || matrix.partition == 'scoped-review') }}
+        if: ${{ matrix.target == 'native' && matrix.partition == 'scoped' }}
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
       - name: Check common core
-        # The full Native check belongs to the required 1/2 matrix member;
+        # The full Native check belongs to the ordinary matrix member;
         # every partition still compiles and executes its original tests.
-        if: ${{ matrix.target != 'native' || matrix.partition == '1/2' }}
+        if: ${{ matrix.target != 'native' || matrix.partition == 'ordinary' }}
         run: moon check --target "${{ matrix.target }}" --deny-warn
       - name: Check independent fixed Run materials identity
         run: node --test scripts/client-values-run-materials-vector.test.mjs scripts/client-publication-values-identity.test.mjs scripts/client-values-compilation-work.test.mjs scripts/client-source-publication-work.test.mjs
@@ -597,7 +597,7 @@ jobs:
           ACTQL_TEST_NATIVE_COMPILER_DIAGNOSTIC: ${{ matrix.target == 'native' && '1' || '' }}
           ACTQL_TEST_NATIVE_CORE_PARTITION: ${{ matrix.target == 'native' && !startsWith(matrix.partition, 'linux-common-') && matrix.partition || '' }}
           ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: ${{ matrix.target == 'native' && !startsWith(matrix.partition, 'linux-common-') && 'darwin-differences' || '' }}
-          ACTQL_TEST_NATIVE_CORE_SCOPED_JOBS: '1'
+          ACTQL_TEST_NATIVE_CORE_SCOPED_JOBS: ${{ matrix.target == 'native' && matrix.partition == 'scoped' && '2' || '1' }}
           CI_PLAN_PATH: ${{ runner.temp }}/actql-ci-plan.json
         run: |
           # Local full-Core execution has no hosted selection file.
@@ -618,11 +618,10 @@ jobs:
             fi
             # Reopen remains within a run; the full run below starts fresh.
             ACTQL_TEST_NATIVE_CORE_PARTITION= node scripts/test-native-core.mjs --deny-warn -p platform_native/trusted_clock
-            # Darwin keeps optimized generated C. Its selection includes the
-            # Native client executable, whose link.native.cc-flags makes the
-            # whole invocation use generated C, and unoptimized generated C for
-            # that package is several hundred megabytes. The Linux common
-            # cohort runs the debug profile with direct object output.
+            # Darwin keeps optimized generated C. On the hosted Darwin runner
+            # the debug profile with direct object output compiled partition
+            # 1/2 in 457 s against 225 s (run 47089647611 against 47074717846).
+            # The Linux common cohort runs the debug profile.
             # Physical test execution stays serial under the original fixture roots.
             # Every invocation keeps its original Source/toolchain and fresh
             # scratch/peer processes. Source follows ordinary work sequentially,
@@ -749,12 +748,10 @@ jobs:
     name: core (${{ matrix.target }}${{ matrix.target == 'native' && format(' {0}', matrix.partition) || '' }})
     strategy:
       fail-fast: false
-      # Leave one of the five macOS runners available for physical workloads.
-      max-parallel: 4
       matrix:
         target: [native]
-        # Source stays required in the first ordinary job; all logical profiles remain.
-        partition: [scoped-runtime, '2/2', scoped-review, '1/2']
+        # Two runners carry every logical profile; see ci-core-partitions.
+        partition: [scoped, ordinary]
     runs-on: macos-15
     timeout-minutes: ${{ matrix.target == 'native' && 90 || 30 }}
     steps: *core_steps
