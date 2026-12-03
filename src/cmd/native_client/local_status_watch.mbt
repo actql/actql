@@ -220,9 +220,6 @@ async fn local_status_watch_loop(
     }
     original_id = Some(id)
     if !options.watch || ready {
-      if !(operations.current)() {
-        stop("LocalRunStateReadAuthorizationDenied")
-      }
       return wire
     }
     let changed = match checkpoint {

@@ -95,6 +95,50 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
   ) -> Result[T, NativeLocalAdoptionIssue],
   installation_written~ : Ref[Bool]? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
+  self.with_original_journal_queries(
+    (host, queries) => {
+      let admitted = if self.read_operation.may_reuse() &&
+        self.read_material is Some(material) {
+        self.check_original_read_lifetime().map(_ => material)
+      } else {
+        native_timing_count(33)
+        @host.bind_client_local_adopted_host_material(host.database, () => {
+          host.current_adoption_material_with_reads(
+            () => self.check_current_in_original_read(),
+            reads=Some(queries.access()),
+            snapshot_current=Some(() => {
+              if self.read_operation.is_invalidated() {
+                Err(OriginalResourceScopePending)
+              } else {
+                self.check_original_read_lifetime()
+              }
+            }),
+          )
+        }).map_err(local_current_material_issue)
+      }
+      match admitted {
+        Err(issue) => Err(issue)
+        Ok(material) => {
+          if self.read_operation.may_reuse() {
+            self.read_material = Some(material)
+          }
+          operation(host, material, queries.operation_access())
+        }
+      }
+    },
+    installation_written~,
+  )
+}
+
+///|
+fn[T] NativeLocalJournalCapture::with_original_journal_queries(
+  self : NativeLocalJournalCapture,
+  operation : (NativeLocalHostConnection, NativeLocalJournalReadQueries) -> Result[
+    T,
+    NativeLocalAdoptionIssue,
+  ],
+  installation_written~ : Ref[Bool]? = None,
+) -> Result[T, NativeLocalAdoptionIssue] {
   if self.closing || self.read_operation_issue is Some(_) {
     return Err(
       self.read_operation_issue.unwrap_or(OriginalResourceScopePending),
@@ -141,34 +185,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
       }
     },
   }
-  let admitted = if self.read_operation.may_reuse() &&
-    self.read_material is Some(material) {
-    self.check_original_read_lifetime().map(_ => material)
-  } else {
-    native_timing_count(33)
-    @host.bind_client_local_adopted_host_material(host.database, () => {
-      host.current_adoption_material_with_reads(
-        () => self.check_current_in_original_read(),
-        reads=Some(queries.access()),
-        snapshot_current=Some(() => {
-          if self.read_operation.is_invalidated() {
-            Err(OriginalResourceScopePending)
-          } else {
-            self.check_original_read_lifetime()
-          }
-        }),
-      )
-    }).map_err(local_current_material_issue)
-  }
-  let result = match admitted {
-    Err(issue) => Err(issue)
-    Ok(material) => {
-      if self.read_operation.may_reuse() {
-        self.read_material = Some(material)
-      }
-      operation(host, material, queries.operation_access())
-    }
-  }
+  let result = operation(host, queries)
   let retire_installation_snapshot = installation_written is Some(written) &&
     written.val
   if retire_installation_snapshot {

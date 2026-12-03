@@ -168,8 +168,7 @@ fn run_observation_store_binding(
 fn NativeLocalHostConnection::observe_original_run_availability(
   self : NativeLocalHostConnection,
   capture : NativeLocalJournalCapture,
-  principal : String,
-  connection : String,
+  authority : NativeLocalPolicyAuthority,
   original : NativeClientOriginalRunSelection,
   store : @publication_store.Store,
   namespace_id : String,
@@ -180,30 +179,11 @@ fn NativeLocalHostConnection::observe_original_run_availability(
 ) -> Result[
   (
     NativeClientSavedRunState,
-    (
-      @publication.PublicationContract,
-      String,
-      String,
-      NativeLocalPolicyAuthority,
-    )?,
+    (@publication.PublicationContract, String, String)?,
   ),
   NativeClientSavedRunStateIssue,
 ] {
-  let authority = match
-    native_local_policy_authority_for(
-      self,
-      capture.crypto,
-      principal,
-      connection,
-      original.request,
-      ReadRunMaterials,
-      capture=Some(capture),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
-  }
-  if original.scope != authority.scope ||
-    namespace_id.is_empty() ||
+  if namespace_id.is_empty() ||
     !physical_equal(operation.receiver.capture, capture) ||
     !(operation.receiver.domain is StoreRunObservationDomain) {
     return Err(Journal(ForeignRun))
@@ -216,15 +196,12 @@ fn NativeLocalHostConnection::observe_original_run_availability(
     return Err(Journal(ForeignRun))
   }
   let prior = match
-    self.lookup_submitted_run_state_with_operations(
-      capture.crypto,
-      principal,
-      connection,
+    self.lookup_submitted_run_state_with_authority(
       original.reference,
       original.request,
       now,
+      authority,
       operations=Some(operations),
-      capture=Some(capture),
       model_store=Some((store, namespace_id, operation)),
     ) {
     Ok(value) => value
@@ -263,9 +240,6 @@ fn NativeLocalHostConnection::observe_original_run_availability(
         }
         if run.run_observation_originals is None {
           return Err(CustodyLost)
-        }
-        if !authority.current_for(self.journal, original.request) {
-          return Err(AuthorizationDenied)
         }
         Ok(run.publication_binding)
       },
@@ -320,5 +294,5 @@ fn NativeLocalHostConnection::observe_original_run_availability(
     Ok(value) => value
     Err(_) => return Err(Journal(CustodyLost))
   }
-  Ok((prior, Some((manifest, wire, binding, authority))))
+  Ok((prior, Some((manifest, wire, binding))))
 }

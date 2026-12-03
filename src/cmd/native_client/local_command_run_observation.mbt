@@ -408,10 +408,10 @@ fn LocalCommandPreparationOriginal::read_model_terminal_observation_state(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
   runtime : LocalPackagedRuntime,
+  authority : @local_host.NativeLocalPolicyAuthority,
   original : @local_host.NativeClientOriginalRunSelection,
   namespace_id : String,
 ) -> @local_host.NativeClientSavedRunState raise ClientStop {
-  let settings = configuration.settings
   let run_file = self.bind_run_observation_runtime(
     host, capture, configuration, runtime,
   )
@@ -420,9 +420,8 @@ fn LocalCommandPreparationOriginal::read_model_terminal_observation_state(
   )
   match
     local_host_result(
-      capture.lookup_submitted_run_state_for_original_in_original_read(
-        settings.principal,
-        settings.connection,
+      capture.restore_status_original_in_original_read(
+        authority,
         original,
         @env.now().to_double(),
         model_store=Some((store, namespace_id, operation)),

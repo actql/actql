@@ -364,6 +364,17 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       assert.equal(scenarios.length, 2, 'Both README and Quickstart must finish without skips');
     }
     for (const scenario of scenarios) {
+      if (!sharedFileMock) {
+        for (const phase of ['waiting-status', 'completed-status', 'saved-status']) {
+          const status = scenario.commands.find(record => record.workflowPhase === phase);
+          assert(status, phase);
+          const evaluations = status.stderr.split('\n')
+            .filter(line => line.startsWith('ACTQL_NATIVE_COUNTER '))
+            .map(line => JSON.parse(line.slice('ACTQL_NATIVE_COUNTER '.length)) as {tag: number; count: number})
+            .filter(counter => counter.tag === 35).map(counter => counter.count);
+          assert.deepEqual(evaluations, [1], `${phase} must derive the same original RunRead authority once`);
+        }
+      }
       const approvals = scenario.commands.filter(record => record.args.includes('approve'));
       assert.equal(approvals.length, 1);
       const approval: ObservedApproval = approvals[0];

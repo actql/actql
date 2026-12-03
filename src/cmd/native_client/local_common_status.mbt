@@ -8,7 +8,7 @@ priv struct LocalCommonStatusSelection {
   original : @local_host.NativeClientOriginalRunSelection
   reference : Json
   namespace_id : String
-  scope : String
+  authority : @local_host.NativeLocalPolicyAuthority
 }
 
 ///|
@@ -63,44 +63,32 @@ fn LocalCommandPreparationOriginal::select_common_status(
   let settings = configuration.settings
   self.status_read_scope((_, capture) => {
     try {
-      let scope = local_host_result(
-        capture.authority_scope_cid_in_original_read(
-          settings.principal,
-          settings.connection,
-        ),
-      )
-      if !local_captured_run_operation_allowed(capture, settings, scope, "read") {
-        return Err(@run_host.StatusAccessDenied)
+      let authority = match
+        capture.admit_status_authority(settings.principal, settings.connection) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
-      let original = match optional(child, "run-id") {
+      let scope = authority.status_scope()
+      let target = match optional(child, "run-id") {
         Some(id) => {
           if id.is_empty() ||
             optional(child, "ref-file") is Some(_) ||
             optional(child, "submission-ref-file") is Some(_) {
             stop("InvalidLocalStatusSelection")
           }
-          local_host_result(
-            capture.lookup_submitted_run_original_by_id_in_original_read(
-              settings.principal,
-              settings.connection,
-              id,
-            ),
-          )
+          @local_host.StatusRunId(id)
         }
         None => {
           let submitted = @local_host.admit_native_client_submission_reference(
             text_file(input_root, required(child, "submission-ref-file"), 4096L),
           ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
-          local_host_result(
-            capture.lookup_submitted_run_original_by_reference_in_original_read(
-              settings.principal,
-              settings.connection,
-              scope,
-              submitted,
-            ),
-          )
+          local_host_result(capture.check_current_in_original_read()) |> ignore
+          @local_host.StatusSubmissionReference(submitted)
         }
       }
+      let original = local_host_result(
+        capture.select_status_original_in_original_read(authority, target),
+      )
       let original = match original {
         Ok(value) => value
         Err(issue) =>
@@ -116,7 +104,7 @@ fn LocalCommandPreparationOriginal::select_common_status(
         json_text(fields, "namespaceId") is Some(namespace_id) else {
         stop("LocalOriginalRunUnavailable")
       }
-      Ok({ original, reference, namespace_id, scope, })
+      Ok({ original, reference, namespace_id, authority, })
     } catch {
       ClientStop(message) => {
         command_failure.val = Some(message)
@@ -154,7 +142,6 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
   input_root : String,
   child : @argparse.Matches,
 ) -> String raise ClientStop {
-  let settings = configuration.settings
   let display = fn(wire : String) -> String raise ClientStop {
     let failure : Ref[String?] = Ref(None)
     match
@@ -170,37 +157,44 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
       Err(issue) => stop(local_common_status_failure(issue, failure.val))
     }
   }
+  let select = () => {
+    let failure : Ref[String?] = Ref(None)
+    match self.select_common_status(configuration, input_root, child, failure) {
+      Ok(value) => value
+      Err(issue) => stop(local_common_status_failure(issue, failure.val))
+    }
+  }
   let output = try {
     if local_status_watch_options(child) is Some(options) {
-      let scope = match
-        self.status_read_scope((_, capture) => {
-          capture
-          .authority_scope_cid_in_original_read(
-            settings.principal,
-            settings.connection,
-          )
-          .map_err(issue => {
-            @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue))
-          })
-        }) {
-        Ok(scope) => scope
-        Err(issue) => stop(local_common_status_failure(issue, None))
-      }
+      let selected : Ref[LocalCommonStatusSelection?] = Ref(None)
       local_watch_saved_run_status(
         child,
         options,
         () => {
-          let (_, sample, _) = self.common_status_sample(
-            configuration, runtime, input_root, child,
+          let original = match selected.val {
+            Some(value) => value
+            None => {
+              let value = select()
+              selected.val = Some(value)
+              value
+            }
+          }
+          let (sample, _) = self.common_status_sample(
+            configuration, runtime, child, original,
           )
           sample
         },
-        () => self.current_selected_status(settings, scope),
+        () => {
+          selected.val
+          .map(value => self.current_selected_status(value.authority))
+          .unwrap_or(true)
+        },
         display,
       )
     } else {
-      let (selected, sample, control) = self.common_status_sample(
-        configuration, runtime, input_root, child,
+      let selected = select()
+      let (sample, control) = self.common_status_sample(
+        configuration, runtime, child, selected,
       )
       local_render_saved_run_status(
         selected.reference,
@@ -208,7 +202,7 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
         sample.wire,
         control,
         child,
-        () => self.current_selected_status(settings, selected.scope),
+        () => self.current_selected_status(selected.authority),
         display,
       )
     }
@@ -227,12 +221,11 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
 ///|
 fn LocalCommandPreparationOriginal::current_selected_status(
   self : Self,
-  settings : LocalHostSettings,
-  scope : String,
+  authority : @local_host.NativeLocalPolicyAuthority,
 ) -> Bool {
   self
   .status_read_scope((_, capture) => {
-    Ok(local_captured_run_operation_allowed(capture, settings, scope, "read"))
+    Ok(authority.belongs_to_status_capture(capture))
   })
   .unwrap_or(false)
 }
@@ -242,19 +235,24 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
   self : Self,
   configuration : LocalCommandConfiguration,
   runtime : LocalPackagedRuntime,
-  input_root : String,
   child : @argparse.Matches,
-) -> (LocalCommonStatusSelection, LocalStatusWatchSample, Int64) raise ClientStop {
-  let settings = configuration.settings
+  selected : LocalCommonStatusSelection,
+) -> (LocalStatusWatchSample, Int64) raise ClientStop {
   let command_failure : Ref[String?] = Ref(None)
-  let selected = match
-    self.select_common_status(configuration, input_root, child, command_failure) {
-    Ok(value) => value
-    Err(issue) => stop(local_common_status_failure(issue, command_failure.val))
-  }
   let by_reference = local_status_uses_reference_files(child)
   let store : Ref[@local_store.Store?] = Ref(None)
-  let observed_prior : Ref[@local_host.NativeClientSavedRunState?] = Ref(None)
+  let observed : Ref[@local_host.NativeClientStatusEvidence?] = Ref(None)
+  let check_store = (evidence : @local_host.NativeClientStatusEvidence) => {
+    if store.val is Some(actual) &&
+      evidence.check_store(actual, selected.namespace_id) is Err(issue) {
+      return Err(
+        @run_host.StatusObservationFailure(
+          @local_host.StatusSavedState(@local_host.Journal(issue)),
+        ),
+      )
+    }
+    Ok(())
+  }
   let journal : @run_host.ClientStatusJournalPort[
     LocalCommonStatusSelection,
     @run_host.ClientSavedSubmissionSnapshot,
@@ -265,12 +263,18 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
   ] = {
     read_original: selected => {
       self.status_read_scope((_, capture) => {
-        capture.read_status_original_in_original_read(
-          settings.principal,
-          settings.connection,
+        capture
+        .read_status_original_in_original_read(
+          selected.authority,
           selected.original,
           @env.now().to_double(),
         )
+        .bind(snapshot => {
+          match observed.val {
+            None => Ok(snapshot)
+            Some(evidence) => check_store(evidence).map(_ => snapshot)
+          }
+        })
       })
     },
     compare_exchange: (selected, plan) => {
@@ -282,8 +286,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
       ] = Ref(None)
       let result = self.status_read_scope((_, capture) => {
         let write = capture.write_status_original_in_original_read(
-          settings.principal,
-          settings.connection,
+          selected.authority,
           selected.original,
           plan.change.guards,
           plan.change.mutations,
@@ -312,46 +315,23 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     },
     read_attempt: (_, _) => Ok(@run_host.StatusAttemptUnproven),
   }
-  let check_store = (evidence : @local_host.NativeClientStatusEvidence) => {
-    if store.val is Some(actual) &&
-      evidence.check_store(actual, selected.namespace_id) is Err(issue) {
-      return Err(
-        @run_host.StatusObservationFailure(
-          @local_host.StatusSavedState(@local_host.Journal(issue)),
-        ),
-      )
-    }
-    Ok(())
-  }
   let observer : @run_host.ClientStatusObservationPort[
     LocalCommonStatusSelection,
     @run_host.ClientSavedSubmissionSnapshot,
     @local_host.NativeClientStatusEvidence,
     @local_host.NativeClientStatusCause,
   ] = {
-    authorize: selected => {
-      self.status_read_scope((_, capture) => {
-        if local_captured_run_operation_allowed(
-            capture,
-            settings,
-            selected.scope,
-            "read",
-          ) {
-          Ok(())
-        } else {
-          Err(@run_host.StatusAccessDenied)
-        }
-      })
-    },
+    // Selection already authorized the original. Each physical read rechecks
+    // its capture, including the read after observation or COMMIT.
+    authorize: _ => Ok(()),
     observe: (selected, _, sample) => {
       self.status_read_scope((host, capture) => {
-        let observed = try {
+        let result = try {
           if by_reference {
             let prior = match
               local_host_result(
-                capture.lookup_submitted_run_state_for_original_in_original_read(
-                  settings.principal,
-                  settings.connection,
+                capture.restore_status_original_in_original_read(
+                  selected.authority,
                   selected.original,
                   sample.to_double(),
                 ),
@@ -363,6 +343,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
                   capture,
                   configuration,
                   runtime,
+                  selected.authority,
                   selected.original,
                   selected.namespace_id,
                 )
@@ -386,8 +367,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
             )
             store.val = Some(actual)
             capture.observe_status_original_in_original_read(
-              settings.principal,
-              settings.connection,
+              selected.authority,
               selected.original,
               actual,
               selected.namespace_id,
@@ -401,25 +381,14 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
             return Err(@run_host.StatusOriginalUnavailable)
           }
         }
-        if observed is Ok(value) {
-          observed_prior.val = Some(value.evidence.prior())
+        if result is Ok(value) {
+          observed.val = Some(value.evidence)
         }
-        observed
+        result
       })
     },
-    current: (selected, evidence) => {
-      self.status_read_scope((_, capture) => {
-        if !local_captured_run_operation_allowed(
-            capture,
-            settings,
-            selected.scope,
-            "read",
-          ) {
-          return Err(@run_host.StatusAccessDenied)
-        }
-        check_store(evidence)
-      })
-    },
+    // read_original already checked the Store in the same returned Read.
+    current: (_, _) => Ok(()),
     // The command's existing cleanup owns the installed AQLP Store and its
     // descriptors. These observations hold no transaction or payload reader.
     release: _ => Ok(()),
@@ -461,11 +430,11 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     Ok(value) => value
     Err(issue) => stop(local_common_status_failure(issue, command_failure.val))
   }
-  guard observed_prior.val is Some(prior) else {
+  guard observed.val is Some(evidence) else {
     stop("LocalOriginalRunStateUnavailable")
   }
+  let prior = evidence.prior()
   (
-    selected,
     { wire, original_checkpoint: prior.is_original_checkpoint(), },
     prior.control_revision(),
   )
