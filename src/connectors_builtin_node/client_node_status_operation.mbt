@@ -11,23 +11,28 @@ priv type NodeStatusEvidence
 type NodeStatusOutcome
 
 ///|
-type StatusIssue = @publication_host.ClientStatusIssue[@node_journal.HostError]
-
-///|
-type Stamp = @publication_host.ClientJournalOriginalDataStamp
-
-///|
 extern "js" fn NodeStatusServices::read(
   self : Self,
   rows : @node_journal.ReadRows,
-  stamp : Stamp?,
-  same : (Stamp, Stamp) -> Bool,
+  stamp : @publication_host.ClientJournalOriginalDataStamp?,
+  same : (
+    @publication_host.ClientJournalOriginalDataStamp,
+    @publication_host.ClientJournalOriginalDataStamp,
+  ) -> Bool,
 ) -> @publication_host.ClientSavedSubmissionSnapshot = "(services, rows, stamp, same) => services.read(rows, stamp, same)"
 
 ///|
 extern "js" fn NodeStatusServices::authorize(
   self : Self,
-) -> @js_async.Promise[Unit] = "(services) => services.authorize()"
+  done : (Bool) -> Unit,
+  refused : (@node_journal.HostError) -> Unit,
+) -> @js_async.Promise[Unit] = "(services, done, refused) => services.authorize().then(done, refused)"
+
+///|
+extern "js" fn NodeStatusServices::refusal(
+  self : Self,
+  cause : @node_journal.HostError,
+) -> String = "(services, cause) => services.refusal(cause)"
 
 ///|
 extern "js" fn NodeStatusServices::observe(
@@ -37,22 +42,14 @@ extern "js" fn NodeStatusServices::observe(
   done : (String, @publication.PublicationContract?, NodeStatusEvidence) -> Unit,
   refused : (@node_journal.HostError) -> Unit,
 ) -> @js_async.Promise[Unit] =
-  #|async (services, original, at, done, refused) => {
-  #|  let value;
-  #|  try { value = await services.observe(original, at); } catch (cause) { refused(cause); return; }
-  #|  done(value.wire, value.manifest, value);
-  #|}
+  #|(services, original, at, done, refused) =>
+  #|  services.observe(original, at).then(value => done(value.wire, value.manifest, value), refused)
 
 ///|
 extern "js" fn NodeStatusServices::current(
   self : Self,
   evidence : NodeStatusEvidence,
 ) -> Unit = "(services, evidence) => services.current(evidence)"
-
-///|
-extern "js" fn NodeStatusServices::release(
-  self : Self,
-) -> @js_async.Promise[Unit] = "(services) => services.release()"
 
 ///|
 extern "js" fn NodeStatusServices::stage(
@@ -66,25 +63,15 @@ extern "js" fn NodeStatusServices::stage(
 extern "js" fn NodeStatusServices::rollback(self : Self) -> Unit = "(services) => services.rollback()"
 
 ///|
-extern "js" fn NodeStatusServices::cancelled(self : Self) -> Bool = "(services) => services.cancelled()"
-
-///|
-extern "js" fn NodeStatusServices::budget(
-  self : Self,
-) -> (Int64, Int64) -> Bool = "(services) => services.fund"
-
-///|
 fn NodeStatusServices::issue(
   self : Self,
   cause : @node_journal.HostError,
   journal~ : Bool = false,
-) -> StatusIssue {
-  if self.cancelled() {
-    return StatusCancelled
-  }
-  match cause.code() {
-    "RunStateAccessDenied" => StatusAccessDenied
-    "RunStateObservationChanged" => StatusObservationChanged
+) -> @publication_host.ClientStatusIssue[@node_journal.HostError] {
+  match self.refusal(cause) {
+    "cancelled" => StatusCancelled
+    "denied" => StatusAccessDenied
+    "changed" => StatusObservationChanged
     _ if journal => StatusJournalFailure(cause)
     _ => StatusObservationFailure(cause)
   }
@@ -95,11 +82,16 @@ fn NodeStatusServices::issue(
 pub fn client_node_status_run(
   facts : @node_journal.Journal,
   services : NodeStatusServices,
+  fund : (Int64, Int64) -> Bool,
+  release : () -> @js_async.Promise[Unit],
   read_only : Bool,
 ) -> @js_async.Promise[NodeStatusOutcome] {
   @js_async.Promise::from_async(() => {
+    let observation_issue = cause => services.issue(cause)
     let journal = facts.bind(
-      (rows, stamp) => services.read(rows, stamp, @node_journal.same_stamp),
+      (rows, stamp, purpose) => {
+        read_node_saved_status_original(services, rows, stamp, purpose)
+      },
       (rows, plan, evidence) => {
         services.stage(rows, evidence, (guard_row, change) => {
           client_visit_node_journal_write_plan(plan, guard_row, change)
@@ -114,11 +106,11 @@ pub fn client_node_status_run(
       @node_journal.HostError,
     ] = {
       authorize: () => {
-        @node_journal.await_action(
-          () => services.authorize(),
-          cause => services.issue(cause),
+        @node_journal.await_host(
+          (done, refused) => services.authorize(done, refused),
+          observation_issue,
           StatusAccessDenied,
-        )
+        ).bind(allowed => if allowed { Ok(()) } else { Err(StatusAccessDenied) })
       },
       observe: (original, at) => {
         @node_journal.await_host(
@@ -132,18 +124,18 @@ pub fn client_node_status_run(
               refused,
             )
           },
-          cause => services.issue(cause),
+          observation_issue,
           StatusOriginalUnavailable,
         )
       },
       current: evidence => {
-        @node_journal.attempt(() => services.current(evidence)).map_err(cause => {
-          services.issue(cause)
-        })
+        @node_journal.attempt(() => services.current(evidence)).map_err(
+          observation_issue,
+        )
       },
       release: _ => {
         @node_journal.await_action(
-          () => services.release(),
+          release,
           cause => StatusObservationFailure(cause),
           StatusOriginalUnavailable,
         )
@@ -153,7 +145,7 @@ pub fn client_node_status_run(
       journal,
       observer,
       @node_journal.host_clock(),
-      services.budget(),
+      fund,
       read_only~,
       project_control=true,
     )
@@ -162,11 +154,14 @@ pub fn client_node_status_run(
 }
 
 ///|
-extern "js" fn node_status_result(
-  ok : Bool,
-  wire_or_code : String,
+extern "js" fn node_status_wire(wire : String) -> NodeStatusOutcome = "(wire) => ({wire})"
+
+///|
+extern "js" fn node_status_failure(
+  kind : String,
+  code : String,
   cause : @node_journal.HostError,
-) -> NodeStatusOutcome = "(ok, wireOrCode, cause) => Object.freeze({ok, wireOrCode, cause})"
+) -> NodeStatusOutcome = "(kind, code, cause) => ({kind, code, cause})"
 
 ///|
 extern "js" fn absent_status_cause() -> @node_journal.HostError = "() => undefined"
@@ -178,23 +173,25 @@ extern "js" fn node_status_issue_data(
 
 ///|
 fn finish_node_status(
-  result : Result[String, StatusIssue],
+  result : Result[
+    String,
+    @publication_host.ClientStatusIssue[@node_journal.HostError],
+  ],
 ) -> NodeStatusOutcome {
-  guard result is Err(issue) else {
-    return node_status_result(true, result.unwrap(), absent_status_cause())
-  }
-  let (code, cause) = match issue {
+  guard result is Err(issue) else { return node_status_wire(result.unwrap()) }
+  let (kind, code, cause) = match issue {
+    StatusCancelled => ("cancelled", "RunStateCancelled", None)
     StatusStateFailure(issue) =>
-      ("MoonBitHostFailure", Some(node_status_issue_data(issue)))
-    StatusAccessDenied => ("RunStateAccessDenied", None)
-    StatusObservationChanged => ("RunStateObservationChanged", None)
-    StatusCancelled => ("RunStateCancelled", None)
-    StatusCommitUnknown(cause) => ("RunStateCommitUnknown", cause)
+      ("state", "MoonBitHostFailure", Some(node_status_issue_data(issue)))
+    StatusAccessDenied => ("refused", "RunStateAccessDenied", None)
+    StatusObservationChanged => ("refused", "RunStateObservationChanged", None)
+    StatusCommitUnknown(cause) => ("refused", "RunStateCommitUnknown", cause)
     StatusJournalFailure(cause)
     | StatusObservationFailure(cause)
     | StatusClockFailure(cause) =>
-      ("RunStateObservationUnavailable", Some(cause))
-    _ => ("RunStateObservationUnavailable", None)
+      ("refused", "RunStateObservationUnavailable", Some(cause))
+    StatusOriginalUnavailable | StatusForeignOriginal =>
+      ("refused", "RunStateObservationUnavailable", None)
   }
-  node_status_result(false, code, cause.unwrap_or_else(absent_status_cause))
+  node_status_failure(kind, code, cause.unwrap_or_else(absent_status_cause))
 }

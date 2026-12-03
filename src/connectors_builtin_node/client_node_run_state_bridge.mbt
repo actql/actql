@@ -1,88 +1,83 @@
 ///|
-#export_name("clientPrepareNodeRunStateStorageUpdate")
-pub fn client_prepare_node_run_state_storage_update(
-  before : @publication_host.ClientSavedSubmissionSnapshot,
-  before_mark : @publication_host.ClientJournalOriginalDataStamp,
-  current_mark : @publication_host.ClientJournalOriginalDataStamp,
-  read_current : () -> @publication_host.ClientSavedSubmissionSnapshot,
-  manifest : @publication.PublicationContract?,
-  wire : String,
-  fund : (Double, Double, Double, Double) -> Bool,
-  settled : ClientNodeValuesPhysicalClaim?,
-  physical_read : ClientNodeSubmissionPhysicalRead,
-  fund_decode : ClientNodeJournalDecodeFunding?,
-  fund_encode : ((Int32, Int32, Int32) -> Bool)?,
-) -> Result[
-  (@publication_host.ClientRunStateStorageUpdate, String?)?,
-  @publication_host.ClientSavedRunStateUpdateIssue,
-] {
-  let current = if before_mark.same_original_data(current_mark) {
-    before
-  } else {
-    read_current()
-  }
-  guard @publication_host.client_saved_submission_run_identity(current)
-    is Some((_, definition)) else {
-    return Err(@publication_host.OriginalUnavailable)
-  }
-  let lost : @publication_host.ClientSavedRunStateUpdateIssue = OriginalUnavailable
-  let settle = settled.map(claim => {
-    snapshot => {
-      @publication_host.read_client_local_node_values_settled_owner(
-        claim.step,
-        claim.receipt,
-        snapshot,
-        (namespace_name, key, extent) => {
-          client_node_submission_read_point(
-            physical_read, namespace_name, key, extent,
-          ).map_err(_ => lost)
-        },
-        lost,
-        fund_run=fund_decode.map(fund => {
-          stage => client_fund_node_run_journal_decode(stage, fund)
-        }),
-        fund_encode=fund_encode.map(fund => {
-          (bytes, nodes, depth) => {
-            if fund(bytes, nodes, depth) {
+extern "js" fn NodeStatusServices::claim(
+  self : Self,
+) -> ClientNodeValuesPhysicalClaim? = "(services) => services.claim()"
+
+///|
+extern "js" fn NodeStatusServices::point_reader(
+  self : Self,
+  rows : @node_journal.ReadRows,
+) -> ClientNodeSubmissionPhysicalRead = "(services, rows) => services.pointReader(rows)"
+
+///|
+extern "js" fn NodeStatusServices::fund_decode(
+  self : Self,
+) -> ClientNodeJournalDecodeFunding = "(services) => services.fundDecode"
+
+///|
+extern "js" fn NodeStatusServices::fund_encode(
+  self : Self,
+) -> (Int32, Int32, Int32) -> Bool = "(services) => services.fundEncode"
+
+///|
+fn read_node_saved_status_original(
+  services : NodeStatusServices,
+  rows : @node_journal.ReadRows,
+  stamp : @publication_host.ClientJournalOriginalDataStamp?,
+  purpose : @publication_host.ClientStatusReadPurpose,
+) -> @publication_host.ClientSavedStatusOriginal {
+  let snapshot = services.read(rows, stamp, @node_journal.same_stamp)
+  let stopped = match purpose {
+    ReadStatusUpdate =>
+      services
+      .claim()
+      .map(claim => {
+        let read = services.point_reader(rows)
+        let decode = services.fund_decode()
+        let encode = services.fund_encode()
+        let lost : @publication_host.ClientSavedRunStateUpdateIssue = OriginalUnavailable
+        @publication_host.read_client_local_node_values_settled_owner(
+          claim.step,
+          claim.receipt,
+          snapshot,
+          (namespace_name, key, extent) => {
+            client_node_submission_read_point(read, namespace_name, key, extent).map_err(_ =>
+                lost,
+            )
+          },
+          lost,
+          fund_run=Some(stage => {
+            client_fund_node_run_journal_decode(stage, decode)
+          }),
+          fund_encode=Some((bytes, nodes, depth) => {
+            if encode(bytes, nodes, depth) {
               Ok(())
             } else {
               Err(@publication_host.CapacityExceeded)
             }
-          }
-        }),
-      )
-    }
-  })
-  @publication_host.prepare_client_run_state_storage_update(
-    before,
-    current,
-    definition,
-    manifest,
-    wire,
-    (retained, working) => {
-      let retained = @publication_host.client_journal_physical_split_word64(
-        retained.reinterpret_as_uint64(),
-      )
-      let working = @publication_host.client_journal_physical_split_word64(
-        working.reinterpret_as_uint64(),
-      )
-      fund(
-        retained.low.to_double(),
-        retained.high.to_double(),
-        working.low.to_double(),
-        working.high.to_double(),
-      )
-    },
-    settle~,
-    project_control=true,
-  ).map(candidate => {
-    candidate.map(update => {
-      (
-        update,
-        @publication_host.client_run_state_storage_update_retained_wire(update),
-      )
-    })
-  })
+          }),
+        )
+      })
+    ReadStatusOriginal | ReadStatusSuccessor(_, _) => None
+  }
+  let matched_owner = match purpose {
+    ReadStatusSuccessor(Some(owner), acknowledged) =>
+      if acknowledged is Some(written) &&
+        stamp is Some(current) &&
+        written.same_original_data(current) {
+        false
+      } else {
+        rows.matches_exact(
+          owner.namespace_name,
+          owner.row.key,
+          owner.row.revision,
+          owner.row.body,
+        )
+      }
+    ReadStatusOriginal | ReadStatusUpdate | ReadStatusSuccessor(None, _) =>
+      false
+  }
+  { snapshot, stopped, matched_owner, }
 }
 
 ///|
@@ -144,20 +139,6 @@ pub fn client_observe_node_unpublished_run_state(
 }
 
 ///|
-#export_name("clientVisitNodeRunStateStorageUpdate")
-pub fn client_visit_node_run_state_storage_update(
-  update : @publication_host.ClientRunStateStorageUpdate,
-  guard_row : (String, String, Double, Double, Bytes) -> Bool,
-  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
-) -> Bool {
-  client_visit_node_journal_write_plan(
-    @publication_host.client_run_state_storage_update_plan(update),
-    guard_row,
-    mutation,
-  )
-}
-
-///|
 fn client_visit_node_journal_write_plan(
   plan : @publication_host.ClientJournalPhysicalWritePlan,
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
@@ -174,26 +155,6 @@ fn client_visit_node_journal_write_plan(
       mutation,
     )
   })
-}
-
-///|
-#export_name("clientConfirmNodeRunStateStorageUpdate")
-pub fn client_confirm_node_run_state_storage_update(
-  update : @publication_host.ClientRunStateStorageUpdate,
-  acknowledged : @publication_host.ClientJournalOriginalDataStamp?,
-  observed : @publication_host.ClientJournalOriginalDataStamp?,
-  read_current : () -> @publication_host.ClientSavedSubmissionSnapshot,
-  guard_owner : (String, String, Double, Double, Bytes) -> Bool,
-) -> Result[String, @publication_host.ClientSavedRunStateUpdateIssue] {
-  @publication_host.confirm_client_run_state_storage_update(
-    update,
-    read_current,
-    acknowledged~,
-    observed~,
-    confirm_owner=Some(owner => {
-      client_visit_node_submission_exact_rows([owner], guard_owner)
-    }),
-  )
 }
 
 ///|

@@ -60,7 +60,7 @@ import {admitHostRootFormat} from './host-root-format.mjs';
 export {admitHostRootFormat as admitOriginalHostRootFormat};
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
 import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-run-attach.mjs';
-import {bindNodeValuesPublicationInstallation} from './client-values-publication-installation.mjs';
+import {bindNodeValuesPublicationInstallation, RunObservationRefusal} from './client-values-publication-installation.mjs';
 import {bindNodeValuesRunState} from './client-values-run-state.mjs';
 import {bindJournalSavedRunRead, type SavedReadPoint} from './client-saved-run-original.mjs';
 import {installNodeValuesCancellation} from './client-values-cancellation.mjs';
@@ -3611,15 +3611,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return hostConnection({...request, ref}) && readAuthorization.runCurrent(facts, facts) === true;
       };
       let admitted = false;
-      // The regular observation refreshes the live grant at its async and
+      // Status refreshes the live grant at its async and
       // external boundaries. Work inside that synchronous loan uses its grant.
-      const authorized = settled === undefined ? () => {
+      const authorized = () => {
         if (!settling) request.signal?.throwIfAborted();
         return admitted;
-      } : checkCurrent;
+      };
       const authorize = async () => {
         const allowed = await readAuthorization.run(facts, facts);
-        if (settled !== undefined) return allowed;
         return admitted = allowed === true && checkCurrent();
       };
       const construction = (peak: bigint): boolean => {
@@ -3629,11 +3628,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       };
       const constructionWords = (low: number, high: number) =>
         construction(journalNonnegativeI64([low, high]));
-      const fund = Object.freeze({...bindNodeJournalReadFunding(workspace, request),
-        state(_retainedLow: number, _retainedHigh: number, workingLow: number, workingHigh: number) {
-          return constructionWords(workingLow, workingHigh);
-        }, encode: (bytes: number, nodes: number, depth: number) =>
-          workspace.journalConstruction(request, bytes, nodes, depth)});
+      const fund = bindNodeJournalReadFunding(workspace, request);
       const physicalReaders: ReturnType<typeof local.publisher.preparePayloadReader>[] = [];
       const physicalCurrent: (() => undefined)[] = [];
       const cleanup = Object.freeze({status: () => ({pending: physicalReaders.some(child => child.status().pending)}),
@@ -3653,20 +3648,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       };
       try {
         return await readRunState({ref, current: authorized, fund, settled, readOnly,
-          ...(settled === undefined ? {commonStatus: {signal: request.signal, release,
+          commonStatus: {signal: request.signal, release,
             fund: (_retained, working) => construction(working),
             settle(issued) {
-              if (issued && !(admitted = checkCurrent())) throw clientOperationError('RunStateAccessDenied');
+              if (issued && !(admitted = checkCurrent())) throw new RunObservationRefusal('denied');
               settling = issued;
             }, confirm() {
-              if (!(admitted = checkCurrent())) throw clientOperationError('RunStateAccessDenied');
-            }}} : {}),
+              if (!(admitted = checkCurrent())) throw new RunObservationRefusal('denied');
+            }},
           authorize,
           observe(savedOriginal, retainedState, sample) {
-            if (settled === undefined && !(admitted = checkCurrent())) {
-              throw clientOperationError('RunStateAccessDenied');
+            if (!(admitted = checkCurrent())) {
+              throw new RunObservationRefusal('denied');
             }
-            const at = sample === undefined ? now() : new Date(Number(sample)).toISOString();
+            const at = settled === undefined ? new Date(Number(sample)).toISOString() : now();
             const observation = publication.withStoredPublicationObservation(ref, authorized, fund,
               (owner, view, _index, read, current, saved) => {
                 const value = checked(moon.clientObserveNodeValuesRunAvailability(saved, owner, view,
@@ -3681,7 +3676,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   (directory: string, name: string, words: readonly number[]) => {
                     if (words.length !== 10 || current() !== true) return false;
                     const child = local.publisher.preparePayloadReader(() => {
-                      if (authorized() !== true) throw clientOperationError('RunStateAccessDenied');
+                      if (authorized() !== true) throw new RunObservationRefusal('denied');
                       return undefined;
                     }, settled === undefined ? true : undefined);
                     physicalReaders.push(child);
@@ -3696,7 +3691,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                       physicalCurrent.push(opened.assertCurrent);
                       return true;
                     } catch (cause) {
-                      if ((cause as {code?: unknown} | undefined)?.code === 'RunStateAccessDenied') throw cause;
+                      if (cause instanceof RunObservationRefusal) throw cause;
                       return false;
                     }
                   }, current));
@@ -3707,7 +3702,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 return Object.freeze({wire, manifest});
               }, settled === undefined ? local.publisher.authorityInScope : undefined);
             if (observation.stored.kind !== 'found') {
-              if (settled?.publicationCommitted) throw clientOperationError('RunStateObservationChanged');
+              if (settled?.publicationCommitted) throw new RunObservationRefusal('changed');
               if (retainedState?.kind === 'terminal') {
                 return Object.freeze({wire: retainedState.wire, withCurrent: observation.withCurrent});
               }

@@ -1,6 +1,6 @@
 ///|
 type ClientSavedStatusJournal[Evidence, Attempt, Cause] = ClientStatusJournalPort[
-  ClientSavedSubmissionSnapshot,
+  ClientSavedStatusOriginal,
   Evidence,
   ClientJournalPhysicalWritePlan,
   Attempt,
@@ -30,9 +30,9 @@ pub async fn[Evidence, Attempt, Cause] client_status_saved_run(
     if (observer.authorize)() is Err(issue) {
       return Err(issue)
     }
-    let before = match (journal.read_original)() {
+    let before = match (journal.read_original)(ReadStatusOriginal) {
       Err(issue) => return Err(issue)
-      Ok(before) => before.original
+      Ok(before) => before.original.snapshot
     }
     let at = match (clock.read)(UnixMilliseconds) {
       Err(issue) => return Err(issue)
@@ -79,32 +79,34 @@ async fn[Evidence, Attempt, Cause] complete_saved_status(
   if (observer.authorize)() is Err(issue) {
     return Err(issue)
   }
-  let current = match (journal.read_original)() {
+  let current = match (journal.read_original)(ReadStatusUpdate) {
     Err(issue) => return Err(issue)
     Ok(current) => current.original
   }
+  let original = current.snapshot
   let check = () => (observer.current)(observed.evidence)
   if check() is Err(issue) {
     return Err(issue)
   }
   if observed.manifest is None && retain_unpublished {
-    return match current_client_run_state_storage_original(before, current) {
+    return match current_client_run_state_storage_original(before, original) {
       Err(issue) => Err(StatusStateFailure(issue))
       Ok(false) => Err(StatusObservationChanged)
       Ok(true) => check().map(_ => observed.value)
     }
   }
-  guard client_saved_submission_run_identity(current) is Some((_, definition)) else {
+  guard client_saved_submission_run_identity(original) is Some((_, definition)) else {
     return Err(StatusOriginalUnavailable)
   }
   let update = match
     prepare_client_run_state_storage_update(
       before,
-      current,
+      original,
       definition,
       observed.manifest,
       observed.value,
       fund,
+      settle=current.stopped.map(proof => _ => proof),
       project_control~,
     ) {
     Err(issue) => return Err(StatusStateFailure(issue))
@@ -138,15 +140,16 @@ async fn[Evidence, Attempt, Cause] confirm_saved_status_commit(
   committed : ClientStatusCommitObservation[Attempt, Cause],
 ) -> Result[String, ClientStatusIssue[Cause]] {
   let confirm = (
-    successor : ClientStatusJournalRead[ClientSavedSubmissionSnapshot],
+    successor : ClientStatusJournalRead[ClientSavedStatusOriginal],
     stamp,
   ) => {
     check().bind(_ => {
       confirm_client_run_state_storage_update(
         update,
-        () => successor.original,
+        () => successor.original.snapshot,
         acknowledged=stamp,
         observed=successor.stamp,
+        confirm_owner=Some(_ => successor.original.matched_owner),
       ).map_err(issue => StatusStateFailure(issue))
     })
   }
@@ -156,7 +159,10 @@ async fn[Evidence, Attempt, Cause] confirm_saved_status_commit(
       committed.state,
     )
     is TransactionAcknowledged {
-    let successor = match (journal.read_original)() {
+    let successor = match
+      (journal.read_original)(
+        ReadStatusSuccessor(update.owner, committed.stamp),
+      ) {
       Err(issue) => return Err(issue)
       Ok(successor) => successor
     }
@@ -166,14 +172,18 @@ async fn[Evidence, Attempt, Cause] confirm_saved_status_commit(
   let unknown = StatusCommitUnknown(committed.cause)
   guard committed.attempt is Some(attempt) else { return Err(unknown) }
   let confirmed : Ref[String?] = Ref(None)
-  guard (journal.read_attempt)(attempt, successor => {
-      if confirm(successor, None) is Ok(wire) {
-        confirmed.val = Some(wire)
-        true
-      } else {
-        false
-      }
-    })
+  guard (journal.read_attempt)(
+      attempt,
+      ReadStatusSuccessor(update.owner, None),
+      successor => {
+        if confirm(successor, None) is Ok(wire) {
+          confirmed.val = Some(wire)
+          true
+        } else {
+          false
+        }
+      },
+    )
     is Ok(true) &&
     confirmed.val is Some(wire) else {
     return Err(unknown)

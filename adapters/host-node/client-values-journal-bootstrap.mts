@@ -46,6 +46,17 @@ export type NodeValuesJournal = Readonly<{
     runtime: unknown): ReturnType<ReturnType<typeof installNodeSubmissionEpochIssuer>['issueSubmissionEpoch']>;
 }>;
 
+// A synchronous physical loan uses the operation's already admitted grant.
+export function bindScopedNodeValuesJournal({facts, store}: Pick<NodeValuesJournal, 'facts' | 'store'>):
+  Pick<NodeValuesJournal['facts'], 'read' | 'write' | 'recoverConfirmedWrite'> {
+  return {
+    read: body => store.withTransactionCurrent(() => facts.read(body)),
+    write: (body, rollback) => store.withTransactionCurrent(() => facts.write(body, rollback)),
+    recoverConfirmedWrite: (primary, body) =>
+      store.withTransactionCurrent(() => facts.recoverConfirmedWrite(primary, body)),
+  };
+}
+
 type VisitStorage = Parameters<typeof stageSdkDeliveryStoragePlan>[1];
 type JournalAdoption = ReturnType<typeof originalNodeJournalAdoption>;
 export type NodeValuesJournalStartupScope = Readonly<{

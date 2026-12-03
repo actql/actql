@@ -22,6 +22,29 @@ pub(all) struct ClientStatusJournalRead[Original] {
 }
 
 ///|
+/// Stop preparation reads the original receipt inside the current Read. A
+/// successor Read matches its exact owner row when the COMMIT stamp is absent
+/// or changed.
+pub(all) enum ClientStatusReadPurpose {
+  ReadStatusOriginal
+  ReadStatusUpdate
+  ReadStatusSuccessor(
+    ClientJournalPhysicalExactRow?,
+    ClientJournalOriginalDataStamp?,
+  )
+}
+
+///|
+pub(all) struct ClientSavedStatusOriginal {
+  snapshot : ClientSavedSubmissionSnapshot
+  stopped : Result[
+    ClientLocalNodeValuesSettledOwner,
+    ClientSavedRunStateUpdateIssue,
+  ]?
+  matched_owner : Bool
+}
+
+///|
 /// Facts from the original COMMIT and the return of its scope. An attempt
 /// identifies the original operation only when the adapter can prove it.
 pub(all) struct ClientStatusCommitObservation[Attempt, Cause] {
@@ -38,7 +61,7 @@ pub(all) struct ClientStatusCommitObservation[Attempt, Cause] {
 /// Before-COMMIT failures can refuse a request; an uncertain COMMIT must
 /// return its original observation and cause.
 pub(all) struct ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause] {
-  read_original : async () -> Result[
+  read_original : async (ClientStatusReadPurpose) -> Result[
     ClientStatusJournalRead[Original],
     ClientStatusIssue[Cause],
   ]
@@ -49,10 +72,11 @@ pub(all) struct ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cau
   // A fenced store can reopen its generation only after Common accepts the
   // observed successor in the original attempt's scope. True confirms that
   // this scope also returned. Matching successor bytes alone do not suffice.
-  read_attempt : async (Attempt, (ClientStatusJournalRead[Original]) -> Bool) -> Result[
-    Bool,
-    ClientStatusIssue[Cause],
-  ]
+  read_attempt : async (
+    Attempt,
+    ClientStatusReadPurpose,
+    (ClientStatusJournalRead[Original]) -> Bool,
+  ) -> Result[Bool, ClientStatusIssue[Cause]]
 }
 
 ///|

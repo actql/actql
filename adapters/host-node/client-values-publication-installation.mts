@@ -21,6 +21,18 @@ import type {openOrdinaryValuesPublisher} from './ordinary-values-publication-ow
 import type {runInstalledStrategy} from '../host-common/strategy.mjs';
 import type {PublicationContract} from '../store-local/publication-contract-store.mjs';
 
+export class RunObservationRefusal extends Error {
+  readonly code: 'RunStateAccessDenied' | 'RunStateObservationChanged';
+  readonly kind: 'denied' | 'changed';
+
+  constructor(kind: 'denied' | 'changed') {
+    const code = kind === 'denied' ? 'RunStateAccessDenied' : 'RunStateObservationChanged';
+    super(code);
+    this.code = code;
+    this.kind = kind;
+  }
+}
+
 type Database = ReturnType<ReturnType<typeof prepareNodeValuesPublicationDatabase>['open']>;
 type ReadRows = Parameters<Parameters<Database['store']['read']>[0]>[0];
 type WriteRows = Parameters<Parameters<Database['store']['write']>[0]>[0];
@@ -436,11 +448,10 @@ export function bindNodeValuesPublicationInstallation(
       if (authorizedCurrent() !== true || (authorityInScope === undefined
           ? database.observePhysical() !== physical || observeAuthority() !== authority
           : authorityInScope() !== authority)) {
-        throw Object.assign(new Error('RunStateAccessDenied'), {code: 'RunStateAccessDenied'});
+        throw new RunObservationRefusal('denied');
       }
     };
-    const changed = () => Object.assign(new Error('RunStateObservationChanged'),
-      {code: 'RunStateObservationChanged'});
+    const changed = () => new RunObservationRefusal('changed');
     function confirm<Result extends SynchronousRuntimeData>(rows: ReadRows, use: () => Result): Result {
       if (authorityInScope === undefined) assertCurrent();
       if (!originalPointsMatch(rows, publicationPoints.values())) throw changed();

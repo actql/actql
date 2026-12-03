@@ -15,6 +15,15 @@ pub type WriteRows
 type Stamp = @publication_host.ClientJournalOriginalDataStamp
 
 ///|
+pub extern "js" fn ReadRows::matches_exact(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Bool = "(rows, namespace, key, revision, body) => rows.matchExact([{key: {namespace, key}, revision, body}])"
+
+///|
 pub fn same_stamp(before : Stamp, current : Stamp) -> Bool {
   before.same_original_data(current)
 }
@@ -79,7 +88,7 @@ fn Journal::recover(
 /// operation's row decoder and write plan. The producer owns its evidence.
 pub fn[Original, Evidence, Change] Journal::bind(
   self : Self,
-  read : (ReadRows, Stamp?) -> Original,
+  read : (ReadRows, Stamp?, @publication_host.ClientStatusReadPurpose) -> Original,
   write : (WriteRows, Change, Evidence) -> Unit,
   rollback : () -> Unit,
   issue : (HostError) -> @publication_host.ClientStatusIssue[HostError],
@@ -90,8 +99,8 @@ pub fn[Original, Evidence, Change] Journal::bind(
   HostError,
   HostError,
 ] {
-  let decode = (rows, stamp) => {
-    let original = read(rows, stamp)
+  let decode = (rows, stamp, purpose) => {
+    let original = read(rows, stamp, purpose)
     let decoded : @publication_host.ClientStatusJournalRead[Original] = {
       original,
       stamp,
@@ -99,8 +108,10 @@ pub fn[Original, Evidence, Change] Journal::bind(
     decoded
   }
   {
-    read_original: () => {
-      self.read((rows, stamp) => decode(rows, Some(stamp))).map_err(issue)
+    read_original: purpose => {
+      self
+      .read((rows, stamp) => decode(rows, Some(stamp), purpose))
+      .map_err(issue)
     },
     compare_exchange: (change, evidence) => {
       let issued = Ref(false)
@@ -134,8 +145,10 @@ pub fn[Original, Evidence, Change] Journal::bind(
         Err(cause) => Err(issue(cause))
       }
     },
-    read_attempt: (attempt, confirm) => {
-      self.recover(attempt, rows => confirm(decode(rows, None))).map_err(issue)
+    read_attempt: (attempt, purpose, confirm) => {
+      self
+      .recover(attempt, rows => confirm(decode(rows, None, purpose)))
+      .map_err(issue)
     },
   }
 }

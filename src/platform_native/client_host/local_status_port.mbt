@@ -59,7 +59,28 @@ pub fn native_status_journal_issue(
   match issue {
     AuthorizationDenied => @host.StatusAccessDenied
     ForeignRun | ChangedIntent => @host.StatusForeignOriginal
-    _ => @host.StatusJournalFailure(StatusSavedState(Journal(issue)))
+    CustodyLost
+    | CapacityExceeded
+    | Fenced
+    | JournalStepFailed(_, _)
+    | Encoding
+    | Physical(_)
+    | Start(_)
+    | Epoch(_)
+    | InvalidSubmission
+    | SubmissionReferenceUsed
+    | NamedSubmission(_)
+    | SubmissionEpochRejected(_)
+    | UnsupportedPreparation
+    | MissingEffectMaterialOriginal
+    | ChangedEffectMaterialOriginal
+    | PublicationPolicy(_)
+    | Checkpoint(_)
+    | CancellationIdentity(_)
+    | CancellationOperation(_)
+    | PublicationObservation(_)
+    | RunIdIndexIncomplete =>
+      @host.StatusJournalFailure(StatusSavedState(Journal(issue)))
   }
 }
 

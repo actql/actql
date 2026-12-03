@@ -2052,7 +2052,7 @@ pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanatio
 
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
 
-pub async fn[Evidence, Attempt, Cause] client_status_saved_run(ClientStatusJournalPort[ClientSavedSubmissionSnapshot, Evidence, ClientJournalPhysicalWritePlan, Attempt, Cause], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]]
+pub async fn[Evidence, Attempt, Cause] client_status_saved_run(ClientStatusJournalPort[ClientSavedStatusOriginal, Evidence, ClientJournalPhysicalWritePlan, Attempt, Cause], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]]
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
 
@@ -7534,6 +7534,12 @@ pub(all) enum ClientSavedRunStateUpdateIssue {
   Encoding(ClientJournalEncodingIssue)
 }
 
+pub(all) struct ClientSavedStatusOriginal {
+  snapshot : ClientSavedSubmissionSnapshot
+  stopped : Result[ClientLocalNodeValuesSettledOwner, ClientSavedRunStateUpdateIssue]?
+  matched_owner : Bool
+}
+
 type ClientSavedSubmissionPointFacts
 pub fn ClientSavedSubmissionPointFacts::submission_revision(Self, ClientJournalOriginalDataStamp, String, Int64, String, String?) -> Int64?
 
@@ -7802,9 +7808,9 @@ pub(all) enum ClientStatusIssue[Cause] {
 }
 
 pub(all) struct ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause] {
-  read_original : async () -> Result[ClientStatusJournalRead[Original], ClientStatusIssue[Cause]]
+  read_original : async (ClientStatusReadPurpose) -> Result[ClientStatusJournalRead[Original], ClientStatusIssue[Cause]]
   compare_exchange : async (Change, Evidence) -> Result[ClientStatusCommitObservation[Attempt, Cause], ClientStatusIssue[Cause]]
-  read_attempt : async (Attempt, (ClientStatusJournalRead[Original]) -> Bool) -> Result[Bool, ClientStatusIssue[Cause]]
+  read_attempt : async (Attempt, ClientStatusReadPurpose, (ClientStatusJournalRead[Original]) -> Bool) -> Result[Bool, ClientStatusIssue[Cause]]
 }
 
 pub(all) struct ClientStatusJournalRead[Original] {
@@ -7823,6 +7829,12 @@ pub(all) struct ClientStatusObservationPort[Original, Evidence, Cause] {
   observe : async (Original, Int64) -> Result[ClientStatusObservation[Evidence], ClientStatusIssue[Cause]]
   current : (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
   release : async (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
+}
+
+pub(all) enum ClientStatusReadPurpose {
+  ReadStatusOriginal
+  ReadStatusUpdate
+  ReadStatusSuccessor(ClientJournalPhysicalExactRow?, ClientJournalOriginalDataStamp?)
 }
 
 pub struct ClientStructuralExplanationOriginal {

@@ -45,9 +45,6 @@ pub async fn[T, Issue] await_host(
 }
 
 ///|
-pub extern "js" fn HostError::code(self : Self) -> String = "(cause) => typeof cause?.code === 'string' ? cause.code : ''"
-
-///|
 extern "js" fn clock(monotonic : Bool) -> Int64 = "(monotonic) => monotonic ? process.hrtime.bigint() / 1000000n : BigInt(Date.now())"
 
 ///|

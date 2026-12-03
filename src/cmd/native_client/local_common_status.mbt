@@ -113,7 +113,10 @@ fn local_common_status_failure(
       local_saved_state_issue(issue)
     StatusJournalFailure(StatusAdoption(issue))
     | StatusObservationFailure(StatusAdoption(issue)) => local_host_issue(issue)
-    _ => command_failure.unwrap_or("LocalOriginalRunStateUnavailable")
+    StatusOriginalUnavailable
+    | StatusObservationChanged
+    | StatusStateFailure(_) =>
+      command_failure.unwrap_or("LocalOriginalRunStateUnavailable")
   }
 }
 
@@ -237,13 +240,13 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     Ok(())
   }
   let journal : @run_host.ClientStatusJournalPort[
-    @run_host.ClientSavedSubmissionSnapshot,
+    @run_host.ClientSavedStatusOriginal,
     @local_host.NativeClientStatusEvidence,
     @run_host.ClientJournalPhysicalWritePlan,
     Unit,
     @local_host.NativeClientStatusCause,
   ] = {
-    read_original: () => {
+    read_original: _ => {
       self.status_read_scope((_, capture) => {
         let original = match
           capture.read_saved_submission_original_in_original_read(
@@ -263,7 +266,10 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
         if observed.val is Some(evidence) && check_store(evidence) is Err(issue) {
           return Err(issue)
         }
-        Ok({ original, stamp: None, })
+        Ok({
+          original: { snapshot: original, stopped: None, matched_owner: false, },
+          stamp: None,
+        })
       })
     },
     compare_exchange: (plan, evidence) => {
@@ -288,7 +294,37 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
           match issue {
             @local_host.Journal(original) if !original.requires_transaction_reconciliation() =>
               @local_host.native_status_journal_issue(original)
-            _ =>
+            Journal(_)
+            | InvalidInput
+            | ConfigurationLimit
+            | Configuration(_)
+            | ForeignAccount
+            | UninstalledBootstrapProfile
+            | CustodyLost
+            | SourceChanged
+            | AmbiguousInitialization
+            | InterruptedInitialization
+            | Closed
+            | Encoding
+            | Crypto(_)
+            | Filesystem(_)
+            | ReadAcquisitionFailure(_)
+            | ReadPending(_, _)
+            | WritePending(_, _)
+            | Physical(_)
+            | PublicationBootstrap(_)
+            | Epoch(_)
+            | Fenced
+            | TransactionUnknown
+            | JournalStepFailed(_, _)
+            | DatabasePending(_, _)
+            | Inspection(_)
+            | InstallationReadTransactionFailure(_, _)
+            | OriginalResources(_)
+            | OriginalResourceScopePending
+            | OriginalResourceLeave(_, _)
+            | InspectionCleanup(_)
+            | InspectionPending(_, _, _) =>
               @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue))
           }
         })
@@ -317,7 +353,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
         cause,
       })
     },
-    read_attempt: (_, _) => Ok(false),
+    read_attempt: (_, _, _) => Ok(false),
   }
   let observer : @run_host.ClientStatusObservationPort[
     @run_host.ClientSavedSubmissionSnapshot,

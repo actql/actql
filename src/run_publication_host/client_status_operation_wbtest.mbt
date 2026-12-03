@@ -97,15 +97,22 @@ async fn StatusContractFixture::status(
   before_commit_reply~ : async () -> Unit = () => (),
   read_only~ : Bool = false,
 ) -> Result[String, ClientStatusIssue[String]] {
-  let read = () => { original: self.original(), stamp: None, }
+  let read = () => {
+    original: {
+      snapshot: self.original(),
+      stopped: None,
+      matched_owner: false,
+    },
+    stamp: None,
+  }
   let journal : ClientStatusJournalPort[
-    ClientSavedSubmissionSnapshot,
+    ClientSavedStatusOriginal,
     Unit,
     ClientJournalPhysicalWritePlan,
     Int32,
     String,
   ] = {
-    read_original: () => {
+    read_original: _ => {
       self.reads += 1
       Ok(read())
     },
@@ -154,7 +161,7 @@ async fn StatusContractFixture::status(
         stamp: None,
       })
     },
-    read_attempt: (attempt, confirm) => {
+    read_attempt: (attempt, _, confirm) => {
       self.readbacks += 1
       if attempt != 1 || commit is LostReplyUnproven {
         return Ok(false)
