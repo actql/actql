@@ -37,8 +37,8 @@ test('snapshot fixed projector admission is pinned to its finite constructor cal
  const option=fixture.builtin_option_witness;
  const toolchain=JSON.parse(readFileSync(new URL('toolchain.json',root),'utf8'));
  assert.equal(toolchain.core.sha256,option.core_archive_sha256);
- assert.equal(option.core_archive_sha256,'784a12ce4e204a3a98a0b704a021f747b916412efacd4dfe2f4e5c27ae183ac1');
- assert.equal(option.source_sha256,'059fcefd01f0393fc0ded6456e28d3dc0699dd6c32fdd0ac80aadbb35473184a');
+ assert.equal(option.core_archive_sha256,'a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751');
+ assert.equal(option.source_sha256,'2f59b2d73adc175d011c97ec757f68f92f506649e6e32b30e4ca627a0ceee352');
  assert.deepEqual(option.map,{braces:2,some_sites:2});
  assert.deepEqual(option.unwrap_or,{braces:2,some_sites:1});
  assert.equal(option.closure_records,1);
