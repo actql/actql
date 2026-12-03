@@ -3602,10 +3602,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }},
     });
     async function observeSelectedRun(ref: WireRunRef,
-        request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
+        request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true, commonStatus = false) {
       const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
+      let settling = false;
       const authorized = () => {
-        request.signal?.throwIfAborted();
+        if (!settling) request.signal?.throwIfAborted();
         return hostConnection({...request, ref}) && readAuthorization.runCurrent(facts, facts) === true;
       };
       const construction = (low: number, high: number): boolean => {
@@ -3626,12 +3627,23 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           for (const child of physicalReaders.slice().reverse()) await child.close();
           return cleanup.status();
         }});
+      let releaseStarted = false;
       let failure: unknown;
+      const release = async () => {
+        releaseStarted = true;
+        try {await cleanup.retry();}
+        finally {
+          if (cleanup.status().pending) throw Object.assign(clientOperationError('ResultReadCleanupPending', failure),
+            {cleanupPending: true, cleanupHandle: cleanup});
+        }
+      };
       try {
         return await readRunState({ref, current: authorized, fund, settled, readOnly,
+          ...(commonStatus ? {commonStatus: {signal: request.signal, release,
+            settle(issued) {settling = issued;}}} : {}),
           authorize: () => readAuthorization.run(facts, facts),
-          observe(savedOriginal, retainedState) {
-            const at = now();
+          observe(savedOriginal, retainedState, sample) {
+            const at = sample === undefined ? now() : new Date(Number(sample)).toISOString();
             const observation = publication.withStoredPublicationObservation(ref, authorized, fund,
               (owner, view, _index, read, current, saved) => {
                 const value = checked(moon.clientObserveNodeValuesRunAvailability(saved, owner, view,
@@ -3694,18 +3706,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           }});
       } catch (cause) {failure = cause; throw cause;}
       finally {
-        try {await cleanup.retry();}
-        finally {
-          if (cleanup.status().pending) throw Object.assign(clientOperationError('ResultReadCleanupPending', failure),
-            {cleanupPending: true, cleanupHandle: cleanup});
-        }
+        if (!releaseStarted) await release();
       }
     }
-    async function observeRun(request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
+    async function observeRun(request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true,
+        commonStatus = false) {
       request.signal?.throwIfAborted();
       workspace.begin(request);
       let failure: unknown;
-      try {return await observeSelectedRun(request.ref, request, settled, readOnly);}
+      try {return await observeSelectedRun(request.ref, request, settled, readOnly, commonStatus);}
       catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
@@ -3857,7 +3866,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         } catch (cause) { failure = cause; throw cause; }
         finally { workspace.close(request, failure); }
       },
-      observeRun: request => observeRun(request),
+      observeRun: request => observeRun(request, undefined, undefined, true),
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {

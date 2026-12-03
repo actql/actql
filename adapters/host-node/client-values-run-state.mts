@@ -32,6 +32,27 @@ type Runtime = Readonly<{
   ): boolean;
   clientConfirmNodeRunStateStorageUpdate(update: RuntimeObject, acknowledged: DataStamp | undefined,
     observed: DataStamp | undefined, read: () => object, checkOwner: CheckPhysical): unknown;
+  clientNodeStatusRead(snapshot: object, stamp: DataStamp | undefined): RuntimeObject;
+  clientNodeStatusSameStamp(before: DataStamp, current: DataStamp): boolean;
+  clientNodeStatusObservation(original: object, wire: string, manifest: object | undefined,
+    evidence: RunStateObservation): RuntimeObject;
+  clientNodeStatusStage(plan: RuntimeObject,
+    ...visit: Parameters<Parameters<typeof stageSdkDeliveryStoragePlan>[1]>): boolean;
+  clientNodeStatusCommit(stamp: DataStamp | undefined, attempt: StatusAttempt | undefined, cause: unknown): RuntimeObject;
+  clientNodeStatusOpenAttempt(read: RuntimeObject | undefined): RuntimeObject;
+  clientNodeStatusUnit(): RuntimeObject;
+  clientNodeStatusClock(sample: bigint): RuntimeObject;
+  clientNodeStatusProblem(kind: string, cause: unknown): RuntimeObject;
+  clientNodeStatusRun(
+    authorize: () => Promise<RuntimeObject>, read: () => RuntimeObject,
+    observe: (snapshot: object, at: bigint) => Promise<RuntimeObject>,
+    current: (evidence: RunStateObservation) => RuntimeObject,
+    release: (evidence: RunStateObservation) => Promise<RuntimeObject>,
+    publish: (plan: RuntimeObject, evidence: RunStateObservation) => RuntimeObject,
+    readAttempt: (attempt: StatusAttempt, confirm: (read: RuntimeObject) => boolean) => RuntimeObject,
+    clock: (monotonic: boolean) => RuntimeObject, fund: Funding['state'], readOnly: boolean,
+    finish: (ok: boolean, wireOrCode: string, cause: unknown) => StatusResult,
+  ): Promise<StatusResult>;
 }>;
 type RunStateObservation = Readonly<{
   withCurrent<Value extends SynchronousRuntimeData>(use: () => Value): Value;
@@ -43,11 +64,14 @@ type Operation = Readonly<{
   ref: WireRunRef;
   authorize(): boolean | PromiseLike<boolean>;
   current(): boolean;
-  observe(saved: object, retained: RetainedRunState | undefined): RunStateObservation | PromiseLike<RunStateObservation>;
+  observe(saved: object, retained: RetainedRunState | undefined, at?: bigint): RunStateObservation | PromiseLike<RunStateObservation>;
   fund: Funding;
   settled?: NodeValuesSettledStop;
   readOnly?: true;
+  commonStatus?: Readonly<{signal?: AbortSignal; release(): Promise<void>; settle(issued: boolean): void}>;
 }>;
+type StatusAttempt = Readonly<{primary: unknown}>;
+type StatusResult = Readonly<{ok: boolean; wireOrCode: string; cause: unknown}>;
 
 const fail = (code: string) => Object.assign(new Error(code), {code});
 
@@ -72,7 +96,7 @@ export function bindNodeValuesRunState(moon: unknown,
     const wire = runtimeUnboxedReferenceOption(checked(restored)) as string | undefined;
     return wire === undefined ? undefined : Object.freeze({kind: 'terminal', wire});
   }
-  return async ({ref: originalRef, current, authorize, observe, fund, settled, readOnly}: Operation): Promise<WireRunState> => {
+  return async ({ref: originalRef, current, authorize, observe, fund, settled, readOnly, commonStatus}: Operation): Promise<WireRunState> => {
     const ref = Object.freeze({...originalRef});
     const assertCurrent = () => {
       if (current() !== true) throw fail('RunStateAccessDenied');
@@ -86,6 +110,109 @@ export function bindNodeValuesRunState(moon: unknown,
         if (policy === undefined) throw fail('RunStateObservationUnavailable');
         return use(() => readSaved(ref, rows, current, fund, policy));
       });
+    if (commonStatus !== undefined) {
+      if (typeof runtime.clientNodeStatusRun !== 'function' || settled !== undefined)
+        throw fail('RunStateObservationUnavailable');
+      const {signal, release, settle} = commonStatus;
+      const originals = new WeakMap<object, object>();
+      let cached: Readonly<{saved: ReturnType<ReadSaved>; stamp: DataStamp}> | undefined;
+      let issued = false;
+      const resultProblem = (cause: unknown, fallback: string) => {
+        const code = (cause as {code?: unknown} | undefined)?.code;
+        return runtime.clientNodeStatusProblem(!issued && signal?.aborted ? 'cancelled' :
+          code === 'RunStateAccessDenied' ? 'access' :
+          code === 'RunStateObservationChanged' ? 'changed' : fallback, cause);
+      };
+      const readOriginal = (rows: Rows, stamp: DataStamp | undefined) => withRead(rows, read => {
+        const saved = cached !== undefined && stamp !== undefined &&
+          runtime.clientNodeStatusSameStamp(cached.stamp, stamp) ? cached.saved : read();
+        if (!saved.supported) throw fail('ClientOperationUnavailable');
+        if (stamp !== undefined) cached = {saved, stamp};
+        originals.set(saved.snapshot, saved.original);
+        return runtime.clientNodeStatusRead(saved.snapshot, stamp);
+      });
+      const result = await runtime.clientNodeStatusRun(
+        async () => {
+          try {
+            signal?.throwIfAborted();
+            return await authorize() === true ? runtime.clientNodeStatusUnit() :
+              runtime.clientNodeStatusProblem('access', undefined);
+          } catch (cause) {return resultProblem(cause, 'observation');}
+        },
+        () => {
+          try {return journal.facts.read(readOriginal);}
+          catch (cause) {return resultProblem(cause, 'journal');}
+        },
+        async (snapshot, at) => {
+          try {
+            const saved = originals.get(snapshot);
+            if (saved === undefined) throw fail('RunStateObservationUnavailable');
+            const observation = await observe(saved, restoreUnpublished(saved), at);
+            if ('issue' in observation) return observation.withCurrent(() => {
+              throw fail(observation.issue === 'unavailable' ? 'ClientOperationUnavailable' : 'RunStateObservationUnavailable');
+            });
+            return runtime.clientNodeStatusObservation(saved, observation.wire, observation.manifest, observation);
+          } catch (cause) {return resultProblem(cause, 'observation');}
+        },
+        evidence => {
+          try {
+            return evidence.withCurrent(() => {
+              assertCurrent();
+              return runtime.clientNodeStatusUnit();
+            });
+          } catch (cause) {return resultProblem(cause, 'observation');}
+        },
+        async () => {
+          try {
+            await release();
+            return runtime.clientNodeStatusUnit();
+          } catch (cause) {return runtime.clientNodeStatusProblem('observation', cause);}
+        },
+        (plan, evidence) => {
+          let staged = false;
+          let rolledBack = false;
+          try {
+            const {stamp} = journal.facts.write(rows => evidence.withCurrent(() => {
+              assertCurrent();
+              stageSdkDeliveryStoragePlan(rows, (guard, mutation) => runtime.clientNodeStatusStage(plan, guard, mutation));
+              assertCurrent();
+              issued = staged = true;
+              settle(true);
+              return undefined;
+            }), () => {
+              rolledBack = true;
+              issued = false;
+              settle(false);
+              return undefined;
+            });
+            return runtime.clientNodeStatusCommit(stamp, undefined, undefined);
+          } catch (primary) {
+            if (staged && !rolledBack) return runtime.clientNodeStatusCommit(undefined, {primary}, primary);
+            return resultProblem(primary, 'journal');
+          }
+        },
+        ({primary}, confirm) => {
+          let confirmed: RuntimeObject | undefined;
+          try {
+            const recovered = journal.facts.recoverConfirmedWrite(primary, rows => {
+              const original = checked(readOriginal(rows, undefined)) as RuntimeObject;
+              if (!confirm(original)) return false;
+              confirmed = original;
+              return true;
+            });
+            return runtime.clientNodeStatusOpenAttempt(recovered ? confirmed : undefined);
+          } catch (cause) {return resultProblem(cause, 'journal');}
+        },
+        monotonic => runtime.clientNodeStatusClock(monotonic ? process.hrtime.bigint() / 1_000_000n : BigInt(Date.now())),
+        fund.state,
+        readOnly === true,
+        (ok, wireOrCode, cause) => Object.freeze({ok, wireOrCode, cause}),
+      );
+      if (result.ok) return Object.freeze(JSON.parse(result.wireOrCode) as WireRunState);
+      if (result.wireOrCode === 'RunStateCancelled') signal?.throwIfAborted();
+      if (result.cause !== undefined) throw result.cause;
+      throw fail(result.wireOrCode);
+    }
     const confirm = (plan: RuntimeObject, rows: Rows, read: () => object,
       acknowledged?: DataStamp, observed?: DataStamp) => {
       const wire = checked(runtime.clientConfirmNodeRunStateStorageUpdate(plan, acknowledged, observed, read,
