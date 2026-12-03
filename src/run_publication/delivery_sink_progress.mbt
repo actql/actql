@@ -34,12 +34,17 @@ struct DeliverySinkProgress {
   max_bytes : Int64
   hash : @sha.Hasher
   mut confirmed_bytes : Int64
-  mut outstanding : Bytes
-  mut has_outstanding : Bool
-  mut source_eof : Bool
-  mut failed : Bool
-  mut closed : Bool
-  mut delivered_sha256 : String?
+  mut state : DeliverySinkState
+}
+
+///|
+priv enum DeliverySinkState {
+  ReadyForChunk
+  OfferedChunk(Bytes)
+  OfferedFinalChunk(Bytes)
+  ReadyForFinish
+  FailedSink
+  FinishedSink(String)
 }
 
 ///|
@@ -53,12 +58,7 @@ pub fn prepare_delivery_sink_progress(
     max_bytes,
     hash: @sha.hasher(),
     confirmed_bytes: 0L,
-    outstanding: b"",
-    has_outstanding: false,
-    source_eof: false,
-    failed: false,
-    closed: false,
-    delivered_sha256: None,
+    state: ReadyForChunk,
   })
 }
 
@@ -68,54 +68,66 @@ pub fn DeliverySinkProgress::offer(
   bytes : Bytes,
   eof : Bool,
 ) -> Result[Unit, DeliverySinkProgressIssue] {
-  if self.closed || self.failed || self.source_eof {
-    return Err(DeliverySinkClosed)
-  }
-  if self.has_outstanding {
-    return Err(DeliverySinkChunkOutstanding)
-  }
-  let size = bytes.length().to_int64()
-  if size > self.max_bytes - self.confirmed_bytes {
-    return Err(DeliverySinkLimitExceeded)
-  }
-  self.source_eof = eof
-  if size > 0L {
-    self.outstanding = bytes
-    self.has_outstanding = true
-  }
-  Ok(())
+  self
+  .prepare_next()
+  .bind(_ => {
+    if bytes.length().to_int64() > self.max_bytes - self.confirmed_bytes {
+      return Err(DeliverySinkLimitExceeded)
+    }
+    self.state = if bytes.is_empty() {
+      if eof {
+        ReadyForFinish
+      } else {
+        ReadyForChunk
+      }
+    } else if eof {
+      OfferedFinalChunk(bytes)
+    } else {
+      OfferedChunk(bytes)
+    }
+    Ok(())
+  })
 }
 
 ///|
 pub fn DeliverySinkProgress::prepare_next(
   self : DeliverySinkProgress,
 ) -> Result[Unit, DeliverySinkProgressIssue] {
-  if self.closed || self.failed || self.source_eof {
-    return Err(DeliverySinkClosed)
+  match self.state {
+    ReadyForChunk => Ok(())
+    OfferedChunk(_) => Err(DeliverySinkChunkOutstanding)
+    OfferedFinalChunk(_) | ReadyForFinish | FailedSink | FinishedSink(_) =>
+      Err(DeliverySinkClosed)
   }
-  if self.has_outstanding {
-    return Err(DeliverySinkChunkOutstanding)
+}
+
+///|
+fn DeliverySinkProgress::outstanding(
+  self : DeliverySinkProgress,
+) -> Result[(Bytes, DeliverySinkState), DeliverySinkProgressIssue] {
+  match self.state {
+    OfferedChunk(bytes) => Ok((bytes, ReadyForChunk))
+    OfferedFinalChunk(bytes) => Ok((bytes, ReadyForFinish))
+    ReadyForChunk | ReadyForFinish => Err(DeliverySinkNoOutstandingChunk)
+    FailedSink | FinishedSink(_) => Err(DeliverySinkClosed)
   }
-  Ok(())
 }
 
 ///|
 pub fn DeliverySinkProgress::confirm_chunk(
   self : DeliverySinkProgress,
 ) -> Result[Int64, DeliverySinkProgressIssue] {
-  if self.closed || self.failed {
-    return Err(DeliverySinkClosed)
-  }
-  if !self.has_outstanding {
-    return Err(DeliverySinkNoOutstandingChunk)
-  }
-  @sha.update(self.hash, self.outstanding) catch {
-    _ => return Err(DeliverySinkHashFailure)
-  }
-  self.confirmed_bytes += self.outstanding.length().to_int64()
-  self.outstanding = b""
-  self.has_outstanding = false
-  Ok(self.confirmed_bytes)
+  self
+  .outstanding()
+  .bind(pair => {
+    let (bytes, next) = pair
+    @sha.update(self.hash, bytes) catch {
+      _ => return Err(DeliverySinkHashFailure)
+    }
+    self.confirmed_bytes += bytes.length().to_int64()
+    self.state = next
+    Ok(self.confirmed_bytes)
+  })
 }
 
 ///|
@@ -124,13 +136,11 @@ pub fn DeliverySinkProgress::confirm_chunk(
 pub fn DeliverySinkProgress::observe_empty_output(
   self : DeliverySinkProgress,
 ) -> Result[Int64, DeliverySinkProgressIssue] {
-  if self.closed || self.failed {
-    return Err(DeliverySinkClosed)
+  match self.state {
+    ReadyForChunk | ReadyForFinish => Ok(self.confirmed_bytes)
+    OfferedChunk(_) | OfferedFinalChunk(_) => Err(DeliverySinkChunkOutstanding)
+    FailedSink | FinishedSink(_) => Err(DeliverySinkClosed)
   }
-  if self.has_outstanding {
-    return Err(DeliverySinkChunkOutstanding)
-  }
-  Ok(self.confirmed_bytes)
 }
 
 ///|
@@ -140,43 +150,34 @@ pub fn DeliverySinkProgress::fail_chunk(
   self : DeliverySinkProgress,
   confirmed_prefix_bytes : Int32,
 ) -> Result[Int64, DeliverySinkProgressIssue] {
-  if self.closed || self.failed {
-    return Err(DeliverySinkClosed)
-  }
-  if !self.has_outstanding {
-    return Err(DeliverySinkNoOutstandingChunk)
-  }
-  if confirmed_prefix_bytes < 0 ||
-    confirmed_prefix_bytes > self.outstanding.length() {
-    return Err(DeliverySinkConfirmationMismatch)
-  }
-  if confirmed_prefix_bytes > 0 {
-    @sha.update(
-      self.hash,
-      self.outstanding[0:confirmed_prefix_bytes].to_owned(),
-    ) catch {
-      _ => return Err(DeliverySinkHashFailure)
+  self
+  .outstanding()
+  .bind(pair => {
+    let (bytes, _) = pair
+    if confirmed_prefix_bytes < 0 || confirmed_prefix_bytes > bytes.length() {
+      return Err(DeliverySinkConfirmationMismatch)
     }
-    self.confirmed_bytes += confirmed_prefix_bytes.to_int64()
-  }
-  self.outstanding = b""
-  self.has_outstanding = false
-  self.failed = true
-  Ok(self.confirmed_bytes)
+    if confirmed_prefix_bytes > 0 {
+      @sha.update(self.hash, bytes[0:confirmed_prefix_bytes].to_owned()) catch {
+        _ => return Err(DeliverySinkHashFailure)
+      }
+      self.confirmed_bytes += confirmed_prefix_bytes.to_int64()
+    }
+    self.state = FailedSink
+    Ok(self.confirmed_bytes)
+  })
 }
 
 ///|
 pub fn DeliverySinkProgress::fail(
   self : DeliverySinkProgress,
 ) -> Result[Int64, DeliverySinkProgressIssue] {
-  if self.closed || self.failed {
-    return Err(DeliverySinkClosed)
-  }
-  if self.has_outstanding {
-    return Err(DeliverySinkChunkOutstanding)
-  }
-  self.failed = true
-  Ok(self.confirmed_bytes)
+  self
+  .observe_empty_output()
+  .map(confirmed => {
+    self.state = FailedSink
+    confirmed
+  })
 }
 
 ///|
@@ -190,12 +191,10 @@ pub fn DeliverySinkProgress::observe_failure(
     NoOffer => self.fail().map(confirmed => (confirmed, None))
     OfferNotInvoked => self.fail_chunk(0).map(confirmed => (confirmed, None))
     InvokedOfferFailed(prefix, maximum) => {
+      let offered = self.outstanding().map(pair => pair.0.length()).unwrap_or(0)
       if prefix < 0 ||
-        prefix > self.outstanding.length() ||
-        (
-          maximum is Some(tail) &&
-          (tail < 0 || tail > self.outstanding.length() - prefix)
-        ) {
+        prefix > offered ||
+        (maximum is Some(tail) && (tail < 0 || tail > offered - prefix)) {
         return Err(DeliverySinkConfirmationMismatch)
       }
       self.fail_chunk(prefix).map(confirmed => (confirmed, maximum))
@@ -210,11 +209,11 @@ pub fn DeliverySinkProgress::observe_failure(
 pub fn DeliverySinkProgress::stop_unaccepted_offer(
   self : DeliverySinkProgress,
 ) -> Result[(Int64, Int32?), DeliverySinkProgressIssue] {
-  if self.has_outstanding {
-    let maximum = self.outstanding.length()
-    self.fail_chunk(0).map(confirmed => (confirmed, Some(maximum)))
-  } else {
-    self.fail().map(confirmed => (confirmed, None))
+  match self.state {
+    OfferedChunk(bytes) | OfferedFinalChunk(bytes) =>
+      self.fail_chunk(0).map(confirmed => (confirmed, Some(bytes.length())))
+    ReadyForChunk | ReadyForFinish | FailedSink | FinishedSink(_) =>
+      self.fail().map(confirmed => (confirmed, None))
   }
 }
 
@@ -224,29 +223,20 @@ pub fn DeliverySinkProgress::stop_unaccepted_offer(
 pub fn DeliverySinkProgress::confirm_finished(
   self : DeliverySinkProgress,
 ) -> Result[DeliverySinkSummary, DeliverySinkProgressIssue] {
-  if self.failed {
-    return Err(DeliverySinkClosed)
+  let delivered_sha256 = match self.state {
+    FinishedSink(digest) => digest
+    ReadyForFinish => {
+      let digest = @sha.finish_hex(self.hash) catch {
+        _ => return Err(DeliverySinkHashFailure)
+      }
+      let digest = "sha256:" + digest
+      self.state = FinishedSink(digest)
+      digest
+    }
+    FailedSink => return Err(DeliverySinkClosed)
+    ReadyForChunk | OfferedChunk(_) | OfferedFinalChunk(_) =>
+      return Err(DeliverySinkSourceIncomplete)
   }
-  match self.delivered_sha256 {
-    Some(value) =>
-      return Ok({
-        confirmed_bytes: self.confirmed_bytes,
-        delivered_sha256: value,
-      })
-    None => ()
-  }
-  if self.closed {
-    return Err(DeliverySinkClosed)
-  }
-  if self.has_outstanding || !self.source_eof {
-    return Err(DeliverySinkSourceIncomplete)
-  }
-  let digest = @sha.finish_hex(self.hash) catch {
-    _ => return Err(DeliverySinkHashFailure)
-  }
-  let delivered_sha256 = "sha256:" + digest
-  self.delivered_sha256 = Some(delivered_sha256)
-  self.closed = true
   Ok({ confirmed_bytes: self.confirmed_bytes, delivered_sha256, })
 }
 

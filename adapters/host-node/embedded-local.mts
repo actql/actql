@@ -3392,7 +3392,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const currentAccount = () => observeInstalledAccount(moon, localAuthorization);
     const {maxResults} = hostResultReadPolicy;
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
-      scope.namespaceId, authorityCid(), authorityCid, maxResults, resultReadLimits.maxReadWireBytes, currentAccount);
+      scope.namespaceId, authorityCid(), authorityCid, maxResults, resultReadLimits.maxReadWireBytes, currentAccount,
+      local.publisher.authorityInScope);
     const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
       principalId: local.principal, ...scope});
     const selectedAuthorization = publication.resultAuthorization(readAuthorization);

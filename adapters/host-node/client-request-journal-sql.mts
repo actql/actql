@@ -235,20 +235,27 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
   let prepared = 0, retainedSqlBytes = 0;
   const statements: StatementSync[] = [], cursors: CursorWork[] = [];
   const statementsBySql = executionLimits === undefined ? undefined : new Map<string, BoundedStatement>();
-  let operationActive = false, retired = false, transactionCurrent = false;
-  const checkCurrent = () => { if (!transactionCurrent) assertCurrent?.(); };
+  let activity: 'idle' | 'active' | 'scoped' | 'scoped-active' | 'retired' = 'idle';
+  const retired = () => activity === 'retired';
+  const scoped = () => activity === 'scoped' || activity === 'scoped-active';
+  const active = () => activity === 'active' || activity === 'scoped-active';
+  const checkCurrent = () => { if (!scoped()) assertCurrent?.(); };
   const beginOperation = () => {
-    if (retired) fail('ClientRequestJournalSqlUnavailable');
+    if (retired()) fail('ClientRequestJournalSqlUnavailable');
     if (executionLimits === undefined) return;
     // The selected one-connection recipe must not start another preparation
     // or execution from a current/native callback while this call is live.
     // Latch before those callbacks, not after native acquisition. This is a
     // synchronous operation fence, not native close or returned byte credit.
-    if (operationActive) fail('ClientRequestJournalSqlCleanupPending');
+    if (active()) fail('ClientRequestJournalSqlCleanupPending');
     walFrames?.enter();
-    operationActive = true;
+    activity = scoped() ? 'scoped-active' : 'active';
   };
-  const endOperation = () => { if (operationActive) walFrames?.leave(); operationActive = false; };
+  const endOperation = () => {
+    if (!active()) return;
+    walFrames?.leave();
+    activity = scoped() ? 'scoped' : 'idle';
+  };
   const consume = (sql: string, isPrepare: boolean) => {
     checkCurrent();
     if (cursors.length !== 0) fail('ClientRequestJournalSqlCleanupPending');
@@ -420,13 +427,14 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
     // The existing Store still acquires/releases its actual transaction and
     // validates the physical original. Only per-statement checks are elided.
     withTransactionCurrent<Data extends SynchronousRuntimeData>(run: () => Data): Data {
-      const previous = transactionCurrent;
-      transactionCurrent = true;
+      if (scoped() || retired()) return run();
+      const previous = activity;
+      activity = active() ? 'scoped-active' : 'scoped';
       try { return run(); }
-      finally { transactionCurrent = previous; }
+      finally { if (!retired()) activity = previous; }
     },
     assertTransactionCurrent(): undefined {
-      if (!transactionCurrent || retired || applyOriginal(isTransaction, connection, []) !== true) {
+      if (!scoped() || applyOriginal(isTransaction, connection, []) !== true) {
         fail('LocalSqliteStoreScopeUnavailable');
       }
       return undefined;
@@ -483,7 +491,8 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
     beginOperation();
     try { prepareWalCheckpoint(); } finally { endOperation(); }
   }, retireClosedNativeAliases() {
-    retired = true;
+    endOperation();
+    activity = 'retired';
     retireWal?.(); checkpoint = undefined;
     statements.length = cursors.length = 0;
     statementsBySql?.clear();

@@ -75,6 +75,8 @@ pub fn confirm_local_run_physical_start(LocalRunPlan, @run_publication_host.Clie
 
 pub fn[Store, E] confirm_local_run_publication_binding(LocalRunPublicationBindingStep[Store, E], @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow) -> Result[LocalRunPublicationBinding[Store, E], LocalRunPublicationBindingIssue[E]]
 
+pub async fn[Issue] drive_local_saved_payload(LocalSDKPayloadEncoding, LocalSavedPayloadPort[Issue], (LocalSDKPayloadEncodingIssue) -> Issue) -> Result[Int64, Issue]
+
 pub fn export_local_run_materials(LocalRunPlan, @program_check.CheckEnvironment, String, String?) -> Result[String, LocalRunIssue]
 
 pub fn[E] inspect_local_saved_submission(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], () -> Result[Unit, E], E, task_material_count? : ((Int32) -> Result[Bool?, E])?) -> Result[LocalSavedSubmissionObservation, LocalSavedSubmissionObservationIssue[E]]
@@ -899,6 +901,15 @@ type LocalSDKTerminalStorageRead[E]
 pub fn[E] LocalSDKTerminalStorageRead::is_head_position(Self[E], Int32) -> Bool
 pub fn[E] LocalSDKTerminalStorageRead::mutations(Self[E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[Array[@run_publication_host.ClientJournalPhysicalMutation], LocalSDKDeliveryTerminalIssue[E]]
 pub fn[E] LocalSDKTerminalStorageRead::targets(Self[E]) -> Array[(String, String, Int32)]
+
+pub(all) struct LocalSavedPayloadPort[Issue] {
+  receive : async (async (Bytes) -> Result[Unit, Issue]) -> Result[Unit, Issue]
+  grow : (Int32) -> Result[Unit, Issue]
+  fund_rows : async (FixedArray[String]) -> Result[Unit, Issue]
+  current : () -> Result[Unit, Issue]
+  write : async (Bytes, Int64) -> Result[Unit, Issue]
+  acknowledged : (Int64) -> Result[Unit, Issue]
+}
 
 #derive(Eq)
 pub(all) enum LocalSavedReadOperation {

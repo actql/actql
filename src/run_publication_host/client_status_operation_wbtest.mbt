@@ -105,12 +105,13 @@ async fn StatusContractFixture::status(
     },
     stamp: None,
   }
-  let journal : ClientStatusJournalPort[
+  let journal : ClientOperationJournal[
+    ClientStatusReadPurpose,
     ClientSavedStatusOriginal,
     Unit,
-    ClientJournalPhysicalWritePlan,
     Int32,
     String,
+    ClientStatusIssue[String],
   ] = {
     read_original: _ => {
       self.reads += 1

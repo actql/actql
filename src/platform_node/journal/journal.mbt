@@ -41,7 +41,7 @@ extern "js" fn Journal::borrow_read(
 ) -> Unit = "(journal, consume) => { journal.read(consume); }"
 
 ///|
-fn[T] Journal::read(
+pub fn[T] Journal::read(
   self : Self,
   consume : (ReadRows, Stamp) -> T,
 ) -> Result[T, HostError] {
@@ -86,22 +86,27 @@ fn Journal::recover(
 ///|
 /// Bind one physical Journal and its exact same-attempt recovery to an
 /// operation's row decoder and write plan. The producer owns its evidence.
-pub fn[Original, Evidence, Change] Journal::bind(
+pub fn[Plan, Original, Evidence, Issue] Journal::bind(
   self : Self,
-  read : (ReadRows, Stamp?, @publication_host.ClientStatusReadPurpose) -> Original,
-  write : (WriteRows, Change, Evidence) -> Unit,
+  read : (ReadRows, Stamp?, Plan) -> Original,
+  write : (
+    WriteRows,
+    @publication_host.ClientJournalPhysicalWritePlan,
+    Evidence,
+  ) -> Unit,
   rollback : () -> Unit,
-  issue : (HostError) -> @publication_host.ClientStatusIssue[HostError],
-) -> @publication_host.ClientStatusJournalPort[
+  issue : (HostError) -> Issue,
+) -> @publication_host.ClientOperationJournal[
+  Plan,
   Original,
   Evidence,
-  Change,
   HostError,
   HostError,
+  Issue,
 ] {
   let decode = (rows, stamp, purpose) => {
     let original = read(rows, stamp, purpose)
-    let decoded : @publication_host.ClientStatusJournalRead[Original] = {
+    let decoded : @publication_host.ClientJournalReadReply[Original] = {
       original,
       stamp,
     }

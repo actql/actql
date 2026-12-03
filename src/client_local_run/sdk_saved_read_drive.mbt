@@ -7,6 +7,77 @@ pub(all) enum LocalSavedReadWindowIssue[E] {
 }
 
 ///|
+pub(all) struct LocalSavedPayloadPort[Issue] {
+  receive : async (async (Bytes) -> Result[Unit, Issue]) -> Result[Unit, Issue]
+  grow : (Int32) -> Result[Unit, Issue]
+  fund_rows : async (FixedArray[String]) -> Result[Unit, Issue]
+  current : () -> Result[Unit, Issue]
+  write : async (Bytes, Int64) -> Result[Unit, Issue]
+  acknowledged : (Int64) -> Result[Unit, Issue]
+}
+
+///|
+/// Drive the original reader with at most one output in flight. EOF is
+/// offered only after the physical reader has returned successfully.
+pub async fn[Issue] drive_local_saved_payload(
+  encoding : LocalSDKPayloadEncoding,
+  port : LocalSavedPayloadPort[Issue],
+  encoding_issue : (LocalSDKPayloadEncodingIssue) -> Issue,
+) -> Result[Int64, Issue] {
+  let confirmed = Ref(0L)
+  let offer = async fn(input : Bytes, eof : Bool) -> Result[Unit, Issue] {
+    if (port.current)() is Err(issue) {
+      return Err(issue)
+    }
+    if (port.grow)(input.length()) is Err(issue) {
+      return Err(issue)
+    }
+    let staged = match encoding.stage_chunk(input, eof) {
+      Ok(value) => value
+      Err(issue) => return Err(encoding_issue(issue))
+    }
+    if (port.fund_rows)(FixedArray::from_array(staged.rows()[:])) is Err(issue) {
+      return Err(issue)
+    }
+    if (port.current)() is Err(issue) {
+      return Err(issue)
+    }
+    let bytes = match staged.encode() {
+      Ok(value) => value
+      Err(issue) => return Err(encoding_issue(issue))
+    }
+    let progress = if bytes.is_empty() {
+      encoding.observe_empty_output()
+    } else {
+      if (port.write)(bytes, confirmed.val) is Err(issue) {
+        return Err(issue)
+      }
+      encoding.confirm_chunk()
+    }
+    match progress {
+      Ok(total) => {
+        confirmed.val = total
+        (port.acknowledged)(total)
+      }
+      Err(issue) => Err(encoding_issue(issue))
+    }
+  }
+  if encoding.prepare_input() is Err(issue) {
+    return Err(encoding_issue(issue))
+  }
+  if (port.receive)(chunk => {
+      if offer(chunk, false) is Err(issue) {
+        return Err(issue)
+      }
+      encoding.prepare_input().map_err(encoding_issue)
+    })
+    is Err(issue) {
+    return Err(issue)
+  }
+  offer(b"", true).map(_ => confirmed.val)
+}
+
+///|
 /// The first window may be smaller than the paid limit. Retry only an
 /// exact geometry response, which contained no original body.
 pub fn[E] read_local_sdk_saved_points(

@@ -442,10 +442,14 @@ export async function deliverPublishedResult(options, resolvedPublication, works
             fail('InvalidResultDeliveryDigest');
         }
         const encoder = new TextEncoder();
-        const write = async (text) => {
-            if (typeof text !== 'string')
-                fail('InvalidResultDeliveryChunk');
-            const bytes = encoder.encode(text);
+        const asBytes = (value) => {
+            if (typeof value === 'string')
+                return encoder.encode(value);
+            if (value instanceof Uint8Array)
+                return value;
+            return fail('InvalidResultDeliveryChunk');
+        };
+        const write = async (bytes) => {
             if (bytes.byteLength === 0)
                 return;
             const observedAt = trustedNow(now);
@@ -501,23 +505,31 @@ export async function deliverPublishedResult(options, resolvedPublication, works
             }
             const serializer = control.prepareResultDeliverySerializer(format, metadata.resultSchemaWire, metadata.resultFields, limits);
             workspace?.serializer(serializer);
-            await write(control.beginResultDelivery(serializer));
+            await write(asBytes(control.beginResultDelivery(serializer)));
             if (workspace === undefined) {
                 // Independent raw/manual services retain their original one-row
                 // path. A failed installed resource claim never reaches this branch.
-                await readRows(row => write(control.nextResultDeliveryRow(serializer, row)));
+                await readRows(row => write(asBytes(control.nextResultDeliveryRow(serializer, row))));
             }
             else {
-                let staged = '', stagedBytes = 0, rowUnits = 0;
+                let staged = [], stagedBytes = 0, rowUnits = 0;
                 const flush = async () => {
                     if (stagedBytes === 0)
                         return;
-                    const text = staged;
-                    staged = '';
+                    let bytes = staged[0];
+                    if (staged.length > 1) {
+                        bytes = new Uint8Array(stagedBytes);
+                        let offset = 0;
+                        for (const part of staged) {
+                            bytes.set(part, offset);
+                            offset += part.byteLength;
+                        }
+                    }
+                    staged = [];
                     stagedBytes = 0;
                     // The original write owns current authority, grant/expiry/bytes,
                     // cancellation, sink-confirmed progress and each callback count.
-                    await write(text);
+                    await write(bytes);
                 };
                 try {
                     await readRows(async (row) => {
@@ -543,17 +555,16 @@ export async function deliverPublishedResult(options, resolvedPublication, works
                             fail('InvalidResultDeliveryWorkspace');
                         rowUnits = admitted.units;
                         window = admitted.window;
-                        const text = control.nextResultDeliveryRow(serializer, row);
-                        const bytes = encoder.encode(text).byteLength;
-                        if (bytes > window) {
+                        const bytes = asBytes(control.nextResultDeliveryRow(serializer, row));
+                        if (bytes.byteLength > window) {
                             await flush();
-                            await write(text);
+                            await write(bytes);
                         }
                         else {
-                            if (bytes > window - stagedBytes)
+                            if (bytes.byteLength > window - stagedBytes)
                                 await flush();
-                            staged += text;
-                            stagedBytes += bytes;
+                            staged.push(bytes);
+                            stagedBytes += bytes.byteLength;
                         }
                     }, async (needed) => {
                         await flush();
@@ -569,11 +580,11 @@ export async function deliverPublishedResult(options, resolvedPublication, works
                     await flush();
                 }
                 finally {
-                    staged = '';
+                    staged = [];
                     stagedBytes = 0;
                 }
             }
-            await write(control.finishResultDelivery(serializer));
+            await write(asBytes(control.finishResultDelivery(serializer)));
         }, control, attempt.identity, ...demandArgument);
         const finishedAt = trustedNow(now);
         await requireCurrentAuthorization(authorize, {

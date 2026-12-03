@@ -49,7 +49,13 @@ fn LocalCommandPreparationOriginal::select_common_status(
           settings.connection,
         ) {
         Ok(value) => value
-        Err(issue) => return Err(issue)
+        Err(RunReadUnavailable) =>
+          return Err(@run_host.StatusOriginalUnavailable)
+        Err(RunReadDenied) => return Err(@run_host.StatusAccessDenied)
+        Err(RunReadScope(issue)) =>
+          return Err(
+            @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue)),
+          )
       }
       let scope = authority.run_read_scope()
       let target = match optional(child, "run-id") {
@@ -59,18 +65,18 @@ fn LocalCommandPreparationOriginal::select_common_status(
             optional(child, "submission-ref-file") is Some(_) {
             stop("InvalidLocalStatusSelection")
           }
-          @local_host.StatusRunId(id)
+          @local_host.ReadRunId(id)
         }
         None => {
           let submitted = @local_host.admit_native_client_submission_reference(
             text_file(input_root, required(child, "submission-ref-file"), 4096L),
           ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
           local_host_result(capture.check_current_in_original_read()) |> ignore
-          @local_host.StatusSubmissionReference(submitted)
+          @local_host.ReadSubmissionReference(submitted)
         }
       }
       let original = local_host_result(
-        capture.select_status_original_in_original_read(authority, target),
+        capture.select_saved_run_original_in_original_read(authority, target),
       )
       let original = match original {
         Ok(value) => value
@@ -108,6 +114,7 @@ fn local_common_status_failure(
     StatusCancelled => "WaitAborted"
     StatusClockFailure(_) => "LocalStatusClockUnavailable"
     StatusCommitUnknown(_) => "LocalRunStateLookupUnknown"
+    StatusExecutionFailure(_) => "LocalOriginalRunStateUnavailable"
     StatusJournalFailure(StatusSavedState(issue))
     | StatusObservationFailure(StatusSavedState(issue)) =>
       local_saved_state_issue(issue)
@@ -239,12 +246,13 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     }
     Ok(())
   }
-  let journal : @run_host.ClientStatusJournalPort[
+  let journal : @run_host.ClientOperationJournal[
+    @run_host.ClientStatusReadPurpose,
     @run_host.ClientSavedStatusOriginal,
     @local_host.NativeClientStatusEvidence,
-    @run_host.ClientJournalPhysicalWritePlan,
     Unit,
     @local_host.NativeClientStatusCause,
+    LocalCommonStatusIssue,
   ] = {
     read_original: _ => {
       self.status_read_scope((_, capture) => {
@@ -461,9 +469,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
       .unwrap_or(false)
     },
     retain_unpublished=true,
-  ) catch {
-    _ => stop("LocalOriginalRunStateUnavailable")
-  }
+  )
   let wire = match completed {
     Ok(value) => value
     Err(issue) => stop(local_common_status_failure(issue, command_failure.val))

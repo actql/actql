@@ -1188,9 +1188,11 @@ test('portable delivery serializer owns the three canonical formats', () => {
       fields,
       limits,
     );
-    return control.beginResultDelivery(serializer) +
-      control.nextResultDeliveryRow(serializer, row) +
-      control.finishResultDelivery(serializer);
+    return Buffer.concat([
+      control.beginResultDelivery(serializer),
+      control.nextResultDeliveryRow(serializer, row),
+      control.finishResultDelivery(serializer),
+    ]).toString('utf8');
   };
 
   assert.equal(serialize('json'), `[${expected}]`);

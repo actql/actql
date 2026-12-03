@@ -2646,9 +2646,9 @@ fn PayloadReader::close_in_scope(
 }
 
 ///|
-fn delivery(
-  result : Result[String, @publication.DeliverySerializationIssue],
-) -> Result[String, NativePublicationStoreIssue] {
+fn[T] delivery(
+  result : Result[T, @publication.DeliverySerializationIssue],
+) -> Result[T, NativePublicationStoreIssue] {
   match result {
     Ok(value) => Ok(value)
     Err(issue) => Err(Delivery(issue))
@@ -3644,9 +3644,8 @@ fn append_next_delivery_record(
 ///|
 fn queue_delivery_output(
   stream : PayloadDelivery,
-  output : String,
+  bytes : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  let bytes = @utf8.encode(output)
   let size = bytes.length().to_int64()
   if size > stream.max_delivery_bytes - stream.produced_bytes {
     return Err(DeliveryLimit)
@@ -3776,11 +3775,11 @@ fn Store::open_payload_delivery_in_scope(
     Ok(value) => value
     Err(issue) => return Err(RowFrame(issue))
   }
-  let prefix = match delivery(@publication.begin_result_delivery(serializer)) {
+  let prefix_bytes = match
+    delivery(@publication.begin_result_delivery_bytes(serializer)) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let prefix_bytes = @utf8.encode(prefix)
   if prefix_bytes.length().to_int64() > max_delivery_bytes {
     return Err(DeliveryLimit)
   }
@@ -3896,7 +3895,9 @@ fn fill_delivery_pending(
       let row = stream.queued_rows[stream.queued_index]
       stream.queued_index += 1
       let output = match
-        delivery(@publication.next_result_delivery_row(stream.serializer, row)) {
+        delivery(
+          @publication.next_result_delivery_row_bytes(stream.serializer, row),
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -3928,7 +3929,7 @@ fn fill_delivery_pending(
       }
       if !stream.serializer_finished {
         let suffix = match
-          delivery(@publication.finish_result_delivery(stream.serializer)) {
+          delivery(@publication.finish_result_delivery_bytes(stream.serializer)) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }

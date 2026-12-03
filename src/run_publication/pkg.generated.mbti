@@ -165,6 +165,8 @@ pub fn begin_result_access_progress() -> ResultAccessProgress
 
 pub fn begin_result_delivery(ResultDeliverySerializer) -> Result[String, DeliverySerializationIssue]
 
+pub fn begin_result_delivery_bytes(ResultDeliverySerializer) -> Result[Bytes, DeliverySerializationIssue]
+
 pub fn begin_result_material_holds(String, String) -> Result[ResultMaterialHolds, ResultMaterialHoldIssue]
 
 pub fn bind_aligned_prepared_effect_dependency_sources(PreparedCapturedEffectDependencyInventory, Array[CapturedLocalEffectSourceEvidence], Int32, Int32, Int32) -> Result[PreparedCapturedEffectDependencyInventory, CapturedEffectDependencyIssue]
@@ -669,6 +671,8 @@ pub fn finish_durable_result_row_frames(DurableResultRowFrames) -> Result[Durabl
 
 pub fn finish_result_delivery(ResultDeliverySerializer) -> Result[String, DeliverySerializationIssue]
 
+pub fn finish_result_delivery_bytes(ResultDeliverySerializer) -> Result[Bytes, DeliverySerializationIssue]
+
 pub fn fresh_static_plan_validation_construction(String, Bool, Int32) -> StaticPlanValidationConstruction?
 
 pub fn generated_content_issuer_evidence_cid(GeneratedContentReference) -> String
@@ -1012,6 +1016,8 @@ pub fn native_file_read_profile_contract_bindings(PublicationContract) -> (Strin
 pub fn native_file_read_profile_physical_source_contract_cid(PublicationContract) -> String?
 
 pub fn next_result_delivery_row(ResultDeliverySerializer, String) -> Result[String, DeliverySerializationIssue]
+
+pub fn next_result_delivery_row_bytes(ResultDeliverySerializer, String) -> Result[Bytes, DeliverySerializationIssue]
 
 pub fn normalize_control_amount_decimal(String) -> Result[String, RunControlMoneyIssue]
 

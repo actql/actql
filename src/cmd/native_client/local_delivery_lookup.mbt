@@ -9,6 +9,15 @@ fn local_delivery_lookup_allowed(
 ) -> Bool {
   native_timing_count(19)
   local_captured_run_operation_allowed(capture, settings, scope, "read") &&
+  local_named_result_read_allowed(capture, settings, result_name)
+}
+
+///|
+fn local_named_result_read_allowed(
+  capture : @local_host.NativeLocalJournalCapture,
+  settings : LocalHostSettings,
+  result_name : String,
+) -> Bool {
   capture.authorize_in_original_read({
     principal: settings.principal,
     connection: settings.connection,
@@ -125,14 +134,10 @@ fn local_delivery_attempt_lookup(
       capture~,
     ),
   )
-  if !local_run_operation_allowed(
-      host,
-      settings,
-      crypto,
-      scope,
-      "read",
-      capture~,
-    ) {
+  let authority = original
+    .admit_run_read_in_original_read(settings.principal, settings.connection)
+    .unwrap_or_else(() => stop("LocalDeliveryLookupAuthorizationDenied"))
+  if authority.run_read_scope() != scope {
     stop("LocalDeliveryLookupAuthorizationDenied")
   }
   let result_name = required(child, "result-name")
@@ -146,14 +151,18 @@ fn local_delivery_attempt_lookup(
     attempt_id.length() > 256 {
     stop("InvalidLocalDeliveryLookup")
   }
-  let current = () => {
-    local_delivery_lookup_allowed(original, settings, scope, result_name)
-  }
-  if !current() {
+  if !local_named_result_read_allowed(original, settings, result_name) {
     stop("LocalDeliveryLookupAuthorizationDenied")
   }
+  let current = () => authority.current_in_original_run_read(original)
   let selected = local_captured_read_run_selection(
-    original, settings, input_root, child, scope, current,
+    original,
+    settings,
+    input_root,
+    child,
+    scope,
+    current,
+    authority=Some(authority),
   )
   if !current() {
     stop("LocalDeliveryLookupAuthorizationDenied")

@@ -57,7 +57,6 @@ fn local_result_row_frame_limit(max_output : Int32) -> Int32 {
 fn local_result_stream(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
   sqlite : @local_sqlite.Library,
   input_root : String,
   child : @argparse.Matches,
@@ -92,14 +91,22 @@ fn local_result_stream(
     !(format == "jsonl" || format == "json" || format == "csv") {
     stop("InvalidLocalReadSelection")
   }
-  let current = () => {
-    local_delivery_lookup_allowed(capture, settings, scope, result_name)
-  }
   guard owner.business is Some(business) &&
     business.profile.kind == SavedResultRead &&
     physical_equal(configuration.settings, settings) &&
     owner.native_storage.publication_snapshot_bytes is Some(_) else {
     stop("LocalReadOriginalCustodyUnavailable")
+  }
+  let authority = capture
+    .admit_run_read_in_original_read(settings.principal, settings.connection)
+    .unwrap_or_else(() => stop("LocalOriginalRunAuthorizationDenied"))
+  if authority.run_read_scope() != scope {
+    stop("LocalOriginalRunAuthorizationDenied")
+  }
+  let run_current = () => authority.current_in_original_run_read(capture)
+  let current = () => {
+    run_current() &&
+    local_named_result_read_allowed(capture, settings, result_name)
   }
   let (selected, original) = local_captured_read_run_with_original(
     capture,
@@ -107,22 +114,13 @@ fn local_result_stream(
     input_root,
     child,
     scope,
-    () => {
-      local_run_operation_allowed(
-        host,
-        settings,
-        crypto,
-        scope,
-        "read",
-        capture=Some(capture),
-      )
-    },
+    run_current,
     (selected, original) => (selected, original),
+    authority=Some(authority),
   )
   local_selected_result_stream(
     host~,
     settings~,
-    crypto~,
     sqlite~,
     file~,
     scope~,
@@ -133,6 +131,7 @@ fn local_result_stream(
     attempt_id~,
     max_output~,
     current~,
+    run_current~,
     retained=(owner, configuration, capture, original),
   )
 }
@@ -143,7 +142,6 @@ fn local_result_stream(
 fn local_selected_result_stream(
   host~ : @local_host.NativeLocalHostConnection,
   settings~ : LocalHostSettings,
-  crypto~ : @local_crypto.Library,
   sqlite~ : @local_sqlite.Library,
   file~ : String,
   scope~ : String,
@@ -154,6 +152,7 @@ fn local_selected_result_stream(
   attempt_id~ : String,
   max_output~ : Int32,
   current~ : () -> Bool,
+  run_current~ : () -> Bool,
   retained~ : (
     LocalCommandPreparationOriginal,
     LocalCommandConfiguration,
@@ -180,14 +179,7 @@ fn local_selected_result_stream(
   )
   // This is still a Run observation. The committed Result below is
   // needed to bind the finite selection before checking its Account role.
-  if !local_run_operation_allowed(
-      host,
-      settings,
-      crypto,
-      scope,
-      "read",
-      capture=Some(capture),
-    ) {
+  if !run_current() {
     stop("LocalReadAuthorizationDenied")
   }
   let store = owner.open_captured_reference_store(

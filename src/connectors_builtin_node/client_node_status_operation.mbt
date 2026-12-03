@@ -32,7 +32,11 @@ extern "js" fn NodeStatusServices::authorize(
 extern "js" fn NodeStatusServices::refusal(
   self : Self,
   cause : @node_journal.HostError,
-) -> String = "(services, cause) => services.refusal(cause)"
+  cancelled : () -> @publication_host.ClientStatusIssue[@node_journal.HostError],
+  denied : () -> @publication_host.ClientStatusIssue[@node_journal.HostError],
+  changed : () -> @publication_host.ClientStatusIssue[@node_journal.HostError],
+  failed : () -> @publication_host.ClientStatusIssue[@node_journal.HostError],
+) -> @publication_host.ClientStatusIssue[@node_journal.HostError] = "(services, cause, cancelled, denied, changed, failed) => services.refusal(cause, cancelled, denied, changed, failed)"
 
 ///|
 extern "js" fn NodeStatusServices::observe(
@@ -68,13 +72,19 @@ fn NodeStatusServices::issue(
   cause : @node_journal.HostError,
   journal~ : Bool = false,
 ) -> @publication_host.ClientStatusIssue[@node_journal.HostError] {
-  match self.refusal(cause) {
-    "cancelled" => StatusCancelled
-    "denied" => StatusAccessDenied
-    "changed" => StatusObservationChanged
-    _ if journal => StatusJournalFailure(cause)
-    _ => StatusObservationFailure(cause)
-  }
+  self.refusal(
+    cause,
+    () => StatusCancelled,
+    () => StatusAccessDenied,
+    () => StatusObservationChanged,
+    () => {
+      if journal {
+        StatusJournalFailure(cause)
+      } else {
+        StatusObservationFailure(cause)
+      }
+    },
+  )
 }
 
 ///|
@@ -177,7 +187,7 @@ fn finish_node_status(
     String,
     @publication_host.ClientStatusIssue[@node_journal.HostError],
   ],
-) -> NodeStatusOutcome {
+) -> NodeStatusOutcome raise {
   guard result is Err(issue) else { return node_status_wire(result.unwrap()) }
   let (kind, code, cause) = match issue {
     StatusCancelled => ("cancelled", "RunStateCancelled", None)
@@ -186,6 +196,7 @@ fn finish_node_status(
     StatusAccessDenied => ("refused", "RunStateAccessDenied", None)
     StatusObservationChanged => ("refused", "RunStateObservationChanged", None)
     StatusCommitUnknown(cause) => ("refused", "RunStateCommitUnknown", cause)
+    StatusExecutionFailure(cause) => raise cause
     StatusJournalFailure(cause)
     | StatusObservationFailure(cause)
     | StatusClockFailure(cause) =>

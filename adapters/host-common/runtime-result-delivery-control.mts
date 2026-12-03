@@ -902,16 +902,16 @@ export function createResultDeliveryControls(moon: CommonResultDeliveryBindings,
         ));
       },
       beginResultDelivery(serializer: unknown) {
-        return checked(moon.strategyBeginResultDelivery(serializer)) as string;
+        return checked(moon.strategyBeginResultDelivery(serializer)) as Uint8Array;
       },
       nextResultDeliveryRow(serializer: unknown, rowWire: string) {
         if (typeof rowWire !== 'string') {
           throw new TypeError('Invalid Result delivery row');
         }
-        return checked(moon.strategyNextResultDeliveryRow(serializer, rowWire)) as string;
+        return checked(moon.strategyNextResultDeliveryRow(serializer, rowWire)) as Uint8Array;
       },
       finishResultDelivery(serializer: unknown) {
-        return checked(moon.strategyFinishResultDelivery(serializer)) as string;
+        return checked(moon.strategyFinishResultDelivery(serializer)) as Uint8Array;
       },
       prepareDurableResultRowFrames(limits: FrameLimits) {
         if (limits === null || typeof limits !== 'object' ||
