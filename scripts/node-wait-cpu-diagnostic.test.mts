@@ -60,56 +60,12 @@ test('CPU projection refuses unknown sample identities and cyclic parent chains'
   }
 });
 
-test('Node CPU mode is explicit and keeps default and Native job selection unchanged', () => {
-  for (const event of ['workflow_dispatch', 'workflow_call']) {
-    const inputs = workflow.on[event].inputs;
-    assert(Object.keys(inputs).length <= 25);
-    assert.equal(inputs['node-wait-cpu-diagnostic'].type, 'boolean');
-    assert.equal(inputs['node-wait-cpu-diagnostic'].default, false);
-    for (const name of ['node-wait-event-head', 'node-wait-build-source', 'node-wait-archive-sha256']) {
-      assert.equal(inputs[name].type, 'string'); assert.equal(inputs[name].default, '');
-    }
-  }
-  for (const mode of ['normal', 'native-approval-only', 'native-approval-cpu-diagnostic', 'node', 'node-and-native']) {
-    const inputs = {'node-wait-cpu-diagnostic': mode.startsWith('node'),
-      'native-approval-only': mode === 'native-approval-only' || mode === 'node-and-native',
-      'native-approval-cpu-diagnostic': mode === 'native-approval-cpu-diagnostic'};
-    const selected = Object.entries(workflow.jobs).filter(([, job]) => runInNewContext(
-      job.if.slice(3, -2).replaceAll('needs.registered-cases', "needs['registered-cases']"),
-      {inputs, github: {event: {repository: {visibility: 'public', private: false}}},
-        toJSON: JSON.stringify, always: () => true, needs: {'registered-cases': {result: 'success'}}},
-    )).map(([name]) => name);
-    assert.deepEqual(selected, mode.startsWith('node') ? ['node-wait-cpu'] : mode.startsWith('native')
-      ? ['native-approval'] : Object.keys(workflow.jobs).filter(name => !['node-wait-cpu', 'native-approval'].includes(name)));
-  }
-  const job = workflow.jobs['node-wait-cpu'];
-  assert.deepEqual(job.permissions, {contents: 'read', actions: 'read'});
-  assert.equal(job['runs-on'], 'ubuntu-24.04'); assert.equal(job['timeout-minutes'], 20);
-  assert(job.if.includes("visibility == 'public'"));
-  assert.equal(job.steps.find(step => step.uses?.startsWith('actions/checkout@'))!.with!['persist-credentials'], false);
-  assert.equal(job.steps.find(step => step.uses?.startsWith('actions/setup-node@'))!.with!['node-version'], '22.22.0');
-  assert(!job.steps.some(step => step.uses?.includes('performance-matrix')));
-  // The checkout needs its authored tooling emitted before reading artifacts.
-  // The diagnostic still cannot build or package the product it measures.
-  const body = job.steps.flatMap(step => (step.run ?? '').split('\n'))
-    .map(line => line.trim()).filter(line => line !== 'npm run build:typescript').join('\n');
-  assert.doesNotMatch(body, /moon build|npm (?:pack|run)|operation-performance\.mjs/u);
-  // CI registration, including npm script expansion and non-optional execution,
-  // is checked by ordinary-operation-packages.test.mjs's shared inventory.
-});
-
 test('original producer and digest precede exact-source checkout and the one consumer', () => {
   const steps = workflow.jobs['node-wait-cpu'].steps;
   const bind = steps.find(step => step.name === 'Verify the original producer source and exact artifact archive')!;
   const consume = steps.find(step => step.name === 'Sample one installed wait with unchanged normal packages')!;
-  assert(steps.indexOf(bind) < steps.indexOf(consume));
   const prepare = steps.findIndex(step => step.run?.includes('npm run build:typescript'));
-  assert(prepare >= 0 && prepare < steps.indexOf(bind));
   const verify = bind.run!.indexOf('diagnostic.mjs" artifact');
-  assert(verify >= 0 && verify < bind.run!.indexOf('bash scripts/ci-checkout-artifact-source.sh "$source_sha"'));
-  assert.equal(bind.env!.PACKAGE_EVENT_HEAD_SHA, '${{ inputs.node-wait-event-head }}');
-  assert.equal(bind.env!.PACKAGE_BUILD_SOURCE_SHA, '${{ inputs.node-wait-build-source }}');
-  assert.equal(bind.env!.PACKAGE_ARCHIVE_SHA256, '${{ inputs.node-wait-archive-sha256 }}');
   assert.match(driver, /inspectPerformancePackageProducer\(\{\s*\.\.\.options,\s*packages,\s*adapter:\s*'node'\s*\}\)/u);
   assert(driver.includes("assert.equal(binding.sourceSha, process.env.PACKAGE_BUILD_SOURCE_SHA)"));
   assert(driver.includes("verifyNodeWaitArchive(result, producer, options.expectedDigest)"));

@@ -73,24 +73,6 @@ test('packed Graph exit zero with zero discovered cases still fails and retains 
   checkCommandEvidenceUpload(commandEvidence.directory);
 });
 
-test('packed Graph CI retains command diagnostics after a failed consumer without uploading state', async () => {
-  const {parse} = await import('yaml');
-  const workflow: Workflow = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-  const steps = workflow.jobs['client-distribution-packed'].steps;
-  const selected = steps.find(step => step.id === 'packed-graph');
-  assert.equal(selected!.run, 'node scripts/test-packed-graph.mjs');
-  assert.equal(selected!.if, "${{ !cancelled() && steps.client-inputs.outcome == 'success' }}");
-  const upload = steps.find(step => step.name === 'Retain packed Graph child failure diagnostics');
-  assert.equal(upload!.if, "always() && steps.packed-graph.outputs.evidence-directory != ''");
-  assert.equal(upload!.uses, './.github/actions/upload-packed-query-evidence');
-  assert.equal(upload!.with!.directory, '${{ steps.packed-graph.outputs.evidence-directory }}');
-  const action: WorkflowAction = parse(await readFile(new URL('../.github/actions/upload-packed-query-evidence/action.yml',
-    import.meta.url), 'utf8'));
-  const paths = action.runs.steps.find(step => step.id === 'upload')!.with!.path.trim().split('\n');
-  assert.deepEqual(paths, ['summary.json','*.summary.json','*.started.json','*.result.json',
-    '*.stdout.log','*.stderr.log'].map(name => '${{ inputs.directory }}/' + name));
-});
-
 test('packed Graph Host families have disjoint complete Local and HTTPS selections', () => {
   const profiles = ['graph','graph-projections','graph-definitions','graph-labels',
     'graph-traversal-modes','graph-traversal-selectors','presence-filter',

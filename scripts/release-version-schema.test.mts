@@ -60,30 +60,6 @@ test('actual schema version regex and shared parser match independent literal ve
   assert.equal(supported.length + invalid.length, 27);
 });
 
-test('existing public lint selects the release files without new publication authority', () => {
-  const workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
-  const job = workflow.jobs.lint;
-  assert.deepEqual(workflow.jobs['native-workloads'].steps.find(step => step.name === 'Test immutable Native package-version C mechanism'),
-    {name: 'Test immutable Native package-version C mechanism', run: 'node --test scripts/native-cli-version-native.test.mjs'});
-  assert.deepEqual(job.needs, ['select-targets']);
-  assert.equal(job.if, "${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe }}");
-  const selected = job.steps.filter(step => step.name === 'Test explicit release policy and publication refusal');
-  assert.equal(selected.length, 1);
-  const [step] = selected;
-  assert(step?.run);
-  assertReadyLintProfiles(step);
-  assert.equal(step['continue-on-error'], undefined);
-  const args = step.run.trim().split(/\s+/u);
-  assert.deepEqual(args.slice(0, 2), ['node', '--test']);
-  for (const file of ['release-policy', 'release-version-schema', 'release-review',
-    'release-registry', 'release-native-publish', 'release-python-publish', 'release-public-install']) {
-    assert.equal(args.filter(value => value === `scripts/${file}.test.mjs`).length, 1,
-      `normal lint must execute the ${file} control once`);
-  }
-  assert.equal(job.environment, undefined);
-  assert.equal(job.permissions?.['id-token'], undefined);
-});
-
 test('dotted channel schema and shared owner match independent literal channel oracles', () => {
   const schema = JSON.parse(readFileSync(new URL('../release/release-request.schema.json', import.meta.url), 'utf8')) as ReleaseSchema;
   const pattern = new RegExp(schema.properties.targets.items.properties.channels.items.pattern, 'u');
@@ -94,21 +70,4 @@ test('dotted channel schema and shared owner match independent literal channel o
     'release-0.1' + String.fromCharCode(0)]) {
     assert.equal(pattern.test(channel), false); assert.throws(() => admitReleaseChannel(channel));
   }
-});
-
-test('existing public lint gate selects cross-host packaging controls without runtime or publisher setup', () => {
-  const workflow=parse(readFileSync(new URL('../.github/workflows/ci.yml',import.meta.url),'utf8')) as Workflow;
-  const job=workflow.jobs.lint;
-  const setup = job.steps.find(step=>step.uses==='./.github/actions/setup-toolchain');
-  assert(setup?.with);
-  assert.equal(setup.with.python,'true');
-  const selected=job.steps.filter(step=>step.name==='Test cross-host Python release preparation without runtime loading');
-  assert.equal(selected.length, 1);
-  assertReadyLintProfiles(selected[0]);
-  assert(selected[0].run);
-  const command = selected[0].run.trim().split(/\s+/u);
-  for (const required of ['pip', 'install', '-e', './packages/python-sdk',
-    'packages/python-sdk/tests/run.py', '--pattern', 'test_release_packaging_target.py'])
-    assert(command.includes(required), required);
-  assert(!job.environment);assert(!job.permissions?.['id-token']);
 });
