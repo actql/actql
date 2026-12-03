@@ -347,3 +347,69 @@ async test "cancelling status after an issued write preserves the original COMMI
   assert_eq((fixture.writes, fixture.readbacks, fixture.releases), (1, 1, 1))
   assert_eq(fixture.original().run.unwrap().revision, 3L)
 }
+
+///|
+async test "status exhausts eight stale observations without issuing a write" {
+  let reads = Ref(0)
+  let observations = Ref(0)
+  let releases = Ref(0)
+  let journal : ClientStatusJournalPort[
+    Unit,
+    Unit,
+    Unit,
+    ClientStatusRequestStateWrite,
+    Unit,
+    String,
+  ] = {
+    read_original: _ => {
+      reads.val += 1
+      Ok({ original: (), stamp: None, })
+    },
+    compare_exchange: (_, _) => Err(StatusJournalFailure("unexpected write")),
+    read_attempt: (_, _) => {
+      Err(StatusJournalFailure("unexpected attempt lookup"))
+    },
+  }
+  let observer : ClientStatusObservationPort[Unit, Unit, Unit, String] = {
+    authorize: _ => Ok(()),
+    observe: (_, _, _) => {
+      @async.sleep(1)
+      observations.val += 1
+      if observations.val % 2 == 0 {
+        Err(StatusObservationChanged)
+      } else {
+        Ok({ value: "", manifest: None, evidence: (), })
+      }
+    },
+    current: (_, _) => Err(StatusObservationChanged),
+    release: _ => {
+      releases.val += 1
+      Ok(())
+    },
+  }
+  let storage : ClientStatusStorage[
+    Unit,
+    Unit,
+    Unit,
+    ClientStatusRequestStateWrite,
+    String,
+  ] = {
+    prepare: (_, _, _) => {
+      Err(StatusJournalFailure("unexpected storage preparation"))
+    },
+    confirm: (_, _, _) => {
+      Err(StatusJournalFailure("unexpected write confirmation"))
+    },
+  }
+  let result = run_client_status_operation(
+    (),
+    journal,
+    observer,
+    { read: _ => Ok(0L), },
+    storage,
+    false,
+    7,
+  )
+  assert_eq((observations.val, reads.val, releases.val), (8, 12, 4))
+  assert_true(result is Err(StatusObservationUnstable))
+}
