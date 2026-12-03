@@ -140,7 +140,7 @@ test('managed advance retains exact value capture work cause step limit receiver
   const result=runtimeFailure({}),cleanupHandle={},primary=Object.assign(new Error('original'),{code:'MoonBitHostFailure',cleanupHandle});
   let projects=0,checks=0;
   const moon={strategyModule_local_ManagedAdvanceControlWorkLimit(){return undefined;},
-    strategyModule_local_ManagedAdvanceCaptureWork(value: unknown){assert.strictEqual(this,moon);assert.strictEqual(value,result);projects++;return Object.assign(Object.create({$tag:1}),{_0:[41,100000]});}};
+    strategyModule_local_ManagedAdvanceCaptureWork(value: unknown){assert.strictEqual(this,moon);assert.strictEqual(value,result);projects++;return [41,100000];}};
   assert.throws(()=>checkedLocalManagedAdvance(moon,result,value=>{checks++;assert.strictEqual(value,result);throw primary;},41),error=>error===primary);
   assert.equal(checks,1);assert.equal(projects,1);assert.strictEqual(primary.cleanupHandle,cleanupHandle);
   assert.deepEqual((primary as OriginalFailure).primaryDiagnostic,{code:'MoonBitHostFailure',phase:'local_managed_advance',kind:'value_capture_work',task:41,step:41,workLimit:100000});
@@ -150,25 +150,29 @@ test('managed advance retains exact value capture work cause step limit receiver
 
 
 test('managed advance capture diagnostic refuses generic malformed and foreign vectors without replacing original failure', () => {
-  for(const capture of [undefined,null,[],[41],[41,100000,0],[-1,100000],[41,-1],[41,NaN],[41,'100000'],[2147483648,100000]]){
+  const sparse = new Array<unknown>(2);
+  sparse[1] = 100000;
+  const invalid = [
+    undefined, null, [], [41], sparse, [41, 100000, 0], [-1, 100000], [41, -1], [41, NaN],
+    [41, '100000'], [2147483648, 100000], new Int32Array([41, 100000]),
+  ];
+  for (const capture of invalid) {
     const original=Object.assign(new Error('original'),{code:'MoonBitHostFailure'});
-    assert.throws(()=>checkedLocalManagedAdvance({strategyModule_local_ManagedAdvanceCaptureWork(){return Object.assign(Object.create({$tag:1}),{_0:capture});}},runtimeFailure({}),()=>{throw original;},41),error=>error===original);
+    assert.throws(()=>checkedLocalManagedAdvance({strategyModule_local_ManagedAdvanceCaptureWork(){return capture;}},runtimeFailure({}),()=>{throw original;},41),error=>error===original);
     assert.equal((original as OriginalFailure).primaryDiagnostic,undefined);
   }
   const accessor=Object.defineProperty([41,100000],'0',{get(){assert.fail('do not invoke capture vector accessors');}});
   const original=Object.assign(new Error('original'),{code:'MoonBitHostFailure'});
-  assert.throws(()=>checkedLocalManagedAdvance({strategyModule_local_ManagedAdvanceCaptureWork(){return Object.assign(Object.create({$tag:1}),{_0:accessor});}},runtimeFailure({}),()=>{throw original;},41),error=>error===original);
+  assert.throws(()=>checkedLocalManagedAdvance({strategyModule_local_ManagedAdvanceCaptureWork(){return accessor;}},runtimeFailure({}),()=>{throw original;},41),error=>error===original);
   assert.equal((original as OriginalFailure).primaryDiagnostic,undefined);
   const data={code:'MoonBitHostFailure',phase:'local_managed_advance',kind:'value_capture_work',task:41,step:41,workLimit:100000};
   for(const changed of [{...data,workLimit:-1},{...data,step:-1},{...data,unit:0},{...data,controlWorkLimit:100000}])assert.equal(snapshot(Object.assign(new Error('original'),{primaryDiagnostic:changed}))!.primaryDiagnostic,undefined);
 });
 
 
-test('capture work getter uses the actual pinned boxed Option and refuses an unboxed replacement', () => {
-  // Exact boxed Some/None layout is witnessed at the original 7d1 export;
-  // these are compiler DATA fixtures, not issued request or resource values.
+test('capture work getter uses the actual unboxed FixedArray Option and refuses the old boxed layout', () => {
   const boxed=Object.assign(Object.create({$tag:1}),{_0:[41,100000]}), result=runtimeFailure({});
-  for(const [returned,expected]of [[boxed,true],[Object.create({$tag:0}),false],[[41,100000],false]]){
+  for(const [returned,expected]of [[[41,100000],true],[undefined,false],[boxed,false],[Object.create({$tag:0}),false]]){
     const original=Object.assign(new Error('original'),{code:'MoonBitHostFailure'});
     let calls=0;const moon={strategyModule_local_ManagedAdvanceCaptureWork(originalResult: unknown){assert.strictEqual(this,moon);assert.strictEqual(originalResult,result);calls++;return returned;}};
     assert.throws(()=>checkedLocalManagedAdvance(moon,result,()=>{throw original;},41),error=>error===original);
@@ -187,7 +191,7 @@ test('managed failure snapshot preserves original diagnostic through the existin
   const member=Function('return ('+source.slice(memberNode.init!.start,memberNode.init!.end)+');')();
   const owned=Function('member','return ('+source.slice(factory.start,factory.end)+');')(member);
   const original=Object.assign(new Error('original'),{code:'MoonBitHostFailure'}),result=runtimeFailure({});
-  assert.throws(()=>checkedLocalManagedAdvance({strategyModule_local_ManagedAdvanceCaptureWork(){return Object.assign(Object.create({$tag:1}),{_0:[41,100000]});}},result,()=>{throw original;},41),error=>error===original);
+  assert.throws(()=>checkedLocalManagedAdvance({strategyModule_local_ManagedAdvanceCaptureWork(){return [41,100000];}},result,()=>{throw original;},41),error=>error===original);
   const wrapper=owned(original,'ManagedExecutionFailed'),cleanupHandle={original:'same-cleanup'};
   wrapper.cleanupHandle=cleanupHandle;
   assert.notStrictEqual(wrapper,original);assert.strictEqual(wrapper.primaryFailure,original);assert.strictEqual(wrapper.cause,original);
@@ -206,7 +210,6 @@ test('managed failure diagnostic wrapper lookup never traverses getters cause ch
   assert.equal(snapshot({primaryFailure:undefined})!.primaryDiagnostic,undefined);
 });
 
-const some = (value: unknown) => Object.assign(Object.create({$tag: 1}), {_0: value});
 // Explicit test-port DATA; the separate compiled Core test qualifies the ABI.
 const budgetTuple = (fields: readonly unknown[]) => Object.fromEntries(fields.map((value, index) => [`_${index}`, value]));
 
@@ -216,7 +219,7 @@ test('original managed budget quantities reach the existing public message with 
     const work = dimension === 'value_capture_work';
     const moon = {
       strategyModule_local_ManagedAdvanceResourceDimension: () => work ? undefined : dimension,
-      strategyModule_local_ManagedAdvanceCaptureWork: () => some([41, 100]),
+      strategyModule_local_ManagedAdvanceCaptureWork: () => [41, 100],
       strategyModule_local_ManagedAdvanceBudget(value: unknown) {
         assert.strictEqual(this, moon); assert.strictEqual(value, result);
         return budgetTuple([dimension, !work, 8n, 7n, 100n]);

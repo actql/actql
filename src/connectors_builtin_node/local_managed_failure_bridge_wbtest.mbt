@@ -23,7 +23,7 @@ extern "js" fn original_unit_finalization_node_diagnostic(
   ) -> Int32?,
   capture : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Array[Int32]?,
+  ) -> FixedArray[Int32]?,
   cause : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
   ) -> String?,
@@ -92,7 +92,7 @@ test "original typed Unit finalization Result reaches the imported Node diagnost
       local_managed_advance_resource_dimension,
       local_managed_advance_budget,
       local_managed_advance_control_work_limit,
-      local_managed_advance_capture_work,
+      local_managed_advance_capture_work__js,
       local_managed_advance_cause,
       local_managed_advance_row_step,
     ),
@@ -244,6 +244,43 @@ test "managed advance Capture bridge keeps the SAME Result typed step and allowa
       }),
     ),
     None,
+  )
+}
+
+///|
+#cfg(target="js")
+extern "js" fn original_capture_work_option_abi(
+  available : FixedArray[Int32]?,
+  absent : FixedArray[Int32]?,
+) -> Bool =
+  #|(available, absent) =>
+  #| Array.isArray(available) && available.length === 2 &&
+  #| available[0] === 41 && available[1] === 100 && absent === undefined
+
+///|
+#cfg(target="js")
+test "capture work JS export returns raw FixedArray or undefined" {
+  assert_true(
+    original_capture_work_option_abi(
+      local_managed_advance_capture_work__js(
+        Err(
+          @local_driver.Configuration(
+            @connector.Execution(
+              @execution.Capture(41, @execution.CaptureWorkRefusal(100, 7)),
+            ),
+          ),
+        ),
+      ),
+      local_managed_advance_capture_work__js(
+        Err(
+          @local_driver.Configuration(
+            @connector.Execution(
+              @execution.Capture(41, @execution.CaptureLimit),
+            ),
+          ),
+        ),
+      ),
+    ),
   )
 }
 
