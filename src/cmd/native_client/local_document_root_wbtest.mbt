@@ -19,7 +19,7 @@ test "Local document root is independent of the selected private configuration" 
 }
 
 ///|
-test "Local document root cannot silently affect Remote transport" {
+async test "Local document root cannot silently affect Remote transport" {
   let selected = command().parse(
     argv=["--input-root", "unopened", "connect", "--json"],
     env=Map([]),

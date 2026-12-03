@@ -601,7 +601,7 @@ fn LocalProjectConfiguration::selects_operator_file_effect(
 }
 
 ///|
-fn execute_native_project_selection(
+async fn execute_native_project_selection(
   matches : @argparse.Matches,
 ) -> Result[String, @files.NativeBoundedTextFailure] raise ClientStop {
   normalize_native_query_arguments(matches)

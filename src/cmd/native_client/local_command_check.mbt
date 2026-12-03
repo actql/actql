@@ -324,7 +324,7 @@ fn LocalCommandPreparationOriginal::retained_product_settings(
 // The selected package and all of its original asset observations use the
 // Runtime's own full scopes. Only then enter the same consuming Read for the
 // retained Product/Host selection; do not nest Runtime acquisition inside it.
-fn LocalCommandPreparationOriginal::execute_product_command(
+async fn LocalCommandPreparationOriginal::execute_product_command(
   self : LocalCommandPreparationOriginal,
   matches : @argparse.Matches,
   operation : String,
@@ -684,7 +684,7 @@ fn LocalCommandPreparationOriginal::stage_fresh_sdk_product(
 // Explicit operator DATA selects no executable or Library. Reuse the SAME
 // packaged Runtime and command carrier before opening its configuration Root;
 // the adoption Owner still captures every original/current generation.
-fn LocalCommandPreparationOriginal::execute_operator_command(
+async fn LocalCommandPreparationOriginal::execute_operator_command(
   self : LocalCommandPreparationOriginal,
   matches : @argparse.Matches,
   operation : String,
@@ -710,7 +710,7 @@ fn LocalCommandPreparationOriginal::execute_operator_command(
 // Continue the existing selected configuration comparisons. The same actual
 // adoption capture owns every partial Root/Lock and the original child Journal;
 // this path never loads a second SQLite Library or a stock Crypto fallback.
-fn LocalCommandPreparationOriginal::execute_adopted_command(
+async fn LocalCommandPreparationOriginal::execute_adopted_command(
   self : LocalCommandPreparationOriginal,
   operation : String,
   root : String,
@@ -813,6 +813,44 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
       ),
     )
   }
+  let require_configuration = fn(
+    capture : @local_host.NativeLocalJournalCapture,
+  ) -> Unit raise ClientStop {
+    // Join the already decoded DATA to this original captured selection
+    // once. Trusted internal consumers reuse it; Account/current admission
+    // and the actual Read/Runtime lifetime remain with their existing owners.
+    guard capture.selected_configuration_in_original_read(name)
+      is Ok(selected_configuration) &&
+      selected_configuration == configuration.configuration_body &&
+      capture.selected_configuration_in_original_read(environment_name)
+      is Ok(selected_environment) &&
+      selected_environment == configuration.environment_body &&
+      configuration.declared_file_source_current(capture) else {
+      stop("LocalConfigurationChanged")
+    }
+  }
+  if operation == "status" {
+    let runtime = preparation_runtime.unwrap_or_else(() => {
+      stop("LocalRunObservationOriginalUnavailable")
+    })
+    let primary : Ref[String?] = Ref(None)
+    match
+      self.status_read_scope((_, capture) => {
+        try {
+          require_configuration(capture)
+          Ok(())
+        } catch {
+          ClientStop(message) => {
+            primary.val = Some(message)
+            Err(@run_host.StatusOriginalUnavailable)
+          }
+        }
+      }) {
+      Ok(_) => ()
+      Err(issue) => stop(local_common_status_failure(issue, primary.val))
+    }
+    return self.read_selected_status(configuration, runtime, input_root, child)
+  }
   let crypto = self.inner_library.unwrap()
   let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
     "lookup-preparation-raw" {
@@ -823,18 +861,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
   let reply = command_preparation_result(
     self.read_command(fn(host, capture) {
       try {
-        // Join the already decoded DATA to this original captured selection
-        // once. Trusted internal consumers reuse it; Account/current admission
-        // and the actual Read/Runtime lifetime remain with their existing owners.
-        guard capture.selected_configuration_in_original_read(name)
-          is Ok(selected_configuration) &&
-          selected_configuration == configuration.configuration_body &&
-          capture.selected_configuration_in_original_read(environment_name)
-          is Ok(selected_environment) &&
-          selected_environment == configuration.environment_body &&
-          configuration.declared_file_source_current(capture) else {
-          stop("LocalConfigurationChanged")
-        }
+        require_configuration(capture)
         let body = if operation == "check" {
           // Bind only the original declaration/Runtime metadata. This does not
           // read Source payloads, invoke a Model or prepare/apply an Effect.
@@ -1081,13 +1108,6 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
         } else if operation == "reconcile" {
           self.reconcile_saved_file_by_ref(
             capture, configuration, input_root, child,
-          )
-        } else if operation == "status" {
-          let runtime = preparation_runtime.unwrap_or_else(() => {
-            stop("LocalRunObservationOriginalUnavailable")
-          })
-          self.read_selected_status(
-            host, capture, configuration, runtime, crypto, input_root, child,
           )
         } else if operation == "read" {
           let physical = self.host.unwrap_or_else(() => {

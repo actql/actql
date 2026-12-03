@@ -10,7 +10,10 @@ priv struct LocalStatusWatchProbe {
 
 ///|
 // Callback loop probes are component evidence only, not a saved Host/Store.
-fn local_status_watch_probe(wires : Array[String]) -> LocalStatusWatchProbe {
+fn local_status_watch_probe(
+  wires : Array[String],
+  original_checkpoint~ : (String) -> Bool = _ => false,
+) -> LocalStatusWatchProbe {
   let reads = Ref(0)
   let emitted = []
   let current = Ref(true)
@@ -26,7 +29,12 @@ fn local_status_watch_probe(wires : Array[String]) -> LocalStatusWatchProbe {
       read_original: () => {
         let index = reads.val
         reads.val += 1
-        wires[if index < wires.length() { index } else { wires.length() - 1 }]
+        let wire = wires[if index < wires.length() {
+            index
+          } else {
+            wires.length() - 1
+          }]
+        { wire, original_checkpoint: original_checkpoint(wire), }
       },
       current: () => current.val,
       interrupted: () => interrupted.val,
@@ -44,7 +52,7 @@ fn local_status_watch_probe(wires : Array[String]) -> LocalStatusWatchProbe {
 }
 
 ///|
-fn local_status_watch_issue(
+async fn local_status_watch_issue(
   options : LocalStatusWatchOptions,
   operations : LocalStatusWatchOperations,
 ) -> String {
@@ -95,7 +103,7 @@ test "status durations preserve exact milliseconds and reject overflow or submil
 }
 
 ///|
-test "status watch validates the original selector and options before project IO" {
+async test "status watch validates the original selector and options before project IO" {
   let parsed = command().parse(
     argv=[
       "--mode", "local", "status", "original-run", "--watch", "--timeout", "1.25s",
@@ -134,7 +142,7 @@ test "status watch validates the original selector and options before project IO
 }
 
 ///|
-test "watch emits only original revision changes then returns the stable original" {
+async test "watch emits only original revision changes then returns the stable original" {
   let running = run_display_minimal
   let timestamp_only = running.replace(old="00:00:00.000Z", new="00:00:01.000Z")
   let succeeded = running
@@ -150,7 +158,7 @@ test "watch emits only original revision changes then returns the stable origina
 }
 
 ///|
-test "watch retains timeout interruption original Unknown and failed output" {
+async test "watch retains timeout interruption original Unknown and failed output" {
   let probe = local_status_watch_probe([run_display_minimal])
   assert_eq(
     local_status_watch_issue(
@@ -186,13 +194,13 @@ test "watch retains timeout interruption original Unknown and failed output" {
 }
 
 ///|
-test "watch refuses post-read current loss missing revision foreign Run and regression" {
+async test "watch refuses post-read current loss missing revision foreign Run and regression" {
   let probe = local_status_watch_probe([run_display_minimal])
   let changed = {
     ..probe.operations,
     read_original: () => {
       probe.current.val = false
-      run_display_minimal
+      { wire: run_display_minimal, original_checkpoint: false, }
     },
   }
   assert_eq(
@@ -239,7 +247,7 @@ test "watch uses the actual monotonic clock and restores its original signal han
 }
 
 ///|
-test "watch refuses unavailable backwards clock and post-progress current loss" {
+async test "watch refuses unavailable backwards clock and post-progress current loss" {
   let missing = local_status_watch_probe([run_display_minimal])
   missing.clock.val = -1L
   assert_eq(
@@ -280,7 +288,7 @@ test "watch refuses unavailable backwards clock and post-progress current loss" 
 }
 
 ///|
-test "final watch passes original Checkpoint and reconciliation without changing their meaning" {
+async test "final watch passes original Checkpoint and reconciliation without changing their meaning" {
   let checkpoint =
     #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"waiting_checkpoint","revision":5,"updated_at":"2026-10-17T00:00:00.000Z","checkpoint":{"checkpoint_id":"original-checkpoint","checkpoint_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"effect_set"},"next_action":{"kind":"resolve_checkpoint","checkpoint_id":"original-checkpoint"},"result_available":false,"result_availability":{}}
   let reconciliation =
@@ -308,4 +316,16 @@ test "final watch passes original Checkpoint and reconciliation without changing
   )
   assert_eq(stable.reads.val, 1)
   assert_eq(stable.emitted, [])
+  let original = checkpoint.replace(old="\"revision\":5,", new="")
+  let unversioned = local_status_watch_probe([original, original, succeeded], original_checkpoint=wire => {
+    wire == original
+  })
+  assert_eq(
+    local_status_watch_loop(
+      { ..local_watch_test_options, final_only: true, },
+      unversioned.operations,
+    ),
+    succeeded,
+  )
+  assert_eq(unversioned.emitted, [original])
 }

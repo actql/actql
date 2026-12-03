@@ -1782,7 +1782,7 @@ fn command() -> @argparse.Command {
 }
 
 ///|
-fn execute(matches : @argparse.Matches) -> String raise ClientStop {
+async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
   normalize_native_query_arguments(matches)
   normalize_native_status_arguments(matches)
   normalize_native_result_arguments(matches)
@@ -2125,7 +2125,7 @@ extern "C" fn exit_argument_failure_ffi() -> Unit = "actql_native_client_exit_ar
 ///|
 // Keep the selected reply and UTF8 alias inside this invocation action. Actual
 // domain retirement after this return still checks all original escaped users.
-fn execute_and_write_native_reply(
+async fn execute_and_write_native_reply(
   matches : @argparse.Matches,
   pending_reply : Ref[String?],
 ) -> Unit raise ClientStop {

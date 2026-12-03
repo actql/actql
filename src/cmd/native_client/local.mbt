@@ -86,7 +86,9 @@ fn local_input_cursor(text : String) -> @decode.Cursor raise ClientStop {
 ///|
 /// Preparation is not a public verified report or a dispatch permit. Run,
 /// publication and Checkpoint operations require their durable Owner bindings.
-fn execute_native_local(matches : @argparse.Matches) -> String raise ClientStop {
+async fn execute_native_local(
+  matches : @argparse.Matches,
+) -> String raise ClientStop {
   if optional(matches, "state-dir") is Some(_) &&
     matches.sources.get("config-file") is Some(@argparse.Argv) {
     stop("ConflictingLocalInstallationSelection")

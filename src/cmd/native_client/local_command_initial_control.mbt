@@ -71,12 +71,12 @@ fn parse_native_initial_command(
 
 ///|
 // Project/product selection may insert Read-managed values into these maps.
-// Transfer the original Matches into this synchronous command call exactly
+// Transfer the original Matches into this command call exactly
 // once, so this initial record cannot keep those later aliases through Read
 // retirement. Returning drops only caller references, never a physical ACK.
-fn LocalCommandParsedInput::consume_matches(
+async fn LocalCommandParsedInput::consume_matches(
   self : LocalCommandParsedInput,
-  operation : (@argparse.Matches) -> Unit raise ClientStop,
+  operation : async (@argparse.Matches) -> Unit raise ClientStop,
 ) -> Unit raise ClientStop {
   guard self.matches is Some(matches) else {
     stop("LocalCommandAlreadyConsumed")

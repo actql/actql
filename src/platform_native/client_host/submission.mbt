@@ -345,8 +345,6 @@ fn NativeClientRunJournal::retained_submission_with_run(
     self.operation_submission = Some((original, current))
     return Ok(Some((original, current)))
   }
-  let original_reference = reference.original
-  let selected_run : Ref[NativeClientRunRecord?] = Ref(None)
   // The admitted Submission slot includes its issuance anchor. A relevant
   // mutation/failure or public operation end spends the same slot, so pure
   // consumers need not select and decode that unchanged anchor again.
@@ -369,8 +367,55 @@ fn NativeClientRunJournal::retained_submission_with_run(
   if self.operation_active {
     native_timing_count(39)
   }
-  let result = @host.read_client_saved_submission(
-    original_reference,
+  let selected_run : Ref[NativeClientRunRecord?] = Ref(None)
+  let result = self
+    .read_saved_submission_snapshot(reference, reads, selected_run)
+    .map(value => {
+      value.map(snapshot => {
+        let decoded = @host.client_saved_submission_record(snapshot)
+        let original : NativeClientSubmittedIntentRecord = {
+          reference: native_submission_reference_record(decoded.reference),
+          intent: decoded.intent,
+          run_admission: decoded.run_admission.map(value => {
+            request: value.0,
+            run_definition_cid: value.1,
+            revision: value.2,
+          }),
+          revision: @host.client_saved_submission_revision(snapshot),
+          run_state_original: decoded.run_state_original,
+          run_state_observation: decoded.run_state_observation,
+          preparation_problem: decoded.preparation_problem,
+          restored_state_original: @host.client_saved_submission_retained_state_original(
+            snapshot,
+          ),
+        }
+        (original, selected_run.val)
+      })
+    })
+  match result {
+    Ok(Some(original)) => {
+      if self.operation_active {
+        self.operation_submission = Some(original)
+      }
+      Ok(Some(original))
+    }
+    Ok(None) => Ok(None)
+    Err(issue) => {
+      self.invalidate_operation_submission()
+      Err(issue)
+    }
+  }
+}
+
+///|
+fn NativeClientRunJournal::read_saved_submission_snapshot(
+  self : NativeClientRunJournal,
+  reference : NativeClientSubmissionReference,
+  reads : NativeClientJournalReadAccess?,
+  selected_run : Ref[NativeClientRunRecord?],
+) -> Result[@host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue] {
+  @host.read_client_saved_submission(
+    reference.original,
     (table_name, key) => {
       client_journal_read(self.database, table_name, key, reads~)
     },
@@ -399,41 +444,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
     },
     CustodyLost,
     before_construction=submitted_decode_construction(self.database, reads),
-  ).map(value => {
-    value.map(snapshot => {
-      let decoded = @host.client_saved_submission_record(snapshot)
-      let original : NativeClientSubmittedIntentRecord = {
-        reference: native_submission_reference_record(decoded.reference),
-        intent: decoded.intent,
-        run_admission: decoded.run_admission.map(value => {
-          request: value.0,
-          run_definition_cid: value.1,
-          revision: value.2,
-        }),
-        revision: @host.client_saved_submission_revision(snapshot),
-        run_state_original: decoded.run_state_original,
-        run_state_observation: decoded.run_state_observation,
-        preparation_problem: decoded.preparation_problem,
-        restored_state_original: @host.client_saved_submission_retained_state_original(
-          snapshot,
-        ),
-      }
-      (original, selected_run.val)
-    })
-  })
-  match result {
-    Ok(Some(original)) => {
-      if self.operation_active {
-        self.operation_submission = Some(original)
-      }
-      Ok(Some(original))
-    }
-    Ok(None) => Ok(None)
-    Err(issue) => {
-      self.invalidate_operation_submission()
-      Err(issue)
-    }
-  }
+  )
 }
 
 ///|

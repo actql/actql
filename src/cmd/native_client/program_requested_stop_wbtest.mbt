@@ -37,7 +37,7 @@ test "Native requested stop is an explicit closed option without a default" {
 }
 
 ///|
-test "Native requested stop rejects unsupported boundaries before project or input IO" {
+async test "Native requested stop rejects unsupported boundaries before project or input IO" {
   for boundary in ["", "Commit", "prepare", "none", "null", " commit"] {
     // The original option reader rejects an explicit empty value before the
     // closed boundary reader; neither rejection may open project or input IO.

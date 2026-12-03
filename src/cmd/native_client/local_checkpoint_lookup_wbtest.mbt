@@ -1,5 +1,5 @@
 ///|
-test "CLI Checkpoint metadata requires original files and is unavailable in Remote mode" {
+async test "CLI Checkpoint metadata requires original files and is unavailable in Remote mode" {
   let parsed = command().parse(
     argv=[
       "--mode", "local", "checkpoint-state", "--submission-ref-file", "submission.json",

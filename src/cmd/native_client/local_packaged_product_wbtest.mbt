@@ -105,7 +105,7 @@ test "packaged Local project location refuses ambiguous paths without HOME fallb
 }
 
 ///|
-test "state selection never substitutes an explicit legacy configuration or Remote connection" {
+async test "state selection never substitutes an explicit legacy configuration or Remote connection" {
   let configured = command().parse(argv=[
     "--mode", "local", "--config-file", "config.json", "--state-dir", "/projects/example/.actql",
     "connect",

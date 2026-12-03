@@ -54,7 +54,7 @@ test "Native Local explain grammar retains explicit format and separate paramete
 }
 
 ///|
-test "Native explain refuses Remote before reading an absent input or connection" {
+async test "Native explain refuses Remote before reading an absent input or connection" {
   let parsed = command().parse(argv=[
     "explain", "--program-file", "absent.sql", "--format", "sql",
   ])

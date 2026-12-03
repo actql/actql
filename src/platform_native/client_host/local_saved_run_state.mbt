@@ -22,32 +22,19 @@ pub fn NativeClientSavedRunState::control_revision(
 }
 
 ///|
+/// The absence of a stored State original is admitted only by the existing
+/// Checkpoint restore path. It does not supply an observation revision.
+pub fn NativeClientSavedRunState::is_original_checkpoint(
+  self : NativeClientSavedRunState,
+) -> Bool {
+  self.original is None
+}
+
+///|
 pub(all) enum NativeClientSavedRunStateIssue {
   Unavailable
   ModelProofRequired
   Journal(NativeClientRunJournalIssue)
-}
-
-///|
-// Original issuer metadata plus the actual counter from the same retained row.
-// Preparation is not current authority or a COMMIT acknowledgement.
-fn native_saved_state_observation(
-  run : NativeClientRunRecord,
-  state : @host.ClientRunStateOriginal,
-  revision : Int64,
-) -> Result[@publication.RunStateObservation, NativeClientRunJournalIssue] {
-  let run_id = match @publication.run_definition_run_id(run.definition) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  @publication.prepare_run_state_observation(
-    state.state_wire(),
-    run_id,
-    revision,
-    65536,
-    8192,
-    64,
-  ).map_err(_ => CustodyLost)
 }
 
 ///|

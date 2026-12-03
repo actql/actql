@@ -364,7 +364,7 @@ fn[T] local_host_result(
 }
 
 ///|
-fn execute_native_local_adoption(
+async fn execute_native_local_adoption(
   matches : @argparse.Matches,
   operation : String,
   child : @argparse.Matches,

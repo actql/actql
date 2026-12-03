@@ -25,7 +25,7 @@ test "public Result selects the original Run ID without file or attempt substitu
 }
 
 ///|
-test "public Result refuses Remote before connection or input access" {
+async test "public Result refuses Remote before connection or input access" {
   let parsed = command().parse(argv=["result", "original-run"], env=Map([]))
   let reason = execute(parsed) catch { ClientStop(message) => message }
   assert_eq(reason, "operation requires an explicit Local configuration")

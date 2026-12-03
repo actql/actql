@@ -774,7 +774,7 @@ test "saved default selection never replaces explicit Remote or reference-file r
 }
 
 ///|
-test "project init support is implementation data and acquires no command original" {
+async test "project init support is implementation data and acquires no command original" {
   assert_true(local_project_binding_implementation(None, false))
   assert_true(local_project_binding_implementation(Some("mock"), true))
   assert_false(local_project_binding_implementation(Some("mock"), false))

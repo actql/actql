@@ -50,7 +50,7 @@ test "Native Local run refuses omitted original operation identities" {
 }
 
 ///|
-test "Native run refuses Remote before connection files or input are read" {
+async test "Native run refuses Remote before connection files or input are read" {
   let parsed = command().parse(
     argv=[
       "run", "--program-file", "absent.sql", "--format", "sql", "--submission-ref-file",

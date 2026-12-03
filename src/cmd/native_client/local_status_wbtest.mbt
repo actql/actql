@@ -15,7 +15,7 @@ test "Native Local status ID selects without input files or another operation id
 }
 
 ///|
-test "Native Remote status rejects Local original ID before transport or file access" {
+async test "Native Remote status rejects Local original ID before transport or file access" {
   let parsed = command().parse(
     argv=["status", "--run-id", "original-run"],
     env=Map([]),
@@ -97,7 +97,7 @@ test "public status Run position is the same original ID selection and is idempo
 }
 
 ///|
-test "public status position preserves the Remote refusal before endpoint and file access" {
+async test "public status position preserves the Remote refusal before endpoint and file access" {
   let parsed = command().parse(argv=["status", "original-run"], env=Map([]))
   let issue = try {
     ignore(execute(parsed))
@@ -134,7 +134,7 @@ test "public status refuses positional ID mixed with another original selector" 
 }
 
 ///|
-test "public status requires one nonempty ID and never consumes multiple Run positions" {
+async test "public status requires one nonempty ID and never consumes multiple Run positions" {
   assert_true(
     try {
       ignore(

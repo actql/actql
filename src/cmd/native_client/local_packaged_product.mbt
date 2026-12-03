@@ -149,7 +149,7 @@ fn local_packaged_runtime_from_physical(
 }
 
 ///|
-fn execute_native_local_product(
+async fn execute_native_local_product(
   matches : @argparse.Matches,
   operation : String,
 ) -> String raise ClientStop {
