@@ -93,6 +93,36 @@ daily development default for the shared core, not a restriction on CLI or Host
 deployment. Wasm GC is outside the initial validation scope; adding it requires
 toolchain setup and target tests, not just a metadata change.
 
+### Native build profiles
+
+Native builds use one of two profiles, and each has a different purpose.
+
+| Profile | Code generation | Use |
+| --- | --- | --- |
+| Debug (`moon test --target native`) | The compiler emits object files directly. No generated C is compiled. | Package tests where build time matters and the result is a pass or a failure. |
+| Release (`--release`) | Generated C compiled by the system C compiler with `-O2`. | Everything that is distributed, and every measurement of time or memory. |
+
+CI follows this split.
+
+| CI work | Profile |
+| --- | --- |
+| Core package tests on JS and Wasm | Debug |
+| Native core package tests, Linux common cohort | Debug |
+| Native core package tests on Darwin, including the Source and scoped profiles | Release |
+| Distribution producers (npm runtime packages, the Native CLI, Python wheels) | Release |
+| Tests that install and run a built distribution | Release |
+| Performance and capacity measurements | Release, from built distributions |
+
+Measure performance on a built distribution. A debug build is not optimized,
+so its timings say nothing about the product.
+
+Debug Native builds fall back to generated C for the whole invocation when a
+selected executable package sets `link.native.cc-flags`, and unoptimized
+generated C for a large package can take minutes to compile. Keep that setting
+out of package configuration. Darwin stays on the release profile because the
+debug profile compiled its largest partition more slowly on hosted runners
+(457 s against 225 s).
+
 ### Target-specific diagnostics
 
 A native-only package, C FFI, target-specific behavior or a failing backend may
