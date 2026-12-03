@@ -150,7 +150,7 @@ common Native connection gap; the project-wide objective remains active.
 ## Original archive
 
 The original text records are preserved at
-[`2026-10-08-parent-capture-arm64-976e45bba.json.gz`](evidence/2026-10-08-parent-capture-arm64-976e45bba.json.gz):
+`2026-10-08-parent-capture-arm64-976e45bba.json.gz`:
 50 original UTF-8 members, 9,561,551 decoded bytes, raw SHA-256
 `60e1ac9b3fd77bc005cb47b8139f7ea982aaceb5bc3c2bb06ddceb222e8ff6fa`;
 2,317,748 compressed bytes, archive SHA-256
@@ -182,7 +182,7 @@ The merged tree's `proofs/relation-pipeline`, `proofs/relation-chain`,
 `proofs/bounded-session`, `src/connectors/local` and `src/bounded_execution` are
 byte-identical to the evidence publication. All 89 protected files in the actual
 history manifest were independently reread and their bytes/modes match. The
-[static integration record](evidence/2026-10-08-parent-capture-arm64-main-adoption.json)
+static integration record
 records the exact parents and adopted changes. It establishes these static facts,
 not a new Native execution or a full post-merge history execution.
 

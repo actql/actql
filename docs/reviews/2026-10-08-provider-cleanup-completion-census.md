@@ -118,7 +118,7 @@ clearance does not prove physical destruction or Ledger generation retirement.
 
 ## Published evidence and remaining goal
 
-[Text evidence archive](evidence/2026-10-08-chain-cleanup-census-af46c827a.json.gz)
+Text evidence archive
 contains unchanged report/log/guard bytes, model receipt, actual disassembly,
 historical and current provider sources, and failure/pass chronology.
 Uncompressed JSON: 1,935,881 bytes, SHA-256

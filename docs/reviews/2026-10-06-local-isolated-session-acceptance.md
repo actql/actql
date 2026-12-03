@@ -88,7 +88,7 @@ All four installed core metadata paths were absent from its actual inventory.
 Owner-authenticated container/image cleanup also completed.
 
 The original unmodified acceptance JSON is retained in
-[evidence/2026-10-06-local-isolated-session-fc2962f43.json.gz](evidence/2026-10-06-local-isolated-session-fc2962f43.json.gz),
+evidence/2026-10-06-local-isolated-session-fc2962f43.json.gz,
 compressed losslessly. Uncompressed SHA-256:
 `e61d9c3c69c012fe4613644e3bc7b084ec402b6506aad4bf569660ab1a429ee4`.
 Compressed SHA-256:
@@ -129,7 +129,7 @@ contained 3,831 source files (35,458,625 bytes), with the four core metadata fil
 absent. Owner-authenticated container/image cleanup completed.
 
 The exact unmodified JSON is retained losslessly in
-[evidence/2026-10-06-local-isolated-session-8bbe08fca.json.gz](evidence/2026-10-06-local-isolated-session-8bbe08fca.json.gz).
+evidence/2026-10-06-local-isolated-session-8bbe08fca.json.gz.
 Uncompressed: 3,985,281 bytes, SHA-256
 `52d9e7931fe6a3b14d2b00a51094f4f83f4161363440360ab22b207d33afb6aa`.
 Compressed: 795,907 bytes, SHA-256

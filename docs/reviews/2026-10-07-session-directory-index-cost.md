@@ -81,7 +81,7 @@ kernel/CPU/environment residuals.
 The original 4,481,795 bytes have SHA-256
 `64eb96741cc7ce7dd067803e1616bae31aa1a3837d858a4724a2411b479456e0`.
 All logs, manifest/image observations and custody are retained losslessly in
-[the local original](evidence/2026-10-07-local-isolated-session-bd007b18a.json.gz).
+the local original.
 Exact submitted-SHA commands, correspondence and results are reported in the PR.
 Later documents do not relabel the measured/executed source.
 

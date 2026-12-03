@@ -161,7 +161,7 @@ history check was rerun. Adding this declaration changes the pipeline's broad
 source snapshot; the `343933e1...` producer is therefore retained as an earlier
 fixed-source original, not relabeled/reused under the newer snapshot.
 
-Textual evidence archive: [2026-10-08-composed-model-observations-e37362644.json.gz](evidence/2026-10-08-composed-model-observations-e37362644.json.gz).
+Textual evidence archive: 2026-10-08-composed-model-observations-e37362644.json.gz.
 It retains 78 raw report/log/guard/helper members and 24
 artifact references (14 unique byte identities). Actual compiled
 JS byte copies remain in the recorded owned local `retainedPath`; generated
