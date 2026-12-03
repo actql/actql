@@ -80,7 +80,9 @@ pub(all) struct ClientStatusJournalPort[Selection, Original, Evidence, Attempt, 
 /// The observation supplies a typed state candidate and the physical evidence
 /// kept by this operation. Common chooses the revision and whether to publish.
 pub(all) struct ClientStatusObservation[Evidence] {
-  value : @publication.RunStateObservation
+  // Common admits this projection under the existing wire bound after
+  // revalidating the original.
+  value : String
   manifest : @publication.PublicationContract?
   evidence : Evidence
 }

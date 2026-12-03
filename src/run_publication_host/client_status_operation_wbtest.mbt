@@ -190,7 +190,7 @@ async fn StatusContractFixture::status(
       } else {
         { name: "answer", state: Unknown, reason: VerificationPending, }
       }
-      let wire = @publication.issue_succeeded_run_state(
+      let value = @publication.issue_succeeded_run_state(
         "saved-manifest-fixture",
         at,
         ["answer"],
@@ -199,9 +199,6 @@ async fn StatusContractFixture::status(
         65536,
         8192,
         64,
-      ).unwrap()
-      let value = @publication.prepare_run_state_observation(
-        wire, "saved-manifest-fixture", 0L, 65536, 8192, 64,
       ).unwrap()
       Ok({ value, manifest: Some(self.manifest), evidence: (), })
     },
