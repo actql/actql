@@ -2419,7 +2419,11 @@ jobs:
           artifact-ids: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
           path: ${{ runner.temp }}/native-cli-linux-local
           merge-multiple: true
+      # The source binding feeds only the weekly approval profile below. On a
+      # pull request it compared the merge commit with the head tree, which
+      # fails for every open pull request as soon as main advances.
       - name: Authenticate the original Native approval artifact and source
+        if: github.event.schedule == '17 0 * * 1'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PACKAGE_ADAPTER: native
