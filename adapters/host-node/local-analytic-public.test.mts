@@ -44,7 +44,7 @@ test('ordinary Local status keeps the same published revision after reattach', a
     assert.equal(retained.run_id, first.run_id);
     assert.equal(retained.status, 'succeeded');
     assert.equal(retained.result_available, true);
-    assert.ok(retained.revision >= first.revision);
+    assert.equal(retained.revision, first.revision);
     assert.deepEqual(await original.status(), retained);
     assert.deepEqual(await original.result('main').all(), [{healthy: 9}]);
     await reopened.close();
