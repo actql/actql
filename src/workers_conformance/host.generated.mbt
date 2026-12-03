@@ -2850,8 +2850,8 @@ pub fn strategy_prepare_result_delivery_serializer(
 #export_name("strategyBeginResultDelivery")
 pub fn strategy_begin_result_delivery(
   serializer : @publication.ResultDeliverySerializer,
-) -> String raise NodeHostFailure {
-  match @publication.begin_result_delivery(serializer) {
+) -> Bytes raise NodeHostFailure {
+  match @publication.begin_result_delivery_bytes(serializer) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
   }
@@ -2862,8 +2862,8 @@ pub fn strategy_begin_result_delivery(
 pub fn strategy_next_result_delivery_row(
   serializer : @publication.ResultDeliverySerializer,
   row_wire : String,
-) -> String raise NodeHostFailure {
-  match @publication.next_result_delivery_row(serializer, row_wire) {
+) -> Bytes raise NodeHostFailure {
+  match @publication.next_result_delivery_row_bytes(serializer, row_wire) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
   }
@@ -2873,8 +2873,8 @@ pub fn strategy_next_result_delivery_row(
 #export_name("strategyFinishResultDelivery")
 pub fn strategy_finish_result_delivery(
   serializer : @publication.ResultDeliverySerializer,
-) -> String raise NodeHostFailure {
-  match @publication.finish_result_delivery(serializer) {
+) -> Bytes raise NodeHostFailure {
+  match @publication.finish_result_delivery_bytes(serializer) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
   }
@@ -15831,8 +15831,8 @@ pub fn async_strategy_prepare_result_delivery_serializer(
 #export_name("asyncStrategyBeginResultDelivery")
 pub fn async_strategy_begin_result_delivery(
   serializer : @publication.ResultDeliverySerializer,
-) -> String raise AsyncHostFailure {
-  match @publication.begin_result_delivery(serializer) {
+) -> Bytes raise AsyncHostFailure {
+  match @publication.begin_result_delivery_bytes(serializer) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
   }
@@ -15843,8 +15843,8 @@ pub fn async_strategy_begin_result_delivery(
 pub fn async_strategy_next_result_delivery_row(
   serializer : @publication.ResultDeliverySerializer,
   row_wire : String,
-) -> String raise AsyncHostFailure {
-  match @publication.next_result_delivery_row(serializer, row_wire) {
+) -> Bytes raise AsyncHostFailure {
+  match @publication.next_result_delivery_row_bytes(serializer, row_wire) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
   }
@@ -15854,8 +15854,8 @@ pub fn async_strategy_next_result_delivery_row(
 #export_name("asyncStrategyFinishResultDelivery")
 pub fn async_strategy_finish_result_delivery(
   serializer : @publication.ResultDeliverySerializer,
-) -> String raise AsyncHostFailure {
-  match @publication.finish_result_delivery(serializer) {
+) -> Bytes raise AsyncHostFailure {
+  match @publication.finish_result_delivery_bytes(serializer) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
   }
