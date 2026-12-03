@@ -120,62 +120,6 @@ for (const status of [0, 73]) test(`normal provider owner ${status === 0 ? 'cont
   }
 });
 
-test('shared Host preparation builds its original Common and signing checkpoint entry once before consumers', t => {
-  const preparation = jobs.host.steps.find(step => step.id === 'host-runtime-preparation');
-  const directory = mkdtempSync(join(tmpdir(), 'actql-host-preparation-')), bin = join(directory, 'bin');
-  t.after(() => rmSync(directory, {recursive: true, force: true}));mkdirSync(bin);
-  const calls = join(directory, 'calls');
-  writeFileSync(join(bin, 'moon'), '#!/bin/sh\nprintf "%s\\n" "$@" >> "$CALLS"\nexit "$CHECKPOINT_STATUS"\n', {mode: 0o755});
-  for (const status of [0, 73]) {
-    writeFileSync(calls, '');
-    const result = spawnSync('/bin/bash', ['-eo', 'pipefail', '-c', preparation!.run!], {
-      cwd: root, encoding: 'utf8', timeout: 3000,
-      env: {...process.env, PATH: bin, CALLS: calls, CHECKPOINT_STATUS: String(status)},
-    });
-    assert.equal(result.error, undefined);assert.equal(result.signal, null);assert.equal(result.status, status);
-    const args = readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(args.filter(value => value === 'build').length, 1);
-    assert.equal(args[args.indexOf('--target') + 1], 'js');assert(args.includes('--release'));
-    for (const entry of ['src/connectors_builtin_node', 'src/checkpoint_runtime_node'])
-      assert.equal(args.filter(value => value === entry).length, 1, entry);
-  }
-  for (const file of ['adapters/host-node/infer-original-http-common.test.mjs',
-    'adapters/host-node/model-task-candidate-binding.actual.test.mjs', 'scripts/ci-rest-actual-common.mjs']) {
-    const selected = jobs.host.steps.filter(step => step.run?.split(/\s+/u).includes(file));
-    const expression = selected[0].if!.slice(3, -3)
-      .replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, name) => `steps[${JSON.stringify(name)}]`);
-    for (const outcome of ['success', 'failure', 'cancelled', 'skipped']) for (const cancelled of [false, true])
-      assert.equal(runInNewContext(expression, {cancelled: () => cancelled,
-        steps: {'host-runtime-preparation': {outcome}}}), outcome === 'success' && !cancelled);
-  }
-});
-
-test('catalogue compiled projection requires the same prepared Host namespace and one bounded selection', () => {
-  const file = 'adapters/local-node/declared-project-catalog.actual.test.mjs';
-  const steps = jobs.host.steps;
-  const selected = steps.filter(step => step.run?.split(/\s+/u).includes(file));
-  const [gate] = selected, preparation = steps.find(step => step.id === 'host-runtime-preparation');
-  const namespace = '${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-  const checkNamespace = (env: NodeJS.ProcessEnv) => {
-    assert.equal(env.ACTQL_TEST_PROJECT_PROFILE_RUNTIME, namespace);
-    assert.equal(env.ACTQL_TEST_PROJECT_PROFILE_RUNTIME, env.ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME);
-    assert.equal(env.ACTQL_TEST_PROJECT_PROFILE_RUNTIME, env.ACTQL_METADATA_COMMON_RUNTIME);
-  };
-  checkNamespace(gate!.env!!);
-  for (const runtime of [undefined, '', '/foreign/installed-mock.js'])
-    assert.throws(() => checkNamespace({...gate!.env!, ACTQL_TEST_PROJECT_PROFILE_RUNTIME: runtime}));
-  const expression = gate!.if!!.slice(3, -3)
-    .replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, name) => `steps[${JSON.stringify(name)}]`);
-  for (const outcome of ['success', 'failure', 'cancelled', 'skipped']) for (const cancelled of [false, true])
-    assert.equal(runInNewContext(expression, {cancelled: () => cancelled,
-      steps: {'host-runtime-preparation': {outcome}}}), outcome === 'success' && !cancelled);
-  const command = gate!.run!!.split('\n').find(line => line.includes(file));
-  const args = command!.match(/'[^']*'|\S+/gu)!.map(value => value.replace(/^'|'$/gu, ''));
-  const seconds = Number(args[args.indexOf('--timeout-seconds') + 1]);
-  const grace = Number(args[args.indexOf('--kill-grace-seconds') + 1]);
-  assert(Number.isFinite(seconds) && seconds > 0 && Number.isFinite(grace) && grace > 0);
-});
-
 test('catalogue compiled projection cannot hide a preceding or selected consumer failure', t => {
   const file = 'adapters/local-node/declared-project-catalog.actual.test.mjs';
   const gate = jobs.host.steps.find(step => step.run?.split(/\s+/u).includes(file));

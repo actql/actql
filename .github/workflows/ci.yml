@@ -897,7 +897,13 @@ jobs:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     runs-on: ubuntu-24.04
-    # The final check runs three fresh connector package builds after the Host checks.
+    # Three fresh connector package builds take as long as every other Host
+    # check together, so they run on their own runner.
+    name: host (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [runtime, connectors]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -913,7 +919,7 @@ jobs:
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node
       - name: Test funded Model registry, Account and REST Common boundaries
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         env:
           ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
           ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
@@ -924,50 +930,50 @@ jobs:
           node scripts/ci-rest-actual-common.mjs
           node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- --test-name-pattern '^declared catalogue Common projection binds' adapters/local-node/declared-project-catalog.actual.test.mjs
       - name: Test original Model HTTP Common and Saved
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: |
           npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
           node scripts/build-local-node-adapters.mjs --stage-host-model-http-test
           node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- adapters/host-node/infer-original-http-common.test.mjs
       - name: Test bounded retained storage and process lifecycle
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs adapters/host-common/publication-global-capacity.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/direct-file.test.mjs adapters/store-local/managed-manifest.test.mjs adapters/store-local/managed-representations.test.mjs adapters/store-local/managed-memory-transfer.test.mjs adapters/store-local/publication-store.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/store-local/semantic-control-custody.test.mjs adapters/store-local/physical-retirement-owner.test.mjs adapters/store-local/publication-commit-owner.test.mjs adapters/store-local/process-service.test.mjs adapters/store-local/process-client.test.mjs adapters/store-local/row-frames.test.mjs adapters/store-local/representations.test.mjs adapters/local-node/retained-input.test.mjs adapters/local-node/retained-output.test.mjs adapters/local-node/carrier-snapshot.test.mjs adapters/local-node/strategy-bundle.test.mjs adapters/local-node/finalization-diagnostic.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/managed-site-transfer.test.mjs adapters/host-common/managed-failure.test.mjs adapters/host-node/client-dispatch-original-failure.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-node/client-original-plan-control.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs adapters/host-node/managed-identity-policy.test.mjs adapters/host-node/process-frames.test.mjs adapters/host-node/process-channel.test.mjs adapters/host-node/host-service.test.mjs adapters/host-node/completion-custody.test.mjs adapters/store-local/publication-capacity.test.mjs adapters/store-local/prepared-custody-queue.test.mjs
       - name: Test prepared holder cleanup owner
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node scripts/local-checks.mjs test node -- adapters/store-local/prepared-holder-owner.test.mjs
       - name: Test publication object writer cleanup owner
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/store-local/object-writer-owner.test.mjs
       - name: Test retired Result cleanup owner
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/store-local/result-deletion-owner.test.mjs
       - name: Test retired metadata cleanup owner
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/store-local/metadata-deletion-owner.test.mjs
       - name: Test publication commit custody owner
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/store-local/delivery-attempt-index.test.mjs adapters/store-local/delivery-attempt-schema-statements.test.mjs adapters/store-local/semantic-publication-commit.test.mjs adapters/store-local/prepared-custody-atomic-record.test.mjs adapters/store-local/prepared-custody-pending-admission.test.mjs
       - name: Test portable publication control with the durable Store
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/host-common/publication-contract-control.test.mjs adapters/host-common/durable-result-payload.test.mjs adapters/host-common/publication-yield.test.mjs adapters/host-common/captured-computation-retention.test.mjs adapters/host-common/publication-capacity.test.mjs adapters/host-common/publication-capacity-common.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs
       - name: Test original publication owned extents
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run check:publication-owned-extents
       - name: Test original publication Host extents
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node scripts/local-checks.mjs test moon -- --target js src/physical_resources/preparation_publication_phase_wbtest.mbt src/client_local_host/preparation_scalar_snapshot_layout_wbtest.mbt src/canonical_value/snapshot_normalization_wbtest.mbt src/client_local_host/publication_capture_constructor_layout_wbtest.mbt src/run_publication_host/client_compiled_run_original_definition_wbtest.mbt src/client_local_host/installed_managed_retirement_wbtest.mbt src/client_local_host/preparation_publication_custody_wbtest.mbt src/client_local_host/preparation_publication_snapshot_wbtest.mbt src/client_local_host/preparation_publication_validation_layout_wbtest.mbt src/client_local_host/preparation_publication_validation_custody_wbtest.mbt src/client_local_host/preparation_publication_start_custody_wbtest.mbt src/execution_relation/managed_output_success_retirement_wbtest.mbt
       - name: Test original publication Host callers
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node scripts/local-checks.mjs test node -- adapters/host-node/publication-currentness-boundary.test.mjs adapters/host-node/client-publication-preparation-phase.test.mjs
       - name: Test retained experiment fixtures and timing assessment
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test benchmarks/retained-results/*.test.mjs
       - name: Test control-side process admission without DuckDB
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run check:process-capacity
       - name: Prepare the Remote Site runtime
         id: remote-site-preparation
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run prepare:remote-site-runtime
       - name: Test durable Remote Site dispatch admission
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
@@ -979,26 +985,26 @@ jobs:
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: node --test packages/coordinator-core/holder-terminal.test.mjs
       - name: Test non-destructive SQLite format inspection
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/host-common/sqlite-format-inspection.test.mjs adapters/host-node/ordinary-host-journal.test.mjs
       - name: Test bounded Journal preparation and execution
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/host-node/client-request-journal-sql-bounds.test.mjs adapters/host-node/client-request-journal-execution-bounds.test.mjs adapters/host-node/client-request-journal-wal-bounds.test.mjs adapters/host-node/client-request-journal-fresh-schema.test.mjs
       - name: Test durable Checkpoint journal and resumed dispatch admission
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run check:checkpoint-runtime
       - name: Test operation authorization and unchanged Run observations
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run test:host-observations
       - name: Test native retained task file ownership
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run check:native-retained-task-file
       - name: Test portable Remote Transfer owner package
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run check:transfer-core
       - name: Prepare the Run Host runtime
         id: run-host-preparation
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node scripts/build-runtime-packages.mjs run-host-core coordinator-core
       - name: Check Run Host types
         if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
@@ -1013,14 +1019,14 @@ jobs:
         if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
         run: node --test adapters/host-node/local-result-authorization.test.mjs adapters/host-node/local-result-read-workspace.actual.test.mjs adapters/host-node/local-result-read-wire-workspace.test.mjs adapters/host-node/local-result-metadata-demand.actual.test.mjs adapters/host-node/local-result-read-policy.test.mjs adapters/host-node/ordinary-local-account.test.mjs adapters/host-node/ordinary-mock-account-profile-history.test.mjs
       - name: Test original Local Source inventory and lookup policy
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/host-node/ordinary-source-inventory.test.mjs adapters/host-node/local-files-lookup-policy.test.mjs
       - name: Test original Model registration and material inventories
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/host-node/installed-model-registration-snapshot.test.mjs adapters/host-node/request-model-material-resources.test.mjs
       - name: Build runtime packages without prebuilt bundles
         id: cold-runtime-preparation
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node scripts/test-runtime-package-build.mjs
       - name: Test actual bound connector initialization and cleanup
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
@@ -1030,7 +1036,7 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/host-node/ordinary-project-files-host.actual.test.mjs adapters/host-node/ordinary-project-store-host.actual.test.mjs
       - name: Test Local runtime source and external connector builds
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'connectors' }}
         run: npm run check:local-node-source-assets
   # Share only clean-checkout tarballs and their source/digest manifest.
   # Consumers retain fresh installs and private target/native build outputs.
