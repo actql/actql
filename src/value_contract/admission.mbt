@@ -38,7 +38,7 @@ fn required(
 fn field_invalid(
   child : @decode.Cursor,
   issue : ContractIssue,
-  path : Array[@source.PathSegment],
+  path : Array[@decode.PathSegment],
 ) -> Unit raise Abort {
   let span = @decode.cursor_key_span(child).unwrap_or(
     @decode.cursor_span(child),
