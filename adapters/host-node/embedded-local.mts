@@ -11,7 +11,7 @@ import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../local-node/request-preparation-adapter.mjs';
 import {installLocalPreparationRegistry} from './local-preparation-registry.mjs';
 import {createLocalResultReadWorkspace} from './local-result-read-workspace.mjs';
-import {runtimeIsBoxedSome, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {runtimeField, runtimeIsError, runtimeIsOk, runtimeIsOkRequired, runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
 // Private selected-namespace DATA reader. Exporting this pure operation does
 // not expose the startup issuer or authenticate a caller-created packet.
@@ -4653,13 +4653,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (originalCompilation !== undefined) {
       try {
         if (typeof moon.clientProgramEffectCompilationInferOriginals === 'function') {
-          const option = moon.clientProgramEffectCompilationInferOriginals(originalCompilation);
-          const originals = runtimeIsBoxedSome(option) ? runtimeField(option, 0) as readonly unknown[] : undefined;
+          const originals = moon.clientProgramEffectCompilationInferOriginals(originalCompilation);
           const coordinates = moon.clientProgramInferOccurrenceCoordinates(occurrence);
-          originalInfer = originals?.find(original => {
+          originalInfer = Array.isArray(originals) ? originals.find(original => {
             const actual = moon.clientProgramInferOccurrenceCoordinates(runtimeField(original, 1));
             return [0, 1, 2].every(index => runtimeField(actual, index) === runtimeField(coordinates, index));
-          });
+          }) : undefined;
         } else originalInfer = typeof moon.clientProgramEffectCompilationInferOriginal === 'function'
           ? moon.clientProgramEffectCompilationInferOriginal(originalCompilation) : undefined;
         if (typeof (originalInfer as {then?: unknown} | undefined)?.then === 'function') {
