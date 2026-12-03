@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "ES2024.String"],
+    "baseUrl": "..",
+    "paths": {
+      "@actql/sdk": ["packages/sdk/index.mts"],
+      "@actql/client-wire": ["packages/client-wire/index.d.ts"]
+    }
+  },
+  "files": [
+    "../packages/provider-ai-sdk/normal-entry.typecheck.mts",
+    "../packages/provider-http/entry.typecheck.mts"
+  ]
+}
