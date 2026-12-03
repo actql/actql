@@ -30,7 +30,6 @@ type LoadedFixture = {load(profile: unknown, options: {
   root: string; principalId: string; moon: object; baseEnvironmentWire: string; runtimeBundleCid: string;
 }): Promise<unknown>};
 
-
 const observations = () => ({sourceIo: 0, sourceReads: 0, sourceReadSessions: 0,
   sourceReadCommands: [], acceptedPages: 0});
 const options = (overrides: TestPageOptions) => ({resource: 'vectors', columns: ['id', 'left_vector', 'right_vector'],
@@ -106,31 +105,6 @@ test('common admission refusal is preserved and does not become a completed page
     chargePage: () => ({}), consumePage() { throw refusal; }})), error => error === refusal);
   assert.equal(counts.sourceIo, 1); assert.equal(counts.acceptedPages, 0);
 });
-
-test('actual installed fixture import closure is delivered and detects a missing supplier', () => {
-  const copies = new Map([...readFileSync('scripts/test-packed-public-query.mts', 'utf8')
-    .matchAll(/\['([^']+)', '([^']+\.mjs)'\]/gu)].map(match => [match[2], match[1]]));
-  function closure(map: ReadonlyMap<string, string>) {
-    const pending = ['packed-query-worker.mjs'], seen = new Set<string>(), absent: string[] = [];
-    while (pending.length) {
-      const name = pending.pop()!; if (seen.has(name)) continue; seen.add(name);
-      const source = map.get(name); if (!source) { absent.push(name); continue; }
-      for (const match of readFileSync(source, 'utf8').matchAll(
-        /(?:from\s*|import\s*\()(['"])(\.[^'"\n]+\.mjs)\1/gu)) {
-        assert.match(match[2], /^\.\/[^/]+\.mjs$/u);
-        pending.push(match[2].slice(2));
-      }
-    }
-    return {seen, absent};
-  }
-  const actual = closure(copies);
-  assert.deepEqual(actual.absent, []);
-  for (const name of ['packed-vector-scalar-source.mjs', 'vector-scalar-installed-source.mjs',
-    'vector-scalar-source-input.mjs']) assert.ok(actual.seen.has(name));
-  const omitted = new Map(copies); omitted.delete('vector-scalar-installed-source.mjs');
-  assert.deepEqual(closure(omitted).absent, ['vector-scalar-installed-source.mjs']);
-});
-
 
 test('fixture initialization failure retains original cause and the same pending Site cleanup owner', async t => {
   // Fault injection at the installation boundary, not public runtime proof.

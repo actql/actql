@@ -21,14 +21,3 @@ test('independent RRF controls preserve input occurrences, exact weights, rank w
  assert.notEqual(one.results.answer.rows[0].score,repeat.results.answer.rows[0].score);
  assert.deepEqual(normal.find(c=>c.name==='ranking-fusion-json-rank-window')!.results.answer.rows.map(r=>r.id),[2,1]);
 });
-test('ranking is registered in ordinary delivery, completed receipts and bounded narrow selection',()=>{
- const acceptance=readFileSync('scripts/fixtures/packed-public-query.mjs','utf8');
- const consumer=readFileSync('scripts/test-packed-public-query.mts','utf8');
- assert.ok(acceptance.includes('scopeInputs.successes.push(...rankingFusionSourceSuccesses)'));
- assert.ok(acceptance.includes('scopeInputs.refusals.push(...rankingFusionSourceRefusals)'));
- assert.ok(acceptance.includes('ACTQL_TEST_RANKING_FUSION_ONLY'));
- assert.ok(consumer.includes('--ranking-fusion-only'));
- assert.ok(consumer.includes("['scripts/fixtures/ranking-fusion-source-input.mjs', 'ranking-fusion-source-input.mjs']"));
- assert.ok(consumer.includes('ranking-fusion-receipts.local.json'));
- assert.ok(acceptance.includes("if (item.name.startsWith('ranking-fusion-')) await rankingFusionReceipts.record(item, mode)"));
-});

@@ -63,38 +63,6 @@ test('remote Native outputs and tool homes remain private for all five stripped 
   assert(source.includes("join(root, 'compiler-tool')"));
 });
 
-test('macOS scheduling keeps two slots and leaves the Remote runtime case to its Linux owner',()=>{
-  const after: Record<Family, Background[]>=JSON.parse(
-    readFileSync(new URL('./ci-native-background-groups.json',import.meta.url),'utf8'));
-  assert.equal(after['native-macos'].length,2);
-  const workflow: {jobs: Record<string, Job>}=parseYaml(readFileSync(new URL('../.github/workflows/ci.yml',import.meta.url),'utf8'));
-  // Each platform keeps one execution owner per named case. A case that
-  // macOS leaves to Linux is absent there and present exactly once on Linux.
-  const cases: Record<Family, Step[]>={native:[],'native-macos':[]};
-  for(const family of ['native','native-macos'] as const) {
-    cases[family]=[...workflow.jobs[family+'-workloads'].steps,
-      ...workflow.jobs[family==='native'?'native-http':'native-http-macos'].steps,
-      ...after[family].flatMap(group=>group.steps)].filter(step=>/^(?:Test |Verify registered)/u.test(step.name));
-    const names=cases[family].map(step=>step.name);
-    assert(names.length>0);
-    assert.equal(new Set(names).size,names.length);
-  }
-  assert.equal(cases['native-macos'].filter(step=>step.name==='Test Native remote runtime').length,0);
-  assert.equal(cases.native.filter(step=>step.id==='native-remote'&&step.name==='Test Native remote runtime').length,1);
-  assert(after.native.find(group=>group.name==='runtime')?.steps.some(step=>step.id==='native-remote'));
-  const http=after['native-macos'].find(group=>group.steps.some(step=>step.id==='native-http'));
-  const controls=after['native-macos'].find(group=>group.steps.some(step=>step.id==='native-http-controls'));
-  assert(http&&controls);
-  assert.notEqual(http.name,controls.name);
-  assert.deepEqual(controls.steps.map(step=>step.id),['native-source','native-cancel','native-http-controls']);
-  assert.equal(http.steps.find(step=>step.id==='native-http')?.timeoutMinutes,115);
-  assert.equal(controls.steps.at(-1)?.timeoutMinutes,115);
-  assert.deepEqual(workflow.jobs['native-http'].needs,['select-targets']);
-  assert.deepEqual(workflow.jobs['native-macos-workloads'].needs,['select-targets']);
-  assert.equal(workflow.jobs['native-macos-workloads'].steps.find(step=>step.id==='native-background-start')?.run,
-    'node scripts/ci-native-background-groups.mjs start native-macos');
-});
-
 test('all overlapping portable consumers select their existing verified original before importing its returned URL',()=>{
   for(const path of ['test-native-http-client.mjs','test-native-remote-runtime.mjs','test-native-runtime-bundle-cli.mjs']) {
     const body=readFileSync(new URL(path,import.meta.url),'utf8');

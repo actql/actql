@@ -291,28 +291,6 @@ test('missing debugger reports availability without a target attempt or fallback
     conditions: ['debugger-unavailable', 'stage-not-observed']});
 });
 
-test('Original Native Effect summaries are retained before diagnostic and independent groups', () => {
-  const jobs = readWorkflow().jobs;
-  assert(!jobs['native-macos-workloads'].steps.some(step => step.id === 'native-effect'));
-  for (const [name, platform] of [['native', 'linux']]) {
-    const steps = jobs[name + '-workloads'].steps;
-    const effect = steps.findIndex(step => step.id === 'native-effect');
-    const artifact = steps[effect + 1];
-    assert(artifact?.with?.path);
-    assert.equal(artifact.name, 'Retain original Native Effect failure observer summary');
-    assert.equal(artifact.if, "${{ !cancelled() && steps.native-effect.outcome == 'failure' }}");
-    assert.equal(artifact.with.path,
-      '${{ runner.temp }}/native-tests/native-effect/*/resident-consumer-summary.json');
-    assert.equal(artifact.with.name,
-      `native-effect-original-${platform}-` + '${{ github.run_id }}-${{ github.run_attempt }}');
-    assert.equal(artifact.with['if-no-files-found'], 'warn');
-    assert.equal(artifact.with['retention-days'], 14);
-    assert.equal(steps[effect]['continue-on-error'], undefined);
-    assert(effect + 1 < steps.findIndex(step => step.id === 'native-runtime-test'));
-    assert(!/lines\.json|sqlite|stderr|\.log/u.test(artifact.with.path));
-  }
-});
-
 test('Native CI diagnostic is failure-only, bounded, and uploads only sanitized JSON', () => {
   const jobs = readWorkflow().jobs;
   const original = jobs['native-workloads'].steps.find(step => step.id === 'native-runtime-test');

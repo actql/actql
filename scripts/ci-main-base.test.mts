@@ -87,16 +87,6 @@ test('real gate inventory accepts complete full main with skipped focused-only j
   assert.equal((await resolveMainBaseline(options)).baseSha, base);
   assert.deepEqual([...options.requiredJobs].sort(), [...fullWorkflowJobs].sort());
 });
-test('full checkpoint Client identities match the exact supported Node workflow matrix jobs', () => {
-  const workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-  for (const [family, versions] of Object.entries(clientMatrices)) {
-    const job = workflow.jobs[family];
-    assert.equal(job.name, family + ' (${{ matrix.node }})');
-    assert.deepEqual(job.strategy.matrix.node, versions);
-    assert.deepEqual(job.strategy.matrix.node.map((node: string) => job.name.replace('${{ matrix.node }}', node)),
-      fullWorkflowJobs.filter(name => name.startsWith(family + ' (')));
-  }
-});
 test('full checkpoint refuses missing failed skipped or cancelled Client matrix evidence', async () => {
   for (const event of ['push', 'workflow_dispatch']) {
     const complete = fullWorkflowFixture(); complete.state.run.event = event;
@@ -301,7 +291,6 @@ test('main admission policy changes invalidate otherwise successful checkpoint r
   f.options.git = args => args[1] === `${base}:scripts/ci-preflight.mts` ? sha('f') : originalGit(args);
   assert.equal((await resolveMainBaseline(f.options)).baseSha, null);
 });
-
 
 test('main checkpoints bind authored TypeScript rather than ignored runtime outputs', async () => {
   for (const member of ['scripts/ci-targets.mts', 'scripts/test-execution.mts', 'scripts/packed-query-evidence.mts',

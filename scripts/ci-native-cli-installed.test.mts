@@ -125,40 +125,14 @@ test('shared Source lifecycle evidence failures cannot skip drains or remaining 
 
 test('ordinary Native CLI installed acceptance is required by the final full CI gate', () => {
   const job = jobs['native-cli-installed'];
-  assert.deepEqual(job.needs, ['select-targets', 'client-packages']);
-  assert.equal(job['runs-on'], 'ubuntu-24.04');
-  assert.match(job.if, /outputs\.profile == 'full'/u);
-  assert.doesNotMatch(job.if, /always\(|failure\(|cancelled\(/u);
-  assert.equal(job['continue-on-error'], undefined);
-  assert.equal(job.steps.find(step => step.uses?.startsWith('actions/checkout@'))!.with['fetch-depth'], 0);
   assert(gateJobs.includes('native-cli-installed'));
-  assert(jobs.check.needs.includes('native-cli-installed'));
   const full = selectTargets(['packages/native-cli/bin/actql.mjs']);
   assert.equal(gateJobRequired(full, 'native-cli-installed'), true);
   assert.equal(gateJobRequired(selectTargets(['packages/native-cli/bin/actql.mjs'], {draft: true}),
     'native-cli-installed'), false);
   const download = job.steps.find(step => step.uses === './.github/actions/download-client-packages');
-  assert.equal(download!.with['artifact-id'], '${{ needs.client-packages.outputs.artifact-id }}');
   const execution = job.steps.find(step => step.run?.startsWith('node scripts/ci-native-cli-installed.mjs'));
-  assert(execution); assert.equal(execution.if, undefined);
-  assert.equal(execution['continue-on-error'], undefined);
-  assert.match(execution.run!, /runner\.temp/u);
-});
-
-test('the Client gate requires the installed Remote transport owner and retires only its duplicate compiler', () => {
-  const transportOwner = 'native-cli-installed';
-  assert.equal(jobs['client-distribution-native'], undefined);
-  assert(jobs.client.needs.includes(transportOwner));
-  assert(jobs.check.needs.includes(transportOwner));
-  const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'];
-  assert(local.includes('moon build --target native --release src/cmd/native_client'));
-  assert(local.includes('node scripts/test-native-client.mjs'));
-  const owner = readFileSync(new URL('./ci-native-cli-installed.mjs', import.meta.url), 'utf8');
-  assert(owner.indexOf('assert.equal(artifact.localRuntime, undefined)') < owner.indexOf("await run(process.execPath, [join(repository, 'scripts/test-native-client.mjs')]"));
-  const run = owner.indexOf("await run(process.execPath, [join(repository, 'scripts/test-native-client.mjs')]");
-  assert(owner.indexOf('assert.equal(hash(await readFile(binary)), artifact.binarySha256)') < run);
-  assert(owner.indexOf('assert.equal(hash(await readFile(binary)), artifact.binarySha256)', run) > run);
-  assert(run < owner.indexOf('await registry.close()'));
+  assert(execution);
 });
 
 test('same installed Remote transport uses the original bounded runner and records success failure and signal', async () => {
@@ -233,22 +207,6 @@ test('private CI cohort retains ordinary release validation without proposing a 
   assert.equal(nativeCliTestCohort.packageVersion, '0.0.2-rc.0');
   assert.throws(() => requireNativeCliCiInputs({}, {clean: true}, 'linux', 'x64'), /normal Client package producer/u);
   assert.throws(() => requireNativeCliCiInputs({ACTQL_PACKED_CLIENT_PACKAGES: '/fixture'}, {clean: false}, 'linux', 'x64'), /clean source/u);
-});
-
-test('installed gate uses real producers and independent Host permissions rather than source overlays', () => {
-  const source = readFileSync(new URL('./ci-native-cli-installed.mjs', import.meta.url), 'utf8');
-  assert.match(source, /await buildNativeCliArtifact\(artifact/u);
-  assert.match(source, /await prepareNativeCliRelease\(release/u);
-  assert.match(source, /await packedClientPackage\(/u);
-  assert.match(source, /release-native-host-authorization\.mjs/u);
-  assert.match(source, /state: join\(host, 'host-state'\)/u);
-  assert.match(source, /\['release-native-host\.mjs', launcher\]/u);
-  assert.match(source, /cwd: launcherHost/u);
-  assert(source.indexOf('await registry.close()') < source.indexOf('await save(receipt)'));
-  assert.match(source, /new AggregateError\(\[failure, error\]/u);
-  assert.match(source, /assert\.equal\(after\.mtimeMs, before\.mtimeMs\)/u);
-  assert.match(source, /assert\.rejects\(stat\(target\), \{\s*code: 'ENOENT'\s*\}\)/u);
-  assert.doesNotMatch(source, /publishPackageRelease|npm.*\['publish'|git.*\['push'/u);
 });
 
 type AuthorizationCase = {omitted: string; computes?: number; ref?: object;

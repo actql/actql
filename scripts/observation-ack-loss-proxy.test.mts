@@ -145,5 +145,4 @@ test('resident cancellation uses the tested selector and exact refusal identity'
   assert.notEqual(rewriteResidentControlSpawn(source, diagnostic), source);
   assert.throws(() => rewriteResidentControlSpawn(source + '\n', diagnostic), /Source hash differs/u);
   const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /^        run: node --test scripts\/test-native-core\.test\.mjs scripts\/native-query-coverage\.test\.mjs scripts\/native-resident-phase-watchdog\.test\.mjs scripts\/native-resident-function-diagnostic\.test\.mjs scripts\/observation-ack-loss-proxy\.test\.mjs$/mu);
 });

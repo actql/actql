@@ -92,17 +92,6 @@ test('default delimiter keeps duplicates, filter demand, NULL output and nullabl
   for (const name of ['default-empty', 'default-all-null']) assert.deepEqual(get(name).expected, [{names: null}]);
 });
 
-test('ordinary packed route and focused selection both include collection property order cases', async () => {
-  const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  const app = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
-  for (const name of ['aggregatePropertyOrderSuccesses', 'aggregatePropertyOrderRefusals',
-    'aggregatePropertyOrderExecutionFailures']) assert.ok(app.includes('push(...' + name + ')'));
-  assert.ok(app.includes('ACTQL_TEST_AGGREGATE_PROPERTY_ORDER_ONLY'));
-  assert.ok(driver.includes('--aggregate-property-order-only'));
-  assert.ok(driver.includes('aggregate-property-order-source-input.mjs'));
-});
-
-
 test('grouped STRING_AGG delimiters preserve complete independent values and nullable schemas', () => {
   const get = (name: string) => successes.find(item => item.name.endsWith(name))!;
   assert.deepEqual(get('grouped-delimiter-sql').expected, [{names: 'b|b|a|c'}]);

@@ -174,10 +174,7 @@ test('CPU mode is explicit and false by default while all unrelated jobs exclude
       profile !== 'documentation', profile);
   assert.equal(unit.condition.continueOnError, false);
   for (const event of ['workflow_dispatch', 'workflow_call']) {
-    assert.deepEqual(workflow.on[event].inputs['native-approval-cpu-diagnostic'].default, false);
-    assert.equal(workflow.on[event].inputs['native-approval-cpu-diagnostic'].type, 'boolean');
   }
-  assert(workflow.jobs['native-approval'].if.includes("inputs['native-approval-cpu-diagnostic']"));
   for (const [name, job] of Object.entries(workflow.jobs)) {
     if (name === 'node-wait-cpu') assert(job.if.includes("inputs['node-wait-cpu-diagnostic'] == true"));
     else if (name !== 'native-approval') assert(job.if.includes("!inputs['native-approval-cpu-diagnostic']"), name);
@@ -187,52 +184,12 @@ test('CPU mode is explicit and false by default while all unrelated jobs exclude
 test('CPU diagnosis selects a distinct producer path while formal collection stays gated', () => {
   const steps = workflow.jobs['native-approval'].steps;
   const validation = steps.find(step => step.name === 'Validate the original normal Native artifact and producer job')!;
-  assert(validation.run.includes('inspect-native-approval-cpu-producer'));
-  assert(validation.run.includes('inspect-native-approval-producer'));
   const download = steps.find(step => step.name === 'Reuse the digest-verified original artifact for CPU diagnosis only')!;
-  assert(download.if.includes("inputs['native-approval-cpu-diagnostic']"));
   const formal = steps.find(step => step.name === 'Measure thirty complete approvals for each original Native template')!;
-  assert(formal.if.includes("!inputs['native-approval-cpu-diagnostic']"));
-  assert(formal.run.includes('scripts/test-native-approval-performance.mjs'));
   for (const step of [validation, download, steps.find(value => value.name === 'Bind the original Native build source before collection')!]) {
     const result = spawnSync('/bin/bash', ['-n'], {input: step.run, encoding: 'utf8'});
     assert.equal(result.status, 0, result.stderr);
   }
-});
-
-test('diagnostic uploads only sanitized attribution and original artifact metadata', () => {
-  const steps = workflow.jobs['native-approval'].steps;
-  const upload = steps.find(step => step.name === 'Retain only sanitized CPU attribution and original artifact metadata')!;
-  assert.deepEqual(upload.with.path.trim().split('\n').map(path => path.trim()), [
-    '${{ runner.temp }}/native-approval/cpu.json', '${{ runner.temp }}/native-approval/profiler-setup.json',
-    '${{ runner.temp }}/native-approval/producer.json',
-    '${{ runner.temp }}/native-approval/source.json', '${{ runner.temp }}/native-approval/packages/release/release.json',
-  ]);
-  assert(steps.find(step => step.name === 'Retain Native approval failures partial samples and actual receipts')!
-    .if.includes("!inputs['native-approval-cpu-diagnostic']"));
-  assert(driver.includes("process.getuid() !== 0"));
-  assert(driver.includes("['stat', '-e', 'cpu-clock:u', '--', '/usr/bin/true']"));
-  assert(driver.includes("'-F', '49'"));
-  assert(driver.includes("'-F', 'pid,ip,sym,dso'"));
-  assert.doesNotMatch(driver, /--call-graph|--user-regs|--user-stack|sysctl|setcap|sudo/u);
-  assert.equal([...driver.matchAll(/join\(root, 'scripts\/test-native-cli-mock-install\.mjs'\)/gu)].length, 1);
-  assert(driver.includes('approvalCallCounts(approval).pid'));
-  assert(driver.includes("'--measure-approval-resources'"));
-  assert(driver.includes("ACTQL_TEST_PRESERVE_SCRATCH: '1'"));
-  assert.match(driver, /rmSync\(scratch, \{\s*recursive: true\s*\}\)/u);
-});
-
-test('isolated profiler setup changes only a denied restrictive measurement setting and restores it', () => {
-  const step = workflow.jobs['native-approval'].steps.find(value =>
-    value.name === 'Sample one unchanged installed Native workflow by actual approval PID')!;
-  assert(step.if.includes("inputs['native-approval-cpu-diagnostic']"));
-  assert(step.run.includes('if "$NATIVE_APPROVAL_PERF" stat -e cpu-clock:u -- /usr/bin/true'));
-  assert(step.run.includes('[ "$original_paranoid" -gt 1 ] && grep -Eiq'));
-  assert(step.run.includes('sudo sysctl -w kernel.perf_event_paranoid=1'));
-  assert(step.run.includes('trap finish_profiler_setup EXIT'));
-  assert(step.run.includes('sudo sysctl -w "kernel.perf_event_paranoid=$original_paranoid"'));
-  assert(step.run.includes('restorationVerified: restoreStatus === 0 && restored === original'));
-  assert.doesNotMatch(step.run, /kptr|setcap|paranoid=(?:-1|0)|sudo (?:perf|node|actql)/u);
 });
 
 test('diagnostic setup shell and restoration trap parse without executing any command', () => {

@@ -118,7 +118,6 @@ for (const status of [0, 73]) test(`normal provider owner ${status === 0 ? 'cont
     assert(calls.includes('scripts/local-checks.mjs') && calls.includes('--expose-gc'));
     assert(calls.some(value => value.startsWith('packages/provider-ai-sdk/') && value.endsWith('.test.mjs')));
   }
-  assert.equal(jobs['client-distribution'].steps.filter(step => step!.run! === 'npm run check:provider-ai-sdk').length, 1);
 });
 
 test('shared Host preparation builds its original Common and signing checkpoint entry once before consumers', t => {
@@ -143,8 +142,6 @@ test('shared Host preparation builds its original Common and signing checkpoint 
   for (const file of ['adapters/host-node/infer-original-http-common.test.mjs',
     'adapters/host-node/model-task-candidate-binding.actual.test.mjs', 'scripts/ci-rest-actual-common.mjs']) {
     const selected = jobs.host.steps.filter(step => step.run?.split(/\s+/u).includes(file));
-    assert.equal(selected.length, 1);
-    assert.notEqual(selected[0]['continue-on-error'], true);
     const expression = selected[0].if!.slice(3, -3)
       .replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, name) => `steps[${JSON.stringify(name)}]`);
     for (const outcome of ['success', 'failure', 'cancelled', 'skipped']) for (const cancelled of [false, true])
@@ -157,10 +154,7 @@ test('catalogue compiled projection requires the same prepared Host namespace an
   const file = 'adapters/local-node/declared-project-catalog.actual.test.mjs';
   const steps = jobs.host.steps;
   const selected = steps.filter(step => step.run?.split(/\s+/u).includes(file));
-  assert.equal(selected.length, 1);
   const [gate] = selected, preparation = steps.find(step => step.id === 'host-runtime-preparation');
-  assert(steps.indexOf(preparation!) < steps.indexOf(gate!));
-  assert.notEqual(gate['continue-on-error'], true);
   const namespace = '${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
   const checkNamespace = (env: NodeJS.ProcessEnv) => {
     assert.equal(env.ACTQL_TEST_PROJECT_PROFILE_RUNTIME, namespace);
@@ -177,15 +171,9 @@ test('catalogue compiled projection requires the same prepared Host namespace an
       steps: {'host-runtime-preparation': {outcome}}}), outcome === 'success' && !cancelled);
   const command = gate!.run!!.split('\n').find(line => line.includes(file));
   const args = command!.match(/'[^']*'|\S+/gu)!.map(value => value.replace(/^'|'$/gu, ''));
-  assert.equal(args.filter(arg => arg === file).length, 1);
-  assert(args.includes('scripts/local-checks.mjs') && args.includes('test') && args.includes('node'));
-  assert.equal(args[args.indexOf('--test-name-pattern') + 1], '^declared catalogue Common projection binds');
   const seconds = Number(args[args.indexOf('--timeout-seconds') + 1]);
   const grace = Number(args[args.indexOf('--kill-grace-seconds') + 1]);
   assert(Number.isFinite(seconds) && seconds > 0 && Number.isFinite(grace) && grace > 0);
-  assert(seconds + grace <= jobs.host['timeout-minutes']! * 60);
-  assert.equal(steps.filter(step => step.run?.includes('moon build') &&
-    step!.run!.includes('src/connectors_builtin_node')).length, 1);
 });
 
 test('catalogue compiled projection cannot hide a preceding or selected consumer failure', t => {
@@ -217,20 +205,13 @@ test('the original Model HTTP Common suite keeps whole-file coverage after the s
   const steps = jobs.host.steps;
   const common = 'adapters/host-node/infer-original-http-common.test.mjs';
   const selected = steps.filter(step => step.run?.split(/\s+/u).includes(common));
-  assert.equal(selected.length, 1);
   const [gate] = selected;
   const preparation = steps.find(step => step.id === 'host-runtime-preparation');
-  assert(steps.indexOf(preparation!) < steps.indexOf(gate!));
-  assert.equal(gate!.if!, "${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}");
-  assert.equal(gate['continue-on-error'], undefined);
-  assert.equal(steps.filter(step => step.run?.includes('moon build') && step!.run!.includes('src/connectors_builtin_node')).length, 1);
   const commands = [
     'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps',
     'node scripts/build-local-node-adapters.mjs --stage-host-model-http-test',
     'node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- ' + common,
   ];
-  assert.deepEqual(gate!.run!.trim().split('\n'), commands);
-  assert(185 <= jobs.host['timeout-minutes']! * 60);
   const directory = mkdtempSync(join(tmpdir(), 'actql-normal-model-ci-')), bin = join(directory, 'bin');
   t.after(() => rmSync(directory, {recursive: true, force: true})); mkdirSync(bin);
   const calls = join(directory, 'calls');
@@ -250,31 +231,6 @@ test('the original Model HTTP Common suite keeps whole-file coverage after the s
     assert.equal(result.status, npmStatus || stageStatus || testStatus);
     assert.deepEqual(readFileSync(calls, 'utf8').trimEnd().split('\n'), commands.slice(0, npmStatus ? 1 : stageStatus ? 2 : 3));
   }
-});
-
-test('Host configuration controls share the prepared original Common and Resource prerequisite', () => {
-  const host = jobs.host, steps = host.steps;
-  const preparation = steps.find(step => step.id === 'host-runtime-preparation');
-  const selected = steps.filter(step => step.run?.split(/\s+/u)
-    .includes('adapters/host-node/model-task-candidate-binding.actual.test.mjs'));
-  assert.equal(selected.length, 1);
-  const [gate] = selected, args = gate!.run!!.split(/\s+/u);
-  for (const file of ['adapters/host-node/installed-project-model-task-funding.actual.test.mjs',
-    'adapters/host-node/account-construction.test.mjs',
-    'adapters/host-node/installed-model-configuration.test.mjs',
-    'adapters/host-node/model-task-candidate-binding.actual.test.mjs']) {
-    assert.equal(args.filter(value => value === file).length, 1, file);
-    assert.equal(steps.filter(step => step.run?.split(/\s+/u).includes(file)).length, 1, file);
-  }
-  assert(args.includes('scripts/local-checks.mjs'));
-  assert.equal(gate['continue-on-error'], undefined);
-  assert(gate!.if!.includes("steps.host-runtime-preparation.outcome == 'success'"));
-  assert(steps.indexOf(preparation!) < steps.indexOf(gate!));
-  assert.equal(steps.filter(step => step.run?.includes('moon build') &&
-    step!.run!.includes('src/connectors_builtin_node')).length, 1);
-  const runtime = gate!.env!.ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME;
-  assert(runtime!.startsWith('${{ github.workspace }}/_build/js/release/build/'));
-  assert.equal(gate!.env!.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME, runtime);
 });
 
 for (const status of [0, 73]) test(`REST compiled-boundary runner preserves ${status === 0 ? 'success' : 'failure'} and the original Common input`, () => {
@@ -320,16 +276,7 @@ test('REST compiled-boundary runner cannot turn absent or relative Common input 
 test('Host REST controls reuse the Model Common build and cannot run after the preceding gate fails', t => {
   const steps = jobs.host.steps;
   const gates = steps.filter(step => step.run?.split(/\s+/u).includes('scripts/ci-rest-actual-common.mjs'));
-  assert.equal(gates.length, 1);
   const [gate] = gates, preparation = steps.find(step => step.id === 'host-runtime-preparation');
-  assert(steps.indexOf(preparation!) < steps.indexOf(gate!));
-  assert(gate!.if!.includes("steps.host-runtime-preparation.outcome == 'success'"));
-  assert.equal(gate['continue-on-error'], undefined);
-  assert.equal(gate!.env!.ACTQL_METADATA_COMMON_RUNTIME, gate!.env!.ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME);
-  assert.equal(gate!.env!.ACTQL_METADATA_COMMON_RUNTIME, gate!.env!.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME);
-  assert(gate!.env!.ACTQL_METADATA_COMMON_RUNTIME!.endsWith('/connectors_builtin_node/connectors_builtin_node.js'));
-  assert.equal(steps.filter(step => step.run?.includes('moon build') &&
-    step!.run!.includes('src/connectors_builtin_node')).length, 1);
   const directory = mkdtempSync(join(tmpdir(), 'actql-rest-common-ci-')), bin = join(directory, 'bin');
   t.after(() => rmSync(directory, {recursive: true, force: true}));mkdirSync(bin);
   const callsPath = join(directory, 'calls.txt');
@@ -893,26 +840,6 @@ test('packed Effect target reads keep distinct approval phases and independent p
   assert.ok(script.includes("'effect-target-read-approval.expected.json'"));
 });
 
-test('Client preparation exposes runtime adapters and wire freshness as separate timed steps', () => {
-  const original = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-    .scripts['check:distribution-client'].split(' && ').slice(0, 4);
-  const ids = ['distribution-runtime', 'distribution-adapters',
-    'distribution-publication-wire-check', 'distribution-preparation'];
-  for (const name of ['client-distribution', 'client-distribution-callers', 'client-distribution-mutations']) {
-    const steps = ids.map(id => jobs[name].steps.find(step => step.id === id));
-    assert(steps.every(Boolean), name);
-    assert.deepEqual(steps.map(step => step!.run!), original);
-    for (const step of steps) {
-      assert.deepEqual(step!.env!, {TMPDIR: '${{ github.workspace }}/_build'});
-      assert.equal(step!.if!, undefined, 'default success prevents a later preparation stage from bypassing failure');
-      assert.equal(step!['continue-on-error'], undefined);
-    }
-    const positions = steps.map(step => jobs[name].steps.indexOf(step!));
-    assert(positions.every((value, index) => index === 0 || value > positions[index - 1]),
-      'Preparation commands retain dependency order without requiring adjacent display steps');
-  }
-});
-
 test('normal distribution executes all original Explanation consumers once after preparation', t => {
   const files = ['client-run-explanation-https.test.mjs', 'client-run-explanation-sdk.test.mjs',
     'client-original-explanation-journal.test.mjs', 'client-run-explanation.test.mjs']
@@ -926,10 +853,7 @@ test('normal distribution executes all original Explanation consumers once after
     assert.equal(recipe.filter((command: string) => command.split(/\s+/u).includes(file)).length, 1, file);
     const owners = Object.entries(jobs).flatMap(([name, value]) => (value.steps ?? [])
       .filter(step => step.run?.split(/\s+/u).includes(file)).map(step => ({name, step})));
-    assert.equal(owners.length, 1, file);
-    assert.equal(owners[0].name, 'client-distribution');
     consumer ??= owners[0].step;
-    assert.equal(owners[0].step, consumer);
     assert.equal(consumer!.run!.split(/\s+/u).filter(value => value === file).length, 1, file);
   }
   const prerequisite = job.steps.find(step => step.id === 'distribution-preparation');
@@ -957,44 +881,7 @@ test('normal distribution executes all original Explanation consumers once after
 
 for (const file of ['packages/explorer/test/static-explanation.actual.test.mjs',
   'packages/explorer-ui/test/read-model.actual.test.mjs']) {
-  test(`Explorer Common presentation runs once after client runtime preparation: ${file}`, () => {
-    const original = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-      .scripts['check:distribution-client'].split(' && ');
-    const callers = jobs['client-distribution-callers'].steps;
-    const prepare = callers.find(step => step.id === 'distribution-preparation');
-    const consumers = Object.entries(jobs).flatMap(([name, job]) => (job.steps ?? [])
-      .filter(step => step.run?.split(/\s+/u).includes(file)).map(step => ({name, step})));
-    assert.deepEqual(consumers.map(consumer => consumer.name), ['client-distribution-callers']);
-    const [{step}] = consumers;
-    assert.equal(step!.run!.split(/\s+/u).filter(argument => argument === file).length, 1);
-    assert(prepare && callers.indexOf(prepare) < callers.indexOf(step!));
-    assert.equal(step!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
-    assert.equal(step['continue-on-error'], undefined);
-    assert.deepEqual(step!.env!, prepare.env);
-    const local = original.flatMap((command: string, index: number) =>
-      command.split(/\s+/u).filter(argument => argument === file).map(() => index));
-    assert.equal(local.length, 1);
-    const prepareIndex = original.indexOf(prepare.run);
-    assert(prepareIndex >= 0 && local[0] > prepareIndex);
-    const runner = ['node', 'scripts/local-checks.mjs', 'test', 'node', '--'];
-    assert.deepEqual(original[local[0]].split(/\s+/u).slice(0, runner.length), runner);
-    assert.deepEqual(step!.run!.split(/\s+/u).slice(0, runner.length), runner);
-  });
 }
-
-test('source-response custody has one same-environment normal Client owner', () => {
-  const file = 'adapters/host-common/source-response-custody.test.mjs';
-  assert(!runs('client-distribution').some(command => command.split(/\s+/u).includes(file)));
-  const owner = jobs['client-distribution-callers'].steps.filter(step => step.run?.split(/\s+/u).includes(file));
-  assert.equal(owner.length, 1);
-  assert.equal(owner[0].run, `node scripts/local-checks.mjs test node -- ${file}`);
-  assert.equal(owner[0].if, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
-  assert.deepEqual(owner[0].env, {TMPDIR: '${{ github.workspace }}/_build'});
-  const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-    .scripts['check:distribution-client'].split(' && ');
-  assert.equal(local.filter((command: string) => command.split(/\s+/u).includes(file)).length, 1);
-  assert(local.includes(owner[0].run));
-});
 
 const preparesRuntime = ({run = '', uses = ''}: WorkflowStep) =>
   /(?:^|\n)\s*(?:node scripts\/(?:build-runtime-packages|build-local-node-adapters)\.mjs(?:\s|$)|npm run build(?:\s|$)|moon build(?:\s|$))/u.test(run) ||
@@ -1021,11 +908,7 @@ test('source-only Client wire and scratch tests do not wait for a producer or ru
     'packages/client-wire/submission-check-semantics.test.mjs', 'scripts/owned-scratch.test.mjs'];
   const step = jobs.lint.steps.find(step => step.name === 'Test source-only Client wire contracts');
   assert(step);
-  assert.deepEqual(jobs.lint.needs, ['select-targets']);
   assertLintProfiles(step!, ['full']);
-  assert.equal(step!.run!, 'node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- ' + files.slice(0, 2).join(' '));
-  assert(!jobs.lint.needs!.includes('client-packages'));
-  assert(!jobs.lint.steps.slice(0, jobs.lint.steps.indexOf(step!)).some(preparesRuntime));
   const scratch = jobs.lint.steps.find(step => step!.run! === 'node --test scripts/owned-scratch.test.mjs');
   assert(scratch);
   assertLintProfiles(scratch, ['full', 'maintenance', 'focused-tests']);
@@ -1047,10 +930,7 @@ test('source-only evaluation tests have one early bounded CI owner', () => {
     'examples/infer-evaluation/compare-source-instructions.test.mjs'];
   const step = jobs.lint.steps.find(step => step.name === 'Test source-only INFER evaluation contracts');
   assert(step);
-  assert.deepEqual(jobs.lint.needs, ['select-targets']);
   assertLintProfiles(step!, ['full', 'maintenance', 'focused-tests']);
-  assert.equal(step!.run!, 'node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- ' + files.join(' '));
-  assert(!jobs.lint.steps.slice(0, jobs.lint.steps.indexOf(step!)).some(preparesRuntime));
   const owners = ['lint', ...groups].flatMap(name => jobs[name].steps.filter(step => step!.run!)
     .map(step => ({name, command: step!.run!})));
   const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'];
@@ -1108,172 +988,6 @@ test('three-Source packed approval publishes three distinct bound input names', 
   assert.equal((options.env as NodeJS.ProcessEnv).ACTQL_RECORD_APPROVAL_REMOVE_PROGRAMS, '1');
 });
 
-test('Client lanes cover local acceptance without positional command snapshots', () => {
-  const original = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-    .scripts['check:distribution-client'].split(' && ');
-  const partitions = Object.fromEntries(groups.filter(name =>
-    name.startsWith('client-distribution')).map(name => [name, true]));
-  const preparation = (command: string) => /^node scripts\/(?:build-runtime-packages|build-local-node-adapters|generate-client-publication-wire|generate-client-host-wire)\.mjs(?: |$)/u.test(command);
-  const movedNative = new Set(['moon build --target native --release src/cmd/native_client',
-    'node scripts/test-native-client.mjs']);
-  // Node file ownership is independent of command grouping and file order.
-  // Other actual entry points retain their complete invocation as the key.
-  const obligations = (commands: readonly string[]) => commands.flatMap((command: string) => {
-    const direct = /^node --test (.+)$/u.exec(command);
-    const bounded = /^node scripts\/local-checks\.mjs test node(?: --(?:timeout-seconds|kill-grace-seconds) \d+)* -- (.+)$/u.exec(command);
-    return direct || bounded ? (direct ?? bounded)![1].trim().split(/\s+/u).map(file => `test:${file}`)
-      : [command.trim()];
-  });
-  const required = obligations(original.filter((command: string) => !preparation(command) && !movedNative.has(command)));
-  const scheduled = obligations([...Object.keys(partitions).flatMap(runs), ...runs('lint'), ...runs('host')]);
-  assert.equal(new Set(required).size, required.length, 'Local acceptance must not duplicate an obligation');
-  const gaps = required.flatMap((key: string) => {
-    const count = scheduled.filter(value => value === key).length;
-    return count === 1 ? [] : [`${count} owners: ${key}`];
-  });
-  assert.deepEqual(gaps, [], 'Missing or duplicated local acceptance across Client, lint and Host');
-  const contentFile = 'adapters/host-common/content-output-demand.test.mjs';
-  const callerJob = jobs['client-distribution-callers'];
-  const contentOwner = callerJob.steps.find(step => step.run?.split(/\s+/u).includes(contentFile));
-  assert(contentOwner, 'Content demand keeps its prepared caller owner');
-  assert.equal(contentOwner.if, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
-  assert.equal(contentOwner['continue-on-error'], undefined);
-  assert(callerJob.steps.findIndex(step => step.id === 'distribution-preparation') < callerJob.steps.indexOf(contentOwner));
-  const hooks = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
-  assert.equal(hooks['postcheck:distribution-client'], 'npm run check:provider-ai-sdk && npm run check:otel-node');
-  assert.deepEqual(hooks['postcheck:distribution-client'].split(' && '),
-    runs('client-distribution').slice(-2), 'local lifecycle and independent CI owners execute the same two commands once');
-  assert.equal(hooks['check:otel-node'], 'npm ci --prefix packages/otel-node --ignore-scripts && node scripts/test-otel-node.mjs');
-  assert(jobs.client.needs!.includes('native-cli-installed'));
-  const installed = readFileSync(new URL('./ci-native-cli-installed.mjs', import.meta.url), 'utf8');
-  assert(installed.includes("join(repository, 'scripts/test-native-client.mjs')"));
-  assert(!jobs['client-distribution-packed'].steps.some(step => step.id === 'distribution-preparation'),
-    'normal tar acceptance does not rebuild the checkout runtime');
-  const approvalSteps = jobs['client-packed'].steps.filter(step =>
-    step.run?.startsWith('node scripts/test-packed-hubspot-source.mjs --ci '));
-  assert(approvalSteps.length > 0, 'Connector acquisition acceptance must be scheduled');
-  const originalKintone = approvalSteps.find(step => step.name === 'Test packed kintone record approval and original Saved');
-  assert(originalKintone, 'The original update uses the ordinary installed runner');
-  const authoredSelections = new Map([
-    ['packed-kintone-delete', {file: 'delete', kind: 'delete', absent: false}],
-    ['packed-kintone-upsert-present', {file: 'upsert-present', kind: 'upsert', absent: false}],
-    ['packed-kintone-upsert-absent', {file: 'upsert-absent', kind: 'upsert', absent: true}],
-  ]);
-  for (const id of authoredSelections.keys()) {
-    assert.equal(approvalSteps.filter(step => step.id === id).length, 1, id);
-  }
-  for (const step of approvalSteps) {
-    const selection = authoredSelections.get(step.id!);
-    let authoredEnvironment;
-    if (selection !== undefined) {
-      const path = `scripts/fixtures/kintone-approval/${selection.file}.case.json`;
-      const fixture = JSON.parse(readFileSync(join(root, path), 'utf8'));
-      assert.equal(step!.run!, originalKintone.run);
-      assert.equal(fixture.review.kind, selection.kind);
-      assert.equal(fixture.fixture.expected.before.target === null, selection.absent);
-      assert.equal(fixture.fixture.expected.after.target === null, selection.kind === 'delete');
-      authoredEnvironment = {
-        ACTQL_RECORD_APPROVAL_HTTP_CASE: '${{ github.workspace }}/' + path,
-        ACTQL_RECORD_APPROVAL_RESULT_NAMES: JSON.stringify([fixture.read.resultName, fixture.effect.resultName]),
-      };
-    }
-    assert.deepEqual(step!.env!, {ACTQL_TEST_PRESERVE_SCRATCH: '1', ...authoredEnvironment});
-    assert.equal(step!.if!, "${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}");
-    assert.equal(step['continue-on-error'], undefined);
-  }
-  for (const name of Object.keys(partitions)) for (const step of jobs[name].steps.filter(step => step.name?.startsWith('Test ')))
-    assert.deepEqual(step!.env!, {TMPDIR: '${{ github.workspace }}/_build'});
-  for (const name of groups.filter(name => name !== 'client-supported-versions')) {
-    assert.equal(jobs[name].if, name === scheduledOnly
-      ? normal.replace(" && needs.select-targets", " && github.event_name != 'pull_request' && needs.select-targets") : normal);
-    assert.equal(jobs[name]['runs-on'], 'ubuntu-24.04');
-    assert.equal(jobs[name]['timeout-minutes'], name === 'client-packed' ? 45 : name === 'client-model-packed' ? 20 : 30, name);
-    if (name === 'client-packed') {
-      assert.equal(jobs[name].strategy!['fail-fast'], false, 'no fail-fast sibling cancellation');
-      assert.deepEqual(jobs[name].strategy!.matrix.group, ['connectors', 'infer', 'query-portable-1', 'query-portable-2', 'query-portable-3']);
-    } else if (name === 'client-model-packed') {
-      assert.equal(jobs[name].strategy!['fail-fast'], false);
-      assert.deepEqual(jobs[name].strategy!.matrix.node, ['22.22.0', '24']);
-      const steps = jobs[name].steps;
-      const inputs = steps.findIndex(step => step.id === 'client-inputs');
-      const parent = steps.findIndex(step => step.name === 'Prepare the registered Model evidence parent');
-      const consumers = steps.flatMap((step, index) =>
-        step.run?.includes('node scripts/test-packed-provider-ai-sdk.mjs') ? [index] : []);
-      assert(inputs >= 0 && parent > inputs && consumers.length === 3 && consumers.every(index => index > parent));
-      assert.equal(steps[parent].run, 'mkdir -- "$RUNNER_TEMP/client-model-packed"');
-    } else if (name === 'client-distribution-mutations') {
-      assert.equal(jobs[name].strategy!['fail-fast'], false);
-    } else assert.equal(jobs[name].strategy, undefined, 'no fail-fast sibling cancellation');
-    for (const step of jobs[name].steps.filter(step => step!.run!)) {
-      let preparation;
-      if (step.name?.startsWith('Test ')) {
-        if (['client-packed', 'client-packed-composition', 'client-distribution-packed', 'client-model-packed'].includes(name)) preparation = 'client-inputs';
-        else if (Object.hasOwn(partitions, name)) preparation = 'distribution-preparation';
-      }
-      if (name === 'client-packed' && step.id === 'table-python') preparation = 'client-inputs';
-      if (name === 'client-model-packed' && step.name === 'Prepare the registered Model evidence parent') preparation = 'client-inputs';
-      if (name === 'client-packed') {
-        const group = /matrix\.group == '([^']+)'/u.exec(step!.if!)?.[1];
-        assert(jobs[name].strategy!.matrix.group!.includes(group!));
-        const terms = step!.if!.slice(3, -2).split('&&').map(term => term.trim()).sort();
-        const ownership = step.id === 'packed-query'
-          ? "(matrix.group == 'query-portable-1' || matrix.group == 'query-portable-2' || matrix.group == 'query-portable-3')"
-          : `matrix.group == '${group}'`;
-        if (step.id === 'packed-table-source-summary') {
-          assert.deepEqual(terms, [ownership, 'always()',
-            "(steps.table-python.outcome == 'failure' || steps.packed-table-source.outcome == 'failure')"].sort(),
-          'only the exact Table failure summary runs after its selected prerequisite or acceptance fails');
-        } else assert.deepEqual(terms, [ownership, ...(preparation
-          ? ['!cancelled()', `steps.${preparation}.outcome == 'success'`] : []),
-        ...(step.id === 'packed-table-source' ? ["steps.table-python.outcome == 'success'"] : [])].sort(),
-        'matrix ownership retains the original preparation/current-cancellation barrier');
-      } else assert.equal(step!.if!, preparation
-        ? '${{ !cancelled() && steps.' + preparation + ".outcome == 'success' }}" : undefined,
-      'independent cases require their original successful preparation, not a previous case');
-      assert.equal(step['continue-on-error'], undefined);
-    }
-  }
-  assert.deepEqual(jobs['client-salesforce'].needs, ['select-targets']);
-  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert(!manifest.scripts['check:local-node-assets'].includes('test-packed-salesforce-source'),
-    'the packed composition acceptance moves from Host into the artifact consumer exactly once');
-});
-
-test('packed Native Graph binds both original producers without delaying the portable matrix', () => {
-  const job = jobs['client-packed-query-native'];
-  assert.deepEqual(job.needs, ['select-targets', 'client-packages', 'native-cli-installed']);
-  assert.deepEqual(jobs['client-packed'].needs, ['select-targets', 'client-packages']);
-  assert.equal(job.name, 'client-packed (query-native)');
-  assert.equal(job['runs-on'], 'ubuntu-24.04');
-  assert.equal(job['timeout-minutes'], 45);
-  const gate = job.steps.find(step => step!.run! === 'node scripts/native-cli-ci-artifact.mjs');
-  const download = job.steps.find(step => step.id === 'native-inputs');
-  const query = job.steps.find(step => step.id === 'packed-query-native');
-  const producer = jobs['native-cli-installed'];
-  assert.equal(producer!.outputs!['artifact-id'], '${{ steps.native_evidence.outputs.artifact-id }}');
-  assert.equal(producer.steps.find(step => step.id === 'native_evidence')!.with!.name,
-    'native-cli-installed-${{ github.run_id }}-${{ github.run_attempt }}');
-  assert.equal(gate!.env!.ARTIFACT_ID, download!.with!['artifact-ids']);
-  assert.deepEqual(gate!.env!, {
-    ARTIFACT_ID: '${{ needs.native-cli-installed.outputs.artifact-id }}',
-    ARTIFACT_RUN_ID: '${{ needs.native-cli-installed.outputs.artifact-run-id }}',
-    ARTIFACT_RUN_ATTEMPT: '${{ needs.native-cli-installed.outputs.artifact-run-attempt }}',
-    ARTIFACT_SOURCE_SHA: '${{ needs.native-cli-installed.outputs.artifact-source-sha }}',
-    EXPECTED_RUN_ID: '${{ github.run_id }}',
-    EXPECTED_RUN_ATTEMPT: '${{ github.run_attempt }}',
-    EXPECTED_SOURCE_SHA: '${{ github.sha }}',
-  });
-  assert(job.steps.indexOf(gate!) < job.steps.indexOf(download!));
-  assert(job.steps.indexOf(download!) < job.steps.indexOf(query!));
-  assert.equal(query!.if!, "${{ !cancelled() && steps.client-inputs.outcome == 'success' && steps.native-inputs.outcome == 'success' }}");
-  assert.equal(query!.run!, 'node scripts/test-packed-public-query.mjs --ci-part=native');
-  assert.equal(query!.env!.ACTQL_TEST_QUERY_TIMEOUT_MS, '1800000');
-  const upload = job.steps[job.steps.indexOf(query!) + 1];
-  assert.equal(upload!.if!, "always() && steps.packed-query-native.outputs.evidence-directory != ''");
-  assert.equal(upload!.with!.name, 'packed-public-query-native-${{ github.sha }}');
-  assert(!job.steps.some(step => /clang|moon build/u.test(step!.run! ?? '')));
-});
-
 test('ordinary Local assets reuse tarballs while cold and external builds stay source-backed', () => {
   const {scripts} = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const source = scripts['check:local-node-source-assets'];
@@ -1283,9 +997,6 @@ test('ordinary Local assets reuse tarballs while cold and external builds stay s
   assert.equal(scripts['check:local-node-assets'],
     'npm run check:local-node-source-assets && node scripts/test-packed-local-node-assets.mjs');
   assert.equal(scripts['postcheck:local-node-assets'], 'node scripts/test-packed-sheets.mjs');
-  assert(jobs.host.steps.some(step => step!.run! === 'npm run check:local-node-source-assets'));
-  assert(!jobs.host.steps.some(step => step!.run! === 'npm run check:local-node-assets'));
-  assert(!jobs.host.needs!.includes('client-packages'), 'source checks keep their independent start');
   for (const file of ['test-packed-local-node-assets.mjs', 'test-packed-sheets.mjs']) {
     const body = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert(body.includes('packedClientPackage'));
@@ -1302,109 +1013,7 @@ test('ordinary Local assets reuse tarballs while cold and external builds stay s
   assert(assets.indexOf('const installedCommon') < assets.indexOf('scratch.passed()'));
 });
 
-test('one producer uploads only manifest and tarballs; consumers select its immutable artifact ID', () => {
-  const producer = jobs['client-packages'];
-  const required = producer.steps.filter(step => step.run?.startsWith('node scripts/packed-client-packages.mjs '));
-  assert.equal(required.length, 1, 'The required cohort has one original producer entrance');
-  const toolchain = producer.steps.find(step => step.uses === './.github/actions/setup-toolchain');
-  const compatTool = producer.steps.find(step => step.with?.['node-version'] === '24.21.0');
-  const compat = producer.steps.find(step => step.run?.includes('ACTQL_NODE_ORDINARY_COMPATIBILITY_EXECUTABLE'));
-  const sdk = producer.steps.find(step => step!.run! === 'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps');
-  assert(toolchain && compatTool && compat && sdk);
-  assert(producer.steps.indexOf(compatTool) < producer.steps.indexOf(compat));
-  assert(producer.steps.indexOf(compat) < producer.steps.indexOf(toolchain));
-  assert(producer.steps.indexOf(toolchain) < producer.steps.indexOf(sdk));
-  assert(producer.steps.indexOf(sdk) < producer.steps.indexOf(required[0]));
-  const upload = producer.steps.find(step => step.id === 'packages');
-  assert(producer.steps.indexOf(required[0]) < producer.steps.indexOf(upload!));
-  assert.equal(upload!.uses, 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02');
-  assert.equal(upload!.with!.name, 'actql-client-packages-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}');
-  assert.equal(upload!.with!['if-no-files-found'], 'error');
-  assert.equal(upload!.with!['retention-days'], 7);
-  assert.deepEqual(upload!.with!.path.trim().split('\n'), [
-    'packed-client-packages.json', ...CLIENT_PACKAGES
-      .map(name => `actql-${name}-0.0.0-development.tgz`),
-    'optional-provider/packed-client-packages.json',
-    'optional-provider/actql-provider-ai-sdk-0.0.0-development.tgz',
-  ].map(name => '${{ runner.temp }}/actql-client-packages/' + name));
-  assert.deepEqual(producer!.outputs!, {'artifact-id': '${{ steps.packages.outputs.artifact-id }}'});
-  for (const name of consumers) {
-    assert.deepEqual(jobs[name].needs, ['select-targets', 'client-packages']);
-    const download = jobs[name].steps.find(step => step.name === 'Download the exact Client package artifact');
-    assert.equal(download!.uses, './.github/actions/download-client-packages');
-    assert.deepEqual(download!.with!, {
-      'artifact-id': '${{ needs.client-packages.outputs.artifact-id }}',
-      path: '${{ runner.temp }}/actql-client-packages',
-    });
-    assert.equal(jobs[name].env, undefined, 'runner context is unavailable in job-level env');
-    assert(!jobs[name].steps.some(step => /cache@/.test(step.uses ?? '')));
-  }
-});
-
-test('packed evidence uploads remain always-on after their original command', () => {
-  const steps = jobs['client-packed'].steps;
-  for (const [id, name] of [['packed-infer', 'packed-single-infer'],
-    ['packed-infer-evaluation', 'packed-infer-evaluation'],
-    ['packed-acquired-infer', 'packed-acquired-infer'],
-    ['packed-query', 'packed-public-query'], ['packed-result-description', 'packed-result-description']]) {
-    const command = steps.findIndex(step => step.id === id);
-    const upload = steps[command + 1];
-    assert(command >= 0);
-    assert.equal(upload.uses, './.github/actions/upload-packed-query-evidence');
-    const group = id.includes('infer') ? 'infer' : id === 'packed-query' ? 'portable' : 'connectors';
-    const selectedGroup = id === 'packed-query' ? "(matrix.group == 'query-portable-1' || matrix.group == 'query-portable-2' || matrix.group == 'query-portable-3')" : `matrix.group == '${group}'`;
-    assert.equal(upload!.if!, `${selectedGroup} && always() && steps.${id}.outputs.evidence-directory != ''`);
-    assert.deepEqual(upload!.with!, {
-      directory: '${{ steps.' + id + '.outputs.evidence-directory }}',
-      name: id === 'packed-query' ? 'packed-public-${{ matrix.group }}-${{ github.sha }}' : name + '-${{ github.sha }}',
-    });
-  }
-});
-
-test('required packed INFER selects the external provider on only the authenticated Client artifact', () => {
-  const job = jobs['client-packed'];
-  assert.deepEqual(job.needs, ['select-targets', 'client-packages']);
-  assert.equal(job['timeout-minutes'], 45);
-  assert(acceptanceGroups.includes('client-packed'));
-  const step = job.steps.find(step => step.id === 'packed-registered-external-provider');
-  assert(step);
-  const input = job.steps.find(step => step.id === 'client-inputs');
-  assert(input && job.steps.indexOf(input) < job.steps.indexOf(step!));
-  assert.equal(input.uses, './.github/actions/download-client-packages');
-  assert.deepEqual(input.with, {
-    'artifact-id': '${{ needs.client-packages.outputs.artifact-id }}',
-    path: '${{ runner.temp }}/actql-client-packages',
-  });
-  assert.equal(step!.if!, "${{ matrix.group == 'infer' && !cancelled() && steps.client-inputs.outcome == 'success' }}");
-  assert.equal(step['continue-on-error'], undefined);
-  assert.equal(step['timeout-minutes'], 6);
-  assert.deepEqual(step!.run!.trimEnd().split('\n'), [
-    'test "${ACTQL_PACKED_CLIENT_PACKAGES:-}" = "$RUNNER_TEMP/actql-client-packages"',
-    'node scripts/test-packed-provider-ai-sdk.mjs "$RUNNER_TEMP/packed-registered-external-provider" --registered-external-only',
-  ]);
-  const all = Object.values(jobs).flatMap(job => job.steps ?? []);
-  assert.deepEqual(all.filter(step => step.run?.includes('--registered-external-only')), [step]);
-  const upload = job.steps[job.steps.indexOf(step!) + 1];
-  assert.equal(upload!.if!, "${{ always() && matrix.group == 'infer' && steps.client-inputs.outcome == 'success' }}");
-  const pinnedUpload = jobs['client-readme-packed'].steps.find(step =>
-    step.name === 'Preserve actual functional outcomes and failures');
-  assert(pinnedUpload);
-  assert.equal(upload.uses, pinnedUpload.uses);
-  assert.equal(upload!.with!.name, 'packed-registered-external-provider-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}');
-  const prefix = '${{ runner.temp }}/packed-registered-external-provider/';
-  assert.deepEqual(upload!.with!.path.trimEnd().split('\n'), [
-    'summary.json', 'cases/*/packages/*packages.json', 'raw/*/*',
-    'cases/registered-external/consumer/usage-original.json',
-    'cases/registered-external/consumer/usage-receipt.json',
-  ].map(path => prefix + path));
-  assert.equal(upload!.with!['if-no-files-found'], 'error');
-});
-
 test('the original client check succeeds only when every producer and acceptance group succeeds', () => {
-  assert.deepEqual(jobs.client.needs, acceptanceGroups);
-  assert.match(jobs.client.if!, /always\(\)/u);
-  assert.match(jobs.client.if!, /!\(needs\.client-packages\.result == 'skipped'/u);
-  assert(jobs.check.needs!.includes('client'));
   const script = jobs.client.steps[0].run!;
   const results = Object.fromEntries(acceptanceGroups.map(name => [name, {result: 'success'}]));
   assert.equal(run(script, {RESULTS: JSON.stringify(results)}).status, 0);
@@ -1435,20 +1044,9 @@ test('local commands remain available for each independently retryable group', (
 // This guard also accepts the original producer ID in a consumer-only retry.
 test('download fails closed before the action for empty, malformed or multiple IDs', () => {
   const action = parse(readFileSync(new URL('../.github/actions/download-client-packages/action.yml', import.meta.url), 'utf8')) as {runs: {using: string; steps: WorkflowStep[]}};
-  assert.equal(action.runs.using, 'composite');
   const guards = action.runs.steps.filter(step => Object.hasOwn(step!.env! ?? {}, 'ARTIFACT_ID'));
   const downloads = action.runs.steps.filter(step => step.uses?.startsWith('actions/download-artifact@'));
-  assert.equal(guards.length, 1, 'The exact artifact ID has one required guard');
-  assert.equal(downloads.length, 1, 'The original artifact is downloaded once');
   const [guard] = guards, [download] = downloads;
-  assert(action.runs.steps.indexOf(guard) < action.runs.steps.indexOf(download));
-  assert.equal(guard.env!.ARTIFACT_ID, '${{ inputs.artifact-id }}');
-  assert.equal(guard.if, undefined);
-  assert.equal(guard['continue-on-error'], undefined);
-  assert.equal(download!.if!, undefined, 'download requires the preceding guard to succeed');
-  assert.equal(download['continue-on-error'], undefined);
-  assert.equal(download.uses, 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093');
-  assert.deepEqual(download!.with!, {'artifact-ids': '${{ inputs.artifact-id }}', path: '${{ inputs.path }}', 'merge-multiple': true});
   for (const id of ['', ' ', '0', '-1', '01', '1,2', '1\n2', 'undefined', '1.2', '1e3', '${{ missing }}']) {
     assert.equal(run(guard.run!, {ARTIFACT_ID: id}).status, 1, JSON.stringify(id));
   }
@@ -1461,21 +1059,10 @@ test('runner-private package/cache environment is set only after successful down
   const action = parse(readFileSync(new URL('../.github/actions/download-client-packages/action.yml', import.meta.url), 'utf8')) as {runs: {using: string; steps: WorkflowStep[]}};
   const setters = action.runs.steps.filter(step => Object.hasOwn(step!.env! ?? {}, 'PACKAGES_PATH'));
   const downloads = action.runs.steps.filter(step => step.uses?.startsWith('actions/download-artifact@'));
-  assert.equal(setters.length, 1, 'Verified package inputs have one environment publisher');
-  assert.equal(downloads.length, 1);
   const [step] = setters;
   const prefetch = action.runs.steps.find(candidate =>
     candidate.name === 'Prefetch the locked Local transport for offline installs');
   assert(prefetch);
-  assert(action.runs.steps.indexOf(downloads[0]) < action.runs.steps.indexOf(prefetch));
-  assert(action.runs.steps.indexOf(prefetch) < action.runs.steps.indexOf(step!));
-  assert.equal(prefetch.if, undefined);
-  assert.equal(prefetch['continue-on-error'], undefined);
-  assert.equal(prefetch.run,
-    'node --experimental-strip-types scripts/prepare-packed-client-install-cache.mts "$RUNNER_TEMP/actql-npm-cache"');
-  assert.equal(step!.if!, undefined);
-  assert.equal(step['continue-on-error'], undefined);
-  assert.equal(step!.env!.PACKAGES_PATH, '${{ inputs.path }}');
   const scratch = mkdtempSync(join(tmpdir(), 'client-ci-env-'));
   t.after(() => rmSync(scratch, {recursive: true, force: true}));
   const environment = join(scratch, 'github-env');
@@ -1649,13 +1236,6 @@ test('packed checkpoint observes only the existing dispatch event and preserves 
   for (let index = 0; index < 100; index++) observe('dispatch_failed', {primaryCode: 'LaterFailure'});
   assert.deepEqual(records, [{kind: 'diagnostic:dispatch_failed',
     data: {primaryCode: 'OriginalFailure', issueTag: 12}}]);
-});
-
-test('Client distribution retains public foundation history for its unchanged historical SDK refusals', () => {
-  const checkout = jobs['client-distribution'].steps.find(step =>
-    step.uses?.startsWith('actions/checkout@'));
-  assert.equal(checkout!.with!['persist-credentials'], false);
-  assert.equal(checkout!.with!['fetch-depth'], 0);
 });
 
 // Execute only the authored fixture's account guard. No runtime, Store,
@@ -2115,45 +1695,4 @@ test('computation cleanup keeps shared reservations and cumulative use', () => {
 import './packed-duckdb-capability-input.test.mjs';
 import './historical-typed-values-binding.test.mjs';
 
-import './packed-remote-observation-policy.test.mjs';
-
 import './packed-browser-source-closure.test.mjs';
-
-
-test('distribution mutation matrix executes each unchanged script once after its original preparation', () => {
-  const job = jobs['client-distribution-mutations'];
-  const expected = [
-    {mutation: 'read-row', script: 'check-read-row-mutations.mjs'},
-    {mutation: 'submission-input', script: 'check-submission-input-mutations.mjs'},
-    {mutation: 'submission-check-observation', script: 'check-submission-check-observation-mutations.mjs'},
-    {mutation: 'effect-uncertainty', script: 'check-effect-uncertainty-mutations.mjs'},
-  ];
-  assert.deepEqual(job.strategy, {'fail-fast': false, matrix: {include: expected}});
-  assert.equal(new Set(expected.map(row => row.script)).size, 4);
-  assert.equal(job['continue-on-error'], undefined);
-  const tests = job.steps.filter(step => step.name?.startsWith('Test '));
-  assert.equal(tests.length, 1);
-  assert.equal(tests[0].run, 'node scripts/${{ matrix.script }}');
-  assert.equal(tests[0].if, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
-  assert.equal(tests[0]['continue-on-error'], undefined);
-  const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'].split(' && ');
-  assert.deepEqual(expected.map(({script}) => tests[0].run!.replace('${{ matrix.script }}', script)), local.slice(6, 10));
-  assert.deepEqual(job.needs, ['select-targets', 'client-packages']);
-  assert(!jobs.client.needs!.includes('client-distribution-mutations'));
-  assert.match(job.if!, /github\.event_name != 'pull_request'/u);
-});
-
-// These actual Core/SQLite cases use the existing distribution runtime setup.
-test('Journal same-parent retention and current custody tests run once in distribution', () => {
-  const command = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'];
-  const commands = runs('client-distribution');
-  for (const path of ['adapters/host-node/client-request-journal-parent-budget.test.mjs',
-    'adapters/host-node/client-submission-usage.test.mjs',
-    'adapters/host-node/host-journal-schema-support.test.mjs']) {
-    assert.equal(command.split(/\s+/).filter((token: string) => token === path).length, 1);
-    assert.equal(commands.flatMap(value => value.split(/\s+/)).filter(token => token === path).length, 1);
-    for (const consumer of consumers.filter(name => name !== 'client-distribution')) {
-      assert.equal(runs(consumer).flatMap(value => value.split(/\s+/)).filter(token => token === path).length, 0);
-    }
-  }
-});

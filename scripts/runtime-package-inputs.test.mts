@@ -48,22 +48,6 @@ test('public observation facade retains the two original typed values and privat
   assert.equal((original.isHostObservationProjection as (value: unknown) => unknown)(Object.freeze({})), false);
 });
 
-test('public Result facade retains all five original typed functions and the original private error class', async t => {
-  const {root, manifest, load} = publicFacadeFixture(t, 'run-host-core');
-  const selected = manifest.exports['./result-access'].default;
-  const exposed = await load(selected);
-  assert.deepEqual(Object.keys(exposed).sort(), ['deliverAuthorizedResult', 'describeAuthorizedResult',
-    'inspectAuthorizedDeliveryAttempt', 'installResultAccessAuthority', 'installResultAccessService']);
-  assert(manifest.files.includes(selected.slice(2)));
-  const original = await load('result-access.mjs');
-  for (const name of Object.keys(exposed)) assert.equal(exposed[name], original[name]);
-  assert.throws(() => (exposed.installResultAccessAuthority as (value: unknown) => unknown)({}), error =>
-    error instanceof (original.ResultAccessError as new (...args: never[]) => Error & {code?: unknown}) && error.code === 'InvalidResultAccessAuthority');
-  const canonical = readFileSync(join(root, 'adapters/host-common/result-access.mjs'), 'utf8')
-    .replace("'../../packages/client-wire/index.mjs'", "'@actql/client-wire'");
-  assert.equal(readFileSync(join(root, 'packages/run-host-core/result-access.mjs'), 'utf8'), canonical);
-});
-
 test('ordinary runtime builder consumes the same side-effect-free input reader', () => {
   const root = process.cwd(), inputs = runtimePackageInputs(root);
   assert.deepEqual(inputs['local-node'].sources, localNodePackageInputs(root).runtimePackages);

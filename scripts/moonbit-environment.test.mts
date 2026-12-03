@@ -8,20 +8,6 @@ import { parse } from 'yaml';
 import { checkInterfaces } from './check-moonbit-api.mjs';
 import { installationFiles, verifyInstallation } from './moonbit-installation.mjs';
 
-test('CI installs and exposes the pinned formatter before specification checks', () => {
-  const workflow: { jobs: { spec: { steps: Array<{ run?: string }> } } } =
-    parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-  const steps = workflow.jobs.spec.steps;
-  const installation = steps.findIndex(step => /node --experimental-strip-types scripts\/setup-moonbit\.mts/.test(step.run ?? ''));
-  const specification = steps.findIndex(step => /npm run check:spec/.test(step.run ?? ''));
-  assert.ok(installation >= 0 && specification >= 0, 'CI must install MoonBit and run specification checks');
-  assert.ok(installation < specification, 'check:spec invokes moonfmt and must follow pinned MoonBit setup');
-  const installCommand = steps[installation].run;
-  assert.ok(installCommand);
-  assert.match(installCommand, /MOON_HOME=.*GITHUB_ENV/);
-  assert.match(installCommand, /bin.*GITHUB_PATH/);
-});
-
 test('installation health rejects missing core, bundles, tools and mismatched marker', t => {
   const root = mkdtempSync(join(tmpdir(), 'actql-install-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

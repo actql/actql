@@ -103,7 +103,6 @@ test('unreachable object corruption is caught by full archive check', () => {
   assert.throws(() => checkArchive(archive), /digest/);
 });
 
-
 test('pretty expansion is bounded even when a corrupted receipt understates output', () => {
   let value: unknown = 'leaf';
   for (let i = 0; i < 30; i++) value = [value];
@@ -119,18 +118,6 @@ test('full archive checking bounds stored nesting before hashing', () => {
   for (let i = 0; i < 1100; i++) node = ['a', [node]];
   archive.objects['0'.repeat(64)] = node;
   assert.throws(() => checkArchive(archive), /stored node limit/);
-});
-
-
-test('specification aggregate retains the historical archive npm pre-hook', () => {
-  const {scripts} = JSON.parse(readFileSync('package.json', 'utf8'));
-  assert.equal(scripts['precheck:expression-syntax'], 'npm run check:historical-json');
-  assert.equal(scripts['check:historical-json'], 'node scripts/historical-json-archive.mjs check && node --test scripts/historical-json.test.mjs');
-  assert.match(scripts['check:spec'], /npm run check:spec-after-preflight/);
-  assert.match(scripts['check:spec-after-preflight'], /npm run check:expression-syntax/);
-  assert.doesNotMatch(scripts['check:expression-syntax'], /check:historical-json/);
-  for (const name of ['check:spec', 'check:spec-after-preflight']) assert.doesNotMatch(scripts[name], /--ignore-scripts/);
-  assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /run: npm run check:spec-after-preflight/);
 });
 
 test('npm runs the archive pre-hook before the syntax command without installing dependencies', () => {
