@@ -24,7 +24,6 @@ function fixture(first: unknown, handler?: PauseHandler, observeStopped?: () => 
   let advances = 0, completed = 0, stopped = false, cancelled = false;
   let reclaim = true, closed = 0;
   const operations = {
-    input_at: () => undefined,
     advance() {
       advances++;
       if (cancelled) { stopped = true; return {$tag: 0, _0: new Error('Stopped')}; }
@@ -44,8 +43,8 @@ function fixture(first: unknown, handler?: PauseHandler, observeStopped?: () => 
     strategyHostTask: () => 1,
     strategyHostNextTask: () => -1,
     strategyHostManagedProducers: () => [],
-    strategyModule_local_Dispatch: () => ok(operations),
-    strategyModule_local_ManagedStart: () => ok(operations),
+    strategyModule_local_Dispatch: () => ok({...operations, input_at: () => undefined}),
+    strategyModule_local_ManagedStart: () => ok({...operations, inputs: []}),
   }, setup, checked as SynchronousResultCheck, handler === undefined ? undefined
     : withLocalExecutionPauseHandler(undefined, handler));
   return {entry, setup, registration, task,
