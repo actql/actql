@@ -102,6 +102,7 @@ async fn StatusContractFixture::status(
     Unit,
     ClientSavedSubmissionSnapshot,
     Unit,
+    ClientStatusRowWrite,
     Int32,
     String,
   ] = {
@@ -111,7 +112,7 @@ async fn StatusContractFixture::status(
     },
     compare_exchange: (_, plan) => {
       self.writes += 1
-      for guard_row in plan.guards {
+      for guard_row in plan.change.guards {
         guard inventory_read(
             self.rows,
             guard_row.namespace_name,
@@ -123,7 +124,7 @@ async fn StatusContractFixture::status(
           return Err(StatusObservationChanged)
         }
       }
-      guard plan.mutations is [mutation] &&
+      guard plan.change.mutations is [mutation] &&
         mutation.target.namespace_name == "client_submitted_intents" else {
         return Err(StatusJournalFailure("unexpected mutation"))
       }

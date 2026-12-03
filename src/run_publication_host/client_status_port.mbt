@@ -22,13 +22,26 @@ pub(all) struct ClientStatusJournalRead[Original] {
 }
 
 ///|
-/// Common selects the exact guards and mutations. The physical Write must
-/// check its original and the observation's currentness in that Write scope.
-pub(all) struct ClientStatusWritePlan[Original, Evidence] {
+/// Common selects the change from this original. The physical Write checks the
+/// exact original and the observation's currentness inside that Write scope.
+pub(all) struct ClientStatusWritePlan[Original, Evidence, Change] {
   read : ClientStatusJournalRead[Original]
   evidence : Evidence
+  change : Change
+}
+
+///|
+/// Exact row guards and mutations for the existing Submitted/Run Journal.
+pub(all) struct ClientStatusRowWrite {
   guards : FixedArray[ClientJournalPhysicalExactRow]
   mutations : FixedArray[ClientJournalPhysicalMutation]
+}
+
+///|
+/// A new observation counter and key in the existing Request Journal row.
+pub(all) struct ClientStatusRequestStateWrite {
+  revision : Int64
+  key : String
 }
 
 ///|
@@ -55,14 +68,14 @@ pub(all) enum ClientStatusAttemptRead[Original] {
 /// synchronous physical port inside that request or dispatch it to a worker.
 /// Before-COMMIT failures can refuse a request; an uncertain COMMIT must
 /// return its original observation and cause.
-pub(all) struct ClientStatusJournalPort[Selection, Original, Evidence, Attempt, Cause] {
+pub(all) struct ClientStatusJournalPort[Selection, Original, Evidence, Change, Attempt, Cause] {
   read_original : async (Selection) -> Result[
     ClientStatusJournalRead[Original],
     ClientStatusIssue[Cause],
   ]
   compare_exchange : async (
     Selection,
-    ClientStatusWritePlan[Original, Evidence],
+    ClientStatusWritePlan[Original, Evidence, Change],
   ) -> Result[
     ClientStatusCommitObservation[Attempt, Cause],
     ClientStatusIssue[Cause],
