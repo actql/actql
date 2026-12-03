@@ -1928,9 +1928,9 @@ pub fn client_run_observation_plan_source_span(String) -> Int32?
 
 pub fn[E] client_run_observation_plan_view_payload(String, Int32, Int32, Int32, E) -> Result[ClientRunObservationPlanViewInput[E], E]
 
-pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
+pub fn client_run_state_storage_update_plan(ClientRunStateStorageUpdate) -> ClientJournalPhysicalWritePlan
 
-pub fn client_run_state_storage_update_rows(ClientRunStateStorageUpdate) -> (Array[ClientJournalPhysicalExactRow], Array[ClientJournalPhysicalMutation])
+pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
 
 pub fn client_saved_run_id_locator_matches_candidate(ClientSavedRunIdLocatorPlan, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Bool
 
@@ -2054,7 +2054,7 @@ pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.Collecti
 
 pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_run(Selection, ClientStatusJournalPort[Selection, ClientStatusRequestOriginal[Frame], Evidence, ClientStatusRequestStateWrite, Attempt, Cause], ClientStatusObservationPort[Selection, ClientStatusRequestOriginal[Frame], Evidence, Cause], ClientStatusClock[Cause], (Frame, Frame, ClientStatusRequestStateWrite?) -> Result[Bool, ClientStatusIssue[Cause]]) -> Result[String, ClientStatusIssue[Cause]]
 
-pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(Selection, ClientStatusJournalPort[Selection, ClientSavedSubmissionSnapshot, Evidence, ClientStatusRowWrite, Attempt, Cause], ClientStatusObservationPort[Selection, ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]]
+pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(Selection, ClientStatusJournalPort[Selection, ClientSavedSubmissionSnapshot, Evidence, ClientJournalPhysicalWritePlan, Attempt, Cause], ClientStatusObservationPort[Selection, ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]]
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
 
@@ -5584,6 +5584,11 @@ pub(all) struct ClientJournalPhysicalWord64 {
   high : UInt32
 }
 
+pub(all) struct ClientJournalPhysicalWritePlan {
+  guards : FixedArray[ClientJournalPhysicalExactRow]
+  mutations : FixedArray[ClientJournalPhysicalMutation]
+}
+
 type ClientJournalPointFact
 pub fn[E] ClientJournalPointFact::lookup(Self, ClientJournalOriginalDataStamp, ClientJournalPhysicalKey, (Int64) -> Result[Unit, E]) -> Result[ClientJournalPointFactLookup, E]
 
@@ -7838,11 +7843,6 @@ pub(all) struct ClientStatusRequestOriginal[Frame] {
 pub(all) struct ClientStatusRequestStateWrite {
   revision : Int64
   key : String
-}
-
-pub(all) struct ClientStatusRowWrite {
-  guards : FixedArray[ClientJournalPhysicalExactRow]
-  mutations : FixedArray[ClientJournalPhysicalMutation]
 }
 
 pub(all) struct ClientStatusWritePlan[Original, Evidence, Change] {

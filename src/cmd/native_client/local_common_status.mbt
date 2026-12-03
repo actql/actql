@@ -257,7 +257,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     LocalCommonStatusSelection,
     @run_host.ClientSavedSubmissionSnapshot,
     @local_host.NativeClientStatusEvidence,
-    @run_host.ClientStatusRowWrite,
+    @run_host.ClientJournalPhysicalWritePlan,
     Unit,
     @local_host.NativeClientStatusCause,
   ] = {

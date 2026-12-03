@@ -53,6 +53,14 @@ pub(all) struct ClientJournalPhysicalExactRow {
 }
 
 ///|
+/// The exact guards and changes offered in one original Journal write.
+/// Describing a plan supplies neither a transaction nor a commit observation.
+pub(all) struct ClientJournalPhysicalWritePlan {
+  guards : FixedArray[ClientJournalPhysicalExactRow]
+  mutations : FixedArray[ClientJournalPhysicalMutation]
+}
+
+///|
 /// One ordered group of mutually known targets in the same original read.
 /// Guards, if present, compare complete original bytes and revision before
 /// any target body is returned. The byte cap includes the response envelope.

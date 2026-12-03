@@ -123,7 +123,9 @@ test "unpublished state metadata confirms exact saved successor and keeps termin
     )
     .unwrap()
     .unwrap()
-  let (guards, mutation) = client_run_state_storage_update_rows(storage)
+  let plan = client_run_state_storage_update_plan(storage)
+  let guards = plan.guards
+  let mutation = plan.mutations
   assert_eq(mutation.length(), 1)
   let write = mutation[0]
   assert_eq(guards.length(), 2)
@@ -186,7 +188,7 @@ test "unpublished state metadata confirms exact saved successor and keeps termin
     .unwrap()
     .unwrap()
   assert_true(
-    client_run_state_storage_update_rows(retained_storage).1.is_empty(),
+    client_run_state_storage_update_plan(retained_storage).mutations.is_empty(),
   )
   assert_eq(
     confirm_client_run_state_storage_update(retained_storage, () => actual).unwrap(),

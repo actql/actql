@@ -21,7 +21,7 @@ type ClientNodeStatusObservation = @publication_host.ClientStatusObservation[
 type ClientNodeStatusWrite = @publication_host.ClientStatusWritePlan[
   @publication_host.ClientSavedSubmissionSnapshot,
   ClientNodeStatusHandle,
-  @publication_host.ClientStatusRowWrite,
+  @publication_host.ClientJournalPhysicalWritePlan,
 ]
 
 ///|
@@ -70,28 +70,7 @@ pub fn client_node_status_stage(
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
   mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
 ) -> Bool {
-  plan.change.guards.all(exact => {
-    let revision = @publication_host.client_journal_physical_split_word64(
-      exact.row.revision.reinterpret_as_uint64(),
-    )
-    guard_row(
-      exact.namespace_name,
-      exact.row.key,
-      revision.low.to_double(),
-      revision.high.to_double(),
-      exact.row.body,
-    )
-  }) &&
-  !plan.change.mutations.is_empty() &&
-  plan.change.mutations.all(write => {
-    client_visit_node_submission_mutation(
-      write.target.namespace_name,
-      write.target.key,
-      write.expected_revision,
-      write.body,
-      mutation,
-    )
-  })
+  client_visit_node_journal_write_plan(plan.change, guard_row, mutation)
 }
 
 ///|
@@ -209,7 +188,7 @@ pub fn client_node_status_run(
       Unit,
       @publication_host.ClientSavedSubmissionSnapshot,
       ClientNodeStatusHandle,
-      @publication_host.ClientStatusRowWrite,
+      @publication_host.ClientJournalPhysicalWritePlan,
       ClientNodeStatusHandle,
       ClientNodeStatusHandle,
     ] = {

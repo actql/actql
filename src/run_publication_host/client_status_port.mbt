@@ -33,13 +33,6 @@ pub(all) struct ClientStatusWritePlan[Original, Evidence, Change] {
 }
 
 ///|
-/// Exact row guards and mutations for the existing Submitted/Run Journal.
-pub(all) struct ClientStatusRowWrite {
-  guards : FixedArray[ClientJournalPhysicalExactRow]
-  mutations : FixedArray[ClientJournalPhysicalMutation]
-}
-
-///|
 /// A new observation counter and key in the existing Request Journal row.
 pub(all) struct ClientStatusRequestStateWrite {
   revision : Int64

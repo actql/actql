@@ -102,7 +102,7 @@ async fn StatusContractFixture::status(
     Unit,
     ClientSavedSubmissionSnapshot,
     Unit,
-    ClientStatusRowWrite,
+    ClientJournalPhysicalWritePlan,
     Int32,
     String,
   ] = {

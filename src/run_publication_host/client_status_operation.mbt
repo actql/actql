@@ -239,7 +239,7 @@ pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(
     Selection,
     ClientSavedSubmissionSnapshot,
     Evidence,
-    ClientStatusRowWrite,
+    ClientJournalPhysicalWritePlan,
     Attempt,
     Cause,
   ],
@@ -259,7 +259,7 @@ pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(
     ClientSavedSubmissionSnapshot,
     Evidence,
     ClientRunStateStorageUpdate,
-    ClientStatusRowWrite,
+    ClientJournalPhysicalWritePlan,
     Cause,
   ] = {
     prepare: (before, current, observation) => {
@@ -293,17 +293,13 @@ pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(
         Ok(Some(update)) =>
           match client_run_state_storage_update_retained_wire(update) {
             Some(wire) => Ok(RetainStatus(wire))
-            None => {
-              let (guards, mutations) = client_run_state_storage_update_rows(
-                update,
-              )
+            None =>
               Ok(
-                WriteStatus(update, {
-                  guards: FixedArray::from_array(guards),
-                  mutations: FixedArray::from_array(mutations),
-                }),
+                WriteStatus(
+                  update,
+                  client_run_state_storage_update_plan(update),
+                ),
               )
-            }
           }
       }
     },

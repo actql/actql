@@ -150,12 +150,22 @@ pub fn client_visit_node_run_state_storage_update(
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
   mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
 ) -> Bool {
-  let (guards, writes) = @publication_host.client_run_state_storage_update_rows(
-    update,
+  client_visit_node_journal_write_plan(
+    @publication_host.client_run_state_storage_update_plan(update),
+    guard_row,
+    mutation,
   )
-  client_visit_node_submission_exact_rows(guards, guard_row) &&
-  !writes.is_empty() &&
-  writes.all(write => {
+}
+
+///|
+fn client_visit_node_journal_write_plan(
+  plan : @publication_host.ClientJournalPhysicalWritePlan,
+  guard_row : (String, String, Double, Double, Bytes) -> Bool,
+  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+) -> Bool {
+  plan.guards.all(exact => client_visit_node_journal_exact_row(exact, guard_row)) &&
+  !plan.mutations.is_empty() &&
+  plan.mutations.all(write => {
     client_visit_node_submission_mutation(
       write.target.namespace_name,
       write.target.key,
