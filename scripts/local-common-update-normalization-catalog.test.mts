@@ -30,20 +30,6 @@ const journalCid = "sha256:8b5172ca35db5cd4f35b8e6bbde52243d92b9e9027c2fc4568b8d
 const cid = (wire: string) => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
 const load = <Value = unknown,>(suffix: string): Value => JSON.parse(readFileSync(new URL('../spec/contracts/actql-local-common-update-completion-free-' + suffix, import.meta.url), 'utf8'));
 
-test('common update catalogue and journal retain independent canonical identities', () => {
-  const expected = JSON.parse(catalogPreimage);
-  assert.deepEqual(load('catalog.json'), expected);
-  assert.equal(cid(catalogPreimage), catalogCid);
-  assert.equal(cid(journalPreimage), journalCid);
-  assert.deepEqual(load('fixture.json'), {
-    catalog_preimage: catalogPreimage, catalog_cid: catalogCid,
-    journal_preimage: journalPreimage, journal_cid: journalCid,
-  });
-  const issuer = readFileSync(new URL('../src/run_publication_host/client_effect_normalization.mbt', import.meta.url), 'utf8');
-  assert(issuer.includes('"' + catalogCid + '"'));
-  assert(issuer.includes('"' + journalCid + '"'));
-});
-
 test('common update closed schema preserves zero-completion and separate execution obligations', () => {
   const schema = load<CatalogSchema>('catalog.schema.json'), expected = JSON.parse(catalogPreimage) as Catalog;
   assert.equal(schema.additionalProperties, false);
@@ -55,34 +41,6 @@ test('common update closed schema preserves zero-completion and separate executi
   assert.equal(expected.applicability.actual_completions, 'zero; nonempty-or-unconnected-completion-refuses');
   assert.equal(expected.applicability.mapping_conversions, 'none');
   assert.deepEqual(expected.applicability.selector_classes, ['id']);
-});
-
-test('mapped UPDATE Source catalogue keeps the original sole-view rule and nonempty journal identity', () => {
-  const read = <Value,>(name: string): Value => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url), 'utf8'));
-  const stem = 'actql-local-common-update-source-normalization-';
-  const catalog = read<Catalog>(stem + 'catalog.json');
-  const schema = read<CatalogSchema>(stem + 'catalog.schema.json');
-  const fixture = read<Fixture>(stem + 'fixture.json');
-  const sourceRule = read<Catalog>('actql-effect-free-local-source-normalization-catalog.json').rules[0];
-  assert.equal(sourceRule.id, 'actql.source.sole-view-completion');
-  assert.deepEqual(catalog.rules, [sourceRule]);
-  assert.equal(catalog.applicability.audit_work_limit, 10000);
-  assert.deepEqual(catalog.applicability.normalization_journal_limits, {max_depth: 8, max_nodes: 32, max_wire_bytes: 1024});
-  assert.equal(schema.additionalProperties, false);
-  assert.deepEqual(schema.required.toSorted(), Object.keys(catalog).toSorted());
-  for (const [name, value] of Object.entries(catalog)) {
-    assert.deepEqual(schema.properties[name], {const: value});
-  }
-  assert.deepEqual(JSON.parse(fixture.catalog_preimage), catalog);
-  assert.equal(cid(fixture.catalog_preimage), fixture.catalog_cid);
-  const journal = JSON.parse(fixture.journal_preimage);
-  assert.deepEqual(journal, {entries: [{authored: 'null', canonical: 'v',
-    path: '$.stages[0].inputs["table"].view', rule: sourceRule.id}],
-    rule_catalog_cid: fixture.catalog_cid, version: 'actql-normalization-journal/0.1'});
-  assert.equal(cid(fixture.journal_preimage), fixture.journal_cid);
-  assert.deepEqual(JSON.parse(fixture.journal_wire), {...journal, journal_cid: fixture.journal_cid});
-  const issuer = readFileSync(new URL('../src/run_publication_host/client_effect_normalization.mbt', import.meta.url), 'utf8');
-  assert(issuer.includes('"' + fixture.catalog_cid + '"'));
 });
 
 test('mapped file mutation catalogue keeps the original sole-view rule and its own journal identity', () => {

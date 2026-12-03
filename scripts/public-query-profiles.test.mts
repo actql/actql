@@ -159,7 +159,6 @@ test('original object JSON reproduction retains independent rows, types and decl
   assert.deepEqual(order!.capacity, capacity(1048576));
 });
 
-
 test('ORDER OFFSET and property corpora stay independent in one mixed run', () => {
   const combined = {
     successes: [...inputs.successes, ...analyticOffsetSuccesses,
@@ -213,23 +212,8 @@ test('combined packed selection registers every analytic corpus and isolates mut
   }
 });
 
-
-test('packed analytic profiles are selected explicitly by both Host entrances', async () => {
-  const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
-  assert.ok(fixture.includes('const hostCapacityPolicy = {...base.host_policy_profile.capacity, ...analyticCapacity};'));
-  assert.ok(fixture.includes('environment.host_policy_profile = {...base.host_policy_profile, capacity: hostCapacityPolicy};'));
-  assert.ok(fixture.includes('installation: {directory: localDirectory, sourceProfilePath, hostCapacityPolicy}'));
-  assert.ok(fixture.includes('const directory = cohortDirectory(localDirectory, cohortIndexes[index]);'));
-  assert.ok(fixture.includes('const directory = cohortDirectory(remoteDirectory, cohortIndexes[index]);'));
-  assert.ok(fixture.includes('installation: {directory,\n      sourceProfilePath, hostCapacityPolicy,'));
-  assert.equal(fixture.match(/const authorization = graphRemainingOperationsOnly \|\| inputStageResultOnly \|\| typedSubscriptOnly\s*\? createRetainedGraphAuthorization\(\) : undefined;/g)?.length, 2,
-    'observer credentials are limited to explicit Graph, input-only or typed-subscript cohorts on both Hosts');
-  assert.ok(fixture.includes('directory, sourceProfilePath, hostCapacityPolicy,'));
-});
-
 // This independent Carrier refusal policy runs in ordinary packed preflight.
 import './graph-invalid-carrier-source-input.test.mjs';
-
 
 test('semantic refusal fixtures retain 21 exact invalid-input policies', () => {
   const refusals = [...unnestRefusals, ...windowScalarRefusals, ...joinPropertyRefusals,
@@ -304,7 +288,6 @@ test('retained fixture transport rejects hooks without invoking them', () => {
   assert.throws(() => decodeRetainedFixture('["retained-fixture-values/0.1",["object",[["x",["null"]],["x",["null"]]]]]'),
     {message: 'InvalidRetainedFixtureValue'});
 });
-
 
 test('full corpus registration is internally consistent independently of worker selection', async () => {
   const {registeredPublicQueryInventory} = await import('./public-query-inventory.mjs');

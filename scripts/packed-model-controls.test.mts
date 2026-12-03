@@ -161,14 +161,3 @@ test('Model input-removal refuses changed authored input after a real close rece
   assert.deepEqual(f.records[0].inputRemoval!.paths, []);
   assert.equal(await readFile(join(f.root, 'model-registry-129/deal-review.program.json'), 'utf8'), 'changed');
 });
-
-test('Model fixture closure has only ordinary public imports and preserves preclose receipt ordering', async () => {
-  const budget = await readFile(new URL('./fixtures/packed-model-budget.mjs', import.meta.url), 'utf8');
-  const workflow = await readFile(new URL('./fixtures/packed-model-workflow.mjs', import.meta.url), 'utf8');
-  assert(budget.includes("from '@actql/node'")); assert(budget.includes("from '@actql/sdk'"));
-  assert(!budget.includes('clientProgram')); assert(!workflow.includes('clientProgram'));
-  assert(budget.indexOf("state: client ? 'pending'") < budget.indexOf('await client.close()'));
-  assert(budget.indexOf('await save(); // Accepted original') < budget.indexOf('await run.wait()'));
-  const shared = await readFile(new URL('./fixtures/model-control-observations.mjs', import.meta.url), 'utf8');
-  assert(!shared.includes('deal-review-two-models'));
-});

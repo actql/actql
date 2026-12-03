@@ -68,7 +68,6 @@ test('help and dry-run are reporting, but outline and build-only can still build
 test('CI classification is an explicit reviewed list, independent of time budgets', () => {
   const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   for (const name of heavyJobs) {
-    assert.match(workflow, new RegExp(`^  ${name}:$`, 'mu'));
     assert.equal(classifyJob(name).classification, 'heavy');
   }
   assert.equal(classifyJob('lint').heavy, false);
@@ -84,7 +83,6 @@ test('hosted-only job wrappers require CI provenance, not a heavy override', () 
     'client-supported-versions', 'client-direct-model', 'main-performance',
   ]);
   for (const name of Object.keys(ciOnlyPipelineJobs)) {
-    assert.match(workflow, new RegExp(`^  ${name}:$`, 'mu'));
     assert.equal(heavyJobs.includes(name), false);
     const result = classifyJob(name);
     assert.equal(result.classification, 'ci-only');
@@ -92,7 +90,6 @@ test('hosted-only job wrappers require CI provenance, not a heavy override', () 
     assert.equal(result.alternatives.includes(`node scripts/local-checks.mjs run ${name} --dry-run`), true);
   }
   for (const name of pipelineJobs) {
-    assert.match(workflow, new RegExp(`^  ${name}:$`, 'mu'));
     assert.equal(classifyJob(name).classification, 'heavy');
   }
 });

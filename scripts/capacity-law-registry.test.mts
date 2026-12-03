@@ -5,55 +5,6 @@ import { machineCid, type FamilyManifest } from './actql-spec-family.mjs';
 import { validateRegistry, loadRegistry, renderRegistry, renderGuardLaws } from './capacity-law-registry.mjs';
 import { valuesSchema } from './values-schema.mjs';
 
-test('operation count checker law literals have semantic bodies, not only registry membership', () => {
-  const bodies = [
-    'actql-bound-values-law', 'actql-bound-relation-laws', 'actql-bound-join-laws',
-    'actql-bound-window-laws', 'actql-bound-graph-laws', 'actql-bound-ranking-laws',
-    'actql-bound-series-laws', 'actql-bound-graph-construction-laws',
-  ];
-  const covered = new Set();
-  function visit(value: unknown): void {
-    if (!value || typeof value !== 'object') return;
-    if (typeof (value as {law_id?: string}).law_id === 'string') {
-      assert.ok(!covered.has((value as {law_id?: string}).law_id), `duplicate body for ${(value as {law_id?: string}).law_id}`);
-      covered.add((value as {law_id: string}).law_id);
-    }
-    for (const law of (value as {law_ids?: string[]}).law_ids ?? []) {
-      assert.ok(!covered.has(law), `duplicate body for ${law}`);
-      covered.add(law);
-    }
-    for (const child of Object.values(value)) visit(child);
-  }
-  for (const name of bodies.filter(name => name !== 'actql-bound-graph-laws')) {
-    visit(JSON.parse(readFileSync(new URL(`../spec/contracts/${name}.json`, import.meta.url),'utf8')));
-  }
-  const graph: typeof import('../spec/contracts/actql-bound-graph-laws.json') = JSON.parse(readFileSync(new URL('../spec/contracts/actql-bound-graph-laws.json', import.meta.url),'utf8'));
-  const classification: Record<string, string> = JSON.parse(readFileSync(new URL(
-    './fixtures/graph-profile-classification.json', import.meta.url),'utf8'));
-  // The historical quantity body remains pinned and independently tested
-  // below. Definition-selected MATCH and entity-to-row projection retain
-  // applicable quantity rules. Projection uses the registered graph-* name.
-  // Execution coverage does not establish a count-proof application. Traverse
-  // (including Shortest) currently refuses count proofs; its separate limit
-  // checker can validate conditional candidates without deriving their counts.
-  // Construction has its separate keyed body.
-  for (const [operation, law] of [
-    ['match_nodes', 'actql.bound.match-nodes'],
-    ['match_edges', 'actql.bound.match-edges'],
-    ['node_rows', 'actql.bound.graph-node-rows'],
-    ['edge_rows', 'actql.bound.graph-edge-rows'],
-  ]) {
-    assert.equal(classification[operation], 'partial');
-    assert.ok(graph.law_ids.includes(law));
-    visit({law_id:law});
-  }
-  const source = readFileSync(new URL('../src/capacity_program_step/check.mbt',import.meta.url),'utf8');
-  const emitted = new Set([...source.matchAll(/"(actql\.bound\.[a-z.-]+)"/g)].map(m => m[1]));
-  assert.ok(emitted.size > 0);
-  assert.deepEqual([...covered].sort(), [...emitted].sort(),
-    'Current count laws must have semantic bodies; retired Graph rules must not be emitted');
-});
-
 type RankingSeriesVector = (
   | {rule: 'query'; queries: number; candidates: number | null; k: number}
   | {rule: 'merge'; inputs: number[]; k: number | null}

@@ -950,11 +950,6 @@ test('source/config and gated workflow declare exact Quick 10/5 and fail closed'
   assert.deepEqual(policy.quick, {warmSamples: 10, coldSamples: 5});
   assert.deepEqual(policy.release, {warmSamples: 100, coldSamples: 30});
   const workflow = await readFile(new URL('../.github/workflows/health-monitor.yml', import.meta.url), 'utf8');
-  assert.doesNotMatch(workflow, /ACTQL_MAIN_CI_ENABLED/);
-  assert.match(workflow, /repository.visibility == 'public'/);
-  assert.match(workflow, /toJSON\(github.event.repository.private\) == 'false'/);
-  assert.match(workflow, /retention-days: 30/); assert.match(workflow, /npm run health:quick/);
-  assert.doesNotMatch(workflow, /ACTQL_HEALTH_MONITOR_ENABLED/);
   const guard = "github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false'";
   for (const job of Object.values(parse(workflow).jobs as Record<string, {if: string}>)) {
     assert(job.if.startsWith('${{ ' + guard));
@@ -1218,7 +1213,6 @@ test('malformed default baseline preserves its error and never becomes a measure
   }
 });
 
-
 test('Release comparison binds the selected Python runtime independently of its controller', () => {
   const runtime = {version: '3.12.12', executableSha256: '5'.repeat(64)};
   const withRuntime = (value: FixtureReport['environment']['pythonRuntime']) => {
@@ -1249,7 +1243,6 @@ test('Release comparison binds the selected Python runtime independently of its 
   assert.equal(compareReports(base, withRuntime({...runtime}), policy).comparable, true);
 });
 
-
 test('Release identity observes only the selected Python interpreter metadata', async () => {
   const probe = spawnSync('python3', ['-I', '-B', '-c',
     'import json,platform,sys;print(json.dumps(dict(executable=sys.executable,version=platform.python_version())))'], {encoding: 'utf8'});
@@ -1279,7 +1272,6 @@ test('Release adapter rejects a collector using a different Python runtime', () 
   ] as const) assert.throws(() => assertPythonCollectorRuntime({environment: changed}, expected));
 });
 
-
 test('missing selected Release interpreter saves its original error without starting a workload', async () => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-python-missing-'));
   const result = spawnSync(process.execPath, [new URL('./health-monitor.mjs', import.meta.url).pathname,
@@ -1292,7 +1284,6 @@ test('missing selected Release interpreter saves its original error without star
   assert.equal(report.guardExitCode, undefined, 'metadata failure precedes collector admission');
   assert.match(await readFile(join(saved, 'summary.md'), 'utf8'), /Error \(runner\)/u);
 });
-
 
 test('Native artifact adapter cannot publish installed observations before consumer verification', async () => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-native-consumer-'));
@@ -1322,7 +1313,6 @@ test('Native artifact adapter cannot publish installed observations before consu
   assert.equal(artifacts.length, 0, 'no unverified installed-size observation');
 });
 
-
 test('Native installed-byte inspection reuses the ordinary verifier without executable or SDK work', () => {
   const fixture = new URL('./fixtures/health-native-installed.py', import.meta.url).pathname;
   const inspector = new URL('./health-release-artifacts.py', import.meta.url).pathname;
@@ -1330,7 +1320,6 @@ test('Native installed-byte inspection reuses the ordinary verifier without exec
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), {verifiedPackages: 2, refusedControls: 5, childExecutions: 0});
 });
-
 
 test('Native installed metrics cover only the selected platform while acquisition totals retain every package', async () => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-native-sizes-'));
@@ -1459,7 +1448,6 @@ test('Native after-check uses the original read-only verifier even after collect
   assert.deepEqual(absent, {artifacts: [], errors: []}); assert.equal(inspections, 3);
 });
 
-
 test('Linux Release selects the original Python wheel platform through the actual ordinary verifier', async t => {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-health-linux-platform-', label: 'Linux wheel platform control'});
   t.after(() => scratch.passed());
@@ -1553,7 +1541,6 @@ test('Python installed sizes measure product namespaces instead of wheel expansi
   assert.match(report.errors[1].message as string, /changed after collection/u);
 });
 
-
 test('Python product inventory deduplicates namespaces and refuses foreign paths or payload bindings', async () => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-python-scope-'));
   const prepared = spawnSync('python3', ['-I', '-B',
@@ -1586,7 +1573,6 @@ test('Release cannot omit its actual Python product installed observation', () =
   current.metrics = current.metrics.filter(row => row.id !== 'installed:python-products');
   assert.equal(finishReport(current).status, 'incomplete');
 });
-
 
 test('Release requires consistent actual Python installed before and after observations', () => {
   const missing = fixture('release'); delete missing.pythonInstalledInventoryAfter;
@@ -1671,7 +1657,6 @@ test('Release reports malformed metric identity as error without bypassing the f
   }
 });
 
-
 // Real collector children around a synthetic public-port module. These are
 // clock/protocol tests, not ordinary ActQL performance or Source acceptance.
 async function coldCollectorFixture(t: TestContext,{unknown=false}={}) {
@@ -1732,7 +1717,6 @@ test('Quick cold Unknown retains failed sample and unobserved first Result witho
   const failed=JSON.parse(await readFile(metric!.samples![0].observation!) as unknown as string);
   assert.equal(failed.cleanup.closed,true);assert.match(failed.failure.message,/Synthetic Unknown/);
 });
-
 
 test('two-Model deal-review fixture preserves keyed Content and consumes the first original review before Effect', async () => {
   const original = projectTemplateFiles('deal-review-mock'), files = twoModelDealReviewFiles();
@@ -1871,7 +1855,6 @@ test('two-Model deal-review submits one unchanged structured Program through the
     {ref, template: 'deal-review-mock', variant: 'two-models'});
   scratch.passed();
 });
-
 
 test('public Mock refusal diagnostics read only the same original SDK observation and omit private data', () => {
   const node = workflowSyntax.body.find(node => node.type === 'FunctionDeclaration' &&

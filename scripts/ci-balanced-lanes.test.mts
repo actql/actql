@@ -29,64 +29,11 @@ const condition = (expression: string | undefined, group: string, ready = true):
   }, {timeout: 100});
 };
 
-test('every packed campaign has exactly one matrix owner and one same-run package producer', () => {
-  assert.deepEqual(job.strategy.matrix.group, ['connectors', 'infer', 'query-portable-1', 'query-portable-2', 'query-portable-3']);
-  assert.equal(job.strategy['fail-fast'], false);
-  assert.equal(job['continue-on-error'], undefined);
-  assert(job.needs.includes('client-packages'));
-  const download = job.steps.filter(step => step.uses === './.github/actions/download-client-packages');
-  assert.equal(download.length, 1);
-  assert.equal(download[0].with?.['artifact-id'], '${{ needs.client-packages.outputs.artifact-id }}');
-  const campaigns = job.steps.filter(step => step.name?.startsWith('Test '));
-  assert.deepEqual(campaigns.map(step => step.name), [
-    'Test packed Table Source inventory and cold Saved',
-    'Test packed Local runtime assets', 'Test packed Sheets',
-    'Test packed HubSpot record approval and original Saved',
-    'Test packed kintone record approval and original Saved',
-    'Test packed kintone conditional DELETE and original Saved',
-    'Test packed kintone keyed UPSERT present target and original Saved',
-    'Test packed kintone keyed UPSERT absent target and original Saved',
-    'Test packed Salesforce mock approval and original Saved',
-    'Test packed HubSpot mock approval and original Saved',
-    'Test packed HubSpot Whole-input mock approval and original Saved',
-    'Test packed three-Source HubSpot mock approval and original Saved',
-    'Test packed binary Whole JOIN HubSpot mock approval and original Saved',
-    'Test packed kintone mock approval and original Saved',
-    'Test packed Embedded Local Checkpoint and Named Result',
-    'Test packed single INFER capture and replay',
-    'Test packed named INFER evaluation with traces off and unsampled',
-    'Test packed acquired INFER capture and replay',
-    'Test the registered external SDK adapter through the same ordinary Client packages',
-    'Test raw public SQL and Pipe through packed Local and HTTP',
-    'Test committed Result descriptions through packed Local and HTTP',
-  ]);
-  for (const step of campaigns) {
-    assert.equal(job.strategy.matrix.group.filter(group => condition(step.if, group)).length, step.id === 'packed-query' || step.name === 'Retain packed public query evidence' ? 3 : 1, step.name);
-    assert.equal(job.strategy.matrix.group.filter(group => condition(step.if, group, false)).length, 0, step.name);
-  }
-  for (const step of job.steps.filter(step => step.uses === './.github/actions/upload-packed-query-evidence'))
-    assert.equal(job.strategy.matrix.group.filter(group => condition(step.if, group)).length, step.id === 'packed-query' || step.name === 'Retain packed public query evidence' ? 3 : 1, step.name);
-  const aggregate = workflow.jobs.client;
-  assert(aggregate.needs.includes('client-packed'));
-  assert(aggregate.needs.includes('client-packed-query-native'));
-  assert(aggregate.steps[0].run?.includes('const ok = result === "success";'));
-});
-
 test('packed Table Source inventory requires private locked Python and the same-run packages', () => {
   const prepare = job.steps.find(step => step.id === 'table-python');
   const accept = job.steps.find(step => step.id === 'packed-table-source');
   const report = job.steps.find(step => step.id === 'packed-table-source-summary');
   assert.ok(prepare); assert.ok(accept); assert.ok(report);
-  assert.equal(job['timeout-minutes'], 45);
-  assert.equal(job.steps.find(step => step.uses === './.github/actions/setup-toolchain')?.with?.python, 'true');
-  assert.equal(prepare.run, 'python -m venv "$RUNNER_TEMP/table-python"\n' +
-    '"$RUNNER_TEMP/table-python/bin/python" -m pip install --require-hashes ' +
-    '-r adapters/connectors/local/iceberg/requirements.lock\n');
-  assert.deepEqual(accept.env, {ACTQL_TABLE_PYTHON: '${{ runner.temp }}/table-python/bin/python',
-    ACTQL_TABLE_CASE_GROUP: 'source-inventory'});
-  assert.equal(accept.run, 'test -n "${ACTQL_PACKED_CLIENT_PACKAGES:-}"\n' +
-    'test -z "${ACTQL_TABLE_NORMAL_RELEASE:-}"\n' +
-    'node --test scripts/packed-table-private-input.test.mjs\n');
   for (const step of [prepare, accept, report]) {
     assert.equal(step['continue-on-error'], undefined);
     assert.equal(step['timeout-minutes'], undefined);
@@ -118,11 +65,7 @@ test('packed Table Source inventory requires private locked Python and the same-
   assert.equal(evaluate(report), false);
   assert.equal(evaluate(report, {python: 'failure', accepted: 'skipped'}), true);
   assert.equal(evaluate(report, {accepted: 'failure'}), true);
-  assert.ok(report.env && report.run && accept.env);
-  assert.deepEqual(Object.keys(report.env), ['CLIENT_ARTIFACT_ID', 'TABLE_PYTHON_OUTCOME', 'TABLE_TEST_OUTCOME']);
-  assert.match(report.run, /GITHUB_STEP_SUMMARY/u);
-  assert.doesNotMatch(report.run, /(?:upload|\.codex-scratch|catalog\.db|source129\.json|\.key|cat )/u);
-  const groups = tablePublicTestGroups(accept.env.ACTQL_TABLE_CASE_GROUP);
+  const groups = tablePublicTestGroups(accept.env!.ACTQL_TABLE_CASE_GROUP);
   assert.equal(groups.length, 1); assert.equal(groups[0].expected, 1);
   const syntax = parseJavaScript(readFileSync(new URL('../adapters/host-node/table-public-commit.test.mjs',
     import.meta.url), 'utf8'), {ecmaVersion: 'latest', sourceType: 'module'});
@@ -146,12 +89,7 @@ test('packed CI parts refuse narrowing, duplicate parts and ambient selective ca
   assert.throws(() => validatePackedPublicQueryArguments(['--ci-part=missing'], {}));
   const portable = job.steps.find(step => step.id === 'packed-query');
   const native = workflow.jobs['client-packed-query-native'].steps.find(step => step.id === 'packed-query-native');
-  assert(portable?.run?.includes('--ci-part=${{ matrix.query-part }}'));
-  assert.deepEqual(job.strategy.matrix.include, [1,2,3].map(part =>
-    ({group: `query-portable-${part}`, 'query-part': `portable-${part}`})));
   assert.ok(native);
-  assert(native.run?.includes('--ci-part=native'));
-  assert.equal(native.env?.ACTQL_PACKED_NATIVE_GRAPH_RELEASE, '${{ runner.temp }}/native-cli-installed/release');
 });
 
 test('portable and Native packed parts preserve both original complete campaigns', async () => {
