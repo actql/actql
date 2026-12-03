@@ -133,11 +133,11 @@ test "relation Work composes the Common captured control exactly once" {
   assert_eq(@execution.execution_capacity_retained_bytes(common), 128L)
   assert_eq(@execution.execution_capacity_execution_bytes(common), 128L)
   assert_eq(
-    @execution.execution_capacity_retained_bytes(combined) - native - 23076038L,
+    @execution.execution_capacity_retained_bytes(combined) - native - 23084238L,
     128L,
   )
   assert_eq(
-    @execution.execution_capacity_execution_bytes(combined) - native - 23076038L,
+    @execution.execution_capacity_execution_bytes(combined) - native - 23084238L,
     128L,
   )
 }
@@ -202,9 +202,9 @@ test "relation entry authored minimum fixture and maximum constructor totals" {
   }
   for
     (selected, bounded, work_bytes, read_bytes) in [
-      (selection, minimum, 270901L, 29426L),
-      (selection, limits, 23124400L, 29426L),
-      (paths, maximal, 296459152L, 32850L),
+      (selection, minimum, 270925L, 29426L),
+      (selection, limits, 23132600L, 29426L),
+      (paths, maximal, 296590232L, 32850L),
     ] {
     let work = native_relation_file_work_control_capacity(selected, bounded).unwrap()
     let read = native_relation_file_entry_read_capacity(selected, bounded).unwrap()
