@@ -7833,6 +7833,7 @@ pub(all) struct ClientStatusRequestOriginal[Frame] {
   run_id : String
   revision : Int64
   key : String?
+  control : @run_publication.RunControlFacts?
 }
 
 pub(all) struct ClientStatusRequestStateWrite {

@@ -342,6 +342,32 @@ pub fn object_with_string_field(
 }
 
 ///|
+/// Insert or replace a canonical field while reusing the admitted children.
+pub fn object_set_field(
+  value : CanonicalValue,
+  name : String,
+  item : CanonicalValue,
+) -> CanonicalValue? {
+  guard value is Object(fields) else { return None }
+  let output = []
+  let mut written = false
+  for entry in fields.values {
+    if !written && @value.compare_utf16(name, entry.0) <= 0 {
+      output.push((name, item))
+      written = true
+      if name == entry.0 {
+        continue
+      }
+    }
+    output.push(entry)
+  }
+  if !written {
+    output.push((name, item))
+  }
+  Some(Object({ values: output, }))
+}
+
+///|
 /// Copy an admitted object, replacing only existing members in their original
 /// order. Children remain immutable; neither the root nor the supplied array is
 /// borrowed. Unknown, repeated or out-of-order replacement keys are refused.

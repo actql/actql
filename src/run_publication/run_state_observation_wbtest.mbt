@@ -156,6 +156,21 @@ test "Run state revision retains control changes separately from its state clock
     16,
   ).unwrap()
   let next = prepare_run_state_observation(
+    base,
+    "original-run",
+    9L,
+    65536,
+    1024,
+    16,
+    control=Some({
+      revision: 4,
+      cancellation_requested: false,
+      physically_unstarted: false,
+      pre_dispatch_failure_confirmed: false,
+      physical_close_confirmed: false,
+    }),
+  ).unwrap()
+  let existing = prepare_run_state_observation(
     with_control("4"),
     "original-run",
     9L,
@@ -163,6 +178,8 @@ test "Run state revision retains control changes separately from its state clock
     1024,
     16,
   ).unwrap()
+  assert_eq(next.key(), existing.key())
+  assert_eq(next.control_revision_and_stop(), Some((4L, false)))
   assert_true(first.key() != next.key())
   assert_eq(next.next_revision(Some(first.key()), 9L), Ok(10L))
   let public_wire = next.wire(10L).unwrap()

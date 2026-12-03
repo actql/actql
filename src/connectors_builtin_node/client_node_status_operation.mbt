@@ -296,7 +296,10 @@ pub fn client_node_request_status_read(
   revision : Int64,
   key : String?,
 ) -> Result[ClientNodeRequestStatusRead, ClientNodeStatusIssue] {
-  Ok({ original: { frame, run_id, revision, key, }, stamp: None, })
+  Ok({
+    original: { frame, run_id, revision, key, control: None, },
+    stamp: None,
+  })
 }
 
 ///|

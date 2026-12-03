@@ -6,6 +6,7 @@ pub(all) struct ClientStatusRequestOriginal[Frame] {
   run_id : String
   revision : Int64
   key : String?
+  control : @publication.RunControlFacts?
 }
 
 ///|
@@ -58,6 +59,7 @@ pub async fn[Frame, Evidence, Attempt, Cause] client_status_request_run(
           65536,
           8192,
           64,
+          control=previous.control,
         )
         .bind(observation => {
           observation

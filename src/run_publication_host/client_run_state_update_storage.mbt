@@ -44,7 +44,7 @@ pub fn prepare_client_run_state_storage_update(
     fund(retained, working) else {
     return Err(Encoding(CapacityExceeded))
   }
-  let state_wire = if project_control {
+  let control : @publication.RunControlFacts? = if project_control {
     guard run.revision <= 2147483647L else { return Err(RevisionExhausted) }
     let confirmed = match client_run_state_storage_retained_control(current) {
       Ok(Some((revision, stopped))) if revision <= run.revision => stopped
@@ -52,23 +52,15 @@ pub fn prepare_client_run_state_storage_update(
       Ok(Some(_)) => return Err(OriginalUnavailable)
       Err(issue) => return Err(issue)
     }
-    match
-      @publication.run_state_wire_with_control(
-        state_wire,
-        run.revision.to_int(),
-        original.cancellation_head is Some(_),
-        false,
-        false,
-        confirmed,
-        65536,
-        8192,
-        64,
-      ) {
-      Ok(wire) => wire
-      Err(issue) => return Err(Observation(issue))
-    }
+    Some({
+      revision: run.revision.to_int(),
+      cancellation_requested: original.cancellation_head is Some(_),
+      physically_unstarted: false,
+      pre_dispatch_failure_confirmed: false,
+      physical_close_confirmed: confirmed,
+    })
   } else {
-    state_wire
+    None
   }
   prepare_client_run_state_update_body(
     current,
@@ -77,6 +69,7 @@ pub fn prepare_client_run_state_storage_update(
     manifest,
     state_wire,
     row_construction_funded=true,
+    control~,
   ).map(update => {
     Some({ update, run, run_revision: run.revision, owner: None, })
   })
@@ -161,28 +154,21 @@ pub fn prepare_client_run_state_storage_stop(
     return Err(RevisionExhausted)
   }
   let revision = if stopped.advance { run.revision + 1L } else { run.revision }
-  let wire = match
-    @publication.run_state_wire_with_control(
-      state_wire,
-      revision.to_int(),
-      original.cancellation_head is Some(_),
-      false,
-      false,
-      true,
-      65536,
-      8192,
-      64,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Observation(issue))
+  let control : @publication.RunControlFacts = {
+    revision: revision.to_int(),
+    cancellation_requested: original.cancellation_head is Some(_),
+    physically_unstarted: false,
+    pre_dispatch_failure_confirmed: false,
+    physical_close_confirmed: true,
   }
   prepare_client_run_state_update_body(
     current,
     original.request,
     original.definition,
     manifest,
-    wire,
+    state_wire,
     row_construction_funded=true,
+    control=Some(control),
   ).bind(update => {
     if stopped.advance && update.revision == update.prior_revision {
       return Err(OriginalUnavailable)

@@ -848,24 +848,18 @@ pub fn issue_run_control_observation_wire(
   pre_dispatch_failure_confirmed : Bool,
   physical_close_confirmed : Bool,
 ) -> Result[String, RunStateIssue] {
-  if revision < 0 {
-    return Err(ActionStatusMismatch)
+  let facts : RunControlFacts = {
+    revision,
+    cancellation_requested,
+    physically_unstarted,
+    pre_dispatch_failure_confirmed,
+    physical_close_confirmed,
   }
-  let stopped = physical_close_confirmed ||
-    pre_dispatch_failure_confirmed ||
-    (cancellation_requested && physically_unstarted)
-  let writer = @encode.writer(1024, 16, 4) catch { _ => return Err(Encoding) }
-  try {
-    @encode.begin_object(writer)
-    @encode.key(writer, "cancellation_requested")
-    @encode.bool_value(writer, cancellation_requested)
-    @encode.key(writer, "physical_stop")
-    @encode.string_value(writer, if stopped { "confirmed" } else { "unknown" })
-    @encode.key(writer, "revision")
-    @encode.number_value(writer, revision.to_double())
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    _ => Err(Encoding)
-  }
+  facts
+  .value()
+  .bind(value => {
+    Ok(@json.stringify_value(value, 1024, 16, 4)) catch {
+      _ => Err(Encoding)
+    }
+  })
 }

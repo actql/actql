@@ -99,6 +99,7 @@ pub fn prepare_run_state_observation(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  control~ : RunControlFacts? = None,
 ) -> Result[RunStateObservation, RunStateObservationIssue] {
   if !valid_observation_revision(current_revision) {
     return Err(InvalidRevision)
@@ -108,7 +109,7 @@ pub fn prepare_run_state_observation(
     Ok(value) => value
     Err(_) => return Err(InvalidObservation)
   }
-  if @json.object_fields(value) is None {
+  if @json.object_field_count(value) is None {
     return Err(InvalidObservation)
   }
   if expected_run_id.is_empty() ||
@@ -125,19 +126,20 @@ pub fn prepare_run_state_observation(
     _ => return Err(InvalidRevision)
   }
   try {
-    let complete = @encode.writer(max_bytes, max_nodes, max_depth)
-    emit_run_state_revision(complete, value, current_revision)
-    let candidate = match
-      parse_contract_wire(
-        @encode.finish(complete),
-        max_bytes,
-        max_nodes,
-        max_depth,
-        data_keys=true,
-      ) {
-      Ok(value) => value
-      Err(_) => return Err(InvalidObservation)
+    let revision = @json.from_json(Json(current_revision.to_double()), 1, 1, 0)
+    let candidate = @json.object_set_field(value, "revision", revision).unwrap()
+    let candidate = match control {
+      None => candidate
+      Some(facts) => {
+        guard facts.value() is Ok(projected) else {
+          return Err(InvalidObservation)
+        }
+        @json.object_set_field(candidate, "control", projected).unwrap()
+      }
     }
+    let complete = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
+    @json.emit_value(candidate, complete)
+    ignore(@encode.finish_measurement_usage(complete))
     if !validate_generated_protocol_shape(
         "run_state", candidate, true, max_bytes, max_nodes, max_depth,
       ) {

@@ -69,6 +69,8 @@ pub fn object_field_count(CanonicalValue) -> Int32?
 
 pub fn object_fields(CanonicalValue) -> Array[(String, CanonicalValue)]?
 
+pub fn object_set_field(CanonicalValue, String, CanonicalValue) -> CanonicalValue?
+
 pub fn object_with_replaced_fields(CanonicalValue, Array[(String, CanonicalValue)]) -> CanonicalValue?
 
 pub fn object_with_string_field(CanonicalValue, String, String) -> CanonicalValue?
