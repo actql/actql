@@ -150,7 +150,7 @@ pub fn diagnostic_location(value : CheckDiagnostic) -> DiagnosticLocation? {
       if issue.kind == @decode.InvalidLimits {
         return None
       }
-      Located(issue.path, issue.span)
+      LocatedFixed(issue.path, issue.span)
     }
     Source(
       Registration(Declarations(InvalidValue(cursor) | InvalidMetadata(cursor))),

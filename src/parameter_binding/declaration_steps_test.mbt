@@ -240,7 +240,7 @@ test "staged valid name retains original typed null refusal and nonnull cursor i
     fail("original required nonnull refusal")
   }
   assert_eq(issue.kind, @decode.UnexpectedNull)
-  assert_eq(issue.path, @decode.cursor_path(selected))
+  assert_eq(issue.path, FixedArray::from_array(@decode.cursor_path(selected)))
   assert_eq(issue.span, @decode.cursor_span(selected))
   let original = staged_declaration_cursor("0")
   assert_true(
