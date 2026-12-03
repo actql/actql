@@ -317,9 +317,16 @@ async test "final watch passes original Checkpoint and reconciliation without ch
   assert_eq(stable.reads.val, 1)
   assert_eq(stable.emitted, [])
   let original = checkpoint.replace(old="\"revision\":5,", new="")
-  let unversioned = local_status_watch_probe([original, original, succeeded], original_checkpoint=wire => {
-    wire == original
-  })
+  let next = original
+    .replace_all(old="original-checkpoint", new="next-checkpoint")
+    .replace_all(
+      old="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      new="sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    )
+  let unversioned = local_status_watch_probe(
+    [original, original, next, next, succeeded],
+    original_checkpoint=wire => wire == original || wire == next,
+  )
   assert_eq(
     local_status_watch_loop(
       { ..local_watch_test_options, final_only: true, },
@@ -327,5 +334,5 @@ async test "final watch passes original Checkpoint and reconciliation without ch
     ),
     succeeded,
   )
-  assert_eq(unversioned.emitted, [original])
+  assert_eq(unversioned.emitted, [original, next])
 }

@@ -141,7 +141,7 @@ async fn local_status_watch_loop(
   }
   let mut last = start
   let mut prior_revision : Int64? = None
-  let mut shown_original_checkpoint = false
+  let mut prior_checkpoint : (String, String)? = None
   let mut original_id : String? = None
   while true {
     last = local_status_watch_deadline(
@@ -171,10 +171,23 @@ async fn local_status_watch_loop(
     })
     // The original pre-observation Checkpoint already passed the saved
     // owner's typed restore. Follow it without inventing a public revision.
-    let ready = if options.watch &&
+    let checkpoint = if options.watch &&
       original_checkpoint &&
       @decode.lookup(object, "revision") is None &&
       run_text(object, "status") == "waiting_checkpoint" {
+      let original = local_run_display_object(
+        local_run_display_field(object, "checkpoint"),
+      )
+      Some(
+        (
+          run_text(original, "checkpoint_id"),
+          run_text(original, "checkpoint_cid"),
+        ),
+      )
+    } else {
+      None
+    }
+    let ready = if checkpoint is Some(_) {
       if prior_revision is Some(_) {
         stop("LocalRunStateRevisionRegressed")
       }
@@ -212,10 +225,9 @@ async fn local_status_watch_loop(
       }
       return wire
     }
-    let changed = if revision is None {
-      !shown_original_checkpoint
-    } else {
-      prior_revision != revision
+    let changed = match checkpoint {
+      Some(_) => checkpoint != prior_checkpoint
+      None => prior_revision != revision
     }
     if changed {
       if !(operations.progress)(wire) {
@@ -225,8 +237,8 @@ async fn local_status_watch_loop(
         stop("LocalRunStateReadAuthorizationDenied")
       }
     }
-    if revision is None {
-      shown_original_checkpoint = true
+    if checkpoint is Some(_) {
+      prior_checkpoint = checkpoint
     } else {
       prior_revision = revision
     }
