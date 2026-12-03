@@ -62,7 +62,7 @@ type PayloadIO = Readonly<{
   prepareReader(assertCurrent: () => undefined): PayloadReader;
   limits: Parameters<PayloadReader['start']>[1];
   sink: Parameters<typeof writeResultDeliverySink>[0] & Parameters<typeof finishResultDeliverySink>[0];
-  authorize(stage: 'read' | 'write' | 'finish' | 'receipt', confirmedBytes: bigint, nextBytes?: bigint):
+  authorize(stage: 'write' | 'finish' | 'receipt', confirmedBytes: bigint, nextBytes?: bigint):
     Promise<PayloadCurrent>;
   fundOffer(bytes: bigint): boolean;
   finishReadFunding(): void;
@@ -961,7 +961,6 @@ export function bindNodeValuesPublicationInstallation(
         if (readerFailure !== undefined) throw readerFailure.cause;
       };
       try {
-        observe(await io.authorize('read', confirmed));
         const transfer = await runtime.clientDriveNodeSavedPayload(payload.original, {
           receive, fundFrame: io.fundFrame, current,
           async fundRows(rows) { for (const row of rows) await io.fundRow(row); },

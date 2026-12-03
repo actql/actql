@@ -280,8 +280,11 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
       let serializer: unknown;
       let payload;
       try {
+        // Authorize the physical read before preparing its original, so one
+        // scope can verify custody and select the input and output codecs.
+        const read = await authorize();
         payload = publication.preparePayload(request.indexKey, first.value, current, fund, {
-          ...operation, maxRowBytes: frameLimits.maxRowBytes, inputChunkBytes: windowBytes,
+          ...read, maxRowBytes: frameLimits.maxRowBytes, inputChunkBytes: windowBytes,
           prepareCodecs(payloadBytes, rowCount, resultSchemaWire, resultFields) {
             // The first delivery and the current codec's inputs are still
             // live. Transfer their paid hold to the same READ before framing.
