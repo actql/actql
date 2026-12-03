@@ -148,6 +148,7 @@ priv struct LocalCommandPreparationOriginal {
   mut phase_open : Bool
   mut standalone_cleanup_open : Bool
   mut primary : LocalCommandPreparationIssue?
+  mut local_platform_claimed : Bool
   mut closing : Bool
   mut closed : Bool
   mut cleanup_stage : String
@@ -321,6 +322,7 @@ fn prepare_local_command_preparation_original(
     phase_open: false,
     standalone_cleanup_open: false,
     primary: None,
+    local_platform_claimed: false,
     closing: false,
     closed: false,
     cleanup_stage: "not-started",
@@ -367,6 +369,7 @@ fn LocalCommandPreparationOriginal::acquire_local(
   manifest_digest : String,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   if self.host is Some(_) ||
+    self.local_platform_claimed ||
     self.closing ||
     self.closed ||
     self.primary is Some(_) ||
@@ -376,6 +379,7 @@ fn LocalCommandPreparationOriginal::acquire_local(
   if !claim_local_command_platform(self) {
     return Err(CommandUnavailable)
   }
+  self.local_platform_claimed = true
   let result = match self.acquire_physical_read() {
     Err(issue) => Err(issue)
     Ok(_) => self.acquire_runtime(root, source, platform, manifest_digest)
@@ -1191,9 +1195,12 @@ fn LocalCommandPreparationOriginal::close_checked(
       )
       self.host = None
     }
-    if !return_local_command_platform(self) {
+    if self.local_platform_claimed {
       self.cleanup_stage = "command-platform-return"
-      return Err(CommandUnavailable)
+      if !return_local_command_platform(self) {
+        return Err(CommandUnavailable)
+      }
+      self.local_platform_claimed = false
     }
     self.closed = true
     Ok(())

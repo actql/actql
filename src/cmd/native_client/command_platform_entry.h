@@ -80,13 +80,12 @@ bool actql_native_client_bind_local_command_runtime(const void *owner, const voi
   return true;
 }
 
-/* Unselected preparations (including Remote HTTPS) never owned this loan.
- * The original Local owner keeps it if any observed module remains pending. */
+/* Only the original Local owner returns its loan. Do not inspect mutable
+ * connection state from an inherited process or a foreign thread. */
 bool actql_native_client_return_local_command(const void *owner) {
-  if (!owner) return false;
+  if (!owner || !actql_command_entry_thread(&actql_command_entry)) return false;
   struct actql_native_command_connection *connection = &actql_command_entry.connection;
-  if (connection->local_owner != owner) return true;
-  if (!actql_command_entry_thread(&actql_command_entry)) return false;
+  if (connection->local_owner != owner) return false;
   for (size_t i = 0; i < ACTQL_NATIVE_COMMAND_MODEL_HTTP_COMPONENT; i++) {
     const actql_native_command_platform_load *load = &connection->loads[i];
     if (load->attempted && (!load->observed || !load->released)) return false;
