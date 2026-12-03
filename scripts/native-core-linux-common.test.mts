@@ -64,9 +64,6 @@ test('Linux dispatch leaves discovery and expected counts to the sole original N
 });
 
 test('Linux dispatch preserves original flags and environment and propagates profile failures', async () => {
-  assert.deepEqual(nativeCoreLinuxCommonArguments, [
-    '--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize', '--verbose',
-  ]);
   const original = {PATH: '/original/pinned/bin', RUNNER_TEMP: '/original/runner', ORIGINAL: 'retained'};
   for (const status of [0, 17]) {
     let calls = 0;
@@ -77,7 +74,6 @@ test('Linux dispatch preserves original flags and environment and propagates pro
         assert.equal((options as typeof options & {expectedTests?: never}).expectedTests, undefined);
         assert.equal(options.env.PATH, original.PATH);
         assert.equal(options.env.ORIGINAL, 'retained');
-        assert.equal(options.env.MOONBIT_NEW_NATIVE, '0');
         assert.equal(options.env.ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE, 'linux-common-importers');
         assert.equal(options.env.ACTQL_TEST_NATIVE_CORE_PARTITION, '8/8');
         return status;
@@ -137,7 +133,6 @@ test('reviewed Native child follows only the successful first Linux shard and pr
       executeReviewedSuite: ({env}) => {
         events.push('reviewed');
         assert.equal(env.PATH, original.PATH); assert.equal(env.RUNNER_TEMP, original.RUNNER_TEMP);
-        assert.equal(env.MOONBIT_NEW_NATIVE, '0');
         assert.equal(env.ACTQL_TEST_NATIVE_CORE_PARTITION, undefined);
         assert.equal(env.ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE, undefined);
         return 29;

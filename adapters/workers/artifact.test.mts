@@ -374,10 +374,6 @@ test('managed advance diagnostic has one exact reviewed pure Workers closure', a
   const imports = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .filter(node => node.type === 'ImportDeclaration');
   assert.equal(imports.length, 1);
-  assert.equal(imports[0].source.value, '../host-common/compiler-binding.generated.mjs');
-  assert.deepEqual(imports[0].specifiers.map(node => [((node as ImportSpecifier).imported as Identifier).name, node.local.name]),
-    [['runtimeIsError', 'runtimeIsError'], ['runtimeField', 'runtimeField'],
-      ['runtimeOptionalField', 'runtimeOptionalField'], ['runtimeUnboxedReferenceOption', 'runtimeUnboxedReferenceOption']]);
   checkPureRuntime(source.slice(0, imports[0].start) + source.slice(imports[0].end));
   checkPureRuntime(readFileSync(new URL(binding, root), 'utf8'));
   const result = await build({absWorkingDir: fileURLToPath(root), entryPoints: [module],

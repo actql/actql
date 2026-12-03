@@ -5,7 +5,7 @@ import {mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFi
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {nativeCoreLinuxCommonArguments} from './ci-core-partitions.mjs';
+import {nativeCoreReleaseArguments} from './ci-core-partitions.mjs';
 import {nativeCoreTestCaseInventory} from './native-core-test-selection.mjs';
 import {nativeCoreCCompiler} from './native-core-c-compiler.mjs';
 import {runMeasuredNativeTests} from './native-core-measured-tests.mjs';
@@ -124,7 +124,7 @@ export async function executeReviewedNativeCoreSuite() {
   const env = {...process.env, MOONBIT_NEW_NATIVE: '0',
     ACTQL_TEST_NATIVE_CORE_PARTITION: undefined, ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: undefined,
     ...nativeCoreCCompiler(root, scratch.path)};
-  const args = ['--target', 'native', ...nativeCoreLinuxCommonArguments, ...reviewedNativeCoreFiles.map(file => file.source)];
+  const args = ['--target', 'native', ...nativeCoreReleaseArguments, ...reviewedNativeCoreFiles.map(file => file.source)];
   const inventory = nativeCoreTestCaseInventory(root, args.slice(2), {env});
   const records = selectReviewedNativeCoreCases(inventory);
   const evidenceScratch = join(root, '_build', 'native-reviewed-evidence');
