@@ -21,31 +21,11 @@ fn[T] LocalCommandPreparationOriginal::status_read_scope(
     @local_host.NativeLocalJournalCapture,
   ) -> Result[T, LocalCommonStatusIssue],
 ) -> Result[T, LocalCommonStatusIssue] {
-  guard !self.closing &&
-    !self.closed &&
-    !self.phase_open &&
-    !self.journal_read_open &&
-    self.primary is None &&
-    self.reply_outcome is None &&
-    self.journal is Some(capture) else {
+  guard self.command_journal() is Some(capture) else {
     return Err(@run_host.StatusOriginalUnavailable)
   }
-  capture
-  .with_original_read(host => {
-    self.journal_read_open = true
-    defer {
-      self.journal_read_open = false
-    }
-    let result = operation(host, capture)
-    if self.host is Some(physical) &&
-      self.read_domain is Some(domain) &&
-      !self.read_inventory_recorded {
-      self.read_inventory_recorded = self.record_domain_inventory(
-        physical, domain, 4,
-      )
-    }
-    result
-  })
+  self
+  .with_command_journal_read(capture, operation)
   .map_err(issue => {
     @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue))
   })
@@ -64,11 +44,14 @@ fn LocalCommandPreparationOriginal::select_common_status(
   self.status_read_scope((_, capture) => {
     try {
       let authority = match
-        capture.admit_status_authority(settings.principal, settings.connection) {
+        capture.admit_run_read_in_original_read(
+          settings.principal,
+          settings.connection,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      let scope = authority.status_scope()
+      let scope = authority.run_read_scope()
       let target = match optional(child, "run-id") {
         Some(id) => {
           if id.is_empty() ||
@@ -130,7 +113,10 @@ fn local_common_status_failure(
       local_saved_state_issue(issue)
     StatusJournalFailure(StatusAdoption(issue))
     | StatusObservationFailure(StatusAdoption(issue)) => local_host_issue(issue)
-    _ => command_failure.unwrap_or("LocalOriginalRunStateUnavailable")
+    StatusOriginalUnavailable
+    | StatusObservationChanged
+    | StatusStateFailure(_) =>
+      command_failure.unwrap_or("LocalOriginalRunStateUnavailable")
   }
 }
 
@@ -225,7 +211,7 @@ fn LocalCommandPreparationOriginal::current_selected_status(
 ) -> Bool {
   self
   .status_read_scope((_, capture) => {
-    Ok(authority.belongs_to_status_capture(capture))
+    Ok(authority.belongs_to_original_run_read(capture))
   })
   .unwrap_or(false)
 }
@@ -254,77 +240,130 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     Ok(())
   }
   let journal : @run_host.ClientStatusJournalPort[
-    LocalCommonStatusSelection,
-    @run_host.ClientSavedSubmissionSnapshot,
+    @run_host.ClientSavedStatusOriginal,
     @local_host.NativeClientStatusEvidence,
-    @run_host.ClientStatusRowWrite,
+    @run_host.ClientJournalPhysicalWritePlan,
     Unit,
     @local_host.NativeClientStatusCause,
   ] = {
-    read_original: selected => {
+    read_original: _ => {
       self.status_read_scope((_, capture) => {
-        capture
-        .read_status_original_in_original_read(
-          selected.authority,
-          selected.original,
-          @env.now().to_double(),
-        )
-        .bind(snapshot => {
-          match observed.val {
-            None => Ok(snapshot)
-            Some(evidence) => check_store(evidence).map(_ => snapshot)
-          }
+        let original = match
+          capture.read_saved_submission_original_in_original_read(
+            selected.authority,
+            selected.original,
+            @env.now().to_double(),
+          ) {
+          Ok(Ok(Some(snapshot))) => snapshot
+          Ok(Ok(None)) => return Err(@run_host.StatusOriginalUnavailable)
+          Ok(Err(issue)) =>
+            return Err(@local_host.native_status_journal_issue(issue))
+          Err(issue) =>
+            return Err(
+              @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue)),
+            )
+        }
+        if observed.val is Some(evidence) && check_store(evidence) is Err(issue) {
+          return Err(issue)
+        }
+        Ok({
+          original: { snapshot: original, stopped: None, matched_owner: false, },
+          stamp: None,
         })
       })
     },
-    compare_exchange: (selected, plan) => {
-      let issued : Ref[
-        @run_host.ClientStatusCommitObservation[
-          Unit,
-          @local_host.NativeClientStatusCause,
-        ]?,
-      ] = Ref(None)
-      let result = self.status_read_scope((_, capture) => {
-        let write = capture.write_status_original_in_original_read(
-          selected.authority,
-          selected.original,
-          plan.change.guards,
-          plan.change.mutations,
+    compare_exchange: (plan, evidence) => {
+      let committed = Ref(None)
+      let returned = self.status_read_scope((_, capture) => {
+        guard selected.authority.belongs_to_original_run_read(capture) else {
+          return Err(@run_host.StatusForeignOriginal)
+        }
+        capture
+        .write_journal_plan_in_original_read(
+          plan,
           () => {
             match store.val {
               Some(actual) =>
-                plan.evidence.check_store(actual, selected.namespace_id)
+                evidence.check_store(actual, selected.namespace_id)
               None => Err(@local_host.CustodyLost)
             }
           },
+          result => committed.val = Some(result),
         )
-        if write is Ok(report) {
-          issued.val = Some(report)
-        }
-        write
+        .map_err(issue => {
+          match issue {
+            @local_host.Journal(original) if !original.requires_transaction_reconciliation() =>
+              @local_host.native_status_journal_issue(original)
+            Journal(_)
+            | InvalidInput
+            | ConfigurationLimit
+            | Configuration(_)
+            | ForeignAccount
+            | UninstalledBootstrapProfile
+            | CustodyLost
+            | SourceChanged
+            | AmbiguousInitialization
+            | InterruptedInitialization
+            | Closed
+            | Encoding
+            | Crypto(_)
+            | Filesystem(_)
+            | ReadAcquisitionFailure(_)
+            | ReadPending(_, _)
+            | WritePending(_, _)
+            | Physical(_)
+            | PublicationBootstrap(_)
+            | Epoch(_)
+            | Fenced
+            | TransactionUnknown
+            | JournalStepFailed(_, _)
+            | DatabasePending(_, _)
+            | Inspection(_)
+            | InstallationReadTransactionFailure(_, _)
+            | OriginalResources(_)
+            | OriginalResourceScopePending
+            | OriginalResourceLeave(_, _)
+            | InspectionCleanup(_)
+            | InspectionPending(_, _, _) =>
+              @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue))
+          }
+        })
       })
-      match (result, issued.val) {
-        (Err(StatusJournalFailure(cause)), Some(report)) =>
-          Ok({
-            ..report,
-            reply: @run_host.ScopeUnavailable,
-            cause: Some(report.cause.unwrap_or(cause)),
-          })
-        _ => result
+      let cause = match (committed.val, returned) {
+        (Some(Err(issue)), _) =>
+          Some(@local_host.StatusSavedState(@local_host.Journal(issue)))
+        (Some(Ok(_)), Err(StatusJournalFailure(cause))) => Some(cause)
+        (Some(Ok(_)), Ok(_)) => None
+        (_, Err(issue)) => return Err(issue)
+        (None, Ok(_)) => return Err(@run_host.StatusOriginalUnavailable)
       }
+      Ok({
+        reply: if cause is None {
+          @run_host.ReturnedSuccess
+        } else {
+          @run_host.ScopeUnavailable
+        },
+        state: if cause is None {
+          Some(@run_host.NoActiveTransaction)
+        } else {
+          None
+        },
+        stamp: None,
+        attempt: None,
+        cause,
+      })
     },
-    read_attempt: (_, _) => Ok(@run_host.StatusAttemptUnproven),
+    read_attempt: (_, _, _) => Ok(false),
   }
   let observer : @run_host.ClientStatusObservationPort[
-    LocalCommonStatusSelection,
     @run_host.ClientSavedSubmissionSnapshot,
     @local_host.NativeClientStatusEvidence,
     @local_host.NativeClientStatusCause,
   ] = {
     // Selection already authorized the original. Each physical read rechecks
     // its capture, including the read after observation or COMMIT.
-    authorize: _ => Ok(()),
-    observe: (selected, _, sample) => {
+    authorize: () => Ok(()),
+    observe: (_, sample) => {
       self.status_read_scope((host, capture) => {
         let result = try {
           if by_reference {
@@ -388,7 +427,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
       })
     },
     // read_original already checked the Store in the same returned Read.
-    current: (_, _) => Ok(()),
+    current: _ => Ok(()),
     // The command's existing cleanup owns the installed AQLP Store and its
     // descriptors. These observations hold no transaction or payload reader.
     release: _ => Ok(()),
@@ -411,7 +450,6 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     },
   }
   let completed = @run_host.client_status_saved_run(
-    selected,
     journal,
     observer,
     clock,

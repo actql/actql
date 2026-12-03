@@ -460,7 +460,7 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
 // and bounded key encoding. Original manifest and file bodies stay borrowed.
 // The largest individual native key is at most the existing SQLite 512-byte
 // key limit. No new material survives the scoped comparison.
-fn NativeLocalJournalReadQueries::fund_configuration_guards(
+fn NativeLocalJournalReadQueries::fund_journal_guards(
   self : NativeLocalJournalReadQueries,
   positions : Int32,
 ) -> Result[Unit, NativeLocalJournalPhysicalIssue] {
@@ -499,7 +499,7 @@ fn NativeLocalJournalReadQueries::check_retained_configuration(
       let original = selected.files[index]
       (original.name, original.body)
     },
-    NativeLocalJournalReadQueries::fund_configuration_guards,
+    NativeLocalJournalReadQueries::fund_journal_guards,
     PhysicalSqlite(@sqlite.Collision),
   ).map_err(_ => CustodyLost)
 }
@@ -674,12 +674,7 @@ fn NativeLocalJournalReadQueries::operation_access(
       ).map_err(issue => issue.sqlite_issue())
     },
     insert: (table, key, body) => {
-      (self.invalidate_snapshot)(Some(table))
-      (native_local_journal_physical_port.insert)(
-        self,
-        { namespace_name: table, key, },
-        body,
-      ).map_err(issue => issue.sqlite_issue())
+      self.write_journal_row({ namespace_name: table, key, }, None, body)
     },
     remove_exact: (table, key, revision, body) => {
       (self.invalidate_snapshot)(Some(table))
@@ -691,15 +686,96 @@ fn NativeLocalJournalReadQueries::operation_access(
       ).map_err(issue => issue.sqlite_issue())
     },
     compare_exchange: (table, key, revision, body) => {
-      (self.invalidate_snapshot)(Some(table))
-      (native_local_journal_physical_port.compare_exchange)(
-        self,
+      self.write_journal_row(
         { namespace_name: table, key, },
-        revision,
+        Some(revision),
         body,
-      ).map_err(issue => issue.sqlite_issue())
+      )
     },
   }
+}
+
+///|
+fn NativeLocalJournalReadQueries::write_journal_row(
+  self : Self,
+  target : @host.ClientJournalPhysicalKey,
+  expected_revision : Int64?,
+  body : Bytes,
+) -> Result[Int64, @sqlite.NativeSqliteIssue] {
+  (self.invalidate_snapshot)(Some(target.namespace_name))
+  let result = match expected_revision {
+    None => (native_local_journal_physical_port.insert)(self, target, body)
+    Some(revision) =>
+      (native_local_journal_physical_port.compare_exchange)(
+        self, target, revision, body,
+      )
+  }
+  result.map_err(issue => issue.sqlite_issue())
+}
+
+///|
+// Consume the Common plan in the original write transaction. SQLite compares
+// the retained guards without copying their bodies back from the Journal.
+fn NativeLocalJournalReadQueries::stage_journal_write_plan(
+  self : Self,
+  plan : @host.ClientJournalPhysicalWritePlan,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if !plan.guards.is_empty() {
+    match
+      self
+      .fund_journal_guards(plan.guards.length())
+      .bind(_ => self.physical_match_exact_rows(plan.guards)) {
+      Ok(true) => ()
+      Ok(false) => return Err(CustodyLost)
+      Err(issue) => return Err(Physical(issue.sqlite_issue()))
+    }
+  }
+  for mutation in plan.mutations {
+    if self.write_journal_row(
+        mutation.target,
+        mutation.expected_revision,
+        mutation.body,
+      )
+      is Err(issue) {
+      return Err(Physical(issue))
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Run the Common plan in the existing Journal transaction. Record the
+/// original COMMIT result before returning the enclosing Read.
+pub fn NativeLocalJournalCapture::write_journal_plan_in_original_read(
+  self : Self,
+  plan : @host.ClientJournalPhysicalWritePlan,
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+  observe_commit : (Result[Unit, NativeClientRunJournalIssue]) -> Unit,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.with_original_journal_queries((host, queries) => {
+    let result = host.journal.transaction_with_reads(
+      () => {
+        current()
+        .bind(_ => queries.stage_journal_write_plan(plan))
+        .bind(_ => current())
+      },
+      reads=Some(queries.access()),
+    )
+    match result {
+      Ok(_)
+      | Err(
+        JournalStepFailed(
+          SqlStep(@sqlite.Commit, _)
+          | ScopeStep(@sqlite.Commit, _, _),
+          _,
+        ),
+      ) => {
+        observe_commit(result)
+        Ok(())
+      }
+      Err(issue) => Err(Journal(issue))
+    }
+  })
 }
 
 ///|

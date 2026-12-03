@@ -195,13 +195,14 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
       return prepareLocalPayloadArea(native, join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory),
         managed, name, assertCurrent);
     },
-    preparePayloadReader(assertCurrent: () => undefined) {
+    preparePayloadReader(assertCurrent: () => undefined, transaction?: true) {
       if (this !== publisher || publicationDatabase === undefined) return fail();
       const database = publicationDatabase;
-      const physical = database.observePhysical();
+      const observe = transaction === true ? database.observeTransactionPhysical : database.observePhysical;
+      const physical = observe();
       return prepareLocalPayloadReader(native, join(root, localSqlitePublicationFormat.storeLocation.resultsDirectory),
         physical.managedRoot, () => {
-          if (assertCurrent() !== undefined || database.observePhysical() !== physical) return fail();
+          if (assertCurrent() !== undefined || observe() !== physical) return fail();
           return undefined;
         });
     },

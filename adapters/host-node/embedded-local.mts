@@ -60,7 +60,7 @@ import {admitHostRootFormat} from './host-root-format.mjs';
 export {admitHostRootFormat as admitOriginalHostRootFormat};
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
 import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-run-attach.mjs';
-import {bindNodeValuesPublicationInstallation} from './client-values-publication-installation.mjs';
+import {bindNodeValuesPublicationInstallation, RunObservationRefusal} from './client-values-publication-installation.mjs';
 import {bindNodeValuesRunState} from './client-values-run-state.mjs';
 import {bindJournalSavedRunRead, type SavedReadPoint} from './client-saved-run-original.mjs';
 import {installNodeValuesCancellation} from './client-values-cancellation.mjs';
@@ -3606,21 +3606,29 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
       const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
       let settling = false;
-      const authorized = () => {
+      const checkCurrent = () => {
         if (!settling) request.signal?.throwIfAborted();
         return hostConnection({...request, ref}) && readAuthorization.runCurrent(facts, facts) === true;
       };
-      const construction = (low: number, high: number): boolean => {
-        const peak = journalNonnegativeI64([low, high]);
-        if (peak > 2147483647n) return false;
+      let admitted = false;
+      // Status refreshes the live grant at its async and
+      // external boundaries. Work inside that synchronous loan uses its grant.
+      const authorized = () => {
+        if (!settling) request.signal?.throwIfAborted();
+        return admitted;
+      };
+      const authorize = async () => {
+        const allowed = await readAuthorization.run(facts, facts);
+        return admitted = allowed === true && checkCurrent();
+      };
+      const construction = (peak: bigint): boolean => {
+        if (peak < 0n || peak > 2147483647n) return false;
         workspace.construction(request, Number(peak));
         return true;
       };
-      const fund = Object.freeze({...bindNodeJournalReadFunding(workspace, request),
-        state(_retainedLow: number, _retainedHigh: number, workingLow: number, workingHigh: number) {
-          return construction(workingLow, workingHigh);
-        }, encode: (bytes: number, nodes: number, depth: number) =>
-          workspace.journalConstruction(request, bytes, nodes, depth)});
+      const constructionWords = (low: number, high: number) =>
+        construction(journalNonnegativeI64([low, high]));
+      const fund = bindNodeJournalReadFunding(workspace, request);
       const physicalReaders: ReturnType<typeof local.publisher.preparePayloadReader>[] = [];
       const physicalCurrent: (() => undefined)[] = [];
       const cleanup = Object.freeze({status: () => ({pending: physicalReaders.some(child => child.status().pending)}),
@@ -3640,16 +3648,25 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       };
       try {
         return await readRunState({ref, current: authorized, fund, settled, readOnly,
-          ...(settled === undefined ? {commonStatus: {signal: request.signal, release,
-            settle(issued) {settling = issued;}}} : {}),
-          authorize: () => readAuthorization.run(facts, facts),
+          commonStatus: {signal: request.signal, release,
+            fund: (_retained, working) => construction(working),
+            settle(issued) {
+              if (issued && !(admitted = checkCurrent())) throw new RunObservationRefusal('denied');
+              settling = issued;
+            }, confirm() {
+              if (!(admitted = checkCurrent())) throw new RunObservationRefusal('denied');
+            }},
+          authorize,
           observe(savedOriginal, retainedState, sample) {
-            const at = sample === undefined ? now() : new Date(Number(sample)).toISOString();
+            if (!(admitted = checkCurrent())) {
+              throw new RunObservationRefusal('denied');
+            }
+            const at = settled === undefined ? new Date(Number(sample)).toISOString() : now();
             const observation = publication.withStoredPublicationObservation(ref, authorized, fund,
               (owner, view, _index, read, current, saved) => {
                 const value = checked(moon.clientObserveNodeValuesRunAvailability(saved, owner, view,
                   at, maxResults, read,
-                  (words: readonly number[]) => construction(words[2], words[3]),
+                  (words: readonly number[]) => constructionWords(words[2], words[3]),
                   (key: string) => {
                     const prior = read('trusted_clock', key, 64, 0,
                       (_key, _low, _high, body) => new TextDecoder('utf-8', {fatal: true}).decode(body), undefined);
@@ -3659,9 +3676,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   (directory: string, name: string, words: readonly number[]) => {
                     if (words.length !== 10 || current() !== true) return false;
                     const child = local.publisher.preparePayloadReader(() => {
-                      if (authorized() !== true) throw clientOperationError('RunStateAccessDenied');
+                      if (authorized() !== true) throw new RunObservationRefusal('denied');
                       return undefined;
-                    });
+                    }, settled === undefined ? true : undefined);
                     physicalReaders.push(child);
                     const word = (index: number) => [words[index], words[index + 1]] as const;
                     try {
@@ -3674,7 +3691,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                       physicalCurrent.push(opened.assertCurrent);
                       return true;
                     } catch (cause) {
-                      if ((cause as {code?: unknown} | undefined)?.code === 'RunStateAccessDenied') throw cause;
+                      if (cause instanceof RunObservationRefusal) throw cause;
                       return false;
                     }
                   }, current));
@@ -3683,9 +3700,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   throw clientOperationError('RunStateObservationUnavailable');
                 }
                 return Object.freeze({wire, manifest});
-              });
+              }, settled === undefined ? local.publisher.authorityInScope : undefined);
             if (observation.stored.kind !== 'found') {
-              if (settled?.publicationCommitted) throw clientOperationError('RunStateObservationChanged');
+              if (settled?.publicationCommitted) throw new RunObservationRefusal('changed');
               if (retainedState?.kind === 'terminal') {
                 return Object.freeze({wire: retainedState.wire, withCurrent: observation.withCurrent});
               }

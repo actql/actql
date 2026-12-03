@@ -68,7 +68,9 @@ fn verify_node_values_settled_control(
     wire,
     (_, _) => true,
   ).unwrap()
-  let (guards, writes) = client_run_state_storage_update_rows(stop)
+  let plan = client_run_state_storage_update_plan(stop)
+  let guards = plan.guards
+  let writes = plan.mutations
   assert_eq(guards.map(entry => entry.namespace_name), [
     "client_runs", "client_submitted_intents", "client_local_execution_owners",
   ])
@@ -113,7 +115,10 @@ fn verify_node_values_settled_control(
     wire,
     (_, _) => true,
   ).unwrap()
-  assert_eq(client_run_state_storage_update_rows(retained).1.length(), 0)
+  assert_eq(
+    client_run_state_storage_update_plan(retained).mutations.length(),
+    0,
+  )
   selected[selected.length() - 1] = (
     owner_key.namespace_name,
     { ..owner, revision: 1L, },

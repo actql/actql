@@ -97,12 +97,18 @@ async fn StatusContractFixture::status(
   before_commit_reply~ : async () -> Unit = () => (),
   read_only~ : Bool = false,
 ) -> Result[String, ClientStatusIssue[String]] {
-  let read = () => { original: self.original(), stamp: None, }
+  let read = () => {
+    original: {
+      snapshot: self.original(),
+      stopped: None,
+      matched_owner: false,
+    },
+    stamp: None,
+  }
   let journal : ClientStatusJournalPort[
+    ClientSavedStatusOriginal,
     Unit,
-    ClientSavedSubmissionSnapshot,
-    Unit,
-    ClientStatusRowWrite,
+    ClientJournalPhysicalWritePlan,
     Int32,
     String,
   ] = {
@@ -110,9 +116,9 @@ async fn StatusContractFixture::status(
       self.reads += 1
       Ok(read())
     },
-    compare_exchange: (_, plan) => {
+    compare_exchange: (plan, _) => {
       self.writes += 1
-      for guard_row in plan.change.guards {
+      for guard_row in plan.guards {
         guard inventory_read(
             self.rows,
             guard_row.namespace_name,
@@ -124,7 +130,7 @@ async fn StatusContractFixture::status(
           return Err(StatusObservationChanged)
         }
       }
-      guard plan.change.mutations is [mutation] &&
+      guard plan.mutations is [mutation] &&
         mutation.target.namespace_name == "client_submitted_intents" else {
         return Err(StatusJournalFailure("unexpected mutation"))
       }
@@ -155,35 +161,34 @@ async fn StatusContractFixture::status(
         stamp: None,
       })
     },
-    read_attempt: (attempt, confirm) => {
+    read_attempt: (attempt, _, confirm) => {
       self.readbacks += 1
       if attempt != 1 || commit is LostReplyUnproven {
-        return Ok(StatusAttemptUnproven)
+        return Ok(false)
       }
       let successor = read()
       if !confirm(successor) {
-        return Ok(StatusAttemptUnproven)
+        return Ok(false)
       }
       if commit is LostReplyReadFailed {
         return Err(StatusJournalFailure("Read return failed"))
       }
-      Ok(StatusAttemptObserved(successor))
+      Ok(true)
     },
   }
   let observer : ClientStatusObservationPort[
-    Unit,
     ClientSavedSubmissionSnapshot,
     Unit,
     String,
   ] = {
-    authorize: _ => {
+    authorize: () => {
       if self.authorized {
         Ok(())
       } else {
         Err(StatusAccessDenied)
       }
     },
-    observe: (_, _, _) => {
+    observe: (_, _) => {
       @async.sleep(1)
       during_observation()
       let at = "2026-10-21T00:00:02.000Z"
@@ -204,14 +209,13 @@ async fn StatusContractFixture::status(
       ).unwrap()
       Ok({ value, manifest: Some(self.manifest), evidence: (), })
     },
-    current: (_, _) => Ok(()),
+    current: _ => Ok(()),
     release: _ => {
       self.releases += 1
       Ok(())
     },
   }
   client_status_saved_run(
-    (),
     journal,
     observer,
     { read: _ => Ok(1792540802000L), },
@@ -326,90 +330,32 @@ async test "status refuses a different or newer original before CAS" {
 }
 
 ///|
-async test "cancelling status after an issued write preserves the original COMMIT uncertainty" {
-  let fixture = status_contract_fixture()
-  let issued = @async.Cond()
-  let return_reply = @async.Cond()
-  @async.with_task_group(group => {
-    let request = group.spawn(() => {
-      fixture.status(true, LostReplyUnproven, before_commit_reply=() => {
-        issued.signal()
-        return_reply.wait()
+async test "cancelling status after an issued write preserves its acknowledged or uncertain result" {
+  for commit in [CommitReturned, LostReplyProven, LostReplyUnproven] {
+    let fixture = status_contract_fixture()
+    let issued = @async.Cond()
+    let return_reply = @async.Cond()
+    @async.with_task_group(group => {
+      let request = group.spawn(() => {
+        fixture.status(true, commit, before_commit_reply=() => {
+          issued.signal()
+          return_reply.wait()
+        })
       })
-    })
-    issued.wait()
-    request.cancel()
-    return_reply.signal()
-    assert_true(
-      request.wait() is Err(StatusCommitUnknown(Some("COMMIT reply lost"))),
-    )
-  })
-  assert_eq((fixture.writes, fixture.readbacks, fixture.releases), (1, 1, 1))
-  assert_eq(fixture.original().run.unwrap().revision, 3L)
-}
-
-///|
-async test "status exhausts eight stale observations without issuing a write" {
-  let reads = Ref(0)
-  let observations = Ref(0)
-  let releases = Ref(0)
-  let journal : ClientStatusJournalPort[
-    Unit,
-    Unit,
-    Unit,
-    ClientStatusRequestStateWrite,
-    Unit,
-    String,
-  ] = {
-    read_original: _ => {
-      reads.val += 1
-      Ok({ original: (), stamp: None, })
-    },
-    compare_exchange: (_, _) => Err(StatusJournalFailure("unexpected write")),
-    read_attempt: (_, _) => {
-      Err(StatusJournalFailure("unexpected attempt lookup"))
-    },
-  }
-  let observer : ClientStatusObservationPort[Unit, Unit, Unit, String] = {
-    authorize: _ => Ok(()),
-    observe: (_, _, _) => {
-      @async.sleep(1)
-      observations.val += 1
-      if observations.val % 2 == 0 {
-        Err(StatusObservationChanged)
+      issued.wait()
+      request.cancel()
+      return_reply.signal()
+      let result = request.wait()
+      if commit is LostReplyUnproven {
+        assert_true(
+          result is Err(StatusCommitUnknown(Some("COMMIT reply lost"))),
+        )
       } else {
-        Ok({ value: "", manifest: None, evidence: (), })
+        status_contract_assert(result.unwrap(), 8L, true)
       }
-    },
-    current: (_, _) => Err(StatusObservationChanged),
-    release: _ => {
-      releases.val += 1
-      Ok(())
-    },
+    })
+    assert_eq((fixture.writes, fixture.releases), (1, 1))
+    assert_eq(fixture.readbacks, if commit is CommitReturned { 0 } else { 1 })
+    assert_eq(fixture.original().run.unwrap().revision, 3L)
   }
-  let storage : ClientStatusStorage[
-    Unit,
-    Unit,
-    Unit,
-    ClientStatusRequestStateWrite,
-    String,
-  ] = {
-    prepare: (_, _, _) => {
-      Err(StatusJournalFailure("unexpected storage preparation"))
-    },
-    confirm: (_, _, _) => {
-      Err(StatusJournalFailure("unexpected write confirmation"))
-    },
-  }
-  let result = run_client_status_operation(
-    (),
-    journal,
-    observer,
-    { read: _ => Ok(0L), },
-    storage,
-    false,
-    7,
-  )
-  assert_eq((observations.val, reads.val, releases.val), (8, 12, 4))
-  assert_true(result is Err(StatusObservationUnstable))
 }

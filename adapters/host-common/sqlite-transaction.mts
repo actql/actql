@@ -1,12 +1,24 @@
 // A failed operation and the usability of its connection are independent.
-// Only DatabaseSync's transaction state, never a probe query or error text,
-// can establish that a connection has left a transaction.
+// The selected MoonBit SQLite owner supplies the physical outcome and usability.
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 
 type TransactionDatabase = Readonly<{isTransaction: unknown; exec(sql: string): SynchronousRuntimeData}>;
-type TransactionFailureDetails = Readonly<{
-  operation?: 'begin' | 'body' | 'commit'; outcome?: 'failed' | 'unknown';
-  rollbackCause?: unknown; stateCause?: unknown; connectionUsable?: boolean;
+type SqliteLoan = () => object;
+type StampedDatabase = TransactionDatabase & Readonly<{
+  prepare(sql: string): Readonly<{get(): object | undefined}>;
+}>;
+type NodeSqliteScope = (write: boolean, stamped: boolean,
+  use: (checkLoan: SqliteLoan, rawStamp: number) => undefined, rolledBack: () => void) => void;
+type NodeSqliteRuntime = Readonly<{
+  clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{
+    run(write: boolean, action: () => void, observeRollback: () => void): void;
+    assertUsable(): void;
+    usable(): boolean;
+  }>;
+  clientBindNodeSqliteScope(database: StampedDatabase, current: () => undefined,
+    physical: () => undefined, stamped: boolean): NodeSqliteScope;
 }>;
 type Close = () => unknown;
 type CleanupIssue = Readonly<{owner: string; error: unknown}>;
@@ -17,75 +29,33 @@ type InitializationFailure = Error & {
   cleanupHandle?: Readonly<{status(): CleanupStatus; retry(): CleanupStatus}>;
 };
 
+const requireRuntime = createRequire(import.meta.url);
+const runtimePath = fileURLToPath(new URL(
+  '../../_build/js/release/build/platform_node/sqlite_scope/sqlite_scope.js', import.meta.url));
+const unchanged = () => undefined;
+
+export function bindNodeSqliteScope(database: StampedDatabase, current: () => undefined,
+  physical: () => undefined, stamped: boolean): NodeSqliteScope {
+  const {clientBindNodeSqliteScope} = requireRuntime(runtimePath) as NodeSqliteRuntime;
+  return clientBindNodeSqliteScope(database, current, physical, stamped);
+}
+
 export function createSqliteTransaction(database: TransactionDatabase, prefix: string) {
-  let unusable = false;
-  const failure = (code: string, cause?: unknown, details: TransactionFailureDetails = {}) => Object.assign(
-    new Error(code, {cause}), {code, ...details});
-  const assertUsable = () => {
-    if (unusable) throw failure(`${prefix}ConnectionUnusable`);
-  };
-  const inspect = () => {
-    try {
-      const active = database.isTransaction;
-      if (typeof active !== 'boolean') {
-        throw new TypeError('DatabaseSync transaction state is unavailable');
-      }
-      return {active};
-    } catch (stateCause) {
-      unusable = true;
-      return {active: undefined, stateCause};
-    }
-  };
-  const transact = <Result extends SynchronousRuntimeData>(body: () => Result,
-    begin: 'BEGIN' | 'BEGIN IMMEDIATE', observeRollback?: () => void): Result => {
-    assertUsable();
-    try { database.exec(begin); }
-    catch (cause) {
-      const state = inspect();
-      if (state.active === false) throw cause;
-      unusable = true;
-      throw failure(`${prefix}ConnectionUnusable`, cause, {
-        operation: 'begin', outcome: 'unknown',
-        stateCause: state.stateCause, connectionUsable: false,
-      });
-    }
-    let phase: 'body' | 'commit' = 'body';
-    try {
-      const value = body();
-      phase = 'commit';
-      database.exec('COMMIT');
-      return value;
-    } catch (cause) {
-      let rollbackCause: unknown;
-      let rolledBack = false;
-      let state = inspect();
-      if (state.active === true) {
-        try { rolledBack = database.exec('ROLLBACK') === undefined; }
-        catch (error) { rollbackCause = error; }
-        state = inspect();
-      }
-      if (state.active !== false) unusable = true;
-      const outcome = phase === 'commit' || state.active !== false ?
-        'unknown' : 'failed';
-      if (outcome === 'failed' && rollbackCause === undefined && state.stateCause === undefined) {
-        if (rolledBack) {
-          try { observeRollback?.(); } catch { /* Preserve the original failure. */ }
-        }
-        throw cause;
-      }
-      throw failure(phase === 'commit' ? `${prefix}CommitOutcomeUnknown` :
-        `${prefix}RollbackFailed`, cause, {
-        operation: phase, outcome, rollbackCause,
-        stateCause: state.stateCause, connectionUsable: !unusable,
-      });
-    }
-  };
+  const {clientBindSqliteTransaction} = requireRuntime(runtimePath) as NodeSqliteRuntime;
+  const owner = clientBindSqliteTransaction(database, prefix);
+  function run<Result extends SynchronousRuntimeData>(write: boolean, body: () => Result,
+    observeRollback: () => void = unchanged): Result {
+    let result!: Result;
+    owner.run(write, () => {result = body();}, observeRollback);
+    return result;
+  }
   return Object.freeze({
     run: <Result extends SynchronousRuntimeData>(body: () => Result, observeRollback?: () => void) =>
-      transact(body, 'BEGIN IMMEDIATE', observeRollback),
-    read: <Result extends SynchronousRuntimeData>(body: () => Result) => transact(body, 'BEGIN'),
-    assertUsable,
-    get connectionUsable() { return !unusable; }});
+      run(true, body, observeRollback),
+    read: <Result extends SynchronousRuntimeData>(body: () => Result) => run(false, body),
+    assertUsable: owner.assertUsable,
+    get connectionUsable() {return owner.usable();},
+  });
 }
 
 // A constructor cannot return its database owner after a failed close.

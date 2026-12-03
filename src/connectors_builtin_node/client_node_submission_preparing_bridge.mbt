@@ -242,21 +242,24 @@ fn client_visit_node_submission_exact_rows(
   guards : Array[@publication_host.ClientJournalPhysicalExactRow],
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
 ) -> Bool {
-  for exact in guards {
-    let words = @publication_host.client_journal_physical_split_word64(
-      exact.row.revision.reinterpret_as_uint64(),
-    )
-    if !guard_row(
-        exact.namespace_name,
-        exact.row.key,
-        words.low.to_double(),
-        words.high.to_double(),
-        exact.row.body,
-      ) {
-      return false
-    }
-  }
-  true
+  guards.all(exact => client_visit_node_journal_exact_row(exact, guard_row))
+}
+
+///|
+fn client_visit_node_journal_exact_row(
+  exact : @publication_host.ClientJournalPhysicalExactRow,
+  guard_row : (String, String, Double, Double, Bytes) -> Bool,
+) -> Bool {
+  let words = @publication_host.client_journal_physical_split_word64(
+    exact.row.revision.reinterpret_as_uint64(),
+  )
+  guard_row(
+    exact.namespace_name,
+    exact.row.key,
+    words.low.to_double(),
+    words.high.to_double(),
+    exact.row.body,
+  )
 }
 
 ///|

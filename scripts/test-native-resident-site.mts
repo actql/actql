@@ -5,7 +5,7 @@
 // read from a synced evidence file, never from transport logs.
 import assert from 'node:assert/strict';
 import {prepareNativeResidentHttpLibrary, prepareNativeResidentSite, prepareNativeRuntimeBundle, prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
-import {verifyNativeResidentPortablePreparation} from './native-resident-portable-preparation.mjs';
+import {nativeResidentPortableCoreBuildArgs, verifyNativeResidentPortablePreparation} from './native-resident-portable-preparation.mjs';
 import test from 'node:test';
 import {execFileSync, fork, spawn, type ChildProcess} from 'node:child_process';
 import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
@@ -422,8 +422,8 @@ try {
     timedResidentPreparation('portable-runtime-verification', () =>
       verifyNativeResidentPortablePreparation(repository, process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION!));
   } else {
-  timedResidentPreparation('portable-core-build', () => execFileSync(moon, ['build', '--target', 'js', '--release',
-    'src/connectors_builtin_node'], {cwd: repository, stdio: 'inherit'}));
+  timedResidentPreparation('portable-core-build', () => execFileSync(moon, nativeResidentPortableCoreBuildArgs,
+    {cwd: repository, stdio: 'inherit'}));
   timedResidentPreparation('portable-owner-build', () => execFileSync(process.execPath, ['scripts/build-runtime-packages.mjs',
     'coordinator-core', 'run-host-core', ...(retainedConsumerMode ? ['transfer-core'] : [])],
   {cwd: repository, stdio: 'inherit'}));

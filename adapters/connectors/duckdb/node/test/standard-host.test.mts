@@ -894,13 +894,10 @@ test('Graph diff stops after positive work through the installed Local Host with
 
 test('standard native and broad Node Hosts own verification through real capture and consumer', async () => {
   const exec = promisify(execFile);
-  await exec('moon', ['build', '--target', 'js', '--release', 'src/connectors/duckdb/host_node'], { cwd: root });
-  await exec('moon', ['build', '--target', 'js', '--release', 'src/retained_host_bridge'], { cwd: root });
-  await exec('moon', ['build', '--target', 'js', '--release', 'src/process_host_bridge'], { cwd: root });
-  await exec('moon', ['build', '--target', 'js', '--release', 'src/connectors_builtin_node'], { cwd: root });
-  await exec('moon', ['build', '--target', 'js', '--release', 'src/connectors/duckdb/conformance'], { cwd: root });
-  await exec('moon', ['build', '--target', 'js', '--release', 'src/physical_strategy_example'], { cwd: root });
-  await exec('moon', ['build', '--target', 'js', '--release', 'src/physical_task_manifest_example'], { cwd: root });
+  await exec('moon', ['build', '--target', 'js', '--release',
+    'src/connectors/duckdb/host_node', 'src/retained_host_bridge', 'src/process_host_bridge',
+    'src/connectors_builtin_node', 'src/platform_node/sqlite_scope', 'src/connectors/duckdb/conformance',
+    'src/physical_strategy_example', 'src/physical_task_manifest_example'], {cwd: root});
   const fixture = await import(pathToFileURL(join(root, '_build/js/release/build/connectors/duckdb/conformance/conformance.js')).href);
   const publicApi = await readFile(join(root, 'src/query_planning/pkg.generated.mbti'), 'utf8');
   assert.doesNotMatch(publicApi, /DuckDB|MockQuery|duckdb_broad_attempt/);

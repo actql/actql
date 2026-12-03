@@ -6,8 +6,6 @@ pub(all) enum ClientStatusIssue[Cause] {
   StatusOriginalUnavailable
   StatusForeignOriginal
   StatusObservationChanged
-  // The entry exhausted its pre-write observation attempts.
-  StatusObservationUnstable
   StatusStateFailure(ClientSavedRunStateUpdateIssue)
   StatusJournalFailure(Cause)
   StatusObservationFailure(Cause)
@@ -24,26 +22,26 @@ pub(all) struct ClientStatusJournalRead[Original] {
 }
 
 ///|
-/// Common selects the change from this original. The physical Write checks the
-/// exact original and the observation's currentness inside that Write scope.
-pub(all) struct ClientStatusWritePlan[Original, Evidence, Change] {
-  read : ClientStatusJournalRead[Original]
-  evidence : Evidence
-  change : Change
+/// Stop preparation reads the original receipt inside the current Read. A
+/// successor Read matches its exact owner row when the COMMIT stamp is absent
+/// or changed.
+pub(all) enum ClientStatusReadPurpose {
+  ReadStatusOriginal
+  ReadStatusUpdate
+  ReadStatusSuccessor(
+    ClientJournalPhysicalExactRow?,
+    ClientJournalOriginalDataStamp?,
+  )
 }
 
 ///|
-/// Exact row guards and mutations for the existing Submitted/Run Journal.
-pub(all) struct ClientStatusRowWrite {
-  guards : FixedArray[ClientJournalPhysicalExactRow]
-  mutations : FixedArray[ClientJournalPhysicalMutation]
-}
-
-///|
-/// A new observation counter and key in the existing Request Journal row.
-pub(all) struct ClientStatusRequestStateWrite {
-  revision : Int64
-  key : String
+pub(all) struct ClientSavedStatusOriginal {
+  snapshot : ClientSavedSubmissionSnapshot
+  stopped : Result[
+    ClientLocalNodeValuesSettledOwner,
+    ClientSavedRunStateUpdateIssue,
+  ]?
+  matched_owner : Bool
 }
 
 ///|
@@ -58,37 +56,27 @@ pub(all) struct ClientStatusCommitObservation[Attempt, Cause] {
 }
 
 ///|
-/// A returned read bound to the original attempt by the physical owner.
-/// Matching successor bytes alone do not establish this relationship.
-pub(all) enum ClientStatusAttemptRead[Original] {
-  StatusAttemptUnproven
-  StatusAttemptObserved(ClientStatusJournalRead[Original])
-}
-
-///|
 /// One bounded Journal request per async call. Implementations can use the
 /// synchronous physical port inside that request or dispatch it to a worker.
 /// Before-COMMIT failures can refuse a request; an uncertain COMMIT must
 /// return its original observation and cause.
-pub(all) struct ClientStatusJournalPort[Selection, Original, Evidence, Change, Attempt, Cause] {
-  read_original : async (Selection) -> Result[
+pub(all) struct ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause] {
+  read_original : async (ClientStatusReadPurpose) -> Result[
     ClientStatusJournalRead[Original],
     ClientStatusIssue[Cause],
   ]
-  compare_exchange : async (
-    Selection,
-    ClientStatusWritePlan[Original, Evidence, Change],
-  ) -> Result[
+  compare_exchange : async (Change, Evidence) -> Result[
     ClientStatusCommitObservation[Attempt, Cause],
     ClientStatusIssue[Cause],
   ]
   // A fenced store can reopen its generation only after Common accepts the
-  // observed successor in the original attempt's scope. The return still
-  // has to confirm that the scope was returned.
-  read_attempt : async (Attempt, (ClientStatusJournalRead[Original]) -> Bool) -> Result[
-    ClientStatusAttemptRead[Original],
-    ClientStatusIssue[Cause],
-  ]
+  // observed successor in the original attempt's scope. True confirms that
+  // this scope also returned. Matching successor bytes alone do not suffice.
+  read_attempt : async (
+    Attempt,
+    ClientStatusReadPurpose,
+    (ClientStatusJournalRead[Original]) -> Bool,
+  ) -> Result[Bool, ClientStatusIssue[Cause]]
 }
 
 ///|
@@ -103,13 +91,13 @@ pub(all) struct ClientStatusObservation[Evidence] {
 }
 
 ///|
-pub(all) struct ClientStatusObservationPort[Selection, Original, Evidence, Cause] {
-  authorize : async (Selection) -> Result[Unit, ClientStatusIssue[Cause]]
-  observe : async (Selection, Original, Int64) -> Result[
+pub(all) struct ClientStatusObservationPort[Original, Evidence, Cause] {
+  authorize : async () -> Result[Unit, ClientStatusIssue[Cause]]
+  observe : async (Original, Int64) -> Result[
     ClientStatusObservation[Evidence],
     ClientStatusIssue[Cause],
   ]
-  current : (Selection, Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
+  current : (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
   release : async (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
 }
 

@@ -375,8 +375,10 @@ fn begin_saved_result_read(
         Ok(_) => ()
       }
       read_saved_publication_group(current.publication_ticket, keys).map(rows => {
-        rows.mapi((ordinal, row) => {
-          row.bind(row => retain("publication_contract", keys[ordinal], row))
+        Array::makei(rows.length(), ordinal => {
+          rows[ordinal].bind(row => {
+            retain("publication_contract", keys[ordinal], row)
+          })
         })
       })
     })
