@@ -2219,7 +2219,26 @@ fn execute_and_write_native_reply(
 }
 
 ///|
-fn main {
+extern "C" fn capture_native_cli_sigpipe() -> Bool = "actql_native_client_capture_sigpipe"
+
+///|
+extern "C" fn restore_native_cli_sigpipe() -> Bool = "actql_native_client_restore_sigpipe"
+
+///|
+let native_cli_sigpipe_captured : Ref[Bool] = Ref(false)
+
+///|
+fn init {
+  native_cli_sigpipe_captured.val = capture_native_cli_sigpipe()
+  // The command's existing watch owns SIGINT and SIGTERM.
+  @signal.set_global_cancellation_signals([])
+}
+
+///|
+async fn main {
+  if !native_cli_sigpipe_captured.val || !restore_native_cli_sigpipe() {
+    fail_command("NativeCommandSignalSetupUnavailable")
+  }
   native_timing_begin(0)
   local_command_diagnostic_reset()
   // Bound and retain ordinary process input before constructing the parser.
@@ -2279,17 +2298,20 @@ fn main {
   // stdout/flush, Library, component, context/domain/map, Host and FD retirement
   // are separate facts. An output or process exit never substitutes for ACK.
   native_timing_begin(5)
-  if local_finish_output_verification() is Err(_) {
-    fail_cleanup_command("OutputVerificationCleanupPending")
-  }
-  if local_finish_result_receipt() is Err(_) {
-    fail_cleanup_command("ResultReceiptCleanupPending")
-  }
-  let pending_jsonl = command_preparation_invocation.val
-    .bind(original => original.remote_http)
-    .map(remote => remote.raw_reply)
-    .unwrap_or(false)
-  let command_cleanup = local_finish_command_preparation()
+  let (pending_jsonl, command_cleanup) = @async.protect_from_cancel(() => {
+    if local_finish_output_verification() is Err(_) {
+      fail_cleanup_command("OutputVerificationCleanupPending")
+    }
+    if local_finish_result_receipt() is Err(_) {
+      fail_cleanup_command("ResultReceiptCleanupPending")
+    }
+    let pending_jsonl = command_preparation_invocation.val
+      .bind(original => original.remote_http)
+      .map(remote => remote.raw_reply)
+      .unwrap_or(false)
+    let command_cleanup = local_finish_command_preparation()
+    (pending_jsonl, command_cleanup)
+  })
   native_timing_end(5)
   if command_cleanup is Err(issue) {
     let stage = match command_preparation_invocation.val {

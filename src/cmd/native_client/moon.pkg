@@ -62,6 +62,8 @@ import {
   "actql/actql/value_contract" @contract,
   "actql/actql/value_admission" @admitted,
   "moonbitlang/core/argparse",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/signal",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
   "moonbitlang/core/encoding/utf8",

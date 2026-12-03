@@ -27,7 +27,8 @@ type CommandRecord = {stdout: string; stderr: string; signal: string | null; cod
 type ObservedCommand = CommandRecord & {args: readonly string[]; cwd: string; workflowPhase: string};
 type ScenarioOptions<Command extends CommandRecord> = {root: string; template: keyof typeof expectedChanges;
   run: (args: readonly string[], cwd: string) => Command | Promise<Command>;
-  launcherTimings?: LauncherTimings};
+  launcherTimings?: LauncherTimings;
+  observeWaiting?: (project: string, runId: string) => Promise<void>};
 // Parsed fixture and receipt views are interpreted by the existing assertions.
 type Checkpoint = {checkpoint_id: string; checkpoint_cid: string};
 type RunState = {version: string; status: string; run_id: string; checkpoint: Checkpoint;
@@ -360,7 +361,7 @@ function nativeMockScenarioCommands<Command extends CommandRecord>({project, run
 }
 
 export async function runNativeCliMockScenario<Command extends CommandRecord>(
-  {root, template, run, launcherTimings = 'optional'}: ScenarioOptions<Command>,
+  {root, template, run, launcherTimings = 'optional', observeWaiting}: ScenarioOptions<Command>,
 ) {
   assert(mockTemplates.includes(template), 'Unknown Native mock acceptance template');
   const project = join(root, template), file = join(project, 'mock/data.json');
@@ -383,6 +384,7 @@ export async function runNativeCliMockScenario<Command extends CommandRecord>(
   const pending = runState(await invoke('waiting-status', ['status', runId, '--json']), 'waiting_checkpoint', runId);
   assert.equal(checkpointId(pending), checkpoint);
   assert.equal(pending.checkpoint.checkpoint_cid, original.checkpoint.checkpoint_cid);
+  await observeWaiting?.(project, runId);
   assert.deepEqual(await targetSnapshot(file), before, 'Pending status must not write');
   // The AQL and Model answers are already gone. HUMAN status must consume the
   // same saved review, not prepare another Run or repeat Source/Model work.

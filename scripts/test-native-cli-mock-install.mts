@@ -4,12 +4,14 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {once} from 'node:events';
 import {lstat, mkdir, readFile, readdir, realpath, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {basename, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
-import {platformKey} from '../packages/native-cli/bin/actql.mjs';
+import {macOSProductVersion, platformKey} from '../packages/native-cli/bin/actql.mjs';
+import {installedLocalRuntimeEnvironment} from '../packages/native-cli/lib/local-runtime.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {verifyNativeCliRelease, withNativeMockReleaseAdmission, originalNativeMockReleaseAdmission} from './native-cli-release.mjs';
 import {serveNativeMockCampaign} from './native-mock-campaign.mjs';
@@ -61,6 +63,60 @@ type CommandRecord = ChildResult & {
 type ObservedApproval = (StandardScenario | SharedScenario)['commands'][number] & {
   validationCalls?: ReturnType<typeof approvalCallCounts>; phases?: ReturnType<typeof approvalPhases>;
 };
+
+// The ordinary scenario already owns a durable waiting Run. Signals go to
+// the verified installed Native executable after it prints the first revision.
+async function observeInstalledStatusEntry({binary, launcher, cwd, runId, environment, launchEnvironment}: {
+  binary: string; launcher: string; cwd: string; runId: string;
+  environment: NodeJS.ProcessEnv; launchEnvironment: NodeJS.ProcessEnv;
+}) {
+  const execute = promisify(execFile);
+  const status = ['status', runId, '--json'];
+  const options = {cwd, env: environment, timeout: 15_000, maxBuffer: 65536};
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    const watch = execute(binary, [...status, '--watch', '--until', 'final', '--timeout', '30s'], options);
+    let stderr = '', progress: string | undefined, signalled = false;
+    watch.child.stderr!.on('data', (chunk: Buffer | string) => {
+      if (signalled) return;
+      stderr += chunk.toString();
+      const first = stderr.slice(0, stderr.indexOf('\n'));
+      if (stderr.includes('\n') && /"status"\s*:\s*"waiting_checkpoint"/u.test(first)) {
+        progress = first;
+        signalled = watch.child.kill(signal);
+      }
+    });
+    await assert.rejects(watch, (error: ChildFailure) => {
+      assert.equal(signalled, true, error.stderr);
+      assert.equal(JSON.parse(progress!).run_id, runId);
+      assert.equal(error.code, 1, error.stderr);
+      assert.equal(error.signal, null, error.stderr);
+      assert.equal(error.stdout, '');
+      assert.match(error.stderr!, /WaitAborted/u);
+      assert.doesNotMatch(error.stderr!, /CleanupPending/u);
+      return true;
+    });
+  }
+
+  // Close the downstream reader before releasing the process to execute.
+  async function observeBrokenOutput(launch: readonly string[], inheritedIgnore: boolean) {
+    const setup = inheritedIgnore ? 'trap "" PIPE; ' : '';
+    const broken = execute('/bin/sh', ['-c', setup + 'read -r ready && exec "$@"', 'actql-status-test',
+      ...launch], {...options, env: inheritedIgnore ? environment : launchEnvironment});
+    const rejected = assert.rejects(broken, (error: ChildFailure) => {
+      assert.equal(error.code, inheritedIgnore ? 1 : 141, error.stderr);
+      assert.equal(error.signal, null, error.stderr);
+      if (inheritedIgnore) assert.match(error.stderr!, /stdout write failed/u);
+      return true;
+    });
+    const closed = once(broken.child.stdout!, 'close');
+    broken.child.stdout!.destroy();
+    await closed;
+    broken.child.stdin!.end('ready\n');
+    await rejected;
+  }
+  await observeBrokenOutput([process.execPath, launcher, ...status], false);
+  await observeBrokenOutput([binary, ...status], true);
+}
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 export function nativeMockInstallOptions(extra: readonly string[], platform: string): InstallOptions | SharedFileOptions {
@@ -236,6 +292,21 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
     env.ACTQL_NATIVE_TIMINGS = '1';
     env.ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS = '1';
     const runScenarioCommand = (args: readonly string[], cwd: string) => run(process.execPath, [launcher, ...args], cwd);
+    async function observeWaiting(cwd: string, runId: string) {
+      const malformed = await runScenarioCommand(['status', '--unknown-status-option', '--json'], cwd);
+      assert.equal(malformed.code, 2, malformed.stderr);
+      assert.equal(malformed.signal, null);
+      assert.equal(malformed.stdout, '');
+      assert.match(malformed.stderr, /ACTQL_E_ARGUMENT_INVALID/u);
+      const launchEnvironment = {PATH: env.PATH, HOME: env.HOME, TMPDIR: env.TMPDIR, LANG: env.LANG};
+      const metadata = artifact.localRuntime!;
+      const environment = installedLocalRuntimeEnvironment({root: platformRoot,
+        expected: {sourceSha: artifact.sourceSha, platform, localRuntimeSha256: metadata.sha256},
+        metadata, environment: launchEnvironment,
+        platformFacts: {glibc, macOS: process.platform === 'darwin' ? macOSProductVersion() : undefined}});
+      await observeInstalledStatusEntry({binary: join(platformRoot, 'bin/actql-native-client'), launcher,
+        cwd, runId, environment, launchEnvironment});
+    }
     let nullableUpdate: {
       caseSha256: string; decisions: Awaited<ReturnType<typeof runNativeNullableMockScenarios<CommandRecord>>>;
     } | undefined, mixedFileMutations: {
@@ -288,7 +359,8 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       }));
     } else {
       for (const template of mockTemplates) scenarios.push(await observe('scenario', () => runNativeCliMockScenario({
-        root, template, launcherTimings: 'required', run: runScenarioCommand}), template));
+        root, template, launcherTimings: 'required', run: runScenarioCommand,
+        observeWaiting: template === 'deal-review-mock' ? observeWaiting : undefined}), template));
       assert.equal(scenarios.length, 2, 'Both README and Quickstart must finish without skips');
     }
     for (const scenario of scenarios) {
