@@ -235,7 +235,7 @@ test('Native reply cleanup preserves one close and one cancellation prefix', {ti
     return body;
   };
   const main = read('main');
-  const start = main.indexOf('  let command_cleanup = local_finish_command_preparation()');
+  const start = main.indexOf('  let (pending_jsonl, command_cleanup) = ');
   const end = main.indexOf('  command_initial_control_keep_alive(control)', start);
   assert.ok(start >= 0 && end > start);
   const shell = main.slice(start, end);
@@ -249,12 +249,14 @@ test('Native reply cleanup preserves one close and one cancellation prefix', {ti
   writeFileSync(join(root, 'moon.mod'), 'name = "actql/cleanup-order-probe"\nsource = "src"\n');
   writeFileSync(join(root, 'src/arena/moon.pkg'), 'supported_targets = "js"\n');
   writeFileSync(join(root, 'src/arena/issue.mbt'), 'pub(all) enum Issue { Read(Unit) }\n');
-  writeFileSync(join(root, 'src/moon.pkg'), 'supported_targets = "js"\nimport { "actql/cleanup-order-probe/arena" @initial_arena, "moonbitlang/core/encoding/utf8" } for "wbtest"\n');
+  writeFileSync(join(root, 'src/moon.pkg'), 'supported_targets = "js"\nimport { "actql/cleanup-order-probe/arena" @initial_arena, "moonbitlang/core/encoding/utf8", "moonbitlang/core/async" } for "wbtest"\n');
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
 priv suberror ProbeExit { Failure; Cleanup(String) }
 priv enum LocalCommandPreparationIssue { CommandPair(@initial_arena.Issue) }
+priv struct ProbeRemoteReply { raw_reply : Bool }
 priv struct LocalCommandPreparationOriginal {
   succeeds : Bool
+  remote_http : ProbeRemoteReply?
   cancellation_recovery : Ref[String?]
   cleanup_stage : String
   mut closes : Int
@@ -274,6 +276,8 @@ fn LocalCommandPreparationOriginal::cleanup_read_observation(_ : LocalCommandPre
 }
 fn command_preparation_cleanup_kind(_ : LocalCommandPreparationIssue) -> String { "pair-read" }
 fn command_preparation_cleanup_cause(_ : LocalCommandPreparationIssue) -> String { "return-pending" }
+fn local_finish_output_verification() -> Result[Unit, Unit] { Ok(()) }
+fn local_finish_result_receipt() -> Result[Unit, Unit] { Ok(()) }
 fn native_timing_end(_ : Int) -> Unit { () }
 fn fail_cleanup_command(message : String) -> Unit raise ProbeExit { raise Cleanup(message) }
 fn exit_failure_ffi() -> Unit raise ProbeExit { raise Failure }
@@ -288,16 +292,19 @@ ${formatter}
 ${recovery}
 ${commandRecovery}
 ${finish}
-fn probe(failed : Bool, pending_reply : Ref[String?], pending_jsonl : Bool) -> Unit raise ProbeExit {
+async fn probe(failed : Bool, pending_reply : Ref[String?]) -> Unit {
 ${shell}
 }
 
-test "exact CLI reply waits for the one original close" {
+async test "exact CLI reply waits for the one original close" {
+  let raw_reply = Some(ProbeRemoteReply::{raw_reply: true})
+  let reply_cases = [(None, None), (None, raw_reply),
+    (Some("original-reference"), None), (Some("original-reference"), raw_reply)]
   for body_success in [false, true] {
     for close_success in [false, true] {
-      for reference in [None, Some("original-reference")] {
+      for (reference, reply) in reply_cases {
         let original = LocalCommandPreparationOriginal::{
-          succeeds: close_success, cancellation_recovery: Ref(reference),
+          succeeds: close_success, cancellation_recovery: Ref(reference), remote_http: reply,
           cleanup_stage: "original-read", closes: 0, primary: None,
         }
         command_preparation_invocation.val = Some(original)
@@ -311,17 +318,19 @@ test "exact CLI reply waits for the one original close" {
           assert_eq(local_command_recovery_failure("OriginalBodyFailure"), prefix + "OriginalBodyFailure")
         }
         let actual = try {
-          probe(!body_success, Ref(if body_success { Some("original-reply") } else { None }), false)
+          probe(!body_success, Ref(if body_success { Some("original-reply") } else { None }))
           "returned"
         } catch {
           Failure => "failed"
           Cleanup(reason) => reason
+          error => raise error
         }
         assert_eq(original.closes, 1)
         if close_success {
           assert_true(command_preparation_invocation.val is None)
           assert_eq(actual, if body_success { "returned" } else { "failed" })
-          assert_eq(stdout.val, if body_success { [@utf8.encode("original-reply\\n")] } else { [] })
+          let body = if reply is Some(_) { "original-reply" } else { "original-reply\\n" }
+          assert_eq(stdout.val, if body_success { [@utf8.encode(body)] } else { [] })
         } else {
           assert_true(physical_equal(command_preparation_invocation.val.unwrap(), original))
           assert_true(original.primary is Some(CommandPair(@initial_arena.Read(_))))
