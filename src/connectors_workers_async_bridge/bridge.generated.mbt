@@ -423,11 +423,11 @@ pub fn strategy_host_result_names(
 #export_name("strategyHostResultTasks")
 pub fn strategy_host_result_tasks(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int32] {
+) -> FixedArray[Int32] {
   let graph = @strategy.captured_dag_graph(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
-  Array::makei(@strategy.graph_result_count(graph), index => {
+  FixedArray::makei(@strategy.graph_result_count(graph), index => {
     @strategy.graph_result_task(graph, index).unwrap()
   })
 }
@@ -438,25 +438,24 @@ pub fn strategy_host_result_tasks(
 #export_name("strategyHostResultDefinitions")
 pub fn strategy_host_result_definitions(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[String] raise NodeHostFailure {
+) -> FixedArray[String] raise NodeHostFailure {
   let graph = @strategy.captured_dag_graph(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
   let program = @strategy.graph_program_definition_cid(graph)
-  let definitions : Array[String] = []
-  for index in 0..<@strategy.graph_result_count(graph) {
+  let count = @strategy.graph_result_count(graph)
+  let definitions = FixedArray::make(count, "")
+  for index in 0..<count {
     let name = @strategy.graph_result_name(graph, index).unwrap()
     let definition = match
       @publication.prepare_result_definition(program, name) {
       Ok(value) => value
       Err(_) => raise InvalidCommand
     }
-    definitions.push(
-      match @publication.result_definition_json(definition) {
-        Ok(value) => value
-        Err(_) => raise InvalidCommand
-      },
-    )
+    definitions[index] = match @publication.result_definition_json(definition) {
+      Ok(value) => value
+      Err(_) => raise InvalidCommand
+    }
   }
   definitions
 }
@@ -4320,7 +4319,7 @@ pub fn strategy_host_managed_failure_action(
 #export_name("strategyHostTransferReceipt")
 pub fn strategy_host_transfer_receipt(
   receipt : @strategy.ManagedTransferReceipt,
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   let (transferred, retained) = @strategy.captured_managed_transfer_receipt_bytes(
     receipt,
   )
@@ -4523,8 +4522,8 @@ pub fn strategy_site_revoke(site : @site.ExecutionSite) -> Unit {
 
 ///|
 #export_name("strategySiteStatus")
-pub fn strategy_site_status(site : @site.ExecutionSite) -> Array[Int64] {
-  @site.site_status(site)
+pub fn strategy_site_status(site : @site.ExecutionSite) -> FixedArray[Int64] {
+  @site.site_status_fixed(site)
 }
 
 ///|
@@ -4548,19 +4547,29 @@ pub fn strategy_site_plan_candidate(
   accepts_site_transfer : Bool,
   transfer_provider_available : Bool,
   transfer_milliseconds : Int64?,
-  transfer_required : Array[Bool],
-  shared_transfer : Array[Bool],
-  source_revoked : Array[Bool],
-  estimate_available : Array[Bool],
-  transfer_bytes : Array[Int64],
-  retained_bytes : Array[Int64],
-  execution_bytes : Array[Int64],
+  transfer_required : FixedArray[Bool],
+  shared_transfer : FixedArray[Bool],
+  source_revoked : FixedArray[Bool],
+  estimate_available : FixedArray[Bool],
+  transfer_bytes : FixedArray[Int64],
+  retained_bytes : FixedArray[Int64],
+  execution_bytes : FixedArray[Int64],
 ) -> (Int32, Int64) {
   @site.site_candidate_plan_projection(
-    @site.plan_site_candidate(
-      duration_milliseconds, startup_milliseconds, capacity_supported, accepts_site_transfer,
-      transfer_provider_available, transfer_milliseconds, transfer_required, shared_transfer,
-      source_revoked, estimate_available, transfer_bytes, retained_bytes, execution_bytes,
+    @site.plan_site_candidate_view(
+      duration_milliseconds,
+      startup_milliseconds,
+      capacity_supported,
+      accepts_site_transfer,
+      transfer_provider_available,
+      transfer_milliseconds,
+      transfer_required.exact_view(),
+      shared_transfer.exact_view(),
+      source_revoked.exact_view(),
+      estimate_available.exact_view(),
+      transfer_bytes.exact_view(),
+      retained_bytes.exact_view(),
+      execution_bytes.exact_view(),
     ),
   )
 }
@@ -4569,11 +4578,12 @@ pub fn strategy_site_plan_candidate(
 #export_name("strategySiteManagedCandidateFallback")
 pub fn strategy_site_managed_candidate_fallback(
   retained_input_count : Int32,
-  exclusion_codes : Array[Int32],
+  exclusion_codes : FixedArray[Int32],
 ) -> Int32 {
   @site.managed_candidate_fallback_projection(
-    @site.classify_managed_candidate_fallback(
-      retained_input_count, exclusion_codes,
+    @site.classify_managed_candidate_fallback_view(
+      retained_input_count,
+      exclusion_codes.exact_view(),
     ),
   )
 }
@@ -5335,7 +5345,7 @@ pub fn strategy_remote_output_result_projection(
 pub fn strategy_remote_output_expected_identity(
   payload_request : @payload.PublicationPayloadRequest,
   transfer_request : @transfer.RemoteTransferRequest,
-) -> Array[String] {
+) -> FixedArray[String] {
   [
     @payload.publication_payload_request_identity(payload_request),
     @transfer.request_cid(transfer_request),
@@ -7643,15 +7653,21 @@ pub fn strategy_remote_bundle_manifest_prepare_components(
   bundle_name : String,
   revision : String,
   target_triple : String,
-  components : Array[@bundle.RemoteBundleComponent],
+  components : FixedArray[@bundle.RemoteBundleComponent],
   connector_registration : String,
   connector_revision : String,
   strategy_revision : String,
 ) -> @bundle.RemoteBundleManifest raise NodeHostFailure {
   match
-    @bundle.prepare_bundle_manifest_components(
-      issuer_authority, bundle_name, revision, target_triple, components, connector_registration,
-      connector_revision, strategy_revision,
+    @bundle.prepare_bundle_manifest_components_view(
+      issuer_authority,
+      bundle_name,
+      revision,
+      target_triple,
+      components.exact_view(),
+      connector_registration,
+      connector_revision,
+      strategy_revision,
     ) {
     Ok(value) => value
     Err(issue) => raise RemoteBundle(issue)
@@ -7670,8 +7686,8 @@ pub fn strategy_remote_bundle_manifest_component_count(
 #export_name("strategyRemoteBundleManifestComponentsProjection")
 pub fn strategy_remote_bundle_manifest_components_projection(
   manifest : @bundle.RemoteBundleManifest,
-) -> Array[Array[String]] {
-  @bundle.bundle_manifest_components_projection(manifest)
+) -> FixedArray[FixedArray[String]] {
+  @bundle.bundle_manifest_components_projection_fixed(manifest)
 }
 
 ///|
@@ -7687,8 +7703,8 @@ pub fn strategy_remote_bundle_manifest_component(
 #export_name("strategyRemoteBundleComponentProjection")
 pub fn strategy_remote_bundle_component_projection(
   component : @bundle.RemoteBundleComponent,
-) -> Array[String] {
-  @bundle.bundle_component_projection(component)
+) -> FixedArray[String] {
+  @bundle.bundle_component_projection_fixed(component)
 }
 
 ///|
@@ -7726,8 +7742,8 @@ pub fn strategy_remote_bundle_manifest_admit_json(
 #export_name("strategyRemoteBundleManifestProjection")
 pub fn strategy_remote_bundle_manifest_projection(
   manifest : @bundle.RemoteBundleManifest,
-) -> Array[String] {
-  @bundle.bundle_manifest_projection(manifest)
+) -> FixedArray[String] {
+  @bundle.bundle_manifest_projection_fixed(manifest)
 }
 
 ///|
@@ -7938,8 +7954,8 @@ pub fn strategy_remote_inactive_bundle_reclaim_prepare(
 #export_name("strategyRemoteBundleTransitionProjection")
 pub fn strategy_remote_bundle_transition_projection(
   transition : @bundle.RemoteBundleTransition,
-) -> (Array[String], Array[String]) {
-  @bundle.bundle_transition_projection(transition)
+) -> (FixedArray[String], FixedArray[String]) {
+  @bundle.bundle_transition_projection_fixed(transition)
 }
 
 ///|
@@ -7966,8 +7982,8 @@ pub fn strategy_remote_bundle_transition_commit(
 #export_name("strategyRemoteBundleRecordProjection")
 pub fn strategy_remote_bundle_record_projection(
   record : @bundle.RemoteBundleRecord,
-) -> Array[String] {
-  @bundle.bundle_record_projection(record)
+) -> FixedArray[String] {
+  @bundle.bundle_record_projection_fixed(record)
 }
 
 ///|
@@ -7989,9 +8005,10 @@ pub fn strategy_remote_bundle_record_restore(
 ///|
 #export_name("strategyRemoteBundleDistributionPrepare")
 pub fn strategy_remote_bundle_distribution_prepare(
-  runtime_bundle_cids : Array[String],
+  runtime_bundle_cids : FixedArray[String],
 ) -> @bundle.RemoteBundleDistribution raise NodeHostFailure {
-  match @bundle.prepare_bundle_distribution(runtime_bundle_cids) {
+  match
+    @bundle.prepare_bundle_distribution_view(runtime_bundle_cids.exact_view()) {
     Ok(value) => value
     Err(issue) => raise RemoteBundle(issue)
   }
@@ -8020,8 +8037,8 @@ pub fn strategy_remote_bundle_distribution_json(
 #export_name("strategyRemoteBundleDistributionProjection")
 pub fn strategy_remote_bundle_distribution_projection(
   value : @bundle.RemoteBundleDistribution,
-) -> Array[String] {
-  @bundle.bundle_distribution_projection(value)
+) -> FixedArray[String] {
+  @bundle.bundle_distribution_projection_fixed(value)
 }
 
 ///|
@@ -8092,8 +8109,8 @@ pub fn strategy_remote_bundle_hold_scope_json(
 #export_name("strategyRemoteBundleHoldScopeProjection")
 pub fn strategy_remote_bundle_hold_scope_projection(
   value : @bundle.RemoteBundleHoldScope,
-) -> Array[String] {
-  @bundle.bundle_hold_scope_projection(value)
+) -> FixedArray[String] {
+  @bundle.bundle_hold_scope_projection_fixed(value)
 }
 
 ///|
@@ -8202,8 +8219,8 @@ pub fn strategy_remote_bundle_hold_binding_json(
 #export_name("strategyRemoteBundleHoldBindingProjection")
 pub fn strategy_remote_bundle_hold_binding_projection(
   value : @bundle.RemoteBundleHoldBinding,
-) -> Array[String] {
-  @bundle.bundle_hold_binding_projection(value)
+) -> FixedArray[String] {
+  @bundle.bundle_hold_binding_projection_fixed(value)
 }
 
 ///|
@@ -9052,8 +9069,8 @@ pub fn strategy_remote_transfer_store_use_cleanup_prepare(
 #export_name("strategyRemoteTransferStoreUseTransitionProjection")
 pub fn strategy_remote_transfer_store_use_transition_projection(
   transition : @transfer.RemoteTransferStoreUseTransition,
-) -> (Array[String], Array[String]) {
-  @transfer.store_use_transition_projection(transition)
+) -> (FixedArray[String], FixedArray[String]) {
+  @transfer.store_use_transition_projection_fixed(transition)
 }
 
 ///|
@@ -9246,8 +9263,8 @@ pub fn strategy_remote_transfer_cleanup_prepare(
 #export_name("strategyRemoteTransferTransitionProjection")
 pub fn strategy_remote_transfer_transition_projection(
   transition : @transfer.RemoteTransferTransition,
-) -> (Array[Int32], Array[Int32]) {
-  @transfer.transition_projection(transition)
+) -> (FixedArray[Int32], FixedArray[Int32]) {
+  @transfer.transition_projection_fixed(transition)
 }
 
 ///|
