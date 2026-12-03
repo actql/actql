@@ -19,6 +19,7 @@ type ReadPhysical = (namespace: string, key: string, low: number, high: number,
   present: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
   missing: SynchronousRuntimeData) => SynchronousRuntimeData;
 type CheckPhysical = (namespace: string, key: string, low: number, high: number, body: Uint8Array) => boolean;
+type StatusJournal = Pick<NodeValuesJournal['facts'], 'read' | 'write' | 'recoverConfirmedWrite'>;
 type Runtime = Readonly<{
   clientRestoreJournalSavedRunState(saved: object): unknown;
   clientPrepareNodeRunStateStorageUpdate(
@@ -32,25 +33,23 @@ type Runtime = Readonly<{
   ): boolean;
   clientConfirmNodeRunStateStorageUpdate(update: RuntimeObject, acknowledged: DataStamp | undefined,
     observed: DataStamp | undefined, read: () => object, checkOwner: CheckPhysical): unknown;
-  clientNodeStatusRun(source: SavedStatusSource, readOnly: boolean): Promise<StatusResult>;
+  clientNodeStatusRun(journal: StatusJournal, source: SavedStatusSource, readOnly: boolean): Promise<StatusResult>;
 }>;
 type RunStateObservation = Readonly<{
   withCurrent<Value extends SynchronousRuntimeData>(use: () => Value): Value;
 }> & (Readonly<{wire: string; manifest?: object}> | Readonly<{issue: 'invalid' | 'unavailable'}>);
-type SavedStatusRead = Readonly<{snapshot: object; stamp: DataStamp | undefined}>;
 type SameStamp = (before: DataStamp, after: DataStamp) => boolean;
-type StatusAttempt = Readonly<{acknowledged: false; primary: unknown}>;
 type AvailableObservation = Extract<RunStateObservation, Readonly<{wire: string}>>;
 type SavedStatusSource = Readonly<{
   cancelled(): boolean;
-  authorize(): boolean | PromiseLike<boolean>;
-  read(sameStamp: SameStamp): SavedStatusRead;
+  authorize(): Promise<void>;
+  read(rows: Rows, stamp: DataStamp | undefined, sameStamp: SameStamp): object;
   observe(snapshot: object, at: bigint): Promise<AvailableObservation>;
   current(evidence: RunStateObservation): void;
   release(): Promise<void>;
-  publish(evidence: RunStateObservation, visit: Parameters<typeof stageSdkDeliveryStoragePlan>[1]):
-    StatusAttempt | Readonly<{acknowledged: true; stamp: DataStamp}>;
-  recover(attempt: StatusAttempt, confirm: (snapshot: object) => boolean): boolean;
+  stage(rows: Parameters<Parameters<NodeValuesJournal['facts']['write']>[0]>[0],
+    evidence: RunStateObservation, visit: Parameters<typeof stageSdkDeliveryStoragePlan>[1]): void;
+  rollback(): void;
   fund: Funding['state'];
 }>;
 type RetainedRunState =
@@ -64,7 +63,7 @@ type Operation = Readonly<{
   fund: Funding;
   settled?: NodeValuesSettledStop;
   readOnly?: true;
-  commonStatus?: Readonly<{signal?: AbortSignal; release(): Promise<void>; settle(issued: boolean): void}>;
+  commonStatus?: Readonly<{signal?: AbortSignal; release(): Promise<void>; settle(issued: boolean): void; confirm(): void}>;
 }>;
 type StatusResult = Readonly<{ok: boolean; wireOrCode: string; cause: unknown}>;
 
@@ -74,7 +73,7 @@ const fail = (code: string) => Object.assign(new Error(code), {code});
 // Publisher or unpublished execution owner. Common compares the originals and
 // decides the public revision. A throwing Write can only be observed in Read.
 export function bindNodeValuesRunState(moon: unknown,
-  journal: Pick<NodeValuesJournal, 'facts' | 'withPublisherInstallation'>) {
+  journal: Pick<NodeValuesJournal, 'facts' | 'store' | 'publisherInstallation' | 'withPublisherInstallation'>) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientRestoreJournalSavedRunState !== 'function' ||
       typeof runtime.clientPrepareNodeRunStateStorageUpdate !== 'function' ||
@@ -83,6 +82,7 @@ export function bindNodeValuesRunState(moon: unknown,
     throw fail('RunStateObservationUnavailable');
   }
   const readSaved = bindJournalSavedRunRead(moon);
+  const {policy} = journal.publisherInstallation(moon);
   function restoreUnpublished(saved: object): RetainedRunState | undefined {
     const restored = runtime.clientRestoreJournalSavedRunState(saved);
     if (runtimeIsError(restored)) {
@@ -108,25 +108,33 @@ export function bindNodeValuesRunState(moon: unknown,
     if (settled === undefined) {
       if (commonStatus === undefined || typeof runtime.clientNodeStatusRun !== 'function')
         throw fail('RunStateObservationUnavailable');
-      const {signal, release, settle} = commonStatus;
+      const {signal, release, settle, confirm} = commonStatus;
       let saved: ReturnType<ReadSaved> | undefined;
       let savedStamp: DataStamp | undefined;
       let issued = false;
-      const readOriginal = (rows: Rows, stamp?: DataStamp, sameStamp?: SameStamp) => withRead(rows, read => {
+      if (policy === undefined) throw fail('RunStateObservationUnavailable');
+      const readOriginal = (rows: Rows, stamp?: DataStamp, sameStamp?: SameStamp) => {
         const selected = saved !== undefined && savedStamp !== undefined && stamp !== undefined &&
-          sameStamp?.(savedStamp, stamp) === true ? saved : read();
+          sameStamp?.(savedStamp, stamp) === true ? saved : readSaved(ref, rows, current, fund, policy);
         if (!selected.supported) throw fail('ClientOperationUnavailable');
         saved = selected;
         savedStamp = stamp;
-        return {snapshot: selected.snapshot, stamp};
-      });
-      const result = await runtime.clientNodeStatusRun({
+        return selected.snapshot;
+      };
+      const {facts, store} = journal;
+      const selected: StatusJournal = {
+        read: body => store.withTransactionCurrent(() => facts.read(body)),
+        write: (body, rollback) => store.withTransactionCurrent(() => facts.write(body, rollback)),
+        recoverConfirmedWrite: (primary, body) =>
+          store.withTransactionCurrent(() => facts.recoverConfirmedWrite(primary, body)),
+      };
+      const result = await runtime.clientNodeStatusRun(selected, {
         cancelled: () => !issued && signal?.aborted === true,
-        authorize: () => {
+        authorize: async () => {
           signal?.throwIfAborted();
-          return authorize();
+          if (await authorize() !== true) throw fail('RunStateAccessDenied');
         },
-        read: sameStamp => journal.facts.read((rows, stamp) => readOriginal(rows, stamp, sameStamp)),
+        read: readOriginal,
         observe: async (snapshot, at) => {
           if (saved?.snapshot !== snapshot) throw fail('RunStateObservationUnavailable');
           const {original} = saved;
@@ -136,32 +144,21 @@ export function bindNodeValuesRunState(moon: unknown,
           });
           return observation;
         },
-        current: evidence => evidence.withCurrent(() => undefined),
-        release,
-        publish: (evidence, visit) => {
-          let staged = false;
-          let rolledBack = false;
-          try {
-            const {stamp} = journal.facts.write(rows => evidence.withCurrent(() => {
-              stageSdkDeliveryStoragePlan(rows, visit);
-              assertCurrent();
-              issued = staged = true;
-              settle(true);
-              return undefined;
-            }), () => {
-              rolledBack = true;
-              issued = false;
-              settle(false);
-              return undefined;
-            });
-            return {acknowledged: true, stamp};
-          } catch (primary) {
-            if (staged && !rolledBack) return {acknowledged: false, primary};
-            throw primary;
-          }
+        current: evidence => {
+          if (issued) confirm();
+          evidence.withCurrent(() => undefined);
         },
-        recover: ({primary}, confirm) => journal.facts.recoverConfirmedWrite(primary,
-          rows => confirm(readOriginal(rows).snapshot)),
+        release,
+        stage: (rows, evidence, visit) => evidence.withCurrent(() => {
+          stageSdkDeliveryStoragePlan(rows, visit);
+          settle(true);
+          issued = true;
+          return undefined;
+        }),
+        rollback: () => {
+          issued = false;
+          settle(false);
+        },
         fund: fund.state,
       }, readOnly === true);
       if (result.ok) return Object.freeze(JSON.parse(result.wireOrCode) as WireRunState);

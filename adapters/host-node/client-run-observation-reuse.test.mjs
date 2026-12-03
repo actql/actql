@@ -248,10 +248,10 @@ test('actual wait borrows one same-Journal frame while fresh SQL and current gat
     console.log('ACTQL_WAIT_FRAME_WORK '+JSON.stringify({completedLookups,currentGates,
       shapeChecksAfterChangedPublication:completedShapes-baseline}));
     assert.equal(currentGates,4);
-    assert.equal(completedLookups,9, 'Two fresh reads per status and one original CAS confirmation');
+    assert.equal(completedLookups,4, 'One admitted frame per status; the Journal owns physical comparison and CAS');
     assert.equal(completedShapes-baseline,0);
     assert.strictEqual(priorFrames[0],undefined);
-    assert.strictEqual(frames[7],priorFrames[8], 'An unchanged read reuses its nominal frame');
+    assert.strictEqual(frames[2],priorFrames[3], 'An unchanged read reuses its nominal frame');
     const writer = new DatabaseSync(join(path,'client-requests.sqlite3'));
     try {writer.prepare('UPDATE client_requests SET lookup_expires_at=?').run('2099-02-01T00:00:00.000Z');}
     finally {writer.close();}

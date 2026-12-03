@@ -28,12 +28,17 @@ type OpenStore = ReturnType<typeof createJournalPrimaryConnection>['openStore'];
 type Selection = Parameters<OpenStore>[0]['selection'];
 type Rows = Parameters<Parameters<ReturnType<OpenStore>['write']>[0]>[0];
 type ReadRows = Parameters<Parameters<ReturnType<OpenStore>['read']>[0]>[0];
+type PublisherInstallation = Readonly<{
+  installation: SelectedNodeJournalInstallation;
+  policy: NodeValuesInstalledPolicy | undefined;
+}>;
 export type NodeValuesJournal = Readonly<{
   store: ReturnType<OpenStore>;
   facts: NodeJournalFactStore<ReadRows, Rows>;
   epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
   close(): undefined;
+  publisherInstallation(runtime: unknown): PublisherInstallation;
   withPublisherInstallation<Data extends SynchronousRuntimeData>(
     runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,
   ): Data;
@@ -204,7 +209,12 @@ export function openNodeValuesJournal(original: OriginalState,
       return fail('LocalSqlitePhysicalConnectionUnavailable');
     }
     physical.assertCurrent();
+    const publisher = Object.freeze({installation: adoption.installation, policy});
     return Object.freeze({store, facts, epoch, close,
+      publisherInstallation(runtime: unknown) {
+        if (runtime !== moon) return fail('ForeignClientNodeValuesJournalRuntime');
+        return publisher;
+      },
       submissionLimits: Object.freeze({maxRecords, maxRetainedIntentBytes: BigInt(maxDatabaseBytes)}),
       withPublisherInstallation<Data extends SynchronousRuntimeData>(
         runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,

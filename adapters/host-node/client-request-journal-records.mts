@@ -10,7 +10,9 @@ import type {ModelPlanBindings} from './installed-model-originals.mjs';
 import type {SQLOutputValue} from 'node:sqlite';
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {prepareInstalledRunStateObservation} from '../host-common/run-state-observation.mjs';
+import {prepareInstalledRunStateObservation, issueInstalledRunControlObservation}
+  from '../host-common/run-state-observation.mjs';
+import {retainedBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
 import type {clientSourceOperationStorage} from './client-source-operation.mjs';
 import type {createJournalAttempts} from './client-request-journal-attempts.mjs';
 import type {assertJournalCancellationCustody, assertJournalSubmissionCustody, readJournalExplanationOriginal,
@@ -648,11 +650,9 @@ export function retainJournalRunStateFrame(runStateFrames: JournalRunFrames, fra
   return original;
 }
 
-type StateWrite = Readonly<{revision: number; key: string}>;
-export const sameRunStateRow = (row: JournalRow | undefined, original: JournalRow, change?: StateWrite) => row !== undefined &&
+export const sameRunStateRow = (row: JournalRow | undefined, original: JournalRow) => row !== undefined &&
   Object.keys(row).length === Object.keys(original).length &&
-  Object.keys(row).every(key => row[key] === (change === undefined ? original[key] :
-    key === 'state_revision' ? change.revision : key === 'state_observation_key' ? change.key : original[key]));
+  Object.keys(row).every(key => row[key] === original[key]);
 const statePublicationAdvanced = (old: JournalRow, next: JournalRow) =>
   Number.isSafeInteger(old.state_revision) && (old.state_revision as number) >= 0 &&
   Number.isSafeInteger(next.state_revision) &&
@@ -1497,9 +1497,11 @@ export function createJournalRunStart({select, selectRef, reserve, reservePhysic
 }
 
 type AdmittedRunFrame = ReturnType<typeof admitJournalRunDefinitionRow>;
-type RunStateRequestControl = RequestIdentityRead & Parameters<typeof prepareInstalledRunStateObservation>[0];
+type RunStateRequestControl = RequestIdentityRead &
+  Parameters<typeof prepareInstalledRunStateObservation>[0] & Parameters<typeof issueInstalledRunControlObservation>[0];
 type RunStatePublicationControl = DefinitionControl & Readonly<{
   runDefinitionRunId(definition: RunDefinition): string;
+  executionFailureExplanation?: Parameters<typeof retainedBudgetFailureMessage>[4];
 }>;
 type StatePublicationRow = JournalRow & Readonly<{
   namespace_id: string; authority_scope_cid: string; run_definition_cid: string;
@@ -1529,80 +1531,70 @@ export function createJournalRunObservations(database: Pick<JournalSqlConnection
   {ensureOpen, transact, runStateFrames, retainRunStateFrame, readRunDefinitionRow, admitRunDefinitionRow,
     ownedOriginal, validLocalExecutionOwnerReceipt, originalLocalExecutionOwnerStopped}: RunObservationOwners,
   maxRunDefinitionWireBytes: number) {
-  function statusRow(frame: AdmittedRunFrame, requestControl: RunStateRequestControl,
-      publicationControl: RunStatePublicationControl): StatePublicationRow {
-    ensureOpen();
-    const retained = runStateFrames.get(frame);
-    if (retained === undefined || retained.requestControl !== requestControl ||
-        retained.publicationControl !== publicationControl) fail('ForeignRunStateObservation');
-    const expected = retained.row;
-    if (!Number.isSafeInteger(expected.state_revision) || (expected.state_revision as number) < 0 ||
-        expected.state_observation_key !== null &&
-          (typeof expected.state_observation_key !== 'string' || expected.state_observation_key.length === 0)) {
-      fail('ClientRequestJournalCorrupt');
-    }
-    return expected as StatePublicationRow;
-  }
-  function statusOriginal(frame: AdmittedRunFrame, requestControl: RunStateRequestControl,
-      publicationControl: RunStatePublicationControl) {
-    const row = statusRow(frame, requestControl, publicationControl);
-    return Object.freeze({runId: publicationControl.runDefinitionRunId(frame.runDefinition),
-      revision: row.state_revision, priorKey: row.state_observation_key});
-  }
-  function exactStatusRow(frame: AdmittedRunFrame, expected: StatePublicationRow,
-      requestControl: RunStateRequestControl) {
-    const row = readRunDefinitionRow(frame.ref, requestControl);
-    if (row === undefined || !sameRunStateRow(row, expected)) fail('RunStateObservationChanged');
-    return row as StatePublicationRow;
-  }
-  function commitStatus(frame: AdmittedRunFrame, expected: StatePublicationRow,
-      requestControl: RunStateRequestControl, revision: number, key: string) {
-    return transact('run_state_observation', 'ClientRunStateObservationUnknown',
-      error => (['RunStateObservationChanged', 'ClientRequestJournalCorrupt',
-        'ForeignRunStateObservation', 'MoonBitHostFailure'] as readonly (string | undefined)[])
-        .includes((error as ObservedFailure)?.code), () => {
-        const row = exactStatusRow(frame, expected, requestControl);
-        if (key !== row.state_observation_key) {
-          const result = database.prepare(`UPDATE client_requests SET
-            state_revision = ?, state_observation_key = ?
-            WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?
-              AND state_revision = ? AND state_observation_key IS ?`).run(
-            revision, key, row.namespace_id, row.authority_scope_cid,
-            row.run_definition_cid, row.state_revision, row.state_observation_key);
-          if (Number(result.changes) !== 1) fail('RunStateObservationChanged');
-        }
-        return undefined;
-      });
-  }
   return {
-    retainedRunStateRow: statusRow,
-    commitRunStateObservation(frame: AdmittedRunFrame, requestControl: RunStateRequestControl,
-        publicationControl: RunStatePublicationControl, revision: number, key: string) {
-      if (!Number.isSafeInteger(revision) || revision < 0 || key.length === 0)
-        fail('ClientRequestJournalCorrupt');
-      const original = statusRow(frame, requestControl, publicationControl);
-      if (original.state_observation_key === key) fail('RunStateObservationChanged');
-      return commitStatus(frame, original, requestControl, revision, key);
-    },
-    // A separate dispatch-cleanup operation still owns its terminal write.
-    publishRunState(frame: AdmittedRunFrame, state: Parameters<typeof prepareInstalledRunStateObservation>[1]['state'],
+    // Advance only published logical/control/availability facts. The same
+    // original accepted row, complete observation fence and confirmed COMMIT
+    // own this counter. Neither reading nor wall-clock time increments it.
+    publishRunState(frame: AdmittedRunFrame, state: Parameters<typeof retainedBudgetFailureMessage>[1],
       requestControl: RunStateRequestControl, publicationControl: RunStatePublicationControl) {
-      const expected = statusOriginal(frame, requestControl, publicationControl);
-      const projection = prepareInstalledRunStateObservation(requestControl, {
-        ...expected, state, control: {
+      ensureOpen();
+      const retained = runStateFrames.get(frame);
+      if (retained === undefined || retained.requestControl !== requestControl ||
+          retained.publicationControl !== publicationControl) fail('ForeignRunStateObservation');
+      const expected = retained.row;
+      if (!Number.isSafeInteger(expected.state_revision) || (expected.state_revision as number) < 0 ||
+          expected.state_observation_key !== null &&
+            (typeof expected.state_observation_key !== 'string' || expected.state_observation_key.length === 0)) {
+        fail('ClientRequestJournalCorrupt');
+      }
+      // The frame already admitted this complete original row. Reuse its
+      // typed Run/control facts, not a decode/encode/hash of identical bytes.
+      const control = issueInstalledRunControlObservation(requestControl, {
           revision: frame.revision,
           cancellationRequested: frame.cancellationRequested,
           physicallyUnstarted: frame.physicalStartReserved === false,
           preDispatchFailureConfirmed: frame.preDispatchFailureConfirmed,
           physicalCloseConfirmed: frame.physicalCloseConfirmed,
-        },
+        });
+      const runId = publicationControl.runDefinitionRunId(frame.runDefinition);
+      const originalMessage = retainedBudgetFailureMessage(expected.state_observation_key,
+        state, runId, control as Parameters<typeof retainedBudgetFailureMessage>[3], publicationControl.executionFailureExplanation);
+      const projection = prepareInstalledRunStateObservation(requestControl, {
+        state: {...state, ...(originalMessage === undefined ? {} : {
+          terminal_error: {...state.terminal_error, message: originalMessage},
+        }), control}, runId,
+        revision: expected.state_revision as number, priorKey: expected.state_observation_key,
       });
-      const original = statusRow(frame, requestControl, publicationControl);
-      const observed = exactStatusRow(frame, original, requestControl);
-      if (projection.key !== observed.state_observation_key) {
-        commitStatus(frame, original, requestControl, projection.revision, projection.key);
-      }
-      return projection.wire;
+      const currentRow = () => {
+        const row = readRunDefinitionRow(frame.ref, requestControl);
+        if (row === undefined || Object.keys(row).length !== Object.keys(expected).length ||
+            Object.keys(expected).some(key => row[key] !== expected[key])) {
+          fail('RunStateObservationChanged');
+        }
+        return row as StatePublicationRow;
+      };
+      // This read follows projection/callback work and is the unchanged
+      // observation's linearization point. No mutation means no write TX or
+      // COMMIT. Changed observations still use the original atomic CAS below.
+      const observed = currentRow();
+      if (projection.key === observed.state_observation_key) return projection.wire;
+      return transact('run_state_observation', 'ClientRunStateObservationUnknown',
+        error => (['RunStateObservationChanged', 'ClientRequestJournalCorrupt',
+          'ForeignRunStateObservation', 'MoonBitHostFailure'] as readonly (string | undefined)[])
+          .includes((error as ObservedFailure)?.code), () => {
+          const row = currentRow();
+          if (projection.key !== row.state_observation_key) {
+            const result = database.prepare(`UPDATE client_requests SET
+              state_revision = ?, state_observation_key = ?
+              WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?
+                AND state_revision = ? AND state_observation_key IS ?`).run(
+              projection.revision, projection.key, row.namespace_id, row.authority_scope_cid,
+              row.run_definition_cid, row.state_revision, row.state_observation_key);
+            if (Number(result.changes) !== 1) fail('RunStateObservationChanged');
+          }
+          // transaction.run exposes this value only after confirmed COMMIT.
+          return projection.wire;
+        });
     },
     // One observation frame for an already selected Run, not an authority
     // cache. Every call reads committed storage and checks connection health.

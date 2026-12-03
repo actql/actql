@@ -90,13 +90,17 @@ export async function openOrdinaryValuesPublisher(
     const capacity = Object.freeze({maxBytes: BigInt(configuration.capacityBytes),
       maxObjects: BigInt(configuration.maxObjects), maxReservations: BigInt(localSqliteFormat.ordinaryReservationLimit)});
     return Object.freeze({view, database: original, owner,
-      preparePayloadReader(requireCurrent: () => undefined) {
+      authorityInScope() {
+        assertOwnerCurrent();
+        return authorityCid;
+      },
+      preparePayloadReader(requireCurrent: () => undefined, transaction?: true) {
         assertOwnerCurrent();
         const child = state.preparePayloadReader(() => {
           requireCurrent();
           assertOwnerCurrent();
           return undefined;
-        });
+        }, transaction);
         let closed = false;
         let closingReader: Promise<boolean> | undefined;
         const close = () => {

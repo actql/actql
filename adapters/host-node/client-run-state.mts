@@ -1,33 +1,19 @@
-// Use the same Common status operation with the accepted client_requests
-// layout. This adapter only joins the Journal's nominal frame to its Store.
+// Observe the legacy client_requests layout through its original Journal CAS.
 import {authorizeRunStateRequest, inspectAuthorizedRunState} from
   '../host-common/run-state-access.mjs';
 import {observeOriginalClientRequestJournalCustody, type openClientRequestJournal} from './client-request-journal.mjs';
-import {sameRunStateRow} from './client-request-journal-records.mjs';
 import type {WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
 import type {RunStateRequest, RunStateService} from '../host-common/run-state-access.mjs';
 
-type Journal = Pick<ReturnType<typeof openClientRequestJournal>, 'lookupRunDefinition' |
-  'retainedRunStateRow' | 'commitRunStateObservation'>;
+type Journal = Pick<ReturnType<typeof openClientRequestJournal>, 'lookupRunDefinition' | 'publishRunState'>;
 type Frame = NonNullable<ReturnType<Journal['lookupRunDefinition']>>;
-type State = Partial<WireRunState>;
-type Row = ReturnType<Journal['retainedRunStateRow']>;
-type Original = Readonly<{frame: Frame; row: Row; runId: string; revision: bigint; priorKey: string | undefined}>;
+type State = Parameters<Journal['publishRunState']>[1];
 type Selection = Readonly<{
   journal: Journal;
-  requestControl: Parameters<Journal['retainedRunStateRow']>[1];
-  publicationControl: Parameters<Journal['retainedRunStateRow']>[2];
+  requestControl: Parameters<Journal['publishRunState']>[2];
+  publicationControl: Parameters<Journal['publishRunState']>[3];
 }>;
 type Evidence = Readonly<{state: State; current(): boolean}>;
-type Outcome = Readonly<{ok: boolean; wireOrCode: string; cause: unknown}>;
-type RequestStatusSource = Readonly<{
-  authorize(): void | Promise<void>;
-  read(): Original;
-  observe(original: Original, at: string): Promise<Readonly<{wire: string; current(): boolean}>>;
-  publish(original: Original, revision: number, key: string): void;
-  same(before: Original, after: Original, change?: Readonly<{revision: number; key: string}>): boolean;
-}>;
-type Runtime = Readonly<{clientNodeRequestStatusRun(source: RequestStatusSource): Promise<Outcome>}>;
 type Operation = Readonly<{
   ref: WireRunRef;
   original?: Frame;
@@ -39,37 +25,23 @@ type Operation = Readonly<{
 const failure = (code: string, cause?: unknown) => Object.assign(new Error(code, {cause}), {code});
 
 export function bindNodeRequestRunStatus({journal, requestControl, publicationControl}: Selection) {
-  const runtime = requestControl as unknown as Runtime;
   return async ({ref, original, authorize, observe, retain}: Operation): Promise<WireRunState> => {
-    if (typeof runtime.clientNodeRequestStatusRun !== 'function') {
+    for (let attempt = 0; attempt < 8; attempt++) {
       await authorize();
-      throw failure('RunStateObservationUnavailable');
+      const frame = journal.lookupRunDefinition(ref, requestControl, publicationControl, original);
+      if (frame === undefined) throw failure('RunStateAccessDenied');
+      try {
+        const evidence = await observe(frame, new Date().toISOString());
+        await authorize();
+        if (!evidence.current()) continue;
+        const wire = journal.publishRunState(frame, evidence.state, requestControl, publicationControl);
+        retain?.(frame);
+        return Object.freeze(JSON.parse(wire) as WireRunState);
+      } catch (cause) {
+        if ((cause as {code?: unknown} | undefined)?.code !== 'RunStateObservationChanged') throw cause;
+      }
     }
-    let latestFrame = original;
-    const result = await runtime.clientNodeRequestStatusRun({
-      authorize,
-      read: () => {
-        const frame = journal.lookupRunDefinition(ref, requestControl, publicationControl, latestFrame);
-        if (frame === undefined) throw failure('RunStateAccessDenied');
-        latestFrame = frame;
-        const row = journal.retainedRunStateRow(frame, requestControl, publicationControl);
-        return {frame, row, runId: publicationControl.runDefinitionRunId(frame.runDefinition),
-          revision: BigInt(row.state_revision), priorKey: row.state_observation_key ?? undefined};
-      },
-      observe: async ({frame}, at) => {
-        const observed = await observe(frame, at);
-        return {wire: JSON.stringify(observed.state), current: () => observed.current()};
-      },
-      publish: ({frame}, revision, key) => journal.commitRunStateObservation(frame, requestControl, publicationControl, revision, key),
-      same: (before, after, change) => sameRunStateRow(after.row, before.row, change),
-    });
-    if (!result.ok) {
-      if (result.wireOrCode === 'MoonBitHostFailure') throw failure(result.wireOrCode, result.cause);
-      if (result.cause !== undefined) throw result.cause;
-      throw failure(result.wireOrCode);
-    }
-    if (latestFrame !== undefined) retain?.(latestFrame);
-    return Object.freeze(JSON.parse(result.wireOrCode) as WireRunState);
+    throw failure('RunStateObservationUnstable');
   };
 }
 

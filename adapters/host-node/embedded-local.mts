@@ -3606,9 +3606,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
       const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
       let settling = false;
-      const authorized = () => {
+      const checkCurrent = () => {
         if (!settling) request.signal?.throwIfAborted();
         return hostConnection({...request, ref}) && readAuthorization.runCurrent(facts, facts) === true;
+      };
+      let admitted = false;
+      // The regular observation refreshes the live grant at its async and
+      // external boundaries. Work inside that synchronous loan uses its grant.
+      const authorized = settled === undefined ? () => {
+        if (!settling) request.signal?.throwIfAborted();
+        return admitted;
+      } : checkCurrent;
+      const authorize = async () => {
+        const allowed = await readAuthorization.run(facts, facts);
+        if (settled !== undefined) return allowed;
+        return admitted = allowed === true && checkCurrent();
       };
       const construction = (low: number, high: number): boolean => {
         const peak = journalNonnegativeI64([low, high]);
@@ -3641,9 +3653,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       try {
         return await readRunState({ref, current: authorized, fund, settled, readOnly,
           ...(settled === undefined ? {commonStatus: {signal: request.signal, release,
-            settle(issued) {settling = issued;}}} : {}),
-          authorize: () => readAuthorization.run(facts, facts),
+            settle(issued) {
+              if (issued && !(admitted = checkCurrent())) throw clientOperationError('RunStateAccessDenied');
+              settling = issued;
+            }, confirm() {
+              if (!(admitted = checkCurrent())) throw clientOperationError('RunStateAccessDenied');
+            }}} : {}),
+          authorize,
           observe(savedOriginal, retainedState, sample) {
+            if (settled === undefined && !(admitted = checkCurrent())) {
+              throw clientOperationError('RunStateAccessDenied');
+            }
             const at = sample === undefined ? now() : new Date(Number(sample)).toISOString();
             const observation = publication.withStoredPublicationObservation(ref, authorized, fund,
               (owner, view, _index, read, current, saved) => {
@@ -3661,7 +3681,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     const child = local.publisher.preparePayloadReader(() => {
                       if (authorized() !== true) throw clientOperationError('RunStateAccessDenied');
                       return undefined;
-                    });
+                    }, settled === undefined ? true : undefined);
                     physicalReaders.push(child);
                     const word = (index: number) => [words[index], words[index + 1]] as const;
                     try {
@@ -3683,7 +3703,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   throw clientOperationError('RunStateObservationUnavailable');
                 }
                 return Object.freeze({wire, manifest});
-              });
+              }, settled === undefined ? local.publisher.authorityInScope : undefined);
             if (observation.stored.kind !== 'found') {
               if (settled?.publicationCommitted) throw clientOperationError('RunStateObservationChanged');
               if (retainedState?.kind === 'terminal') {
