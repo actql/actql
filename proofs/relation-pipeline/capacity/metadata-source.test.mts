@@ -12,7 +12,7 @@ test('immutable name totals remain in the existing structural census', () => {
   for (const name of ['Fields', 'Schema']) {
     const record = census.sourceFields.find(item => item.struct === name);
     assert(record, `missing ${name} metadata owner`);
-    assert.equal(record.fieldTypes!.name_bytes, 'Int');
+    assert.equal(record.fieldTypes!.name_bytes, 'Int32');
   }
   assert.match(census.selectedCompletionMetadataScope, /not treated as zero-byte/);
 });
@@ -22,9 +22,13 @@ for (const [name, path] of [
   ['Schema', 'src/relation_schema/schema.mbt'],
 ]) {
   test(`${name} cached-word removal is rejected by the source census`, () => {
-    assert.throws(() => checkCensus(root, requested => {
-      const source = readFileSync(join(root, requested), 'utf8');
-      return requested === path ? source.replace(/^  name_bytes : Int\n/m, '') : source;
-    }), /Unreviewed state\/container field/);
+    const original = readFileSync(join(root, path), 'utf8');
+    const mutated = original.replace(/^  name_bytes : Int32\n/m, '');
+    assert.notEqual(mutated, original, `Missing mutation site for ${name}.name_bytes`);
+    assert.throws(
+      () => checkCensus(root, requested => requested === path
+        ? mutated : readFileSync(join(root, requested), 'utf8')),
+      new RegExp(`Unreviewed state/container field ${name}`, 'u'),
+    );
   });
 }
