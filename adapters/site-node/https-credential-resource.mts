@@ -3,8 +3,6 @@ import {types} from 'node:util';
 import {prepareGoogleServiceAccountAssertion, googleServiceAccountAssertionRequest}
   from './google-service-account-assertion.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeIsBoxedSome, runtimeIsBoxedNone, runtimeField}
-  from '../host-common/compiler-binding.generated.mjs';
 import {credentialInvocationBindingKeys} from
   '../host-common/credential-scope-fields.generated.mjs';
 import {installationPreparationSubjectKeys} from
@@ -587,14 +585,12 @@ function authenticationTokenReader(registration: AuthenticationRegistration, max
       limits.maxNodes, limits.maxDepth, Math.min(maxSecretBytes, limits.maxTokenBytes),
       limits.maxLifetimeSeconds, limits.maxScopes, limits.maxScopeBytes));
     const observed = scopes(original);
-    if (!runtimeIsBoxedSome(observed) && !runtimeIsBoxedNone(observed)) {
-      fail('RemoteCredentialAuthenticationResponseUnavailable');
-    }
-    // These observations never issue permissions. A present response scope may
-    // narrow the declaration, but cannot enlarge the original selected set.
-    if (runtimeIsBoxedSome(observed) &&
-        (runtimeField(observed, 0) as readonly string[]).some(scope => !registration.scopes.includes(scope))) {
-      fail('RemoteCredentialAuthenticationScopeMismatch');
+    if (observed !== undefined) {
+      if (!Array.isArray(observed)) fail('RemoteCredentialAuthenticationResponseUnavailable');
+      // Present response scopes may narrow the declared set.
+      if (observed.some(scope => !registration.scopes.includes(scope))) {
+        fail('RemoteCredentialAuthenticationScopeMismatch');
+      }
     }
     return Object.freeze({original, value: token(original), lifetimeSeconds: lifetime(original)});
   }});
