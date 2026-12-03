@@ -2,8 +2,8 @@
 fn keyed_relation_path_owner(
   graph : @lower.BoundPrepared,
   selector : @lower.BoundPrepared,
-  selector_step? : Int = 0,
-  body? : String = (
+  selector_step~ : Int32 = 0,
+  body~ : String = (
     #|[{"from":"g","traverse":{"start":{"from":"seeds","id":"key"},"path_mode":"trail","hops":[{"direction":"out","edge_types":["R"]},{"direction":"out","edge_types":["R"]}],"emit":"paths"}}]
   ),
 ) -> @lower.BoundPrepared {
@@ -294,7 +294,7 @@ test "keyed TRAIL retains exact Graph and Relation selector owners through stop 
         },
       )
       for row in 0..<(if empty { 0 } else { 2 }) {
-        let edge = fn(key : Int) {
+        let edge = fn(key : Int32) {
           "{\"definition\":\"E\",\"domain\":\"" +
           domain +
           "\",\"key\":[" +
@@ -351,7 +351,7 @@ test "keyed TRAIL retains exact Graph and Relation selector owners through stop 
         assert_true(
           start(@bounded.control(), [selector], 3, 0)
           is Err(
-            @local_sga.TraversePathIssue(@local_sga.TraversePathsWorkspaceLimit)
+            @local_sga.TraversePathIssue(@local_sga.TraversePathsWorkspaceLimit),
           ),
         )
         let exact = start(@bounded.control(), [selector], 3, 1).unwrap()
@@ -368,7 +368,7 @@ test "keyed TRAIL retains exact Graph and Relation selector owners through stop 
         assert_true(
           finish_traverse(short, spent_work=Some(spent))
           is Err(
-            @local_sga.TraversePathIssue(@local_sga.TraversePathsWorkLimit)
+            @local_sga.TraversePathIssue(@local_sga.TraversePathsWorkLimit),
           ),
         )
         assert_eq(spent.val, 2L)

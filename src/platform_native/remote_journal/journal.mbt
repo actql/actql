@@ -8,7 +8,7 @@ pub(all) enum NativeRemoteJournalIssue {
   TransactionCommit(@sqlite.NativeSqliteJournalCommitFailure)
   TransactionStop(
     NativeRemoteJournalIssue?,
-    @sqlite.NativeSqliteTransactionStopFailure
+    @sqlite.NativeSqliteTransactionStopFailure,
   )
   Protocol(@remote.DispatchIssue)
   StaleSiteBinding
@@ -17,7 +17,7 @@ pub(all) enum NativeRemoteJournalIssue {
   InitializationCleanupPending(
     NativeRemoteJournalIssue?,
     NativeRemoteJournalIssue,
-    CoordinatorInitializationCleanup
+    CoordinatorInitializationCleanup,
   )
 }
 
@@ -25,6 +25,7 @@ pub(all) enum NativeRemoteJournalIssue {
 /// The outcome of an exclusive start claim for one dispatch attempt. Only
 /// `Won` and `AlreadyMine` let the claimant begin execution; any other side
 /// must not execute and reconciles the durable record instead.
+#derive(Eq, Debug)
 pub(all) enum NativeRemoteStartClaim {
   /// This claimant just recorded the start.
   Won
@@ -36,7 +37,7 @@ pub(all) enum NativeRemoteStartClaim {
   LostTo(String)
   /// Cancellation won the same Accepted state first.
   Cancelled
-} derive(Eq, Debug)
+}
 
 ///|
 #warnings("-struct_never_constructed")

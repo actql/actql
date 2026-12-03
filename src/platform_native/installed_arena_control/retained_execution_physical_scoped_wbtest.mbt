@@ -29,7 +29,7 @@ fn retained_execution_physical_work(
   host : InstalledArenaHost,
   execution : InstalledArenaRetainedExecution,
   page : Int64,
-  retained : Ref[Array[Int]?],
+  retained : Ref[Array[Int32]?],
   snapshot : Ref[@resources.LedgerUsage?],
 ) -> Unit raise {
   assert_true(
@@ -91,7 +91,7 @@ fn retained_execution_physical_work(
 }
 
 ///|
-fn retained_execution_physical_case(failed_entry? : Bool = false) -> Unit raise {
+fn retained_execution_physical_case(failed_entry~ : Bool = false) -> Unit raise {
   // Selected same-provider diagnostic only. These numbers do not select an
   // installed candidate, prove a complete Run quote or issue normal funding.
   let root = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
@@ -181,7 +181,7 @@ fn retained_execution_physical_case(failed_entry? : Bool = false) -> Unit raise 
     .retained_execution_value("scope normal original prepared"),
     @bootstrap.BackedReadUnentered,
   )
-  let retained : Ref[Array[Int]?] = Ref(None)
+  let retained : Ref[Array[Int32]?] = Ref(None)
   let snapshot : Ref[@resources.LedgerUsage?] = Ref(None)
   retained_execution_physical_work(host, execution, page, retained, snapshot)
   assert_true(

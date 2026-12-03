@@ -3,9 +3,9 @@
 /// Abstract and immutable: callers cannot forge a text/count pair.
 struct EncodedDocument {
   text : String
-  bytes : Int
-  nodes : Int
-  depth : Int
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
 }
 
 ///|
@@ -25,13 +25,13 @@ pub fn document_text(value : EncodedDocument) -> String {
 }
 
 ///|
-pub fn document_bytes(value : EncodedDocument) -> Int {
+pub fn document_bytes(value : EncodedDocument) -> Int32 {
   value.bytes
 }
 
 ///|
 /// Original completed writer facts, without scanning, encoding or parsing.
-pub fn document_usage(value : EncodedDocument) -> (Int, Int, Int) {
+pub fn document_usage(value : EncodedDocument) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.depth)
 }
 
@@ -70,10 +70,10 @@ pub fn emit_document(
 // documents and text-free compiler measurements. This helper issues no text.
 fn reserve_document_extent(
   w : Writer,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  shape? : EncodingConstructionGeometry? = None,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  shape~ : EncodingConstructionGeometry? = None,
 ) -> Unit raise EncodeFailure {
   active(w)
   if nodes > w.remaining_nodes || depth > w.max_depth - w.frames.length() {
@@ -98,7 +98,7 @@ fn reserve_document_extent(
 /// The caller retains the same original serializer and its measured subtree.
 pub fn emit_measurement(
   w : Writer,
-  measurement : (Int, Int, Int),
+  measurement : (Int32, Int32, Int32),
 ) -> Unit raise EncodeFailure {
   active(w)
   guard w.output is MeasureOutput ||

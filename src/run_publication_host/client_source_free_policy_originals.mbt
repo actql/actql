@@ -8,7 +8,7 @@
 /// this finite source-free alternative.
 pub fn encode_client_source_free_policy_originals(
   policy : @publication.CapturedEffectDependencyBody,
-  before_wire? : ((Int, Int, Int) -> Bool)? = None,
+  before_wire~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientRunPolicyOriginalsIssue] {
   let cid = @publication.captured_effect_dependency_body_cid(policy)
   let wire = @publication.captured_effect_dependency_body_json(policy)

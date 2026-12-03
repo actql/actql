@@ -6,7 +6,7 @@ test "a static label does not supply the missing admitted Graph producer" {
   ).unwrap()
   assert_true(
     exact_unresolved_relation(
-      compile(parsed, fixture_context(), construction_limits()),
+      @query_program.compile(parsed, fixture_context(), construction_limits()),
       [("g", false)],
     ),
   )

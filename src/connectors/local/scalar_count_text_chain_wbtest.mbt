@@ -1,6 +1,6 @@
 ///|
 fn scalar_count_text_chain_fixture(
-  recursive? : Bool = false,
+  recursive~ : Bool = false,
 ) -> (
   @execution.GeneratedSequence,
   @execution.ProducerRead,

@@ -258,7 +258,7 @@ pub fn[E] ClientJournalOriginalDataStamp::observe_installation_rows_in_read(
   returned : Int64,
   observe : () -> Result[Unit, E],
   lost : E,
-  epoch_pinned? : Bool = false,
+  epoch_pinned~ : Bool = false,
 ) -> Result[Unit, E] {
   guard reader > 0L && returned >= 0L && returned < reader && self.is_current() else {
     return Err(lost)

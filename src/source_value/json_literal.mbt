@@ -98,7 +98,7 @@ fn json_number_decimal_key(text : String) -> (Bool, String, Int64) {
 ///|
 fn Parser::check_json_number_precision(
   self : Parser,
-  start : Int,
+  start : Int32,
   value : Double,
   path : Array[PathSegment],
 ) -> Unit raise ParseAbort {

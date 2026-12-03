@@ -7,10 +7,11 @@ struct RunEvidenceValue {
   identity : String
   wire : String
   value : @json.CanonicalValue
-  wire_usage : (Int, Int, Int)?
+  wire_usage : (Int32, Int32, Int32)?
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunEvidenceValueIssue {
   UnknownRunEvidence
   RunEvidenceInvalidLimits
@@ -22,7 +23,7 @@ pub(all) enum RunEvidenceValueIssue {
   RunEvidenceEncoding
   RunEvidenceReferenceMismatch(String)
   RunEvidenceContract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn run_evidence_identity_field(name : String) -> String? {
@@ -70,9 +71,9 @@ fn run_evidence_value(
   name : String,
   identity_field : String,
   value : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   if name == "source_evidence" &&
     !completed_file_listing_reports_consistent(value, max_wire_bytes) {
@@ -111,9 +112,9 @@ fn run_evidence_value(
 pub fn seal_run_evidence_value(
   name : String,
   body_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   seal_run_evidence_value_with_identity(
     name, body_wire, max_wire_bytes, max_nodes, max_depth, @json.cid_value,
@@ -126,10 +127,10 @@ pub fn seal_run_evidence_value(
 fn seal_run_evidence_value_with_identity(
   name : String,
   body_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  identify : (@json.CanonicalValue, Int, Int, Int) -> String raise @encode.EncodeFailure,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  identify : (@json.CanonicalValue, Int32, Int32, Int32) -> String raise @encode.EncodeFailure,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   guard run_evidence_identity_field(name) is Some(identity_field) else {
     return Err(UnknownRunEvidence)
@@ -163,10 +164,10 @@ fn seal_run_evidence_value_with_identity(
 pub fn seal_typed_run_evidence_value(
   name : String,
   body : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   guard run_evidence_identity_field(name) is Some(identity_field) else {
     return Err(UnknownRunEvidence)
@@ -201,11 +202,16 @@ fn seal_original_run_evidence_body(
   name : String,
   identity_field : String,
   body : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  identify : (@json.CanonicalValue, Int, Int, Int) -> String raise @encode.EncodeFailure,
-  encode : (@json.CanonicalValue, Int, Int, Int) -> (String, Int, Int, Int) raise @encode.EncodeFailure,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  identify : (@json.CanonicalValue, Int32, Int32, Int32) -> String raise @encode.EncodeFailure,
+  encode : (@json.CanonicalValue, Int32, Int32, Int32) -> (
+    String,
+    Int32,
+    Int32,
+    Int32,
+  ) raise @encode.EncodeFailure,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   if @json.object_field(body, identity_field) is Some(_) {
     return Err(RunEvidenceIdentityAlreadyPresent)
@@ -259,9 +265,9 @@ fn seal_original_run_evidence_body(
 pub fn admit_run_evidence_value(
   name : String,
   complete_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   guard run_evidence_identity_field(name) is Some(identity_field) else {
     return Err(UnknownRunEvidence)
@@ -328,7 +334,7 @@ pub fn run_evidence_value_json(value : RunEvidenceValue) -> String {
 /// Original final-encoder dimensions, without parsing, hashing or authority.
 pub fn run_evidence_value_wire_usage(
   value : RunEvidenceValue,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   value.wire_usage
 }
 
@@ -350,9 +356,9 @@ pub fn interactive_logical_map_original(
 /// pair. The caller selects explicit bounds for this indivisible document.
 pub fn run_evidence_value_document(
   value : RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @encode.EncodedDocument raise @encode.EncodeFailure {
   let writer = @encode.writer(max_bytes, max_nodes, max_depth)
   @json.emit_value(value.value, writer)
@@ -365,9 +371,9 @@ pub fn run_evidence_value_document(
 pub fn issue_run_invocation(
   template : RunEvidenceValue,
   observation : RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, RunEvidenceValueIssue] {
   // Model observations require exact, complete call-slot matching first.
   // The generic source-only issuer cannot authorize this dedicated field.
@@ -388,9 +394,9 @@ pub fn issue_run_invocation(
 fn issue_run_invocation_owned(
   template : RunEvidenceValue,
   observation : RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, RunEvidenceValueIssue] {
   if template.name != "bound_invocation_template" ||
     observation.name != "observation_set" {
@@ -443,9 +449,9 @@ fn contract_string_from_value(
 /// hash or emit the retained value again.
 pub fn run_evidence_value_fits(
   value : RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard value.wire_usage is Some((bytes, nodes, depth)) else { return false }
   max_wire_bytes >= 1 &&
@@ -464,9 +470,9 @@ pub fn run_evidence_value_fits(
 pub fn admit_interactive_run_evidence_value(
   name : String,
   complete : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   if !generated_interactive_protocol_schema(name) {
     return Err(UnknownRunEvidence)

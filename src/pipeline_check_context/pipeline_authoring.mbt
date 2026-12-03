@@ -3,25 +3,25 @@ pub enum PipelineAuthoringIssue {
   InvalidLimits
   BudgetExceeded
   ExpressionSlots(@pipeline.ExpressionSlotIssue)
-  UnsupportedOperation(Int)
-  ForeignValues(Int)
-  PendingExpression(Int, @typing.Obligation)
-  PendingOperation(Int, @pipeline.OperationObligations, Int)
+  UnsupportedOperation(Int32)
+  ForeignValues(Int32)
+  PendingExpression(Int32, @typing.Obligation)
+  PendingOperation(Int32, @pipeline.OperationObligations, Int32)
 }
 
 ///|
 pub struct AuthoringRuntimeRequirement {
-  step : Int
+  step : Int32
   owner : @pipeline.OperationObligations
-  index : Int
+  index : Int32
   priv group_rule : GroupExecutionRule?
 }
 
 ///|
 priv struct AuthoringOrderRequirement {
-  step : Int
+  step : Int32
   owner : @pipeline.OperationObligations
-  index : Int
+  index : Int32
   demand : @pipeline.OperationOrderDemand
 }
 
@@ -33,7 +33,7 @@ struct PipelineAuthoringClosure {
   runtime : Array[AuthoringRuntimeRequirement]
   resources : Array[AuthoringValuesPublicationCheck]
   orders : Array[AuthoringOrderRequirement]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -47,9 +47,9 @@ pub fn close_pipeline_authoring(
   profiles : PipelineOperationProfileChecks,
   capacity : @environment.Capacity,
   resources : Array[AuthoringValuesPublicationCheck],
-  max_work : Int,
-  max_slots : Int,
-  max_requirements : Int,
+  max_work : Int32,
+  max_slots : Int32,
+  max_requirements : Int32,
 ) -> Result[PipelineAuthoringClosure, PipelineAuthoringIssue] {
   if max_work < 0 || max_slots < 0 || max_requirements < 0 {
     return Err(InvalidLimits)
@@ -60,7 +60,7 @@ pub fn close_pipeline_authoring(
     return Err(BudgetExceeded)
   }
   work += 1
-  let by_step : Map[Int, AuthoringValuesPublicationCheck] = Map([])
+  let by_step : Map[Int32, AuthoringValuesPublicationCheck] = Map([])
   if resources.length() > max_work - work {
     return Err(BudgetExceeded)
   }
@@ -211,14 +211,14 @@ pub fn pipeline_authoring_expressions(
 ///|
 pub fn pipeline_authoring_runtime_count(
   value : PipelineAuthoringClosure,
-) -> Int {
+) -> Int32 {
   value.runtime.length()
 }
 
 ///|
 pub fn pipeline_authoring_runtime_at(
   value : PipelineAuthoringClosure,
-  index : Int,
+  index : Int32,
 ) -> AuthoringRuntimeRequirement? {
   value.runtime.get(index)
 }
@@ -233,19 +233,21 @@ pub fn authoring_runtime_group_rule(
 }
 
 ///|
-pub fn pipeline_authoring_work(value : PipelineAuthoringClosure) -> Int {
+pub fn pipeline_authoring_work(value : PipelineAuthoringClosure) -> Int32 {
   value.work
 }
 
 ///|
-pub fn pipeline_authoring_values_count(value : PipelineAuthoringClosure) -> Int {
+pub fn pipeline_authoring_values_count(
+  value : PipelineAuthoringClosure,
+) -> Int32 {
   value.resources.length()
 }
 
 ///|
 pub fn pipeline_authoring_values_at(
   value : PipelineAuthoringClosure,
-  index : Int,
+  index : Int32,
 ) -> AuthoringValuesPublicationCheck? {
   value.resources.get(index)
 }

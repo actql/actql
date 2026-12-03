@@ -45,7 +45,7 @@ pub fn NativeLocalHostConnection::install_initial_effect_reviewer(
   principal : String,
   connection : String,
   host_configuration_file : String,
-  signer_name? : String? = None,
+  signer_name~ : String? = None,
 ) -> Result[
   NativeLocalInstalledEffectReviewer,
   NativeLocalEffectReviewerBindingIssue,
@@ -102,7 +102,7 @@ pub fn NativeLocalHostConnection::bind_initial_effect_reviewer(
   request : @host.ClientRequestIdentity,
   approval_scope : @resident.ResidentOriginalEffectApprovalScope,
   now : () -> Double,
-  signer_name? : String? = None,
+  signer_name~ : String? = None,
 ) -> Result[
   NativeLocalEffectReviewerBinding,
   NativeLocalEffectReviewerBindingIssue,

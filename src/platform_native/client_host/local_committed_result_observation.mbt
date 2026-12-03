@@ -23,7 +23,7 @@ fn local_committed_result_observation(
   authority_scope_cid : String,
   run_definition_cid : String,
   result_name : String,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[
   @publication_store.NativeCommittedResult?,
   NativeClientRunJournalIssue,

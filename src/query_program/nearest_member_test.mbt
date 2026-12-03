@@ -2,7 +2,7 @@
 // Independent complete machine input uses the declared common NEAREST member.
 // The source variants must change neither the score type nor KEEP correspondence.
 // Three visible KEEP/result slots reserve pipe expression slot 3.
-fn nearest_member_control(nested? : Bool = false) -> @program.Program {
+fn nearest_member_control(nested~ : Bool = false) -> @program.Program {
   let expression = if nested {
     (
       #|{"property":{"value":{"property":{"value":{"field":"neighbor"},"name":"query_key"}},"name":"request_id"}}
@@ -113,11 +113,11 @@ test "NEAREST member binding leaves unknown members to ordinary checking" {
           Program(
             Pipeline(
               _,
-              { kind: Operation(Expression(UnknownField("MISSING"))), .. }
-            )
-          )
-        )
-      )
+              { kind: Operation(Expression(UnknownField("MISSING"))), .. },
+            ),
+          ),
+        ),
+      ),
     ),
   )
 }

@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { checkCore } from './source.mjs';
-const pin = JSON.parse(readFileSync(new URL('../../../../toolchain.json', import.meta.url), 'utf8'));
+import { checkCompiler, checkCore } from './source.mjs';
 assert(process.env.MOON_HOME, 'Set the pinned MOON_HOME');
-checkCore(process.env.MOON_HOME + '/lib/core', pin);
+checkCompiler(process.env.MOON_HOME);
+checkCore(process.env.MOON_HOME + '/lib/core');
 const leanPin = readFileSync(new URL('../../../relation-capacity/lean-toolchain', import.meta.url), 'utf8').trim();
 const version = spawnSync('lean', ['--short-version'], { encoding: 'utf8' });
 assert.equal(version.status, 0); assert.equal(version.stdout.trim(), leanPin.split(':v')[1]);

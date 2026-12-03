@@ -1,27 +1,30 @@
 ///|
 fn wiring_fixture() -> (
   @parameters.Source,
-  Array[StagePorts],
-  Array[AttachedImports],
+  Array[@stage_results.StagePorts],
+  Array[@stage_results.AttachedImports],
 ) {
   let (source, producer, ports) = import_fixture()
-  let owner = bind_ports(producer, ports).unwrap()
-  let cap : ImportLimits = {
+  let owner = @stage_results.bind_ports(producer, ports).unwrap()
+  let cap : @stage_results.ImportLimits = {
     max_work: 1000,
     max_imports: 100,
     max_text_bytes: 10000,
   }
-  let initial = attach_imports(
-    resolve_imports(source, 0, [], cap).unwrap(),
+  let initial = @stage_results.attach_imports(
+    @stage_results.resolve_imports(source, 0, [], cap).unwrap(),
     producer,
     max_work=1000,
   ).unwrap()
-  let resolved = resolve_imports(source, 1, [owner], cap).unwrap()
+  let resolved = @stage_results.resolve_imports(source, 1, [owner], cap).unwrap()
   let inputs = []
-  for i in 0..<import_count(resolved) {
-    let entry = import_at(resolved, i).unwrap()
+  for i in 0..<@stage_results.import_count(resolved) {
+    let entry = @stage_results.import_at(resolved, i).unwrap()
     inputs.push(
-      (input_name(entry), @pipeline.ProducedInput(input_producer(entry))),
+      (
+        @stage_results.input_name(entry),
+        @pipeline.ProducedInput(@stage_results.input_producer(entry)),
+      ),
     )
   }
   let body = @decode.open_object(
@@ -41,18 +44,18 @@ fn wiring_fixture() -> (
     max_pointer_units: 10000,
     max_direct_text_bytes: 10000,
   }).unwrap()
-  let attached = attach_imports(resolved, stage, max_work=1000).unwrap()
+  let attached = @stage_results.attach_imports(resolved, stage, max_work=1000).unwrap()
   let checked = @results.check(
     pipeline,
     @decode.required(body, "results").unwrap(),
     limits(),
   ).unwrap()
-  let consumer = bind_ports(stage, import_ports(checked)).unwrap()
+  let consumer = @stage_results.bind_ports(stage, import_ports(checked)).unwrap()
   (source, [owner, consumer], [initial, attached])
 }
 
 ///|
-fn wiring_limits() -> WiringLimits {
+fn wiring_limits() -> @stage_results.WiringLimits {
   {
     max_work: 1000000,
     max_text_bytes: 1000000,
@@ -64,32 +67,50 @@ fn wiring_limits() -> WiringLimits {
 ///|
 test "whole Program Result wiring preserves root export ownership and cumulative budgets" {
   let (source, stages, attached) = wiring_fixture()
-  let wired = wire_results(source, stages, attached, wiring_limits()).unwrap()
-  assert_true(physical_equal(wiring_source(wired), source))
+  let wired = @stage_results.wire_results(
+    source,
+    stages,
+    attached,
+    wiring_limits(),
+  ).unwrap()
+  assert_true(physical_equal(@stage_results.wiring_source(wired), source))
   for i in 0..<2 {
-    assert_true(physical_equal(wiring_stage_at(wired, i).unwrap(), stages[i]))
     assert_true(
-      physical_equal(wiring_imports_at(wired, i).unwrap(), attached[i]),
+      physical_equal(
+        @stage_results.wiring_stage_at(wired, i).unwrap(),
+        stages[i],
+      ),
+    )
+    assert_true(
+      physical_equal(
+        @stage_results.wiring_imports_at(wired, i).unwrap(),
+        attached[i],
+      ),
     )
   }
-  assert_eq(export_count(wired), 1)
-  let exported = export_at(wired, 0).unwrap()
-  assert_eq(export_name(exported), "out")
-  assert_true(physical_equal(export_stage(exported), stages[1]))
+  assert_eq(@stage_results.export_count(wired), 1)
+  let exported = @stage_results.export_at(wired, 0).unwrap()
+  assert_eq(@stage_results.export_name(exported), "out")
+  assert_true(physical_equal(@stage_results.export_stage(exported), stages[1]))
   assert_true(
     physical_equal(
-      export_port(exported),
-      @results.lookup_port(stage_port_publications(stages[1]), "r").unwrap(),
+      @stage_results.export_port(exported),
+      @results.lookup_port(
+        @stage_results.stage_port_publications(stages[1]),
+        "r",
+      ).unwrap(),
     ),
   )
-  let (work, text) = wiring_usage(wired)
-  let exact : WiringLimits = {
+  let (work, text) = @stage_results.wiring_usage(wired)
+  let exact : @stage_results.WiringLimits = {
     max_work: work,
     max_text_bytes: text,
     max_imports: 2,
     max_exports: 1,
   }
-  assert_true(wire_results(source, stages, attached, exact) is Ok(_))
+  assert_true(
+    @stage_results.wire_results(source, stages, attached, exact) is Ok(_),
+  )
   for
     cap in [
       { ..exact, max_work: work - 1, },
@@ -98,33 +119,44 @@ test "whole Program Result wiring preserves root export ownership and cumulative
       { ..exact, max_exports: 0, },
     ] {
     assert_true(
-      wire_results(source, stages, attached, cap) is Err(BudgetExceeded),
+      @stage_results.wire_results(source, stages, attached, cap)
+      is Err(BudgetExceeded),
     )
   }
   assert_true(
-    wire_results(source, [stages[0]], attached, exact)
+    @stage_results.wire_results(source, [stages[0]], attached, exact)
     is Err(StageCountMismatch),
   )
   assert_true(
-    wire_results(source, [stages[1], stages[0]], attached, wiring_limits())
+    @stage_results.wire_results(
+      source,
+      [stages[1], stages[0]],
+      attached,
+      wiring_limits(),
+    )
     is Err(ForeignStage(0)),
   )
   let (_, other_stages, _) = wiring_fixture()
   assert_true(
-    wire_results(source, other_stages, attached, wiring_limits())
+    @stage_results.wire_results(source, other_stages, attached, wiring_limits())
     is Err(ForeignStage(0)),
   )
   // A new wrapper around the same checked owners is harmless; replacing the
   // actual publications that the consumer retained is not.
-  let replacement = bind_ports(
-    stage_port_source(stages[0]),
-    stage_port_publications(stages[0]),
+  let replacement = @stage_results.bind_ports(
+    @stage_results.stage_port_source(stages[0]),
+    @stage_results.stage_port_publications(stages[0]),
   ).unwrap()
   assert_true(
-    wire_results(source, [replacement, stages[1]], attached, wiring_limits())
+    @stage_results.wire_results(
+      source,
+      [replacement, stages[1]],
+      attached,
+      wiring_limits(),
+    )
     is Ok(_),
   )
-  let producer_stage = stage_port_source(stages[0])
+  let producer_stage = @stage_results.stage_port_source(stages[0])
   let producer_body = @decode.open_object(
     @syntax.stage_body(@parameters.stage_at(source, 0).unwrap()),
   ).unwrap()
@@ -133,19 +165,30 @@ test "whole Program Result wiring preserves root export ownership and cumulative
     @decode.required(producer_body, "results").unwrap(),
     limits(),
   ).unwrap()
-  let substituted = bind_ports(producer_stage, import_ports(rechecked)).unwrap()
+  let substituted = @stage_results.bind_ports(
+    producer_stage,
+    import_ports(rechecked),
+  ).unwrap()
   assert_true(
-    wire_results(source, [substituted, stages[1]], attached, wiring_limits())
+    @stage_results.wire_results(
+      source,
+      [substituted, stages[1]],
+      attached,
+      wiring_limits(),
+    )
     is Err(ForeignProducer(1, _)),
   )
   assert_true(
-    wire_results(source, stages, attached, { ..exact, max_work: -1, })
+    @stage_results.wire_results(source, stages, attached, {
+      ..exact,
+      max_work: -1,
+    })
     is Err(InvalidLimits),
   )
   stages.clear()
   attached.clear()
-  assert_true(wiring_stage_at(wired, 1) is Some(_))
-  assert_true(wiring_imports_at(wired, 1) is Some(_))
-  assert_true(export_at(wired, -1) is None)
-  assert_true(export_at(wired, 1) is None)
+  assert_true(@stage_results.wiring_stage_at(wired, 1) is Some(_))
+  assert_true(@stage_results.wiring_imports_at(wired, 1) is Some(_))
+  assert_true(@stage_results.export_at(wired, -1) is None)
+  assert_true(@stage_results.export_at(wired, 1) is None)
 }

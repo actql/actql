@@ -42,7 +42,7 @@ test "IN UNNEST matches a complete independent ordinary Program" {
       fail("independent array parameter Program needs no acquisition")
     Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT 2 IN UNNEST(@xs) AS included, 2 NOT IN UNNEST(@xs) AS excluded",
       syntax_limits(),
@@ -75,7 +75,7 @@ test "IN UNNEST preserves common parameter validation instead of substituting a 
     "SELECT 2 IN UNNEST(@xs) AS included",
     syntax_limits(),
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     query,
     {
       ..fixture_context(),
@@ -107,7 +107,7 @@ test "IN UNNEST preserves common parameter validation instead of substituting a 
       msg=value,
     )
   }
-  let undeclared = compile(
+  let undeclared = @query_program.compile(
     query,
     { ..fixture_context(), inputs: [], },
     construction_limits(),

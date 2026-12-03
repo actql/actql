@@ -14,7 +14,7 @@ struct RemoteHolderTerminalReport {
 pub fn prepare_remote_holder_terminal_report(
   root : DispatchRequest,
   requests : Array[DispatchRequest],
-  maximum : Int,
+  maximum : Int32,
 ) -> Result[RemoteHolderTerminalReport, DispatchIssue] {
   if maximum <= 0 || requests.is_empty() {
     return Err(InvalidDispatch)
@@ -77,7 +77,7 @@ pub fn prepare_remote_holder_terminal_report(
 /// permission or evidence that the remote physical operation was performed.
 pub fn admit_remote_holder_terminal_report_json(
   body : String,
-  maximum : Int,
+  maximum : Int32,
 ) -> Result[RemoteHolderTerminalReport, DispatchIssue] {
   if maximum <= 0 {
     return Err(InvalidDispatch)
@@ -137,6 +137,13 @@ pub fn remote_holder_terminal_report_requests(
   report : RemoteHolderTerminalReport,
 ) -> Array[DispatchRequest] {
   report.requests.copy()
+}
+
+///|
+pub fn remote_holder_terminal_report_requests_fixed(
+  report : RemoteHolderTerminalReport,
+) -> FixedArray[DispatchRequest] {
+  FixedArray::from_array(report.requests)
 }
 
 ///|

@@ -1,16 +1,17 @@
 ///|
 pub(all) struct UpdateCandidateLimits {
-  max_fields : Int
-  max_comparison_work : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
-  max_value_depth : Int
-  max_statement_bytes : Int
-  max_body_bytes : Int
-  max_body_nodes : Int
+  max_fields : Int32
+  max_comparison_work : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
+  max_value_depth : Int32
+  max_statement_bytes : Int32
+  max_body_bytes : Int32
+  max_body_nodes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UpdateCandidateIssue {
   InvalidLimits
   Limit
@@ -21,7 +22,7 @@ pub(all) enum UpdateCandidateIssue {
   DifferentBeforeImageKey
   UnsupportedWriteType(String, String)
   InvalidValue(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Parameterized request DATA from one metadata observation. This is neither
@@ -39,13 +40,13 @@ pub struct UpdateCandidate {
 
 ///|
 priv struct UpdateBudget {
-  mut comparison : Int
-  mut nodes : Int
-  mut text : Int
-  depth : Int
-  body_ceiling : Int
-  json_node_ceiling : Int
-  mut sql_left : Int
+  mut comparison : Int32
+  mut nodes : Int32
+  mut text : Int32
+  depth : Int32
+  body_ceiling : Int32
+  json_node_ceiling : Int32
+  mut sql_left : Int32
   sql : StringBuilder
   bindings : Array[(String, String)]
 }

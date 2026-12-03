@@ -91,29 +91,41 @@ fn import_ports(checked : @results.CheckedResults) -> @results.ResultPorts {
 ///|
 test "Result imports retain repeated named ports and source-bound downstream steps" {
   let (source, stage, ports) = import_fixture()
-  let owner = bind_ports(stage, ports).unwrap()
+  let owner = @stage_results.bind_ports(stage, ports).unwrap()
   let supplied = [owner]
-  let result = resolve_imports(source, 1, supplied, {
+  let result = @stage_results.resolve_imports(source, 1, supplied, {
     max_work: 100,
     max_imports: 10,
     max_text_bytes: 1000,
   }).unwrap()
   supplied.clear()
-  assert_true(physical_equal(import_source(result), source))
-  assert_eq(import_stage(result), 1)
-  assert_eq(import_count(result), 2)
-  let first = import_at(result, 0).unwrap()
-  let second = import_at(result, 1).unwrap()
-  assert_true(physical_equal(input_port(first), input_port(second)))
-  assert_true(physical_equal(input_stage(first), owner))
-  assert_true(physical_equal(stage_port_source(owner), stage))
-  assert_true(physical_equal(stage_port_publications(owner), ports))
-  assert_true(input_name(first) != input_name(second))
+  assert_true(physical_equal(@stage_results.import_source(result), source))
+  assert_eq(@stage_results.import_stage(result), 1)
+  assert_eq(@stage_results.import_count(result), 2)
+  let first = @stage_results.import_at(result, 0).unwrap()
+  let second = @stage_results.import_at(result, 1).unwrap()
+  assert_true(
+    physical_equal(
+      @stage_results.input_port(first),
+      @stage_results.input_port(second),
+    ),
+  )
+  assert_true(physical_equal(@stage_results.input_stage(first), owner))
+  assert_true(physical_equal(@stage_results.stage_port_source(owner), stage))
+  assert_true(
+    physical_equal(@stage_results.stage_port_publications(owner), ports),
+  )
+  assert_true(
+    @stage_results.input_name(first) != @stage_results.input_name(second),
+  )
   let inputs = []
-  for i in 0..<import_count(result) {
-    let entry = import_at(result, i).unwrap()
+  for i in 0..<@stage_results.import_count(result) {
+    let entry = @stage_results.import_at(result, i).unwrap()
     inputs.push(
-      (input_name(entry), @pipeline.ProducedInput(input_producer(entry))),
+      (
+        @stage_results.input_name(entry),
+        @pipeline.ProducedInput(@stage_results.input_producer(entry)),
+      ),
     )
   }
   let body = @decode.open_object(
@@ -135,17 +147,29 @@ test "Result imports retain repeated named ports and source-bound downstream ste
     max_direct_text_bytes: 10000,
   }
   let consumer = @parameters.collect(source, 1, pipeline, collection_limits).unwrap()
-  let attached = attach_imports(result, consumer, max_work=100).unwrap()
-  assert_true(physical_equal(attached_imports(attached), result))
-  assert_true(physical_equal(attached_stage(attached), consumer))
+  let attached = @stage_results.attach_imports(result, consumer, max_work=100).unwrap()
+  assert_true(physical_equal(@stage_results.attached_imports(attached), result))
+  assert_true(physical_equal(@stage_results.attached_stage(attached), consumer))
   assert_true(
-    attach_imports(result, consumer, max_work=attached_work(attached)) is Ok(_),
+    @stage_results.attach_imports(
+      result,
+      consumer,
+      max_work=@stage_results.attached_work(attached),
+    )
+    is Ok(_),
   )
   assert_true(
-    attach_imports(result, consumer, max_work=attached_work(attached) - 1)
+    @stage_results.attach_imports(
+      result,
+      consumer,
+      max_work=@stage_results.attached_work(attached) - 1,
+    )
     is Err(BudgetExceeded),
   )
-  assert_true(attach_imports(result, stage, max_work=100) is Err(InvalidStage))
+  assert_true(
+    @stage_results.attach_imports(result, stage, max_work=100)
+    is Err(InvalidStage),
+  )
   let (_, _, foreign_ports) = import_fixture()
   inputs[0] = (
     inputs[0].0,
@@ -164,38 +188,46 @@ test "Result imports retain repeated named ports and source-bound downstream ste
     source, 1, replaced, collection_limits,
   ).unwrap()
   assert_true(
-    attach_imports(result, replaced_stage, max_work=100) is Err(ForeignInput(_)),
+    @stage_results.attach_imports(result, replaced_stage, max_work=100)
+    is Err(ForeignInput(_)),
   )
-  let (work, text) = import_usage(result)
-  let exact : ImportLimits = {
+  let (work, text) = @stage_results.import_usage(result)
+  let exact : @stage_results.ImportLimits = {
     max_work: work,
     max_imports: 2,
     max_text_bytes: text,
   }
-  assert_true(resolve_imports(source, 1, [owner], exact) is Ok(_))
+  assert_true(
+    @stage_results.resolve_imports(source, 1, [owner], exact) is Ok(_),
+  )
   for
     cap in [
       { ..exact, max_work: work - 1, },
       { ..exact, max_imports: 1, },
       { ..exact, max_text_bytes: text - 1, },
     ] {
-    assert_true(resolve_imports(source, 1, [owner], cap) is Err(BudgetExceeded))
+    assert_true(
+      @stage_results.resolve_imports(source, 1, [owner], cap)
+      is Err(BudgetExceeded),
+    )
   }
-  assert_true(import_at(result, -1) is None)
-  assert_true(import_at(result, 2) is None)
+  assert_true(@stage_results.import_at(result, -1) is None)
+  assert_true(@stage_results.import_at(result, 2) is None)
 }
 
 ///|
 test "Result imports reject substituted source owners and incomplete producer registries" {
   let (source, stage, ports) = import_fixture()
   let (other_source, other_stage, other_ports) = import_fixture()
-  let owner = bind_ports(stage, ports).unwrap()
-  let cap : ImportLimits = {
+  let owner = @stage_results.bind_ports(stage, ports).unwrap()
+  let cap : @stage_results.ImportLimits = {
     max_work: 100,
     max_imports: 10,
     max_text_bytes: 1000,
   }
-  assert_true(bind_ports(stage, other_ports) is Err(ForeignPipeline))
+  assert_true(
+    @stage_results.bind_ports(stage, other_ports) is Err(ForeignPipeline),
+  )
   let other_body = @decode.open_object(
     @syntax.stage_body(@parameters.stage_at(other_source, 0).unwrap()),
   ).unwrap()
@@ -205,28 +237,35 @@ test "Result imports reject substituted source owners and incomplete producer re
     limits(),
   ).unwrap()
   assert_true(
-    bind_ports(stage, import_ports(substituted)) is Err(ForeignResults),
+    @stage_results.bind_ports(stage, import_ports(substituted))
+    is Err(ForeignResults),
   )
   assert_true(
-    resolve_imports(
+    @stage_results.resolve_imports(
       source,
       1,
-      [bind_ports(other_stage, other_ports).unwrap()],
+      [@stage_results.bind_ports(other_stage, other_ports).unwrap()],
       cap,
     )
     is Err(ForeignSource),
   )
   assert_true(
-    resolve_imports(source, 0, [owner], cap) is Err(NotEarlierStage(0)),
+    @stage_results.resolve_imports(source, 0, [owner], cap)
+    is Err(NotEarlierStage(0)),
   )
-  assert_true(resolve_imports(source, 1, [], cap) is Err(MissingProducer("a")))
   assert_true(
-    resolve_imports(source, 1, [owner, owner], cap)
+    @stage_results.resolve_imports(source, 1, [], cap)
+    is Err(MissingProducer("a")),
+  )
+  assert_true(
+    @stage_results.resolve_imports(source, 1, [owner, owner], cap)
     is Err(DuplicateProducer("a")),
   )
-  assert_true(resolve_imports(source, -1, [], cap) is Err(InvalidStage))
   assert_true(
-    resolve_imports(source, 1, [owner], { ..cap, max_work: -1, })
+    @stage_results.resolve_imports(source, -1, [], cap) is Err(InvalidStage),
+  )
+  assert_true(
+    @stage_results.resolve_imports(source, 1, [owner], { ..cap, max_work: -1, })
     is Err(InvalidLimits),
   )
 }

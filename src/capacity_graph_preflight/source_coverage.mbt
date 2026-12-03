@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceCoverageIssue {
   InvalidLimits
   ForeignClaims
   WorkLimit
-  UnsupportedSource(Int)
-  ForeignOutputOwner(Int)
-} derive(Eq, Debug)
+  UnsupportedSource(Int32)
+  ForeignOutputOwner(Int32)
+}
 
 ///|
 /// Source application coverage for the Host/Program/Graph-preflight subset.
@@ -13,14 +14,14 @@ pub(all) enum SourceCoverageIssue {
 struct SourceCoverage {
   graph : GraphInputs
   program : @program.Applications
-  work : Int
+  work : Int32
 }
 
 ///|
 pub fn check_source_coverage(
   graph : GraphInputs,
   program : @program.Applications,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[SourceCoverage, SourceCoverageIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -97,6 +98,6 @@ pub fn source_coverage_program(v : SourceCoverage) -> @program.Applications {
 }
 
 ///|
-pub fn source_coverage_work(v : SourceCoverage) -> Int {
+pub fn source_coverage_work(v : SourceCoverage) -> Int32 {
   v.work
 }

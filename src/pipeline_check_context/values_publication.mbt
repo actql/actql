@@ -6,27 +6,28 @@ pub struct ValuesPublicationCheck {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ValuesPublicationIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOccurrence(Int)
-  RowsExceeded(Int)
-  Wire(Int, ValuesWireResolutionIssue)
-  Rows(Int, ValuesRowLimitIssue)
-  Recursive(Int, ValuesRecursiveIssue)
+  ForeignOccurrence(Int32)
+  RowsExceeded(Int32)
+  Wire(Int32, ValuesWireResolutionIssue)
+  Rows(Int32, ValuesRowLimitIssue)
+  Recursive(Int32, ValuesRecursiveIssue)
   Encoding(@encode.EncodeFailure)
   Host(@host.Issue)
   Admission(@wire.Issue)
   Arithmetic(@wire.ClosureIssue)
-} derive(Debug)
+}
 
 ///|
 pub(all) struct ValuesPublicationLimits {
-  max_work : Int
-  max_values : Int
-  max_payload_bytes : Int
-  max_payload_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_values : Int32
+  max_payload_bytes : Int32
+  max_payload_nodes : Int32
+  max_depth : Int32
   metadata : @wire.LimitLimits
 }
 
@@ -37,7 +38,7 @@ pub(all) struct ValuesPublicationLimits {
 fn values_recursive_limit(
   recursive : ValuesRecursiveAdmission,
   limits : @wire.LimitLimits,
-  meter? : ValuesMetadataBudget? = None,
+  meter~ : ValuesMetadataBudget? = None,
 ) -> Result[@wire.LimitClaim?, ValuesPublicationIssue] {
   if recursive.selected_fields == 0 {
     return Ok(None)
@@ -154,7 +155,7 @@ fn values_recursive_limit(
 pub fn resolve_program_values_resources(
   index : ProgramOperationResolutionIndex,
   limits : ValuesPublicationLimits,
-  total_limits? : @wire.Limits? = None,
+  total_limits~ : @wire.Limits? = None,
 ) -> Result[ProgramOperationResolutionIndex, ValuesPublicationIssue] {
   if limits.max_work < 0 ||
     limits.max_values < 0 ||

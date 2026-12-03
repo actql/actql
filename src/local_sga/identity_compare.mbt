@@ -6,8 +6,8 @@
 fn graph_identity_compare_unit(
   left : String,
   right : String,
-  position : Int,
-) -> (Int?, Int) {
+  position : Int32,
+) -> (Int32?, Int32) {
   if position >= left.length() || position >= right.length() {
     return (
       Some(

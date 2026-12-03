@@ -30,10 +30,9 @@ declare module '*/dist/remote_coordinator_abi.js' {
   export type HolderTerminalValue = {readonly [custody]: 'HolderTerminalValue'};
   export type Result<Value> = {readonly $tag: 1; readonly _0: Value} |
     {readonly $tag: 0; readonly _0: unknown};
-  type BoxedOption<Value> = {readonly $tag: 1; readonly _0: Value} | {readonly $tag: 0};
 
-  export function coordinatorAcceptedSiteOutput(durable: DurableRecord): Result<BoxedOption<string[]>>;
-  export function coordinatorAcceptedSourceObservation(durable: DurableRecord): BoxedOption<string[]>;
+  export function coordinatorAcceptedSiteOutput(durable: DurableRecord): Result<string[]>;
+  export function coordinatorAcceptedSourceObservation(durable: DurableRecord): string[];
   export function coordinatorAdmissionDurableJson(admission: IntentAdmission): Result<string>;
   export function coordinatorAdmitCheckedOutputPlan(
     durable: DurableRecord,

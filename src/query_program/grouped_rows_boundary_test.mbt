@@ -15,7 +15,7 @@ test "wrapped ROWS Parameters match the complete independent analytic Program" {
         "SELECT " + projection + " FROM orders ORDER BY id",
         "FROM orders |> SELECT " + projection + " |> ORDER BY id",
       ] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         {
           ..values_context(),
@@ -67,7 +67,7 @@ test "wrapped zero ROWS retains legal current row projection and forbidden categ
         boundary +
         ") AS total |> ORDER BY id",
       ] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         analytic_countif_context(),
         construction_limits(),
@@ -92,7 +92,7 @@ test "wrapped zero ROWS retains legal current row projection and forbidden categ
       boundary +
       ") AS total FROM flags"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         analytic_countif_context(),
         construction_limits(),

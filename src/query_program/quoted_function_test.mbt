@@ -12,7 +12,7 @@ test "quoted IFNULL has the independently authored lazy common Program" {
       "SELECT IFNULL(7, 1 / 0) AS value", "SELECT `IFNULL`(7, 1 / 0) AS value", "SELECT `iFnUlL`(7, 1 / 0) AS value",
       "SELECT `\\x49FNULL`(7, 1 / 0) AS value",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

@@ -2,6 +2,7 @@
 /// Runless installation metadata scope DATA. The complete original subject is
 /// retained, not reconstructed from its CID. The installation Owner separately
 /// retains its actual Host/request/Site/credential originals and currentness.
+#derive(Eq, Debug)
 pub(all) struct InstallationPreparationCredentialScope {
   subject : InstallationPreparationSubject
   metadata_occurrence_id : String
@@ -10,14 +11,14 @@ pub(all) struct InstallationPreparationCredentialScope {
   request_method : String
   request_path : String
   resource_origin : String
-} derive(Eq, Debug)
+}
 
 ///|
 struct InstallationPreparationCredentialGrant {
   issuer_authority : String
   scope : InstallationPreparationCredentialScope
   expires_unix_ms : Int64
-  max_uses : Int
+  max_uses : Int32
   identity : String
 }
 
@@ -109,7 +110,7 @@ pub fn prepare_installation_preparation_credential_grant(
   issuer_authority : String,
   scope : InstallationPreparationCredentialScope,
   expires_unix_ms : Int64,
-  max_uses : Int,
+  max_uses : Int32,
 ) -> Result[InstallationPreparationCredentialGrant, RemoteCredentialIssue] {
   if !installation_preparation_text(issuer_authority, 512) ||
     !installation_preparation_scope_valid(scope) ||
@@ -172,7 +173,7 @@ pub fn InstallationPreparationCredentialGrant::expires_unix_ms(
 ///|
 pub fn InstallationPreparationCredentialGrant::max_uses(
   self : InstallationPreparationCredentialGrant,
-) -> Int {
+) -> Int32 {
   self.max_uses
 }
 

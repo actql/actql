@@ -3,18 +3,19 @@
 /// physical lifetime. Input canonical values and retained generated rules are
 /// borrowed. Unique StringRule arrays compare borrowed scalar Strings after
 /// the same finite escaping/validity check, without constructing item wires.
+#derive(Eq, Debug)
 pub(all) struct StaticPlanValidationConstruction {
   owner : @shape.CollectionConstructionExtent
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
   pending_reference_items : Int64
   unique_reference_items : Int64
-  max_record_references : Int
-  max_record_words : Int
-  unique_item_bytes : Int
-  unique_item_nodes : Int
-  unique_item_depth : Int
-} derive(Eq, Debug)
+  max_record_references : Int32
+  max_record_words : Int32
+  unique_item_bytes : Int32
+  unique_item_nodes : Int32
+  unique_item_depth : Int32
+}
 
 ///|
 // One continuation survives each child Visit. Array/object width does not
@@ -22,7 +23,7 @@ pub(all) struct StaticPlanValidationConstruction {
 // generated graph must be a backward DAG; a changed/unsupported graph fails
 // closed rather than retaining an obsolete profile. This executes once with
 // the module's original generated schema, not over each caller's document.
-fn static_plan_validation_schema_profile(index : Int) -> (Int, Bool, Bool)? {
+fn static_plan_validation_schema_profile(index : Int32) -> (Int32, Bool, Bool)? {
   let nodes = protocol_schema_nodes()
   if index < 0 || index >= nodes.length() {
     return None
@@ -30,7 +31,7 @@ fn static_plan_validation_schema_profile(index : Int) -> (Int, Bool, Bool)? {
   let mut pending = 1
   let mut unique = false
   let mut timestamp = false
-  let child = (target : Int) => {
+  let child = (target : Int32) => {
     if target < 0 || target >= index {
       return None
     }
@@ -84,7 +85,7 @@ fn static_plan_validation_schema_profile(index : Int) -> (Int, Bool, Bool)? {
         guard child(item) is Some((depth, nested, nested_timestamp)) else {
           return None
         }
-        pending = Int::max(pending, depth + 1)
+        pending = Int32::max(pending, depth + 1)
         unique = unique || nested
         timestamp = timestamp || nested_timestamp
       }
@@ -93,7 +94,7 @@ fn static_plan_validation_schema_profile(index : Int) -> (Int, Bool, Bool)? {
         guard child(item) is Some((depth, nested, nested_timestamp)) else {
           return None
         }
-        pending = Int::max(pending, depth + 1)
+        pending = Int32::max(pending, depth + 1)
         unique = unique || nested
         timestamp = timestamp || nested_timestamp
       }
@@ -105,7 +106,7 @@ fn static_plan_validation_schema_profile(index : Int) -> (Int, Bool, Bool)? {
         guard child(item) is Some((depth, nested, nested_timestamp)) else {
           return None
         }
-        pending = Int::max(pending, depth + 1)
+        pending = Int32::max(pending, depth + 1)
         unique = unique || nested
         timestamp = timestamp || nested_timestamp
       }
@@ -113,7 +114,7 @@ fn static_plan_validation_schema_profile(index : Int) -> (Int, Bool, Bool)? {
         guard child(additional) is Some((depth, nested, nested_timestamp)) else {
           return None
         }
-        pending = Int::max(pending, depth + 1)
+        pending = Int32::max(pending, depth + 1)
         unique = unique || nested
         timestamp = timestamp || nested_timestamp
       }
@@ -126,7 +127,7 @@ fn static_plan_validation_schema_profile(index : Int) -> (Int, Bool, Bool)? {
 fn static_plan_validation_profile(
   name : String,
   complete : Bool,
-) -> (Int, Bool, Bool)? {
+) -> (Int32, Bool, Bool)? {
   generated_protocol_schema_root(name, complete).bind(
     static_plan_validation_schema_profile,
   )
@@ -135,7 +136,9 @@ fn static_plan_validation_profile(
 ///|
 // Generated rule tables are already module-retained. These small
 // profiles likewise precede Native request scopes and contain no user data.
-let static_plan_validation_profiles : Array[(String, Bool, (Int, Bool, Bool)?)] = [
+let static_plan_validation_profiles : Array[
+  (String, Bool, (Int32, Bool, Bool)?),
+] = [
   (
     "logical_step_key",
     false,
@@ -220,7 +223,7 @@ let static_plan_validation_profiles : Array[(String, Bool, (Int, Bool, Bool)?)] 
 fn static_plan_validation_selected_profile(
   name : String,
   complete : Bool,
-) -> (Int, Bool, Bool)? {
+) -> (Int32, Bool, Bool)? {
   for (selected, full, profile) in static_plan_validation_profiles {
     if selected == name && full == complete {
       return profile
@@ -233,11 +236,11 @@ fn static_plan_validation_selected_profile(
 fn static_plan_validation_construction(
   name : String,
   complete : Bool,
-  unique_items : Int,
+  unique_items : Int32,
   unique_wire_bytes : Int64,
-  item_bytes : Int,
-  item_nodes : Int,
-  item_depth : Int,
+  item_bytes : Int32,
+  item_nodes : Int32,
+  item_depth : Int32,
 ) -> StaticPlanValidationConstruction? {
   guard static_plan_validation_selected_profile(name, complete)
     is Some((pending, unique, timestamp)) else {
@@ -324,7 +327,7 @@ fn static_plan_validation_construction(
 pub fn fresh_static_plan_validation_construction(
   name : String,
   complete : Bool,
-  max_quoted_name_bytes : Int,
+  max_quoted_name_bytes : Int32,
 ) -> StaticPlanValidationConstruction? {
   if max_quoted_name_bytes < 0 || max_quoted_name_bytes == 1 {
     return None
@@ -356,11 +359,11 @@ pub fn fresh_static_plan_validation_construction(
 pub fn cold_static_plan_validation_construction(
   name : String,
   complete : Bool,
-  max_unique_items : Int,
+  max_unique_items : Int32,
   max_unique_wire_bytes : Int64,
-  max_item_bytes : Int,
-  max_item_nodes : Int,
-  max_item_depth : Int,
+  max_item_bytes : Int32,
+  max_item_nodes : Int32,
+  max_item_depth : Int32,
 ) -> StaticPlanValidationConstruction? {
   static_plan_validation_construction(
     name, complete, max_unique_items, max_unique_wire_bytes, max_item_bytes, max_item_nodes,

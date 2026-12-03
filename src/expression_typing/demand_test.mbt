@@ -15,7 +15,7 @@ fn demands(text : String) -> @expression_typing.DemandPaths {
 fn demand_node(
   v : @expression_typing.DemandPaths,
   pointer : String,
-) -> Int raise {
+) -> Int32 raise {
   for
     i in 0..<@expression_typing.node_count(
       @expression_typing.demand_expression(v),
@@ -192,7 +192,7 @@ test "demand ownership detached views and exact admission budgets" {
 ///|
 test "long demand prefixes and deep addresses remain linear retained structures" {
   let text = "coalesce(" + "NULL,".repeat(9999) + "'x')"
-  let v = demands(text.to_json().stringify())
+  let v = demands(Json(text).stringify())
   let typed = @expression_typing.demand_expression(v)
   let last = @expression_typing.node_count(typed) - 1
   assert_eq(
@@ -208,7 +208,7 @@ test "long demand prefixes and deep addresses remain linear retained structures"
     3 * @expression_typing.node_count(typed),
   )
   let text = "nfkc(".repeat(10000) + "'x'" + ")".repeat(10000)
-  let v = demands(text.to_json().stringify())
+  let v = demands(Json(text).stringify())
   let pointer = "/nfkc".repeat(10000)
   assert_eq(
     @expression_typing.demand_pointer(v, 10000, max_bytes=50000).unwrap(),

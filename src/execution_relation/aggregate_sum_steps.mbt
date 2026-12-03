@@ -5,14 +5,14 @@
 /// before the uncharged digit arithmetic runs in one bounded advance.
 priv struct AggregateDecimalSum {
   values : Array[Value]
-  precision : Int
-  scale : Int
+  precision : Int32
+  scale : Int32
   control : ControlBudget
   workspace : RowWorkspace
-  mut index : Int
+  mut index : Int32
   mut coefficient : String
-  mut phase : Int
-  mut pending : Int
+  mut phase : Int32
+  mut pending : Int32
   mut contributor : String
   mut closed : Bool
 }
@@ -20,8 +20,8 @@ priv struct AggregateDecimalSum {
 ///|
 fn start_aggregate_decimal_sum(
   values : Array[Value],
-  precision : Int,
-  scale : Int,
+  precision : Int32,
+  scale : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
 ) -> AggregateDecimalSum {
@@ -46,10 +46,10 @@ fn close_aggregate_decimal_sum(state : AggregateDecimalSum) -> Unit {
 }
 
 ///|
-fn decimal_sum_capacity(left : String, right : String) -> Int {
+fn decimal_sum_capacity(left : String, right : String) -> Int32 {
   let left_count = left.length() - (if left[0] == '-' { 1 } else { 0 })
   let right_count = right.length() - (if right[0] == '-' { 1 } else { 0 })
-  Int::max(left_count, right_count) + 1
+  Int32::max(left_count, right_count) + 1
 }
 
 ///|
@@ -167,12 +167,12 @@ fn advance_aggregate_decimal_sum_impl(
 /// charged position at a time.
 priv struct AggregateEndpoint[T] {
   members : AggregateRangeRows[T]
-  column : Int
+  column : Int32
   first : Bool
   control : ControlBudget
   order : StableOrderExecution[AggregateRangeRows[T]]
-  mut ordered : Array[Int]?
-  mut offset : Int
+  mut ordered : Array[Int32]?
+  mut offset : Int32
   mut closed : Bool
 }
 
@@ -180,7 +180,7 @@ priv struct AggregateEndpoint[T] {
 fn[T : IndexedRows] start_aggregate_endpoint(
   members : AggregateRangeRows[T],
   order : Array[ColumnOrder],
-  column : Int,
+  column : Int32,
   first : Bool,
   control : ControlBudget,
   workspace : RowWorkspace,

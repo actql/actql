@@ -106,7 +106,8 @@ class NativeProviderRecipeTests(unittest.TestCase):
         self.assertIsNotNone(declared)
         ordinary = re.findall(r'"([^\"]+\.c)"', declared.group(1))
         sources = PRODUCER.provider_c_sources(Path('/emitted.c'), Path('/moon'), None,
-                                             python_initial_control=False)
+                                             python_initial_control=False,
+                                             runtime_sources=tuple(PRODUCER.SCOPED_READ.scoped_runtime_originals()))
         private = [path.name for path, _ in sources if path.parent == entry]
         self.assertEqual(len(private), len(set(private)))
         self.assertEqual(private.count('runtime_initialization_shim.c'), 1)
@@ -129,19 +130,24 @@ class NativeProviderRecipeTests(unittest.TestCase):
         image = PRODUCER.ROOT / 'packages/python-local-runtime/native/pre-root/owned_image.c'
         bootstrap = PRODUCER.ROOT / 'src/platform_native/host_bootstrap/bootstrap_stub.c'
         moon = Path('/selected/moon')
+        recipe = json.loads(PRODUCER.SCOPED_READ_SOURCE.with_name('scoped-read-source.json').read_bytes())
+        expected_runtime = [item['output'] for item in recipe['inputs']
+                            if item['root'] == 'moonbit' and item['path'].startswith('lib/runtime/')
+                            and item['path'].endswith('.c')]
+        runtime_sources = tuple(PRODUCER.SCOPED_READ.scoped_runtime_originals())
+        self.assertEqual(list(runtime_sources), expected_runtime)
         for allocator in (None, Path('/selected/scoped')):
             for initial in (False, True):
                 with self.subTest(allocator=allocator, initial=initial):
                     sources = PRODUCER.provider_c_sources(Path('/emitted.c'), moon,
-                        allocator, python_initial_control=initial)
+                        allocator, python_initial_control=initial, runtime_sources=runtime_sources)
                     self.assertEqual(sources.count((image, 'owned-image')), 1)
                     self.assertEqual(sources.count((bootstrap, 'bootstrap')), 1)
                     self.assertEqual(len({name for _, name in sources}), len(sources))
                     self.assertFalse(any(path.name == 'owned_capacity.c' for path, _ in sources))
                     runtime = allocator if allocator is not None else moon / 'lib/runtime'
                     self.assertEqual([path for path, name in sources if name.startswith('runtime-')],
-                        [runtime / (name + '.c') for name in
-                         ('backtrace', 'env', 'runtime', 'sync_io', 'utf')])
+                        [runtime / name for name in expected_runtime])
         self.assertNotIn('owned_image.c', bootstrap.read_text())
         self.assertNotIn('actql_native_owned_capture_image_fd', bootstrap.read_text())
         self.assertNotIn('#include "owned_capacity.c"', image.read_text())

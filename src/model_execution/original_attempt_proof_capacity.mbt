@@ -14,7 +14,7 @@ priv struct ModelAttemptProofCapacity {
 fn model_attempt_proof_construction(
   state : ModelState,
   slot_cid : String,
-  reported_response? : Bool = false,
+  reported_response~ : Bool = false,
 ) -> (Int64, Int64)? {
   let names = "actql-model-call-attempt/0.1actql-model-attempt-accounting/0.1actql-model-attempt-outcome/0.1versionattempt_cidslot_cidrun_definition_cidmodel_task_cidfixed_request_cidauthority_evidence_cidprovider_idattemptcumulative_workuncertain_wire_bytesinput_tokensoutput_tokenscost_unitsduration_msreservationtokenscategoryfailure"
   let report_keys = "reported_responseraw_response_artifact_cidresponse_profile_cidobserved_atprovider_reported_model_idprovider_request_idfinish_reasonresponse_completeprovider_metadata"
@@ -111,7 +111,7 @@ fn original_model_attempt_proof_capacity_current(state : ModelState) -> Bool {
 ///|
 fn prepare_original_model_attempt_proof(
   state : ModelState,
-  slot : Int,
+  slot : Int32,
   slot_cid : String,
 ) -> Result[Unit, ModelExecutionIssue] {
   if state.original_startup is None ||
@@ -183,7 +183,7 @@ fn grow_original_model_attempt_proof(
   state : ModelState,
   retained : Int64,
   workspace : Int64,
-  preserve_workspace? : Bool = false,
+  preserve_workspace~ : Bool = false,
 ) -> Result[Unit, ModelExecutionIssue] {
   let old_r = state.attempt_proof_capacity
     .map(value => value.retained)
@@ -246,7 +246,7 @@ fn grow_original_model_attempt_proof(
 /// Cleanup walks the actual stopped trace inventory only with its pre-send
 /// Task-owned token. This issues no capacity, attempt, publication or current
 /// authorization and keeps the legacy/unfunded path separately bounded.
-pub fn funded_stopped_model_attempt_count(execution : ModelExecution) -> Int? {
+pub fn funded_stopped_model_attempt_count(execution : ModelExecution) -> Int32? {
   guard @bounded.session_stopped(execution.session) &&
     !execution.state.reclaimed &&
     original_model_attempt_proof_capacity_current(execution.state) else {

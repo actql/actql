@@ -162,17 +162,17 @@ fn exercise_source_free_named_publication(
   expected_storage : String,
   expected_fields : Array[String],
   check_memory : (String, String, String) -> Unit raise,
-  unordered? : Bool = false,
-  expected_failure? : (String, Int, Int)? = None,
-  expected_start_refusal? : (String, Int)? = None,
-  values_max_rows? : Int? = None,
-  original? : (
+  unordered~ : Bool = false,
+  expected_failure~ : (String, Int32, Int32)? = None,
+  expected_start_refusal~ : (String, Int32)? = None,
+  values_max_rows~ : Int32? = None,
+  original~ : (
     @input.LocalSubmittedPreparation,
     @host.ClientSubmissionReferenceRecord,
   )? = None,
-  before_compute? : ((LocalRunPlan) -> Unit raise)? = None,
-  on_publication? : ((S7PublicationObservation) -> Unit raise)? = None,
-  prepare_original? : ((@input.LocalPreparedInput) -> (
+  before_compute~ : ((LocalRunPlan) -> Unit raise)? = None,
+  on_publication~ : ((S7PublicationObservation) -> Unit raise)? = None,
+  prepare_original~ : ((@input.LocalPreparedInput) -> (
     LocalRunPlan,
     @authorization.AdmittedAccountConfiguration,
     @publication.PublicationContract,
@@ -472,7 +472,7 @@ fn check_original_s7_named_publication(
   expected_storage : String,
   expected_fields : Array[String],
   expected_schema : String,
-  unordered? : Bool = false,
+  unordered~ : Bool = false,
 ) -> Unit raise {
   exercise_original_s7_memory_saved(
     source_text,

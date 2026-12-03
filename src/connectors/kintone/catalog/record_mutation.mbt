@@ -1,15 +1,16 @@
 ///|
 /// Pure request/response bounds. These allocate no Effect or numerical grant.
 pub(all) struct RecordMutationLimits {
-  max_records : Int
-  max_identity_bytes : Int
-  max_comparison_work : Int
-  max_output_bytes : Int
-  max_output_nodes : Int
-  max_output_depth : Int
+  max_records : Int32
+  max_identity_bytes : Int32
+  max_comparison_work : Int32
+  max_output_bytes : Int32
+  max_output_nodes : Int32
+  max_output_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordMutationIssue {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +25,7 @@ pub(all) enum RecordMutationIssue {
   Form(FormFieldIssue)
   Page(RecordPageIssue)
   UncorrelatedResult
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original read DATA only. The complete page and its original Form remain
@@ -38,8 +39,8 @@ pub struct OriginalRecordTarget {
 ///|
 pub fn prepare_original_record_target(
   page : OriginalRecordPage,
-  index : Int,
-  max_identity_bytes : Int,
+  index : Int32,
+  max_identity_bytes : Int32,
 ) -> Result[OriginalRecordTarget, RecordMutationIssue] {
   if max_identity_bytes <= 0 {
     return Err(InvalidLimits)
@@ -84,7 +85,7 @@ pub fn original_record_target_revision(target : OriginalRecordTarget) -> String 
 pub fn match_original_record_target_revision(
   target : OriginalRecordTarget,
   observed : OriginalRecordPage,
-  max_comparison_work : Int,
+  max_comparison_work : Int32,
 ) -> Result[Unit, RecordMutationIssue] {
   if max_comparison_work <= 0 {
     return Err(InvalidLimits)
@@ -264,14 +265,14 @@ pub fn record_delete_request_app_id(request : RecordDeleteRequest) -> String {
 }
 
 ///|
-pub fn record_delete_request_count(request : RecordDeleteRequest) -> Int {
+pub fn record_delete_request_count(request : RecordDeleteRequest) -> Int32 {
   request.targets.length()
 }
 
 ///|
 fn delete_observation_names(
   request : RecordDeleteRequest,
-  max_fields : Int,
+  max_fields : Int32,
 ) -> Result[Array[String], RecordMutationIssue] {
   if max_fields <= 0 || max_fields > 998 {
     return Err(InvalidLimits)
@@ -295,10 +296,10 @@ fn delete_observation_names(
 /// IDs come from original targets, never interpolated caller SQL or aliases.
 pub fn record_delete_observation_body(
   request : RecordDeleteRequest,
-  max_fields : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RecordMutationIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -395,8 +396,8 @@ pub fn recheck_record_delete_records(
   request : RecordDeleteRequest,
   bytes : Bytes,
   limits : RecordPageLimits,
-  max_fields : Int,
-  max_comparison_work : Int,
+  max_fields : Int32,
+  max_comparison_work : Int32,
 ) -> Result[Unit, RecordMutationIssue] {
   if max_comparison_work <= 0 {
     return Err(InvalidLimits)
@@ -463,11 +464,11 @@ pub fn record_delete_acknowledgement_request(
 ///|
 pub fn project_record_delete_acknowledgement(
   request : RecordDeleteRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RecordDeleteAcknowledgement, RecordMutationIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

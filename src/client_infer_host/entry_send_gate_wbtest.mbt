@@ -2,18 +2,18 @@
 // Ordinary Program preparation and bounded input execution issue all handles.
 // Symbolic installation roots are fixture metadata, not real provider evidence.
 fn entry_gate_fixture(
-  calls : Ref[Int],
+  calls : Ref[Int32],
   current : Ref[@authorization.AdmittedAccountConfiguration],
   now : Ref[String],
   egress : Ref[@publication_host.ClientInferEgressObservation?],
-  configure? : (Execution) -> Unit = _ => (),
-  limits? : Limits = standard_limits(),
-  asynchronous? : Bool = false,
-  start_original? : (() -> Execution)? = None,
-  slots? : Int = 2,
-  current_observations? : Ref[Int]? = None,
+  configure~ : (Execution) -> Unit = _ => (),
+  limits~ : Limits = standard_limits(),
+  asynchronous~ : Bool = false,
+  start_original~ : (() -> Execution)? = None,
+  slots~ : Int32 = 2,
+  current_observations~ : Ref[Int32]? = None,
   provider_original? : (@publication.RunEvidenceValue, String, String, String),
-  prepare_for_entry? : (Execution) -> Poll raise = active => {
+  prepare_for_entry~ : (Execution) -> Poll raise = active => {
     fixture_finish(active)
   },
 ) -> (

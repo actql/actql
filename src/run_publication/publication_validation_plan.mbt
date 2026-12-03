@@ -1,31 +1,31 @@
 ///|
 priv struct PublicationValidationUsage {
-  mut bytes : Int
-  mut nodes : Int
-  mut depth : Int
+  mut bytes : Int32
+  mut nodes : Int32
+  mut depth : Int32
   mut occurrence_nodes : Int64
-  mut metadata_bytes : Int
-  mut metadata_nodes : Int
-  mut metadata_depth : Int
+  mut metadata_bytes : Int32
+  mut metadata_nodes : Int32
+  mut metadata_depth : Int32
 }
 
 ///|
 fn PublicationValidationUsage::add_contract(
   self : PublicationValidationUsage,
   value : PublicationContract,
-  captured? : Bool = false,
+  captured~ : Bool = false,
 ) -> Bool {
   guard value.wire_usage is Some((b, n, d)) else { return false }
   if b < 1 || n < 1 || d < 1 {
     return false
   }
-  self.bytes = Int::max(self.bytes, b)
-  self.nodes = Int::max(self.nodes, n)
-  self.depth = Int::max(self.depth, d)
+  self.bytes = Int32::max(self.bytes, b)
+  self.nodes = Int32::max(self.nodes, n)
+  self.depth = Int32::max(self.depth, d)
   if !captured {
-    self.metadata_bytes = Int::max(self.metadata_bytes, b)
-    self.metadata_nodes = Int::max(self.metadata_nodes, n)
-    self.metadata_depth = Int::max(self.metadata_depth, d)
+    self.metadata_bytes = Int32::max(self.metadata_bytes, b)
+    self.metadata_nodes = Int32::max(self.metadata_nodes, n)
+    self.metadata_depth = Int32::max(self.metadata_depth, d)
   }
   self.occurrence_nodes += n.to_int64()
   self.occurrence_nodes <= 2147483647L
@@ -58,9 +58,9 @@ fn PublicationValidationUsage::retain_completed_extent(
     // Preserve the same issuer's conservative extent so the existing exact
     // original matcher may reuse its completed fact. Other contracts can still
     // enlarge any dimension; no retained fact skips new commit dependencies.
-    self.bytes = Int::max(self.bytes, completed.max_wire_bytes)
-    self.nodes = Int::max(self.nodes, completed.max_nodes)
-    self.depth = Int::max(self.depth, completed.max_depth)
+    self.bytes = Int32::max(self.bytes, completed.max_wire_bytes)
+    self.nodes = Int32::max(self.nodes, completed.max_nodes)
+    self.depth = Int32::max(self.depth, completed.max_depth)
   }
 }
 
@@ -78,7 +78,7 @@ struct PublicationValidationPlan {
   mut originals : PublicationValidationOriginals?
   mut retained : CapturedRunIssuancePreparation?
   usage : PublicationValidationUsage
-  workspace : Int
+  workspace : Int32
   reuse_capture : Bool
 }
 
@@ -127,7 +127,7 @@ pub fn prepare_original_effect_free_chain_validation(
   manifest : PublicationContract,
   receipt : PublicationContract,
   captured_run : PublicationContract,
-  retained? : CapturedRunIssuancePreparation? = None,
+  retained~ : CapturedRunIssuancePreparation? = None,
 ) -> PublicationValidationPlan? {
   let definitions = definitions.copy()
   let artifacts = artifacts.copy()
@@ -179,14 +179,83 @@ pub fn prepare_original_effect_free_commit_validation(
   request : PublicationContract,
   attempt : PublicationContract,
   index_entry : PublicationContract,
-  retained? : CapturedRunIssuancePreparation? = None,
+  retained~ : CapturedRunIssuancePreparation? = None,
 ) -> PublicationValidationPlan? {
-  let definitions = definitions.copy()
-  let artifacts = artifacts.copy()
-  let derivations = derivations.copy()
-  let orderings = orderings.copy()
-  let retentions = retentions.copy()
-  let bindings = bindings.copy()
+  prepare_owned_original_effect_free_commit_validation(
+    run_definition,
+    invocation,
+    definitions.copy(),
+    artifacts.copy(),
+    derivations.copy(),
+    orderings.copy(),
+    retentions.copy(),
+    bindings.copy(),
+    manifest,
+    receipt,
+    captured_run,
+    request,
+    attempt,
+    index_entry,
+    retained,
+  )
+}
+
+///|
+/// Copy the raw JavaScript inventories into the same owned validation plan.
+pub fn prepare_fixed_original_effect_free_commit_validation(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : FixedArray[PublicationContract],
+  artifacts : FixedArray[PublicationContract],
+  derivations : FixedArray[PublicationContract],
+  orderings : FixedArray[PublicationContract],
+  retentions : FixedArray[PublicationContract],
+  bindings : FixedArray[PublicationContract],
+  manifest : PublicationContract,
+  receipt : PublicationContract,
+  captured_run : PublicationContract,
+  request : PublicationContract,
+  attempt : PublicationContract,
+  index_entry : PublicationContract,
+  retained~ : CapturedRunIssuancePreparation? = None,
+) -> PublicationValidationPlan? {
+  prepare_owned_original_effect_free_commit_validation(
+    run_definition,
+    invocation,
+    Array::from_fixed_array(definitions),
+    Array::from_fixed_array(artifacts),
+    Array::from_fixed_array(derivations),
+    Array::from_fixed_array(orderings),
+    Array::from_fixed_array(retentions),
+    Array::from_fixed_array(bindings),
+    manifest,
+    receipt,
+    captured_run,
+    request,
+    attempt,
+    index_entry,
+    retained,
+  )
+}
+
+///|
+fn prepare_owned_original_effect_free_commit_validation(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : Array[PublicationContract],
+  artifacts : Array[PublicationContract],
+  derivations : Array[PublicationContract],
+  orderings : Array[PublicationContract],
+  retentions : Array[PublicationContract],
+  bindings : Array[PublicationContract],
+  manifest : PublicationContract,
+  receipt : PublicationContract,
+  captured_run : PublicationContract,
+  request : PublicationContract,
+  attempt : PublicationContract,
+  index_entry : PublicationContract,
+  retained : CapturedRunIssuancePreparation?,
+) -> PublicationValidationPlan? {
   let usage = {
     bytes: 0,
     nodes: 0,
@@ -245,7 +314,7 @@ pub fn prepare_original_effect_free_commit_validation(
 ///|
 pub fn publication_validation_plan_limits(
   plan : PublicationValidationPlan,
-) -> (Int, Int, Int, Int)? {
+) -> (Int32, Int32, Int32, Int32)? {
   guard plan.originals is Some(_) else { return None }
   Some((plan.usage.bytes, plan.usage.nodes, plan.usage.depth, plan.workspace))
 }
@@ -253,14 +322,14 @@ pub fn publication_validation_plan_limits(
 ///|
 pub fn start_planned_chain_validation(
   plan : PublicationValidationPlan,
-  max_workspace? : Int? = None,
+  max_workspace~ : Int32? = None,
 ) -> ComputationEvidenceCheck? {
   guard plan.originals is Some(Chain(i)) else { return None }
   guard publication_validation_plan_reuses_capture(plan) is Some(_) else {
     return None
   }
   let workspace = match max_workspace {
-    Some(ceiling) => Int::min(plan.workspace, ceiling)
+    Some(ceiling) => Int32::min(plan.workspace, ceiling)
     None => plan.workspace
   }
   if workspace < 1 {
@@ -294,14 +363,14 @@ pub fn start_planned_chain_validation(
 ///|
 pub fn start_planned_commit_validation(
   plan : PublicationValidationPlan,
-  max_workspace? : Int? = None,
+  max_workspace~ : Int32? = None,
 ) -> PublicationCommitPreparation? {
   guard plan.originals is Some(Commit(i)) else { return None }
   guard publication_validation_plan_reuses_capture(plan) is Some(_) else {
     return None
   }
   let workspace = match max_workspace {
-    Some(ceiling) => Int::min(plan.workspace, ceiling)
+    Some(ceiling) => Int32::min(plan.workspace, ceiling)
     None => plan.workspace
   }
   if workspace < 1 {
@@ -370,7 +439,7 @@ pub fn publication_validation_plan_reuses_capture(
 /// same plan's proven retained-reuse classification; otherwise fund full work.
 pub fn publication_validation_plan_inventory(
   plan : PublicationValidationPlan,
-) -> (Int, Int, Int, Int, Int, Int, Int)? {
+) -> (Int32, Int32, Int32, Int32, Int32, Int32, Int32)? {
   guard plan.originals is Some(originals) else { return None }
   let (computation, extra, arrays) = match originals {
     Chain(value) => (value, 0L, 2)

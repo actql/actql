@@ -31,7 +31,7 @@ fn signing_history_fixture(
 fn signing_history_fixture_use(
   grant : @credential.LocalSigningCredentialGrant,
   use_id : String,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> @credential.LocalSigningCredentialUse {
   @credential.prepare_local_signing_credential_use(
     grant,
@@ -48,7 +48,7 @@ fn signing_history_fixture_store_use(
   database : @sqlite.Database,
   grant : @credential.LocalSigningCredentialGrant,
   use_id : String,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> @credential.LocalSigningCredentialUse {
   let original = signing_history_fixture_use(grant, use_id, ordinal)
   database

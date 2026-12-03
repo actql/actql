@@ -21,7 +21,11 @@ test "SELECT FROM PIVOT preserves its projected columns and ordering" {
       fail("FROM PIVOT syntax refusal: " + reason)
     Err(_) => fail("unexpected FROM PIVOT parse error")
   }
-  let program = compile(query, values_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -66,7 +70,7 @@ test "FROM PIVOT matches independently authored producer stages" {
       "SELECT id,customer_id,opened,closed FROM orders PIVOT(COUNT(amount) FOR status IN ('open' AS opened,'closed')) ORDER BY id",
       "SELECT id,customer_id,opened,closed FROM orders PIVOT(COUNT(amount) FOR status IN ((('open')) AS opened,('closed'))) ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -98,7 +102,8 @@ test "FROM PIVOT supports aliases derived tables Pipe heads and both JOIN sides"
       Err({ issue: @query.Syntax(reason), .. }) => fail(source + ": " + reason)
       Err(_) => fail("unexpected syntax error")
     }
-    let actual = match compile(query, values_context(), construction_limits()) {
+    let actual = match
+      @query_program.compile(query, values_context(), construction_limits()) {
       Ok(p) => p
       Err(_) => fail(source + ": lowering refusal")
     }
@@ -129,7 +134,7 @@ test "FROM PIVOT does not restore input ranges or consumed columns" {
       "SELECT old.id FROM orders old PIVOT(COUNT(old.amount) FOR old.status IN('open'))",
       "SELECT amount FROM orders PIVOT(COUNT(amount) FOR status IN('open'))", "SELECT current.amount FROM orders PIVOT(COUNT(amount) FOR status IN('open')) `current`",
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -148,7 +153,8 @@ test "FROM PIVOT qualifies a column shadowed by its CTE range" {
   let tail = ") FOR quarter IN('Q2' AS second,'Q1' AS first)) ORDER BY product"
   for (argument, valid) in [("sales.sales", true), ("sales", false)] {
     let query = @query.parse_query(head + argument + tail, syntax_limits()).unwrap()
-    match compile(query, values_context(), construction_limits()) {
+    match
+      @query_program.compile(query, values_context(), construction_limits()) {
       Err(_) => assert_false(valid)
       Ok(program) => {
         let checked = @check.check_parsed(

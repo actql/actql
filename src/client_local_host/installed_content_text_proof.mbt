@@ -6,8 +6,8 @@ fn installed_content_text_bound(
   content : ClientInstalledEffectContentPreparation,
   sequences : Array[@execution.GeneratedSequence],
   demand : ClientLocalValueNodeDemand,
-  ceiling : Int,
-) -> Int? {
+  ceiling : Int32,
+) -> Int32? {
   if sequences.is_empty() || ceiling < 0 {
     return None
   }
@@ -221,5 +221,5 @@ fn installed_content_text_bound(
   guard client_local_scalar_product(text, 1, 0) is Some(total) else {
     return None
   }
-  Some(Int::min(ceiling, total))
+  Some(Int32::min(ceiling, total))
 }

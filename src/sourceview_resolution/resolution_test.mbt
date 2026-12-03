@@ -43,8 +43,8 @@ fn fixture_catalog(
 ///|
 fn fixture_inputs(
   input : String,
-  declarations? : String = "",
-  stage_bodies? : String? = None,
+  declarations~ : String = "",
+  stage_bodies~ : String? = None,
 ) -> @inputs.Inputs {
   let stage_bodies = stage_bodies.unwrap_or(
     "{\"id\":\"a\",\"inputs\":{\"remote\":" +
@@ -80,7 +80,7 @@ fn fixture_inputs(
 }
 
 ///|
-fn caps() -> Limits {
+fn caps() -> @sourceview_resolution.Limits {
   { max_work: 1000000, max_inputs: 1000, max_views: 1000, }
 }
 
@@ -89,29 +89,35 @@ fn check_fixture(
   wire : String,
   cid : String,
   input : String,
-  expected : IssueKind?,
+  expected : @sourceview_resolution.IssueKind?,
   selected : String,
   selected_id : String,
   explicit : Bool,
 ) -> Unit raise {
   let catalog = fixture_catalog(wire, cid)
   let inputs = fixture_inputs(input)
-  let result = resolve(inputs, catalog, caps())
+  let result = @sourceview_resolution.resolve(inputs, catalog, caps())
   if expected is Some(kind) {
     guard result is Err(issue) else { fail("expected resolution failure") }
     assert_eq(issue.kind, kind)
     assert_true(issue.source is Some(_))
-    let original = unresolved_selector_declaration(issue, inputs, catalog)
+    let original = @sourceview_resolution.unresolved_selector_declaration(
+      issue, inputs, catalog,
+    )
     if kind == Unresolved {
       assert_true(
         physical_equal(original.unwrap(), @inputs.at(inputs, 0).unwrap()),
       )
       assert_true(
-        unresolved_selector_declaration(issue, fixture_inputs(input), catalog)
+        @sourceview_resolution.unresolved_selector_declaration(
+          issue,
+          fixture_inputs(input),
+          catalog,
+        )
         is None,
       )
       assert_true(
-        unresolved_selector_declaration(
+        @sourceview_resolution.unresolved_selector_declaration(
           issue,
           inputs,
           fixture_catalog(wire, cid),
@@ -128,28 +134,37 @@ fn check_fixture(
     return
   }
   let resolved = result.unwrap()
-  assert_eq(count(resolved), 1)
-  let entry = at(resolved, 0).unwrap()
-  assert_eq(selected_name(entry), selected)
-  assert_eq(selected_cid(entry), selected_id)
-  assert_eq(selection(entry), if explicit { Explicit } else { SoleView })
+  assert_eq(@sourceview_resolution.count(resolved), 1)
+  let entry = @sourceview_resolution.at(resolved, 0).unwrap()
+  assert_eq(@sourceview_resolution.selected_name(entry), selected)
+  assert_eq(@sourceview_resolution.selected_cid(entry), selected_id)
   assert_eq(
-    completion_rule(entry),
+    @sourceview_resolution.selection(entry),
+    if explicit {
+      Explicit
+    } else {
+      SoleView
+    },
+  )
+  assert_eq(
+    @sourceview_resolution.completion_rule(entry),
     if explicit {
       None
     } else {
       Some("actql.source.sole-view-completion")
     },
   )
-  assert_true(physical_equal(input_owner(entry), inputs))
-  assert_true(physical_equal(catalog_owner(entry), catalog))
-  let selected_member = @environment.source_request_member(
-    selected_contract(entry),
+  assert_true(physical_equal(@sourceview_resolution.input_owner(entry), inputs))
+  assert_true(
+    physical_equal(@sourceview_resolution.catalog_owner(entry), catalog),
   )
-  let reference_count = selected_reference_count(entry)
+  let selected_member = @environment.source_request_member(
+    @sourceview_resolution.selected_contract(entry),
+  )
+  let reference_count = @sourceview_resolution.selected_reference_count(entry)
   assert_true(reference_count > 0)
   for i in 0..<reference_count {
-    let r = selected_reference_at(entry, i).unwrap()
+    let r = @sourceview_resolution.selected_reference_at(entry, i).unwrap()
     assert_true(
       physical_equal(@environment.reference_member(r), selected_member),
     )
@@ -163,41 +178,55 @@ fn check_fixture(
     )
   }
   for i in [-2147483648, -1, reference_count, 2147483647] {
-    assert_true(selected_reference_at(entry, i) is None)
+    assert_true(@sourceview_resolution.selected_reference_at(entry, i) is None)
   }
   assert_true(physical_equal(@sourceview_resolution.inputs(resolved), inputs))
   assert_true(physical_equal(@sourceview_resolution.catalog(resolved), catalog))
-  assert_eq(declaration(entry).view is Some(_), explicit)
-  assert_true(at(resolved, -1) is None)
-  assert_true(at(resolved, 1) is None)
+  assert_eq(@sourceview_resolution.declaration(entry).view is Some(_), explicit)
+  assert_true(@sourceview_resolution.at(resolved, -1) is None)
+  assert_true(@sourceview_resolution.at(resolved, 1) is None)
   assert_true(
-    resolve(inputs, catalog, { ..caps(), max_work: work(resolved), }) is Ok(_),
+    @sourceview_resolution.resolve(inputs, catalog, {
+      ..caps(),
+      max_work: @sourceview_resolution.work(resolved),
+    })
+    is Ok(_),
   )
   assert_true(
-    resolve(inputs, catalog, { ..caps(), max_work: work(resolved) - 1, })
+    @sourceview_resolution.resolve(inputs, catalog, {
+      ..caps(),
+      max_work: @sourceview_resolution.work(resolved) - 1,
+    })
     is Err(e) &&
     e.kind == WorkLimit,
   )
   assert_true(
-    resolve(inputs, catalog, { ..caps(), max_inputs: 0, }) is Err(e) &&
+    @sourceview_resolution.resolve(inputs, catalog, { ..caps(), max_inputs: 0, })
+    is Err(e) &&
     e.kind == InputLimit,
   )
   assert_true(
-    resolve(inputs, catalog, { ..caps(), max_views: 0, }) is Err(e) &&
+    @sourceview_resolution.resolve(inputs, catalog, { ..caps(), max_views: 0, })
+    is Err(e) &&
     e.kind == ViewLimit,
   )
   assert_true(
-    resolve(inputs, catalog, { ..caps(), max_work: -1, }) is Err(e) &&
+    @sourceview_resolution.resolve(inputs, catalog, { ..caps(), max_work: -1, })
+    is Err(e) &&
     e.kind == InvalidLimits,
   )
   let other = fixture_catalog(wire, cid)
   check_pipeline_fixture(resolved, other, fixture_inputs(input))
   check_pipeline_stages_fixture(catalog, input)
-  assert_false(physical_equal(catalog_owner(entry), other))
+  assert_false(
+    physical_equal(@sourceview_resolution.catalog_owner(entry), other),
+  )
   assert_true(
     @environment.source_request_for(
       other,
-      @environment.source_request_member(selected_contract(entry)),
+      @environment.source_request_member(
+        @sourceview_resolution.selected_contract(entry),
+      ),
     )
     is None,
   )

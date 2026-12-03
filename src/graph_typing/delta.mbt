@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeltaOperation {
   Difference
   Application(@row.FieldName)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The Graph contract is an expectation for semantic data admission, not a
@@ -16,6 +17,7 @@ struct CheckedDelta {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeltaObligation {
   AdmitDeltaGraphs
   ResolveDeltaResources
@@ -23,7 +25,7 @@ pub(all) enum DeltaObligation {
   AdmitExactlyOneDeltaRow
   AdmitDeltaActions
   VerifyDeltaBaseBeforeTarget
-} derive(Eq, Debug)
+}
 
 ///|
 fn delta_budget(source : @decode.Cursor, limits : Limits) -> Budget raise Stop {
@@ -62,7 +64,7 @@ fn delta_graph_contract(
   let contract = match
     @graph_contract.admit(input, {
       max_bytes: budget.text,
-      max_nodes: Int::min(budget.work, budget.nodes),
+      max_nodes: Int32::min(budget.work, budget.nodes),
       max_depth: budget.limits.max_depth,
     }) {
     Ok(contract) => contract
@@ -218,7 +220,7 @@ pub fn delta_usage(value : CheckedDelta) -> Usage {
 }
 
 ///|
-pub fn delta_pending_count(value : CheckedDelta) -> Int {
+pub fn delta_pending_count(value : CheckedDelta) -> Int32 {
   if value.operation is Difference {
     3
   } else {
@@ -227,7 +229,10 @@ pub fn delta_pending_count(value : CheckedDelta) -> Int {
 }
 
 ///|
-pub fn delta_pending_at(value : CheckedDelta, index : Int) -> DeltaObligation? {
+pub fn delta_pending_at(
+  value : CheckedDelta,
+  index : Int32,
+) -> DeltaObligation? {
   match (value.operation, index) {
     (_, 0) => Some(AdmitDeltaGraphs)
     (_, 1) => Some(ResolveDeltaResources)

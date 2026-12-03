@@ -1,13 +1,13 @@
 ///|
-fn profile_inventory_task(index : Int) -> String {
+fn profile_inventory_task(index : Int32) -> String {
   let suffix = index.to_string()
   "sha256:" + "0".repeat(64 - suffix.length()) + suffix
 }
 
 ///|
 fn profile_inventory_standard(
-  sources : Int,
-  tasks : Int,
+  sources : Int32,
+  tasks : Int32,
 ) -> LocalStandardAccountSubjects {
   {
     account_id: "inventory-account",
@@ -24,8 +24,8 @@ fn profile_inventory_standard(
 
 ///|
 fn profile_inventory_mock(
-  sources : Int,
-  tasks : Int,
+  sources : Int32,
+  tasks : Int32,
 ) -> LocalMockAccountSubjects {
   {
     account_id: "inventory-account",

@@ -8,17 +8,17 @@ pub struct EffectPlanTerminal {
   operation : String
   priv selector : EffectPlanSelector
   field_map : Array[(String, String)]
-  checked_changes : Int
+  checked_changes : Int32
 }
 
 ///|
 priv enum EffectPlanSelector {
   ScalarEffectSelector(String, String)
-  TupleEffectSelector(Int)
+  TupleEffectSelector(Int32)
 }
 
 ///|
-fn effect_plan_selector_width(selector : EffectPlanSelector) -> Int {
+fn effect_plan_selector_width(selector : EffectPlanSelector) -> Int32 {
   match selector {
     ScalarEffectSelector(_, _) => 0
     TupleEffectSelector(width) => width
@@ -43,19 +43,21 @@ pub struct EffectCreateRowTerminal {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanTerminalIssue {
   InvalidLimits
   FieldLimit
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanBindingIssue {
   InvalidLimits
   WorkLimit
   InvalidMember
   MissingRule
   Terminal(EffectPlanTerminalIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Select the Plan from one member of the rules' own checked Result inventory.
@@ -64,9 +66,9 @@ pub(all) enum EffectPlanBindingIssue {
 /// caller-supplied binding or a separately resolved Result name.
 pub fn effect_plan_terminal_for_member(
   rules : EffectMappingRules,
-  member_index : Int,
-  max_fields : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[EffectPlanTerminal?, EffectPlanBindingIssue] {
   if member_index < 0 || max_fields < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -84,8 +86,8 @@ pub fn effect_plan_terminal_for_member(
 ///|
 fn effect_mapping_rule_for_member(
   rules : EffectMappingRules,
-  member_index : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_work : Int32,
 ) -> Result[EffectMappingRuleBinding, EffectPlanBindingIssue] {
   if member_index < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -118,9 +120,9 @@ fn effect_mapping_rule_for_member(
 ///|
 pub fn effect_create_row_terminal_for_member(
   rules : EffectMappingRules,
-  member_index : Int,
-  max_fields : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[EffectCreateRowTerminal?, EffectPlanBindingIssue] {
   if max_fields < 0 {
     return Err(InvalidLimits)
@@ -164,7 +166,7 @@ pub fn effect_create_row_terminal_source_result(
 /// ActQL 0.1. All other members stay on their own checked planning path.
 pub fn prepare_effect_plan_terminal(
   rule : EffectMappingRuleBinding,
-  max_fields : Int,
+  max_fields : Int32,
 ) -> Result[EffectPlanTerminal?, EffectPlanTerminalIssue] {
   if max_fields < 0 {
     return Err(InvalidLimits)
@@ -236,6 +238,7 @@ pub fn prepare_effect_plan_terminal(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanInventoryIssue {
   InvalidLimits
   InvalidStage
@@ -245,23 +248,24 @@ pub(all) enum EffectPlanInventoryIssue {
   ForeignPlan(String)
   OutputLimit
   InvalidEncoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct EffectPlanIdentityLimits {
-  max_work : Int
-  max_fields : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_fields : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
 
 ///|
 /// Recompute each correlated member's AoA identity from its checked Mapping
 /// owner. Preview-supplied CIDs never serve as the plan's source of truth.
 pub fn check_effect_preview_plan_inventory(
   rules : EffectMappingRules,
-  stage_index : Int,
+  stage_index : Int32,
   preview : @publication.EffectPreviewIdentity,
   limits : EffectPlanIdentityLimits,
 ) -> Result[Unit, EffectPlanInventoryIssue] {
@@ -448,9 +452,9 @@ pub fn emit_effect_plan_pipeline(
 ///|
 pub fn effect_plan_pipeline_cid(
   terminal : EffectPlanTerminal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   effect_plan_pipeline_hash_usage(terminal, max_bytes, max_nodes, max_depth).0
 }
@@ -458,10 +462,10 @@ pub fn effect_plan_pipeline_cid(
 ///|
 fn effect_plan_pipeline_hash_usage(
   terminal : EffectPlanTerminal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> (String, Int, Int) raise @encode.EncodeFailure {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> (String, Int32, Int32) raise @encode.EncodeFailure {
   let out = @encode.hashing_writer(max_bytes, max_nodes, max_depth)
   emit_effect_plan_pipeline(terminal, out)
   let (hash, bytes, nodes) = @encode.finish_hash_usage(out)

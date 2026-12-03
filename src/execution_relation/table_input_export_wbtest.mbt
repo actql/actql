@@ -1,7 +1,7 @@
 ///|
 fn table_input_export_occurrence(
   owner : @lower.BoundPrepared,
-  fields? : String = "[\"p\",\"id\"]",
+  fields~ : String = "[\"p\",\"id\"]",
 ) -> ManagedTableInputOccurrence {
   let declarations = @results.check_table_inputs(
     @lower.pipeline(@lower.bound_preparation(owner)),
@@ -19,7 +19,7 @@ fn table_input_export_occurrence(
 
 ///|
 fn table_input_source_fixture(
-  empty? : Bool = false,
+  empty~ : Bool = false,
 ) -> (@lower.BoundPrepared, CompletedOutput) raise {
   let owner = presence_output_owner()
   let admitted = prepare_admitted_output(
@@ -51,7 +51,7 @@ fn table_input_source_fixture(
 fn table_input_export_start(
   source : CompletedOutput,
   occurrence : ManagedTableInputOccurrence,
-  limits? : CompletedResultViewLimits = result_view_limits(),
+  limits~ : CompletedResultViewLimits = result_view_limits(),
 ) -> Result[CompletedTableInputRelationExportPreparation, CompletedExportIssue] {
   start_completed_table_input_relation_export(
     source,
@@ -69,7 +69,7 @@ fn table_input_export_start(
 ///|
 fn table_input_export_finish(
   preparation : CompletedTableInputRelationExportPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> (CompletedRelationExportReceipt, String) raise {
   let mut ready = false
   for _ in 0..<100 {
@@ -264,7 +264,7 @@ fn table_input_managed_fixture(
   owner : @lower.BoundPrepared,
   source : CompletedOutput,
   live : Ref[Bool],
-) -> ManagedCompletedOutput[Int] raise {
+) -> ManagedCompletedOutput[Int32] raise {
   let values = prepare_managed_output_values(
     owner,
     Step(0),

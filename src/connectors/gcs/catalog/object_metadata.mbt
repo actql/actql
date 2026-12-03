@@ -3,19 +3,20 @@
 
 ///|
 pub(all) struct ObjectMetadataLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_metadata_entries : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_metadata_entries : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectMetadataIssue {
   InvalidLimits
   BudgetExceeded
   InvalidMetadata
   ObjectMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 // Decimal provider integers remain Int64, never a binary64 intermediate.
@@ -45,8 +46,8 @@ pub struct ObjectMetadata {
 fn metadata_text(
   object : @decode.ObjectView,
   name : String,
-  maximum : Int,
-  empty? : Bool = false,
+  maximum : Int32,
+  empty~ : Bool = false,
 ) -> String? {
   guard @decode.lookup(object, name) is Some(value) &&
     @decode.text(value) is Ok(value) &&
@@ -61,7 +62,7 @@ fn metadata_text(
 fn optional_metadata_text(
   object : @decode.ObjectView,
   name : String,
-  maximum : Int,
+  maximum : Int32,
 ) -> Result[String?, ObjectMetadataIssue] {
   if @decode.lookup(object, name) is None {
     return Ok(None)

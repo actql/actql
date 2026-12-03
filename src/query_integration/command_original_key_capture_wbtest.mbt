@@ -1,11 +1,11 @@
 ///|
 fn command_key_managed_export_with_bridge(
   inputs : @strategy.CapturedEffectInputs,
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
-  completed : @execution.ManagedCompletedOutput[Int],
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
+  completed : @execution.ManagedCompletedOutput[Int32],
 ) -> (
   @strategy.CapturedEffectLocalResultExport,
-  @execution.ManagedPublicationBridge[Int],
+  @execution.ManagedPublicationBridge[Int32],
 ) {
   let bridge = @execution.prepare_managed_publication_bridge(
     completed,
@@ -38,8 +38,8 @@ fn command_key_managed_export_with_bridge(
 ///|
 fn command_key_managed_export(
   inputs : @strategy.CapturedEffectInputs,
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
-  completed : @execution.ManagedCompletedOutput[Int],
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
+  completed : @execution.ManagedCompletedOutput[Int32],
 ) -> @strategy.CapturedEffectLocalResultExport {
   command_key_managed_export_with_bridge(inputs, operations, completed).0
 }
@@ -75,7 +75,7 @@ fn command_key_finish(
 fn command_key_close(
   captured : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectInputs,
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
   available : Ref[Bool],
 ) -> Unit raise {
   @strategy.release_captured_effect_inputs(inputs) |> ignore
@@ -412,7 +412,7 @@ test "Command key proof rejects the final duplicate from actual captured managed
       @bounded.ContinueWith(_, ..) => ()
       @bounded.FailedWith(
         @execution.CompletedResultKeyIssue::Key(
-          @execution.InputKeyIssue::DuplicateKey(0, 2)
+          @execution.InputKeyIssue::DuplicateKey(0, 2),
         ),
         ..
       ) => {

@@ -1,6 +1,7 @@
 ///|
 /// Named constructor phases of one preparation, not session issuance counts.
 /// Repeated cells/fields belong to one phase's proof-derived work envelope.
+#derive(Eq, Debug)
 pub(all) enum PreparationWorkPhase {
   HeaderInspection
   OwnDataScan
@@ -64,9 +65,10 @@ pub(all) enum PreparationWorkPhase {
   HttpInputPreflight
   NormalizationAudit
   AuthoringContext
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PreparationWorkIssue {
   ForeignOriginal
   WrongPhase
@@ -75,17 +77,18 @@ pub(all) enum PreparationWorkIssue {
   InvalidWork
   WorkLimit
   Stopping
-} derive(Eq, Debug)
+}
 
 ///|
 /// Same narrow/wide phase-work construction envelope: original state/live
 /// cell, two original closures, receipt, active Some and returned carriers.
 /// This is constructor DATA, not work credit, a tariff or a Resource Owner.
+#derive(Eq, Debug)
 pub(all) struct PreparationWorkConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 let preparation_work_construction : PreparationWorkConstructionInventory = {
@@ -101,8 +104,8 @@ pub fn preparation_phase_work_construction_inventory() -> PreparationWorkConstru
 
 ///|
 struct PreparationPhaseWork {
-  spend_original : (Int) -> Result[Unit, PreparationWorkIssue]
-  finish_original : () -> Result[Int, PreparationWorkIssue]
+  spend_original : (Int32) -> Result[Unit, PreparationWorkIssue]
+  finish_original : () -> Result[Int32, PreparationWorkIssue]
 }
 
 ///|
@@ -128,11 +131,12 @@ struct PreparationPhaseWorkContinuation64 {
 }
 
 ///|
+#derive(Eq)
 priv enum PreparationWorkState {
   Executing
   Returned
   Closed
-} derive(Eq)
+}
 
 ///|
 priv struct PreparationPhaseWorkState[I, P] {
@@ -145,10 +149,10 @@ priv struct PreparationPhaseWorkState[I, P] {
 
 ///|
 // Shared fresh-state sentinel; optional raw HTTP work precedes Header0.
-let preparation_work_unclaimed : Int = -2
+let preparation_work_unclaimed : Int32 = -2
 
 ///|
-fn preparation_work_ordinal(phase : PreparationWorkPhase) -> Int {
+fn preparation_work_ordinal(phase : PreparationWorkPhase) -> Int32 {
   match phase {
     HttpInputPreflight => -1
     HeaderInspection => 0
@@ -360,7 +364,7 @@ pub fn[I, P] begin_preparation_phase_work(
   owner : PreparationCapacity[I, P],
   input : I,
   phase : PreparationWorkPhase,
-  maximum_work : Int,
+  maximum_work : Int32,
 ) -> Result[PreparationPhaseWork, PreparationWorkIssue] {
   let state = match
     begin_preparation_work_state(owner, input, phase, maximum_work.to_int64()) {
@@ -383,7 +387,7 @@ pub fn[I, P] begin_preparation_phase_work(
 ///|
 pub fn spend_preparation_phase_work(
   receipt : PreparationPhaseWork,
-  amount : Int,
+  amount : Int32,
 ) -> Result[Unit, PreparationWorkIssue] {
   (receipt.spend_original)(amount)
 }
@@ -393,7 +397,7 @@ pub fn spend_preparation_phase_work(
 /// reports work, never physical stop, freed backing or a refill allowance.
 pub fn finish_preparation_phase_work(
   receipt : PreparationPhaseWork,
-) -> Result[Int, PreparationWorkIssue] {
+) -> Result[Int32, PreparationWorkIssue] {
   (receipt.finish_original)()
 }
 

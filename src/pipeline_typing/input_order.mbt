@@ -13,7 +13,7 @@ struct InputOrderResolution {
 /// Does not complete a key, reorder input, or use the consumer's output order.
 pub fn resolve_existing_input_order(
   p : CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> InputOrderResolution? {
   guard p.steps.get(index) is Some(consumer) else { return None }
   guard consumer.operation is Unary(op) else { return None }

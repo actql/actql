@@ -47,7 +47,7 @@ test "bounded abbreviated edges retain common traversal arguments" {
   for (abbreviated, full) in [("-", "-[]-"), ("<-", "<-[]-"), ("->", "-[]->")] {
     for mode in ["WALK", "TRAIL", "ACYCLIC"] {
       let compile = edge => {
-        compile_query_script(
+        @query_program.compile_query_script(
           @query.parse_query_script(
             graph_hop_node_source(
               "(a:Node WHERE id = 1)" + edge + "{0,2}(b:Node)",

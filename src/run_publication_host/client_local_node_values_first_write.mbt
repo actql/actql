@@ -9,12 +9,12 @@ struct ClientLocalNodeValuesFirstWrite {
   locator : ClientJournalPhysicalMutation
   by_id : ClientJournalPhysicalMutation
   task_materials : Array[(String, Bytes)]
-  max_records : Int
+  max_records : Int32
 }
 
 ///|
 pub fn client_local_node_values_first_write_issued_point(
-  max_records : Int,
+  max_records : Int32,
 ) -> (ClientJournalPhysicalKey, Int64)? {
   if max_records < 1 {
     None
@@ -37,16 +37,16 @@ pub fn[E] prepare_client_local_node_values_first_write(
   selected_policy : ClientLocalNodeValuesInstalledPolicy,
   retention : @publication.PublicationContract,
   publication : ClientLocalNodeValuesPublicationBinding,
-  max_records : Int,
+  max_records : Int32,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   observe_header : (String, String) -> Result[ClientJournalPhysicalHeader?, E],
-  before_construction : (Int, Int, Int) -> Result[
+  before_construction : (Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ],
   custody_lost : E,
-  infer_materials? : ClientLocalNodeInferFirstWriteMaterials? = None,
-  captured_task_materials? : ClientLocalNodeCapturedTaskFirstWriteMaterials? = None,
+  infer_materials~ : ClientLocalNodeInferFirstWriteMaterials? = None,
+  captured_task_materials~ : ClientLocalNodeCapturedTaskFirstWriteMaterials? = None,
 ) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]] {
   if !physical_equal(publication.definition, original.definition) {
     return Err(InvalidOriginal)

@@ -38,7 +38,7 @@ fn[T] signing_selection_decoded(
 fn signing_selection_text(
   fields : @decode.ObjectView,
   name : String,
-  bound : Int,
+  bound : Int32,
 ) -> String raise LocalSigningSelectionStop {
   let value = signing_selection_decoded(
     @decode.text(signing_selection_decoded(@decode.required(fields, name))),

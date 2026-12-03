@@ -68,11 +68,11 @@ fn policy(other : Bool) -> @policy.Policy {
 
 ///|
 fn sources(
-  kind : Int,
+  kind : Int32,
   policy : @policy.Policy,
-  proofs? : Array[@wire.ProgramProofClaim] = [],
-  extra_wires? : Array[@wire.WireWitness] = [],
-  extra_limits? : Array[(Bytes, String)] = [],
+  proofs~ : Array[@wire.ProgramProofClaim] = [],
+  extra_wires~ : Array[@wire.WireWitness] = [],
+  extra_limits~ : Array[(Bytes, String)] = [],
 ) -> @host.HostSources {
   let (w, l) = match (if kind == 8 { 0 } else { kind }) {
     0 =>
@@ -442,8 +442,8 @@ fn current_graph_input() -> @carrier.Carrier {
 ///|
 fn fixture_pipeline(
   graph : Bool,
-  opaque_graph? : Bool = false,
-  extra? : Bool = false,
+  opaque_graph~ : Bool = false,
+  extra~ : Bool = false,
 ) -> @pipeline.CheckedPipeline {
   let source = @decode.admit(
     @source.parse_json("[]", { max_input_bytes: 2, max_nodes: 1, max_depth: 1, }).unwrap(),

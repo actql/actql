@@ -1,7 +1,7 @@
 ///|
 fn property_measure_pipeline(
-  edges : Int,
-  mixed? : Bool = false,
+  edges : Int32,
+  mixed~ : Bool = false,
 ) -> @pipeline.CheckedPipeline {
   let edge_definitions = if edges == 0 {
     ""

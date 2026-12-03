@@ -3,7 +3,7 @@ pub(all) enum NativeCredentialResourceIssue {
   InvalidConfiguration
   AccessDenied
   UseAlreadyClaimed
-  ResourceRejected(Int)
+  ResourceRejected(Int32)
   Credential(@credential.RemoteCredentialIssue)
   Signature(@signature.NativeSignatureIssue)
   Journal(@sqlite.NativeSqliteIssue)
@@ -27,14 +27,14 @@ pub(all) struct NativeCredentialScope {
   namespace_id : String
   environment : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
   connector_registration : String
   connector_revision : String
   resource_origin : String
   operation : String
   run_invocation_cid : String
-  task_attempt : Int
+  task_attempt : Int32
   dispatch_request_cid : String
 }
 
@@ -45,7 +45,7 @@ pub(all) struct NativeCredentialOperation {
   path : String
   secret_path : String
   verb : @http.NativeHttpMethod
-  max_request_bytes : Int
+  max_request_bytes : Int32
 }
 
 ///|
@@ -70,7 +70,7 @@ pub(all) struct NativeCredentialRequest {
 ///|
 pub(all) struct NativeCredentialResponse {
   use_cid : String
-  status : Int
+  status : Int32
   body : Bytes
 }
 
@@ -78,7 +78,7 @@ pub(all) struct NativeCredentialResponse {
 pub(all) struct NativeCredentialUseStatus {
   use_cid : String
   outcome : String
-  status : Int?
+  status : Int32?
 }
 
 ///|
@@ -196,7 +196,7 @@ fn operation_for(
 }
 
 ///|
-fn parse_positive_int(value : String) -> Int? {
+fn parse_positive_int(value : String) -> Int32? {
   if value.is_empty() {
     return None
   }
@@ -238,7 +238,7 @@ fn parse_positive_int64(value : String) -> Int64? {
 }
 
 ///|
-fn first_newline(value : String) -> Int? {
+fn first_newline(value : String) -> Int32? {
   for index = 0; index < value.length(); index = index + 1 {
     if value[index].to_int() == 10 {
       return Some(index)
@@ -251,7 +251,7 @@ fn first_newline(value : String) -> Int? {
 fn grant_matches_scope(
   grant : @credential.RemoteCredentialGrant,
   scope : NativeCredentialScope,
-) -> (Int, Int64)? {
+) -> (Int32, Int64)? {
   let fields = @credential.credential_grant_projection(grant)
   guard fields.length() == 17 &&
     fields[2] == scope.principal &&
@@ -305,7 +305,7 @@ fn native_credential_grant_revoked(
 fn read_credential_grant_revocation(
   database : @sqlite.Database,
   grant_cid : String,
-  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
+  access~ : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[Bool, NativeCredentialResourceIssue] {
   match
     read_original_credential_journal(
@@ -373,7 +373,7 @@ fn persist_outcome(
   grant_cid : String,
   use_id : String,
   outcome : String,
-  status : Int?,
+  status : Int32?,
 ) -> Result[Unit, NativeCredentialResourceIssue] {
   let body = @utf8.encode(
     outcome + "\n" + status.map(value => value.to_string()).unwrap_or(""),
@@ -397,17 +397,17 @@ fn install_native_credential_resource_service_with_clock(
   operations : Array[NativeCredentialOperation],
   authorize : (NativeCredentialAuthorization) -> Bool,
   clock : () -> Int64,
-  authorize_local? : ((NativeLocalCredentialAuthorization) -> Bool)? = None,
-  authorize_preparation? : ((NativeLocalPreparationCredentialAuthorization) -> Bool)? = None,
-  preparation_installations? : Array[
+  authorize_local~ : ((NativeLocalCredentialAuthorization) -> Bool)? = None,
+  authorize_preparation~ : ((NativeLocalPreparationCredentialAuthorization) -> Bool)? = None,
+  preparation_installations~ : Array[
     NativeLocalPreparationCredentialInstallation,
   ] = [],
-  preparation_raw_store? : NativeLocalPreparationRawStore? = None,
-  retain_remote_use? : ((@credential.RemoteCredentialUse) -> Result[
+  preparation_raw_store~ : NativeLocalPreparationRawStore? = None,
+  retain_remote_use~ : ((@credential.RemoteCredentialUse) -> Result[
     Unit,
     NativeCredentialResourceIssue,
   ])? = None,
-  claim_initial_remote_use? : ((
+  claim_initial_remote_use~ : ((
     @credential.RemoteCredentialGrant,
     String,
     NativeCredentialScope,
@@ -471,7 +471,7 @@ fn observe_trusted_clock(
 fn observe_credential_journal_clock(
   database : @sqlite.Database,
   observed : Int64,
-  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
+  access~ : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[Int64, NativeCredentialResourceIssue] {
   match
     @trusted_clock.advance_lower_bound(
@@ -986,7 +986,7 @@ fn read_credential_use_outcome(
   grant_cid : String,
   use_id : String,
   use_cid : String,
-  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
+  access~ : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[NativeCredentialUseStatus, NativeCredentialResourceIssue] {
   let outcome = match
     read_original_credential_journal(
@@ -1037,7 +1037,7 @@ fn read_owned_credential_use_record(
   database : @sqlite.Database,
   grant : NativeOwnedCredentialGrant,
   use_id : String,
-  access? : @trusted_clock.NativeTrustedClockJournalAccess? = None,
+  access~ : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[NativeOwnedCredentialUse, NativeCredentialResourceIssue] {
   let grant_cid = owned_credential_grant_cid(grant)
   let use_record = match

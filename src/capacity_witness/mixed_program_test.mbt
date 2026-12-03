@@ -1,7 +1,9 @@
 // Independent Node proof and witness CIDs, not semantic source attestations.
 
 ///|
-fn mixed_program_fixture(kind : Int) -> (WireWitness, ProgramProofClaim) {
+fn mixed_program_fixture(
+  kind : Int32,
+) -> (@capacity_witness.WireWitness, @capacity_witness.ProgramProofClaim) {
   let (body, id, proof) = match kind {
     0 =>
       (
@@ -30,11 +32,11 @@ fn mixed_program_fixture(kind : Int) -> (WireWitness, ProgramProofClaim) {
     _ => abort("unknown fixture")
   }
   let witness = claim_fixture(body, id)
-  let proof = bind_program_proof(@utf8.encode(proof), witness, {
-    max_bytes: 4096,
-    max_nodes: 100,
-    max_depth: 5,
-  }).unwrap()
+  let proof = @capacity_witness.bind_program_proof(
+    @utf8.encode(proof),
+    witness,
+    { max_bytes: 4096, max_nodes: 100, max_depth: 5, },
+  ).unwrap()
   (witness, proof)
 }
 
@@ -45,61 +47,86 @@ test "combined closure retains mixed limits and all Program input occurrences" {
   let (source, p2) = mixed_program_fixture(1)
   w[1] = preserved
   w.push(source)
-  let mixed = check_mixed_claims(w, mixed_artifacts(), mixed_caps()).unwrap()
-  let result = check_mixed_program_claims(mixed, [p2, p1], {
+  let mixed = @capacity_witness.check_mixed_claims(
+    w,
+    mixed_artifacts(),
+    mixed_caps(),
+  ).unwrap()
+  let result = @capacity_witness.check_mixed_program_claims(mixed, [p2, p1], {
     max_witnesses: 10,
     max_references: 100,
   }).unwrap()
-  assert_true(physical_equal(program_claim_mixed(result).unwrap(), mixed))
   assert_true(
-    physical_equal(program_claim_arithmetic(result), mixed_arithmetic(mixed)),
+    physical_equal(
+      @capacity_witness.program_claim_mixed(result).unwrap(),
+      mixed,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @capacity_witness.program_claim_arithmetic(result),
+      @capacity_witness.mixed_arithmetic(mixed),
+    ),
   )
   assert_eq(
-    check_program_claims(mixed_arithmetic(mixed), [p1, p2], {
-      max_witnesses: 10,
-      max_references: 100,
-    }).unwrap_err(),
+    @capacity_witness.check_program_claims(
+      @capacity_witness.mixed_arithmetic(mixed),
+      [p1, p2],
+      { max_witnesses: 10, max_references: 100, },
+    ).unwrap_err(),
     MissingProgramProof(0),
   )
-  assert_true(physical_equal(program_claim_proof_at(result, 1).unwrap(), p1))
-  assert_true(physical_equal(program_claim_proof_at(result, 5).unwrap(), p2))
-  assert_true(program_claim_proof_at(result, 0) is None)
+  assert_true(
+    physical_equal(
+      @capacity_witness.program_claim_proof_at(result, 1).unwrap(),
+      p1,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @capacity_witness.program_claim_proof_at(result, 5).unwrap(),
+      p2,
+    ),
+  )
+  assert_true(@capacity_witness.program_claim_proof_at(result, 0) is None)
   assert_eq(
-    program_proof_input_count(program_claim_proof_at(result, 5).unwrap()),
+    @capacity_witness.program_proof_input_count(
+      @capacity_witness.program_claim_proof_at(result, 5).unwrap(),
+    ),
     2,
   )
-  let references = mixed_usage(mixed).0 + 3
-  assert_eq(program_claim_reference_count(result), references)
+  let references = @capacity_witness.mixed_usage(mixed).0 + 3
+  assert_eq(@capacity_witness.program_claim_reference_count(result), references)
   assert_true(
-    check_mixed_program_claims(mixed, [p1, p2], {
+    @capacity_witness.check_mixed_program_claims(mixed, [p1, p2], {
       max_witnesses: 10,
       max_references: references,
     })
     is Ok(_),
   )
   assert_eq(
-    check_mixed_program_claims(mixed, [p1, p2], {
+    @capacity_witness.check_mixed_program_claims(mixed, [p1, p2], {
       max_witnesses: 9,
       max_references: references,
     }).unwrap_err(),
     ProgramBudgetExceeded,
   )
   assert_eq(
-    check_mixed_program_claims(mixed, [p1, p2], {
+    @capacity_witness.check_mixed_program_claims(mixed, [p1, p2], {
       max_witnesses: 10,
       max_references: references - 1,
     }).unwrap_err(),
     ProgramBudgetExceeded,
   )
   assert_eq(
-    check_mixed_program_claims(mixed, [p1], {
+    @capacity_witness.check_mixed_program_claims(mixed, [p1], {
       max_witnesses: 10,
       max_references: 100,
     }).unwrap_err(),
     MissingProgramProof(5),
   )
   assert_eq(
-    check_mixed_program_claims(mixed, [p1, p1], {
+    @capacity_witness.check_mixed_program_claims(mixed, [p1, p1], {
       max_witnesses: 10,
       max_references: 100,
     }).unwrap_err(),
@@ -113,9 +140,12 @@ test "combined closure rejects hidden Program input and operand mismatches" {
     (kind, expected) in [
       (
         2,
-        ProgramClosureIssue::MissingProgramInput(5, "sha256:" + "f".repeat(64)),
+        @capacity_witness.ProgramClosureIssue::MissingProgramInput(
+          5,
+          "sha256:" + "f".repeat(64),
+        ),
       ),
-      (3, ProgramClosureIssue::ProgramOperandMismatch(1)),
+      (3, @capacity_witness.ProgramClosureIssue::ProgramOperandMismatch(1)),
     ] {
     let w = mixed_witnesses()
     let (normal, p1) = mixed_program_fixture(0)
@@ -128,21 +158,30 @@ test "combined closure rejects hidden Program input and operand mismatches" {
       w[1] = bad
       [proof]
     }
-    let mixed = check_mixed_claims(w, mixed_artifacts(), mixed_caps()).unwrap()
+    let mixed = @capacity_witness.check_mixed_claims(
+      w,
+      mixed_artifacts(),
+      mixed_caps(),
+    ).unwrap()
     assert_eq(
-      check_mixed_program_claims(mixed, proofs, {
+      @capacity_witness.check_mixed_program_claims(mixed, proofs, {
         max_witnesses: 20,
         max_references: 100,
       }).unwrap_err(),
       expected,
     )
   }
-  let mixed = check_mixed_claims([mixed_witnesses()[3]], [], mixed_caps()).unwrap()
+  let mixed = @capacity_witness.check_mixed_claims(
+    [mixed_witnesses()[3]],
+    [],
+    mixed_caps(),
+  ).unwrap()
   assert_eq(
-    check_mixed_program_claims(mixed, [mixed_program_fixture(0).1], {
-      max_witnesses: 20,
-      max_references: 100,
-    }).unwrap_err(),
+    @capacity_witness.check_mixed_program_claims(
+      mixed,
+      [mixed_program_fixture(0).1],
+      { max_witnesses: 20, max_references: 100, },
+    ).unwrap_err(),
     ForeignProgramProof(0),
   )
 }

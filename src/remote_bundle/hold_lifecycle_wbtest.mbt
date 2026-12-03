@@ -1,8 +1,8 @@
 ///|
 fn hold_lifecycle_fixture(
-  revision : Int,
-  phase : Int,
-  owners : Int,
+  revision : Int32,
+  phase : Int32,
+  owners : Int32,
 ) -> (RemoteBundleRecord, RemoteBundleHoldBinding) {
   let manifest = prepare_bundle_manifest(
     "issuer-a",

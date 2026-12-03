@@ -1,10 +1,10 @@
 ///|
 fn request_observation_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
   ClientRequestTerminalIssue,
 ) raise {
   let program = @publication_host.client_standard_program_preparation_limits()
@@ -15,7 +15,10 @@ fn request_observation_fixture(
       (program, @publication_host.client_standard_effect_computation_limits()),
     ),
   )
-  let terminal = match finish_request_computation_check(parent, input) {
+  let completion = Ok(finish_request_computation_check(parent, input)) catch {
+    issue => Err(issue)
+  }
+  let terminal = match completion {
     Err(issue) => issue
     Ok(_) => fail("the original negative Take must reject")
   }
@@ -24,7 +27,7 @@ fn request_observation_fixture(
 
 ///|
 fn request_observation_publication(
-  child : ClientProgramCheckPreparation[Array[Int], Unit],
+  child : ClientProgramCheckPreparation[Array[Int32], Unit],
 ) -> String {
   "{\"environmentCid\":\"" +
   @checked.checking_environment_cid(child.arguments.unwrap().environment) +
@@ -33,8 +36,8 @@ fn request_observation_publication(
 
 ///|
 fn request_observation_project(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   terminal : ClientRequestTerminalIssue,
   publication : String,
 ) -> Result[String?, ClientRequestPreparationIssue] {
@@ -75,15 +78,20 @@ test "live Request projection keeps the same refused checker and prevents reentr
     if abort_request_preparation_after_cleanup(parent) is Err(WrongPhase) {
       flags.val += 1
     }
-    if finish_request_computation_check(parent, input)
-      is Err(Preparation(WrongPhase)) {
+    let result = Ok(finish_request_computation_check(parent, input)) catch {
+      issue => Err(issue)
+    }
+    if result is Err(Preparation(WrongPhase)) {
       flags.val += 2
     }
     if request_observation_project(parent, input, terminal, publication)
       is Err(WrongPhase) {
       flags.val += 4
     }
-    if clear_program_check_preparation(child) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(child)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 8
     }
   })
@@ -131,7 +139,7 @@ test "live Request projection refuses foreign originals and never recreates a re
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   abort_request_preparation_after_cleanup(other).unwrap()
-  clear_program_check_preparation(child).unwrap()
+  clear_program_check_preparation(child)
   assert_true(
     request_observation_project(parent, input, terminal, publication)
     is Ok(None),
@@ -209,7 +217,7 @@ test "completed Request check projects original success before compiler and keep
       (program, @publication_host.client_standard_effect_computation_limits()),
     ),
   )
-  finish_request_computation_check(parent, input).unwrap()
+  finish_request_computation_check(parent, input)
   let original = child.check_outcome.unwrap()
   assert_true(original is @checked.Checked(_))
   assert_true(parent.compiled_program is None && parent.compiled_effect is None)
@@ -219,7 +227,10 @@ test "completed Request check projects original success before compiler and keep
     if abort_request_preparation_after_cleanup(parent) is Err(WrongPhase) {
       blocked.val += 1
     }
-    if clear_program_check_preparation(child) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(child)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       blocked.val += 1
     }
   })
@@ -317,17 +328,21 @@ test "structural Request projection keeps the current fence and rejects callback
   reserve_request_snapshot(parent, input, 1000L, 1000L).unwrap()
   let (environment, publication) = request_query_publication_fixture()
   let terminal = match
-    prepare_request_native_computation(
-      parent,
-      input,
-      request_native_test_value(document),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      @publication_host.client_standard_program_preparation_limits(),
-      @publication_host.client_standard_effect_computation_limits(),
-    ) {
+    (Ok(
+      prepare_request_native_computation(
+        parent,
+        input,
+        request_native_test_value(document),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        @publication_host.client_standard_program_preparation_limits(),
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
     Err(issue) => issue
     Ok(_) => fail("the original malformed Program must reject")
   }
@@ -404,17 +419,21 @@ test "structural Request report workspace excludes unrelated Program string valu
     reserve_request_snapshot(parent, input, 100000L, 100000L).unwrap()
     let (environment, publication) = request_query_publication_fixture()
     let terminal = match
-      prepare_request_native_computation(
-        parent,
-        input,
-        request_native_test_value(document),
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-      ) {
+      (Ok(
+        prepare_request_native_computation(
+          parent,
+          input,
+          request_native_test_value(document),
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      }) {
       Err(issue) => issue
       Ok(_) => fail("the same missing stages must reject")
     }

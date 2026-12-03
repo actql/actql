@@ -1,5 +1,5 @@
 ///|
-fn caps() -> Limits {
+fn caps() -> @check_environment.Limits {
   { max_bytes: 100000, max_nodes: 10000, max_depth: 2000, max_members: 100, }
 }
 
@@ -20,20 +20,29 @@ test "wire integrity rejects noncanonical bytes and foreign expected identity" {
   let (body, expected) = wire("{}", "[]")
   for changed in [" " + body, body + "\n", "\u{FEFF}" + body] {
     assert_true(
-      read(@utf8.encode(changed), expected, caps()) is Err(NonCanonicalBytes),
+      @check_environment.read(@utf8.encode(changed), expected, caps())
+      is Err(NonCanonicalBytes),
     )
   }
   assert_true(
-    read(@utf8.encode(body), "sha256:" + "0".repeat(64), caps())
+    @check_environment.read(
+      @utf8.encode(body),
+      "sha256:" + "0".repeat(64),
+      caps(),
+    )
     is Err(IdentityMismatch),
   )
   assert_true(
-    read(@utf8.encode(body), expected, { ..caps(), max_members: -1, })
+    @check_environment.read(@utf8.encode(body), expected, {
+      ..caps(),
+      max_members: -1,
+    })
     is Err(InvalidLimits),
   )
   let (unsorted_keys, id) = wire("{\"z\":0,\"a\":1}", "[]")
   assert_true(
-    read(@utf8.encode(unsorted_keys), id, caps()) is Err(NonCanonicalBytes),
+    @check_environment.read(@utf8.encode(unsorted_keys), id, caps())
+    is Err(NonCanonicalBytes),
   )
 }
 
@@ -41,25 +50,52 @@ test "wire integrity rejects noncanonical bytes and foreign expected identity" {
 test "item handles retain exact environment ownership without admitting their meaning" {
   let snapshot = "{\"source_ref\":\"source:local/s/x\",\"value\":[null,true,false,1,\"x\"]}"
   let (body, expected) = wire("{}", "[" + snapshot + "]")
-  let environment = read(@utf8.encode(body), expected, caps()).unwrap()
-  let item = member_at(environment, SchemaSnapshots, 0).unwrap()
-  assert_true(physical_equal(member_environment(item), environment))
-  assert_eq(member_section(item), SchemaSnapshots)
-  assert_eq(member_index(item), 0)
-  assert_eq(member_count(environment, SchemaSnapshots), 1)
-  assert_eq(member_count(environment, ConnectorCatalogs), 0)
-  assert_eq(member_cid(item), "sha256:" + @sha.hex(@utf8.encode(snapshot)))
-  let writer = @encode.writer(10000, 1000, 100)
-  emit_member(item, writer)
-  assert_eq(@encode.finish(writer), snapshot)
-  assert_true(member_at(environment, SchemaSnapshots, -1) is None)
-  assert_true(member_at(environment, SchemaSnapshots, 1) is None)
-  assert_true(@decode.object_length(host_policy(environment)) is Some(0))
-  let other = read(@utf8.encode(body), expected, caps()).unwrap()
-  assert_false(physical_equal(member_environment(item), other))
-  assert_true(@decode.tree_index(host_policy(other), member_body(item)) is None)
+  let environment = @check_environment.read(
+    @utf8.encode(body),
+    expected,
+    caps(),
+  ).unwrap()
+  let item = @check_environment.member_at(environment, SchemaSnapshots, 0).unwrap()
   assert_true(
-    read(@utf8.encode(body), expected, { ..caps(), max_members: 0, })
+    physical_equal(@check_environment.member_environment(item), environment),
+  )
+  assert_eq(@check_environment.member_section(item), SchemaSnapshots)
+  assert_eq(@check_environment.member_index(item), 0)
+  assert_eq(@check_environment.member_count(environment, SchemaSnapshots), 1)
+  assert_eq(@check_environment.member_count(environment, ConnectorCatalogs), 0)
+  assert_eq(
+    @check_environment.member_cid(item),
+    "sha256:" + @sha.hex(@utf8.encode(snapshot)),
+  )
+  let writer = @encode.writer(10000, 1000, 100)
+  @check_environment.emit_member(item, writer)
+  assert_eq(@encode.finish(writer), snapshot)
+  assert_true(
+    @check_environment.member_at(environment, SchemaSnapshots, -1) is None,
+  )
+  assert_true(
+    @check_environment.member_at(environment, SchemaSnapshots, 1) is None,
+  )
+  assert_true(
+    @decode.object_length(@check_environment.host_policy(environment))
+    is Some(0),
+  )
+  let other = @check_environment.read(@utf8.encode(body), expected, caps()).unwrap()
+  assert_false(
+    physical_equal(@check_environment.member_environment(item), other),
+  )
+  assert_true(
+    @decode.tree_index(
+      @check_environment.host_policy(other),
+      @check_environment.member_body(item),
+    )
+    is None,
+  )
+  assert_true(
+    @check_environment.read(@utf8.encode(body), expected, {
+      ..caps(),
+      max_members: 0,
+    })
     is Err(BudgetExceeded),
   )
 }
@@ -72,12 +108,19 @@ test "deep evidence uses bounded nonrecursive canonical emission" {
     "]".repeat(1000) +
     "}"
   let (body, expected) = wire(policy, "[]")
-  let environment = read(@utf8.encode(body), expected, caps()).unwrap()
+  let environment = @check_environment.read(
+    @utf8.encode(body),
+    expected,
+    caps(),
+  ).unwrap()
   let writer = @encode.writer(100000, 10000, 2000)
-  emit(environment, writer)
+  @check_environment.emit(environment, writer)
   assert_eq(@encode.finish(writer), body)
   assert_true(
-    read(@utf8.encode(body), expected, { ..caps(), max_depth: 1000, })
+    @check_environment.read(@utf8.encode(body), expected, {
+      ..caps(),
+      max_depth: 1000,
+    })
     is Err(BudgetExceeded),
   )
 }

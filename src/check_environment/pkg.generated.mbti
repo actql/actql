@@ -22,19 +22,19 @@ pub fn admit_calendar_profile(CalendarSelection, Bytes, @calendar_profile.Limits
 
 pub fn admit_text_rank_profile(TextRankSelection, Bytes, Array[(@text_rank_profile.Dependency, Bytes)], @text_rank_profile.Limits) -> Result[SelectedTextRankProfile, @text_rank_profile.Issue]
 
-pub fn bind_store_command(MappingContractShape, CatalogContents, Int) -> Result[StoreCommandBinding, StoreCommandIssue]
+pub fn bind_store_command(MappingContractShape, CatalogContents, Int32) -> Result[StoreCommandBinding, StoreCommandIssue]
 
-pub fn body_dependency_at(ContractBodyDependencies, Int) -> String?
+pub fn body_dependency_at(ContractBodyDependencies, Int32) -> String?
 
 pub fn body_dependency_contract(ContractBodyDependencies) -> ContractEnvelope
 
-pub fn body_dependency_count(ContractBodyDependencies) -> Int
+pub fn body_dependency_count(ContractBodyDependencies) -> Int32
 
 pub fn body_dependency_value(ContractBodyDependencies) -> ProtocolValueContract
 
 pub fn calendar_selection_cid(CalendarSelection) -> String
 
-pub fn calendar_selection_construction_extent(Int, Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn calendar_selection_construction_extent(Int32, Int32) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn calendar_selection_environment(CalendarSelection) -> WireEnvironment
 
@@ -42,15 +42,15 @@ pub fn calendar_selection_release(CalendarSelection) -> String
 
 pub fn calendar_selection_source(CalendarSelection) -> @decode_core.Cursor
 
-pub fn calendar_selection_work(CalendarSelection) -> Int
+pub fn calendar_selection_work(CalendarSelection) -> Int32
 
 pub fn capacity_environment(Capacity) -> WireEnvironment
 
 pub fn capacity_policy(Capacity) -> @capacity_policy.Policy
 
-pub fn capacity_usage(Capacity) -> (Int, Int)
+pub fn capacity_usage(Capacity) -> (Int32, Int32)
 
-pub fn carrier_schema_at(CarrierSchemas, Int) -> CarrierSchema?
+pub fn carrier_schema_at(CarrierSchemas, Int32) -> CarrierSchema?
 
 pub fn carrier_schema_body_cid(CarrierSchema) -> String
 
@@ -60,21 +60,21 @@ pub fn carrier_schema_for(CarrierSchemas, ContractEnvelope) -> CarrierSchema?
 
 pub fn carrier_schema_modes(CarrierSchemas) -> SourceReadModes
 
-pub fn carrier_schema_usage(CarrierSchemas) -> (Int, Int, Int, Int)
+pub fn carrier_schema_usage(CarrierSchemas) -> (Int32, Int32, Int32, Int32)
 
 pub fn carrier_schema_value(CarrierSchema) -> @carrier_contract.Carrier
 
-pub fn catalog_at(CatalogContents, Int) -> Catalog?
+pub fn catalog_at(CatalogContents, Int32) -> Catalog?
 
 pub fn catalog_body_admission(CatalogBodyDependencies) -> CatalogBodyAdmission
 
 pub fn catalog_body_contract(CatalogBodyDependencies) -> ContractEnvelope
 
-pub fn catalog_body_dependency_at(CatalogBodyDependencies, Int) -> CatalogBodyDependency?
+pub fn catalog_body_dependency_at(CatalogBodyDependencies, Int32) -> CatalogBodyDependency?
 
-pub fn catalog_body_dependency_count(CatalogBodyDependencies) -> Int
+pub fn catalog_body_dependency_count(CatalogBodyDependencies) -> Int32
 
-pub fn catalog_command_at(Catalog, Int) -> Member?
+pub fn catalog_command_at(Catalog, Int32) -> Member?
 
 pub fn catalog_contents_construction_extent(CatalogConstructionGeometry) -> RegistryConstructionExtent?
 
@@ -84,19 +84,19 @@ pub fn catalog_dependency_grammar(CatalogBodyDependency) -> CatalogGrammar?
 
 pub fn catalog_grammar_cid(CatalogGrammar) -> String
 
-pub fn catalog_grammar_dependency_at(CatalogGrammar, Int) -> CatalogGrammarDependency?
+pub fn catalog_grammar_dependency_at(CatalogGrammar, Int32) -> CatalogGrammarDependency?
 
-pub fn catalog_grammar_dependency_count(CatalogGrammar) -> Int
+pub fn catalog_grammar_dependency_count(CatalogGrammar) -> Int32
 
 pub fn catalog_identity(Catalog) -> (String, String, String)
 
 pub fn catalog_member(Catalog) -> Member
 
-pub fn catalog_member_reference_at(CatalogReferences, Member, Int) -> CatalogReference?
+pub fn catalog_member_reference_at(CatalogReferences, Member, Int32) -> CatalogReference?
 
-pub fn catalog_member_reference_count(CatalogReferences, Member) -> Int?
+pub fn catalog_member_reference_count(CatalogReferences, Member) -> Int32?
 
-pub fn catalog_reference_at(CatalogReferences, Int) -> CatalogReference?
+pub fn catalog_reference_at(CatalogReferences, Int32) -> CatalogReference?
 
 pub fn catalog_reference_construction_extent(CatalogReferenceGeometry) -> RegistryConstructionExtent?
 
@@ -106,9 +106,9 @@ pub fn catalog_reference_retained_extent(CatalogReferenceGeometry) -> RegistryCo
 
 pub fn catalog_registry(CatalogContents) -> ContractRegistry
 
-pub fn catalog_usage(CatalogContents) -> (Int, Int, Int)
+pub fn catalog_usage(CatalogContents) -> (Int32, Int32, Int32)
 
-pub fn catalog_view_at(Catalog, Int) -> Member?
+pub fn catalog_view_at(Catalog, Int32) -> Member?
 
 pub fn check_body_dependencies(ProtocolValueContracts, ContractEnvelope) -> Result[ContractBodyDependencies, BodyDependencyIssue]
 
@@ -134,11 +134,11 @@ pub fn check_lookup_capacities(CatalogReferences, LookupCapacityLimits) -> Resul
 
 pub fn check_lookup_execution(WireEnvironment, LookupExecutionLimits) -> Result[LookupExecution, LookupExecutionIssue]
 
-pub fn check_mapping_contract_shapes(WireEnvironment, Limits, Int, carriers? : CarrierSchemas?) -> Result[MappingContractShapes, MappingShapeIssue]
+pub fn check_mapping_contract_shapes(WireEnvironment, Limits, Int32, carriers? : CarrierSchemas?) -> Result[MappingContractShapes, MappingShapeIssue]
 
-pub fn check_mapping_conversions(MappingContractShape, Int) -> Result[MappingConversions, MappingConversionIssue]
+pub fn check_mapping_conversions(MappingContractShape, Int32) -> Result[MappingConversions, MappingConversionIssue]
 
-pub fn check_mapping_row_fields(MappingContractShape, Int) -> Result[MappingRowFields, MappingRowFieldsIssue]
+pub fn check_mapping_row_fields(MappingContractShape, Int32) -> Result[MappingRowFields, MappingRowFieldsIssue]
 
 pub fn check_model_response_profile_binding(ModelResponseProfile, ModelTaskContract, ModelResponseProfileInstallation, DecisionProbabilityProfile?) -> Result[Unit, ModelTaskIssueKind]
 
@@ -158,35 +158,35 @@ pub fn check_relation_score_body_dependencies(SourceRequestContracts, SourceView
 
 pub fn check_source_data_policies(CatalogReferences, DataPolicyLimits) -> Result[SourceDataPolicies, DataPolicyIssue]
 
-pub fn check_source_read_modes(SourceViewShapes, Int) -> Result[SourceReadModes, SourceReadModeIssue]
+pub fn check_source_read_modes(SourceViewShapes, Int32) -> Result[SourceReadModes, SourceReadModeIssue]
 
 pub fn check_source_request_contracts(CarrierSchemas, SourceRequestLimits) -> Result[SourceRequestContracts, SourceRequestIssue]
 
-pub fn check_source_view_acquisition_shape(@decode_core.Cursor, Int) -> Result[Int, SourceViewShapeIssue]
+pub fn check_source_view_acquisition_shape(@decode_core.Cursor, Int32) -> Result[Int32, SourceViewShapeIssue]
 
-pub fn check_source_view_resource_identity_shape(@decode_core.Cursor, Int) -> Result[Int, SourceViewShapeIssue]
+pub fn check_source_view_resource_identity_shape(@decode_core.Cursor, Int32) -> Result[Int32, SourceViewShapeIssue]
 
 pub fn check_source_view_shapes(ProtocolValueContracts, SourceViewShapeLimits) -> Result[SourceViewShapes, SourceViewShapeIssue]
 
 pub fn cid(WireEnvironment) -> String
 
-pub fn closed_values_catalog_dependencies(CatalogReferences, Int) -> ClosedValuesCatalogDependencies?
+pub fn closed_values_catalog_dependencies(CatalogReferences, Int32) -> ClosedValuesCatalogDependencies?
 
-pub fn closed_values_policy_owner_layout(Int) -> ClosedValuesPolicyOwnerLayout?
+pub fn closed_values_policy_owner_layout(Int32) -> ClosedValuesPolicyOwnerLayout?
 
 pub fn closed_values_policy_shape(WireEnvironment) -> Bool
 
-pub fn command_input_contract_field_at(CommandInputContract, Int) -> @value_contract.Field?
+pub fn command_input_contract_field_at(CommandInputContract, Int32) -> @value_contract.Field?
 
-pub fn command_input_contract_field_count(CommandInputContract) -> Int
+pub fn command_input_contract_field_count(CommandInputContract) -> Int32
 
 pub fn command_input_contract_field_required(CommandInputContract, String) -> Bool
 
 pub fn command_input_contract_field_type(CommandInputContract, String) -> @value_contract.Contract?
 
-pub fn command_input_contract_matches(CommandInputContract, @decode_core.Cursor, Int) -> Result[(Bool, Int), CommandInputContractIssue]
+pub fn command_input_contract_matches(CommandInputContract, @decode_core.Cursor, Int32) -> Result[(Bool, Int32), CommandInputContractIssue]
 
-pub fn command_input_contract_usage(CommandInputContract) -> (Int, Int)
+pub fn command_input_contract_usage(CommandInputContract) -> (Int32, Int32)
 
 pub fn command_target_catalog(CommandTarget) -> Catalog
 
@@ -194,7 +194,7 @@ pub fn command_target_cid(CommandTarget) -> String
 
 pub fn command_target_id(CommandTarget) -> String
 
-pub fn command_target_input_contract(CommandTarget, CatalogReferences, @value_contract.Limits, Int) -> Result[(CommandInputContract, Int), CommandInputContractIssue]
+pub fn command_target_input_contract(CommandTarget, CatalogReferences, @value_contract.Limits, Int32) -> Result[(CommandInputContract, Int32), CommandInputContractIssue]
 
 pub fn command_target_member(CommandTarget) -> Member
 
@@ -204,11 +204,11 @@ pub fn command_target_selection_published(CommandTargetSelection) -> PublishedCo
 
 pub fn command_target_selection_target(CommandTargetSelection) -> CommandTarget
 
-pub fn command_target_selection_usage(CommandTargetSelection) -> (Int, Int)
+pub fn command_target_selection_usage(CommandTargetSelection) -> (Int32, Int32)
 
-pub fn command_target_selection_work(CommandTargetSelection) -> Int
+pub fn command_target_selection_work(CommandTargetSelection) -> Int32
 
-pub fn command_target_work(CommandTarget) -> Int
+pub fn command_target_work(CommandTarget) -> Int32
 
 pub fn compiler_aoa_contract_cid() -> String
 
@@ -246,11 +246,11 @@ pub fn connector_source_snapshot_selector(Member) -> Result[ConnectorSourceEvide
 
 pub fn connector_source_snapshot_selector_construction(Member) -> @decode_shape.CollectionConstructionExtent
 
-pub fn contract_at(ContractRegistry, Int) -> ContractEnvelope?
+pub fn contract_at(ContractRegistry, Int32) -> ContractEnvelope?
 
 pub fn contract_body(ContractEnvelope) -> @decode_core.Cursor
 
-pub fn contract_body_node_count(ContractEnvelope) -> Int
+pub fn contract_body_node_count(ContractEnvelope) -> Int32
 
 pub fn contract_identity(ContractEnvelope) -> (String, String, String)
 
@@ -258,13 +258,13 @@ pub fn contract_member(ContractEnvelope) -> Member
 
 pub fn contract_registry_environment(ContractRegistry) -> WireEnvironment
 
-pub fn contract_registry_usage(ContractRegistry) -> (Int, Int, Int)
+pub fn contract_registry_usage(ContractRegistry) -> (Int32, Int32, Int32)
 
 pub fn contract_role(ContractEnvelope) -> String
 
 pub fn data_classification(SourceDataPolicy) -> DataClassification
 
-pub fn data_policy_at(SourceDataPolicies, Int) -> SourceDataPolicy?
+pub fn data_policy_at(SourceDataPolicies, Int32) -> SourceDataPolicy?
 
 pub fn data_policy_construction_extent(DataPolicyConstructionGeometry) -> RegistryConstructionExtent?
 
@@ -278,11 +278,11 @@ pub fn data_policy_retained_extent(DataPolicyConstructionGeometry) -> RegistryCo
 
 pub fn data_policy_source(SourceDataPolicy) -> String
 
-pub fn data_policy_usage(SourceDataPolicies) -> (Int, Int)
+pub fn data_policy_usage(SourceDataPolicies) -> (Int32, Int32)
 
 pub fn decision_contract_matches(DecisionContract, ModelTaskContract, ModelDependency) -> Bool
 
-pub fn decision_contract_usage(DecisionContract) -> Int
+pub fn decision_contract_usage(DecisionContract) -> Int32
 
 pub fn decision_output_contract(DecisionContract) -> @value_contract.Contract
 
@@ -292,7 +292,7 @@ pub fn decision_state_input(DecisionContract) -> String
 
 pub fn default_read_mode(SourceViewModes) -> SourceReadMode
 
-pub fn emission_geometry(WireEnvironment) -> (Int, Int, Int)
+pub fn emission_geometry(WireEnvironment) -> (Int32, Int32, Int32)
 
 pub fn emit(WireEnvironment, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
@@ -316,9 +316,9 @@ pub fn expression_contract_body(String) -> ExpressionContractBody?
 
 pub fn expression_contract_body_cid(ExpressionContractBody) -> String
 
-pub fn expression_contract_dependency_at(ExpressionContractBody, Int) -> ExpressionContractDependency?
+pub fn expression_contract_dependency_at(ExpressionContractBody, Int32) -> ExpressionContractDependency?
 
-pub fn expression_contract_dependency_count(ExpressionContractBody) -> Int
+pub fn expression_contract_dependency_count(ExpressionContractBody) -> Int32
 
 pub fn file_content_facts_cid(FileContentProfile) -> String
 
@@ -354,9 +354,9 @@ pub fn inherited_text_time_cid(InheritedTextTimeContract) -> String
 
 pub fn inherited_text_time_contract(String) -> InheritedTextTimeContract?
 
-pub fn inherited_text_time_dependency_at(InheritedTextTimeContract, Int) -> InheritedTextTimeDependency?
+pub fn inherited_text_time_dependency_at(InheritedTextTimeContract, Int32) -> InheritedTextTimeDependency?
 
-pub fn inherited_text_time_dependency_count(InheritedTextTimeContract) -> Int
+pub fn inherited_text_time_dependency_count(InheritedTextTimeContract) -> Int32
 
 pub fn inherited_text_time_for_expression(String) -> InheritedTextTimeContract?
 
@@ -376,7 +376,7 @@ pub fn lookup_capacity_rows_per_key(LookupCapacity) -> Int64
 
 pub fn lookup_capacity_source(LookupCapacity) -> @decode_core.Cursor
 
-pub fn lookup_capacity_usage(LookupCapacities) -> (Int, Int)
+pub fn lookup_capacity_usage(LookupCapacities) -> (Int32, Int32)
 
 pub fn lookup_execution_ceiling(LookupExecutionPolicy, LookupExecutionCeiling) -> Int64
 
@@ -388,17 +388,17 @@ pub fn lookup_execution_policy(LookupExecution) -> LookupExecutionPolicy?
 
 pub fn lookup_execution_source(LookupExecutionPolicy) -> @decode_core.Cursor
 
-pub fn lookup_execution_usage(LookupExecution) -> (Int, Int)
+pub fn lookup_execution_usage(LookupExecution) -> (Int32, Int32)
 
-pub fn lookup_facts_at(LookupCapacities, Int) -> LookupFacts?
+pub fn lookup_facts_at(LookupCapacities, Int32) -> LookupFacts?
 
 pub fn lookup_facts_capacity(LookupFacts) -> LookupCapacity?
 
 pub fn lookup_facts_envelope(LookupFacts) -> ContractEnvelope
 
-pub fn mapping_conversion_at(MappingConversions, Int) -> MappingConversion?
+pub fn mapping_conversion_at(MappingConversions, Int32) -> MappingConversion?
 
-pub fn mapping_conversion_count(MappingConversions) -> Int
+pub fn mapping_conversion_count(MappingConversions) -> Int32
 
 pub fn mapping_conversion_for(MappingConversions, String, String) -> MappingConversion?
 
@@ -410,7 +410,7 @@ pub fn mapping_conversion_target(MappingConversion) -> String
 
 pub fn mapping_conversions_shape(MappingConversions) -> MappingContractShape
 
-pub fn mapping_conversions_work(MappingConversions) -> Int
+pub fn mapping_conversions_work(MappingConversions) -> Int32
 
 pub fn mapping_permission_names(MappingPermissionSelection) -> Array[String]
 
@@ -420,27 +420,27 @@ pub fn mapping_permission_rule(MappingPermissionSelection) -> (String, String, A
 
 pub fn mapping_permission_shape(MappingPermissionSelection) -> MappingContractShape
 
-pub fn mapping_permission_work(MappingPermissionSelection) -> Int
+pub fn mapping_permission_work(MappingPermissionSelection) -> Int32
 
-pub fn mapping_row_fields_count(MappingRowFields) -> Int
+pub fn mapping_row_fields_count(MappingRowFields) -> Int32
 
-pub fn mapping_row_fields_literal_at(MappingRowFields, Int) -> @decode_core.Cursor?
+pub fn mapping_row_fields_literal_at(MappingRowFields, Int32) -> @decode_core.Cursor?
 
 pub fn mapping_row_fields_names(MappingRowFields) -> Array[String]
 
-pub fn mapping_row_fields_null_behavior_at(MappingRowFields, Int) -> String?
+pub fn mapping_row_fields_null_behavior_at(MappingRowFields, Int32) -> String?
 
 pub fn mapping_row_fields_shape(MappingRowFields) -> MappingContractShape
 
-pub fn mapping_row_fields_source_at(MappingRowFields, Int) -> (String, String?)?
+pub fn mapping_row_fields_source_at(MappingRowFields, Int32) -> (String, String?)?
 
-pub fn mapping_row_fields_work(MappingRowFields) -> Int
+pub fn mapping_row_fields_work(MappingRowFields) -> Int32
 
-pub fn mapping_shape_at(MappingContractShapes, Int) -> MappingContractShape?
+pub fn mapping_shape_at(MappingContractShapes, Int32) -> MappingContractShape?
 
 pub fn mapping_shape_cid(MappingContractShape) -> String
 
-pub fn mapping_shape_count(MappingContractShapes) -> Int
+pub fn mapping_shape_count(MappingContractShapes) -> Int32
 
 pub fn mapping_shape_environment(MappingContractShapes) -> WireEnvironment
 
@@ -452,9 +452,9 @@ pub fn mapping_shape_primary_identity(MappingContractShape) -> String?
 
 pub fn mapping_shape_reference(MappingContractShape) -> String
 
-pub fn mapping_shape_required_field_at(MappingContractShape, Int) -> String?
+pub fn mapping_shape_required_field_at(MappingContractShape, Int32) -> String?
 
-pub fn mapping_shape_required_field_count(MappingContractShape) -> Int
+pub fn mapping_shape_required_field_count(MappingContractShape) -> Int32
 
 pub fn mapping_shape_required_fields(MappingContractShape) -> Array[String]
 
@@ -462,35 +462,35 @@ pub fn mapping_shape_target(MappingContractShape) -> String
 
 pub fn mapping_shape_target_schema(MappingContractShape) -> @relation_schema.Schema
 
-pub fn mapping_shape_tuple_field_at(MappingContractShape, Int) -> String?
+pub fn mapping_shape_tuple_field_at(MappingContractShape, Int32) -> String?
 
-pub fn mapping_shape_tuple_field_count(MappingContractShape) -> Int
+pub fn mapping_shape_tuple_field_count(MappingContractShape) -> Int32
 
-pub fn mapping_shape_work(MappingContractShapes) -> Int
+pub fn mapping_shape_work(MappingContractShapes) -> Int32
 
 pub fn mapping_shape_writable_fields(MappingContractShape) -> Array[String]
 
-pub fn mapping_supports_operation(MappingContractShape, String, String, Int) -> Result[(Bool, Int), MappingPermissionIssue]
+pub fn mapping_supports_operation(MappingContractShape, String, String, Int32) -> Result[(Bool, Int32), MappingPermissionIssue]
 
 pub fn member_access_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn member_at(WireEnvironment, Section, Int) -> Member?
+pub fn member_at(WireEnvironment, Section, Int32) -> Member?
 
 pub fn member_body(Member) -> @decode_core.Cursor
 
 pub fn member_cid(Member) -> String
 
-pub fn member_count(WireEnvironment, Section) -> Int
+pub fn member_count(WireEnvironment, Section) -> Int32
 
 pub fn member_depth_capture_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn member_depth_retention_extent(Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn member_depth_retention_extent(Int32) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn member_emission_geometry(Member) -> (Int, Int, Int)
+pub fn member_emission_geometry(Member) -> (Int32, Int32, Int32)
 
 pub fn member_environment(Member) -> WireEnvironment
 
-pub fn member_index(Member) -> Int
+pub fn member_index(Member) -> Int32
 
 pub fn member_instance_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
@@ -498,7 +498,7 @@ pub fn member_section(Member) -> Section
 
 pub fn member_text_emission_construction_extent(Member) -> RegistryConstructionExtent
 
-pub fn member_usage(Member) -> (Int, Int)
+pub fn member_usage(Member) -> (Int32, Int32)
 
 pub fn model_dependency_identity(ModelDependency) -> String
 
@@ -506,7 +506,7 @@ pub fn model_dependency_payload(ModelDependency) -> @decode_core.Cursor?
 
 pub fn model_dependency_source(ModelDependency) -> @decode_core.Cursor
 
-pub fn model_dependency_usage(ModelDependency) -> (Int, Int, Int)
+pub fn model_dependency_usage(ModelDependency) -> (Int32, Int32, Int32)
 
 pub fn model_execution_backoff_cid(ModelExecutionContract) -> String
 
@@ -514,9 +514,9 @@ pub fn model_execution_ceiling(ModelExecutionContract, ModelExecutionCeiling) ->
 
 pub fn model_execution_cid(ModelExecutionContract) -> String
 
-pub fn model_execution_media_at(ModelExecutionContract, Int) -> (String, String)?
+pub fn model_execution_media_at(ModelExecutionContract, Int32) -> (String, String)?
 
-pub fn model_execution_media_count(ModelExecutionContract) -> Int
+pub fn model_execution_media_count(ModelExecutionContract) -> Int32
 
 pub fn model_execution_retry_cid(ModelExecutionContract) -> String
 
@@ -524,7 +524,7 @@ pub fn model_execution_source(ModelExecutionContract) -> @decode_core.Cursor
 
 pub fn model_execution_task(ModelExecutionContract) -> ModelTaskContract
 
-pub fn model_execution_usage(ModelExecutionContract) -> (Int, Int, Int)
+pub fn model_execution_usage(ModelExecutionContract) -> (Int32, Int32, Int32)
 
 pub fn model_mock_execution_matches(ModelMockProfile, NormalizedPublicModelTask, ModelExecutionContract) -> Bool
 
@@ -540,7 +540,7 @@ pub fn model_provider_defaults_resolution_construction_inventory(ModelProviderDe
 
 pub fn model_provider_defaults_resolution_retained_extent(ModelProviderDefaults, Int64?) -> @decode_shape.CollectionConstructionExtent
 
-pub fn model_provider_defaults_usage(ModelProviderDefaults) -> (Int, Int, Int)
+pub fn model_provider_defaults_usage(ModelProviderDefaults) -> (Int32, Int32, Int32)
 
 pub fn model_provider_handling_identity(ModelProviderHandling) -> String
 
@@ -554,19 +554,19 @@ pub fn model_response_profile_matches_installation(ModelResponseProfile, ModelRe
 
 pub fn model_response_profile_matches_normalized_chat(ModelResponseProfile, NormalizedPublicModelTask, String) -> Bool
 
-pub fn model_response_profile_observation_at(ModelResponseProfile, Int) -> String?
+pub fn model_response_profile_observation_at(ModelResponseProfile, Int32) -> String?
 
-pub fn model_response_profile_observation_count(ModelResponseProfile) -> Int
+pub fn model_response_profile_observation_count(ModelResponseProfile) -> Int32
 
 pub fn model_response_profile_task_cid(ModelResponseProfile) -> String
 
-pub fn model_response_profile_transport_matches(ModelResponseProfile, Int, Int, Int, Int, Int) -> Bool
+pub fn model_response_profile_transport_matches(ModelResponseProfile, Int32, Int32, Int32, Int32, Int32) -> Bool
 
-pub fn model_response_profile_usage(ModelResponseProfile) -> (Int, Int, Int)
+pub fn model_response_profile_usage(ModelResponseProfile) -> (Int32, Int32, Int32)
 
 pub fn model_task_accepts_classification(ModelTaskContract, DataClassification) -> Bool
 
-pub fn model_task_at(ModelTasks, Int) -> ModelTaskContract?
+pub fn model_task_at(ModelTasks, Int32) -> ModelTaskContract?
 
 pub fn model_task_connector(ModelTaskContract) -> String
 
@@ -594,9 +594,9 @@ pub fn model_task_prompt_cid(ModelTaskContract) -> String
 
 pub fn model_task_provider_retention(ModelTaskContract) -> Bool
 
-pub fn model_task_region_at(ModelTaskContract, Int) -> String?
+pub fn model_task_region_at(ModelTaskContract, Int32) -> String?
 
-pub fn model_task_region_count(ModelTaskContract) -> Int
+pub fn model_task_region_count(ModelTaskContract) -> Int32
 
 pub fn model_task_schema(ModelTaskContract) -> String
 
@@ -606,7 +606,7 @@ pub fn model_tasks_admission_construction_extent(WireEnvironment) -> RegistryCon
 
 pub fn model_tasks_environment(ModelTasks) -> WireEnvironment
 
-pub fn model_tasks_usage(ModelTasks) -> (Int, Int, Int, Int, Int, Int)
+pub fn model_tasks_usage(ModelTasks) -> (Int32, Int32, Int32, Int32, Int32, Int32)
 
 pub fn normalize_public_mock_model_task(PublicModelTaskDeclaration, ModelMockProfile, ModelTaskLimits) -> Result[NormalizedPublicModelTask, ModelTaskIssue]
 
@@ -626,27 +626,27 @@ pub fn normalized_public_model_task_materials(NormalizedPublicModelTask) -> (Str
 
 pub fn normalized_public_model_task_model_selector(NormalizedPublicModelTask) -> String
 
-pub fn normalized_public_model_task_no_retry_materials(NormalizedPublicModelTask, Int64, Int64, Int64, Int64, Int64, Int, Int, Int, Int) -> Result[(String, String, String, String, String, String), ModelTaskIssue]
+pub fn normalized_public_model_task_no_retry_materials(NormalizedPublicModelTask, Int64, Int64, Int64, Int64, Int64, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String, String), ModelTaskIssue]
 
 pub fn normalized_public_model_task_original_for(NormalizedPublicModelTask, PublicModelTaskDeclaration, ModelProviderDefaults, ResolvedModelProviderDefaults) -> Bool
 
-pub fn normalized_public_model_task_provider_data(NormalizedPublicModelTask, Int, Int, Int, Int) -> Result[(String, String, String), ModelTaskIssue]
+pub fn normalized_public_model_task_provider_data(NormalizedPublicModelTask, Int32, Int32, Int32, Int32) -> Result[(String, String, String), ModelTaskIssue]
 
-pub fn normalized_public_model_task_response_profile(NormalizedPublicModelTask, ModelResponseProfile, Int, Int, Int, Int) -> Result[(String, String), ModelTaskIssue]
+pub fn normalized_public_model_task_response_profile(NormalizedPublicModelTask, ModelResponseProfile, Int32, Int32, Int32, Int32) -> Result[(String, String), ModelTaskIssue]
 
 pub fn normalized_public_model_task_retained_extent(NormalizedPublicModelTask) -> RegistryConstructionExtent
 
 pub fn normalized_public_model_task_schema_cids(NormalizedPublicModelTask) -> (String, String)
 
-pub fn normalized_public_model_task_usage(NormalizedPublicModelTask) -> Int
+pub fn normalized_public_model_task_usage(NormalizedPublicModelTask) -> Int32
 
-pub fn observe_carrier_schemas(SourceReadModes, CarrierSchemaLimits) -> (Result[CarrierSchemas, CarrierSchemaIssue], Int, Int, Int, Int)
+pub fn observe_carrier_schemas(SourceReadModes, CarrierSchemaLimits) -> (Result[CarrierSchemas, CarrierSchemaIssue], Int32, Int32, Int32, Int32)
 
 pub fn observe_catalog_construction_geometry(ContractRegistry) -> CatalogConstructionGeometry
 
-pub fn observe_catalog_references(CatalogContents, ReferenceLimits) -> (Result[CatalogReferences, ReferenceIssue], Int)
+pub fn observe_catalog_references(CatalogContents, ReferenceLimits) -> (Result[CatalogReferences, ReferenceIssue], Int32)
 
-pub fn observe_command_input_contract(@decode_core.Cursor, @value_contract.Limits) -> (Result[CommandInputContract, CommandInputContractIssue], Int, Int)
+pub fn observe_command_input_contract(@decode_core.Cursor, @value_contract.Limits) -> (Result[CommandInputContract, CommandInputContractIssue], Int32, Int32)
 
 pub fn observe_data_policy_construction_geometry(CatalogReferences) -> DataPolicyConstructionGeometry
 
@@ -654,7 +654,7 @@ pub fn observe_protocol_carrier_construction(SourceReadModes) -> ProtocolCarrier
 
 pub fn observe_protocol_value_construction(SourceDataPolicies) -> ProtocolValueConstructionInventory
 
-pub fn observe_protocol_value_contracts(SourceDataPolicies, ValueContractLimits) -> (Result[ProtocolValueContracts, ValueContractIssue], Int, Int, Int)
+pub fn observe_protocol_value_contracts(SourceDataPolicies, ValueContractLimits) -> (Result[ProtocolValueContracts, ValueContractIssue], Int32, Int32, Int32)
 
 pub fn observe_protocol_view_construction(ProtocolValueContracts) -> ProtocolViewConstructionInventory
 
@@ -662,15 +662,15 @@ pub fn observe_reference_construction_geometry(CatalogContents) -> CatalogRefere
 
 pub fn observe_registry_construction_geometry(WireEnvironment) -> RegistryConstructionGeometry
 
-pub fn observe_source_data_policies(CatalogReferences, DataPolicyLimits) -> (Result[SourceDataPolicies, DataPolicyIssue], Int)
+pub fn observe_source_data_policies(CatalogReferences, DataPolicyLimits) -> (Result[SourceDataPolicies, DataPolicyIssue], Int32)
 
-pub fn observe_source_read_modes(SourceViewShapes, Int) -> (Result[SourceReadModes, SourceReadModeIssue], Int)
+pub fn observe_source_read_modes(SourceViewShapes, Int32) -> (Result[SourceReadModes, SourceReadModeIssue], Int32)
 
 pub fn observe_source_request_construction_geometry(CarrierSchemas) -> SourceRequestConstructionGeometry
 
-pub fn observe_source_request_contracts(CarrierSchemas, SourceRequestLimits) -> (Result[SourceRequestContracts, SourceRequestIssue], Int, Int)
+pub fn observe_source_request_contracts(CarrierSchemas, SourceRequestLimits) -> (Result[SourceRequestContracts, SourceRequestIssue], Int32, Int32)
 
-pub fn observe_source_view_shapes(ProtocolValueContracts, SourceViewShapeLimits) -> (Result[SourceViewShapes, SourceViewShapeIssue], Int)
+pub fn observe_source_view_shapes(ProtocolValueContracts, SourceViewShapeLimits) -> (Result[SourceViewShapes, SourceViewShapeIssue], Int32)
 
 pub fn original_model_tasks_admission_limits(WireEnvironment) -> ModelTaskLimits?
 
@@ -678,7 +678,7 @@ pub fn preparation_data_geometry(WireEnvironment, SourceRequestContracts) -> Env
 
 pub fn program_source_grammar_cid() -> String
 
-pub fn project_public_model_task_environment(WireEnvironment, Array[NormalizedPublicModelTask], ModelTaskLimits) -> Result[(String, String, Int), ModelTaskIssue]
+pub fn project_public_model_task_environment(WireEnvironment, Array[NormalizedPublicModelTask], ModelTaskLimits) -> Result[(String, String, Int32), ModelTaskIssue]
 
 pub fn protocol_carrier_construction_extent(ProtocolCarrierConstructionInventory) -> RegistryConstructionExtent
 
@@ -690,7 +690,7 @@ pub fn protocol_carrier_retained_extent(ProtocolCarrierConstructionInventory) ->
 
 pub fn protocol_command_input_type(ProtocolValueContract) -> CommandInputContract?
 
-pub fn protocol_value_at(ProtocolValueContracts, Int) -> ProtocolValueContract?
+pub fn protocol_value_at(ProtocolValueContracts, Int32) -> ProtocolValueContract?
 
 pub fn protocol_value_construction_extent(ProtocolValueConstructionInventory) -> RegistryConstructionExtent
 
@@ -704,7 +704,7 @@ pub fn protocol_value_retained_extent(ProtocolValueConstructionInventory) -> Reg
 
 pub fn protocol_value_type(ProtocolValueContract) -> @value_contract.Contract?
 
-pub fn protocol_value_usage(ProtocolValueContracts) -> (Int, Int, Int)
+pub fn protocol_value_usage(ProtocolValueContracts) -> (Int32, Int32, Int32)
 
 pub fn protocol_view_construction_extent(ProtocolViewConstructionInventory) -> RegistryConstructionExtent
 
@@ -718,7 +718,7 @@ pub fn public_model_task_contract_original(PublicModelTaskContract) -> @decode_c
 
 pub fn public_model_task_contract_schema(PublicModelTaskContract) -> (String, String)
 
-pub fn public_model_task_contract_usage(PublicModelTaskContract) -> (Int, Int, Int)
+pub fn public_model_task_contract_usage(PublicModelTaskContract) -> (Int32, Int32, Int32)
 
 pub fn public_model_task_declaration_contracts(PublicModelTaskDeclaration) -> (PublicModelTaskContract, PublicModelTaskContract)
 
@@ -734,13 +734,13 @@ pub fn public_model_task_declaration_original(PublicModelTaskDeclaration) -> @de
 
 pub fn public_model_task_declaration_retained_extent(PublicModelTaskDeclaration) -> RegistryConstructionExtent?
 
-pub fn public_model_task_declaration_usage(PublicModelTaskDeclaration) -> (Int, Int, Int)
+pub fn public_model_task_declaration_usage(PublicModelTaskDeclaration) -> (Int32, Int32, Int32)
 
 pub fn public_model_task_document_construction_extent(String, String, ModelTaskLimits) -> RegistryConstructionExtent?
 
-pub fn public_model_task_environment_construction_extent(Int, Int, Int, Int, Int, Array[NormalizedPublicModelTask]) -> RegistryConstructionExtent?
+pub fn public_model_task_environment_construction_extent(Int32, Int32, Int32, Int32, Int32, Array[NormalizedPublicModelTask]) -> RegistryConstructionExtent?
 
-pub fn public_model_task_environment_limits(Int, Int, Int, Int, Int, Array[NormalizedPublicModelTask]) -> ModelTaskLimits?
+pub fn public_model_task_environment_limits(Int32, Int32, Int32, Int32, Int32, Array[NormalizedPublicModelTask]) -> ModelTaskLimits?
 
 pub fn public_model_task_normalization_construction_extent(PublicModelTaskDeclaration, ModelTaskLimits) -> RegistryConstructionExtent?
 
@@ -750,27 +750,27 @@ pub fn published_command_binding_mode(PublishedCommandBinding) -> PublishedComma
 
 pub fn published_command_binding_target(PublishedCommandBinding) -> CommandTarget
 
-pub fn published_command_binding_usage(PublishedCommandBinding) -> (Int, Int)
+pub fn published_command_binding_usage(PublishedCommandBinding) -> (Int32, Int32)
 
-pub fn published_command_binding_work(PublishedCommandBinding) -> Int
+pub fn published_command_binding_work(PublishedCommandBinding) -> Int32
 
 pub fn pushdown_carrier(PushdownContract) -> String?
 
-pub fn pushdown_contract_at(PushdownContracts, Int) -> PushdownContract?
+pub fn pushdown_contract_at(PushdownContracts, Int32) -> PushdownContract?
 
 pub fn pushdown_envelope(PushdownContract) -> ContractEnvelope
 
-pub fn pushdown_operation_at(PushdownContract, Int) -> String?
+pub fn pushdown_operation_at(PushdownContract, Int32) -> String?
 
-pub fn pushdown_operation_count(PushdownContract) -> Int
+pub fn pushdown_operation_count(PushdownContract) -> Int32
 
 pub fn pushdown_shapes(PushdownContracts) -> SourceViewShapes
 
-pub fn pushdown_usage(PushdownContracts) -> (Int, Int, Int)
+pub fn pushdown_usage(PushdownContracts) -> (Int32, Int32, Int32)
 
 pub fn read(Bytes, String, Limits) -> Result[WireEnvironment, Issue]
 
-pub fn read_calendar_selection(WireEnvironment, Int) -> Result[CalendarSelection, CalendarSelectionIssue]
+pub fn read_calendar_selection(WireEnvironment, Int32) -> Result[CalendarSelection, CalendarSelectionIssue]
 
 pub fn read_capacity(WireEnvironment, @capacity_policy.Limits) -> Result[Capacity, CapacityIssue]
 
@@ -778,11 +778,11 @@ pub fn read_command_input_contract(@decode_core.Cursor, @value_contract.Limits) 
 
 pub fn read_decision_contract(ModelTaskContract, ModelDependency, DecisionLimits) -> Result[DecisionContract, DecisionIssue]
 
-pub fn read_mode_at(SourceViewModes, Int) -> SourceReadMode?
+pub fn read_mode_at(SourceViewModes, Int32) -> SourceReadMode?
 
 pub fn read_mode_bounded(SourceReadMode) -> Bool
 
-pub fn read_mode_count(SourceViewModes) -> Int
+pub fn read_mode_count(SourceViewModes) -> Int32
 
 pub fn read_mode_for(SourceReadModes, Member) -> SourceViewModes?
 
@@ -794,21 +794,21 @@ pub fn read_mode_shapes(SourceReadModes) -> SourceViewShapes
 
 pub fn read_mode_source(SourceReadMode) -> @decode_core.Cursor
 
-pub fn read_mode_usage(SourceReadModes) -> (Int, Int)
+pub fn read_mode_usage(SourceReadModes) -> (Int32, Int32)
 
-pub fn read_mode_view_at(SourceReadModes, Int) -> SourceViewModes?
+pub fn read_mode_view_at(SourceReadModes, Int32) -> SourceViewModes?
 
-pub fn read_model_dependency(ModelDependencyKind, Bytes, String, Limits, Int) -> Result[ModelDependency, ModelTaskIssue]
+pub fn read_model_dependency(ModelDependencyKind, Bytes, String, Limits, Int32) -> Result[ModelDependency, ModelTaskIssue]
 
-pub fn read_model_execution_contract(ModelTaskContract, Bytes, String, Limits, Int) -> Result[ModelExecutionContract, ModelTaskIssue]
+pub fn read_model_execution_contract(ModelTaskContract, Bytes, String, Limits, Int32) -> Result[ModelExecutionContract, ModelTaskIssue]
 
-pub fn read_model_provider_defaults_configuration(Bytes, Limits, Int) -> Result[(ModelProviderDefaults?, Int, Int, Int), ModelTaskIssue]
+pub fn read_model_provider_defaults_configuration(Bytes, Limits, Int32) -> Result[(ModelProviderDefaults?, Int32, Int32, Int32), ModelTaskIssue]
 
-pub fn read_model_response_profile(Bytes, String, Limits, Int) -> Result[ModelResponseProfile, ModelTaskIssue]
+pub fn read_model_response_profile(Bytes, String, Limits, Int32) -> Result[ModelResponseProfile, ModelTaskIssue]
 
-pub fn read_original_mock_model_dependencies(ModelMockProfile, NormalizedPublicModelTask, ModelExecutionContract, Bytes?, Bytes?, Bytes?, Limits, Int) -> Result[SingleAttemptModelDependencies, ModelDependencyIssue]
+pub fn read_original_mock_model_dependencies(ModelMockProfile, NormalizedPublicModelTask, ModelExecutionContract, Bytes?, Bytes?, Bytes?, Limits, Int32) -> Result[SingleAttemptModelDependencies, ModelDependencyIssue]
 
-pub fn read_project_public_model_task_environment(String, String, Array[NormalizedPublicModelTask], ModelTaskLimits) -> Result[(String, String, Int), ModelTaskIssue]
+pub fn read_project_public_model_task_environment(String, String, Array[NormalizedPublicModelTask], ModelTaskLimits) -> Result[(String, String, Int32), ModelTaskIssue]
 
 pub fn read_public_model_task_contract(@decode_core.Cursor, ModelTaskLimits) -> Result[PublicModelTaskContract, ModelTaskIssue]
 
@@ -816,11 +816,11 @@ pub fn read_public_model_task_declaration(@decode_core.Cursor, ModelTaskLimits) 
 
 pub fn read_public_model_task_document(String, String, ModelTaskLimits) -> Result[PublicModelTaskDeclaration, ModelTaskIssue]
 
-pub fn read_relation_schema_fields(@decode_core.Cursor, Int, Int, Int, Int) -> Result[(@relation_schema.Schema, Int), CarrierSchemaIssue]
+pub fn read_relation_schema_fields(@decode_core.Cursor, Int32, Int32, Int32, Int32) -> Result[(@relation_schema.Schema, Int32), CarrierSchemaIssue]
 
-pub fn read_single_attempt_model_dependencies(ModelExecutionContract, Bytes?, Bytes?, Bytes?, Limits, Int, media? : Array[(String, Bytes)]) -> Result[SingleAttemptModelDependencies, ModelDependencyIssue]
+pub fn read_single_attempt_model_dependencies(ModelExecutionContract, Bytes?, Bytes?, Bytes?, Limits, Int32, media? : Array[(String, Bytes)]) -> Result[SingleAttemptModelDependencies, ModelDependencyIssue]
 
-pub fn read_text_rank_selection(WireEnvironment, Int) -> Result[TextRankSelection, TextRankSelectionIssue]
+pub fn read_text_rank_selection(WireEnvironment, Int32) -> Result[TextRankSelection, TextRankSelectionIssue]
 
 pub fn read_text_time(WireEnvironment, @text_time_policy.Limits) -> Result[TextTime, TextTimeIssue]
 
@@ -836,11 +836,11 @@ pub fn reference_member(CatalogReference) -> Member
 
 pub fn reference_source(CatalogReference) -> @decode_core.Cursor
 
-pub fn reference_usage(CatalogReferences) -> (Int, Int)
+pub fn reference_usage(CatalogReferences) -> (Int32, Int32)
 
 pub fn registry_construction_extent(RegistryConstructionGeometry) -> RegistryConstructionExtent?
 
-pub fn registry_retained_construction_extent(Int) -> RegistryConstructionExtent?
+pub fn registry_retained_construction_extent(Int32) -> RegistryConstructionExtent?
 
 pub fn resolve_catalog_contract(Catalog, String, String, String, String) -> Result[ContractEnvelope, CatalogIssue]
 
@@ -848,7 +848,7 @@ pub fn resolve_contract(ContractRegistry, String, String, String, String) -> Res
 
 pub fn resolve_file_listing_rows(FileListProfile, @capacity_policy.Policy?, String) -> Result[FileListingRows, FileListingRowsIssue]
 
-pub fn resolve_model_provider_defaults(ModelProviderDefaults, String?, Int64?, Int) -> Result[ResolvedModelProviderDefaults, ModelProviderDefaultsResolutionIssue]
+pub fn resolve_model_provider_defaults(ModelProviderDefaults, String?, Int64?, Int32) -> Result[ResolvedModelProviderDefaults, ModelProviderDefaultsResolutionIssue]
 
 pub fn resolve_model_task(ModelTasks, String) -> Result[ModelTaskContract, ModelTaskIssue]
 
@@ -858,19 +858,19 @@ pub fn resolved_model_provider_defaults_handling(ResolvedModelProviderDefaults, 
 
 pub fn resolved_model_provider_defaults_model(ResolvedModelProviderDefaults) -> String
 
-pub fn resolved_model_provider_defaults_work(ResolvedModelProviderDefaults) -> Int
+pub fn resolved_model_provider_defaults_work(ResolvedModelProviderDefaults) -> Int32
 
 pub fn retire_model_mock_profile(ModelMockProfile) -> Bool
 
-pub fn select_command_target(CatalogContents, String, Int) -> Result[CommandTarget, CommandTargetIssue]
+pub fn select_command_target(CatalogContents, String, Int32) -> Result[CommandTarget, CommandTargetIssue]
 
-pub fn select_command_target_binding(CatalogContents, String, @value_contract.Limits, Int) -> Result[CommandTargetSelection, PublishedCommandBindingIssue]
+pub fn select_command_target_binding(CatalogContents, String, @value_contract.Limits, Int32) -> Result[CommandTargetSelection, PublishedCommandBindingIssue]
 
 pub fn select_connector_source_evidence_members(WireEnvironment, ConnectorSourceEvidenceSelector) -> Result[ConnectorSourceEvidenceMembers, SourceEvidenceMemberIssue]
 
-pub fn select_mapping_permissions(MappingContractShape, String, String, Array[String], Int) -> Result[MappingPermissionSelection, MappingPermissionIssue]
+pub fn select_mapping_permissions(MappingContractShape, String, String, Array[String], Int32) -> Result[MappingPermissionSelection, MappingPermissionIssue]
 
-pub fn select_published_command_binding(CatalogContents, String, @value_contract.Limits, Int) -> Result[PublishedCommandBinding, PublishedCommandBindingIssue]
+pub fn select_published_command_binding(CatalogContents, String, @value_contract.Limits, Int32) -> Result[PublishedCommandBinding, PublishedCommandBindingIssue]
 
 pub fn selected_calendar_profile(SelectedCalendarProfile) -> @calendar_profile.Profile
 
@@ -898,13 +898,13 @@ pub fn source_batching_source(SourceBatching) -> @decode_core.Cursor
 
 pub fn source_correlation_cardinality(SourceCorrelation) -> SourceCardinality
 
-pub fn source_correlation_identity_at(SourceCorrelation, Int) -> CorrelationRole?
+pub fn source_correlation_identity_at(SourceCorrelation, Int32) -> CorrelationRole?
 
-pub fn source_correlation_identity_count(SourceCorrelation) -> Int
+pub fn source_correlation_identity_count(SourceCorrelation) -> Int32
 
-pub fn source_correlation_pair_at(SourceCorrelation, Int) -> CorrelationPair?
+pub fn source_correlation_pair_at(SourceCorrelation, Int32) -> CorrelationPair?
 
-pub fn source_correlation_pair_count(SourceCorrelation) -> Int
+pub fn source_correlation_pair_count(SourceCorrelation) -> Int32
 
 pub fn source_correlation_source(SourceCorrelation) -> @decode_core.Cursor
 
@@ -916,11 +916,11 @@ pub fn source_lookup_reference(SourceLookupFacts) -> CatalogReference
 
 pub fn source_pushdown(PushdownContracts, Member) -> SourcePushdown?
 
-pub fn source_relation_key_at(SourceRelationKeys, Int) -> @decode_core.Cursor?
+pub fn source_relation_key_at(SourceRelationKeys, Int32) -> @decode_core.Cursor?
 
-pub fn source_relation_key_construction_geometry(SourceRelationKeys, Int) -> (Int, Int)?
+pub fn source_relation_key_construction_geometry(SourceRelationKeys, Int32) -> (Int32, Int32)?
 
-pub fn source_relation_key_count(SourceRelationKeys) -> Int
+pub fn source_relation_key_count(SourceRelationKeys) -> Int32
 
 pub fn source_relation_key_reference(SourceRelationKeys) -> CatalogReference
 
@@ -932,7 +932,7 @@ pub fn source_relation_scores_schema(SourceRelationScores) -> CarrierSchema
 
 pub fn source_relation_scores_source(SourceRelationScores) -> @decode_core.Cursor
 
-pub fn source_request_at(SourceRequestContracts, Int) -> SourceViewRequestContract?
+pub fn source_request_at(SourceRequestContracts, Int32) -> SourceViewRequestContract?
 
 pub fn source_request_batching(SourceViewRequestContract) -> SourceBatching?
 
@@ -960,7 +960,7 @@ pub fn source_request_retained_construction_extent(SourceRequestConstructionGeom
 
 pub fn source_request_schema(SourceViewRequestContract) -> @relation_schema.Schema
 
-pub fn source_request_usage(SourceRequestContracts) -> (Int, Int, Int)
+pub fn source_request_usage(SourceRequestContracts) -> (Int32, Int32, Int32)
 
 pub fn source_view_carrier(CarrierSchemas, Member) -> SourceViewCarrier?
 
@@ -978,11 +978,11 @@ pub fn source_view_relation_keys(SourceViewCarrier) -> SourceRelationKeys?
 
 pub fn source_view_relation_scores(SourceViewCarrier) -> SourceRelationScores?
 
-pub fn source_view_shape_at(SourceViewShapes, Int) -> Member?
+pub fn source_view_shape_at(SourceViewShapes, Int32) -> Member?
 
-pub fn source_view_shape_usage(SourceViewShapes) -> (Int, Int)
+pub fn source_view_shape_usage(SourceViewShapes) -> (Int32, Int32)
 
-pub fn source_view_shape_validation_construction_extent(Int, Int, Int, Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn source_view_shape_validation_construction_extent(Int32, Int32, Int32, Int32) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn source_view_shape_values(SourceViewShapes) -> ProtocolValueContracts
 
@@ -994,7 +994,7 @@ pub fn store_command_mapping_operation(StoreCommandBinding) -> (String, String)
 
 pub fn store_command_target(StoreCommandBinding) -> CommandTarget
 
-pub fn store_command_work(StoreCommandBinding) -> Int
+pub fn store_command_work(StoreCommandBinding) -> Int32
 
 pub fn text_rank_selection_cid(TextRankSelection) -> String
 
@@ -1002,17 +1002,17 @@ pub fn text_rank_selection_environment(TextRankSelection) -> WireEnvironment
 
 pub fn text_rank_selection_source(TextRankSelection) -> @decode_core.Cursor
 
-pub fn text_rank_selection_work(TextRankSelection) -> Int
+pub fn text_rank_selection_work(TextRankSelection) -> Int32
 
 pub fn text_time_environment(TextTime) -> WireEnvironment
 
 pub fn text_time_policy(TextTime) -> @text_time_policy.Policy
 
-pub fn text_time_usage(TextTime) -> (Int, Int)
+pub fn text_time_usage(TextTime) -> (Int32, Int32)
 
-pub fn usage(WireEnvironment) -> (Int, Int, Int)
+pub fn usage(WireEnvironment) -> (Int32, Int32, Int32)
 
-pub fn validate_decision_answers(DecisionContract, @decode_core.Cursor, DecisionProbabilityProfile, Int) -> Result[Int, DecisionIssue]
+pub fn validate_decision_answers(DecisionContract, @decode_core.Cursor, DecisionProbabilityProfile, Int32) -> Result[Int32, DecisionIssue]
 
 pub fn value_contract_policies(ProtocolValueContracts) -> SourceDataPolicies
 
@@ -1020,37 +1020,40 @@ pub fn wire_admission_construction_extent(WireAdmissionConstructionGeometry) -> 
 
 pub fn wire_admission_retained_extent(WireAdmissionConstructionGeometry) -> RegistryConstructionExtent?
 
-pub fn wire_hash_construction_extent(Int) -> RegistryConstructionExtent?
+pub fn wire_hash_construction_extent(Int32) -> RegistryConstructionExtent?
 
-pub fn wire_text_construction_extent(Int, Int, Int) -> RegistryConstructionExtent?
+pub fn wire_text_construction_extent(Int32, Int32, Int32) -> RegistryConstructionExtent?
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum BodyDependencyIssue {
   ForeignEnvironment
   UnsupportedBodyGrammar(String)
   MissingBodyAdmission
-} derive(Eq, @debug.Debug)
+}
 
 type CalendarSelection
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CalendarSelectionIssue {
   InvalidLimits
   BudgetExceeded
   MissingSelection
   InvalidComponent
-} derive(Eq, @debug.Debug)
+}
 
 type Capacity
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CapacityIssue {
   InvalidLimits
   MissingCapacity
   InvalidComponent
   BudgetExceeded
   Policy(@capacity_policy.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 type CarrierSchema
 
@@ -1059,6 +1062,7 @@ pub(all) struct CarrierSchemaIssue {
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CarrierSchemaIssueKind {
   InvalidLimits
   WorkLimit
@@ -1069,11 +1073,11 @@ pub(all) enum CarrierSchemaIssueKind {
   InvalidGraph(@graph_contract.ReadIssue)
   InvalidRole(@carrier_contract.Issue)
   CarrierMismatch
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct CarrierSchemaLimits {
-  max_work : Int
-  max_schemas : Int
+  max_work : Int32
+  max_schemas : Int32
   bodies : @graph_contract.Limits
 }
 
@@ -1100,6 +1104,7 @@ pub struct CatalogBodyDependency {
   cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CatalogBodyDependencyRole {
   GoverningGrammar
   ValueGrammar
@@ -1107,18 +1112,20 @@ pub(all) enum CatalogBodyDependencyRole {
   GraphValueLaw
   RelationLaws
   ExpressionContract
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CatalogConstructionGeometry {
-  catalogs : Int
-  indexed_members : Int
-  body_nodes : Int
-  max_nodes : Int
-  max_fields : Int
-} derive(Eq, @debug.Debug)
+  catalogs : Int32
+  indexed_members : Int32
+  body_nodes : Int32
+  max_nodes : Int32
+  max_fields : Int32
+}
 
 type CatalogContents
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CatalogGrammar {
   EnvironmentBody
   ValueGrammarBody
@@ -1127,61 +1134,66 @@ pub(all) enum CatalogGrammar {
   ExpressionGrammar(ExpressionContractBody)
   TextPolicyGrammarBody
   CapacityGrammarBody
-} derive(Eq, @debug.Debug)
+}
 
 pub struct CatalogGrammarDependency {
   pointer : String
   target : CatalogGrammar
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CatalogIssue {
   InvalidLimits
   BudgetExceeded
-  InvalidCatalog(Int)
-  IdentityMismatch(Int)
-  OwnershipMismatch(Int)
+  InvalidCatalog(Int32)
+  IdentityMismatch(Int32)
+  OwnershipMismatch(Int32)
   DuplicateConnector(String)
   DuplicateSelector(String)
-  UnsortedContents(Int, Section)
+  UnsortedContents(Int32, Section)
   DerivedMismatch(Section)
   Contract(ContractIssue)
   OutsideCatalog(String, String)
-} derive(Eq, @debug.Debug)
+}
 
 type CatalogReference
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CatalogReferenceGeometry {
-  catalogs : Int
-  members : Int
-  member_nodes : Int
-  max_member_nodes : Int
-} derive(Eq, @debug.Debug)
+  catalogs : Int32
+  members : Int32
+  member_nodes : Int32
+  max_member_nodes : Int32
+}
 
 type CatalogReferences
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ClosedValuesCatalogDependencies {
-  registry_entries : Int
-  reference_entries : Int
-  scanned_work : Int
-} derive(Eq, @debug.Debug)
+  registry_entries : Int32
+  reference_entries : Int32
+  scanned_work : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ClosedValuesPolicyOwnerLayout {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub struct CommandInputContract {
   fields : @value_contract.Fields
   by_name : Map[String, @value_contract.Contract]
   required : Map[String, Bool]
   source : @decode_core.Cursor
-  nodes : Int
-  text : Int
+  nodes : Int32
+  text : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CommandInputContractIssue {
   InvalidCommandInputLimits
   CommandInputBudget
@@ -1191,7 +1203,7 @@ pub(all) enum CommandInputContractIssue {
   ForeignCommandInputOwner
   CommandInputRoleMismatch
   CommandInputBodyMismatch
-} derive(Eq, @debug.Debug)
+}
 
 pub struct CommandTarget {
   catalog : Catalog
@@ -1199,15 +1211,16 @@ pub struct CommandTarget {
   command_id : String
   contract_cid : String
   resource_kind : String
-  work : Int
+  work : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CommandTargetIssue {
   InvalidLimit
   WorkLimit
   MissingCommand(String)
   InvalidCommand(String)
-} derive(Eq, @debug.Debug)
+}
 
 type CommandTargetSelection
 
@@ -1222,17 +1235,19 @@ pub struct ConnectorManifestEntry {
   connector_version : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConnectorManifestIssue {
   InvalidManifest
-  InvalidEntry(Int)
+  InvalidEntry(Int32)
   UnsortedEntries
   DuplicateConnector(String)
   CatalogMismatch(String)
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 type ConnectorSourceEvidenceMembers
 
+#derive(Eq)
 pub(all) struct ConnectorSourceEvidenceSelector {
   source_ref : String
   source_contract_cid : String
@@ -1240,22 +1255,23 @@ pub(all) struct ConnectorSourceEvidenceSelector {
   carrier_schema_contract_cid : String
   source_data_policy_cid : String
   data_classification : String
-} derive(Eq)
+}
 
 type ContractBodyDependencies
 
 type ContractEnvelope
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ContractIssue {
   InvalidLimits
   BudgetExceeded
-  InvalidEnvelope(Int)
-  IdentityMismatch(Int)
+  InvalidEnvelope(Int32)
+  IdentityMismatch(Int32)
   ConflictingIdentity(String, String)
   UnknownReference(String, String)
   ReferenceMismatch(String, String)
   WrongKind(String, String)
-} derive(Eq, @debug.Debug)
+}
 
 type ContractRegistry
 
@@ -1270,31 +1286,34 @@ pub struct CorrelationRole {
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DataClassification {
   Public
   Internal
   Confidential
   Restricted
   Unknown
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DataPolicyConstructionGeometry {
-  envelopes : Int
-  policies : Int
-  references : Int
-  policy_references : Int
-} derive(Eq, @debug.Debug)
+  envelopes : Int32
+  policies : Int32
+  references : Int32
+  policy_references : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DataPolicyIssue {
   InvalidLimits
   WorkLimit
   PolicyLimit
-  InvalidPolicy(Int)
-} derive(Eq, @debug.Debug)
+  InvalidPolicy(Int32)
+}
 
 pub(all) struct DataPolicyLimits {
-  max_work : Int
-  max_policies : Int
+  max_work : Int32
+  max_policies : Int32
 }
 
 type DecisionContract
@@ -1304,6 +1323,7 @@ pub(all) struct DecisionIssue {
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DecisionIssueKind {
   InvalidLimits
   WorkLimit
@@ -1316,14 +1336,14 @@ pub(all) enum DecisionIssueKind {
   Distribution
   ChoiceMaximum
   ScoreConsistency
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct DecisionLimits {
-  max_questions : Int
-  max_options : Int
-  max_levels : Int
-  max_name_bytes : Int
-  max_work : Int
+  max_questions : Int32
+  max_options : Int32
+  max_levels : Int32
+  max_name_bytes : Int32
+  max_work : Int32
 }
 
 type DecisionProbabilityProfile
@@ -1335,13 +1355,14 @@ pub(all) struct EnvironmentPreparationData {
   inspection_work : Int64
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExpressionContractBody {
   ExpressionRoot
   RegexRepresentation
   RegexRepresentationSchema
   ConsumerCapacity
   Inherited(InheritedTextTimeContract)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ExpressionContractDependency {
   pointer : String
@@ -1354,10 +1375,12 @@ type FileListProfile
 
 type FileListingRows
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FileListingRowsIssue {
   Unresolved
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InheritedTextTimeContract {
   Base
   SourceSchema
@@ -1370,13 +1393,14 @@ pub(all) enum InheritedTextTimeContract {
   TimestampAst
   UnicodeSemantics
   UnicodeData
-} derive(Eq, @debug.Debug)
+}
 
 pub struct InheritedTextTimeDependency {
   pointer : String
   target : InheritedTextTimeContract
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -1387,13 +1411,13 @@ pub(all) enum Issue {
   DuplicateSnapshot(String)
   DuplicateContract(String)
   InvalidManifest(ConnectorManifestIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_members : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_members : Int32
 }
 
 type LookupCapacities
@@ -1405,25 +1429,28 @@ pub(all) struct LookupCapacityIssue {
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LookupCapacityIssueKind {
   InvalidLimits
   WorkLimit
   FactsLimit
   InvalidBody
-} derive(Eq, @debug.Debug)
-
-pub(all) struct LookupCapacityLimits {
-  max_work : Int
-  max_facts : Int
 }
 
+pub(all) struct LookupCapacityLimits {
+  max_work : Int32
+  max_facts : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LookupCompleteness {
   CompletePerRequestedKey
   HardLimitOnly
-} derive(Eq, @debug.Debug)
+}
 
 type LookupExecution
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LookupExecutionCeiling {
   NetworkAttemptsPerRequest
   RequestBytesPerAttempt
@@ -1431,23 +1458,24 @@ pub(all) enum LookupExecutionCeiling {
   TotalResponseWireBytes
   TotalResponseDecodedBytes
   TotalDurationMs
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct LookupExecutionIssue {
   kind : LookupExecutionIssueKind
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LookupExecutionIssueKind {
   InvalidLimits
   WorkLimit
   InvalidComponent
   ByteLimit
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct LookupExecutionLimits {
-  max_work : Int
-  max_bytes : Int
+  max_work : Int32
+  max_bytes : Int32
 }
 
 type LookupExecutionPolicy
@@ -1471,8 +1499,8 @@ pub struct MappingContractShape {
 pub struct MappingContractShapes {
   environment : WireEnvironment
   entries : Array[MappingContractShape]
-  by_ref : Map[String, Int]
-  work : Int
+  by_ref : Map[String, Int32]
+  work : Int32
 }
 
 pub struct MappingConversion {
@@ -1481,30 +1509,32 @@ pub struct MappingConversion {
   conversion_law_cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MappingConversionIssue {
   InvalidLimits
   WorkLimit
-  InvalidConversion(Int)
+  InvalidConversion(Int32)
   UnknownTargetField(String)
   DuplicateConversion(String, String)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct MappingConversions {
   shape : MappingContractShape
   entries : Array[MappingConversion]
-  by_input : Map[String, Int]
-  work : Int
+  by_input : Map[String, Int32]
+  work : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MappingPermissionIssue {
   InvalidLimits
   InvalidRequest
-  InvalidRule(Int)
+  InvalidRule(Int32)
   InvalidRequiredPermissions
   WorkLimit
   NoMatchingRule
   AmbiguousRules
-} derive(Eq, @debug.Debug)
+}
 
 pub struct MappingPermissionSelection {
   shape : MappingContractShape
@@ -1513,7 +1543,7 @@ pub struct MappingPermissionSelection {
   write_fields : Array[String]
   permissions : Array[String]
   required_permissions : Array[String]
-  work : Int
+  work : Int32
 }
 
 pub struct MappingRowFields {
@@ -1522,30 +1552,32 @@ pub struct MappingRowFields {
   sources : Array[String?]
   literals : Array[@decode_core.Cursor?]
   null_behaviors : Array[String]
-  work : Int
+  work : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MappingRowFieldsIssue {
   InvalidLimits
   WorkLimit
   InvalidRowMapping
   NonWritableField(String)
   MissingRequiredField(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MappingShapeIssue {
   InvalidLimits
   MappingLimit
   WorkLimit
-  InvalidMapping(Int)
-  IdentityMismatch(Int)
-  TargetSchemaMismatch(Int)
-  InvalidTargetSchema(Int)
+  InvalidMapping(Int32)
+  IdentityMismatch(Int32)
+  TargetSchemaMismatch(Int32)
+  InvalidTargetSchema(Int32)
   DuplicateMapping(String)
   Manifest(ConnectorManifestIssue)
-  ManifestUnresolved(Int)
-  ForeignTarget(Int)
-} derive(Eq, @debug.Debug)
+  ManifestUnresolved(Int32)
+  ForeignTarget(Int32)
+}
 
 type Member
 
@@ -1554,10 +1586,10 @@ pub struct ModelDependency {
   source : @decode_core.Cursor
   cid : String
   payload : @decode_core.Cursor?
-  count : Int
-  bytes : Int
-  nodes : Int
-  work : Int
+  count : Int32
+  bytes : Int32
+  nodes : Int32
+  work : Int32
 }
 
 pub(all) enum ModelDependencyIssue {
@@ -1567,13 +1599,15 @@ pub(all) enum ModelDependencyIssue {
   MediaRole(String, ModelMediaRoleIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ModelDependencyKind {
   ModelPrompt
   ModelRetryPolicy
   ModelBackoff
   ModelMediaInput(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ModelExecutionCeiling {
   AttemptsPerSlot
   TotalAttempts
@@ -1581,7 +1615,7 @@ pub(all) enum ModelExecutionCeiling {
   TotalDurationMs
   TotalWireBytes
   TotalTokenReservation
-} derive(Eq, @debug.Debug)
+}
 
 type ModelExecutionContract
 
@@ -1592,16 +1626,18 @@ pub struct ModelGeneration {
   seed_requested : Int64?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ModelMediaRoleIssue {
   UnknownRole
   UnsupportedShape
   MediaTypeMismatch
-} derive(Eq, @debug.Debug)
+}
 
 type ModelMockProfile
 
 type ModelProviderDefaults
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ModelProviderDefaultsResolutionConstructionInventory {
   resolved_records : Int64
   generation_copies : Int64
@@ -1612,15 +1648,16 @@ pub(all) struct ModelProviderDefaultsResolutionConstructionInventory {
   issue_tags : Int64
   error_results : Int64
   success_results : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ModelProviderDefaultsResolutionIssue {
   InvalidLimits
   WorkLimit
   DefaultUnavailable
   UnknownModel
   InvalidTaskOutputTokens
-} derive(Eq, @debug.Debug)
+}
 
 type ModelProviderHandling
 
@@ -1642,30 +1679,32 @@ pub(all) struct ModelResponseProfileInstallation {
   completion_basis : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ModelResponseProfileLimits {
-  request_bytes : Int
-  response_bytes : Int
-  chunk_bytes : Int
-  chunks : Int
-  header_bytes : Int
-  metadata_bytes : Int
-  metadata_nodes : Int
-  metadata_depth : Int
-  parse_nodes : Int
-  parse_depth : Int
-  parse_work : Int
-  adapter_holding_bytes : Int
-  adapter_workspace_bytes : Int
-  active_slots : Int
-  unsettled_slots : Int
-} derive(Eq, @debug.Debug)
+  request_bytes : Int32
+  response_bytes : Int32
+  chunk_bytes : Int32
+  chunks : Int32
+  header_bytes : Int32
+  metadata_bytes : Int32
+  metadata_nodes : Int32
+  metadata_depth : Int32
+  parse_nodes : Int32
+  parse_depth : Int32
+  parse_work : Int32
+  adapter_holding_bytes : Int32
+  adapter_workspace_bytes : Int32
+  active_slots : Int32
+  unsettled_slots : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ModelResponseProfileSDK {
   package_name : String
   version : String
   interface : String
   lock_artifact_cid : String
-} derive(Eq, @debug.Debug)
+}
 
 type ModelTaskContract
 
@@ -1674,6 +1713,7 @@ pub(all) struct ModelTaskIssue {
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ModelTaskIssueKind {
   InvalidLimits
   TaskLimit
@@ -1689,53 +1729,57 @@ pub(all) enum ModelTaskIssueKind {
   UnknownSelector(String)
   ReferenceMismatch
   InvalidDecision(DecisionIssueKind)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ModelTaskKind {
   StructuredGenerate
   Decision
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct ModelTaskLimits {
   bodies : Limits
   contracts : @value_contract.Limits
-  max_work : Int
+  max_work : Int32
 }
 
 type ModelTasks
 
 type NormalizedPublicModelTask
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProtocolCarrierConstructionInventory {
   retained : RegistryConstructionExtent
   scratch : RegistryConstructionExtent
-  schemas : Int
-  bindings : Int
+  schemas : Int32
+  bindings : Int32
   work : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProtocolValueConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-  envelopes : Int
-  command_inputs : Int
+  envelopes : Int32
+  command_inputs : Int32
   work : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type ProtocolValueContract
 
 type ProtocolValueContracts
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProtocolViewConstructionInventory {
   shape_retained : @decode_shape.CollectionConstructionExtent
   shape_scratch : @decode_shape.CollectionConstructionExtent
   mode_retained : @decode_shape.CollectionConstructionExtent
   mode_scratch : @decode_shape.CollectionConstructionExtent
-  views : Int
+  views : Int32
   modes : Int64
   work : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type PublicModelTaskContract
 
@@ -1744,11 +1788,12 @@ type PublicModelTaskDeclaration
 pub struct PublishedCommandBinding {
   target : CommandTarget
   identifier : @value_contract.Contract?
-  work : Int
-  nodes : Int
-  text : Int
+  work : Int32
+  nodes : Int32
+  text : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PublishedCommandBindingIssue {
   InvalidLimit
   WorkLimit
@@ -1757,12 +1802,13 @@ pub(all) enum PublishedCommandBindingIssue {
   InvalidIdentifierType(@value_contract.AdmissionError)
   UnsupportedIdentifierDomain
   Command(CommandTargetIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PublishedCommandBindingMode {
   Installation
   Identifier
-} derive(Eq, @debug.Debug)
+}
 
 type PushdownContract
 
@@ -1773,6 +1819,7 @@ pub(all) struct PushdownIssue {
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PushdownIssueKind {
   InvalidLimits
   BudgetExceeded
@@ -1780,48 +1827,53 @@ pub(all) enum PushdownIssueKind {
   UnsupportedBody
   CarrierMismatch
   OperationMismatch
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PushdownLimits {
-  max_work : Int
-  max_contracts : Int
-  max_operations : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_contracts : Int32
+  max_operations : Int32
+}
 
 pub(all) struct ReferenceIssue {
   kind : ReferenceIssueKind
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ReferenceIssueKind {
   InvalidLimits
   WorkLimit
   ReferenceLimit
   InvalidSlot
   Resolution(CatalogIssue)
-} derive(Eq, @debug.Debug)
-
-pub(all) struct ReferenceLimits {
-  max_work : Int
-  max_references : Int
 }
 
+pub(all) struct ReferenceLimits {
+  max_work : Int32
+  max_references : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RegistryConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RegistryConstructionGeometry {
-  members : Int
-  max_nodes : Int
-  max_fields : Int
-} derive(Eq, @debug.Debug)
+  members : Int32
+  max_nodes : Int32
+  max_fields : Int32
+}
 
 type ResolvedModelProviderDefaults
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Section {
   SchemaSnapshots
   ConnectorCapabilities
@@ -1831,7 +1883,7 @@ pub(all) enum Section {
   ModelTaskContracts
   ContractRegistry
   ConnectorCatalogs
-} derive(Eq, @debug.Debug)
+}
 
 type SelectedCalendarProfile
 
@@ -1846,20 +1898,22 @@ pub struct SingleAttemptModelDependencies {
   decision : DecisionContract?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceBatchRole {
   RequestKey
   BatchRequest
   ResponseKey
-} derive(Eq, @debug.Debug)
+}
 
 type SourceBatching
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceCardinality {
   ZeroOrOne
   ZeroOrMany
   One
   OneOrMany
-} derive(Eq, @debug.Debug)
+}
 
 type SourceCorrelation
 
@@ -1867,13 +1921,14 @@ type SourceDataPolicies
 
 type SourceDataPolicy
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceEvidenceMemberIssue {
   MissingMember
   AmbiguousMember
   InvalidMember
   ContractMismatch(String)
   CapabilityMismatch
-} derive(Eq, @debug.Debug)
+}
 
 type SourceLookupFacts
 
@@ -1889,6 +1944,7 @@ pub(all) struct SourceReadModeIssue {
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceReadModeIssueKind {
   InvalidLimits
   WorkLimit
@@ -1896,13 +1952,14 @@ pub(all) enum SourceReadModeIssueKind {
   UndeclaredDefault
   InvalidBoundedness(SourceReadModeKind)
   MissingCheckpoint(SourceReadModeKind)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceReadModeKind {
   SnapshotMode
   ChangesMode
   WatchMode
-} derive(Eq, @debug.Debug)
+}
 
 type SourceReadModes
 
@@ -1910,21 +1967,22 @@ type SourceRelationKeys
 
 type SourceRelationScores
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SourceRequestConstructionGeometry {
-  views : Int
-  request_references : Int
-  correlated_views : Int
+  views : Int32
+  request_references : Int32
+  correlated_views : Int32
   pairs : Int64
   identity_roles : Int64
-  batching_views : Int
-  listing_views : Int
+  batching_views : Int32
+  listing_views : Int32
   listing_limits : Int64
-  content_views : Int
+  content_views : Int32
   max_view_map_fields : Int64
-  distinct_facts : Int
-  diagnostic_path_segments : Int
+  distinct_facts : Int32
+  diagnostic_path_segments : Int32
   inspection_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type SourceRequestContracts
 
@@ -1933,6 +1991,7 @@ pub(all) struct SourceRequestIssue {
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceRequestIssueKind {
   InvalidLimits
   WorkLimit
@@ -1947,11 +2006,11 @@ pub(all) enum SourceRequestIssueKind {
   UnknownResponseField(String)
   IncomparableKeys
   InvalidIdentity(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct SourceRequestLimits {
-  max_work : Int
-  max_roles : Int
+  max_work : Int32
+  max_roles : Int32
 }
 
 type SourceViewCarrier
@@ -1967,6 +2026,7 @@ pub(all) struct SourceViewShapeIssue {
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceViewShapeIssueKind {
   InvalidLimits
   WorkLimit
@@ -1975,15 +2035,16 @@ pub(all) enum SourceViewShapeIssueKind {
   MissingField(String)
   UnknownField(String)
   DuplicateItem(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct SourceViewShapeLimits {
-  max_work : Int
-  max_views : Int
+  max_work : Int32
+  max_views : Int32
 }
 
 type SourceViewShapes
 
+#derive(Eq, @debug.Debug)
 pub(all) enum StageSemanticContract {
   SourceRules
   StageLaws
@@ -1991,15 +2052,16 @@ pub(all) enum StageSemanticContract {
   LocalContracts
   LocalDependencies
   GateRequirement
-} derive(Eq, @debug.Debug)
+}
 
 pub struct StoreCommandBinding {
   mapping : MappingContractShape
   command : CommandTarget
   mapping_operation : String
-  work : Int
+  work : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum StoreCommandIssue {
   InvalidLimit
   MissingRelationship
@@ -2010,57 +2072,61 @@ pub(all) enum StoreCommandIssue {
   Mapping(MappingPermissionIssue)
   Command(CommandTargetIssue)
   WorkLimit
-} derive(Eq, @debug.Debug)
+}
 
 type StoreCommandReference
 
 type TextRankSelection
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TextRankSelectionIssue {
   InvalidLimits
   BudgetExceeded
   MissingSelection
   InvalidComponent
-} derive(Eq, @debug.Debug)
+}
 
 type TextTime
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TextTimeIssue {
   InvalidLimits
   MissingTextTime
   InvalidComponent
   BudgetExceeded
   Policy(@text_time_policy.Issue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ValueContractIssue {
   InvalidLimits
   EnvelopeLimit
-  InvalidContract(Int, @value_contract.AdmissionError)
-  InvalidCommandInput(Int, CommandInputContractIssue)
-} derive(Eq, @debug.Debug)
+  InvalidContract(Int32, @value_contract.AdmissionError)
+  InvalidCommandInput(Int32, CommandInputContractIssue)
+}
 
 pub(all) struct ValueContractLimits {
-  max_envelopes : Int
+  max_envelopes : Int32
   contracts : @value_contract.Limits
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WireAdmissionConstructionGeometry {
-  bytes : Int
-  nodes : Int
-  depth : Int
-  fields : Int
-  objects : Int
-  arrays : Int
-  root_fields : Int
-  max_fields : Int
-  key_utf16_units : Int
-  max_key_utf16_units : Int
-  members : Int
-  snapshots : Int
-  catalogs : Int
-  manifest_entries : Int
-} derive(Eq, @debug.Debug)
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
+  fields : Int32
+  objects : Int32
+  arrays : Int32
+  root_fields : Int32
+  max_fields : Int32
+  key_utf16_units : Int32
+  max_key_utf16_units : Int32
+  members : Int32
+  snapshots : Int32
+  catalogs : Int32
+  manifest_entries : Int32
+}
 
 type WireEnvironment
 

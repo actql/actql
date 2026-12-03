@@ -13,7 +13,7 @@ priv enum NativeEnvelopePhase {
 priv struct NativeEnvelopeDecode {
   mut phase : NativeEnvelopePhase
   limits : @environment.ModelResponseProfileLimits
-  mut remaining : Int
+  mut remaining : Int32
   mut facts : ChatEnvelopeFacts?
   frames : Array[ChatEnvelopeFrame]
 }

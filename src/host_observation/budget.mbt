@@ -1,39 +1,42 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObservationIssue {
   InvalidObservationBudget
   ObservationBudgetUnavailable
   ForeignObservationCustody
   ObservationRecordLimit
   ObservationRunLimit
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObservationCharge {
   ObservationCharged
   ObservationRepeated
-} derive(Eq, Debug)
+}
 
 ///|
 /// Optional storage copies these finite fields exactly. Missing custody is not
 /// a zero balance. Run/request identity is independent of observation scope.
+#derive(Eq, Debug)
 pub(all) struct ObservationBudgetSnapshot {
   scope_key : String
   request_key : String
-  max_records : Int
-  max_bytes : Int
-  records : Int
-  bytes : Int
+  max_records : Int32
+  max_bytes : Int32
+  records : Int32
+  bytes : Int32
   fact_hashes : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 struct ObservationBudget {
   scope : ObservationScope
   request_key : String
-  max_records : Int
-  max_bytes : Int
-  mut records : Int
-  mut bytes : Int
+  max_records : Int32
+  max_bytes : Int32
+  mut records : Int32
+  mut bytes : Int32
   fact_hashes : Array[String]
 }
 
@@ -76,8 +79,8 @@ fn valid_fact(value : String?) -> Bool {
 pub fn open_observation_budget(
   scope : ObservationScope,
   request_key : String,
-  max_records : Int,
-  max_bytes : Int,
+  max_records : Int32,
+  max_bytes : Int32,
   fresh_request : Bool,
   saved : ObservationBudgetSnapshot?,
 ) -> Result[ObservationBudget, ObservationIssue] {
@@ -142,7 +145,7 @@ pub fn charge_observation(
   scope : ObservationScope,
   request_key : String,
   fact : String?,
-  record_bytes : Int,
+  record_bytes : Int32,
 ) -> Result[ObservationCharge, ObservationIssue] {
   if budget.scope != scope || budget.request_key != request_key {
     return Err(ForeignObservationCustody)

@@ -69,27 +69,27 @@ pub fn components_max_output_rows(CheckedComponents) -> Count?
 
 pub fn components_output(CheckedComponents) -> @carrier_contract.Carrier
 
-pub fn components_pending_at(CheckedComponents, Int) -> ComponentsObligation?
+pub fn components_pending_at(CheckedComponents, Int32) -> ComponentsObligation?
 
-pub fn components_pending_count(CheckedComponents) -> Int
+pub fn components_pending_count(CheckedComponents) -> Int32
 
 pub fn components_source(CheckedComponents) -> @decode_core.Cursor
 
 pub fn components_usage(CheckedComponents) -> Usage
 
-pub fn construction_edge_at(CheckedGraphConstruction, Int) -> GraphEdgeConstruction?
+pub fn construction_edge_at(CheckedGraphConstruction, Int32) -> GraphEdgeConstruction?
 
-pub fn construction_edge_count(CheckedGraphConstruction) -> Int
+pub fn construction_edge_count(CheckedGraphConstruction) -> Int32
 
-pub fn construction_node_at(CheckedGraphConstruction, Int) -> GraphElementConstruction?
+pub fn construction_node_at(CheckedGraphConstruction, Int32) -> GraphElementConstruction?
 
-pub fn construction_node_count(CheckedGraphConstruction) -> Int
+pub fn construction_node_count(CheckedGraphConstruction) -> Int32
 
 pub fn construction_output(CheckedGraphConstruction) -> @carrier_contract.Carrier
 
-pub fn construction_pending_at(CheckedGraphConstruction, Int) -> ConstructionObligation?
+pub fn construction_pending_at(CheckedGraphConstruction, Int32) -> ConstructionObligation?
 
-pub fn construction_pending_count(CheckedGraphConstruction) -> Int
+pub fn construction_pending_count(CheckedGraphConstruction) -> Int32
 
 pub fn construction_source(CheckedGraphConstruction) -> @decode_core.Cursor
 
@@ -101,9 +101,9 @@ pub fn degree_input(CheckedDegree) -> @carrier_contract.Carrier
 
 pub fn degree_output(CheckedDegree) -> @carrier_contract.Carrier
 
-pub fn degree_pending_at(CheckedDegree, Int) -> DiagnosticObligation?
+pub fn degree_pending_at(CheckedDegree, Int32) -> DiagnosticObligation?
 
-pub fn degree_pending_count(CheckedDegree) -> Int
+pub fn degree_pending_count(CheckedDegree) -> Int32
 
 pub fn degree_source(CheckedDegree) -> @decode_core.Cursor
 
@@ -115,9 +115,9 @@ pub fn delta_operation(CheckedDelta) -> DeltaOperation
 
 pub fn delta_output(CheckedDelta) -> @carrier_contract.Carrier
 
-pub fn delta_pending_at(CheckedDelta, Int) -> DeltaObligation?
+pub fn delta_pending_at(CheckedDelta, Int32) -> DeltaObligation?
 
-pub fn delta_pending_count(CheckedDelta) -> Int
+pub fn delta_pending_count(CheckedDelta) -> Int32
 
 pub fn delta_source(CheckedDelta) -> @decode_core.Cursor
 
@@ -127,9 +127,9 @@ pub fn graph_bounds_input(CheckedGraphBounds) -> @carrier_contract.Carrier
 
 pub fn graph_bounds_output(CheckedGraphBounds) -> @carrier_contract.Carrier
 
-pub fn graph_bounds_pending_at(CheckedGraphBounds, Int) -> DiagnosticObligation?
+pub fn graph_bounds_pending_at(CheckedGraphBounds, Int32) -> DiagnosticObligation?
 
-pub fn graph_bounds_pending_count(CheckedGraphBounds) -> Int
+pub fn graph_bounds_pending_count(CheckedGraphBounds) -> Int32
 
 pub fn graph_bounds_source(CheckedGraphBounds) -> @decode_core.Cursor
 
@@ -155,9 +155,9 @@ pub fn graph_equality_input(CheckedGraphEquality, right~ : Bool) -> @carrier_con
 
 pub fn graph_equality_output(CheckedGraphEquality) -> @carrier_contract.Carrier
 
-pub fn graph_equality_pending_at(CheckedGraphEquality, Int) -> GraphEqualityObligation?
+pub fn graph_equality_pending_at(CheckedGraphEquality, Int32) -> GraphEqualityObligation?
 
-pub fn graph_equality_pending_count(CheckedGraphEquality) -> Int
+pub fn graph_equality_pending_count(CheckedGraphEquality) -> Int32
 
 pub fn graph_equality_source(CheckedGraphEquality) -> @decode_core.Cursor
 
@@ -169,29 +169,29 @@ pub fn hop_edge_fields(TraversalHop) -> @carrier_contract.Knowledge
 
 pub fn hop_edge_predicate(TraversalHop) -> CheckedPredicate?
 
-pub fn hop_edge_property_position(TraversalHop, Int, Int) -> Int?
+pub fn hop_edge_property_position(TraversalHop, Int32, Int32) -> Int32?
 
 pub fn hop_node_fields(TraversalHop) -> @carrier_contract.Knowledge
 
 pub fn hop_node_predicate(TraversalHop) -> CheckedPredicate?
 
-pub fn hop_node_property_position(TraversalHop, Int, Int) -> Int?
+pub fn hop_node_property_position(TraversalHop, Int32, Int32) -> Int32?
 
-pub fn hop_type_at(TraversalHop, Int) -> String?
+pub fn hop_type_at(TraversalHop, Int32) -> String?
 
-pub fn hop_type_count(TraversalHop) -> Int?
+pub fn hop_type_count(TraversalHop) -> Int32?
 
 pub fn hop_types(TraversalHop) -> Array[String]?
 
-pub fn match_definition_index(CheckedMatch) -> Int
+pub fn match_definition_index(CheckedMatch) -> Int32
 
 pub fn match_diagnostic(MatchIssue, @decode_core.Cursor) -> MatchDiagnostic
 
 pub fn match_entity(CheckedMatch) -> EntityKind
 
-pub fn match_field_at(CheckedMatch, Int) -> @relation_schema.FieldName?
+pub fn match_field_at(CheckedMatch, Int32) -> @relation_schema.FieldName?
 
-pub fn match_field_count(CheckedMatch) -> Int
+pub fn match_field_count(CheckedMatch) -> Int32
 
 pub fn match_graph_binding(CheckedMatch, String) -> @relation_schema.FieldName?
 
@@ -199,9 +199,9 @@ pub fn match_graph_element_definition_name(CheckedMatch) -> String
 
 pub fn match_graph_scope_fields(CheckedMatch) -> @carrier_contract.Knowledge
 
-pub fn match_id_at(CheckedMatch, Int) -> @value_admission.CheckedValue?
+pub fn match_id_at(CheckedMatch, Int32) -> @value_admission.CheckedValue?
 
-pub fn match_id_count(CheckedMatch) -> Int
+pub fn match_id_count(CheckedMatch) -> Int32
 
 pub fn match_ids(CheckedMatch) -> Array[@value_admission.CheckedValue]
 
@@ -211,9 +211,9 @@ pub fn match_output(CheckedMatch) -> @carrier_contract.Carrier
 
 pub fn match_pending(CheckedMatch) -> Array[MatchObligation]
 
-pub fn match_pending_at(CheckedMatch, Int) -> MatchObligation?
+pub fn match_pending_at(CheckedMatch, Int32) -> MatchObligation?
 
-pub fn match_pending_count(CheckedMatch) -> Int
+pub fn match_pending_count(CheckedMatch) -> Int32
 
 pub fn match_predicate(CheckedMatch) -> CheckedPredicate?
 
@@ -223,17 +223,17 @@ pub fn match_property_schema(CheckedMatch) -> @carrier_contract.Knowledge
 
 pub fn match_source(CheckedMatch) -> @decode_core.Cursor
 
-pub fn match_type_at(CheckedMatch, Int) -> String?
+pub fn match_type_at(CheckedMatch, Int32) -> String?
 
-pub fn match_type_count(CheckedMatch) -> Int?
+pub fn match_type_count(CheckedMatch) -> Int32?
 
 pub fn match_types(CheckedMatch) -> Array[String]?
 
 pub fn match_usage(CheckedMatch) -> PredicateUsage
 
-pub fn mean_definition_at(CheckedMean, Int, Int, edge~ : Bool) -> Int?
+pub fn mean_definition_at(CheckedMean, Int32, Int32, edge~ : Bool) -> Int32?
 
-pub fn mean_input_at(CheckedMean, Int) -> @carrier_contract.Carrier?
+pub fn mean_input_at(CheckedMean, Int32) -> @carrier_contract.Carrier?
 
 pub fn mean_input_names(CheckedMeanOptions) -> Array[String]
 
@@ -243,33 +243,33 @@ pub fn mean_options_usage(CheckedMeanOptions) -> Usage
 
 pub fn mean_output(CheckedMean) -> @carrier_contract.Carrier
 
-pub fn mean_pending_at(CheckedMean, Int) -> MeanObligation?
+pub fn mean_pending_at(CheckedMean, Int32) -> MeanObligation?
 
-pub fn mean_pending_count(CheckedMean) -> Int
+pub fn mean_pending_count(CheckedMean) -> Int32
 
 pub fn mean_properties(CheckedMeanOptions, EntityKind) -> Array[MeanProperty]
 
-pub fn mean_property_at(CheckedMeanOptions, EntityKind, Int) -> MeanProperty?
+pub fn mean_property_at(CheckedMeanOptions, EntityKind, Int32) -> MeanProperty?
 
-pub fn mean_property_count(CheckedMeanOptions, EntityKind) -> Int
+pub fn mean_property_count(CheckedMeanOptions, EntityKind) -> Int32
 
-pub fn mean_property_input_at(CheckedMean, Int, Int, Int, edge~ : Bool) -> Int?
+pub fn mean_property_input_at(CheckedMean, Int32, Int32, Int32, edge~ : Bool) -> Int32?
 
-pub fn mean_sample_count(CheckedMeanOptions) -> Int
+pub fn mean_sample_count(CheckedMeanOptions) -> Int32
 
 pub fn mean_support(CheckedMeanOptions, EntityKind) -> Double
 
 pub fn mean_usage(CheckedMean) -> Usage
 
-pub fn mean_weight_at(CheckedMeanOptions, Int) -> Double?
+pub fn mean_weight_at(CheckedMeanOptions, Int32) -> Double?
 
 pub fn mean_weights(CheckedMeanOptions) -> Array[Double]
 
 pub fn normalize_output(CheckedNormalize) -> @carrier_contract.Carrier
 
-pub fn normalize_pending_at(CheckedNormalize, Int) -> NormalizeObligation?
+pub fn normalize_pending_at(CheckedNormalize, Int32) -> NormalizeObligation?
 
-pub fn normalize_pending_count(CheckedNormalize) -> Int
+pub fn normalize_pending_count(CheckedNormalize) -> Int32
 
 pub fn normalize_source(CheckedNormalize) -> @decode_core.Cursor
 
@@ -281,11 +281,11 @@ pub fn path_usage(CheckedPathContract) -> Usage
 
 pub fn predicate_expression(CheckedPredicate) -> @expression_typing.TypedExpression
 
-pub fn predicate_reference_count(CheckedPredicate) -> Int
+pub fn predicate_reference_count(CheckedPredicate) -> Int32
 
-pub fn predicate_reference_field(CheckedPredicate, Int) -> @relation_schema.FieldName?
+pub fn predicate_reference_field(CheckedPredicate, Int32) -> @relation_schema.FieldName?
 
-pub fn predicate_reference_name(CheckedPredicate, Int) -> String?
+pub fn predicate_reference_name(CheckedPredicate, Int32) -> String?
 
 pub fn predicate_usage(CheckedPredicate) -> PredicateUsage
 
@@ -293,9 +293,9 @@ pub fn selector_fields(CheckedSelector) -> @carrier_contract.Knowledge?
 
 pub fn selector_form(CheckedSelector) -> SelectorForm
 
-pub fn selector_id_at(CheckedSelector, Int) -> @value_admission.CheckedValue?
+pub fn selector_id_at(CheckedSelector, Int32) -> @value_admission.CheckedValue?
 
-pub fn selector_id_count(CheckedSelector) -> Int
+pub fn selector_id_count(CheckedSelector) -> Int32
 
 pub fn selector_identity(CheckedSelector) -> @value_contract.Contract
 
@@ -303,13 +303,13 @@ pub fn selector_ids(CheckedSelector) -> Array[@value_admission.CheckedValue]
 
 pub fn selector_pending(CheckedSelector) -> Array[SelectorObligation]
 
-pub fn selector_pending_at(CheckedSelector, Int) -> SelectorObligation?
+pub fn selector_pending_at(CheckedSelector, Int32) -> SelectorObligation?
 
-pub fn selector_pending_count(CheckedSelector) -> Int
+pub fn selector_pending_count(CheckedSelector) -> Int32
 
 pub fn selector_predicate(CheckedSelector) -> CheckedPredicate?
 
-pub fn selector_property_position(CheckedSelector, Int, Int) -> Int?
+pub fn selector_property_position(CheckedSelector, Int32, Int32) -> Int32?
 
 pub fn selector_source(CheckedSelector) -> @decode_core.Cursor
 
@@ -317,9 +317,9 @@ pub fn selector_usage(CheckedSelector) -> PredicateUsage
 
 pub fn shortest_direction(CheckedShortest) -> Direction
 
-pub fn shortest_edge_type_at(CheckedShortest, Int) -> String?
+pub fn shortest_edge_type_at(CheckedShortest, Int32) -> String?
 
-pub fn shortest_edge_type_count(CheckedShortest) -> Int?
+pub fn shortest_edge_type_count(CheckedShortest) -> Int32?
 
 pub fn shortest_input(CheckedShortest) -> @carrier_contract.Carrier
 
@@ -331,9 +331,9 @@ pub fn shortest_output_guard(CheckedShortest) -> Count?
 
 pub fn shortest_pending(CheckedShortest) -> Array[ShortestObligation]
 
-pub fn shortest_pending_at(CheckedShortest, Int) -> ShortestObligation?
+pub fn shortest_pending_at(CheckedShortest, Int32) -> ShortestObligation?
 
-pub fn shortest_pending_count(CheckedShortest) -> Int
+pub fn shortest_pending_count(CheckedShortest) -> Int32
 
 pub fn shortest_selection(CheckedShortest) -> ShortestSelection
 
@@ -349,11 +349,11 @@ pub fn shortest_usage(CheckedShortest) -> PredicateUsage
 
 pub fn shortest_weight(CheckedShortest) -> String?
 
-pub fn shortest_weight_position(CheckedShortest, Int) -> Int?
+pub fn shortest_weight_position(CheckedShortest, Int32) -> Int32?
 
 pub fn subgraph_edge_fields(CheckedSubgraph) -> @carrier_contract.Knowledge
 
-pub fn subgraph_edge_property_position(CheckedSubgraph, Int, Int) -> Int?
+pub fn subgraph_edge_property_position(CheckedSubgraph, Int32, Int32) -> Int32?
 
 pub fn subgraph_edges(CheckedSubgraph) -> CheckedPredicate?
 
@@ -363,9 +363,9 @@ pub fn subgraph_output(CheckedSubgraph) -> @carrier_contract.Carrier
 
 pub fn subgraph_pending(CheckedSubgraph) -> Array[SubgraphObligation]
 
-pub fn subgraph_pending_at(CheckedSubgraph, Int) -> SubgraphObligation?
+pub fn subgraph_pending_at(CheckedSubgraph, Int32) -> SubgraphObligation?
 
-pub fn subgraph_pending_count(CheckedSubgraph) -> Int
+pub fn subgraph_pending_count(CheckedSubgraph) -> Int32
 
 pub fn subgraph_source(CheckedSubgraph) -> @decode_core.Cursor
 
@@ -375,9 +375,9 @@ pub fn subtraction_composition(CheckedSubtraction) -> CheckedUnion
 
 pub fn subtraction_output(CheckedSubtraction) -> @carrier_contract.Carrier
 
-pub fn subtraction_pending_at(CheckedSubtraction, Int) -> SubtractionObligation?
+pub fn subtraction_pending_at(CheckedSubtraction, Int32) -> SubtractionObligation?
 
-pub fn subtraction_pending_count(CheckedSubtraction) -> Int
+pub fn subtraction_pending_count(CheckedSubtraction) -> Int32
 
 pub fn subtraction_source(CheckedSubtraction) -> @decode_core.Cursor
 
@@ -387,19 +387,19 @@ pub fn traverse_bounds(CheckedTraverse) -> (Double, Double)
 
 pub fn traverse_emission(CheckedTraverse) -> PathOutput
 
-pub fn traverse_endpoint_property_at(CheckedTraverse, Int) -> (Bool, String, String)?
+pub fn traverse_endpoint_property_at(CheckedTraverse, Int32) -> (Bool, String, String)?
 
-pub fn traverse_endpoint_property_count(CheckedTraverse) -> Int
+pub fn traverse_endpoint_property_count(CheckedTraverse) -> Int32
 
-pub fn traverse_endpoint_property_index(CheckedTraverse, @relation_schema.FieldName) -> Int?
+pub fn traverse_endpoint_property_index(CheckedTraverse, @relation_schema.FieldName) -> Int32?
 
-pub fn traverse_endpoint_property_position(CheckedTraverse, Int, Int) -> Int?
+pub fn traverse_endpoint_property_position(CheckedTraverse, Int32, Int32) -> Int32?
 
 pub fn traverse_graph_path_mode(CheckedTraverse) -> GraphPathMode
 
-pub fn traverse_hop_at(CheckedTraverse, Int) -> TraversalHop?
+pub fn traverse_hop_at(CheckedTraverse, Int32) -> TraversalHop?
 
-pub fn traverse_hop_count(CheckedTraverse) -> Int
+pub fn traverse_hop_count(CheckedTraverse) -> Int32
 
 pub fn traverse_input(CheckedTraverse) -> @carrier_contract.Carrier
 
@@ -413,9 +413,9 @@ pub fn traverse_patterned(CheckedTraverse) -> Bool
 
 pub fn traverse_pending(CheckedTraverse) -> Array[TraverseObligation]
 
-pub fn traverse_pending_at(CheckedTraverse, Int) -> TraverseObligation?
+pub fn traverse_pending_at(CheckedTraverse, Int32) -> TraverseObligation?
 
-pub fn traverse_pending_count(CheckedTraverse) -> Int
+pub fn traverse_pending_count(CheckedTraverse) -> Int32
 
 pub fn traverse_shortest(CheckedTraverse) -> CheckedShortest?
 
@@ -425,29 +425,29 @@ pub fn traverse_start(CheckedTraverse) -> CheckedSelector
 
 pub fn traverse_usage(CheckedTraverse) -> PredicateUsage
 
-pub fn union_field_at(CheckedUnion, Int, Int, Int, edge~ : Bool) -> (Int, Int, UnionPropertyStrategy)?
+pub fn union_field_at(CheckedUnion, Int32, Int32, Int32, edge~ : Bool) -> (Int32, Int32, UnionPropertyStrategy)?
 
-pub fn union_fold_output(CheckedUnion, Int) -> @carrier_contract.Carrier?
+pub fn union_fold_output(CheckedUnion, Int32) -> @carrier_contract.Carrier?
 
-pub fn union_input_at(CheckedUnion, Int) -> @carrier_contract.Carrier?
+pub fn union_input_at(CheckedUnion, Int32) -> @carrier_contract.Carrier?
 
-pub fn union_input_count(CheckedUnion) -> Int
+pub fn union_input_count(CheckedUnion) -> Int32
 
 pub fn union_is_graft(CheckedUnion) -> Bool
 
 pub fn union_output(CheckedUnion) -> @carrier_contract.Carrier
 
-pub fn union_pending_at(CheckedUnion, Int) -> UnionObligation?
+pub fn union_pending_at(CheckedUnion, Int32) -> UnionObligation?
 
-pub fn union_pending_count(CheckedUnion) -> Int
+pub fn union_pending_count(CheckedUnion) -> Int32
 
-pub fn union_right_definition(CheckedUnion, Int, Int, edge~ : Bool) -> Int?
+pub fn union_right_definition(CheckedUnion, Int32, Int32, edge~ : Bool) -> Int32?
 
 pub fn union_source(CheckedUnion) -> @decode_core.Cursor
 
-pub fn union_strategy_at(CheckedUnion, Int, edge~ : Bool) -> (String, UnionPropertyStrategy)?
+pub fn union_strategy_at(CheckedUnion, Int32, edge~ : Bool) -> (String, UnionPropertyStrategy)?
 
-pub fn union_strategy_count(CheckedUnion, edge~ : Bool) -> Int
+pub fn union_strategy_count(CheckedUnion, edge~ : Bool) -> Int32
 
 pub fn union_strategy_name(UnionPropertyStrategy) -> String
 
@@ -492,11 +492,13 @@ type CheckedTraverse
 
 type CheckedUnion
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ComponentKind {
   Weak
   Strong
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ComponentsObligation {
   AdmitComponentGraph
   EnforceComponentInputNodes
@@ -504,21 +506,23 @@ pub(all) enum ComponentsObligation {
   EnforceComponentOutputRows
   EnforceComponentAuthorGuard
   BindComponentAuthorGuard(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConstructionObligation {
   AdmitGraphInputRows
   RejectDuplicateDefinitionKeys
   ExcludeNullKeysAndMissingEndpoints
   ResolveGraphConstructionResources
   ResolveGraphProfile
-} derive(Eq, @debug.Debug)
+}
 
 pub enum Count {
   Literal(Int64)
   Parameter(String)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeltaObligation {
   AdmitDeltaGraphs
   ResolveDeltaResources
@@ -526,46 +530,52 @@ pub(all) enum DeltaObligation {
   AdmitExactlyOneDeltaRow
   AdmitDeltaActions
   VerifyDeltaBaseBeforeTarget
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeltaOperation {
   Difference
   Application(@relation_schema.FieldName)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DiagnosticObligation {
   AdmitDiagnosticGraph
   ResolveDiagnosticResources
   EnforceDiagnosticRelationRows
   BindDiagnosticThreshold(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Direction {
   Incoming
   Outgoing
   Both
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EntityKind {
   Nodes
   Edges
-} derive(Eq, @debug.Debug)
+}
 
 type GraphEdgeConstruction
 
 type GraphElementConstruction
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphEqualityObligation {
   AdmitBothGraphs
   CompareCompleteGraphValues
   ResolveGraphEqualityResources
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphPathMode {
   Walk
   Trail
   Acyclic
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Issue {
   source : @decode_core.Cursor?
@@ -574,6 +584,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -586,7 +597,7 @@ pub(all) enum IssueKind {
   UnsupportedGraphOperation
   IncompatibleGraphDomains
   UnionDefinitionIdentityMismatch(String)
-  UnionKeyIdentityMismatch(String, Int)
+  UnionKeyIdentityMismatch(String, Int32)
   UnknownDeltaField(String)
   UntypedDeltaField(String)
   InvalidDeltaType
@@ -608,13 +619,13 @@ pub(all) enum IssueKind {
   ContractMismatch(@relation_append.IssueKind)
   UnknownParameter(String)
   IncompatibleParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 pub struct MatchDiagnostic {
@@ -630,6 +641,7 @@ pub enum MatchIssue {
   MatchIdentity(@value_admission.Issue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MatchIssueKind {
   Structure(IssueKind)
   Syntax(@expression_syntax.IssueKind)
@@ -639,8 +651,9 @@ pub(all) enum MatchIssueKind {
   ExpectedBoolean
   Value(@value_admission.IssueKind)
   Decode(@decode_core.IssueKind)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MatchObligation {
   AdmitMatchGraphData
   ValidateSelectedIdentityMembership
@@ -649,8 +662,9 @@ pub(all) enum MatchObligation {
   CanonicalMatchOrder
   ResolveMatchResources
   ResolveGraphMatchProfile
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MeanObligation {
   AdmitMeanInputs
   PreserveMeanIdentities
@@ -659,39 +673,44 @@ pub(all) enum MeanObligation {
   ApplyExactMeanSupport
   ApplyMeanPropertyStrategies
   CanonicalMeanOrder
-} derive(Eq, @debug.Debug)
+}
 
 pub struct MeanProperty {
   name : String
   strategy : MeanStrategy
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MeanStrategy {
   EqualValues
   WeightedMean(MissingMeanValue, NullMeanValue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MissingMeanValue {
   ExcludeMissing
   ZeroMissing
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NormalizeObligation {
   AdmitNormalizeGraph
   ResolveNormalizeResources
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NullMeanValue {
   ExcludeNull
   ZeroNull
   FailNull
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PathOutput {
   TraversedNodes
   TraversedPaths
   ShortestPaths
-} derive(Eq, @debug.Debug)
+}
 
 pub enum PredicateIssue {
   PredicateBudget(@decode_core.Cursor)
@@ -703,18 +722,18 @@ pub enum PredicateIssue {
 }
 
 pub(all) struct PredicateLimits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-  max_tokens : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+  max_tokens : Int32
 }
 
 pub(all) struct PredicateUsage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-  tokens : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+  tokens : Int32
 }
 
 pub enum SelectorForm {
@@ -723,14 +742,16 @@ pub enum SelectorForm {
   NodeWhere
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SelectorObligation {
   AdmitSelectorIdentities
   RevalidateSelectorReferences
   DeduplicateSelectorIdentities
   RequireSelectorMembership
   ResolveSelectorResources
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ShortestObligation {
   AdmitShortestGraph
   AdmitShortestSelectors
@@ -746,14 +767,16 @@ pub(all) enum ShortestObligation {
   BindShortestOutputGuard(String)
   ResolveShortestResources
   ResolveShortestProfile
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ShortestSelection {
   EachPair
   NearestPerSource
   NearestPair
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SubgraphObligation {
   AdmitSubgraphInput
   InduceSelectedEndpoints
@@ -762,8 +785,9 @@ pub(all) enum SubgraphObligation {
   PreserveSubgraphPolicyAndScope
   ResolveSubgraphResources
   ResolveSubgraphProfile
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SubtractionObligation {
   AdmitSubtractionInputs
   PreserveSubtractionIdentities
@@ -772,12 +796,13 @@ pub(all) enum SubtractionObligation {
   InduceSubtractionEndpoints
   CanonicalSubtractionOrder
   ResolveSubtractionResources
-} derive(Eq, @debug.Debug)
+}
 
 type TraversalEndpointProperty
 
 type TraversalHop
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TraverseObligation {
   AdmitTraversalGraph
   RespectTraversalHopBounds
@@ -791,8 +816,9 @@ pub(all) enum TraverseObligation {
   ResolveTraversalResources
   ResolveGraphTraversalProfile
   ShortestRequirement(ShortestObligation)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum UnionObligation {
   AdmitUnionInputs
   PreserveUnionIdentities
@@ -800,8 +826,9 @@ pub(all) enum UnionObligation {
   ApplyUnionPropertyStrategies
   CanonicalUnionOrder
   ResolveUnionResources
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum UnionPropertyStrategy {
   UnionExactEqual
   UnionSetUnion
@@ -810,13 +837,14 @@ pub(all) enum UnionPropertyStrategy {
   UnionNumberMean
   UnionNumberMax
   UnionNumberMin
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+}
 
 // Type aliases
 

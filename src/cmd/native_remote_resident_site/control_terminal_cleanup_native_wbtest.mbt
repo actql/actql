@@ -1,7 +1,7 @@
 ///|
 fn control_terminal_fixture(
   name : String,
-  cleanup_only? : Bool = false,
+  cleanup_only~ : Bool = false,
 ) -> (@http.Library, @http.Client, @slot.NativeExecutorSlot, String) raise {
   // Cleanup-only cases need an actual loaded image, not a live peer URL.
   let selected = if cleanup_only {

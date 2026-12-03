@@ -3,7 +3,7 @@
 // This validates configuration only; the live work supplies all plan bounds.
 fn local_values_publication_payload_limit(
   run : LocalRunInstallation,
-) -> Int raise ClientStop {
+) -> Int32 raise ClientStop {
   let bytes = run.result_payload_bytes.to_int()
   if bytes < 1 {
     stop("LocalValuesPublicationLimit")

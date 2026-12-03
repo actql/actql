@@ -18,7 +18,7 @@ fn run_setting(
 fn run_text(
   object : @decode.ObjectView,
   key : String,
-  maximum? : Int = 4096,
+  maximum~ : Int32 = 4096,
 ) -> String raise ClientStop {
   guard @decode.text(run_setting(object, key)) is Ok(value) &&
     !value.is_empty() &&

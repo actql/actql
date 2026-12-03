@@ -201,17 +201,21 @@ test "Native static raw Request keeps compiler and original physical retirement"
   @local.reserve_request_native_intake_wire(parent, input, input.length()).native_request_stage(
     "Static Native original raw intake",
   )
-  let checked = @local.prepare_request_native_document_check(
-    parent,
-    input,
-    input,
-    @frontend.Json,
-    Some(" ".repeat(70000) + "{}"),
-    None,
-    environment,
-    publication,
-    static_check=false,
-  )
+  let checked = Ok(
+    @local.prepare_request_native_document_check(
+      parent,
+      input,
+      input,
+      @frontend.Json,
+      Some(" ".repeat(70000) + "{}"),
+      None,
+      environment,
+      publication,
+      static_check=false,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   match checked {
     Err(@local.CheckOutcome(@checked.Rejected(diagnostic))) =>
       fail(
@@ -230,10 +234,15 @@ test "Native static raw Request keeps compiler and original physical retirement"
     1000,
     20,
   ).native_request_stage("Static Native original stage 5")
-  let mut view : String? = Some(
+  let planned = Ok(
     @local.request_native_static_plan_view(
       parent, input, environment, publication, manifests,
-    ).native_request_stage("Static Native original stage 6"),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  let mut view : String? = Some(
+    planned.native_request_stage("Static Native original stage 6"),
   )
   assert_true(view.unwrap().contains("actql-plan-view/0.1"))
   // The ordinary command copies its reply to original command control before
@@ -598,16 +607,20 @@ test "Native static direct11 checks its same raw Request without compiling" {
   @local.reserve_request_native_intake_wire(parent, input, input.length()).native_request_stage(
     "Static Native original raw intake",
   )
-  let checked = @local.prepare_request_native_document_check(
-    parent,
-    input,
-    input,
-    @frontend.Sql,
-    None,
-    None,
-    environment,
-    publication,
-  )
+  let checked = Ok(
+    @local.prepare_request_native_document_check(
+      parent,
+      input,
+      input,
+      @frontend.Sql,
+      None,
+      None,
+      environment,
+      publication,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   match checked {
     Err(@local.CheckOutcome(@checked.Rejected(diagnostic))) =>
       fail(

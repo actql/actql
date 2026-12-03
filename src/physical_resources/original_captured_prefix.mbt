@@ -263,7 +263,7 @@ pub fn original_captured_inputs_prefix_reservation_available(
 fn original_captured_inputs_cleanup_match(
   ledger : Ledger,
   originals : Array[(Reservation, Holding)],
-) -> Int? {
+) -> Int32? {
   guard ledger.original_inventory is Some(inventory) && !originals.is_empty() else {
     return None
   }
@@ -300,7 +300,7 @@ fn original_captured_inputs_cleanup_match(
 fn original_cleanup_reservation_matches(
   ledger : Ledger,
   reservation : Reservation,
-  serial : Int,
+  serial : Int32,
 ) -> Bool {
   guard physical_equal(reservation.owner, ledger) &&
     reservation.serial == serial &&

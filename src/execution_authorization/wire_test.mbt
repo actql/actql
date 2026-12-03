@@ -1,6 +1,6 @@
 ///|
-fn wire_issue(body : String) -> WireIssue {
-  match decode_account_configuration_json(body) {
+fn wire_issue(body : String) -> @execution_authorization.WireIssue {
+  match @execution_authorization.decode_account_configuration_json(body) {
     Err(MalformedWire(issue)) => issue
     _ => abort("expected a wire issue")
   }
@@ -24,7 +24,8 @@ let wire_valid : String =
 
 ///|
 test "wire configuration decodes and admits" {
-  guard decode_account_configuration_json(wire_valid) is Ok(raw) else {
+  guard @execution_authorization.decode_account_configuration_json(wire_valid)
+    is Ok(raw) else {
     abort("decode")
   }
   assert_eq(raw.account_id, "cloud-service")
@@ -35,24 +36,26 @@ test "wire configuration decodes and admits" {
   assert_eq(raw.entries[1].scope.resource, AnyOf(["X", "Y"]))
   assert_eq(raw.entries[1].scope.operation, AnyOf(["read", "write"]))
   assert_eq(raw.bootstrap.map(profile => profile.profile_id), Some("local"))
-  guard admit_account_configuration_json(wire_valid) is Ok(admitted) else {
+  guard @execution_authorization.admit_account_configuration_json(wire_valid)
+    is Ok(admitted) else {
     abort("admit")
   }
-  let tuple : AccessTuple = {
+  let tuple : @execution_authorization.AccessTuple = {
     principal: "p",
     connection: "c",
     resource: "Y",
     operation: "read",
   }
   assert_true(
-    evaluate_account(admitted, tuple) is Deny(Explicit("system-deny")),
+    @execution_authorization.evaluate_account(admitted, tuple)
+    is Deny(Explicit("system-deny")),
   )
 }
 
 ///|
 test "wire conflicts are reported through admission" {
   let body = wire_valid.replace(old="\"X\",\"Y\"]}", new="\"X\"]}")
-  guard admit_account_configuration_json(body)
+  guard @execution_authorization.admit_account_configuration_json(body)
     is Err(ConflictingOutcomes(found)) else {
     abort("conflict")
   }
@@ -124,32 +127,45 @@ test "wire shape violations are rejected with a path" {
 
 ///|
 test "wire shape and structural depth are checked before admission" {
-  let large = "{\"pad\":\"" + "x".repeat(MAX_CONFIG_INPUT_BYTES) + "\"}"
+  let large = "{\"pad\":\"" +
+    "x".repeat(@execution_authorization.MAX_CONFIG_INPUT_BYTES) +
+    "\"}"
   assert_eq(wire_issue(large).kind, InvalidShape)
-  let long_name = "n".repeat(MAX_NAME_LENGTH * 4 + 1)
+  let long_name = "n".repeat(@execution_authorization.MAX_NAME_LENGTH * 4 + 1)
   assert_true(
-    admit_account_configuration_json(
+    @execution_authorization.admit_account_configuration_json(
       wire_valid.replace(old="cloud-service", new=long_name),
     )
     is Ok(_),
   )
   let entry = "{\"entry_id\":\"e\",\"outcome\":\"allow\",\"principal\":{\"all\":true},\"connection\":{\"all\":true},\"resource\":{\"all\":true},\"operation\":{\"all\":true},\"exclusions\":[]}"
-  let entries = Array::make(MAX_ENTRIES + 1, entry).join(",")
+  let entries = Array::make(@execution_authorization.MAX_ENTRIES + 1, entry).join(
+    ",",
+  )
   let body = "{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"a\",\"entries\":[" +
     entries +
     "]}"
-  assert_true(decode_account_configuration_json(body) is Ok(_))
   assert_true(
-    admit_account_configuration_json(body) is Err(DuplicateEntryId("e")),
+    @execution_authorization.decode_account_configuration_json(body) is Ok(_),
+  )
+  assert_true(
+    @execution_authorization.admit_account_configuration_json(body)
+    is Err(DuplicateEntryId("e")),
   )
   let exclusion = "{\"principal\":{\"all\":true},\"connection\":{\"all\":true},\"resource\":{\"all\":true},\"operation\":{\"all\":true}}"
-  let many = Array::make(MAX_EXCLUSIONS_PER_ENTRY + 1, exclusion).join(",")
+  let many = Array::make(
+    @execution_authorization.MAX_EXCLUSIONS_PER_ENTRY + 1,
+    exclusion,
+  ).join(",")
   let with_many = "{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"a\",\"entries\":[" +
     entry.replace(old="\"exclusions\":[]", new="\"exclusions\":[" + many + "]") +
     "]}"
-  assert_true(decode_account_configuration_json(with_many) is Ok(_))
   assert_true(
-    admit_account_configuration_json(with_many)
+    @execution_authorization.decode_account_configuration_json(with_many)
+    is Ok(_),
+  )
+  assert_true(
+    @execution_authorization.admit_account_configuration_json(with_many)
     is Err(DuplicateExclusion("e", 1)),
   )
   // Maximum structural nesting is accepted at the depth bound.
@@ -159,7 +175,9 @@ test "wire shape and structural depth are checked before admission" {
       new="\"exclusions\":[{\"principal\":{\"any_of\":[\"p\"]},\"connection\":{\"all\":true},\"resource\":{\"all\":true},\"operation\":{\"all\":true}}]",
     ) +
     "]}"
-  assert_true(admit_account_configuration_json(nested) is Ok(_))
+  assert_true(
+    @execution_authorization.admit_account_configuration_json(nested) is Ok(_),
+  )
   assert_eq(
     wire_issue(nested.replace(old="[\"p\"]", new="[[\"p\"]]")).kind,
     InvalidJson,
@@ -169,13 +187,13 @@ test "wire shape and structural depth are checked before admission" {
 ///|
 test "wire admission rejects malformed selectors" {
   assert_eq(
-    admit_account_configuration_json(
+    @execution_authorization.admit_account_configuration_json(
       wire_valid.replace(old="[\"read\",\"write\"]", new="[]"),
     ).map(_ => ()),
     Err(EmptyAnyOf("system-deny", Scope(Operation))),
   )
   assert_eq(
-    admit_account_configuration_json(
+    @execution_authorization.admit_account_configuration_json(
       wire_valid.replace(old="[\"read\",\"write\"]", new="[\"read\",\"read\"]"),
     ).map(_ => ()),
     Err(DuplicateSelectorValue("system-deny", Scope(Operation), "read")),

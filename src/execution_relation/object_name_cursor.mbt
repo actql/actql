@@ -3,9 +3,9 @@ priv struct ObjectNameState {
   object : ObjectExpressionState
   value : Value
   value_bytes : Int64
-  mut wire_bytes : Int
-  mut offset : Int
-  mut phase : Int
+  mut wire_bytes : Int32
+  mut offset : Int32
+  mut phase : Int32
 }
 
 ///|

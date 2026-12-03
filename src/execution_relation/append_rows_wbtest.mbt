@@ -243,12 +243,12 @@ test "append preserves every relation value domain and NULL" {
 
 ///|
 fn append_scale_sample(
-  left_count : Int,
-  right_count : Int,
-  width : Int,
-  control_limit? : Int = 100000000,
-  workspace_limit? : Int = 100000000,
-) -> Result[(Int, Int, Int), RowIssue] raise {
+  left_count : Int32,
+  right_count : Int32,
+  width : Int32,
+  control_limit~ : Int32 = 100000000,
+  workspace_limit~ : Int32 = 100000000,
+) -> Result[(Int32, Int32, Int32), RowIssue] raise {
   let fields = Array::makei(width, index => {
     "\"f" + index.to_string() + "\":{\"type\":\"number\",\"nullable\":false}"
   })

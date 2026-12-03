@@ -1,7 +1,7 @@
 ///|
 fn atomic_managed_run_reservation_fixture(
   current : () -> Unit,
-) -> (NodeManagedRunAdmission[Array[Int]], Array[Int], Ledger) {
+) -> (NodeManagedRunAdmission[Array[Int32]], Array[Int32], Ledger) {
   let child = prepare_imported_child_port(
     1L,
     _ => 0,
@@ -75,7 +75,7 @@ test "atomic managed attempt keeps exact preparation and one original current ac
 ///|
 test "atomic managed attempt refuses original lifetime or stop changes inside current before committing a reservation" {
   for stop in [false, true] {
-    let selected : Ref[NodeManagedRunAdmission[Array[Int]]?] = Ref(None)
+    let selected : Ref[NodeManagedRunAdmission[Array[Int32]]?] = Ref(None)
     let (admission, prepared, ledger) = atomic_managed_run_reservation_fixture(() => {
       if selected.val is Some(original) {
         if stop {
@@ -143,7 +143,7 @@ test "unpublished managed Run Unknown outcome is retained without another abort"
 ///|
 test "unpublished managed Run reentry sees the original unresolved stop flight" {
   let calls = Ref(0)
-  let held : Ref[NodeManagedRunAdmission[Ref[Int]]?] = Ref(None)
+  let held : Ref[NodeManagedRunAdmission[Ref[Int32]]?] = Ref(None)
   let nested : Ref[Result[Unit, ImportedChildLedgerIssue]?] = Ref(None)
   let admission = prepare_node_managed_run_original(
     unstarted_managed_run_child(),

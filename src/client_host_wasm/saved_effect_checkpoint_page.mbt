@@ -1,12 +1,12 @@
 ///|
-const SAVED_EFFECT_CHECKPOINT_PAGE_KIND : Int = 14
+const SAVED_EFFECT_CHECKPOINT_PAGE_KIND : Int32 = 14
 
 ///|
 fn validate_saved_effect_checkpoint_page(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   match select_saved_effect_checkpoint_page(value, record, configuration) {
     Ok(actual) if @buffers.buffer_wire(value.pool, record.slot) == Some(actual) =>
       0
@@ -20,7 +20,7 @@ fn produce_saved_effect_checkpoint_page(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if record.produced {
     return validate_saved_effect_checkpoint_page(value, record, configuration)
   }
@@ -47,7 +47,7 @@ fn select_saved_effect_checkpoint_page(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   match submission_lookup_current(value, record, configuration) {
     Ok(_) => ()
     Err(code) => return Err(code)
@@ -81,7 +81,7 @@ fn select_saved_effect_checkpoint_page(
     return Err(-41)
   }
   let limit = count.to_int()
-  let max_bytes = Int::min(1048576, limit * 16384 + 1024)
+  let max_bytes = Int32::min(1048576, limit * 16384 + 1024)
   let max_nodes = 16 + limit * 128
   guard sdk_journal_writer_capacity(max_bytes, max_nodes, 8)
     is Some(writer_scratch) &&
@@ -123,13 +123,13 @@ fn project_saved_effect_checkpoint_page(
   configuration : StoredRunConfiguration,
   current : StoredHostCurrent,
   after : String,
-  limit : Int,
+  limit : Int32,
   id : String?,
-  max_bytes : Int,
-  max_nodes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
   fixed : Int64,
   capacity : @resources.CapacityReservation,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   guard configuration.sdk is Some(sdk) &&
     current.generation is Some((device, inode)) &&
     @host.client_publication_store_binding_body(
@@ -155,7 +155,7 @@ fn project_saved_effect_checkpoint_page(
     peak.val = total
     true
   }
-  let fund = (bytes : Int, nodes : Int, _ : Int) => {
+  let fund = (bytes : Int32, nodes : Int32, _ : Int32) => {
     guard @host.client_protocol_metadata_construction_bytes(
         bytes,
         nodes.to_int64(),

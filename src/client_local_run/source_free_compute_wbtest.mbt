@@ -172,7 +172,7 @@ test "source-free shared root cannot bypass an exhausted original execution budg
       context_cid(),
     )
     is Err(
-      Managed(@managed.Execution(@strategy.Physical(@resources.ExecutionLimit)))
+      Managed(@managed.Execution(@strategy.Physical(@resources.ExecutionLimit))),
     ),
   )
   assert_eq(@resources.ledger_usage(root), configured)

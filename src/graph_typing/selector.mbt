@@ -6,13 +6,14 @@ pub enum SelectorForm {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SelectorObligation {
   AdmitSelectorIdentities
   RevalidateSelectorReferences
   DeduplicateSelectorIdentities
   RequireSelectorMembership
   ResolveSelectorResources
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedSelector {
@@ -23,7 +24,7 @@ struct CheckedSelector {
   usage : PredicateUsage
   predicate : CheckedPredicate?
   fields : @carrier.Knowledge?
-  positions : Array[Array[Int]]
+  positions : Array[Array[Int32]]
 }
 
 ///|
@@ -250,9 +251,9 @@ pub fn selector_fields(c : CheckedSelector) -> @carrier.Knowledge? {
 ///|
 pub fn selector_property_position(
   c : CheckedSelector,
-  definition : Int,
-  field : Int,
-) -> Int? {
+  definition : Int32,
+  field : Int32,
+) -> Int32? {
   c.positions.get(definition).bind(positions => positions.get(field))
 }
 
@@ -360,13 +361,16 @@ pub fn selector_ids(c : CheckedSelector) -> Array[@value.CheckedValue] {
 }
 
 ///|
-pub fn selector_id_count(c : CheckedSelector) -> Int {
+pub fn selector_id_count(c : CheckedSelector) -> Int32 {
   c.ids.length()
 }
 
 ///|
 /// O(1), retaining the admitted value; invalid indices return None.
-pub fn selector_id_at(c : CheckedSelector, index : Int) -> @value.CheckedValue? {
+pub fn selector_id_at(
+  c : CheckedSelector,
+  index : Int32,
+) -> @value.CheckedValue? {
   c.ids.get(index)
 }
 
@@ -399,7 +403,7 @@ fn selector_pending_each(
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn selector_pending_count(c : CheckedSelector) -> Int {
+pub fn selector_pending_count(c : CheckedSelector) -> Int32 {
   let mut count = 0
   selector_pending_each(c, _ => count += 1)
   count
@@ -409,7 +413,7 @@ pub fn selector_pending_count(c : CheckedSelector) -> Int {
 /// O(1), without copying the obligation array; invalid indices return None.
 pub fn selector_pending_at(
   c : CheckedSelector,
-  index : Int,
+  index : Int32,
 ) -> SelectorObligation? {
   if index < 0 {
     return None

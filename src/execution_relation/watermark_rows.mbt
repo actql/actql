@@ -6,7 +6,7 @@ fn[T : RelationRows] evaluate_watermark_rows(
   kernel : @lower.PreparedKernel,
   input : T,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,

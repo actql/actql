@@ -1,17 +1,18 @@
 ///|
 /// These are requirements on future materialization, not admitted input values.
+#derive(Eq, Debug)
 pub(all) enum LocalInputDisposition {
   RejectDuplicatesAdmission
   DuplicateOrderUnresolved
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact source declaration, selected schema evidence and pipeline registration.
 /// Admission must validate all raw known fields and key components, never only
 /// surviving rows. Key uniqueness and classification remain data checks.
 pub struct LocalInputRequirement {
-  stage : Int
-  declaration_index : Int
+  stage : Int32
+  declaration_index : Int32
   name : String
   pipeline : @pipeline.CheckedPipeline
   target : @pipeline.Target
@@ -30,8 +31,8 @@ priv suberror LocalInputRequirementStop {
 ///|
 fn collect_local_input_requirements(
   context : ReconciledContexts,
-  max_work : Int,
-) -> (Array[LocalInputRequirement], Int) raise LocalInputRequirementStop {
+  max_work : Int32,
+) -> (Array[LocalInputRequirement], Int32) raise LocalInputRequirementStop {
   let out = []
   let mut remaining = max_work
   for stage in 0..<context.locals.length() {

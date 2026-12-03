@@ -21,9 +21,9 @@ priv type VerifiedLibraryCandidate
 #borrow(root, name)
 extern "C" fn open_candidate_ffi(
   root : Bytes,
-  root_length : Int,
+  root_length : Int32,
   name : Bytes,
-  name_length : Int,
+  name_length : Int32,
   device : UInt64,
   inode : UInt64,
   maximum : Int64,
@@ -41,7 +41,7 @@ extern "C" fn candidate_error_ffi(
 
 ///|
 #borrow(candidate)
-extern "C" fn candidate_next_ffi(candidate : VerifiedLibraryCandidate) -> Int = "actql_native_duckdb_candidate_next"
+extern "C" fn candidate_next_ffi(candidate : VerifiedLibraryCandidate) -> Int32 = "actql_native_duckdb_candidate_next"
 
 ///|
 #borrow(candidate)
@@ -57,7 +57,9 @@ extern "C" fn candidate_total_ffi(
 
 ///|
 #borrow(candidate)
-extern "C" fn candidate_close_ffi(candidate : VerifiedLibraryCandidate) -> Int = "actql_native_duckdb_candidate_close"
+extern "C" fn candidate_close_ffi(
+  candidate : VerifiedLibraryCandidate,
+) -> Int32 = "actql_native_duckdb_candidate_close"
 
 ///|
 #borrow(candidate)
@@ -67,7 +69,7 @@ extern "C" fn candidate_load_ffi(
 
 ///|
 #borrow(path)
-extern "C" fn load_library_ffi(path : Bytes, length : Int) -> Library = "actql_native_duckdb_load_library"
+extern "C" fn load_library_ffi(path : Bytes, length : Int32) -> Library = "actql_native_duckdb_load_library"
 
 ///|
 #borrow(library)
@@ -86,9 +88,9 @@ extern "C" fn library_version_ffi(library : Library) -> Bytes = "actql_native_du
 extern "C" fn open_database_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   memory_bytes : Int64,
-  threads : Int,
+  threads : Int32,
   external_access : Bool,
   read_only : Bool,
 ) -> Database = "actql_native_duckdb_open_database"
@@ -106,7 +108,7 @@ extern "C" fn database_error_ffi(database : Database) -> Bytes = "actql_native_d
 extern "C" fn query_i64_ffi(
   database : Database,
   sql : Bytes,
-  length : Int,
+  length : Int32,
 ) -> Int64 = "actql_native_duckdb_query_i64"
 
 ///|
@@ -115,18 +117,18 @@ extern "C" fn query_ok_ffi(database : Database) -> Bool = "actql_native_duckdb_q
 
 ///|
 #borrow(database)
-extern "C" fn transaction_ffi(database : Database, action : Int) -> Bool = "actql_native_duckdb_transaction"
+extern "C" fn transaction_ffi(database : Database, action : Int32) -> Bool = "actql_native_duckdb_transaction"
 
 ///|
 #borrow(database, sql)
 extern "C" fn prepare_stream_query_ffi(
   database : Database,
   sql : Bytes,
-  length : Int,
-  max_columns : Int,
+  length : Int32,
+  max_columns : Int32,
   max_rows : Int64,
-  max_chunk_rows : Int,
-  max_chunk_bytes : Int,
+  max_chunk_rows : Int32,
+  max_chunk_bytes : Int32,
 ) -> Query = "actql_native_duckdb_prepare_stream_query"
 
 ///|
@@ -135,17 +137,21 @@ extern "C" fn stream_query_parameter_count_ffi(query : Query) -> Int64 = "actql_
 
 ///|
 #borrow(query)
-extern "C" fn bind_null_ffi(query : Query, index : Int) -> Bool = "actql_native_duckdb_stream_query_bind_null"
+extern "C" fn bind_null_ffi(query : Query, index : Int32) -> Bool = "actql_native_duckdb_stream_query_bind_null"
 
 ///|
 #borrow(query)
-extern "C" fn bind_boolean_ffi(query : Query, index : Int, value : Int) -> Bool = "actql_native_duckdb_stream_query_bind_boolean"
+extern "C" fn bind_boolean_ffi(
+  query : Query,
+  index : Int32,
+  value : Int32,
+) -> Bool = "actql_native_duckdb_stream_query_bind_boolean"
 
 ///|
 #borrow(query)
 extern "C" fn bind_double_ffi(
   query : Query,
-  index : Int,
+  index : Int32,
   value : Double,
 ) -> Bool = "actql_native_duckdb_stream_query_bind_double"
 
@@ -153,20 +159,20 @@ extern "C" fn bind_double_ffi(
 #borrow(query, value)
 extern "C" fn bind_text_ffi(
   query : Query,
-  index : Int,
+  index : Int32,
   value : Bytes,
-  length : Int,
+  length : Int32,
 ) -> Bool = "actql_native_duckdb_stream_query_bind_text"
 
 ///|
 #borrow(query)
-extern "C" fn bind_date_ffi(query : Query, index : Int, days : Int) -> Bool = "actql_native_duckdb_stream_query_bind_date"
+extern "C" fn bind_date_ffi(query : Query, index : Int32, days : Int32) -> Bool = "actql_native_duckdb_stream_query_bind_date"
 
 ///|
 #borrow(query)
 extern "C" fn bind_timestamp_ffi(
   query : Query,
-  index : Int,
+  index : Int32,
   micros : Int64,
 ) -> Bool = "actql_native_duckdb_stream_query_bind_timestamp"
 
@@ -174,11 +180,11 @@ extern "C" fn bind_timestamp_ffi(
 #borrow(query, coefficient)
 extern "C" fn bind_decimal_ffi(
   query : Query,
-  index : Int,
+  index : Int32,
   coefficient : Bytes,
-  length : Int,
-  width : Int,
-  scale : Int,
+  length : Int32,
+  width : Int32,
+  scale : Int32,
 ) -> Bool = "actql_native_duckdb_stream_query_bind_decimal"
 
 ///|
@@ -207,11 +213,11 @@ extern "C" fn stream_query_next_ffi(query : Query) -> Bytes = "actql_native_duck
 
 ///|
 #borrow(query)
-extern "C" fn stream_query_status_ffi(query : Query) -> Int = "actql_native_duckdb_stream_query_status"
+extern "C" fn stream_query_status_ffi(query : Query) -> Int32 = "actql_native_duckdb_stream_query_status"
 
 ///|
 #borrow(query)
-extern "C" fn stream_query_last_rows_ffi(query : Query) -> Int = "actql_native_duckdb_stream_query_last_rows"
+extern "C" fn stream_query_last_rows_ffi(query : Query) -> Int32 = "actql_native_duckdb_stream_query_last_rows"
 
 ///|
 #borrow(query)
@@ -329,7 +335,7 @@ pub fn Library::version(self : Library) -> String {
 pub fn Library::open_database(
   self : Library,
   limits : NativeDuckDBOpenLimits,
-  path? : String = "",
+  path~ : String = "",
 ) -> Result[Database, NativeDuckDBIssue] {
   if limits.memory_bytes <= 0L ||
     limits.threads <= 0 ||
@@ -370,7 +376,7 @@ pub fn Database::query_i64(
 ///|
 fn Database::transaction(
   self : Database,
-  action : Int,
+  action : Int32,
 ) -> Result[Unit, NativeDuckDBIssue] {
   if transaction_ffi(self, action) {
     Ok(())
@@ -407,10 +413,10 @@ pub fn Database::rollback_transaction(
 pub fn Database::prepare_stream_query(
   self : Database,
   sql : String,
-  max_columns : Int,
+  max_columns : Int32,
   max_rows : Int64,
-  max_chunk_rows : Int,
-  max_chunk_bytes : Int,
+  max_chunk_rows : Int32,
+  max_chunk_bytes : Int32,
 ) -> Result[Query, NativeDuckDBIssue] {
   if sql.is_empty() ||
     max_columns < 0 ||
@@ -447,10 +453,10 @@ pub fn Database::prepare_stream_query(
 pub fn Database::stream_query(
   self : Database,
   sql : String,
-  max_columns : Int,
+  max_columns : Int32,
   max_rows : Int64,
-  max_chunk_rows : Int,
-  max_chunk_bytes : Int,
+  max_chunk_rows : Int32,
+  max_chunk_bytes : Int32,
 ) -> Result[Query, NativeDuckDBIssue] {
   let query = match
     self.prepare_stream_query(
@@ -473,14 +479,14 @@ pub fn Database::stream_query(
 }
 
 ///|
-pub fn Query::parameter_count(self : Query) -> Int {
+pub fn Query::parameter_count(self : Query) -> Int32 {
   stream_query_parameter_count_ffi(self).to_int()
 }
 
 ///|
 pub fn Query::bind_parameter(
   self : Query,
-  index : Int,
+  index : Int32,
   parameter : NativeDuckDBParameter,
 ) -> Result[Unit, NativeDuckDBIssue] {
   let bound = match parameter {

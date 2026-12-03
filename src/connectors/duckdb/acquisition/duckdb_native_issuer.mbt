@@ -31,8 +31,8 @@ struct DuckDBNativeRecords {
   receipt_cids : Array[String]
   documents : Array[@encode.EncodedDocument]
   cids : Array[String]
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -40,7 +40,7 @@ pub fn prepare_duckdb_native_issuer(
   contract : @planning.QueryTwoReceiptContract,
   requirement : @planning.QueryRequirement,
   process_nonce : String,
-  max_nonce_chars : Int,
+  max_nonce_chars : Int32,
   transport_matches : (DuckDBNativeAttempt) -> Bool,
 ) -> Result[DuckDBNativeIssuer, DuckDBEvidenceIssue] {
   if max_nonce_chars < 0 {
@@ -72,7 +72,7 @@ pub fn prepare_issued_duckdb_native_attempt(
     DuckDBNativePreparation,
   ],
   physical : @duckdb.PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[DuckDBNativeAttempt, DuckDBEvidenceIssue] {
   if !issuer.live {
@@ -125,7 +125,7 @@ pub fn duckdb_native_attempt_identity(
 ///|
 pub fn issue_duckdb_native_records(
   attempt : DuckDBNativeAttempt,
-  max_retained_wire_bytes : Int,
+  max_retained_wire_bytes : Int32,
   limits : @planning.QueryMaterialLimits,
 ) -> Result[DuckDBNativeRecords, DuckDBEvidenceIssue] {
   guard attempt.authority is Some(authority) else {
@@ -215,7 +215,7 @@ pub fn verify_duckdb_native_records(
 ///|
 pub fn duckdb_native_record_at(
   records : DuckDBNativeRecords,
-  index : Int,
+  index : Int32,
 ) -> (@encode.EncodedDocument, String)? {
   guard records.documents.get(index) is Some(document) &&
     records.cids.get(index) is Some(cid) else {
@@ -227,7 +227,7 @@ pub fn duckdb_native_record_at(
 ///|
 pub fn duckdb_native_receipt_at(
   records : DuckDBNativeRecords,
-  index : Int,
+  index : Int32,
 ) -> (@encode.EncodedDocument, String)? {
   guard records.receipt_documents.get(index) is Some(document) &&
     records.receipt_cids.get(index) is Some(cid) else {

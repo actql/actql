@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LookupBoundsIssue {
   InvalidLimits
   ForeignEnvironment
   WorkLimit
-  MissingPolicy(Int)
-  UnrepresentableBound(Int)
-  DecodedResponseLimit(Int)
-} derive(Eq, Debug)
+  MissingPolicy(Int32)
+  UnrepresentableBound(Int32)
+  DecodedResponseLimit(Int32)
+}
 
 ///|
+#derive(Eq, Debug)
 pub struct LookupCounts {
   input_rows : Int64
   distinct_keys : Int64
@@ -20,14 +22,14 @@ pub struct LookupCounts {
   rows_per_key : Int64
   response_rows : Int64
   decoded_response_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 struct LookupBounds {
   rows : KeyedRowBounds
   policy : @environment.LookupExecution
   entries : Array[LookupRequirement]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -118,7 +120,7 @@ fn lookup_counts(
 pub fn check_lookup_bounds(
   rows : KeyedRowBounds,
   policy : @environment.LookupExecution,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[LookupBounds, LookupBoundsIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -188,22 +190,22 @@ pub fn lookup_bounds_policy(v : LookupBounds) -> @environment.LookupExecution {
 }
 
 ///|
-pub fn lookup_bounds_work(v : LookupBounds) -> Int {
+pub fn lookup_bounds_work(v : LookupBounds) -> Int32 {
   v.work
 }
 
 ///|
-pub fn lookup_bounds_count(v : LookupBounds) -> Int {
+pub fn lookup_bounds_count(v : LookupBounds) -> Int32 {
   v.entries.length()
 }
 
 ///|
-pub fn lookup_bounds_at(v : LookupBounds, i : Int) -> LookupCounts? {
+pub fn lookup_bounds_at(v : LookupBounds, i : Int32) -> LookupCounts? {
   v.entries.get(i).bind(entry => entry.estimate)
 }
 
 ///|
-pub fn lookup_requirement_at(v : LookupBounds, i : Int) -> LookupRequirement? {
+pub fn lookup_requirement_at(v : LookupBounds, i : Int32) -> LookupRequirement? {
   v.entries.get(i)
 }
 

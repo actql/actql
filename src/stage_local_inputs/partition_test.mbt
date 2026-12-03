@@ -41,28 +41,54 @@ test "mixed input partition retains the exact SourceView owner and stage scope" 
   assert_true(@sourceviews.input_for(views, 1, "remote") is None)
   assert_true(@sourceviews.input_for(views, -1, "remote") is None)
   assert_true(@sourceviews.input_for(views, 0, "missing") is None)
-  assert_true(prepare(source, 0, caps()) is Err(Declaration("remote", _)))
-  let prepared = prepare(source, 0, caps(), sourceviews=Some(views)).unwrap()
-  assert_eq(count(prepared), 1)
-  assert_eq(entry_at(prepared, 0).unwrap().0, "rows")
-  assert_true(physical_equal(sourceview_inputs(prepared).unwrap(), views))
-  let next = prepare(source, 1, caps(), sourceviews=Some(views)).unwrap()
-  assert_eq(count(next), 1)
-  assert_eq(entry_at(next, 0).unwrap().0, "remote")
   assert_true(
-    prepare(mixed_source(wire), 0, caps(), sourceviews=Some(views))
+    @stage_local_inputs.prepare(source, 0, caps())
+    is Err(Declaration("remote", _)),
+  )
+  let prepared = @stage_local_inputs.prepare(
+    source,
+    0,
+    caps(),
+    sourceviews=Some(views),
+  ).unwrap()
+  assert_eq(@stage_local_inputs.count(prepared), 1)
+  assert_eq(@stage_local_inputs.entry_at(prepared, 0).unwrap().0, "rows")
+  assert_true(
+    physical_equal(
+      @stage_local_inputs.sourceview_inputs(prepared).unwrap(),
+      views,
+    ),
+  )
+  let next = @stage_local_inputs.prepare(
+    source,
+    1,
+    caps(),
+    sourceviews=Some(views),
+  ).unwrap()
+  assert_eq(@stage_local_inputs.count(next), 1)
+  assert_eq(@stage_local_inputs.entry_at(next, 0).unwrap().0, "remote")
+  assert_true(
+    @stage_local_inputs.prepare(
+      mixed_source(wire),
+      0,
+      caps(),
+      sourceviews=Some(views),
+    )
     is Err(ForeignSourceViews),
   )
-  let used = usage(prepared)
+  let used = @stage_local_inputs.usage(prepared)
   let exact = {
     ..caps(),
     max_work: used.work,
     max_nodes: used.nodes,
     max_text_bytes: used.text_bytes,
   }
-  assert_true(prepare(source, 0, exact, sourceviews=Some(views)) is Ok(_))
   assert_true(
-    prepare(
+    @stage_local_inputs.prepare(source, 0, exact, sourceviews=Some(views))
+    is Ok(_),
+  )
+  assert_true(
+    @stage_local_inputs.prepare(
       source,
       0,
       { ..exact, max_work: used.work - 1, },
@@ -70,7 +96,12 @@ test "mixed input partition retains the exact SourceView owner and stage scope" 
     )
     is Err(_),
   )
-  assert_true(sourceview_inputs(prepare(parsed(), 0, caps()).unwrap()) is None)
+  assert_true(
+    @stage_local_inputs.sourceview_inputs(
+      @stage_local_inputs.prepare(parsed(), 0, caps()).unwrap(),
+    )
+    is None,
+  )
 }
 
 ///|
@@ -82,7 +113,10 @@ test "SourceView partition cannot skip an invalid Connector declaration" {
     @sourceviews.collect(source, { max_work: 10000, max_order_keys: 10, })
     is Err(_),
   )
-  assert_true(prepare(source, 0, caps()) is Err(Declaration("remote", _)))
+  assert_true(
+    @stage_local_inputs.prepare(source, 0, caps())
+    is Err(Declaration("remote", _)),
+  )
 }
 
 ///|
@@ -94,7 +128,7 @@ test "SourceView partition does not hide unsupported local carriers" {
   }).unwrap()
   assert_eq(@sourceviews.count(views), 0)
   assert_true(
-    prepare(source, 0, caps(), sourceviews=Some(views))
+    @stage_local_inputs.prepare(source, 0, caps(), sourceviews=Some(views))
     is Err(Declaration("remote", @local_input.UnsupportedCarrier("events"))),
   )
 }

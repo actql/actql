@@ -4,7 +4,7 @@
 // by 65536 bytes. This is a simultaneous constructor quote, not new policy,
 // a spare-bootstrap assertion, or a physical retirement acknowledgement.
 fn local_command_query_assets_capacity(
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> (Int64, Int64)? {
   if diagnostic_ceiling <= 0 {
     return None

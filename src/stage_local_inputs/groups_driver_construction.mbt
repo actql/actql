@@ -3,7 +3,7 @@
 /// do not subtract its observation from this remaining-work convention again.
 pub fn local_environment_groups_work_bound(
   read : LocalEnvironmentPreparation,
-) -> Int? {
+) -> Int32? {
   guard read.state is MakeGroups else { return None }
   Some(read.work)
 }

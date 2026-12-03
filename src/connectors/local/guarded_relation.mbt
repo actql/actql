@@ -18,9 +18,9 @@ priv struct GuardedRelationState {
   provider : ManagedProvider
   input : @execution.SuppliedRelationRead
   mut execution : @execution.SequenceExecutionLimits
-  max_rows : Int
-  max_value_bytes : Int
-  name_bytes : Int
+  max_rows : Int32
+  max_value_bytes : Int32
+  name_bytes : Int32
   input_guard : @execution.FixedRecordGuardScan
   mut key_guard : @execution.SuppliedKeyValidation?
   mut score_guard : @execution.SuppliedScoreValidation?
@@ -80,9 +80,9 @@ pub fn start_guarded_supplied_relation(
   input : @execution.SuppliedRelationRead,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_rows : Int,
-  max_value_bytes : Int,
-  max_name_bytes~ : Int,
+  max_rows : Int32,
+  max_value_bytes : Int32,
+  max_name_bytes~ : Int32,
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
   prepare_guarded_supplied_relation(
     sequence,
@@ -104,9 +104,9 @@ pub fn prepare_guarded_supplied_relation(
   input : @execution.SuppliedRelationRead,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_rows : Int,
-  max_value_bytes : Int,
-  max_name_bytes~ : Int,
+  max_rows : Int32,
+  max_value_bytes : Int32,
+  max_name_bytes~ : Int32,
 ) -> Result[GuardedRelationExecution, @connector.FixedComputeIssue] {
   guard max_rows >= 0 &&
     max_value_bytes >= 0 &&
@@ -234,7 +234,7 @@ fn guarded_relation_failure(
 ///|
 fn advance_guarded_relation(
   state : GuardedRelationState,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue] {
   if quantum <= 0 || state.phase is Finished {
     return Err(@connector.InvalidLimits)

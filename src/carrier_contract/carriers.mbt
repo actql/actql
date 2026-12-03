@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Kind {
   RelationKind
   GraphKind
   EventsKind
   VectorsKind
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   LimitExceeded
@@ -18,7 +20,7 @@ pub(all) enum Issue {
   InvalidLabel(String)
   DuplicateLabel(String)
   UnsupportedGraphProfile
-} derive(Eq, Debug)
+}
 
 ///|
 struct Graph {
@@ -27,10 +29,11 @@ struct Graph {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClockEncoding {
   Milliseconds
   UtcTimestamp
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Events {
@@ -180,7 +183,7 @@ pub fn vectors(
   records : Knowledge,
   ids~ : Array[@row.FieldName],
   components~ : @row.FieldName,
-  max_identity_fields~ : Int,
+  max_identity_fields~ : Int32,
 ) -> Result[Carrier, Issue] {
   if max_identity_fields < 0 {
     return Err(InvalidLimits)
@@ -226,12 +229,12 @@ pub fn vector_identities(vector : Vectors) -> Array[Field] {
 }
 
 ///|
-pub fn vector_identity_count(vector : Vectors) -> Int {
+pub fn vector_identity_count(vector : Vectors) -> Int32 {
   vector.identities.length()
 }
 
 ///|
-pub fn vector_identity_at(vector : Vectors, index : Int) -> Field? {
+pub fn vector_identity_at(vector : Vectors, index : Int32) -> Field? {
   vector.identities.get(index)
 }
 

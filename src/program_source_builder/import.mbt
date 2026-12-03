@@ -1,13 +1,13 @@
 ///|
 priv enum Work {
-  Visit(@source.Node, Int)
-  Finish(@source.Node, Int)
+  Visit(@source.Node, Int32)
+  Finish(@source.Node, Int32)
 }
 
 ///|
 priv enum CursorWork {
-  CursorVisit(@wire.Cursor, Int)
-  CursorFinish(@wire.Cursor, Int)
+  CursorVisit(@wire.Cursor, Int32)
+  CursorFinish(@wire.Cursor, Int32)
 }
 
 ///|
@@ -30,7 +30,7 @@ pub fn import_source(
   builder : Builder,
   source : Source,
   cursor : @wire.Cursor,
-  replace_text? : (@wire.Cursor) -> String? = _ => None,
+  replace_text~ : (@wire.Cursor) -> String? = _ => None,
 ) -> Result[Node, Issue] {
   guard origin(source, cursor) is Some(mapped) else { return Err(ForeignNode) }
   import_cursor_impl(builder, cursor, mapped, Some(source), replace_text)

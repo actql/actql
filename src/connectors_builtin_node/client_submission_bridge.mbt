@@ -96,9 +96,9 @@ pub fn client_submission_request_id(
 #export_name("clientSubmittedIntent")
 pub fn client_submitted_intent(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication_host.ClientSubmittedIntent? {
   match
     @publication_host.prepare_client_submitted_intent(

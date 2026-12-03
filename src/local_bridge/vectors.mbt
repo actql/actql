@@ -28,7 +28,7 @@ pub enum VectorsToRowsPoll {
 pub fn start_rows_to_vectors(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @execution.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
@@ -57,7 +57,7 @@ pub fn start_rows_to_vectors(
 ///|
 pub fn advance_rows_to_vectors(
   value : RowsToVectorsExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[RowsToVectorsPoll, EventsBridgeIssue] {
   advance_rows_to_events(value.inner, quantum).map(fn(poll) {
     match poll {
@@ -86,14 +86,14 @@ pub fn start_vectors_to_rows(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[VectorsToRowsExecution, EventsBridgeIssue] {
   start_records_to_rows(
     control,
@@ -117,13 +117,13 @@ pub fn start_vectors_view_to_rows(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit? : Int? = None,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit~ : Int32? = None,
 ) -> Result[VectorsToRowsExecution, EventsBridgeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -168,7 +168,7 @@ pub fn start_vectors_view_to_rows(
 ///|
 pub fn advance_vectors_to_rows(
   value : VectorsToRowsExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[VectorsToRowsPoll, EventsBridgeIssue] {
   advance_events_to_rows(value.inner, quantum).map(fn(poll) {
     match poll {

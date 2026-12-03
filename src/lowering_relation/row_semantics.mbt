@@ -23,7 +23,7 @@ pub fn projection_output_schema(view : PreparedProjection) -> @schema.Schema {
 }
 
 ///|
-pub fn projection_field_count(view : PreparedProjection) -> Int {
+pub fn projection_field_count(view : PreparedProjection) -> Int32 {
   @schema.field_count(@relation.output_schema(view.checked))
 }
 
@@ -39,7 +39,7 @@ pub fn projection_fields(
 /// Indexed immutable view for bounded consumers; no projection-array copy.
 pub fn projection_field_at(
   view : PreparedProjection,
-  index : Int,
+  index : Int32,
 ) -> @relation.ProjectionField? {
   @relation.projection_field_at(view.checked, index)
 }
@@ -47,7 +47,7 @@ pub fn projection_field_at(
 ///|
 pub fn preparation_input_projection(
   prepared : Prepared,
-  index : Int,
+  index : Int32,
 ) -> PreparedProjection? {
   @pipeline.input_producer(prepared.owner, index)
   .bind(@pipeline.producer_projection)
@@ -168,7 +168,7 @@ pub fn kernel_unnest(
 }
 
 ///|
-pub fn kernel_unpivot_column_count(kernel : PreparedKernel) -> Int {
+pub fn kernel_unpivot_column_count(kernel : PreparedKernel) -> Int32 {
   match kernel.body {
     Unpivot(columns, _, _, _) => columns.length()
     _ => 0
@@ -178,7 +178,7 @@ pub fn kernel_unpivot_column_count(kernel : PreparedKernel) -> Int {
 ///|
 pub fn kernel_unpivot_column_at(
   kernel : PreparedKernel,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   match kernel.body {
     Unpivot(columns, _, _, _) => columns.get(index)
@@ -187,7 +187,7 @@ pub fn kernel_unpivot_column_at(
 }
 
 ///|
-pub fn kernel_unpivot_keep_count(kernel : PreparedKernel) -> Int {
+pub fn kernel_unpivot_keep_count(kernel : PreparedKernel) -> Int32 {
   match kernel.body {
     Unpivot(_, keep, _, _) => keep.length()
     _ => 0
@@ -197,7 +197,7 @@ pub fn kernel_unpivot_keep_count(kernel : PreparedKernel) -> Int {
 ///|
 pub fn kernel_unpivot_keep_at(
   kernel : PreparedKernel,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   match kernel.body {
     Unpivot(_, keep, _, _) => keep.get(index)
@@ -247,7 +247,7 @@ pub fn kernel_output_schema(kernel : PreparedKernel) -> @schema.Schema {
 }
 
 ///|
-pub fn ordered_binding_count(kernel : PreparedKernel) -> Int {
+pub fn ordered_binding_count(kernel : PreparedKernel) -> Int32 {
   match kernel.body {
     OrderedBindings(bindings) => bindings.length()
     _ => 0
@@ -257,7 +257,7 @@ pub fn ordered_binding_count(kernel : PreparedKernel) -> Int {
 ///|
 /// Same bounded occurrences used by the canonical dedupe emitter. No key or
 /// representative-order array is copied, normalized, or inferred by a backend.
-pub fn kernel_dedupe_key_count(kernel : PreparedKernel) -> Int {
+pub fn kernel_dedupe_key_count(kernel : PreparedKernel) -> Int32 {
   if kernel.body is DedupeRows {
     @relation.dedupe_key_count(kernel.checked)
   } else {
@@ -268,7 +268,7 @@ pub fn kernel_dedupe_key_count(kernel : PreparedKernel) -> Int {
 ///|
 pub fn kernel_dedupe_key_at(
   kernel : PreparedKernel,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   if kernel.body is DedupeRows {
     @relation.dedupe_key_at(kernel.checked, index).map(key => key.field)
@@ -278,7 +278,7 @@ pub fn kernel_dedupe_key_at(
 }
 
 ///|
-pub fn kernel_dedupe_order_count(kernel : PreparedKernel) -> Int {
+pub fn kernel_dedupe_order_count(kernel : PreparedKernel) -> Int32 {
   if kernel.body is DedupeRows {
     @relation.dedupe_order_count(kernel.checked)
   } else {
@@ -291,7 +291,7 @@ pub fn kernel_dedupe_order_count(kernel : PreparedKernel) -> Int {
 /// fails on a top tie; these are the existing REL.dedupeRows laws.
 pub fn kernel_dedupe_order_at(
   kernel : PreparedKernel,
-  index : Int,
+  index : Int32,
 ) -> (@schema.FieldName, Bool, Bool)? {
   if kernel.body is DedupeRows {
     @relation.dedupe_order_at(kernel.checked, index).map(term => {

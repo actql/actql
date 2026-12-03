@@ -262,11 +262,11 @@ test "failed assertion component retains stopped evidence until Host cleanup" {
           @connector.Execution(
             @relation.SequenceRunIssue::Rows(
               _,
-              @relation.AssertionDuplicate(0, 1)
-            )
-          )
-        )
-      )
+              @relation.AssertionDuplicate(0, 1),
+            ),
+          ),
+        ),
+      ),
     ),
   )
   assert_eq(calls.val, 0)

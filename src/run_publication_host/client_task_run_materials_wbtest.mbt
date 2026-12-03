@@ -52,7 +52,7 @@ test "task materials retain their actual prepared input and reject a copied owne
   let observation = capture_client_run_observation_originals(
     compiled, definition,
   ).unwrap()
-  let quote : Array[(String, Int, Int, Int)] = []
+  let quote : Array[(String, Int32, Int32, Int32)] = []
   fn fund(stage, bytes, nodes, depth) {
     quote.push((stage, bytes, nodes, depth))
     true

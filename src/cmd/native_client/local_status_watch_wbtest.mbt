@@ -1,7 +1,7 @@
 ///|
 priv struct LocalStatusWatchProbe {
   operations : LocalStatusWatchOperations
-  reads : Ref[Int]
+  reads : Ref[Int32]
   emitted : Array[String]
   current : Ref[Bool]
   interrupted : Ref[Bool]

@@ -17,7 +17,7 @@ priv struct ClientAnnotation {
 fn client_annotation_path(
   parent : String,
   key : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> String raise @encode.EncodeFailure {
   let writer = @encode.writer(max_bytes, 1, 0)
   @encode.string_value(writer, key)
@@ -60,7 +60,7 @@ fn client_declaration_annotations(
   parent : String,
   field : String,
   kind : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Unit raise @encode.EncodeFailure {
   guard client_authoring_original_field(node, field) is Some(declarations) &&
     @decode.object_length(declarations) is Some(count) else {
@@ -91,9 +91,9 @@ struct ClientAuthoringContextPreparation {
   owner : PreparedClientProgram
   mut items : Array[ClientAnnotation]?
   mut writer : @encode.Writer?
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   mut result : Result[
     @publication.RunEvidenceValue,
     ClientAuthoringContextIssue,
@@ -103,15 +103,16 @@ struct ClientAuthoringContextPreparation {
 ///|
 /// Same emitter's body and final identity-bearing document geometry. These
 /// quantities are construction DATA, not admitted evidence or capacity.
+#derive(Eq, Debug)
 pub(all) struct ClientAuthoringContextConstruction {
   body : @encode.EncodingConstructionGeometry
   complete : @encode.EncodingConstructionGeometry
-} derive(Eq, Debug)
+}
 
 ///|
 fn collect_client_authoring_annotations(
   owner : PreparedClientProgram,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> Array[ClientAnnotation] raise @encode.EncodeFailure {
   let items : Array[ClientAnnotation] = []
   let root = @syntax.program_body(owner.source)
@@ -169,7 +170,7 @@ fn emit_client_authoring_context(
   owner : PreparedClientProgram,
   items : Array[ClientAnnotation],
   writer : @encode.Writer,
-  identity? : String? = None,
+  identity~ : String? = None,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   @encode.key(writer, "version")
@@ -211,9 +212,9 @@ fn emit_client_authoring_context(
 /// owned writer/sealer is entered. Business fields merely named meta stay DATA.
 pub fn prepare_client_authoring_context(
   owner : PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientAuthoringContextPreparation, ClientAuthoringContextIssue] {
   try {
     let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
@@ -318,9 +319,9 @@ pub fn finish_prepared_client_authoring_context(
 pub fn prepared_client_authoring_context_evidence(
   owner : PreparedClientProgram,
   original : ClientAuthoringContextPreparation,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientAuthoringContextIssue] {
   if !physical_equal(owner, original.owner) {
     return Err(ForeignOriginal)
@@ -345,9 +346,9 @@ pub fn prepared_client_authoring_context_evidence(
 /// or publication authority and does not substitute the normalization journal.
 pub fn issue_prepared_client_authoring_context(
   owner : PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientAuthoringContextIssue] {
   // Existing direct consumers keep their original constructor inventory. Only
   // the separately quoted Request path retains the new preparation carrier.

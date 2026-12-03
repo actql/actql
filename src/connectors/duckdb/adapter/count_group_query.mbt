@@ -11,7 +11,7 @@ struct NativeCountGroup {
 }
 
 ///|
-fn count_group_output_name(index : Int) -> String {
+fn count_group_output_name(index : Int32) -> String {
   "__actql_output_" + index.to_string()
 }
 
@@ -19,7 +19,7 @@ fn count_group_output_name(index : Int) -> String {
 fn count_group_output_index(
   schema : @schema.Schema,
   name : @schema.FieldName,
-) -> Int? {
+) -> Int32? {
   for index in 0..<@schema.field_count(schema) {
     if @schema.field_at(schema, index).unwrap().name == name {
       return Some(index)

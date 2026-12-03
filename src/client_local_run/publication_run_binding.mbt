@@ -110,7 +110,7 @@ pub fn validate_local_saved_snapshot_rows(
   snapshot : @host.ClientSavedSubmissionSnapshot,
   run : @host.ClientJournalPhysicalRow,
   submitted : @host.ClientJournalPhysicalRow,
-  row_original? : @host.ClientRunJournalRowOriginal? = None,
+  row_original~ : @host.ClientRunJournalRowOriginal? = None,
 ) -> Result[Unit, LocalSubmittedRunRowsIssue] {
   local_saved_snapshot_row_originals(plan, snapshot, run, submitted, decode_run=bytes => {
     @host.decode_client_run_journal_row_with_observation_originals(
@@ -126,7 +126,7 @@ fn local_saved_snapshot_row_originals(
   snapshot : @host.ClientSavedSubmissionSnapshot,
   run : @host.ClientJournalPhysicalRow,
   submitted : @host.ClientJournalPhysicalRow,
-  decode_run? : (Bytes) -> Result[
+  decode_run~ : (Bytes) -> Result[
     (@host.ClientRunJournalEncoding, String?, String?),
     @host.ClientJournalDecodingIssue,
   ] = bytes => {
@@ -230,7 +230,7 @@ fn[Store, E] publication_binding_saved_rows(
   original : LocalRunPublicationBinding[Store, E],
   run : @host.ClientJournalPhysicalRow,
   submitted : @host.ClientJournalPhysicalRow,
-  decode_run? : (Bytes) -> Result[
+  decode_run~ : (Bytes) -> Result[
     (@host.ClientRunJournalEncoding, String?, String?),
     @host.ClientJournalDecodingIssue,
   ] = bytes => {
@@ -520,7 +520,7 @@ pub fn[Store, E] validate_local_run_publication_binding_original(
   original : LocalRunPublicationBinding[Store, E],
   run : @host.ClientJournalPhysicalRow,
   submitted : @host.ClientJournalPhysicalRow,
-  row_original? : @host.ClientRunJournalRowOriginal? = None,
+  row_original~ : @host.ClientRunJournalRowOriginal? = None,
 ) -> Result[Unit, LocalRunPublicationBindingIssue[E]] {
   match publication_binding_current(original) {
     Ok(_) => ()

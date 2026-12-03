@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SeriesIssue {
   InvalidSeriesLimits
   InvalidSeriesRange
@@ -6,15 +7,16 @@ pub(all) enum SeriesIssue {
   SeriesWorkLimit
   SeriesBoundary(IntervalIssue)
   SeriesTerminal
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SeriesPoll {
-  CalendarSeriesContinue(work~ : Int)
-  CalendarSeriesRow(start_ms~ : Int64, end_ms~ : Int64, work~ : Int)
-  CalendarSeriesComplete(work~ : Int)
-  CalendarSeriesFailed(SeriesIssue, work~ : Int)
-} derive(Eq, Debug)
+  CalendarSeriesContinue(work~ : Int32)
+  CalendarSeriesRow(start_ms~ : Int64, end_ms~ : Int64, work~ : Int32)
+  CalendarSeriesComplete(work~ : Int32)
+  CalendarSeriesFailed(SeriesIssue, work~ : Int32)
+}
 
 ///|
 struct SeriesCursor {
@@ -22,10 +24,10 @@ struct SeriesCursor {
   end_ms : Int64
   unit : @options.CalendarUnit
   week_start : @options.WeekStart?
-  max_rows : Int
+  max_rows : Int32
   mut next_ms : Int64
-  mut rows : Int
-  mut remaining_work : Int
+  mut rows : Int32
+  mut remaining_work : Int32
   mut interval : IntervalCursor?
   mut terminal : Bool
 }
@@ -40,8 +42,8 @@ pub fn start_series(
   end_ms : Int64,
   unit : @options.CalendarUnit,
   week_start~ : @options.WeekStart?,
-  max_rows~ : Int,
-  max_work~ : Int,
+  max_rows~ : Int32,
+  max_work~ : Int32,
 ) -> Result[SeriesCursor, SeriesIssue] {
   if max_rows < 0 || max_work < 0 {
     return Err(InvalidSeriesLimits)
@@ -71,7 +73,7 @@ pub fn start_series(
 ///|
 pub fn advance_series(
   cursor : SeriesCursor,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[SeriesPoll, SeriesIssue] {
   if quantum <= 0 {
     return Err(InvalidSeriesLimits)
@@ -115,7 +117,7 @@ pub fn advance_series(
     let interval = cursor.interval.unwrap()
     let poll = advance_interval(
       interval,
-      Int::min(quantum - used, cursor.remaining_work),
+      Int32::min(quantum - used, cursor.remaining_work),
     ).unwrap()
     let work = match poll {
       IntervalContinue(work~)

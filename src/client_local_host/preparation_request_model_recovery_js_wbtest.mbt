@@ -28,7 +28,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
     f.prepared,
     f.compiled,
     compiler,
-  ).unwrap()
+  )
   assert_true(owner.phase == ModelRecovery)
   assert_true(physical_equal(owner.capacity, capacity))
   assert_true(owner.program_capacity is None && owner.compiled_program is None)
@@ -43,7 +43,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
         f.prepared,
         f.compiled,
         compiler,
-      ).unwrap(),
+      ),
     ),
   )
   let evidence = @publication_host.prepared_client_authoring_context_evidence(
@@ -59,15 +59,19 @@ test "cold authoring uses the same recovery Request capacity original and retire
     ),
   )
   assert_true(
-    prepare_request_model_recovery_authoring_context(
-      owner,
-      [189],
-      f.request,
-      f.definition,
-      f.prepared,
-      f.compiled,
-      compiler,
-    )
+    (Ok(
+      prepare_request_model_recovery_authoring_context(
+        owner,
+        [189],
+        f.request,
+        f.definition,
+        f.prepared,
+        f.compiled,
+        compiler,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   let after = @resources.ledger_usage(owner.ledger)
@@ -75,15 +79,19 @@ test "cold authoring uses the same recovery Request capacity original and retire
   assert_eq(after.live_reservations, before.live_reservations)
   current.val = false
   assert_true(
-    prepare_request_model_recovery_authoring_context(
-      owner,
-      input,
-      f.request,
-      f.definition,
-      f.prepared,
-      f.compiled,
-      compiler,
-    )
+    (Ok(
+      prepare_request_model_recovery_authoring_context(
+        owner,
+        input,
+        f.request,
+        f.definition,
+        f.prepared,
+        f.compiled,
+        compiler,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   current.val = true
@@ -545,7 +553,7 @@ test "cold normalization admits only its saved original on the same recovery Req
     f.prepared,
     wire,
     compiler,
-  ).unwrap()
+  )
   assert_eq(
     @publication.run_evidence_value_json(
       @publication_host.prepared_client_local_normalization_evidence(
@@ -569,19 +577,23 @@ test "cold normalization admits only its saved original on the same recovery Req
         f.prepared,
         wire,
         compiler,
-      ).unwrap(),
+      ),
     ),
   )
   assert_true(
-    prepare_request_model_recovery_normalization(
-      owner,
-      input,
-      f.request,
-      f.definition,
-      f.prepared,
-      wire + " ",
-      compiler,
-    )
+    (Ok(
+      prepare_request_model_recovery_normalization(
+        owner,
+        input,
+        f.request,
+        f.definition,
+        f.prepared,
+        wire + " ",
+        compiler,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Normalization(SubstitutedJournal)),
   )
   let after = @resources.ledger_usage(owner.ledger)
@@ -589,15 +601,19 @@ test "cold normalization admits only its saved original on the same recovery Req
   assert_eq(after.live_reservations, before.live_reservations)
   current.val = false
   assert_true(
-    prepare_request_model_recovery_normalization(
-      owner,
-      input,
-      f.request,
-      f.definition,
-      f.prepared,
-      wire,
-      compiler,
-    )
+    (Ok(
+      prepare_request_model_recovery_normalization(
+        owner,
+        input,
+        f.request,
+        f.definition,
+        f.prepared,
+        wire,
+        compiler,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   current.val = true
@@ -629,15 +645,19 @@ test "cold normalization refuses current before constructing an audit or saved e
   ).unwrap()
   current.val = false
   assert_true(
-    prepare_request_model_recovery_normalization(
-      owner,
-      input,
-      f.request,
-      f.definition,
-      f.prepared,
-      "not evidence",
-      @publication_host.client_standard_effect_computation_limits().program,
-    )
+    (Ok(
+      prepare_request_model_recovery_normalization(
+        owner,
+        input,
+        f.request,
+        f.definition,
+        f.prepared,
+        "not evidence",
+        @publication_host.client_standard_effect_computation_limits().program,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   assert_true(owner.program_normalization.unwrap().audit is None)
@@ -699,17 +719,27 @@ test "funded material inverse retains normalization and authoring on its one ori
       4,
     ).unwrap()
     let capacity = owner.capacity
-    let result = admit_request_model_recovery_materials(
-      owner,
-      input,
-      f.request,
-      f.definition,
-      selected,
-      { text_time: false, veca: false, },
-      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-      request_program_module_manifests(),
-      limits,
-    )
+    let result = Ok(
+      admit_request_model_recovery_materials(
+        owner,
+        input,
+        f.request,
+        f.definition,
+        selected,
+        { text_time: false, veca: false, },
+        {
+          rela: true,
+          sga: false,
+          tea: false,
+          calendar: false,
+          text_rank: false,
+        },
+        request_program_module_manifests(),
+        limits,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     if valid {
       let (material, authoring) = result.unwrap()
       assert_false(physical_equal(material.prepared, f.prepared))
@@ -795,7 +825,7 @@ test "warm INFER material serializer uses its original Request capacity and reta
     f.request,
     f.compiled,
     f.definition,
-  ).unwrap()
+  )
   let wire = @publication_host.client_captured_infer_run_materials_wire(
     material,
   )
@@ -819,13 +849,17 @@ test "warm INFER material serializer uses its original Request capacity and reta
   assert_true(after.1 >= before.1)
   let unchanged = request_preparation_accounting(f.parent)
   assert_true(
-    issue_request_model_run_materials(
-      f.parent,
-      [],
-      f.request,
-      f.compiled,
-      f.definition,
-    )
+    (Ok(
+      issue_request_model_run_materials(
+        f.parent,
+        [],
+        f.request,
+        f.compiled,
+        f.definition,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(f.parent), unchanged)
@@ -854,13 +888,17 @@ test "warm INFER material refusal preserves its original Request before codec en
     0L,
   ).unwrap()
   assert_true(
-    issue_request_model_run_materials(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-    )
+    (Ok(
+      issue_request_model_run_materials(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(Resource(RetentionLimit)))),
   )
   assert_eq(
@@ -913,7 +951,10 @@ test "original material Plan view admits its one reference before the same callb
           entered.val += 1
           Ok(())
         },
-      )
+      ) catch {
+        issue => return Err(issue)
+      }
+      Ok(())
     }
     let blocked = @resources.reserve_capacity(
       f.parent.ledger,

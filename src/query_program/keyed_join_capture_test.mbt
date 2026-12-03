@@ -20,7 +20,7 @@ test "Pipe JOIN right input stays in its consumer instead of a standalone captur
       "FROM orders AS o |> WHERE o.id IS NOT NULL |> JOIN contents AS c ON o.id = c.id |> SELECT o.id AS id, c.amount AS amount",
       "FROM orders AS o |> WHERE o.id IS NOT NULL |> JOIN contents AS c ON o.id = c.id |> WHERE c.amount > 0 |> SELECT o.id AS id, c.amount AS amount",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -75,7 +75,7 @@ test "Installed LIST_FILES Pipe keeps pre-capture WHERE and keyed JOIN in one St
   // Single-use analysis must use the original publication name instead of
   // mistaking that derived name for a shared Stage boundary. This is a
   // structural fixture, not admission of the contents SourceView contract.
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       "FROM LIST_FILES(docs.invoices, paths => ['invoice.pdf']) AS f |> WHERE f.name = 'invoice.pdf' |> JOIN docs.contents AS c ON f.resource = c.resource AND f.version = c.version |> SELECT f.name AS name, c.content AS content",
       syntax_limits(),

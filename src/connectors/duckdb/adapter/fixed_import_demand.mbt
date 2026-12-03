@@ -3,7 +3,7 @@
 /// evaluation is retained; successful consumption binds one receiving receipt.
 struct FixedImportDemand {
   compute : FixedCompute
-  column : Int
+  column : Int32
   rhs : ParameterValue
   state : ComparisonDemand
   budget : NativeValueBudget
@@ -16,7 +16,7 @@ struct FixedImportDemand {
 ///|
 /// The receiver column required by a new comparison. The resident read plan
 /// maps it to the stored source column; this alone grants no reuse.
-pub fn fixed_import_demand_column(stream : FixedImportStream) -> Int? {
+pub fn fixed_import_demand_column(stream : FixedImportStream) -> Int32? {
   stream.demand.map(value => value.column)
 }
 
@@ -27,7 +27,7 @@ pub fn prepare_fixed_import_reused_demand_physical(
   stream : FixedImportStream,
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  metadata_work : Int,
+  metadata_work : Int32,
 ) -> Result[PhysicalResult, FixedImportStreamIssue] {
   guard stream.values_reused &&
     !stream.demand_facts_reused &&
@@ -117,7 +117,7 @@ pub fn reuse_fixed_import_demand_measurement(
 pub fn verify_fixed_import_reused_demand_chunk(
   stream : FixedImportStream,
   physical : PhysicalResult,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, FixedImportStreamIssue] {
   guard stream.values_reused &&
@@ -162,7 +162,7 @@ pub fn verify_fixed_import_reused_demand_chunk(
 pub fn attach_fixed_import_demand(
   stream : FixedImportStream,
   compute : FixedCompute,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   physical : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[Unit, FixedImportStreamIssue] {
   if stream.rows != 0 ||
@@ -254,8 +254,8 @@ pub fn fixed_import_verified_demand(
 fn consume_fixed_import_demand(
   demand : FixedImportDemand,
   compute : FixedCompute,
-  output_rows : Int,
-  max_value_bytes : Int,
+  output_rows : Int32,
+  max_value_bytes : Int32,
   physical : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[FixedComputeDemandUsage, NativeDemandIssue] {
   if demand.consumed ||

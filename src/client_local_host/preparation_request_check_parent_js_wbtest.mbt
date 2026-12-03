@@ -6,10 +6,10 @@ let request_check_wire : String =
 
 ///|
 fn request_check_source(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
-  text? : String = request_check_wire,
-) -> ClientProgramJsonPreparation[Array[Int], Unit] raise {
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
+  text~ : String = request_check_wire,
+) -> ClientProgramJsonPreparation[Array[Int32], Unit] raise {
   let source = prepare_request_program_json_preparation(
     parent,
     input,
@@ -31,9 +31,9 @@ fn request_check_source(
 
 ///|
 fn request_check_fixture() -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramJsonPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramJsonPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let input = [1]
   let parent = begin_request_preparation(
@@ -102,10 +102,10 @@ test "request Check parent keeps the exact Source Program and later child on one
     is Err(WrongPhase),
   )
   // Exercise the original binder and Catalog constructor, not only a link.
-  prepare_program_check_input(child).unwrap()
+  prepare_program_check_input(child)
   assert_true(physical_equal(child.check_input.unwrap().program, program))
-  prepare_program_check_prelude(child).unwrap() |> ignore
-  prepare_program_check_registry(child).unwrap() |> ignore
+  prepare_program_check_prelude(child) |> ignore
+  prepare_program_check_registry(child) |> ignore
   let spent = @resources.ledger_usage(parent.ledger)
   // No downstream output was taken; all fixture borrows end at this boundary.
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -218,7 +218,7 @@ test "request Check parent refuses foreign input busy Source and unregistered tr
 ///|
 test "request Check parent fences reentry and retains Program before the later current callback" {
   let input = [1]
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let calls = Ref(0)
   let seen = Ref(false)
@@ -303,12 +303,12 @@ test "request Check parent transferred output stays fenced after controller DATA
     [],
     @publication_host.client_standard_program_preparation_limits().checking,
   ).unwrap()
-  prepare_program_check_input(child).unwrap()
+  prepare_program_check_input(child)
   {
-    let output = take_program_check_input(child).unwrap()
+    let output = take_program_check_input(child)
     let held = @resources.ledger_usage(parent.ledger)
-    clear_program_check_preparation(child).unwrap()
-    clear_program_check_preparation(child).unwrap()
+    clear_program_check_preparation(child)
+    clear_program_check_preparation(child)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )

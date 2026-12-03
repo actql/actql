@@ -3,6 +3,7 @@ import type { SpawnSyncReturns } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertMoonJsArrayBoundaries, worktreeMoonJsArrayBoundaries } from './moon-js-array-boundaries.mjs';
 
 const divergence = /^#\n# Package ([^ ]+) (?:has diverging interfaces across backends:|has requested interfaces different from canonical backend)[\s\S]*?^# ------\n?/gm;
 
@@ -58,7 +59,7 @@ export function checkInterfaces(root: string) {
     cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   });
   const relevantReport = withoutTargetOnlyPackages(root, report);
-  // Pinned moon 94521db reports divergence with exit code zero.
+  // Moon can report interface divergence with exit code zero.
   // The live-tool regression test must accompany toolchain upgrades.
   if (/^# Package .* (?:has diverging interfaces across backends:|has requested interfaces different from canonical backend)/m.test(relevantReport)) {
     throw new Error(
@@ -85,6 +86,9 @@ export function checkInterfaces(root: string) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  checkInterfaces(process.cwd());
-  console.log('Public interfaces match across targets and tracked files.');
+  const root = process.cwd();
+  checkInterfaces(root);
+  const layoutTypes = assertMoonJsArrayBoundaries(worktreeMoonJsArrayBoundaries(root));
+  console.log('Public interfaces match the tracked files and the JavaScript boundary contract.');
+  if (layoutTypes) console.log(`Named types with Array/ArrayView layouts for review: ${layoutTypes}`);
 }

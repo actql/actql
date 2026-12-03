@@ -4,7 +4,7 @@
 /// responsibility; this owner neither publishes nor grants Result access.
 pub struct LocalValuesResultExport {
   stream : @publication_host.PublicationOutputExport
-  bridge : @execution.ManagedPublicationBridge[Int]?
+  bridge : @execution.ManagedPublicationBridge[Int32]?
   mut closed : Bool
 }
 
@@ -25,13 +25,13 @@ pub(all) enum LocalValuesResultExportIssue {
 /// caller must have accepted the Run before executing this occurrence.
 pub fn LocalValuesExecution::prepare_result_export(
   self : LocalValuesExecution,
-  result_index : Int,
+  result_index : Int32,
   row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int,
-  bridge_max_name_bytes : Int,
+  bridge_max_entries : Int32,
+  bridge_max_name_bytes : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
-  publication? : ClientProgramPublication? = None,
-  fund_additional_bridge? : Bool = false,
+  publication~ : ClientProgramPublication? = None,
+  fund_additional_bridge~ : Bool = false,
 ) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue] {
   if !self.available.val {
     return Err(MissingOutput)
@@ -165,13 +165,13 @@ pub fn LocalValuesExecution::prepare_result_export(
 pub fn LocalValuesExecution::prepare_captured_result_export(
   self : LocalValuesExecution,
   captured : @strategy.CapturedDAG,
-  result_index : Int,
+  result_index : Int32,
   row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int,
-  bridge_max_name_bytes : Int,
+  bridge_max_entries : Int32,
+  bridge_max_name_bytes : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
-  before_row? : ((String) -> Bool)? = None,
-  reserve_row_copy? : ((Int64, Int64) -> Bool)? = None,
+  before_row~ : ((String) -> Bool)? = None,
+  reserve_row_copy~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue] {
   if !self.available.val || !physical_equal(captured, self.run) {
     return Err(MissingOutput)
@@ -325,21 +325,21 @@ pub fn installed_single_whole_publication_source(
 /// bridge remains under the same managed task until Finish transfers it.
 struct LocalWholeNamedResultPreparation {
   execution : LocalValuesExecution
-  operations : @local_driver.LocalManagedDispatchOperations[Int]
-  completed : @execution.ManagedCompletedOutput[Int]
+  operations : @local_driver.LocalManagedDispatchOperations[Int32]
+  completed : @execution.ManagedCompletedOutput[Int32]
   definition : @publication.PublicationContract
   occurrence : @execution.ManagedResultOccurrence
-  result_index : Int
-  row_count : Int
+  result_index : Int32
+  row_count : Int32
   row_limits : @execution.RetainedRowDecodeLimits
   limits : @publication_host.PublicationOutputExportLimits
-  bridge_max_entries : Int
-  bridge_max_name_bytes : Int
+  bridge_max_entries : Int32
+  bridge_max_name_bytes : Int32
   reserve_row_copy : (Int64, Int64) -> Bool
-  mut bridge : @execution.ManagedPublicationBridge[Int]?
+  mut bridge : @execution.ManagedPublicationBridge[Int32]?
   mut funding : LocalPublicationBridgeCopyFunding?
   mut metadata_retained : Int64
-  mut position : Int
+  mut position : Int32
   mut transformation : @publication_host.CapturedClientResultTransformation?
   exported : Ref[@publication_host.PublicationOutputExport?]
   mut ready : Bool
@@ -358,9 +358,9 @@ pub fn start_installed_whole_named_result_export(
   compiled : @publication_host.ClientCompiledRun,
   invocation : @publication.PublicationContract,
   execution : LocalValuesExecution,
-  result_index : Int,
+  result_index : Int32,
   definition : @publication.PublicationContract,
-  max_payload_bytes : Int,
+  max_payload_bytes : Int32,
   reserve_row_copy : (Int64, Int64) -> Bool,
 ) -> Result[LocalWholeNamedResultPreparation, LocalValuesResultExportIssue] {
   guard installed_whole_publication_original(
@@ -498,8 +498,8 @@ fn LocalWholeNamedResultPreparation::reserve_metadata(
 ///|
 fn LocalWholeNamedResultPreparation::step(
   self : LocalWholeNamedResultPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), LocalValuesResultExportIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), LocalValuesResultExportIssue] {
   if self.transformation is Some(transform) {
     return transform
       .advance(
@@ -527,7 +527,7 @@ fn LocalWholeNamedResultPreparation::step(
     return Ok((false, 1))
   }
   guard self.bridge is Some(bridge) else { return Err(MissingOutput) }
-  let rows = Int::min(quantum, self.row_count - self.position)
+  let rows = Int32::min(quantum, self.row_count - self.position)
   if rows > 0 {
     for _ in 0..<rows {
       let row = match (self.operations.output_row)(self.position) {
@@ -579,8 +579,8 @@ fn LocalWholeNamedResultPreparation::step(
 /// its already retained bridge and task remain reachable by close.
 pub fn LocalWholeNamedResultPreparation::advance(
   self : LocalWholeNamedResultPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), LocalValuesResultExportIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), LocalValuesResultExportIssue] {
   if quantum <= 0 ||
     self.closed ||
     self.finished ||
@@ -688,10 +688,10 @@ priv enum LocalValuesPublicationBridgeIssue {
 // Result task and the primary completion do not select another local Result.
 fn LocalValuesExecution::publication_original_for_task(
   self : LocalValuesExecution,
-  task : Int,
+  task : Int32,
 ) -> (
-  @local_driver.LocalManagedDispatchOperations[Int],
-  @execution.ManagedCompletedOutput[Int],
+  @local_driver.LocalManagedDispatchOperations[Int32],
+  @execution.ManagedCompletedOutput[Int32],
 )? {
   if !self.available.val {
     return None
@@ -750,17 +750,17 @@ fn reserve_publication_bridge_row_copy(
     Some(geometry) if geometry.input_bytes.to_int64() == bytes &&
       geometry.node_upper > 0 => {
       // Even a sparse row uses the original schema's field slots.
-      let nodes = Int::max(geometry.node_upper, limits.wire.max_columns)
+      let nodes = Int32::max(geometry.node_upper, limits.wire.max_columns)
       (
         {
           ..limits,
           wire: {
             ..limits.wire,
-            max_nodes: Int::min(limits.wire.max_nodes, nodes),
+            max_nodes: Int32::min(limits.wire.max_nodes, nodes),
           },
           row: {
             ..limits.row,
-            max_nodes: Int::min(limits.row.max_nodes, nodes),
+            max_nodes: Int32::min(limits.row.max_nodes, nodes),
           },
         },
         geometry.node_upper.to_int64(),
@@ -809,16 +809,16 @@ fn reserve_publication_bridge_row_copy(
 // that generation. An optional Host funding boundary precedes row decoding.
 fn LocalValuesExecution::prepare_publication_bridge_for_original(
   self : LocalValuesExecution,
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
-  completed : @execution.ManagedCompletedOutput[Int],
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
+  completed : @execution.ManagedCompletedOutput[Int32],
   row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int,
-  bridge_max_name_bytes : Int,
+  bridge_max_entries : Int32,
+  bridge_max_name_bytes : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
-  before_row? : ((String) -> Bool)? = None,
-  reserve_row_copy? : ((Int64, Int64) -> Bool)? = None,
+  before_row~ : ((String) -> Bool)? = None,
+  reserve_row_copy~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[
-  (@execution.ManagedPublicationBridge[Int], @execution.CompletedOutput),
+  (@execution.ManagedPublicationBridge[Int32], @execution.CompletedOutput),
   LocalValuesPublicationBridgeIssue,
 ] {
   prepare_publication_bridge_for_original(
@@ -837,16 +837,16 @@ fn LocalValuesExecution::prepare_publication_bridge_for_original(
 ///|
 fn prepare_publication_bridge_for_original(
   available : Ref[Bool],
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
-  completed : @execution.ManagedCompletedOutput[Int],
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
+  completed : @execution.ManagedCompletedOutput[Int32],
   row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int,
-  bridge_max_name_bytes : Int,
+  bridge_max_entries : Int32,
+  bridge_max_name_bytes : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
-  before_row? : ((String) -> Bool)? = None,
-  reserve_row_copy? : ((Int64, Int64) -> Bool)? = None,
+  before_row~ : ((String) -> Bool)? = None,
+  reserve_row_copy~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[
-  (@execution.ManagedPublicationBridge[Int], @execution.CompletedOutput),
+  (@execution.ManagedPublicationBridge[Int32], @execution.CompletedOutput),
   LocalValuesPublicationBridgeIssue,
 ] {
   let (bridge, copy_funding) = match
@@ -893,15 +893,18 @@ fn prepare_publication_bridge_for_original(
 ///|
 fn LocalValuesExecution::open_publication_bridge_for_original(
   self : LocalValuesExecution,
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
-  completed : @execution.ManagedCompletedOutput[Int],
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
+  completed : @execution.ManagedCompletedOutput[Int32],
   row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int,
-  bridge_max_name_bytes : Int,
+  bridge_max_entries : Int32,
+  bridge_max_name_bytes : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
   reserve_row_copy : ((Int64, Int64) -> Bool)?,
 ) -> Result[
-  (@execution.ManagedPublicationBridge[Int], LocalPublicationBridgeCopyFunding?),
+  (
+    @execution.ManagedPublicationBridge[Int32],
+    LocalPublicationBridgeCopyFunding?,
+  ),
   LocalValuesPublicationBridgeIssue,
 ] {
   open_publication_bridge_for_original(
@@ -919,15 +922,18 @@ fn LocalValuesExecution::open_publication_bridge_for_original(
 ///|
 fn open_publication_bridge_for_original(
   available : Ref[Bool],
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
-  completed : @execution.ManagedCompletedOutput[Int],
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
+  completed : @execution.ManagedCompletedOutput[Int32],
   row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int,
-  bridge_max_name_bytes : Int,
+  bridge_max_entries : Int32,
+  bridge_max_name_bytes : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
   reserve_row_copy : ((Int64, Int64) -> Bool)?,
 ) -> Result[
-  (@execution.ManagedPublicationBridge[Int], LocalPublicationBridgeCopyFunding?),
+  (
+    @execution.ManagedPublicationBridge[Int32],
+    LocalPublicationBridgeCopyFunding?,
+  ),
   LocalValuesPublicationBridgeIssue,
 ] {
   if !available.val {
@@ -995,10 +1001,10 @@ priv struct LocalPublicationBridgeCopyFunding {
 ///|
 fn append_local_publication_bridge_row(
   available : Ref[Bool],
-  bridge : @execution.ManagedPublicationBridge[Int],
+  bridge : @execution.ManagedPublicationBridge[Int32],
   row : String,
   row_limits : @execution.RetainedRowDecodeLimits,
-  index : Int,
+  index : Int32,
   copy_funding : LocalPublicationBridgeCopyFunding?,
 ) -> Result[Unit, LocalValuesPublicationBridgeIssue] {
   let funded = match copy_funding {

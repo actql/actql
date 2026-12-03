@@ -19,7 +19,7 @@ test "runtime recheck frame accounting admits growth before a poll" {
   let mut peak = 0
   for _ in 0..<8 {
     let before = recheck_pending_frames(cursor)
-    peak = Int::max(peak, before)
+    peak = Int32::max(peak, before)
     ignore(advance_recheck_runtime_value(cursor))
     assert_true(recheck_pending_frames(cursor) <= before + 1)
     assert_eq(recheck_pending_frames(cursor), cursor.stack.length())

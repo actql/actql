@@ -6,6 +6,7 @@
       "path": "src/capacity_host_witness/witness.mbt",
       "sites": 74,
       "payload_slots_upper": 121,
+      "source_payload_slots": 102,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -13,6 +14,7 @@
       "path": "src/capacity_witness/constructed_limit.mbt",
       "sites": 80,
       "payload_slots_upper": 160,
+      "source_payload_slots": 142,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -20,6 +22,7 @@
       "path": "src/capacity_witness/host_source.mbt",
       "sites": 82,
       "payload_slots_upper": 152,
+      "source_payload_slots": 119,
       "live_multiplier": 1,
       "max_slots": 11
     },
@@ -27,6 +30,7 @@
       "path": "src/capacity_witness/program_proof.mbt",
       "sites": 75,
       "payload_slots_upper": 133,
+      "source_payload_slots": 118,
       "live_multiplier": 1,
       "max_slots": 9
     },
@@ -34,6 +38,7 @@
       "path": "src/capacity_witness/witness.mbt",
       "sites": 260,
       "payload_slots_upper": 446,
+      "source_payload_slots": 397,
       "live_multiplier": 5,
       "max_slots": 11
     },
@@ -41,6 +46,7 @@
       "path": "src/pipeline_check_context/analytic_numeric_slots.mbt",
       "sites": 50,
       "payload_slots_upper": 73,
+      "source_payload_slots": 70,
       "live_multiplier": 1,
       "max_slots": 9
     },
@@ -48,6 +54,7 @@
       "path": "src/pipeline_check_context/check.mbt",
       "sites": 73,
       "payload_slots_upper": 175,
+      "source_payload_slots": 160,
       "live_multiplier": 1,
       "max_slots": 9
     },
@@ -55,6 +62,7 @@
       "path": "src/pipeline_check_context/direct_execution.mbt",
       "sites": 96,
       "payload_slots_upper": 124,
+      "source_payload_slots": 123,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -62,6 +70,7 @@
       "path": "src/pipeline_check_context/expression_closure.mbt",
       "sites": 49,
       "payload_slots_upper": 69,
+      "source_payload_slots": 65,
       "live_multiplier": 1,
       "max_slots": 4
     },
@@ -69,6 +78,7 @@
       "path": "src/pipeline_check_context/expression_profiles.mbt",
       "sites": 26,
       "payload_slots_upper": 41,
+      "source_payload_slots": 38,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -76,6 +86,7 @@
       "path": "src/pipeline_check_context/expression_validation.mbt",
       "sites": 48,
       "payload_slots_upper": 86,
+      "source_payload_slots": 76,
       "live_multiplier": 1,
       "max_slots": 10
     },
@@ -83,6 +94,7 @@
       "path": "src/pipeline_check_context/expressions.mbt",
       "sites": 33,
       "payload_slots_upper": 55,
+      "source_payload_slots": 51,
       "live_multiplier": 1,
       "max_slots": 8
     },
@@ -90,6 +102,7 @@
       "path": "src/pipeline_check_context/incoming_closure.mbt",
       "sites": 44,
       "payload_slots_upper": 63,
+      "source_payload_slots": 58,
       "live_multiplier": 1,
       "max_slots": 4
     },
@@ -97,6 +110,7 @@
       "path": "src/pipeline_check_context/incoming_gates.mbt",
       "sites": 34,
       "payload_slots_upper": 66,
+      "source_payload_slots": 61,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -104,6 +118,7 @@
       "path": "src/pipeline_check_context/incoming_links.mbt",
       "sites": 38,
       "payload_slots_upper": 66,
+      "source_payload_slots": 58,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -111,6 +126,7 @@
       "path": "src/pipeline_check_context/inputs.mbt",
       "sites": 33,
       "payload_slots_upper": 50,
+      "source_payload_slots": 48,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -118,6 +134,7 @@
       "path": "src/pipeline_check_context/local_input_closure.mbt",
       "sites": 46,
       "payload_slots_upper": 70,
+      "source_payload_slots": 67,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -125,6 +142,7 @@
       "path": "src/pipeline_check_context/numeric_slots.mbt",
       "sites": 59,
       "payload_slots_upper": 82,
+      "source_payload_slots": 80,
       "live_multiplier": 1,
       "max_slots": 8
     },
@@ -132,6 +150,7 @@
       "path": "src/pipeline_check_context/operation_calendar.mbt",
       "sites": 69,
       "payload_slots_upper": 106,
+      "source_payload_slots": 100,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -139,6 +158,7 @@
       "path": "src/pipeline_check_context/operation_cells.mbt",
       "sites": 68,
       "payload_slots_upper": 111,
+      "source_payload_slots": 105,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -146,6 +166,7 @@
       "path": "src/pipeline_check_context/operation_closure.mbt",
       "sites": 90,
       "payload_slots_upper": 102,
+      "source_payload_slots": 99,
       "live_multiplier": 1,
       "max_slots": 4
     },
@@ -153,6 +174,7 @@
       "path": "src/pipeline_check_context/operation_fills.mbt",
       "sites": 96,
       "payload_slots_upper": 150,
+      "source_payload_slots": 143,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -160,6 +182,7 @@
       "path": "src/pipeline_check_context/operation_frames.mbt",
       "sites": 81,
       "payload_slots_upper": 136,
+      "source_payload_slots": 130,
       "live_multiplier": 1,
       "max_slots": 8
     },
@@ -167,6 +190,7 @@
       "path": "src/pipeline_check_context/operation_lexical.mbt",
       "sites": 67,
       "payload_slots_upper": 107,
+      "source_payload_slots": 100,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -174,6 +198,7 @@
       "path": "src/pipeline_check_context/operation_orders.mbt",
       "sites": 89,
       "payload_slots_upper": 124,
+      "source_payload_slots": 117,
       "live_multiplier": 1,
       "max_slots": 4
     },
@@ -181,6 +206,7 @@
       "path": "src/pipeline_check_context/operation_profile_links.mbt",
       "sites": 54,
       "payload_slots_upper": 80,
+      "source_payload_slots": 74,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -188,6 +214,7 @@
       "path": "src/pipeline_check_context/operation_profiles.mbt",
       "sites": 31,
       "payload_slots_upper": 59,
+      "source_payload_slots": 55,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -195,6 +222,7 @@
       "path": "src/pipeline_check_context/operation_queries.mbt",
       "sites": 114,
       "payload_slots_upper": 159,
+      "source_payload_slots": 152,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -202,6 +230,7 @@
       "path": "src/pipeline_check_context/operation_ranges.mbt",
       "sites": 104,
       "payload_slots_upper": 155,
+      "source_payload_slots": 149,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -209,6 +238,7 @@
       "path": "src/pipeline_check_context/operation_requirements.mbt",
       "sites": 31,
       "payload_slots_upper": 57,
+      "source_payload_slots": 52,
       "live_multiplier": 1,
       "max_slots": 9
     },
@@ -216,6 +246,7 @@
       "path": "src/pipeline_check_context/operation_resolution_index.mbt",
       "sites": 243,
       "payload_slots_upper": 374,
+      "source_payload_slots": 345,
       "live_multiplier": 1,
       "max_slots": 11
     },
@@ -223,6 +254,7 @@
       "path": "src/pipeline_check_context/operation_scalars.mbt",
       "sites": 108,
       "payload_slots_upper": 158,
+      "source_payload_slots": 148,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -230,6 +262,7 @@
       "path": "src/pipeline_check_context/parameters.mbt",
       "sites": 49,
       "payload_slots_upper": 78,
+      "source_payload_slots": 75,
       "live_multiplier": 1,
       "max_slots": 8
     },
@@ -237,6 +270,7 @@
       "path": "src/pipeline_check_context/patterns.mbt",
       "sites": 95,
       "payload_slots_upper": 129,
+      "source_payload_slots": 128,
       "live_multiplier": 1,
       "max_slots": 8
     },
@@ -244,6 +278,7 @@
       "path": "src/pipeline_check_context/pivot_numeric_slots.mbt",
       "sites": 81,
       "payload_slots_upper": 123,
+      "source_payload_slots": 117,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -251,6 +286,7 @@
       "path": "src/pipeline_check_context/preparation.mbt",
       "sites": 16,
       "payload_slots_upper": 38,
+      "source_payload_slots": 37,
       "live_multiplier": 1,
       "max_slots": 15
     },
@@ -258,6 +294,7 @@
       "path": "src/pipeline_check_context/program_incoming.mbt",
       "sites": 126,
       "payload_slots_upper": 241,
+      "source_payload_slots": 223,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -265,6 +302,7 @@
       "path": "src/pipeline_check_context/publication_closure.mbt",
       "sites": 78,
       "payload_slots_upper": 128,
+      "source_payload_slots": 121,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -272,6 +310,7 @@
       "path": "src/pipeline_check_context/reconciled.mbt",
       "sites": 105,
       "payload_slots_upper": 161,
+      "source_payload_slots": 147,
       "live_multiplier": 1,
       "max_slots": 11
     },
@@ -279,6 +318,7 @@
       "path": "src/pipeline_check_context/selected_policy.mbt",
       "sites": 38,
       "payload_slots_upper": 67,
+      "source_payload_slots": 62,
       "live_multiplier": 1,
       "max_slots": 11
     },
@@ -286,6 +326,7 @@
       "path": "src/pipeline_check_context/source_capacity.mbt",
       "sites": 18,
       "payload_slots_upper": 32,
+      "source_payload_slots": 28,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -293,6 +334,7 @@
       "path": "src/pipeline_check_context/source_contracts.mbt",
       "sites": 106,
       "payload_slots_upper": 177,
+      "source_payload_slots": 161,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -300,6 +342,7 @@
       "path": "src/pipeline_check_context/source_mode_closure.mbt",
       "sites": 37,
       "payload_slots_upper": 62,
+      "source_payload_slots": 58,
       "live_multiplier": 1,
       "max_slots": 4
     },
@@ -307,6 +350,7 @@
       "path": "src/pipeline_check_context/source_policy.mbt",
       "sites": 11,
       "payload_slots_upper": 19,
+      "source_payload_slots": 18,
       "live_multiplier": 1,
       "max_slots": 4
     },
@@ -314,6 +358,7 @@
       "path": "src/pipeline_check_context/source_producers.mbt",
       "sites": 40,
       "payload_slots_upper": 62,
+      "source_payload_slots": 59,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -321,6 +366,7 @@
       "path": "src/pipeline_check_context/source_requests.mbt",
       "sites": 97,
       "payload_slots_upper": 168,
+      "source_payload_slots": 153,
       "live_multiplier": 1,
       "max_slots": 14
     },
@@ -328,6 +374,7 @@
       "path": "src/pipeline_check_context/source_rows.mbt",
       "sites": 74,
       "payload_slots_upper": 121,
+      "source_payload_slots": 112,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -335,6 +382,7 @@
       "path": "src/pipeline_check_context/stage_requirement_closure.mbt",
       "sites": 83,
       "payload_slots_upper": 127,
+      "source_payload_slots": 111,
       "live_multiplier": 1,
       "max_slots": 9
     },
@@ -342,6 +390,7 @@
       "path": "src/pipeline_check_context/stages.mbt",
       "sites": 57,
       "payload_slots_upper": 87,
+      "source_payload_slots": 83,
       "live_multiplier": 1,
       "max_slots": 10
     },
@@ -349,6 +398,7 @@
       "path": "src/pipeline_check_context/text_bounds.mbt",
       "sites": 226,
       "payload_slots_upper": 371,
+      "source_payload_slots": 357,
       "live_multiplier": 1,
       "max_slots": 8
     },
@@ -356,6 +406,7 @@
       "path": "src/pipeline_check_context/wiring.mbt",
       "sites": 32,
       "payload_slots_upper": 50,
+      "source_payload_slots": 47,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -363,6 +414,7 @@
       "path": "src/program_check/operation_proof.mbt",
       "sites": 40,
       "payload_slots_upper": 64,
+      "source_payload_slots": 56,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -370,6 +422,7 @@
       "path": "src/program_check/operation_source.mbt",
       "sites": 34,
       "payload_slots_upper": 63,
+      "source_payload_slots": 60,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -377,6 +430,7 @@
       "path": "src/program_check/proof_conversion.mbt",
       "sites": 43,
       "payload_slots_upper": 75,
+      "source_payload_slots": 70,
       "live_multiplier": 1,
       "max_slots": 4
     },
@@ -384,6 +438,7 @@
       "path": "src/program_check/publication_artifact.mbt",
       "sites": 148,
       "payload_slots_upper": 303,
+      "source_payload_slots": 287,
       "live_multiplier": 1,
       "max_slots": 10
     },
@@ -391,6 +446,7 @@
       "path": "src/program_check/publication_bytes.mbt",
       "sites": 27,
       "payload_slots_upper": 50,
+      "source_payload_slots": 46,
       "live_multiplier": 1,
       "max_slots": 8
     },
@@ -398,6 +454,7 @@
       "path": "src/program_check/publication_execution.mbt",
       "sites": 22,
       "payload_slots_upper": 52,
+      "source_payload_slots": 44,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -405,6 +462,7 @@
       "path": "src/program_check/publication_proofs.mbt",
       "sites": 57,
       "payload_slots_upper": 85,
+      "source_payload_slots": 81,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -412,6 +470,7 @@
       "path": "src/program_check/publication_wire.mbt",
       "sites": 48,
       "payload_slots_upper": 76,
+      "source_payload_slots": 73,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -419,6 +478,7 @@
       "path": "src/program_check/reidentified_graph.mbt",
       "sites": 62,
       "payload_slots_upper": 107,
+      "source_payload_slots": 101,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -426,6 +486,7 @@
       "path": "src/program_check/reidentified_step.mbt",
       "sites": 244,
       "payload_slots_upper": 397,
+      "source_payload_slots": 352,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -433,6 +494,7 @@
       "path": "src/sourceview_input/input.mbt",
       "sites": 197,
       "payload_slots_upper": 279,
+      "source_payload_slots": 260,
       "live_multiplier": 1,
       "max_slots": 10
     },
@@ -440,6 +502,7 @@
       "path": "src/sourceview_resolution/keyed_facts.mbt",
       "sites": 38,
       "payload_slots_upper": 57,
+      "source_payload_slots": 51,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -447,6 +510,7 @@
       "path": "src/sourceview_resolution/keyed_joins.mbt",
       "sites": 96,
       "payload_slots_upper": 166,
+      "source_payload_slots": 161,
       "live_multiplier": 1,
       "max_slots": 9
     },
@@ -454,6 +518,7 @@
       "path": "src/sourceview_resolution/pipeline.mbt",
       "sites": 110,
       "payload_slots_upper": 193,
+      "source_payload_slots": 171,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -461,6 +526,7 @@
       "path": "src/sourceview_resolution/request.mbt",
       "sites": 167,
       "payload_slots_upper": 304,
+      "source_payload_slots": 294,
       "live_multiplier": 1,
       "max_slots": 9
     },
@@ -468,6 +534,7 @@
       "path": "src/sourceview_resolution/request_parameters.mbt",
       "sites": 72,
       "payload_slots_upper": 130,
+      "source_payload_slots": 115,
       "live_multiplier": 1,
       "max_slots": 6
     },
@@ -475,6 +542,7 @@
       "path": "src/sourceview_resolution/resolve.mbt",
       "sites": 172,
       "payload_slots_upper": 305,
+      "source_payload_slots": 289,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -482,6 +550,7 @@
       "path": "src/sourceview_resolution/uses.mbt",
       "sites": 71,
       "payload_slots_upper": 95,
+      "source_payload_slots": 93,
       "live_multiplier": 1,
       "max_slots": 5
     },
@@ -489,6 +558,7 @@
       "path": "src/stage_local_inputs/check.mbt",
       "sites": 109,
       "payload_slots_upper": 161,
+      "source_payload_slots": 156,
       "live_multiplier": 1,
       "max_slots": 9
     },
@@ -496,6 +566,7 @@
       "path": "src/stage_local_inputs/environment.mbt",
       "sites": 81,
       "payload_slots_upper": 125,
+      "source_payload_slots": 120,
       "live_multiplier": 1,
       "max_slots": 10
     },
@@ -503,6 +574,7 @@
       "path": "src/stage_local_inputs/prepare_environment.mbt",
       "sites": 18,
       "payload_slots_upper": 31,
+      "source_payload_slots": 29,
       "live_multiplier": 1,
       "max_slots": 8
     },
@@ -510,6 +582,7 @@
       "path": "src/stage_local_inputs/program_environment.mbt",
       "sites": 60,
       "payload_slots_upper": 87,
+      "source_payload_slots": 81,
       "live_multiplier": 1,
       "max_slots": 8
     },
@@ -517,6 +590,7 @@
       "path": "src/stage_local_inputs/schemas.mbt",
       "sites": 41,
       "payload_slots_upper": 64,
+      "source_payload_slots": 61,
       "live_multiplier": 1,
       "max_slots": 7
     },
@@ -524,6 +598,7 @@
       "path": "src/stage_local_inputs/snapshots.mbt",
       "sites": 68,
       "payload_slots_upper": 103,
+      "source_payload_slots": 99,
       "live_multiplier": 1,
       "max_slots": 9
     },
@@ -531,10 +606,12 @@
       "path": "src/stage_source_refs/resolve.mbt",
       "sites": 107,
       "payload_slots_upper": 166,
+      "source_payload_slots": 161,
       "live_multiplier": 1,
       "max_slots": 6
     }
   ],
   "sites": 6986,
-  "payload_slots_upper": 11473
+  "payload_slots_upper": 11473,
+  "source_payload_slots": 10598
 }

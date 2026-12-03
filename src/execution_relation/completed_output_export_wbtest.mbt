@@ -119,7 +119,7 @@ fn export_relation_all(
 ///|
 fn snapshot_export_fixture(
   source : CompletedOutput,
-  max_batch_bytes? : Int = 64,
+  max_batch_bytes~ : Int32 = 64,
 ) -> (CompletedOutputExport, CompletedRelationExportReceipt) {
   let stream = prepare_completed_relation_export(
     source,
@@ -408,8 +408,8 @@ test "checked Result rows reach a bounded canonical consumer in export order" {
     64,
   ).unwrap()
   let chunks = StringBuilder()
-  let quoted : Array[(Int, Int, Int)] = []
-  let emissions : Array[(Int, Int64)] = []
+  let quoted : Array[(Int32, Int32, Int32)] = []
+  let emissions : Array[(Int32, Int64)] = []
   let phases : Array[String] = []
   let second_empty_buffer_quote = Ref(0L)
   let fenced = Ref(true)
@@ -424,8 +424,8 @@ test "checked Result rows reach a bounded canonical consumer in export order" {
       // the row frame (3) and one one-character key (4 + 6): 17 bytes.
       // The previous emoji row needed 20 including the leading delimiter.
       let bounds = row_wire_limits()
-      let nodes = Int::min(17, bounds.max_nodes)
-      let depth = Int::min(nodes, bounds.max_depth)
+      let nodes = Int32::min(17, bounds.max_nodes)
+      let depth = Int32::min(nodes, bounds.max_depth)
       let payload = @encode.buffered_hash_writer_next_construction_inventory(
         stream.writer,
         17,

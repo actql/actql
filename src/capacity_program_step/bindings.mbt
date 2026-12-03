@@ -3,8 +3,8 @@
 struct CountBindings {
   pipeline : @pipeline.CheckedPipeline
   parameters : CountParameters
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -14,8 +14,8 @@ struct CountParameters {
   values : @parameter.BoundValues
   entries : Map[String, @parameter.BoundParameter]
   durations : Map[String, Int64]
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -23,8 +23,8 @@ struct CountParameters {
 pub fn bind_parameters(
   pipeline : @pipeline.CheckedPipeline,
   values : @parameter.BoundValues,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[CountBindings, Issue] {
   if max_work < 0 || max_text_bytes < 0 {
     return Err(InvalidBindingLimits)
@@ -46,8 +46,8 @@ pub fn bind_parameters(
 /// or apply defaults. Work and text belong to this preparation, not each use.
 pub fn prepare_count_parameters(
   values : @parameter.BoundValues,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[CountParameters, Issue] {
   if max_work < 0 || max_text_bytes < 0 {
     return Err(InvalidBindingLimits)
@@ -100,7 +100,7 @@ pub fn bind_prepared_parameters(
 }
 
 ///|
-pub fn count_parameters_usage(parameters : CountParameters) -> (Int, Int) {
+pub fn count_parameters_usage(parameters : CountParameters) -> (Int32, Int32) {
   (parameters.work, parameters.text)
 }
 
@@ -171,7 +171,7 @@ fn window_factor(
 fn resolve_count(
   count : @relation.CountValue,
   bindings : CountBindings?,
-  allow_int64? : Bool = false,
+  allow_int64~ : Bool = false,
 ) -> Result[Int64, Issue] {
   match count {
     @relation.Literal(n) => Ok(n)
@@ -204,6 +204,6 @@ pub fn parameter_values(bindings : CountBindings) -> @parameter.BoundValues {
 }
 
 ///|
-pub fn binding_usage(bindings : CountBindings) -> (Int, Int) {
+pub fn binding_usage(bindings : CountBindings) -> (Int32, Int32) {
   (bindings.work, bindings.text)
 }

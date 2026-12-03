@@ -2,8 +2,8 @@
 fn sequence_fixture_capacity(
   environment : @environment.WireEnvironment,
   stage : String,
-  step? : Int = 0,
-  input_rows? : Int64 = 40L,
+  step~ : Int32 = 0,
+  input_rows~ : Int64 = 40L,
 ) -> @context.StageCapacityInput raise {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {

@@ -30,7 +30,7 @@ fn append_private_grouped_expression(
   visible : Array[(String, String)],
   ranges : Array[(@query.NamePart, Array[(String, String)])],
   private_columns : Array[(String, String)],
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   let columns = private_expression_columns(visible, private_columns)
   append_grouped_expression_resolved(

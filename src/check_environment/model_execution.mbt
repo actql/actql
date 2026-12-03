@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelExecutionCeiling {
   AttemptsPerSlot
   TotalAttempts
@@ -6,7 +7,7 @@ pub(all) enum ModelExecutionCeiling {
   TotalDurationMs
   TotalWireBytes
   TotalTokenReservation
-} derive(Eq, Debug)
+}
 
 ///|
 struct ModelExecutionContract {
@@ -17,9 +18,9 @@ struct ModelExecutionContract {
   backoff_cid : String
   ceilings : Array[Int64]
   media : Array[(String, String)]
-  bytes : Int
-  nodes : Int
-  work : Int
+  bytes : Int32
+  nodes : Int32
+  work : Int32
 }
 
 ///|
@@ -31,7 +32,7 @@ pub fn read_model_execution_contract(
   bytes : Bytes,
   expected_cid : String,
   limits : Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ModelExecutionContract, ModelTaskIssue] {
   if limits.max_bytes < 0 ||
     limits.max_nodes < 0 ||
@@ -201,7 +202,9 @@ pub fn model_execution_cid(v : ModelExecutionContract) -> String {
 }
 
 ///|
-pub fn model_execution_usage(v : ModelExecutionContract) -> (Int, Int, Int) {
+pub fn model_execution_usage(
+  v : ModelExecutionContract,
+) -> (Int32, Int32, Int32) {
   (v.bytes, v.nodes, v.work)
 }
 
@@ -231,14 +234,14 @@ pub fn model_execution_ceiling(
 }
 
 ///|
-pub fn model_execution_media_count(v : ModelExecutionContract) -> Int {
+pub fn model_execution_media_count(v : ModelExecutionContract) -> Int32 {
   v.media.length()
 }
 
 ///|
 pub fn model_execution_media_at(
   v : ModelExecutionContract,
-  index : Int,
+  index : Int32,
 ) -> (String, String)? {
   v.media.get(index)
 }

@@ -19,7 +19,7 @@ test "canonical vector score literal grouping and quoted lookup retain public id
     emit("VECTOR_SCORE(a,b,'dot')"),
   )
   assert_false(
-    same_scalar_function(
+    @query_expression.same_scalar_function(
       scalar_identity_name("vector_score"),
       scalar_identity_name("VECTOR_INNER_PRODUCT"),
       arity=Some(3),
@@ -45,7 +45,7 @@ test "canonical vector score refuses nonliteral or inexact metrics at their auth
     }
     let expected = @query.expression_origin(ast, args[2])
     match
-      lower(
+      @query_expression.lower(
         ast,
         path => Some(path[0].value),
         limits(),
@@ -65,7 +65,12 @@ test "canonical vector score refuses nonliteral or inexact metrics at their auth
 ///|
 test "canonical vector score keeps exactly three positional arguments" {
   for text in ["vector_score(a,b)", "vector_score(a,b,'dot',1)"] {
-    match lower(fixture(text), path => Some(path[0].value), limits()) {
+    match
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      ) {
       Err({ issue: InvalidArguments, .. }) => ()
       _ => fail("expected score arity refusal")
     }

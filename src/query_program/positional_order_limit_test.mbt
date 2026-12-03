@@ -2,7 +2,7 @@
 test "positional anonymous scalar retains explicit inner order and limit" {
   let source = "SELECT 0 AS a UNION ALL (SELECT -x FROM t ORDER BY x DESC LIMIT 1) ORDER BY a"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -24,7 +24,7 @@ test "positional anonymous scalar retains explicit inner order and limit" {
     NeedsInputs(_) => fail("closed two-row input")
   }
   let wire = semantic(program)
-  assert_eq(wire.split("\"negate\":").length(), 2)
+  assert_eq(wire.split("\"negate\":").count(), 2)
   assert_true(
     wire.contains(
       "\"sort\":[{\"dir\":\"desc\",\"field\":\"x\",\"nulls\":\"last\"}]",
@@ -38,7 +38,7 @@ test "positional anonymous scalar retains explicit inner order and limit" {
 test "positional anonymous window retains explicit inner order and limit" {
   let source = "SELECT 0 AS a UNION ALL (SELECT ROW_NUMBER() OVER (ORDER BY x) FROM t ORDER BY x DESC LIMIT 1) ORDER BY a"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -96,7 +96,7 @@ test "positional tails preserve ordinal order offset aggregate and alias scopes"
       "SELECT 0 AS a UNION ALL (SELECT -x AS x FROM t ORDER BY x DESC LIMIT 1) ORDER BY a",
       "SELECT 0 AS a UNION ALL (SELECT -x AS x FROM t ORDER BY t.x DESC LIMIT 1) ORDER BY a",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -120,14 +120,14 @@ test "positional tails preserve ordinal order offset aggregate and alias scopes"
 test "positional ORDER duplicate aliases cannot fall back to an input column" {
   let source = "SELECT 0 AS a, 0 AS b UNION ALL (SELECT x AS x, -x AS `X` FROM t ORDER BY x) ORDER BY a, b"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
     )
     is Err(AmbiguousColumn),
   )
-  let qualified = compile(
+  let qualified = @query_program.compile(
     @query.parse_query(
       "SELECT 0 AS a, 0 AS b UNION ALL (SELECT x AS x, -x AS `X` FROM t ORDER BY t.x) ORDER BY a, b",
       syntax_limits(),
@@ -155,7 +155,7 @@ test "positional ORDER cannot resolve duplicate aliases or generated output name
       receiver +
       " LIMIT 1) ORDER BY a, b"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -164,7 +164,7 @@ test "positional ORDER cannot resolve duplicate aliases or generated output name
       msg=receiver,
     )
   }
-  let accepted = compile(
+  let accepted = @query_program.compile(
     @query.parse_query(
       "SELECT 0 AS a UNION ALL (SELECT -x FROM t ORDER BY x DESC LIMIT 1) ORDER BY a",
       syntax_limits(),
@@ -185,7 +185,7 @@ test "positional ORDER cannot resolve duplicate aliases or generated output name
       receiver +
       " LIMIT 1) ORDER BY a"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -199,7 +199,7 @@ test "positional ORDER cannot resolve duplicate aliases or generated output name
 ///|
 test "ORDER and LIMIT preserve anonymous display and refuse named-set outputs" {
   let source = "SELECT -x FROM t ORDER BY x LIMIT 1"
-  let result = compile_query_script(
+  let result = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -207,7 +207,7 @@ test "ORDER and LIMIT preserve anonymous display and refuse named-set outputs" {
   assert_eq(anonymous_result_fields(result), ["f0_"])
   let by_name = "SELECT 0 AS a UNION ALL BY NAME (" + source + ") ORDER BY a"
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(by_name, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -243,7 +243,7 @@ test "positional operand retains anonymous slots through trailing analytic order
     ],
   }
   let program = match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       context,
       limits,

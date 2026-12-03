@@ -3,7 +3,7 @@ fn capture_inventory_fixture(
   expected : String,
   values : String,
   fields : String,
-  artifacts? : String = expected,
+  artifacts~ : String = expected,
 ) -> CaptureInventoryInputs {
   {
     context: stream_fixture_value(

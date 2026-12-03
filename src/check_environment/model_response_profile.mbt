@@ -1,31 +1,33 @@
 ///|
 /// Physical envelopes, not a reservation or a simultaneous-retention proof.
+#derive(Eq, Debug)
 pub(all) struct ModelResponseProfileLimits {
-  request_bytes : Int
-  response_bytes : Int
-  chunk_bytes : Int
-  chunks : Int
-  header_bytes : Int
-  metadata_bytes : Int
-  metadata_nodes : Int
-  metadata_depth : Int
-  parse_nodes : Int
-  parse_depth : Int
-  parse_work : Int
-  adapter_holding_bytes : Int
-  adapter_workspace_bytes : Int
-  active_slots : Int
-  unsettled_slots : Int
-} derive(Eq, Debug)
+  request_bytes : Int32
+  response_bytes : Int32
+  chunk_bytes : Int32
+  chunks : Int32
+  header_bytes : Int32
+  metadata_bytes : Int32
+  metadata_nodes : Int32
+  metadata_depth : Int32
+  parse_nodes : Int32
+  parse_depth : Int32
+  parse_work : Int32
+  adapter_holding_bytes : Int32
+  adapter_workspace_bytes : Int32
+  active_slots : Int32
+  unsettled_slots : Int32
+}
 
 ///|
 /// An exact SDK dependency-closure original, not an SDK model object.
+#derive(Eq, Debug)
 pub(all) struct ModelResponseProfileSDK {
   package_name : String
   version : String
   interface : String
   lock_artifact_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Facts supplied by the existing trusted installation boundary. Constructing
@@ -60,9 +62,9 @@ struct ModelResponseProfile {
   probability_profile_cid : String?
   observations : Array[String]
   limits : ModelResponseProfileLimits
-  bytes : Int
-  nodes : Int
-  work : Int
+  bytes : Int32
+  nodes : Int32
+  work : Int32
 }
 
 ///|
@@ -111,7 +113,7 @@ fn response_profile_limit(
   name : String,
   root : @decode.Cursor,
   b : ModelTaskBudget,
-) -> Int raise ModelTaskStop {
+) -> Int32 raise ModelTaskStop {
   let source = model_task_required(object, name, root)
   let n = model_task_integer(source, true, b)
   if n > 2147483647L {
@@ -140,7 +142,7 @@ pub fn read_model_response_profile(
   bytes : Bytes,
   expected_cid : String,
   limits : Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ModelResponseProfile, ModelTaskIssue] {
   if limits.max_bytes < 0 ||
     limits.max_nodes < 0 ||
@@ -538,11 +540,11 @@ pub fn model_response_profile_limits(
 // completion. Do not expose a mutable copy of the original limit record.
 pub fn model_response_profile_transport_matches(
   value : ModelResponseProfile,
-  request_bytes : Int,
-  response_bytes : Int,
-  chunk_bytes : Int,
-  chunks : Int,
-  header_bytes : Int,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  chunk_bytes : Int32,
+  chunks : Int32,
+  header_bytes : Int32,
 ) -> Bool {
   let original = value.limits
   request_bytes > 0 &&
@@ -583,21 +585,21 @@ pub fn check_model_response_profile_probability(
 ///|
 pub fn model_response_profile_usage(
   value : ModelResponseProfile,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.work)
 }
 
 ///|
 pub fn model_response_profile_observation_count(
   value : ModelResponseProfile,
-) -> Int {
+) -> Int32 {
   value.observations.length()
 }
 
 ///|
 pub fn model_response_profile_observation_at(
   value : ModelResponseProfile,
-  index : Int,
+  index : Int32,
 ) -> String? {
   if index < 0 || index >= value.observations.length() {
     None

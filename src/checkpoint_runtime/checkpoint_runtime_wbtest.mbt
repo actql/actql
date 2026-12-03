@@ -80,7 +80,7 @@ fn effect_evidence(
   checkpoint : SealedCheckpoint,
   claims : Array[String],
   approver : String,
-  authority_scope_cid? : String = cid("5"),
+  authority_scope_cid~ : String = cid("5"),
 ) -> String {
   let attestation = canonical_of(
     Json::object({

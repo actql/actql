@@ -17,7 +17,7 @@ struct FixedJoinStream {
 ///|
 priv struct JoinKeyRows {
   rows : Array[Array[Value]]
-  width : Int
+  width : Int32
 }
 
 ///|
@@ -51,8 +51,8 @@ pub fn cancel_fixed_join_stream(value : FixedJoinStream) -> Unit {
 ///|
 fn collect_fixed_join_keys(
   value : FixedJoinStream,
-  port : Int,
-  read : (Int) -> Value,
+  port : Int32,
+  read : (Int32) -> Value,
 ) -> Result[Unit, RowIssue] {
   if !value.open {
     return Err(InputMismatch)

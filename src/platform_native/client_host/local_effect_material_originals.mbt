@@ -87,7 +87,7 @@ pub fn NativeLocalHostConnection::accept_submitted_effect_material_original(
   definition : @publication.PublicationContract,
   issued : @host.ClientEffectIssuedNormalizationMaterials,
   now : Double,
-  source_free_run_file? : String? = None,
+  source_free_run_file~ : String? = None,
 ) -> Result[
   NativeClientSubmittedIntentRecord,
   NativeClientSubmittedEffectMaterialsIssue,
@@ -129,8 +129,8 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     NativeLocalRunPolicyBinding,
     @host.ClientLocalRunPolicyOriginal,
   )?,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   NativeClientSubmittedIntentRecord,
   NativeClientSubmittedEffectMaterialsIssue,
@@ -338,11 +338,11 @@ pub fn NativeLocalJournalCapture::accept_submitted_effect_material_original_in_o
   definition : @publication.PublicationContract,
   issued : @host.ClientEffectIssuedNormalizationMaterials,
   now : Double,
-  local_policy? : (
+  local_policy~ : (
     NativeLocalRunPolicyBinding,
     @host.ClientLocalRunPolicyOriginal,
   )? = None,
-  source_free_run_file? : String? = None,
+  source_free_run_file~ : String? = None,
 ) -> Result[
   Result[
     NativeClientSubmittedIntentRecord,

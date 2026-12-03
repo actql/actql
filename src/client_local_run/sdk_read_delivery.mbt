@@ -207,7 +207,7 @@ pub fn[E] prepare_local_sdk_read_delivery_for_source(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]] {
@@ -266,9 +266,9 @@ fn[E] prepare_sdk_read_delivery_with_grant(
   attempt_id : String,
   observed_at : String,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
-  install_group? : Bool = false,
-  evidence_append? : Bool = false,
-  read_group? : ((Array[(String, String, Int)]) -> Result[
+  install_group~ : Bool = false,
+  evidence_append~ : Bool = false,
+  read_group~ : ((Array[(String, String, Int32)]) -> Result[
     Array[Result[@host.ClientJournalPhysicalRow?, E]],
     E,
   ])? = None,
@@ -551,7 +551,7 @@ pub fn LocalSDKReadDeliveryPreparation::observe_first_commit(
 /// Their wire bytes are neither a confirmed use nor a durable delivery ACK.
 pub fn local_sdk_read_delivery_original(
   original : LocalSDKReadDeliveryPreparation,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Result[(String, String), LocalSDKReadOriginalsIssue] {
   let contract = match ordinal {
     0 => original.grant
@@ -604,7 +604,7 @@ pub fn[E] prepare_local_sdk_read_delivery_installation_for_source(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]] {
@@ -648,7 +648,7 @@ fn sdk_first_delivery_absence_targets(
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   streaming : @publication.PublicationContract,
-) -> Array[(String, String, Int)] {
+) -> Array[(String, String, Int32)] {
   let targets = [grant, attempt, streaming].map(contract => {
     (
       @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
@@ -668,7 +668,7 @@ fn sdk_first_delivery_absence_targets(
 
 ///|
 fn[E] check_sdk_read_delivery_installation_slots(
-  targets : Array[(String, String, Int)],
+  targets : Array[(String, String, Int32)],
   read : (String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
     LocalSDKReadDeliveryIssue[E],
@@ -699,10 +699,10 @@ pub fn[E] prepare_local_sdk_read_delivery_group_for_source(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
-  read_group? : ((Array[(String, String, Int)]) -> Result[
+  read_group~ : ((Array[(String, String, Int32)]) -> Result[
     Array[Result[@host.ClientJournalPhysicalRow?, E]],
     E,
   ])? = None,
@@ -793,7 +793,7 @@ pub fn[E] LocalSDKReadDeliveryPreparation::prepare_first_evidence_reservation(
 /// The physical supplier bounds each observation before copying its body.
 pub fn sdk_read_delivery_phase_rows(
   first : LocalSDKReadDeliveryPreparation,
-) -> Array[(String, String, Int)] {
+) -> Array[(String, String, Int32)] {
   let attempt = @publication.publication_contract_identity(first.attempt)
   [
     (
@@ -824,7 +824,7 @@ pub fn sdk_read_delivery_phase_rows(
 /// read, bind that point to the same physical read as the delivery rows.
 pub fn sdk_read_delivery_schema_target(
   first : LocalSDKReadDeliveryPreparation,
-) -> (String, String, Int) {
+) -> (String, String, Int32) {
   (
     @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE,
     first.materials.read.result_schema_cid,
@@ -868,7 +868,7 @@ pub fn sdk_read_delivery_installation_mutations(
 /// Exact ordered targets for a bounded read of the seven staged rows.
 pub fn sdk_read_delivery_staged_targets(
   prepared : LocalSDKReadDeliveryPreparation,
-) -> Array[(String, String, Int)] {
+) -> Array[(String, String, Int32)] {
   sdk_read_delivery_staged_rows(prepared).map(row => {
     let (table, key, _, body) = row
     (table, key, body.length())
@@ -928,7 +928,7 @@ pub fn[E] prepare_local_sdk_read_delivery_from_store(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]] {
@@ -964,7 +964,7 @@ pub fn[E] prepare_local_sdk_read_delivery_installation_from_store(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]] {

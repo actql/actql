@@ -1,7 +1,7 @@
 ///|
 priv enum ValuesResourceSource {
-  BoundCells(ProgramOperationCells, Int, OperationRequirementSite)
-  Authored(PipelineOperationProfileChecks, Int, @environment.Capacity)
+  BoundCells(ProgramOperationCells, Int32, OperationRequirementSite)
+  Authored(PipelineOperationProfileChecks, Int32, @environment.Capacity)
 }
 
 ///|
@@ -15,7 +15,7 @@ struct ValuesResourceOwner {
 ///|
 fn bound_values_resource_owner(
   cells : ProgramOperationCells,
-  requirement_index : Int,
+  requirement_index : Int32,
 ) -> Result[ValuesResourceOwner, ValuesMeasurementIssue] {
   guard cells.requirements.entries.get(requirement_index) is Some(site) else {
     return Err(InvalidRequirement)
@@ -38,7 +38,7 @@ fn bound_values_resource_owner(
 ///|
 fn authored_values_resource_owner(
   profiles : PipelineOperationProfileChecks,
-  step_index : Int,
+  step_index : Int32,
   capacity : @environment.Capacity,
 ) -> Result[ValuesResourceOwner, ValuesMeasurementIssue] {
   guard @pipeline.step_at(profiles.pipeline, step_index) is Some(step) &&
@@ -59,7 +59,7 @@ fn values_resource_pipeline(
 }
 
 ///|
-fn values_resource_step(owner : ValuesResourceOwner) -> Int {
+fn values_resource_step(owner : ValuesResourceOwner) -> Int32 {
   match owner.source {
     BoundCells(_, _, site) => site.step
     Authored(_, step, _) => step
@@ -79,10 +79,10 @@ fn values_resource_policy(owner : ValuesResourceOwner) -> @policy.Policy {
 fn values_resource_cell(
   owner : ValuesResourceOwner,
   row : @values.Row,
-  row_index : Int,
-  column : Int,
-  next_binding : Int,
-) -> Result[(@value.CheckedValue, Int), ValuesMeasurementIssue] {
+  row_index : Int32,
+  column : Int32,
+  next_binding : Int32,
+) -> Result[(@value.CheckedValue, Int32), ValuesMeasurementIssue] {
   match owner.source {
     BoundCells(cells, index, site) =>
       resolved_values_cell(

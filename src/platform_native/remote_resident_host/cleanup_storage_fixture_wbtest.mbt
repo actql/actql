@@ -4,7 +4,7 @@
 ///|
 fn cleanup_storage_configuration(
   name : String,
-  read_env? : (String) -> String? = @env.get_env_var,
+  read_env~ : (String) -> String? = @env.get_env_var,
 ) -> Result[(String, String, String), String] {
   guard read_env("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(sqlite_path) else {
     return Err("SQLite required")

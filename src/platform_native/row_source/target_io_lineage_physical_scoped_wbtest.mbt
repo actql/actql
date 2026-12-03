@@ -3,21 +3,24 @@
 // This proves physical lineage only, not Account/claim or ordinary acceptance.
 #borrow(bytes)
 extern "C" fn target_lineage_pwrite(
-  descriptor : Int,
+  descriptor : Int32,
   bytes : Bytes,
   count : Int64,
   offset : Int64,
 ) -> Int64 = "pwrite"
 
 ///|
-extern "C" fn target_lineage_sync(descriptor : Int) -> Int = "fsync"
+extern "C" fn target_lineage_sync(descriptor : Int32) -> Int32 = "fsync"
 
 ///|
 #borrow(source, target)
-extern "C" fn target_lineage_rename(source : Bytes, target : Bytes) -> Int = "rename"
+extern "C" fn target_lineage_rename(source : Bytes, target : Bytes) -> Int32 = "rename"
 
 ///|
-fn target_io_fixture_lineage_work(directory : String, kind : Int) -> Unit raise {
+fn target_io_fixture_lineage_work(
+  directory : String,
+  kind : Int32,
+) -> Unit raise {
   let suffix = match kind {
     4 => "chain"
     5 => "inplace"

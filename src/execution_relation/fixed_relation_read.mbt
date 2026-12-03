@@ -37,7 +37,7 @@ pub fn fixed_relation_read_available(read : FixedRelationRead) -> Bool {
 }
 
 ///|
-pub fn fixed_relation_read_row_count(read : FixedRelationRead) -> Int {
+pub fn fixed_relation_read_row_count(read : FixedRelationRead) -> Int32 {
   match read {
     CompletedRelation(value) => producer_read_row_count(value)
     SuppliedRelation(value) => supplied_relation_read_row_count(value)
@@ -48,7 +48,7 @@ pub fn fixed_relation_read_row_count(read : FixedRelationRead) -> Int {
 pub fn fixed_relation_read_matches_input(
   read : FixedRelationRead,
   owner : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
 ) -> Bool {
   match read {
     CompletedRelation(value) =>
@@ -64,8 +64,8 @@ pub fn fixed_relation_read_matches_input(
 pub fn fixed_relation_read_matches_operation_input(
   read : FixedRelationRead,
   owner : @lower.BoundPrepared,
-  step : Int,
-  input_index : Int,
+  step : Int32,
+  input_index : Int32,
 ) -> Bool {
   match read {
     CompletedRelation(value) =>

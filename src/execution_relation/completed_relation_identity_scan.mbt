@@ -21,13 +21,13 @@ struct CompletedRelationIdentityScan {
   mut stream : CompletedOutputExport?
   mut preparation : CompletedOutputExportPreparation?
   workspace : RowWorkspace
-  max_work : Int
-  mut work : Int
-  mut column : Int
+  max_work : Int32
+  mut work : Int32
+  mut column : Int32
   mut phase : RelationIdentityPhase
   mut advancing : Bool
   mut closed : Bool
-  mut fragment_peak : Int
+  mut fragment_peak : Int32
   mut retained_body : Array[String]?
   mut retained_body_units : Int64
   mut completed_body : String?
@@ -46,10 +46,10 @@ priv enum IdentityWireCursor {
 // traversal. Keep this structural count shared by the quote and reservation;
 // value-node admission is a different dimension from these container slots.
 fn identity_scan_fixed_workspace_slots(
-  width : Int,
+  width : Int32,
   payload_wire : RowWireLimits,
   logical_wire : RowWireLimits,
-) -> Int? {
+) -> Int32? {
   guard checked_row_slots_add(payload_wire.max_nodes, logical_wire.max_nodes)
     is Some(writer_slots) &&
     checked_row_slots_add(writer_slots, payload_wire.max_nodes)
@@ -70,7 +70,7 @@ pub fn completed_relation_identity_scan_workspace_slots(
   values : ValueLimits,
   payload_wire : RowWireLimits,
   logical_wire : RowWireLimits,
-) -> Int? {
+) -> Int32? {
   guard source.table is Some(table) &&
     identity_scan_fixed_workspace_slots(
       IndexedRows::column_count(table),
@@ -95,17 +95,17 @@ pub fn completed_relation_identity_scan_workspace_slots(
 ///|
 pub fn start_completed_relation_identity_scan(
   source : CompletedOutput,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   payload_wire : RowWireLimits,
   logical_wire : RowWireLimits,
   schema_limits : RelationSchemaIdentityLimits,
-  max_work : Int,
-  max_workspace_slots : Int,
-  incremental_metadata? : Bool = false,
-  retain_body? : Bool = false,
-  source_input? : SuppliedRelationRead? = None,
-  producer_input? : ProducerRead? = None,
+  max_work : Int32,
+  max_workspace_slots : Int32,
+  incremental_metadata~ : Bool = false,
+  retain_body~ : Bool = false,
+  source_input~ : SuppliedRelationRead? = None,
+  producer_input~ : ProducerRead? = None,
 ) -> Result[CompletedRelationIdentityScan, CompletedExportIssue] {
   if !completed_output_available(source) {
     return Err(Unavailable)
@@ -170,7 +170,7 @@ pub fn start_completed_relation_identity_scan(
       payload_wire,
       Some(logical_wire),
       Some(schema_limits),
-      Int::max(1, payload_wire.max_bytes),
+      Int32::max(1, payload_wire.max_bytes),
       slots,
     )
   } else {
@@ -182,7 +182,7 @@ pub fn start_completed_relation_identity_scan(
       payload_wire,
       Some(logical_wire),
       Some(schema_limits),
-      Int::max(1, payload_wire.max_bytes),
+      Int32::max(1, payload_wire.max_bytes),
     )
   }
   let preparation = match prepared {
@@ -464,11 +464,11 @@ fn advance_identity_scan_frame(
           stream.column_rows[column] += 1
           stream.column_bytes[column] += bytes
           stream.column_nodes[column] += nodes
-          stream.column_max_value_bytes[column] = Int::max(
+          stream.column_max_value_bytes[column] = Int32::max(
             stream.column_max_value_bytes[column],
             bytes,
           )
-          stream.column_admitted_depths[column] = Int::max(
+          stream.column_admitted_depths[column] = Int32::max(
             stream.column_admitted_depths[column],
             depth,
           )
@@ -539,7 +539,7 @@ fn advance_identity_scan_frame(
     // The caller's next construction quote includes their aggregate backing
     // before this bounded advance. No unfinished body is exposed.
     let fragment = @encode.drain_hash_output(stream.writer)
-    value.fragment_peak = Int::max(value.fragment_peak, fragment.length())
+    value.fragment_peak = Int32::max(value.fragment_peak, fragment.length())
     if value.retained_body is Some(parts) && !fragment.is_empty() {
       value.retained_body_units += fragment.length().to_int64()
       parts.push(fragment)
@@ -555,9 +555,9 @@ fn advance_identity_scan_frame(
 /// emission frames are included in the same quantum, not hidden in one row.
 pub fn advance_completed_relation_identity_scan(
   value : CompletedRelationIdentityScan,
-  quantum : Int,
-  construction_capacity? : ExecutionCapacity? = None,
-) -> Result[(Bool, Int), CompletedExportIssue] {
+  quantum : Int32,
+  construction_capacity~ : ExecutionCapacity? = None,
+) -> Result[(Bool, Int32), CompletedExportIssue] {
   if value.closed || value.advancing || quantum <= 0 {
     return Err(Closed)
   }
@@ -705,7 +705,7 @@ pub fn cancel_completed_relation_identity_scan_after_unwind(
 /// them into one String, with a fixed final hash/receipt and delimiter cost.
 pub fn completed_relation_identity_scan_body_finish_work(
   value : CompletedRelationIdentityScan,
-) -> Int? {
+) -> Int32? {
   guard !value.closed &&
     !value.advancing &&
     value.phase is Done &&

@@ -3,7 +3,7 @@ fn projected_consumer(
   owner : @lower.BoundPrepared,
   fields : String,
   steps : String,
-  target? : @pipeline.Target = Step(0),
+  target~ : @pipeline.Target = Step(0),
 ) -> @lower.BoundPrepared {
   let producer = @lower.pipeline(@lower.bound_preparation(owner))
   let checked = @relation.check(

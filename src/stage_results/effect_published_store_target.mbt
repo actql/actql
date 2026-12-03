@@ -9,11 +9,12 @@ pub struct EffectPublishedStoreTarget {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPublishedStoreTargetIssue {
   ForeignBinding
   IncompatibleReference
   Unavailable
-} derive(Eq, Debug)
+}
 
 ///|
 /// The installation receives the original pair from this Command occurrence.

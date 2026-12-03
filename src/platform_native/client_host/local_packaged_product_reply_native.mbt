@@ -3,7 +3,7 @@
 /// Metadata is neither installed origin, release trust, nor Host authority.
 struct NativeLocalPackagedProductReply {
   runtime : NativeLocalPackagedRuntime
-  operation : Int
+  operation : Int32
   issue : NativeLocalPackagedRuntimeIssue?
   metadata : String?
 }
@@ -14,7 +14,7 @@ pub fn observe_native_local_packaged_product_reply(
   launcher_root : String,
   launcher_descriptor_sha256 : String,
   platform_descriptor_sha256 : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> NativeLocalPackagedProductReply {
   let result = if runtime.original_read is None {
     Err(OriginalReadUnavailable)
@@ -77,14 +77,14 @@ pub fn NativeLocalPackagedProductReply::original_runtime(
 ///|
 pub fn NativeLocalPackagedProductReply::operation_tag(
   self : NativeLocalPackagedProductReply,
-) -> Int {
+) -> Int32 {
   self.operation
 }
 
 ///|
 pub fn NativeLocalPackagedProductReply::issue_family(
   self : NativeLocalPackagedProductReply,
-) -> Int {
+) -> Int32 {
   local_packaged_runtime_issue_tag(self.issue)
 }
 
@@ -93,7 +93,7 @@ pub fn NativeLocalPackagedProductReply::issue_family(
 /// ASCII fields also fit4096 UTF-16 units; this is transport, not read permission.
 pub fn NativeLocalPackagedProductReply::metadata_units(
   self : NativeLocalPackagedProductReply,
-) -> Int {
+) -> Int32 {
   guard self.operation == 5 &&
     self.issue is None &&
     self.metadata is Some(wire) &&
@@ -107,8 +107,8 @@ pub fn NativeLocalPackagedProductReply::metadata_units(
 ///|
 pub fn NativeLocalPackagedProductReply::metadata_unit_at(
   self : NativeLocalPackagedProductReply,
-  index : Int,
-) -> Int {
+  index : Int32,
+) -> Int32 {
   let length = self.metadata_units()
   guard index >= 0 && index < length && self.metadata is Some(wire) else {
     return -1

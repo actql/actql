@@ -1,23 +1,23 @@
 ///|
 priv enum Frame {
-  Located(Int)
-  Enter(Int, Int)
-  Tail(Int, Int, Int)
+  Located(Int32)
+  Enter(Int32, Int32)
+  Tail(Int32, Int32, Int32)
   Group
   Prefix(Token)
-  List(String?, Token, Array[Node], Int)
+  List(String?, Token, Array[Node], Int32)
   CastFinish(Token)
-  CaseCondition(Array[Node], Int)
-  CaseValue(Array[Node], Node, Int)
+  CaseCondition(Array[Node], Int32)
+  CaseValue(Array[Node], Node, Int32)
   CaseElse(Array[(String, Node)])
   Subscript(Node)
-  Binary(Parsed, TokenKind, Int, Token)
+  Binary(Parsed, TokenKind, Int32, Token)
   Distinct(Node, Bool)
-  BetweenLow(Node, Bool, Int)
+  BetweenLow(Node, Bool, Int32)
   BetweenHigh(Node, Node, Bool)
   LikeFinish(Node, Bool, Token)
   InOperand(Node, Bool)
-  InItem(Node, Bool, Array[Node], Token, Int)
+  InItem(Node, Bool, Array[Node], Token, Int32)
 }
 
 ///|
@@ -50,7 +50,7 @@ fn Parser::binary(
   left : Parsed,
   right : Node,
   op : TokenKind,
-  level : Int,
+  level : Int32,
   token : Token,
 ) -> Parsed raise ExpressionError {
   let name = match op {

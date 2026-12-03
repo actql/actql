@@ -18,10 +18,10 @@ let address_component_roles : ReadOnlyArray[(String, String)] = [
 ///|
 /// Geometry of the same documented REST roles, without resource pricing or
 /// acquisition custody. Host constructor inventory reads this original table.
-pub fn address_component_role_bounds() -> (Int, Int) {
+pub fn address_component_role_bounds() -> (Int32, Int32) {
   let mut longest = 0
   for (_, role) in address_component_roles {
-    longest = Int::max(longest, role.length())
+    longest = Int32::max(longest, role.length())
   }
   (address_component_roles.length(), longest)
 }

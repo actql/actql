@@ -2,7 +2,7 @@
 fn read_parameters_fixture(
   name : String,
   wire : String,
-  account_body? : Bytes = policy_account_original,
+  account_body~ : Bytes = policy_account_original,
 ) -> (NativeLocalHostConnection, NativeLocalReadPolicyBinding) {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let parent = @filesystem.open_private_root(root).unwrap()

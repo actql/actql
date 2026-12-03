@@ -1,16 +1,17 @@
 ///|
+#derive(Eq)
 priv enum GmailThreadReadPhase {
   Ready
   Pending
   Failed
   Complete
   Closed
-} derive(Eq)
+}
 
 ///|
 priv enum GmailThreadRequestKind {
   List(String?)
-  Get(GmailThreadListPage, Int)
+  Get(GmailThreadListPage, Int32)
 }
 
 ///|
@@ -21,13 +22,13 @@ pub struct GmailThreadRead {
   priv mailbox : String
   priv list_limits : GmailThreadListLimits
   priv thread_limits : GmailThreadLimits
-  priv max_pages : Int
-  priv max_threads : Int
+  priv max_pages : Int32
+  priv max_threads : Int32
   priv mut phase : GmailThreadReadPhase
   priv mut pending : GmailThreadRequest?
-  priv mut ordinal : Int
+  priv mut ordinal : Int32
   priv mut active_page : GmailThreadListPage?
-  priv mut target_index : Int
+  priv mut target_index : Int32
   priv mut next_token : String?
   priv pages : Array[GmailThreadListPage]
   priv threads : Array[GmailThreadProjection]
@@ -39,10 +40,11 @@ pub struct GmailThreadRead {
 pub struct GmailThreadRequest {
   priv read : GmailThreadRead
   priv kind : GmailThreadRequestKind
-  priv ordinal : Int
+  priv ordinal : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GmailThreadReadIssue {
   InvalidLimits
   ForeignRequest
@@ -51,15 +53,15 @@ pub(all) enum GmailThreadReadIssue {
   DuplicateThread
   InvalidList(GmailThreadListIssue)
   InvalidThread(GmailThreadIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_gmail_thread_read(
   mailbox : String,
   list_limits : GmailThreadListLimits,
   thread_limits : GmailThreadLimits,
-  max_pages : Int,
-  max_threads : Int,
+  max_pages : Int32,
+  max_threads : Int32,
 ) -> Result[GmailThreadRead, GmailThreadReadIssue] {
   if mailbox.is_empty() ||
     max_pages <= 0 ||
@@ -142,7 +144,7 @@ pub fn gmail_thread_request_mailbox(request : GmailThreadRequest) -> String {
 }
 
 ///|
-pub fn gmail_thread_request_ordinal(request : GmailThreadRequest) -> Int {
+pub fn gmail_thread_request_ordinal(request : GmailThreadRequest) -> Int32 {
   request.ordinal
 }
 

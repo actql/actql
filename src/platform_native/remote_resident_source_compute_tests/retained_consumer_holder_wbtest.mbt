@@ -18,16 +18,16 @@ fn retained_consumer_holder_case(
   destination_journal : @journal.Journal,
   destination_bytes : Int64,
   current_query : @remote.RemotePollRetainedCurrent,
-  cancel_before_start? : Bool = false,
-  cancel_after_borrow? : Bool = false,
-  chain_task? : Int? = None,
-  chain_context? : RetainedNativeChainContext? = None,
-  output_unavailable? : Bool = false,
-  effect_materials? : @host.ClientEffectRunMaterials? = None,
-  effect_producer? : @resident.ResidentEffectProducerExecuted? = None,
-  provider? : Bool = false,
-  completion_free_review? : Bool = false,
-  mapped_create_write? : Bool = false,
+  cancel_before_start~ : Bool = false,
+  cancel_after_borrow~ : Bool = false,
+  chain_task~ : Int32? = None,
+  chain_context~ : RetainedNativeChainContext? = None,
+  output_unavailable~ : Bool = false,
+  effect_materials~ : @host.ClientEffectRunMaterials? = None,
+  effect_producer~ : @resident.ResidentEffectProducerExecuted? = None,
+  provider~ : Bool = false,
+  completion_free_review~ : Bool = false,
+  mapped_create_write~ : Bool = false,
 ) -> Unit raise {
   // Every completed resident consumer has durable file custody. Chain cases
   // additionally make the original Source path unavailable to later tasks.
@@ -228,10 +228,10 @@ fn retained_consumer_holder_case(
       is Err(
         {
           issue: @resident.Host(
-            @resident.Refused(@resident_protocol.NotCurrent)
+            @resident.Refused(@resident_protocol.NotCurrent),
           ),
           ..
-        }
+        },
       ),
     )
     assert_true(
@@ -258,10 +258,10 @@ fn retained_consumer_holder_case(
       is Err(
         {
           issue: @resident.Host(
-            @resident.Refused(@resident_protocol.ForeignSource)
+            @resident.Refused(@resident_protocol.ForeignSource),
           ),
           ..
-        }
+        },
       ),
     )
   }
@@ -629,10 +629,10 @@ fn retained_consumer_holder_case(
           @resident.Refused(
             @resident_protocol.MaterialsRejected(
               @host.ClientValuesRunMaterialsIssue::MaterialsProgram(
-                @host.ClientProgramPreparationIssue::EffectNotSupported(_)
-              )
-            )
-          )
+                @host.ClientProgramPreparationIssue::EffectNotSupported(_),
+              ),
+            ),
+          ),
         ),
         // Keep the original expected refusal above. Render only closed
         // constructors and known evidence labels, never materials or paths.
@@ -686,10 +686,10 @@ fn retained_consumer_holder_case(
           @resident.Refused(
             @resident_protocol.MaterialsRejected(
               @host.ClientValuesRunMaterialsIssue::MaterialsProgram(
-                @host.ClientProgramPreparationIssue::EffectNotSupported(_)
-              )
-            )
-          )
+                @host.ClientProgramPreparationIssue::EffectNotSupported(_),
+              ),
+            ),
+          ),
         ),
       )
     }

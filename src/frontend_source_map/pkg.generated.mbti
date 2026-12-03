@@ -9,19 +9,19 @@ import {
 // Values
 pub fn belongs_to(Document, Origin) -> Bool
 
-pub fn document(String, Int, source_path? : String) -> Result[Document, Issue]
+pub fn document(String, Int32, source_path? : String) -> Result[Document, Issue]
 
-pub fn document_bytes(Bytes, Int, source_path? : String) -> Result[Document, Issue]
+pub fn document_bytes(Bytes, Int32, source_path? : String) -> Result[Document, Issue]
 
 pub fn end(Origin) -> Position
 
-pub fn input_bytes(Document) -> Int
+pub fn input_bytes(Document) -> Int32
 
 pub fn kind(Origin) -> Kind
 
-pub fn position(Document, Int) -> Position?
+pub fn position(Document, Int32) -> Position?
 
-pub fn range(Document, Int, Int, kind? : Kind) -> Result[Origin, Issue]
+pub fn range(Document, Int32, Int32, kind? : Kind) -> Result[Origin, Issue]
 
 pub fn span(Origin) -> @source_span.Span
 
@@ -34,6 +34,7 @@ pub fn validate_span(Document, @source_span.Span, kind? : Kind) -> Result[Origin
 // Types and methods
 type Document
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimit
   InputLimit
@@ -41,23 +42,25 @@ pub(all) enum Issue {
   InvalidUtf8
   InvalidRange
   InvalidSpan
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Kind {
   Authored
   Generated
-} derive(Eq, @debug.Debug)
+}
 
 type Origin
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Position {
-  byte_offset : Int
-  scalar_offset : Int
-  utf16_offset : Int
-  line : Int
-  scalar_column : Int
-  utf16_column : Int
-} derive(Eq, @debug.Debug)
+  byte_offset : Int32
+  scalar_offset : Int32
+  utf16_offset : Int32
+  line : Int32
+  scalar_column : Int32
+  utf16_column : Int32
+}
 
 // Type aliases
 

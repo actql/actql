@@ -26,7 +26,7 @@ test "independent window operand Program passes the ordinary checker" {
 
 ///|
 test "SELECT window operand matches the independent complete Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT id, ROW_NUMBER() OVER (ORDER BY id) + 1 AS pos FROM orders ORDER BY id",
       syntax_limits(),
@@ -40,7 +40,7 @@ test "SELECT window operand matches the independent complete Program" {
 ///|
 fn window_scalar_checked(text : String) -> String raise {
   let actual = match
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -90,7 +90,7 @@ test "window expression private bindings do not expose siblings or removed range
       "SELECT ROW_NUMBER() OVER (ORDER BY id) + aql_select_window_0 AS pos FROM orders",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -100,7 +100,7 @@ test "window expression private bindings do not expose siblings or removed range
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT id AS invented, ROW_NUMBER() OVER (ORDER BY invented) + 1 AS pos FROM orders",
         syntax_limits(),
@@ -131,7 +131,7 @@ test "window expression private names preserve authored columns and input aliase
 ///|
 test "window expression invalid ranking arguments retain the existing typed refusal" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT ROW_NUMBER(id) OVER (ORDER BY id) + 1 AS pos FROM orders",
         syntax_limits(),

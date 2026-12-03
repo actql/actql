@@ -73,11 +73,12 @@ pub fn decode_physical_type(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PhysicalFieldsIssue {
   Transport(TransportColumnIssue)
   InvalidFields
   Descriptor(ValueIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Decode connector-private result metadata. This is physical type matching,

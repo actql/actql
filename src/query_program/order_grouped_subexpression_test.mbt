@@ -13,7 +13,7 @@ test "ORDER grouped subexpressions reuse evaluated keys in an independent comple
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("ordinary derive/sort uses the checked key before final SELECT")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT x + 1 AS bucket, COUNT(*) AS n FROM pair GROUP BY x + 1 ORDER BY n + (pair.x + 1)",
       syntax_limits(),
@@ -33,7 +33,7 @@ test "ORDER grouped subexpressions do not substitute input keys for computed ali
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT -x AS x, COUNT(*) AS n FROM t GROUP BY t.x ORDER BY x + 1",
       syntax_limits(),
@@ -62,7 +62,7 @@ test "ORDER grouped subexpressions keep nullable properties and hidden aggregate
       "SELECT payload.score + 1 AS first, payload.score + 1 AS second, COUNT(*) AS n FROM objects GROUP BY payload.score + 1 ORDER BY n + (objects.payload.score + 1)",
     ] {
     let body = semantic(checked_group_property(source))
-    assert_eq(body.split("\"property\":").length() - 1, 1, msg=source)
+    assert_eq(body.split("\"property\":").count() - 1, 1, msg=source)
   }
 }
 
@@ -77,7 +77,7 @@ test "ORDER grouped subexpressions distinguish output object receivers" {
       ("payload.score + 1", 2),
       ("objects.payload.score + 1", 1),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT payload.score + 1 AS bucket, @assessment AS payload, COUNT(*) AS n FROM objects GROUP BY objects.payload.score + 1 ORDER BY " +
         order +
@@ -100,11 +100,11 @@ test "ORDER grouped subexpressions distinguish output object receivers" {
     }
     let body = semantic(actual)
     assert_eq(
-      body.split("\"property\":").length() - 1,
+      body.split("\"property\":").count() - 1,
       property_count,
       msg=order,
     )
-    assert_eq(body.split("\"$param\":").length() - 1, 1)
+    assert_eq(body.split("\"$param\":").count() - 1, 1)
   }
 }
 
@@ -116,7 +116,7 @@ test "ORDER grouped subexpressions retain JOIN and CTE input scope" {
       "WITH summarized AS (SELECT x + 1 AS bucket, COUNT(*) AS n FROM t GROUP BY x + 1 ORDER BY n + (t.x + 1)) SELECT bucket, n FROM summarized ORDER BY bucket",
       "SELECT x + 1 AS bucket, COUNT(*) AS n FROM t GROUP BY x + 1 ORDER BY n + (t.x + 1) |> WHERE n > 0 |> ORDER BY bucket",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -143,7 +143,7 @@ test "ORDER grouped subexpressions cannot restore dropped keys or an earlier sco
       "SELECT DISTINCT -id AS id, COUNT(*) AS n FROM objects GROUP BY objects.id ORDER BY objects.id + 1",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -161,7 +161,7 @@ test "ORDER grouped subexpressions cannot restore dropped keys or an earlier sco
       "SELECT payload.score + 1 AS bucket, COUNT(*) AS n FROM objects GROUP BY payload.score + 1 ORDER BY bucket |> ORDER BY objects.payload.score + 1",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -179,7 +179,7 @@ test "ORDER grouped subexpressions preserve bounded work and original origins" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, pair_context(), {
+    @query_program.compile(query, pair_context(), {
       ..construction_limits(),
       max_expression_work: 20,
     })
@@ -210,7 +210,7 @@ test "ORDER grouped subexpressions recognize implicit property aliases" {
       },
     ],
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT (payload).score, COUNT(*) AS n FROM objects GROUP BY (payload).score, score + 1 ORDER BY score + 1",
       syntax_limits(),

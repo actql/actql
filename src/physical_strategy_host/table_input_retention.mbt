@@ -21,9 +21,9 @@ struct CapturedTableInputOutputSet {
 ///|
 pub fn borrow_captured_table_input_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedTableInputOccurrence,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[CapturedTableInputBorrow, RunIssue] {
   borrow_captured_table_input_output_in_admission(
     run,
@@ -37,9 +37,9 @@ pub fn borrow_captured_table_input_output(
 ///|
 fn borrow_captured_table_input_output_in_admission(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   occurrence : @execution.ManagedTableInputOccurrence,
-  max_pins : Int,
+  max_pins : Int32,
   admission : CapturedEffectPinAdmission?,
 ) -> Result[CapturedTableInputBorrow, RunIssue] {
   let owner = @execution.managed_table_input_occurrence_owner(occurrence)
@@ -185,7 +185,7 @@ pub fn captured_table_input_borrow_cell_output(
 /// Read the same retained generation's verified inventory, never its rows.
 pub fn captured_table_input_borrow_row_count(
   value : CapturedTableInputBorrow,
-) -> Int? {
+) -> Int32? {
   match value.kind {
     Cells(pin) if pin.live =>
       if @execution.completed_output_available(pin.output) {
@@ -217,12 +217,12 @@ pub fn release_captured_table_input_borrow(
 pub fn start_captured_table_input_borrow_export(
   value : CapturedTableInputBorrow,
   view_limits : @execution.CompletedResultViewLimits,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[
   @execution.CompletedTableInputRelationExportPreparation,
   @execution.CompletedExportIssue,
@@ -248,8 +248,8 @@ pub fn start_captured_table_input_borrow_export(
 /// Result consumers. Rollback releases only these newly acquired pins.
 pub fn pin_captured_table_input_output_set(
   run : CapturedDAG,
-  requests : Array[(Int, @execution.ManagedTableInputOccurrence)],
-  max_pins : Int,
+  requests : Array[(Int32, @execution.ManagedTableInputOccurrence)],
+  max_pins : Int32,
 ) -> Result[CapturedTableInputOutputSet, RunIssue] {
   pin_captured_table_input_output_set_in_admission(
     run,
@@ -262,8 +262,8 @@ pub fn pin_captured_table_input_output_set(
 ///|
 fn pin_captured_table_input_output_set_in_admission(
   run : CapturedDAG,
-  requests : Array[(Int, @execution.ManagedTableInputOccurrence)],
-  max_pins : Int,
+  requests : Array[(Int32, @execution.ManagedTableInputOccurrence)],
+  max_pins : Int32,
   admission : CapturedEffectPinAdmission?,
 ) -> Result[CapturedTableInputOutputSet, RunIssue] {
   let borrows = []
@@ -289,7 +289,7 @@ fn pin_captured_table_input_output_set_in_admission(
 ///|
 pub fn captured_table_input_output_set_borrow_at(
   value : CapturedTableInputOutputSet,
-  index : Int,
+  index : Int32,
 ) -> CapturedTableInputBorrow? {
   if value.live {
     value.borrows.get(index)

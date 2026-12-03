@@ -11,8 +11,8 @@ let local_signing_account_wire : String =
 ///|
 fn local_signing_account_fixture(
   name : String,
-  key_wire? : String = local_signing_account_key_wire,
-  account? : String = local_signing_account_wire,
+  key_wire~ : String = local_signing_account_key_wire,
+  account~ : String = local_signing_account_wire,
 ) -> (NativeLocalHostConnection, String) {
   let root = @filesystem.open_private_root(
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap(),

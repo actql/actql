@@ -8,7 +8,7 @@ priv enum RetainedTemporalFixture {
 ///|
 fn check_retained_temporal_offer(
   kind : RetainedTemporalFixture,
-  suffix? : Bool = false,
+  suffix~ : Bool = false,
 ) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
     local_time_series_chain=kind is Series,

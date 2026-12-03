@@ -2,7 +2,7 @@
 // Host restriction only: no row proof is reinterpreted as a byte proof.
 fn prepare_publication_bytes(
   unit : BuiltUnit,
-  index : Int,
+  index : Int32,
   budget : IdentityBudget,
 ) -> @wire.LimitClaim raise UnitBuildFailure {
   guard unit.publication_rows.get(index) is Some(rows) else {

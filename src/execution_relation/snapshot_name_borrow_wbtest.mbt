@@ -68,7 +68,7 @@ fn named_snapshot_fixture(
 
 ///|
 test "bounded snapshot reference copies stay fixed while real lookup and semantic name work scale" {
-  let measurements : Array[(Int, Int64)] = []
+  let measurements : Array[(Int32, Int64)] = []
   for length in [2, 256] {
     let (_, execution) = named_snapshot_fixture("x".repeat(length))
     let mut reached = false

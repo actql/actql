@@ -2,10 +2,10 @@
 /// Physical per-row parsing limits. Cumulative value/identity/row budgets remain
 /// owned by CompletedOutputImport; these limits cannot reset those budgets.
 pub(all) struct RetainedRowDecodeLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -16,7 +16,7 @@ pub(all) enum RetainedRowDecodeIssue {
   InvalidJson
   InvalidShape
   Decode(@decode.Issue)
-  Value(Int, @admitted.Issue)
+  Value(Int32, @admitted.Issue)
   Presence(RelationPresenceIssue)
 }
 
@@ -281,7 +281,7 @@ fn decode_retained_presence_cells_at(
               column,
               @admitted.ValueIssue(
                 @admitted.InvalidReference,
-                path=@decode.cursor_path(cell),
+                path=@decode.cursor_issue_path(cell),
                 span=@decode.cursor_span(cell),
               ),
             ),
@@ -407,7 +407,7 @@ pub fn read_retained_logical_relation(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
   document : @decode.Cursor,
-  expected_rows : Int,
+  expected_rows : Int32,
   limits : RetainedRowDecodeLimits,
   values : ValueLimits,
   current : () -> Bool,

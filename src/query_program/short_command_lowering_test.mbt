@@ -2,7 +2,7 @@
 // Ordinary scalar input, never a fabricated mailbox Reference. Legacy target
 // cases below qualify normalization only; the Common input checker must still
 // demand a real ResourceRef from its original issuer.
-fn short_command_context() -> Context {
+fn short_command_context() -> @query_program.Context {
   let input = @wire.admit(
     @source.parse_json(
       (
@@ -29,11 +29,11 @@ fn short_command_context() -> Context {
 ///|
 fn short_command_lowering_program(
   text : String,
-  mode? : String = "installation",
+  mode~ : String = "installation",
 ) -> @program.Program raise {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   match
-    compile(
+    @query_program.compile(
       query,
       short_command_context(),
       construction_limits(),
@@ -219,7 +219,7 @@ test "short COMMAND target mode is resolved before unknown ID or payload express
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(
+      @query_program.compile(
         query,
         short_command_context(),
         construction_limits(),
@@ -233,7 +233,7 @@ test "short COMMAND target mode is resolved before unknown ID or payload express
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       missing,
       short_command_context(),
       construction_limits(),
@@ -267,7 +267,7 @@ test "short COMMAND default effect name cannot collide with an explicit postlude
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       query,
       short_command_context(),
       construction_limits(),
@@ -307,20 +307,23 @@ test "short COMMAND Source lower retains the exact original publication only for
     command_targets=Some(publication),
   ).unwrap()
   let selection = lowered.command_selection.unwrap()
-  let selected = short_command_selection_target(selection)
-  let expected = resolve_command_target_binding(
+  let selected = @query_program.short_command_selection_target(selection)
+  let expected = @query_program.resolve_command_target_binding(
     publication,
     command_publication_alias().name,
     100,
   ).unwrap()
   assert_true(
     physical_equal(
-      resolved_command_target_contract(selected),
-      resolved_command_target_contract(expected),
+      @query_program.resolved_command_target_contract(selected),
+      @query_program.resolved_command_target_contract(expected),
     ),
   )
-  assert_eq(short_command_selection_stage(selection), 0)
-  assert_eq(short_command_selection_effect(selection), "aql_command_effect")
+  assert_eq(@query_program.short_command_selection_stage(selection), 0)
+  assert_eq(
+    @query_program.short_command_selection_effect(selection),
+    "aql_command_effect",
+  )
   assert_true(lowered.update_targets is None)
   assert_true(lowered.store_targets is None)
   let ordinary = @frontend.lower(
@@ -351,7 +354,7 @@ fn short_command_checked_candidate(
     )
     .unwrap()
     .unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     short_command_context(),
     construction_limits(),
@@ -527,18 +530,21 @@ test "short COMMAND legacy selection retains installation occurrence absent from
   )
   for index, original in [first, other] {
     let selected = lowered[index].command_selection.unwrap()
-    let target = short_command_selection_target(selected)
+    let target = @query_program.short_command_selection_target(selected)
     assert_eq(
-      resolved_command_target(target),
+      @query_program.resolved_command_target(target),
       (original.target_ref, original.command_ref),
     )
     assert_eq(
-      resolved_command_target_identity(target).3,
+      @query_program.resolved_command_target_identity(target).3,
       original.installation_owner_cid,
     )
-    assert_true(resolved_command_target_binding(target) is None)
-    assert_eq(short_command_selection_stage(selected), 0)
-    assert_eq(short_command_selection_effect(selected), "aql_command_effect")
+    assert_true(@query_program.resolved_command_target_binding(target) is None)
+    assert_eq(@query_program.short_command_selection_stage(selected), 0)
+    assert_eq(
+      @query_program.short_command_selection_effect(selected),
+      "aql_command_effect",
+    )
   }
 }
 
@@ -556,15 +562,15 @@ test "short COMMAND retained occurrence comes from the actual Model continuation
   assert_eq(@program.stage_count(program), 2)
   let header = short_command_header(program)
   assert_eq(
-    short_command_selection_stage(selected),
+    @query_program.short_command_selection_stage(selected),
     @program.effect_header_stage(header),
   )
-  assert_eq(short_command_selection_stage(selected), 1)
+  assert_eq(@query_program.short_command_selection_stage(selected), 1)
   assert_eq(
-    short_command_selection_effect(selected),
+    @query_program.short_command_selection_effect(selected),
     @program.effect_header_id(header),
   )
-  assert_eq(short_command_selection_effect(selected), "send")
+  assert_eq(@query_program.short_command_selection_effect(selected), "send")
 }
 
 ///|
@@ -577,7 +583,7 @@ test "short COMMAND private capture is not an authored Result for a long postlud
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         short_command_context(),
         construction_limits(),

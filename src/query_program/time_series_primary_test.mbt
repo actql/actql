@@ -11,7 +11,7 @@ test "Relation generator retains a bare AQL primary and ordinary row alias" {
     Text,
     Some({ ..pair_context(), inputs: [], }),
   ).unwrap().program.unwrap()
-  assert_eq(semantic(actual).split("\"time_series\":{").length(), 2)
+  assert_eq(semantic(actual).split("\"time_series\":{").count(), 2)
   assert_true(!semantic(actual).contains("\"values\":"))
   assert_true(!semantic(actual).contains("\"graph\":"))
   match
@@ -31,7 +31,7 @@ test "nearest WITH generator binding shadows an unused outer generator" {
     Some({ ..pair_context(), inputs: [], }),
   ).unwrap().program.unwrap()
   let body = semantic(actual)
-  assert_eq(body.split("\"time_series\":{").length(), 2)
+  assert_eq(body.split("\"time_series\":{").count(), 2)
   assert_true(body.contains("2026-10-12T00:01:00.000Z"))
   assert_true(!body.contains("2026-10-12T00:03:00.000Z"))
   match
@@ -60,8 +60,8 @@ test "two consumers share one generated grid without removing duplicate occurren
     Some({ ..pair_context(), inputs: [], }),
   ).unwrap().program.unwrap()
   let body = semantic(actual)
-  assert_eq(body.split("\"time_series\":{").length(), 2)
-  assert_eq(body.split("\"append\":{").length(), 2)
+  assert_eq(body.split("\"time_series\":{").count(), 2)
+  assert_eq(body.split("\"append\":{").count(), 2)
   assert_true(!body.contains("\"values\":"))
   match
     @check.check_parsed(actual, graph_event_environment(), None, check_limits()) {
@@ -193,9 +193,9 @@ test "unused time-series bodies retain common timestamp and range refusals" {
         QueryLowering(
           BindingPreparation(
             SourceProgram(Program(Pipeline(_, issue)))
-            | LocalProgram(Pipeline(_, issue))
-          )
-        )
+            | LocalProgram(Pipeline(_, issue)),
+          ),
+        ),
       ) =>
         if reversed {
           assert_true(issue.kind is TimeSeries(ReversedRange))
@@ -253,7 +253,7 @@ test "adopted time series primary reaches existing common Relation generator" {
       )
     }
     let body = semantic(actual)
-    assert_eq(body.split("\"time_series\":{").length(), 2)
+    assert_eq(body.split("\"time_series\":{").count(), 2)
     assert_true(body.contains("\"step\":\"1m\""))
     assert_true(!body.contains("\"values\":"))
     assert_true(!body.contains("\"graph\":"))

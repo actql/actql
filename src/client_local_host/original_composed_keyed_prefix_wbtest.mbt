@@ -18,8 +18,8 @@ test "adopted Effect Model borrows shared Source tokens and its original prefix 
           @publication_host.client_standard_effect_computation_limits(),
         ),
       )
-      finish_effect_program_check_preparation(child).unwrap() |> ignore
-      let prepared = compile_effect_program_check_preparation(child).unwrap()
+      finish_effect_program_check_preparation(child) |> ignore
+      let prepared = compile_effect_program_check_preparation(child)
       assert_true(
         physical_equal(
           continue_request_effect_preparation(parent, input).unwrap(),
@@ -47,54 +47,54 @@ test "complete keyed Source closure refuses a same-graph non-ancestor Model" {
 
 ///|
 fn original_composed_keyed_consumer(
-  prepare_parent? : ((String, @checked.CheckEnvironment) -> (
-    ClientRequestPreparation[Array[Int]],
-    Array[Int],
+  prepare_parent~ : ((String, @checked.CheckEnvironment) -> (
+    ClientRequestPreparation[Array[Int32]],
+    Array[Int32],
     @publication_host.PreparedClientEffectComputation,
   ) raise)? = None,
-  foreign_run? : (() -> @publication_host.PreparedClientEffectRun raise)? = None,
-  following? : Bool = false,
-  parallel? : Bool = false,
-  whole? : Bool = false,
-  restored? : Bool = false,
-  native_keyed? : Bool = false,
-  keyed_start_observer? : ((ClientInstalledKeyedSourceRead) -> Unit)? = None,
-  retained_input_root? : Bool = false,
-  shared_source_producers? : Bool = false,
-  joined_input_direct? : Bool = false,
-  joined_input_consume? : Bool = false,
-  supplied_source_inputs? : Bool = false,
-  mixed_plan_only? : Bool = false,
-  initial_identity_policy? : Bool = false,
-  large_lookup_policy? : Bool = false,
-  publication_identity? : Bool = false,
-  publication_early? : Bool = false,
-  source_identity_bodies? : Bool = false,
-  keyed_identity_bodies? : Bool = false,
-  keyed_body_reentry? : Bool = false,
-  keyed_body_stop? : Bool = false,
-  direct_effect_evidence? : Bool = false,
-  pre_dispatch_plan? : Bool = false,
-  request_metadata_policy? : Int = 16384,
-  native_transport? : Bool = false,
-  captured_source_metadata? : Bool = false,
-  identity_wire_nodes? : (Int, Int)? = None,
-  declared_activation_record? : Bool = false,
-  installed_capture_plan_finish? : Bool = false,
-  declared_raw_page? : Bool = false,
-  canonical_source_request? : Bool = false,
-  source_metadata_wire_bytes? : Int = 16777216,
-  installed_page_identity? : Bool = false,
-  declared_dependency_closure? : Bool = false,
-  borrowed_source_cleanup? : Bool = false,
-  borrowed_source_failure? : Bool = false,
-  native_activation? : Bool = false,
-  activation_reentry? : Bool = false,
-  left_identity_reentry? : Bool = false,
-  left_plan_reentry? : Bool = false,
-  first_plan? : ((
-    ClientRequestPreparation[Array[Int]],
-    Array[Int],
+  foreign_run~ : (() -> @publication_host.PreparedClientEffectRun raise)? = None,
+  following~ : Bool = false,
+  parallel~ : Bool = false,
+  whole~ : Bool = false,
+  restored~ : Bool = false,
+  native_keyed~ : Bool = false,
+  keyed_start_observer~ : ((ClientInstalledKeyedSourceRead) -> Unit)? = None,
+  retained_input_root~ : Bool = false,
+  shared_source_producers~ : Bool = false,
+  joined_input_direct~ : Bool = false,
+  joined_input_consume~ : Bool = false,
+  supplied_source_inputs~ : Bool = false,
+  mixed_plan_only~ : Bool = false,
+  initial_identity_policy~ : Bool = false,
+  large_lookup_policy~ : Bool = false,
+  publication_identity~ : Bool = false,
+  publication_early~ : Bool = false,
+  source_identity_bodies~ : Bool = false,
+  keyed_identity_bodies~ : Bool = false,
+  keyed_body_reentry~ : Bool = false,
+  keyed_body_stop~ : Bool = false,
+  direct_effect_evidence~ : Bool = false,
+  pre_dispatch_plan~ : Bool = false,
+  request_metadata_policy~ : Int32 = 16384,
+  native_transport~ : Bool = false,
+  captured_source_metadata~ : Bool = false,
+  identity_wire_nodes~ : (Int32, Int32)? = None,
+  declared_activation_record~ : Bool = false,
+  installed_capture_plan_finish~ : Bool = false,
+  declared_raw_page~ : Bool = false,
+  canonical_source_request~ : Bool = false,
+  source_metadata_wire_bytes~ : Int32 = 16777216,
+  installed_page_identity~ : Bool = false,
+  declared_dependency_closure~ : Bool = false,
+  borrowed_source_cleanup~ : Bool = false,
+  borrowed_source_failure~ : Bool = false,
+  native_activation~ : Bool = false,
+  activation_reentry~ : Bool = false,
+  left_identity_reentry~ : Bool = false,
+  left_plan_reentry~ : Bool = false,
+  first_plan~ : ((
+    ClientRequestPreparation[Array[Int32]],
+    Array[Int32],
     @publication_host.PreparedClientEffectComputation,
     @publication.PublicationContract,
   ) -> Unit raise)? = None,
@@ -533,8 +533,8 @@ fn original_composed_keyed_consumer(
       )
       is Err(
         @publication_host.Graph(
-          @strategy.GraphIssue::UnsupportedEffectSource(0)
-        )
+          @strategy.GraphIssue::UnsupportedEffectSource(0),
+        ),
       ),
     )
   }
@@ -2088,7 +2088,7 @@ fn original_composed_keyed_consumer(
           20,
         )
         is Err(
-          @publication_host.Assembly("foreign_captured_source_observation")
+          @publication_host.Assembly("foreign_captured_source_observation"),
         ),
       )
       assert_true(
@@ -2946,8 +2946,8 @@ fn original_composed_keyed_consumer(
       Ok(value) => value
       Err(
         @publication_host.CompletedIdentity(
-          @execution.Admission(@execution.CaptureLimit)
-        )
+          @execution.Admission(@execution.CaptureLimit),
+        ),
       ) =>
         fail(
           "original installed page scan rejects its selected writer geometry as CaptureLimit",
@@ -3889,8 +3889,8 @@ fn original_composed_keyed_consumer(
         issued_direct
         is Err(
           @publication_host.Invocation(
-            @publication_host.IncompleteResultImports
-          )
+            @publication_host.IncompleteResultImports,
+          ),
         ),
       )
     } else {
@@ -4314,8 +4314,8 @@ fn original_composed_keyed_installed_plan(
   contracts : ClientInstalledSequenceContracts,
   model : ClientInstalledEffectModelDemand,
   declaration : @row_source_host.RowDeclaration,
-  whole_roots? : Bool = false,
-  effect_stage? : Int = 2,
+  whole_roots~ : Bool = false,
+  effect_stage~ : Int32 = 2,
 ) -> ClientInstalledEffectManagedPlan {
   // This component never starts its future UPDATE or physical Model provider.
   // Its actual selected construction member fails closed if invoked.

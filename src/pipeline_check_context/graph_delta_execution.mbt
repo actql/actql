@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphDeltaRule {
   AdmitGraphOperands
   RequireDeltaResources
@@ -6,7 +7,7 @@ pub(all) enum GraphDeltaRule {
   RequireExactlyOneDeltaRow
   AdmitCompleteDeltaActions
   CheckExactBaseBeforeTarget
-} derive(Eq, Debug)
+}
 
 ///|
 /// A future runtime check, not a receipt that Graphs or ordinary JSON have

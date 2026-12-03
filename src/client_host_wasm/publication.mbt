@@ -2,15 +2,15 @@
 /// Custody of existing bounded publication Owners, never durable Run state.
 /// One reserved output retains the exact Source and all declared Result pins.
 priv struct StoredPublication {
-  source : Int
-  preflight : Int
+  source : Int32
+  preflight : Int32
   file : StoredFilePublicationCapture?
   saved_effect : StoredSavedEffectPublicationPreflight?
   mut saved_effect_state_attempted : Bool
   mut saved_effect_commit_capacity : @resources.CapacityReservation?
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
   slot : @buffers.BufferSlot
-  mut results : Array[Int]
+  mut results : Array[Int32]
   publications : Array[@local_run.LocalResultPublication]
   snapshots : Array[@publication.CapturedResultSnapshot]
   mut snapshot : @host.PublicationOutputSnapshotPreparation?
@@ -18,11 +18,11 @@ priv struct StoredPublication {
   mut manifest : @local_run.LocalRunManifest?
   mut receipt : @publication.PublicationContract?
   mut captured : @publication.PublicationContract?
-  mut index : Int
+  mut index : Int32
   mut max_work : Int64
-  mut max_workspace : Int
+  mut max_workspace : Int32
   mut work : Int64
-  mut progress : (Bool, Int)?
+  mut progress : (Bool, Int32)?
   mut invoked : Bool
   mut prepared : Bool
   mut pending : Bool
@@ -30,27 +30,27 @@ priv struct StoredPublication {
   mut closing : Bool
   mut produced : Bool
   mut output_closed : Bool
-  mut commit_input : Int?
+  mut commit_input : Int32?
   mut commit_borrow : @buffers.BufferBorrow?
   mut commit : @publication.PublicationCommitPreparation?
   mut commit_view : @publication.PublicationCommitReadView?
   mut commit_index : @publication.PublicationContract?
-  mut commit_progress : (Bool, Int)?
+  mut commit_progress : (Bool, Int32)?
   mut commit_failed : Bool
   mut commit_finished : Bool
-  mut observation_input : Int?
+  mut observation_input : Int32?
   mut observation_borrow : @buffers.BufferBorrow?
   mut observation_exact : Bool
-  mut observation_publisher : Int?
+  mut observation_publisher : Int32?
   mut observation : PublicationCommitObservation?
-  mut observation_progress : (Bool, Int)?
+  mut observation_progress : (Bool, Int32)?
   mut observation_index : @publication.PublicationContract?
   mut observation_failed : Bool
   mut observation_checked : Bool
   mut observation_closing : Bool
-  mut lookup_input : Int?
+  mut lookup_input : Int32?
   mut lookup_borrow : @buffers.BufferBorrow?
-  mut lookup_publisher : Int?
+  mut lookup_publisher : Int32?
   mut lookup_index : @publication.PublicationContract?
   mut lookup_identity : String?
   mut lookup_failed : Bool
@@ -59,10 +59,10 @@ priv struct StoredPublication {
 
 ///|
 fn stored_publication_output(
-  source : Int,
-  preflight : Int,
+  source : Int32,
+  preflight : Int32,
   file : StoredFilePublicationCapture?,
-  saved_effect? : StoredSavedEffectPublicationPreflight? = None,
+  saved_effect~ : StoredSavedEffectPublicationPreflight? = None,
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue],
   slot : @buffers.BufferSlot,
 ) -> StoredPublication {
@@ -125,7 +125,7 @@ fn stored_publication_output(
 
 ///|
 // Model uses its retained semantic preflight and commit projection.
-fn publication_has_model_source(value : Instance, source : Int) -> Bool {
+fn publication_has_model_source(value : Instance, source : Int32) -> Bool {
   value.run_invocations.get(source)
   is Some({ model_issuance: Some({ binding: Some(_), .. }), .. })
 }
@@ -133,24 +133,24 @@ fn publication_has_model_source(value : Instance, source : Int) -> Bool {
 ///|
 pub fn reserve_publication(
   nonce : Int64,
-  source : Int,
-  input : Int,
-  physical_ticket : Int,
+  source : Int32,
+  input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.copies.get(input) is Some((input_slot, physical)) else {
     return -2
   }
   let (preflight, file, saved_effect) = if value.run_invocations.get(source)
     is Some(
-      { closing: false, produced: true, invocation: Some(_), compute, .. }
+      { closing: false, produced: true, invocation: Some(_), compute, .. },
     ) {
     guard compute_publication_preflight(value, compute)
       is Some((preflight, prepared)) &&
       prepared.origin
       is ComputePublicationPreflight(
-        { source: original, prepared: Some(_), .. }
+        { source: original, prepared: Some(_), .. },
       ) &&
       original == source &&
       !prepared.closing &&
@@ -247,7 +247,7 @@ fn publication_current(
   value : Instance,
   record : StoredPublication,
   account : @authorization.AdmittedAccountConfiguration,
-  pending_confirmation? : Bool = false,
+  pending_confirmation~ : Bool = false,
 ) -> Bool {
   if record.file is Some(file) {
     return !pending_confirmation &&
@@ -292,9 +292,9 @@ fn publication_current(
 ///|
 pub fn prepare_resolved_effect_publication(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
     record.saved_effect is Some(effect) &&
@@ -309,7 +309,7 @@ fn prepare_wait_publication_capture(
   value : Instance,
   record : StoredPublication,
   current : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if record.file is Some(file) {
     return prepare_sdk_file_publication_capture(
       value,
@@ -327,7 +327,7 @@ fn prepare_wait_publication_capture(
         closing: false,
         origin: ComputePublicationPreflight({ prepared: Some(preflight), .. }),
         ..
-      }
+      },
     ) else {
     return -2
   }
@@ -365,7 +365,7 @@ fn prepare_wait_publication_capture(
     is Err(_) {
     return -32
   }
-  let handles : Array[Int] = []
+  let handles : Array[Int32] = []
   for result in results {
     guard @decode.int32(result) is Ok(result_handle) &&
       !handles.contains(result_handle) &&
@@ -379,7 +379,7 @@ fn prepare_wait_publication_capture(
           pending: false,
           issue: None,
           ..
-        }
+        },
       ) &&
       value.tasks.get(task) is Some({ compute: result_compute, .. }) &&
       result_compute == compute else {
@@ -436,7 +436,7 @@ fn prepare_wait_publication_capture(
 fn publication_capture_input(
   value : Instance,
   cursor : @decode.Cursor,
-) -> Result[(Array[@decode.Cursor], Int, Int), Int] {
+) -> Result[(Array[@decode.Cursor], Int32, Int32), Int32] {
   guard @decode.closed_object(cursor, [
       "results", "max_work", "max_workspace_slots",
     ])
@@ -461,8 +461,8 @@ fn advance_publication_owner(
   value : Instance,
   record : StoredPublication,
   account : @authorization.AdmittedAccountConfiguration,
-  quantum : Int,
-) -> Result[(Bool, Int), Int] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), Int32] {
   if record.file is Some(file) {
     return advance_sdk_file_publication_capture(
       value, record, file, account, quantum,
@@ -560,7 +560,7 @@ fn publication_capture_current_status(
   value : Instance,
   record : StoredPublication,
   account : @authorization.AdmittedAccountConfiguration,
-) -> Int {
+) -> Int32 {
   if record.file is Some(file) {
     sdk_file_capture_publication_current(value, record, file, account)
   } else if publication_current(value, record, account) {
@@ -573,9 +573,9 @@ fn publication_capture_current_status(
 ///|
 pub fn advance_wait_publication_capture(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-  quantum : Int,
+  handle : Int32,
+  current_configuration : Int32,
+  quantum : Int32,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
@@ -613,7 +613,7 @@ pub fn advance_wait_publication_capture(
   }
   // File capture keeps its original work bound while sharing the Wait entry.
   let quantum = if record.file is Some(_) {
-    Int::min(quantum, 1024)
+    Int32::min(quantum, 1024)
   } else {
     quantum
   }
@@ -646,8 +646,8 @@ fn advance_publication_capture(
   value : Instance,
   record : StoredPublication,
   account : @authorization.AdmittedAccountConfiguration,
-  quantum : Int,
-) -> Result[(Bool, Int), Int] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), Int32] {
   let (done, work) = match
     advance_publication_owner(value, record, account, quantum) {
     Ok(progress) => progress
@@ -680,7 +680,7 @@ fn advance_publication_capture(
 
 ///|
 /// Total charged work across capture, commit preparation and observation.
-pub fn publication_work(nonce : Int64, handle : Int) -> Int64 {
+pub fn publication_work(nonce : Int64, handle : Int32) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) else {
     return -2L
@@ -712,7 +712,7 @@ fn finish_publication_capture_output(
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   account : @authorization.AdmittedAccountConfiguration,
-) -> Int {
+) -> Int32 {
   match capture.finish() {
     Ok(captured) => record.captured = Some(captured)
     Err(_) => {
@@ -778,7 +778,7 @@ fn finish_publication_capture_output(
 fn file_publication_output_read_status(
   value : Instance,
   record : StoredPublication,
-) -> Int {
+) -> Int32 {
   if record.file is None && record.saved_effect is None {
     return 0
   }
@@ -795,7 +795,7 @@ fn file_publication_output_read_status(
 }
 
 ///|
-pub fn publication_length(nonce : Int64, handle : Int) -> Int {
+pub fn publication_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) else {
     return -2
@@ -813,7 +813,7 @@ pub fn publication_length(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Release only the completed wire projection. Original Receipt, Captured Run,
 /// Result pins, preflight and input borrow remain under their existing Owners.
-pub fn retire_publication_output(nonce : Int64, handle : Int) -> Int {
+pub fn retire_publication_output(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) else {
     return -2
@@ -837,7 +837,7 @@ pub fn retire_publication_output(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_publication(nonce : Int64, handle : Int) -> Int {
+pub fn close_publication(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) else {
     return -2

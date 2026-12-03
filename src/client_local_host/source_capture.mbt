@@ -98,7 +98,7 @@ fn source_capture_descriptor_wire(
 fn source_capture_descriptor_number(
   value : @identity.CanonicalValue,
   name : String,
-) -> Int? {
+) -> Int32? {
   guard @identity.object_field(value, name) is Some(Number(number)) &&
     number >= 0 &&
     number <= 2147483647.0 else {
@@ -188,7 +188,7 @@ pub fn read_client_source_capture_descriptor(
 pub fn client_source_capture_schema_columns(
   source : @query.CapturedInputSource,
   requirement : @planning.QueryRequirement,
-) -> Int? {
+) -> Int32? {
   let original = @planning.query_material_owner(
     @planning.query_requirement_material(requirement),
   )
@@ -203,7 +203,7 @@ pub fn client_source_capture_schema_columns(
 // Descriptor DATA and row contents cannot enlarge it.
 fn query_source_capture_schema_columns(
   requirement : @planning.QueryRequirement,
-) -> Int? {
+) -> Int32? {
   let original = @planning.query_material_owner(
     @planning.query_requirement_material(requirement),
   )
@@ -578,7 +578,7 @@ struct ClientAccountedSourceCapture {
   closed : Ref[Bool]
   mut close_requested : Bool
   mut original : @row_source_host.RowRestoredOriginalInput?
-  mut dag : (@strategy.CapturedDAG, Int)?
+  mut dag : (@strategy.CapturedDAG, Int32)?
   mut input_dag : @strategy.CapturedDAG?
   input_custody : (@row_source_host.RowInputAcquisition, @resources.Reservation)?
 }
@@ -595,7 +595,7 @@ pub fn restore_accounted_client_source_capture(
   capacity : ClientInstalledCaptureCapacity,
   custody_available : () -> Bool,
   reference_issuer? : @admitted.ReferenceIssuer,
-  original_input? : (String, String, Array[String])? = None,
+  original_input~ : (String, String, Array[String])? = None,
 ) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue] {
   if @planning.query_requirement_cid(capacity.requirement) !=
     @planning.query_requirement_cid(requirement) ||
@@ -823,7 +823,7 @@ pub fn accounted_client_source_original_read(
 pub fn retain_accounted_client_source_capture_task(
   value : ClientAccountedSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, ClientSourceCaptureIssue] {
   guard !value.close_requested &&
     !value.closed.val &&
@@ -864,7 +864,7 @@ pub fn accounted_client_source_capture_cleanup_pending(
 ///|
 pub fn close_accounted_client_source_capture(
   value : ClientAccountedSourceCapture,
-  quantum? : Int = 64,
+  quantum~ : Int32 = 64,
 ) -> Bool {
   if !value.close_requested {
     value.close_requested = true

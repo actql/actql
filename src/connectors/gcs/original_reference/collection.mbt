@@ -3,23 +3,24 @@
 
 ///|
 pub(all) struct CollectionReferenceLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_work : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CollectionReferenceIssue {
   InvalidLimits
   ForeignSelection
   CapacityExceeded
   ReferenceRejected(@admitted.ReferenceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ComparisonBudget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|

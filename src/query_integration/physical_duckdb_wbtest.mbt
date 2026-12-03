@@ -1,7 +1,7 @@
 ///|
 fn captured_graph_duckdb_start(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   transport : FixedComputeTestTransport,
 ) -> @duckdb_driver.CapturedDuckDBTask raise {
   captured_graph_duckdb_try_start(run, task, transport).unwrap()
@@ -10,10 +10,10 @@ fn captured_graph_duckdb_start(
 ///|
 fn captured_graph_duckdb_try_start(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   transport : FixedComputeTestTransport,
-  transfer_bytes? : Int64 = 100000L,
-  execution_bytes? : Int64 = 1000000L,
+  transfer_bytes~ : Int64 = 100000L,
+  execution_bytes~ : Int64 = 1000000L,
   generated? : @execution.GeneratedSequence,
   retained_storage? : (Int64, () -> Bool),
 ) -> Result[@duckdb_driver.CapturedDuckDBTask, @strategy.RunIssue] raise {
@@ -81,7 +81,7 @@ fn captured_graph_duckdb_try_start(
 ///|
 fn captured_graph_duckdb_receive(
   attempt : @duckdb_driver.CapturedDuckDBTask,
-  task : Int,
+  task : Int32,
 ) -> Unit {
   let attempt = @duckdb_driver.captured_duckdb_attempt(attempt)
   @duckdb_compute.begin_duckdb_compute_result(attempt, [("id", @duckdb.Float64)]).unwrap()

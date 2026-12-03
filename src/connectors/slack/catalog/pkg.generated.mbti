@@ -21,19 +21,21 @@ pub fn close_slack_message_replies(SlackMessageReplies) -> Unit
 
 pub fn coalesce_slack_message_originals(SlackMessageHistory, Array[SlackMessageReplies], SlackMessageProjectionLimits) -> Result[SlackMessageProjection, SlackMessagePageIssue]
 
+pub fn coalesce_slack_message_originals_view(SlackMessageHistory, ArrayView[SlackMessageReplies], SlackMessageProjectionLimits) -> Result[SlackMessageProjection, SlackMessagePageIssue]
+
 pub fn next_slack_message_history_request(SlackMessageHistory, SlackMessagePage) -> Result[SlackMessageHistoryRequest?, SlackMessagePageIssue]
 
 pub fn next_slack_message_replies_request(SlackMessageReplies, SlackMessageRepliesPage) -> Result[SlackMessageRepliesRequest?, SlackMessagePageIssue]
 
 pub fn prepare_slack_command_request(SlackCommandKind, @value_admission.CheckedValue, String, String?, SlackCommandRequestLimits) -> Result[SlackCommandRequest, SlackCommandRequestIssue]
 
-pub fn prepare_slack_message_history(String, SlackMessagePageLimits, Int) -> Result[SlackMessageHistory, SlackMessagePageIssue]
+pub fn prepare_slack_message_history(String, SlackMessagePageLimits, Int32) -> Result[SlackMessageHistory, SlackMessagePageIssue]
 
-pub fn prepare_slack_message_history_from_channel(SlackChannelListPage, Int, SlackMessagePageLimits, Int) -> Result[SlackMessageHistory, SlackMessagePageIssue]
+pub fn prepare_slack_message_history_from_channel(SlackChannelListPage, Int32, SlackMessagePageLimits, Int32) -> Result[SlackMessageHistory, SlackMessagePageIssue]
 
-pub fn prepare_slack_message_history_window(String, String?, String?, SlackMessagePageLimits, Int) -> Result[SlackMessageHistory, SlackMessagePageIssue]
+pub fn prepare_slack_message_history_window(String, String?, String?, SlackMessagePageLimits, Int32) -> Result[SlackMessageHistory, SlackMessagePageIssue]
 
-pub fn prepare_slack_message_replies(SlackMessagePage, Int, SlackMessageRepliesLimits) -> Result[SlackMessageReplies, SlackMessagePageIssue]
+pub fn prepare_slack_message_replies(SlackMessagePage, Int32, SlackMessageRepliesLimits) -> Result[SlackMessageReplies, SlackMessagePageIssue]
 
 pub fn project_slack_channel_list(Bytes, SlackChannelListLimits) -> Result[SlackChannelListPage, SlackChannelListIssue]
 
@@ -43,7 +45,7 @@ pub fn project_slack_message_page(Bytes, String, SlackMessagePageLimits) -> Resu
 
 pub fn project_slack_user_list(Bytes, SlackUserListLimits) -> Result[SlackUserListPage, SlackUserListIssue]
 
-pub fn project_slack_workspace_identity(Bytes, Int, Int, Int, Int) -> Result[SlackWorkspaceIdentity, SlackUserListIssue]
+pub fn project_slack_workspace_identity(Bytes, Int32, Int32, Int32, Int32) -> Result[SlackWorkspaceIdentity, SlackUserListIssue]
 
 pub fn slack_channel_list_column_names() -> Array[String]
 
@@ -51,11 +53,13 @@ pub fn slack_channel_list_facts_wire() -> String
 
 pub fn slack_channel_list_ids(SlackChannelListPage) -> Array[String]
 
-pub fn slack_channel_list_row_count(SlackChannelListPage) -> Int
+pub fn slack_channel_list_row_count(SlackChannelListPage) -> Int32
 
-pub fn slack_channel_list_rows_wire(SlackChannelListPage, Array[String], Int, Int, Int) -> Result[String, SlackChannelListIssue]
+pub fn slack_channel_list_rows_wire(SlackChannelListPage, Array[String], Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
 
-pub fn slack_channel_list_schema_wire(Int, Int, Int) -> Result[String, SlackChannelListIssue]
+pub fn slack_channel_list_rows_wire_view(SlackChannelListPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
+
+pub fn slack_channel_list_schema_wire(Int32, Int32, Int32) -> Result[String, SlackChannelListIssue]
 
 pub fn slack_command_request_body(SlackCommandRequest) -> String
 
@@ -73,7 +77,7 @@ pub fn slack_message_column_names() -> Array[String]
 
 pub fn slack_message_facts_wire() -> String
 
-pub fn slack_message_history_matches_channel(SlackMessageHistory, SlackChannelListPage, Int) -> Bool
+pub fn slack_message_history_matches_channel(SlackMessageHistory, SlackChannelListPage, Int32) -> Bool
 
 pub fn slack_message_history_request_channel(SlackMessageHistoryRequest) -> String
 
@@ -85,27 +89,33 @@ pub fn slack_message_history_request_matches(SlackMessageHistory, SlackMessageHi
 
 pub fn slack_message_history_request_oldest(SlackMessageHistoryRequest) -> String?
 
-pub fn slack_message_history_request_ordinal(SlackMessageHistoryRequest) -> Int
+pub fn slack_message_history_request_ordinal(SlackMessageHistoryRequest) -> Int32
 
 pub fn slack_message_page_ids(SlackMessagePage) -> Array[String]
 
-pub fn slack_message_page_row_count(SlackMessagePage) -> Int
+pub fn slack_message_page_row_count(SlackMessagePage) -> Int32
 
-pub fn slack_message_page_rows_wire(SlackMessagePage, Array[String], Int, Int, Int) -> Result[String, SlackMessagePageIssue]
+pub fn slack_message_page_rows_wire(SlackMessagePage, Array[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
-pub fn slack_message_projection_row_count(SlackMessageProjection) -> Int
+pub fn slack_message_page_rows_wire_view(SlackMessagePage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
-pub fn slack_message_projection_rows_wire(SlackMessageProjection, Array[String], Int, Int, Int) -> Result[String, SlackMessagePageIssue]
+pub fn slack_message_projection_row_count(SlackMessageProjection) -> Int32
 
-pub fn slack_message_replies_matches_original(SlackMessageReplies, SlackMessagePage, Int) -> Bool
+pub fn slack_message_projection_rows_wire(SlackMessageProjection, Array[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
+
+pub fn slack_message_projection_rows_wire_view(SlackMessageProjection, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
+
+pub fn slack_message_replies_matches_original(SlackMessageReplies, SlackMessagePage, Int32) -> Bool
 
 pub fn slack_message_replies_page_has_next(SlackMessageRepliesPage) -> Bool
 
 pub fn slack_message_replies_page_response_sha256(SlackMessageRepliesPage) -> String
 
-pub fn slack_message_replies_page_row_count(SlackMessageRepliesPage) -> Int
+pub fn slack_message_replies_page_row_count(SlackMessageRepliesPage) -> Int32
 
-pub fn slack_message_replies_page_rows_wire(SlackMessageRepliesPage, Array[String], Int, Int, Int) -> Result[String, SlackMessagePageIssue]
+pub fn slack_message_replies_page_rows_wire(SlackMessageRepliesPage, Array[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
+
+pub fn slack_message_replies_page_rows_wire_view(SlackMessageRepliesPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
 pub fn slack_message_replies_request_channel(SlackMessageRepliesRequest) -> String
 
@@ -115,13 +125,13 @@ pub fn slack_message_replies_request_matches(SlackMessageReplies, SlackMessageRe
 
 pub fn slack_message_replies_request_oldest(SlackMessageRepliesRequest) -> String?
 
-pub fn slack_message_replies_request_ordinal(SlackMessageRepliesRequest) -> Int
+pub fn slack_message_replies_request_ordinal(SlackMessageRepliesRequest) -> Int32
 
 pub fn slack_message_replies_request_ts(SlackMessageRepliesRequest) -> String
 
-pub fn slack_message_replies_retained_page_count(SlackMessageReplies) -> Int
+pub fn slack_message_replies_retained_page_count(SlackMessageReplies) -> Int32
 
-pub fn slack_message_schema_wire(Int, Int, Int) -> Result[String, SlackMessagePageIssue]
+pub fn slack_message_schema_wire(Int32, Int32, Int32) -> Result[String, SlackMessagePageIssue]
 
 pub fn slack_user_list_column_names() -> Array[String]
 
@@ -129,17 +139,20 @@ pub fn slack_user_list_facts_wire() -> String
 
 pub fn slack_user_list_ids(SlackUserListPage) -> Array[String]
 
-pub fn slack_user_list_row_count(SlackUserListPage) -> Int
+pub fn slack_user_list_row_count(SlackUserListPage) -> Int32
 
-pub fn slack_user_list_rows_wire(SlackUserListPage, Array[String], Int, Int, Int) -> Result[String, SlackUserListIssue]
+pub fn slack_user_list_rows_wire(SlackUserListPage, Array[String], Int32, Int32, Int32) -> Result[String, SlackUserListIssue]
 
-pub fn slack_user_list_schema_wire(Int, Int, Int) -> Result[String, SlackUserListIssue]
+pub fn slack_user_list_rows_wire_view(SlackUserListPage, ArrayView[String], Int32, Int32, Int32) -> Result[String, SlackUserListIssue]
+
+pub fn slack_user_list_schema_wire(Int32, Int32, Int32) -> Result[String, SlackUserListIssue]
 
 pub fn slack_workspace_identity_matches(SlackWorkspaceIdentity, String) -> Bool
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum SlackChannelListIssue {
   InvalidLimits
   BudgetExceeded
@@ -148,16 +161,16 @@ pub(all) enum SlackChannelListIssue {
   InvalidSelection(String)
   DuplicateChannel
   InvalidCell(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct SlackChannelListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_cursor_bytes : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_cursor_bytes : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 pub struct SlackChannelListPage {
@@ -166,17 +179,19 @@ pub struct SlackChannelListPage {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SlackCommandKind {
   Post
   Reply
   React
   ArchiveChannel
-} derive(Eq, @debug.Debug)
+}
 
 pub struct SlackCommandRequest {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SlackCommandRequestIssue {
   InvalidLimits
   BudgetExceeded
@@ -185,13 +200,13 @@ pub(all) enum SlackCommandRequestIssue {
   InvalidInput
   InvalidField(String)
   TextWouldTruncate
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct SlackCommandRequestLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_value_text_bytes : Int32
 }
 
 pub struct SlackMessageHistory {
@@ -210,6 +225,7 @@ pub struct SlackMessagePage {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SlackMessagePageIssue {
   InvalidLimits
   BudgetExceeded
@@ -222,16 +238,16 @@ pub(all) enum SlackMessagePageIssue {
   HistoryUnavailable
   ForeignRepliesRequest
   InconsistentThread
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct SlackMessagePageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_cursor_bytes : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_cursor_bytes : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 pub struct SlackMessageProjection {
@@ -239,9 +255,9 @@ pub struct SlackMessageProjection {
 }
 
 pub(all) struct SlackMessageProjectionLimits {
-  max_rows : Int
-  max_occurrences : Int
-  max_work : Int
+  max_rows : Int32
+  max_occurrences : Int32
+  max_work : Int32
   comparison : @value_admission.Limits
 }
 
@@ -252,10 +268,10 @@ pub struct SlackMessageReplies {
 pub(all) struct SlackMessageRepliesLimits {
   page : SlackMessagePageLimits
   comparison : @value_admission.Limits
-  max_pages : Int
-  max_total_rows : Int
-  max_total_bytes : Int
-  max_work : Int
+  max_pages : Int32
+  max_total_rows : Int32
+  max_total_bytes : Int32
+  max_work : Int32
 }
 
 pub struct SlackMessageRepliesPage {
@@ -266,6 +282,7 @@ pub struct SlackMessageRepliesRequest {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SlackUserListIssue {
   InvalidLimits
   BudgetExceeded
@@ -274,16 +291,16 @@ pub(all) enum SlackUserListIssue {
   InvalidSelection(String)
   DuplicateUser
   InvalidCell(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct SlackUserListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_cursor_bytes : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_cursor_bytes : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 pub struct SlackUserListPage {

@@ -19,10 +19,10 @@ fn salesforce_row_binding() -> @salesforce_catalog.CatalogObservationBinding {
 
 ///|
 fn salesforce_row_plan(
-  resource? : String = "r",
-  native_type? : String = "int",
-  filterable? : Bool = false,
-  max_soql_bytes? : Int = 100,
+  resource~ : String = "r",
+  native_type~ : String = "int",
+  filterable~ : Bool = false,
+  max_soql_bytes~ : Int32 = 100,
 ) -> @salesforce_catalog.ReadProjection {
   let listing = @salesforce_catalog.project_resource_listing(
     @utf8.encode(
@@ -84,10 +84,10 @@ fn salesforce_row_plan(
 /// This Site's declaration for the fixture Resource `r`, from the same
 /// describe the plans observe; the checked Program reads its SourceView.
 fn salesforce_row_declaration(
-  resource? : String = "r",
-  connector_id? : String = "crm/main",
-  site_generation? : Int = 1,
-  filterable? : Bool = false,
+  resource~ : String = "r",
+  connector_id~ : String = "crm/main",
+  site_generation~ : Int32 = 1,
+  filterable~ : Bool = false,
 ) -> @salesforce_catalog.StaticDeclaration {
   let listing = @salesforce_catalog.project_resource_listing(
     @utf8.encode(

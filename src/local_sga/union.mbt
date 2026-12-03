@@ -9,7 +9,7 @@ priv enum UnionPhase {
 ///|
 priv struct UnionState {
   owner : @lower.BoundPrepared
-  step : Int
+  step : Int32
   checked : @graph_type.CheckedUnion
   subtraction : Bool
   inputs : Array[GraphReadSource]
@@ -17,10 +17,10 @@ priv struct UnionState {
   storage_bytes : Int64
   mut available : () -> Bool
   output_available : () -> Bool
-  mut remaining : Int
-  mut rows_remaining : Int
-  mut bytes_remaining : Int
-  mut fold : Int
+  mut remaining : Int32
+  mut rows_remaining : Int32
+  mut bytes_remaining : Int32
+  mut fold : Int32
   mut phase : UnionPhase
   mut active : UnionFoldPreparation?
   mut accumulator : @storage.Storage?
@@ -50,8 +50,8 @@ pub enum UnionPoll {
 pub fn union_workspace_slots(
   graph : @carrier.Graph,
   limits : @storage.Limits,
-  input_count : Int,
-) -> Int? {
+  input_count : Int32,
+) -> Int32? {
   if input_count < 2 {
     return None
   }
@@ -78,7 +78,7 @@ pub fn union_workspace_slots(
 pub fn union_order_workspace_bytes(
   checked : @graph_type.CheckedUnion,
   limits : @storage.Limits,
-) -> Int? {
+) -> Int32? {
   if limits.max_value_bytes < 0 {
     return None
   }
@@ -108,7 +108,7 @@ pub fn union_order_workspace_bytes(
 ///|
 fn union_step(
   state : UnionState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@graph.Completed, UnionIssue] {
   if @bounded.stop_requested(reader) is Some(reason) {
@@ -120,7 +120,7 @@ fn union_step(
   if state.remaining < 1 {
     return @bounded.Failed(UnionFoldWorkLimit, 0, 0)
   }
-  let budget = Int::min(quantum, state.remaining)
+  let budget = Int32::min(quantum, state.remaining)
   match state.phase {
     PrepareUnionFold => {
       state.remaining -= 1
@@ -322,12 +322,12 @@ fn cleanup_union_state(state : UnionState) -> Bool {
 pub fn start_union_views(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   inputs : Array[@lifecycle.ProducerView],
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[UnionExecution, UnionIssue] {
   guard @lower.sequence_step(sequence, step) is Some(@lower.GraphUnionStep(_)) else {
     return Err(InvalidUnionFold)
@@ -343,12 +343,12 @@ pub fn start_union_views(
 pub fn start_subtraction_views(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   inputs : Array[@lifecycle.ProducerView],
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[UnionExecution, UnionIssue] {
   guard @lower.sequence_step(sequence, step)
     is Some(@lower.GraphSubtractionStep(_)) else {
@@ -365,12 +365,12 @@ pub fn start_subtraction_views(
 pub fn start_graph_composition_views(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   inputs : Array[@lifecycle.ProducerView],
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int?,
+  control_work_limit : Int32?,
 ) -> Result[UnionExecution, UnionIssue] {
   let owner = @lower.sequence_owner(sequence)
   let (prepared, subtraction) = match @lower.sequence_step(sequence, step) {
@@ -411,7 +411,7 @@ pub fn start_graph_composition_views(
     available: () => {
       available() && retained_sources.iter().all(graph_read_available)
     },
-    remaining: Int::min(
+    remaining: Int32::min(
       limits.max_work,
       control_work_limit.unwrap_or(limits.max_work),
     ),
@@ -433,7 +433,7 @@ pub fn start_graph_composition_views(
 ///|
 pub fn advance_union(
   value : UnionExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[UnionPoll, UnionIssue] {
   guard value.token is Some(token) else {
     return Err(UnionExecutionIssue(@bounded.Terminal))

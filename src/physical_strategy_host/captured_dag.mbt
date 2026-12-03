@@ -14,23 +14,23 @@ struct CapturedDAG {
   mut effect_pin_admission : CapturedEffectPinAdmission?
   effect_dependency_outputs : Array[Bool]
   resources : Array[TaskRetention?]
-  join_limits : Array[Array[(Int, Int64)]]
-  interval_search_limits : Array[Array[(Int, Int64)]]
-  asof_search_limits : Array[Array[(Int, Int64)]]
+  join_limits : Array[Array[(Int32, Int64)]]
+  interval_search_limits : Array[Array[(Int32, Int64)]]
+  asof_search_limits : Array[Array[(Int32, Int64)]]
   aggregate_limits : Array[Array[@connector.AggregateOutputCeiling]]
   analytic_envelopes : Array[Array[@connector.AnalyticEnvelope]]
   inputs : Array[Array[@execution.ProducerRead?]]
   supplied : Array[Array[@execution.CapturedRows?]]
   supplied_reads : Array[Array[@execution.SuppliedRelationRead?]]
-  mut running : (Int, TaskExecution)?
+  mut running : (Int32, TaskExecution)?
   executions : Array[TaskExecution?]
   mut resident_environments : Array[ResidentEnvironment]
   mut stopped : Bool
-  mut failure : (Int, RunIssue)?
-  mut generation : Int
+  mut failure : (Int32, RunIssue)?
+  mut generation : Int32
   mut search : SearchLimits?
-  mut revisions : Int
-  mut searched_generation : Int?
+  mut revisions : Int32
+  mut searched_generation : Int32?
   mut searched_resources : SearchResources?
   mut strategy : StrategyRevision?
   mut search_report : Array[StrategyAssessment]
@@ -66,7 +66,7 @@ priv enum CommittedTaskOutput {
 ///|
 fn materialized_task_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> @execution.CompletedOutput? {
   match run.outputs.get(task).bind(value => value) {
     Some(Materialized(output)) => Some(output)
@@ -77,7 +77,7 @@ fn materialized_task_output(
 ///|
 fn managed_task_output_reference(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> @execution.ManagedCompletionReference? {
   match run.outputs.get(task).bind(value => value) {
     Some(Managed(reference)) => Some(reference)
@@ -88,7 +88,7 @@ fn managed_task_output_reference(
 ///|
 fn carrier_managed_task_output_reference(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> @execution.CarrierManagedCompletionReference? {
   match run.outputs.get(task).bind(value => value) {
     Some(CarrierManaged(reference)) => Some(reference)
@@ -119,7 +119,7 @@ pub(all) enum RunIssue {
 /// stricter declaration is safe; a missing, mismatched, or looser one is not.
 fn aggregate_output_limits_satisfied(
   required : Array[@connector.AggregateOutputCeiling],
-  declared : (Int, String, @connector.AggregateOutputUnit) -> Int64?,
+  declared : (Int32, String, @connector.AggregateOutputUnit) -> Int64?,
 ) -> Bool {
   for value in required {
     let step = @connector.aggregate_output_ceiling_step(value)
@@ -137,7 +137,7 @@ fn aggregate_output_limits_satisfied(
 ///|
 fn analytic_envelopes_satisfied(
   required : Array[@connector.AnalyticEnvelope],
-  declared : (Int) -> @connector.AnalyticEnvelope?,
+  declared : (Int32) -> @connector.AnalyticEnvelope?,
 ) -> Bool {
   for selected in required {
     let step = @connector.analytic_envelope_step(selected)
@@ -166,8 +166,8 @@ pub fn open_captured_dag(
   graph : CheckedDAG,
   source : @query.CapturedInputSource,
   ledger : @resources.Ledger,
-  supplied? : Array[@execution.CapturedRows] = [],
-  supplied_reads? : Array[(Int, Int, @execution.SuppliedRelationRead)] = [],
+  supplied~ : Array[@execution.CapturedRows] = [],
+  supplied_reads~ : Array[(Int32, Int32, @execution.SuppliedRelationRead)] = [],
 ) -> Result[CapturedDAG, RunIssue] {
   if graph.captured_prefix_value() != 1 || graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
@@ -180,9 +180,9 @@ pub fn open_captured_dag(
 /// Missing, repeated, substituted or later source slots fail before execution.
 pub fn open_multi_captured_dag(
   graph : CheckedDAG,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
-  supplied? : Array[@execution.CapturedRows] = [],
+  supplied~ : Array[@execution.CapturedRows] = [],
 ) -> Result[CapturedDAG, RunIssue] {
   if graph.captured_prefix_value() < 1 || graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
@@ -247,7 +247,7 @@ pub fn source_input_dag_matches_read(
 pub fn source_input_dag_matches_read_at(
   run : CapturedDAG,
   read : @execution.SuppliedRelationRead,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   !run.stopped &&
   run.graph.captured_prefix_value() == 0 &&
@@ -274,7 +274,7 @@ pub fn source_input_dag_matches_read_at(
 pub fn source_input_dag_retains_completed_read_at(
   run : CapturedDAG,
   read : @execution.SuppliedRelationRead,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   guard !run.stopped &&
     run.graph.captured_prefix_value() == 0 &&
@@ -368,7 +368,7 @@ pub fn open_captured_effect_run_dag(
   checked : CheckedEffectRunDAG,
   source : @query.CapturedInputSource,
   ledger : @resources.Ledger,
-  supplied? : Array[@execution.CapturedRows] = [],
+  supplied~ : Array[@execution.CapturedRows] = [],
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   if checked.computation.graph_value().captured_prefix_value() != 1 {
     return Err(UnsupportedGraph)
@@ -382,9 +382,9 @@ pub fn open_captured_effect_run_dag(
 /// source's task coordinate, identity and retained holdings before Compute.
 pub fn open_multi_captured_effect_run_dag(
   checked : CheckedEffectRunDAG,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
-  supplied? : Array[@execution.CapturedRows] = [],
+  supplied~ : Array[@execution.CapturedRows] = [],
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   if checked.computation.graph_value().captured_prefix_value() < 2 ||
     sources.length() !=
@@ -397,7 +397,7 @@ pub fn open_multi_captured_effect_run_dag(
 ///|
 fn open_effect_run_captures(
   checked : CheckedEffectRunDAG,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
   supplied : Array[@execution.CapturedRows],
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
@@ -431,10 +431,10 @@ fn open_effect_run_captures(
 // one deferred slot. No original graph or Source holding is mutated.
 pub fn open_multi_captured_effect_run_keyed_dag(
   checked : CheckedEffectRunDAG,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
-  task : Int,
-  model_step : Int,
+  task : Int32,
+  model_step : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   let original = checked.computation.graph_value()
@@ -454,9 +454,9 @@ pub fn open_multi_captured_effect_run_keyed_dag(
 /// owns execution; this entry creates no Source observation or permission.
 pub fn open_captured_effect_keyed_source_run_dag(
   checked : CheckedEffectRunDAG,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
-  task : Int,
+  task : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   open_original_effect_keyed_read(
@@ -475,9 +475,9 @@ pub fn open_captured_effect_keyed_source_run_dag(
 fn open_original_effect_keyed_read(
   checked : CheckedEffectRunDAG,
   graph : CheckedDAG,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
-  task : Int,
+  task : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   let mut slot = None
@@ -524,8 +524,8 @@ pub fn captured_effect_run_dag(value : CapturedEffectRunDAG) -> CapturedDAG {
 /// The caller separately binds this DAG's original checked graph and Ledger.
 pub fn captured_effect_keyed_supplied_input_matches(
   run : CapturedDAG,
-  task : Int,
-  input : Int,
+  task : Int32,
+  input : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> Bool {
   guard !run.stopped &&
@@ -560,8 +560,8 @@ pub fn captured_effect_keyed_supplied_input_matches(
 /// This metadata predicate issues neither an execution read nor a new pin.
 pub fn captured_effect_keyed_completed_input_matches(
   value : CapturedEffectRunDAG,
-  task : Int,
-  input : Int,
+  task : Int32,
+  input : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> Bool {
   let run = value.captured
@@ -663,14 +663,14 @@ pub fn captured_effect_run_owner(
 ///|
 /// Retain the checked source occurrence through capture without implying a
 /// live read pin. Physical output availability is checked at each use-site.
-pub fn captured_effect_run_source_count(value : CapturedEffectRunDAG) -> Int {
+pub fn captured_effect_run_source_count(value : CapturedEffectRunDAG) -> Int32 {
   value.checked.computation.sources_count()
 }
 
 ///|
 pub fn captured_effect_run_source_at(
   value : CapturedEffectRunDAG,
-  index : Int,
+  index : Int32,
 ) -> CheckedEffectSourcePort? {
   value.checked.computation.sources_at(index).bind(source => source)
 }
@@ -678,16 +678,16 @@ pub fn captured_effect_run_source_at(
 ///|
 fn open_checked_dag(
   graph : CheckedDAG,
-  captures : Array[(Int, @query.CapturedInputSource)],
+  captures : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
   supplied : Array[@execution.CapturedRows],
-  completed? : Array[(Int, @execution.CompletedOutput)] = [],
-  root_wire_bytes? : Int? = None,
-  supplied_reads? : Array[(Int, Int, @execution.SuppliedRelationRead)] = [],
-  retained_model? : (Int, Int, @execution.CompletedOutput)? = None,
-  retained_models? : Array[(Int, Int, @execution.CompletedOutput)] = [],
-  retained_source_tasks? : Array[(Int, @execution.CompletedOutput)] = [],
-  deferred_keyed? : (Int, Int)? = None,
+  completed~ : Array[(Int32, @execution.CompletedOutput)] = [],
+  root_wire_bytes~ : Int32? = None,
+  supplied_reads~ : Array[(Int32, Int32, @execution.SuppliedRelationRead)] = [],
+  retained_model~ : (Int32, Int32, @execution.CompletedOutput)? = None,
+  retained_models~ : Array[(Int32, Int32, @execution.CompletedOutput)] = [],
+  retained_source_tasks~ : Array[(Int32, @execution.CompletedOutput)] = [],
+  deferred_keyed~ : (Int32, Int32)? = None,
 ) -> Result[CapturedDAG, RunIssue] {
   let count = graph.owners_count()
   if count == 0 {
@@ -746,12 +746,12 @@ fn open_checked_dag(
   let input_counts = Array::makei(count, task => {
     graph.input_counts_at(task).unwrap()
   })
-  let join_limits : Array[Array[(Int, Int64)]] = Array::makei(count, _ => [])
-  let interval_search_limits : Array[Array[(Int, Int64)]] = Array::makei(
+  let join_limits : Array[Array[(Int32, Int64)]] = Array::makei(count, _ => [])
+  let interval_search_limits : Array[Array[(Int32, Int64)]] = Array::makei(
     count,
     _ => [],
   )
-  let asof_search_limits : Array[Array[(Int, Int64)]] = Array::makei(count, _ => {
+  let asof_search_limits : Array[Array[(Int32, Int64)]] = Array::makei(count, _ => {
     []
   })
   let aggregate_limits : Array[Array[@connector.AggregateOutputCeiling]] = Array::makei(
@@ -789,7 +789,7 @@ fn open_checked_dag(
     (retained_task is Some(_) && !retained_models.is_empty()) {
     return Err(ForeignCapture)
   }
-  let retained_tasks : Array[Int] = []
+  let retained_tasks : Array[Int32] = []
   let mut retained_keyed_input = false
   for (task, step, output) in retained_models {
     guard task >= first_task &&
@@ -1228,7 +1228,7 @@ fn open_checked_dag(
 /// fixes which registered realization may enter the existing task lifecycle.
 pub fn select_captured_managed_registration(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   registration : @connector.CapabilityRegistration,
 ) -> Result[Unit, RunIssue] {
   if run.stopped ||
@@ -1314,7 +1314,7 @@ pub fn configure_captured_managed_identity_policy(
 /// value and may reject it, but cannot replace it with process-local defaults.
 pub fn captured_next_managed_obligations(
   run : CapturedDAG,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[@execution.ManagedObligations, @execution.ManagedObligationIssue] {
   guard next_captured_task(run) is Some(task) &&
     run.graph.owners_at(task) is Some(owner) else {
@@ -1419,8 +1419,8 @@ pub fn captured_root_statistics(
 /// Statistics of the independently admitted execution root. An imported
 /// completed output is not a Source capture or acquisition observation.
 pub struct CapturedExecutionRootStatistics {
-  rows : Int
-  canonical_wire_bytes : Int
+  rows : Int32
+  canonical_wire_bytes : Int32
 }
 
 ///|
@@ -1454,7 +1454,10 @@ pub fn captured_dag_graph(run : CapturedDAG) -> CheckedDAG {
 ///|
 /// Exact final port of an admitted Compute task, including before execution.
 /// Captured acquisition is accessed through its source, not this port accessor.
-pub fn captured_task_target(run : CapturedDAG, task : Int) -> @pipeline.Target? {
+pub fn captured_task_target(
+  run : CapturedDAG,
+  task : Int32,
+) -> @pipeline.Target? {
   if task < 0 || task >= run.graph.owners_count() {
     return None
   }
@@ -1467,25 +1470,25 @@ pub fn captured_dag_strategy(run : CapturedDAG) -> StrategyRevision? {
 }
 
 ///|
-fn task_done(run : CapturedDAG, index : Int) -> Bool {
+fn task_done(run : CapturedDAG, index : Int32) -> Bool {
   index < run.graph.captured_prefix_value() || run.done[index]
 }
 
 ///|
 /// Index of the first task requiring Compute; a captured acquisition is
 /// already complete and is never submitted as Compute.
-pub fn captured_compute_first_task(run : CapturedDAG) -> Int {
+pub fn captured_compute_first_task(run : CapturedDAG) -> Int32 {
   run.graph.captured_prefix_value()
 }
 
 ///|
 /// Checked task completion survives release of its retained output port.
-pub fn captured_task_completed(run : CapturedDAG, task : Int) -> Bool {
+pub fn captured_task_completed(run : CapturedDAG, task : Int32) -> Bool {
   task >= 0 && task < run.done.length() && task_done(run, task)
 }
 
 ///|
-pub fn next_captured_task(run : CapturedDAG) -> Int? {
+pub fn next_captured_task(run : CapturedDAG) -> Int32? {
   if !captured_task_control_allows_activation(run) {
     return None
   }
@@ -1495,7 +1498,7 @@ pub fn next_captured_task(run : CapturedDAG) -> Int? {
 ///|
 // Observation of the original readiness remains possible while the control
 // gate is paused. Only execution/preparation entrances use the gated selector.
-fn next_captured_task_ungated(run : CapturedDAG) -> Int? {
+fn next_captured_task_ungated(run : CapturedDAG) -> Int32? {
   if run.stopped || run.running is Some(_) || resident_provision_pending(run) {
     return None
   }
@@ -1511,11 +1514,11 @@ fn next_captured_task_ungated(run : CapturedDAG) -> Int? {
 /// remains attached to pending reads; successful downstream output is independent.
 pub fn captured_task_input(
   run : CapturedDAG,
-  task : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
-  input_index? : Int = 0,
-  data_index? : Int = -1,
+  task : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  input_index~ : Int32 = 0,
+  data_index~ : Int32 = -1,
 ) -> Result[@execution.ProducerRead, RunIssue] {
   if run.stopped {
     return Err(Stopped)
@@ -1627,8 +1630,8 @@ pub fn captured_task_input(
 /// The read remains live only while its receiving task is pending in this Run.
 pub fn captured_supplied_task_input(
   run : CapturedDAG,
-  task : Int,
-  input_index? : Int = 0,
+  task : Int32,
+  input_index~ : Int32 = 0,
 ) -> Result[@execution.SuppliedRelationRead, RunIssue] {
   if run.stopped {
     return Err(Stopped)
@@ -1688,11 +1691,11 @@ pub fn captured_supplied_task_input(
 /// requires Store pin, current authority and resource admission.
 pub fn[T] captured_managed_task_input(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   output : @execution.ManagedCompletedOutput[T],
-  max_entries : Int,
-  max_name_bytes : Int,
-  input_index? : Int = 0,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  input_index~ : Int32 = 0,
 ) -> Result[@execution.ManagedProducerRead[T], RunIssue] {
   if run.stopped {
     return Err(Stopped)
@@ -1781,10 +1784,10 @@ pub fn[T] captured_managed_task_input(
 /// layer verifies only the checked edge and the type-erased use-site proof.
 pub fn captured_carrier_managed_task_input(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   output : @execution.CarrierManagedCompletedOutput,
   carrier_read : @managed_carrier.ProducerReadReference,
-  input_index? : Int = 0,
+  input_index~ : Int32 = 0,
 ) -> Result[@execution.CarrierManagedProducerRead, RunIssue] {
   if run.stopped {
     return Err(Stopped)
@@ -1847,11 +1850,37 @@ pub fn captured_carrier_managed_task_input(
 /// Missing or incomplete topology returns an empty set. Producer zero denotes
 /// the exact Acquisition output; concrete ordinary or managed completions are
 /// still checked independently during preparation.
-pub fn captured_next_managed_producers(run : CapturedDAG) -> Array[Int] {
+pub fn captured_next_managed_producers(run : CapturedDAG) -> Array[Int32] {
+  build_captured_next_managed_producers(
+    run,
+    (count, initial) => Array::make(count, initial),
+    producers => producers.mut_view(),
+  )
+}
+
+///|
+/// The JS bridge needs an actual fixed array backed by the same ordered slots.
+pub fn captured_next_managed_producers_fixed(
+  run : CapturedDAG,
+) -> FixedArray[Int32] {
+  build_captured_next_managed_producers(
+    run,
+    (count, initial) => FixedArray::make(count, initial),
+    producers => producers.mut_view(),
+  )
+}
+
+///|
+fn[Output] build_captured_next_managed_producers(
+  run : CapturedDAG,
+  make : (Int32, Int32) -> Output,
+  view : (Output) -> MutArrayView[Int32],
+) -> Output {
   guard next_captured_task(run) is Some(task) && !run.inputs[task].is_empty() else {
-    return []
+    return make(0, -2)
   }
-  let producers = Array::make(run.inputs[task].length(), -2)
+  let output = make(run.inputs[task].length(), -2)
+  let producers = view(output)
   for edge in run.graph.data_iter() {
     if edge.consumer == task &&
       edge.input >= 0 &&
@@ -1869,19 +1898,20 @@ pub fn captured_next_managed_producers(run : CapturedDAG) -> Array[Int] {
       producers[input.input] = -1
     }
   }
-  if producers.any(producer => producer < -1) {
-    []
-  } else {
-    producers
+  for index in 0..<producers.length() {
+    if producers[index] < -1 {
+      return make(0, -2)
+    }
   }
+  output
 }
 
 ///|
 /// Original checked operation coordinate for one next-task physical input.
 pub fn captured_next_managed_operation_input(
   run : CapturedDAG,
-  input_index : Int,
-) -> (Int, Int)? {
+  input_index : Int32,
+) -> (Int32, Int32)? {
   guard next_captured_task(run) is Some(task) else { return None }
   for edge in run.graph.data_iter() {
     if edge.consumer == task && edge.input == input_index {
@@ -1900,14 +1930,14 @@ pub fn captured_next_managed_operation_input(
 /// Exact checked input-port count for the next managed task. Unlike the
 /// producer list, zero distinguishes a legitimate source-free operation from
 /// an incomplete topology for a task that requires inputs.
-pub fn captured_next_managed_input_count(run : CapturedDAG) -> Int? {
+pub fn captured_next_managed_input_count(run : CapturedDAG) -> Int32? {
   guard next_captured_task(run) is Some(task) else { return None }
   run.graph.input_counts_at(task)
 }
 
 ///|
 /// Compatibility accessor for callers that intentionally support unary tasks.
-pub fn captured_next_managed_producer(run : CapturedDAG) -> Int? {
+pub fn captured_next_managed_producer(run : CapturedDAG) -> Int32? {
   let producers = captured_next_managed_producers(run)
   if producers.length() == 1 {
     Some(producers[0])
@@ -1923,8 +1953,20 @@ pub fn captured_next_managed_producer(run : CapturedDAG) -> Int? {
 /// Checked Effect dependency Results remain owned until explicit release or
 /// Run cleanup; finishing a Compute consumer does not finish that obligation.
 /// This is exact graph liveness, not GC or permission to discard a sink.
-pub fn captured_releasable_managed_producers(run : CapturedDAG) -> Array[Int] {
-  let released = []
+pub fn captured_releasable_managed_producers(run : CapturedDAG) -> Array[Int32] {
+  captured_releasable_managed_producers_into(run, () => [], (released, producer) => {
+    released.push(producer)
+  })
+}
+
+///|
+/// Append the same ordered release selection directly to the caller's collector.
+pub fn[T] captured_releasable_managed_producers_into(
+  run : CapturedDAG,
+  make : () -> T,
+  append : (T, Int32) -> Unit,
+) -> T {
+  let released = make()
   for producer in 1..<run.done.length() {
     if !run.done[producer] ||
       !run.lifetimes[producer].live ||
@@ -1947,7 +1989,7 @@ pub fn captured_releasable_managed_producers(run : CapturedDAG) -> Array[Int] {
       }
     }
     if has_consumer && !needed {
-      released.push(producer)
+      append(released, producer)
     }
   }
   released
@@ -1958,7 +2000,7 @@ pub fn captured_releasable_managed_producers(run : CapturedDAG) -> Array[Int] {
 /// The selected synchronous realization supplies execution, never a backend tag.
 pub fn execute_captured_synchronous_task(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   compute : @connector.SynchronousCompute,
 ) -> Result[Unit, RunIssue] {
   if run.stopped {
@@ -2096,7 +2138,7 @@ pub fn execute_captured_synchronous_task(
 /// Internal completed calculation only, not authority to publish a failed Program.
 pub fn captured_task_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   target : @pipeline.Target,
 ) -> @execution.CompletedOutput? {
   if captured_task_target(run, task) != Some(target) ||
@@ -2116,7 +2158,7 @@ pub fn captured_task_output(
 /// when preparing each downstream use-site.
 pub fn[T] captured_managed_task_output_matches(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   target : @pipeline.Target,
   output : @execution.ManagedCompletedOutput[T],
 ) -> Bool {
@@ -2136,7 +2178,7 @@ pub fn[T] captured_managed_task_output_matches(
 /// grants neither typed payload access nor authority to retain the output.
 pub fn captured_carrier_managed_task_output_matches(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   target : @pipeline.Target,
   output : @execution.CarrierManagedCompletedOutput,
 ) -> Bool {
@@ -2180,7 +2222,11 @@ pub fn stop_captured_dag(run : CapturedDAG) -> Unit {
 }
 
 ///|
-fn fail_captured_task(run : CapturedDAG, task : Int, issue : RunIssue) -> Unit {
+fn fail_captured_task(
+  run : CapturedDAG,
+  task : Int32,
+  issue : RunIssue,
+) -> Unit {
   if run.failure is None {
     run.failure = Some((task, issue))
   }
@@ -2189,7 +2235,7 @@ fn fail_captured_task(run : CapturedDAG, task : Int, issue : RunIssue) -> Unit {
 
 ///|
 /// First primary failure is retained even when later cleanup requests stop again.
-pub fn captured_dag_failure(run : CapturedDAG) -> (Int, RunIssue)? {
+pub fn captured_dag_failure(run : CapturedDAG) -> (Int32, RunIssue)? {
   run.failure
 }
 
@@ -2202,17 +2248,17 @@ pub fn captured_dag_ledger(run : CapturedDAG) -> @resources.Ledger {
 ///|
 /// Host-private execution progress, including changes to retained physical
 /// copies. This is not a semantic identity or permission to reset search.
-pub fn captured_dag_strategy_revision(run : CapturedDAG) -> Int {
+pub fn captured_dag_strategy_revision(run : CapturedDAG) -> Int32 {
   run.revisions
 }
 
 ///|
-pub fn captured_dag_generation(run : CapturedDAG) -> Int {
+pub fn captured_dag_generation(run : CapturedDAG) -> Int32 {
   run.generation
 }
 
 ///|
-fn clear_captured_inputs(run : CapturedDAG, task : Int) -> Unit {
+fn clear_captured_inputs(run : CapturedDAG, task : Int32) -> Unit {
   for port in 0..<run.inputs[task].length() {
     run.inputs[task][port] = None
   }
@@ -2221,7 +2267,7 @@ fn clear_captured_inputs(run : CapturedDAG, task : Int) -> Unit {
 ///|
 fn captured_request_inputs_match(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   request : @connector.FixedComputeRequest,
 ) -> Bool {
   let ports = run.inputs[task]
@@ -2258,7 +2304,7 @@ fn captured_request_inputs_match(
 /// identity check is independent of backend attempt or transport types.
 fn captured_output_inputs_match(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   output : @execution.CompletedOutput,
 ) -> Bool {
   let mixed : Array[@execution.FixedRelationRead] = []
@@ -2299,7 +2345,7 @@ fn captured_output_inputs_match(
 /// the exact producer occurrences retained by the common graph.
 fn captured_mixed_managed_inputs_match(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   inputs : Array[@execution.ManagedInputBinding],
 ) -> Bool {
   if task < captured_compute_first_task(run) ||
@@ -2394,8 +2440,8 @@ fn captured_mixed_managed_inputs_match(
 /// The selected checked limit, not an estimate inferred from input row counts.
 pub fn captured_task_join_output_limit(
   run : CapturedDAG,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
 ) -> Int64? {
   run.join_limits
   .get(task)
@@ -2411,16 +2457,19 @@ pub fn captured_task_join_output_limit(
 }
 
 ///|
-pub fn captured_task_join_output_count(run : CapturedDAG, task : Int) -> Int? {
+pub fn captured_task_join_output_count(
+  run : CapturedDAG,
+  task : Int32,
+) -> Int32? {
   run.join_limits.get(task).map(items => items.length())
 }
 
 ///|
 pub fn captured_task_join_output_at(
   run : CapturedDAG,
-  task : Int,
-  index : Int,
-) -> (Int, Int64)? {
+  task : Int32,
+  index : Int32,
+) -> (Int32, Int64)? {
   run.join_limits.get(task).bind(items => items.get(index)).map(pair => pair)
 }
 
@@ -2428,17 +2477,17 @@ pub fn captured_task_join_output_at(
 /// Selected checked interval-search bounds, retained by exact occurrence.
 pub fn captured_task_interval_search_count(
   run : CapturedDAG,
-  task : Int,
-) -> Int? {
+  task : Int32,
+) -> Int32? {
   run.interval_search_limits.get(task).map(items => items.length())
 }
 
 ///|
 pub fn captured_task_interval_search_at(
   run : CapturedDAG,
-  task : Int,
-  index : Int,
-) -> (Int, Int64)? {
+  task : Int32,
+  index : Int32,
+) -> (Int32, Int64)? {
   run.interval_search_limits
   .get(task)
   .bind(items => items.get(index))
@@ -2447,16 +2496,19 @@ pub fn captured_task_interval_search_at(
 
 ///|
 /// Selected checked as-of-search bounds, retained by exact occurrence.
-pub fn captured_task_asof_search_count(run : CapturedDAG, task : Int) -> Int? {
+pub fn captured_task_asof_search_count(
+  run : CapturedDAG,
+  task : Int32,
+) -> Int32? {
   run.asof_search_limits.get(task).map(items => items.length())
 }
 
 ///|
 pub fn captured_task_asof_search_at(
   run : CapturedDAG,
-  task : Int,
-  index : Int,
-) -> (Int, Int64)? {
+  task : Int32,
+  index : Int32,
+) -> (Int32, Int64)? {
   run.asof_search_limits
   .get(task)
   .bind(items => items.get(index))
@@ -2467,16 +2519,16 @@ pub fn captured_task_asof_search_at(
 /// Selected checked collection limits, retained by exact aggregate occurrence.
 pub fn captured_task_aggregate_output_count(
   run : CapturedDAG,
-  task : Int,
-) -> Int? {
+  task : Int32,
+) -> Int32? {
   run.aggregate_limits.get(task).map(items => items.length())
 }
 
 ///|
 pub fn captured_task_aggregate_output_at(
   run : CapturedDAG,
-  task : Int,
-  index : Int,
+  task : Int32,
+  index : Int32,
 ) -> @connector.AggregateOutputCeiling? {
   run.aggregate_limits.get(task).bind(items => items.get(index))
 }
@@ -2484,8 +2536,8 @@ pub fn captured_task_aggregate_output_at(
 ///|
 pub fn captured_task_aggregate_output_limit(
   run : CapturedDAG,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   aggregate : String,
   unit : @connector.AggregateOutputUnit,
 ) -> Int64? {
@@ -2503,16 +2555,16 @@ pub fn captured_task_aggregate_output_limit(
 ///|
 pub fn captured_task_analytic_envelope_count(
   run : CapturedDAG,
-  task : Int,
-) -> Int? {
+  task : Int32,
+) -> Int32? {
   run.analytic_envelopes.get(task).map(items => items.length())
 }
 
 ///|
 pub fn captured_task_analytic_envelope_at(
   run : CapturedDAG,
-  task : Int,
-  index : Int,
+  task : Int32,
+  index : Int32,
 ) -> @connector.AnalyticEnvelope? {
   run.analytic_envelopes.get(task).bind(items => items.get(index))
 }
@@ -2522,7 +2574,7 @@ pub fn captured_task_analytic_envelope_at(
 /// neither invokes Source availability nor grants a read, dispatch or stop ACK.
 pub fn captured_task_source_original_matches(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   source : @query.CapturedInputSource,
 ) -> Bool {
   task >= 0 &&
@@ -2536,7 +2588,7 @@ pub fn captured_task_source_original_matches(
 /// Physical handoff checks the original opaque capture, not equal rows or CIDs.
 pub fn captured_task_source_matches(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   source : @query.CapturedInputSource,
 ) -> Bool {
   guard captured_task_source_original_matches(run, task, source) &&
@@ -2577,14 +2629,17 @@ fn source_inputs_original_reads(
   graph : CheckedDAG,
   sources : Array[@query.CapturedInputSource],
 ) -> Result[
-  (Array[(Int, Int, @execution.SuppliedRelationRead)], Array[(Int, Int)]),
+  (
+    Array[(Int32, Int32, @execution.SuppliedRelationRead)],
+    Array[(Int32, Int32)],
+  ),
   RunIssue,
 ] {
   if graph.captured_prefix_value() != 0 || graph.source_free_root_value() {
     return Err(ForeignCapture)
   }
   let reads = []
-  let seen : Array[(Int, Int)] = []
+  let seen : Array[(Int32, Int32)] = []
   for source in sources {
     guard @query.captured_source_original_input_read(source) is Some(read) else {
       return Err(ForeignCapture)
@@ -2625,14 +2680,14 @@ pub fn open_source_inputs_effect_run_dag(
   graph : CheckedDAG,
   sources : Array[@query.CapturedInputSource],
   ledger : @resources.Ledger,
-  keyed? : (Int, Int, @execution.SuppliedRelationRead)? = None,
-  models? : Array[(Int, Int, @execution.CompletedOutput)] = [],
-  deferred_keyed? : (Int, Int)? = None,
-  source_results? : Array[
+  keyed~ : (Int32, Int32, @execution.SuppliedRelationRead)? = None,
+  models~ : Array[(Int32, Int32, @execution.CompletedOutput)] = [],
+  deferred_keyed~ : (Int32, Int32)? = None,
+  source_results~ : Array[
     (
-      Int,
+      Int32,
       @execution.GeneratedSequence,
-      Array[(Int, Int, @execution.ProducerRead)],
+      Array[(Int32, Int32, @execution.ProducerRead)],
       @execution.CompletedSegmentInputs,
     ),
   ] = [],
@@ -2676,7 +2731,7 @@ pub fn open_source_inputs_effect_run_dag(
   if reads.length() != graph.supplied_slots_count() {
     return Err(ForeignCapture)
   }
-  let completed_sources : Array[(Int, @execution.CompletedOutput)] = []
+  let completed_sources : Array[(Int32, @execution.CompletedOutput)] = []
   for (task, sequence, inputs, proof) in source_results {
     guard task >= 0 &&
       task < graph_task_count(graph) &&
@@ -2731,8 +2786,8 @@ pub fn open_source_inputs_effect_run_dag(
 /// not been selected or started. Earlier committed task outputs remain intact.
 pub fn bind_captured_effect_completed_keyed_input(
   value : CapturedEffectRunDAG,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> Result[Unit, RunIssue] {
   let run = value.captured
@@ -2773,9 +2828,9 @@ pub fn bind_captured_effect_completed_keyed_input(
 /// retained by this DAG. This predicate grants no new task or input lifetime.
 pub fn captured_effect_keyed_prefix_input_matches(
   value : CapturedEffectRunDAG,
-  task : Int,
-  step : Int,
-  port : Int,
+  task : Int32,
+  step : Int32,
+  port : Int32,
   read : @execution.ProducerRead,
 ) -> Bool {
   let run = value.captured
@@ -2798,8 +2853,8 @@ pub fn captured_effect_keyed_prefix_input_matches(
 // lifetime fence. A completed keyed lookup cannot outlive the Run as a grant.
 fn retain_captured_original_supplied_read(
   run : CapturedDAG,
-  task : Int,
-  port : Int,
+  task : Int32,
+  port : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> Unit {
   let lifetime = run.lifetimes[task]
@@ -2816,8 +2871,8 @@ fn retain_captured_original_supplied_read(
 /// it never changes the managed output inventory or issues another read.
 pub fn captured_pending_task_input_output(
   run : CapturedDAG,
-  task : Int,
-  input : Int,
+  task : Int32,
+  input : Int32,
 ) -> @execution.CompletedOutput? {
   if run.stopped || next_captured_task(run) != Some(task) {
     return None
@@ -2835,7 +2890,7 @@ pub fn captured_pending_task_input_output(
 /// that same bound read before the selected provider can consume it.
 pub fn captured_next_task_has_prepared_input(
   run : CapturedDAG,
-  input : Int,
+  input : Int32,
 ) -> Bool {
   guard !run.stopped && next_captured_task(run) is Some(task) else {
     return false
@@ -2850,10 +2905,10 @@ pub fn captured_next_task_has_prepared_input(
 /// This does not make its expired receiving read usable again.
 pub fn captured_source_input_original_matches(
   run : CapturedDAG,
-  task : Int,
-  input : Int,
+  task : Int32,
+  input : Int32,
   source : @query.CapturedInputSource,
-  after_completion? : Bool = false,
+  after_completion~ : Bool = false,
 ) -> Bool {
   guard !run.stopped &&
     task >= 0 &&

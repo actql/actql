@@ -1,7 +1,7 @@
 ///|
 fn infer_preflight_fixture(
   rows : String,
-  mapping? : String = "{\"field\":\"text\"}",
+  mapping~ : String = "{\"field\":\"text\"}",
 ) -> (InferRowInput, CapturedRows) {
   let producer = bound_pipeline(
     "[{\"values\":{\"schema\":{\"id\":{\"type\":\"string\",\"nullable\":false},\"text\":{\"type\":\"string\",\"nullable\":true},\"secret\":{\"type\":\"string\",\"nullable\":false}},\"rows\":" +
@@ -496,8 +496,8 @@ test "inference mapping shares exact logical work and retained-root budgets" {
           Evaluation(
             1,
             0,
-            { kind: LogicalValue(ValueMeasure(LogicalWorkLimit)), .. }
-          )
+            { kind: LogicalValue(ValueMeasure(LogicalWorkLimit)), .. },
+          ),
         ),
       )
     } else {
@@ -544,8 +544,8 @@ test "inference object intermediates enforce logical limits and keep cancellatio
       Evaluation(
         0,
         0,
-        { kind: LogicalValue(ValueMeasure(WireMeasureFailure)), .. }
-      )
+        { kind: LogicalValue(ValueMeasure(WireMeasureFailure)), .. },
+      ),
     ),
   )
   assert_eq(execution.state.values.length(), 0)

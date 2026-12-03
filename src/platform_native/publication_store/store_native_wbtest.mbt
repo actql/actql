@@ -2,7 +2,7 @@
 #borrow(root)
 extern "C" fn test_fail_root_sync(
   root : @filesystem.Root,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_filesystem_test_fail_root_sync"
 
 ///|
@@ -15,7 +15,7 @@ fn native_payload_request(
   authority : String,
   token : String,
   max_bytes : Int64,
-  row_count? : Int64 = 2L,
+  row_count~ : Int64 = 2L,
 ) -> @payload.PublicationPayloadRequest {
   @payload.prepare_publication_payload_request(
     authority,
@@ -42,7 +42,7 @@ fn native_contract(
 ///|
 fn native_delivery_all(
   stream : PayloadDelivery,
-  chunk_bytes : Int,
+  chunk_bytes : Int32,
 ) -> (String, NativePublicationDeliverySummary) {
   let output : Array[Byte] = []
   while true {
@@ -62,7 +62,7 @@ fn native_delivery_all(
 fn native_payload_fixture(
   label : String,
   capacity_bytes : Int64,
-  max_record_bytes? : Int64 = 65536L,
+  max_record_bytes~ : Int64 = 65536L,
 ) -> (Store, String, @sqlite.Library, String)? {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY")
     is Some(library_path) else {
@@ -278,7 +278,7 @@ test "native publication capacity rejects before payload allocation" {
 #borrow(database)
 extern "C" fn test_payload_admission_lose_commit_reply(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 
 ///|
@@ -1449,7 +1449,7 @@ test "native publication commit is unique durable and restart-visible" {
       32,
     )
     is Err(
-      DeliveryIssuance(@publication.DeliveryIssuanceUnknownResult("missing"))
+      DeliveryIssuance(@publication.DeliveryIssuanceUnknownResult("missing")),
     ),
   )
   let stored_manifest = reopened
@@ -2057,7 +2057,7 @@ test "native publication allocation creation sync failure retains its exact clea
 #borrow(root)
 extern "C" fn test_fail_created_directory_inspect(
   root : @filesystem.Root,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_filesystem_test_fail_created_directory_inspect"
 
 ///|
@@ -2407,7 +2407,7 @@ test "independent Native Store fixtures cannot consume another case retained cap
   }
   let request = native_payload_request(authority, "retained-fixture", 128L)
   let writer = first.begin_payload(request).unwrap()
-  writer.append(Bytes::new(128)).unwrap()
+  writer.append(Bytes::make(128, b'\x00')).unwrap()
   let retained = writer.seal().unwrap()
   assert_eq(first.capacity_usage().unwrap().reserved_bytes, 128L)
   assert_true(first.close().unwrap())

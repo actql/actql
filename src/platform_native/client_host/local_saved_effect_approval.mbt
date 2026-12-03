@@ -285,8 +285,8 @@ fn saved_effect_approval_original_from_fields(
   wire_limits : @checkpoint.WireLimits,
   effect_limits : @host.ClientEffectComputationLimits,
   publication_present : Bool,
-  schema_cursors? : Array[@decode.Cursor] = [],
-  capture_wire? : String? = None,
+  schema_cursors~ : Array[@decode.Cursor] = [],
+  capture_wire~ : String? = None,
 ) -> Result[NativeLocalSavedEffectApprovalOriginal, NativeLocalAdoptionIssue] {
   if epoch_text(fields, "run_definition_wire") !=
     Some(@publication.publication_contract_json(materials.run_definition)) {

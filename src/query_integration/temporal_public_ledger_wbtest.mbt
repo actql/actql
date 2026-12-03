@@ -83,8 +83,8 @@ test "original temporal JSON and SQL retain the installed Host reservation" {
     let ledger = @strategy.captured_dag_ledger(run)
     let count = @strategy.graph_task_count(graph)
     assert_eq(@resources.ledger_limits(ledger).execution_bytes, 536870912L)
-    let operations : Array[@local_driver.LocalManagedDispatchOperations[Int]] = []
-    let outputs : Array[@execution.ManagedCompletedOutput[Int]] = []
+    let operations : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
+    let outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
     let rows : Array[Array[String]] = []
     let lives : Array[Ref[Bool]] = []
     for task in 0..<count {

@@ -3,15 +3,15 @@
 
 ///|
 test "independent create values header: legacy_from" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"original\"}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
   let out = @encode.hashing_writer(10000, 1000, 40)
-  emit_effect_header_semantics(
-    effect_header_at(result.unwrap(), 0).unwrap(),
+  @stage_syntax.emit_effect_header_semantics(
+    @stage_syntax.effect_header_at(result.unwrap(), 0).unwrap(),
     out,
   )
   assert_eq(
@@ -22,15 +22,15 @@ test "independent create values header: legacy_from" {
 
 ///|
 test "independent create values header: legacy_raw_payload" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"payload\":{\"Name\":{\"$param\":\"business_data\"},\"values\":{\"field\":\"opaque_business\"}}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
   let out = @encode.hashing_writer(10000, 1000, 40)
-  emit_effect_header_semantics(
-    effect_header_at(result.unwrap(), 0).unwrap(),
+  @stage_syntax.emit_effect_header_semantics(
+    @stage_syntax.effect_header_at(result.unwrap(), 0).unwrap(),
     out,
   )
   assert_eq(
@@ -41,15 +41,15 @@ test "independent create values header: legacy_raw_payload" {
 
 ///|
 test "independent create values header: field_subset" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"original\"},\"values\":{\"Name\":{\"field\":\"name\"}}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
   let out = @encode.hashing_writer(10000, 1000, 40)
-  emit_effect_header_semantics(
-    effect_header_at(result.unwrap(), 0).unwrap(),
+  @stage_syntax.emit_effect_header_semantics(
+    @stage_syntax.effect_header_at(result.unwrap(), 0).unwrap(),
     out,
   )
   assert_eq(
@@ -60,15 +60,15 @@ test "independent create values header: field_subset" {
 
 ///|
 test "independent create values header: independent_target_values" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"original\"},\"values\":{\"Name\":{\"field\":\"name\"},\"City\":{\"literal\":\"Kyoto\"}}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
   let out = @encode.hashing_writer(10000, 1000, 40)
-  emit_effect_header_semantics(
-    effect_header_at(result.unwrap(), 0).unwrap(),
+  @stage_syntax.emit_effect_header_semantics(
+    @stage_syntax.effect_header_at(result.unwrap(), 0).unwrap(),
     out,
   )
   assert_eq(
@@ -79,15 +79,15 @@ test "independent create values header: independent_target_values" {
 
 ///|
 test "independent create values header: empty_map" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"original\"},\"values\":{}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
   let out = @encode.hashing_writer(10000, 1000, 40)
-  emit_effect_header_semantics(
-    effect_header_at(result.unwrap(), 0).unwrap(),
+  @stage_syntax.emit_effect_header_semantics(
+    @stage_syntax.effect_header_at(result.unwrap(), 0).unwrap(),
     out,
   )
   assert_eq(
@@ -98,15 +98,15 @@ test "independent create values header: empty_map" {
 
 ///|
 test "independent create values header: nullable_literal" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"original\"},\"values\":{\"Name\":{\"literal\":null}}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
   let out = @encode.hashing_writer(10000, 1000, 40)
-  emit_effect_header_semantics(
-    effect_header_at(result.unwrap(), 0).unwrap(),
+  @stage_syntax.emit_effect_header_semantics(
+    @stage_syntax.effect_header_at(result.unwrap(), 0).unwrap(),
     out,
   )
   assert_eq(
@@ -117,15 +117,15 @@ test "independent create values header: nullable_literal" {
 
 ///|
 test "independent create values header: immediate_parameter" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"original\"},\"values\":{\"Name\":{\"literal\":{\"$param\":\"name\"}}}}}}}],\"results\":{},\"params\":{\"name\":{\"type\":\"string\",\"nullable\":false}}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
   let out = @encode.hashing_writer(10000, 1000, 40)
-  emit_effect_header_semantics(
-    effect_header_at(result.unwrap(), 0).unwrap(),
+  @stage_syntax.emit_effect_header_semantics(
+    @stage_syntax.effect_header_at(result.unwrap(), 0).unwrap(),
     out,
   )
   assert_eq(
@@ -136,55 +136,70 @@ test "independent create values header: immediate_parameter" {
 
 ///|
 test "independent create values header: missing_from" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"values\":{\"Name\":{\"literal\":\"one\"}}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
-  assert_eq(effect_header_issue_kind(result.unwrap_err()), InvalidSourceResult)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
+  assert_eq(
+    @stage_syntax.effect_header_issue_kind(result.unwrap_err()),
+    InvalidSourceResult,
+  )
 }
 
 ///|
 test "independent create values header: raw_payload_conflict" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"original\"},\"payload\":{\"Name\":\"one\"},\"values\":{}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
-  assert_eq(effect_header_issue_kind(result.unwrap_err()), InvalidSourceResult)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
+  assert_eq(
+    @stage_syntax.effect_header_issue_kind(result.unwrap_err()),
+    InvalidSourceResult,
+  )
 }
 
 ///|
 test "independent create values header: raw_payload_without_from" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"payload\":{\"Name\":\"one\"},\"values\":{}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
-  assert_eq(effect_header_issue_kind(result.unwrap_err()), InvalidSourceResult)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
+  assert_eq(
+    @stage_syntax.effect_header_issue_kind(result.unwrap_err()),
+    InvalidSourceResult,
+  )
 }
 
 ///|
 test "independent create values header: plain_untyped_value" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"original\"},\"values\":{\"Name\":\"one\"}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
-  assert_eq(effect_header_issue_kind(result.unwrap_err()), InvalidBody)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
+  assert_eq(
+    @stage_syntax.effect_header_issue_kind(result.unwrap_err()),
+    InvalidBody,
+  )
 }
 
 ///|
 test "independent create values header: ambiguous_value_form" {
-  let program = parse(
+  let program = @stage_syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.create_values\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"name\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"name\":\"first\"},{\"name\":\"second\"}]},\"as\":\"original_rows\"}],\"results\":{\"original\":{\"from\":\"original_rows\",\"fields\":[\"name\"]}},\"effects\":{\"save\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"original\"},\"values\":{\"Name\":{\"field\":\"name\",\"literal\":\"one\"}}}}}}],\"results\":{}}",
     limits(),
     format=Json,
   ).unwrap()
-  let result = collect_effect_headers(program, 1, 100)
-  assert_eq(effect_header_issue_kind(result.unwrap_err()), InvalidBody)
+  let result = @stage_syntax.collect_effect_headers(program, 1, 100)
+  assert_eq(
+    @stage_syntax.effect_header_issue_kind(result.unwrap_err()),
+    InvalidBody,
+  )
 }

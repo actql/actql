@@ -1,7 +1,7 @@
 ///|
 pub type ClientNodeValuesPhysicalHeaderReply = Result[
   @publication_host.ClientJournalPhysicalHeader?,
-  Int,
+  Int32,
 ]
 
 ///|
@@ -64,15 +64,15 @@ pub fn client_prepare_node_values_first_write(
   selected_policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
   retention : @publication.PublicationContract,
   publication : @publication_host.ClientLocalNodeValuesPublicationBinding,
-  max_records : Int,
+  max_records : Int32,
   physical_read : ClientNodeSubmissionPhysicalRead,
   physical_header : ClientNodeValuesPhysicalHeaderRead,
-  fund_construction : (Int, Int, Int) -> Bool,
+  fund_construction : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
   infer_materials : @publication_host.ClientLocalNodeInferFirstWriteMaterials?,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesFirstWrite,
-  @publication_host.ClientRunJournalAppendIssue[Int],
+  @publication_host.ClientRunJournalAppendIssue[Int32],
 ] {
   if !current() {
     return Err(@publication_host.Observation(1))
@@ -157,8 +157,8 @@ pub fn client_visit_node_values_first_write_storage(
 
 ///|
 pub type ClientNodeValuesFirstWriteAuthenticate = (
-  ((String, Bytes) -> Bool) -> Result[Unit, Int],
-) -> Result[Unit, Int]
+  ((String, Bytes) -> Bool) -> Result[Unit, Int32],
+) -> Result[Unit, Int32]
 
 ///|
 /// The same pending caller supplies current authorization and its original
@@ -171,7 +171,7 @@ pub fn client_confirm_node_values_first_write(
   with_authentication : ClientNodeValuesFirstWriteAuthenticate,
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   if !current() {
     return Err(1)
   }
@@ -329,20 +329,20 @@ pub fn client_admit_node_values_original(
 ///|
 pub type ClientNodeJournalDecodeFunding = (
   String,
-  Int,
+  Int32,
   Double,
   Double,
-  Int,
-  Int,
+  Int32,
+  Int32,
 ) -> Bool
 
 ///|
 fn client_fund_node_journal_decode(
   stage : String,
-  bytes : Int,
+  bytes : Int32,
   retained : Int64,
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
   fund : ClientNodeJournalDecodeFunding,
 ) -> Bool {
   let words = @publication_host.client_journal_physical_split_word64(
@@ -362,7 +362,7 @@ fn client_fund_node_journal_decode(
 fn client_fund_node_submitted_journal_decode(
   value : @publication_host.ClientSubmittedJournalConstruction,
   fund : ClientNodeJournalDecodeFunding,
-  current? : (() -> Bool)? = None,
+  current~ : (() -> Bool)? = None,
 ) -> Result[Unit, @publication_host.ClientJournalDecodingIssue] {
   let funded = match value {
     @publication_host.SubmittedJournalParse(bytes) =>

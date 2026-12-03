@@ -6,7 +6,7 @@ fn window_group_source_seed() -> String {
 }
 
 ///|
-fn window_group_source_context() -> Context {
+fn window_group_source_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       window_group_source_seed(),
@@ -31,8 +31,8 @@ fn window_group_source_context() -> Context {
 ///|
 fn window_group_source_control(
   aggregates : String,
-  ordered? : Bool = false,
-  parameters? : Bool = false,
+  ordered~ : Bool = false,
+  parameters~ : Bool = false,
 ) -> @program.Program {
   @program.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.window_group\"," +
@@ -229,8 +229,8 @@ test "window aggregate ordering without key evidence remains a common refusal" {
     actual
     is Err(
       BindingPreparation(
-        LocalProgram(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. })))
-      )
+        LocalProgram(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. }))),
+      ),
     ),
   )
 }
@@ -246,8 +246,8 @@ test "window group does not manufacture boundary roles from ordinary fields" {
       with_carrier_program(text, window_group_source_context())
       is Err(
         BindingPreparation(
-          LocalProgram(Pipeline(_, { kind: MissingWindowEvidence, .. }))
-        )
+          LocalProgram(Pipeline(_, { kind: MissingWindowEvidence, .. })),
+        ),
       ),
     )
   }
@@ -280,8 +280,8 @@ test "window group preserves function-specific common refusals" {
     guard actual
       is Err(
         BindingPreparation(
-          LocalProgram(Pipeline(_, { kind: Operation(issue), .. }))
-        )
+          LocalProgram(Pipeline(_, { kind: Operation(issue), .. })),
+        ),
       ) else {
       fail("expected common aggregate refusal")
     }

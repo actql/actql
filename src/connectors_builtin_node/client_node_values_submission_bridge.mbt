@@ -366,7 +366,7 @@ pub fn client_prepare_node_values_preparation_failure(
   intent : @publication_host.ClientSubmittedIntent,
   code : String,
   classification : String,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[(String, String, Double, Double, Bytes), String] {
   let (snapshot, run) = @publication_host.client_local_node_values_submission_originals(
     observed,
@@ -414,7 +414,7 @@ pub fn client_prepare_node_values_ready_write(
   definition_cid : String,
   admitted_low : Double,
   admitted_high : Double,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
   request_observed_at : String,
 ) -> Result[@publication_host.ClientLocalNodeValuesReadyWrite?, String] {
   guard client_node_submission_nonnegative_word64(admitted_low, admitted_high)

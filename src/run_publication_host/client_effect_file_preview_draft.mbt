@@ -16,7 +16,7 @@ pub(all) struct ClientEffectFilePreviewMemberDraft {
   on_item_failure : String
   resource_kind : String
   plan_cid : String?
-  count : Int
+  count : Int32
 }
 
 ///|
@@ -28,7 +28,7 @@ fn[T] project_client_effect_file_preview_member(
   empty : T,
   unexecuted : T,
   text : (String) -> T,
-  integer : (Int) -> T,
+  integer : (Int32) -> T,
   object : (Array[(String, T)]) -> T,
 ) -> T {
   let entries = [
@@ -101,9 +101,9 @@ pub fn emit_client_effect_file_preview_member(
   writer : @encode.Writer,
   fields : ClientEffectFilePreviewMemberDraft,
   pending : String,
-  row_at : (Int) -> @encode.EncodedDocument?,
-  permission_count : Int,
-  permission_at : (Int) -> String?,
+  row_at : (Int32) -> @encode.EncodedDocument?,
+  permission_count : Int32,
+  permission_at : (Int32) -> String?,
 ) -> Unit raise @encode.EncodeFailure {
   let changes : FilePreviewRowEmitter = out => {
     @encode.begin_array(out)
@@ -222,8 +222,8 @@ pub fn emit_client_effect_file_preview_draft(
   writer : @encode.Writer,
   header : ClientEffectFilePreviewDraftHeader,
   authoring : @encode.EncodedDocument,
-  members : Int,
-  emit_member : (Int, @encode.Writer) -> Unit raise @encode.EncodeFailure,
+  members : Int32,
+  emit_member : (Int32, @encode.Writer) -> Unit raise @encode.EncodeFailure,
 ) -> Unit raise @encode.EncodeFailure {
   let context : FilePreviewRowEmitter = out => {
     @encode.emit_document(out, authoring)
@@ -262,7 +262,7 @@ pub fn prepare_client_effect_file_preview_member_draft(
   owner : PreparedClientEffectComputation,
   request : ClientRequestIdentity,
   inputs : @strategy.CapturedEffectInputs,
-  index : Int,
+  index : Int32,
   artifact : ClientEffectLocalResultArtifact,
   identity : ClientEffectLocalIdentity,
   installed_target : String,
@@ -271,10 +271,10 @@ pub fn prepare_client_effect_file_preview_member_draft(
   binding : String,
   resource : String,
   capability : ClientEffectFilePreviewIdentity,
-  rows : Int,
-  max_fields : Int,
+  rows : Int32,
+  max_fields : Int32,
   limits : ClientEffectComputationLimits,
-  before_permissions : (Int) -> Bool,
+  before_permissions : (Int32) -> Bool,
 ) -> Result[(ClientEffectFilePreviewMemberDraft, Array[String]), Unit] {
   guard client_effect_local_identity_matches(identity, owner, index, artifact) &&
     @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) &&

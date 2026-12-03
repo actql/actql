@@ -1,13 +1,14 @@
 ///|
 pub(all) struct RecordValueLimits {
-  max_columns : Int
-  max_name_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_columns : Int32
+  max_name_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordValueIssue {
   InvalidLimits
   BudgetExceeded
@@ -17,7 +18,7 @@ pub(all) enum RecordValueIssue {
   InvalidValue(String)
   DecimalValue(String, @admitted.DecimalTextIssue)
   ValueAdmission(String, @admitted.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CheckedRecordPage {
@@ -29,9 +30,9 @@ pub struct CheckedRecordPage {
 
 ///|
 priv struct RecordValueBudget {
-  mut nodes : Int
-  mut text_bytes : Int
-  depth : Int
+  mut nodes : Int32
+  mut text_bytes : Int32
+  depth : Int32
 }
 
 ///|
@@ -62,7 +63,7 @@ fn record_field_contract(
   settings : AppNumberSettings?,
   limits : RecordValueLimits,
   budget : RecordValueBudget,
-  depth : Int,
+  depth : Int32,
 ) -> Result[@contract.Contract, RecordValueIssue] {
   if budget.nodes <= 0 || depth > budget.depth {
     return Err(BudgetExceeded)
@@ -228,7 +229,7 @@ fn record_value_node(
   field : OriginalRecordField,
   contract : @contract.Contract,
   budget : RecordValueBudget,
-  depth : Int,
+  depth : Int32,
 ) -> Result[@source.Node, RecordValueIssue] {
   let code = field.metadata.code
   let cursor = field.value
@@ -502,7 +503,7 @@ pub fn record_schema_wire(
   settings : AppNumberSettings?,
   names : Array[String],
   limits : RecordValueLimits,
-  max_output_bytes : Int,
+  max_output_bytes : Int32,
 ) -> Result[String, RecordValueIssue] {
   if max_output_bytes <= 0 {
     return Err(InvalidLimits)

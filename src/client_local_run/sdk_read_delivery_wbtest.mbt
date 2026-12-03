@@ -340,7 +340,7 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
   let (key, packet) = sdk_delivery_evidence(fixture)
   fn prepare(
     read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String],
-    read_group : ((Array[(String, String, Int)]) -> Result[
+    read_group : ((Array[(String, String, Int32)]) -> Result[
       Array[Result[@host.ClientJournalPhysicalRow?, String]],
       String,
     ])?,

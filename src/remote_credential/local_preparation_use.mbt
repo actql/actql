@@ -33,7 +33,7 @@ pub fn prepare_local_preparation_credential_use(
   grant : LocalPreparationCredentialGrant,
   use_id : String,
   trusted_now_ms : Int64,
-  used_count : Int,
+  used_count : Int32,
   revoked : Bool,
   current_scope : LocalPreparationCredentialScope,
 ) -> Result[LocalPreparationCredentialUse, RemoteCredentialIssue] {
@@ -83,7 +83,7 @@ pub fn local_preparation_credential_use_cid(
 ///|
 pub fn local_preparation_credential_use_projection(
   value : LocalPreparationCredentialUse,
-) -> (String, String, Int) {
+) -> (String, String, Int32) {
   (value.grant.grant_cid, value.use_id, value.use_ordinal)
 }
 

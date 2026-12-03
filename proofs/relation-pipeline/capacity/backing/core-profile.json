@@ -1,23 +1,19 @@
 {
   "version": "actql-array-core-profile/0.1",
-  "compiler": "v0.10.12+1634b282e (2026-09-07)",
-  "coreArchive": {
-    "url": "https://cli.moonbitlang.com/cores/core-0.10.12%2B1634b282e.tar.gz",
-    "sha256": "784a12ce4e204a3a98a0b704a021f747b916412efacd4dfe2f4e5c27ae183ac1"
-  },
   "sources": {
-    "builtin/array.mbt": "cad203117268520071eff16b3ab7979b91abb66cb5c9546ce45ea53f049c77d5",
-    "builtin/arraycore_js.mbt": "7759c4527d66d86ede682ef62b6d47e0c4816440f4b59c691d5aa64cbc8dab8d",
-    "builtin/arraycore_nonjs.mbt": "5e88d612d2bb93a401fde9a7012db5af26da2999c3daa1bccc461cf5b7039183",
-    "builtin/linked_hash_map.mbt": "79dc35a34946d5a59431e007155a357bb46ebe0049ce8deb90ef9ef0c706f38d"
+    "builtin/array.mbt": "047e1e112c88b6a3dcb49019ac4808777ed128482bc7f7101c82d4996b562e04",
+    "builtin/arrayview.mbt": "7aec4df35f1594960156694864ed50f3029d08f76f7fa0904fa00bcc5fb445b8",
+    "builtin/uninitialized_array.mbt": "eacf76ffc27ce5cf7f2a3c2a9f68b88600c8391d71d27956ab66c258d52171da",
+    "builtin/linked_hash_map.mbt": "1984b0511982bbb8e6e47786e9b138f61f2b8290a6ba3372cc1adde621c2e592",
+    "builtin/deprecated.mbt": "f5dbbcc4989d0a197e01b51d91c18dee22344dbe392c966d85584fb8c80be14a"
   },
   "capacityMeaning": {
-    "js": "visible length; not JavaScript engine backing capacity",
+    "js": "current MoonBit fixed-buffer slot count; JavaScript engine backing bytes remain unspecified",
     "wasm": "current MoonBit fixed-buffer slot count",
     "native": "current MoonBit fixed-buffer slot count"
   },
   "clearMeaning": {
-    "js": "truncate visible elements; engine backing bytes remain unspecified",
+    "js": "set len to zero; preserve buffer and unused references",
     "wasm": "set len to zero; preserve buffer and unused references",
     "native": "set len to zero; preserve buffer and unused references"
   },

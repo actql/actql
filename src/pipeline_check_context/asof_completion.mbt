@@ -1,7 +1,7 @@
 ///|
 /// Compiler selection to journal, not completed input validation.
 pub struct AsOfKeyCompletion {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   step : @pipeline.CheckedStep
   operation : @join.CheckedAsOf
@@ -13,7 +13,7 @@ pub struct AsOfKeyCompletion {
 ///|
 fn asof_key_completion(
   site : OperationRequirementSite,
-  requirement_index : Int,
+  requirement_index : Int32,
 ) -> Result[AsOfKeyCompletion?, OperationResolutionIndexIssue] {
   guard site.requirement
     is @pipeline.AsOfRequirement(JournalAsOfKeyCompletion(side)) else {

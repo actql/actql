@@ -2,22 +2,22 @@
 priv enum ExpressionFrame {
   Expr(Expression)
   Value(@value.Value)
-  Expressions(Array[Expression], Int)
-  Values(@value.FrozenArray[@value.Value], Int)
-  Fields(@value.FrozenArray[(String, @value.Value)], Int)
-  Vectors(@value.FrozenArray[Double], Int)
+  Expressions(Array[Expression], Int32)
+  Values(@value.FrozenArray[@value.Value], Int32)
+  Fields(@value.FrozenArray[(String, @value.Value)], Int32)
+  Vectors(@value.FrozenArray[Double], Int32)
   EndObject
   Op(String)
   CaseWhen(Array[(Expression, Expression)])
   CaseOperand(Expression)
-  Clauses(Array[(Expression, Expression)], Int)
+  Clauses(Array[(Expression, Expression)], Int32)
   ClauseWhen(Expression)
   VectorScoreRest(VectorMetric, Expression)
-  ObjectExpressions(Array[(String, Expression)], Int)
+  ObjectExpressions(Array[(String, Expression)], Int32)
   RegexExtractTail(String?, Expression, Expression)
   PropertyValue(Expression)
-  DecimalDivisionRight(Expression, String, Int, Int)
-  DecimalDivisionTail(String, Int)
+  DecimalDivisionRight(Expression, String, Int32, Int32)
+  DecimalDivisionTail(String, Int32)
 }
 
 ///|

@@ -78,7 +78,7 @@ pub fn graph_traverse_has_endpoint_properties(
 pub fn graph_traverse_endpoint_at(
   value : PreparedGraphTraverse,
   field : @schema.FieldName,
-) -> (Int, Bool)? {
+) -> (Int32, Bool)? {
   guard @graph.traverse_endpoint_property_index(value.checked, field)
     is Some(index) &&
     @graph.traverse_endpoint_property_at(value.checked, index)
@@ -91,9 +91,9 @@ pub fn graph_traverse_endpoint_at(
 ///|
 pub fn graph_traverse_endpoint_position(
   value : PreparedGraphTraverse,
-  index : Int,
-  definition : Int,
-) -> Int? {
+  index : Int32,
+  definition : Int32,
+) -> Int32? {
   @graph.traverse_endpoint_property_position(value.checked, index, definition)
 }
 
@@ -131,7 +131,7 @@ pub fn graph_traverse_output_guard(value : PreparedGraphTraverse) -> Int64? {
 
 ///|
 /// Number of checked literal identities in the start selector.
-pub fn graph_traverse_start_id_count(value : PreparedGraphTraverse) -> Int {
+pub fn graph_traverse_start_id_count(value : PreparedGraphTraverse) -> Int32 {
   @graph.selector_id_count(@graph.traverse_start(value.checked))
 }
 
@@ -152,9 +152,9 @@ pub fn graph_traverse_start_fields(
 ///|
 pub fn graph_traverse_start_property_position(
   value : PreparedGraphTraverse,
-  definition : Int,
-  field : Int,
-) -> Int? {
+  definition : Int32,
+  field : Int32,
+) -> Int32? {
   @graph.selector_property_position(
     @graph.traverse_start(value.checked),
     definition,
@@ -166,7 +166,7 @@ pub fn graph_traverse_start_property_position(
 /// One checked literal start identity in authored order.
 pub fn graph_traverse_start_id_at(
   value : PreparedGraphTraverse,
-  index : Int,
+  index : Int32,
 ) -> @value.CheckedValue? {
   @graph.selector_id_at(@graph.traverse_start(value.checked), index)
 }
@@ -184,7 +184,7 @@ pub fn graph_traverse_start_relation_field(
 
 ///|
 /// Number of exact hop specifications available to the kernel.
-pub fn graph_traverse_hop_count(value : PreparedGraphTraverse) -> Int {
+pub fn graph_traverse_hop_count(value : PreparedGraphTraverse) -> Int32 {
   value.hops.length()
 }
 
@@ -192,7 +192,7 @@ pub fn graph_traverse_hop_count(value : PreparedGraphTraverse) -> Int {
 /// Direction of one checked hop specification.
 pub fn graph_traverse_hop_direction(
   value : PreparedGraphTraverse,
-  index : Int,
+  index : Int32,
 ) -> @graph.Direction? {
   value.hops.get(index).map(hop => @graph.hop_direction(hop.checked))
 }
@@ -201,8 +201,8 @@ pub fn graph_traverse_hop_direction(
 /// Number of edge labels on one hop, preserving absence versus an empty list.
 pub fn graph_traverse_hop_type_count(
   value : PreparedGraphTraverse,
-  index : Int,
-) -> Int? {
+  index : Int32,
+) -> Int32? {
   value.hops.get(index).bind(hop => @graph.hop_type_count(hop.checked))
 }
 
@@ -210,8 +210,8 @@ pub fn graph_traverse_hop_type_count(
 /// One checked edge label in authored order.
 pub fn graph_traverse_hop_type_at(
   value : PreparedGraphTraverse,
-  hop_index : Int,
-  type_index : Int,
+  hop_index : Int32,
+  type_index : Int32,
 ) -> String? {
   value.hops
   .get(hop_index)
@@ -221,7 +221,7 @@ pub fn graph_traverse_hop_type_at(
 ///|
 pub fn graph_traverse_hop_edge_predicate(
   value : PreparedGraphTraverse,
-  index : Int,
+  index : Int32,
 ) -> Expression? {
   value.hops.get(index).bind(hop => hop.edge_predicate)
 }
@@ -229,7 +229,7 @@ pub fn graph_traverse_hop_edge_predicate(
 ///|
 pub fn graph_traverse_hop_node_predicate(
   value : PreparedGraphTraverse,
-  index : Int,
+  index : Int32,
 ) -> Expression? {
   value.hops.get(index).bind(hop => hop.node_predicate)
 }
@@ -237,7 +237,7 @@ pub fn graph_traverse_hop_node_predicate(
 ///|
 pub fn graph_traverse_hop_edge_fields(
   value : PreparedGraphTraverse,
-  index : Int,
+  index : Int32,
 ) -> @carrier.Knowledge? {
   value.hops.get(index).map(hop => @graph.hop_edge_fields(hop.checked))
 }
@@ -245,7 +245,7 @@ pub fn graph_traverse_hop_edge_fields(
 ///|
 pub fn graph_traverse_hop_node_fields(
   value : PreparedGraphTraverse,
-  index : Int,
+  index : Int32,
 ) -> @carrier.Knowledge? {
   value.hops.get(index).map(hop => @graph.hop_node_fields(hop.checked))
 }
@@ -253,10 +253,10 @@ pub fn graph_traverse_hop_node_fields(
 ///|
 pub fn graph_traverse_hop_edge_property_position(
   value : PreparedGraphTraverse,
-  index : Int,
-  definition : Int,
-  field : Int,
-) -> Int? {
+  index : Int32,
+  definition : Int32,
+  field : Int32,
+) -> Int32? {
   value.hops
   .get(index)
   .bind(hop => @graph.hop_edge_property_position(hop.checked, definition, field))
@@ -265,10 +265,10 @@ pub fn graph_traverse_hop_edge_property_position(
 ///|
 pub fn graph_traverse_hop_node_property_position(
   value : PreparedGraphTraverse,
-  index : Int,
-  definition : Int,
-  field : Int,
-) -> Int? {
+  index : Int32,
+  definition : Int32,
+  field : Int32,
+) -> Int32? {
   value.hops
   .get(index)
   .bind(hop => @graph.hop_node_property_position(hop.checked, definition, field))
@@ -287,12 +287,12 @@ pub(all) enum GraphTraverseIssue {
 ///|
 fn prepare_graph_traverse_node(
   owner : BoundPrepared,
-  step_index : Int,
-  max_entries~ : Int,
-  max_name_bytes~ : Int,
+  step_index : Int32,
+  max_entries~ : Int32,
+  max_name_bytes~ : Int32,
   expressions~ : ExpressionLimits,
 ) -> Result[
-  (PreparedGraphTraverse, Int, Int, ExpressionLimits),
+  (PreparedGraphTraverse, Int32, Int32, ExpressionLimits),
   GraphTraverseIssue,
 ] {
   if max_entries < 0 || max_name_bytes < 0 {

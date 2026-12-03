@@ -4,7 +4,7 @@ test "anonymous JOIN positional operand retains its existing named control" {
   let anonymous = "SELECT 0 AS n UNION ALL SELECT l.x + r.k FROM t AS l JOIN r ON l.x = r.k ORDER BY n"
   for source in [named, anonymous] {
     let program = match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -40,7 +40,7 @@ test "positional JOIN operands preserve WITH bindings and multi-JOIN ceilings" {
         [7L],
       ),
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       join_order_context(),
       { ..construction_limits(), max_join_output_rows: 7L, },
@@ -53,7 +53,7 @@ test "positional JOIN operands preserve WITH bindings and multi-JOIN ceilings" {
       .replace(old="r.k = s.k", new="r.k = s.k MAX_OUTPUT_ROWS 7")
       .replace(old="t.x = r.k", new="t.x = r.k MAX_OUTPUT_ROWS 7")
       .replace(old="j.k = r.k", new="j.k = r.k MAX_OUTPUT_ROWS 7")
-    let explicit_program = compile_query_script(
+    let explicit_program = @query_program.compile_query_script(
       @query.parse_query_script(explicit, syntax_limits()).unwrap(),
       join_order_context(),
       { ..construction_limits(), max_join_output_rows: 7L, },
@@ -75,7 +75,7 @@ test "positional JOIN operands preserve WITH bindings and multi-JOIN ceilings" {
 test "anonymous JOIN outputs do not become BY NAME or final range names" {
   let by_name = "SELECT 0 AS n UNION ALL BY NAME SELECT l.x + r.k FROM t AS l JOIN r ON l.x = r.k"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(by_name, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -86,7 +86,7 @@ test "anonymous JOIN outputs do not become BY NAME or final range names" {
     let source = "SELECT 0 AS n UNION ALL SELECT l.x + r.k FROM t AS l JOIN r ON l.x = r.k ORDER BY " +
       field
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),

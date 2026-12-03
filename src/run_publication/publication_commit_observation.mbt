@@ -59,7 +59,7 @@ pub fn PublicationCommitPreparation::begin_observed_commit(
     child.phase = OriginalStored
   }
   view.observed = Some(child)
-  preparation.peak = Int::max(preparation.peak, preparation.live + child.peak)
+  preparation.peak = Int32::max(preparation.peak, preparation.live + child.peak)
   Ok(())
 }
 
@@ -69,22 +69,22 @@ pub fn PublicationCommitPreparation::begin_observed_commit(
 pub fn PublicationCommitPreparation::advance_observed_commit(
   preparation : PublicationCommitPreparation,
   view : PublicationCommitReadView,
-  quantum : Int,
-) -> Result[(Bool, Int), PublicationCommitIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), PublicationCommitIssue] {
   match preparation.read_view_inputs(view) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   guard view.observed is Some(child) else { return Err(CommitEncoding) }
   let result = child.advance(quantum)
-  preparation.peak = Int::max(preparation.peak, preparation.live + child.peak)
+  preparation.peak = Int32::max(preparation.peak, preparation.live + child.peak)
   result
 }
 
 ///|
 /// Bounded progress of a stored publication's two immutable checks.
 pub(all) enum PublicationStoredReadProgress {
-  StoredReadPending(PublicationCommitReadView?, Int)
+  StoredReadPending(PublicationCommitReadView?, Int32)
   StoredReadAwaitingCurrent(PublicationCommitReadView)
   StoredReadRefused(PublicationCommitReadView?, Bool, Bool)
 }
@@ -96,8 +96,8 @@ pub(all) enum PublicationStoredReadProgress {
 pub fn PublicationCommitPreparation::advance_stored_read(
   owner : PublicationCommitPreparation,
   original_view : PublicationCommitReadView?,
-  remaining : Int,
-  per_phase : Int,
+  remaining : Int32,
+  per_phase : Int32,
 ) -> PublicationStoredReadProgress {
   if remaining <= 0 || remaining > per_phase {
     return StoredReadRefused(

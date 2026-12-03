@@ -26,19 +26,19 @@ fn source_member_environment() -> @check.CheckEnvironment raise {
 }
 
 ///|
-fn source_member_context(captured? : Bool = false) -> Context raise {
+fn source_member_context(
+  captured~ : Bool = false,
+) -> @query_program.Context raise {
   let environment = source_member_environment()
-  let prepared = match
-    @check.prepare_source_catalog(environment, {
-      max_work: 1000000,
-      max_bytes: 100000,
-      max_nodes: 10000,
-      max_depth: 100,
-    }) {
-    Ok(prepared) => prepared
-    Err(@check.EnvironmentFailure::References(issue)) =>
+  let prepared = @check.prepare_source_catalog(environment, {
+    max_work: 1000000,
+    max_bytes: 100000,
+    max_nodes: 10000,
+    max_depth: 100,
+  }) catch {
+    @check.EnvironmentFailure::References(issue) =>
       fail("independent Catalog references: " + @debug.to_string(issue.kind))
-    Err(issue) => raise issue
+    issue => raise issue
   }
   let catalog = @check.source_catalog_contracts(prepared)
   let declaration = @wire.admit(
@@ -94,7 +94,7 @@ fn source_member_context(captured? : Bool = false) -> Context raise {
 ///|
 
 ///|
-fn source_member_expected(captured? : Bool = false) -> @program.Program {
+fn source_member_expected(captured~ : Bool = false) -> @program.Program {
   let text = if captured {
     (
       #|{"version":"actql/0.1","id":"fixture.query_pair","stages":[{"id":"capture","inputs":{"objects":{"connector":"crm/main","resource":"r","view":"v"}},"steps":[{"from":"objects","filter":{"literal":true}},{"select":["id","payload"],"as":"aql_capture_0"}],"results":{"source":{"from":"aql_capture_0","fields":["id","payload"]}}},{"id":"main","inputs":{"objects":{"result":{"stage":"capture","result":"source"}}},"steps":[{"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"objects","key":["id"],"labels":[{"name":"Person","properties":{"mode":"columns","columns":[{"from":"id","to":"id"},{"from":"payload","to":"payload"}]}}]}],"edges":[]},"as":"aql_with_graph_1"},{"from":"aql_with_graph_1","match_nodes":{"definition":"N","where":{"literal":true},"bindings":{"identity":"aql_keyed_identity_2"},"fields":["aql_keyed_identity_2","id","payload"],"label":"Person"},"as":"aql_keyed_seeds_3"},{"from":"aql_keyed_seeds_3","derive":{"aql_query_expr_1":{"property":{"name":"score","value":{"field":"payload"}}}}},{"select":["id",{"score":"aql_query_expr_1"}],"as":"aql_script_result"}],"results":{"rows":{"from":"aql_script_result","fields":["id","score"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
@@ -146,8 +146,8 @@ test "Source Graph members retain the real Source and independent Program" {
     Ok(value) => value
     Err(
       @check_context.SourceViewProgramIssue::Program(
-        @stage_results.LocalProgramIssue::Pipeline(stage, issue)
-      )
+        @stage_results.LocalProgramIssue::Pipeline(stage, issue),
+      ),
     ) =>
       fail(
         "independent Source pipeline stage " +
@@ -157,8 +157,8 @@ test "Source Graph members retain the real Source and independent Program" {
       )
     Err(
       @check_context.SourceViewProgramIssue::Program(
-        @stage_results.LocalProgramIssue::Results(stage, issue)
-      )
+        @stage_results.LocalProgramIssue::Results(stage, issue),
+      ),
     ) =>
       fail(
         "independent Source results stage " +
@@ -168,8 +168,8 @@ test "Source Graph members retain the real Source and independent Program" {
       )
     Err(
       @check_context.SourceViewProgramIssue::Program(
-        @stage_results.LocalProgramIssue::Import(stage, issue)
-      )
+        @stage_results.LocalProgramIssue::Import(stage, issue),
+      ),
     ) =>
       fail(
         "independent Source import stage " +
@@ -181,9 +181,9 @@ test "Source Graph members retain the real Source and independent Program" {
       @check_context.SourceViewProgramIssue::Program(
         @stage_results.LocalProgramIssue::Order(
           stage,
-          @relation_results.ResultOrder(issue)
-        )
-      )
+          @relation_results.ResultOrder(issue),
+        ),
+      ),
     ) =>
       fail(
         "independent Source result order stage " +
@@ -215,7 +215,7 @@ test "Source Graph members retain the real Source and independent Program" {
     tail in [
       "SELECT a.id AS id, a.payload.SCORE AS score", "SELECT `A`.`ID` AS id, `A`.`PAYLOAD`.`ScOrE` AS score",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_projection_property_source(tail),
         syntax_limits(),
@@ -261,7 +261,7 @@ test "Source Graph member binding checks a derived nullable parameter receiver" 
     parameter_declarations: Some(declarations),
   }
   for spelling in ["score", "SCORE", "`ScOrE`"] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(
         "WITH projected AS (SELECT id, @p AS payload FROM objects), g AS (GRAPH (NODE TABLES (projected AS N KEY (id) LABEL Person PROPERTIES (id, payload)))) FROM GRAPH g |> MATCH WALK (a:Person) |> SELECT a.id AS id, a.payload." +
         spelling +
@@ -286,7 +286,7 @@ test "Source member Context rejects a foreign generation or ModelTask owner" {
       max_bytes: 100000,
       max_nodes: 10000,
       max_depth: 100,
-    }).unwrap(),
+    }),
   )
   let cid = @environment.cid(wire)
   let context = @frontend.bind_query_context(
@@ -341,7 +341,7 @@ test "Source member Context rejects a foreign generation or ModelTask owner" {
 
 ///|
 test "Source member binding retains the expression work refusal" {
-  let result = compile_query_script(
+  let result = @query_program.compile_query_script(
     @query.parse_query_script(
       graph_projection_property_source("SELECT a.payload.SCORE AS score"),
       syntax_limits(),
@@ -396,10 +396,10 @@ test "Source object capture retains the common unresolved-order refusal" {
         @stage_results.LocalProgramIssue::Order(
           0,
           @relation_results.ResultOrder(
-            { kind: @relation_results.UnresolvedOrder, .. }
-          )
-        )
-      )
+            { kind: @relation_results.UnresolvedOrder, .. },
+          ),
+        ),
+      ),
     ),
   )
 }
@@ -451,9 +451,9 @@ test "authored public Source Graph control retains captured inputs and nullable 
       @check_context.SourceViewProgramIssue::Program(
         @stage_results.LocalProgramIssue::Order(
           stage,
-          @relation_results.ResultOrder(issue)
-        )
-      )
+          @relation_results.ResultOrder(issue),
+        ),
+      ),
     ) =>
       fail(
         "authored Source control Result order stage " +
@@ -463,8 +463,8 @@ test "authored public Source Graph control retains captured inputs and nullable 
       )
     Err(
       @check_context.SourceViewProgramIssue::Program(
-        @stage_results.LocalProgramIssue::Pipeline(stage, issue)
-      )
+        @stage_results.LocalProgramIssue::Pipeline(stage, issue),
+      ),
     ) =>
       fail(
         "authored Source control pipeline stage " +

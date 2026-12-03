@@ -3,7 +3,7 @@
 // owner and the existing publication/start claim must both still be current.
 fn sdk_file_source_current(
   value : Instance,
-  start : Int,
+  start : Int32,
 ) -> Result[
   (
     StoredPhysicalStart,
@@ -12,7 +12,7 @@ fn sdk_file_source_current(
     WholeFileJournalOriginal,
     StoredSDKWholeFileSource,
   ),
-  Int,
+  Int32,
 ] {
   guard value.physical_starts.get(start) is Some(custody) &&
     custody.file_managed is Some(managed) &&
@@ -97,12 +97,12 @@ fn sdk_file_source_current(
 // kind-8 claim and managed transfer. Its packet format and output stay intact.
 fn advance_original_file_capture(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   record : StoredOriginalMetadata,
-  start : Int,
-  occurrence : Int,
+  start : Int32,
+  occurrence : Int32,
   wire : Bytes,
-) -> Int {
+) -> Int32 {
   if occurrence != 0 {
     return -20
   }
@@ -172,15 +172,15 @@ fn advance_original_file_capture(
 ///|
 fn reserve_sdk_whole_source_capture(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   record : StoredOriginalMetadata,
-  start : Int,
-  occurrence : Int,
+  start : Int32,
+  occurrence : Int32,
   wire : Bytes,
   source : StoredSDKWholeSourceTransfer,
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> Result[StoredMockEffectCapture, Int] {
+) -> Result[StoredMockEffectCapture, Int32] {
   guard source.capture is None else { return Err(-35) }
   record.invoked = true
   let started_at = @utf8.decode(wire[8:]) catch { _ => return Err(-31) }
@@ -219,12 +219,12 @@ fn reserve_sdk_whole_source_capture(
 ///|
 fn advance_sdk_whole_source_rows(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   record : StoredOriginalMetadata,
   child : StoredMockEffectCapture,
   source : StoredSDKWholeSourceTransfer,
-  require_current : () -> Int,
-) -> Int {
+  require_current : () -> Int32,
+) -> Int32 {
   if source.csv_read is Some(csv) {
     guard csv.capture == handle else { return -35 }
     match csv.phase {
@@ -289,8 +289,8 @@ fn open_sdk_mock_file_rows(
   journal : WholeFileJournalOriginal,
   child : StoredMockEffectCapture,
   original : StoredSDKMockWholeFileSource,
-  handle : Int,
-) -> Int {
+  handle : Int32,
+) -> Int32 {
   let materials = journal.candidate.task_materials.plan
   let (read, _, acquisition, _) = match
     @local_host.begin_installed_managed_whole_source_read(

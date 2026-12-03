@@ -5,11 +5,11 @@
 pub fn client_program_read_model_response_profile(
   wire : String,
   expected_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[
   @check_environment.ModelResponseProfile,
   @check_environment.ModelTaskIssue,
@@ -28,11 +28,11 @@ pub fn client_program_read_model_response_profile(
 #export_name("clientProgramModelResponseProfileTransportMatches")
 pub fn client_program_model_response_profile_transport_matches(
   profile : @check_environment.ModelResponseProfile,
-  request_bytes : Int,
-  response_bytes : Int,
-  chunk_bytes : Int,
-  chunks : Int,
-  header_bytes : Int,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  chunk_bytes : Int32,
+  chunks : Int32,
+  header_bytes : Int32,
 ) -> Bool {
   @check_environment.model_response_profile_transport_matches(
     profile, request_bytes, response_bytes, chunk_bytes, chunks, header_bytes,
@@ -59,7 +59,6 @@ pub fn client_program_bind_model_raw_capture_policy(
 ///|
 /// Project already admitted selection bodies for physical Store availability.
 /// These exact original bytes are data, not a capture or dispatch grant.
-#export_name("clientProgramModelRawSelectionOriginals")
 pub fn client_program_model_raw_selection_originals(
   retention : @publication.CapturedEffectDependencyBody,
   metadata : @publication.CapturedEffectDependencyBody,
@@ -173,14 +172,13 @@ pub fn client_program_register_infer_raw_capture(
 #export_name("clientProgramInferRawCaptureSaveBinding")
 pub fn client_program_infer_raw_capture_save_binding(
   value : @model.ModelRawCaptureSave,
-) -> (String, String, String, String, Int) {
+) -> (String, String, String, String, Int32) {
   @publication.model_raw_response_store_binding(
     @model.model_raw_capture_save_binding(value),
   )
 }
 
 ///|
-#export_name("clientProgramInferRawCaptureSaveOriginals")
 pub fn client_program_infer_raw_capture_save_originals(
   value : @model.ModelRawCaptureSave,
 ) -> Array[(String, String, String)] {
@@ -236,7 +234,32 @@ pub fn client_program_infer_saved_raw_chat_response(
 pub fn client_program_read_reconciled_infer_raw_usage(
   call : @model.ModelPhysicalCall,
   response : @model.ModelPhysicalChatResponse,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), @model.ModelExecutionIssue] {
   @model.advance_model_reconciled_raw_usage(call, response, quantum)
+}
+
+///|
+#export_name("clientProgramModelRawSelectionOriginals")
+pub fn client_program_model_raw_selection_originals__js(
+  js_arg_0 : @publication.CapturedEffectDependencyBody,
+  js_arg_1 : @publication.CapturedEffectDependencyBody,
+  js_arg_2 : @publication.CapturedEffectDependencyBody,
+  js_arg_3 : @publication.CapturedEffectDependencyBody,
+) -> FixedArray[(String, String, String)] {
+  let js_boundary_export_result = client_program_model_raw_selection_originals(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramInferRawCaptureSaveOriginals")
+pub fn client_program_infer_raw_capture_save_originals__js(
+  js_arg_0 : @model.ModelRawCaptureSave,
+) -> FixedArray[(String, String, String)] {
+  let js_boundary_export_result = client_program_infer_raw_capture_save_originals(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
 }

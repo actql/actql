@@ -78,10 +78,10 @@ pub fn[T] managed_fixed_selection_sql(
 /// execution/attempt binding and physical output correspondence.
 pub fn[T] prepare_managed_filter_selection(
   query : ManagedFixedQuery[T],
-  rows : Array[Int],
+  rows : Array[Int32],
   limits : NativeQueryLimits,
-  max_cells : Int,
-  max_work : Int,
+  max_cells : Int32,
+  max_work : Int32,
 ) -> Result[@execution.ManagedViewSelection[T], NativeQueryIssue] {
   if max_cells < 0 || max_work < 0 {
     return Err(InvalidLimits)

@@ -29,7 +29,7 @@ pub fn seal_completed_source_observation(
 // Data codec of the existing completed Source evidence, not a capture issuer.
 // The Row Owner must supply exactly its captured-input order and custody.
 pub(all) struct CompletedFileListingReportRow {
-  row_ordinal : Int
+  row_ordinal : Int32
   resource_ref_cid : String
   version : String?
   reported_media_type : String?
@@ -42,7 +42,7 @@ pub(all) struct CompletedFileListingReportRow {
 /// byte custody, current authority, publication ordering or physical funding.
 pub fn seal_completed_file_listing_observation(
   fields : CompletedSourceObservationBody,
-  row_count : Int,
+  row_count : Int32,
   rows : Array[CompletedFileListingReportRow],
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   if row_count < 0 || row_count != rows.length() {

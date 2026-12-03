@@ -5,7 +5,7 @@ struct DuckDBResidentOutput {
   table_name : String
   query : @duckdb.ResidentQuery
   limits : DuckDBComputeLimits
-  max_sql_bytes : Int
+  max_sql_bytes : Int32
 }
 
 ///|
@@ -17,9 +17,9 @@ pub(all) enum DuckDBResidentOutputIssue {
 ///|
 pub fn prepare_duckdb_resident_output(
   query : @duckdb.FixedQuery,
-  ordinal : Int,
+  ordinal : Int32,
   limits : DuckDBComputeLimits,
-  max_sql_bytes : Int,
+  max_sql_bytes : Int32,
 ) -> Result[DuckDBResidentOutput, @duckdb.NativeQueryIssue] {
   let table_name = "resident_" + ordinal.to_string()
   @duckdb.prepare_resident_query(query, table_name, max_sql_bytes).map(query => {

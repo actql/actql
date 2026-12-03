@@ -160,8 +160,8 @@ fn public_signed64_task_environment() -> @check.CheckEnvironment raise {
 ///|
 fn public_signed64_hero_context(
   environment : @check.CheckEnvironment,
-  kind? : String = "int64",
-) -> Context {
+  kind~ : String = "int64",
+) -> @query_program.Context {
   let scalar = if kind == "decimal" {
     "{\"nullable\":false,\"precision\":19,\"scale\":0,\"type\":\"decimal\"}"
   } else {
@@ -216,7 +216,7 @@ test "public guide Signed64 Task and enum retain original full canonical materia
 }
 
 ///|
-fn public_signed64_query_issue(issue : Issue) -> String {
+fn public_signed64_query_issue(issue : @query_program.Issue) -> String {
   match issue {
     InvalidQuery => "InvalidQuery"
     RangeAliasRequiresRelation => "RangeAliasRequiresRelation"
@@ -319,13 +319,13 @@ test "README SQL Effects preserves Signed64 and enum through actual public Task 
     old="INPUT (notes, active_users, trend)",
     new="ITEM KEY (id) INPUT (notes = notes, active_users = active_users, trend = trend) KEEP (id, notes, active_users, trend)",
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     context,
     construction_limits(),
     update_targets=Some(publication),
   ).unwrap()
-  let expanded = compile(
+  let expanded = @query_program.compile(
     @query.parse_query(explicit, syntax_limits()).unwrap(),
     context,
     construction_limits(),
@@ -353,7 +353,7 @@ test "SQL and AQL Signed64 public INFER use the same checked computation" {
   let aql = "FROM salesforce.accounts AS a |> JOIN snowflake.usage_30d AS u ON a.id=u.account_id |> SELECT a.id AS id, a.description AS notes, u.active_users, u.trend |> INFER `model-task:churn-risk.v1` INPUT (notes, active_users, trend) AS risk |> SELECT id, risk.value.level AS level"
   let prepare = fn(source) raise {
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         context,
         construction_limits(),
@@ -390,7 +390,7 @@ test "public Signed64 INFER refuses Number Decimal and Text inputs without promo
   let environment = public_signed64_task_environment()
   let source = "SELECT a.id AS id, a.description AS notes, u.active_users, u.trend FROM salesforce.accounts AS a JOIN snowflake.usage_30d AS u ON a.id=u.account_id |> INFER `model-task:churn-risk.v1` INPUT (notes, active_users, trend) AS risk"
   for kind in ["number", "decimal", "string"] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       public_signed64_hero_context(environment, kind~),
       construction_limits(),

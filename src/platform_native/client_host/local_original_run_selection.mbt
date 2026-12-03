@@ -39,8 +39,8 @@ fn NativeLocalHostConnection::select_original_run_id(
   principal : String,
   connection : String,
   run_id : String,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue] {
   let reads = operations.map(value => value.reads)
   let scope_result = match capture {
@@ -121,8 +121,8 @@ fn NativeLocalHostConnection::lookup_submitted_run_original_by_id_with_operation
   principal : String,
   connection : String,
   run_id : String,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue] {
   let selected = match
     self.select_original_run_id(

@@ -62,8 +62,8 @@ test "Shortest duties retain both ordered selector occurrences and no TRAIL subs
           is @pipeline.TraverseRequirement(
             ShortestRequirement(
               ResolveShortestResources
-              | ResolveShortestProfile
-            )
+              | ResolveShortestProfile,
+            ),
           ),
         )
         unresolved += 1
@@ -157,7 +157,7 @@ test "keyed traversal checks retain explicit mode and never reuse simple-path la
             site.requirement
             is @pipeline.TraverseRequirement(
               ResolveTraversalResources
-              | ResolveGraphTraversalProfile
+              | ResolveGraphTraversalProfile,
             ),
           )
           unresolved += 1
@@ -261,7 +261,7 @@ test "current TRAIL bindings preserve mode input roles custody and unresolved gu
                 is @pipeline.TraverseRequirement(
                   ResolveTraversalResources
                   | ResolveGraphTraversalProfile
-                  | EnforceTraversalOutputGuard
+                  | EnforceTraversalOutputGuard,
                 ),
               )
               unresolved += 1

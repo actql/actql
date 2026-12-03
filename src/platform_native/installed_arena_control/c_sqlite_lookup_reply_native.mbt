@@ -25,7 +25,7 @@ pub fn start_installed_sqlite_lookup_reply(
 
 ///|
 fn sqlite_lookup_reply(
-  operation : Int,
+  operation : Int32,
   child : InstalledArenaSqliteLookup,
   result : InstalledArenaSqliteDatabaseCall[SqliteDatabaseReplyValue],
 ) -> InstalledArenaSqliteDatabaseReply {

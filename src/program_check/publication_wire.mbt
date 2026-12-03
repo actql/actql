@@ -22,11 +22,11 @@ fn publication_result_subject(definition_cid : String, name : String) -> String 
 // The Unit owns both its definition identity and the selected Result limit.
 fn prepare_publication_row_body(
   unit : BuiltUnit,
-  index : Int,
+  index : Int32,
   host : @host.Witness,
   budget : IdentityBudget,
-  proofs? : Array[ReidentifiedStep]? = None,
-  on_body_preparation? : (() -> Unit)? = None,
+  proofs~ : Array[ReidentifiedStep]? = None,
+  on_body_preparation~ : (() -> Unit)? = None,
 ) -> PreparedPublicationRowBody raise UnitBuildFailure {
   guard unit.publication_rows.get(index) is Some(selected) else {
     raise ForeignOwner

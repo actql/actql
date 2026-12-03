@@ -164,7 +164,7 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
   let installed = @builtin.configured_local_module(
     @builtin.configured_host_modules(host),
   ).unwrap()
-  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int]] = []
+  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
   let output_live = Ref(true)
   let stop_on_output_check = Ref(false)
   let output_current = () => {
@@ -174,7 +174,7 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
     }
     output_live.val
   }
-  let mut available : Array[@local_driver.LocalManagedAvailableOutput[Int]] = [
+  let mut available : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = [
     @local_driver.local_managed_supplied_relation_input(),
     @local_driver.local_managed_supplied_relation_input(),
   ]
@@ -560,9 +560,9 @@ test "Source and Compute attempt inventory refuses checked Int overflow" {
 // existing admitted managed parent, two RowRuns and the same physical host.
 #cfg(target="js")
 fn retained_effect_whole_source_export_control(
-  export_results? : Bool = false,
-  export_public? : Bool = false,
-  verify_provenance? : Bool = false,
+  export_results~ : Bool = false,
+  export_public~ : Bool = false,
+  verify_provenance~ : Bool = false,
 ) -> Unit raise {
   let plan = effect_operation_source_plan_fixture(whole_inputs=true)
   assert_eq(plan.captures.length(), 0)
@@ -1013,7 +1013,7 @@ test "managed Effect public Result keeps its captured pin after a refused bridge
 ///|
 #cfg(target="js")
 fn publication_bridge_quote_test_limits(
-  columns : Int,
+  columns : Int32,
 ) -> @local.LocalImportLimits {
   {
     max_rows: 17,
@@ -1222,10 +1222,10 @@ test "whole Source Effect provenance keeps original supplied inputs outside comp
 // ports remain explicit. Ordinary Table A/B/C is a separate qualification.
 #cfg(target="js")
 fn effect_whole_selected_capture_bytes_fixture(
-  selected_bytes : Int,
-  max_pages? : Int = 3,
-  explicit_small? : Bool = false,
-  initial_only? : Bool = false,
+  selected_bytes : Int32,
+  max_pages~ : Int32 = 3,
+  explicit_small~ : Bool = false,
+  initial_only~ : Bool = false,
 ) -> Unit raise {
   let declaration = @row_source_host.generate_row_declaration(
     "operation-source",

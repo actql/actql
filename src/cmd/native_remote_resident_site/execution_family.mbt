@@ -133,7 +133,7 @@ fn accept_site_dispatch(
   client : @http.Client,
   observation_url : String,
   delegation : @resident.ResidentSiteDelegation,
-  generation : Int,
+  generation : Int32,
   queue : @resident.ResidentAcceptedQueue,
   admission : @resident_host.ResidentRunAdmission,
   configuration : @resident_host.ResidentSourceComputeConfiguration?,
@@ -184,7 +184,7 @@ fn prepare_holder_producer_context(
   admission : @resident_host.ResidentRunAdmission,
   configuration : @resident_host.ResidentSourceComputeConfiguration?,
   delegation : @resident.ResidentSiteDelegation,
-  generation : Int,
+  generation : Int32,
   intent : @remote.RemoteRetainedInputIntent,
   at : String,
 ) -> Result[

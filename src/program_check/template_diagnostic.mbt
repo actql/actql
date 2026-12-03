@@ -28,13 +28,13 @@ fn template_diagnostic_category(
       _,
       UnsupportedOperation(_)
       | PendingExpression(_, _)
-      | PendingOperation(_, _, _)
+      | PendingOperation(_, _, _),
     )
     | Context(_, UnsupportedInputs)
     | Contracts(
       UnsupportedIncoming(_)
       | UnsupportedLocalInputs(_)
-      | UnsupportedTableInputs(_)
+      | UnsupportedTableInputs(_),
     ) => UnsupportedImplementation
     Values(_, _, error) => template_values_diagnostic_category(error)
     Orders(_, error) => template_context_diagnostic_category(error)
@@ -46,7 +46,7 @@ fn template_diagnostic_category(
       )
     Context(
       _,
-      Values(Extension(BudgetExceeded | Arithmetic(ClosureBudgetExceeded)))
+      Values(Extension(BudgetExceeded | Arithmetic(ClosureBudgetExceeded))),
     ) => CompileLimit
     Context(_, Values(InvalidLimits) | Capacity(InvalidLimits)) =>
       InvalidConfiguration

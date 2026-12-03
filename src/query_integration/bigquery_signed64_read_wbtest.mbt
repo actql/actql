@@ -3,9 +3,9 @@ fn bigquery_signed64_fields() -> Array[Json] {
   let fields = bigquery_fields()
   fields[1] = Json::object(
     Map([
-      ("name", "ACTIVE_USERS".to_json()),
-      ("type", "INT64".to_json()),
-      ("mode", "REQUIRED".to_json()),
+      ("name", Json("ACTIVE_USERS")),
+      ("type", Json("INT64")),
+      ("mode", Json("REQUIRED")),
     ]),
   )
   fields
@@ -26,7 +26,7 @@ test "BigQuery Signed64 crosses original checked Source RowRun and capture witho
   let prepared = bigquery_signed64_preparation()
   let body = bigquery_body(
     [
-      bigquery_row("a1", "-9223372036854775808", "down".to_json()),
+      bigquery_row("a1", "-9223372036854775808", Json("down")),
       bigquery_row("a2", "9223372036854775807", Json::null()),
     ],
     schema_fields=Some(fields),
@@ -77,7 +77,7 @@ test "BigQuery Signed64 overflow consumes the original page charge without parti
   let prepared = bigquery_signed64_preparation()
   let body = bigquery_body(
     [
-      bigquery_row("a1", "9007199254740993", "down".to_json()),
+      bigquery_row("a1", "9007199254740993", Json("down")),
       bigquery_row("a2", "9223372036854775808", Json::null()),
     ],
     schema_fields=Some(fields),

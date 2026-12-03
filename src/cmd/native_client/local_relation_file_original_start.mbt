@@ -182,7 +182,7 @@ fn local_execute_original_publish_file_source(
 // Read routing inventory covers the publisher callback; add its per-call
 // wrappers, the fixed SHA state/block/schedule and the nonce and digest buffers.
 // Account for each sample before any new string or growing vector is built.
-fn local_file_generation_capacity(count : Int) -> Int64? {
+fn local_file_generation_capacity(count : Int32) -> Int64? {
   if count <= 0 {
     return None
   }

@@ -29,16 +29,16 @@ fn request_model_module_declaration() -> @row_source_host.RowDeclaration {
 // and Resource admission are explicit component fixtures, not ordinary IO.
 fn request_model_module_fixture(
   captured : Bool,
-  current? : () -> Bool = () => true,
-  original_input? : (
-    ClientRequestPreparation[Array[Int]],
-    Array[Int],
+  current~ : () -> Bool = () => true,
+  original_input~ : (
+    ClientRequestPreparation[Array[Int32]],
+    Array[Int32],
     @publication_host.PreparedClientProgram,
     @environment.ModelExecutionContract,
   )? = None,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   @publication_host.ClientTaskCompilation,
   @publication_host.ClientCompiledRun,
@@ -90,7 +90,7 @@ fn request_model_module_fixture(
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   let compilation = prepare_request_model_compilation(
     parent,
     input,
@@ -98,7 +98,7 @@ fn request_model_module_fixture(
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   // The first real compiled Run/Definition below must already be backed by
   // this SAME capacity, alongside the original Graph and compiler output.
   assert_true(
@@ -171,23 +171,27 @@ test "Model module constructor reserves before factory and retains same module t
     ).unwrap()
     let plan = if captured {
       let original = match
-        prepare_request_model_capture_module(
-          parent,
-          input,
-          request,
-          compiled,
-          definition,
-          compilation,
-          [declaration, declaration],
-          original_row_query_contract_fixture,
-          original_row_evidence_contract_fixture,
-          [4096L, 4096L],
-          [2048L, 2048L],
-          contracts,
-          true,
-          0,
-          factory,
-        ) {
+        (Ok(
+          prepare_request_model_capture_module(
+            parent,
+            input,
+            request,
+            compiled,
+            definition,
+            compilation,
+            [declaration, declaration],
+            original_row_query_contract_fixture,
+            original_row_evidence_contract_fixture,
+            [4096L, 4096L],
+            [2048L, 2048L],
+            contracts,
+            true,
+            0,
+            factory,
+          ),
+        ) catch {
+          issue => Err(issue)
+        }) {
         Ok(value) => value
         Err(ModelSource(@row_source_host.Source(reason))) =>
           fail("original Source: " + @debug.to_string(reason))
@@ -218,7 +222,7 @@ test "Model module constructor reserves before factory and retains same module t
       let original = prepare_request_model_source_free_module(
         parent, input, request, compiled, definition, compilation, contracts, true,
         0, factory,
-      ).unwrap()
+      )
       assert_true(
         parent.program_source_free is Some(same) &&
         physical_equal(same, original),
@@ -291,7 +295,7 @@ test "source-free Model component enters its one module after original input and
         Err(@connector.ComputeUnsupported)
       })
     }),
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   assert_true(backed.val && input_prefix.val is Some(_))
   assert_true(
@@ -321,21 +325,25 @@ test "Model module current refusal enters no factory and preserves original fail
   let calls = Ref(0)
   armed.val = true
   assert_true(
-    prepare_request_model_source_free_module(
-      parent,
-      input,
-      request,
-      compiled,
-      definition,
-      compilation,
-      contracts,
-      true,
-      0,
-      _ => {
-        calls.val += 1
-        []
-      },
-    )
+    (Ok(
+      prepare_request_model_source_free_module(
+        parent,
+        input,
+        request,
+        compiled,
+        definition,
+        compilation,
+        contracts,
+        true,
+        0,
+        _ => {
+          calls.val += 1
+          []
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -368,26 +376,30 @@ test "Model captured module retains original protocol refusal without factory or
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   let calls = Ref(0)
   let invoke = () => {
-    prepare_request_model_capture_module(
-      parent,
-      input,
-      request,
-      compiled,
-      definition,
-      compilation,
-      [declaration, declaration],
-      "{}",
-      original_row_evidence_contract_fixture,
-      [4096L, 4096L],
-      [2048L, 2048L],
-      contracts,
-      true,
-      0,
-      _ => {
-        calls.val += 1
-        []
-      },
-    )
+    Ok(
+      prepare_request_model_capture_module(
+        parent,
+        input,
+        request,
+        compiled,
+        definition,
+        compilation,
+        [declaration, declaration],
+        "{}",
+        original_row_evidence_contract_fixture,
+        [4096L, 4096L],
+        [2048L, 2048L],
+        contracts,
+        true,
+        0,
+        _ => {
+          calls.val += 1
+          []
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
   }
   assert_true(invoke() is Err(ModelSource(@row_source_host.InvalidContracts)))
   let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
@@ -404,7 +416,7 @@ test "Model captured module retains original protocol refusal without factory or
 
 ///|
 test "Model compiler metadata grow refusal keeps emitted artifact on original failed Request before Run issuance" {
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let observed = Ref(false)
   let (parent, input, prepared) = request_model_input_fixture(current=() => {
     if selected.val is Some(owner) &&
@@ -429,17 +441,21 @@ test "Model compiler metadata grow refusal keeps emitted artifact on original fa
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   selected.val = Some(parent)
   assert_true(
-    prepare_request_model_compilation(
-      parent,
-      input,
-      graph,
-      contracts,
-      manifests~,
-      compilation_limits=limits,
-    )
+    (Ok(
+      prepare_request_model_compilation(
+        parent,
+        input,
+        graph,
+        contracts,
+        manifests~,
+        compilation_limits=limits,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   selected.val = None
@@ -492,8 +508,8 @@ test "Model Scope refuses a copied module even with same original compiler and u
 // Exact public Source and installation DATA from the independent packed fixture.
 // Existing component admission supplies this Request; no Model IO is performed.
 fn request_model_guard_distinct_input() -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   @environment.ModelExecutionContract,
 ) raise {
@@ -529,8 +545,7 @@ fn request_model_guard_distinct_input() -> (
     client_local_resource_policy(),
   ).unwrap()
   reserve_request_snapshot(parent, input, document.length().to_int64(), 0L).unwrap()
-  parse_request_query_syntax(parent, input, document, @frontend.Text).unwrap()
-  |> ignore
+  parse_request_query_syntax(parent, input, document, @frontend.Text) |> ignore
   lower_request_published_query(
     parent,
     input,
@@ -538,7 +553,7 @@ fn request_model_guard_distinct_input() -> (
     environment,
     None,
     public_primary=true,
-  ).unwrap()
+  )
   |> ignore
   let child = prepare_request_program_check_preparation(
     parent,
@@ -548,24 +563,24 @@ fn request_model_guard_distinct_input() -> (
     [],
     @publication_host.client_standard_program_preparation_limits().checking,
   ).unwrap()
-  prepare_program_check_input(child).unwrap()
-  prepare_program_check_prelude(child).unwrap() |> ignore
-  prepare_program_check_registry(child).unwrap() |> ignore
-  prepare_program_check_contents(child).unwrap() |> ignore
-  prepare_program_check_references(child).unwrap() |> ignore
-  prepare_program_check_policies(child).unwrap() |> ignore
-  prepare_program_check_values(child).unwrap() |> ignore
-  prepare_program_check_views(child).unwrap() |> ignore
-  prepare_program_check_carriers(child).unwrap() |> ignore
-  prepare_program_check_requests(child).unwrap() |> ignore
-  reconcile_program_check_requests(child).unwrap()
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  prepare_program_check_input(child)
+  prepare_program_check_prelude(child) |> ignore
+  prepare_program_check_registry(child) |> ignore
+  prepare_program_check_contents(child).0.unwrap() |> ignore
+  prepare_program_check_references(child) |> ignore
+  prepare_program_check_policies(child) |> ignore
+  prepare_program_check_values(child) |> ignore
+  prepare_program_check_views(child) |> ignore
+  prepare_program_check_carriers(child) |> ignore
+  prepare_program_check_requests(child) |> ignore
+  reconcile_program_check_requests(child)
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("guard-distinct original checker")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -636,7 +651,7 @@ test "original source-free Model Host preserves the guard-distinct graph and off
       component.val = Some(provider)
       provider
     }),
-  ).unwrap()
+  )
   let selected = original.configuration.unwrap()
   let plan = prepare_installed_mock_model_source_free_plan(
     original, request, compiled, definition, occurrence, graph, effect_model_plan_limits,

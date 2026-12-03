@@ -8,19 +8,19 @@ struct QueryMaterial {
   request_cid : String
   filter_cid : String
   parameter_values_cid : String
-  work : Int
-  bytes : Int
-  nodes : Int
+  work : Int32
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
 pub(all) struct QueryMaterialLimits {
-  max_work : Int
-  max_fields : Int
-  max_parameters : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_fields : Int32
+  max_parameters : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -37,10 +37,10 @@ pub(all) enum QueryMaterialIssue {
 
 ///|
 struct QueryMaterialBudget {
-  mut work : Int
-  mut bytes : Int
-  mut nodes : Int
-  depth : Int
+  mut work : Int32
+  mut bytes : Int32
+  mut nodes : Int32
+  depth : Int32
 }
 
 ///|
@@ -51,7 +51,7 @@ priv suberror QueryMaterialStop {
 ///|
 fn material_spend(
   b : QueryMaterialBudget,
-  work : Int,
+  work : Int32,
 ) -> Unit raise QueryMaterialStop {
   if work < 0 || work > b.work {
     raise QueryMaterialStop(WorkLimit)
@@ -63,7 +63,7 @@ fn material_spend(
 fn material_select_parameter(
   names : Map[String, Unit],
   name : String,
-  limit : Int,
+  limit : Int32,
   budget : QueryMaterialBudget,
 ) -> Unit raise QueryMaterialStop {
   material_spend(budget, 1)
@@ -301,6 +301,6 @@ pub fn query_material_cids(value : QueryMaterial) -> (String, String, String) {
 }
 
 ///|
-pub fn query_material_usage(value : QueryMaterial) -> (Int, Int, Int) {
+pub fn query_material_usage(value : QueryMaterial) -> (Int32, Int32, Int32) {
   (value.work, value.bytes, value.nodes)
 }

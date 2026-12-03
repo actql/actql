@@ -2,23 +2,24 @@
 /// Original Parameter type constructors only, excluding arbitrary default/meta
 /// data. This quantity DATA does not interpret a ParameterType or accept syntax.
 /// The caller separately funds full declaration preflight and actual defaults.
+#derive(Eq, Debug)
 pub(all) struct ParameterReadConstructionGeometry {
-  types : Int
-  arrays : Int
-  objects : Int
-  fields : Int
-  enumerants : Int
-  enumeration_arrays : Int
-  max_view_fields : Int
-  max_identifier_units : Int
+  types : Int32
+  arrays : Int32
+  objects : Int32
+  fields : Int32
+  enumerants : Int32
+  enumeration_arrays : Int32
+  max_view_fields : Int32
+  max_identifier_units : Int32
   work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ParameterQuantityWork {
   mut used : Int64
-  mut max_fields : Int
-  mut max_name : Int
+  mut max_fields : Int32
+  mut max_name : Int32
 }
 
 ///|
@@ -32,11 +33,11 @@ fn parameter_quantity_child(
 ) -> @decode.Cursor? {
   meter.used += 1L
   if @decode.object_length(source) is Some(count) {
-    meter.max_fields = Int::max(meter.max_fields, count)
+    meter.max_fields = Int32::max(meter.max_fields, count)
     for i in 0..<count {
       meter.used += 2L
       let (name, value) = @decode.field_at(source, i).unwrap()
-      meter.max_name = Int::max(meter.max_name, name.length())
+      meter.max_name = Int32::max(meter.max_name, name.length())
       if name == field {
         return Some(value)
       }
@@ -71,7 +72,7 @@ pub fn observe_parameter_read_construction_geometry(
     let mut kind = ""
     if type_source is Some(value) && @decode.is_text(value) {
       kind = @decode.text(value).unwrap()
-      meter.max_name = Int::max(meter.max_name, kind.length())
+      meter.max_name = Int32::max(meter.max_name, kind.length())
     }
     if kind == "array" {
       arrays += 1
@@ -85,11 +86,11 @@ pub fn observe_parameter_read_construction_geometry(
         is Some(children) &&
         @decode.object_length(children) is Some(count) {
         fields += count
-        meter.max_fields = Int::max(meter.max_fields, count)
+        meter.max_fields = Int32::max(meter.max_fields, count)
         for i in 0..<count {
           meter.used += 2L
           let (name, child) = @decode.field_at(children, i).unwrap()
-          meter.max_name = Int::max(meter.max_name, name.length())
+          meter.max_name = Int32::max(meter.max_name, name.length())
           pending.push(child)
         }
       }
@@ -102,7 +103,7 @@ pub fn observe_parameter_read_construction_geometry(
       }
       if parameter_quantity_child(current, "format", meter) is Some(value) &&
         @decode.is_text(value) {
-        meter.max_name = Int::max(
+        meter.max_name = Int32::max(
           meter.max_name,
           @decode.text(value).unwrap().length(),
         )

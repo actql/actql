@@ -1,7 +1,7 @@
 ///|
 pub fn open_root_in_current_read_context_with_custody(
   _path : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[Root, NativeRootOpenFailure] {
   Err({
     original_issue: if diagnostic_ceiling <= 0 {
@@ -16,7 +16,7 @@ pub fn open_root_in_current_read_context_with_custody(
 ///|
 pub fn open_private_root_in_current_read_context_with_custody(
   _path : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[Root, NativeRootOpenFailure] {
   Err({
     original_issue: if diagnostic_ceiling <= 0 {

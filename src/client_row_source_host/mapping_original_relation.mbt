@@ -1,10 +1,10 @@
 ///|
 fn mapping_read_original(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Json, @decode.Cursor, Int, Int), RowMappingIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Json, @decode.Cursor, Int32, Int32), RowMappingIssue] {
   if wire.length() > max_bytes {
     return Err(OutputLimit)
   }
@@ -58,7 +58,7 @@ fn mapping_original_relation(
   resource : String,
   primary_identity : String,
   limits : RowDeclarationLimits,
-  ordered_key? : Array[String]? = None,
+  ordered_key~ : Array[String]? = None,
 ) -> Result[(String, @contract.Contract), RowMappingIssue] {
   if limits.max_bytes <= 0 ||
     limits.max_nodes <= 0 ||

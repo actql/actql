@@ -49,7 +49,7 @@ pub fn prepare_record_update_proposal(
   mapping : RecordUpdateMapping,
   identity : String,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @catalog.RecordWriteLimits,
   limits : @catalog.RecordMutationLimits,
 ) -> Result[RecordUpdateProposal, RecordUpdateExecutionIssue] {
@@ -266,12 +266,12 @@ pub fn restore_record_update_execution(
   value_bytes : Bytes,
   target_bytes : Bytes,
   original_body : String,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,
   write_limits : @catalog.RecordWriteLimits,
   limits : @catalog.RecordMutationLimits,
-  preview_limits? : @catalog.RecordMutationLimits = limits,
+  preview_limits~ : @catalog.RecordMutationLimits = limits,
 ) -> Result[
   (RecordUpdateProposal, RecordUpdatePreview, @catalog.RecordUpdateRequest),
   RecordUpdateExecutionIssue,

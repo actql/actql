@@ -12,7 +12,7 @@ fn lower_script_set_relation(
   steps : Array[@builder.Node],
   reserved : Array[String],
   output : String,
-  graphs? : Array[ScriptGraph] = [],
+  graphs~ : Array[ScriptGraph] = [],
 ) -> Input raise Abort {
   let first_step = steps.length()
   let first = pipe_physical_name(reserved, "aql_data_set_term_")
@@ -32,7 +32,7 @@ fn lower_script_set_relation(
   )
   let sql_inner_count = set_inner_chain_length(query)
   let sql_rights : Array[Input] = []
-  let sql_right_starts : Array[Int] = []
+  let sql_right_starts : Array[Int32] = []
   for index in 0..<sql_inner_count {
     let part = @query.set_part_at(query, index).unwrap()
     let term = pipe_physical_name(reserved, "aql_data_set_term_")

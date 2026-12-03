@@ -35,7 +35,7 @@ test "STRPOS spellings preserve independent Programs and exact Unicode operands"
     let expected = strpos_literal_control(left, right)
     for name in ["STRPOS", "strpos", "`StRpOs`"] {
       let source = "SELECT " + name + "(" + arguments + ") AS value"
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -72,7 +72,7 @@ test "STRPOS SQL and Pipe field calls match one complete independent Program" {
       "SELECT STRPOS(status, 'en') AS position, STRPOS('open', status) AS reverse_position FROM orders",
       "FROM orders |> SELECT STRPOS(status, 'en') AS position, STRPOS('open', status) AS reverse_position",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       fixture_context(),
       construction_limits(),
@@ -94,7 +94,7 @@ test "STRPOS refuses missing and extra arguments before ordinary checking" {
   for expression in ["STRPOS()", "STRPOS('a')", "STRPOS('a', 'b', 'c')"] {
     let source = "SELECT " + expression + " AS value"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -113,7 +113,7 @@ test "STRPOS preserves ordinary type refusals even beside NULL" {
       "STRPOS(NULL, 1)", "STRPOS(TRUE, NULL)", "STRPOS(CAST('1' AS DECIMAL(8,3)), '1')",
     ] {
     let source = "SELECT " + expression + " AS value"
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -145,7 +145,7 @@ test "STRPOS parameter contracts admit NULL and reject invalid bindings" {
       max_text_bytes: 10000,
     },
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT STRPOS(@p, @q) AS forward_position, STRPOS(@q, @p) AS reverse_position",
       syntax_limits(),
@@ -192,7 +192,7 @@ test "STRPOS keeps demanded children in authored left-to-right order" {
       ("IF(1 / 0 = 0, 'x', 'y'), NULL", demanded, "{\"literal\":null}"),
     ] {
     let expected = strpos_literal_control(left, right)
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT STRPOS(" + arguments + ") AS value",
         syntax_limits(),

@@ -427,7 +427,7 @@ pub fn NativeResidentEffectReview::prepare_approved_row(
   observe_resume : () -> NativeEffectResumeObservation?,
   now : () -> String,
   limits : NativeResidentEffectWriteLimits,
-  delivery_claim? : @checkpoint.ResumeClaim? = None,
+  delivery_claim~ : @checkpoint.ResumeClaim? = None,
 ) -> Result[NativeResidentEffectApprovedRow, NativeResidentEffectWriteIssue] {
   (fn() -> Result[
     NativeResidentEffectApprovedRow,

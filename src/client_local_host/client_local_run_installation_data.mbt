@@ -1,5 +1,6 @@
 ///|
 /// Existing Native Run configuration DATA diagnostics.
+#derive(Eq, Debug)
 pub(all) enum ClientLocalRunInstallationDataIssue {
   InvalidLocalResultRetentionPolicy
   InvalidLocalRunInstallation
@@ -8,7 +9,7 @@ pub(all) enum ClientLocalRunInstallationDataIssue {
   InvalidLocalValuesInstallation
   InvalidLocalValuesInstalledContracts
   InvalidLocalValuesResultPolicyOriginal
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror LocalRunInstallationDataStop {
@@ -45,7 +46,7 @@ fn local_run_data_setting(
 fn local_run_data_text(
   object : @decode.ObjectView,
   key : String,
-  maximum? : Int = 4096,
+  maximum~ : Int32 = 4096,
 ) -> String raise LocalRunInstallationDataStop {
   guard @decode.text(local_run_data_setting(object, key)) is Ok(value) &&
     !value.is_empty() &&
@@ -60,7 +61,7 @@ fn local_run_data_quantity(
   object : @decode.ObjectView,
   key : String,
   maximum : Int64,
-  minimum? : Int64 = 0L,
+  minimum~ : Int64 = 0L,
 ) -> Int64 raise LocalRunInstallationDataStop {
   guard @decode.safe_integer(local_run_data_setting(object, key)) is Ok(value) &&
     value >= minimum &&

@@ -73,7 +73,7 @@ pub(all) struct ResidentEffectProducerCapture {
 ///|
 fn reject_effect_dependency_capture(
   issue : ResidentEffectProducerCaptureIssue,
-  pins? : ResidentEffectDependencyPins? = None,
+  pins~ : ResidentEffectDependencyPins? = None,
 ) -> Result[ResidentEffectProducerCapture, ResidentEffectProducerCaptureFailure] {
   let pending = match pins {
     Some(owner) => if owner.close() { None } else { Some(owner) }
@@ -87,7 +87,7 @@ fn reject_effect_dependency_capture(
 /// existing retained output only; it never acquires or executes a Source.
 fn finish_effect_dependency_export(
   exported : @strategy.CapturedEffectLocalResultExport,
-  max_steps : Int,
+  max_steps : Int32,
 ) -> Result[
   @execution.CompletedRelationExportReceipt,
   ResidentEffectProducerCaptureIssue,
@@ -138,11 +138,11 @@ pub fn ResidentEffectProducerExecuted::prepare_dependency_capture(
   journal : @journal.Journal,
   retention : @publication.PublicationContract,
   limits : @host.PublicationOutputExportLimits,
-  max_pins : Int,
-  max_export_steps : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_pins : Int32,
+  max_export_steps : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResidentEffectProducerCapture, ResidentEffectProducerCaptureFailure] {
   if max_export_steps <= 0 {
     return reject_effect_dependency_capture(WorkLimit)

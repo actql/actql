@@ -22,7 +22,7 @@ fn charge_text(
   text : String,
   cursor : @decode.Cursor,
   budget : Budget,
-  identifier? : Bool = false,
+  identifier~ : Bool = false,
 ) -> Unit raise Abort {
   match @scalar.admit_utf8_length(text, budget.text) {
     Ok(size) => budget.text -= size
@@ -69,7 +69,7 @@ fn preflight(root : @decode.Cursor, budget : Budget) -> Unit raise Abort {
     invalid(root, BudgetExceeded)
   }
   budget.nodes -= 1
-  let work : Array[(@decode.Cursor, Int)] = [(root, 0)]
+  let work : Array[(@decode.Cursor, Int32)] = [(root, 0)]
   while !work.is_empty() {
     let (cursor, parent_depth) = work.pop().unwrap()
     let array = @decode.array_length(cursor)
@@ -150,7 +150,7 @@ fn metadata(cursor : @decode.Cursor) -> Unit raise Abort {
           raise Abort(
             ParameterIssue(
               ReservedMetadataKey,
-              path=issue.path,
+              path=Array::from_fixed_array(issue.path),
               span=issue.span,
             ),
           )
@@ -225,7 +225,7 @@ fn check_value_usage(
   cursor : @decode.Cursor,
   parameter : @contract.ParameterType,
   limits : @value.Limits,
-) -> (@value.CheckedValue, Int, Int) raise Abort {
+) -> (@value.CheckedValue, Int32, Int32) raise Abort {
   let admitted = match @value.admit_usage(parameter.contract, cursor, limits) {
     Ok(admitted) => admitted
     Err(issue) => raise Abort(Value(issue))

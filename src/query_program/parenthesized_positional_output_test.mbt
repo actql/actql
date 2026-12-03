@@ -2,7 +2,7 @@
 test "parenthesized positional windows retain the operand output context" {
   let source = "WITH r AS (SELECT 1 AS x UNION ALL SELECT 2 AS x) SELECT 0 AS a, 0 AS b UNION ALL (FROM r |> AS original |> SET x = -x |> SELECT ROW_NUMBER() OVER (ORDER BY original.x), ROW_NUMBER() OVER (ORDER BY x)) ORDER BY a, b"
   let generated = match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -56,7 +56,7 @@ test "positional bindings preserve double parentheses and nested set ownership" 
       "((SELECT SUM(x), COUNT(x) FROM r))", "(SELECT x + 10, -x FROM r)", "(WITH seed AS (SELECT x FROM r) SELECT ROW_NUMBER() OVER (ORDER BY x), ROW_NUMBER() OVER (ORDER BY x DESC) FROM seed)",
     ] {
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(
           head + operand.replace(old="FROM r", new="FROM t") + " ORDER BY a, b",
           syntax_limits(),
@@ -91,7 +91,7 @@ test "three transparent positional wrappers retain the original aggregate slots"
     let document = prefix + "(((SELECT SUM(x), COUNT(x) FROM t)))"
     let query = @query.parse_query(document, syntax_limits()).unwrap()
     assert_false(@query.anonymous_output_context_required(query), msg=document)
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(document, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -118,7 +118,7 @@ test "three transparent positional wrappers retain the original aggregate slots"
 test "standalone positional parentheses reach the usual checker" {
   let source = "SELECT 0 AS a, 0 AS b UNION ALL (SELECT ROW_NUMBER() OVER (ORDER BY x), ROW_NUMBER() OVER (ORDER BY x DESC) FROM t) ORDER BY a, b"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -144,7 +144,7 @@ test "standalone positional parentheses reach the usual checker" {
 test "anonymous CTE values survive positional exports without becoming BY NAME aliases" {
   let by_name = "WITH r AS (SELECT 1 AS x) SELECT 0 AS a UNION ALL BY NAME (SELECT ROW_NUMBER() OVER (ORDER BY x) FROM r)"
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(by_name, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -167,7 +167,7 @@ test "anonymous CTE values survive positional exports without becoming BY NAME a
   }
   let private_name = "WITH r AS (SELECT 1 AS x), p AS ((SELECT ROW_NUMBER() OVER (ORDER BY x) FROM r)) FROM p |> SELECT p.f0_"
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(private_name, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

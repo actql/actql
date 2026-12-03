@@ -8,7 +8,7 @@ test "original captured preparation completes full issued chain beyond prior sna
       row_count=count,
       logical_cid=Some(logical),
     )
-    let snapshot_owner = start_captured_result_snapshot(
+    let snapshot_owner = @run_publication.start_captured_result_snapshot(
       chain.definition,
       chain.artifact,
       wire,
@@ -30,8 +30,8 @@ test "original captured preparation completes full issued chain beyond prior sna
     let definitions = [chain.definition]
     let artifacts = [chain.artifact]
     let snapshots = [snapshot]
-    let models : Array[RunEvidenceValue] = []
-    let plan = prepare_original_effect_free_capture_plan(
+    let models : Array[@run_publication.RunEvidenceValue] = []
+    let plan = @run_publication.prepare_original_effect_free_capture_plan(
       chain.run,
       chain.invocation,
       definitions,
@@ -48,13 +48,13 @@ test "original captured preparation completes full issued chain beyond prior sna
     artifacts.clear()
     snapshots.clear()
     models.push(chain.authoring)
-    let facts = capture_construction_layout_facts(plan).unwrap()
+    let facts = @run_publication.capture_construction_layout_facts(plan).unwrap()
     assert_eq(facts.4, 1)
     assert_eq(facts.5, 1)
     assert_eq(facts.6, 1)
     assert_eq(facts.7, 0)
     assert_true(facts.3 < facts.1)
-    let cancelled = prepare_original_effect_free_capture_plan(
+    let cancelled = @run_publication.prepare_original_effect_free_capture_plan(
       chain.run,
       chain.invocation,
       [chain.definition],
@@ -65,14 +65,18 @@ test "original captured preparation completes full issued chain beyond prior sna
       chain.authoring,
       [],
     ).unwrap()
-    cancel_capture_construction_plan(cancelled)
-    cancel_capture_construction_plan(cancelled)
-    assert_true(capture_construction_layout_facts(cancelled) is None)
-    assert_true(start_planned_captured_run(cancelled) is None)
-    let owner = start_planned_captured_run(plan).unwrap()
-    assert_true(capture_construction_layout_facts(plan) is None)
-    assert_true(start_planned_captured_run(plan) is None)
-    let extent = captured_run_preparation_limits(owner).unwrap()
+    @run_publication.cancel_capture_construction_plan(cancelled)
+    @run_publication.cancel_capture_construction_plan(cancelled)
+    assert_true(
+      @run_publication.capture_construction_layout_facts(cancelled) is None,
+    )
+    assert_true(@run_publication.start_planned_captured_run(cancelled) is None)
+    let owner = @run_publication.start_planned_captured_run(plan).unwrap()
+    assert_true(
+      @run_publication.capture_construction_layout_facts(plan) is None,
+    )
+    assert_true(@run_publication.start_planned_captured_run(plan) is None)
+    let extent = @run_publication.captured_run_preparation_limits(owner).unwrap()
     assert_true(extent.0 > wire.length() && extent.1 > 1 + 2 * count)
     let mut done = false
     for _ in 0..<200000 {
@@ -88,11 +92,19 @@ test "original captured preparation completes full issued chain beyond prior sna
     assert_true(done)
     let captured = owner.finish_retained().unwrap()
     assert_true(
-      publication_contract_check_limits(captured, extent.0, extent.1, extent.2)
+      @run_publication.publication_contract_check_limits(
+        captured,
+        extent.0,
+        extent.1,
+        extent.2,
+      )
       is Ok(_),
     )
-    assert_eq(captured_run_preparation_limits(owner), Some(extent))
-    let validation = prepare_original_effect_free_chain_validation(
+    assert_eq(
+      @run_publication.captured_run_preparation_limits(owner),
+      Some(extent),
+    )
+    let validation = @run_publication.prepare_original_effect_free_chain_validation(
       chain.run,
       chain.invocation,
       [chain.definition],
@@ -103,10 +115,10 @@ test "original captured preparation completes full issued chain beyond prior sna
       retained=Some(owner),
     ).unwrap()
     assert_eq(
-      publication_validation_plan_reuses_capture(validation),
+      @run_publication.publication_validation_plan_reuses_capture(validation),
       Some(true),
     )
-    let stale = prepare_original_effect_free_chain_validation(
+    let stale = @run_publication.prepare_original_effect_free_chain_validation(
       chain.run,
       chain.invocation,
       [chain.definition],
@@ -116,17 +128,17 @@ test "original captured preparation completes full issued chain beyond prior sna
       captured,
       retained=Some(owner),
     ).unwrap()
-    let checked = start_planned_chain_validation(validation).unwrap()
+    let checked = @run_publication.start_planned_chain_validation(validation).unwrap()
     assert_true(checked.advance(1).unwrap().0)
     checked.finish().unwrap()
-    let restored = admit_publication_contract(
+    let restored = @run_publication.admit_publication_contract(
       "captured_run",
-      publication_contract_json(captured),
+      @run_publication.publication_contract_json(captured),
       extent.0,
       extent.1,
       extent.2,
     ).unwrap()
-    let foreign = prepare_original_effect_free_chain_validation(
+    let foreign = @run_publication.prepare_original_effect_free_chain_validation(
       chain.run,
       chain.invocation,
       [chain.definition],
@@ -136,16 +148,21 @@ test "original captured preparation completes full issued chain beyond prior sna
       restored,
       retained=Some(owner),
     ).unwrap()
-    assert_eq(publication_validation_plan_reuses_capture(foreign), Some(false))
-    cancel_publication_validation_plan(foreign)
+    assert_eq(
+      @run_publication.publication_validation_plan_reuses_capture(foreign),
+      Some(false),
+    )
+    @run_publication.cancel_publication_validation_plan(foreign)
     owner.cancel()
-    assert_true(captured_run_preparation_limits(owner) is None)
-    assert_true(publication_validation_plan_reuses_capture(stale) is None)
-    assert_true(start_planned_chain_validation(stale) is None)
-    cancel_publication_validation_plan(stale)
+    assert_true(@run_publication.captured_run_preparation_limits(owner) is None)
+    assert_true(
+      @run_publication.publication_validation_plan_reuses_capture(stale) is None,
+    )
+    assert_true(@run_publication.start_planned_chain_validation(stale) is None)
+    @run_publication.cancel_publication_validation_plan(stale)
     // Current-version read/admission creates a distinct original. The same
     // typed validator derives its extent, without a retained issuer or reissue.
-    let validation = prepare_original_effect_free_chain_validation(
+    let validation = @run_publication.prepare_original_effect_free_chain_validation(
       chain.run,
       chain.invocation,
       [chain.definition],
@@ -155,10 +172,10 @@ test "original captured preparation completes full issued chain beyond prior sna
       restored,
     ).unwrap()
     assert_eq(
-      publication_validation_plan_reuses_capture(validation),
+      @run_publication.publication_validation_plan_reuses_capture(validation),
       Some(false),
     )
-    let checked = start_planned_chain_validation(validation).unwrap()
+    let checked = @run_publication.start_planned_chain_validation(validation).unwrap()
     let mut done = false
     for _ in 0..<200000 {
       if checked.advance(256).unwrap().0 {

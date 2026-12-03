@@ -7,7 +7,7 @@ fn validator_observed_pending(
   name : String,
   complete : Bool,
   value : @json.CanonicalValue,
-) -> (Int, Bool) {
+) -> (Int32, Bool) {
   let cursor = start_protocol_validation(
     value,
     generated_protocol_schema_root(name, complete).unwrap(),
@@ -22,7 +22,7 @@ fn validator_observed_pending(
   let mut peak = cursor.pending.length()
   while !cursor.pending.is_empty() {
     cursor.step()
-    peak = Int::max(peak, cursor.pending.length())
+    peak = Int32::max(peak, cursor.pending.length())
   }
   (peak, cursor.result)
 }

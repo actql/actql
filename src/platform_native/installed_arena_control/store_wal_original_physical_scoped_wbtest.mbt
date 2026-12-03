@@ -8,25 +8,25 @@ struct StoreWalReceiver {
   mut active : Bool
   mut cleanup : Bool
   mut sql : Bool
-  mut sql_entries : Int
-  mut normal_entries : Int
+  mut sql_entries : Int32
+  mut normal_entries : Int32
   mut fail_cleanup_return : Bool
   mut fail_normal_return : Bool
   mut return_ack_pending : Bool
   mut fail_cleanup_sql : Bool
-  mut cleanup_sql_recoveries : Int
+  mut cleanup_sql_recoveries : Int32
 }
 
 ///|
 #borrow(library)
-extern "C" fn store_wal_library_children(library : @sqlite.Library) -> Int = "actql_native_sqlite_test_library_database_children"
+extern "C" fn store_wal_library_children(library : @sqlite.Library) -> Int32 = "actql_native_sqlite_test_library_database_children"
 
 ///|
 #borrow(library, receiver)
 extern "C" fn store_wal_prepare_original(
   library : @sqlite.Library,
   receiver : StoreWalReceiver,
-  route : FuncRef[(StoreWalReceiver, @sqlite.Library, Int) -> Int],
+  route : FuncRef[(StoreWalReceiver, @sqlite.Library, Int32) -> Int32],
 ) -> @sqlite.NativeStoreOperationOriginal = "actql_native_sqlite_test_prepare_store_wal_operation"
 
 ///|
@@ -61,8 +61,8 @@ fn store_wal_entered(receiver : StoreWalReceiver) -> Bool {
 fn store_wal_route(
   receiver : StoreWalReceiver,
   library : @sqlite.Library,
-  tag : Int,
-) -> Int {
+  tag : Int32,
+) -> Int32 {
   if !physical_equal(receiver.library, library) {
     return 10
   }
@@ -332,8 +332,8 @@ fn store_wal_original_work(
 ///|
 fn store_wal_physical_case(
   normal_probe : Bool,
-  open_probe? : Int = 0,
-  publication_probe? : Int = 0,
+  open_probe~ : Int32 = 0,
+  publication_probe~ : Int32 = 0,
 ) -> Unit raise {
   let root = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
   let component = @env.get_env_var("ACTQL_TEST_SQLITE_COMPONENT").unwrap()
@@ -493,7 +493,7 @@ fn store_failed_open_original_work(
   host : InstalledArenaHost,
   sqlite : InstalledArenaSqliteLibrary,
   path : String,
-  probe : Int,
+  probe : Int32,
 ) -> Bool raise {
   let library = sqlite.library.unwrap()
   let receiver : StoreWalReceiver = {
@@ -826,8 +826,8 @@ test "unreturned original payload writer remains reachable from Store close" {
 fn journal_existing_route(
   receiver : StoreWalReceiver,
   library : @sqlite.Library,
-  tag : Int,
-) -> Int {
+  tag : Int32,
+) -> Int32 {
   if !physical_equal(receiver.library, library) {
     return 10
   }
@@ -899,7 +899,7 @@ fn journal_existing_original_work(
   host : InstalledArenaHost,
   sqlite : InstalledArenaSqliteLibrary,
   path : String,
-  fail_commit_return? : Bool = false,
+  fail_commit_return~ : Bool = false,
 ) -> Bool raise {
   let library = sqlite.library.unwrap()
   host

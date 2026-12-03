@@ -18,8 +18,8 @@ fn array_profile_cursor(text : String) -> @wire.Cursor {
 ///|
 fn array_profile_typed(
   text : String,
-  fields? : String = "{}",
-  parameters? : String? = None,
+  fields~ : String = "{}",
+  parameters~ : String? = None,
 ) -> @typing.TypedExpression {
   let expression = @expression.admit(array_profile_cursor(text), {
     max_nodes: 128,

@@ -5,8 +5,8 @@
 pub fn select_numeric_rows(
   plan : NumericPlan,
   input : @execution.ProducerRead,
-  max_work : Int,
-) -> Result[(Array[Int], Array[Int]), PlanIssue] {
+  max_work : Int32,
+) -> Result[(Array[Int32], Array[Int32]), PlanIssue] {
   select_numeric_rows_with_work(plan, input, Ref(max_work), None)
 }
 
@@ -14,12 +14,12 @@ pub fn select_numeric_rows(
 fn select_numeric_rows_with_work(
   plan : NumericPlan,
   input : @execution.ProducerRead,
-  work : Ref[Int],
-  roots : ((Int, @execution.Value, @execution.Value, @execution.Value) -> Result[
+  work : Ref[Int32],
+  roots : ((Int32, @execution.Value, @execution.Value, @execution.Value) -> Result[
     Unit,
     PlanIssue,
   ])?,
-) -> Result[(Array[Int], Array[Int]), PlanIssue] {
+) -> Result[(Array[Int32], Array[Int32]), PlanIssue] {
   if work.val < 0 {
     return Err(Limit)
   }

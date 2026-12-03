@@ -1,6 +1,6 @@
 import {types as nodeTypes} from 'node:util';
 import {authorizationRuntimeCode} from '../host-common/authorization-gate.mjs';
-import {runtimeField, runtimeOptionalField, runtimeIsBoxedSome} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeOptionalField} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {rejectInstalledRowSource as fail} from './installed-row-source-mapping.mjs';
 import {prepareOriginalSourceQuery} from './original-query-preparation.mjs';
@@ -125,13 +125,12 @@ export function createInstalledRowSourcePreparation({moon, declaration, sourceRe
     if (!sourceRefs.has(sourceRef)) fail('InstalledSourceProgramMismatch');
     const [resource, ...fields] = wholeInput ? moon.clientProgramWholeSourceTarget(plannedAcquisition)
       : checked(moon.clientProgramRowSourceTarget(declaration, requirement)) as Target;
-    const sourceInputOption = !wholeInput ? undefined : effectful
+    const sourceInput = !wholeInput ? undefined : effectful
       ? moon.clientProgramEffectWholeSourceInputIdentity(checkedOwner, requirement)
       : moon.clientProgramWholeSourceInputIdentity(checkedOwner, requirement);
-    const sourceInput = wholeInput && runtimeIsBoxedSome(sourceInputOption)
-      ? runtimeField(sourceInputOption, 0) : undefined;
     if (wholeInput && (!Array.isArray(sourceInput) || sourceInput.length !== 2 ||
-        sourceInput.some(value => typeof value !== 'string' || !cidPattern.test(value)))) {
+        typeof sourceInput[0] !== 'string' || !cidPattern.test(sourceInput[0]) ||
+        typeof sourceInput[1] !== 'string' || !cidPattern.test(sourceInput[1]))) {
       fail('InstalledSourceProgramMismatch');
     }
     const prepared = Object.freeze({

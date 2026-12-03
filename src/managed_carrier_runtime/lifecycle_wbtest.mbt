@@ -44,7 +44,7 @@ fn fixture_binding() -> Binding {
 ///|
 fn fixture_receiver(
   owner : @lower.BoundPrepared,
-  target? : @pipeline.Target = @pipeline.Step(1),
+  target~ : @pipeline.Target = @pipeline.Step(1),
 ) -> @lower.BoundPrepared {
   let pipeline = @pipeline.check_with_evidence(
     @decode.admit(
@@ -115,7 +115,7 @@ test "carrier lifecycle retains one exact immutable generation" {
   assert_eq(binding_kind(binding), @carrier.RelationKind)
   let receipt = complete_receipt(binding, RelationMeasure(rows=1, columns=1)).unwrap()
   let live = Ref(true)
-  let port = prepare_retention_port(binding, (proof : Int) => {
+  let port = prepare_retention_port(binding, (proof : Int32) => {
     if proof == 7 {
       Some((receipt, "rows", 42, 16L, fn() { live.val }))
     } else {

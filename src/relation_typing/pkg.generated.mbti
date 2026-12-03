@@ -21,19 +21,19 @@ import {
 // Values
 pub fn aggregate_argument(CheckedAggregate) -> AggregateArgument
 
-pub fn aggregate_at(CheckedGroup, Int) -> CheckedAggregate?
+pub fn aggregate_at(CheckedGroup, Int32) -> CheckedAggregate?
 
 pub fn aggregate_byte_limit(CheckedAggregate) -> CountValue?
 
-pub fn aggregate_count(CheckedGroup) -> Int
+pub fn aggregate_count(CheckedGroup) -> Int32
 
 pub fn aggregate_delimiter(CheckedAggregate) -> String?
 
 pub fn aggregate_distinct(CheckedAggregate) -> Bool?
 
-pub fn aggregate_filter(CheckedAggregate) -> Int?
+pub fn aggregate_filter(CheckedAggregate) -> Int32?
 
-pub fn aggregate_for_validation(CheckedGroup, Int) -> CheckedAggregate?
+pub fn aggregate_for_validation(CheckedGroup, Int32) -> CheckedAggregate?
 
 pub fn aggregate_fraction(CheckedAggregate) -> FractionValue?
 
@@ -45,9 +45,9 @@ pub fn aggregate_name(CheckedAggregate) -> String
 
 pub fn aggregate_order(CheckedAggregate) -> Array[OrderTerm]
 
-pub fn aggregate_order_at(CheckedAggregate, Int) -> OrderTerm?
+pub fn aggregate_order_at(CheckedAggregate, Int32) -> OrderTerm?
 
-pub fn aggregate_order_count(CheckedAggregate) -> Int
+pub fn aggregate_order_count(CheckedAggregate) -> Int32
 
 pub fn aggregate_result(CheckedAggregate) -> @value_contract.Contract
 
@@ -55,11 +55,11 @@ pub fn aggregate_source(CheckedAggregate) -> @decode_core.Cursor
 
 pub fn analytic(CheckedOperation) -> CheckedAnalytic?
 
-pub fn analytic_call_at(CheckedAnalytic, Int) -> AnalyticCall?
+pub fn analytic_call_at(CheckedAnalytic, Int32) -> AnalyticCall?
 
-pub fn analytic_call_count(CheckedAnalytic) -> Int
+pub fn analytic_call_count(CheckedAnalytic) -> Int32
 
-pub fn analytic_call_for_validation(CheckedAnalytic, Int) -> AnalyticCall?
+pub fn analytic_call_for_validation(CheckedAnalytic, Int32) -> AnalyticCall?
 
 pub fn analytic_calls(CheckedAnalytic) -> Array[AnalyticCall]
 
@@ -71,25 +71,25 @@ pub fn analytic_order(CheckedAnalytic) -> Array[OrderTerm]
 
 pub fn analytic_partition(CheckedAnalytic) -> Array[KeyField]
 
-pub fn analytic_partition_at(CheckedAnalytic, Int) -> KeyField?
+pub fn analytic_partition_at(CheckedAnalytic, Int32) -> KeyField?
 
-pub fn analytic_partition_count(CheckedAnalytic) -> Int
+pub fn analytic_partition_count(CheckedAnalytic) -> Int32
 
-pub fn analytic_term_at(CheckedOperation, Int) -> OrderTerm?
+pub fn analytic_term_at(CheckedOperation, Int32) -> OrderTerm?
 
-pub fn analytic_term_count(CheckedOperation) -> Int
+pub fn analytic_term_count(CheckedOperation) -> Int32
 
-pub fn assertion_key_at(CheckedOperation, Int) -> KeyField?
+pub fn assertion_key_at(CheckedOperation, Int32) -> KeyField?
 
-pub fn assertion_key_count(CheckedOperation) -> Int
+pub fn assertion_key_count(CheckedOperation) -> Int32
 
-pub fn binding_at(CheckedOperation, Int) -> Binding?
+pub fn binding_at(CheckedOperation, Int32) -> Binding?
 
-pub fn binding_copy_at(CheckedOperation, Int) -> CopyBinding?
+pub fn binding_copy_at(CheckedOperation, Int32) -> CopyBinding?
 
-pub fn binding_count(CheckedOperation) -> Int
+pub fn binding_count(CheckedOperation) -> Int32
 
-pub fn binding_expression_at(CheckedOperation, Int) -> @expression_typing.TypedExpression?
+pub fn binding_expression_at(CheckedOperation, Int32) -> @expression_typing.TypedExpression?
 
 pub fn check(Operation, @decode_core.Cursor, @relation_schema.Schema, @parameter_binding.Declarations?, Limits) -> Result[CheckedOperation, Issue]
 
@@ -103,21 +103,21 @@ pub fn count_value(CheckedCountValue) -> CountValue
 
 pub fn count_value_parameters(CheckedCountValue) -> @parameter_binding.Declarations?
 
-pub fn count_value_pending_at(CheckedCountValue, Int) -> PendingValidation?
+pub fn count_value_pending_at(CheckedCountValue, Int32) -> PendingValidation?
 
-pub fn count_value_pending_count(CheckedCountValue) -> Int
+pub fn count_value_pending_count(CheckedCountValue) -> Int32
 
 pub fn count_value_source(CheckedCountValue) -> @decode_core.Cursor
 
-pub fn count_value_usage(CheckedCountValue) -> (Int, Int)
+pub fn count_value_usage(CheckedCountValue) -> (Int32, Int32)
 
-pub fn dedupe_key_at(CheckedOperation, Int) -> KeyField?
+pub fn dedupe_key_at(CheckedOperation, Int32) -> KeyField?
 
-pub fn dedupe_key_count(CheckedOperation) -> Int
+pub fn dedupe_key_count(CheckedOperation) -> Int32
 
-pub fn dedupe_order_at(CheckedOperation, Int) -> OrderTerm?
+pub fn dedupe_order_at(CheckedOperation, Int32) -> OrderTerm?
 
-pub fn dedupe_order_count(CheckedOperation) -> Int
+pub fn dedupe_order_count(CheckedOperation) -> Int32
 
 pub fn existing_order_requirement(CheckedOperation) -> ValidationKind?
 
@@ -127,31 +127,31 @@ pub fn group(CheckedOperation) -> CheckedGroup?
 
 pub fn group_has_additional_prefix(CheckedGroup) -> Bool
 
-pub fn group_key_at(CheckedGroup, Int) -> KeyField?
+pub fn group_key_at(CheckedGroup, Int32) -> KeyField?
 
-pub fn group_key_count(CheckedGroup) -> Int
+pub fn group_key_count(CheckedGroup) -> Int32
 
 pub fn group_keys(CheckedGroup) -> Array[KeyField]
 
 pub fn input_schema(CheckedOperation) -> @relation_schema.Schema
 
-pub fn json_pick_path_at(CheckedOperation, Int) -> String?
+pub fn json_pick_path_at(CheckedOperation, Int32) -> String?
 
-pub fn json_pick_path_count(CheckedOperation) -> Int
+pub fn json_pick_path_count(CheckedOperation) -> Int32
 
 pub fn json_pick_source(CheckedOperation) -> (@relation_schema.FieldName, String)?
 
 pub fn lag_navigation(CheckedOperation) -> (KeyField, String, CountValue)?
 
-pub fn lag_partition_at(CheckedOperation, Int) -> KeyField?
+pub fn lag_partition_at(CheckedOperation, Int32) -> KeyField?
 
-pub fn lag_partition_count(CheckedOperation) -> Int
+pub fn lag_partition_count(CheckedOperation) -> Int32
 
-pub fn lag_term_at(CheckedOperation, Int) -> OrderTerm?
+pub fn lag_term_at(CheckedOperation, Int32) -> OrderTerm?
 
-pub fn lag_term_count(CheckedOperation) -> Int
+pub fn lag_term_count(CheckedOperation) -> Int32
 
-pub fn nodes_used(CheckedOperation) -> Int
+pub fn nodes_used(CheckedOperation) -> Int32
 
 pub fn operation(CheckedOperation) -> Operation
 
@@ -159,9 +159,9 @@ pub fn output_schema(CheckedOperation) -> @relation_schema.Schema
 
 pub fn parameters(CheckedOperation) -> @parameter_binding.Declarations?
 
-pub fn pending_validation_at(CheckedOperation, Int) -> PendingValidation?
+pub fn pending_validation_at(CheckedOperation, Int32) -> PendingValidation?
 
-pub fn pending_validation_count(CheckedOperation) -> Int
+pub fn pending_validation_count(CheckedOperation) -> Int32
 
 pub fn pending_validations(CheckedOperation) -> Array[PendingValidation]
 
@@ -169,9 +169,9 @@ pub fn pivot(CheckedOperation) -> CheckedPivot?
 
 pub fn pivot_column(CheckedPivot) -> KeyField
 
-pub fn pivot_column_at(CheckedPivot, Int) -> String?
+pub fn pivot_column_at(CheckedPivot, Int32) -> String?
 
-pub fn pivot_column_count(CheckedPivot) -> Int
+pub fn pivot_column_count(CheckedPivot) -> Int32
 
 pub fn pivot_columns(CheckedPivot) -> Array[String]
 
@@ -181,9 +181,9 @@ pub fn pivot_function(CheckedPivot) -> AggregateFunction
 
 pub fn pivot_index(CheckedPivot) -> Array[KeyField]
 
-pub fn pivot_index_at(CheckedPivot, Int) -> KeyField?
+pub fn pivot_index_at(CheckedPivot, Int32) -> KeyField?
 
-pub fn pivot_index_count(CheckedPivot) -> Int
+pub fn pivot_index_count(CheckedPivot) -> Int32
 
 pub fn pivot_result(CheckedPivot) -> @value_contract.Contract
 
@@ -191,9 +191,9 @@ pub fn pivot_uses_first_occurrence(CheckedOperation) -> Bool
 
 pub fn pivot_value(CheckedPivot) -> KeyField
 
-pub fn pivot_value_at(CheckedPivot, Int) -> String?
+pub fn pivot_value_at(CheckedPivot, Int32) -> String?
 
-pub fn pivot_value_count(CheckedPivot) -> Int
+pub fn pivot_value_count(CheckedPivot) -> Int32
 
 pub fn pivot_values(CheckedPivot) -> Array[String]
 
@@ -201,13 +201,13 @@ pub fn preserves_input_order(CheckedOperation) -> Bool
 
 pub fn projection(CheckedOperation) -> Array[ProjectionField]
 
-pub fn projection_field_at(CheckedOperation, Int) -> ProjectionField?
+pub fn projection_field_at(CheckedOperation, Int32) -> ProjectionField?
 
-pub fn projection_field_count(CheckedOperation) -> Int
+pub fn projection_field_count(CheckedOperation) -> Int32
 
-pub fn ranking_term_at(CheckedOperation, Int) -> OrderTerm?
+pub fn ranking_term_at(CheckedOperation, Int32) -> OrderTerm?
 
-pub fn ranking_term_count(CheckedOperation) -> Int
+pub fn ranking_term_count(CheckedOperation) -> Int32
 
 pub fn references(Binding) -> Array[Reference]
 
@@ -223,9 +223,9 @@ pub fn sequence_identity(CheckedSequence) -> @relation_schema.FieldName
 
 pub fn sequence_keys(CheckedSequence) -> Array[KeyField]
 
-pub fn sequence_obligation_at(CheckedSequence, Int) -> SequenceObligation?
+pub fn sequence_obligation_at(CheckedSequence, Int32) -> SequenceObligation?
 
-pub fn sequence_obligation_count(CheckedSequence) -> Int
+pub fn sequence_obligation_count(CheckedSequence) -> Int32
 
 pub fn sequence_obligations(CheckedSequence) -> Array[SequenceObligation]
 
@@ -237,13 +237,13 @@ pub fn sequence_overlap(CheckedSequence) -> SequenceOverlap
 
 pub fn sequence_pattern(CheckedSequence) -> Array[SequencePattern]
 
-pub fn sequence_pattern_at(CheckedSequence, Int) -> SequencePattern?
+pub fn sequence_pattern_at(CheckedSequence, Int32) -> SequencePattern?
 
-pub fn sequence_pattern_count(CheckedSequence) -> Int
+pub fn sequence_pattern_count(CheckedSequence) -> Int32
 
-pub fn sequence_pending_validation_at(CheckedSequence, Int) -> PendingValidation?
+pub fn sequence_pending_validation_at(CheckedSequence, Int32) -> PendingValidation?
 
-pub fn sequence_pending_validation_count(CheckedSequence) -> Int
+pub fn sequence_pending_validation_count(CheckedSequence) -> Int32
 
 pub fn sequence_pending_validations(CheckedSequence) -> Array[PendingValidation]
 
@@ -259,43 +259,44 @@ pub fn sequence_usage(CheckedSequence) -> SequenceUsage
 
 pub fn sequence_within(CheckedSequence) -> @temporal_window.Milliseconds
 
-pub fn sort_term_at(CheckedOperation, Int) -> OrderTerm?
+pub fn sort_term_at(CheckedOperation, Int32) -> OrderTerm?
 
-pub fn sort_term_count(CheckedOperation) -> Int
+pub fn sort_term_count(CheckedOperation) -> Int32
 
 pub fn source(CheckedOperation) -> @decode_core.Cursor
 
-pub fn text_bytes_used(CheckedOperation) -> Int
+pub fn text_bytes_used(CheckedOperation) -> Int32
 
-pub fn tokens_used(CheckedOperation) -> Int
+pub fn tokens_used(CheckedOperation) -> Int32
 
 pub fn top_k_count(CheckedOperation) -> CountValue?
 
-pub fn top_k_partition_at(CheckedOperation, Int) -> KeyField?
+pub fn top_k_partition_at(CheckedOperation, Int32) -> KeyField?
 
-pub fn top_k_partition_count(CheckedOperation) -> Int
+pub fn top_k_partition_count(CheckedOperation) -> Int32
 
-pub fn unpivot_column_at(CheckedOperation, Int) -> KeyField?
+pub fn unpivot_column_at(CheckedOperation, Int32) -> KeyField?
 
-pub fn unpivot_columns_count(CheckedOperation) -> Int
+pub fn unpivot_columns_count(CheckedOperation) -> Int32
 
-pub fn unpivot_keep_at(CheckedOperation, Int) -> KeyField?
+pub fn unpivot_keep_at(CheckedOperation, Int32) -> KeyField?
 
-pub fn unpivot_keep_count(CheckedOperation) -> Int
+pub fn unpivot_keep_count(CheckedOperation) -> Int32
 
 pub fn unpivot_outputs(CheckedOperation) -> (String, String)?
 
-pub fn work_used(CheckedOperation) -> Int
+pub fn work_used(CheckedOperation) -> Int32
 
 // Errors
 
 // Types and methods
 pub enum AggregateArgument {
   Field(KeyField)
-  Expression(Int)
+  Expression(Int32)
   Rows
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AggregateFunction {
   Count
   CountIf
@@ -314,7 +315,7 @@ pub(all) enum AggregateFunction {
   VarSamp
   StddevPop
   StddevSamp
-} derive(Eq, @debug.Debug)
+}
 
 pub struct AnalyticCall {
   name : String
@@ -329,10 +330,10 @@ pub enum AnalyticFunction {
   DenseRank
   PercentRank
   Ntile(CountValue)
-  Lag(argument~ : Int, offset~ : CountValue, fallback~ : Int?)
-  Lead(argument~ : Int, offset~ : CountValue, fallback~ : Int?)
-  FirstValue(argument~ : Int)
-  LastValue(argument~ : Int)
+  Lag(argument~ : Int32, offset~ : CountValue, fallback~ : Int32?)
+  Lead(argument~ : Int32, offset~ : CountValue, fallback~ : Int32?)
+  FirstValue(argument~ : Int32)
+  LastValue(argument~ : Int32)
   Aggregate(CheckedAggregate)
 }
 
@@ -362,11 +363,13 @@ pub struct CopyBinding {
   input : ReferenceTarget?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CountValue {
   Literal(Int64)
   Parameter(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Form {
   DeriveMap
   DeriveArray
@@ -375,20 +378,22 @@ pub(all) enum Form {
   RowOperation
   Reshape
   Aggregation
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FractionValue {
   Fraction(Double)
   ParameterFraction(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FrameBoundary {
   UnboundedPreceding
   Preceding(CountValue)
   CurrentRow
   Following(CountValue)
   UnboundedFollowing
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Issue {
   kind : IssueKind
@@ -398,6 +403,7 @@ pub struct Issue {
   range : @expression_text.Range?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   InvalidBody
@@ -432,26 +438,29 @@ pub(all) enum IssueKind {
   InvalidEventIdentity
   DuplicatePatternLabel(String)
   Temporal(@temporal_window.IssueKind)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct KeyField {
   field : @relation_schema.FieldName
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LatePolicy {
   DropLate
   MarkLate
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_work : Int
-  max_text_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_tokens : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_tokens : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Operation {
   Derive
   Filter
@@ -473,7 +482,7 @@ pub(all) enum Operation {
   TopKBy
   Lag
   WatermarkRows
-} derive(Eq, @debug.Debug)
+}
 
 pub struct OrderTerm {
   field : @relation_schema.FieldName
@@ -504,10 +513,11 @@ pub struct Reference {
   target : ReferenceTarget
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ReferenceTarget {
   InputField(@relation_schema.FieldName)
-  PriorSlot(Int)
-} derive(Eq, @debug.Debug)
+  PriorSlot(Int32)
+}
 
 pub enum Reshape {
   Unpivot(columns~ : Array[KeyField], keep~ : Array[KeyField], name_column~ : String, value_column~ : String)
@@ -546,11 +556,13 @@ pub struct RowsFrame {
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SequenceContiguity {
   Adjacent
   Subsequence
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SequenceObligation {
   ValidateEventValues
   UniqueEventIdentity
@@ -559,12 +571,13 @@ pub(all) enum SequenceObligation {
   AtomicMatchLimits
   TeaProfile
   BindWithin(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SequenceOverlap {
   Allow
   Disallow
-} derive(Eq, @debug.Debug)
+}
 
 pub struct SequencePattern {
   label : String
@@ -572,13 +585,15 @@ pub struct SequencePattern {
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SequenceUsage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-  tokens : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+  tokens : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ValidationKind {
   SortOrderCompletion
   StableInputOrder
@@ -608,7 +623,7 @@ pub(all) enum ValidationKind {
   WatermarkArithmetic
   BoundFinite(String)
   BoundDuration(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum WatermarkSource {
   FixedThreshold(Double)

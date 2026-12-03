@@ -4,10 +4,10 @@
 /// identity; it is only a bounded transport into another checked admission.
 pub fn completed_output_row_wire(
   output : CompletedOutput,
-  row : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  row : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CompletedExportIssue] {
   let table = match
     check_completed_row_wire_input(output, row, max_bytes, max_nodes, max_depth) {
@@ -31,10 +31,10 @@ pub fn completed_output_row_wire(
 /// the full independent per-row writer limits; preparation grants no read.
 pub fn prepare_completed_output_row_wire_reader(
   output : CompletedOutput,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
-  (Int, Int) -> Result[String, CompletedExportIssue],
+  (Int32, Int32) -> Result[String, CompletedExportIssue],
   CompletedExportIssue,
 ] {
   if !completed_output_available(output) {
@@ -54,10 +54,10 @@ pub fn prepare_completed_output_row_wire_reader(
 fn[R : RelationRows] prepare_completed_row_wire_reader(
   output : CompletedOutput,
   metadata : R,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
-  (Int, Int) -> Result[String, CompletedExportIssue],
+  (Int32, Int32) -> Result[String, CompletedExportIssue],
   CompletedExportIssue,
 ] {
   let columns = match
@@ -82,10 +82,10 @@ fn[R : RelationRows] prepare_completed_row_wire_reader(
 ///|
 fn check_completed_row_wire_input(
   output : CompletedOutput,
-  row : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  row : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CompletedTable, CompletedExportIssue] {
   if !completed_output_available(output) {
     return Err(Unavailable)
@@ -106,14 +106,14 @@ fn check_completed_row_wire_input(
 priv struct CompletedRowWireColumns {
   names : Array[String]
   ordered : Array[String]?
-  positions : Map[String, Int]
+  positions : Map[String, Int32]
 }
 
 ///|
 fn[R : RelationRows] prepare_completed_row_wire_columns(
   output : CompletedOutput,
   table : R,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Result[CompletedRowWireColumns, CompletedExportIssue] {
   let names = RelationRows::field_names(table)
   let width = IndexedRows::column_count(table)
@@ -191,7 +191,7 @@ fn[R : RelationRows] prepare_completed_row_wire_columns(
       }
     _ => None
   }
-  let positions : Map[String, Int] = Map([])
+  let positions : Map[String, Int32] = Map([])
   if wire_order is Some(_) {
     for column, name in names {
       if positions.contains(name) {
@@ -207,10 +207,10 @@ fn[R : RelationRows] prepare_completed_row_wire_columns(
 fn encode_completed_row_wire(
   table : CompletedTable,
   columns : CompletedRowWireColumns,
-  row : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  row : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CompletedExportIssue] {
   try {
     let writer = @encode.writer(max_bytes, max_nodes, max_depth)

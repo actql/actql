@@ -14,7 +14,7 @@ priv enum ClientInferResultArtifactOriginal {
   Whole(
     ClientWholeLocalResultArtifact,
     ClientWholeLocalResultManifest,
-    ClientInferWholeResultReaderOriginal?
+    ClientInferWholeResultReaderOriginal?,
   )
 }
 
@@ -39,10 +39,10 @@ fn client_infer_result_artifact_original_cids(
 pub fn prepare_client_infer_result_artifact_input(
   occurrence : ClientInferOccurrence,
   plan : ClientInferPlanGraph,
-  import_index : Int,
+  import_index : Int32,
   input : @execution.CompletedOutput,
   sequence : @execution.GeneratedSequence,
-  bindings : Array[(Int, Int, @execution.ProducerRead)],
+  bindings : Array[(Int32, Int32, @execution.ProducerRead)],
   completed : @execution.CompletedSegmentInputs,
   artifact : ClientEffectLocalResultArtifact,
   manifest : ClientEffectLocalManifest,
@@ -67,10 +67,10 @@ pub fn prepare_client_infer_result_artifact_input(
 pub fn prepare_client_infer_fixed_result_artifact_input(
   occurrence : ClientInferOccurrence,
   plan : ClientInferPlanGraph,
-  import_index : Int,
+  import_index : Int32,
   input : @execution.CompletedOutput,
   sequence : @execution.GeneratedSequence,
-  bindings : Array[(Int, Int, @execution.FixedRelationRead)],
+  bindings : Array[(Int32, Int32, @execution.FixedRelationRead)],
   completed : @execution.CompletedSegmentInputs,
   artifact : ClientEffectLocalResultArtifact,
   manifest : ClientEffectLocalManifest,
@@ -96,7 +96,7 @@ pub fn prepare_client_infer_fixed_result_artifact_input(
 fn prepare_client_infer_result_artifact_input_original(
   occurrence : ClientInferOccurrence,
   plan : ClientInferPlanGraph,
-  import_index : Int,
+  import_index : Int32,
   input : @execution.CompletedOutput,
   sequence : @execution.GeneratedSequence,
   completed : @execution.CompletedSegmentInputs,
@@ -178,14 +178,14 @@ fn prepare_client_infer_result_artifact_input_original(
 pub fn prepare_client_infer_whole_result_artifact_input(
   occurrence : ClientInferOccurrence,
   plan : ClientInferPlanGraph,
-  import_index : Int,
+  import_index : Int32,
   input : @execution.CompletedOutput,
   sequence : @execution.GeneratedSequence,
-  bindings : Array[(Int, Int, @execution.FixedRelationRead)],
+  bindings : Array[(Int32, Int32, @execution.FixedRelationRead)],
   completed : @execution.CompletedSegmentInputs,
   artifact : ClientWholeLocalResultArtifact,
   manifest : ClientWholeLocalResultManifest,
-  reader? : ClientInferWholeResultReaderOriginal? = None,
+  reader~ : ClientInferWholeResultReaderOriginal? = None,
 ) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
   let owner = artifact.invocation.owner
   let program = @strategy.graph_program(occurrence.owner.graph)
@@ -248,7 +248,7 @@ pub fn prepare_client_infer_whole_result_artifact_input(
 fn client_infer_result_input_slot(
   occurrence : ClientInferOccurrence,
   interface : @checked.BuiltResultInterface,
-) -> Int? {
+) -> Int32? {
   let pipeline = @lower.pipeline(
     @lower.bound_preparation(occurrence.preparation),
   )
@@ -341,7 +341,7 @@ pub fn client_infer_result_artifact_input_binding(
 /// Checked import cardinality only; this grants no Artifact or input borrow.
 pub fn client_infer_occurrence_result_import_count(
   occurrence : ClientInferOccurrence,
-) -> Int {
+) -> Int32 {
   @checked.unit_result_import_count(
     @strategy.graph_program(occurrence.owner.graph),
     occurrence.stage,
@@ -353,7 +353,7 @@ pub fn client_infer_occurrence_result_import_count(
 /// cache. This is immutable inventory DATA, never an Artifact or read grant.
 pub fn client_infer_occurrence_result_imports(
   occurrence : ClientInferOccurrence,
-) -> Array[(Int, String)] {
+) -> Array[(Int32, String)] {
   let program = @strategy.graph_program(occurrence.owner.graph)
   let count = @checked.unit_result_import_count(program, occurrence.stage).unwrap_or(
     0,
@@ -369,8 +369,8 @@ pub fn client_infer_occurrence_result_imports(
 /// Borrow one checked import coordinate without building a result inventory.
 pub fn client_infer_occurrence_result_import_at(
   occurrence : ClientInferOccurrence,
-  index : Int,
-) -> (Int, String)? {
+  index : Int32,
+) -> (Int32, String)? {
   let program = @strategy.graph_program(occurrence.owner.graph)
   guard @checked.unit_result_import_at(program, occurrence.stage, index)
     is Some(imported) else {
@@ -390,10 +390,10 @@ pub fn client_infer_occurrence_result_import_at(
 /// producer Result alone is insufficient when two ports import the same view.
 pub fn client_infer_whole_result_input_edge(
   occurrence : ClientInferOccurrence,
-  index : Int,
+  index : Int32,
   run : @strategy.CapturedDAG,
   port : @results.ResultPort,
-) -> Int? {
+) -> Int32? {
   let graph = @strategy.captured_dag_graph(run)
   let program = @strategy.graph_program(occurrence.owner.graph)
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
@@ -435,7 +435,7 @@ pub fn client_infer_whole_result_input_edge(
 /// Artifact and Manifest remain borrowed from the original producer Run.
 pub fn client_infer_whole_result_reader_matches(
   occurrence : ClientInferOccurrence,
-  import_index : Int,
+  import_index : Int32,
   artifact : ClientWholeLocalResultArtifact,
   manifest : ClientWholeLocalResultManifest,
   read : @execution.ProducerRead,
@@ -451,17 +451,17 @@ pub fn client_infer_whole_result_reader_matches(
 /// Its authority is limited to reobserving the already installed retention.
 struct ClientInferWholeResultReaderOriginal {
   occurrence : ClientInferOccurrence
-  import_index : Int
+  import_index : Int32
   artifact : ClientWholeLocalResultArtifact
   manifest : ClientWholeLocalResultManifest
-  edge : Int
+  edge : Int32
   read : @execution.ProducerRead
 }
 
 ///|
 pub fn prepare_client_infer_whole_result_reader(
   occurrence : ClientInferOccurrence,
-  import_index : Int,
+  import_index : Int32,
   artifact : ClientWholeLocalResultArtifact,
   manifest : ClientWholeLocalResultManifest,
   read : @execution.ProducerRead,

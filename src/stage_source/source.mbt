@@ -11,7 +11,7 @@ pub enum Issue {
 
 ///|
 pub(all) struct Limits {
-  max_work : Int
+  max_work : Int32
   selectors : @expression.Limits
 }
 
@@ -21,11 +21,11 @@ struct Body {
   source : @decode.Cursor
   fields : Array[(String, @decode.Cursor)]
   steps : @steps.Steps
-  step_index : Int
-  annotations : Map[Int, Bool]
-  selectors : Map[Int, @selector.Selector]
+  step_index : Int32
+  annotations : Map[Int32, Bool]
+  selectors : Map[Int32, @selector.Selector]
   selector_list : Array[@selector.Selector]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -35,11 +35,11 @@ priv suberror Stop {
 
 ///|
 priv struct Budget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
-fn spend(b : Budget, n : Int) -> Unit raise Stop {
+fn spend(b : Budget, n : Int32) -> Unit raise Stop {
   if n > b.remaining {
     raise Stop(WorkLimit)
   }
@@ -58,7 +58,7 @@ fn open(c : @decode.Cursor) -> @decode.ObjectView raise Stop {
 fn annotation(
   root : @decode.Cursor,
   declaration : @decode.Cursor,
-  omitted : Map[Int, Bool],
+  omitted : Map[Int32, Bool],
   b : Budget,
 ) -> Unit raise Stop {
   // Short-form Inputs are not objects. Annotations exist only on declarations,
@@ -120,8 +120,8 @@ pub fn prepare(
     )
     let view = open(source)
     let fields = []
-    let annotations : Map[Int, Bool] = Map([])
-    let selectors : Map[Int, @selector.Selector] = Map([])
+    let annotations : Map[Int32, Bool] = Map([])
+    let selectors : Map[Int32, @selector.Selector] = Map([])
     let selector_list = []
     let mut remaining = e
     // Explicit canonical order; absent effects is emitted separately as {}.
@@ -244,9 +244,9 @@ pub fn prepare(
 ///|
 priv enum Frame {
   Value(@decode.Cursor)
-  ArrayRest(@decode.Cursor, Int, Int)
-  ObjectRest(Array[(String, @decode.Cursor)], Int)
-  CensusObjectRest(@decode.Cursor, Int, Int)
+  ArrayRest(@decode.Cursor, Int32, Int32)
+  ObjectRest(Array[(String, @decode.Cursor)], Int32)
+  CensusObjectRest(@decode.Cursor, Int32, Int32)
 }
 
 ///|
@@ -356,16 +356,16 @@ pub fn steps(body : Body) -> @steps.Steps {
 }
 
 ///|
-pub fn selector_count(body : Body) -> Int {
+pub fn selector_count(body : Body) -> Int32 {
   body.selector_list.length()
 }
 
 ///|
-pub fn selector_at(body : Body, index : Int) -> @selector.Selector? {
+pub fn selector_at(body : Body, index : Int32) -> @selector.Selector? {
   body.selector_list.get(index)
 }
 
 ///|
-pub fn work(body : Body) -> Int {
+pub fn work(body : Body) -> Int32 {
   body.work
 }

@@ -1,23 +1,24 @@
 ///|
 pub(all) struct SheetTabsLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SheetTabsIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
   ForeignSpreadsheet
-  DuplicateSheet(Int)
+  DuplicateSheet(Int32)
   InvalidCell(String)
   InvalidSelection(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Typed provider DATA, not a published Source, Account decision or read grant.
@@ -52,8 +53,8 @@ fn sheet_tabs_contract(name : String) -> @contract.Contract {
 fn sheet_tabs_integer(
   bytes : Bytes,
   cursor : @decode.Cursor,
-  max_bytes : Int,
-) -> Int? {
+  max_bytes : Int32,
+) -> Int32? {
   guard @decode.view(cursor) is @decode.NumberValue(_) else { return None }
   let span = @decode.cursor_span(cursor)
   guard span.start_byte >= 0 &&
@@ -121,7 +122,7 @@ pub fn project_sheet_tabs(
     return Err(BudgetExceeded)
   }
   let rows = []
-  let ids : Map[Int, Bool] = Map([])
+  let ids : Map[Int32, Bool] = Map([])
   let mut nodes = limits.max_value_nodes
   let mut text_bytes = limits.max_value_text_bytes
   for sheet in sheets {
@@ -228,7 +229,7 @@ pub fn project_sheet_tabs(
 }
 
 ///|
-pub fn sheet_tabs_row_count(page : SheetTabsPage) -> Int {
+pub fn sheet_tabs_row_count(page : SheetTabsPage) -> Int32 {
   page.rows.length()
 }
 
@@ -236,15 +237,15 @@ pub fn sheet_tabs_row_count(page : SheetTabsPage) -> Int {
 pub fn sheet_tabs_rows_wire(
   page : SheetTabsPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SheetTabsIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let columns = sheet_tabs_column_names()
-  let selected : Array[(String, Int)] = []
+  let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
       return Err(InvalidSelection(name))
@@ -283,9 +284,9 @@ pub fn sheet_tabs_rows_wire(
 
 ///|
 pub fn sheet_tabs_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SheetTabsIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

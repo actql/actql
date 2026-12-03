@@ -2,37 +2,42 @@
 // nor decide authorization, retry, capture, or Effect settlement.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CellType {
   Text
   Number
   Boolean
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Column {
   name : String
   cell_type : CellType
   nullable : Bool
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GridRange {
-  sheet_id : Int
-  start_row : Int
-  end_row : Int
-  start_column : Int
-  end_column : Int
-} derive(Eq, Debug)
+  sheet_id : Int32
+  start_row : Int32
+  end_row : Int32
+  start_column : Int32
+  end_column : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_cells : Int
-} derive(Eq, Debug)
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_cells : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -42,17 +47,17 @@ pub(all) enum Issue {
   ForeignSpreadsheet
   ForeignSheet
   ForeignRange
-  CellError(row~ : Int, column~ : String)
-  MissingEffectiveValue(row~ : Int, column~ : String)
-  RequiredCell(row~ : Int, column~ : String)
-  InvalidCell(row~ : Int, column~ : String)
+  CellError(row~ : Int32, column~ : String)
+  MissingEffectiveValue(row~ : Int32, column~ : String)
+  RequiredCell(row~ : Int32, column~ : String)
+  InvalidCell(row~ : Int32, column~ : String)
   UnrepresentableWrite(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Page {
   rows : Array[Json]
-  excluded_blank_rows : Int
+  excluded_blank_rows : Int32
 }
 
 ///|
@@ -62,7 +67,7 @@ pub fn check_target(
   body : Bytes,
   spreadsheet_id : String,
   range : GridRange,
-  append_sheet_id : Int,
+  append_sheet_id : Int32,
   columns : Array[Column],
   limits : Limits,
 ) -> Result[Unit, Issue] {
@@ -150,7 +155,7 @@ pub fn page_rows(page : Page) -> Array[Json] {
 }
 
 ///|
-pub fn excluded_blank_rows(page : Page) -> Int {
+pub fn excluded_blank_rows(page : Page) -> Int32 {
   page.excluded_blank_rows
 }
 
@@ -290,7 +295,7 @@ fn acknowledgement_array(node : @source.Node) -> Array[@source.Node]? {
 }
 
 ///|
-fn acknowledgement_object_length(node : @source.Node) -> Int? {
+fn acknowledgement_object_length(node : @source.Node) -> Int32? {
   match node.value {
     @source.Object(fields) => Some(fields.length())
     _ => None
@@ -306,7 +311,7 @@ fn acknowledgement_text(node : @source.Node) -> String? {
 }
 
 ///|
-fn acknowledgement_int32(node : @source.Node) -> Int? {
+fn acknowledgement_int32(node : @source.Node) -> Int32? {
   match node.value {
     @source.Number(number) =>
       @scalar.read_finite_number(number).bind(@scalar.read_int32)
@@ -315,7 +320,7 @@ fn acknowledgement_int32(node : @source.Node) -> Int? {
 }
 
 ///|
-fn integer_default(object : @decode.ObjectView, name : String) -> Int? {
+fn integer_default(object : @decode.ObjectView, name : String) -> Int32? {
   match @decode.field(object, name) {
     Missing => Some(0)
     Present(value) =>
@@ -347,7 +352,7 @@ fn array_default(
 // None means an API-observed blank, not null, zero, false, or empty text.
 fn effective_cell(
   cursor : @decode.Cursor,
-  row : Int,
+  row : Int32,
   column : Column,
 ) -> Result[Json?, Issue] {
   guard @decode.open_object(cursor) is Ok(cell) else {
@@ -390,7 +395,7 @@ fn effective_cell(
       match @decode.lookup(value, "stringValue") {
         Some(text) =>
           match @decode.text(text) {
-            Ok(value) => Some(value.to_json())
+            Ok(value) => Some(Json(value))
             _ => None
           }
         None => None
@@ -399,7 +404,7 @@ fn effective_cell(
       match @decode.lookup(value, "numberValue") {
         Some(number) =>
           match @decode.finite_number(number) {
-            Ok(value) => Some(value.to_json())
+            Ok(value) => Some(Json(value))
             _ => None
           }
         None => None
@@ -408,7 +413,7 @@ fn effective_cell(
       match @decode.lookup(value, "boolValue") {
         Some(boolean) =>
           match @decode.boolean(boolean) {
-            Ok(value) => Some(value.to_json())
+            Ok(value) => Some(Json(value))
             _ => None
           }
         None => None
@@ -447,11 +452,11 @@ pub fn read_request_document(range : GridRange) -> Json {
     "dataFilters": [
       {
         "gridRange": {
-          "sheetId": range.sheet_id.to_json(),
-          "startRowIndex": range.start_row.to_json(),
-          "endRowIndex": range.end_row.to_json(),
-          "startColumnIndex": range.start_column.to_json(),
-          "endColumnIndex": range.end_column.to_json(),
+          "sheetId": Json(range.sheet_id),
+          "startRowIndex": Json(range.start_row),
+          "endRowIndex": Json(range.end_row),
+          "startColumnIndex": Json(range.start_column),
+          "endColumnIndex": Json(range.end_column),
         },
       },
     ],
@@ -574,7 +579,7 @@ pub fn project_grid(
 /// Encode one row as literal typed cells. Null and empty text are refused:
 /// this profile does not claim their distinction survives a Sheets write.
 pub fn append_request(
-  sheet_id : Int,
+  sheet_id : Int32,
   columns : Array[Column],
   values : Array[Json],
   limits : Limits,
@@ -611,12 +616,12 @@ pub fn append_request(
 /// The original literal append document, after the caller has checked its
 /// cells. This pure document builder admits no row or write. Constructor
 /// geometry uses the same fixed document rather than a second wire template.
-pub fn append_request_document(sheet_id : Int, cells : Array[Json]) -> Json {
+pub fn append_request_document(sheet_id : Int32, cells : Array[Json]) -> Json {
   {
     "requests": [
       {
         "appendCells": {
-          "sheetId": sheet_id.to_json(),
+          "sheetId": Json(sheet_id),
           "rows": [{ "values": Json::array(cells) }],
           "fields": "userEnteredValue",
         },
@@ -648,10 +653,9 @@ fn literal_cells(
 /// and its constructor geometry. It carries no row identity or write grant.
 pub fn literal_cell_document(cell_type : CellType, value : Json) -> Json? {
   let extended : Json = match (cell_type, value) {
-    (Text, String(value)) if !value.is_empty() =>
-      { "stringValue": value.to_json() }
+    (Text, String(value)) if !value.is_empty() => { "stringValue": Json(value) }
     (Number, Number(value, ..)) if !value.is_nan() && !value.is_inf() =>
-      { "numberValue": value.to_json() }
+      { "numberValue": Json(value) }
     (Boolean, True) => { "boolValue": true }
     (Boolean, False) => { "boolValue": false }
     _ => return None
@@ -709,11 +713,11 @@ pub fn update_request_document(
       {
         "updateCells": {
           "range": {
-            "sheetId": range.sheet_id.to_json(),
-            "startRowIndex": range.start_row.to_json(),
-            "endRowIndex": range.end_row.to_json(),
-            "startColumnIndex": range.start_column.to_json(),
-            "endColumnIndex": range.end_column.to_json(),
+            "sheetId": Json(range.sheet_id),
+            "startRowIndex": Json(range.start_row),
+            "endRowIndex": Json(range.end_row),
+            "startColumnIndex": Json(range.start_column),
+            "endColumnIndex": Json(range.end_column),
           },
           "rows": Json::array(encoded_rows),
           "fields": "userEnteredValue",
@@ -724,17 +728,18 @@ pub fn update_request_document(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AppendOutcome {
   Applied
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
 /// A batch acknowledgement is not a row ID or a physical row coordinate.
 /// Unclassified HTTP failures and malformed/foreign acknowledgements remain
 /// unknown. This function never authorizes retry or content-based lookup.
 pub fn classify_append(
-  status : Int,
+  status : Int32,
   body : Bytes,
   spreadsheet_id : String,
   limits : Limits,

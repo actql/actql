@@ -12,10 +12,10 @@ pub fn prepare_fixed_compute_stream_receiving(
   fields : Array[(String, PhysicalType)],
   physical : PhysicalResultLimits,
   retention : @execution.ValueLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
-  max_chunk_rows : Int,
+  max_batch_bytes : Int32,
+  max_chunk_rows : Int32,
   measurement? : @execution.FixedProducerMeasurement,
 ) -> Result[FixedComputeReceiving, FixedComputeReceivingIssue] {
   if max_chunk_rows <= 0 || max_batch_bytes <= 0 {
@@ -54,7 +54,7 @@ pub fn prepare_fixed_compute_stream_receiving(
 /// accepted until this one is drained, so backpressure bounds retained scratch.
 pub fn receive_fixed_compute_stream_chunk(
   value : FixedComputeReceiving,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, FixedComputeReceivingIssue] {
   if !value.open ||
@@ -96,7 +96,7 @@ pub fn drain_fixed_compute_stream_row(
 fn drain_fixed_compute_stream_row_measured(
   value : FixedComputeReceiving,
   measure_bytes : Bool,
-) -> Result[(String, Int)?, FixedComputeReceivingIssue] {
+) -> Result[(String, Int32)?, FixedComputeReceivingIssue] {
   guard value.open && value.stream is Some(stream) else {
     return Err(InvalidState)
   }
@@ -148,7 +148,10 @@ fn drain_fixed_compute_stream_row_measured(
 }
 
 ///|
-fn fixed_scalar_row_bound(value : FixedComputeReceiving, ceiling : Int) -> Int? {
+fn fixed_scalar_row_bound(
+  value : FixedComputeReceiving,
+  ceiling : Int32,
+) -> Int32? {
   let mut bound = 3 // One array separator and two object delimiters.
   for index in 0..<value.physical.mappings.length() {
     let (_, mapping) = value.physical.mappings[index]
@@ -172,8 +175,8 @@ fn fixed_scalar_row_bound(value : FixedComputeReceiving, ceiling : Int) -> Int? 
 ///|
 fn checked_scalar_wire_upper_bound(
   cell : @admitted.CheckedValue,
-  ceiling : Int,
-) -> Int? {
+  ceiling : Int32,
+) -> Int32? {
   if ceiling < 0 {
     return None
   }
@@ -195,9 +198,9 @@ fn checked_scalar_wire_upper_bound(
 fn checked_scalar_row_bound(
   value : FixedComputeReceiving,
   batch : PhysicalBatch,
-  row : Int,
-  ceiling : Int,
-) -> Int? {
+  row : Int32,
+  ceiling : Int32,
+) -> Int32? {
   let mut bound = 3
   for index in 0..<value.physical.mappings.length() {
     let name = @schema.reference_name(
@@ -225,8 +228,8 @@ fn checked_scalar_row_bound(
 /// cannot permit another physical chunk or a successful finish meanwhile.
 pub fn drain_fixed_compute_stream_batch(
   value : FixedComputeReceiving,
-  max_bytes : Int,
-  max_rows : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
 ) -> Result[String?, FixedComputeReceivingIssue] {
   if max_bytes <= 0 ||
     max_bytes > value.stream_batch_bytes ||
@@ -242,10 +245,10 @@ pub fn drain_fixed_compute_stream_batch(
       abort_fixed_compute_receiving(value)
       return Err(InputUnavailable)
     }
-    let available = Int::min(max_rows, batch.rows - value.pending_row)
+    let available = Int32::min(max_rows, batch.rows - value.pending_row)
     let mut count = 0
     if fixed_scalar_row_bound(value, max_bytes) is Some(bound) {
-      count = Int::min(available, max_bytes / bound)
+      count = Int32::min(available, max_bytes / bound)
     } else {
       let mut reserved = 0
       while count < available {

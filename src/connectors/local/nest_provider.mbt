@@ -1,7 +1,7 @@
 ///|
 fn bounded_nest_issue(
   issue : @execution.BoundedNestIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.InputLimit => @connector.Execution(@execution.InputLimit)

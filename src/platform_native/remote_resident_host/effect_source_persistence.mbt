@@ -28,11 +28,11 @@ pub fn ResidentSourceCompute::persist_effect_source_payload(
   store : @publication_store.Store,
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : @host.ClientEffectLocalResultArtifact,
   source : @publication.CapturedEffectSourceArtifact,
   request : @payload.PublicationPayloadRequest,
-  local_result : Int,
+  local_result : Int32,
   limits : @host.PublicationOutputExportLimits,
 ) -> Result[ResidentEffectSourceCustody, ResidentEffectSourcePersistenceFailure] {
   if !@strategy.captured_effect_local_result_matches_member(

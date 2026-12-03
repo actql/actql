@@ -33,9 +33,11 @@ fn text(value : String) -> @decode.Cursor {
 }
 
 ///|
-fn rendered(selector : Selector) -> String raise @encode.EncodeFailure {
+fn rendered(
+  selector : @selector_syntax.Selector,
+) -> String raise @encode.EncodeFailure {
   let writer = @encode.writer(1000000, 500000, 30000)
-  @expression.emit_source(expression(selector), writer)
+  @expression.emit_source(@selector_syntax.expression(selector), writer)
   @encode.finish(writer)
 }
 
@@ -47,17 +49,35 @@ test "selector syntax admits the closed predicate vocabulary in common notation"
       "id NOT IN (1)", "id BETWEEN 1 AND 3", "name LIKE 'a%'", "contains(name, 'a')",
       "id IS NULL", "id IS NOT NULL", "id = 1 AND (id = 2 OR NOT id = 3)",
     ] {
-    let value = admit(text(source), limits(), max_work=1000000).unwrap()
+    let value = @selector_syntax.admit(text(source), limits(), max_work=1000000).unwrap()
     let encoded = rendered(value)
-    let structured = admit(cursor(encoded), limits(), max_work=1000000).unwrap()
+    let structured = @selector_syntax.admit(
+      cursor(encoded),
+      limits(),
+      max_work=1000000,
+    ).unwrap()
     assert_eq(rendered(structured), encoded)
-    assert_true(admit(text(source), limits(), max_work=work(value)) is Ok(_))
     assert_true(
-      admit(text(source), limits(), max_work=work(value) - 1) is Err(WorkLimit),
+      @selector_syntax.admit(
+        text(source),
+        limits(),
+        max_work=@selector_syntax.work(value),
+      )
+      is Ok(_),
+    )
+    assert_true(
+      @selector_syntax.admit(
+        text(source),
+        limits(),
+        max_work=@selector_syntax.work(value) - 1,
+      )
+      is Err(WorkLimit),
     )
   }
   assert_eq(
-    rendered(admit(text("id = $p"), limits(), max_work=1000000).unwrap()),
+    rendered(
+      @selector_syntax.admit(text("id = $p"), limits(), max_work=1000000).unwrap(),
+    ),
     "{\"eq\":[{\"field\":\"id\"},{\"$param\":\"p\"}]}",
   )
 }
@@ -72,23 +92,26 @@ test "common expression admission never widens restricted selector operands" {
       "a[0] = 1", "NOT (id = 1 OR amount + 1 > 0)",
     ] {
     assert_true(
-      admit(text(source), limits(), max_work=1000000)
+      @selector_syntax.admit(text(source), limits(), max_work=1000000)
       is Err(RestrictedNode(_, _)),
       msg=source,
     )
   }
   assert_eq(
-    rendered(admit(text("id = NULL"), limits(), max_work=1000000).unwrap()),
+    rendered(
+      @selector_syntax.admit(text("id = NULL"), limits(), max_work=1000000).unwrap(),
+    ),
     "{\"eq\":[{\"field\":\"id\"},{\"literal\":null}]}",
   )
   assert_true(
-    admit(text("id = 1"), limits(), max_work=-1) is Err(InvalidLimits),
+    @selector_syntax.admit(text("id = 1"), limits(), max_work=-1)
+    is Err(InvalidLimits),
   )
 }
 
 ///|
 test "opaque literal data and membership holes keep common occurrence semantics" {
-  let selector = admit(
+  let selector = @selector_syntax.admit(
     cursor(
       (
         #|{"eq":[{"field":"data"},{"literal":{"$param":"hidden","meta":{"add":[1,2]}}}]}
@@ -98,7 +121,7 @@ test "opaque literal data and membership holes keep common occurrence semantics"
     max_work=1000000,
   ).unwrap()
   let refs = @expression.collect_parameter_occurrences(
-    expression(selector),
+    @selector_syntax.expression(selector),
     max_work=10000,
   ).unwrap()
   assert_eq(@expression.parameter_occurrence_count(refs), 0)
@@ -108,9 +131,13 @@ test "opaque literal data and membership holes keep common occurrence semantics"
       #|{"eq":[{"field":"data"},{"literal":{"$param":"hidden","meta":{"add":[1,2]}}}]}
     ),
   )
-  let selector = admit(text("id IN (1, $p, $p)"), limits(), max_work=1000000).unwrap()
+  let selector = @selector_syntax.admit(
+    text("id IN (1, $p, $p)"),
+    limits(),
+    max_work=1000000,
+  ).unwrap()
   let refs = @expression.collect_parameter_occurrences(
-    expression(selector),
+    @selector_syntax.expression(selector),
     max_work=10000,
   ).unwrap()
   assert_eq(@expression.parameter_occurrence_count(refs), 2)
@@ -123,7 +150,7 @@ test "restricted traversal preserves nested text diagnostics and is nonrecursive
       #|{"and":["id = 1","amount + 1 > 0"]}
     ),
   )
-  match admit(source, limits(), max_work=1000000) {
+  match @selector_syntax.admit(source, limits(), max_work=1000000) {
     Err(RestrictedNode(tag, location)) => {
       assert_eq(tag, "add")
       assert_eq(@expression.location_path(location), [
@@ -137,6 +164,10 @@ test "restricted traversal preserves nested text diagnostics and is nonrecursive
   let source = "{\"not\":".repeat(10000) +
     "{\"is_null\":{\"field\":\"id\"}}" +
     "}".repeat(10000)
-  let selector = admit(cursor(source), limits(), max_work=1000000).unwrap()
+  let selector = @selector_syntax.admit(
+    cursor(source),
+    limits(),
+    max_work=1000000,
+  ).unwrap()
   assert_eq(rendered(selector), source)
 }

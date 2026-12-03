@@ -79,9 +79,9 @@ test "original Checkpoint waiting retains writer time results and full extent li
     is Err(
       RunState(
         @checkpoint.RunStateRelation(
-          @publication.DuplicateDeclaredResult("same")
-        )
-      )
+          @publication.DuplicateDeclaredResult("same"),
+        ),
+      ),
     ),
   )
   assert_true(

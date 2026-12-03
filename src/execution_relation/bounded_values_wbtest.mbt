@@ -1,9 +1,9 @@
 ///|
 fn bounded_values_fixture(
-  max_work? : Int = 15,
-  max_entries? : Int = 4,
-  name_bytes? : Int = 100,
-  label_name? : String = "label",
+  max_work~ : Int32 = 15,
+  max_entries~ : Int32 = 4,
+  name_bytes~ : Int32 = 100,
+  label_name~ : String = "label",
 ) -> (@bounded.Control, Result[BoundedValuesExecution, BoundedValuesIssue]) raise {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}," +

@@ -1,6 +1,6 @@
 ///|
 fn review_checkpoint(
-  dispatch : DispatchRequest,
+  dispatch : @remote_site_protocol.DispatchRequest,
 ) -> @checkpoint.SealedCheckpoint {
   @checkpoint.seal_checkpoint(
     {
@@ -11,7 +11,9 @@ fn review_checkpoint(
       subject: @checkpoint.RunUnit(
         run_id="run-1",
         unit_id="compute",
-        run_definition_cid=dispatch_request_task_scope(dispatch).0,
+        run_definition_cid=@remote_site_protocol.dispatch_request_task_scope(
+            dispatch,
+          ).0,
       ),
       phase: @checkpoint.Commit,
       kind: @checkpoint.EffectSet,
@@ -49,27 +51,33 @@ test "Effect review report and ACK preserve exact original dispatch and Checkpoi
     checkpoint,
     checkpoint.wire,
   ).unwrap()
-  let report = prepare_remote_effect_checkpoint_report(
+  let report = @remote_site_protocol.prepare_remote_effect_checkpoint_report(
     original,
     persisted,
     review_limits(),
   ).unwrap()
   assert_eq(
-    remote_effect_checkpoint_report_identity(report),
+    @remote_site_protocol.remote_effect_checkpoint_report_identity(report),
     "sha256:31bcdabc6df955bda9b2f862d7a8ef59554b566b19ca4a3406ba13a861d85996",
   )
-  let body = remote_effect_checkpoint_report_json(report)
-  let admitted = admit_remote_effect_checkpoint_report_json(
+  let body = @remote_site_protocol.remote_effect_checkpoint_report_json(report)
+  let admitted = @remote_site_protocol.admit_remote_effect_checkpoint_report_json(
     body,
     original,
     review_limits(),
   ).unwrap()
   assert_eq(
-    remote_effect_checkpoint_report_identity(admitted),
-    remote_effect_checkpoint_report_identity(report),
+    @remote_site_protocol.remote_effect_checkpoint_report_identity(admitted),
+    @remote_site_protocol.remote_effect_checkpoint_report_identity(report),
   )
-  assert_eq(remote_effect_checkpoint_report_checkpoint(admitted), checkpoint)
-  assert_eq(remote_effect_checkpoint_report_json(admitted), body)
+  assert_eq(
+    @remote_site_protocol.remote_effect_checkpoint_report_checkpoint(admitted),
+    checkpoint,
+  )
+  assert_eq(
+    @remote_site_protocol.remote_effect_checkpoint_report_json(admitted),
+    body,
+  )
   for
     dispatch in [
       request(
@@ -92,7 +100,7 @@ test "Effect review report and ACK preserve exact original dispatch and Checkpoi
       ),
     ] {
     assert_true(
-      admit_remote_effect_checkpoint_report_json(
+      @remote_site_protocol.admit_remote_effect_checkpoint_report_json(
         body,
         dispatch,
         review_limits(),
@@ -109,7 +117,7 @@ test "Effect review report and ACK preserve exact original dispatch and Checkpoi
       ),
     ] {
     assert_true(
-      admit_remote_effect_checkpoint_report_json(
+      @remote_site_protocol.admit_remote_effect_checkpoint_report_json(
         wire,
         original,
         review_limits(),
@@ -117,12 +125,17 @@ test "Effect review report and ACK preserve exact original dispatch and Checkpoi
       is Err(InvalidDispatch),
     )
   }
-  let reply = remote_effect_checkpoint_reply_json(report, Accepted).unwrap()
+  let reply = @remote_site_protocol.remote_effect_checkpoint_reply_json(
+    report,
+    Accepted,
+  ).unwrap()
   assert_eq(
-    admit_remote_effect_checkpoint_reply_json(reply, admitted),
+    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(
+      reply, admitted,
+    ),
     Ok(Accepted),
   )
-  let other = prepare_remote_effect_checkpoint_report(
+  let other = @remote_site_protocol.prepare_remote_effect_checkpoint_report(
     request(
       "consumer-b",
       1,
@@ -133,23 +146,33 @@ test "Effect review report and ACK preserve exact original dispatch and Checkpoi
     review_limits(),
   ).unwrap()
   assert_eq(
-    admit_remote_effect_checkpoint_reply_json(reply, other),
+    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(
+      reply, other,
+    ),
     Err(InvalidDispatch),
   )
   assert_eq(
-    admit_remote_effect_checkpoint_reply_json(reply + "\n", report),
+    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(
+      reply + "\n",
+      report,
+    ),
     Err(InvalidDispatch),
   )
   assert_eq(
-    remote_effect_checkpoint_reply_json(report, Refused("private-error")),
+    @remote_site_protocol.remote_effect_checkpoint_reply_json(
+      report,
+      Refused("private-error"),
+    ),
     Err(InvalidDispatch),
   )
-  let refusal = remote_effect_checkpoint_reply_json(
+  let refusal = @remote_site_protocol.remote_effect_checkpoint_reply_json(
     report,
     Refused("report_conflict"),
   ).unwrap()
   assert_eq(
-    admit_remote_effect_checkpoint_reply_json(refusal, report),
+    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(
+      refusal, report,
+    ),
     Ok(Refused("report_conflict")),
   )
 }
@@ -164,7 +187,7 @@ test "Effect report rejects foreign Run, wrong review kind and oversized envelop
   )
   let checkpoint = review_checkpoint(original)
   let prepare = checkpoint => {
-    prepare_remote_effect_checkpoint_report(
+    @remote_site_protocol.prepare_remote_effect_checkpoint_report(
       original,
       @checkpoint.confirm_checkpoint_persisted(checkpoint, checkpoint.wire).unwrap(),
       review_limits(),
@@ -199,7 +222,7 @@ test "Effect report rejects foreign Run, wrong review kind and oversized envelop
   let checkpoint_size = @utf8.encode(checkpoint.wire).length()
   let limits = { ..review_limits(), max_wire_bytes: checkpoint_size, }
   assert_true(
-    prepare_remote_effect_checkpoint_report(
+    @remote_site_protocol.prepare_remote_effect_checkpoint_report(
       original,
       @checkpoint.confirm_checkpoint_persisted(checkpoint, checkpoint.wire).unwrap(),
       limits,
@@ -207,8 +230,8 @@ test "Effect report rejects foreign Run, wrong review kind and oversized envelop
     is Err(InvalidDispatch),
   )
   assert_true(
-    admit_remote_effect_checkpoint_report_json(
-      remote_effect_checkpoint_report_json(report),
+    @remote_site_protocol.admit_remote_effect_checkpoint_report_json(
+      @remote_site_protocol.remote_effect_checkpoint_report_json(report),
       original,
       limits,
     )

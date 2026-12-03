@@ -87,8 +87,8 @@ test "two original async Slots enter before the first response settles" {
 
 ///|
 fn window_fixed_response(
-  slot : Int,
-  profile? : @environment.ModelResponseProfile = async_response_profile(),
+  slot : Int32,
+  profile~ : @environment.ModelResponseProfile = async_response_profile(),
 ) -> @model.ModelPhysicalCallPoll {
   @model.PhysicalResponse({
     ..async_response_observation(None),
@@ -196,7 +196,7 @@ test "strict window observes a pending peer Entry without starting it" {
 // Explicit bounded fixture contracts, not changed product/normal limits.
 // Reverse source rows also test that original typed-key order is independent
 // from input arrival and physical response order.
-fn window_sized_start(calls : Ref[Int], count : Int) -> Execution {
+fn window_sized_start(calls : Ref[Int32], count : Int32) -> Execution {
   let keys = ["a", "b", "c", "d", "e"]
   let rows = Json::array(
     Array::makei(count, index => {
@@ -226,7 +226,7 @@ fn window_sized_start(calls : Ref[Int], count : Int) -> Execution {
 ///|
 // Independently hashed canonical admission inputs (Node crypto), not expected
 // answers derived from product execution. The old two-item Task is unchanged.
-fn window_sized_task_cid(count : Int) -> String {
+fn window_sized_task_cid(count : Int32) -> String {
   match count {
     4 =>
       "sha256:dfc1d8b7853961a861cc0df3c3433b677d3286f10cd442607d0eb1f4e4def953"
@@ -237,7 +237,7 @@ fn window_sized_task_cid(count : Int) -> String {
 }
 
 ///|
-fn window_sized_profile(count : Int) -> @environment.ModelResponseProfile {
+fn window_sized_profile(count : Int32) -> @environment.ModelResponseProfile {
   let profile_cid = match count {
     4 =>
       "sha256:1bd10cad38cb5dad9463cc27bd6c8b0b05a5b54573870cecafaaf118f8859681"
@@ -268,7 +268,7 @@ fn window_cleanup_complete(
 ///|
 fn window_assert_output(
   completed : @relation.CompletedOutput,
-  slot : Int,
+  slot : Int32,
   key : String,
 ) -> Unit raise {
   assert_true(

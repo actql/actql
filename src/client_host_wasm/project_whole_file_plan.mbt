@@ -9,7 +9,7 @@ fn select_retained_project_whole_file(
     @host.ClientRequestIdentity,
     @local_host.ClientRequestWholeFileInput[@buffers.BufferSlot],
   ),
-  Int,
+  Int32,
 ] {
   if @local_host.reserve_request_program_plan(parent, slot) is Err(issue) {
     return Err(mock_project_request_issue(issue))
@@ -40,29 +40,25 @@ fn compile_retained_project_whole_file(
   input_limits : @row_host.RowInputLimits,
   transfer_bytes : Int64,
   provider_execution_bytes : Int64,
-) -> Result[@local_host.ClientInstalledWholeSourceCapacity, Int] {
+) -> Result[@local_host.ClientInstalledWholeSourceCapacity, Int32] {
   let manifests = @host.packaged_client_compilation_manifests()
-  let limits = match
-    @local_host.request_program_compilation_limits(parent, slot) {
-    Err(Preparation(issue)) => return Err(mock_project_request_issue(issue))
-    Err(_) => return Err(-20)
-    Ok(original) => original
+  let limits = @local_host.request_program_compilation_limits(parent, slot) catch {
+    Preparation(issue) => return Err(mock_project_request_issue(issue))
+    _ => return Err(-20)
   }
   let contracts = value.installed_sequences.contracts
   let provider_factory = _ => []
-  match
-    @local_host.prepare_request_program_compilation(
-      parent,
-      slot,
-      contracts,
-      manifests~,
-      compilation_limits=limits,
-      retained_output=false,
-      provider_factory~,
-    ) {
-    Err(Preparation(issue)) => return Err(mock_project_request_issue(issue))
-    Err(_) => return Err(-20)
-    Ok(_) => ()
+  let _ = @local_host.prepare_request_program_compilation(
+    parent,
+    slot,
+    contracts,
+    manifests~,
+    compilation_limits=limits,
+    retained_output=false,
+    provider_factory~,
+  ) catch {
+    Preparation(issue) => return Err(mock_project_request_issue(issue))
+    _ => return Err(-20)
   }
   match
     @local_host.prepare_request_whole_file_module(
@@ -100,7 +96,10 @@ fn select_paid_local_csv_source(
   parent : @local_host.ClientRequestPreparation[@buffers.BufferSlot],
   slot : @buffers.BufferSlot,
   selected : @local_host.ClientRequestWholeFileInput[@buffers.BufferSlot],
-) -> Result[(@host.ClientProjectLocalCsvSource, @row_host.RowInputLimits), Int] {
+) -> Result[
+  (@host.ClientProjectLocalCsvSource, @row_host.RowInputLimits),
+  Int32,
+] {
   let acquisition = @local_host.client_request_whole_file_source(selected)
   checker
   .prepare_csv_source(
@@ -114,14 +113,15 @@ fn select_paid_local_csv_source(
       max_page_rows: 256L,
     },
     demand => {
-      @local_host.reserve_request_whole_file_provider_selection(
-        parent, slot, selected, demand,
-      ).map_err(issue => {
-        match issue {
-          Preparation(cause) => mock_project_request_issue(cause)
-          _ => -20
-        }
-      })
+      try {
+        @local_host.reserve_request_whole_file_provider_selection(
+          parent, slot, selected, demand,
+        )
+        Ok(())
+      } catch {
+        Preparation(cause) => Err(mock_project_request_issue(cause))
+        _ => Err(-20)
+      }
     },
     issue => {
       match issue {
@@ -157,7 +157,7 @@ fn prepare_retained_local_csv_file(
   parent : @local_host.ClientRequestPreparation[@buffers.BufferSlot],
   slot : @buffers.BufferSlot,
   snapshot : @host.ClientSavedSubmissionSnapshot,
-) -> Int {
+) -> Int32 {
   match run_configuration_current(value, configuration) {
     Err(code) => return code
     Ok(_) => ()

@@ -34,8 +34,8 @@ test "sort emits only compiler resolved terms and keeps empty sort as a node" {
         is Err(
           @lowering_relation.KernelFailure(
             1,
-            @lowering_relation.KernelBudgetExceeded
-          )
+            @lowering_relation.KernelBudgetExceeded,
+          ),
         ),
       )
     }

@@ -1,21 +1,25 @@
 ///|
-fn insert_publication(mode : String) -> UpdateTargetPublication {
+fn insert_publication(mode : String) -> @query_program.UpdateTargetPublication {
   let environment = insert_environment(mode)
   let mappings = @environment.check_mapping_contract_shapes(
     @check.checking_environment_wire(environment),
     { max_bytes: 30000, max_nodes: 4000, max_depth: 100, max_members: 100, },
     1000,
   ).unwrap()
-  bind_update_target_publication(mappings, [update_target_alias()], 1000).unwrap()
+  @query_program.bind_update_target_publication(
+    mappings,
+    [update_target_alias()],
+    1000,
+  ).unwrap()
 }
 
 ///|
 fn insert_program(
   text : String,
-  mode? : String = "one",
+  mode~ : String = "one",
 ) -> @program.Program raise {
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       short_command_context(),
       construction_limits(),
@@ -31,7 +35,7 @@ fn insert_program(
 fn insert_static_result(
   program : @program.Program,
   mode : String,
-  parameters? : @wire.Cursor? = None,
+  parameters~ : @wire.Cursor? = None,
 ) -> Result[
   @check.EffectProgramStaticCandidate,
   @stage_results.EffectStaticCandidateIssue,
@@ -92,7 +96,7 @@ test "INSERT resolves create rules including collection-only Mapping without UPD
   for mode in ["one", "collection"] {
     let publication = insert_publication(mode)
     assert_eq(
-      resolve_update_target_binding(
+      @query_program.resolve_update_target_binding(
         publication,
         update_target_alias().name,
         None,
@@ -100,14 +104,16 @@ test "INSERT resolves create rules including collection-only Mapping without UPD
       ).unwrap_err(),
       UnresolvedMapping,
     )
-    let selected = resolve_insert_effect_target_binding(
+    let selected = @query_program.resolve_insert_effect_target_binding(
       publication,
       update_target_alias().name,
       None,
       1000,
     ).unwrap()
     assert_eq(
-      resolved_update_target(resolved_insert_target_selection(selected)),
+      @query_program.resolved_update_target(
+        @query_program.resolved_insert_target_selection(selected),
+      ),
       ("connector://crm/account", "mapping:crm.account.v1"),
     )
     let program = insert_program(
@@ -117,7 +123,7 @@ test "INSERT resolves create rules including collection-only Mapping without UPD
     assert_true(insert_static_result(program, mode) is Ok(_))
   }
   assert_eq(
-    resolve_insert_effect_target_binding(
+    @query_program.resolve_insert_effect_target_binding(
       insert_publication("ambiguous"),
       update_target_alias().name,
       None,
@@ -126,7 +132,7 @@ test "INSERT resolves create rules including collection-only Mapping without UPD
     AmbiguousMapping,
   )
   assert_eq(
-    resolve_insert_effect_target_binding(
+    @query_program.resolve_insert_effect_target_binding(
       keyed_record_publication("update-only"),
       update_target_alias().name,
       None,
@@ -135,7 +141,7 @@ test "INSERT resolves create rules including collection-only Mapping without UPD
     UnresolvedMapping,
   )
   assert_eq(
-    resolve_insert_effect_target_binding(
+    @query_program.resolve_insert_effect_target_binding(
       insert_publication("one"),
       update_target_alias().name,
       None,
@@ -249,11 +255,15 @@ test "INSERT binds the original target before expressions and keeps actual Commo
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, short_command_context(), construction_limits())
+    @query_program.compile(
+      query,
+      short_command_context(),
+      construction_limits(),
+    )
     is Err(UpdateTargetBinding(UnresolvedTarget)),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       short_command_context(),
       construction_limits(),
@@ -308,7 +318,7 @@ test "INSERT Parameter expressions are evaluated once in the Relation capture ra
       ),
     ),
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "FROM messages |> EFFECT INSERT salesforce.Account (Name) VALUES (@P)",
       syntax_limits(),

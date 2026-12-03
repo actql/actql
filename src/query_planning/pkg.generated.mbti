@@ -34,15 +34,15 @@ pub fn admit_query_two_receipt_contract(QueryEvidenceContracts, @canonical_json.
 
 pub fn[Q, T] bind_acquisition_candidate(@connector_sdk.CapabilityRegistration, Q, T, @physical_cost.DurationEstimate, @connector_sdk.QueryQuantities) -> Result[PreparedAcquisition[Q, T], QueryPlanningIssue]
 
-pub fn[I, A, R] bind_captured_query_evidence_input(QueryEvidenceCaptured[I, A, R], QueryEvidenceIssued[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R, @lowering_relation.BoundPrepared, Int, @lowering_relation.BoundPrepared, () -> Bool) -> Result[@execution_relation.BoundProducerInput, QueryEvidenceConsumerIssue]
+pub fn[I, A, R] bind_captured_query_evidence_input(QueryEvidenceCaptured[I, A, R], QueryEvidenceIssued[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R, @lowering_relation.BoundPrepared, Int32, @lowering_relation.BoundPrepared, () -> Bool) -> Result[@execution_relation.BoundProducerInput, QueryEvidenceConsumerIssue]
 
-pub fn build_query_observation_artifact(QueryRecordArtifacts, QueryEvidenceLimits) -> Result[(@encode_core.EncodedDocument, String, Int, Int), QueryArtifactIssue]
+pub fn build_query_observation_artifact(QueryRecordArtifacts, QueryEvidenceLimits) -> Result[(@encode_core.EncodedDocument, String, Int32, Int32), QueryArtifactIssue]
 
 pub fn build_query_record_artifacts(QueryRequirement, @execution_relation.RowWireIdentity, @execution_relation.RowWireIdentity, @relation_schema.Schema, String, String, QueryMaterialLimits) -> Result[QueryRecordArtifacts, QueryArtifactIssue]
 
 pub fn[I, A, R] capture_query_evidence(QueryEvidenceIssued[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R, QueryEvidenceLimits) -> Result[QueryEvidenceCaptured[I, A, R], QueryEvidenceCustodyIssue]
 
-pub fn[Q] choose_acquisition_candidate(@connector_sdk.CapabilityRegistry, Q, Array[AcquisitionCandidate[Q]], Array[Int]?, Int) -> Result[AcquisitionSelection[Q], QueryPlanningIssue]
+pub fn[Q] choose_acquisition_candidate(@connector_sdk.CapabilityRegistry, Q, Array[AcquisitionCandidate[Q]], Array[Int32]?, Int32) -> Result[AcquisitionSelection[Q], QueryPlanningIssue]
 
 pub fn[C, Q, A] close_query_evidence_registration(QueryEvidenceRegistration[C, Q, A]) -> Unit
 
@@ -68,13 +68,13 @@ pub fn[Q, T] prepared_acquisition_candidate(PreparedAcquisition[Q, T]) -> Acquis
 
 pub fn query_acquisition_source_evidence_facts(@sourceview_resolution.QueryAcquisition) -> QuerySourceEvidenceFacts?
 
-pub fn query_artifact_budget(Int, Int, Int, Int) -> QueryMaterialBudget?
+pub fn query_artifact_budget(Int32, Int32, Int32, Int32) -> QueryMaterialBudget?
 
-pub fn query_artifact_remaining(QueryMaterialBudget) -> (Int, Int, Int)
+pub fn query_artifact_remaining(QueryMaterialBudget) -> (Int32, Int32, Int32)
 
 pub fn query_artifact_request_matches(QueryMaterialBudget, QueryRequirement) -> Bool raise @encode_core.EncodeFailure
 
-pub fn query_artifact_spend_work(QueryMaterialBudget, Int) -> Bool
+pub fn query_artifact_spend_work(QueryMaterialBudget, Int32) -> Bool
 
 pub fn[C, Q, A] query_evidence_attempt_matches_registration(QueryEvidenceAttemptAuthority[C, Q, A], QueryEvidenceRegistration[C, Q, A]) -> Bool
 
@@ -84,13 +84,13 @@ pub fn[I, A, R] query_evidence_capture_cid(QueryEvidenceCaptured[I, A, R]) -> St
 
 pub fn[I, A, R] query_evidence_capture_document(QueryEvidenceCaptured[I, A, R]) -> @encode_core.EncodedDocument
 
-pub fn[I, A, R] query_evidence_capture_usage(QueryEvidenceCaptured[I, A, R]) -> (Int, Int)
+pub fn[I, A, R] query_evidence_capture_usage(QueryEvidenceCaptured[I, A, R]) -> (Int32, Int32)
 
 pub fn query_evidence_contract_identity() -> String
 
-pub fn query_evidence_contract_usage(QueryEvidenceContracts) -> (Int, Int)
+pub fn query_evidence_contract_usage(QueryEvidenceContracts) -> (Int32, Int32)
 
-pub fn[I, A, R] query_evidence_record_at(QueryEvidenceIssued[I, A, R], Int) -> (@encode_core.EncodedDocument, String)?
+pub fn[I, A, R] query_evidence_record_at(QueryEvidenceIssued[I, A, R], Int32) -> (@encode_core.EncodedDocument, String)?
 
 pub fn[C, Q, A] query_evidence_registration_live(QueryEvidenceRegistration[C, Q, A]) -> Bool
 
@@ -106,11 +106,11 @@ pub fn query_material_owner(QueryMaterial) -> @execution_query.QuerySequence
 
 pub fn query_material_request(QueryMaterial) -> @encode_core.EncodedDocument
 
-pub fn query_material_usage(QueryMaterial) -> (Int, Int, Int)
+pub fn query_material_usage(QueryMaterial) -> (Int32, Int32, Int32)
 
-pub fn query_record_artifact_at(QueryRecordArtifacts, Int) -> (@encode_core.EncodedDocument, String)?
+pub fn query_record_artifact_at(QueryRecordArtifacts, Int32) -> (@encode_core.EncodedDocument, String)?
 
-pub fn query_record_artifact_usage(QueryRecordArtifacts) -> (Int, Int)
+pub fn query_record_artifact_usage(QueryRecordArtifacts) -> (Int32, Int32)
 
 pub fn query_record_document(QueryMaterialBudget, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure) -> (@encode_core.EncodedDocument, String) raise @encode_core.EncodeFailure
 
@@ -134,19 +134,21 @@ pub fn query_requirement_source_evidence_facts(QueryRequirement) -> QuerySourceE
 
 pub fn query_requirement_source_evidence_members(QueryRequirement) -> Result[@check_environment.ConnectorSourceEvidenceMembers, @check_environment.SourceEvidenceMemberIssue]
 
-pub fn query_requirement_usage(QueryRequirement) -> (Int, Int, Int)
+pub fn query_requirement_usage(QueryRequirement) -> (Int32, Int32, Int32)
 
 pub fn query_scan_scope(QueryRequirement, QueryMaterialBudget) -> String raise @encode_core.EncodeFailure
 
 pub fn query_source_evidence_fact_values(QuerySourceEvidenceFacts) -> Array[String]
 
+pub fn query_source_evidence_fact_values_fixed(QuerySourceEvidenceFacts) -> FixedArray[String]
+
 pub fn query_two_receipt_contract_cid(QueryTwoReceiptContract) -> String
 
-pub fn query_two_receipt_contract_usage(QueryTwoReceiptContract) -> (Int, Int)
+pub fn query_two_receipt_contract_usage(QueryTwoReceiptContract) -> (Int32, Int32)
 
-pub fn[C, Q, A] register_query_evidence_issuer(C, Q, String, Int, String, (A) -> Bool) -> Result[QueryEvidenceRegistration[C, Q, A], QueryEvidenceCustodyIssue]
+pub fn[C, Q, A] register_query_evidence_issuer(C, Q, String, Int32, String, (A) -> Bool) -> Result[QueryEvidenceRegistration[C, Q, A], QueryEvidenceCustodyIssue]
 
-pub fn reserve_issuer_number(IssuerCounter) -> Int?
+pub fn reserve_issuer_number(IssuerCounter) -> Int32?
 
 pub fn[C, Q, A, P] reserve_selected_query_evidence_attempt(QueryEvidenceRegistration[C, Q, A], AcquisitionChoice[Q], PreparedAcquisition[Q, P], (P) -> Q) -> Result[(P, QueryEvidenceAttemptAuthority[C, Q, A]), QueryEvidenceCustodyIssue]
 
@@ -178,9 +180,9 @@ type IssuerCounter
 pub struct MeasuredQueryRows {
   scan : @execution_relation.RowWireIdentity
   output : @execution_relation.RowWireIdentity
-  received_bytes : Int
-  retained_bytes : Int
-  measured_nodes : Int
+  received_bytes : Int32
+  retained_bytes : Int32
+  measured_nodes : Int32
 }
 
 type PreparedAcquisition[Q, T]
@@ -203,8 +205,8 @@ pub struct QueryEvidenceCaptured[I, A, R] {
   issued : QueryEvidenceIssued[I, A, R]
   document : @encode_core.EncodedDocument
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 pub(all) enum QueryEvidenceConsumerIssue {
@@ -246,9 +248,9 @@ pub struct QueryEvidenceIssued[I, A, R] {
 }
 
 pub(all) struct QueryEvidenceLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 pub struct QueryEvidenceRegistration[C, Q, A] {
@@ -261,8 +263,8 @@ pub struct QueryEvidenceRegistration[C, Q, A] {
 }
 
 pub(all) struct QueryLogicalGuards {
-  max_rows : Int
-  max_value_bytes : Int
+  max_rows : Int32
+  max_value_bytes : Int32
 }
 
 type QueryMaterial
@@ -281,26 +283,26 @@ pub(all) enum QueryMaterialIssue {
 }
 
 pub(all) struct QueryMaterialLimits {
-  max_work : Int
-  max_fields : Int
-  max_parameters : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_fields : Int32
+  max_parameters : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 pub(all) struct QueryOutputIdentity {
   contract_cid : String
   rows_cid : String
-  row_count : Int
+  row_count : Int32
 }
 
 pub(all) enum QueryPlanningIssue {
   InvalidLimits
   PlanningLimit
   NegativeQuantity
-  ForeignQuery(Int)
-  ForeignCapability(Int)
+  ForeignQuery(Int32)
+  ForeignCapability(Int32)
   AcquisitionUnsupported
   CapabilityClosed
   Cost(@physical_cost.CostIssue)
@@ -334,8 +336,8 @@ pub(all) enum QueryRetentionIssue {
 }
 
 pub(all) struct QueryRetentionLimits {
-  received_wire_bytes : Int
-  retained_wire_bytes : Int
+  received_wire_bytes : Int32
+  retained_wire_bytes : Int32
   measurement : @execution_relation.RowWireLimits
 }
 

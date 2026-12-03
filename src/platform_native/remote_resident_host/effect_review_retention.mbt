@@ -118,7 +118,7 @@ pub fn ResidentSourceCompute::prepare_effect_review_retention(
 pub fn ResidentEffectReviewRetention::persist(
   self : ResidentEffectReviewRetention,
   store : @publication_store.Store,
-  computation_capacity? : ResidentEffectComputationCapacity? = None,
+  computation_capacity~ : ResidentEffectComputationCapacity? = None,
 ) -> Result[
   @remote.RemoteEffectCheckpointReport,
   ResidentEffectReviewRetentionIssue,
@@ -136,7 +136,7 @@ pub fn ResidentEffectReviewRetention::persist(
 pub fn ResidentEffectReviewRetention::persist_original_checkpoint(
   self : ResidentEffectReviewRetention,
   store : @publication_store.Store,
-  computation_capacity? : ResidentEffectComputationCapacity? = None,
+  computation_capacity~ : ResidentEffectComputationCapacity? = None,
 ) -> Result[@checkpoint.PersistedCheckpoint, ResidentEffectReviewRetentionIssue] {
   match self.persist_custody(store, computation_capacity~) {
     Ok(_) =>
@@ -153,7 +153,7 @@ pub fn ResidentEffectReviewRetention::persist_original_checkpoint(
 fn ResidentEffectReviewRetention::persist_custody(
   self : ResidentEffectReviewRetention,
   store : @publication_store.Store,
-  computation_capacity? : ResidentEffectComputationCapacity? = None,
+  computation_capacity~ : ResidentEffectComputationCapacity? = None,
 ) -> Result[Unit, ResidentEffectReviewRetentionIssue] {
   if self.retiring || !self.consumer.resident_effect_inputs_current(self.inputs) {
     return Err(Unavailable)
@@ -374,7 +374,7 @@ pub fn ResidentEffectReviewRetention::original_review_projection(
   request : @host.ClientRequestIdentity,
   run_definition : @publication.PublicationContract,
   authorize_evidence_read : () -> Bool,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[
   (@checkpoint.PersistedCheckpoint, String),
   ResidentEffectReviewRetentionIssue,
@@ -420,7 +420,7 @@ pub fn ResidentEffectReviewRetention::original_review_projection(
 pub fn ResidentEffectReviewRetention::review_projection(
   self : ResidentEffectReviewRetention,
   authorize_evidence_read : () -> Bool,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[
   (@remote.RemoteEffectCheckpointReport, String),
   ResidentEffectReviewRetentionIssue,

@@ -5,15 +5,15 @@ fn profile_column_sequence(
   generated : GeneratedSequence,
   input : CapturedRows,
   candidate : LayoutCandidate,
-  count : Int,
-  width : Int,
+  count : Int32,
+  width : Int32,
   same : Bool,
   value_limits : ValueLimits,
   import_clock : @bench.Timestamp,
   fixture_us : Double,
   prepare_us : Double,
   capture_us : Double,
-) -> (Array[Double], Array[Int]) raise {
+) -> (Array[Double], Array[Int32]) raise {
   let ledger = layout_ledger(100000000, 100000000, 100000000)
   let physical = {
     ..layout_allocation(100000000, 100000000, 100000000),

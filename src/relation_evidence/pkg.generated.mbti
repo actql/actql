@@ -63,17 +63,17 @@ pub fn asof_kind(CheckedAsOf) -> @relation_join_shape.Kind
 
 pub fn asof_output_schema(CheckedAsOf) -> @relation_schema.Schema
 
-pub fn asof_pending_validation_at(CheckedAsOf, Int) -> @relation_join_shape.Obligation?
+pub fn asof_pending_validation_at(CheckedAsOf, Int32) -> @relation_join_shape.Obligation?
 
-pub fn asof_pending_validation_count(CheckedAsOf) -> Int
+pub fn asof_pending_validation_count(CheckedAsOf) -> Int32
 
 pub fn asof_pending_validations(CheckedAsOf) -> Array[@relation_join_shape.Obligation]
 
 pub fn asof_projection(CheckedAsOf) -> Array[@relation_join_shape.Projection]
 
-pub fn asof_projection_at(CheckedAsOf, Int) -> @relation_join_shape.Projection?
+pub fn asof_projection_at(CheckedAsOf, Int32) -> @relation_join_shape.Projection?
 
-pub fn asof_projection_count(CheckedAsOf) -> Int
+pub fn asof_projection_count(CheckedAsOf) -> Int32
 
 pub fn asof_source(CheckedAsOf) -> @decode_core.Cursor
 
@@ -127,7 +127,7 @@ pub fn declare_ranking_score(@decode_core.Cursor, @carrier_contract.Carrier, @re
 
 pub fn declare_ranking_scores(@decode_core.Cursor, @carrier_contract.Carrier, @vector_checking.Limits) -> Result[RankingTransfer, @vector_checking.Issue]
 
-pub fn declared_key_field_at(KeyedRelation, Int) -> KeyField?
+pub fn declared_key_field_at(KeyedRelation, Int32) -> KeyField?
 
 pub fn declared_records(KeyedRelation) -> @carrier_contract.Knowledge
 
@@ -143,17 +143,17 @@ pub fn declared_score_usage(DeclaredScore) -> @vector_checking.Usage
 
 pub fn graph_query_keys(GraphKeyOperation, TransferLimits) -> Result[KeySetTransfer, Issue]
 
-pub fn infer_input_binding_at(CheckedInfer, Int) -> InferInputBinding?
+pub fn infer_input_binding_at(CheckedInfer, Int32) -> InferInputBinding?
 
-pub fn infer_input_binding_count(CheckedInfer) -> Int
+pub fn infer_input_binding_count(CheckedInfer) -> Int32
 
 pub fn infer_input_records(CheckedInfer) -> @carrier_contract.Knowledge
 
 pub fn infer_input_schema(CheckedInfer) -> @relation_schema.Schema
 
-pub fn infer_key_at(CheckedInfer, Int) -> InferKeyBinding?
+pub fn infer_key_at(CheckedInfer, Int32) -> InferKeyBinding?
 
-pub fn infer_key_count(CheckedInfer) -> Int
+pub fn infer_key_count(CheckedInfer) -> Int32
 
 pub fn infer_key_witness(CheckedInfer) -> KeyedRelation
 
@@ -175,9 +175,9 @@ pub fn infer_source(CheckedInfer) -> @decode_core.Cursor
 
 pub fn infer_usage(CheckedInfer) -> InferUsage
 
-pub fn key_alias_at(KeyedRelation, Int, Int) -> KeyField?
+pub fn key_alias_at(KeyedRelation, Int32, Int32) -> KeyField?
 
-pub fn key_alias_count(KeyedRelation, Int) -> Int
+pub fn key_alias_count(KeyedRelation, Int32) -> Int32
 
 pub fn key_append_discriminator(KeyedRelation) -> @relation_schema.FieldName?
 
@@ -193,19 +193,19 @@ pub fn key_asof_producer(KeyedRelation) -> CheckedAsOf?
 
 pub fn key_calendar_producer(KeyedRelation) -> @calendar_typing.CheckedCalendar?
 
-pub fn key_cross_join_dependency_at(KeyedRelation, Int) -> KeyedRelation?
+pub fn key_cross_join_dependency_at(KeyedRelation, Int32) -> KeyedRelation?
 
-pub fn key_cross_join_dependency_count(KeyedRelation) -> Int
+pub fn key_cross_join_dependency_count(KeyedRelation) -> Int32
 
-pub fn key_cross_join_dependency_side(KeyedRelation, Int) -> @relation_schema.Side?
+pub fn key_cross_join_dependency_side(KeyedRelation, Int32) -> @relation_schema.Side?
 
 pub fn key_cross_join_producer(KeyedRelation) -> @relation_join_shape.CheckedCrossJoin?
 
 pub fn key_event_producer(KeyedRelation) -> @event_typing.CheckedEvent?
 
-pub fn key_field_at(KeyedRelation, Int) -> KeyField?
+pub fn key_field_at(KeyedRelation, Int32) -> KeyField?
 
-pub fn key_field_count(KeyedRelation) -> Int
+pub fn key_field_count(KeyedRelation) -> Int32
 
 pub fn key_graph_query_producer(KeyedRelation) -> GraphKeyOperation?
 
@@ -213,19 +213,19 @@ pub fn key_infer_dependency(KeyedRelation) -> KeyedRelation?
 
 pub fn key_infer_producer(KeyedRelation) -> CheckedInfer?
 
-pub fn key_interval_join_dependency_at(KeyedRelation, Int) -> KeyedRelation?
+pub fn key_interval_join_dependency_at(KeyedRelation, Int32) -> KeyedRelation?
 
-pub fn key_interval_join_dependency_count(KeyedRelation) -> Int
+pub fn key_interval_join_dependency_count(KeyedRelation) -> Int32
 
-pub fn key_interval_join_dependency_side(KeyedRelation, Int) -> @relation_schema.Side?
+pub fn key_interval_join_dependency_side(KeyedRelation, Int32) -> @relation_schema.Side?
 
 pub fn key_interval_join_producer(KeyedRelation) -> @relation_join_shape.CheckedIntervalJoin?
 
-pub fn key_join_dependency_at(KeyedRelation, Int) -> KeyedRelation?
+pub fn key_join_dependency_at(KeyedRelation, Int32) -> KeyedRelation?
 
-pub fn key_join_dependency_count(KeyedRelation) -> Int
+pub fn key_join_dependency_count(KeyedRelation) -> Int32
 
-pub fn key_join_dependency_side(KeyedRelation, Int) -> @relation_schema.Side?
+pub fn key_join_dependency_side(KeyedRelation, Int32) -> @relation_schema.Side?
 
 pub fn key_join_producer(KeyedRelation) -> @relation_join_shape.CheckedJoin?
 
@@ -235,9 +235,9 @@ pub fn key_origin(KeyedRelation) -> KeyOrigin
 
 pub fn key_pending(KeyedRelation) -> Array[@relation_key_obligation.KeyObligation]
 
-pub fn key_pending_at(KeyedRelation, Int) -> @relation_key_obligation.KeyObligation?
+pub fn key_pending_at(KeyedRelation, Int32) -> @relation_key_obligation.KeyObligation?
 
-pub fn key_pending_count(KeyedRelation) -> Int
+pub fn key_pending_count(KeyedRelation) -> Int32
 
 pub fn key_producer(KeyedRelation) -> @relation_typing.CheckedOperation?
 
@@ -251,7 +251,7 @@ pub fn key_set_producer(KeyedRelation) -> @relation_set.CheckedSet?
 
 pub fn key_set_records(KeySet) -> @carrier_contract.Knowledge
 
-pub fn key_set_usage(KeySet) -> (Int, Int)
+pub fn key_set_usage(KeySet) -> (Int32, Int32)
 
 pub fn key_source(KeyedRelation) -> @decode_core.Cursor
 
@@ -271,15 +271,15 @@ pub fn key_window_input(KeyedRelation) -> KeyedRelation?
 
 pub fn key_window_producer(KeyedRelation) -> @temporal_window.CheckedWindow?
 
-pub fn key_witness_at(KeySet, Int) -> KeyedRelation?
+pub fn key_witness_at(KeySet, Int32) -> KeyedRelation?
 
-pub fn key_witness_count(KeySet) -> Int
+pub fn key_witness_count(KeySet) -> Int32
 
 pub fn keyed_records(KeyedRelation) -> @carrier_contract.Knowledge
 
 pub fn literal_domain(LiteralDomains, @relation_schema.FieldName) -> LiteralDomain?
 
-pub fn literal_domains_read_consumed_work(LiteralDomainsRead) -> Int?
+pub fn literal_domains_read_consumed_work(LiteralDomainsRead) -> Int32?
 
 pub fn literal_domains_read_entry_construction(Int64) -> @decode_shape.CollectionConstructionExtent?
 
@@ -293,13 +293,13 @@ pub fn literal_domains_read_step_construction(LiteralDomainsRead) -> @decode_sha
 
 pub fn literal_origin(LiteralDomain) -> LiteralOrigin
 
-pub fn literal_value_at(LiteralDomain, Int) -> LiteralValue?
+pub fn literal_value_at(LiteralDomain, Int32) -> LiteralValue?
 
-pub fn literal_value_count(LiteralDomain) -> Int
+pub fn literal_value_count(LiteralDomain) -> Int32
 
-pub fn merged_ranking_input_at(CheckedRanking, Int) -> RankingShape?
+pub fn merged_ranking_input_at(CheckedRanking, Int32) -> RankingShape?
 
-pub fn merged_ranking_input_count(CheckedRanking) -> Int
+pub fn merged_ranking_input_count(CheckedRanking) -> Int32
 
 pub fn merged_ranking_keys(CheckedRanking, TransferLimits) -> Result[KeySetTransfer, Issue]
 
@@ -309,9 +309,9 @@ pub fn merged_ranking_output(CheckedRanking) -> @carrier_contract.Carrier
 
 pub fn merged_ranking_pending(CheckedRanking) -> Array[RankingObligation]
 
-pub fn merged_ranking_pending_at(CheckedRanking, Int) -> RankingObligation?
+pub fn merged_ranking_pending_at(CheckedRanking, Int32) -> RankingObligation?
 
-pub fn merged_ranking_pending_count(CheckedRanking) -> Int
+pub fn merged_ranking_pending_count(CheckedRanking) -> Int32
 
 pub fn merged_ranking_usage(CheckedRanking) -> @vector_checking.Usage
 
@@ -345,17 +345,17 @@ pub fn nearest_pair_options(NearestPair) -> NearestOptions
 
 pub fn nearest_pair_pending(NearestPair) -> Array[NearestObligation]
 
-pub fn nearest_pair_pending_at(NearestPair, Int) -> NearestObligation?
+pub fn nearest_pair_pending_at(NearestPair, Int32) -> NearestObligation?
 
-pub fn nearest_pair_pending_count(NearestPair) -> Int
+pub fn nearest_pair_pending_count(NearestPair) -> Int32
 
 pub fn nearest_pair_usage(NearestPair) -> @vector_checking.Usage
 
 pub fn nearest_pending(CheckedNearest) -> Array[NearestObligation]
 
-pub fn nearest_pending_at(CheckedNearest, Int) -> NearestObligation?
+pub fn nearest_pending_at(CheckedNearest, Int32) -> NearestObligation?
 
-pub fn nearest_pending_count(CheckedNearest) -> Int
+pub fn nearest_pending_count(CheckedNearest) -> Int32
 
 pub fn nearest_query_name(NearestOptions) -> String
 
@@ -365,13 +365,13 @@ pub fn nearest_source(NearestOptions) -> @decode_core.Cursor
 
 pub fn nearest_usage(CheckedNearest) -> @vector_checking.Usage
 
-pub fn primary_key_read_construction_inventory(Int, Int, Int64) -> KeyReadConstructionInventory?
+pub fn primary_key_read_construction_inventory(Int32, Int32, Int64) -> KeyReadConstructionInventory?
 
 pub fn ranking_by(RankingOptions) -> Array[@relation_schema.FieldName]
 
-pub fn ranking_by_at(RankingOptions, Int) -> @relation_schema.FieldName?
+pub fn ranking_by_at(RankingOptions, Int32) -> @relation_schema.FieldName?
 
-pub fn ranking_by_count(RankingOptions) -> Int
+pub fn ranking_by_count(RankingOptions) -> Int32
 
 pub fn ranking_candidate(RankingOptions) -> @relation_schema.FieldName
 
@@ -381,11 +381,11 @@ pub fn ranking_from_nearest(CheckedNearest) -> RankingInput
 
 pub fn ranking_from_text(CheckedTextRank) -> RankingInput
 
-pub fn ranking_input_at(RankingOptions, Int) -> String?
+pub fn ranking_input_at(RankingOptions, Int32) -> String?
 
 pub fn ranking_input_carrier(RankingInput) -> @carrier_contract.Carrier
 
-pub fn ranking_input_count(RankingOptions) -> Int
+pub fn ranking_input_count(RankingOptions) -> Int32
 
 pub fn ranking_input_fusion(RankingInput) -> CheckedRanking?
 
@@ -415,13 +415,13 @@ pub fn ranking_score_at(RankingInput, @relation_schema.FieldName) -> DeclaredSco
 
 pub fn ranking_score_contract(RankingOptions) -> @vector_checking.ScoreContract?
 
-pub fn ranking_score_count(RankingInput) -> Int
+pub fn ranking_score_count(RankingInput) -> Int32
 
 pub fn ranking_score_declaration(RankingInput) -> DeclaredScore?
 
 pub fn ranking_score_declarations(RankingInput) -> Iter[DeclaredScore]
 
-pub fn ranking_scores_construction_inventory(@decode_core.SubtreeGeometry, Int, Int64, Int) -> RankingReadConstructionInventory?
+pub fn ranking_scores_construction_inventory(@decode_core.SubtreeGeometry, Int32, Int64, Int32) -> RankingReadConstructionInventory?
 
 pub fn ranking_shape_input(RankingShape) -> RankingInput
 
@@ -435,13 +435,13 @@ pub fn ranking_source(RankingOptions) -> @decode_core.Cursor
 
 pub fn ranking_tie_break(RankingOptions) -> Array[@relation_schema.FieldName]?
 
-pub fn ranking_tie_break_at(RankingOptions, Int) -> @relation_schema.FieldName?
+pub fn ranking_tie_break_at(RankingOptions, Int32) -> @relation_schema.FieldName?
 
-pub fn ranking_tie_break_count(RankingOptions) -> Int?
+pub fn ranking_tie_break_count(RankingOptions) -> Int32?
 
-pub fn ranking_weight_at(RankingOptions, Int) -> Double?
+pub fn ranking_weight_at(RankingOptions, Int32) -> Double?
 
-pub fn ranking_weight_count(RankingOptions) -> Int
+pub fn ranking_weight_count(RankingOptions) -> Int32
 
 pub fn ranking_weights(RankingOptions) -> Array[Double]
 
@@ -455,7 +455,7 @@ pub fn refine_infer_filter(@decode_core.Cursor, Array[InferFilterNode], @relatio
 
 pub fn refined_filter_keys(KeySet?, RefinedFilter, TransferLimits) -> Result[KeySetTransfer, Issue]
 
-pub fn refined_filter_lineage_count(RefinedFilter) -> Int
+pub fn refined_filter_lineage_count(RefinedFilter) -> Int32
 
 pub fn refined_filter_literals(LiteralDomains?, RefinedFilter, TransferLimits) -> Result[LiteralTransfer, Issue]
 
@@ -517,9 +517,9 @@ pub fn text_rank_output(CheckedTextRank) -> @carrier_contract.Carrier
 
 pub fn text_rank_pending(CheckedTextRank) -> Array[TextRankObligation]
 
-pub fn text_rank_pending_at(CheckedTextRank, Int) -> TextRankObligation?
+pub fn text_rank_pending_at(CheckedTextRank, Int32) -> TextRankObligation?
 
-pub fn text_rank_pending_count(CheckedTextRank) -> Int
+pub fn text_rank_pending_count(CheckedTextRank) -> Int32
 
 pub fn text_rank_profile(CheckedTextRank) -> @text_rank_profile.Profile?
 
@@ -570,11 +570,12 @@ pub fn vector_projection_keys(@carrier_projection.CheckedProjection, TransferLim
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum AsOfDirection {
   Backward
   Forward
   Nearest
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum AsOfSource {
   CarrierSource(@carrier_contract.Carrier)
@@ -606,17 +607,17 @@ pub(all) enum FilterProofIssueKind {
 }
 
 pub(all) struct FilterProofLimits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 pub struct FilterProofResult {
   proof : RefinedFilter
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
 pub(all) enum GraphKeyOperation {
@@ -645,6 +646,7 @@ pub struct InferIssue {
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InferIssueKind {
   InvalidLimits
   BudgetExceeded
@@ -666,7 +668,7 @@ pub(all) enum InferIssueKind {
   Syntax(@expression_syntax.Issue)
   Expression(@expression_typing.IssueKind)
   Guard(@relation_typing.IssueKind)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct InferKeyBinding {
   field : @relation_schema.FieldName
@@ -674,32 +676,35 @@ pub struct InferKeyBinding {
 }
 
 pub(all) struct InferLimits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-  max_tokens : Int
-  max_key_fields : Int
-  max_input_roles : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+  max_tokens : Int32
+  max_key_fields : Int32
+  max_input_roles : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InferResultMode {
   Outcomes
   Fail
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct InferUsage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-  tokens : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+  tokens : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct InputEvidenceRetainedConstruction {
   extent : @decode_shape.CollectionConstructionExtent
   owned_utf16_units : Int64
   observation_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Issue {
   kind : IssueKind
@@ -707,6 +712,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   LimitExceeded
@@ -718,7 +724,7 @@ pub(all) enum IssueKind {
   MissingKeyField(String)
   InvalidKeyType(String)
   InputContractMismatch
-} derive(Eq, @debug.Debug)
+}
 
 pub struct KeyField {
   name : @relation_schema.FieldName
@@ -726,6 +732,7 @@ pub struct KeyField {
   positional_identity : @carrier_contract.Vectors?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum KeyOrigin {
   InputDeclaration
   GroupResult
@@ -753,44 +760,46 @@ pub(all) enum KeyOrigin {
   TextRankResult
   SetDistinctResult
   InferResult
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct KeyReadConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub struct KeySelection {
   key : KeyedRelation?
-  work : Int
-  name_bytes : Int
+  work : Int32
+  name_bytes : Int32
 }
 
 type KeySet
 
 pub(all) struct KeySetLimits {
-  max_keys : Int
-  max_work : Int
-  max_name_bytes : Int
+  max_keys : Int32
+  max_work : Int32
+  max_name_bytes : Int32
 }
 
 pub struct KeySetTransfer {
   keys : KeySet
-  work : Int
-  name_bytes : Int
+  work : Int32
+  name_bytes : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum KeyUse {
   CanonicalOrder
   ScalarIdentity
-} derive(Eq, @debug.Debug)
+}
 
 type KeyedRelation
 
 pub(all) struct Limits {
-  max_fields : Int
-  max_name_bytes : Int
+  max_fields : Int32
+  max_name_bytes : Int32
 }
 
 type LiteralDomain
@@ -799,33 +808,36 @@ type LiteralDomains
 
 type LiteralDomainsRead
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LiteralDomainsReadPhase {
   Pending
   Complete
   Failed
   Taken
   Cleared
-} derive(Eq, @debug.Debug)
+}
 
 pub enum LiteralOrigin {
-  Binding(@relation_typing.CheckedOperation, Int)
+  Binding(@relation_typing.CheckedOperation, Int32)
   Union(@relation_append.CheckedAppend, LiteralDomain, LiteralDomain)
 }
 
 pub struct LiteralTransfer {
   domains : LiteralDomains
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LiteralValue {
   Text(String)
   Number(Double)
   Boolean(Bool)
-} derive(Eq, @debug.Debug)
+}
 
 type NearestInput
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NearestObligation {
   ValidateNearestRoleBindings(NearestSide)
   MatchNearestDimensions
@@ -842,7 +854,7 @@ pub(all) enum NearestObligation {
   ResolveNearestResources
   ResolveNearestProfile
   PreserveSimilarityAuthorityBoundary
-} derive(Eq, @debug.Debug)
+}
 
 type NearestOptions
 
@@ -853,10 +865,11 @@ pub struct NearestRoles {
   vector : @relation_schema.FieldName?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NearestSide {
   Candidates
   Queries
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum NearestSource {
   CarrierSource(@carrier_contract.Carrier)
@@ -865,6 +878,7 @@ pub(all) enum NearestSource {
 
 type RankingInput
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RankingObligation {
   ValidateCompleteRankingInputs
   ValidateUniqueQueryCandidatePerInput
@@ -879,7 +893,7 @@ pub(all) enum RankingObligation {
   ResolveRankingResources
   ResolveRankingProfile
   DeriveOutputScoreEnvelope
-} derive(Eq, @debug.Debug)
+}
 
 pub struct RankingOptions {
   source : @decode_core.Cursor
@@ -898,18 +912,20 @@ pub struct RankingOptions {
   usage : @vector_checking.Usage
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RankingPolicy {
   Maximum
   WeightedSum
   ReciprocalRank
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RankingReadConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
   retained_utf16_units : Int64
   scratch_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type RankingShape
 
@@ -920,14 +936,16 @@ pub struct RankingTransfer {
 
 type RefinedFilter
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SourceInputConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
   retained_utf16_units : Int64
   scratch_utf16_units : Int64
   inspection_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TextRankObligation {
   ValidateCompleteTextInputs
   ValidateGlobalStringIdentities(TextRankSide)
@@ -942,7 +960,7 @@ pub(all) enum TextRankObligation {
   AssignContiguousTextRanks
   ResolveTextRankProfile
   ResolveStatisticsScoringAndOutputResources
-} derive(Eq, @debug.Debug)
+}
 
 type TextRankOptions
 
@@ -951,31 +969,34 @@ pub struct TextRankRoles {
   text : @relation_schema.FieldName
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TextRankSide {
   Corpus
   Queries
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Tokenizer {
   UnicodeWords
   CharBigram
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Transfer {
   key : KeyedRelation?
-  work : Int
-  name_bytes : Int
+  work : Int32
+  name_bytes : Int32
 }
 
 pub(all) struct TransferLimits {
-  max_work : Int
-  max_name_bytes : Int
+  max_work : Int32
+  max_name_bytes : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  fields : Int
-  name_bytes : Int
-} derive(Eq, @debug.Debug)
+  fields : Int32
+  name_bytes : Int32
+}
 
 // Type aliases
 pub using @relation_key_obligation {type KeyObligation}

@@ -14,9 +14,9 @@ struct ManagedViewSelection[T] {
 ///|
 pub fn[T] prepare_managed_view_selection(
   plan : ManagedViewPlan[T],
-  selected_rows : Array[Int],
-  max_cells : Int,
-  max_work : Int,
+  selected_rows : Array[Int32],
+  max_cells : Int32,
+  max_work : Int32,
 ) -> Result[ManagedViewSelection[T], ManagedSelectionMeasureIssue] {
   prepare_managed_view_selection_base(
     plan, selected_rows, max_cells, max_work, false,
@@ -26,9 +26,9 @@ pub fn[T] prepare_managed_view_selection(
 ///|
 fn[T] prepare_managed_view_selection_base(
   plan : ManagedViewPlan[T],
-  selected_rows : Array[Int],
-  max_cells : Int,
-  max_work : Int,
+  selected_rows : Array[Int32],
+  max_cells : Int32,
+  max_work : Int32,
   computed : Bool,
 ) -> Result[ManagedViewSelection[T], ManagedSelectionMeasureIssue] {
   prepare_managed_occurrence_selection(
@@ -45,10 +45,10 @@ fn[T] prepare_managed_view_selection_base(
 /// interval is exact, not clamped; the checked executor must still verify it.
 pub fn[T] prepare_managed_view_slice(
   plan : ManagedViewPlan[T],
-  start : Int,
-  count : Int,
-  max_cells : Int,
-  max_work : Int,
+  start : Int32,
+  count : Int32,
+  max_cells : Int32,
+  max_work : Int32,
 ) -> Result[ManagedViewSelection[T], ManagedSelectionMeasureIssue] {
   let available = plan.input.output.material.receipt.rows
   if start < 0 || count < 0 || start > available || count > available - start {
@@ -67,8 +67,8 @@ pub fn[T] prepare_managed_view_slice(
 fn[T] prepare_managed_occurrence_selection(
   plan : ManagedViewPlan[T],
   selected_rows : ManagedOccurrences,
-  max_cells : Int,
-  max_work : Int,
+  max_cells : Int32,
+  max_work : Int32,
   computed : Bool,
 ) -> Result[ManagedViewSelection[T], ManagedSelectionMeasureIssue] {
   let cursor = match
@@ -99,8 +99,8 @@ fn[T] prepare_managed_occurrence_selection(
 /// and not authority to read the material; normal pin/admission still applies.
 pub fn[T] managed_view_selection_row(
   selection : ManagedViewSelection[T],
-  row : Int,
-) -> Int? {
+  row : Int32,
+) -> Int32? {
   selection.rows.get(row)
 }
 
@@ -109,7 +109,7 @@ pub fn[T] managed_view_selection_row(
 /// physical metadata quantity, not a logical row or value-byte measurement.
 pub fn[T] managed_view_selection_cells(
   selection : ManagedViewSelection[T],
-) -> Int {
+) -> Int32 {
   selection.index.count
 }
 

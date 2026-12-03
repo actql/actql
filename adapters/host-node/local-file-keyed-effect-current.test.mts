@@ -54,7 +54,7 @@ async function fixture(t: TestContext, {loseCurrent = false} = {}) {
     },
     clientProgramKeyedRowPrepareCapacity: () => ok(capacity),
     clientProgramKeyedAcquisitionSourceEvidenceFacts: () => ok(facts('local:contents')),
-    clientProgramKeyedAcquisitionInputCoordinates: () => ok([0, 0, 0, 0]),
+    clientProgramKeyedAcquisitionInputCoordinates: () => [0, 0, 0, 0],
     clientProgramKeyedRowCapacityTarget: () => ok(['contents', 'content']),
     clientRequestProgramCid: () => cid,
     clientRequestParametersCid: () => cid,

@@ -38,9 +38,9 @@ import {
 }
 
 // Values
-pub fn analytic_call_at(PreparedAnalytic, Int) -> PreparedAnalyticCall?
+pub fn analytic_call_at(PreparedAnalytic, Int32) -> PreparedAnalyticCall?
 
-pub fn analytic_call_count(PreparedAnalytic) -> Int
+pub fn analytic_call_count(PreparedAnalytic) -> Int32
 
 pub fn analytic_call_default(PreparedAnalyticCall) -> Expression?
 
@@ -52,41 +52,41 @@ pub fn analytic_call_result(PreparedAnalyticCall) -> @value_contract.Contract
 
 pub fn analytic_checked(PreparedAnalytic) -> @relation_typing.CheckedOperation
 
-pub fn analytic_entry_count(PreparedAnalytic) -> Int
+pub fn analytic_entry_count(PreparedAnalytic) -> Int32
 
 pub fn analytic_frame(PreparedAnalytic) -> PreparedRowsFrame?
 
 pub fn analytic_input_schema(PreparedAnalytic) -> @relation_schema.Schema
 
-pub fn analytic_name_bytes(PreparedAnalytic) -> Int
+pub fn analytic_name_bytes(PreparedAnalytic) -> Int32
 
 pub fn analytic_output_schema(PreparedAnalytic) -> @relation_schema.Schema
 
-pub fn analytic_partition_at(PreparedAnalytic, Int) -> @relation_schema.FieldName?
+pub fn analytic_partition_at(PreparedAnalytic, Int32) -> @relation_schema.FieldName?
 
-pub fn analytic_partition_count(PreparedAnalytic) -> Int
+pub fn analytic_partition_count(PreparedAnalytic) -> Int32
 
-pub fn analytic_peer_term_at(PreparedAnalytic, Int) -> (@relation_schema.FieldName, Bool, Bool)?
+pub fn analytic_peer_term_at(PreparedAnalytic, Int32) -> (@relation_schema.FieldName, Bool, Bool)?
 
-pub fn analytic_peer_term_count(PreparedAnalytic) -> Int
+pub fn analytic_peer_term_count(PreparedAnalytic) -> Int32
 
-pub fn analytic_position_term_at(PreparedAnalytic, Int) -> (@relation_schema.FieldName, Bool, Bool)?
+pub fn analytic_position_term_at(PreparedAnalytic, Int32) -> (@relation_schema.FieldName, Bool, Bool)?
 
-pub fn analytic_position_term_count(PreparedAnalytic) -> Int
+pub fn analytic_position_term_count(PreparedAnalytic) -> Int32
 
 pub fn analytic_requires_expression_context(PreparedAnalytic) -> Bool
 
 pub fn analytic_uses_retained_position_order(PreparedAnalytic) -> Bool
 
-pub fn append_kernel_field_at(PreparedAppendKernel, Int) -> (@relation_schema.FieldName, Int, Int)?
+pub fn append_kernel_field_at(PreparedAppendKernel, Int32) -> (@relation_schema.FieldName, Int32, Int32)?
 
-pub fn append_kernel_field_count(PreparedAppendKernel) -> Int
+pub fn append_kernel_field_count(PreparedAppendKernel) -> Int32
 
 pub fn append_kernel_input(PreparedAppendKernel, Bool) -> String
 
 pub fn append_kernel_matches_node(PreparedAppendKernel, PreparedNode) -> Bool
 
-pub fn append_kernel_name_bytes(PreparedAppendKernel) -> Int
+pub fn append_kernel_name_bytes(PreparedAppendKernel) -> Int32
 
 pub fn append_kernel_output(PreparedAppendKernel) -> String
 
@@ -94,35 +94,35 @@ pub fn append_kernel_output_schema(PreparedAppendKernel) -> @relation_schema.Sch
 
 pub fn append_kernel_owner(PreparedAppendKernel) -> BoundPrepared
 
-pub fn append_kernel_step(PreparedAppendKernel) -> Int
+pub fn append_kernel_step(PreparedAppendKernel) -> Int32
 
 pub fn asof_join_direction(PreparedAsOfJoin) -> @relation_evidence.AsOfDirection
 
-pub fn asof_join_field_at(PreparedAsOfJoin, Int) -> InnerJoinField?
+pub fn asof_join_field_at(PreparedAsOfJoin, Int32) -> InnerJoinField?
 
-pub fn asof_join_field_count(PreparedAsOfJoin) -> Int
+pub fn asof_join_field_count(PreparedAsOfJoin) -> Int32
 
-pub fn asof_join_identity_at(PreparedAsOfJoin, Int) -> @relation_schema.FieldName?
+pub fn asof_join_identity_at(PreparedAsOfJoin, Int32) -> @relation_schema.FieldName?
 
-pub fn asof_join_identity_count(PreparedAsOfJoin) -> Int
+pub fn asof_join_identity_count(PreparedAsOfJoin) -> Int32
 
 pub fn asof_join_input(PreparedAsOfJoin, Bool) -> String
 
 pub fn asof_join_input_schema(PreparedAsOfJoin, Bool) -> @relation_schema.Schema?
 
-pub fn asof_join_key_at(PreparedAsOfJoin, Int) -> (@relation_schema.FieldName, @relation_schema.FieldName)?
+pub fn asof_join_key_at(PreparedAsOfJoin, Int32) -> (@relation_schema.FieldName, @relation_schema.FieldName)?
 
-pub fn asof_join_key_count(PreparedAsOfJoin) -> Int
+pub fn asof_join_key_count(PreparedAsOfJoin) -> Int32
 
 pub fn asof_join_kind(PreparedAsOfJoin) -> @relation_join_shape.Kind
 
 pub fn asof_join_owner(PreparedAsOfJoin) -> BoundPrepared
 
-pub fn asof_join_step(PreparedAsOfJoin) -> Int
+pub fn asof_join_step(PreparedAsOfJoin) -> Int32
 
-pub fn asof_join_tie_break_at(PreparedAsOfJoin, Int) -> @relation_schema.FieldName?
+pub fn asof_join_tie_break_at(PreparedAsOfJoin, Int32) -> @relation_schema.FieldName?
 
-pub fn asof_join_tie_break_count(PreparedAsOfJoin) -> Int
+pub fn asof_join_tie_break_count(PreparedAsOfJoin) -> Int32
 
 pub fn asof_join_time(PreparedAsOfJoin, Bool) -> @relation_schema.FieldName
 
@@ -130,51 +130,51 @@ pub fn asof_join_tolerance(PreparedAsOfJoin) -> Int64
 
 pub fn asof_join_uses_timestamp(PreparedAsOfJoin, Bool) -> Bool
 
-pub fn bind_parameters(Prepared, @parameter_binding.BoundValues?, max_parameters~ : Int, max_name_bytes~ : Int, expression_profiles? : ExpressionProfileAdmission) -> Result[BoundPrepared, BindingIssue]
+pub fn bind_parameters(Prepared, @parameter_binding.BoundValues?, max_parameters~ : Int32, max_name_bytes~ : Int32, expression_profiles? : ExpressionProfileAdmission) -> Result[BoundPrepared, BindingIssue]
 
-pub fn bind_program_expression_closure(BoundPrepared, @pipeline_check_context.ProgramExpressionClosure, Int, Int) -> Result[BoundPrepared, BindingIssue]
+pub fn bind_program_expression_closure(BoundPrepared, @pipeline_check_context.ProgramExpressionClosure, Int32, Int32) -> Result[BoundPrepared, BindingIssue]
 
-pub fn binding_at(PreparedBindings, Int) -> (String, Expression)?
+pub fn binding_at(PreparedBindings, Int32) -> (String, Expression)?
 
-pub fn bindings_count(PreparedBindings) -> Int
+pub fn bindings_count(PreparedBindings) -> Int32
 
 pub fn bindings_ordered(PreparedBindings) -> Bool
 
 pub fn bound_preparation(BoundPrepared) -> Prepared
 
-pub fn bound_prepared_query_time_requirement_usage(BoundPrepared, max_work~ : Int, max_expressions~ : Int) -> Result[(Bool, Int), QueryTimeRequirementIssue]
+pub fn bound_prepared_query_time_requirement_usage(BoundPrepared, max_work~ : Int32, max_expressions~ : Int32) -> Result[(Bool, Int32), QueryTimeRequirementIssue]
 
-pub fn bound_prepared_requires_query_time(BoundPrepared, max_work~ : Int, max_expressions~ : Int) -> Result[Bool, QueryTimeRequirementIssue]
+pub fn bound_prepared_requires_query_time(BoundPrepared, max_work~ : Int32, max_expressions~ : Int32) -> Result[Bool, QueryTimeRequirementIssue]
 
-pub fn bound_values_cell(BoundPrepared, Int, Int, Int) -> Result[@value_admission.CheckedValue, ValuesIssue]
+pub fn bound_values_cell(BoundPrepared, Int32, Int32, Int32) -> Result[@value_admission.CheckedValue, ValuesIssue]
 
 pub fn calendar_checked(PreparedCalendar) -> @calendar_typing.CheckedCalendar
 
 pub fn calendar_end(PreparedCalendar) -> String?
 
-pub fn calendar_matches_occurrence(PreparedCalendar, @pipeline_typing.CheckedPipeline, Int, @calendar_typing.CheckedCalendar) -> Bool
+pub fn calendar_matches_occurrence(PreparedCalendar, @pipeline_typing.CheckedPipeline, Int32, @calendar_typing.CheckedCalendar) -> Bool
 
 pub fn calendar_owner(PreparedCalendar) -> BoundPrepared
 
-pub fn calendar_row_bound(PreparedCalendar) -> Int?
+pub fn calendar_row_bound(PreparedCalendar) -> Int32?
 
 pub fn calendar_start(PreparedCalendar) -> String?
 
-pub fn calendar_step(PreparedCalendar) -> Int
+pub fn calendar_step(PreparedCalendar) -> Int32
 
 pub fn calendar_table(PreparedCalendar) -> @calendar_transition.Table
 
-pub fn carrier_handoff_at(CarrierHandoffIndex, Int) -> CarrierHandoff?
+pub fn carrier_handoff_at(CarrierHandoffIndex, Int32) -> CarrierHandoff?
 
 pub fn carrier_handoff_carrier(CarrierHandoff) -> @carrier_contract.Carrier
 
-pub fn carrier_handoff_consumer(CarrierHandoff) -> Int
+pub fn carrier_handoff_consumer(CarrierHandoff) -> Int32
 
-pub fn carrier_handoff_count(CarrierHandoffIndex) -> Int
+pub fn carrier_handoff_count(CarrierHandoffIndex) -> Int32
 
-pub fn carrier_handoff_input(CarrierHandoff) -> Int
+pub fn carrier_handoff_input(CarrierHandoff) -> Int32
 
-pub fn carrier_handoff_producer(CarrierHandoff) -> Int
+pub fn carrier_handoff_producer(CarrierHandoff) -> Int32
 
 pub fn carrier_handoff_sequence(CarrierHandoffIndex) -> PreparedSequence
 
@@ -188,25 +188,25 @@ pub fn carrier_projection_operation(PreparedCarrierProjection) -> @carrier_proje
 
 pub fn carrier_projection_output_carrier(PreparedCarrierProjection) -> @carrier_contract.Carrier
 
-pub fn count_group_aggregate_at(PreparedCountGroup, Int) -> PreparedCount?
+pub fn count_group_aggregate_at(PreparedCountGroup, Int32) -> PreparedCount?
 
-pub fn count_group_aggregate_count(PreparedCountGroup) -> Int
+pub fn count_group_aggregate_count(PreparedCountGroup) -> Int32
 
 pub fn count_group_checked(PreparedCountGroup) -> @relation_typing.CheckedOperation
 
 pub fn count_group_input_schema(PreparedCountGroup) -> @relation_schema.Schema
 
-pub fn count_group_key_at(PreparedCountGroup, Int) -> @relation_schema.FieldName?
+pub fn count_group_key_at(PreparedCountGroup, Int32) -> @relation_schema.FieldName?
 
-pub fn count_group_key_count(PreparedCountGroup) -> Int
+pub fn count_group_key_count(PreparedCountGroup) -> Int32
 
 pub fn count_group_output_schema(PreparedCountGroup) -> @relation_schema.Schema
 
 pub fn cross_join_checked(PreparedCrossJoin) -> @relation_join_shape.CheckedCrossJoin
 
-pub fn cross_join_field_at(PreparedCrossJoin, Int) -> CrossJoinField?
+pub fn cross_join_field_at(PreparedCrossJoin, Int32) -> CrossJoinField?
 
-pub fn cross_join_field_count(PreparedCrossJoin) -> Int
+pub fn cross_join_field_count(PreparedCrossJoin) -> Int32
 
 pub fn cross_join_has_projection(PreparedCrossJoin) -> Bool
 
@@ -214,7 +214,7 @@ pub fn cross_join_input_schema(PreparedCrossJoin, Bool) -> @relation_schema.Sche
 
 pub fn cross_join_kernel_input(PreparedCrossJoinKernel, Bool) -> String
 
-pub fn cross_join_kernel_name_bytes(PreparedCrossJoinKernel) -> Int
+pub fn cross_join_kernel_name_bytes(PreparedCrossJoinKernel) -> Int32
 
 pub fn cross_join_kernel_output(PreparedCrossJoinKernel) -> String
 
@@ -224,17 +224,17 @@ pub fn cross_join_kernel_owner(PreparedCrossJoinKernel) -> BoundPrepared
 
 pub fn cross_join_kernel_profile(PreparedCrossJoinKernel) -> PreparedCrossJoin
 
-pub fn cross_join_kernel_step(PreparedCrossJoinKernel) -> Int
+pub fn cross_join_kernel_step(PreparedCrossJoinKernel) -> Int32
 
 pub fn cross_join_requires_one_right(PreparedCrossJoin) -> Bool
 
-pub fn demand_root_at(DemandIndex, Int) -> @expression_typing.DemandPaths?
+pub fn demand_root_at(DemandIndex, Int32) -> @expression_typing.DemandPaths?
 
 pub fn demand_roots(DemandIndex) -> RootIndex
 
-pub fn demand_source_pointer(DemandIndex, Int, Int, max_bytes~ : Int) -> Result[String?, DemandAddressIssue]
+pub fn demand_source_pointer(DemandIndex, Int32, Int32, max_bytes~ : Int32) -> Result[String?, DemandAddressIssue]
 
-pub fn demand_source_tests(DemandIndex, Int, Int, max_tests~ : Int, max_pointer_bytes~ : Int) -> Result[Array[SourceDemandTest], DemandAddressIssue]
+pub fn demand_source_tests(DemandIndex, Int32, Int32, max_tests~ : Int32, max_pointer_bytes~ : Int32) -> Result[Array[SourceDemandTest], DemandAddressIssue]
 
 pub fn demand_usage(DemandIndex) -> DemandUsage
 
@@ -270,9 +270,9 @@ pub fn emit_root_evidence(RootEvidence, @encode_core.Writer) -> Unit raise @enco
 
 pub fn emit_root_source(ExpressionRoot, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn emit_sequence_node(PreparedSequence, Int, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
+pub fn emit_sequence_node(PreparedSequence, Int32, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn emit_sequence_step_range(PreparedSequence, Int, Int, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
+pub fn emit_sequence_step_range(PreparedSequence, Int32, Int32, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_sequence_steps(PreparedSequence, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
@@ -288,13 +288,13 @@ pub fn emit_window_node(PreparedWindow, @encode_core.Writer) -> Unit raise @enco
 
 pub fn emit_wire_value(@value_admission.Value, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn event_dedupe_key_at(PreparedEvent, Int) -> @relation_schema.FieldName?
+pub fn event_dedupe_key_at(PreparedEvent, Int32) -> @relation_schema.FieldName?
 
-pub fn event_dedupe_key_count(PreparedEvent) -> Int?
+pub fn event_dedupe_key_count(PreparedEvent) -> Int32?
 
-pub fn event_dedupe_order_at(PreparedEvent, Int) -> (@relation_schema.FieldName, Bool, Bool)?
+pub fn event_dedupe_order_at(PreparedEvent, Int32) -> (@relation_schema.FieldName, Bool, Bool)?
 
-pub fn event_dedupe_order_count(PreparedEvent) -> Int?
+pub fn event_dedupe_order_count(PreparedEvent) -> Int32?
 
 pub fn event_output_carrier(PreparedEvent) -> @carrier_contract.Carrier
 
@@ -320,7 +320,7 @@ pub fn expression_like_pattern_source(Expression) -> String?
 
 pub fn expression_location(Expression) -> @expression_syntax.Location
 
-pub fn expression_primitive_array_length(Expression) -> Int?
+pub fn expression_primitive_array_length(Expression) -> Int32?
 
 pub fn expression_result_borrows_payload(Expression) -> Bool
 
@@ -328,13 +328,13 @@ pub fn expression_source(Expression) -> @decode_core.Cursor
 
 pub fn expression_text_bound(Expression) -> ExpressionTextBound?
 
-pub fn expression_text_bound_at(Expression, Int) -> ExpressionTextBound?
+pub fn expression_text_bound_at(Expression, Int32) -> ExpressionTextBound?
 
-pub fn expression_text_bound_count(Expression) -> Int
+pub fn expression_text_bound_count(Expression) -> Int32
 
 pub fn expression_uses_veca(Expression) -> Bool
 
-pub fn expression_view_entries(Expression) -> Int
+pub fn expression_view_entries(Expression) -> Int32
 
 pub fn fragment_pipeline_input(FragmentPipeline) -> String
 
@@ -350,23 +350,23 @@ pub fn fragment_request_row_limits(FragmentRequest) -> FragmentRowLimits?
 
 pub fn fragment_row_limits_valid(FragmentRowLimits) -> Bool
 
-pub fn graph_binding_input(GraphElementBinding) -> Int
+pub fn graph_binding_input(GraphElementBinding) -> Int32
 
-pub fn graph_binding_keys(GraphElementBinding) -> Array[Int]
+pub fn graph_binding_keys(GraphElementBinding) -> Array[Int32]
 
-pub fn graph_binding_properties(GraphElementBinding) -> Array[Int]
+pub fn graph_binding_properties(GraphElementBinding) -> Array[Int32]
 
 pub fn graph_construction_checked(PreparedGraphConstruction) -> @graph_typing.CheckedGraphConstruction
 
-pub fn graph_construction_edge_at(PreparedGraphConstruction, Int) -> GraphEdgeBinding?
+pub fn graph_construction_edge_at(PreparedGraphConstruction, Int32) -> GraphEdgeBinding?
 
-pub fn graph_construction_edge_count(PreparedGraphConstruction) -> Int
+pub fn graph_construction_edge_count(PreparedGraphConstruction) -> Int32
 
-pub fn graph_construction_node_at(PreparedGraphConstruction, Int) -> GraphElementBinding?
+pub fn graph_construction_node_at(PreparedGraphConstruction, Int32) -> GraphElementBinding?
 
-pub fn graph_construction_node_count(PreparedGraphConstruction) -> Int
+pub fn graph_construction_node_count(PreparedGraphConstruction) -> Int32
 
-pub fn graph_construction_step(PreparedGraphConstruction) -> Int
+pub fn graph_construction_step(PreparedGraphConstruction) -> Int32
 
 pub fn graph_delta_checked(PreparedGraphDelta) -> @graph_typing.CheckedDelta
 
@@ -382,17 +382,17 @@ pub fn graph_diagnostic_output_schema(PreparedGraphDiagnostic) -> @relation_sche
 
 pub fn graph_edge_binding_element(GraphEdgeBinding) -> GraphElementBinding
 
-pub fn graph_edge_binding_keys(GraphEdgeBinding) -> (Array[Int], Array[Int])
+pub fn graph_edge_binding_keys(GraphEdgeBinding) -> (Array[Int32], Array[Int32])
 
 pub fn graph_equality_checked(PreparedGraphEquality) -> @graph_typing.CheckedGraphEquality
 
 pub fn graph_equality_output_schema(PreparedGraphEquality) -> @relation_schema.Schema
 
-pub fn graph_match_definition_index(PreparedGraphMatch) -> Int
+pub fn graph_match_definition_index(PreparedGraphMatch) -> Int32
 
-pub fn graph_match_field_at(PreparedGraphMatch, Int) -> @relation_schema.FieldName?
+pub fn graph_match_field_at(PreparedGraphMatch, Int32) -> @relation_schema.FieldName?
 
-pub fn graph_match_field_count(PreparedGraphMatch) -> Int
+pub fn graph_match_field_count(PreparedGraphMatch) -> Int32
 
 pub fn graph_match_graph_binding(PreparedGraphMatch, String) -> @relation_schema.FieldName?
 
@@ -400,9 +400,9 @@ pub fn graph_match_graph_scope_fields(PreparedGraphMatch) -> @carrier_contract.K
 
 pub fn graph_match_has_predicate(PreparedGraphMatch) -> Bool
 
-pub fn graph_match_id_at(PreparedGraphMatch, Int) -> @value_admission.CheckedValue?
+pub fn graph_match_id_at(PreparedGraphMatch, Int32) -> @value_admission.CheckedValue?
 
-pub fn graph_match_id_count(PreparedGraphMatch) -> Int
+pub fn graph_match_id_count(PreparedGraphMatch) -> Int32
 
 pub fn graph_match_literal_selection(PreparedGraphMatch) -> GraphMatchLiteralSelection
 
@@ -414,9 +414,9 @@ pub fn graph_match_predicate(PreparedGraphMatch) -> Expression?
 
 pub fn graph_match_property_schema(PreparedGraphMatch) -> @carrier_contract.Knowledge
 
-pub fn graph_match_type_at(PreparedGraphMatch, Int) -> String?
+pub fn graph_match_type_at(PreparedGraphMatch, Int32) -> String?
 
-pub fn graph_match_type_count(PreparedGraphMatch) -> Int?
+pub fn graph_match_type_count(PreparedGraphMatch) -> Int32?
 
 pub fn graph_mean_checked(PreparedGraphMean) -> @graph_typing.CheckedMean
 
@@ -424,13 +424,13 @@ pub fn graph_subgraph_edge_fields(PreparedGraphSubgraph) -> @carrier_contract.Kn
 
 pub fn graph_subgraph_edge_predicate(PreparedGraphSubgraph) -> Expression?
 
-pub fn graph_subgraph_edge_property_position(PreparedGraphSubgraph, Int, Int) -> Int?
+pub fn graph_subgraph_edge_property_position(PreparedGraphSubgraph, Int32, Int32) -> Int32?
 
 pub fn graph_subgraph_literal_edge_predicate(PreparedGraphSubgraph) -> Bool?
 
-pub fn graph_subgraph_literal_id_at(PreparedGraphSubgraph, Int) -> @value_admission.CheckedValue?
+pub fn graph_subgraph_literal_id_at(PreparedGraphSubgraph, Int32) -> @value_admission.CheckedValue?
 
-pub fn graph_subgraph_literal_id_count(PreparedGraphSubgraph) -> Int?
+pub fn graph_subgraph_literal_id_count(PreparedGraphSubgraph) -> Int32?
 
 pub fn graph_subgraph_relation_selector_field(PreparedGraphSubgraph) -> @relation_schema.FieldName?
 
@@ -438,33 +438,33 @@ pub fn graph_traverse_bounds(PreparedGraphTraverse) -> (Int64, Int64)?
 
 pub fn graph_traverse_emits_paths(PreparedGraphTraverse) -> Bool
 
-pub fn graph_traverse_endpoint_at(PreparedGraphTraverse, @relation_schema.FieldName) -> (Int, Bool)?
+pub fn graph_traverse_endpoint_at(PreparedGraphTraverse, @relation_schema.FieldName) -> (Int32, Bool)?
 
-pub fn graph_traverse_endpoint_position(PreparedGraphTraverse, Int, Int) -> Int?
+pub fn graph_traverse_endpoint_position(PreparedGraphTraverse, Int32, Int32) -> Int32?
 
 pub fn graph_traverse_graph_path_mode(PreparedGraphTraverse) -> @graph_typing.GraphPathMode
 
 pub fn graph_traverse_has_endpoint_properties(PreparedGraphTraverse) -> Bool
 
-pub fn graph_traverse_hop_count(PreparedGraphTraverse) -> Int
+pub fn graph_traverse_hop_count(PreparedGraphTraverse) -> Int32
 
-pub fn graph_traverse_hop_direction(PreparedGraphTraverse, Int) -> @graph_typing.Direction?
+pub fn graph_traverse_hop_direction(PreparedGraphTraverse, Int32) -> @graph_typing.Direction?
 
-pub fn graph_traverse_hop_edge_fields(PreparedGraphTraverse, Int) -> @carrier_contract.Knowledge?
+pub fn graph_traverse_hop_edge_fields(PreparedGraphTraverse, Int32) -> @carrier_contract.Knowledge?
 
-pub fn graph_traverse_hop_edge_predicate(PreparedGraphTraverse, Int) -> Expression?
+pub fn graph_traverse_hop_edge_predicate(PreparedGraphTraverse, Int32) -> Expression?
 
-pub fn graph_traverse_hop_edge_property_position(PreparedGraphTraverse, Int, Int, Int) -> Int?
+pub fn graph_traverse_hop_edge_property_position(PreparedGraphTraverse, Int32, Int32, Int32) -> Int32?
 
-pub fn graph_traverse_hop_node_fields(PreparedGraphTraverse, Int) -> @carrier_contract.Knowledge?
+pub fn graph_traverse_hop_node_fields(PreparedGraphTraverse, Int32) -> @carrier_contract.Knowledge?
 
-pub fn graph_traverse_hop_node_predicate(PreparedGraphTraverse, Int) -> Expression?
+pub fn graph_traverse_hop_node_predicate(PreparedGraphTraverse, Int32) -> Expression?
 
-pub fn graph_traverse_hop_node_property_position(PreparedGraphTraverse, Int, Int, Int) -> Int?
+pub fn graph_traverse_hop_node_property_position(PreparedGraphTraverse, Int32, Int32, Int32) -> Int32?
 
-pub fn graph_traverse_hop_type_at(PreparedGraphTraverse, Int, Int) -> String?
+pub fn graph_traverse_hop_type_at(PreparedGraphTraverse, Int32, Int32) -> String?
 
-pub fn graph_traverse_hop_type_count(PreparedGraphTraverse, Int) -> Int?
+pub fn graph_traverse_hop_type_count(PreparedGraphTraverse, Int32) -> Int32?
 
 pub fn graph_traverse_is_reach(PreparedGraphTraverse) -> Bool
 
@@ -478,13 +478,13 @@ pub fn graph_traverse_shortest(PreparedGraphTraverse) -> @graph_typing.CheckedSh
 
 pub fn graph_traverse_start_fields(PreparedGraphTraverse) -> @carrier_contract.Knowledge?
 
-pub fn graph_traverse_start_id_at(PreparedGraphTraverse, Int) -> @value_admission.CheckedValue?
+pub fn graph_traverse_start_id_at(PreparedGraphTraverse, Int32) -> @value_admission.CheckedValue?
 
-pub fn graph_traverse_start_id_count(PreparedGraphTraverse) -> Int
+pub fn graph_traverse_start_id_count(PreparedGraphTraverse) -> Int32
 
 pub fn graph_traverse_start_predicate(PreparedGraphTraverse) -> Expression?
 
-pub fn graph_traverse_start_property_position(PreparedGraphTraverse, Int, Int) -> Int?
+pub fn graph_traverse_start_property_position(PreparedGraphTraverse, Int32, Int32) -> Int32?
 
 pub fn graph_traverse_start_relation_field(PreparedGraphTraverse) -> @relation_schema.FieldName?
 
@@ -496,11 +496,11 @@ pub fn graph_union_checked(PreparedGraphUnion) -> @graph_typing.CheckedUnion
 
 pub fn group_aggregate_argument(PreparedAggregate) -> PreparedAggregateArgument
 
-pub fn group_aggregate_at(PreparedGroup, Int) -> PreparedAggregate?
+pub fn group_aggregate_at(PreparedGroup, Int32) -> PreparedAggregate?
 
 pub fn group_aggregate_byte_limit(PreparedAggregate) -> Int64?
 
-pub fn group_aggregate_count(PreparedGroup) -> Int
+pub fn group_aggregate_count(PreparedGroup) -> Int32
 
 pub fn group_aggregate_delimiter(PreparedAggregate) -> String?
 
@@ -516,11 +516,11 @@ pub fn group_aggregate_item_limit(PreparedAggregate) -> Int64?
 
 pub fn group_aggregate_name(PreparedAggregate) -> String
 
-pub fn group_aggregate_order_at(PreparedAggregate, Int) -> @relation_typing.OrderTerm?
+pub fn group_aggregate_order_at(PreparedAggregate, Int32) -> @relation_typing.OrderTerm?
 
-pub fn group_aggregate_order_count(PreparedAggregate) -> Int
+pub fn group_aggregate_order_count(PreparedAggregate) -> Int32
 
-pub fn group_aggregate_order_term_at(PreparedAggregate, Int) -> (@relation_schema.FieldName, Bool, Bool)?
+pub fn group_aggregate_order_term_at(PreparedAggregate, Int32) -> (@relation_schema.FieldName, Bool, Bool)?
 
 pub fn group_aggregate_requires_expression_context(PreparedAggregate) -> Bool
 
@@ -530,23 +530,23 @@ pub fn group_aggregate_result(PreparedAggregate) -> @value_contract.Contract
 
 pub fn group_checked(PreparedGroup) -> @relation_typing.CheckedOperation
 
-pub fn group_entry_count(PreparedGroup) -> Int
+pub fn group_entry_count(PreparedGroup) -> Int32
 
 pub fn group_input_schema(PreparedGroup) -> @relation_schema.Schema
 
 pub fn group_is_window(PreparedGroup) -> Bool
 
-pub fn group_key_at(PreparedGroup, Int) -> @relation_schema.FieldName?
+pub fn group_key_at(PreparedGroup, Int32) -> @relation_schema.FieldName?
 
-pub fn group_key_count(PreparedGroup) -> Int
+pub fn group_key_count(PreparedGroup) -> Int32
 
-pub fn group_name_bytes(PreparedGroup) -> Int
+pub fn group_name_bytes(PreparedGroup) -> Int32
 
 pub fn group_output_schema(PreparedGroup) -> @relation_schema.Schema
 
-pub fn infer_input_count(PreparedInferInputs) -> Int
+pub fn infer_input_count(PreparedInferInputs) -> Int32
 
-pub fn infer_input_expression_at(PreparedInferInputs, Int) -> Expression?
+pub fn infer_input_expression_at(PreparedInferInputs, Int32) -> Expression?
 
 pub fn infer_input_item_guard(PreparedInferInputs) -> Int64?
 
@@ -554,9 +554,9 @@ pub fn infer_inputs_owner(PreparedInferInputs) -> @relation_evidence.CheckedInfe
 
 pub fn infer_inputs_parameters(PreparedInferInputs) -> @parameter_binding.BoundValues?
 
-pub fn infer_inputs_usage(PreparedInferInputs) -> (Int, Int, Int, Int)
+pub fn infer_inputs_usage(PreparedInferInputs) -> (Int32, Int32, Int32, Int32)
 
-pub fn infer_output_binding(BoundPrepared, Int, @relation_evidence.CheckedInfer, @pipeline_typing.Target) -> String?
+pub fn infer_output_binding(BoundPrepared, Int32, @relation_evidence.CheckedInfer, @pipeline_typing.Target) -> String?
 
 pub fn inner_join_assertion(PreparedInnerJoin) -> @relation_join_shape.Cardinality?
 
@@ -564,35 +564,35 @@ pub fn inner_join_checked(PreparedInnerJoin) -> @relation_join_shape.CheckedJoin
 
 pub fn inner_join_fails_null(PreparedInnerJoin) -> Bool
 
-pub fn inner_join_field_at(PreparedInnerJoin, Int) -> InnerJoinField?
+pub fn inner_join_field_at(PreparedInnerJoin, Int32) -> InnerJoinField?
 
-pub fn inner_join_field_count(PreparedInnerJoin) -> Int
+pub fn inner_join_field_count(PreparedInnerJoin) -> Int32
 
 pub fn inner_join_input_schema(PreparedInnerJoin, Bool) -> @relation_schema.Schema
 
-pub fn inner_join_key_at(PreparedInnerJoin, Int) -> (@relation_schema.FieldName, @relation_schema.FieldName)?
+pub fn inner_join_key_at(PreparedInnerJoin, Int32) -> (@relation_schema.FieldName, @relation_schema.FieldName)?
 
-pub fn inner_join_key_count(PreparedInnerJoin) -> Int
+pub fn inner_join_key_count(PreparedInnerJoin) -> Int32
 
 pub fn inner_join_kind(PreparedInnerJoin) -> @relation_join_shape.Kind
 
 pub fn inner_join_matches_node(PreparedInnerJoin, PreparedNode) -> Bool
 
-pub fn input_id(Prepared, Int) -> String?
+pub fn input_id(Prepared, Int32) -> String?
 
 pub fn input_ids(PreparedNode) -> Array[String]
 
-pub fn interval_join_field_at(PreparedIntervalJoin, Int) -> InnerJoinField?
+pub fn interval_join_field_at(PreparedIntervalJoin, Int32) -> InnerJoinField?
 
-pub fn interval_join_field_count(PreparedIntervalJoin) -> Int
+pub fn interval_join_field_count(PreparedIntervalJoin) -> Int32
 
 pub fn interval_join_input(PreparedIntervalJoin, Bool) -> String
 
 pub fn interval_join_input_schema(PreparedIntervalJoin, Bool) -> @relation_schema.Schema
 
-pub fn interval_join_key_at(PreparedIntervalJoin, Int) -> (@relation_schema.FieldName, @relation_schema.FieldName)?
+pub fn interval_join_key_at(PreparedIntervalJoin, Int32) -> (@relation_schema.FieldName, @relation_schema.FieldName)?
 
-pub fn interval_join_key_count(PreparedIntervalJoin) -> Int
+pub fn interval_join_key_count(PreparedIntervalJoin) -> Int32
 
 pub fn interval_join_kind(PreparedIntervalJoin) -> @relation_join_shape.Kind
 
@@ -604,7 +604,7 @@ pub fn interval_join_output_limit(PreparedIntervalJoin) -> Int64?
 
 pub fn interval_join_owner(PreparedIntervalJoin) -> BoundPrepared
 
-pub fn interval_join_step(PreparedIntervalJoin) -> Int
+pub fn interval_join_step(PreparedIntervalJoin) -> Int32
 
 pub fn interval_join_uses_timestamps(PreparedIntervalJoin) -> Bool
 
@@ -616,15 +616,15 @@ pub fn join_kernel_owner(PreparedJoinKernel) -> BoundPrepared
 
 pub fn join_kernel_profile(PreparedJoinKernel) -> PreparedInnerJoin
 
-pub fn join_kernel_step(PreparedJoinKernel) -> Int
+pub fn join_kernel_step(PreparedJoinKernel) -> Int32
 
 pub fn json_pick_column(PreparedJsonPick) -> @relation_schema.FieldName
 
 pub fn json_pick_output(PreparedJsonPick) -> String
 
-pub fn json_pick_path_at(PreparedJsonPick, Int) -> String?
+pub fn json_pick_path_at(PreparedJsonPick, Int32) -> String?
 
-pub fn json_pick_path_count(PreparedJsonPick) -> Int
+pub fn json_pick_path_count(PreparedJsonPick) -> Int32
 
 pub fn kernel_analytic(PreparedKernel) -> PreparedAnalytic?
 
@@ -636,13 +636,13 @@ pub fn kernel_checked(PreparedKernel) -> @relation_typing.CheckedOperation
 
 pub fn kernel_count_group(PreparedKernel) -> PreparedCountGroup?
 
-pub fn kernel_dedupe_key_at(PreparedKernel, Int) -> @relation_schema.FieldName?
+pub fn kernel_dedupe_key_at(PreparedKernel, Int32) -> @relation_schema.FieldName?
 
-pub fn kernel_dedupe_key_count(PreparedKernel) -> Int
+pub fn kernel_dedupe_key_count(PreparedKernel) -> Int32
 
-pub fn kernel_dedupe_order_at(PreparedKernel, Int) -> (@relation_schema.FieldName, Bool, Bool)?
+pub fn kernel_dedupe_order_at(PreparedKernel, Int32) -> (@relation_schema.FieldName, Bool, Bool)?
 
-pub fn kernel_dedupe_order_count(PreparedKernel) -> Int
+pub fn kernel_dedupe_order_count(PreparedKernel) -> Int32
 
 pub fn kernel_distinct_projection(PreparedKernel) -> PreparedProjection?
 
@@ -670,9 +670,9 @@ pub fn kernel_json_pick(PreparedKernel) -> PreparedJsonPick?
 
 pub fn kernel_lag(PreparedKernel) -> (@relation_schema.FieldName, String, Int64)?
 
-pub fn kernel_lag_partition_at(PreparedKernel, Int) -> @relation_schema.FieldName?
+pub fn kernel_lag_partition_at(PreparedKernel, Int32) -> @relation_schema.FieldName?
 
-pub fn kernel_lag_partition_count(PreparedKernel) -> Int
+pub fn kernel_lag_partition_count(PreparedKernel) -> Int32
 
 pub fn kernel_output_schema(PreparedKernel) -> @relation_schema.Schema
 
@@ -682,47 +682,47 @@ pub fn kernel_pivot(PreparedKernel) -> PreparedPivot?
 
 pub fn kernel_projection(PreparedKernel) -> PreparedProjection?
 
-pub fn kernel_sort_term_at(PreparedKernel, Int) -> (@relation_schema.FieldName, Bool, Bool)?
+pub fn kernel_sort_term_at(PreparedKernel, Int32) -> (@relation_schema.FieldName, Bool, Bool)?
 
-pub fn kernel_sort_term_count(PreparedKernel) -> Int
+pub fn kernel_sort_term_count(PreparedKernel) -> Int32
 
-pub fn kernel_sort_term_positional_count(PreparedKernel, Int) -> Int
+pub fn kernel_sort_term_positional_count(PreparedKernel, Int32) -> Int32
 
-pub fn kernel_step(PreparedKernel) -> Int
+pub fn kernel_step(PreparedKernel) -> Int32
 
 pub fn kernel_take(PreparedKernel) -> (Int64, Int64)?
 
 pub fn kernel_top_k_count(PreparedKernel) -> Int64?
 
-pub fn kernel_top_k_partition_at(PreparedKernel, Int) -> @relation_schema.FieldName?
+pub fn kernel_top_k_partition_at(PreparedKernel, Int32) -> @relation_schema.FieldName?
 
-pub fn kernel_top_k_partition_count(PreparedKernel) -> Int
+pub fn kernel_top_k_partition_count(PreparedKernel) -> Int32
 
 pub fn kernel_unique_keys(PreparedKernel) -> PreparedUniqueKeys?
 
 pub fn kernel_unnest(PreparedKernel) -> (@relation_schema.FieldName, String, String?, Bool, Int64?)?
 
-pub fn kernel_unpivot_column_at(PreparedKernel, Int) -> @relation_schema.FieldName?
+pub fn kernel_unpivot_column_at(PreparedKernel, Int32) -> @relation_schema.FieldName?
 
-pub fn kernel_unpivot_column_count(PreparedKernel) -> Int
+pub fn kernel_unpivot_column_count(PreparedKernel) -> Int32
 
-pub fn kernel_unpivot_keep_at(PreparedKernel, Int) -> @relation_schema.FieldName?
+pub fn kernel_unpivot_keep_at(PreparedKernel, Int32) -> @relation_schema.FieldName?
 
-pub fn kernel_unpivot_keep_count(PreparedKernel) -> Int
+pub fn kernel_unpivot_keep_count(PreparedKernel) -> Int32
 
 pub fn kernel_unpivot_outputs(PreparedKernel) -> (String, String)?
 
-pub fn kernel_view_entries(PreparedKernel) -> Int
+pub fn kernel_view_entries(PreparedKernel) -> Int32
 
 pub fn kernel_watermark(PreparedKernel) -> (@relation_schema.FieldName, Bool, @relation_typing.LatePolicy, PreparedWatermarkThreshold)?
 
-pub fn lower_expression(BoundPrepared, Int, Int, ExpressionLimits) -> Result[Expression, ExpressionIssue]
+pub fn lower_expression(BoundPrepared, Int32, Int32, ExpressionLimits) -> Result[Expression, ExpressionIssue]
 
 pub fn nest_kernel_checked(PreparedNestKernel) -> @relation_nest.CheckedNest
 
-pub fn nest_kernel_field_at(PreparedNestKernel, Int) -> PreparedNestField?
+pub fn nest_kernel_field_at(PreparedNestKernel, Int32) -> PreparedNestField?
 
-pub fn nest_kernel_field_count(PreparedNestKernel) -> Int
+pub fn nest_kernel_field_count(PreparedNestKernel) -> Int32
 
 pub fn nest_kernel_inherits_order(PreparedNestKernel) -> Bool
 
@@ -734,43 +734,43 @@ pub fn nest_kernel_into(PreparedNestKernel) -> String
 
 pub fn nest_kernel_item_limit(PreparedNestKernel) -> Int64?
 
-pub fn nest_kernel_key_at(PreparedNestKernel, Int) -> PreparedNestKey?
+pub fn nest_kernel_key_at(PreparedNestKernel, Int32) -> PreparedNestKey?
 
-pub fn nest_kernel_key_count(PreparedNestKernel) -> Int
+pub fn nest_kernel_key_count(PreparedNestKernel) -> Int32
 
-pub fn nest_kernel_order_at(PreparedNestKernel, Int) -> PreparedNestOrder?
+pub fn nest_kernel_order_at(PreparedNestKernel, Int32) -> PreparedNestOrder?
 
-pub fn nest_kernel_order_count(PreparedNestKernel) -> Int
+pub fn nest_kernel_order_count(PreparedNestKernel) -> Int32
 
 pub fn nest_kernel_output_schema(PreparedNestKernel) -> @relation_schema.Schema
 
 pub fn nest_kernel_owner(PreparedNestKernel) -> BoundPrepared
 
-pub fn nest_kernel_step(PreparedNestKernel) -> Int
+pub fn nest_kernel_step(PreparedNestKernel) -> Int32
 
-pub fn node_accepts_managed_carrier_view(PreparedNode, Int) -> Bool
+pub fn node_accepts_managed_carrier_view(PreparedNode, Int32) -> Bool
 
-pub fn node_accepts_managed_relation_view(PreparedNode, Int) -> Bool
+pub fn node_accepts_managed_relation_view(PreparedNode, Int32) -> Bool
 
-pub fn node_at(Prepared, Int) -> PreparedNode?
+pub fn node_at(Prepared, Int32) -> PreparedNode?
 
 pub fn node_can_split_carrier_transform(PreparedNode) -> Bool
 
-pub fn node_closed_item_count_bound(PreparedNode, Int, (Int) -> Int?) -> Int?
+pub fn node_closed_item_count_bound(PreparedNode, Int32, (Int32) -> Int32?) -> Int32?
 
-pub fn node_count(Prepared) -> Int
+pub fn node_count(Prepared) -> Int32
 
 pub fn node_id(PreparedNode) -> String
 
 pub fn node_infer_input_target(PreparedNode) -> @pipeline_typing.Target?
 
-pub fn node_input_count(PreparedNode) -> Int
+pub fn node_input_count(PreparedNode) -> Int32
 
-pub fn node_input_independent_row_count_bound(PreparedNode) -> Int?
+pub fn node_input_independent_row_count_bound(PreparedNode) -> Int32?
 
-pub fn node_input_step(PreparedNode, Int) -> Int?
+pub fn node_input_step(PreparedNode, Int32) -> Int32?
 
-pub fn node_input_target(PreparedNode, Int) -> @pipeline_typing.Target?
+pub fn node_input_target(PreparedNode, Int32) -> @pipeline_typing.Target?
 
 pub fn node_output_carrier(PreparedNode) -> @carrier_contract.Carrier
 
@@ -780,27 +780,27 @@ pub fn node_prefers_fused_without_relation_consumer(PreparedNode) -> Bool
 
 pub fn node_relation_schema(PreparedNode) -> @relation_schema.Schema?
 
-pub fn node_row_count_bound(PreparedNode, Array[Int]) -> Int?
+pub fn node_row_count_bound(PreparedNode, Array[Int32]) -> Int32?
 
 pub fn node_supports_bounded_managed_prefix(PreparedNode, PreparedNode) -> Bool
 
 pub fn node_supports_selected_managed_execution(PreparedNode) -> Bool
 
-pub fn node_values_literal_text_bytes(PreparedNode) -> Int?
+pub fn node_values_literal_text_bytes(PreparedNode) -> Int32?
 
-pub fn node_values_row_count(PreparedNode) -> Int?
+pub fn node_values_row_count(PreparedNode) -> Int32?
 
 pub fn operation(PreparedNode) -> String
 
 pub fn order_node_id(PreparedNode) -> String?
 
-pub fn ordered_binding_at(PreparedKernel, Int) -> (String, Expression)?
+pub fn ordered_binding_at(PreparedKernel, Int32) -> (String, Expression)?
 
-pub fn ordered_binding_count(PreparedKernel) -> Int
+pub fn ordered_binding_count(PreparedKernel) -> Int32
 
-pub fn ordered_reference_at(OrderedReferences, Int) -> OrderedReference?
+pub fn ordered_reference_at(OrderedReferences, Int32) -> OrderedReference?
 
-pub fn ordered_reference_count(OrderedReferences) -> Int
+pub fn ordered_reference_count(OrderedReferences) -> Int32
 
 pub fn ordered_reference_kernel(OrderedReferences) -> PreparedKernel
 
@@ -812,9 +812,9 @@ pub fn payload(PreparedNode) -> Payload
 
 pub fn pipeline(Prepared) -> @pipeline_typing.CheckedPipeline
 
-pub fn pivot_axis_at(PreparedPivot, Int) -> String?
+pub fn pivot_axis_at(PreparedPivot, Int32) -> String?
 
-pub fn pivot_axis_count(PreparedPivot) -> Int
+pub fn pivot_axis_count(PreparedPivot) -> Int32
 
 pub fn pivot_column(PreparedPivot) -> @relation_schema.FieldName
 
@@ -822,9 +822,9 @@ pub fn pivot_fill(PreparedPivot) -> PreparedPivotFill?
 
 pub fn pivot_function(PreparedPivot) -> @relation_typing.AggregateFunction
 
-pub fn pivot_index_at(PreparedPivot, Int) -> @relation_schema.FieldName?
+pub fn pivot_index_at(PreparedPivot, Int32) -> @relation_schema.FieldName?
 
-pub fn pivot_index_count(PreparedPivot) -> Int
+pub fn pivot_index_count(PreparedPivot) -> Int32
 
 pub fn pivot_input_schema(PreparedPivot) -> @relation_schema.Schema
 
@@ -836,21 +836,21 @@ pub fn pivot_value(PreparedPivot) -> @relation_schema.FieldName
 
 pub fn preparation_carrier_at(Prepared, @pipeline_typing.Target) -> @carrier_contract.Carrier?
 
-pub fn preparation_input_carrier(Prepared, Int) -> @carrier_contract.Carrier?
+pub fn preparation_input_carrier(Prepared, Int32) -> @carrier_contract.Carrier?
 
-pub fn preparation_input_count(Prepared) -> Int
+pub fn preparation_input_count(Prepared) -> Int32
 
-pub fn preparation_input_is_produced(Prepared, Int) -> Bool
+pub fn preparation_input_is_produced(Prepared, Int32) -> Bool
 
-pub fn preparation_input_is_source_view(Prepared, Int) -> Bool
+pub fn preparation_input_is_source_view(Prepared, Int32) -> Bool
 
-pub fn preparation_input_keys(Prepared, Int) -> @relation_evidence.KeySet?
+pub fn preparation_input_keys(Prepared, Int32) -> @relation_evidence.KeySet?
 
-pub fn preparation_input_projection(Prepared, Int) -> PreparedProjection?
+pub fn preparation_input_projection(Prepared, Int32) -> PreparedProjection?
 
-pub fn preparation_input_ranking(Prepared, Int) -> @relation_evidence.RankingInput?
+pub fn preparation_input_ranking(Prepared, Int32) -> @relation_evidence.RankingInput?
 
-pub fn preparation_input_schema(Prepared, Int) -> @relation_schema.Schema?
+pub fn preparation_input_schema(Prepared, Int32) -> @relation_schema.Schema?
 
 pub fn preparation_output_target(Prepared) -> @pipeline_typing.Target?
 
@@ -858,81 +858,81 @@ pub fn preparation_schema_at(Prepared, @pipeline_typing.Target) -> @relation_sch
 
 pub fn prepare(@pipeline_typing.CheckedPipeline, Limits) -> Result[Prepared, Issue]
 
-pub fn prepare_analytic(BoundPrepared, Int, Int, Int, ExpressionLimits) -> Result[(PreparedAnalytic, ExpressionLimits), AnalyticIssue]
+pub fn prepare_analytic(BoundPrepared, Int32, Int32, Int32, ExpressionLimits) -> Result[(PreparedAnalytic, ExpressionLimits), AnalyticIssue]
 
-pub fn prepare_append_kernel(BoundPrepared, Int, Int, Int) -> Result[PreparedAppendKernel, AppendIssue]
+pub fn prepare_append_kernel(BoundPrepared, Int32, Int32, Int32) -> Result[PreparedAppendKernel, AppendIssue]
 
-pub fn prepare_carrier_handoffs(PreparedSequence, Int, Int) -> Result[CarrierHandoffIndex, CarrierHandoffIssue]
+pub fn prepare_carrier_handoffs(PreparedSequence, Int32, Int32) -> Result[CarrierHandoffIndex, CarrierHandoffIssue]
 
-pub fn prepare_count_group(@relation_typing.CheckedOperation, Int, Int) -> Result[PreparedCountGroup, CountGroupIssue]
+pub fn prepare_count_group(@relation_typing.CheckedOperation, Int32, Int32) -> Result[PreparedCountGroup, CountGroupIssue]
 
-pub fn prepare_cross_join_kernel(BoundPrepared, Int, Int, Int) -> Result[PreparedCrossJoinKernel, CrossJoinIssue]
+pub fn prepare_cross_join_kernel(BoundPrepared, Int32, Int32, Int32) -> Result[PreparedCrossJoinKernel, CrossJoinIssue]
 
 pub fn prepare_demand(RootIndex, DemandLimits) -> Result[DemandIndex, DemandIssue]
 
-pub fn prepare_fragment_enforcement(FragmentRequest, FragmentRowLimits, Int, Int, Int, Int64?, Bool) -> Result[FragmentEnforcement, SequenceRequirementsIssue]
+pub fn prepare_fragment_enforcement(FragmentRequest, FragmentRowLimits, Int32, Int32, Int32, Int64?, Bool) -> Result[FragmentEnforcement, SequenceRequirementsIssue]
 
-pub fn prepare_fragment_pipeline(PreparedSequence, Int, RootLimits) -> Result[FragmentPipeline, RootIssue]
+pub fn prepare_fragment_pipeline(PreparedSequence, Int32, RootLimits) -> Result[FragmentPipeline, RootIssue]
 
 pub fn prepare_fragment_request(FragmentPipeline, Int64, Int64, row_limits? : FragmentRowLimits?) -> Result[FragmentRequest, FragmentRequestIssue]
 
-pub fn prepare_group(BoundPrepared, Int, Int, Int, ExpressionLimits) -> Result[(PreparedGroup, ExpressionLimits), GroupIssue]
+pub fn prepare_group(BoundPrepared, Int32, Int32, Int32, ExpressionLimits) -> Result[(PreparedGroup, ExpressionLimits), GroupIssue]
 
 pub fn prepare_infer_inputs(@relation_evidence.CheckedInfer, @parameter_binding.BoundValues?, ExpressionLimits, expression_profiles? : ExpressionProfileAdmission) -> Result[PreparedInferInputs, InferInputIssue]
 
-pub fn prepare_inner_join(@relation_join_shape.CheckedJoin, Int, Int) -> Result[PreparedInnerJoin, InnerJoinIssue]
+pub fn prepare_inner_join(@relation_join_shape.CheckedJoin, Int32, Int32) -> Result[PreparedInnerJoin, InnerJoinIssue]
 
-pub fn prepare_join_kernel(BoundPrepared, Int, Int, Int) -> Result[PreparedJoinKernel, InnerJoinIssue]
+pub fn prepare_join_kernel(BoundPrepared, Int32, Int32, Int32) -> Result[PreparedJoinKernel, InnerJoinIssue]
 
-pub fn prepare_kernel(BoundPrepared, Int, max_bindings~ : Int, max_name_bytes~ : Int, ExpressionLimits) -> Result[PreparedKernel, KernelIssue]
+pub fn prepare_kernel(BoundPrepared, Int32, max_bindings~ : Int32, max_name_bytes~ : Int32, ExpressionLimits) -> Result[PreparedKernel, KernelIssue]
 
-pub fn prepare_kernel_roots(PreparedSequence, Int, RootLimits) -> Result[RootIndex, RootIssue]
+pub fn prepare_kernel_roots(PreparedSequence, Int32, RootLimits) -> Result[RootIndex, RootIssue]
 
-pub fn prepare_nest_kernel(BoundPrepared, Int, max_entries~ : Int, max_name_bytes~ : Int, max_work~ : Int) -> Result[(PreparedNestKernel, Int, Int, Int), NestIssue]
+pub fn prepare_nest_kernel(BoundPrepared, Int32, max_entries~ : Int32, max_name_bytes~ : Int32, max_work~ : Int32) -> Result[(PreparedNestKernel, Int32, Int32, Int32), NestIssue]
 
 pub fn prepare_ordered_references(PreparedKernel, OrderedReferenceLimits) -> Result[OrderedReferences, OrderedReferenceIssue]
 
 pub fn prepare_projection(@relation_typing.CheckedOperation) -> PreparedProjection?
 
-pub fn prepare_root_evidence(DemandIndex, Int, RootEvidenceLimits) -> Result[RootEvidence, RootEvidenceIssue]
+pub fn prepare_root_evidence(DemandIndex, Int32, RootEvidenceLimits) -> Result[RootEvidence, RootEvidenceIssue]
 
 pub fn prepare_roots(PreparedSequence, RootLimits) -> Result[RootIndex, RootIssue]
 
 pub fn prepare_sequence(BoundPrepared, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
 
-pub fn prepare_sequence_prefix(BoundPrepared, Int, SequenceLimits, original_input? : Int?) -> Result[PreparedSequence, SequenceIssue]
+pub fn prepare_sequence_prefix(BoundPrepared, Int32, SequenceLimits, original_input? : Int32?) -> Result[PreparedSequence, SequenceIssue]
 
-pub fn prepare_sequence_requirements(PreparedSequence, Array[FragmentEnforcement], Array[(Int, Int64)], Int) -> Result[SequenceRequirements, SequenceRequirementsIssue]
+pub fn prepare_sequence_requirements(PreparedSequence, Array[FragmentEnforcement], Array[(Int32, Int64)], Int32) -> Result[SequenceRequirements, SequenceRequirementsIssue]
 
-pub fn prepare_sequence_with_infer_boundary(BoundPrepared, Int, SequenceLimits, serialization? : Int?) -> Result[PreparedSequence, SequenceIssue]
+pub fn prepare_sequence_with_infer_boundary(BoundPrepared, Int32, SequenceLimits, serialization? : Int32?) -> Result[PreparedSequence, SequenceIssue]
 
-pub fn prepare_sequence_with_serialization_boundary(BoundPrepared, Int, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
+pub fn prepare_sequence_with_serialization_boundary(BoundPrepared, Int32, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
 
-pub fn prepare_serialization(BoundPrepared, Int, max_work~ : Int) -> Result[PreparedSerialization, SerializationPreparationIssue]
+pub fn prepare_serialization(BoundPrepared, Int32, max_work~ : Int32) -> Result[PreparedSerialization, SerializationPreparationIssue]
 
-pub fn prepare_serialization_consumer_sequence(BoundPrepared, Int, Int, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
+pub fn prepare_serialization_consumer_sequence(BoundPrepared, Int32, Int32, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
 
-pub fn prepare_serialization_infer_input_sequence(BoundPrepared, Int, Int, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
+pub fn prepare_serialization_infer_input_sequence(BoundPrepared, Int32, Int32, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
 
 pub fn prepare_serialization_input_sequence(PreparedSerialization, SequenceLimits) -> Result[PreparedSequence, SequenceIssue]
 
-pub fn prepare_serialization_sort_kernel(PreparedSerialization, max_bindings~ : Int, max_name_bytes~ : Int, max_work~ : Int) -> Result[PreparedKernel, KernelIssue]
+pub fn prepare_serialization_sort_kernel(PreparedSerialization, max_bindings~ : Int32, max_name_bytes~ : Int32, max_work~ : Int32) -> Result[PreparedKernel, KernelIssue]
 
-pub fn prepare_set_kernel(BoundPrepared, Int, Int, Int) -> Result[PreparedSetKernel, SetIssue]
+pub fn prepare_set_kernel(BoundPrepared, Int32, Int32, Int32) -> Result[PreparedSetKernel, SetIssue]
 
-pub fn prepare_values_node(BoundPrepared, Int, max_rows~ : Int, max_cells~ : Int) -> Result[PreparedValues, ValuesIssue]
+pub fn prepare_values_node(BoundPrepared, Int32, max_rows~ : Int32, max_cells~ : Int32) -> Result[PreparedValues, ValuesIssue]
 
-pub fn prepared_closed_row_bound(Prepared, Int, target_step? : Int?) -> (Int, Int)?
+pub fn prepared_closed_row_bound(Prepared, Int32, target_step? : Int32?) -> (Int32, Int32)?
 
 pub fn prepared_frame_end(PreparedRowsFrame) -> PreparedFrameBoundary
 
 pub fn prepared_frame_start(PreparedRowsFrame) -> PreparedFrameBoundary
 
-pub fn prepared_sequence_preparation_demand(Prepared, Int) -> Result[SequencePreparationDemand, SequencePreparationDemandIssue]
+pub fn prepared_sequence_preparation_demand(Prepared, Int32) -> Result[SequencePreparationDemand, SequencePreparationDemandIssue]
 
-pub fn projection_field_at(PreparedProjection, Int) -> @relation_typing.ProjectionField?
+pub fn projection_field_at(PreparedProjection, Int32) -> @relation_typing.ProjectionField?
 
-pub fn projection_field_count(PreparedProjection) -> Int
+pub fn projection_field_count(PreparedProjection) -> Int32
 
 pub fn projection_fields(PreparedProjection) -> Array[@relation_typing.ProjectionField]
 
@@ -940,19 +940,19 @@ pub fn projection_node_id(PreparedNode) -> String?
 
 pub fn projection_output_schema(PreparedProjection) -> @relation_schema.Schema
 
-pub fn root_at(RootIndex, Int) -> ExpressionRoot?
+pub fn root_at(RootIndex, Int32) -> ExpressionRoot?
 
-pub fn root_count(RootIndex) -> Int
+pub fn root_count(RootIndex) -> Int32
 
 pub fn root_sequence(RootIndex) -> PreparedSequence
 
-pub fn root_step_range(RootIndex) -> (Int, Int)
+pub fn root_step_range(RootIndex) -> (Int32, Int32)
 
-pub fn sequence_canonical_node_at(PreparedSequence, Int, Int) -> CanonicalOccurrence?
+pub fn sequence_canonical_node_at(PreparedSequence, Int32, Int32) -> CanonicalOccurrence?
 
-pub fn sequence_canonical_node_count(PreparedSequence, Int) -> Int?
+pub fn sequence_canonical_node_count(PreparedSequence, Int32) -> Int32?
 
-pub fn sequence_count(PreparedSequence) -> Int
+pub fn sequence_count(PreparedSequence) -> Int32
 
 pub fn sequence_match_contiguity(PreparedSequenceMatch) -> @relation_typing.SequenceContiguity
 
@@ -960,9 +960,9 @@ pub fn sequence_match_identity(PreparedSequenceMatch) -> @relation_schema.FieldN
 
 pub fn sequence_match_input(PreparedSequenceMatch) -> String
 
-pub fn sequence_match_key_at(PreparedSequenceMatch, Int) -> @relation_schema.FieldName?
+pub fn sequence_match_key_at(PreparedSequenceMatch, Int32) -> @relation_schema.FieldName?
 
-pub fn sequence_match_key_count(PreparedSequenceMatch) -> Int
+pub fn sequence_match_key_count(PreparedSequenceMatch) -> Int32
 
 pub fn sequence_match_output_limit(PreparedSequenceMatch) -> Int64?
 
@@ -972,15 +972,15 @@ pub fn sequence_match_overlap(PreparedSequenceMatch) -> @relation_typing.Sequenc
 
 pub fn sequence_match_owner(PreparedSequenceMatch) -> BoundPrepared
 
-pub fn sequence_match_pattern_count(PreparedSequenceMatch) -> Int
+pub fn sequence_match_pattern_count(PreparedSequenceMatch) -> Int32
 
-pub fn sequence_match_pattern_label(PreparedSequenceMatch, Int) -> String?
+pub fn sequence_match_pattern_label(PreparedSequenceMatch, Int32) -> String?
 
 pub fn sequence_match_per_key_limit(PreparedSequenceMatch) -> Int64?
 
-pub fn sequence_match_predicate(PreparedSequenceMatch, Int) -> Expression?
+pub fn sequence_match_predicate(PreparedSequenceMatch, Int32) -> Expression?
 
-pub fn sequence_match_step(PreparedSequenceMatch) -> Int
+pub fn sequence_match_step(PreparedSequenceMatch) -> Int32
 
 pub fn sequence_match_time(PreparedSequenceMatch) -> @relation_schema.FieldName
 
@@ -992,23 +992,23 @@ pub fn sequence_matches_serialization_sort(PreparedSequence, PreparedSerializati
 
 pub fn sequence_owner(PreparedSequence) -> BoundPrepared
 
-pub fn sequence_requirements_fragment_at(SequenceRequirements, Int) -> FragmentEnforcement?
+pub fn sequence_requirements_fragment_at(SequenceRequirements, Int32) -> FragmentEnforcement?
 
-pub fn sequence_requirements_fragment_count(SequenceRequirements) -> Int
+pub fn sequence_requirements_fragment_count(SequenceRequirements) -> Int32
 
-pub fn sequence_requirements_fragment_for_step(SequenceRequirements, Int) -> FragmentEnforcement?
+pub fn sequence_requirements_fragment_for_step(SequenceRequirements, Int32) -> FragmentEnforcement?
 
-pub fn sequence_requirements_join_at(SequenceRequirements, Int) -> (Int, Int64)?
+pub fn sequence_requirements_join_at(SequenceRequirements, Int32) -> (Int32, Int64)?
 
-pub fn sequence_requirements_join_count(SequenceRequirements) -> Int
+pub fn sequence_requirements_join_count(SequenceRequirements) -> Int32
 
 pub fn sequence_requirements_owner(SequenceRequirements) -> BoundPrepared
 
 pub fn sequence_requirements_sequence(SequenceRequirements) -> PreparedSequence
 
-pub fn sequence_serialization_input_kernel(PreparedSequence, Int) -> PreparedKernel?
+pub fn sequence_serialization_input_kernel(PreparedSequence, Int32) -> PreparedKernel?
 
-pub fn sequence_step(PreparedSequence, Int) -> PreparedStep?
+pub fn sequence_step(PreparedSequence, Int32) -> PreparedStep?
 
 pub fn serialization_author_guards(PreparedSerialization) -> (Int64?, Int64?)
 
@@ -1020,23 +1020,23 @@ pub fn serialization_order(PreparedSerialization) -> @pipeline_typing.Serializat
 
 pub fn serialization_owner(PreparedSerialization) -> BoundPrepared
 
-pub fn serialization_preparation_work(PreparedSerialization) -> Int
+pub fn serialization_preparation_work(PreparedSerialization) -> Int32
 
 pub fn serialization_requires_sort(PreparedSerialization) -> Bool
 
-pub fn serialization_step(PreparedSerialization) -> Int
+pub fn serialization_step(PreparedSerialization) -> Int32
 
 pub fn set_kernel_duplicates(PreparedSetKernel) -> @relation_set.Duplicates
 
-pub fn set_kernel_field_at(PreparedSetKernel, Int) -> (@relation_schema.FieldName, Int, Int)?
+pub fn set_kernel_field_at(PreparedSetKernel, Int32) -> (@relation_schema.FieldName, Int32, Int32)?
 
-pub fn set_kernel_field_count(PreparedSetKernel) -> Int
+pub fn set_kernel_field_count(PreparedSetKernel) -> Int32
 
 pub fn set_kernel_input(PreparedSetKernel, Bool) -> String
 
 pub fn set_kernel_matches_node(PreparedSetKernel, PreparedNode) -> Bool
 
-pub fn set_kernel_name_bytes(PreparedSetKernel) -> Int
+pub fn set_kernel_name_bytes(PreparedSetKernel) -> Int32
 
 pub fn set_kernel_operation(PreparedSetKernel) -> @relation_set.Operation
 
@@ -1046,7 +1046,7 @@ pub fn set_kernel_output_schema(PreparedSetKernel) -> @relation_schema.Schema
 
 pub fn set_kernel_owner(PreparedSetKernel) -> BoundPrepared
 
-pub fn set_kernel_step(PreparedSetKernel) -> Int
+pub fn set_kernel_step(PreparedSetKernel) -> Int32
 
 pub fn source(PreparedNode) -> @decode_core.Cursor
 
@@ -1056,7 +1056,7 @@ pub fn text_bound_output(ExpressionTextBound) -> @text_time_bounds.Output
 
 pub fn text_bound_policy(ExpressionTextBound) -> @check_environment.TextTime
 
-pub fn text_bound_regex_extract(ExpressionTextBound) -> (@regex_pattern.Pattern, String?, Int)?
+pub fn text_bound_regex_extract(ExpressionTextBound) -> (@regex_pattern.Pattern, String?, Int32)?
 
 pub fn text_bound_regex_pattern(ExpressionTextBound) -> (@regex_pattern.Pattern, String?)?
 
@@ -1066,15 +1066,15 @@ pub fn text_bound_timestamp_pattern(ExpressionTextBound) -> @timestamp_pattern.P
 
 pub fn time_series_end(PreparedTimeSeries) -> String
 
-pub fn time_series_row_count(PreparedTimeSeries) -> Int
+pub fn time_series_row_count(PreparedTimeSeries) -> Int32
 
 pub fn time_series_start(PreparedTimeSeries) -> String
 
 pub fn time_series_step(PreparedTimeSeries) -> Int64
 
-pub fn unique_key_at(PreparedUniqueKeys, Int) -> @relation_schema.FieldName?
+pub fn unique_key_at(PreparedUniqueKeys, Int32) -> @relation_schema.FieldName?
 
-pub fn unique_key_count(PreparedUniqueKeys) -> Int
+pub fn unique_key_count(PreparedUniqueKeys) -> Int32
 
 pub fn usage(Prepared) -> Usage
 
@@ -1090,13 +1090,13 @@ pub fn vector_output_carrier(PreparedVector) -> @carrier_contract.Carrier
 
 pub fn vector_pool_encodes_member_identity(PreparedVector) -> Bool?
 
-pub fn vector_pool_group_at(PreparedVector, Int) -> String?
+pub fn vector_pool_group_at(PreparedVector, Int32) -> String?
 
-pub fn vector_pool_group_count(PreparedVector) -> Int?
+pub fn vector_pool_group_count(PreparedVector) -> Int32?
 
-pub fn vector_pool_identity_at(PreparedVector, Int) -> String?
+pub fn vector_pool_identity_at(PreparedVector, Int32) -> String?
 
-pub fn vector_pool_identity_count(PreparedVector) -> Int?
+pub fn vector_pool_identity_count(PreparedVector) -> Int32?
 
 pub fn vector_pool_member_vectors(PreparedVector) -> @carrier_contract.Vectors?
 
@@ -1106,13 +1106,13 @@ pub fn vector_pool_output_id(PreparedVector) -> String?
 
 pub fn vector_pool_vector_role(PreparedVector) -> String?
 
-pub fn vector_ranking_by_at(PreparedVector, Int) -> String?
+pub fn vector_ranking_by_at(PreparedVector, Int32) -> String?
 
-pub fn vector_ranking_by_count(PreparedVector) -> Int?
+pub fn vector_ranking_by_count(PreparedVector) -> Int32?
 
 pub fn vector_ranking_candidate(PreparedVector) -> String?
 
-pub fn vector_ranking_input_count(PreparedVector) -> Int?
+pub fn vector_ranking_input_count(PreparedVector) -> Int32?
 
 pub fn vector_ranking_k(PreparedVector) -> Int64?
 
@@ -1130,15 +1130,15 @@ pub fn vector_ranking_score_minimum(PreparedVector) -> Double?
 
 pub fn vector_ranking_score_normalization(PreparedVector) -> String?
 
-pub fn vector_ranking_tie_break_at(PreparedVector, Int) -> String?
+pub fn vector_ranking_tie_break_at(PreparedVector, Int32) -> String?
 
-pub fn vector_ranking_tie_break_count(PreparedVector) -> Int?
+pub fn vector_ranking_tie_break_count(PreparedVector) -> Int32?
 
 pub fn vector_score_metric(PreparedVector) -> PreparedVectorMetric?
 
-pub fn vector_score_query_at(PreparedVector, Int) -> Double?
+pub fn vector_score_query_at(PreparedVector, Int32) -> Double?
 
-pub fn vector_score_query_count(PreparedVector) -> Int?
+pub fn vector_score_query_count(PreparedVector) -> Int32?
 
 pub fn watermark_input_order(PreparedWatermarkThreshold) -> @pipeline_typing.LogicalOrder?
 
@@ -1168,7 +1168,7 @@ pub fn window_requires_epoch_milliseconds(PreparedWindow) -> Bool
 
 pub fn window_size(PreparedWindow) -> Int64
 
-pub fn window_step_index(PreparedWindow) -> Int
+pub fn window_step_index(PreparedWindow) -> Int32
 
 pub fn window_time(PreparedWindow) -> @relation_schema.FieldName
 
@@ -1182,24 +1182,27 @@ pub(all) enum AnalyticIssue {
   AnalyticExpressionFailure(ExpressionIssue)
   MissingAnalyticParameter(String)
   InvalidAnalyticParameter(String)
-  InvalidAnalyticCall(Int)
+  InvalidAnalyticCall(Int32)
   AnalyticAggregateFailure(GroupIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AppendIssue {
   InvalidLimits
   PreparationLimit
   InvalidCheckedShape
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AsOfJoinIssue {
   InvalidAsOfJoinLimits
   InvalidAsOfJoinShape
   AsOfJoinPreparationLimit
   MissingAsOfJoinParameter(String)
   InvalidAsOfJoinParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum BinaryOperator {
   Add
   Subtract
@@ -1245,22 +1248,24 @@ pub(all) enum BinaryOperator {
   TryPatternedTimestamp
   FormatTimestamp
   RegexMatch
-} derive(Eq, @debug.Debug)
+}
 
 pub struct BindingIssue {
   kind : BindingIssueKind
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum BindingIssueKind {
   InvalidBindingLimits
   BindingOwnerMismatch
   MissingBindings
   BindingBudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 type BoundPrepared
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CalendarIssue {
   InvalidCalendarLimits
   InvalidCalendarWiring
@@ -1269,10 +1274,10 @@ pub(all) enum CalendarIssue {
   InvalidCalendarParameter(String)
   CalendarRange(@calendar_options.IssueKind)
   CalendarTimestampPrecisionUnavailable
-} derive(Eq, @debug.Debug)
+}
 
 pub struct CanonicalOccurrence {
-  source_step : Int
+  source_step : Int32
   id : String
   operation : String
 }
@@ -1281,35 +1286,39 @@ type CarrierHandoff
 
 type CarrierHandoffIndex
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CarrierHandoffIssue {
   InvalidCarrierHandoffLimits
   CarrierHandoffWorkLimit
   CarrierHandoffEdgeLimit
-  InvalidCarrierHandoff(Int, Int)
-} derive(Eq, @debug.Debug)
+  InvalidCarrierHandoff(Int32, Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CarrierProjectionIssue {
   InvalidCarrierProjection
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CountGroupIssue {
   NotGroup
-  UnsupportedAggregate(Int)
+  UnsupportedAggregate(Int32)
   InvalidLimits
   PreparationLimit
-} derive(Eq, @debug.Debug)
+}
 
 pub struct CrossJoinField {
   output : @relation_schema.FieldName
   input : @relation_schema.FieldName
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CrossJoinIssue {
   InvalidLimits
   PreparationLimit
   InvalidCheckedShape
   InvalidGuard
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum DemandAddressIssue {
   InvalidAddressLimits
@@ -1328,28 +1337,30 @@ pub(all) enum DemandIssue {
 }
 
 pub(all) struct DemandLimits {
-  max_roots : Int
-  max_nodes : Int
-  max_work : Int
-  max_text_bytes : Int
-  max_links : Int
+  max_roots : Int32
+  max_nodes : Int32
+  max_work : Int32
+  max_text_bytes : Int32
+  max_links : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DemandUsage {
-  roots : Int
-  nodes : Int
-  work : Int
-  text_bytes : Int
-  links : Int
-} derive(Eq, @debug.Debug)
+  roots : Int32
+  nodes : Int32
+  work : Int32
+  text_bytes : Int32
+  links : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EventIssue {
   InvalidEventLimits
   InvalidEventWiring
   EventPreparationLimit
   MissingEventParameter(String)
   InvalidEventParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
 type Expression
 
@@ -1361,7 +1372,7 @@ pub enum ExpressionBody {
   Array(Array[Expression])
   EmptyArray
   Object(Array[(String, Expression)])
-  Property(Expression, String, Int)
+  Property(Expression, String, Int32)
   Subscript(Expression, Expression)
   ArrayOffset(Expression, Expression, Bool)
   Cast(Expression)
@@ -1382,6 +1393,7 @@ pub struct ExpressionIssue {
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExpressionIssueKind {
   InvalidExpressionLimits
   ExpressionBudgetExceeded
@@ -1393,23 +1405,25 @@ pub(all) enum ExpressionIssueKind {
   ExpressionNotImplemented(String)
   LiteralAdmission(@value_admission.Issue)
   JsonLiteralAdmission(@value_admission.JsonLiteralIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ExpressionLimits {
-  max_nodes : Int
-  max_work : Int
-  max_depth : Int
-  max_literal_nodes : Int
-  max_literal_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_nodes : Int32
+  max_work : Int32
+  max_depth : Int32
+  max_literal_nodes : Int32
+  max_literal_text_bytes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ExpressionProfileAdmission {
   text_time : Bool
   veca : Bool
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ExpressionRoot {
-  step_index : Int
+  step_index : Int32
   step_id : String
   parameter_pointer : String
   expression : Expression
@@ -1421,9 +1435,9 @@ type ExpressionTextBound
 pub struct FragmentEnforcement {
   request : FragmentRequest
   logical : FragmentRowLimits
-  measure_bytes : Int
-  measure_nodes : Int
-  measure_depth : Int
+  measure_bytes : Int32
+  measure_nodes : Int32
+  measure_depth : Int32
   root_result_bytes : Int64?
   all_expression_roots : Bool
 }
@@ -1445,22 +1459,26 @@ pub(all) struct FragmentRowLimits {
   max_work : Int64
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphConstructionIssue {
   InvalidGraphConstruction
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphDeltaIssue {
   InvalidGraphDeltaWiring
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphDiagnosticIssue {
   InvalidGraphDiagnosticLimits
   InvalidGraphDiagnosticWiring
   GraphDiagnosticPreparationLimit
   MissingGraphDiagnosticParameter(String)
   InvalidGraphDiagnosticParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphDiagnosticKind {
   BoundsDiagnostic
   IncomingDegreeDiagnostic
@@ -1468,15 +1486,16 @@ pub(all) enum GraphDiagnosticKind {
   TotalDegreeDiagnostic
   WeakComponentsDiagnostic
   StrongComponentsDiagnostic
-} derive(Eq, @debug.Debug)
+}
 
 type GraphEdgeBinding
 
 type GraphElementBinding
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphEqualityIssue {
   InvalidGraphEqualityWiring
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum GraphMatchIssue {
   InvalidGraphMatchLimits
@@ -1485,15 +1504,17 @@ pub(all) enum GraphMatchIssue {
   GraphMatchExpression(ExpressionIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphMatchLiteralSelection {
   NoLiteralSelection
   SelectNoEntities
   SelectAllEntities
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphMeanIssue {
   InvalidGraphMeanWiring
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum GraphSubgraphIssue {
   InvalidGraphSubgraphLimits
@@ -1511,9 +1532,10 @@ pub(all) enum GraphTraverseIssue {
   GraphTraverseExpression(ExpressionIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphUnionIssue {
   InvalidGraphUnionWiring
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum GroupIssue {
   GroupNotFound
@@ -1522,7 +1544,7 @@ pub(all) enum GroupIssue {
   GroupExpressionFailure(ExpressionIssue)
   MissingGroupParameter(String)
   InvalidGroupParameter(String)
-  InvalidCheckedAggregate(Int)
+  InvalidCheckedAggregate(Int32)
 }
 
 pub struct InferInputIssue {
@@ -1546,33 +1568,36 @@ pub struct InnerJoinField {
   input : @relation_schema.FieldName
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InnerJoinIssue {
   InvalidLimits
   UnsupportedKind
   PreparationLimit
   InvalidCheckedShape
   InvalidGuard
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IntervalJoinIssue {
   InvalidIntervalJoinLimits
   InvalidIntervalJoinShape
   IntervalJoinPreparationLimit
   InvalidIntervalJoinGuard
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Issue {
   kind : IssueKind
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
   OperationNotImplemented
   InvalidCheckedWiring
   IdentifierCollision
-} derive(Eq, @debug.Debug)
+}
 
 pub enum KernelBody {
   SnapshotMap(Array[(String, Expression)])
@@ -1619,13 +1644,15 @@ pub(all) enum KernelIssue {
   AnalyticFailure(AnalyticIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_references : Int
-  max_work : Int
-  max_identifier_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_nodes : Int32
+  max_references : Int32
+  max_work : Int32
+  max_identifier_bytes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManyOperator {
   And
   Or
@@ -1662,8 +1689,9 @@ pub(all) enum ManyOperator {
   DateBoundaryDifference
   DateIntervalAddition
   MakeDate
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NestIssue {
   InvalidNestLimits
   MissingNestNode
@@ -1672,7 +1700,7 @@ pub(all) enum NestIssue {
   NestOrderFailure(@pipeline_typing.IssueKind)
   MissingNestParameter(String)
   InvalidNestParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct OrderedReference {
   at : String
@@ -1686,10 +1714,10 @@ pub(all) enum OrderedReferenceIssue {
 }
 
 pub(all) struct OrderedReferenceLimits {
-  max_references : Int
-  max_pointer_bytes : Int
-  max_work : Int
-  max_frames : Int
+  max_references : Int32
+  max_pointer_bytes : Int32
+  max_work : Int32
+  max_frames : Int32
 }
 
 type OrderedReferences
@@ -1749,12 +1777,13 @@ pub enum Payload {
   CarrierProjection(@carrier_projection.CheckedProjection)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PivotIssue {
   NotPivot
   InvalidLimits
   PreparationLimit
   MissingFillParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
 type Prepared
 
@@ -1808,13 +1837,14 @@ type PreparedCrossJoinKernel
 
 type PreparedEvent
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PreparedFrameBoundary {
   PreparedUnboundedPreceding
   PreparedPreceding(Int64)
   PreparedCurrentRow
   PreparedFollowing(Int64)
   PreparedUnboundedFollowing
-} derive(Eq, @debug.Debug)
+}
 
 type PreparedGraphConstruction
 
@@ -1892,9 +1922,9 @@ type PreparedSerialization
 type PreparedSetKernel
 
 pub enum PreparedStep {
-  InferBoundary(Int)
-  SerializationBoundary(Int)
-  CompletedProducerBoundary(Int)
+  InferBoundary(Int32)
+  SerializationBoundary(Int32)
+  CompletedProducerBoundary(Int32)
   ValuesStep(PreparedValues)
   TimeSeriesStep(PreparedTimeSeries)
   CalendarStep(PreparedCalendar)
@@ -1912,7 +1942,7 @@ pub enum PreparedStep {
   GraphDiagnosticStep(PreparedGraphDiagnostic)
   GraphSubgraphStep(PreparedGraphSubgraph)
   GraphEqualityStep(PreparedGraphEquality)
-  GraphNormalizeStep(Int)
+  GraphNormalizeStep(Int32)
   GraphDeltaStep(PreparedGraphDelta)
   GraphUnionStep(PreparedGraphUnion)
   GraphMeanStep(PreparedGraphMean)
@@ -1932,17 +1962,19 @@ type PreparedValues
 
 type PreparedVector
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PreparedVectorMetric {
   CosineScore
   DotScore
   L2Score
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PreparedVectorPoolMethod {
   PoolMean
   PoolSum
   PoolMax
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum PreparedVectorRankingPolicy {
   RankingMaximum
@@ -1972,9 +2004,9 @@ pub(all) enum RootEvidenceIssue {
 }
 
 pub(all) struct RootEvidenceLimits {
-  max_nodes : Int
-  max_tests : Int
-  max_pointer_bytes : Int
+  max_nodes : Int32
+  max_tests : Int32
+  max_pointer_bytes : Int32
 }
 
 type RootIndex
@@ -1989,47 +2021,47 @@ pub(all) enum RootIssue {
 }
 
 pub(all) struct RootLimits {
-  max_roots : Int
-  max_pointer_bytes : Int
-  max_work : Int
+  max_roots : Int32
+  max_pointer_bytes : Int32
+  max_work : Int32
 }
 
 pub(all) enum SequenceIssue {
   InvalidSequenceLimits
   SequenceLimit
-  ValuesFailure(Int, ValuesIssue)
-  TimeSeriesFailure(Int, TimeSeriesIssue)
-  CalendarFailure(Int, CalendarIssue)
-  WindowFailure(Int, WindowIssue)
-  KernelFailure(Int, KernelIssue)
-  JoinFailure(Int, InnerJoinIssue)
-  IntervalJoinFailure(Int, IntervalJoinIssue)
-  AsOfJoinFailure(Int, AsOfJoinIssue)
-  SequenceMatchFailure(Int, SequenceMatchIssue)
-  CrossJoinFailure(Int, CrossJoinIssue)
-  AppendFailure(Int, AppendIssue)
-  SetFailure(Int, SetIssue)
-  NestFailure(Int, NestIssue)
-  GraphMatchFailure(Int, GraphMatchIssue)
-  GraphDiagnosticFailure(Int, GraphDiagnosticIssue)
-  GraphSubgraphFailure(Int, GraphSubgraphIssue)
-  GraphEqualityFailure(Int, GraphEqualityIssue)
-  GraphTraverseFailure(Int, GraphTraverseIssue)
-  GraphDeltaFailure(Int, GraphDeltaIssue)
-  GraphUnionFailure(Int, GraphUnionIssue)
-  GraphMeanFailure(Int, GraphMeanIssue)
-  GraphConstructionFailure(Int, GraphConstructionIssue)
-  VectorFailure(Int, VectorIssue)
-  EventFailure(Int, EventIssue)
-  CarrierProjectionFailure(Int, CarrierProjectionIssue)
+  ValuesFailure(Int32, ValuesIssue)
+  TimeSeriesFailure(Int32, TimeSeriesIssue)
+  CalendarFailure(Int32, CalendarIssue)
+  WindowFailure(Int32, WindowIssue)
+  KernelFailure(Int32, KernelIssue)
+  JoinFailure(Int32, InnerJoinIssue)
+  IntervalJoinFailure(Int32, IntervalJoinIssue)
+  AsOfJoinFailure(Int32, AsOfJoinIssue)
+  SequenceMatchFailure(Int32, SequenceMatchIssue)
+  CrossJoinFailure(Int32, CrossJoinIssue)
+  AppendFailure(Int32, AppendIssue)
+  SetFailure(Int32, SetIssue)
+  NestFailure(Int32, NestIssue)
+  GraphMatchFailure(Int32, GraphMatchIssue)
+  GraphDiagnosticFailure(Int32, GraphDiagnosticIssue)
+  GraphSubgraphFailure(Int32, GraphSubgraphIssue)
+  GraphEqualityFailure(Int32, GraphEqualityIssue)
+  GraphTraverseFailure(Int32, GraphTraverseIssue)
+  GraphDeltaFailure(Int32, GraphDeltaIssue)
+  GraphUnionFailure(Int32, GraphUnionIssue)
+  GraphMeanFailure(Int32, GraphMeanIssue)
+  GraphConstructionFailure(Int32, GraphConstructionIssue)
+  VectorFailure(Int32, VectorIssue)
+  EventFailure(Int32, EventIssue)
+  CarrierProjectionFailure(Int32, CarrierProjectionIssue)
 }
 
 pub(all) struct SequenceLimits {
-  max_steps : Int
-  max_rows : Int
-  max_cells : Int
-  max_bindings : Int
-  max_name_bytes : Int
+  max_steps : Int32
+  max_rows : Int32
+  max_cells : Int32
+  max_bindings : Int32
+  max_name_bytes : Int32
   expressions : ExpressionLimits
 }
 
@@ -2042,21 +2074,23 @@ pub(all) enum SequenceMatchIssue {
   InvalidSequenceMatchParameter(String)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SequencePreparationDemand {
-  authored_literal_rows : Int
-  authored_literal_cells : Int
-  projection_name_bytes_bound : Int
-  authored_expression_nodes : Int
-  work_used : Int
-  full_sequence_steps : Int
-  authored_expression_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  authored_literal_rows : Int32
+  authored_literal_cells : Int32
+  projection_name_bytes_bound : Int32
+  authored_expression_nodes : Int32
+  work_used : Int32
+  full_sequence_steps : Int32
+  authored_expression_text_bytes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SequencePreparationDemandIssue {
   InvalidLimits
   WorkLimit
   CountOverflow
-} derive(Eq, @debug.Debug)
+}
 
 type SequenceRequirements
 
@@ -2072,19 +2106,21 @@ pub struct SerializationPreparationIssue {
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SerializationPreparationIssueKind {
   InvalidLimits
   BudgetExceeded
   NotSerialization
   UnprovedInputOrder
   InvalidCountGuard(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SetIssue {
   InvalidLimits
   PreparationLimit
   InvalidCheckedShape
-} derive(Eq, @debug.Debug)
+}
 
 pub struct SourceDemandTest {
   pointer : String
@@ -2095,6 +2131,7 @@ pub(all) enum SourceFreeValuesPipelineIssue {
   NotSingleValues
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TimeSeriesIssue {
   InvalidTimeSeriesLimits
   InvalidTimeSeriesWiring
@@ -2102,8 +2139,9 @@ pub(all) enum TimeSeriesIssue {
   MissingTimeSeriesParameter(String)
   InvalidTimeSeriesParameter(String)
   InvalidTimeSeriesRange
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum UnaryOperator {
   Negate
   Not
@@ -2155,14 +2193,15 @@ pub(all) enum UnaryOperator {
   TryTimestamp
   Nfkc
   CaseFold
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  nodes : Int
-  references : Int
-  work : Int
-  identifier_bytes : Int
-} derive(Eq, @debug.Debug)
+  nodes : Int32
+  references : Int32
+  work : Int32
+  identifier_bytes : Int32
+}
 
 pub(all) enum ValuesIssue {
   InvalidValuesLimits
@@ -2172,20 +2211,23 @@ pub(all) enum ValuesIssue {
   InvalidValuesRow
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum VectorIssue {
   InvalidVectorLimits
   InvalidVectorWiring
   VectorPreparationLimit
   MissingVectorParameter(String)
   InvalidVectorParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum VectorMetric {
   Cosine
   Dot
   L2
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WindowIssue {
   InvalidWindowLimits
   MissingWindowNode
@@ -2193,7 +2235,7 @@ pub(all) enum WindowIssue {
   WindowBudgetExceeded
   MissingWindowParameter(String)
   InvalidWindowParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

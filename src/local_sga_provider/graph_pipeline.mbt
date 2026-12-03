@@ -48,11 +48,11 @@ priv struct Execution {
   storage_bytes : Int64
   snapshot_policy : SnapshotPolicy?
   mut reference_issuer : @value.ReferenceIssuer?
-  max_rows : Int
-  max_value_bytes : Int
-  selected_step : Int?
-  projection_step : Int
-  construction_steps : Int
+  max_rows : Int32
+  max_value_bytes : Int32
+  selected_step : Int32?
+  projection_step : Int32
+  construction_steps : Int32
   mut phase : Phase
   constructions : Array[@bridge.RowsToGraphExecution]
   mut normalization : @sga.NormalizeExecution?
@@ -76,8 +76,8 @@ priv struct Execution {
 pub(all) struct SnapshotPolicy {
   serialization : @snapshot.Limits
   read : @decode.Limits
-  maximum_bytes : Int
-  maximum_frame_bytes : Int
+  maximum_bytes : Int32
+  maximum_frame_bytes : Int32
   workspace_bytes : Int64
 }
 
@@ -94,7 +94,7 @@ pub(all) struct DeltaPolicy {
 /// Installed union cursor ceiling and its private execution reservation. This
 /// does not increase input/value quotas or prove a physical Graph heap bound.
 pub(all) struct UnionPolicy {
-  max_workspace_slots : Int
+  max_workspace_slots : Int32
   workspace_bytes : Int64
 }
 
@@ -104,7 +104,7 @@ pub(all) struct UnionPolicy {
 /// roots. This reservation is not a compiler allocator/heap-size theorem.
 pub(all) struct MeanPolicy {
   limits : @sga.MeanLimits
-  max_workspace_slots : Int
+  max_workspace_slots : Int32
   workspace_bytes : Int64
 }
 
@@ -506,7 +506,7 @@ fn accepts(sequence : @execution.GeneratedSequence) -> Bool {
 fn provider_capacity(
   base : @execution.ExecutionCapacity,
   storage_bytes : Int64,
-  generation_count : Int,
+  generation_count : Int32,
   private_scratch_bytes : Int64,
 ) -> @execution.ExecutionCapacity? {
   if generation_count < 1 {
@@ -539,8 +539,8 @@ fn provider_capacity(
 ///|
 fn input_at(
   value : Execution,
-  step : Int,
-  edge : Int,
+  step : Int32,
+  edge : Int32,
 ) -> @execution.ProducerRead? {
   let owner = @execution.generated_sequence_owner(value.generated)
   for input in value.inputs {
@@ -615,7 +615,7 @@ fn discard(value : @graph.Completed?) -> Bool {
 fn complete_graph_poll(
   value : Execution,
   output : @graph.Completed,
-  step : Int,
+  step : Int32,
   progress : Int64,
   work : Int64,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
@@ -663,7 +663,7 @@ fn complete_graph_poll(
 ///|
 fn advance_execution(
   value : Execution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if quantum <= 0 || value.terminal {
     return Err(@connector.InvalidLimits)
@@ -1804,11 +1804,11 @@ pub fn provider(
   limits : @storage.Limits,
   storage_bytes : Int64,
   capacity : @execution.ExecutionCapacity,
-  snapshot_policy? : SnapshotPolicy? = None,
-  delta_policy? : DeltaPolicy? = None,
-  union_policy? : UnionPolicy? = None,
-  mean_policy? : MeanPolicy? = None,
-  reference_issuer? : @value.ReferenceIssuer? = None,
+  snapshot_policy~ : SnapshotPolicy? = None,
+  delta_policy~ : DeltaPolicy? = None,
+  union_policy~ : UnionPolicy? = None,
+  mean_policy~ : MeanPolicy? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
 ) -> @local.ManagedProvider {
   let eligible = fn(sequence) {
     accepts(sequence) &&
@@ -2209,7 +2209,7 @@ pub fn provider(
             storage_bytes,
             () => true,
             control_work_limit=Some(
-              Int::min(limits.max_work, execution.max_work),
+              Int32::min(limits.max_work, execution.max_work),
             ),
           ) {
           Ok(active) => Some(active)
@@ -2238,7 +2238,7 @@ pub fn provider(
             policy.limits,
             limits.max_value_bytes,
             limits.max_value_bytes,
-            Int::min(limits.max_work, execution.max_work),
+            Int32::min(limits.max_work, execution.max_work),
           ) {
           Ok(active) => active
           Err(_) => return Err(issue())

@@ -6,20 +6,20 @@ priv struct AggregateDirect[R] {
   aggregate : @lower.PreparedAggregate
   function : @relation.AggregateFunction
   input : R
-  indices : Array[Int]
+  indices : Array[Int32]
   range : AggregateGroupRange
-  argument : Int?
+  argument : Int32?
   order : Array[ColumnOrder]
   control : ControlBudget
   workspace : RowWorkspace
   selected : Array[SelectedAggregateOutput]
   identity_limits : ValueLimits
   numeric : NumericAggregateExecution?
-  numeric_step : Int
-  numeric_occurrence : Int
-  mut phase : Int
+  numeric_step : Int32
+  numeric_occurrence : Int32
+  mut phase : Int32
   mut values : Array[Value]
-  mut count : Int
+  mut count : Int32
   mut ordered : AggregateOrderedValues[R]?
   mut endpoint : AggregateEndpoint[R]?
   mut collection : AggregateDirectCollection[R]?
@@ -33,17 +33,17 @@ priv struct AggregateDirect[R] {
 fn[R] start_aggregate_direct(
   aggregate : @lower.PreparedAggregate,
   input : R,
-  indices : Array[Int],
+  indices : Array[Int32],
   range : AggregateGroupRange,
-  argument : Int?,
+  argument : Int32?,
   order : Array[ColumnOrder],
   control : ControlBudget,
   workspace : RowWorkspace,
   selected : Array[SelectedAggregateOutput],
   identity_limits : ValueLimits,
   numeric : NumericAggregateExecution?,
-  numeric_step : Int,
-  numeric_occurrence : Int,
+  numeric_step : Int32,
+  numeric_occurrence : Int32,
 ) -> AggregateDirect[R] {
   {
     aggregate,
@@ -435,8 +435,8 @@ priv struct AggregateEvaluation[T] {
   selected : Array[SelectedAggregateOutput]
   identity_limits : ValueLimits
   numeric : NumericAggregateExecution?
-  numeric_step : Int
-  numeric_occurrence : Int
+  numeric_step : Int32
+  numeric_occurrence : Int32
   argument_rows : Bool
   mut preparation : AggregatePreparation[T]?
   direct : AggregateDirect[T]?
@@ -449,19 +449,19 @@ fn[T] start_aggregate_evaluation(
   aggregate : @lower.PreparedAggregate,
   input : T,
   names : Array[String],
-  indices : Array[Int],
+  indices : Array[Int32],
   range : AggregateGroupRange,
   argument : AggregateInput,
   order : Array[ColumnOrder],
-  aggregate_index : Int,
+  aggregate_index : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
   selected : Array[SelectedAggregateOutput],
   identity_limits : ValueLimits,
   scope : ExpressionRoots?,
   numeric : NumericAggregateExecution?,
-  numeric_step : Int,
-  numeric_occurrence : Int,
+  numeric_step : Int32,
+  numeric_occurrence : Int32,
 ) -> AggregateEvaluation[T] {
   let dynamic = @lower.group_aggregate_filter(aggregate) is Some(_) ||
     argument is AggregateInputExpression(_)

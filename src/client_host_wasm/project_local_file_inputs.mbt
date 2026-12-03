@@ -4,8 +4,8 @@
 priv struct StoredLocalProjectInputs {
   _connections : @host.ClientProjectConnections
   _registry : @host.ClientProjectModelRegistry?
-  model_registry : Int?
-  model_configuration : Int?
+  model_registry : Int32?
+  model_configuration : Int32?
   catalogs : Array[@host.ClientProjectLocalFileCatalog]
 }
 
@@ -13,9 +13,9 @@ priv struct StoredLocalProjectInputs {
 fn read_original_project_connections(
   value : Instance,
   original : StoredProjectInputPreparation,
-  handle : Int,
-  input : Int,
-) -> Result[@host.ClientProjectConnections, Int] {
+  handle : Int32,
+  input : Int32,
+) -> Result[@host.ClientProjectConnections, Int32] {
   original_project_input_wire(value, original, handle, input).bind(wire => {
     guard @host.client_project_connections_admission_construction_inventory(
         wire,
@@ -33,12 +33,12 @@ fn read_original_project_connections(
 fn prepare_original_local_project_inputs(
   value : Instance,
   original : StoredProjectInputPreparation,
-  input : Int,
-  handle : Int,
+  input : Int32,
+  handle : Int32,
   cursor : @decode.Cursor,
   selection : StoredProjectConfiguration,
   configuration : @host.ClientProjectConfiguration,
-) -> Int {
+) -> Int32 {
   guard selection.selection.mock_catalog_file() is Ok(None) &&
     selection.selection.mock_data_file() is Ok(None) &&
     selection.selection.mock_answer_count() == Ok(0) &&
@@ -207,10 +207,10 @@ fn prepare_original_local_file_catalog(
   value : Instance,
   original : StoredProjectInputPreparation,
   connections : @host.ClientProjectConnections,
-  index : Int,
+  index : Int32,
   directory : String,
-  policy? : StoredPortableLocalSourcePolicy? = None,
-) -> Result[@host.ClientProjectLocalFileCatalog, Int] {
+  policy~ : StoredPortableLocalSourcePolicy? = None,
+) -> Result[@host.ClientProjectLocalFileCatalog, Int32] {
   let grow = units => grow_original_project_input(value, original, units)
   let local_files = match
     connections.funded_local_files(index, 4096, 32, grow, _ => -31) {
@@ -283,7 +283,7 @@ fn prepare_original_local_file_catalog(
 ///|
 fn original_local_project_inputs(
   value : Instance,
-  handle : Int,
+  handle : Int32,
 ) -> StoredLocalProjectInputs? {
   guard value.original_metadata.get(handle) is Some(project) &&
     project.kind == 6 &&

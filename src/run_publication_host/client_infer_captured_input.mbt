@@ -3,7 +3,7 @@
 /// captured source remains owned by the Host until its model consumer stops.
 pub struct ClientInferCapturedInput {
   owner : PreparedClientProgram
-  step : Int
+  step : Int32
   source : @query.CapturedInputSource
   identity : @query.CapturedSourceRelationIdentity
   logical : @publication.RunEvidenceValue
@@ -14,7 +14,7 @@ pub struct ClientInferCapturedInput {
 ///|
 pub fn admit_client_infer_captured_input(
   owner : PreparedClientProgram,
-  step : Int,
+  step : Int32,
   source : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   requirement : @planning.QueryRequirement,
@@ -100,7 +100,7 @@ pub fn restore_client_infer_captured_input(
 pub fn client_infer_captured_input_source(
   input : ClientInferCapturedInput,
   owner : PreparedClientProgram,
-  step : Int,
+  step : Int32,
 ) -> @query.CapturedInputSource? {
   guard physical_equal(input.owner, owner) &&
     input.step == step &&

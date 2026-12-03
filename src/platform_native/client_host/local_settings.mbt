@@ -49,7 +49,7 @@ fn local_adoption_configuration_count_supported(
           }
         }
       }
-      Int::min(
+      Int32::min(
         @host.client_local_model_configuration_file_limit(models.length()),
         names.length() - (if host { 1 } else { 0 }),
       )
@@ -121,7 +121,7 @@ fn prepare_model_configuration_locators(
     retained: {
       ..local_account_construction_zero,
       record_headers: 4L,
-      owned_utf16_units: Int::min(512, original.body.length()).to_int64(),
+      owned_utf16_units: Int32::min(512, original.body.length()).to_int64(),
     },
     execution: {
       record_headers: working.record_headers + 4L,
@@ -241,8 +241,8 @@ fn read_model_configuration_locator(
 
 ///|
 fn quote_model_configuration_inventory(
-  count : Int,
-  bindings : Int,
+  count : Int32,
+  bindings : Int32,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Bool {
   let slots = count.to_int64()
@@ -274,9 +274,9 @@ fn quote_model_configuration_inventory(
 
 ///|
 fn quote_model_configuration_manifest(
-  count : Int,
-  model_files : Int,
-  model_bindings : Int,
+  count : Int32,
+  model_files : Int32,
+  model_bindings : Int32,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Bool {
   guard @host.client_local_configuration_selection_limits(
@@ -311,7 +311,7 @@ fn quote_model_configuration_manifest(
 
 ///|
 fn quote_native_local_settings_original(
-  count : Int,
+  count : Int32,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Bool {
   let count = count.to_int64()
@@ -340,11 +340,11 @@ fn select_native_local_configuration(
   names : Array[String],
   managed_path : String?,
   crypto : @crypto.Library,
-  custody? : NativeLocalAdoptionOpenFailure? = None,
-  root_opening? : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
-  operator_host? : NativeLocalOperatorHostOriginal? = None,
-  model_configurations? : Array[NativeLocalModelConfigurationSelection]? = None,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  custody~ : NativeLocalAdoptionOpenFailure? = None,
+  root_opening~ : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
+  operator_host~ : NativeLocalOperatorHostOriginal? = None,
+  model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalConfigurationSelection, NativeLocalAdoptionIssue] {
   if !local_adoption_configuration_count_supported(names, model_configurations) {
     return Err(ConfigurationLimit)
@@ -387,7 +387,7 @@ fn select_native_local_configuration(
     (None, None, _) => 0
     (Some(models), Some(loaded), Some(prepare)) => {
       let selected = Array(
-        capacity=Int::min(
+        capacity=Int32::min(
           names.length(),
           @host.client_local_model_configuration_file_limit(models.length()),
         ),
@@ -646,7 +646,7 @@ pub fn NativeLocalHostConnection::authority_scope_cid(
   principal : String,
   connection : String,
   crypto : @crypto.Library,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[String, NativeLocalAdoptionIssue] {
   if capture is Some(owner) {
     guard owner.opening is JournalAcquired(host) &&

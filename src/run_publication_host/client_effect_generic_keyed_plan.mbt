@@ -21,10 +21,10 @@ priv struct ClientGenericKeyedPlanBarrierInput {
 ///|
 fn prepare_client_generic_keyed_plan_barrier_input(
   fragments : ClientKeyedPlanFragmentInputs,
-  max_work : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientGenericKeyedPlanBarrierInput, ClientInferPlanGraphIssue] {
   let acquisition = fragments.acquisition
   let selected = @acquisition.keyed_request_input(
@@ -390,9 +390,9 @@ fn[B] emit_client_generic_keyed_plan_node_body(
 fn issue_client_generic_keyed_plan_barrier(
   original : ClientGenericKeyedPlanBarrierInput,
   left : ClientTaskFragmentNode,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (ClientTaskFragmentNode, @encode.EncodedDocument),
   ClientInferPlanGraphIssue,
@@ -443,10 +443,13 @@ priv struct ClientGenericKeyedPlanComponent {
 ///|
 fn measure_client_generic_keyed_plan_barrier(
   original : ClientGenericKeyedPlanBarrierInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[((Int, Int, Int), (Int, Int, Int)), ClientInferPlanGraphIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  ((Int32, Int32, Int32), (Int32, Int32, Int32)),
+  ClientInferPlanGraphIssue,
+] {
   try {
     let body = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth)
     let cid = "sha256:" + "0".repeat(64)
@@ -465,9 +468,9 @@ fn measure_client_generic_keyed_plan_barrier(
 ///|
 fn issue_client_generic_keyed_plan_component(
   original : ClientGenericKeyedPlanBarrierInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientGenericKeyedPlanComponent, ClientInferPlanGraphIssue] {
   let (left, joined) = match
     issue_client_keyed_plan_fragments(

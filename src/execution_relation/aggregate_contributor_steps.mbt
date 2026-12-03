@@ -1,5 +1,5 @@
 ///|
-let aggregate_contributor_slots : Int = 2
+let aggregate_contributor_slots : Int32 = 2
 
 ///|
 /// Collection preserves authored member order and filter-before-argument
@@ -7,18 +7,18 @@ let aggregate_contributor_slots : Int = 2
 priv struct AggregateContributorExecution[T] {
   input : T
   names : Array[String]
-  indices : Array[Int]
-  end : Int
+  indices : Array[Int32]
+  end : Int32
   argument : AggregateInput
   filter : @lower.Expression?
-  aggregate : Int
+  aggregate : Int32
   control : ControlBudget
   workspace : RowWorkspace
   scope : ExpressionRoots?
-  baseline : Int
-  sources : Array[Int]
+  baseline : Int32
+  sources : Array[Int32]
   values : Array[Value]
-  mut position : Int
+  mut position : Int32
   mut row_open : Bool
   mut filter_done : Bool
   mut expression : AggregateExpressionExecution[T]?
@@ -29,11 +29,11 @@ priv struct AggregateContributorExecution[T] {
 fn[T] start_aggregate_contributors(
   input : T,
   names : Array[String],
-  indices : Array[Int],
+  indices : Array[Int32],
   range : AggregateGroupRange,
   argument : AggregateInput,
   filter : @lower.Expression?,
-  aggregate : Int,
+  aggregate : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots?,
@@ -80,7 +80,7 @@ fn[T] close_aggregate_contributors(
 ///|
 fn[T : IndexedRows] advance_aggregate_contributors(
   state : AggregateContributorExecution[T],
-) -> Result[(Array[Int], Array[Value])?, RowIssue] {
+) -> Result[(Array[Int32], Array[Value])?, RowIssue] {
   if state.closed {
     return Err(InvalidRows)
   }
@@ -94,7 +94,7 @@ fn[T : IndexedRows] advance_aggregate_contributors(
 ///|
 fn[T : IndexedRows] advance_aggregate_contributors_impl(
   state : AggregateContributorExecution[T],
-) -> Result[(Array[Int], Array[Value])?, RowIssue] {
+) -> Result[(Array[Int32], Array[Value])?, RowIssue] {
   if state.position == state.end {
     state.closed = true
     return Ok(Some((state.sources, state.values)))

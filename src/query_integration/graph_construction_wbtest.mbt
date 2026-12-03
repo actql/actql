@@ -2,7 +2,7 @@
 fn keyed_source_owner(
   schema : String,
   rows : String,
-  suffix? : String = "",
+  suffix~ : String = "",
 ) -> @lower.BoundPrepared {
   let checked = @pipeline.check(
     input_cursor(
@@ -41,7 +41,7 @@ fn keyed_source_owner(
 
 ///|
 fn keyed_node_source(
-  rows? : String = "[{\"id\":1,\"tenant\":\"a\",\"name\":\"one\"},{\"id\":null,\"tenant\":\"a\",\"name\":\"excluded\"}]",
+  rows~ : String = "[{\"id\":1,\"tenant\":\"a\",\"name\":\"one\"},{\"id\":null,\"tenant\":\"a\",\"name\":\"excluded\"}]",
 ) -> @lower.BoundPrepared {
   keyed_source_owner(
     (
@@ -53,7 +53,7 @@ fn keyed_node_source(
 
 ///|
 fn keyed_edge_source(
-  rows? : String = "[{\"key\":10,\"tenant\":\"a\",\"src\":1,\"dst\":1},{\"key\":11,\"tenant\":\"a\",\"src\":1,\"dst\":1},{\"key\":null,\"tenant\":\"a\",\"src\":1,\"dst\":1},{\"key\":12,\"tenant\":\"a\",\"src\":1,\"dst\":9}]",
+  rows~ : String = "[{\"key\":10,\"tenant\":\"a\",\"src\":1,\"dst\":1},{\"key\":11,\"tenant\":\"a\",\"src\":1,\"dst\":1},{\"key\":null,\"tenant\":\"a\",\"src\":1,\"dst\":1},{\"key\":12,\"tenant\":\"a\",\"src\":1,\"dst\":9}]",
 ) -> @lower.BoundPrepared {
   keyed_source_owner(
     (
@@ -67,8 +67,8 @@ fn keyed_edge_source(
 fn keyed_bridge_owner(
   nodes : @lower.BoundPrepared,
   edges : @lower.BoundPrepared,
-  body? : String? = None,
-  edge_alt? : @lower.BoundPrepared? = None,
+  body~ : String? = None,
+  edge_alt~ : @lower.BoundPrepared? = None,
 ) -> @lower.BoundPrepared {
   let inputs = [
     (
@@ -141,7 +141,7 @@ fn keyed_bridge_inputs(
   owner : @lower.BoundPrepared,
   nodes : @lower.BoundPrepared,
   edges : @lower.BoundPrepared,
-  edge_alt? : @lower.BoundPrepared? = None,
+  edge_alt~ : @lower.BoundPrepared? = None,
 ) -> Array[@execution.ProducerRead] raise {
   let inputs = []
   let sources = [nodes, edges]
@@ -165,7 +165,7 @@ fn keyed_bridge_inputs(
 ///|
 fn keyed_bridge_terminal(
   active : @local_bridge.RowsToGraphExecution,
-  max_fixture_steps? : Int = 1000,
+  max_fixture_steps~ : Int32 = 1000,
 ) -> @local_bridge.RowsToGraphPoll {
   for _ in 0..<max_fixture_steps {
     match @local_bridge.advance_rows_to_graph(active, 1).unwrap() {
@@ -179,7 +179,7 @@ fn keyed_bridge_terminal(
 ///|
 fn keyed_graph_receiver(
   owner : @lower.BoundPrepared,
-  body? : String = "[]",
+  body~ : String = "[]",
 ) -> @lower.BoundPrepared {
   let checked = @pipeline.check_with_evidence(
     input_cursor(body),
@@ -1021,8 +1021,8 @@ test "keyed MATCH separates heterogeneous definitions and preserves empty typed 
 fn keyed_path_owner(
   graph_owner : @lower.BoundPrepared,
   mode : String,
-  label? : String = "r",
-  start_domain? : String? = None,
+  label~ : String = "r",
+  start_domain~ : String? = None,
 ) -> (@lower.BoundPrepared, String) {
   guard @pipeline.carrier_at(
       @lower.pipeline(@lower.bound_preparation(graph_owner)),
@@ -1176,7 +1176,7 @@ test "keyed paths preserve parallel self-loops under WALK TRAIL and ACYCLIC" {
       let node = "{\"definition\":\"N\",\"domain\":\"" +
         domain +
         "\",\"key\":[\"a\",1],\"key_types\":[{\"kind\":\"string\"},{\"kind\":\"number\"}]}"
-      let edge = fn(key : Int) {
+      let edge = fn(key : Int32) {
         "{\"definition\":\"E\",\"domain\":\"" +
         domain +
         "\",\"key\":[" +

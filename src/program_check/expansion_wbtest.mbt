@@ -233,7 +233,7 @@ test "formal unnest preserves outer nullability and optional array bounds" {
         assert_eq(check.input, @pipeline.Step(1))
         guard @relation.reshape(check.operation)
           is Some(
-            Unnest(column~, element~, index~, outer=retained_outer, max_items~)
+            Unnest(column~, element~, index~, outer=retained_outer, max_items~),
           ) else {
           fail("expected unnest")
         }

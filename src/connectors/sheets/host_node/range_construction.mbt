@@ -2,9 +2,9 @@
 // range_parse retains no decoder Cursor. Its original Source parser supplies
 // the bounded grammar/key/text proof before the native Json constructor.
 fn sheets_range_parsed_construction(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @decode.preserving_json_parser_construction_inventory(
       bytes, nodes, depth,
@@ -26,8 +26,8 @@ fn sheets_range_parsed_construction(
 // Source are distinct constructors. Reuse the shared representation units;
 // no byte tariff, Resource, admission or physical authority is defined here.
 fn sheets_range_json_inventory(
-  bytes : Int,
-  nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if bytes < 0 || nodes < 0 {
     return None
@@ -64,8 +64,8 @@ fn sheets_range_json_inventory(
 // tree component by component (including Number repr/Some and key headers).
 // Use that SAME owned bound; this is not a native parser/engine heap estimate.
 fn sheets_range_json_retained_inventory(
-  bytes : Int,
-  nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if bytes < 0 || nodes < 1 {
     return None
@@ -96,9 +96,9 @@ fn sheets_range_json_retained_inventory(
 // allocated context/token controls fit that constructor's all-node envelope;
 // recursive engine stack is the existing backend baseline, not a new grant.
 fn sheets_range_native_parse_text(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_literal_construction_extent(bytes, nodes, depth)
     is Some(literal) else {
@@ -119,10 +119,10 @@ fn sheets_range_native_parse_text(
 // checked Column vector and the actual retained binding before construction.
 #export_name("sheetsRangeInstallationConstructionCapacity")
 pub fn sheets_range_installation_construction_capacity(
-  configuration_bytes : Int,
-  columns : Int,
-  origin_bytes : Int,
-  spreadsheet_bytes : Int,
+  configuration_bytes : Int32,
+  columns : Int32,
+  origin_bytes : Int32,
+  spreadsheet_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   if configuration_bytes < 1 || columns < 1 || columns > 64 {
     return None
@@ -189,9 +189,9 @@ pub fn sheets_range_installation_construction_capacity(
 ///|
 fn sheets_range_request_profile(
   metadata : @catalog.RangeConstructionMetadata,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
   clear : Bool,
 ) -> (@execution.ExecutionCapacity, @source.ParseLimits)? {
   if input_bytes < 1 ||
@@ -202,9 +202,9 @@ fn sheets_range_request_profile(
     metadata.rows < 0 {
     return None
   }
-  let b = Int::min(input_bytes, metadata.limits.max_bytes)
-  let n = Int::min(input_nodes, metadata.limits.max_nodes)
-  let d = Int::min(input_depth, metadata.limits.max_depth)
+  let b = Int32::min(input_bytes, metadata.limits.max_bytes)
+  let n = Int32::min(input_nodes, metadata.limits.max_nodes)
+  let d = Int32::min(input_depth, metadata.limits.max_depth)
   guard @catalog.range_write_construction_bounds(metadata, b, clear)
     is Some(output) else {
     return None
@@ -250,14 +250,14 @@ fn sheets_range_request_profile(
   }
   guard sheets_range_parsed_construction(b, n, d) is Some(input) &&
     sheets_range_parsed_construction(
-      Int::min(target_bytes.to_int(), metadata.limits.max_bytes),
-      Int::min(n, metadata.limits.max_nodes),
+      Int32::min(target_bytes.to_int(), metadata.limits.max_bytes),
+      Int32::min(n, metadata.limits.max_nodes),
       metadata.limits.max_depth,
     )
     is Some(target) &&
     sheets_decoded_construction(
-      Int::min(output.body_bytes, metadata.limits.max_bytes),
-      Int::min(output.body_nodes, metadata.limits.max_nodes),
+      Int32::min(output.body_bytes, metadata.limits.max_bytes),
+      Int32::min(output.body_nodes, metadata.limits.max_nodes),
       output.body_depth,
     )
     is Some(validation) &&
@@ -316,7 +316,7 @@ fn sheets_range_request_profile(
       // Only a successful rectangle escapes into the original request. The
       // original outgoing body contains at least all those scalar value nodes.
       // Invalid wider/deeper input still uses the full parser phases below.
-      sheets_range_json_inventory(b, Int::min(n, output.body_nodes))
+      sheets_range_json_inventory(b, Int32::min(n, output.body_nodes))
     })
     is Some(retained_value) &&
     @execution.compose_preparation_representation([
@@ -386,9 +386,9 @@ fn sheets_range_request_profile(
 ///|
 fn sheets_range_request_capacity(
   metadata : @catalog.RangeConstructionMetadata,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
   clear : Bool,
 ) -> @execution.ExecutionCapacity? {
   guard sheets_range_request_profile(
@@ -425,7 +425,7 @@ fn sheets_range_request_capacity(
 // are bounded by its original nodes. Replies borrow the original Source Array,
 // without a second Array of Cursors or a full decoded/indexed tree.
 fn sheets_range_ack_projection_construction(
-  nodes : Int,
+  nodes : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @shape.collection_construction_extent({
       // Original map/field/Node/scalar lookup argument and Option carriers.
@@ -484,9 +484,9 @@ fn sheets_clear_ack_marker_construction() -> @execution.PreparationRepresentatio
 
 ///|
 fn sheets_range_response_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if bytes < 1 || nodes < 1 || depth < 1 || depth == 2147483647 {
     return None
@@ -532,11 +532,11 @@ fn sheets_range_response_capacity(
 // borrowed from the preceding native/normalization owner. This is the actual
 // range_canonical constructor, not another parse or normalization quote.
 fn sheets_range_canonical_construction(
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let n = nodes.to_int64()
-  let d = Int::min(nodes, depth).to_int64()
+  let d = Int32::min(nodes, depth).to_int64()
   let frames = 2L * d + 4L
   guard @shape.collection_construction_extent({
       records: 3L * n + frames + 1L + 6L,
@@ -569,7 +569,7 @@ fn sheets_range_canonical_construction(
 
 ///|
 fn sheets_range_normalization_construction(
-  bytes : Int,
+  bytes : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @canonical.nfc_lf_construction_extent(bytes) is Some(value) else {
     return None
@@ -627,16 +627,19 @@ fn sheets_range_capture_phase_capacity(
 // Clear canonicalizes its reconstructed expected metadata before NFC; range
 // additionally has its earlier independent saved-wire byte guard.
 fn sheets_range_capture_normalization_inputs(
-  binding_bytes : Int,
-  recovery_bytes : Int,
+  binding_bytes : Int32,
+  recovery_bytes : Int32,
   clear : Bool,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (
     binding_bytes,
     if clear {
       recovery_bytes
     } else {
-      Int::min(recovery_bytes, @catalog.range_saved_recovery_wire_byte_limit())
+      Int32::min(
+        recovery_bytes,
+        @catalog.range_saved_recovery_wire_byte_limit(),
+      )
     },
   )
 }
@@ -726,7 +729,7 @@ fn sheets_range_effect_id_capacity() -> @execution.ExecutionCapacity? {
 // enclosing member retains its full wire/forest bounds; this is only the
 // proportional fresh/saved metadata workspace, with no new policy or grant.
 fn sheets_clear_recovery_marker_capacity(
-  depth : Int,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   let units = @catalog.clear_marker_text_units()
   // The marker is ASCII, but preserve the general JSON escaping envelope.
@@ -828,15 +831,15 @@ fn sheets_range_cofund_recovery_row(
 ///|
 fn sheets_range_capture_profile(
   metadata : @catalog.RangeConstructionMetadata,
-  capture_bytes : Int,
-  capture_nodes : Int,
-  capture_depth : Int,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  recovery_bytes : Int,
-  recovery_nodes : Int,
-  recovery_depth : Int,
+  capture_bytes : Int32,
+  capture_nodes : Int32,
+  capture_depth : Int32,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  recovery_bytes : Int32,
+  recovery_nodes : Int32,
+  recovery_depth : Int32,
   clear : Bool,
 ) -> Array[@execution.ExecutionCapacity]? {
   if capture_bytes < 1 ||
@@ -861,9 +864,9 @@ fn sheets_range_capture_profile(
   // These are the SAME explicit limits supplied to recover_*_range_requests.
   // The binding's byte limit belongs to outgoing request construction; it
   // does not cap the independent incoming effects/recovery forests.
-  let b = Int::min(wire.to_int(), recovery_bytes)
-  let n = Int::min(nodes.to_int(), recovery_nodes)
-  let binding_bytes = Int::min(wire.to_int(), metadata.limits.max_bytes)
+  let b = Int32::min(wire.to_int(), recovery_bytes)
+  let n = Int32::min(nodes.to_int(), recovery_nodes)
+  let binding_bytes = Int32::min(wire.to_int(), metadata.limits.max_bytes)
   let (_, entry_bytes) = sheets_range_capture_normalization_inputs(
     binding_bytes, b, clear,
   )
@@ -879,7 +882,7 @@ fn sheets_range_capture_profile(
     entry_bytes.to_int64(),
     metadata_text_units,
   ).to_int()
-  let entry_nodes = Int::min(n, entry_bytes)
+  let entry_nodes = Int32::min(n, entry_bytes)
   // Fresh metadata has no Preview values: columns, fixed coordinates, the
   // immutable target and (clear only) the already bounded marker vector.
   // A target JSON node consumes at least one original encoded byte. Its
@@ -1111,15 +1114,14 @@ fn sheets_range_capture_profile(
 }
 
 ///|
-#export_name("sheetsRangeConstructionProfile")
 pub fn sheets_range_construction_profile(
   binding : @catalog.RangeBinding,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  response_bytes : Int,
-  response_nodes : Int,
-  response_depth : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  response_bytes : Int32,
+  response_nodes : Int32,
+  response_depth : Int32,
 ) -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
@@ -1141,15 +1143,14 @@ pub fn sheets_range_construction_profile(
 }
 
 ///|
-#export_name("sheetsClearConstructionProfile")
 pub fn sheets_clear_construction_profile(
   binding : @catalog.ClearRangeBinding,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  response_bytes : Int,
-  response_nodes : Int,
-  response_depth : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  response_bytes : Int32,
+  response_nodes : Int32,
+  response_depth : Int32,
 ) -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
@@ -1171,18 +1172,17 @@ pub fn sheets_clear_construction_profile(
 }
 
 ///|
-#export_name("sheetsRangeCaptureConstructionProfile")
 pub fn sheets_range_capture_construction_profile(
   binding : @catalog.RangeBinding,
-  capture_bytes : Int,
-  capture_nodes : Int,
-  capture_depth : Int,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  recovery_bytes : Int,
-  recovery_nodes : Int,
-  recovery_depth : Int,
+  capture_bytes : Int32,
+  capture_nodes : Int32,
+  capture_depth : Int32,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  recovery_bytes : Int32,
+  recovery_nodes : Int32,
+  recovery_depth : Int32,
 ) -> Array[@execution.ExecutionCapacity]? {
   sheets_range_capture_profile(
     @catalog.range_construction_metadata(binding),
@@ -1200,18 +1200,17 @@ pub fn sheets_range_capture_construction_profile(
 }
 
 ///|
-#export_name("sheetsClearCaptureConstructionProfile")
 pub fn sheets_clear_capture_construction_profile(
   binding : @catalog.ClearRangeBinding,
-  capture_bytes : Int,
-  capture_nodes : Int,
-  capture_depth : Int,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  recovery_bytes : Int,
-  recovery_nodes : Int,
-  recovery_depth : Int,
+  capture_bytes : Int32,
+  capture_nodes : Int32,
+  capture_depth : Int32,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  recovery_bytes : Int32,
+  recovery_nodes : Int32,
+  recovery_depth : Int32,
 ) -> Array[@execution.ExecutionCapacity]? {
   sheets_range_capture_profile(
     @catalog.clear_range_construction_metadata(binding),
@@ -1226,4 +1225,100 @@ pub fn sheets_clear_capture_construction_profile(
     recovery_depth,
     true,
   )
+}
+
+///|
+#export_name("sheetsRangeConstructionProfile")
+pub fn sheets_range_construction_profile__js(
+  js_arg_0 : @catalog.RangeBinding,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> FixedArray[
+  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+]? {
+  let js_boundary_export_result = sheets_range_construction_profile(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6,
+  )
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("sheetsClearConstructionProfile")
+pub fn sheets_clear_construction_profile__js(
+  js_arg_0 : @catalog.ClearRangeBinding,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> FixedArray[
+  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+]? {
+  let js_boundary_export_result = sheets_clear_construction_profile(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6,
+  )
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("sheetsRangeCaptureConstructionProfile")
+pub fn sheets_range_capture_construction_profile__js(
+  js_arg_0 : @catalog.RangeBinding,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> FixedArray[@execution.ExecutionCapacity]? {
+  let js_boundary_export_result = sheets_range_capture_construction_profile(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7,
+    js_arg_8, js_arg_9,
+  )
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("sheetsClearCaptureConstructionProfile")
+pub fn sheets_clear_capture_construction_profile__js(
+  js_arg_0 : @catalog.ClearRangeBinding,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> FixedArray[@execution.ExecutionCapacity]? {
+  let js_boundary_export_result = sheets_clear_capture_construction_profile(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7,
+    js_arg_8, js_arg_9,
+  )
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
 }

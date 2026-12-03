@@ -1,5 +1,5 @@
 ///|
-pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int = 262144
+pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int32 = 262144
 
 ///|
 /// Exact serialization DATA of the existing immutable cancellation row. This
@@ -7,7 +7,7 @@ pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int = 262144
 pub(all) struct ClientCancellationJournalEncoding {
   namespace_id : String
   cancel_id : String
-  expected_revision : Int
+  expected_revision : Int32
   request : ClientRequestIdentity
   definition : @publication.PublicationContract
   identity : ClientCancellationIdentity
@@ -200,7 +200,7 @@ pub fn decode_client_cancellation_journal_row(
 // Workspace for the existing stored row, nested Request/Definition, its
 // canonical equality, operation key and witness hashes. The caller keeps the
 // physical row and any simultaneously decoded Run in separate backing.
-fn client_cancellation_journal_scan_workspace(bytes : Int) -> Int64? {
+fn client_cancellation_journal_scan_workspace(bytes : Int32) -> Int64? {
   guard bytes > 0 &&
     bytes <= CLIENT_CANCELLATION_JOURNAL_BODY_BYTES &&
     @decode.preserving_json_admission_construction_inventory(bytes, 4096, 64)

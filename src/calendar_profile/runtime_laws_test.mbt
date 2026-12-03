@@ -36,8 +36,8 @@ fn runtime_law_bucket(
   text : String,
   unit : @options.CalendarUnit,
   week : @options.WeekStart?,
-  quantum : Int,
-) -> (Result[(String, String), @transition.IntervalIssue], Int) raise {
+  quantum : Int32,
+) -> (Result[(String, String), @transition.IntervalIssue], Int32) raise {
   let cursor = @transition.start_interval(
     table,
     @value.timestamp_epoch_milliseconds(text).unwrap(),
@@ -72,8 +72,8 @@ fn runtime_law_series(
   end : String,
   unit : @options.CalendarUnit,
   week : @options.WeekStart?,
-  quantum : Int,
-) -> (Array[(String, String)], Int) raise {
+  quantum : Int32,
+) -> (Array[(String, String)], Int32) raise {
   let cursor = @transition.start_series(
     table,
     @value.timestamp_epoch_milliseconds(start).unwrap(),

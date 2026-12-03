@@ -10,7 +10,7 @@ import {
 }
 
 // Values
-pub fn at(Inputs, Int) -> Declaration?
+pub fn at(Inputs, Int32) -> Declaration?
 
 pub fn collect(@stage_parameters.Source, Limits) -> Result[Inputs, Issue]
 
@@ -26,56 +26,58 @@ pub fn collect_construction_quotation_extent() -> @decode_shape.CollectionConstr
 
 pub fn collection_observation_control_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn count(Inputs) -> Int
+pub fn count(Inputs) -> Int32
 
 pub fn first_by_order(Declaration) -> Array[@order_key.Key]?
 
-pub fn input_for(Inputs, Int, String) -> Declaration?
+pub fn input_for(Inputs, Int32, String) -> Declaration?
 
-pub fn observe_collect(@stage_parameters.Source, Limits) -> (Result[Inputs, Issue], Int)
+pub fn observe_collect(@stage_parameters.Source, Limits) -> (Result[Inputs, Issue], Int32)
 
 pub fn observe_collect_construction_geometry(@stage_parameters.Source, Limits) -> CollectionConstructionGeometry
 
 pub fn source(Inputs) -> @stage_parameters.Source
 
-pub fn work(Inputs) -> Int
+pub fn work(Inputs) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) struct CollectionConstructionGeometry {
-  stages : Int
-  inputs : Int
-  remotes : Int
-  max_stage_fields : Int
-  max_input_fields : Int
-  max_remote_fields : Int
-  max_remote_nodes : Int
-  max_request_fields : Int
-  max_meta_fields : Int
-  max_scan_fields : Int
-  max_duplicates_fields : Int
-  max_duplicates_items : Int
-  max_first_fields : Int
-  normalization_calls : Int
+  stages : Int32
+  inputs : Int32
+  remotes : Int32
+  max_stage_fields : Int32
+  max_input_fields : Int32
+  max_remote_fields : Int32
+  max_remote_nodes : Int32
+  max_request_fields : Int32
+  max_meta_fields : Int32
+  max_scan_fields : Int32
+  max_duplicates_fields : Int32
+  max_duplicates_items : Int32
+  max_first_fields : Int32
+  normalization_calls : Int32
   normalization_utf16 : Int64
-  max_normalization_utf16 : Int
-  order_owners : Int
-  order_terms : Int
-  max_order_fields : Int
+  max_normalization_utf16 : Int32
+  order_owners : Int32
+  order_terms : Int32
+  max_order_fields : Int32
   max_path_segments : Int64
   inspection_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CollectionConstructionInventory {
   returned : @decode_shape.CollectionConstructionExtent
   temporary : @decode_shape.CollectionConstructionExtent
   returned_utf16_units : Int64
   temporary_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Declaration {
-  stage_index : Int
+  stage_index : Int32
   input_name : String
   source : @decode_core.Cursor
   connector : String
@@ -100,14 +102,15 @@ pub enum Issue {
 }
 
 pub(all) struct Limits {
-  max_work : Int
-  max_order_keys : Int
+  max_work : Int32
+  max_order_keys : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ScanMode {
   Snapshot
   Changes
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

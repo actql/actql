@@ -2,8 +2,8 @@
 priv struct RowNameCharge {
   name : String
   workspace : RowWorkspace
-  mut offset : Int
-  mut bytes : Int
+  mut offset : Int32
+  mut bytes : Int32
   mut closed : Bool
 }
 
@@ -47,7 +47,7 @@ fn advance_row_name_charge(
     }
     if value is Some(budget) &&
       width >
-      Int::min(
+      Int32::min(
         budget.limits.max_text_bytes - budget.text,
         remaining_value_work(budget),
       ) -
@@ -140,7 +140,7 @@ fn advance_binding_name_value(
 ///|
 fn binding_row_source(
   state : BoundedBindingRowsState,
-  column : Int,
+  column : Int32,
 ) -> BindingRowSource? {
   if !state.row_sources.is_empty() {
     return state.row_sources.get(column)

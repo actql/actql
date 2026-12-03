@@ -8,48 +8,53 @@ import {
 // Values
 pub fn admit_observation_scope(String, String, String, String, ObservationPurpose) -> ObservationScope?
 
-pub fn charge_observation(ObservationBudget, ObservationScope, String, String?, Int) -> Result[ObservationCharge, ObservationIssue]
+pub fn charge_observation(ObservationBudget, ObservationScope, String, String?, Int32) -> Result[ObservationCharge, ObservationIssue]
 
 pub fn observation_budget_snapshot(ObservationBudget) -> ObservationBudgetSnapshot
 
 pub fn observation_scope_key(ObservationScope) -> String
 
-pub fn open_observation_budget(ObservationScope, String, Int, Int, Bool, ObservationBudgetSnapshot?) -> Result[ObservationBudget, ObservationIssue]
+pub fn open_observation_budget(ObservationScope, String, Int32, Int32, Bool, ObservationBudgetSnapshot?) -> Result[ObservationBudget, ObservationIssue]
 
 // Errors
 
 // Types and methods
 type ObservationBudget
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ObservationBudgetSnapshot {
   scope_key : String
   request_key : String
-  max_records : Int
-  max_bytes : Int
-  records : Int
-  bytes : Int
+  max_records : Int32
+  max_bytes : Int32
+  records : Int32
+  bytes : Int32
   fact_hashes : Array[String]
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObservationCharge {
   ObservationCharged
   ObservationRepeated
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObservationIssue {
   InvalidObservationBudget
   ObservationBudgetUnavailable
   ForeignObservationCustody
   ObservationRecordLimit
   ObservationRunLimit
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ObservationPurpose {
   CustomerTelemetry
   ServiceOperations
-} derive(Eq, @debug.Debug)
+}
 
-type ObservationScope derive(Eq)
+#derive(Eq)
+type ObservationScope
 
 // Type aliases
 

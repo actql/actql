@@ -18,7 +18,7 @@ pub fn client_program_kintone_delete_mapping_construction_capacity(
 #export_name("clientProgramKintoneDeleteTargetReadConstructionCapacity")
 pub fn client_program_kintone_delete_target_read_construction_capacity(
   mapping : @kintone_host.RecordDeleteMapping,
-  max_fields : Int,
+  max_fields : Int32,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
   @kintone_host.record_delete_target_read_construction_capacity(
@@ -30,7 +30,7 @@ pub fn client_program_kintone_delete_target_read_construction_capacity(
 #export_name("clientProgramKintoneDeleteFormConstructionCapacity")
 pub fn client_program_kintone_delete_form_construction_capacity(
   mapping : @kintone_host.RecordDeleteMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @kintone_catalog.FormFieldLimits,
 ) -> @execution.ExecutionCapacity? {
   @kintone_host.record_delete_form_construction_capacity(
@@ -42,7 +42,7 @@ pub fn client_program_kintone_delete_form_construction_capacity(
 #export_name("clientProgramKintoneDeleteTargetConstructionCapacity")
 pub fn client_program_kintone_delete_target_construction_capacity(
   mapping : @kintone_host.RecordDeleteMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   pages : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,
   limits : @kintone_catalog.RecordMutationLimits,
@@ -56,7 +56,7 @@ pub fn client_program_kintone_delete_target_construction_capacity(
 #export_name("clientProgramKintoneDeleteResponseConstructionCapacity")
 pub fn client_program_kintone_delete_response_construction_capacity(
   mapping : @kintone_host.RecordDeleteMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
   @kintone_host.record_delete_response_construction_capacity(
@@ -79,7 +79,7 @@ pub fn client_program_kintone_delete_mapping_recheck_form(
 pub fn client_program_kintone_delete_target_read_body(
   mapping : @kintone_host.RecordDeleteMapping,
   identity : String,
-  max_fields : Int,
+  max_fields : Int32,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[String, @kintone_catalog.RecordMutationIssue] {
   @kintone_host.record_delete_target_read_body(
@@ -112,8 +112,8 @@ pub fn client_program_kintone_delete_preview_outcome(
   request : @kintone_catalog.RecordDeleteRequest,
   response : @kintone_catalog.RecordDeleteAcknowledgement,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   values : @kintone_catalog.RecordValueLimits,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[
@@ -131,11 +131,11 @@ pub fn client_program_kintone_delete_observed_outcome(
   mapping : @kintone_host.RecordDeleteMapping,
   request : @kintone_catalog.RecordDeleteRequest,
   before : @kintone_host.RecordDeletePreview,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[
   @kintone_host.RecordDeletePreviewOutcome,
@@ -177,8 +177,8 @@ pub fn client_program_kintone_delete_preview_outcome_matches(
   mapping : @kintone_host.RecordDeleteMapping,
   request : @kintone_catalog.RecordDeleteRequest,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> Bool {
   @kintone_host.record_delete_preview_outcome_matches(
     value, mapping, request, preview, member_index, row_index,

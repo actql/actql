@@ -16,9 +16,9 @@ fn[T] transfer_wire_decoded(
 ///|
 fn transfer_wire_root(
   body : String,
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @decode.Cursor raise RemoteTransferWireStop {
   let bytes = @utf8.encode(body)
   let node = match
@@ -47,7 +47,7 @@ fn transfer_wire_text(
 }
 
 ///|
-fn transfer_wire_limit(max_manifest_bytes : Int) -> Int? {
+fn transfer_wire_limit(max_manifest_bytes : Int32) -> Int32? {
   if max_manifest_bytes < 0 {
     return None
   }
@@ -96,8 +96,8 @@ pub fn admit_transfer_admission_envelope_json(
   body : String,
   claimed_request_cid : String,
   claimed_manifest_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[RemoteTransferRequest, RemoteTransferIssue] {
   let max_input_bytes = match transfer_wire_limit(max_manifest_bytes) {
@@ -181,7 +181,7 @@ pub fn admit_remote_transfer_reply_json(
     if elements.length() != 9 {
       return Err(InvalidTransfer)
     }
-    let state : Array[Int] = []
+    let state : Array[Int32] = []
     for element in elements {
       let value = transfer_wire_decoded(@decode.safe_integer(element))
       if value < 0L || value > 2147483647L {

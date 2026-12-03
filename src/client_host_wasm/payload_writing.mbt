@@ -28,9 +28,9 @@ fn payload_physical_size(wire : String) -> Int64? {
 /// One original Writing/Owned/Sealed transition and its uncertain physical CAS. The payload
 /// Owner determines every state; this child only retains transport and custody.
 priv struct StoredPayloadWriting {
-  parent : Int
-  kind : Int
-  revision : Int
+  parent : Int32
+  kind : Int32
+  revision : Int32
   slot : @buffers.BufferSlot
   mut transition : @payload.PublicationPayloadTransition?
   mut produced : Bool
@@ -42,11 +42,11 @@ priv struct StoredPayloadWriting {
 ///|
 pub fn reserve_payload_writing(
   nonce : Int64,
-  parent : Int,
-  kind : Int,
-  physical_ticket : Int,
+  parent : Int32,
+  kind : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(parent)
     is Some({ confirmed: true, closing: false, record: Some(original), .. }) &&
@@ -119,10 +119,10 @@ pub fn reserve_payload_writing(
 ///|
 pub fn produce_payload_writing(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_writings.get(handle) is Some(record) &&
     value.payload_records.get(record.parent) is Some(parent) &&
@@ -219,9 +219,9 @@ pub fn produce_payload_writing(
 ///|
 pub fn validate_payload_writing(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_writings.get(handle) is Some(record) &&
     value.payload_records.get(record.parent) is Some(parent) &&
@@ -246,9 +246,9 @@ pub fn validate_payload_writing(
 ///|
 pub fn begin_payload_writing(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   let result = validate_payload_writing(nonce, handle, current_configuration)
   if result != 0 {
     return result
@@ -264,10 +264,10 @@ pub fn begin_payload_writing(
 ///|
 pub fn confirm_payload_writing(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_writings.get(handle) is Some(record) &&
     record.transition is Some(transition) &&
@@ -326,7 +326,7 @@ pub fn confirm_payload_writing(
 }
 
 ///|
-pub fn payload_writing_length(nonce : Int64, handle : Int) -> Int {
+pub fn payload_writing_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_writings.get(handle) is Some(record) else {
     return -2
@@ -338,7 +338,7 @@ pub fn payload_writing_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_payload_writing(nonce : Int64, handle : Int) -> Int {
+pub fn close_payload_writing(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_writings.get(handle) is Some(record) else {
     return -2

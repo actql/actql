@@ -17,10 +17,10 @@ fn sf_read_collection_units(
 // simultaneous. Their shared Source/decoder owners retain every refusal path.
 fn sf_read_describe_parse_inventory(
   limits : @catalog.DescribeLimits,
-  source_nodes? : Int? = None,
+  source_nodes~ : Int32? = None,
 ) -> @execution.PreparationRepresentationUnits? {
-  let nodes = Int::min(
-    Int::min(limits.max_bytes, limits.max_nodes),
+  let nodes = Int32::min(
+    Int32::min(limits.max_bytes, limits.max_nodes),
     source_nodes.unwrap_or(limits.max_nodes),
   )
   if nodes < 1 {
@@ -38,7 +38,7 @@ fn sf_read_describe_parse_inventory(
       nodes,
       nodes,
       nodes,
-      Int::min(nodes, limits.max_depth),
+      Int32::min(nodes, limits.max_depth),
     )
     is Some(index) else {
     return None
@@ -100,10 +100,10 @@ fn sf_read_metadata_construction_inventory(
 ///|
 fn sf_read_observation_construction_inventory(
   limits : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
-  binding_units : Int,
-  resource_units : Int,
-  source_nodes? : Int? = None,
+  max_observation_bytes : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
+  source_nodes~ : Int32? = None,
 ) -> @execution.PreparationExecutionInventory? {
   if limits.max_bytes < 1 ||
     limits.max_nodes < 1 ||
@@ -116,10 +116,10 @@ fn sf_read_observation_construction_inventory(
     return None
   }
   let bytes = limits.max_bytes.to_int64()
-  let nodes = Int::min(limits.max_bytes, limits.max_nodes).to_int64()
+  let nodes = Int32::min(limits.max_bytes, limits.max_nodes).to_int64()
   // A completed field includes at least {"name":"a","type":"x"}; one
   // current failed field can allocate before that complete-prefix proof.
-  let fields = Int::min(limits.max_fields, limits.max_bytes / 23 + 1).to_int64()
+  let fields = Int32::min(limits.max_fields, limits.max_bytes / 23 + 1).to_int64()
   // Every retained referenceTo item spent a distinct original JSON node.
   // Copies borrow each String, never F independently full max_fields lists.
   guard @execution.checked_preparation_add_product(
@@ -256,12 +256,12 @@ let sf_read_value_inventory_contract : @contract.Contract = @contract.decimal_co
 ///|
 fn sf_read_query_construction_inventory(
   limits : @catalog.QueryPageLimits,
-  columns : Int,
-  pages : Int,
-  api_units : Int,
-  soql_units : Int,
-  source_nodes? : Int? = None,
-  value_nodes? : Int? = None,
+  columns : Int32,
+  pages : Int32,
+  api_units : Int32,
+  soql_units : Int32,
+  source_nodes~ : Int32? = None,
+  value_nodes~ : Int32? = None,
 ) -> @execution.PreparationExecutionInventory? {
   if limits.max_bytes < 1 ||
     limits.max_nodes < 1 ||
@@ -275,15 +275,15 @@ fn sf_read_query_construction_inventory(
     limits.max_nodes == 2147483647 {
     return None
   }
-  let parser_nodes = Int::max(
+  let parser_nodes = Int32::max(
     1,
-    Int::min(limits.max_nodes, source_nodes.unwrap_or(limits.max_nodes)),
+    Int32::min(limits.max_nodes, source_nodes.unwrap_or(limits.max_nodes)),
   )
   let limits = {
     ..limits,
-    max_nodes: Int::max(
+    max_nodes: Int32::max(
       1,
-      Int::min(limits.max_nodes, value_nodes.unwrap_or(limits.max_nodes)),
+      Int32::min(limits.max_nodes, value_nodes.unwrap_or(limits.max_nodes)),
     ),
   }
   let n = limits.max_nodes.to_int64()
@@ -310,7 +310,7 @@ fn sf_read_query_construction_inventory(
     texts: limits.max_nodes,
     max_object_fields: limits.max_nodes,
     max_key_utf16: names,
-    max_text_utf16: Int::max(limits.max_bytes, decimal_text_units),
+    max_text_utf16: Int32::max(limits.max_bytes, decimal_text_units),
     total_utf16: limits.max_bytes.to_int64() +
     n * (names.to_int64() + decimal_text_units.to_int64()),
     work: 0L,
@@ -373,8 +373,8 @@ fn sf_read_query_construction_inventory(
       texts: 1,
       max_object_fields: 0,
       max_key_utf16: 0,
-      max_text_utf16: Int::max(limits.max_bytes, decimal_text_units),
-      total_utf16: Int::max(limits.max_bytes, decimal_text_units).to_int64(),
+      max_text_utf16: Int32::max(limits.max_bytes, decimal_text_units),
+      total_utf16: Int32::max(limits.max_bytes, decimal_text_units).to_int64(),
       work: 0L,
     },
     {
@@ -399,7 +399,7 @@ fn sf_read_query_construction_inventory(
       texts: component_fields,
       max_object_fields: component_fields,
       max_key_utf16: names,
-      max_text_utf16: Int::max(limits.max_bytes, decimal_text_units),
+      max_text_utf16: Int32::max(limits.max_bytes, decimal_text_units),
       total_utf16: limits.max_bytes.to_int64() +
       component_fields.to_int64() * (names + decimal_text_units).to_int64(),
       work: 0L,
@@ -424,7 +424,7 @@ fn sf_read_query_construction_inventory(
         original,
         current,
         limits.max_depth.to_int64(),
-        Int::min(2, limits.max_depth),
+        Int32::min(2, limits.max_depth),
       )
       is Some(phase) else {
       return None
@@ -447,10 +447,10 @@ fn sf_read_query_construction_inventory(
     is Some(parsed) &&
     @decode.admission_construction_inventory(
       limits.max_nodes,
-      Int::min(component_fields, limits.max_nodes),
+      Int32::min(component_fields, limits.max_nodes),
       1,
       1,
-      Int::min(2, limits.max_depth),
+      Int32::min(2, limits.max_depth),
     )
     is Some(converted_index) &&
     @contract.object_construction_inventory(component_fields, names)
@@ -624,16 +624,16 @@ fn sf_read_query_construction_inventory(
 pub fn native_read_construction_capacity(
   describe : @catalog.DescribeLimits,
   query : @catalog.QueryPageLimits,
-  max_observation_bytes : Int,
-  binding_units : Int,
-  resource_units : Int,
-  columns : Int,
-  pages : Int,
-  api_units : Int,
-  soql_units : Int,
-  query_geometry? : @source.JsonSourceGeometry? = None,
-  describe_geometry? : @source.JsonSourceGeometry? = None,
-  value_nodes? : Int? = None,
+  max_observation_bytes : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
+  columns : Int32,
+  pages : Int32,
+  api_units : Int32,
+  soql_units : Int32,
+  query_geometry~ : @source.JsonSourceGeometry? = None,
+  describe_geometry~ : @source.JsonSourceGeometry? = None,
+  value_nodes~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   guard sf_read_observation_construction_inventory(
       describe,
@@ -691,10 +691,10 @@ pub fn native_read_construction_capacity(
 /// supplies neither HTTP/secret backing nor a Run, read decision or grant.
 pub fn named_describe_construction_capacity(
   describe : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
-  binding_units : Int,
-  resource_units : Int,
-  source_geometry? : @source.JsonSourceGeometry? = None,
+  max_observation_bytes : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
+  source_geometry~ : @source.JsonSourceGeometry? = None,
 ) -> @execution.ExecutionCapacity? {
   guard sf_read_observation_construction_inventory(
       describe,
@@ -746,7 +746,7 @@ pub fn named_describe_response_geometry(
 // Describe parser reuses this workspace sequentially; no grammar tree or
 // metadata family is allocated by this fixed-control prelude.
 fn sf_read_describe_preflight_capacity(
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   @execution.json_source_preflight_capacity(max_bytes)
 }

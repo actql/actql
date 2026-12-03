@@ -17,14 +17,14 @@ extern "C" fn observe_directory_ffi(root : Root) -> NativeObservedDirectoryStat 
 #borrow(stat)
 extern "C" fn observed_directory_kind_ffi(
   stat : NativeObservedDirectoryStat,
-) -> Int = "actql_native_filesystem_observed_directory_kind"
+) -> Int32 = "actql_native_filesystem_observed_directory_kind"
 
 ///|
 #borrow(root, stat)
 extern "C" fn observed_directory_current_ffi(
   root : Root,
   stat : NativeObservedDirectoryStat,
-) -> Int = "actql_native_filesystem_observed_directory_current"
+) -> Int32 = "actql_native_filesystem_observed_directory_current"
 
 ///|
 #borrow(stat)
@@ -41,7 +41,7 @@ extern "C" fn observed_directory_inode_ffi(
 ///|
 fn directory_observation_issue(
   root : Root,
-  kind : Int,
+  kind : Int32,
 ) -> NativeFilesystemIssue {
   if kind == 3 {
     Cleanup(decode_diagnostic_message(root_error_ffi(root)))

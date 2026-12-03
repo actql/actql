@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum GraphSnapshotHandoffPhase {
   Saving
   Saved
@@ -8,7 +9,7 @@ priv enum GraphSnapshotHandoffPhase {
   Taken
   Rejected
   Closed
-} derive(Eq)
+}
 
 ///|
 /// An operation on the existing Graph retention owner. The trusted checked
@@ -21,7 +22,7 @@ struct GraphSnapshotHandoff {
   storage_limits : @graph_storage.Limits
   snapshot_limits : @snapshot.Limits
   storage_bytes : Int64
-  max_workspace_slots : Int
+  max_workspace_slots : Int32
   available : () -> Bool
   mut source : @graph.Completed?
   mut saving : @snapshot.Preparation?
@@ -55,7 +56,7 @@ pub fn prepare_graph_snapshot_handoff(
   source : @graph.Completed,
   storage_limits : @graph_storage.Limits,
   snapshot_limits : @snapshot.Limits,
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
   available : () -> Bool,
 ) -> Result[GraphSnapshotHandoff, GraphBridgeIssue] {
   guard @lifecycle.completion_reference_matches_port(
@@ -121,7 +122,7 @@ pub fn prepare_graph_snapshot_handoff(
 ///|
 pub fn advance_graph_snapshot_save(
   value : GraphSnapshotHandoff,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[GraphSnapshotSavePoll, GraphBridgeIssue] {
   guard value.phase == Saving && value.save_token is Some(token) else {
     return Err(GraphInputUnavailable)
@@ -196,8 +197,8 @@ pub fn start_graph_snapshot_handoff_reload(
   value : GraphSnapshotHandoff,
   input : @decode.Cursor,
   input_available : () -> Bool,
-  reference_issuer? : @value.ReferenceIssuer? = None,
-  control_work_limit? : Int? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[Unit, GraphBridgeIssue] {
   guard value.phase == Released && value.saved_cid is Some(expected) else {
     return Err(GraphInputUnavailable)
@@ -232,7 +233,7 @@ pub fn start_graph_snapshot_handoff_reload(
 /// Host accounts differences once rather than adding repeated cumulative reads.
 pub fn advance_graph_snapshot_handoff_reload(
   value : GraphSnapshotHandoff,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[RowsToGraphPoll, GraphBridgeIssue] {
   guard value.phase == Reloading && value.reload is Some(reload) else {
     return Err(GraphInputUnavailable)

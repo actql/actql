@@ -2,8 +2,8 @@
 /// Issued invocation custody, not a second Source/Run lifecycle. All receipt
 /// and completion decisions stay inside the existing Native attempt Owner.
 priv struct StoredNativeAttempt {
-  configuration : Int
-  start : Int
+  configuration : Int32
+  start : Int32
   borrow : @buffers.BufferBorrow
   mut invoked : Bool
   mut closing : Bool
@@ -24,10 +24,10 @@ priv struct StoredNativeAttempt {
 /// Reserve before construction can trap or before any physical query is sent.
 pub fn reserve_native_attempt(
   nonce : Int64,
-  configuration : Int,
-  start : Int,
-  input : Int,
-) -> Int {
+  configuration : Int32,
+  start : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_sources.get(configuration) is Some(source) &&
     source.outcome is Some(Ok(_)) &&
@@ -74,7 +74,7 @@ pub fn reserve_native_attempt(
 ///|
 /// The current read Account Owner, not Run activation or a caller boolean,
 /// authorizes the exact installed physical binding and checked requirement.
-pub fn start_native_attempt(nonce : Int64, handle : Int) -> Int {
+pub fn start_native_attempt(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_attempts.get(handle) is Some(record) &&
     value.native_sources.get(record.configuration)
@@ -170,7 +170,7 @@ pub fn start_native_attempt(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn native_attempt_started(nonce : Int64, handle : Int) -> Int {
+pub fn native_attempt_started(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_attempts.get(handle) is Some(record) else {
     return -2
@@ -188,7 +188,7 @@ pub fn native_attempt_started(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Physical stop and actual cleanup are separate from settlement. A failed
 /// acknowledgement retains this same attempt and all parent loans for retry.
-pub fn close_native_attempt(nonce : Int64, handle : Int) -> Int {
+pub fn close_native_attempt(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_attempts.get(handle) is Some(record) else {
     return -2

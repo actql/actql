@@ -105,8 +105,8 @@ test "Graph diagnostic WITH reuses the normalized producer and current columns" 
     " , `stats` AS (FROM g |> normalize_graph() |> degree(direction: 'out')) FROM `stats` |> WHERE degree = 0 |> SELECT degree, node_id |> ORDER BY degree |> LIMIT 1",
   )
   let body = semantic(program)
-  assert_eq(body.split("\"graph\":").length(), 2)
-  assert_eq(body.split("\"degree\":{").length(), 2)
+  assert_eq(body.split("\"graph\":").count(), 2)
+  assert_eq(body.split("\"degree\":{").count(), 2)
   assert_true(body.contains("\"normalize_graph\":true"))
   assert_true(body.contains("\"take\":{\"count\":1,\"offset\":0}"))
   match
@@ -148,7 +148,7 @@ test "Graph diagnostic transition rejects Graph columns and another Graph call" 
       ("degree(direction: 'both') |> node_rows() |> SELECT id", None),
     ] {
     let source = graph_diagnostic_prefix() + "FROM g |> " + suffix
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -157,8 +157,8 @@ test "Graph diagnostic transition rejects Graph columns and another Graph call" 
       guard actual
         is Err(
           Expression(
-            { issue: @expression.UnknownReference, origin: Some(origin), }
-          )
+            { issue: @expression.UnknownReference, origin: Some(origin), },
+          ),
         ) else {
         fail("diagnostic output must reject the unavailable field: " + suffix)
       }
@@ -176,14 +176,14 @@ test "Graph diagnostic transition rejects Graph columns and another Graph call" 
 test "degree rejects the former node column at its authored reference" {
   let source = graph_diagnostic_prefix() +
     "FROM g |> degree(direction: 'both') |> SELECT node"
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
   )
   guard actual
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("degree has only node_id and degree, without a compatibility column")
   }
@@ -205,7 +205,11 @@ test "Graph diagnostic typed parameters retain declarations and binding rules" {
     inputs: [],
     parameter_declarations: Some(number_parameter_declarations()),
   }
-  let actual = compile_query_script(script, context, construction_limits()).unwrap()
+  let actual = @query_program.compile_query_script(
+    script,
+    context,
+    construction_limits(),
+  ).unwrap()
   let expected_body = semantic(
     graph_diagnostic_expected(
       "graph_bounds", "{\"max_nodes\":{\"$param\":\"p\"}}", "[\"actual\",\"kind\",\"node_id\",\"max\"]",
@@ -302,7 +306,7 @@ test "Graph components WITH admits both kinds and retains its current Relation s
 
 ///|
 test "Graph components invalid arguments retain exact common-checker reasons and locations" {
-  let cases : Array[(String, @pipeline.IssueKind, String, Int, Int)] = [
+  let cases : Array[(String, @pipeline.IssueKind, String, Int32, Int32)] = [
     ("kind: 'invented'", Graph(InvalidBody), "kind", 137, 147),
     (
       "kind: 'weak', max_output_rows: 0",

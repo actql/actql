@@ -41,7 +41,7 @@ test "source construction exposes owned admission activation and publication dec
   }
   try build_units(contracts, closed, gates, zero) catch {
     UnitBuildFailure::Expressions(
-      @context.ExpressionClosureIssue::BudgetExceeded
+      @context.ExpressionClosureIssue::BudgetExceeded,
     ) => ()
     e => raise e
   } noraise {

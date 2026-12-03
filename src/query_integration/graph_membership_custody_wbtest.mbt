@@ -26,7 +26,7 @@ test "current MATCH rejects an absent same-domain typed identity without publish
   let domain = @carrier_contract.graph_domain(
     @carrier_contract.graph_definition(contract),
   )
-  let identity = fn(key : Int) {
+  let identity = fn(key : Int32) {
     "{\"definition\":\"N\",\"domain\":\"" +
     domain +
     "\",\"key\":[\"a\"," +

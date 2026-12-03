@@ -1,15 +1,15 @@
 ///|
 fn observation(
   name : String,
-  state : ResultAvailabilityState,
-  reason : ResultAvailabilityReason,
-) -> ResultAvailability {
+  state : @run_publication.ResultAvailabilityState,
+  reason : @run_publication.ResultAvailabilityReason,
+) -> @run_publication.ResultAvailability {
   { name, state, reason, }
 }
 
 ///|
 test "Effect-only Run state has no public availability and preserves lifecycle actions" {
-  let statuses : Array[RunOutcomeStatus] = [
+  let statuses : Array[@run_publication.RunOutcomeStatus] = [
     Preparing,
     Running,
     Resuming,
@@ -19,15 +19,23 @@ test "Effect-only Run state has no public availability and preserves lifecycle a
   ]
   for status in statuses {
     assert_true(
-      validate_run_state(status, [], [], false, NoAction, false) is Ok(_),
+      @run_publication.validate_run_state(
+        status,
+        [],
+        [],
+        false,
+        NoAction,
+        false,
+      )
+      is Ok(_),
     )
     assert_true(
-      validate_run_state(status, [], [], true, NoAction, false)
+      @run_publication.validate_run_state(status, [], [], true, NoAction, false)
       is Err(AggregateMismatch),
     )
   }
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       WaitingCheckpoint,
       [],
       [],
@@ -38,27 +46,62 @@ test "Effect-only Run state has no public availability and preserves lifecycle a
     is Ok(_),
   )
   assert_true(
-    validate_run_state(WaitingCheckpoint, [], [], false, NoAction, true)
+    @run_publication.validate_run_state(
+      WaitingCheckpoint,
+      [],
+      [],
+      false,
+      NoAction,
+      true,
+    )
     is Err(ActionStatusMismatch),
   )
   assert_true(
-    validate_run_state(NeedsReconciliation, [], [], false, Reconcile, false)
+    @run_publication.validate_run_state(
+      NeedsReconciliation,
+      [],
+      [],
+      false,
+      Reconcile,
+      false,
+    )
     is Ok(_),
   )
   assert_true(
-    validate_run_state(NeedsReconciliation, [], [], false, ReconcileRun, false)
+    @run_publication.validate_run_state(
+      NeedsReconciliation,
+      [],
+      [],
+      false,
+      ReconcileRun,
+      false,
+    )
     is Ok(_),
   )
   assert_true(
-    validate_run_state(NeedsReconciliation, [], [], false, NoAction, false)
+    @run_publication.validate_run_state(
+      NeedsReconciliation,
+      [],
+      [],
+      false,
+      NoAction,
+      false,
+    )
     is Err(ActionStatusMismatch),
   )
   assert_true(
-    validate_run_state(Succeeded, [], [], false, ReadResult(["hidden"]), false)
+    @run_publication.validate_run_state(
+      Succeeded,
+      [],
+      [],
+      false,
+      ReadResult(["hidden"]),
+      false,
+    )
     is Err(UnknownActionResult("hidden")),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       [],
       [observation("hidden", Available, ConfirmedPresent)],
@@ -69,7 +112,7 @@ test "Effect-only Run state has no public availability and preserves lifecycle a
     is Err(ForeignAvailability("hidden")),
   )
   assert_eq(
-    issue_succeeded_run_state(
+    @run_publication.issue_succeeded_run_state(
       "run-effect",
       "2026-09-18T04:00:00.000Z",
       [],
@@ -89,7 +132,7 @@ test "Effect-only Run state has no public availability and preserves lifecycle a
 test "succeeded Run admits only availability actions or no action" {
   let available = [observation("answer", Available, ConfirmedPresent)]
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       ["answer"],
       available,
@@ -100,7 +143,7 @@ test "succeeded Run admits only availability actions or no action" {
     is Ok(_),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       ["answer"],
       available,
@@ -111,7 +154,14 @@ test "succeeded Run admits only availability actions or no action" {
     is Err(ActionStatusMismatch),
   )
   assert_true(
-    validate_run_state(Succeeded, ["answer"], available, true, Reconcile, false)
+    @run_publication.validate_run_state(
+      Succeeded,
+      ["answer"],
+      available,
+      true,
+      Reconcile,
+      false,
+    )
     is Err(ActionStatusMismatch),
   )
 }
@@ -119,7 +169,7 @@ test "succeeded Run admits only availability actions or no action" {
 ///|
 test "succeeded Run remains terminal when Results are unavailable or unknown" {
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       ["answer"],
       [observation("answer", Unavailable, Deleted)],
@@ -130,7 +180,7 @@ test "succeeded Run remains terminal when Results are unavailable or unknown" {
     is Ok(_),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       ["answer"],
       [observation("answer", Unknown, StoreQueryFailed)],
@@ -151,7 +201,7 @@ test "read and refresh actions bind exact eligible Result names" {
   ]
   let declared = ["ready", "gone", "uncertain"]
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       declared,
       states,
@@ -162,7 +212,7 @@ test "read and refresh actions bind exact eligible Result names" {
     is Err(ResultNotAvailable("gone")),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       declared,
       states,
@@ -173,7 +223,7 @@ test "read and refresh actions bind exact eligible Result names" {
     is Err(UnknownActionResult("missing")),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       declared,
       states,
@@ -184,7 +234,7 @@ test "read and refresh actions bind exact eligible Result names" {
     is Err(ResultNotUnknown("ready")),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       declared,
       states,
@@ -203,7 +253,7 @@ test "aggregate and inventory cover every declared Result exactly" {
     observation("second", Unavailable, PolicyUnavailable),
   ]
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       ["first", "second"],
       partial,
@@ -214,7 +264,7 @@ test "aggregate and inventory cover every declared Result exactly" {
     is Err(AggregateMismatch),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       ["first", "second"],
       [partial[0]],
@@ -225,7 +275,7 @@ test "aggregate and inventory cover every declared Result exactly" {
     is Err(MissingAvailability("second")),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       ["first"],
       [partial[0], partial[1]],
@@ -236,7 +286,7 @@ test "aggregate and inventory cover every declared Result exactly" {
     is Err(ForeignAvailability("second")),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Succeeded,
       ["first", "second"],
       partial,
@@ -252,7 +302,7 @@ test "aggregate and inventory cover every declared Result exactly" {
 test "checkpoint and reconciliation constraints remain disjoint" {
   let unavailable = [observation("answer", Unavailable, NotPublished)]
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       WaitingCheckpoint,
       ["answer"],
       unavailable,
@@ -263,7 +313,7 @@ test "checkpoint and reconciliation constraints remain disjoint" {
     is Ok(_),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       WaitingCheckpoint,
       ["answer"],
       unavailable,
@@ -274,7 +324,7 @@ test "checkpoint and reconciliation constraints remain disjoint" {
     is Err(ActionStatusMismatch),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       NeedsReconciliation,
       ["answer"],
       unavailable,
@@ -285,7 +335,7 @@ test "checkpoint and reconciliation constraints remain disjoint" {
     is Ok(_),
   )
   assert_true(
-    validate_run_state(
+    @run_publication.validate_run_state(
       Running,
       ["answer"],
       unavailable,
@@ -304,7 +354,7 @@ test "succeeded Run state wire derives aggregate and action in MoonBit" {
     observation("ready", Available, ConfirmedPresent),
     observation("gone", Unavailable, RetentionExpired),
   ]
-  let wire = issue_succeeded_run_state(
+  let wire = @run_publication.issue_succeeded_run_state(
     "run-a",
     "2026-09-18T04:00:00.000Z",
     ["ready", "gone", "uncertain"],
@@ -337,7 +387,7 @@ test "succeeded Run state wire derives aggregate and action in MoonBit" {
 
 ///|
 test "succeeded Run state offers only confirmed available Results" {
-  let wire = issue_succeeded_run_state(
+  let wire = @run_publication.issue_succeeded_run_state(
     "run-a",
     "2026-09-18T04:00:00.000Z",
     ["second", "first"],
@@ -352,7 +402,7 @@ test "succeeded Run state offers only confirmed available Results" {
   )
   assert_true(wire is Ok(value) && value.contains("\"results\":[\"first\"]"))
   assert_true(
-    issue_succeeded_run_state(
+    @run_publication.issue_succeeded_run_state(
       "run-a",
       "invalid",
       ["first"],
@@ -369,7 +419,7 @@ test "succeeded Run state offers only confirmed available Results" {
 ///|
 test "unpublished Effect-free Run state preserves uncertainty and failure" {
   let at = "2026-09-25T01:00:00.000Z"
-  let running = issue_effect_free_unpublished_run_state_wire(
+  let running = @run_publication.issue_effect_free_unpublished_run_state_wire(
     "run-a",
     at,
     ["second", "first"],
@@ -385,7 +435,7 @@ test "unpublished Effect-free Run state preserves uncertainty and failure" {
     wire.contains("\"reason\":\"not_published\"") &&
     wire.contains("\"next_action\":{\"kind\":\"none\"}"),
   )
-  let failed = issue_effect_free_unpublished_run_state_wire(
+  let failed = @run_publication.issue_effect_free_unpublished_run_state_wire(
     "run-a",
     at,
     ["first"],
@@ -402,7 +452,7 @@ test "unpublished Effect-free Run state preserves uncertainty and failure" {
     wire.contains("\"next_action\":{\"kind\":\"none\"}"),
   )
   assert_true(
-    issue_effect_free_unpublished_run_state_wire(
+    @run_publication.issue_effect_free_unpublished_run_state_wire(
       "run-a",
       at,
       ["first"],
@@ -416,7 +466,7 @@ test "unpublished Effect-free Run state preserves uncertainty and failure" {
     wire.contains("\"status\":\"preparing\""),
   )
   assert_true(
-    issue_effect_free_unpublished_run_state_wire(
+    @run_publication.issue_effect_free_unpublished_run_state_wire(
       "run-a",
       at,
       ["first"],
@@ -429,7 +479,7 @@ test "unpublished Effect-free Run state preserves uncertainty and failure" {
     is Err(ActionStatusMismatch),
   )
   assert_true(
-    issue_effect_free_unpublished_run_state_wire(
+    @run_publication.issue_effect_free_unpublished_run_state_wire(
       "run-a",
       at,
       ["first", "first"],
@@ -446,27 +496,36 @@ test "unpublished Effect-free Run state preserves uncertainty and failure" {
 ///|
 test "cancellation request and physical stop are independent observations" {
   assert_eq(
-    issue_run_control_observation_wire(3, true, false, false, false),
+    @run_publication.issue_run_control_observation_wire(
+      3, true, false, false, false,
+    ),
     Ok(
       "{\"cancellation_requested\":true,\"physical_stop\":\"unknown\",\"revision\":3}",
     ),
   )
   assert_eq(
-    issue_run_control_observation_wire(4, true, true, false, false),
+    @run_publication.issue_run_control_observation_wire(
+      4, true, true, false, false,
+    ),
     Ok(
       "{\"cancellation_requested\":true,\"physical_stop\":\"confirmed\",\"revision\":4}",
     ),
   )
   assert_eq(
-    issue_run_control_observation_wire(5, false, false, false, true),
+    @run_publication.issue_run_control_observation_wire(
+      5, false, false, false, true,
+    ),
     Ok(
       "{\"cancellation_requested\":false,\"physical_stop\":\"confirmed\",\"revision\":5}",
     ),
   )
   assert_true(
-    issue_run_control_observation_wire(-1, true, true, false, false) is Err(_),
+    @run_publication.issue_run_control_observation_wire(
+      -1, true, true, false, false,
+    )
+    is Err(_),
   )
-  let cancelled = issue_effect_free_unpublished_run_state_wire(
+  let cancelled = @run_publication.issue_effect_free_unpublished_run_state_wire(
     "cancelled-run",
     "2026-09-26T00:00:00.000Z",
     ["answer"],
@@ -483,7 +542,7 @@ test "cancellation request and physical stop are independent observations" {
 
 ///|
 test "Effect-free unknown execution uses Run reconciliation" {
-  let wire = issue_effect_free_unpublished_run_state_wire(
+  let wire = @run_publication.issue_effect_free_unpublished_run_state_wire(
     "run-unknown",
     "2026-09-27T00:00:00.000Z",
     ["answer"],
@@ -502,7 +561,7 @@ test "Effect-free unknown execution uses Run reconciliation" {
   )
   assert_false(wire.contains("\"effects\""))
   assert_true(
-    issue_effect_free_unpublished_run_state_wire(
+    @run_publication.issue_effect_free_unpublished_run_state_wire(
       "run-unknown",
       "2026-09-27T00:00:00.000Z",
       ["answer"],
@@ -516,7 +575,7 @@ test "Effect-free unknown execution uses Run reconciliation" {
     is Err(_),
   )
   assert_true(
-    issue_effect_free_unpublished_run_state_wire(
+    @run_publication.issue_effect_free_unpublished_run_state_wire(
       "run-unknown",
       "2026-09-27T00:00:00.000Z",
       ["answer"],

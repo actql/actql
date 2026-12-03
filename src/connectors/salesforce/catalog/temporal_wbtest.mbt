@@ -128,7 +128,7 @@ test "a datetime in any other spelling is a typed violation, never converted" {
       issue
       is ValueAdmission(
         "Starts_At__c",
-        @admitted.ValueIssue(@admitted.InvalidTimestamp, ..)
+        @admitted.ValueIssue(@admitted.InvalidTimestamp, ..),
       ),
     )
     let violation = query_page_value_violation(issue, plan).unwrap()

@@ -26,8 +26,8 @@ pub fn record_create_mapped_form_recheck_construction_inventory(
     return None
   }
   let n = limits.max_nodes.to_int64()
-  let f = Int::min(limits.max_fields, limits.max_nodes).to_int64()
-  let d = Int::min(limits.max_depth, limits.max_nodes).to_int64()
+  let f = Int32::min(limits.max_fields, limits.max_nodes).to_int64()
+  let d = Int32::min(limits.max_depth, limits.max_nodes).to_int64()
   // Shared JSON nodes bound ALL options and lookup entries together. Every
   // Object cursor is opened at most twice: properties in guard+loop, or a
   // SUBTABLE field in metadata+children selection. Hence <=2N maps and <=2N

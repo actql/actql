@@ -10,8 +10,8 @@ pub struct GroupAggregateSource {
 fn unit_group_aggregate_source(
   unit : BuiltUnit,
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
-  aggregate : Int,
+  step : Int32,
+  aggregate : Int32,
 ) -> GroupAggregateSource? {
   guard unit_operation_source(unit, pipeline, step) is Some(location) &&
     @pipeline.step_at(pipeline, step) is Some(checked) else {
@@ -37,9 +37,9 @@ fn unit_group_aggregate_source(
 ///|
 pub fn unit_group_aggregate_source_at(
   program : CheckedProgram,
-  stage : Int,
-  step : Int,
-  aggregate : Int,
+  stage : Int32,
+  step : Int32,
+  aggregate : Int32,
 ) -> GroupAggregateSource? {
   program.units
   .get(stage)
@@ -51,7 +51,7 @@ pub fn unit_group_aggregate_source_at(
 ///|
 pub fn group_aggregate_subject(
   source : GroupAggregateSource,
-  max_work : Int,
+  max_work : Int32,
 ) -> String raise UnitBuildFailure {
   let budget = IdentityBudget::{ work: max_work, bytes: 0, nodes: 0, depth: 0, }
   group_aggregate_subject_with_budget(source, budget)

@@ -31,9 +31,9 @@ pub fn measure_prepared_client_serialization_compilation_construction(
     !roots.is_empty() else {
     return Err(TaskGraph(UnsupportedGraph))
   }
-  let graph_nodes : Array[(Int, Int, Int)] = []
-  let graph_edges : Array[(Int, Int, Int)] = []
-  let graph_roots : Array[(Int, Int, Int)] = []
+  let graph_nodes : Array[(Int32, Int32, Int32)] = []
+  let graph_edges : Array[(Int32, Int32, Int32)] = []
+  let graph_roots : Array[(Int32, Int32, Int32)] = []
   try {
     for
       (originals, measured) in [
@@ -54,7 +54,7 @@ pub fn measure_prepared_client_serialization_compilation_construction(
   } catch {
     _ => return Err(Encoding)
   }
-  let results : Array[(Int, Int, Int)] = []
+  let results : Array[(Int32, Int32, Int32)] = []
   let names : Array[String] = []
   let result_cids : Array[Unit] = []
   for result in 0..<roots.length() {

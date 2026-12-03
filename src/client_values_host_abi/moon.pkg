@@ -8,6 +8,7 @@ import {
   "actql/actql/run_publication_host" @host,
   "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/run_publication" @publication,
+  "actql/actql/run_publication_js" @publication_js,
   "actql/actql/remote_site_protocol" @remote,
   "actql/actql/remote_transfer" @transfer,
   "actql/actql/check_environment" @environment,

@@ -226,17 +226,17 @@ fn raw_event_completion(
   owner : @lower.BoundPrepared,
   live : Ref[Bool],
   storage_bytes : Int64,
-) -> @managed_carrier.Completed[String, Int] {
+) -> @managed_carrier.Completed[String, Int32] {
   raw_event_completion_at(owner, 0, live, storage_bytes)
 }
 
 ///|
 fn raw_event_completion_at(
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
   live : Ref[Bool],
   storage_bytes : Int64,
-) -> @managed_carrier.Completed[String, Int] {
+) -> @managed_carrier.Completed[String, Int32] {
   let binding = @managed_carrier.prepare_binding(owner, @pipeline.Step(step)).unwrap()
   let receipt = @managed_carrier.complete_receipt(
     binding,
@@ -330,9 +330,9 @@ test "selected carrier completions retain exact internal operation inputs" {
 fn carrier_envelope(
   owner : @lower.BoundPrepared,
   retained : String,
-  raw : @managed_carrier.Completed[String, Int],
+  raw : @managed_carrier.Completed[String, Int32],
   inputs? : Array[CarrierManagedProducerRead],
-  attempt? : ManagedExecutionAttempt = issue_managed_execution_attempt(),
+  attempt~ : ManagedExecutionAttempt = issue_managed_execution_attempt(),
 ) -> CarrierManagedCompletedOutput raise {
   let reference = @managed_carrier.completion_reference(raw)
   let port = prepare_carrier_managed_completion_port(

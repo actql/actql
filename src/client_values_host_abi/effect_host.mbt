@@ -109,7 +109,7 @@ pub fn client_values_host_compile_effect(
 #export_name("clientValuesHostEffectShape")
 pub fn client_values_host_effect_shape(
   compilation : @host.ClientEffectCompilation,
-) -> Array[Int] {
+) -> FixedArray[Int32] {
   let checked = @host.prepared_client_effect_computation_graph(
     @host.client_effect_compilation_owner(compilation),
   )
@@ -368,7 +368,6 @@ pub fn client_values_host_restored_effect_definition(
 }
 
 ///|
-#export_name("clientValuesHostRestoredEffectRequest")
 pub fn client_values_host_restored_effect_request(
   restored : @host.ClientEffectRunMaterials,
 ) -> Array[@host.ClientRequestIdentity] {
@@ -388,4 +387,15 @@ pub fn client_values_host_effect_start_current(
   at : String,
 ) -> Bool {
   @host.client_effect_run_start_current(allowed, definition, at)
+}
+
+///|
+#export_name("clientValuesHostRestoredEffectRequest")
+pub fn client_values_host_restored_effect_request__js(
+  js_arg_0 : @host.ClientEffectRunMaterials,
+) -> FixedArray[@host.ClientRequestIdentity] {
+  let js_boundary_export_result = client_values_host_restored_effect_request(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
 }

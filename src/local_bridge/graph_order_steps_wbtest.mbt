@@ -34,7 +34,7 @@ priv struct GraphOrderFixture {
 }
 
 ///|
-fn graph_order_fixture(work? : Int = 10000) -> GraphOrderFixture raise {
+fn graph_order_fixture(work~ : Int32 = 10000) -> GraphOrderFixture raise {
   let nodes = graph_order_keyed_source_owner(
     "{\"person_key\":{\"type\":\"number\",\"nullable\":false}}", "[{\"person_key\":3},{\"person_key\":1},{\"person_key\":2}]",
   )
@@ -321,7 +321,7 @@ fn graph_order_run_limits() -> @execution.SequenceRunLimits {
 ///|
 fn graph_order_prepared_sequence(
   owner : @lower.BoundPrepared,
-  prefix_end? : Int? = None,
+  prefix_end~ : Int32? = None,
 ) -> @lower.PreparedSequence {
   let limits : @lower.SequenceLimits = {
     max_steps: 100,
@@ -407,8 +407,8 @@ fn graph_order_keyed_source_owner(
 fn graph_order_keyed_bridge_owner(
   nodes : @lower.BoundPrepared,
   edges : @lower.BoundPrepared,
-  body? : String? = None,
-  edge_alt? : @lower.BoundPrepared? = None,
+  body~ : String? = None,
+  edge_alt~ : @lower.BoundPrepared? = None,
 ) -> @lower.BoundPrepared {
   let inputs = [
     (
@@ -483,7 +483,7 @@ fn graph_order_keyed_bridge_inputs(
   owner : @lower.BoundPrepared,
   nodes : @lower.BoundPrepared,
   edges : @lower.BoundPrepared,
-  edge_alt? : @lower.BoundPrepared? = None,
+  edge_alt~ : @lower.BoundPrepared? = None,
 ) -> Array[@execution.ProducerRead] raise {
   let inputs = []
   let sources = [nodes, edges]
@@ -509,7 +509,7 @@ fn graph_order_keyed_bridge_inputs(
 ///|
 fn graph_order_keyed_bridge_terminal(
   active : RowsToGraphExecution,
-  max_fixture_steps? : Int = 1000,
+  max_fixture_steps~ : Int32 = 1000,
 ) -> RowsToGraphPoll {
   for _ in 0..<max_fixture_steps {
     match advance_rows_to_graph(active, 1).unwrap() {
@@ -525,7 +525,7 @@ fn graph_order_keyed_bridge_terminal(
 ///|
 fn graph_order_keyed_graph_receiver(
   owner : @lower.BoundPrepared,
-  body? : String = "[]",
+  body~ : String = "[]",
 ) -> @lower.BoundPrepared {
   let checked = @pipeline.check_with_evidence(
     graph_order_input_cursor(body),

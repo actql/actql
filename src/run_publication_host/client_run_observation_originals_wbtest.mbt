@@ -296,8 +296,8 @@ test "Run append uses the observation writer's actual funding before pricing the
     None,
     None,
   )
-  let funds : Ref[Int] = Ref(0)
-  let rows : Ref[Int] = Ref(0)
+  let funds : Ref[Int32] = Ref(0)
+  let rows : Ref[Int32] = Ref(0)
   let encode = allowed => {
     encode_client_run_journal_append(
       request,

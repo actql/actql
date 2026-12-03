@@ -5,7 +5,7 @@
 /// Graph/module/operation construction. Keep its full debit until the same
 /// Request retires; completing the Graph does not release future shell duty.
 pub fn installed_node_model_async_control_inventory(
-  max_items : Int,
+  max_items : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if max_items < 0 {
     return None
@@ -71,7 +71,7 @@ pub fn installed_node_model_async_control_inventory(
 /// a Provider role is neither a caller-authored mode nor egress authority.
 pub fn installed_node_model_caller_control_inventory(
   provider : @model.ModelProvider,
-  max_items : Int,
+  max_items : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   match provider.invocation {
     AsynchronousPhysical =>

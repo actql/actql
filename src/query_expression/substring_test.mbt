@@ -15,12 +15,20 @@ test "SUBSTR and SUBSTRING share common canonical body and optional length" {
     )
     for args in ["", "'x'", "'x',1,2,3"] {
       assert_true(
-        lower(fixture(name + "(" + args + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(name + "(" + args + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: InvalidArguments, .. }),
       )
     }
     assert_true(
-      lower(fixture("ACTQL." + name + "('x',1)"), _ => None, limits())
+      @query_expression.lower(
+        fixture("ACTQL." + name + "('x',1)"),
+        _ => None,
+        limits(),
+      )
       is Err({ issue: UnsupportedFunction, .. }),
     )
   }

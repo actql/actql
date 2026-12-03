@@ -20,10 +20,10 @@ fn original_keyed_environment_members(bodies : Array[String]) -> Json raise {
 // Inputs mirror the existing finite file-listing/content declaration fixtures.
 // Declaration generation builds test inputs, never expected output/custody.
 fn original_keyed_declaration_environment(
-  relation_versions? : Bool = false,
-  file_request_fields? : Bool = false,
-  listing_maximum? : Int64 = 3L,
-  listing_bytes? : Int64 = 32768L,
+  relation_versions~ : Bool = false,
+  file_request_fields~ : Bool = false,
+  listing_maximum~ : Int64 = 3L,
+  listing_bytes~ : Int64 = 32768L,
 ) -> (@row_source_host.RowDeclaration, String) raise {
   let listing = "{\"media_type\":{\"nullable\":true,\"type\":\"string\"},\"modified_at\":{\"nullable\":true,\"type\":\"timestamp\"},\"name\":{\"nullable\":false,\"type\":\"string\"},\"path\":{\"nullable\":true,\"type\":\"string\"},\"resource\":{\"nullable\":false,\"resource_kind\":\"file\",\"type\":\"resource_ref\"},\"size_bytes\":{\"nullable\":true,\"type\":\"number\"},\"version\":{\"nullable\":false,\"type\":\"string\"}}"
   let content = "{\"content\":{\"media_type\":\"application/pdf\",\"nullable\":false,\"type\":\"content_ref\"},\"resource\":{\"nullable\":false,\"resource_kind\":\"file\",\"type\":\"resource_ref\"},\"version\":{\"nullable\":false,\"type\":\"string\"}}"
@@ -164,13 +164,13 @@ fn original_keyed_declaration_environment(
 
 ///|
 fn original_keyed_run_fixture(
-  selector_free? : Bool = false,
-  relation_versions? : Bool = false,
-  unknown_left_rows? : Bool = false,
-  serialization_max_bytes? : Int = 4096,
-  typed_content_input? : Bool = false,
-  listing_maximum? : Int64 = 3L,
-  listing_bytes? : Int64 = 32768L,
+  selector_free~ : Bool = false,
+  relation_versions~ : Bool = false,
+  unknown_left_rows~ : Bool = false,
+  serialization_max_bytes~ : Int32 = 4096,
+  typed_content_input~ : Bool = false,
+  listing_maximum~ : Int64 = 3L,
+  listing_bytes~ : Int64 = 32768L,
 ) -> (
   @row_source_host.RowDeclaration,
   @publication_host.PreparedClientProgram,
@@ -377,7 +377,7 @@ test "original keyed Direct binding follows the checked resource occurrence befo
       0L,
     )
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   @row_source_host.close_accounted_row_run(run).unwrap()
@@ -606,7 +606,7 @@ test "original keyed empty listing keeps Direct custody through assembly cleanup
       64,
     )
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   assert_eq(@resources.ledger_usage(ledger), retired)

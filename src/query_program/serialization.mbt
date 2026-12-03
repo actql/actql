@@ -6,7 +6,7 @@ fn lower_serialization_option(
   construction : Construction,
   name : String,
   expression : @query.Expression,
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   let mut index = @query.expression_root(expression)
   for _ in 0..<max_work {
@@ -56,9 +56,9 @@ fn lower_serialization_steps(
   ranges : Array[(@query.NamePart, Array[(String, String)])],
   physical : Array[String],
   initial : Array[(String, @builder.Node)],
-  index : Int,
+  index : Int32,
   input_name : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> (Array[Array[(String, @builder.Node)]], Array[String]) raise Abort {
   let steps : Array[Array[(String, @builder.Node)]] = []
   let prefix = initial.copy()

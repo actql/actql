@@ -18,8 +18,8 @@ pub(all) enum SourceAcquisitionRouteIssue {
 /// a Query clock/binding/resource error never selects the other constructor.
 pub fn select_source_acquisition_route(
   requests : PipelineRequests,
-  source_index : Int,
-  max_work : Int,
+  source_index : Int32,
+  max_work : Int32,
 ) -> Result[SourceAcquisitionRoute, SourceAcquisitionRouteIssue] {
   let remaining = Ref(0)
   match
@@ -51,7 +51,7 @@ pub fn select_source_acquisition_route(
 /// binding and malformed-original errors remain errors, never fallback.
 pub fn source_acquisition_route(
   original : SourceAcquisition,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[SourceAcquisitionRoute, QueryAcquisitionIssue] {
   match
     inspect_query_acquisition_context(

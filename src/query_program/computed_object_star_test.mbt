@@ -1,5 +1,5 @@
 ///|
-fn computed_star_context() -> Context {
+fn computed_star_context() -> @query_program.Context {
   let seed = unnest_value_cursor(
     (
       #|{"values":{"schema":{"id":{"type":"number","nullable":false},"payload":{"type":"object","nullable":true,"fields":{"alpha":{"type":"number","nullable":false},"beta":{"type":"string","nullable":false}}},"other":{"type":"object","nullable":false,"fields":{"alpha":{"type":"number","nullable":false},"beta":{"type":"string","nullable":false}}}},"rows":[{"id":2,"payload":{"alpha":10,"beta":"b"},"other":{"alpha":30,"beta":"y"}},{"id":1,"payload":{"alpha":20,"beta":"a"},"other":{"alpha":5,"beta":"x"}},{"id":3,"payload":null,"other":{"alpha":15,"beta":"z"}}]},"as":"objects"}
@@ -51,7 +51,11 @@ test "computed object star source matches an independent evaluated receiver Prog
     "SELECT id, (CASE WHEN id = 2 THEN other ELSE payload END).* FROM objects",
     syntax_limits(),
   ).unwrap()
-  let actual = compile(query, computed_star_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    computed_star_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(actual), semantic(computed_star_control()))
 }
 
@@ -66,7 +70,7 @@ test "computed object star keeps Pipe scope grouped keys and evaluated ORDER slo
       "SELECT id, (payload).* EXCEPT (beta) REPLACE (id + 1 AS alpha) FROM objects",
       "SELECT id, COALESCE(payload, other).* FROM objects ORDER BY COALESCE(payload, other).alpha",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       computed_star_context(),
       construction_limits(),
@@ -83,7 +87,7 @@ test "computed object star keeps Pipe scope grouped keys and evaluated ORDER slo
 ///|
 test "computed object star retains scalar scope and replacement refusals" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query("SELECT (id).* FROM objects", syntax_limits()).unwrap(),
       computed_star_context(),
       construction_limits(),
@@ -91,7 +95,7 @@ test "computed object star retains scalar scope and replacement refusals" {
     is Err(UnsupportedProjection),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT (payload).* EXCEPT (missing) FROM objects",
         syntax_limits(),
@@ -102,7 +106,7 @@ test "computed object star retains scalar scope and replacement refusals" {
     is Err(UnknownColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT (payload).* REPLACE (1 AS alpha, 2 AS ALPHA) FROM objects",
         syntax_limits(),
@@ -113,7 +117,7 @@ test "computed object star retains scalar scope and replacement refusals" {
     is Err(DuplicateOutput),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM objects old |> AS `current` |> SELECT COALESCE(old.payload, other).*",
         syntax_limits(),
@@ -128,7 +132,7 @@ test "computed object star retains scalar scope and replacement refusals" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, computed_star_context(), {
+    @query_program.compile(query, computed_star_context(), {
       ..construction_limits(),
       max_expression_work: 2,
     })

@@ -1,9 +1,9 @@
 ///|
 fn command_target_catalog(
   kind : String,
-  input_fields? : String = "{}",
-  required_fields? : String? = None,
-  input_role_body? : String = "{}",
+  input_fields~ : String = "{}",
+  required_fields~ : String? = None,
+  input_role_body~ : String = "{}",
 ) -> @environment.CatalogReferences {
   let input_preimage = "{\"body\":" +
     input_role_body +
@@ -111,41 +111,49 @@ test "Command target kind binds checked Result to exact Catalog command" {
     effects,
     reference_nullable=Some(false),
   )
-  let bindings = bind_effect_results(headers, checked, 4).unwrap()
+  let bindings = @stage_results.bind_effect_results(headers, checked, 4).unwrap()
   let references = command_target_catalog("crm/account")
-  let selected = bind_effect_command_targets(bindings, references, 6).unwrap()
-  assert_eq(effect_command_target_count(selected), 2)
-  assert_eq(effect_command_targets_work(selected), 6)
+  let selected = @stage_results.bind_effect_command_targets(
+    bindings, references, 6,
+  ).unwrap()
+  assert_eq(@stage_results.effect_command_target_count(selected), 2)
+  assert_eq(@stage_results.effect_command_targets_work(selected), 6)
   assert_true(
-    physical_equal(effect_command_targets_effects(selected), bindings),
-  )
-  assert_true(
-    physical_equal(effect_command_targets_references(selected), references),
+    physical_equal(
+      @stage_results.effect_command_targets_effects(selected),
+      bindings,
+    ),
   )
   assert_true(
     physical_equal(
-      effect_command_targets_catalogs(selected),
+      @stage_results.effect_command_targets_references(selected),
+      references,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @stage_results.effect_command_targets_catalogs(selected),
       @environment.reference_contents(references),
     ),
   )
-  let first = effect_command_target_at(selected, 0).unwrap()
+  let first = @stage_results.effect_command_target_at(selected, 0).unwrap()
   assert_true(
     physical_equal(
-      effect_command_target_effect(first),
-      effect_result_binding_at(bindings, 0).unwrap(),
+      @stage_results.effect_command_target_effect(first),
+      @stage_results.effect_result_binding_at(bindings, 0).unwrap(),
     ),
   )
   assert_eq(
     @environment.command_target_resource_kind(
-      effect_command_target_contract(first),
+      @stage_results.effect_command_target_contract(first),
     ),
     "crm/account",
   )
-  assert_true(effect_command_target_at(selected, -1) is None)
-  assert_true(effect_command_target_at(selected, 2) is None)
+  assert_true(@stage_results.effect_command_target_at(selected, -1) is None)
+  assert_true(@stage_results.effect_command_target_at(selected, 2) is None)
   assert_eq(
-    effect_command_target_issue_kind(
-      bind_effect_command_targets(bindings, references, 5).unwrap_err(),
+    @stage_results.effect_command_target_issue_kind(
+      @stage_results.bind_effect_command_targets(bindings, references, 5).unwrap_err(),
     ),
     WorkLimit,
   )
@@ -158,15 +166,18 @@ test "Command target kind mismatch and absent contract remain typed failures" {
     effects,
     reference_nullable=Some(false),
   )
-  let bindings = bind_effect_results(headers, checked, 4).unwrap()
-  let issue = bind_effect_command_targets(
+  let bindings = @stage_results.bind_effect_results(headers, checked, 4).unwrap()
+  let issue = @stage_results.bind_effect_command_targets(
     bindings,
     command_target_catalog("crm/contact"),
     6,
   ).unwrap_err()
-  assert_eq(effect_command_target_issue_kind(issue), TargetKindMismatch)
-  assert_eq(effect_command_target_issue_stage(issue), 0)
-  assert_eq(effect_command_target_issue_effect(issue), "command")
+  assert_eq(
+    @stage_results.effect_command_target_issue_kind(issue),
+    TargetKindMismatch,
+  )
+  assert_eq(@stage_results.effect_command_target_issue_stage(issue), 0)
+  assert_eq(@stage_results.effect_command_target_issue_effect(issue), "command")
   let other = effects.replace(
     old="command:crm.invoke.v1",
     new="command:crm.other.v1",
@@ -175,10 +186,10 @@ test "Command target kind mismatch and absent contract remain typed failures" {
     other,
     reference_nullable=Some(false),
   )
-  let bindings = bind_effect_results(headers, checked, 4).unwrap()
+  let bindings = @stage_results.bind_effect_results(headers, checked, 4).unwrap()
   assert_eq(
-    effect_command_target_issue_kind(
-      bind_effect_command_targets(
+    @stage_results.effect_command_target_issue_kind(
+      @stage_results.bind_effect_command_targets(
         bindings,
         command_target_catalog("crm/account"),
         6,

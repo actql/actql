@@ -2,7 +2,7 @@
 test "count metadata resumes long Unicode names without changing groups" {
   let key = "id" + "x".repeat(128) + "😀é"
   let count_label = "n" + "y".repeat(128) + "😀é"
-  let logical_remaining : Ref[Int?] = Ref(None)
+  let logical_remaining : Ref[Int32?] = Ref(None)
   for quantum in [1, 7, 256] {
     let (_, execution, source) = bounded_global_count_fixture(
       "[{\"id\":1},{\"id\":null},{\"id\":1}]",
@@ -337,7 +337,7 @@ test "count cancellation retains inputs within every name processing phase" {
 test "sequence metadata resumes long Unicode keys snapshots and pattern roles" {
   let key = "key" + "x".repeat(128) + "😀é"
   let label = "start" + "y".repeat(128) + "😀é"
-  let logical_remaining : Ref[Int?] = Ref(None)
+  let logical_remaining : Ref[Int32?] = Ref(None)
   for quantum in [1, 7, 256] {
     let (_, result, input) = bounded_sequence_try_fixture(
       key_name=Some(key),

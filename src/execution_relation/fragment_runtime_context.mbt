@@ -75,7 +75,7 @@ fn prepare_fragment_runtime_context(
 fn fragment_runtime_for_kernel(
   context : FragmentRuntimeContext,
   kernel : @lower.PreparedKernel,
-  growth? : WorkspaceGrowth? = None,
+  growth~ : WorkspaceGrowth? = None,
 ) -> Result[LogicalBudget, FragmentRuntimeIssue] {
   if !physical_equal(context.kernel, kernel) {
     return Err(KernelMismatch)
@@ -107,7 +107,7 @@ fn fragment_runtime_for_kernel(
     logical_budget(
       limits,
       if growth is Some(_) {
-        Int::max(
+        Int32::max(
           context.physical.max_body_bytes,
           Int64::min(limits.max_value_bytes, 2147483647L).to_int(),
         )

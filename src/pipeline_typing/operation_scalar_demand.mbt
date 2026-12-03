@@ -1,5 +1,6 @@
 ///|
 /// Scalar domains still required after Parameter declaration admission.
+#derive(Eq, Debug)
 pub(all) enum OperationScalarDemand {
   SafeInteger(String, minimum~ : Int64)
   Fraction(String)
@@ -7,7 +8,7 @@ pub(all) enum OperationScalarDemand {
   Duration(String)
   Milliseconds(String, signed~ : Bool)
   Timestamp(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn operation_scalar_name(v : OperationScalarDemand) -> String {

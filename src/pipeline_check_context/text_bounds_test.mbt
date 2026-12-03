@@ -1,5 +1,5 @@
 ///|
-fn bound_limits() -> TextBoundsLimits {
+fn bound_limits() -> @pipeline_check_context.TextBoundsLimits {
   { max_work: 1000000, max_text_bytes: 1000000, }
 }
 
@@ -15,15 +15,15 @@ fn bound_profile() -> String {
 ///|
 fn bound_fixture(
   expression : String,
-  capacity_policy? : @policy.Policy = policy(),
-  parameters? : String = "{\"p\":{\"type\":\"string\",\"default\":\"é😀\"},\"n\":{\"type\":\"number\",\"default\":1}}",
-  supplied? : @decode.Cursor? = None,
-  profile? : String = bound_profile(),
-  steps? : String? = None,
-  second_steps? : String? = None,
-  accepted? : Bool = false,
-) -> PatternChecks {
-  check_patterns(
+  capacity_policy~ : @policy.Policy = policy(),
+  parameters~ : String = "{\"p\":{\"type\":\"string\",\"default\":\"é😀\"},\"n\":{\"type\":\"number\",\"default\":1}}",
+  supplied~ : @decode.Cursor? = None,
+  profile~ : String = bound_profile(),
+  steps~ : String? = None,
+  second_steps~ : String? = None,
+  accepted~ : Bool = false,
+) -> @pipeline_check_context.PatternChecks {
+  @pipeline_check_context.check_patterns(
     regex_fixture(
       expression,
       capacity_policy~,
@@ -44,11 +44,16 @@ test "text bound search follows UTF-16 order for unequal names" {
     "utf8_truncate($count, $n)",
     parameters="{\"count\":{\"type\":\"string\",\"default\":\"abc\"},\"n\":{\"type\":\"number\",\"default\":1}}",
   )
-  let checked = check_text_bounds(patterns, bound_limits()).unwrap()
-  assert_true(text_bound_count(checked) > 0)
+  let checked = @pipeline_check_context.check_text_bounds(
+    patterns,
+    bound_limits(),
+  ).unwrap()
+  assert_true(@pipeline_check_context.text_bound_count(checked) > 0)
   let mut found = false
-  for index in 0..<text_bound_count(checked) {
-    if text_bound_input_parameter(text_bound_at(checked, index).unwrap())
+  for index in 0..<@pipeline_check_context.text_bound_count(checked) {
+    if @pipeline_check_context.text_bound_input_parameter(
+        @pipeline_check_context.text_bound_at(checked, index).unwrap(),
+      )
       is Some(parameter) {
       if parameter.name == "count" {
         found = true
@@ -76,37 +81,58 @@ test "text bounds resolve every portable formula from owned expression sites" {
   ]
   for (expression, expected) in examples {
     let patterns = bound_fixture(expression)
-    let checks = check_text_bounds(patterns, bound_limits()).unwrap()
-    assert_true(physical_equal(text_bounds_patterns(checks), patterns))
-    assert_eq(text_bound_count(checks), 3)
+    let checks = @pipeline_check_context.check_text_bounds(
+      patterns,
+      bound_limits(),
+    ).unwrap()
+    assert_true(
+      physical_equal(
+        @pipeline_check_context.text_bounds_patterns(checks),
+        patterns,
+      ),
+    )
+    assert_eq(@pipeline_check_context.text_bound_count(checks), 3)
     for i in 0..<3 {
-      let v = text_bound_at(checks, i).unwrap()
-      assert_eq(@bounds.output_bytes(text_bound_output(v)), expected)
+      let v = @pipeline_check_context.text_bound_at(checks, i).unwrap()
+      assert_eq(
+        @bounds.output_bytes(@pipeline_check_context.text_bound_output(v)),
+        expected,
+      )
       assert_true(
         physical_equal(
-          validation_site_context(text_bound_site(v)),
-          pattern_context(patterns),
+          @pipeline_check_context.validation_site_context(
+            @pipeline_check_context.text_bound_site(v),
+          ),
+          @pipeline_check_context.pattern_context(patterns),
         ),
       )
       assert_true(
         physical_equal(
-          text_bound_policy(v),
-          expression_validation_text_time(pattern_context(patterns)).unwrap(),
+          @pipeline_check_context.text_bound_policy(v),
+          @pipeline_check_context.expression_validation_text_time(
+            @pipeline_check_context.pattern_context(patterns),
+          ).unwrap(),
         ),
       )
       assert_true(
-        validation_site_requirement(text_bound_site(v)).obligation.kind
+        @pipeline_check_context.validation_site_requirement(
+          @pipeline_check_context.text_bound_site(v),
+        ).obligation.kind
         is HostEnvelope,
       )
       assert_true(
         physical_equal(
-          @typing.demand_expression(text_bound_demands(v)),
-          validation_site_requirement(text_bound_site(v)).expression,
+          @typing.demand_expression(
+            @pipeline_check_context.text_bound_demands(v),
+          ),
+          @pipeline_check_context.validation_site_requirement(
+            @pipeline_check_context.text_bound_site(v),
+          ).expression,
         ),
       )
     }
-    assert_true(text_bound_at(checks, -1) is None)
-    assert_true(text_bound_at(checks, 3) is None)
+    assert_true(@pipeline_check_context.text_bound_at(checks, -1) is None)
+    assert_true(@pipeline_check_context.text_bound_at(checks, 3) is None)
   }
 }
 
@@ -116,30 +142,53 @@ test "text bounds preserve selected values and direct child derivations" {
     "utf8_truncate(nfkc($p), $n)",
     supplied=Some(cursor("{\"p\":\"é😀\",\"n\":2}")),
   )
-  let checks = check_text_bounds(patterns, bound_limits()).unwrap()
-  assert_eq(text_bound_count(checks), 6)
+  let checks = @pipeline_check_context.check_text_bounds(
+    patterns,
+    bound_limits(),
+  ).unwrap()
+  assert_eq(@pipeline_check_context.text_bound_count(checks), 6)
   for i in 0..<3 {
     // Derive children first, but return the original preorder inventory.
-    let parent = text_bound_at(checks, i * 2).unwrap()
-    let child = text_bound_at(checks, i * 2 + 1).unwrap()
-    assert_eq(@bounds.output_bytes(text_bound_output(child)), 144L)
-    assert_eq(@bounds.output_bytes(text_bound_output(parent)), 2L)
+    let parent = @pipeline_check_context.text_bound_at(checks, i * 2).unwrap()
+    let child = @pipeline_check_context.text_bound_at(checks, i * 2 + 1).unwrap()
+    assert_eq(
+      @bounds.output_bytes(@pipeline_check_context.text_bound_output(child)),
+      144L,
+    )
+    assert_eq(
+      @bounds.output_bytes(@pipeline_check_context.text_bound_output(parent)),
+      2L,
+    )
     assert_true(
       physical_equal(
-        @bounds.input_producer(@bounds.output_input(text_bound_output(parent))).unwrap(),
-        text_bound_output(child),
+        @bounds.input_producer(
+          @bounds.output_input(
+            @pipeline_check_context.text_bound_output(parent),
+          ),
+        ).unwrap(),
+        @pipeline_check_context.text_bound_output(child),
       ),
     )
     assert_eq(
-      @bounds.input_origin(@bounds.output_input(text_bound_output(child))),
+      @bounds.input_origin(
+        @bounds.output_input(@pipeline_check_context.text_bound_output(child)),
+      ),
       @bounds.KnownValue,
     )
-    assert_eq(text_bound_input_parameter(child).unwrap().name, "p")
-    assert_eq(text_bound_length_parameter(parent).unwrap().name, "n")
+    assert_eq(
+      @pipeline_check_context.text_bound_input_parameter(child).unwrap().name,
+      "p",
+    )
+    assert_eq(
+      @pipeline_check_context.text_bound_length_parameter(parent).unwrap().name,
+      "n",
+    )
     assert_true(
       physical_equal(
-        text_bound_input_parameter(child).unwrap().value,
-        @bounds.input_value(@bounds.output_input(text_bound_output(child))).unwrap(),
+        @pipeline_check_context.text_bound_input_parameter(child).unwrap().value,
+        @bounds.input_value(
+          @bounds.output_input(@pipeline_check_context.text_bound_output(child)),
+        ).unwrap(),
       ),
     )
   }
@@ -147,11 +196,16 @@ test "text bounds preserve selected values and direct child derivations" {
     "nfkc(utf8_truncate('abc', $n))",
     parameters="{\"n\":{\"type\":\"number\",\"nullable\":true,\"default\":null}}",
   )
-  let checks = check_text_bounds(patterns, bound_limits()).unwrap()
-  for i in 0..<text_bound_count(checks) {
+  let checks = @pipeline_check_context.check_text_bounds(
+    patterns,
+    bound_limits(),
+  ).unwrap()
+  for i in 0..<@pipeline_check_context.text_bound_count(checks) {
     assert_true(
       @bounds.output_contract(
-        text_bound_output(text_bound_at(checks, i).unwrap()),
+        @pipeline_check_context.text_bound_output(
+          @pipeline_check_context.text_bound_at(checks, i).unwrap(),
+        ),
       ).nullable,
     )
   }
@@ -159,42 +213,63 @@ test "text bounds preserve selected values and direct child derivations" {
 
 ///|
 test "text bounds retain runtime input preflight and never evaluate dynamic lengths" {
-  let checks = check_text_bounds(
+  let checks = @pipeline_check_context.check_text_bounds(
     bound_fixture("nfkc(concat('a', 'b'))"),
     bound_limits(),
   ).unwrap()
   let input = @bounds.output_input(
-    text_bound_output(text_bound_at(checks, 0).unwrap()),
+    @pipeline_check_context.text_bound_output(
+      @pipeline_check_context.text_bound_at(checks, 0).unwrap(),
+    ),
   )
   assert_eq(@bounds.input_origin(input), @bounds.RuntimePreflight)
   assert_eq(@bounds.input_extent(input), (1000L, 4000L))
   assert_eq(
-    @bounds.output_bytes(text_bound_output(text_bound_at(checks, 0).unwrap())),
+    @bounds.output_bytes(
+      @pipeline_check_context.text_bound_output(
+        @pipeline_check_context.text_bound_at(checks, 0).unwrap(),
+      ),
+    ),
     72000L,
   )
   for
     expression in [
       "utf8_truncate('abc', -1)", "utf8_truncate('abc', 1 / 0)", "utf8_truncate('abc', $n)",
     ] {
-    let checks = check_text_bounds(
+    let checks = @pipeline_check_context.check_text_bounds(
       bound_fixture(expression, supplied=Some(cursor("{\"n\":-1}"))),
       bound_limits(),
     ).unwrap()
     assert_eq(
-      @bounds.output_bytes(text_bound_output(text_bound_at(checks, 0).unwrap())),
+      @bounds.output_bytes(
+        @pipeline_check_context.text_bound_output(
+          @pipeline_check_context.text_bound_at(checks, 0).unwrap(),
+        ),
+      ),
       3L,
     )
   }
   // Known null is exact zero, but function output laws are not constant folded.
-  let checks = check_text_bounds(bound_fixture("nfkc(NULL)"), bound_limits()).unwrap()
+  let checks = @pipeline_check_context.check_text_bounds(
+    bound_fixture("nfkc(NULL)"),
+    bound_limits(),
+  ).unwrap()
   assert_eq(
     @bounds.input_origin(
-      @bounds.output_input(text_bound_output(text_bound_at(checks, 0).unwrap())),
+      @bounds.output_input(
+        @pipeline_check_context.text_bound_output(
+          @pipeline_check_context.text_bound_at(checks, 0).unwrap(),
+        ),
+      ),
     ),
     @bounds.KnownValue,
   )
   assert_eq(
-    @bounds.output_bytes(text_bound_output(text_bound_at(checks, 0).unwrap())),
+    @bounds.output_bytes(
+      @pipeline_check_context.text_bound_output(
+        @pipeline_check_context.text_bound_at(checks, 0).unwrap(),
+      ),
+    ),
     0L,
   )
 }
@@ -202,38 +277,50 @@ test "text bounds retain runtime input preflight and never evaluate dynamic leng
 ///|
 test "text bound checks share cumulative limits and reject late static failures" {
   let patterns = bound_fixture("utf8_truncate(nfkc($p), $n)")
-  let checks = check_text_bounds(patterns, bound_limits()).unwrap()
-  let usage = text_bounds_usage(checks)
-  let exact : TextBoundsLimits = {
+  let checks = @pipeline_check_context.check_text_bounds(
+    patterns,
+    bound_limits(),
+  ).unwrap()
+  let usage = @pipeline_check_context.text_bounds_usage(checks)
+  let exact : @pipeline_check_context.TextBoundsLimits = {
     max_work: usage.work,
     max_text_bytes: usage.text_bytes,
   }
-  assert_true(check_text_bounds(patterns, exact) is Ok(_))
   assert_true(
-    check_text_bounds(patterns, { ..exact, max_work: usage.work - 1, })
+    @pipeline_check_context.check_text_bounds(patterns, exact) is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.check_text_bounds(patterns, {
+      ..exact,
+      max_work: usage.work - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    check_text_bounds(patterns, {
+    @pipeline_check_context.check_text_bounds(patterns, {
       ..exact,
       max_text_bytes: usage.text_bytes - 1,
     })
     is Err(BudgetExceeded),
   )
   assert_true(
-    check_text_bounds(patterns, { ..exact, max_work: -1, })
+    @pipeline_check_context.check_text_bounds(patterns, {
+      ..exact,
+      max_work: -1,
+    })
     is Err(InvalidLimits),
   )
   let patterns = bound_fixture("nfkc(NULL)", profile=capacity_profile(false))
   assert_true(
-    check_text_bounds(patterns, bound_limits()) is Err(MissingPolicy(1)),
+    @pipeline_check_context.check_text_bounds(patterns, bound_limits())
+    is Err(MissingPolicy(1)),
   )
   let patterns = bound_fixture(
     "[nfkc(NULL), nfkc('ab')]",
     profile=validation_profile(valid_text_policy()),
   )
   assert_true(
-    check_text_bounds(patterns, bound_limits())
+    @pipeline_check_context.check_text_bounds(patterns, bound_limits())
     is Err(Bounds(_, @bounds.InputCeiling)),
   )
   let patterns = bound_fixture(
@@ -244,7 +331,7 @@ test "text bound checks share cumulative limits and reject late static failures"
     ),
   )
   assert_true(
-    check_text_bounds(patterns, bound_limits())
+    @pipeline_check_context.check_text_bounds(patterns, bound_limits())
     is Err(Bounds(_, @bounds.OutputCeiling)),
   )
   let patterns = bound_fixture(
@@ -255,12 +342,14 @@ test "text bound checks share cumulative limits and reject late static failures"
     ),
   )
   assert_true(
-    check_text_bounds(patterns, bound_limits())
+    @pipeline_check_context.check_text_bounds(patterns, bound_limits())
     is Err(Bounds(_, @bounds.InputCeiling)),
   )
   let patterns = bound_fixture("NULL LIKE 'a%'")
   assert_eq(
-    text_bound_count(check_text_bounds(patterns, bound_limits()).unwrap()),
+    @pipeline_check_context.text_bound_count(
+      @pipeline_check_context.check_text_bounds(patterns, bound_limits()).unwrap(),
+    ),
     0,
   )
 }
@@ -268,11 +357,16 @@ test "text bound checks share cumulative limits and reject late static failures"
 ///|
 test "text bounds retain derived conditional demand without evaluating it" {
   let patterns = bound_fixture("if(TRUE, 'selected', nfkc('unselected'))")
-  let checked = check_text_bounds(patterns, bound_limits()).unwrap()
-  for i in 0..<text_bound_count(checked) {
-    let entry = text_bound_at(checked, i).unwrap()
-    let demand = text_bound_demands(entry)
-    let node = validation_site_requirement(text_bound_site(entry)).obligation.node_index
+  let checked = @pipeline_check_context.check_text_bounds(
+    patterns,
+    bound_limits(),
+  ).unwrap()
+  for i in 0..<@pipeline_check_context.text_bound_count(checked) {
+    let entry = @pipeline_check_context.text_bound_at(checked, i).unwrap()
+    let demand = @pipeline_check_context.text_bound_demands(entry)
+    let node = @pipeline_check_context.validation_site_requirement(
+        @pipeline_check_context.text_bound_site(entry),
+      ).obligation.node_index
     assert_eq(
       @typing.demand_pointer(demand, node, max_bytes=100).unwrap(),
       Some("/if/2"),
@@ -293,16 +387,21 @@ test "scalar substring adds no envelope while a nested profile retains input pre
     text in [
       "substring('abc',0)", "substring('abc',1,-1)", "substring('abc',1,1 / 0)",
     ] {
-    let checks = check_text_bounds(bound_fixture(text), bound_limits()).unwrap()
-    assert_eq(text_bound_count(checks), 0)
+    let checks = @pipeline_check_context.check_text_bounds(
+      bound_fixture(text),
+      bound_limits(),
+    ).unwrap()
+    assert_eq(@pipeline_check_context.text_bound_count(checks), 0)
   }
-  let checks = check_text_bounds(
+  let checks = @pipeline_check_context.check_text_bounds(
     bound_fixture("nfkc(substring(concat('a','bc'),0,2))"),
     bound_limits(),
   ).unwrap()
-  assert_eq(text_bound_count(checks), 3)
+  assert_eq(@pipeline_check_context.text_bound_count(checks), 3)
   for index in 0..<3 {
-    let output = text_bound_output(text_bound_at(checks, index).unwrap())
+    let output = @pipeline_check_context.text_bound_output(
+      @pipeline_check_context.text_bound_at(checks, index).unwrap(),
+    )
     let input = @bounds.output_input(output)
     assert_eq(@bounds.input_origin(input), @bounds.RuntimePreflight)
     assert_eq(@bounds.input_extent(input), (1000L, 4000L))
@@ -316,34 +415,45 @@ test "nested substring preserves profile source limits without inventing its own
     "substring(nfkc($p),1,$n)",
     supplied=Some(cursor("{\"p\":\"é😀\",\"n\":2}")),
   )
-  let checks = check_text_bounds(patterns, bound_limits()).unwrap()
-  assert_eq(text_bound_count(checks), 3)
+  let checks = @pipeline_check_context.check_text_bounds(
+    patterns,
+    bound_limits(),
+  ).unwrap()
+  assert_eq(@pipeline_check_context.text_bound_count(checks), 3)
   for i in 0..<3 {
-    let child = text_bound_at(checks, i).unwrap()
-    assert_eq(@bounds.output_bytes(text_bound_output(child)), 144L)
-    assert_eq(text_bound_input_parameter(child).unwrap().name, "p")
+    let child = @pipeline_check_context.text_bound_at(checks, i).unwrap()
     assert_eq(
-      @bounds.input_origin(@bounds.output_input(text_bound_output(child))),
+      @bounds.output_bytes(@pipeline_check_context.text_bound_output(child)),
+      144L,
+    )
+    assert_eq(
+      @pipeline_check_context.text_bound_input_parameter(child).unwrap().name,
+      "p",
+    )
+    assert_eq(
+      @bounds.input_origin(
+        @bounds.output_input(@pipeline_check_context.text_bound_output(child)),
+      ),
       @bounds.KnownValue,
     )
   }
-  let usage = text_bounds_usage(checks)
+  let usage = @pipeline_check_context.text_bounds_usage(checks)
   assert_true(
-    check_text_bounds(patterns, {
+    @pipeline_check_context.check_text_bounds(patterns, {
       max_work: usage.work,
       max_text_bytes: usage.text_bytes,
     })
     is Ok(_),
   )
   assert_true(
-    check_text_bounds(patterns, {
+    @pipeline_check_context.check_text_bounds(patterns, {
       max_work: usage.work - 1,
       max_text_bytes: usage.text_bytes,
     })
     is Err(BudgetExceeded),
   )
   assert_true(
-    check_text_bounds(patterns, {
+    @pipeline_check_context.check_text_bounds(patterns, {
       max_work: usage.work,
       max_text_bytes: usage.text_bytes - 1,
     })
@@ -353,10 +463,15 @@ test "nested substring preserves profile source limits without inventing its own
     text in [
       "nfkc(substring('abc',0,2))", "if(FALSE,nfkc(substring('abc',1,-1)),'safe')",
     ] {
-    let checks = check_text_bounds(bound_fixture(text), bound_limits()).unwrap()
-    assert_eq(text_bound_count(checks), 3)
+    let checks = @pipeline_check_context.check_text_bounds(
+      bound_fixture(text),
+      bound_limits(),
+    ).unwrap()
+    assert_eq(@pipeline_check_context.text_bound_count(checks), 3)
     for i in 0..<3 {
-      let output = text_bound_output(text_bound_at(checks, i).unwrap())
+      let output = @pipeline_check_context.text_bound_output(
+        @pipeline_check_context.text_bound_at(checks, i).unwrap(),
+      )
       assert_eq(@bounds.input_extent(@bounds.output_input(output)), (3L, 3L))
       assert_eq(@bounds.output_bytes(output), 216L)
     }
@@ -365,7 +480,7 @@ test "nested substring preserves profile source limits without inventing its own
     text in [
       "substring(nfkc($p),1,$n)", "nfkc(substring($p,1,$n))", "if(FALSE,nfkc(substring($p,1,-1)),'safe')",
     ] {
-    let checks = check_text_bounds(
+    let checks = @pipeline_check_context.check_text_bounds(
       bound_fixture(text, profile=capacity_profile(false)),
       bound_limits(),
     )

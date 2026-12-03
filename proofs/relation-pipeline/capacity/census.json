@@ -133,16 +133,16 @@
         "row_sources": "Array[BindingRowSource]",
         "stepped_metadata": "Bool",
         "metadata_projection": "@lower.PreparedProjection?",
-        "metadata_projection_field": "Int",
-        "metadata_binding": "Int",
-        "metadata_offset": "Int",
+        "metadata_projection_field": "Int32",
+        "metadata_binding": "Int32",
+        "metadata_offset": "Int32",
         "metadata_lookup": "RowMetadataLookup?",
         "name_charge": "RowNameCharge?",
-        "term_column": "Int?",
+        "term_column": "Int32?",
         "json_path": "@lower.PreparedJsonPick?",
         "metadata_source": "@schema.FieldName?",
-        "metadata_generated_field": "Int",
-        "metadata_generated_seen": "Int",
+        "metadata_generated_field": "Int32",
+        "metadata_generated_seen": "Int32",
         "bindings": "@lower.PreparedBindings?",
         "unique_keys": "@lower.PreparedUniqueKeys?",
         "port": "TrustedOutputPort[Unit]?",
@@ -169,10 +169,10 @@
       "fieldTypes": {
         "names": "Array[String]",
         "input_bindings": "Array[ProducerBindingIdentity]",
-        "bytes": "Int",
-        "phase": "Int",
-        "column": "Int",
-        "offset": "Int",
+        "bytes": "Int32",
+        "phase": "Int32",
+        "column": "Int32",
+        "offset": "Int32",
         "closed": "Bool"
       }
     },
@@ -241,8 +241,8 @@
       "fieldTypes": {
         "name": "String",
         "workspace": "RowWorkspace",
-        "offset": "Int",
-        "bytes": "Int",
+        "offset": "Int32",
+        "bytes": "Int32",
         "closed": "Bool"
       }
     },
@@ -261,8 +261,8 @@
         "schema": "@schema.Schema",
         "name": "@schema.FieldName",
         "workspace": "RowWorkspace",
-        "column": "Int",
-        "offset": "Int",
+        "column": "Int32",
+        "offset": "Int32",
         "closed": "Bool"
       }
     },
@@ -275,7 +275,7 @@
       ],
       "fieldTypes": {
         "values": "Array[Field]",
-        "name_bytes": "Int"
+        "name_bytes": "Int32"
       }
     },
     {
@@ -291,7 +291,7 @@
         "representation": "Representation",
         "all_required": "Bool",
         "qualified": "Bool",
-        "name_bytes": "Int"
+        "name_bytes": "Int32"
       }
     }
   ],

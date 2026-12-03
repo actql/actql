@@ -9,9 +9,9 @@ pub struct AnalyticAggregateSource {
 ///|
 pub fn unit_analytic_aggregate_source_at(
   program : CheckedProgram,
-  stage : Int,
-  step : Int,
-  index : Int,
+  stage : Int32,
+  step : Int32,
+  index : Int32,
 ) -> AnalyticAggregateSource? {
   guard program.units.get(stage) is Some(unit) &&
     unit_operation_source(unit, unit.pipeline, step) is Some(location) &&
@@ -33,7 +33,7 @@ pub fn unit_analytic_aggregate_source_at(
 ///|
 pub fn analytic_aggregate_subject(
   source : AnalyticAggregateSource,
-  max_work : Int,
+  max_work : Int32,
 ) -> String raise UnitBuildFailure {
   let budget = IdentityBudget::{ work: max_work, bytes: 0, nodes: 0, depth: 0, }
   analytic_aggregate_subject_with_budget(source, budget)

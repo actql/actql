@@ -143,8 +143,8 @@ fn NativeLocalHostConnection::check_initial_signing_grant_original_locked(
   self : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
   expected_run : String,
-  capture? : NativeLocalJournalCapture? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard original.grant is SigningGrant(grant) else { return Err(CustodyLost) }
   match
@@ -245,7 +245,7 @@ fn local_initial_signing_grant_original_locked(
   operation_id : String,
   sampled_at : Int64,
   earlier_valid_until : Int64?,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeLocalGrantOriginal, NativeClientRunJournalIssue] {
   let host = key.original.host
   if InitialReviewerKey(key).require_signing_key_scope(scope) is Err(_) {

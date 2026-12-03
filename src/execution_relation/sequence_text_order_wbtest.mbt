@@ -1,6 +1,6 @@
 ///|
 test "sequence identity sort yields inside a long equal Text prefix" {
-  let mut prior_work : Int? = None
+  let mut prior_work : Int32? = None
   for quantum in [1, 7] {
     let (_, execution, input) = bounded_sequence_fixture(text_keys=true)
     let state = bounded_sequence_match_state(execution)
@@ -201,7 +201,7 @@ test "sequence comparison fixes byte work and pending cursor workspace" {
       )
     }
     state.control.remaining = work
-    let mut result : Result[Int?, RowIssue] = Ok(None)
+    let mut result : Result[Int32?, RowIssue] = Ok(None)
     for _ in 0..<2000 {
       result = bounded_sequence_compare_identity(state, 0, 1)
       if !(result is Ok(None)) {

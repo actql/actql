@@ -20,8 +20,8 @@ fn cancellation_delivery_can_retire(
 
 ///|
 fn cancellation_delivery_from_codes(
-  execution : Int,
-  cleanup : Int,
+  execution : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
 ) -> Bool {

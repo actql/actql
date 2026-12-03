@@ -93,7 +93,7 @@ fn content_role_contract(
 }
 
 ///|
-fn file_content_profile_fields() -> Int {
+fn file_content_profile_fields() -> Int32 {
   6
 }
 

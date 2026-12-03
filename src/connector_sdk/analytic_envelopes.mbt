@@ -2,7 +2,7 @@
 /// Connector enforcement declaration for one exact analytic occurrence.
 /// These are logical checked ceilings, not physical allocation estimates.
 pub struct AnalyticEnvelope {
-  step : Int
+  step : Int32
   input_wire_bytes : Int64
   output_wire_bytes : Int64
   partition_wire_bytes : Int64
@@ -12,7 +12,7 @@ pub struct AnalyticEnvelope {
 
 ///|
 pub fn analytic_envelope(
-  step : Int,
+  step : Int32,
   input_wire_bytes : Int64,
   output_wire_bytes : Int64,
   partition_wire_bytes : Int64,
@@ -38,7 +38,7 @@ pub fn analytic_envelope(
 }
 
 ///|
-pub fn analytic_envelope_step(value : AnalyticEnvelope) -> Int {
+pub fn analytic_envelope_step(value : AnalyticEnvelope) -> Int32 {
   value.step
 }
 
@@ -72,7 +72,7 @@ pub fn analytic_envelope_output_rows(value : AnalyticEnvelope) -> Int64 {
 ///|
 fn snapshot_analytic_envelopes(
   supplied : Array[AnalyticEnvelope],
-  step_count : Int,
+  step_count : Int32,
 ) -> Array[AnalyticEnvelope]? {
   if step_count < 0 {
     return None
@@ -95,7 +95,7 @@ fn snapshot_analytic_envelopes(
 ///|
 fn find_analytic_envelope(
   values : Array[AnalyticEnvelope],
-  step : Int,
+  step : Int32,
 ) -> AnalyticEnvelope? {
   for value in values {
     if value.step == step {

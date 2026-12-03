@@ -34,10 +34,13 @@ type CommonEffectPublicationBindings = Readonly<{
     memberReceiptWires: unknown, maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
   strategyIssueEffectSetApplyReceiptFromMembers(preview: unknown, memberReceiptWires: unknown,
     replayed: unknown, maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
-  strategyIssueEffectfulFinalRunReceipt(runDefinition: unknown, invocation: unknown,
-    definitions: unknown, artifacts: unknown, manifest: unknown, computationReceipt: unknown,
-    capturedRun: unknown, preview: unknown, setReceiptWire: string, memberReceiptWires: unknown,
-    maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
+  strategyIssueEffectfulFinalRunReceipt(prepare: (
+    issue: (runDefinition: unknown, invocation: unknown, definitions: unknown, artifacts: unknown,
+      manifest: unknown, computationReceipt: unknown, capturedRun: unknown, preview: unknown,
+      setWire: string, memberWires: readonly string[], maxWireBytes: number, maxNodes: number,
+      maxDepth: number) => unknown,
+    build: (count: number, at: (index: number) => unknown) => unknown,
+  ) => unknown): unknown;
 }>;
 
 type EffectPublicationPorts = Readonly<{
@@ -201,14 +204,17 @@ export function createEffectPublicationControls(moon: CommonEffectPublicationBin
         throw new TypeError('Foreign Effect computation Preview');
       }
       const prepared = recoveredEffectCaptures.get(chain.capturedRun as object);
-      return inspect(checked(prepared === undefined ? moon.strategyIssueEffectfulFinalRunReceipt(
-        token(chain.runDefinition), token(chain.invocation),
-        chain.definitions.map(token), chain.artifacts.map(token),
-        token(chain.manifest), token(chain.computationReceipt),
-        token(chain.capturedRun), ownedPreview, receipts.setWire,
-        receipts.memberWires, limits.maxWireBytes, limits.maxNodes,
-        limits.maxDepth,
-      ) : moon.clientProgramIssuePreparedEffectfulFinalRunReceipt(
+      return inspect(checked(prepared === undefined ? moon.strategyIssueEffectfulFinalRunReceipt((issue, build) => {
+        const project = (values: readonly unknown[]) => build(values.length, index => token(values[index]));
+        return issue(
+          token(chain.runDefinition), token(chain.invocation),
+          project(chain.definitions), project(chain.artifacts),
+          token(chain.manifest), token(chain.computationReceipt),
+          token(chain.capturedRun), ownedPreview, receipts.setWire,
+          receipts.memberWires, limits.maxWireBytes, limits.maxNodes,
+          limits.maxDepth,
+        );
+      }) : moon.clientProgramIssuePreparedEffectfulFinalRunReceipt(
         token(chain.runDefinition), token(chain.invocation),
         chain.definitions.map(token), chain.artifacts.map(token),
         token(chain.manifest), token(chain.computationReceipt),

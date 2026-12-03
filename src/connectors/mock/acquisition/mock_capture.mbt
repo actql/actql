@@ -5,8 +5,8 @@ struct MockQueryObservation {
   records : MockQueryRecords
   document : @encode.EncodedDocument
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -63,7 +63,9 @@ pub fn mock_query_observation_cid(value : MockQueryObservation) -> String {
 }
 
 ///|
-pub fn mock_query_observation_usage(value : MockQueryObservation) -> (Int, Int) {
+pub fn mock_query_observation_usage(
+  value : MockQueryObservation,
+) -> (Int32, Int32) {
   (value.bytes, value.nodes)
 }
 
@@ -75,7 +77,7 @@ pub fn bind_captured_query_input(
   attempt : MockQueryAttempt,
   observation : MockQueryObservation,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
 ) -> Result[@execution.BoundProducerInput, MockEvidenceIssue] {
   match verify_mock_query_records(issuer, attempt, observation.records) {

@@ -1,5 +1,5 @@
 ///|
-fn nest_scale_sample(count : Int) -> (Int, Int) raise {
+fn nest_scale_sample(count : Int32) -> (Int32, Int32) raise {
   let generated = nest_sequence(1)
   guard @lower.sequence_step(generated.sequence, 2)
     is Some(@lower.NestStep(kernel)) else {
@@ -99,9 +99,9 @@ test "nest metadata construction follows the exact workspace reservation" {
 
 ///|
 fn nest_empty_workspace_attempt(
-  limit : Int,
-  work_limit? : Int = 100000,
-) -> (Result[Unit, RowIssue], Int, Int) raise {
+  limit : Int32,
+  work_limit~ : Int32 = 100000,
+) -> (Result[Unit, RowIssue], Int32, Int32) raise {
   let generated = nest_sequence(1)
   guard @lower.sequence_step(generated.sequence, 2)
     is Some(@lower.NestStep(kernel)) else {

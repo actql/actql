@@ -80,10 +80,10 @@ test "typed NEAREST keeps the four Relation and Vectors operand combinations" {
       "METRIC dot K 2 KEEP (c.label) AS hit",
     )
     assert_eq(
-      semantic(actual).split("\"to_vectors\":{").length(),
+      semantic(actual).split("\"to_vectors\":{").count(),
       vector_builds + 1,
     )
-    assert_eq(semantic(actual).split("\"nearest\":{").length(), 2)
+    assert_eq(semantic(actual).split("\"nearest\":{").count(), 2)
     assert_true(semantic(actual).contains("\"cardinality\":\"many_to_one\""))
     match
       @check.check_parsed(
@@ -155,7 +155,7 @@ test "Vectors NEAREST permits exact role restatement and a normal output tail" {
   assert_true(
     removed
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
     ),
   )
 }
@@ -178,9 +178,9 @@ test "normalized Vectors and repeated operand occurrences keep original roles" {
   let actual = nearest_carrier_role_program(
     "WITH qv AS (FROM queries |> to_vectors(id: request_id, vector: embedding)) FROM qv |> normalize_vectors() |> NEAREST qv AS c METRIC dot K 1 AS hit",
   )
-  assert_eq(semantic(actual).split("\"values\":{").length(), 2)
-  assert_eq(semantic(actual).split("\"to_vectors\":{").length(), 2)
-  assert_eq(semantic(actual).split("\"normalize_vectors\":true").length(), 2)
+  assert_eq(semantic(actual).split("\"values\":{").count(), 2)
+  assert_eq(semantic(actual).split("\"to_vectors\":{").count(), 2)
+  assert_eq(semantic(actual).split("\"normalize_vectors\":true").count(), 2)
   match
     @check.check_parsed(
       actual,

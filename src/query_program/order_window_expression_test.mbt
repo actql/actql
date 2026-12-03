@@ -26,7 +26,7 @@ test "independent ORDER window Program passes the ordinary checker" {
 
 ///|
 test "SQL ORDER window matches the independent complete Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT id FROM orders ORDER BY ROW_NUMBER() OVER (ORDER BY amount DESC, id) DESC",
       syntax_limits(),
@@ -39,7 +39,7 @@ test "SQL ORDER window matches the independent complete Program" {
 
 ///|
 fn checked_order_window(text : String) -> String raise {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     values_context(),
     construction_limits(),
@@ -68,7 +68,7 @@ test "ORDER STRING_AGG preserves common collection ceiling in SQL Pipe and set s
       "SELECT id FROM orders UNION ALL SELECT id FROM orders ORDER BY " + call,
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
-    let actual = compile(query, values_context(), {
+    let actual = @query_program.compile(query, values_context(), {
       ..construction_limits(),
       max_collection_bytes: 17L,
     }).unwrap()
@@ -88,7 +88,7 @@ test "ORDER STRING_AGG preserves common collection ceiling in SQL Pipe and set s
     }
     for bound in [0L, -1L, 9007199254740992L] {
       assert_true(
-        compile(query, values_context(), {
+        @query_program.compile(query, values_context(), {
           ..construction_limits(),
           max_collection_bytes: bound,
         })
@@ -104,7 +104,7 @@ test "ORDER windows consume evaluated SELECT aliases in arguments and OVER keys"
   let text = checked_order_window(
     "SELECT id, -amount AS amount FROM orders ORDER BY ROW_NUMBER() OVER (ORDER BY amount, id) DESC",
   )
-  assert_eq(text.split("\"negate\":").length() - 1, 1)
+  assert_eq(text.split("\"negate\":").count() - 1, 1)
   assert_true(text.contains("\"field\":\"aql_order_alias_4\""))
   assert_true(text.contains("{\"amount\":\"aql_order_alias_4\"}"))
   for
@@ -150,7 +150,7 @@ test "set ORDER windows run after combination over output columns" {
       "SELECT a AS x, b FROM left_rows UNION DISTINCT SELECT c AS y, d FROM right_rows ORDER BY -ROW_NUMBER() OVER (ORDER BY x, b)",
       "WITH chosen AS (SELECT a, b FROM left_rows UNION ALL SELECT c, d FROM right_rows ORDER BY ROW_NUMBER() OVER (ORDER BY a, b) DESC) SELECT a, b FROM chosen",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       set_context(),
       construction_limits(),
@@ -178,7 +178,7 @@ test "ORDER windows reject nested SELECT window aliases at the intended boundary
       "SELECT ROW_NUMBER() OVER (ORDER BY id) AS n FROM orders ORDER BY LAG(n) OVER (ORDER BY id)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -199,10 +199,10 @@ test "ORDER windows reject DISTINCT-owned calls and named windows precisely" {
     is Err(
       {
         issue: @query.Syntax(
-          "Analytic ORDER BY is not allowed after SELECT DISTINCT"
+          "Analytic ORDER BY is not allowed after SELECT DISTINCT",
         ),
         ..
-      }
+      },
     ),
   )
   assert_true(
@@ -211,11 +211,11 @@ test "ORDER windows reject DISTINCT-owned calls and named windows precisely" {
       syntax_limits(),
     )
     is Err(
-      { issue: @query.Syntax("Named window is not allowed in ORDER BY"), .. }
+      { issue: @query.Syntax("Named window is not allowed in ORDER BY"), .. },
     ),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM orders |> SELECT id |> ORDER BY ROW_NUMBER() OVER (ORDER BY amount)",
         syntax_limits(),

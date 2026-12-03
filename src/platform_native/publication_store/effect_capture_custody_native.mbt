@@ -393,9 +393,9 @@ pub fn Store::prepare_effect_preview_custody(
   store_authority : String,
   crypto : @signature.Library,
   key : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectPreviewCustody, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     self.prepare_effect_preview_custody_in_scope(
@@ -414,9 +414,9 @@ fn Store::prepare_effect_preview_custody_in_scope(
   store_authority : String,
   crypto : @signature.Library,
   key : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectPreviewCustody, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -475,9 +475,9 @@ pub fn Store::restore_effect_preview_custody(
   store_authority : String,
   crypto : @signature.Library,
   key : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectPreviewCustody, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     self.restore_effect_preview_custody_in_scope(
@@ -496,9 +496,9 @@ fn Store::restore_effect_preview_custody_in_scope(
   store_authority : String,
   crypto : @signature.Library,
   key : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectPreviewCustody, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -1116,7 +1116,7 @@ pub fn Store::effect_checkpoint_restore_construction(
             owned_utf16_units: e.owned_utf16_units + f.owned_utf16_units,
             owned_wire_bytes: e.owned_wire_bytes + f.owned_wire_bytes,
           },
-          envelope_bytes: Int::max(
+          envelope_bytes: Int32::max(
             continuation.envelope_bytes,
             checkpoint_layout.envelope_bytes,
           ),
@@ -1135,7 +1135,7 @@ pub fn Store::restore_confirmed_effect_checkpoint_custody(
   store_authority : String,
   crypto : @signature.Library,
   key : Bytes,
-  continuation_extent? : @sqlite.NativeJournalHeader? = None,
+  continuation_extent~ : @sqlite.NativeJournalHeader? = None,
 ) -> Result[EffectCheckpointCustody, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     self.restore_confirmed_effect_checkpoint_custody_in_scope(
@@ -1285,8 +1285,8 @@ fn[T] Store::restore_confirmed_effect_checkpoint_custody_in_scope(
     EffectCheckpointCustody,
     (@checkpoint.PersistedCheckpoint, String),
   ) -> T,
-  continuation_extent? : @sqlite.NativeJournalHeader? = None,
-  fixed_snapshot? : Bool = false,
+  continuation_extent~ : @sqlite.NativeJournalHeader? = None,
+  fixed_snapshot~ : Bool = false,
 ) -> Result[T, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()

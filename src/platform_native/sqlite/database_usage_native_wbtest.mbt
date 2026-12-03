@@ -58,7 +58,7 @@ test "database usage observes all physical namespaces and byte lengths without c
 #borrow(database)
 extern "C" fn usage_test_lose_commit_reply(
   database : Database,
-  count : Int,
+  count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 
 ///|

@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct CatalogConstructionGeometry {
-  catalogs : Int
-  indexed_members : Int
-  body_nodes : Int
-  max_nodes : Int
-  max_fields : Int
-} derive(Eq, Debug)
+  catalogs : Int32
+  indexed_members : Int32
+  body_nodes : Int32
+  max_nodes : Int32
+  max_fields : Int32
+}
 
 ///|
 /// Four section measurements and original disjoint member geometry only. No
@@ -24,8 +25,8 @@ pub fn observe_catalog_construction_geometry(
   let mut fields = 0
   for entry in environment.sections[position(ConnectorCatalogs)] {
     nodes += entry.nodes
-    largest = Int::max(largest, entry.nodes)
-    fields = Int::max(fields, @decode.object_length(entry.cursor).unwrap())
+    largest = Int32::max(largest, entry.nodes)
+    fields = Int32::max(fields, @decode.object_length(entry.cursor).unwrap())
   }
   {
     catalogs: count,

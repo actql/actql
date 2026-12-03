@@ -131,8 +131,8 @@ test "staged binding never lets missing entries mask supplied refusal or change 
         @parameter_binding.ParameterIssue(
           @parameter_binding.NumericConstraint,
           ..
-        )
-      )
+        ),
+      ),
     ),
   )
   assert_true(
@@ -151,8 +151,8 @@ test "staged binding never lets missing entries mask supplied refusal or change 
     is Err(
       @parameter_binding.BindingInput(
         @parameter_binding.Default,
-        @parameter_binding.ParameterIssue(kind, path~, span~)
-      )
+        @parameter_binding.ParameterIssue(kind, path~, span~),
+      ),
     ) else {
     fail("original selected default budget refusal")
   }
@@ -199,8 +199,8 @@ test "binding Header preserves closed supplied shape empty and invalid limits be
     is Err(
       @parameter_binding.BindingInput(
         @parameter_binding.Supplied,
-        @parameter_binding.Decode({ kind: @decode.UnknownField, .. })
-      )
+        @parameter_binding.Decode({ kind: @decode.UnknownField, .. }),
+      ),
     ),
   )
   assert_true(

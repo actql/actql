@@ -47,7 +47,7 @@ test "public retained filter fixture exposes its actual long Text scanning quant
 
 ///|
 test "public retained filter preserves logical work across Host polling quanta" {
-  let mut prior : (Int, Int64)? = None
+  let mut prior : (Int32, Int64)? = None
   for quantum in [1, 7, 256] {
     let (_, execution, input) = bounded_binding_rows_fixture(
       "[{\"id\":1,\"tag\":\"" + String::make(256, 'g') + "\"}]",

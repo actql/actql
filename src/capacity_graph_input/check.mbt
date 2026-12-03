@@ -1,32 +1,34 @@
 ///|
 /// Graph input measures, independent of downstream application aggregation.
+#derive(Eq, Debug)
 pub(all) enum Measure {
   Nodes
   Edges
-} derive(Eq, Debug)
-
-///|
-pub(all) struct Limits {
-  max_work : Int
-  max_name_bytes : Int
 }
 
 ///|
+pub(all) struct Limits {
+  max_work : Int32
+  max_name_bytes : Int32
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
   MissingMixedClosure
   UnknownInput(String)
   WrongCarrier(String)
-  UnsupportedEnforcedLaw(Int)
-  MissingMeasure(Int, Measure)
-  DuplicateMeasure(Int, Measure)
-  SubjectMismatch(Int)
-  UnsupportedCandidate(Int, Int)
-  CandidateScopeMismatch(Int, Int)
-  UnconsumedLimits(Int)
-  ForeignDependency(Int)
-} derive(Eq, Debug)
+  UnsupportedEnforcedLaw(Int32)
+  MissingMeasure(Int32, Measure)
+  DuplicateMeasure(Int32, Measure)
+  SubjectMismatch(Int32)
+  UnsupportedCandidate(Int32, Int32)
+  CandidateScopeMismatch(Int32, Int32)
+  UnconsumedLimits(Int32)
+  ForeignDependency(Int32)
+}
 
 ///|
 struct GraphInputs {
@@ -35,9 +37,9 @@ struct GraphInputs {
   policy : @policy.Policy
   bindings : Array[(@wire.LimitClaim?, @wire.LimitClaim?)]
   witnesses : Array[(@wire.WireWitness?, @wire.WireWitness?)]
-  work : Int
-  names : Int
-  remaining : Int
+  work : Int32
+  names : Int32
+  remaining : Int32
   dependencies : Array[GraphInputs]
 }
 
@@ -49,7 +51,7 @@ pub fn check(
   sources : @host.HostSources,
   policy : @policy.Policy,
   limits : Limits,
-  producers? : Array[GraphInputs] = [],
+  producers~ : Array[GraphInputs] = [],
 ) -> Result[GraphInputs, Issue] {
   if limits.max_work < 0 || limits.max_name_bytes < 0 {
     return Err(InvalidLimits)
@@ -88,7 +90,7 @@ pub fn check(
     guard matched is Some(producer) else { return Err(ForeignDependency(i)) }
     dependencies.push(producer)
   }
-  let inputs : Map[String, Int] = Map([])
+  let inputs : Map[String, Int32] = Map([])
   let bindings : Array[(@wire.LimitClaim?, @wire.LimitClaim?)] = Array::make(
     n,
     (None, None),
@@ -198,12 +200,12 @@ pub fn check(
 }
 
 ///|
-pub fn dependency_count(v : GraphInputs) -> Int {
+pub fn dependency_count(v : GraphInputs) -> Int32 {
   v.dependencies.length()
 }
 
 ///|
-pub fn dependency_at(v : GraphInputs, index : Int) -> GraphInputs? {
+pub fn dependency_at(v : GraphInputs, index : Int32) -> GraphInputs? {
   v.dependencies.get(index)
 }
 
@@ -228,7 +230,7 @@ pub fn check_complete(
 }
 
 ///|
-pub fn unconsumed_limit_count(v : GraphInputs) -> Int {
+pub fn unconsumed_limit_count(v : GraphInputs) -> Int32 {
   v.remaining
 }
 
@@ -250,7 +252,7 @@ pub fn selected_policy(v : GraphInputs) -> @policy.Policy {
 ///|
 pub fn input_limit(
   v : GraphInputs,
-  input : Int,
+  input : Int32,
   measure : Measure,
 ) -> @wire.LimitClaim? {
   match v.bindings.get(input) {
@@ -260,7 +262,7 @@ pub fn input_limit(
 }
 
 ///|
-pub fn usage(v : GraphInputs) -> (Int, Int) {
+pub fn usage(v : GraphInputs) -> (Int32, Int32) {
   (v.work, v.names)
 }
 
@@ -269,14 +271,14 @@ pub fn usage(v : GraphInputs) -> (Int, Int) {
 /// Construction does not execute its unit-preflight enforcement obligation.
 struct InputBound {
   owner : GraphInputs
-  input : Int
+  input : Int32
   witness : @wire.WireWitness
 }
 
 ///|
 pub fn input_bound(
   v : GraphInputs,
-  input : Int,
+  input : Int32,
   measure : Measure,
 ) -> InputBound? {
   v.witnesses
@@ -296,7 +298,7 @@ pub fn bound_owner(v : InputBound) -> GraphInputs {
 }
 
 ///|
-pub fn bound_input(v : InputBound) -> Int {
+pub fn bound_input(v : InputBound) -> Int32 {
   v.input
 }
 

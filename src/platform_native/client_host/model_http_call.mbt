@@ -175,8 +175,8 @@ pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read
   provider_id : String,
   response_profile_cid : String,
   limits : @environment.ModelTaskLimits,
-  execution_file? : String? = None,
-  policy_file? : String? = None,
+  execution_file~ : String? = None,
+  policy_file~ : String? = None,
 ) -> Result[NativeModelHttpConfiguration, NativeClientModelHttpIssue] {
   self
   .with_current_adoption_material_in_original_read((host, _, operations) => {
@@ -198,7 +198,7 @@ pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read
           record_headers: 3L,
           reference_slots: 2L,
           scalar_words: 0L,
-          owned_utf16_units: Int::min(256, file.body.length()).to_int64(),
+          owned_utf16_units: Int32::min(256, file.body.length()).to_int64(),
           owned_wire_bytes: 0L,
         },
         setting_working,
@@ -338,7 +338,7 @@ pub fn NativeLocalJournalCapture::read_model_http_configuration_in_original_read
       is Some(defaults_working) &&
       @host.client_model_provider_defaults_retained_bound(
         p,
-        Int::min(p, bodies.max_nodes),
+        Int32::min(p, bodies.max_nodes),
         16384,
       )
       is Some(defaults_retained) else {
@@ -472,7 +472,7 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
   configuration : NativeModelHttpConfiguration,
   occurrence : @host.ClientInferOccurrence,
   limits : @environment.ModelTaskLimits,
-  original? : NativeModelHttpExecution? = None,
+  original~ : NativeModelHttpExecution? = None,
 ) -> Result[NativeModelHttpExecution, NativeClientModelHttpIssue] {
   guard physical_equal(configuration.capture, self) &&
     @host.client_infer_occurrence_model_task_cid(occurrence) ==
@@ -639,7 +639,7 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
   prepared : NativeModelHttpExecution,
   occurrence : @host.ClientInferOccurrence,
   limits : @environment.Limits,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue] {
   let configuration = prepared.configuration
   let execution = prepared.contract
@@ -872,7 +872,7 @@ pub fn NativeModelHttpInstallation::start_model_http_preflight(
   self : NativeModelHttpInstallation,
   request : @model.ModelRequest,
   quantities : @resources.QuantityAmounts,
-  max_frames : Int,
+  max_frames : Int32,
   retain : (NativeClientModelHttpPlan) -> Unit,
 ) -> Result[@model.ModelRequestPreflight, @model.ModelExecutionIssue] {
   let projection = match
@@ -924,8 +924,8 @@ fn native_model_http_projection_issue(
 pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
   self : NativeLocalJournalCapture,
   ca_path : String,
-  connect_timeout_ms : Int,
-  operation_timeout_ms : Int,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
   handoff : NativeClientModelHttpPlan,
   raw_registration : @host.ClientModelRawCaptureRegistration,
   expires_at : Int64,

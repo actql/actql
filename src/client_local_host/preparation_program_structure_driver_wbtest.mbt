@@ -2,9 +2,9 @@
 fn structure_original_fixture(
   wire : String,
 ) -> (
-  ClientProgramJsonPreparation[Array[String], Array[Int]],
+  ClientProgramJsonPreparation[Array[String], Array[Int32]],
   @resources.Ledger,
-  @resources.PreparationCapacity[Array[String], Array[Int]],
+  @resources.PreparationCapacity[Array[String], Array[Int32]],
   Array[String],
 ) raise {
   let ledger = @resources.create_ledger({
@@ -16,7 +16,7 @@ fn structure_original_fixture(
     execution_bytes: 10000000L,
   }).unwrap()
   let input = [wire]
-  let capacity : @resources.PreparationCapacity[Array[String], Array[Int]] = @resources.reserve_preparation_capacity(
+  let capacity : @resources.PreparationCapacity[Array[String], Array[Int32]] = @resources.reserve_preparation_capacity(
     ledger,
     input,
     73L,

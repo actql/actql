@@ -1,10 +1,11 @@
 ///|
 /// Input admission limits and semantic preparation limits measure different
 /// resources. Reusing an admitted Program does not repeat input admission.
+#derive(Eq, Debug)
 pub(all) struct CheckLimits {
   input : @syntax.Limits
   compilation : CompileLimits
-} derive(Eq, Debug)
+}
 
 ///|
 // Configuration owns exact admitted handles. It is not an admitted execution
@@ -29,12 +30,12 @@ pub fn checking_environment(
   wire : @environment.WireEnvironment,
   expression_profiles : @context.ExpressionProfiles,
   operation_profiles : @context.PureOperationProfiles,
-  numeric_profile? : @numeric.Profile? = None,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  text_rank? : @environment.SelectedTextRankProfile? = None,
-  graph? : Bool = false,
-  model_tasks? : @environment.ModelTasks? = None,
-  request_value_policies? : Array[HostRequestValuePolicyEvidence] = [],
+  numeric_profile~ : @numeric.Profile? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  text_rank~ : @environment.SelectedTextRankProfile? = None,
+  graph~ : Bool = false,
+  model_tasks~ : @environment.ModelTasks? = None,
+  request_value_policies~ : Array[HostRequestValuePolicyEvidence] = [],
 ) -> CheckEnvironment {
   {
     wire,
@@ -161,8 +162,8 @@ pub fn check_parsed(
   environment : CheckEnvironment,
   supplied : @decode.Cursor?,
   limits : CheckLimits,
-  source_catalog? : PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  source_catalog~ : PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> CheckOutcome {
   check_parsed_with_evidence(
     program,
@@ -183,8 +184,8 @@ pub fn check_document(
   environment : CheckEnvironment,
   supplied : @decode.Cursor?,
   limits : CheckLimits,
-  format? : @syntax.Format = Auto,
-  source_path? : String = "<memory>",
+  format~ : @syntax.Format = Auto,
+  source_path~ : String = "<memory>",
 ) -> CheckOutcome {
   check_document_with_evidence(
     document,
@@ -206,8 +207,8 @@ pub fn check_document_with_evidence(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : CheckLimits,
-  format? : @syntax.Format = Auto,
-  source_path? : String = "<memory>",
+  format~ : @syntax.Format = Auto,
+  source_path~ : String = "<memory>",
 ) -> CheckOutcome {
   if !compile_limits_valid(limits.compilation) {
     return rejected(InvalidLimits)

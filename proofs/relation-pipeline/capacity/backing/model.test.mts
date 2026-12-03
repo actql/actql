@@ -24,18 +24,18 @@ test('slot admission rejects whole-target substitution and unsupported byte inte
   const c = { highWater: 9, initialCapacity: 0 };
   assert.equal(admitObservation('native', 'native', c, f).slots, '16');
   assert.throws(() => admitObservation('wasm', 'native', c, f));
-  assert.throws(() => admitObservation('js', 'js', c, f));
+  assert.equal(admitObservation('js', 'js', c, f).slots, '16');
+  assert.throws(() => admitObservation('other', 'other', c, f));
   assert.throws(() => admitObservation('native', 'native', c, { ...f, allocationBytes: true }));
   assert.throws(() => admitObservation('native', 'native', c, { ...f, capacity: 19 }));
   assert.throws(() => admitObservation('native', 'native', c, { ...f, highWater: 100, capacity: 64 }));
 });
 test('source correspondence requires the installed core, not just a compiler version string', () => {
-  const pin: Parameters<typeof checkCore>[1] = JSON.parse(readFileSync(new URL('../../../../toolchain.json', import.meta.url), 'utf8'));
   const core = process.env.MOON_HOME && process.env.MOON_HOME + '/lib/core';
   assert(core, 'Use the repository-pinned MOON_HOME');
-  checkCore(core, pin);
-  for (const changed of ['arraycore_nonjs.mbt', 'linked_hash_map.mbt']) {
-    assert.throws(() => checkCore(core, pin, path => path.endsWith(changed)
+  checkCore(core);
+  for (const changed of ['array.mbt', 'arrayview.mbt', 'uninitialized_array.mbt', 'linked_hash_map.mbt', 'deprecated.mbt']) {
+    assert.throws(() => checkCore(core, path => path.endsWith(changed)
       ? Buffer.from('unreviewed growth rule') : readFileSync(path)));
   }
 });

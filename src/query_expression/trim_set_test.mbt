@@ -45,12 +45,20 @@ test "trim sets reject unsupported arities namespaces and BYTES spelling" {
   for op in ["TRIM", "LTRIM", "RTRIM"] {
     for args in ["", "'x', 'a', 'b'"] {
       assert_true(
-        lower(fixture(op + "(" + args + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(op + "(" + args + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: InvalidArguments, .. }),
       )
     }
     assert_true(
-      lower(fixture("ACTQL." + op + "('x', 'a')"), _ => None, limits())
+      @query_expression.lower(
+        fixture("ACTQL." + op + "('x', 'a')"),
+        _ => None,
+        limits(),
+      )
       is Err({ issue: UnsupportedFunction, .. }),
     )
     assert_true(

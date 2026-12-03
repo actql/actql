@@ -31,9 +31,9 @@ fn NativeSubmittedEffectValuesBinding::original_policy_cid(
 /// nor issues a Checkpoint, approval, publication or Result availability.
 pub fn NativeClientSubmittedEffectValuesWork::original_invocation(
   self : NativeClientSubmittedEffectValuesWork,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   NativeClientSubmittedEffectValuesInvocationIssue,

@@ -40,12 +40,16 @@ fn source_selector_range(
   }
   let mut remaining = 1000000
   let prepare = (owner : @checked.CheckEnvironment) => {
-    let prepared = @checked.prepare_source_catalog(owner, {
-      max_work: remaining,
-      max_bytes: 1000000,
-      max_nodes: 100000,
-      max_depth: 64,
-    }).to_option()
+    let prepared = Some(
+      @checked.prepare_source_catalog(owner, {
+        max_work: remaining,
+        max_bytes: 1000000,
+        max_nodes: 100000,
+        max_depth: 64,
+      }),
+    ) catch {
+      _ => None
+    }
     prepared.map(value => {
       remaining -= @checked.source_catalog_usage(value).work
       @checked.source_catalog_contracts(value)

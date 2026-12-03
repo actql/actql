@@ -1,21 +1,26 @@
 ///|
 priv enum ProtocolValidationFrame {
-  Visit(@json.CanonicalValue, Int)
-  ArrayNext(@json.FrozenArray[@json.CanonicalValue], Int, Int)
-  ArrayResult(@json.FrozenArray[@json.CanonicalValue], Int, Int)
-  ContainsNext(@json.FrozenArray[@json.CanonicalValue], Int, Int)
-  ContainsResult(@json.FrozenArray[@json.CanonicalValue], Int, Int)
-  TupleNext(@json.FrozenArray[@json.CanonicalValue], Array[Int], Int)
-  TupleResult(@json.FrozenArray[@json.CanonicalValue], Array[Int], Int)
-  Required(@json.FrozenArray[(String, @json.CanonicalValue)], Int, Int, Int)
-  ObjectNext(@json.FrozenArray[(String, @json.CanonicalValue)], Int, Int)
-  ObjectResult(@json.FrozenArray[(String, @json.CanonicalValue)], Int, Int)
-  Alternatives(@json.CanonicalValue, Array[Int], Int, Int, Bool)
-  AlternativeResult(@json.CanonicalValue, Array[Int], Int, Int, Bool)
-  All(@json.CanonicalValue, Array[Int], Int)
-  AllResult(@json.CanonicalValue, Array[Int], Int)
+  Visit(@json.CanonicalValue, Int32)
+  ArrayNext(@json.FrozenArray[@json.CanonicalValue], Int32, Int32)
+  ArrayResult(@json.FrozenArray[@json.CanonicalValue], Int32, Int32)
+  ContainsNext(@json.FrozenArray[@json.CanonicalValue], Int32, Int32)
+  ContainsResult(@json.FrozenArray[@json.CanonicalValue], Int32, Int32)
+  TupleNext(@json.FrozenArray[@json.CanonicalValue], Array[Int32], Int32)
+  TupleResult(@json.FrozenArray[@json.CanonicalValue], Array[Int32], Int32)
+  Required(
+    @json.FrozenArray[(String, @json.CanonicalValue)],
+    Int32,
+    Int32,
+    Int32,
+  )
+  ObjectNext(@json.FrozenArray[(String, @json.CanonicalValue)], Int32, Int32)
+  ObjectResult(@json.FrozenArray[(String, @json.CanonicalValue)], Int32, Int32)
+  Alternatives(@json.CanonicalValue, Array[Int32], Int32, Int32, Bool)
+  AlternativeResult(@json.CanonicalValue, Array[Int32], Int32, Int32, Bool)
+  All(@json.CanonicalValue, Array[Int32], Int32)
+  AllResult(@json.CanonicalValue, Array[Int32], Int32)
   NotResult
-  ConditionalResult(@json.CanonicalValue, Int, Int)
+  ConditionalResult(@json.CanonicalValue, Int32, Int32)
 }
 
 ///|
@@ -40,10 +45,10 @@ priv struct ProtocolValidationCursor {
 ///|
 fn start_protocol_validation(
   value : @json.CanonicalValue,
-  index : Int,
+  index : Int32,
   nodes : Array[ProtocolSchemaRule],
   budget : ProtocolValidationBudget,
-  historical_run_state? : Bool = false,
+  historical_run_state~ : Bool = false,
 ) -> ProtocolValidationCursor {
   {
     nodes,
@@ -316,8 +321,8 @@ fn ProtocolValidationCursor::step(self : ProtocolValidationCursor) -> Unit {
 ///|
 fn ProtocolValidationCursor::advance(
   self : ProtocolValidationCursor,
-  quantum : Int,
-) -> (Bool, Int) {
+  quantum : Int32,
+) -> (Bool, Int32) {
   if self.closed || quantum < 1 {
     return (false, 0)
   }

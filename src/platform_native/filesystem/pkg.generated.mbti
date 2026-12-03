@@ -10,17 +10,17 @@ pub fn native_filesystem_read_layout() -> NativeFilesystemReadLayout?
 
 pub fn native_filesystem_write_layout() -> NativeFilesystemWriteLayout?
 
-pub fn open_private_root(String, diagnostic_ceiling? : Int?) -> Result[Root, NativeFilesystemIssue]
+pub fn open_private_root(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeFilesystemIssue]
 
-pub fn open_private_root_in_current_read_context_with_custody(String, Int) -> Result[Root, NativeRootOpenFailure]
+pub fn open_private_root_in_current_read_context_with_custody(String, Int32) -> Result[Root, NativeRootOpenFailure]
 
-pub fn open_private_root_with_custody(String, diagnostic_ceiling? : Int?) -> Result[Root, NativeRootOpenFailure]
+pub fn open_private_root_with_custody(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeRootOpenFailure]
 
-pub fn open_root(String, diagnostic_ceiling? : Int?) -> Result[Root, NativeFilesystemIssue]
+pub fn open_root(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeFilesystemIssue]
 
-pub fn open_root_in_current_read_context_with_custody(String, Int) -> Result[Root, NativeRootOpenFailure]
+pub fn open_root_in_current_read_context_with_custody(String, Int32) -> Result[Root, NativeRootOpenFailure]
 
-pub fn open_root_with_custody(String, diagnostic_ceiling? : Int?) -> Result[Root, NativeRootOpenFailure]
+pub fn open_root_with_custody(String, diagnostic_ceiling? : Int32?) -> Result[Root, NativeRootOpenFailure]
 
 // Errors
 
@@ -34,10 +34,11 @@ pub(all) struct NativeDirectoryMember {
   kind : NativeDirectoryMemberKind
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeDirectoryMemberKind {
   File
   Directory
-} derive(Eq, @debug.Debug)
+}
 
 type NativeDirectoryObservation
 pub fn NativeDirectoryObservation::check_current(Self) -> Result[Unit, NativeFilesystemIssue]
@@ -48,24 +49,26 @@ pub(all) struct NativeFileChunk {
   eof : Bool
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NativeFileGeneration {
   device : UInt64
   inode : UInt64
   size : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type NativeFileObservation
 pub fn NativeFileObservation::check_current(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn NativeFileObservation::check_reader(Self, Reader) -> Result[Unit, NativeFilesystemIssue]
-pub fn NativeFileObservation::command_component_member(Self, Int, String, String, String) -> Result[NativeObservedComponentMember, NativeFilesystemIssue]
+pub fn NativeFileObservation::command_component_member(Self, Int32, String, String, String) -> Result[NativeObservedComponentMember, NativeFilesystemIssue]
 pub fn NativeFileObservation::generation(Self) -> Result[NativeFileGeneration, NativeFilesystemIssue]
-pub fn NativeFileObservation::mode(Self) -> Result[Int, NativeFilesystemIssue]
+pub fn NativeFileObservation::mode(Self) -> Result[Int32, NativeFilesystemIssue]
 pub fn NativeFileObservation::open_reader_with_custody(Self) -> Result[Reader, NativeReaderOpenFailure]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NativeFileOwnership {
   device : UInt64
   inode : UInt64
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum NativeFilesystemIssue {
   UnsupportedTarget
@@ -87,18 +90,20 @@ pub(all) enum NativeFilesystemIssue {
   Cleanup(String)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NativeFilesystemReadLayout {
   root_payload_bytes : Int64
   reader_payload_bytes : Int64
   observation_payload_bytes : Int64
   acquisition_payload_bytes : Int64
   external_object_overhead_bytes : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NativeFilesystemWriteLayout {
   writer_payload_bytes : Int64
   external_object_overhead_bytes : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type NativeLockOpenFailure
 pub fn NativeLockOpenFailure::issue(Self) -> NativeFilesystemIssue
@@ -124,7 +129,7 @@ pub fn PrivateFileProjection::export_original(Self) -> Result[Bytes, NativeFiles
 type Reader
 pub fn Reader::close(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn Reader::finish(Self) -> Result[Unit, NativeFilesystemIssue]
-pub fn Reader::next(Self, Int) -> Result[NativeFileChunk, NativeFilesystemIssue]
+pub fn Reader::next(Self, Int32) -> Result[NativeFileChunk, NativeFilesystemIssue]
 
 type Root
 pub fn Root::acquire_exclusive_lock_with_custody(Self, String) -> Result[Lock, NativeLockOpenFailure]
@@ -137,7 +142,7 @@ pub fn Root::close(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn Root::create_directory(Self, String) -> Result[NativeFileOwnership, NativeFilesystemIssue]
 pub fn Root::create_writer(Self, String, Int64) -> Result[Writer, NativeFilesystemIssue]
 pub fn Root::create_writer_with_custody(Self, String, Int64) -> Result[Writer, NativeWriterOpenFailure]
-pub fn Root::diagnostic_ceiling(Self) -> Int?
+pub fn Root::diagnostic_ceiling(Self) -> Int32?
 pub fn Root::inspect_directory(Self, String) -> Result[NativeFileOwnership?, NativeFilesystemIssue]
 pub fn Root::inspect_file_generation(Self, String) -> Result[NativeFileGeneration?, NativeFilesystemIssue]
 pub fn Root::inspect_generation(Self, String) -> Result[NativeFileGeneration?, NativeFilesystemIssue]
@@ -160,7 +165,7 @@ pub fn Root::verify_generation(Self, String, NativeFileGeneration) -> Bool
 
 type Writer
 pub fn Writer::adopt_name(Self, Root, String) -> Result[Unit, NativeFilesystemIssue]
-pub fn Writer::append(Self, Bytes, length? : Int) -> Result[Unit, NativeFilesystemIssue]
+pub fn Writer::append(Self, Bytes, length? : Int32) -> Result[Unit, NativeFilesystemIssue]
 pub fn Writer::cancel(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn Writer::cleanup_pending(Self) -> Bool
 pub fn Writer::close_retaining_files(Self) -> Result[Unit, NativeFilesystemIssue]

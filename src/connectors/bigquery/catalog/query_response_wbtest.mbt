@@ -26,7 +26,7 @@ fn qprojection(fields : Array[Json]) -> ReadProjection {
 ///|
 fn qrow(values : Array[Json]) -> Json {
   Json::object(
-    Map([("f", values.map(v => Json::object(Map([("v", v)]))).to_json())]),
+    Map([("f", Json(values.map(v => Json::object(Map([("v", v)])))))]),
   )
 }
 
@@ -34,34 +34,31 @@ fn qrow(values : Array[Json]) -> Json {
 fn qbody(
   fields : Array[Json],
   rows : Array[Json],
-  total? : String = "1",
-  token? : String? = None,
-  project? : String = "acme-project",
-  job? : String = "original_job-1",
-  location? : String? = Some("EU"),
-  complete? : Bool = true,
-  errors? : Array[Json]? = None,
+  total~ : String = "1",
+  token~ : String? = None,
+  project~ : String = "acme-project",
+  job~ : String = "original_job-1",
+  location~ : String? = Some("EU"),
+  complete~ : Bool = true,
+  errors~ : Array[Json]? = None,
 ) -> Bytes {
-  let reference = Map([
-    ("projectId", project.to_json()),
-    ("jobId", job.to_json()),
-  ])
+  let reference = Map([("projectId", Json(project)), ("jobId", Json(job))])
   if location is Some(location) {
-    reference["location"] = location.to_json()
+    reference["location"] = Json(location)
   }
   let values = Map([
-    ("kind", "bigquery#getQueryResultsResponse".to_json()),
+    ("kind", Json("bigquery#getQueryResultsResponse")),
     ("jobReference", Json::object(reference)),
-    ("jobComplete", complete.to_json()),
-    ("schema", Json::object(Map([("fields", fields.to_json())]))),
-    ("totalRows", total.to_json()),
-    ("rows", rows.to_json()),
+    ("jobComplete", Json(complete)),
+    ("schema", Json::object(Map([("fields", Json(fields))]))),
+    ("totalRows", Json(total)),
+    ("rows", Json(rows)),
   ])
   if token is Some(token) {
-    values["pageToken"] = token.to_json()
+    values["pageToken"] = Json(token)
   }
   if errors is Some(errors) {
-    values["errors"] = errors.to_json()
+    values["errors"] = Json(errors)
   }
   @utf8.encode(Json::object(values).stringify())
 }
@@ -76,7 +73,7 @@ test "query page binds original projection and exact Job without treating a page
     job,
     qbody(
       fields,
-      [qrow(["001A".to_json()])],
+      [qrow([Json("001A")])],
       total="3",
       token=Some("next/opaque+token"),
     ),
@@ -99,21 +96,14 @@ test "query page binds original projection and exact Job without treating a page
 ///|
 test "query decimal38 preserves exact coefficient and original parameterization when result schema omits it" {
   let source = [
-    field(
-      "n",
-      "NUMERIC",
-      precision=Some("38".to_json()),
-      scale=Some("9".to_json()),
-    ),
+    field("n", "NUMERIC", precision=Some(Json("38")), scale=Some(Json("9"))),
   ]
   let projection = qprojection(source)
   let response = [field("n", "NUMERIC")]
   let page = project_query_page(
     projection,
     qjob(),
-    qbody(response, [
-      qrow(["99999999999999999999999999999.123456789".to_json()]),
-    ]),
+    qbody(response, [qrow([Json("99999999999999999999999999999.123456789")])]),
     qlimits(),
   ).unwrap()
   let value = query_page_cell(page, 0, 0).unwrap()
@@ -133,7 +123,7 @@ test "query decimal38 preserves exact coefficient and original parameterization 
     project_query_page(
       projection,
       qjob(),
-      qbody(response, [qrow(["100000000000000000000000000000".to_json()])]),
+      qbody(response, [qrow([Json("100000000000000000000000000000")])]),
       qlimits(),
     )
     is Err(InvalidQueryCell("n")),
@@ -142,7 +132,7 @@ test "query decimal38 preserves exact coefficient and original parameterization 
     project_query_page(
       projection,
       qjob(),
-      qbody(response, [qrow(["0.0000000001".to_json()])]),
+      qbody(response, [qrow([Json("0.0000000001")])]),
       qlimits(),
     )
     is Err(InvalidQueryCell("n")),
@@ -152,17 +142,12 @@ test "query decimal38 preserves exact coefficient and original parameterization 
 ///|
 test "query decimal P equals S uses the actual admitted contract" {
   let fields = [
-    field(
-      "n",
-      "NUMERIC",
-      precision=Some("2".to_json()),
-      scale=Some("2".to_json()),
-    ),
+    field("n", "NUMERIC", precision=Some(Json("2")), scale=Some(Json("2"))),
   ]
   let page = project_query_page(
     qprojection(fields),
     qjob(),
-    qbody([field("n", "DECIMAL")], [qrow(["1e-2".to_json()])]),
+    qbody([field("n", "DECIMAL")], [qrow([Json("1e-2")])]),
     qlimits(),
   ).unwrap()
   assert_true(
@@ -183,7 +168,7 @@ test "query SQL NULL JSON null and the string null are distinct" {
   let page = project_query_page(
     qprojection(fields),
     qjob(),
-    qbody(fields, [qrow([Json::null(), "null".to_json(), "null".to_json()])]),
+    qbody(fields, [qrow([Json::null(), Json("null"), Json("null")])]),
     qlimits(),
   ).unwrap()
   assert_true(query_page_cell(page, 0, 0).unwrap().value is @admitted.Null)
@@ -203,7 +188,7 @@ test "query strings preserve Unicode combining spelling CR LF and supplementary 
   let page = project_query_page(
     qprojection(fields),
     qjob(),
-    qbody(fields, [qrow([text.to_json()])]),
+    qbody(fields, [qrow([Json(text)])]),
     qlimits(),
   ).unwrap()
   assert_true(
@@ -220,7 +205,7 @@ test "query Boolean and finite FLOAT use typed conversion not truthiness or nume
     projection,
     qjob(),
     qbody([field("b", "BOOLEAN"), field("f", "FLOAT")], [
-      qrow(["false".to_json(), "1.25e2".to_json()]),
+      qrow([Json("false"), Json("1.25e2")]),
     ]),
     qlimits(),
   ).unwrap()
@@ -230,12 +215,12 @@ test "query Boolean and finite FLOAT use typed conversion not truthiness or nume
   assert_true(
     query_page_cell(page, 0, 1).unwrap().value is @admitted.Number(125.0),
   )
-  for value in [true.to_json(), "1".to_json(), "False".to_json()] {
+  for value in [Json(true), Json("1"), Json("False")] {
     assert_true(
       project_query_page(
         projection,
         qjob(),
-        qbody(fields, [qrow([value, "1".to_json()])]),
+        qbody(fields, [qrow([value, Json("1")])]),
         qlimits(),
       )
       is Err(_),
@@ -243,18 +228,18 @@ test "query Boolean and finite FLOAT use typed conversion not truthiness or nume
   }
   for
     value in [
-      1.0.to_json(),
-      "NaN".to_json(),
-      "Infinity".to_json(),
-      "-0".to_json(),
-      "1e999".to_json(),
-      "true".to_json(),
+      Json(1.0),
+      Json("NaN"),
+      Json("Infinity"),
+      Json("-0"),
+      Json("1e999"),
+      Json("true"),
     ] {
     assert_true(
       project_query_page(
         projection,
         qjob(),
-        qbody(fields, [qrow(["true".to_json(), value])]),
+        qbody(fields, [qrow([Json("true"), value])]),
         qlimits(),
       )
       is Err(_),
@@ -268,7 +253,7 @@ test "query DATE uses Common calendar validation" {
   let page = project_query_page(
     qprojection(fields),
     qjob(),
-    qbody(fields, [qrow(["2024-02-29".to_json()])]),
+    qbody(fields, [qrow([Json("2024-02-29")])]),
     qlimits(),
   ).unwrap()
   assert_true(
@@ -278,7 +263,7 @@ test "query DATE uses Common calendar validation" {
     project_query_page(
       qprojection(fields),
       qjob(),
-      qbody(fields, [qrow(["2025-02-29".to_json()])]),
+      qbody(fields, [qrow([Json("2025-02-29")])]),
       qlimits(),
     )
     is Err(_),
@@ -291,14 +276,14 @@ test "query nested STRUCT follows returned field order but preserves original cl
   let b = field(
     "b",
     "NUMERIC",
-    precision=Some("5".to_json()),
-    scale=Some("2".to_json()),
+    precision=Some(Json("5")),
+    scale=Some(Json("2")),
   )
   let fields = [field("record", "RECORD", children=Some([a, b]))]
   let response = [
     field("record", "STRUCT", children=Some([field("b", "NUMERIC"), a])),
   ]
-  let nested = qrow(["1.25".to_json(), "original".to_json()])
+  let nested = qrow([Json("1.25"), Json("original")])
   let page = project_query_page(
     qprojection(fields),
     qjob(),
@@ -314,7 +299,7 @@ test "query nested STRUCT follows returned field order but preserves original cl
     project_query_page(
       qprojection(fields),
       qjob(),
-      qbody(response, [qrow([qrow(["1.25".to_json(), Json::null()])])]),
+      qbody(response, [qrow([qrow([Json("1.25"), Json::null()])])]),
       qlimits(),
     )
     is Err(_),
@@ -328,13 +313,13 @@ test "query REPEATED cells retain typed elements empty arrays and prohibit SQL N
       "values",
       "NUMERIC",
       mode=Some("REPEATED"),
-      precision=Some("5".to_json()),
-      scale=Some("2".to_json()),
+      precision=Some(Json("5")),
+      scale=Some(Json("2")),
     ),
   ]
   let repeated = Json::array([
-    Json::object(Map([("v", "1.25".to_json())])),
-    Json::object(Map([("v", "2".to_json())])),
+    Json::object(Map([("v", Json("1.25"))])),
+    Json::object(Map([("v", Json("2"))])),
   ])
   let page = project_query_page(
     qprojection(fields),
@@ -350,7 +335,7 @@ test "query REPEATED cells retain typed elements empty arrays and prohibit SQL N
     invalid in [
       Json::null(),
       Json::array([Json::object(Map([("v", Json::null())]))]),
-      Json::array(["1.25".to_json()]),
+      Json::array([Json("1.25")]),
     ] {
     assert_true(
       project_query_page(
@@ -376,8 +361,8 @@ test "query repeated records preserve nested arrays and JSON values" {
     ),
   ]
   let record = qrow([
-    Json::array([Json::object(Map([("v", "x".to_json())]))]),
-    "[null,1]".to_json(),
+    Json::array([Json::object(Map([("v", Json("x"))]))]),
+    Json("[null,1]"),
   ])
   let rows = [qrow([Json::array([Json::object(Map([("v", record)]))])])]
   let page = project_query_page(
@@ -397,8 +382,8 @@ test "query absent v malformed row width and numeric decimal cell never become N
     row in [
       Json::object(Map([("f", Json::array([Json::object(Map([]))]))])),
       qrow([]),
-      qrow(["1".to_json(), "2".to_json()]),
-      qrow([1.0.to_json()]),
+      qrow([Json("1"), Json("2")]),
+      qrow([Json(1.0)]),
     ] {
     assert_true(
       project_query_page(projection, qjob(), qbody(fields, [row]), qlimits())
@@ -457,7 +442,7 @@ test "query pending is not completion or failure and diagnostics do not settle a
     )
     is Err(InvalidQueryResponse),
   )
-  let diagnostics = [Json::object(Map([("reason", "warning".to_json())]))]
+  let diagnostics = [Json::object(Map([("reason", Json("warning"))]))]
   assert_true(
     project_query_page(
       projection,
@@ -472,32 +457,20 @@ test "query pending is not completion or failure and diagnostics do not settle a
 ///|
 test "query schema cannot replace names type repeated mode precision or nested fields" {
   let original = [
-    field(
-      "n",
-      "NUMERIC",
-      precision=Some("5".to_json()),
-      scale=Some("2".to_json()),
-    ),
+    field("n", "NUMERIC", precision=Some(Json("5")), scale=Some(Json("2"))),
   ]
   for
     fields in [
       [field("other", "NUMERIC")],
       [field("n", "STRING")],
       [field("n", "NUMERIC", mode=Some("REPEATED"))],
-      [
-        field(
-          "n",
-          "NUMERIC",
-          precision=Some("6".to_json()),
-          scale=Some("2".to_json()),
-        ),
-      ],
+      [field("n", "NUMERIC", precision=Some(Json("6")), scale=Some(Json("2")))],
     ] {
     assert_true(
       project_query_page(
         qprojection(original),
         qjob(),
-        qbody(fields, [qrow(["1.00".to_json()])]),
+        qbody(fields, [qrow([Json("1.00")])]),
         qlimits(),
       )
       is Err(QuerySchemaMismatch(_)),
@@ -534,7 +507,7 @@ test "query aggregate value node text row total and token limits fail without pa
   let projection = qprojection(fields)
   let bytes = qbody(
     fields,
-    [qrow(["abc".to_json()]), qrow(["def".to_json()])],
+    [qrow([Json("abc")]), qrow([Json("def")])],
     total="2",
   )
   assert_true(
@@ -591,7 +564,7 @@ test "query duplicate raw keys malformed Unicode and invalid JSON literal refuse
       project_query_page(
         projection,
         qjob(),
-        qbody(fields, [qrow([value.to_json()])]),
+        qbody(fields, [qrow([Json(value)])]),
         qlimits(),
       )
       is Err(_),
@@ -635,7 +608,7 @@ test "query required metadata cannot admit SQL NULL while nullable metadata neve
     project_query_page(
       qprojection(required),
       qjob(),
-      qbody(nullable, [qrow(["x".to_json()])]),
+      qbody(nullable, [qrow([Json("x")])]),
       qlimits(),
     )
     is Ok(_),
@@ -646,18 +619,13 @@ test "query required metadata cannot admit SQL NULL while nullable metadata neve
 test "query explicit default numeric result parameters equal the original effective default" {
   let original = [field("n", "NUMERIC")]
   let response = [
-    field(
-      "n",
-      "NUMERIC",
-      precision=Some("38".to_json()),
-      scale=Some("9".to_json()),
-    ),
+    field("n", "NUMERIC", precision=Some(Json("38")), scale=Some(Json("9"))),
   ]
   assert_true(
     project_query_page(
       qprojection(original),
       qjob(),
-      qbody(response, [qrow(["1.25".to_json()])]),
+      qbody(response, [qrow([Json("1.25")])]),
       qlimits(),
     )
     is Ok(_),
@@ -671,7 +639,7 @@ test "query JSON data uses the existing first-key law while bounding discarded d
   let page = project_query_page(
     projection,
     qjob(),
-    qbody(fields, [qrow(["{\"a\":1,\"a\":2}".to_json()])]),
+    qbody(fields, [qrow([Json("{\"a\":1,\"a\":2}")])]),
     qlimits(),
   ).unwrap()
   guard query_page_cell(page, 0, 0).unwrap().value
@@ -687,7 +655,7 @@ test "query JSON data uses the existing first-key law while bounding discarded d
     project_query_page(
       projection,
       qjob(),
-      qbody(fields, [qrow(["{\"a\":1,\"a\":[1,2]}".to_json()])]),
+      qbody(fields, [qrow([Json("{\"a\":1,\"a\":[1,2]}")])]),
       { ..qlimits(), max_value_nodes: 4, },
     )
     is Err(_),
@@ -702,7 +670,7 @@ test "query result column order is correlated before any positional cell is admi
     project_query_page(
       qprojection(fields),
       qjob(),
-      qbody(reversed, [qrow(["1".to_json(), "a".to_json()])]),
+      qbody(reversed, [qrow([Json("1"), Json("a")])]),
       qlimits(),
     )
     is Err(QuerySchemaMismatch("a")),
@@ -716,7 +684,7 @@ test "query JSON and float budget failures remain limits rather than malformed v
     project_query_page(
       qprojection(fields),
       qjob(),
-      qbody(fields, [qrow(["[1,2]".to_json()])]),
+      qbody(fields, [qrow([Json("[1,2]")])]),
       { ..qlimits(), max_value_nodes: 2, },
     )
     is Err(QueryLimit),
@@ -726,7 +694,7 @@ test "query JSON and float budget failures remain limits rather than malformed v
     project_query_page(
       qprojection(floats),
       qjob(),
-      qbody(floats, [qrow(["1.25".to_json()])]),
+      qbody(floats, [qrow([Json("1.25")])]),
       { ..qlimits(), max_value_text_bytes: 3, },
     )
     is Err(QueryLimit),

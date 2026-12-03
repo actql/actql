@@ -38,7 +38,7 @@ test "Native original submitted emission retains constructor backing through rea
     run_definition_cid: @publication.publication_contract_identity(definition),
     revision: 4294967297L,
   }
-  let calls : Array[(Int, Int, Int)] = []
+  let calls : Array[(Int32, Int32, Int32)] = []
   let reserve = Some((bytes, nodes, depth) => {
     if bytes <= @host.client_submitted_intent_wire(intent).length() ||
       nodes != 16 ||

@@ -6,7 +6,7 @@ fn[I] reserve_request_domain_graph_construction(
   input : I,
   prepared : @publication_host.PreparedClientProgram,
   bytes : Int64,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard bytes >= 0L &&
     owner.phase == Selecting &&
     owner.input is Some(original) &&
@@ -14,16 +14,16 @@ fn[I] reserve_request_domain_graph_construction(
     owner.compiled_program is Some(body) &&
     physical_equal(body, prepared) &&
     owner.program_capacity is Some(capacity) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
     @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   owner.program_domain_quote = Some((r, e))
   let result = @resources.reserve_working_preparation_phase(
@@ -37,9 +37,12 @@ fn[I] reserve_request_domain_graph_construction(
     owner.program_capacity is Some(original_capacity) &&
     physical_equal(original_capacity, capacity) &&
     owner.program_domain_quote == Some((r, e)) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  result.map_err(issue => Preparation(Capacity(issue)))
+  match result {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(_) => ()
+  }
 }
 
 ///|
@@ -49,9 +52,9 @@ fn[I] reserve_request_domain_graph_construction(
 // The existing parser limits clip this input-derived construction envelope.
 fn serialization_source_free_policy_construction_cost(wire : String) -> Int64? {
   guard wire.length() > 0 && wire.length() <= 1000000 else { return None }
-  let bytes = Int::min(3 * wire.length(), 1000000)
-  let nodes = Int::min(bytes, 100000)
-  guard program_artifact_parse_layout((bytes, nodes, Int::min(nodes, 100)))
+  let bytes = Int32::min(3 * wire.length(), 1000000)
+  let nodes = Int32::min(bytes, 100000)
+  guard program_artifact_parse_layout((bytes, nodes, Int32::min(nodes, 100)))
     is Some(parse) &&
     @execution.compose_preparation_representation([
       parse.value,
@@ -74,21 +77,18 @@ fn serialization_source_free_policy_construction_cost(wire : String) -> Int64? {
 pub fn[I] prepare_request_serialization_graph(
   owner : ClientRequestPreparation[I],
   input : I,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   policy_cid : String,
   policy_wire : String,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-  model_occurrence? : @publication_host.ClientInferOccurrence? = None,
-) -> Result[
-  @publication_host.ClientSerializationPlanGraph,
-  ClientRequestProgramPlanIssue,
-] {
+  model_occurrence~ : @publication_host.ClientInferOccurrence? = None,
+) -> @publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue {
   prepare_request_serialization_graph_owned(
     owner,
     input,
@@ -111,19 +111,16 @@ pub fn[I] prepare_request_serialization_graph(
 pub fn[I] prepare_request_acquired_serialization_graph(
   owner : ClientRequestPreparation[I],
   input : I,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-  model_occurrence? : @publication_host.ClientInferOccurrence? = None,
-) -> Result[
-  @publication_host.ClientSerializationPlanGraph,
-  ClientRequestProgramPlanIssue,
-] {
+  model_occurrence~ : @publication_host.ClientInferOccurrence? = None,
+) -> @publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue {
   prepare_request_serialization_graph_owned(
     owner,
     input,
@@ -144,20 +141,17 @@ pub fn[I] prepare_request_acquired_serialization_graph(
 fn[I] prepare_request_serialization_graph_owned(
   owner : ClientRequestPreparation[I],
   input : I,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   source_free_policy : (String, String)?,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
   model_occurrence~ : @publication_host.ClientInferOccurrence?,
-) -> Result[
-  @publication_host.ClientSerializationPlanGraph,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue {
   guard (
       owner.phase == ContentPlanReserved ||
       owner.phase == ModelPlanReserved ||
@@ -169,7 +163,7 @@ fn[I] prepare_request_serialization_graph_owned(
     owner.program_domain_quote is None &&
     owner.program_compilation is None &&
     !owner.program_body_attempted else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let selected : (
     ClientLocalSequenceOwner,
@@ -179,7 +173,7 @@ fn[I] prepare_request_serialization_graph_owned(
       guard model_occurrence is None &&
         owner.compiled_program is Some(prepared) &&
         owner.program_capacity is Some(_) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       (Pure(prepared), prepared)
     }
@@ -198,11 +192,11 @@ fn[I] prepare_request_serialization_graph_owned(
         @publication_host.client_infer_occurrence_coordinates(occurrence).1 &&
         step <
         @publication_host.client_infer_occurrence_coordinates(occurrence).2 else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       (Effect(effect), occurrence.owner)
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   let (sequence_owner, prepared) = selected
   guard (
@@ -213,11 +207,14 @@ fn[I] prepare_request_serialization_graph_owned(
       source_free_policy is None &&
       @publication_host.prepared_client_acquisition_count(prepared) > 0
     ) else {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   let previous = owner.phase
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    @publication_host.ClientSerializationPlanGraph,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       // This returned inventory contains actual task/Result/port counts. The
       // original Plan input envelope already backs nested lowering helpers.
@@ -258,12 +255,10 @@ fn[I] prepare_request_serialization_graph_owned(
         is Some(storage) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(
-          owner, input, sequence_owner, storage,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(
+        owner, input, sequence_owner, storage,
+      ) catch {
+        issue => return Err(issue)
       }
       let geometry = match
         @publication_host.measure_prepared_client_serialization_graph_construction(
@@ -296,12 +291,10 @@ fn[I] prepare_request_serialization_graph_owned(
         is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(
-          owner, input, sequence_owner, bytes,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(
+        owner, input, sequence_owner, bytes,
+      ) catch {
+        issue => return Err(issue)
       }
       let selected = match source_free_policy {
         Some((policy_cid, policy_wire)) => {
@@ -406,4 +399,8 @@ fn[I] prepare_request_serialization_graph_owned(
       }
     },
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }

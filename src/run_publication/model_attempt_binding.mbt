@@ -336,7 +336,7 @@ pub fn model_http_failure_diagnostic(
 pub fn bind_model_http_failure(
   evidence : BoundModelAttemptEvidence,
   scope : BoundModelInvocationScope,
-  slot : Int,
+  slot : Int32,
   expected_attempt_cid : String,
   expected_raw_cid : String,
   bound_raw : BoundModelRawResponse,

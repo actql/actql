@@ -24,8 +24,8 @@ pub fn begin_duckdb_compute_stream_result(
   value : DuckDBComputeAttempt,
   fields : Array[(String, @duckdb.PhysicalType)],
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
-  max_chunk_rows : Int,
+  max_batch_bytes : Int32,
+  max_chunk_rows : Int32,
 ) -> Result[Unit, DuckDBComputeIssue] {
   if value.managed {
     return Err(InvalidState)
@@ -76,7 +76,7 @@ pub fn begin_duckdb_compute_stream_result(
 ///|
 pub fn receive_duckdb_compute_stream_chunk(
   value : DuckDBComputeAttempt,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, DuckDBComputeIssue] {
   guard value.live &&
@@ -120,8 +120,8 @@ pub fn drain_duckdb_compute_stream_row(
 ///|
 pub fn drain_duckdb_compute_stream_batch(
   value : DuckDBComputeAttempt,
-  max_bytes : Int,
-  max_rows : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
 ) -> Result[String?, DuckDBComputeIssue] {
   guard value.live &&
     value.streaming &&

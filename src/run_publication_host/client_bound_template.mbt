@@ -29,9 +29,9 @@ pub fn issue_prepared_client_infer_bound_template(
   value : PreparedClientProgram,
   graph : ClientInferPlanGraph,
   manifests : ClientCompilationManifests,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientInferBoundTemplateIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -57,9 +57,9 @@ pub fn issue_prepared_client_task_bound_template(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientTaskBoundTemplateIssue] {
   match
     issue_prepared_client_task_plan_graph(
@@ -77,10 +77,10 @@ pub fn issue_prepared_client_task_bound_template(
 fn issue_client_task_bound_template(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  required_profiles? : Array[(String, String)] = [],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  required_profiles~ : Array[(String, String)] = [],
 ) -> Result[@publication.RunEvidenceValue, ClientTaskBoundTemplateIssue] {
   let bindings = match
     issue_prepared_client_empty_invocation_bindings(
@@ -137,9 +137,9 @@ pub fn issue_prepared_source_free_client_bound_template(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientBoundTemplateIssue] {
   let (_, _, aoa) = match
     issue_prepared_client_values_plan_graph_parts(
@@ -160,9 +160,9 @@ fn issue_source_free_client_bound_template_from_aoa(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   aoa : ClientValuesAoAParts,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientBoundTemplateIssue] {
   guard @canonical.object_field(aoa.body, "steps")
     is Some(@canonical.Array(steps)) else {

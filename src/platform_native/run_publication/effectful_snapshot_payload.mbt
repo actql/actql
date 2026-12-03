@@ -32,10 +32,10 @@ pub fn persist_effectful_result_snapshot_native(
   ordering : @publication.PublicationContract,
   result_schema_wire : String,
   codec_contract_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  schema_original? : @publication.CapturedEffectDependencyBody? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  schema_original~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[NativePublishedEffectfulResult, NativePublicationOutputIssue] {
   let (definition, logical, schema, rows, bytes) = @publication.captured_result_snapshot_payload_identity(
     snapshot,
@@ -70,7 +70,7 @@ pub fn persist_effectful_result_snapshot_native(
   let stream = match
     @publication.start_captured_result_snapshot_payload(
       snapshot,
-      Int::min(65536, bytes),
+      Int32::min(65536, bytes),
     ) {
     Ok(value) => value
     Err(issue) =>
@@ -137,10 +137,10 @@ pub fn bind_sealed_effectful_result_snapshot_native(
   result_schema_wire : String,
   codec_contract_cid : String,
   payload : @store.NativePublicationPayloadInfo,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  schema_original? : @publication.CapturedEffectDependencyBody? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  schema_original~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[
   @publication.PublicationContract,
   @publication.DurableResultBindingIssue,

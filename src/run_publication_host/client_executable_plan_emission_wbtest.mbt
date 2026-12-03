@@ -6,9 +6,9 @@ fn executable_plan_emission_value(wire : String) -> @canonical.CanonicalValue {
 ///|
 fn checked_executable_plan_emission(
   parts : ClientExecutablePlanBody[@canonical.CanonicalValue, String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, String), String] {
   Ok(
     finish_client_executable_plan_body(
@@ -23,9 +23,9 @@ fn checked_executable_plan_emission(
 // Complete prior emission/parse/hash/finalization path, retained as a reference.
 fn reference_executable_plan_emission(
   parts : ClientExecutablePlanBody[@canonical.CanonicalValue, String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, String), String] {
   let fact_values = parts.fact_values
   let limit_values = parts.limit_values
@@ -264,7 +264,7 @@ test "executable Plan complete mixed extent retains exact byte node and depth re
 ///|
 fn executable_plan_child_measurement(
   value : @canonical.CanonicalValue,
-) -> (Int, Int, Int) raise @encode.EncodeFailure {
+) -> (Int32, Int32, Int32) raise @encode.EncodeFailure {
   let writer = @encode.measuring_writer(65536, 8192, 64)
   @canonical.emit_value(value, writer)
   @encode.finish_measurement_usage(writer)
@@ -273,7 +273,7 @@ fn executable_plan_child_measurement(
 ///|
 fn executable_plan_array_measurements(
   values : Array[@canonical.CanonicalValue],
-) -> Array[(Int, Int, Int)] raise @encode.EncodeFailure {
+) -> Array[(Int32, Int32, Int32)] raise @encode.EncodeFailure {
   let measurements = []
   for value in values {
     measurements.push(executable_plan_child_measurement(value))
@@ -292,7 +292,7 @@ test "executable Plan construction geometry composes original children without a
     for (profile, _) in parts.required_profiles {
       profiles.push((profile, ()))
     }
-    let measured : ClientExecutablePlanBody[(Int, Int, Int), Unit] = {
+    let measured : ClientExecutablePlanBody[(Int32, Int32, Int32), Unit] = {
       fact_values: executable_plan_array_measurements(parts.fact_values),
       limit_values: executable_plan_array_measurements(parts.limit_values),
       binding_values: executable_plan_array_measurements(parts.binding_values),

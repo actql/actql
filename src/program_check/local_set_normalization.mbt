@@ -5,9 +5,9 @@
 fn audit_local_completion_free_binary(
   operation : @pipeline.CheckedOperation,
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
-  available : Int,
-) -> Int? {
+  index : Int32,
+  available : Int32,
+) -> Int32? {
   guard available >= 4 &&
     @pipeline.step_at(pipeline, index) is Some(step) &&
     step.input is Some(left_target) else {

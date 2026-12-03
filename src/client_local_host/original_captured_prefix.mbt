@@ -10,8 +10,8 @@ pub fn start_client_original_captured_serialization_prefix(
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   capture : @row_source_host.RowSourceCapture,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
@@ -19,7 +19,7 @@ pub fn start_client_original_captured_serialization_prefix(
   ordered_body : String?,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  workspace? : @execution.ExecutionCapacity? = None,
+  workspace~ : @execution.ExecutionCapacity? = None,
 ) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue] {
   let source = match @row_source_host.row_capture_source(capture) {
     Ok(value) => value

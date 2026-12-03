@@ -6,7 +6,7 @@ priv struct HolderEffectHostSetupScope {
   ordinary : HolderEffectHostOrdinaryLimits
   mut preparation_binding : (() -> Bool)?
   mut current_binding : (() -> Bool)?
-  mut depth : Int
+  mut depth : Int32
   mut pending : @bounded_files.NativeBoundedTextFailure?
   mut cleanup : @site.SiteCleanup?
   mut retiring : Bool
@@ -19,7 +19,7 @@ priv struct HolderEffectHostSetupScope {
 fn holder_effect_host_setup_selection_current(
   site : @site.ExecutionSite,
   expected_key : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   expected_runtime : String,
   current_site : () -> Bool,
 ) -> Bool {
@@ -35,7 +35,7 @@ fn holder_effect_host_setup_selection_current(
 fn holder_effect_host_setup_binding(
   site : @site.ExecutionSite,
   expected_key : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   expected_runtime : String,
   current_site : () -> Bool,
   current_runtime : () -> Bool,

@@ -2,8 +2,8 @@
 /// Scalar cells still charge original UTF-8 field names per row occurrence.
 fn client_local_scalar_name_bytes(
   sequences : Array[@execution.GeneratedSequence],
-  max_rows : Int,
-) -> Int? {
+  max_rows : Int32,
+) -> Int32? {
   match client_local_schema_proof_inventory(sequences) {
     Some(inventory) => client_local_inventory_names(inventory, max_rows)
     None => None
@@ -250,8 +250,8 @@ test "capacity plan funds checked leaf nodes separately from text and Result met
 ///|
 fn client_local_inventory_names(
   inventory : ClientLocalSchemaProofInventory,
-  max_rows : Int,
-) -> Int? {
+  max_rows : Int32,
+) -> Int32? {
   client_local_scalar_product(inventory.max_name_width, max_rows, 0)
 }
 

@@ -29,7 +29,7 @@ test "object column star lowers to an independent property projection" {
       "SELECT id, payload.* FROM objects", "SELECT id, objects.payload.* FROM objects",
       "FROM objects |> SELECT id, payload.*",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       analytic_property_context(),
       construction_limits(),
@@ -46,7 +46,7 @@ test "object column star preserves SET current values and retained range values"
       "SELECT payload.*, COUNT(*) AS n FROM objects GROUP BY payload.score ORDER BY score",
       "SELECT id, payload.* EXCEPT (score) FROM objects", "SELECT id, payload.* REPLACE ('changed' AS score) FROM objects",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       analytic_property_context(),
       construction_limits(),
@@ -68,7 +68,7 @@ test "object column star retains exact absent range scalar and replacement refus
       "FROM objects |> SELECT id |> SELECT payload.*",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         analytic_property_context(),
         construction_limits(),
@@ -78,7 +78,7 @@ test "object column star retains exact absent range scalar and replacement refus
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT payload.* EXCEPT (missing) FROM objects",
         syntax_limits(),
@@ -89,7 +89,7 @@ test "object column star retains exact absent range scalar and replacement refus
     is Err(UnknownColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT payload.* REPLACE (1 AS score, 2 AS SCORE) FROM objects",
         syntax_limits(),
@@ -108,7 +108,7 @@ test "object column star reads canonical declared fields on empty input within w
       #|{"values":{"schema":{"id":{"type":"number","nullable":false},"payload":{"type":"object","nullable":true,"fields":{"z":{"type":"number","nullable":false},"a":{"type":"string","nullable":true}}}},"rows":[]},"as":"objects"}
     ),
   )
-  let context : Context = {
+  let context : @query_program.Context = {
     ..analytic_property_context(),
     inputs: [
       {
@@ -124,14 +124,17 @@ test "object column star reads canonical declared fields on empty input within w
     "SELECT id, payload.* FROM objects",
     syntax_limits(),
   ).unwrap()
-  let actual = compile(query, context, construction_limits()).unwrap()
+  let actual = @query_program.compile(query, context, construction_limits()).unwrap()
   assert_true(semantic(actual).contains("\"fields\":[\"id\",\"a\",\"z\"]"))
   assert_true(
     @check.check_parsed(actual, check_environment(), None, check_limits())
     is Checked(_),
   )
   assert_true(
-    compile(query, context, { ..construction_limits(), max_expression_work: 1, })
+    @query_program.compile(query, context, {
+      ..construction_limits(),
+      max_expression_work: 1,
+    })
     is Err(Expression({ issue: WorkLimit, .. })),
   )
 }

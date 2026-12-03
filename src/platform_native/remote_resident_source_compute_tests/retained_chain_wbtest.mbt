@@ -5,7 +5,7 @@ let retained_native_chain_document : String =
 ///|
 /// Independently authored expected rows and CIDs for the two Compute outputs.
 /// These constants are not derived from an emitted Runtime schema or CID.
-fn retained_native_chain_expected(task : Int) -> (String, String, String) {
+fn retained_native_chain_expected(task : Int32) -> (String, String, String) {
   match task {
     1 =>
       (
@@ -27,7 +27,7 @@ fn retained_native_chain_expected(task : Int) -> (String, String, String) {
 /// expectations for this fixture, not values copied from emitted output facts.
 fn retained_native_chain_generation(
   dispatch : @remote.DispatchRequest,
-  task : Int,
+  task : Int32,
 ) -> String {
   let (_, _, content) = retained_native_chain_expected(task)
   let preimage = "{\"dispatch_request_cid\":\"" +

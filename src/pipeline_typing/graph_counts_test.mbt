@@ -1,5 +1,5 @@
 ///|
-fn graph_count_seed(n : Int) -> String {
+fn graph_count_seed(n : Int32) -> String {
   let rows = Array::makei(n, i => {
     "{\"src\":" + i.to_string() + ",\"dst\":" + (i + 1).to_string() + "}"
   }).join(",")
@@ -19,7 +19,7 @@ fn graph_count_checked(
 }
 
 ///|
-fn keyed_graph_count_prefix(nodes : Int, edges : Int) -> String {
+fn keyed_graph_count_prefix(nodes : Int32, edges : Int32) -> String {
   count_values(nodes, "nodes") +
   "," +
   graph_count_seed(edges) +

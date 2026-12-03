@@ -47,7 +47,7 @@ fn targeted_row_read(
   rows : Array[(String, @host.ClientJournalPhysicalRow)],
   table : String,
   key : String,
-) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+) -> Result[@host.ClientJournalPhysicalRow?, Int32] {
   for (name, row) in rows {
     if name == table && row.key == key {
       return Ok(Some(row))
@@ -61,7 +61,7 @@ fn targeted_row_scan(
   rows : Array[(String, @host.ClientJournalPhysicalRow)],
   table : String,
   cursor : String,
-) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+) -> Result[@host.ClientJournalPhysicalRow?, Int32] {
   let mut selected : @host.ClientJournalPhysicalRow? = None
   for (name, row) in rows {
     if name == table &&
@@ -94,7 +94,7 @@ fn targeted_original(
 fn targeted_observe(
   rows : Array[(String, @host.ClientJournalPhysicalRow)],
   original : @host.ClientSavedSubmissionSnapshot?,
-) -> Result[@host.ClientSavedSubmissionSnapshot?, Int] {
+) -> Result[@host.ClientSavedSubmissionSnapshot?, Int32] {
   submission_run_reference_snapshot(
     "scope",
     "sha256:" + "b".repeat(64),
@@ -273,7 +273,7 @@ test "saved rebind keeps census and fences after ordered task reads" {
     ("publication_attempt", { key: "original", revision: 0L, body: b"fence", }),
   )
   for mode in 0..<3 {
-    let ordinal_reads : Array[Int] = []
+    let ordinal_reads : Array[Int32] = []
     let census_calls = Ref(0)
     let fence_reads = Ref(0)
     let read = (name, key) => {
@@ -333,7 +333,7 @@ test "saved rebind keeps census and fences after ordered task reads" {
   // and receiving the live same-reader result for this callback.
   for mode in 0..<4 {
     let reads : Array[String] = []
-    let probes : Array[Int] = []
+    let probes : Array[Int32] = []
     let scans = Ref(0)
     let result = rebind_saved_result_originals(
       retained,

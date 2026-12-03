@@ -9,7 +9,7 @@ test "aggregate membership order preserves an independently checked complete Pro
     _ => fail("the ordinary membership control must be closed")
   }
   let actual = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY payload.score IN (20, NULL) NULLS LAST, id) AS names FROM objects",
         syntax_limits(),
@@ -87,7 +87,7 @@ test "aggregate predicate operands keep demand and DISTINCT refusals" {
       "id IN UNNEST([id / 0])", "id IN UNNEST(IF(FALSE, [id / 0], [id]))", "name LIKE 'a%'",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT STRING_AGG(name, '|' WHERE FALSE ORDER BY " +
           key +
@@ -102,7 +102,7 @@ test "aggregate predicate operands keep demand and DISTINCT refusals" {
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(DISTINCT name, '|' ORDER BY payload.score IN (20, NULL), id) AS names FROM objects",
         syntax_limits(),
@@ -113,7 +113,7 @@ test "aggregate predicate operands keep demand and DISTINCT refusals" {
     is Err(UnsupportedAggregate),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM objects AS old |> AS `current` |> AGGREGATE STRING_AGG(name, '|' ORDER BY old.payload.score IN (20), id) AS names",
         syntax_limits(),
@@ -132,7 +132,7 @@ test "aggregate predicates retain common operand and membership-list admission" 
       "payload.score IN ('wrong')", "payload.missing BETWEEN 1 AND 2", "payload.score IS DISTINCT FROM TRUE",
       "payload.score IN UNNEST([TRUE])",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY " +
         key +
@@ -149,7 +149,7 @@ test "aggregate predicates retain common operand and membership-list admission" 
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY payload.score IN (id), id) AS names FROM objects",
         syntax_limits(),
@@ -191,7 +191,7 @@ test "aggregate membership preserves ordinary annotated and computed ARRAY contr
       is Checked(_),
       msg=key,
     )
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY " +
         key +
@@ -216,7 +216,7 @@ test "aggregate membership still rejects incompatible annotated and computed ARR
     key in [
       "payload.score IN UNNEST(ARRAY<STRING>[20])", "payload.score IN UNNEST([name])",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY " +
         key +
@@ -238,7 +238,7 @@ test "aggregate membership still rejects incompatible annotated and computed ARR
 ///|
 test "aggregate membership keeps typed parameter values and missing declaration refusal" {
   let declarations = "{\"wanted\":{\"type\":\"number\",\"nullable\":true}}"
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM objects |> AGGREGATE STRING_AGG(name, '|' ORDER BY payload.score IN (@WANTED, NULL) NULLS LAST, id) AS names",
       syntax_limits(),
@@ -267,7 +267,7 @@ test "aggregate membership keeps typed parameter values and missing declaration 
       is Checked(_),
     )
   }
-  let undeclared = compile(
+  let undeclared = @query_program.compile(
     @query.parse_query(
       "SELECT STRING_AGG(name, '|' ORDER BY payload.score IN (@missing), id) AS names FROM objects",
       syntax_limits(),

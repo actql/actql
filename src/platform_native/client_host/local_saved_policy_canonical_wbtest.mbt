@@ -151,7 +151,7 @@ fn[T] canonical_saved_policy_read(
   name : String,
   existing : Bool,
   observe : (NativeLocalJournalCapture) -> T raise,
-  effect_files? : Array[(String, Bytes)]? = None,
+  effect_files~ : Array[(String, Bytes)]? = None,
 ) -> T raise {
   let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
   let parent = top + "/" + name

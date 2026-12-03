@@ -51,7 +51,7 @@ test "HubSpot property recheck bounds sequential key scratch before native metad
   assert_eq(property_names(original).length(), 16)
   @resources.settle_capacity(ledger, reservation).unwrap()
   // Preserve BOTH constructor envelopes, rather than dropping parser scratch.
-  let n = Int::min(body.length(), profile[1])
+  let n = Int32::min(body.length(), profile[1])
   let parsed = initialization_decoded_construction(
     body.length(),
     n,

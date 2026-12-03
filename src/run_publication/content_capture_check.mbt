@@ -1,13 +1,13 @@
 ///|
 priv enum ContentCapturePhase {
   Begin
-  External(Int, Int)
-  Record(Int)
-  DuplicateNode(Int, Int, Int)
-  Links(Int, Int, Int)
-  Identity(Int, Int)
-  Hash(EvidenceStreamPreparation, Int, Int)
-  Availability(Int, Int)
+  External(Int32, Int32)
+  Record(Int32)
+  DuplicateNode(Int32, Int32, Int32)
+  Links(Int32, Int32, Int32)
+  Identity(Int32, Int32)
+  Hash(EvidenceStreamPreparation, Int32, Int32)
+  Availability(Int32, Int32)
   Done
 }
 
@@ -21,9 +21,9 @@ priv struct ContentCaptureCheck {
   mut identities : @json.FrozenArray[@json.CanonicalValue]?
   mut external : @json.FrozenArray[@json.CanonicalValue]?
   mut availability : @json.FrozenArray[@json.CanonicalValue]?
-  max_workspace : Int
+  max_workspace : Int32
   mut phase : ContentCapturePhase
-  mut peak : Int
+  mut peak : Int32
   mut closed : Bool
 }
 
@@ -31,7 +31,7 @@ priv struct ContentCaptureCheck {
 fn start_content_capture_check(
   inputs : ComputationEvidenceInputs,
   context : @json.CanonicalValue,
-  workspace : Int,
+  workspace : Int32,
 ) -> ContentCaptureCheck {
   {
     inputs: Some(inputs),
@@ -50,7 +50,7 @@ fn start_content_capture_check(
 ///|
 fn content_capture_proof(
   record : @json.CanonicalValue,
-  kind : Int,
+  kind : Int32,
 ) -> (@json.CanonicalValue, String)? {
   let (name, field) = match kind {
     0 => ("content_evidence", "evidence_cid")
@@ -150,7 +150,7 @@ fn content_generation_structure_matches(
 ///|
 fn content_capture_link_pair(
   record : @json.CanonicalValue,
-  index : Int,
+  index : Int32,
 ) -> (String, String)? {
   let derivation = content_capture_proof(record, 0).unwrap().0
   let generation = content_capture_proof(record, 1).unwrap().0
@@ -171,7 +171,7 @@ fn content_generation_link_pair(
   reference : @json.CanonicalValue,
   template : @json.CanonicalValue,
   issuer : @json.CanonicalValue,
-  index : Int,
+  index : Int32,
 ) -> (String, String)? {
   let metadata = @json.object_field(reference, "metadata").unwrap()
   let (left, key, right, other) = match index {
@@ -281,7 +281,7 @@ fn ContentCaptureCheck::step(
         if self.max_workspace < 32 {
           return Err(EvidenceEncoding)
         }
-        self.peak = Int::max(self.peak, 32)
+        self.peak = Int32::max(self.peak, 32)
         let record = @json.array_at(self.records.unwrap(), index).unwrap()
         guard content_capture_proof(record, 1) is Some((generation, _)) &&
           evidence_string(generation, "generation_cid") ==
@@ -364,7 +364,7 @@ fn ContentCaptureCheck::step(
         Ok(result) => result
         Err(error) => return Err(error)
       }
-      self.peak = Int::max(self.peak, 12 + child.peak)
+      self.peak = Int32::max(self.peak, 12 + child.peak)
       if done {
         if !child.finish().unwrap() {
           return Err(issue)
@@ -394,8 +394,8 @@ fn ContentCaptureCheck::step(
 ///|
 fn ContentCaptureCheck::advance(
   self : ContentCaptureCheck,
-  quantum : Int,
-) -> Result[(Bool, Int), RunEvidenceChainIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), RunEvidenceChainIssue] {
   if self.closed || quantum < 1 {
     return Err(EvidenceEncoding)
   }

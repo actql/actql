@@ -16,7 +16,7 @@ pub fn admit_object_metadata_page(
   bytes : Bytes,
   expected_bucket : String,
   expected_prefix : String,
-  max_items : Int,
+  max_items : Int32,
   limits : ObjectMetadataLimits,
 ) -> Result[ObjectMetadataPage, ObjectMetadataIssue] {
   if max_items < 0 {
@@ -79,7 +79,7 @@ pub fn admit_object_metadata_page(
 }
 
 ///|
-pub fn object_metadata_page_count(page : ObjectMetadataPage) -> Int {
+pub fn object_metadata_page_count(page : ObjectMetadataPage) -> Int32 {
   page.items.length()
 }
 
@@ -89,7 +89,7 @@ pub fn object_metadata_page_count(page : ObjectMetadataPage) -> Int {
 // for mutation: its original response is the whole list page, not object GET.
 pub fn object_metadata_page_at(
   page : ObjectMetadataPage,
-  index : Int,
+  index : Int32,
 ) -> ObjectMetadataFields? {
   if index < 0 || index >= page.items.length() {
     return None
@@ -118,8 +118,8 @@ pub fn object_metadata_page_response_sha256(
 // not the exported Value wire's $json envelope.
 pub fn object_metadata_page_row_json(
   page : ObjectMetadataPage,
-  index : Int,
-  max_bytes : Int,
+  index : Int32,
+  max_bytes : Int32,
   limits : ObjectMetadataLimits,
 ) -> Result[String, ObjectMetadataIssue] {
   guard object_metadata_page_at(page, index) is Some(fields) else {
@@ -137,11 +137,11 @@ pub fn object_metadata_page_row_json(
     return Err(BudgetExceeded)
   }
   let row : Map[String, Json] = {
-    "version": fields.generation.to_string().to_json(),
-    "name": fields.name.to_json(),
-    "size": fields.size.to_string().to_json(),
-    "generation": fields.generation.to_string().to_json(),
-    "metageneration": fields.metageneration.to_string().to_json(),
+    "version": Json(fields.generation.to_string()),
+    "name": Json(fields.name),
+    "size": Json(fields.size.to_string()),
+    "generation": Json(fields.generation.to_string()),
+    "metageneration": Json(fields.metageneration.to_string()),
   }
   for
     (name, value) in [
@@ -151,7 +151,7 @@ pub fn object_metadata_page_row_json(
       ("crc32c", fields.crc32c),
     ] {
     row[name] = match value {
-      Some(text) => text.to_json()
+      Some(text) => Json(text)
       None => Json::null()
     }
   }
@@ -161,7 +161,7 @@ pub fn object_metadata_page_row_json(
       guard object_source_timestamp(text) is Some(canonical) else {
         return Err(InvalidMetadata)
       }
-      canonical.to_json()
+      Json(canonical)
     }
   }
   row["metadata"] = match fields.metadata {
@@ -169,7 +169,7 @@ pub fn object_metadata_page_row_json(
     Some(entries) => {
       let values : Map[String, Json] = Map([])
       for (name, value) in entries {
-        values[name] = value.to_json()
+        values[name] = Json(value)
       }
       Json::object(values)
     }

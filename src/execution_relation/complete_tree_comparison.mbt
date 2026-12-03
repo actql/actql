@@ -11,32 +11,32 @@ priv enum CompleteTreeComparisonFrame {
   ArrayMembers(
     @admitted.FrozenArray[@admitted.Value],
     @admitted.FrozenArray[@admitted.Value],
-    Int
+    Int32,
   )
   ObjectMembers(
     @admitted.FrozenArray[(String, @admitted.Value)],
     @admitted.FrozenArray[(String, @admitted.Value)],
-    Int
+    Int32,
   )
   PositionalMembers(
     @admitted.FrozenArray[(String, @admitted.Value)],
     @admitted.FrozenArray[(String, @admitted.Value)],
-    Int,
-    Int,
-    Int,
-    Int
+    Int32,
+    Int32,
+    Int32,
+    Int32,
   )
   TextUnits(
     String,
     String,
     BoundedCompleteValueComparison,
-    CompleteTreeTextOrder
+    CompleteTreeTextOrder,
   )
   VectorMembers(
     @admitted.FrozenArray[Double],
     @admitted.FrozenArray[Double],
-    Int,
-    Int
+    Int32,
+    Int32,
   )
 }
 
@@ -56,7 +56,7 @@ fn start_complete_tree_comparison(
   right : @admitted.Value,
   control : ControlBudget,
   workspace : RowWorkspace,
-  positional_count? : Int = 0,
+  positional_count~ : Int32 = 0,
 ) -> Result[BoundedCompleteTreeComparison, OrderingIssue] {
   // One cursor handle and one admitted-pair frame, before either allocation.
   if control.max_frames < 1 || !reserve_slots(workspace, 2) {
@@ -91,8 +91,8 @@ fn close_complete_tree_comparison(
 ///|
 fn complete_tree_result(
   cursor : BoundedCompleteTreeComparison,
-  order : Int,
-) -> Int? {
+  order : Int32,
+) -> Int32? {
   if order != 0 {
     close_complete_tree_comparison(cursor)
     return Some(order)
@@ -111,7 +111,7 @@ fn complete_tree_result(
 fn complete_tree_text_frame(
   left : String,
   right : String,
-  order? : CompleteTreeTextOrder = Utf16Order,
+  order~ : CompleteTreeTextOrder = Utf16Order,
 ) -> CompleteTreeComparisonFrame {
   let cursor = bounded_complete_value_comparison()
   // The admitted value's node charge is already paid. Object names have no
@@ -124,8 +124,8 @@ fn complete_tree_text_frame(
 fn complete_tree_decimal_step(
   a : @admitted.DecimalValue,
   b : @admitted.DecimalValue,
-  index : Int,
-) -> (Int?, Int) {
+  index : Int32,
+) -> (Int32?, Int32) {
   let ac = a.coefficient
   let bc = b.coefficient
   let an = ac[0] == '-'
@@ -149,7 +149,7 @@ fn complete_tree_decimal_step(
   if ae != be {
     return (Some((if ae < be { -1 } else { 1 }) * direction), index)
   }
-  if index == Int::max(al, bl) {
+  if index == Int32::max(al, bl) {
     return (Some(0), index)
   }
   let x = if index < al { ac[ai + index] } else { '0' }
@@ -165,7 +165,7 @@ fn complete_tree_decimal_step(
 fn advance_complete_tree_comparison(
   cursor : BoundedCompleteTreeComparison,
   control : ControlBudget,
-) -> Result[Int?, OrderingIssue] {
+) -> Result[Int32?, OrderingIssue] {
   if cursor.closed || cursor.frames.is_empty() {
     return Err(InvalidInput)
   }
@@ -190,7 +190,7 @@ fn advance_complete_tree_comparison(
         (@admitted.Object(left), @admitted.Object(right)) =>
           ObjectMembers(left, right, 0)
         (@admitted.Vector(left), @admitted.Vector(right)) => {
-          let count = Int::min(
+          let count = Int32::min(
             @admitted.element_count(left),
             @admitted.element_count(right),
           )
@@ -240,7 +240,7 @@ fn advance_complete_tree_comparison(
                 Ok(value) => value
                 Err(issue) => return Err(Scalar(issue))
               }
-            _ => Int::compare(admitted_rank(a), admitted_rank(b))
+            _ => Int32::compare(admitted_rank(a), admitted_rank(b))
           }
           return Ok(complete_tree_result(cursor, order))
         }
@@ -250,8 +250,8 @@ fn advance_complete_tree_comparison(
     ArrayMembers(left, right, index) => {
       let lc = @admitted.element_count(left)
       let rc = @admitted.element_count(right)
-      if index == Int::min(lc, rc) {
-        return Ok(complete_tree_result(cursor, Int::compare(lc, rc)))
+      if index == Int32::min(lc, rc) {
+        return Ok(complete_tree_result(cursor, Int32::compare(lc, rc)))
       }
       if cursor.frames.length() >= control.max_frames ||
         !reserve_slots(cursor.workspace, 1) {
@@ -269,8 +269,8 @@ fn advance_complete_tree_comparison(
     ObjectMembers(left, right, index) => {
       let lc = @admitted.element_count(left)
       let rc = @admitted.element_count(right)
-      if index == Int::min(lc, rc) {
-        return Ok(complete_tree_result(cursor, Int::compare(lc, rc)))
+      if index == Int32::min(lc, rc) {
+        return Ok(complete_tree_result(cursor, Int32::compare(lc, rc)))
       }
       if cursor.frames.length() > control.max_frames - 2 ||
         !reserve_slots(cursor.workspace, 2) {
@@ -389,8 +389,8 @@ fn advance_complete_tree_comparison(
       }
       let lc = @admitted.element_count(left)
       let rc = @admitted.element_count(right)
-      if index == Int::min(lc, rc) {
-        return Ok(complete_tree_result(cursor, Int::compare(lc, rc)))
+      if index == Int32::min(lc, rc) {
+        return Ok(complete_tree_result(cursor, Int32::compare(lc, rc)))
       }
       let order = match
         compare(

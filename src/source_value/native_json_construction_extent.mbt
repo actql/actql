@@ -5,16 +5,16 @@
 /// shortest spelling (at most25 characters), not an arbitrary source token.
 /// Text and keys borrow the SAME captured input until this constructor returns.
 pub fn captured_json_construction_extent(
-  max_nodes : Int,
-  max_depth : Int,
-  normalize_keys? : Bool = false,
-  key_units? : Int64 = 0L,
-  max_key_units? : Int = 0,
+  max_nodes : Int32,
+  max_depth : Int32,
+  normalize_keys~ : Bool = false,
+  key_units~ : Int64 = 0L,
+  max_key_units~ : Int32 = 0,
 ) -> JsonConstructionExtent? {
   if max_nodes < 1 || max_depth < 1 {
     return None
   }
-  let frames = Int::min(max_nodes, max_depth)
+  let frames = Int32::min(max_nodes, max_depth)
   guard json_construction_extent(1, max_nodes, max_depth, normalize_keys=false)
     is Some(tree) &&
     json_construction_extent(25, 1, 1, normalize_keys=false) is Some(number) else {

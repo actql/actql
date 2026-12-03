@@ -61,20 +61,20 @@ for(const c of corpus.accepted) {
   verifyIdentity(c.ast,c.expected_cid,c.expected_preimage);
   assert.equal(c.expected_ast,canonicalText({...c.ast,ast_cid:c.expected_cid}));
   lines.push('','///|',`test ${literal('regex pattern: '+c.id)} {`,
-    `  let p = parse(${literal(c.text)}, limits()).unwrap()`,
-    `  assert_eq(cid(p), ${literal(c.expected_cid)})`,
-    `  assert_eq(capture_count(p), ${facts.captures})`,
-    `  assert_eq(nullable(p), ${facts.nullable})`,
-    `  assert_eq(usage(p), (${Buffer.byteLength(c.text)}, ${Buffer.byteLength(c.expected_ast)}, ${jsonNodes(c.ast)+1}))`,
-    '  let w = @encode.writer(10000,10000,100)', '  emit(p,w)',
+    `  let p = @regex_pattern.parse(${literal(c.text)}, limits()).unwrap()`,
+    `  assert_eq(@regex_pattern.cid(p), ${literal(c.expected_cid)})`,
+    `  assert_eq(@regex_pattern.capture_count(p), ${facts.captures})`,
+    `  assert_eq(@regex_pattern.nullable(p), ${facts.nullable})`,
+    `  assert_eq(@regex_pattern.usage(p), (${Buffer.byteLength(c.text)}, ${Buffer.byteLength(c.expected_ast)}, ${jsonNodes(c.ast)+1}))`,
+    '  let w = @encode.writer(10000,10000,100)', '  @regex_pattern.emit(p,w)',
     `  assert_eq(@encode.finish(w), ${literal(c.expected_ast)})`,
-    '  let w = @encode.writer(10000,10000,100)', '  emit_preimage(p,w)',
+    '  let w = @encode.writer(10000,10000,100)', '  @regex_pattern.emit_preimage(p,w)',
     `  assert_eq(@encode.finish(w), ${literal(c.expected_preimage)})`, '}');
 }
 for(const c of corpus.rejected) {
   assert.ok(!ids.has(c.id));ids.add(c.id);assert.match(c.issue,/^(NonCanonicalText|(InvalidSyntax|InvalidRange|InvalidQuantifier|QuantifierOutOfRange|NullableRepeat)\([0-9]+\))$/);
   lines.push('','///|',`test ${literal('regex pattern rejects: '+c.id)} {`,
-    `  assert_true(parse(${literal(c.text)}, limits()) is Err(${c.issue}))`, '}');
+    `  assert_true(@regex_pattern.parse(${literal(c.text)}, limits()) is Err(${c.issue}))`, '}');
 }
 if(process.argv.includes('--write-identities'))writeFileSync(file,JSON.stringify(corpus,null,2)+'\n');
 const output='src/regex_pattern/vectors.generated_test.mbt', text=lines.join('\n')+'\n';

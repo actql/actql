@@ -2,19 +2,20 @@
 /// Original local primary-key reader storage. This DATA neither proves a key
 /// nor changes uniqueness, comparability, field-name or source obligations.
 /// Returned String/Contract/Knowledge/source bodies stay borrowed originals.
+#derive(Eq, Debug)
 pub(all) struct KeyReadConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Actual selected array width and name length, not max_fields or another
 /// input's schema. One key name is validated at a time by the existing Object
 /// name owner; no normalization table, new tariff or authority is introduced.
 pub fn primary_key_read_construction_inventory(
-  fields : Int,
-  max_name_utf16_units : Int,
+  fields : Int32,
+  max_name_utf16_units : Int32,
   root_path_depth : Int64,
 ) -> KeyReadConstructionInventory? {
   if fields < 0 ||

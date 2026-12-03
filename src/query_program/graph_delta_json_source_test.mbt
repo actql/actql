@@ -37,7 +37,7 @@ test "JSON source Delta preserves its independent complete Program" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         parsed,
         { ..fixture_context(), inputs: [], },
         construction_limits(),

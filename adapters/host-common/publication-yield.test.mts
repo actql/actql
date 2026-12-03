@@ -78,7 +78,13 @@ function fixture(t: TestContext, {pending = 3, advance, finish, inspect = identi
   const counts = {advance: 0, finish: 0, cancel: 0, yields: 0, timers: 0};
   const moon = {
     strategyPublicationEvidenceWorkspace: identity,
-    strategyBeginOriginalEffectFreeCapturedRun: () => preparation,
+    strategyBeginOriginalEffectFreeCapturedRun(
+      prepare: Parameters<CaptureBindings['strategyBeginOriginalEffectFreeCapturedRun']>[0],
+    ) {
+      const build = (count: number, at: (index: number) => unknown) =>
+        Array.from({length: count}, (_, index) => at(index));
+      return prepare(() => preparation, build, build, build, build, build);
+    },
     strategyCapturedRunPreparationLimits(value: unknown) {
       assert.strictEqual(value, preparation);
       return ok([limits.maxWireBytes, limits.maxNodes, limits.maxDepth]);
@@ -105,7 +111,10 @@ function fixture(t: TestContext, {pending = 3, advance, finish, inspect = identi
   const {effectFreeCaptureControls} = createCapturedPublicationControls(moon as unknown as CaptureBindings, {
     capturedComputationPreparations: new WeakMap(), token: identity,
     evidenceToken: identity, snapshotToken: identity, sourceAdvanceToken: identity,
-    contentCaptures: () => [], captureContractLimits: identity, inspect,
+    contentCaptures: () => [],
+    buildContentCaptures: (build: Parameters<CapturePorts['buildContentCaptures']>[0]) =>
+      build(0, () => assert.fail('no Content generations')),
+    captureContractLimits: identity, inspect,
   } as unknown as CapturePorts);
   const capture = (signal?: AbortSignal) => observeYields(t, counts, {onYield, immediate}, () =>
     effectFreeCaptureControls.issueEffectFreeCapturedRun({runDefinition: undefined, invocation: undefined,
@@ -116,7 +125,8 @@ function fixture(t: TestContext, {pending = 3, advance, finish, inspect = identi
     cancel: ValidationBindings['strategyEffectFreeChainCheckCancel'], signal?: AbortSignal) => {
     const {effectFreeChainValid} = createPublicationValidationControls({
       strategyPublicationEvidenceWorkspace: identity,
-      strategyBeginEffectFreeChainCheck: () => preparation,
+      strategyBeginEffectFreeChainCheck: (prepare: Parameters<ValidationBindings['strategyBeginEffectFreeChainCheck']>[0]) => prepare(() => preparation,
+        (count, at) => Array.from({length: count}, (_, index) => at(index))),
       strategyEffectFreeChainCheckAdvance: advance,
       strategyEffectFreeChainCheckFinish: finish,
       strategyEffectFreeChainCheckCancel: cancel,

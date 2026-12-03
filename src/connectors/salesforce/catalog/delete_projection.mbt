@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeleteProjectionIssue {
   Observation(CatalogObservationIssue)
   DeletionNotProved
   NoRecordIdentity
   ForeignCurrentObservation
-} derive(Eq, Debug)
+}
 
 ///|
 // One pure operation projection from an original Describe observation. This

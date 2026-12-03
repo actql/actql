@@ -2,8 +2,8 @@
 struct ProgramDefinition {
   semantics : ProgramSemantics
   semantics_cid : String
-  hash_bytes : Int
-  hash_nodes : Int
+  hash_bytes : Int32
+  hash_nodes : Int32
 }
 
 ///|
@@ -11,9 +11,9 @@ struct ProgramDefinition {
 /// can be supplied independently. This is an identity, not execution approval.
 pub fn prepare_program_definition(
   semantics : ProgramSemantics,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> ProgramDefinition raise @encode.EncodeFailure {
   let writer = @encode.hashing_writer(max_bytes, max_nodes, max_depth)
   emit_program_semantics(semantics, writer)
@@ -44,7 +44,7 @@ pub fn program_definition_id(v : ProgramDefinition) -> String {
 ///|
 /// Work performed by this preparation, excluding stage-hash preparation and
 /// the subsequent Definition output. Counts are logical output bytes/nodes.
-pub fn program_definition_hash_usage(v : ProgramDefinition) -> (Int, Int) {
+pub fn program_definition_hash_usage(v : ProgramDefinition) -> (Int32, Int32) {
   (v.hash_bytes, v.hash_nodes)
 }
 
@@ -66,9 +66,9 @@ pub fn emit_program_definition(
 ///|
 pub fn program_definition_cid(
   v : ProgramDefinition,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   let writer = @encode.hashing_writer(max_bytes, max_nodes, max_depth)
   emit_program_definition(v, writer)

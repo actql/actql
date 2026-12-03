@@ -745,7 +745,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
           )
           is Err(Invocation(ForeignResultImport)),
         )
-        fn modeled_policy(unit : Int) raise {
+        fn modeled_policy(unit : Int32) raise {
           let declared = @checked.unit_publication_at(program, unit, 0).unwrap()
           let selected = @context.publication_row_limit_result(
             @checked.publication_selection(declared),

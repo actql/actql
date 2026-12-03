@@ -5,15 +5,15 @@ pub(all) enum OperationLexicalIssue {
   ForeignEnvironment
   MissingArtifact(@environment.TextRankSelection)
   Selection(@environment.TextRankSelectionIssue)
-  MissingProfile(Int, Int, Int)
-  ProfileMismatch(Int, Int, Int)
+  MissingProfile(Int32, Int32, Int32)
+  ProfileMismatch(Int32, Int32, Int32)
 }
 
 ///|
 pub struct OperationLexicalResolution {
-  stage : Int
-  producer_visit : Int
-  step : Int
+  stage : Int32
+  producer_visit : Int32
+  step : Int32
   operation : @vector.CheckedTextRank
   selected : @environment.SelectedTextRankProfile
 }
@@ -24,15 +24,15 @@ struct ProgramOperationLexical {
   cells : ProgramOperationCells
   profile : @environment.SelectedTextRankProfile?
   entries : Array[OperationLexicalResolution]
-  work : Int
+  work : Int32
 }
 
 ///|
 pub fn check_program_operation_lexical(
   cells : ProgramOperationCells,
   profile : @environment.SelectedTextRankProfile?,
-  max_work : Int,
-  max_resolutions : Int,
+  max_work : Int32,
+  max_resolutions : Int32,
 ) -> Result[ProgramOperationLexical, OperationLexicalIssue] {
   if max_work < 0 || max_resolutions < 0 {
     return Err(InvalidLimits)
@@ -130,19 +130,19 @@ pub fn operation_lexical_profile(
 }
 
 ///|
-pub fn operation_lexical_count(v : ProgramOperationLexical) -> Int {
+pub fn operation_lexical_count(v : ProgramOperationLexical) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_lexical_at(
   v : ProgramOperationLexical,
-  index : Int,
+  index : Int32,
 ) -> OperationLexicalResolution? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_lexical_work(v : ProgramOperationLexical) -> Int {
+pub fn operation_lexical_work(v : ProgramOperationLexical) -> Int32 {
   v.work
 }

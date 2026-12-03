@@ -40,10 +40,10 @@ pub fn client_program_installed_effect_operation_borrow(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  member_index : Int,
+  member_index : Int32,
   per_row : Bool,
-  operation_index : Int,
-  row_index : Int,
+  operation_index : Int32,
+  row_index : Int32,
   operation : String,
 ) -> Result[
   @client_local_host.ClientInstalledEffectOperationBorrow,
@@ -98,9 +98,9 @@ pub fn client_program_installed_effect_operation_retire(
 #export_name("clientProgramInstalledJsonEffectRequestConstructionCapacity")
 pub fn client_program_installed_json_effect_request_construction_capacity(
   provider : @execution.ExecutionCapacity,
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_json_effect_request_construction_capacity(
     provider, max_input_bytes, max_nodes, max_depth,
@@ -111,9 +111,9 @@ pub fn client_program_installed_json_effect_request_construction_capacity(
 #export_name("clientProgramInstalledJsonEffectResponseConstructionCapacity")
 pub fn client_program_installed_json_effect_response_construction_capacity(
   provider : @execution.ExecutionCapacity,
-  max_response_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_json_effect_response_construction_capacity(
     provider, max_response_bytes, max_nodes, max_depth,
@@ -141,7 +141,7 @@ pub fn client_program_installed_effect_operation_extent_from_capacity(
 ///|
 #export_name("clientProgramInstalledEffectResponseBufferConstructionCapacity")
 pub fn client_program_installed_effect_response_buffer_construction_capacity(
-  max_response_bytes : Int,
+  max_response_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_effect_response_buffer_construction_capacity(
     max_response_bytes,
@@ -152,9 +152,9 @@ pub fn client_program_installed_effect_response_buffer_construction_capacity(
 #export_name("clientProgramInstalledEffectOperationResponseBackingFits")
 pub fn client_program_installed_effect_operation_response_backing_fits(
   original : @client_local_host.ClientInstalledEffectOperationExtent,
-  max_response_bytes : Int,
-  max_header_bytes : Int,
-  response_read_quantum : Int,
+  max_response_bytes : Int32,
+  max_header_bytes : Int32,
+  response_read_quantum : Int32,
 ) -> Bool {
   @client_local_host.installed_effect_operation_response_backing_fits(
     original,
@@ -167,8 +167,8 @@ pub fn client_program_installed_effect_operation_response_backing_fits(
 ///|
 #export_name("clientProgramInstalledEffectHttpResponseConstructionCapacity")
 pub fn client_program_installed_effect_http_response_construction_capacity(
-  max_response_bytes : Int,
-  max_header_bytes : Int,
+  max_response_bytes : Int32,
+  max_header_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_effect_http_response_construction_capacity(
     max_response_bytes, max_header_bytes,
@@ -213,7 +213,7 @@ pub fn client_program_installed_effect_operation_controls_begin(
 // Forward the original provider-native Option/Array/tuple profile into the
 // existing Core JSON constructor owner. JavaScript supplies no ABI layout or
 // replacement quantities; this result is still constructor DATA only.
-#export_name("clientProgramInstalledStandardCreateConstructorCapacities")
+
 pub fn client_program_installed_standard_create_constructor_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -240,10 +240,10 @@ pub fn client_program_installed_effect_operation_construction_retain(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  member_index : Int,
+  member_index : Int32,
   per_row : Bool,
-  operation_index : Int,
-  row_index : Int,
+  operation_index : Int32,
+  row_index : Int32,
   operation : String,
 ) -> Result[
   @client_local_host.ClientInstalledEffectOperationBorrow,
@@ -346,9 +346,9 @@ pub fn client_program_installed_effect_operation_request_projection_begin(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  member_index : Int,
-  operation_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  operation_index : Int32,
+  row_index : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.begin_installed_effect_operation_request_projection(
     owner, prepared, request, plan, member_index, operation_index, row_index,
@@ -408,8 +408,8 @@ pub fn client_program_installed_effect_operation_ledger_codec_begin(
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   wire : String?,
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.begin_installed_effect_operation_ledger_codec(
     owner, prepared, request, plan, wire, nodes, depth,
@@ -465,7 +465,7 @@ pub fn client_program_installed_effect_owned_physical_operation_complete(
 #export_name("clientProgramInstalledEffectOperationEmptyResponseHeadersExtentPrepare")
 pub fn client_program_installed_effect_operation_empty_response_headers_extent_prepare(
   original : @client_local_host.ClientInstalledEffectOperationExtent,
-  max_header_bytes : Int,
+  max_header_bytes : Int32,
 ) -> Result[
   @client_local_host.ClientInstalledEffectOperationExtent,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -476,11 +476,10 @@ pub fn client_program_installed_effect_operation_empty_response_headers_extent_p
 }
 
 ///|
-#export_name("clientProgramInstalledEffectOperationResponseHeadersRequire")
 pub fn client_program_installed_effect_operation_response_headers_require(
   original : @client_local_host.ClientInstalledEffectOperationBorrow,
   selected_names : Array[String],
-  max_header_bytes : Int,
+  max_header_bytes : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.require_installed_effect_operation_response_headers(
     original, selected_names, max_header_bytes,
@@ -516,7 +515,7 @@ pub fn client_program_installed_effect_operation_discarded_response_projection_c
 pub fn client_program_installed_opaque_boundary_footprint_capacity(
   origin : String,
   account : String,
-  object_units : Int,
+  object_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_effect_opaque_boundary_footprint_capacity(
     origin, account, object_units,
@@ -530,8 +529,8 @@ pub fn client_program_installed_effect_operation_footprint_construction_begin(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  member_index : Int,
-  operation_index : Int,
+  member_index : Int32,
+  operation_index : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.begin_installed_effect_operation_footprint_construction(
     owner, prepared, request, plan, member_index, operation_index,
@@ -553,17 +552,16 @@ pub fn client_program_installed_effect_operation_ledger_open_begin(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectOperationLedgerFamilyBegin")
 pub fn client_program_installed_effect_operation_ledger_family_begin(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  counts : Array[Int],
-  max_entries : Int,
-  max_entry_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  counts : Array[Int32],
+  max_entries : Int32,
+  max_entry_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.begin_installed_effect_operation_ledger_family(
     owner, prepared, request, plan, counts, max_entries, max_entry_bytes, max_nodes,
@@ -579,10 +577,10 @@ pub fn client_program_installed_effect_operation_ledger_row_begin(
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   kind : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  response_bytes : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  response_bytes : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.begin_installed_effect_operation_ledger_row(
     owner, prepared, request, plan, kind, bytes, nodes, depth, response_bytes,
@@ -596,7 +594,7 @@ pub fn client_program_installed_effect_operation_ledger_history_grow(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  count : Int,
+  count : Int32,
   wire_units : Int64,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.grow_installed_effect_operation_ledger_history(
@@ -612,8 +610,8 @@ pub fn client_program_installed_effect_operation_receipt_codec_begin(
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   wire : String,
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
   receipt_wire : Bool,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.begin_installed_effect_operation_receipt_codec(
@@ -629,7 +627,7 @@ pub fn client_program_installed_effect_dependency_sources_pin(
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   source : ClientLocalEffectHost,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[
   @strategy.CapturedEffectInputs,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -645,17 +643,16 @@ pub fn client_program_installed_effect_dependency_sources_pin(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectStaticDependencyBodies")
 pub fn client_program_installed_effect_static_dependency_bodies(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   inputs : @strategy.CapturedEffectInputs,
-  unit : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @program_check.CheckedLocalDependencyBody)],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -672,8 +669,8 @@ pub fn client_program_installed_effect_dependency_group_reserve(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  entries : Int,
-  roots : Int,
+  entries : Int32,
+  roots : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.reserve_installed_effect_dependency_group(
     owner, prepared, request, plan, entries, roots,
@@ -681,7 +678,6 @@ pub fn client_program_installed_effect_dependency_group_reserve(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectDependencyInventoryPrepare")
 pub fn client_program_installed_effect_dependency_inventory_prepare(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -691,9 +687,9 @@ pub fn client_program_installed_effect_dependency_inventory_prepare(
   identities : Array[String?],
   wires : Array[String],
   artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   original_artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
 ) -> Result[String, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.prepare_installed_effect_dependency_inventory(
@@ -735,7 +731,7 @@ pub fn client_program_installed_effect_dependency_capture_reserve(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
-  slots : Int,
+  slots : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.reserve_installed_effect_dependency_capture(
     owner, prepared, request, plan, definition, invocation, slots,
@@ -743,7 +739,6 @@ pub fn client_program_installed_effect_dependency_capture_reserve(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectDependencyCaptureBegin")
 pub fn client_program_installed_effect_dependency_capture_begin(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -766,9 +761,9 @@ pub fn client_program_installed_effect_dependency_capture_begin(
   plan_wires : Array[String],
   dependency_wire : String,
   content_generations : Array[@publication.BoundContentGeneration],
-  max_body_bytes : Int,
-  max_body_nodes : Int,
-  max_body_depth : Int,
+  max_body_bytes : Int32,
+  max_body_nodes : Int32,
+  max_body_depth : Int32,
 ) -> Result[
   @publication.CapturedRunIssuancePreparation,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -789,7 +784,7 @@ pub fn client_program_installed_effect_dependency_capture_advance(
   request : @publication_host.ClientRequestIdentity,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   issuer : @publication.CapturedRunIssuancePreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.advance_installed_effect_dependency_capture(
     owner, prepared, request, plan, issuer, quantum,
@@ -815,26 +810,26 @@ pub fn client_program_finish_installed_effect_dependency_capture(
 
 ///|
 #export_name("clientProgramInstalledLocalFileStoreInitialConstructorCapacities")
-pub fn client_program_installed_local_file_store_initial_constructor_capacities() -> Array[
+pub fn client_program_installed_local_file_store_initial_constructor_capacities() -> FixedArray[
   @execution.ExecutionCapacity,
 ] {
-  @client_local_host.installed_local_file_store_initial_constructor_capacities()
+  @client_local_host.installed_local_file_store_initial_constructor_capacities_fixed()
 }
 
 ///|
 #export_name("clientProgramInstalledLocalFileStoreObservedConstructorCapacities")
 pub fn client_program_installed_local_file_store_observed_constructor_capacities(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  request_bytes : Int,
-  request_nodes : Int,
-  recovery_bytes : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  request_bytes : Int32,
+  request_nodes : Int32,
+  recovery_bytes : Int32,
 ) -> Result[
-  Array[@execution.ExecutionCapacity],
+  FixedArray[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  @client_local_host.installed_local_file_store_observed_constructor_capacities(
+  @client_local_host.installed_local_file_store_observed_constructor_capacities_fixed(
     bytes, nodes, depth, request_bytes, request_nodes, recovery_bytes,
   )
 }
@@ -842,14 +837,200 @@ pub fn client_program_installed_local_file_store_observed_constructor_capacities
 ///|
 #export_name("clientProgramInstalledLocalFileStoreObservedRecoveryCapacities")
 pub fn client_program_installed_local_file_store_observed_recovery_capacities(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[
-  Array[@execution.ExecutionCapacity],
+  FixedArray[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
-  @client_local_host.installed_local_file_store_observed_recovery_capacities(
+  @client_local_host.installed_local_file_store_observed_recovery_capacities_fixed(
     bytes, nodes, depth,
   )
+}
+
+///|
+#export_name("clientProgramInstalledStandardCreateConstructorCapacities")
+pub fn client_program_installed_standard_create_constructor_capacities__js(
+  js_arg_0 : FixedArray[
+    (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  ]?,
+) -> Result[
+  FixedArray[@execution.ExecutionCapacity],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_standard_create_constructor_capacities(
+    match js_arg_0 {
+      Some(js_boundary_present_0) =>
+        Some(Array::from_fixed_array(js_boundary_present_0))
+      None => None
+    },
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_1) =>
+      Ok(FixedArray::from_array(js_boundary_success_1[:]))
+    Err(js_boundary_error_2) => Err(js_boundary_error_2)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledEffectOperationResponseHeadersRequire")
+pub fn client_program_installed_effect_operation_response_headers_require__js(
+  js_arg_0 : @client_local_host.ClientInstalledEffectOperationBorrow,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : Int32,
+) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_operation_response_headers_require(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectOperationLedgerFamilyBegin")
+pub fn client_program_installed_effect_operation_ledger_family_begin__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientEffectComputation,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @client_local_host.ClientInstalledEffectManagedPlan,
+  js_arg_4 : FixedArray[Int32],
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_operation_ledger_family_begin(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectStaticDependencyBodies")
+pub fn client_program_installed_effect_static_dependency_bodies__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientEffectComputation,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @client_local_host.ClientInstalledEffectManagedPlan,
+  js_arg_4 : @strategy.CapturedEffectInputs,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+) -> Result[
+  FixedArray[(String, @program_check.CheckedLocalDependencyBody)],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_effect_static_dependency_bodies(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7,
+    js_arg_8,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledEffectDependencyInventoryPrepare")
+pub fn client_program_installed_effect_dependency_inventory_prepare__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientEffectComputation,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @client_local_host.ClientInstalledEffectManagedPlan,
+  js_arg_4 : FixedArray[String],
+  js_arg_5 : FixedArray[String?],
+  js_arg_6 : FixedArray[String],
+  js_arg_7 : FixedArray[@publication_host.ClientEffectLocalResultArtifact],
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : FixedArray[@publication_host.ClientEffectLocalResultArtifact],
+) -> Result[String, @client_local_host.ClientInstalledManagedRunIssue] {
+  let js_boundary_export_result = client_program_installed_effect_dependency_inventory_prepare(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    Array::from_fixed_array(js_arg_11),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledEffectDependencyCaptureBegin")
+pub fn client_program_installed_effect_dependency_capture_begin__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientEffectComputation,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @client_local_host.ClientInstalledEffectManagedPlan,
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : @publication.PublicationContract,
+  js_arg_6 : FixedArray[@publication.PublicationContract],
+  js_arg_7 : FixedArray[@publication.PublicationContract],
+  js_arg_8 : @publication.PublicationContract,
+  js_arg_9 : @publication.PublicationContract,
+  js_arg_10 : FixedArray[@publication.CapturedResultSnapshot],
+  js_arg_11 : FixedArray[@publication.CapturedEffectSourceArtifact],
+  js_arg_12 : FixedArray[@publication.CapturedLocalEffectSourceEvidence],
+  js_arg_13 : FixedArray[@publication.PendingSourceStateAdvance],
+  js_arg_14 : @publication.RunEvidenceValue,
+  js_arg_15 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_16 : @publication.EffectPreviewIdentity,
+  js_arg_17 : FixedArray[String],
+  js_arg_18 : FixedArray[String],
+  js_arg_19 : String,
+  js_arg_20 : FixedArray[@publication.BoundContentGeneration],
+  js_arg_21 : Int32,
+  js_arg_22 : Int32,
+  js_arg_23 : Int32,
+) -> Result[
+  @publication.CapturedRunIssuancePreparation,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_effect_dependency_capture_begin(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    js_arg_8,
+    js_arg_9,
+    Array::from_fixed_array(js_arg_10),
+    Array::from_fixed_array(js_arg_11),
+    Array::from_fixed_array(js_arg_12),
+    Array::from_fixed_array(js_arg_13),
+    js_arg_14,
+    Array::from_fixed_array(js_arg_15),
+    js_arg_16,
+    Array::from_fixed_array(js_arg_17),
+    Array::from_fixed_array(js_arg_18),
+    js_arg_19,
+    Array::from_fixed_array(js_arg_20),
+    js_arg_21,
+    js_arg_22,
+    js_arg_23,
+  )
+  js_boundary_export_result
 }

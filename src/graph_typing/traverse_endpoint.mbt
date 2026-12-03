@@ -5,13 +5,13 @@ struct TraversalEndpointProperty {
   name : String
   contract : @contract.Contract
   // Indexed by the definition of the actual retained endpoint occurrence.
-  positions : Array[Int]
+  positions : Array[Int32]
 }
 
 ///|
 priv struct TraversalEndpointProperties {
   properties : Array[TraversalEndpointProperty]
-  indices : Map[String, Int]
+  indices : Map[String, Int32]
 }
 
 ///|
@@ -43,7 +43,7 @@ fn traversal_endpoint_properties(
   let profile = @carrier.graph_definition(graph)
   let definitions = @carrier.graph_node_count(profile)
   let properties : Array[TraversalEndpointProperty] = []
-  let indices : Map[String, Int] = Map([])
+  let indices : Map[String, Int32] = Map([])
   for role in ["start", "end"] {
     guard @decode.lookup(root, role) is Some(at) else { continue }
     let requested = decoded(@decode.elements(at))
@@ -132,14 +132,14 @@ fn traversal_endpoint_properties(
 }
 
 ///|
-pub fn traverse_endpoint_property_count(c : CheckedTraverse) -> Int {
+pub fn traverse_endpoint_property_count(c : CheckedTraverse) -> Int32 {
   c.endpoint_properties.map(set => set.properties.length()).unwrap_or(0)
 }
 
 ///|
 pub fn traverse_endpoint_property_at(
   c : CheckedTraverse,
-  index : Int,
+  index : Int32,
 ) -> (Bool, String, String)? {
   c.endpoint_properties
   .bind(set => set.properties.get(index))
@@ -150,7 +150,7 @@ pub fn traverse_endpoint_property_at(
 pub fn traverse_endpoint_property_index(
   c : CheckedTraverse,
   field : @row.FieldName,
-) -> Int? {
+) -> Int32? {
   guard field is Unqualified(name) else { return None }
   c.endpoint_properties.bind(set => set.indices.get(name))
 }
@@ -158,9 +158,9 @@ pub fn traverse_endpoint_property_index(
 ///|
 pub fn traverse_endpoint_property_position(
   c : CheckedTraverse,
-  index : Int,
-  definition : Int,
-) -> Int? {
+  index : Int32,
+  definition : Int32,
+) -> Int32? {
   c.endpoint_properties
   .bind(set => set.properties.get(index))
   .bind(property => {

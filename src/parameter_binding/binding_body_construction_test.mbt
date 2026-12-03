@@ -166,8 +166,8 @@ test "observed binding still refuses later invalid supplied value after missing 
         @parameter_binding.ParameterIssue(
           @parameter_binding.NumericConstraint,
           ..
-        )
-      )
+        ),
+      ),
     ),
   )
   let defaults = declarations(
@@ -183,8 +183,8 @@ test "observed binding still refuses later invalid supplied value after missing 
     is Err(
       @parameter_binding.BindingInput(
         @parameter_binding.Default,
-        @parameter_binding.ParameterIssue(@parameter_binding.BudgetExceeded, ..)
-      )
+        @parameter_binding.ParameterIssue(@parameter_binding.BudgetExceeded, ..),
+      ),
     ),
   )
   assert_true(

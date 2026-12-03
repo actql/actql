@@ -5,8 +5,8 @@ pub fn installed_managed_source_occurrence(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  slot : Int,
-) -> Result[(Int, Int, Int), ClientInstalledManagedRunIssue] {
+  slot : Int32,
+) -> Result[(Int32, Int32, Int32), ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) &&
     physical_equal(original, owner) &&
     owner.ledger is Some(_) &&
@@ -62,8 +62,8 @@ fn installed_direct_occurrences_match_owner(
 /// their checked Source slots without claiming completed Query task outputs.
 fn installed_managed_run_direct_occurrence(
   run : ClientInstalledManagedRun,
-  task : Int,
-) -> (Int, Int, Int)? {
+  task : Int32,
+) -> (Int32, Int32, Int32)? {
   let owner = match installed_managed_run_owner(run) {
     Ok(value) => value
     Err(_) => return None

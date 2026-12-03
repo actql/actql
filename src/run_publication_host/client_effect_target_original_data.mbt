@@ -1,22 +1,22 @@
 ///|
 // Bounded DATA conversion for the existing selection Owner. These constants
 // bound selection/installation metadata, not the complete nested Run material.
-const CLIENT_EFFECT_TARGET_ORIGINAL_MAX_BYTES : Int = 65536
+const CLIENT_EFFECT_TARGET_ORIGINAL_MAX_BYTES : Int32 = 65536
 
 ///|
 // One complete existing material string can expand sixfold when JSON-quoted.
 // Its independent selection metadata keeps the original 64 KiB policy. This
 // physical conversion ceiling is not a resource grant or a larger inner codec.
-const CLIENT_EFFECT_TARGET_ORIGINAL_ENVELOPE_MAX_BYTES : Int = 6 *
+const CLIENT_EFFECT_TARGET_ORIGINAL_ENVELOPE_MAX_BYTES : Int32 = 6 *
   @remote.REMOTE_RUN_MATERIALS_MAX_BYTES +
   CLIENT_EFFECT_TARGET_ORIGINAL_MAX_BYTES
 
 ///|
-const CLIENT_EFFECT_TARGET_ORIGINAL_MAX_DEPTH : Int = 64
+const CLIENT_EFFECT_TARGET_ORIGINAL_MAX_DEPTH : Int32 = 64
 
 ///|
 /// Physical conversion ceilings of this existing DATA boundary, not funding.
-pub fn client_effect_target_original_codec_limits() -> Array[Int] {
+pub fn client_effect_target_original_codec_limits() -> Array[Int32] {
   [
     CLIENT_EFFECT_TARGET_ORIGINAL_MAX_BYTES,
     CLIENT_EFFECT_TARGET_ORIGINAL_MAX_BYTES,
@@ -32,7 +32,7 @@ priv suberror ClientEffectTargetOriginalStop {
 ///|
 fn client_effect_target_original_cursor(
   wire : String,
-  envelope? : Bool = false,
+  envelope~ : Bool = false,
 ) -> @decode.Cursor raise ClientEffectTargetOriginalStop {
   let maximum = if envelope {
     CLIENT_EFFECT_TARGET_ORIGINAL_ENVELOPE_MAX_BYTES
@@ -60,7 +60,7 @@ fn client_effect_target_original_cursor(
 fn client_effect_target_original_text(
   object : @decode.ObjectView,
   key : String,
-  material? : Bool = false,
+  material~ : Bool = false,
 ) -> String raise ClientEffectTargetOriginalStop {
   let value = @decode.required(object, key).unwrap_or_else(() => {
     raise InvalidUpdateTargetOriginal
@@ -111,7 +111,7 @@ fn client_effect_target_original_canonical(
 ///|
 fn client_effect_target_original_string_bytes(
   value : String,
-) -> Int raise ClientEffectTargetOriginalStop {
+) -> Int32 raise ClientEffectTargetOriginalStop {
   let wire = try {
     let writer = @encode.measuring_writer(
       CLIENT_EFFECT_TARGET_ORIGINAL_ENVELOPE_MAX_BYTES,
@@ -133,8 +133,8 @@ fn client_effect_target_original_string_bytes(
 /// its independent limit. Measurement creates no second serialized material.
 /// This DATA quote authenticates nothing and grants no resource or authority.
 pub fn client_effect_target_original_envelope_capacity(
-  count : Int,
-  wire_at : (Int) -> String,
+  count : Int32,
+  wire_at : (Int32) -> String,
 ) -> @execution.ExecutionCapacity? {
   if count < 2 || count > 1025 {
     return None
@@ -247,7 +247,7 @@ fn admit_client_effect_target_installation_data(
 ///|
 fn client_effect_target_original_installations(
   root : @decode.Cursor,
-) -> (Array[(String, String)], Int) raise ClientEffectTargetOriginalStop {
+) -> (Array[(String, String)], Int32) raise ClientEffectTargetOriginalStop {
   let values = @decode.elements(root).unwrap_or_else(() => {
     raise InvalidUpdateTargetOriginal
   })

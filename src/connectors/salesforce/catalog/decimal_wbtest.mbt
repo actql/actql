@@ -67,8 +67,8 @@ test "an approved decimal must be its canonical ActQL spelling" {
 /// A synthetic Resource with a Number(12,2), a Number(16,2) and a
 /// Number(15,0); no real org.
 fn number_observation(
-  wide_precision? : Int = 16,
-  wide_scale? : Int = 2,
+  wide_precision~ : Int32 = 16,
+  wide_scale~ : Int32 = 2,
 ) -> (CatalogObservation, CatalogObservationBinding) {
   let listing_body =
     #|{"sobjects":[{"name":"Order__c","queryable":true,"createable":true,"updateable":true}]}
@@ -156,7 +156,7 @@ fn number_page(
 }
 
 ///|
-fn decimal_cell(page : QueryPage, column : Int) -> String? {
+fn decimal_cell(page : QueryPage, column : Int32) -> String? {
   match query_page_cell(page, 0, column) {
     Some({ value: @admitted.Decimal(value), .. }) =>
       Some(value.coefficient + "e-" + value.scale.to_string())

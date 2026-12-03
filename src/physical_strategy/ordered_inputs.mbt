@@ -1,10 +1,10 @@
 ///|
 fn ordered_data_inputs_complete(
-  input_counts : Array[Int],
+  input_counts : Array[Int32],
   data : Array[DataEdge],
-  supplied_slots? : Array[LocalInputSlot] = [],
-  deferred_slot? : LocalInputSlot? = None,
-  captured_prefix? : Int = 1,
+  supplied_slots~ : Array[LocalInputSlot] = [],
+  deferred_slot~ : LocalInputSlot? = None,
+  captured_prefix~ : Int32 = 1,
 ) -> Bool {
   if input_counts.is_empty() ||
     captured_prefix < 0 ||
@@ -147,8 +147,8 @@ fn graph_keyed_model_direct_plan_slots(
 /// Never insert these requirements into the graph's live supplied inventory.
 fn graph_keyed_model_plan_input(
   graph : CheckedDAG,
-  consumer : Int,
-  model_step : Int,
+  consumer : Int32,
+  model_step : Int32,
 ) -> LocalInputSlot? {
   if (
       graph.captured_prefix < 1 &&
@@ -311,8 +311,8 @@ fn graph_keyed_model_plan_input(
 ///|
 pub fn graph_keyed_model_plan_inputs_complete(
   graph : CheckedDAG,
-  consumer : Int,
-  model_step : Int,
+  consumer : Int32,
+  model_step : Int32,
 ) -> Bool {
   graph_keyed_model_plan_input(graph, consumer, model_step) is Some(_)
 }
@@ -323,8 +323,8 @@ pub fn graph_keyed_model_plan_inputs_complete(
 // unchanged; this private physical view borrows the same original Owners.
 pub fn graph_with_completed_keyed_model_input(
   graph : CheckedDAG,
-  consumer : Int,
-  model_step : Int,
+  consumer : Int32,
+  model_step : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> CheckedDAG? {
   guard graph_keyed_model_plan_input(graph, consumer, model_step) is Some(slot) &&

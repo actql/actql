@@ -6,7 +6,7 @@ test "Effect original envelope reserves actual escaped DATA on the same checked 
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   let material = "\"".repeat(60000)
   let reads = Ref(0)
-  let at = fn(index : Int) {
+  let at = fn(index : Int32) {
     reads.val += 1
     if index == 0 {
       material
@@ -57,7 +57,7 @@ test "Effect original envelope refuses one-byte-short retained backing without s
     let before = @resources.preparation_capacity_working_extents(
       capacity, input,
     ).unwrap()
-    let at = fn(index : Int) {
+    let at = fn(index : Int32) {
       if index == 0 {
         "\"".repeat(60000)
       } else {
@@ -133,7 +133,7 @@ test "Effect original envelope keeps current original reentry and policy refusal
   })
   let holder = borrow_request_effect_plan_input(parent, input).unwrap()
   let reads = Ref(0)
-  let at = fn(_index : Int) {
+  let at = fn(_index : Int32) {
     reads.val += 1
     "original"
   }

@@ -9,8 +9,8 @@ pub(all) enum QueryTimeRequirementIssue {
 /// This declares demand; it cannot sample, bind a Run, or authorize execution.
 pub fn bound_prepared_requires_query_time(
   value : BoundPrepared,
-  max_work~ : Int,
-  max_expressions~ : Int,
+  max_work~ : Int32,
+  max_expressions~ : Int32,
 ) -> Result[Bool, QueryTimeRequirementIssue] {
   bound_prepared_query_time_requirement_usage(
     value,
@@ -24,9 +24,9 @@ pub fn bound_prepared_requires_query_time(
 /// planning budget across tasks rather than resetting it for each request.
 pub fn bound_prepared_query_time_requirement_usage(
   value : BoundPrepared,
-  max_work~ : Int,
-  max_expressions~ : Int,
-) -> Result[(Bool, Int), QueryTimeRequirementIssue] {
+  max_work~ : Int32,
+  max_expressions~ : Int32,
+) -> Result[(Bool, Int32), QueryTimeRequirementIssue] {
   let slots = match
     @pipeline.collect_expression_slots(
       value.prepared.owner,

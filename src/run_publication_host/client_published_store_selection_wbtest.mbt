@@ -20,10 +20,10 @@ fn published_selection_environment() -> @checked.CheckEnvironment raise {
 
 ///|
 fn published_selection_prepare(
-  mixed? : Bool = false,
-  selected? : Bool = true,
-  foreign_publication? : Bool = false,
-  member_limit? : Int = 2,
+  mixed~ : Bool = false,
+  selected~ : Bool = true,
+  foreign_publication~ : Bool = false,
+  member_limit~ : Int32 = 2,
 ) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue] raise {
   let environment = published_selection_environment()
   let publication_environment = if foreign_publication {

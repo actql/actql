@@ -1,7 +1,7 @@
 ///|
 fn kernel_wire(
   owner : @lowering_relation.BoundPrepared,
-  index : Int,
+  index : Int32,
 ) -> String raise {
   let kernel = @lowering_relation.prepare_kernel(
     owner,

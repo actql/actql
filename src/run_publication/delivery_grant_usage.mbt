@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeliveryGrantUsageIssue {
   DeliveryGrantUsageWrongContract
   DeliveryGrantUsageReferenceMismatch
   DeliveryGrantUsageExhausted
   DeliveryGrantUsageInvalidWire
   DeliveryGrantUsageEncoding
-} derive(Eq, Debug)
+}
 
 ///|
 struct DeliveryGrantUsageClaim {
@@ -34,11 +35,11 @@ fn delivery_grant_usage_attempts(
 ///|
 fn encode_delivery_grant_usage(
   grant_cid : String,
-  max_uses : Int,
+  max_uses : Int32,
   attempts : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, DeliveryGrantUsageIssue] {
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(DeliveryGrantUsageEncoding)
@@ -74,9 +75,9 @@ pub fn prepare_delivery_grant_usage_claim(
   grant : PublicationContract,
   existing_wire : String?,
   attempt : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[DeliveryGrantUsageClaim, DeliveryGrantUsageIssue] {
   if grant.name != "result_read_grant" || attempt.name != "delivery_attempt" {
     return Err(DeliveryGrantUsageWrongContract)

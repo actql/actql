@@ -1,21 +1,21 @@
 ///|
 priv enum LocalCompletionFreeAudit {
   ScalarCapabilitiesAudit(LocalCompletionFreeAudit, Bool, Bool)
-  Complete(Int, @parameters.BoundValues?, Bool, Bool, Bool, Bool, Bool, Bool)
+  Complete(Int32, @parameters.BoundValues?, Bool, Bool, Bool, Bool, Bool, Bool)
   DistinctComplete(
-    Int,
+    Int32,
     @parameters.BoundValues?,
     Bool,
     Bool,
     Bool,
     Bool,
     Bool,
-    Bool
+    Bool,
   )
-  SortCompleted(Int, Array[LocalSortNormalizationEntry], Bool)
-  DistinctSortCompleted(Int, Array[LocalSortNormalizationEntry], Bool)
+  SortCompleted(Int32, Array[LocalSortNormalizationEntry], Bool)
+  DistinctSortCompleted(Int32, Array[LocalSortNormalizationEntry], Bool)
   SetComplete(
-    Int,
+    Int32,
     @parameters.BoundValues?,
     Bool,
     Bool,
@@ -23,11 +23,11 @@ priv enum LocalCompletionFreeAudit {
     Bool,
     Bool,
     Bool,
-    Bool
+    Bool,
   )
-  SetSortCompleted(Int, Array[LocalSortNormalizationEntry], Bool, Bool)
+  SetSortCompleted(Int32, Array[LocalSortNormalizationEntry], Bool, Bool)
   DedupeComplete(
-    Int,
+    Int32,
     @parameters.BoundValues?,
     Bool,
     Bool,
@@ -36,11 +36,17 @@ priv enum LocalCompletionFreeAudit {
     Bool,
     Bool,
     Bool,
-    Bool
+    Bool,
   )
-  DedupeSortCompleted(Int, Array[LocalSortNormalizationEntry], Bool, Bool, Bool)
+  DedupeSortCompleted(
+    Int32,
+    Array[LocalSortNormalizationEntry],
+    Bool,
+    Bool,
+    Bool,
+  )
   AssertionComplete(
-    Int,
+    Int32,
     @parameters.BoundValues?,
     Bool,
     Bool,
@@ -50,18 +56,18 @@ priv enum LocalCompletionFreeAudit {
     Bool,
     Bool,
     Bool,
-    Bool
+    Bool,
   )
   AssertionSortCompleted(
-    Int,
+    Int32,
     Array[LocalSortNormalizationEntry],
     Bool,
     Bool,
     Bool,
-    Bool
+    Bool,
   )
   JoinComplete(
-    Int,
+    Int32,
     @parameters.BoundValues?,
     Bool,
     Bool,
@@ -72,16 +78,16 @@ priv enum LocalCompletionFreeAudit {
     Bool,
     Bool,
     Bool,
-    Bool
+    Bool,
   )
   JoinSortCompleted(
-    Int,
+    Int32,
     Array[LocalSortNormalizationEntry],
     Bool,
     Bool,
     Bool,
     Bool,
-    Bool
+    Bool,
   )
   ProfileNotInstalled
   CompletionObserved
@@ -112,7 +118,7 @@ fn local_legacy_audit(owner : CheckedProgram) -> LocalCompletionFreeAudit {
 /// It retains the original checker owner; equal Program CIDs do not grant custody.
 struct LocalCompletionFreeInventory {
   owner : CheckedProgram
-  audited_work : Int
+  audited_work : Int32
   bound_parameters : @parameters.BoundValues?
   defaulted_parameters : Bool
   explicit_cast : Bool
@@ -214,9 +220,9 @@ fn local_audit_uses_dedupe(audit : LocalCompletionFreeAudit) -> Bool {
 fn audit_local_completion_free_distinct(
   operation : @relation.CheckedOperation,
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
-  available : Int,
-) -> Int? {
+  step : Int32,
+  available : Int32,
+) -> Int32? {
   guard available > 0 &&
     @relation.operation(operation) == @relation.Distinct &&
     @pipeline.step_at(pipeline, step) is Some(original) &&
@@ -305,10 +311,10 @@ priv enum LocalSortAuditIssue {
 fn audit_local_sort(
   operation : @relation.CheckedOperation,
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
-  available : Int,
+  step : Int32,
+  available : Int32,
   entries : Array[LocalSortNormalizationEntry]?,
-) -> Result[Int, LocalSortAuditIssue] {
+) -> Result[Int32, LocalSortAuditIssue] {
   if available <= 0 || @relation.operation(operation) != @relation.Sort {
     return Err(ProfileNotInstalled)
   }
@@ -387,11 +393,11 @@ fn audit_local_sort(
 fn audit_local_completion_free_take(
   operation : @relation.CheckedOperation,
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   values : @parameters.BoundValues?,
   closure : @context.ProgramOperationClosure,
-  available : Int,
-) -> Int? {
+  available : Int32,
+) -> Int32? {
   guard @relation.row_operation(operation) is Some(Take(count~, offset~)) else {
     return None
   }
@@ -472,8 +478,8 @@ fn audit_local_completion_free_take(
 // Returning a remaining budget never grants execution or validates an input row.
 fn audit_local_completion_free_group(
   operation : @relation.CheckedOperation,
-  available : Int,
-) -> (Int, Bool)? {
+  available : Int32,
+) -> (Int32, Bool)? {
   guard @relation.group(operation) is Some(group) else { return None }
   if @relation.group_has_additional_prefix(group) {
     return None
@@ -762,7 +768,7 @@ fn audit_local_completion_free_units(
   let mut assertions = false
   let mut joins = false
   let sort_entries : Array[LocalSortNormalizationEntry] = []
-  let sources : Array[(Int, Int)] = []
+  let sources : Array[(Int32, Int32)] = []
   let mut roots = 0
   for unit in units {
     if remaining <= 0 {
@@ -1142,7 +1148,7 @@ pub fn local_program_completion_free_inventory(
       groups,
       takes,
       sorts,
-      defaulted_parameters
+      defaulted_parameters,
     )
     | DistinctComplete(
       work,
@@ -1152,7 +1158,7 @@ pub fn local_program_completion_free_inventory(
       groups,
       takes,
       sorts,
-      defaulted_parameters
+      defaulted_parameters,
     )
     | SetComplete(
       work,
@@ -1163,7 +1169,7 @@ pub fn local_program_completion_free_inventory(
       takes,
       sorts,
       _,
-      defaulted_parameters
+      defaulted_parameters,
     )
     | DedupeComplete(
       work,
@@ -1175,7 +1181,7 @@ pub fn local_program_completion_free_inventory(
       sorts,
       _,
       _,
-      defaulted_parameters
+      defaulted_parameters,
     )
     | AssertionComplete(
       work,
@@ -1188,7 +1194,7 @@ pub fn local_program_completion_free_inventory(
       _,
       _,
       _,
-      defaulted_parameters
+      defaulted_parameters,
     )
     | JoinComplete(
       work,
@@ -1202,7 +1208,7 @@ pub fn local_program_completion_free_inventory(
       _,
       _,
       _,
-      defaulted_parameters
+      defaulted_parameters,
     ) =>
       Ok({
         owner,
@@ -1243,7 +1249,7 @@ pub fn local_completion_free_inventory_matches(
 ///|
 pub fn local_completion_free_inventory_work(
   inventory : LocalCompletionFreeInventory,
-) -> Int {
+) -> Int32 {
   inventory.audited_work
 }
 

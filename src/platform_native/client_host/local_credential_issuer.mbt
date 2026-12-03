@@ -6,7 +6,7 @@ struct NativeLocalCredentialIssuerSelection {
   issuer_authority : String
   principal : String
   connection : String
-  max_uses : Int
+  max_uses : Int32
   expires_at : String
 }
 
@@ -49,7 +49,7 @@ fn local_issuer_field(
 fn local_issuer_text(
   object : @decode.ObjectView,
   name : String,
-  limit : Int,
+  limit : Int32,
 ) -> String raise LocalCredentialIssuerStop {
   let value = local_issuer_decoded(
     @decode.text(local_issuer_field(object, name)),
@@ -166,7 +166,7 @@ fn NativeLocalCredentialIssuerBinding::require_current_at(
   host : NativeLocalHostConnection,
   operation_cid : String,
   at : Int64,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[Unit, NativeLocalCredentialIssuerIssue] {
   if !physical_equal(self.host, host) || operation_cid != self.operation_cid {
     return Err(SelectionMismatch)
@@ -254,7 +254,7 @@ fn NativeLocalCredentialIssuerBinding::require_current(
   self : NativeLocalCredentialIssuerBinding,
   host : NativeLocalHostConnection,
   operation_cid : String,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[Unit, NativeLocalCredentialIssuerIssue] {
   self.require_current_at(
     host,
@@ -293,7 +293,7 @@ fn NativeLocalHostConnection::acquire_credential_issuer_with_read(
   principal : String,
   connection : String,
   operation_cid : String,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[
   NativeLocalCredentialIssuerBinding,
   NativeLocalCredentialIssuerIssue,

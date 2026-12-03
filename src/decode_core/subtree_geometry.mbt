@@ -2,17 +2,18 @@
 /// Measurements of this exact original subtree, not the whole admitted arena.
 /// Selected field-name text values and all field names are inspected only for
 /// UTF-16 length. No parse, Unicode scan, normalization or semantic admission.
+#derive(Eq, Debug)
 pub(all) struct SubtreeGeometry {
-  nodes : Int
-  objects : Int
-  arrays : Int
-  fields : Int
-  max_fields : Int
-  max_array_items : Int
-  max_selected_text_units : Int
-  outer_depth : Int
+  nodes : Int32
+  objects : Int32
+  arrays : Int32
+  fields : Int32
+  max_fields : Int32
+  max_array_items : Int32
+  max_selected_text_units : Int32
+  outer_depth : Int32
   work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Every original index constructor appends preorder nodes, visiting one child
@@ -51,10 +52,10 @@ pub fn observe_subtree_geometry(
       ObjectValue(values) => {
         objects += 1
         fields += values.length()
-        max_fields = Int::max(max_fields, values.length())
+        max_fields = Int32::max(max_fields, values.length())
         for field in values {
           work += 1L
-          max_selected_text_units = Int::max(
+          max_selected_text_units = Int32::max(
             max_selected_text_units,
             field.key.length(),
           )
@@ -62,14 +63,14 @@ pub fn observe_subtree_geometry(
       }
       ArrayValue(values) => {
         arrays += 1
-        max_array_items = Int::max(max_array_items, values.length())
+        max_array_items = Int32::max(max_array_items, values.length())
       }
       Text(value) =>
         if node.edge is Field(name, _) {
           for selected in selected_text_fields {
             work += 1L
             if selected == name {
-              max_selected_text_units = Int::max(
+              max_selected_text_units = Int32::max(
                 max_selected_text_units,
                 value.length(),
               )

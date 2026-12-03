@@ -22,7 +22,7 @@ pub fn unicode_lower_mapping(scalar : Char) -> String? {
 
 ///|
 fn unicode_case_property_contains(
-  ranges : FixedArray[(Int, Int)],
+  ranges : FixedArray[(Int32, Int32)],
   scalar : Char,
 ) -> Bool {
   let code = scalar.to_int()

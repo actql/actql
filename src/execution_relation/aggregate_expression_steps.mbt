@@ -5,17 +5,17 @@ priv struct AggregateExpressionExecution[T] {
   expression : @lower.Expression
   input : T
   names : Array[String]
-  row : Int
-  aggregate : Int
+  row : Int32
+  aggregate : Int32
   control : ControlBudget
   workspace : RowWorkspace
   scope : ExpressionRoots?
   // Analytic evaluation runs without logical roots when no fragment context
   // is bound; aggregate callers require one.
   unscoped : Bool
-  baseline : Int
+  baseline : Int32
   snapshot : Map[String, Value]
-  mut column : Int
+  mut column : Int32
   mut column_entry_charged : Bool
   name_charge : BoundedTextCharge
   mut frame : ExpressionFrame?
@@ -27,12 +27,12 @@ fn[T] start_aggregate_expression(
   expression : @lower.Expression,
   input : T,
   names : Array[String],
-  row : Int,
-  aggregate : Int,
+  row : Int32,
+  aggregate : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots?,
-  unscoped? : Bool = false,
+  unscoped~ : Bool = false,
 ) -> AggregateExpressionExecution[T] {
   {
     expression,

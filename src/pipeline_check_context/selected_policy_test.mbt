@@ -22,15 +22,15 @@ fn capacity_profile(changed : Bool) -> String {
 ///|
 fn selected_fixture(
   changed : Bool,
-  capacity_policy? : @policy.Policy = policy(),
-  profile? : String = capacity_profile(changed),
-  expression? : String = "$n",
-  steps? : String? = None,
-  second_steps? : String? = None,
-  accepted? : Bool = false,
-  parameters? : String = "{\"n\":{\"type\":\"number\",\"default\":1}}",
-  supplied? : @decode.Cursor? = None,
-) -> (ReconciledContexts, @environment.Capacity) {
+  capacity_policy~ : @policy.Policy = policy(),
+  profile~ : String = capacity_profile(changed),
+  expression~ : String = "$n",
+  steps~ : String? = None,
+  second_steps~ : String? = None,
+  accepted~ : Bool = false,
+  parameters~ : String = "{\"n\":{\"type\":\"number\",\"default\":1}}",
+  supplied~ : @decode.Cursor? = None,
+) -> (@pipeline_check_context.ReconciledContexts, @environment.Capacity) {
   let (stages, wiring, _, _, locals, evidence) = wired_inputs_fixture(
     true,
     capacity_policy~,
@@ -42,14 +42,14 @@ fn selected_fixture(
     parameters~,
     supplied~,
   )
-  let wired = attach_result_wiring(
+  let wired = @pipeline_check_context.attach_result_wiring(
     stages,
     wiring,
     max_work=1000000,
     max_text_bytes=1000000,
   ).unwrap()
   let snapshots = evidence.unwrap()
-  let context = attach_reconciled_inputs(
+  let context = @pipeline_check_context.attach_reconciled_inputs(
     wired,
     snapshots,
     locals,
@@ -67,26 +67,34 @@ fn selected_fixture(
 ///|
 test "selected capacity policy binds exact environment and already admitted policy CID" {
   let (context, capacity) = selected_fixture(false)
-  let result = bind_capacity_policy(
+  let result = @pipeline_check_context.bind_capacity_policy(
     context,
     capacity,
     max_work=1000000,
     max_text_bytes=1000000,
     max_policy_nodes=100,
   ).unwrap()
-  assert_true(physical_equal(policy_context(result), context))
-  assert_true(physical_equal(selected_capacity(result), capacity))
-  let selected = stage_policy(wired_stage_contexts(reconciled_wiring(context)))
+  assert_true(
+    physical_equal(@pipeline_check_context.policy_context(result), context),
+  )
+  assert_true(
+    physical_equal(@pipeline_check_context.selected_capacity(result), capacity),
+  )
+  let selected = @pipeline_check_context.stage_policy(
+    @pipeline_check_context.wired_stage_contexts(
+      @pipeline_check_context.reconciled_wiring(context),
+    ),
+  )
   assert_false(physical_equal(selected, @environment.capacity_policy(capacity)))
   assert_eq(
     @policy.cid(selected),
     @policy.cid(@environment.capacity_policy(capacity)),
   )
-  let before = reconciled_usage(context)
+  let before = @pipeline_check_context.reconciled_usage(context)
   let (bytes, nodes) = @environment.capacity_usage(capacity)
   assert_eq(nodes, 19)
-  let used = selected_policy_usage(result)
-  let lookup = selected_lookup_execution(result)
+  let used = @pipeline_check_context.selected_policy_usage(result)
+  let lookup = @pipeline_check_context.selected_lookup_execution(result)
   assert_true(@environment.lookup_execution_policy(lookup) is None)
   assert_true(
     physical_equal(
@@ -104,7 +112,7 @@ test "selected capacity policy binds exact environment and already admitted poli
     policy_nodes: nodes,
   })
   assert_true(
-    bind_capacity_policy(
+    @pipeline_check_context.bind_capacity_policy(
       context,
       capacity,
       max_work=used.work,
@@ -120,7 +128,7 @@ test "selected capacity policy binds exact environment and already admitted poli
       (used.work, used.text_bytes, used.policy_nodes - 1),
     ] {
     assert_true(
-      bind_capacity_policy(
+      @pipeline_check_context.bind_capacity_policy(
         context,
         capacity,
         max_work=work,
@@ -131,7 +139,7 @@ test "selected capacity policy binds exact environment and already admitted poli
     )
   }
   assert_true(
-    bind_capacity_policy(
+    @pipeline_check_context.bind_capacity_policy(
       context,
       capacity,
       max_work=-1,
@@ -142,7 +150,7 @@ test "selected capacity policy binds exact environment and already admitted poli
   )
   let (_, foreign) = selected_fixture(false)
   assert_true(
-    bind_capacity_policy(
+    @pipeline_check_context.bind_capacity_policy(
       context,
       foreign,
       max_work=1000000,
@@ -153,7 +161,7 @@ test "selected capacity policy binds exact environment and already admitted poli
   )
   let (changed, policy) = selected_fixture(true)
   assert_true(
-    bind_capacity_policy(
+    @pipeline_check_context.bind_capacity_policy(
       changed,
       policy,
       max_work=1000000,
@@ -173,7 +181,7 @@ test "selected Host policy validates lookup execution even without source acquis
       new="},\"lookup_execution\":" + text + "}",
     )
     let (context, capacity) = selected_fixture(false, profile~)
-    let outcome = bind_capacity_policy(
+    let outcome = @pipeline_check_context.bind_capacity_policy(
       context,
       capacity,
       max_work=1000000,
@@ -187,7 +195,7 @@ test "selected Host policy validates lookup execution even without source acquis
       continue
     }
     let selected = outcome.unwrap()
-    let lookup = selected_lookup_execution(selected)
+    let lookup = @pipeline_check_context.selected_lookup_execution(selected)
     assert_eq(
       @environment.lookup_execution_cid(
         @environment.lookup_execution_policy(lookup).unwrap(),
@@ -200,10 +208,10 @@ test "selected Host policy validates lookup execution even without source acquis
         @environment.capacity_environment(capacity),
       ),
     )
-    let usage = selected_policy_usage(selected)
+    let usage = @pipeline_check_context.selected_policy_usage(selected)
     assert_eq(usage.policy_nodes, 27)
     assert_true(
-      bind_capacity_policy(
+      @pipeline_check_context.bind_capacity_policy(
         context,
         capacity,
         max_work=usage.work,
@@ -219,7 +227,7 @@ test "selected Host policy validates lookup execution even without source acquis
         (usage.work, usage.text_bytes, usage.policy_nodes - 1),
       ] {
       assert_true(
-        bind_capacity_policy(
+        @pipeline_check_context.bind_capacity_policy(
           context,
           capacity,
           max_work=work,

@@ -17,7 +17,7 @@ test "invalid source-free UNNEST inputs are not implementation limits" {
       ),
     ] {
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         context,
         construction_limits(),
@@ -32,7 +32,7 @@ test "invalid source-free UNNEST inputs are not implementation limits" {
 test "UNNEST scope probes retain the undeclared parameter's authored location" {
   let text = "SELECT element.* FROM UNNEST(@missing.nested.items) element"
   let issue = match
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits(), source_path="submitted.sql").unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -52,13 +52,13 @@ test "UNNEST scope probes retain the undeclared parameter's authored location" {
 test "known non-ARRAY UNNEST input retains an authored argument violation" {
   let text = "SELECT * FROM UNNEST(1) element"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.InvalidArguments, origin: Some(_), })
+      Expression({ issue: @expression.InvalidArguments, origin: Some(_), }),
     ),
   )
 }

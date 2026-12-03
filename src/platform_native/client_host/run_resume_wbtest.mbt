@@ -15,11 +15,11 @@ fn resume_test_claim(
   lease : Int64,
   binding : @checkpoint.ResumeBinding,
   current : () -> Bool,
-  before_commit? : () -> Unit = () => (),
-  installed? : Bool = true,
-  resolution_mode? : String = "APPROVE",
-  operations? : NativeClientJournalOperationAccess? = None,
-  expected_revision? : Int64? = None,
+  before_commit~ : () -> Unit = () => (),
+  installed~ : Bool = true,
+  resolution_mode~ : String = "APPROVE",
+  operations~ : NativeClientJournalOperationAccess? = None,
+  expected_revision~ : Int64? = None,
 ) -> Result[NativeClientEffectResumeAction, NativeClientRunJournalIssue] {
   let wire = @env.get_env_var(
     "ACTQL_TEST_CLIENT_" + resolution_mode + "_RESOLUTION_WIRE",

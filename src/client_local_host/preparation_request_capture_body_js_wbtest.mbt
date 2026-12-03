@@ -3,14 +3,14 @@
 // and shared Compute Plan run on one Request. Empty providers are an explicit
 // component port, not a Host/Account/physical Source acceptance claim.
 fn request_capture_fixture(
-  document? : String = source_query_original_document,
-  environment_wire? : String = source_query_original_environment,
-  environment_cid? : String = "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60",
-  current? : () -> Bool = () => true,
-  events? : Bool = false,
+  document~ : String = source_query_original_document,
+  environment_wire~ : String = source_query_original_environment,
+  environment_cid~ : String = "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60",
+  current~ : () -> Bool = () => true,
+  events~ : Bool = false,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
 ) raise {
   let environment = @publication_host.admit_client_check_environment(
@@ -24,13 +24,13 @@ fn request_capture_fixture(
     text=document,
     environment=Some(environment),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("original captured Source must finish its supported check")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -44,11 +44,11 @@ fn request_capture_fixture(
 ///|
 fn request_capture_plan_fixture(
   prepared : @publication_host.PreparedClientProgram,
-  original_contracts? : ClientInstalledSequenceContracts? = None,
-  factory? : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider] = _ => {
+  original_contracts~ : ClientInstalledSequenceContracts? = None,
+  factory~ : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider] = _ => {
     []
   },
-  runtime_admission? : Bool = false,
+  runtime_admission~ : Bool = false,
 ) -> (
   ClientInstalledManagedCapturePlan,
   @publication_host.ClientRequestIdentity,
@@ -293,7 +293,9 @@ test "captured Request refuses foreign equal input inventory and changed selecte
     is Err(ForeignOriginal),
   )
   assert_true(
-    open_installed_managed_capture_host(run, prepared, request, [])
+    (Ok(open_installed_managed_capture_host(run, prepared, request, [])) catch {
+      issue => Err(issue)
+    })
     is Err(Managed(ForeignOriginal)),
   )
   assert_false(run.source_free_opening)
@@ -379,7 +381,7 @@ test "captured Request opens its same accounted capture with retained configurat
     prepared,
     request,
     [source],
-  ).unwrap()
+  )
   assert_true(physical_equal(@strategy.captured_dag_ledger(dag), ledger))
   assert_true(
     physical_equal(
@@ -390,7 +392,9 @@ test "captured Request opens its same accounted capture with retained configurat
   assert_true(physical_equal(sequences, plan.sequences))
   assert_eq(factories.val, 1)
   assert_true(
-    open_installed_managed_capture_host(run, prepared, request, [source])
+    (Ok(open_installed_managed_capture_host(run, prepared, request, [source])) catch {
+      issue => Err(issue)
+    })
     is Err(Managed(AlreadyBound)),
   )
   ignore(reject_client_local_run(dag))
@@ -590,7 +594,7 @@ test "captured Request retains the same accounted compilation for publication wi
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let compilation = plan.compilation.unwrap()
   let spent = parent.program_artifact_work_spent
   assert_eq(spent, parent.program_artifact_plan_encoding_nodes.val)
@@ -631,7 +635,7 @@ test "captured Source publication retains original evidence Plan and one invocat
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let run = begin_request_capture_managed_run(parent, request).unwrap()
   let compiled = match
     installed_managed_run_compilation_original(run, prepared).unwrap() {
@@ -714,7 +718,7 @@ test "captured Source publication retains original evidence Plan and one invocat
     Err(@row_source_host.SourceEvidence(@row_source_host.LogicalInput(_))) =>
       fail("fixture SourceEvidence.LogicalInput")
     Err(
-      @row_source_host.SourceEvidence(@row_source_host.ObservationUnavailable)
+      @row_source_host.SourceEvidence(@row_source_host.ObservationUnavailable),
     ) => fail("fixture SourceEvidence.ObservationUnavailable")
     Err(@row_source_host.SourceEvidence(@row_source_host.ObservationMismatch)) =>
       fail("fixture SourceEvidence.ObservationMismatch")
@@ -805,7 +809,7 @@ test "captured Source publication retains original evidence Plan and one invocat
     prepared,
     request,
     [source],
-  ).unwrap()
+  )
   let publication = reserve_program_publication(run, prepared)
   ignore(reject_client_local_run(dag))
   retire_installed_source_read(read).unwrap()
@@ -838,7 +842,7 @@ test "captured publication foreign definition leaves slot intact but semantic fa
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let run = begin_request_capture_managed_run(parent, request).unwrap()
   let compiled = match
     installed_managed_run_compilation_original(run, prepared).unwrap() {
@@ -982,7 +986,7 @@ test "captured Event Program reserves its original first task on the same finite
       prepared,
       request,
       [@row_source_host.row_capture_source(capture).unwrap()],
-    ).unwrap()
+    )
     @row_source_host.retain_row_capture_task(capture, dag, 0).unwrap()
     assert_true(physical_equal(@strategy.captured_dag_ledger(dag), ledger))
     let graph = @strategy.captured_dag_graph(dag)

@@ -7,9 +7,9 @@ import {
 }
 
 // Values
-pub fn application_task_manifest(String, String, String, String, @physical_task_manifest.DataProfile) -> Array[@physical_strategy.CheckedTaskIdentity] raise
+pub fn application_task_manifest(String, String, String, String, @physical_task_manifest.DataProfile) -> FixedArray[@physical_strategy.CheckedTaskIdentitySnapshot] raise
 
-pub fn application_task_manifest_default(String, String, String, String) -> Array[@physical_strategy.CheckedTaskIdentity] raise
+pub fn application_task_manifest_default(String, String, String, String) -> FixedArray[@physical_strategy.CheckedTaskIdentitySnapshot] raise
 
 // Errors
 

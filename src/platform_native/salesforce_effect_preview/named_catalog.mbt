@@ -10,11 +10,11 @@ pub(all) enum NativeSalesforceNamedCatalogIssue {
   MetadataReadUnavailable(@resource.NativeCredentialResponse)
   CatalogSyncFailure(
     @catalog.CatalogSyncIssue,
-    @resource.NativeCredentialResponse
+    @resource.NativeCredentialResponse,
   )
   CatalogObservationFailure(
     @catalog.CatalogObservationIssue,
-    @resource.NativeCredentialResponse
+    @resource.NativeCredentialResponse,
   )
 }
 
@@ -78,7 +78,7 @@ fn native_named_catalog_response(
   binding : @catalog.CatalogObservationBinding,
   resource_name : String,
   limits : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
   response : @resource.NativeCredentialResponse,
 ) -> Result[@catalog.CatalogObservation, NativeSalesforceNamedCatalogIssue] {
   if response.status != 200 {
@@ -125,7 +125,7 @@ pub fn observe_native_salesforce_named_catalog(
   api_version : String,
   resource_name : String,
   limits : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
   current : () -> Bool,
 ) -> Result[
   (@catalog.CatalogObservation, @resource.NativeCredentialResponse),
@@ -157,7 +157,7 @@ pub fn observe_native_salesforce_named_catalog(
       scope,
       Get,
       path,
-      Bytes::new(0),
+      Bytes::make(0, b'\x00'),
       current,
     ) {
     Ok(value) => value

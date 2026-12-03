@@ -30,11 +30,11 @@ test "normal Program admission rejects the retired graph constructor instead of 
             Program(
               Pipeline(
                 _,
-                { kind: @pipeline.Graph(@graph.UnsupportedGraphOperation), .. }
-              )
-            )
-          )
-        )
+                { kind: @pipeline.Graph(@graph.UnsupportedGraphOperation), .. },
+              ),
+            ),
+          ),
+        ),
       ),
     )
   }
@@ -78,8 +78,8 @@ test "public Graph checking derives Result capacity without interpreting the leg
       @program_check.diagnostic_cause(rejected)
       is Source(
         Checks(
-          OperationProfiles(UnsupportedProfile(0, 0, 3, @pipeline.GraphProfile))
-        )
+          OperationProfiles(UnsupportedProfile(0, 0, 3, @pipeline.GraphProfile)),
+        ),
       ),
     )
     let environment = @program_check.checking_environment(

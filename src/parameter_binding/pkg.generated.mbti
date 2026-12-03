@@ -20,7 +20,7 @@ pub fn advance_declaration_read(DeclarationReadInput) -> Unit
 
 pub fn bind(Declarations, @decode_core.Cursor?, @value_admission.Limits) -> Result[BindingResult, Issue]
 
-pub fn binding_header_construction_extent(BindingReadInput, Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn binding_header_construction_extent(BindingReadInput, Int32) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn binding_preflight_construction_inventory(BindingReadInput) -> DeclarationPreflightConstructionInventory?
 
@@ -42,7 +42,7 @@ pub fn binding_read_phase(BindingReadInput) -> BindingReadPhase
 
 pub fn binding_selection_construction_extent(BindingReadInput) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn binding_usage(BindingResult) -> (Int, Int)
+pub fn binding_usage(BindingResult) -> (Int32, Int32)
 
 pub fn binding_value_construction_inventory(BindingReadInput) -> BindingValueConstructionInventory?
 
@@ -50,11 +50,11 @@ pub fn bound_declarations(BoundValues) -> Declarations
 
 pub fn bound_parameter_type(BoundParameter) -> @value_contract.ParameterType
 
-pub fn bound_value_at(BoundValues, Int) -> BoundParameter?
+pub fn bound_value_at(BoundValues, Int32) -> BoundParameter?
 
-pub fn bound_value_count(BoundValues) -> Int
+pub fn bound_value_count(BoundValues) -> Int32
 
-pub fn bound_value_declaration(BoundValues, Int) -> Declaration?
+pub fn bound_value_declaration(BoundValues, Int32) -> Declaration?
 
 pub fn bound_values(BoundValues) -> Array[BoundParameter]
 
@@ -62,15 +62,15 @@ pub fn completed_binding_read(BindingReadInput, Declarations) -> Result[BindingR
 
 pub fn completed_declaration_read(DeclarationReadInput, @decode_core.Cursor?) -> Result[Declarations, Issue]?
 
-pub fn declaration_at(Declarations, Int) -> Declaration?
+pub fn declaration_at(Declarations, Int32) -> Declaration?
 
-pub fn declaration_count(Declarations) -> Int
+pub fn declaration_count(Declarations) -> Int32
 
-pub fn declaration_header_construction_inventory(@decode_core.Cursor?, Int, DeclarationLimits) -> DeclarationHeaderConstructionInventory?
+pub fn declaration_header_construction_inventory(@decode_core.Cursor?, Int32, DeclarationLimits) -> DeclarationHeaderConstructionInventory?
 
-pub fn declaration_preflight_construction_inventory(@decode_core.SubtreeConstructionGeometry, Int, DeclarationLimits) -> DeclarationPreflightConstructionInventory?
+pub fn declaration_preflight_construction_inventory(@decode_core.SubtreeConstructionGeometry, Int32, DeclarationLimits) -> DeclarationPreflightConstructionInventory?
 
-pub fn declaration_read_construction_inventory(Int, Int) -> DeclarationReadConstructionInventory?
+pub fn declaration_read_construction_inventory(Int32, Int32) -> DeclarationReadConstructionInventory?
 
 pub fn declaration_read_construction_work(DeclarationReadInput) -> Int64?
 
@@ -86,11 +86,11 @@ pub fn declaration_read_type_cursor(DeclarationReadInput) -> @decode_core.Cursor
 
 pub fn declaration_source(Declaration) -> @decode_core.Cursor
 
-pub fn declaration_type_construction_inventory(DeclarationReadInput, Int) -> @value_contract.ParameterReadPhaseConstructionInventory?
+pub fn declaration_type_construction_inventory(DeclarationReadInput, Int32) -> @value_contract.ParameterReadPhaseConstructionInventory?
 
-pub fn declaration_usage(Declarations) -> (Int, Int)
+pub fn declaration_usage(Declarations) -> (Int32, Int32)
 
-pub fn declaration_value_construction_inventory(DeclarationReadInput, Int) -> DeclarationValueConstructionInventory?
+pub fn declaration_value_construction_inventory(DeclarationReadInput, Int32) -> DeclarationValueConstructionInventory?
 
 pub fn declarations(Declarations) -> Array[Declaration]
 
@@ -106,11 +106,11 @@ pub fn finish_declaration_read(DeclarationReadInput) -> Result[Declarations, Iss
 
 pub fn has_default(Declaration) -> Bool
 
-pub fn measure_values(BoundValues, Int, Int, Int) -> Int raise @encode_core.EncodeFailure
+pub fn measure_values(BoundValues, Int32, Int32, Int32) -> Int32 raise @encode_core.EncodeFailure
 
-pub fn missing_at(MissingNames, Int) -> Declaration?
+pub fn missing_at(MissingNames, Int32) -> Declaration?
 
-pub fn missing_count(MissingNames) -> Int
+pub fn missing_count(MissingNames) -> Int32
 
 pub fn missing_declaration_owner(MissingNames) -> Declarations
 
@@ -118,23 +118,23 @@ pub fn missing_names(MissingNames) -> Array[String]
 
 pub fn observe_binding_read_construction(BindingReadInput) -> Int64?
 
-pub fn observe_declaration_preflight_construction(@decode_core.Cursor?, DeclarationLimits) -> (@decode_core.SubtreeConstructionGeometry?, Int, Int64)
+pub fn observe_declaration_preflight_construction(@decode_core.Cursor?, DeclarationLimits) -> (@decode_core.SubtreeConstructionGeometry?, Int32, Int64)
 
 pub fn observe_declaration_read_construction(DeclarationReadInput) -> Int64?
 
-pub fn observe_declarations(@decode_core.Cursor?, DeclarationLimits) -> (Result[Declarations, Issue], Int, Int)
+pub fn observe_declarations(@decode_core.Cursor?, DeclarationLimits) -> (Result[Declarations, Issue], Int32, Int32)
 
-pub fn parameter_values_cid(BoundValues, Int, Int, Int) -> String raise @encode_core.EncodeFailure
+pub fn parameter_values_cid(BoundValues, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
 pub fn prepare_binding_read(Declarations, @decode_core.Cursor?, @value_admission.Limits) -> Result[BindingReadInput, Issue]
 
-pub fn prepare_declaration_read(@decode_core.Cursor?, DeclarationLimits) -> (Result[DeclarationReadInput, Issue], Int, Int)
+pub fn prepare_declaration_read(@decode_core.Cursor?, DeclarationLimits) -> (Result[DeclarationReadInput, Issue], Int32, Int32)
 
 pub fn read_declarations(@decode_core.Cursor?, DeclarationLimits) -> Result[Declarations, Issue]
 
 pub fn reuse_binding_read(BindingReadInput, Declarations, @decode_core.Cursor?, @value_admission.Limits) -> Result[BindingResult, Issue]?
 
-pub fn stringify_values(BoundValues, Int, Int, Int) -> String raise @encode_core.EncodeFailure
+pub fn stringify_values(BoundValues, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
 // Errors
 
@@ -144,34 +144,37 @@ pub(all) struct BindingReadConstructionFacts {
   selected : @decode_core.Cursor?
   provided : Bool
   geometry : @decode_core.SubtreeConstructionGeometry?
-  depth : Int
+  depth : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BindingReadConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   temporary : @decode_shape.CollectionConstructionExtent
-} derive(Eq, @debug.Debug)
+}
 
 type BindingReadInput
 
+#derive(Eq, @debug.Debug)
 pub(all) enum BindingReadPhase {
   BindingHeader
   BindingSelection
   BindingPreflight
   BindingValue
   BindingComplete
-} derive(Eq, @debug.Debug)
+}
 
 pub enum BindingResult {
   Ready(BoundValues)
   NeedsBindings(MissingNames)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BindingValueConstructionInventory {
   returned : @decode_shape.CollectionConstructionExtent
   constraints : @decode_shape.CollectionConstructionExtent
   value : @value_admission.ParameterValuePhaseConstructionInventory?
-} derive(Eq, @debug.Debug)
+}
 
 pub struct BoundParameter {
   name : String
@@ -189,53 +192,61 @@ pub struct Declaration {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DeclarationHeaderConstructionInventory {
   storage : @decode_shape.CollectionConstructionExtent
-  sort_fields : Int
-} derive(Eq, @debug.Debug)
+  sort_fields : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DeclarationLimits {
-  max_parameters : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_parameters : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DeclarationPreflightConstructionInventory {
   traversal : @decode_shape.CollectionConstructionExtent
   refusal : @decode_shape.CollectionConstructionExtent
   key_normalization : @canonical_value.NormalizationConstructionExtent?
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DeclarationReadConstructionFacts {
   type_syntax : @value_contract.ParameterReadConstructionGeometry
   default_value : @decode_core.SubtreeConstructionGeometry?
-  metadata_fields : Int?
-} derive(Eq, @debug.Debug)
+  metadata_fields : Int32?
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DeclarationReadConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   temporary : @decode_shape.CollectionConstructionExtent
-} derive(Eq, @debug.Debug)
+}
 
 type DeclarationReadInput
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeclarationReadPhase {
   DeclarationHeader
   DeclarationType
   DeclarationValue
   DeclarationComplete
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DeclarationValueConstructionInventory {
   returned : @decode_shape.CollectionConstructionExtent
   metadata : @decode_shape.CollectionConstructionExtent
   constraints : @decode_shape.CollectionConstructionExtent
   value : @value_admission.ParameterValuePhaseConstructionInventory?
-} derive(Eq, @debug.Debug)
+}
 
 type Declarations
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   BindingInput(Origin, Issue)
   Decode(@decode_core.Issue)
@@ -243,8 +254,9 @@ pub(all) enum Issue {
   Value(@value_admission.Issue)
   ParameterIssue(IssueKind, path~ : Array[@source_value.PathSegment], span~ : @source_span.Span)
   InvalidLimits
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   EmptyDeclarations
@@ -259,14 +271,15 @@ pub(all) enum IssueKind {
   DurationConstraint
   LengthConstraint
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 type MissingNames
 
+#derive(Eq, @debug.Debug)
 pub enum Origin {
   Supplied
   Default
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

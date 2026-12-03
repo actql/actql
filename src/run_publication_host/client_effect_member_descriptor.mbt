@@ -1,9 +1,10 @@
 ///|
+#derive(Debug)
 pub(all) enum ClientEffectMemberDescriptorIssue {
   InvalidMember
   MissingMapping
   WorkLimit
-} derive(Debug)
+}
 
 ///|
 /// Resolve one authored Effect and its selected contract from the same checked
@@ -12,11 +13,11 @@ pub(all) enum ClientEffectMemberDescriptorIssue {
 /// Physical observations and current authority remain separate.
 pub fn client_effect_member_descriptor(
   owner : PreparedClientEffectComputation,
-  stage_index : Int,
+  stage_index : Int32,
   effect_id : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
-  (Int, String, String, String, String, String, String?, String, String?),
+  (Int32, String, String, String, String, String, String?, String, String?),
   ClientEffectMemberDescriptorIssue,
 ] {
   if stage_index < 0 || effect_id.is_empty() || max_work < 1 {
@@ -117,9 +118,9 @@ pub fn client_effect_member_descriptor(
 /// be ignored. Mapping identity remains checked by the member descriptor.
 pub fn client_effect_table_write_binding(
   owner : PreparedClientEffectComputation,
-  stage_index : Int,
+  stage_index : Int32,
   effect_id : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   (String, String, String?, String?, String, String)?,
   ClientEffectMemberDescriptorIssue,

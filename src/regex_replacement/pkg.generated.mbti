@@ -15,51 +15,56 @@ pub fn emit_preimage(Replacement, @encode_core.Writer) -> Unit raise @encode_cor
 
 pub fn parse(String, Limits, syntax? : Syntax) -> Result[Replacement, Issue]
 
-pub fn part_at(Replacement, Int) -> Part?
+pub fn part_at(Replacement, Int32) -> Part?
 
-pub fn part_count(Replacement) -> Int
+pub fn part_count(Replacement) -> Int32
 
 pub fn stats(Replacement) -> Stats
 
 pub fn syntax(Replacement) -> Syntax
 
-pub fn usage(Replacement) -> (Int, Int, Int)
+pub fn usage(Replacement) -> (Int32, Int32, Int32)
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
-  InvalidUnicode(Int)
+  InvalidUnicode(Int32)
   NonCanonicalText
-  InvalidReplacement(Int)
-} derive(Eq, @debug.Debug)
+  InvalidReplacement(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_input_bytes : Int
-  max_parts : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
-} derive(Eq, @debug.Debug)
+  max_input_bytes : Int32
+  max_parts : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Part {
   Literal(String)
-  Capture(Int)
-} derive(Eq, @debug.Debug)
+  Capture(Int32)
+}
 
 type Replacement
 
+#derive(Eq, @debug.Debug)
 pub struct Stats {
-  literal_utf8_bytes : Int
-  capture_reference_count : Int
-  max_capture_index : Int
-} derive(Eq, @debug.Debug)
+  literal_utf8_bytes : Int32
+  capture_reference_count : Int32
+  max_capture_index : Int32
+}
 
+#derive(Eq)
 pub(all) enum Syntax {
   Actql
   GoogleSql
-} derive(Eq)
+}
 
 // Type aliases
 

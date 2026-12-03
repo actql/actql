@@ -13,7 +13,7 @@ pub enum ModelPhysicalEvent {
 /// BeforeInvoke explicitly precedes the final current check and is unsent.
 /// Started means the invocation entry was crossed, not provider delivery.
 pub struct ModelPhysicalObservation {
-  slot : Int
+  slot : Int32
   attempt_cid : String
   event : ModelPhysicalEvent
 }
@@ -61,7 +61,7 @@ fn observe_model_physical(
 ///|
 pub fn model_physical_observation_facts(
   value : ModelPhysicalObservation,
-) -> (Int, String, String, String) {
+) -> (Int32, String, String, String) {
   (
     value.slot,
     value.attempt_cid,

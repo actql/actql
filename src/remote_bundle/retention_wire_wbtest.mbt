@@ -86,7 +86,7 @@ fn custody_vector_request_cid(operation : String) -> String {
 
 ///|
 fn custody_fixture_request(
-  operation? : String = "retain",
+  operation~ : String = "retain",
 ) -> RemoteBundleCustodyRequest {
   prepare_bundle_custody_request(
     hold_fixture_distribution(),

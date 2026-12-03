@@ -15,9 +15,9 @@ struct ClientRequestOriginalExplanation[I] {
   mut adopted : ClientInstalledManagedRun?
   retained : Int64
   execution : Int64
-  bytes : Int
-  nodes : Int
-  depth : Int
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
   debug_entry : Bool
 }
 
@@ -121,9 +121,9 @@ fn[I] measure_request_original_explanation(
   artifact : @publication_host.ClientRunCompilation,
   base_r : Int64,
   base_e : Int64,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   debug_entry : Bool,
   entry_breakpoint_profile : Bool,
 ) -> Result[(Int64, Int64), ClientOriginalExplanationCaptureIssue] {
@@ -277,10 +277,10 @@ fn request_original_explanation_optional_refusal(
 pub fn[I] prepare_request_original_explanation(
   owner : ClientRequestPreparation[I],
   input : I,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  debug_entry_installed? : Bool = false,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  debug_entry_installed~ : Bool = false,
 ) -> Result[
   ClientRequestOriginalExplanation[I]?,
   ClientOriginalExplanationCaptureIssue,
@@ -409,7 +409,7 @@ pub fn[I] prepare_request_original_explanation(
 /// The complete existing Plan/map/codec quotation remains held by this loan.
 pub fn[I] request_original_static_plan_wire(
   value : ClientRequestOriginalExplanation[I],
-  inspect_installed? : Bool = false,
+  inspect_installed~ : Bool = false,
 ) -> Result[String, ClientOriginalExplanationCaptureIssue] {
   guard value.original is Some((owner, input, prepared, artifact)) &&
     value.adopted is None &&

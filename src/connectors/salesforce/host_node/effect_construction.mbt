@@ -7,9 +7,9 @@ pub fn salesforce_effect_driver_construction_capacity() -> @execution.ExecutionC
 ///|
 #export_name("salesforceEffectRecoveryPreviewConstructionCapacity")
 pub fn salesforce_effect_recovery_preview_construction_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @salesforce_host.effect_recovery_preview_construction_capacity(
     bytes, nodes, depth,
@@ -22,14 +22,14 @@ pub fn salesforce_effect_recovery_preview_construction_capacity(
 /// admit an Effect; the same checked Plan adds physical/secret/Host overlap.
 #export_name("salesforceEffectMetadataConstructionCapacity")
 pub fn salesforce_effect_metadata_construction_capacity(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_fields : Int,
-  max_name_units : Int,
-  max_observation_bytes : Int,
-  binding_units : Int,
-  resource_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+  max_name_units : Int32,
+  max_observation_bytes : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   @salesforce_host.named_describe_construction_capacity(
     { max_bytes, max_nodes, max_depth, max_fields, max_name_units, },
@@ -45,16 +45,16 @@ pub fn salesforce_effect_metadata_construction_capacity(
 /// the same managed Plan still owns admission, authority and retirement.
 #export_name("salesforceEffectRequestConstructionCapacity")
 pub fn salesforce_effect_request_construction_capacity(
-  body_bytes : Int,
-  body_nodes : Int,
-  body_depth : Int,
-  path_bytes : Int,
-  target_bytes : Int,
-  request_bytes : Int,
-  fields : Int,
-  field_name_units : Int,
-  api_units : Int,
-  resource_units : Int,
+  body_bytes : Int32,
+  body_nodes : Int32,
+  body_depth : Int32,
+  path_bytes : Int32,
+  target_bytes : Int32,
+  request_bytes : Int32,
+  fields : Int32,
+  field_name_units : Int32,
+  api_units : Int32,
+  resource_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   @salesforce_host.effect_request_construction_capacity(
     { max_bytes: body_bytes, max_nodes: body_nodes, max_depth: body_depth, },
@@ -73,11 +73,11 @@ pub fn salesforce_effect_request_construction_capacity(
 ///|
 #export_name("salesforceEffectTargetConstructionCapacity")
 pub fn salesforce_effect_target_construction_capacity(
-  response_bytes : Int,
-  response_nodes : Int,
-  response_depth : Int,
-  identity_bytes : Int,
-  fields : Int,
+  response_bytes : Int32,
+  response_nodes : Int32,
+  response_depth : Int32,
+  identity_bytes : Int32,
+  fields : Int32,
 ) -> @execution.ExecutionCapacity? {
   @salesforce_host.effect_target_construction_capacity(
     {
@@ -93,11 +93,11 @@ pub fn salesforce_effect_target_construction_capacity(
 ///|
 #export_name("salesforceEffectResponseConstructionCapacity")
 pub fn salesforce_effect_response_construction_capacity(
-  response_bytes : Int,
-  response_nodes : Int,
-  response_depth : Int,
-  identity_bytes : Int,
-  fields : Int,
+  response_bytes : Int32,
+  response_nodes : Int32,
+  response_depth : Int32,
+  identity_bytes : Int32,
+  fields : Int32,
 ) -> @execution.ExecutionCapacity? {
   @salesforce_host.effect_response_construction_capacity(
     {

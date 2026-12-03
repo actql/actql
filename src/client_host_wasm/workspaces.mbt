@@ -13,7 +13,7 @@ fn workspace_slot_available(value : Instance) -> Bool {
 
 ///|
 /// One physical allocation allowance, not Run admission or a Source permit.
-pub fn reserve_workspace(nonce : Int64, ticket : Int, bytes : Int64) -> Int {
+pub fn reserve_workspace(nonce : Int64, ticket : Int32, bytes : Int64) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   if value.closing {
     return -5
@@ -47,7 +47,7 @@ pub fn reserve_workspace(nonce : Int64, ticket : Int, bytes : Int64) -> Int {
 }
 
 ///|
-pub fn close_workspace(nonce : Int64, handle : Int) -> Int {
+pub fn close_workspace(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.workspaces.get(handle) is Some((_, loan)) else {
     return -2

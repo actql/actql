@@ -1,18 +1,21 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Format {
   Auto
   Json
   Yaml
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
   source : @source.ParseLimits
   tree : @wire.Limits
-  max_stages : Int
-} derive(Eq, Debug)
+  max_stages : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum StructuralIssue {
   WrongVersion
   EmptyName
@@ -28,9 +31,10 @@ pub(all) enum StructuralIssue {
   UnknownResult(String)
   UnknownEffect(String)
   UnknownInput(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SyntaxError {
   InvalidLimits
   Parse(@source.ParseError)
@@ -40,9 +44,9 @@ pub(all) enum SyntaxError {
   Structure(
     StructuralIssue,
     path~ : Array[@source.PathSegment],
-    span~ : @source.Span
+    span~ : @source.Span,
   )
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror Abort {
@@ -125,7 +129,7 @@ fn read_source(
 struct ParsedProgramInput {
   root : @wire.Cursor
   usage : @source.ParseUsage
-  max_stages : Int
+  max_stages : Int32
 }
 
 ///|
@@ -160,8 +164,8 @@ fn admit_program(
 pub fn parse_program_input(
   source : String,
   limits : Limits,
-  format? : Format = Auto,
-  source_path? : String = "<memory>",
+  format~ : Format = Auto,
+  source_path~ : String = "<memory>",
 ) -> Result[ParsedProgramInput, SyntaxError] {
   if !valid_limits(limits) {
     return Err(InvalidLimits)
@@ -206,8 +210,8 @@ pub fn finish_program_input(
 pub fn parse(
   source : String,
   limits : Limits,
-  format? : Format = Auto,
-  source_path? : String = "<memory>",
+  format~ : Format = Auto,
+  source_path~ : String = "<memory>",
 ) -> Result[Program, SyntaxError] {
   match parse_program_input(source, limits, format~, source_path~) {
     Ok(original) => finish_program_input(original)
@@ -220,8 +224,8 @@ pub fn parse(
 pub fn parse_bytes(
   source : Bytes,
   limits : Limits,
-  format? : Format = Auto,
-  source_path? : String = "<memory>",
+  format~ : Format = Auto,
+  source_path~ : String = "<memory>",
 ) -> Result[Program, SyntaxError] {
   if !valid_limits(limits) {
     return Err(InvalidLimits)

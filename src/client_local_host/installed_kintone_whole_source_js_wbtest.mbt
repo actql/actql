@@ -52,13 +52,13 @@ test "Kintone native managed protocol adopts genuine WholeInput and its exact co
     text=document,
     environment=Some(pure_provider_environment(declaration)),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("native Kintone WholeInput must check")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),

@@ -16,9 +16,9 @@ pub(all) struct NativeRelationFileSelection {
 /// finite component envelope; a managed caller funds its actual selected profile.
 pub(all) struct NativeRelationFileLimits {
   page : @rows.RowPageLimits
-  max_work : Int
-  chunk_bytes : Int
-  diagnostic_ceiling : Int
+  max_work : Int32
+  chunk_bytes : Int32
+  diagnostic_ceiling : Int32
 }
 
 ///|
@@ -48,29 +48,29 @@ priv enum NativeRelationFileAcquisition {
     @rows.RowKeyedAcquisition,
     @local.ClientInstalledKeyedSourceRead,
     NativeRelationFilePreparedProvider,
-    @admitted.ReferenceIssuer
+    @admitted.ReferenceIssuer,
   )
   ManagedFileQueryAcquisition(
     @rows.RowAcquisition,
     @local.ClientInstalledSourceRead,
-    @execution.ExecutionCapacity
+    @execution.ExecutionCapacity,
   )
   ManagedFileQueryListingAcquisition(
     @rows.RowAcquisition,
     @local.ClientInstalledSourceRead,
-    NativeRelationFileListingProvider
+    NativeRelationFileListingProvider,
   )
   ManagedFileInputAcquisition(
     @rows.RowInputAcquisition,
     @local.ClientInstalledSourceRead,
     @local.ClientInstalledWholeSourceCapacity,
-    @execution.ExecutionCapacity
+    @execution.ExecutionCapacity,
   )
   ManagedFileListingAcquisition(
     @rows.RowInputAcquisition,
     @local.ClientInstalledSourceRead,
     @local.ClientInstalledWholeSourceCapacity,
-    NativeRelationFileListingProvider
+    NativeRelationFileListingProvider,
   )
 }
 
@@ -121,7 +121,7 @@ struct NativeRelationFileCapture {
   mut charge : @rows.RowPageCharge?
   mut keyed_result : @rows.RowKeyedSourceCapture?
   mut result : @rows.RowSourceCapture?
-  mut offset : Int
+  mut offset : Int32
   mut listing_started_ms : Int64
   mut listing_last_ms : Int64
   mut transport_complete : Bool
@@ -257,7 +257,7 @@ fn NativeRelationFileCapture::current(self : Self) -> Bool {
       physical_equal(retained, ledger) &&
       self.acquisition
       is Some(
-        ManagedFileQueryAcquisition(actual, original_read, original_provider)
+        ManagedFileQueryAcquisition(actual, original_read, original_provider),
       ) &&
       physical_equal(actual, acquisition) &&
       physical_equal(original_read, read) &&
@@ -280,8 +280,8 @@ fn NativeRelationFileCapture::current(self : Self) -> Bool {
         ManagedFileQueryListingAcquisition(
           actual,
           original_read,
-          original_provider
-        )
+          original_provider,
+        ),
       ) &&
       physical_equal(actual, acquisition) &&
       physical_equal(original_read, read) &&
@@ -311,8 +311,8 @@ fn NativeRelationFileCapture::current(self : Self) -> Bool {
           actual,
           original_read,
           original_capacity,
-          original_provider
-        )
+          original_provider,
+        ),
       ) &&
       physical_equal(actual, acquisition) &&
       physical_equal(original_read, read) &&
@@ -324,7 +324,7 @@ fn NativeRelationFileCapture::current(self : Self) -> Bool {
   }
   if self.acquisition
     is Some(
-      ManagedFileListingAcquisition(acquisition, read, selected, provider)
+      ManagedFileListingAcquisition(acquisition, read, selected, provider),
     ) {
     guard @local.check_installed_source_read_ledger(read, ledger) is Ok(_) else {
       return false
@@ -341,8 +341,8 @@ fn NativeRelationFileCapture::current(self : Self) -> Bool {
           actual,
           original_read,
           original_capacity,
-          original_provider
-        )
+          original_provider,
+        ),
       ) &&
       physical_equal(actual, acquisition) &&
       physical_equal(original_read, read) &&
@@ -386,7 +386,7 @@ fn NativeRelationFileCapture::verify(
 }
 
 ///|
-fn file_capture_text(value : String, maximum : Int) -> Bool {
+fn file_capture_text(value : String, maximum : Int32) -> Bool {
   !value.is_empty() && value.length() <= maximum && !value.contains("\u{0000}")
 }
 
@@ -493,7 +493,7 @@ pub fn prepare_native_managed_relation_file_query_capture(
   nonce : String,
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
-  prepared_provider? : NativeRelationFilePreparedProvider? = None,
+  prepared_provider~ : NativeRelationFilePreparedProvider? = None,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   if !file_capture_text(nonce, 128) ||
     !file_capture_selected_input_valid(selection, limits) ||
@@ -620,7 +620,7 @@ pub fn prepare_native_managed_relation_file_input_capture(
   nonce : String,
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
-  prepared_provider? : NativeRelationFilePreparedProvider? = None,
+  prepared_provider~ : NativeRelationFilePreparedProvider? = None,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   if prepared_provider is Some(original) &&
     (
@@ -716,8 +716,8 @@ fn prepare_native_relation_file_capture_original(
   nonce : String,
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
-  prepared_provider? : NativeRelationFilePreparedProvider? = None,
-  content? : NativeRelationFileContentInput? = None,
+  prepared_provider~ : NativeRelationFilePreparedProvider? = None,
+  content~ : NativeRelationFileContentInput? = None,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   let listing = match original {
     ManagedFileListingAcquisition(_, _, _, _)
@@ -1400,7 +1400,7 @@ fn NativeRelationFileCapture::admit_response(
 /// the returned original may only finish its child-first cleanup.
 pub fn NativeRelationFileCapture::advance(
   self : Self,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, NativeRelationFileFailure] {
   if !self.same() {
     return Err({ issue: ForeignOriginal, owner: None, })
@@ -1448,7 +1448,7 @@ pub fn NativeRelationFileCapture::advance(
 /// This is protocol DATA, not currentness, permission or a replacement clock.
 pub fn NativeRelationFileCapture::advance_listing(
   self : Self,
-  quantum : Int,
+  quantum : Int32,
   elapsed_ms : Int64,
 ) -> Result[Bool, NativeRelationFileFailure] {
   if !self.same() {
@@ -1480,7 +1480,7 @@ pub fn NativeRelationFileCapture::advance_listing(
 ///|
 fn NativeRelationFileCapture::advance_original(
   self : Self,
-  quantum : Int,
+  quantum : Int32,
   elapsed_ms : Int64?,
 ) -> Result[Bool, NativeRelationFileFailure] {
   if !self.same() {

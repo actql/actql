@@ -1,8 +1,8 @@
 ///|
 fn core_contract_local_scores(
   b : CoreContractBuilder,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
   snapshot : @snapshot.Snapshot,
 ) -> Unit raise CoreContractStop {
   core_contract_charge(b)

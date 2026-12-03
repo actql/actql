@@ -1,15 +1,17 @@
 ///|
 /// Limits on one listing page body.
+#derive(Eq, Debug)
 pub(all) struct PageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-} derive(Eq, Debug)
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+}
 
 ///|
 /// One Issue row of the `issues` Resource. Nullable provider fields keep
 /// their explicit null; a missing required field refuses the page.
+#derive(Eq, Debug)
 pub(all) struct IssueRow {
   number : Int64
   node_id : String
@@ -26,9 +28,10 @@ pub(all) struct IssueRow {
   created_at : String
   updated_at : String
   closed_at : String?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssuePageIssue {
   InvalidLimits
   BudgetExceeded
@@ -36,16 +39,17 @@ pub(all) enum IssuePageIssue {
   MissingRequiredField(String)
   NullRequiredField(String)
   InvalidField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One projected listing page. Pull requests are Issues in GitHub's listing;
 /// they are excluded here and counted, never returned as Issue rows.
+#derive(Eq, Debug)
 pub(all) struct IssuePage {
   rows : Array[IssueRow]
-  excluded_pull_requests : Int
-  provider_items : Int
-} derive(Eq, Debug)
+  excluded_pull_requests : Int32
+  provider_items : Int32
+}
 
 ///|
 fn required_field(
@@ -78,7 +82,7 @@ fn required_text(
 fn original_integer(
   body : Bytes,
   cursor : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Int64? {
   guard @decode.view(cursor) is @decode.NumberValue(_) else { return None }
   let span = @decode.cursor_span(cursor)
@@ -104,7 +108,7 @@ fn required_integer(
   object : @decode.ObjectView,
   name : String,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[Int64, IssuePageIssue] {
   match required_field(object, name) {
     Err(issue) => Err(issue)
@@ -210,7 +214,7 @@ fn object_text_array(
 fn issue_row(
   object : @decode.ObjectView,
   original : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[IssueRow, IssuePageIssue] {
   let state = match required_text(object, "state") {
     Ok(state) => state
@@ -321,7 +325,7 @@ pub fn canonical_timestamp(text : String) -> String? {
       return None
     }
   }
-  Some(text.view(start_offset=0, end_offset=19).to_owned() + ".000Z")
+  Some(text.unsafe_view(start=0, end=19).to_owned() + ".000Z")
 }
 
 ///|

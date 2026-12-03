@@ -4,8 +4,8 @@
 struct DurableCoordinatorOutputRecord {
   output : RemotePollOutput
   plan : RemoteOutputPlan
-  revision : Int
-  progress_code : Int
+  revision : Int32
+  progress_code : Int32
   result_json : String
   body : String
 }
@@ -69,8 +69,8 @@ pub fn admit_coordinator_output_plan(
   poll_body : String,
   plan_body : String,
   expected_result_definition_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[(RemotePollOutput, RemoteOutputPlan), DispatchIssue] {
   let output = match admit_remote_poll_output_plan_json(poll_body) {
@@ -108,8 +108,8 @@ pub fn admit_coordinator_output_plan(
 fn emit_durable_coordinator_output_record(
   output : RemotePollOutput,
   plan : RemoteOutputPlan,
-  revision : Int,
-  progress_code : Int,
+  revision : Int32,
+  progress_code : Int32,
   result_json : String,
 ) -> Result[String, DispatchIssue] {
   if revision < 0 ||
@@ -210,8 +210,8 @@ pub fn admit_durable_coordinator_output_record(
   bytes : Bytes,
   dispatch : DurableCoordinatorDispatchRecord,
   expected_result_definition_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[DurableCoordinatorOutputRecord, DispatchIssue] {
   try {
@@ -434,14 +434,14 @@ pub fn durable_coordinator_output_prepare_result_json(
 ///|
 pub fn durable_coordinator_output_record_revision(
   durable : DurableCoordinatorOutputRecord,
-) -> Int {
+) -> Int32 {
   durable.revision
 }
 
 ///|
 pub fn coordinator_output_transition_expected_revision(
   transition : CoordinatorOutputTransition,
-) -> Int {
+) -> Int32 {
   transition.record.revision
 }
 

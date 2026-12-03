@@ -1,5 +1,5 @@
 ///|
-fn leaf_geometry_limits(rows : Int) -> SequenceExecutionLimits {
+fn leaf_geometry_limits(rows : Int32) -> SequenceExecutionLimits {
   let values : ValueLimits = {
     max_nodes: 10000,
     max_text_bytes: 100000,

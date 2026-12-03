@@ -6,7 +6,7 @@ test "closed Values contract shape validates actual checked one-stage original" 
     max_bytes: 1000000,
     max_nodes: 100000,
     max_depth: 100,
-  }).unwrap()
+  })
   let dependencies = @program_check.source_catalog_closed_values_dependencies(
     catalog, 1000000,
   ).unwrap()

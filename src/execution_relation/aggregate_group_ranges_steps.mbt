@@ -3,26 +3,26 @@
 /// rows. The completed range array remains owned by the enclosing group.
 priv struct AggregateGroupRangeExecution[T] {
   input : T
-  indices : Array[Int]
+  indices : Array[Int32]
   order : Array[ColumnOrder]
-  max_groups : Int
+  max_groups : Int32
   control : ControlBudget
   workspace : RowWorkspace
-  baseline : Int
+  baseline : Int32
   groups : Array[AggregateGroupRange]
   comparison : BoundedRowComparison
-  mut position : Int
-  mut start : Int
-  mut phase : Int
+  mut position : Int32
+  mut start : Int32
+  mut phase : Int32
   mut closed : Bool
 }
 
 ///|
 fn[T] start_aggregate_group_ranges(
   input : T,
-  indices : Array[Int],
+  indices : Array[Int32],
   order : Array[ColumnOrder],
-  max_groups : Int,
+  max_groups : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
 ) -> AggregateGroupRangeExecution[T] {

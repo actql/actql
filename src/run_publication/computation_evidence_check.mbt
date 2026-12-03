@@ -9,9 +9,9 @@ priv struct ComputationEvidenceInputs {
   captured_run : PublicationContract
   dependency_inventory : CapturedEffectDependencyInventory?
   preview : EffectPreviewIdentity?
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -32,17 +32,17 @@ priv enum ComputationEvidencePhase {
   ContentCheck(ContentCaptureCheck)
   Inventory
   InventoryCheck(CaptureInventoryPreparation)
-  Artifact(Int)
-  Definition(Int, Int, String, Int)
-  ResultLookup(Int, PublicationContract, String, Int, Int)
+  Artifact(Int32)
+  Definition(Int32, Int32, String, Int32)
+  ResultLookup(Int32, PublicationContract, String, Int32, Int32)
   Fields(
-    Int,
+    Int32,
     PublicationContract,
     @json.CanonicalValue,
     @json.FrozenArray[@json.CanonicalValue],
-    Int
+    Int32,
   )
-  Rows(Int, CapturedResultSnapshotPreparation)
+  Rows(Int32, CapturedResultSnapshotPreparation)
   Suffix
   SuffixCheck(ComputationSuffixPreparation)
   Done
@@ -56,22 +56,22 @@ struct ComputationEvidenceCheck {
   mut inputs : ComputationEvidenceInputs?
   mut retained_capture : CapturedRunIssuancePreparation?
   mut retained_snapshots : Array[CapturedResultSnapshot?]?
-  max_workspace : Int
+  max_workspace : Int32
   mut prelude : ComputationEvidencePrelude?
   mut values : @json.CanonicalValue?
   mut field_inventory : @json.CanonicalValue?
   fields : Array[String]
   mut writer : @encode.Writer?
   mut phase : ComputationEvidencePhase
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
 }
 
 ///|
 fn start_computation_evidence_check(
   inputs : ComputationEvidenceInputs,
-  max_workspace : Int,
+  max_workspace : Int32,
 ) -> ComputationEvidenceCheck {
   {
     inputs: Some(inputs),
@@ -93,13 +93,13 @@ fn start_computation_evidence_check(
 ///|
 fn ComputationEvidenceCheck::reserve(
   self : ComputationEvidenceCheck,
-  count : Int,
+  count : Int32,
 ) -> Result[Unit, RunEvidenceChainIssue] {
   if count < 0 || count > self.max_workspace - self.live {
     return Err(EvidenceEncoding)
   }
   self.live += count
-  self.peak = Int::max(self.peak, self.live)
+  self.peak = Int32::max(self.peak, self.live)
   Ok(())
 }
 
@@ -130,7 +130,7 @@ fn ComputationEvidenceCheck::step(
         Ok(result) => result
         Err(issue) => return Err(issue)
       }
-      self.peak = Int::max(self.peak, self.live + child.peak)
+      self.peak = Int32::max(self.peak, self.live + child.peak)
       if !done {
         return Ok(())
       }
@@ -200,7 +200,7 @@ fn ComputationEvidenceCheck::step(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      self.peak = Int::max(self.peak, self.live + child.peak)
+      self.peak = Int32::max(self.peak, self.live + child.peak)
       if done {
         child.cancel()
         self.phase = Inventory
@@ -233,7 +233,7 @@ fn ComputationEvidenceCheck::step(
         Ok(result) => result
         Err(issue) => return Err(issue)
       }
-      self.peak = Int::max(self.peak, self.live + child.peak)
+      self.peak = Int32::max(self.peak, self.live + child.peak)
       if done {
         let (values, fields) = child.finish().unwrap()
         self.values = Some(values)
@@ -315,7 +315,7 @@ fn ComputationEvidenceCheck::step(
           Err(_) =>
             return Err(EvidenceReferenceMismatch("captured_result_values"))
         }
-        self.peak = Int::max(self.peak, self.live + child.live)
+        self.peak = Int32::max(self.peak, self.live + child.live)
         self.phase = Rows(artifact, child)
       } else {
         guard @json.array_at(fields, index).unwrap() is @json.String(field) else {
@@ -333,7 +333,7 @@ fn ComputationEvidenceCheck::step(
         Err(_) =>
           return Err(EvidenceReferenceMismatch("captured_result_values"))
         Ok((done, _)) => {
-          self.peak = Int::max(self.peak, self.live + child.peak)
+          self.peak = Int32::max(self.peak, self.live + child.peak)
           if done {
             match self.retained_snapshots {
               None => child.cancel()
@@ -386,7 +386,7 @@ fn ComputationEvidenceCheck::step(
         Ok(result) => result
         Err(issue) => return Err(issue)
       }
-      self.peak = Int::max(self.peak, self.live + child.peak)
+      self.peak = Int32::max(self.peak, self.live + child.peak)
       if done {
         child.finish().unwrap()
         self.phase = Done
@@ -400,8 +400,8 @@ fn ComputationEvidenceCheck::step(
 ///|
 pub fn ComputationEvidenceCheck::advance(
   self : ComputationEvidenceCheck,
-  quantum : Int,
-) -> Result[(Bool, Int), RunEvidenceChainIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), RunEvidenceChainIssue] {
   if self.closed || quantum < 1 {
     return Err(EvidenceEncoding)
   }

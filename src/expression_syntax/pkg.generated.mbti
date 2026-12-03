@@ -13,7 +13,7 @@ import {
 // Values
 pub fn admit(@decode_core.Cursor, Limits) -> Result[Expression, Issue]
 
-pub fn collect_parameter_occurrences(Expression, max_work~ : Int) -> Result[ParameterOccurrences, Issue]
+pub fn collect_parameter_occurrences(Expression, max_work~ : Int32) -> Result[ParameterOccurrences, Issue]
 
 pub fn emit_source(Expression, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
@@ -25,21 +25,21 @@ pub fn location_span(Location) -> @source_span.Span
 
 pub fn origin(Expression, @decode_core.Cursor) -> Location?
 
-pub fn origin_count(Expression) -> Int
+pub fn origin_count(Expression) -> Int32
 
-pub fn parameter_occurrence_at(ParameterOccurrences, Int) -> NormalizedParameterReference?
+pub fn parameter_occurrence_at(ParameterOccurrences, Int32) -> NormalizedParameterReference?
 
-pub fn parameter_occurrence_count(ParameterOccurrences) -> Int
+pub fn parameter_occurrence_count(ParameterOccurrences) -> Int32
 
 pub fn parameter_occurrence_expression(ParameterOccurrences) -> Expression
 
-pub fn parameter_occurrence_work(ParameterOccurrences) -> Int
+pub fn parameter_occurrence_work(ParameterOccurrences) -> Int32
 
 pub fn parameter_references(Expression) -> Array[FieldReference]
 
-pub fn relation_reference_at(Expression, Int) -> FieldReference?
+pub fn relation_reference_at(Expression, Int32) -> FieldReference?
 
-pub fn relation_reference_count(Expression) -> Int
+pub fn relation_reference_count(Expression) -> Int32
 
 pub fn relation_references(Expression) -> Array[FieldReference]
 
@@ -58,13 +58,15 @@ pub struct FieldReference {
   location : Location
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Issue {
   kind : IssueKind
   path : Array[@source_value.PathSegment]
   span : @source_span.Span
   range : @expression_text.Range?
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   Decode(@decode_core.IssueKind)
@@ -78,15 +80,16 @@ pub(all) enum IssueKind {
   InvalidItemContract
   BudgetExceeded
   Text(@expression_text.IssueKind)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-  max_tokens : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+  max_tokens : Int32
   tree : @decode_core.Limits
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Location {
   source : @decode_core.Cursor
@@ -100,11 +103,12 @@ pub struct NormalizedParameterReference {
 
 type ParameterOccurrences
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  nodes : Int
-  text_bytes : Int
-  tokens : Int
-} derive(Eq, @debug.Debug)
+  nodes : Int32
+  text_bytes : Int32
+  tokens : Int32
+}
 
 // Type aliases
 

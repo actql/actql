@@ -1,16 +1,16 @@
 ///|
 pub(all) struct KeySetLimits {
-  max_keys : Int
-  max_work : Int
-  max_name_bytes : Int
+  max_keys : Int32
+  max_work : Int32
+  max_name_bytes : Int32
 }
 
 ///|
 struct KeySet {
   records : @carrier.Knowledge
   witnesses : Array[KeyedRelation]
-  work : Int
-  name_bytes : Int
+  work : Int32
+  name_bytes : Int32
 }
 
 ///|
@@ -85,31 +85,32 @@ pub fn key_set_records(value : KeySet) -> @carrier.Knowledge {
 
 ///|
 /// Witness count is not the number of distinct canonical field tuples.
-pub fn key_witness_count(value : KeySet) -> Int {
+pub fn key_witness_count(value : KeySet) -> Int32 {
   value.witnesses.length()
 }
 
 ///|
-pub fn key_witness_at(value : KeySet, index : Int) -> KeyedRelation? {
+pub fn key_witness_at(value : KeySet, index : Int32) -> KeyedRelation? {
   value.witnesses.get(index)
 }
 
 ///|
-pub fn key_set_usage(value : KeySet) -> (Int, Int) {
+pub fn key_set_usage(value : KeySet) -> (Int32, Int32) {
   (value.work, value.name_bytes)
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyUse {
   CanonicalOrder
   ScalarIdentity
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct KeySelection {
   key : KeyedRelation?
-  work : Int
-  name_bytes : Int
+  work : Int32
+  name_bytes : Int32
 }
 
 ///|
@@ -127,7 +128,7 @@ fn eligible(field : KeyField, usage : KeyUse) -> Bool {
 }
 
 ///|
-fn tuple_compare(a : Array[KeyField], b : Array[KeyField]) -> Int {
+fn tuple_compare(a : Array[KeyField], b : Array[KeyField]) -> Int32 {
   if a.length() != b.length() {
     return if a.length() < b.length() { -1 } else { 1 }
   }
@@ -165,7 +166,7 @@ pub fn select_key(
 fn select_matching_key(
   source : @decode.Cursor,
   value : KeySet,
-  accepts : (KeyedRelation, Int, KeyField) -> Bool,
+  accepts : (KeyedRelation, Int32, KeyField) -> Bool,
   limits : TransferLimits,
 ) -> Result[KeySelection, Issue] {
   try {

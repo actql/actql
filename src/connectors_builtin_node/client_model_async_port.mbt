@@ -145,8 +145,8 @@ pub fn client_program_observe_infer_raw_capture(
   call : @model.ModelPhysicalCall,
   registration : @publication_host.ClientModelRawCaptureRegistration,
   content_cid : String,
-  byte_count : Int,
-  http_status : Int,
+  byte_count : Int32,
+  http_status : Int32,
   transport_eof : Bool,
   observed_at : String,
 ) -> Result[@model.ModelRawCaptureSave, @model.ModelRawCaptureSaveIssue] {
@@ -232,11 +232,11 @@ pub fn client_program_start_admitted_structured_sdk_projection(
   request : @model.ModelRequest,
   profile : @check_environment.ModelResponseProfile,
   installation : @check_environment.ModelResponseProfileInstallation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_frames : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_frames : Int32,
+  max_work : Int32,
 ) -> Result[@model.OpenAIChatProjection, @model.OpenAIChatProjectionIssue] {
   @model.start_admitted_structured_sdk_projection(
     admitted, request, profile, installation, max_bytes, max_nodes, max_depth, max_frames,

@@ -1,5 +1,5 @@
 ///|
-fn review_limits(max_wire_bytes : Int) -> @checkpoint_document.Limits {
+fn review_limits(max_wire_bytes : Int32) -> @checkpoint_document.Limits {
   { max_wire_bytes, max_nodes: 1000, max_depth: 16, }
 }
 

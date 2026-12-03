@@ -3,14 +3,17 @@
 /// failed grow; no registry/hash reader or metadata inspection is replayed.
 pub fn[I, P] prepare_program_check_registry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (owner.phase == PreludePrepared || owner.phase == CatalogInspected) &&
     owner.input is Some(input) &&
     owner.check_prelude is Some(prelude) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
+  errdefer {
+    owner.busy = false
+  }
   let result = prepare_program_check_registry_owned(owner, input, prelude)
   owner.busy = false
   result
@@ -21,12 +24,9 @@ fn[I, P] prepare_program_check_registry_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   prelude : @checked.ParsedCheckPrelude,
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   if owner.phase == PreludePrepared {
-    match current_program_check_preparation(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    current_program_check_preparation(owner)
     let work = match
       @resources.begin_preparation_phase_work64(
         owner.capacity,
@@ -36,7 +36,7 @@ fn[I, P] prepare_program_check_registry_owned(
       ) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(value) => value
     }
@@ -56,21 +56,21 @@ fn[I, P] prepare_program_check_registry_owned(
     match @resources.finish_preparation_phase_work64(work) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => owner.work = None
     }
     match charged {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => ()
     }
     match observed {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Prelude(issue))
+        raise Prelude(issue)
       }
       Ok(_) => ()
     }
@@ -79,7 +79,7 @@ fn[I, P] prepare_program_check_registry_owned(
   let prepared = owner.catalog_input.unwrap()
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   let extent = @checked.parsed_catalog_construction_extent(prepared)
@@ -91,11 +91,11 @@ fn[I, P] prepare_program_check_registry_owned(
     retained <= bytes &&
     @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r1) &&
     @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e1) else {
-    return Err(Overflow)
+    raise Overflow
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r1, e1) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   let work = match
@@ -107,7 +107,7 @@ fn[I, P] prepare_program_check_registry_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -124,25 +124,25 @@ fn[I, P] prepare_program_check_registry_owned(
   match @resources.finish_preparation_phase_work64(work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
   match charged {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
   match result {
     Err(issue) => {
       owner.phase = Failed
-      Err(Catalog(issue))
+      raise Catalog(issue)
     }
     Ok(value) => {
       owner.phase = RegistryPrepared
-      Ok(value)
+      value
     }
   }
 }
@@ -152,7 +152,7 @@ fn[I, P] prepare_program_check_registry_owned(
 /// The parent stays reserved until the next funded constructor/real cleanup.
 pub fn[I, P] take_program_check_registry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (
       owner.phase == RegistryPrepared ||
@@ -173,17 +173,18 @@ pub fn[I, P] take_program_check_registry(
       owner.phase == RequestsRetained
     ) &&
     owner.check_registry is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let current = current_program_check_preparation(owner)
-  owner.busy = false
-  match current {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  {
+    errdefer {
+      owner.busy = false
+    }
+    current_program_check_preparation(owner)
   }
+  owner.busy = false
   transfer_program_check_input(owner)
-  Ok(original)
+  original
 }
 
 ///|
@@ -204,7 +205,7 @@ fn program_catalog_extent_cost(
 /// actual registry, input, budget, metadata, outside debit and parent survive.
 pub fn[I, P] reconcile_program_check_registry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     RegistryPrepared,
@@ -217,21 +218,21 @@ fn[I, P] reconcile_program_check_environment_scratch(
   owner : ClientProgramCheckPreparation[I, P],
   expected : ProgramCheckPreparationPhase,
   next : ProgramCheckPreparationPhase,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     owner.phase == expected &&
     owner.input is Some(input) &&
     owner.check_registry is Some(_) &&
     owner.environment_scratch is Some(scratch) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   if scratch < 0L || scratch >= r || scratch > e {
-    return Err(Overflow)
+    raise Overflow
   }
   owner.busy = true
   let result = @resources.reconcile_working_preparation_phase(
@@ -242,11 +243,10 @@ fn[I, P] reconcile_program_check_environment_scratch(
   )
   owner.busy = false
   match result {
-    Err(issue) => Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => {
       owner.environment_scratch = None
       owner.phase = next
-      Ok(())
     }
   }
 }

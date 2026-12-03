@@ -1,15 +1,14 @@
 ///|
-#export_name("hubspotPrepareRecordRead")
 pub fn hubspot_prepare_record_read(
   catalog : @catalog.PropertyCatalog,
   targets : Array[@catalog.RecordTarget],
   names : Array[String],
-  max_rows : Int,
-  max_properties : Int,
-  max_columns : Int,
-  max_request_bytes : Int,
-  max_request_nodes : Int,
-  max_request_depth : Int,
+  max_rows : Int32,
+  max_properties : Int32,
+  max_columns : Int32,
+  max_request_bytes : Int32,
+  max_request_nodes : Int32,
+  max_request_depth : Int32,
 ) -> Result[@catalog.RecordReadRequest, @catalog.RecordReadIssue] {
   @catalog.prepare_record_read_request(catalog, targets, names, {
     max_rows,
@@ -40,7 +39,7 @@ pub fn hubspot_record_read_object_type(
 pub fn hubspot_recheck_record_read_request(
   request : @catalog.RecordReadRequest,
   current : @catalog.PropertyCatalog,
-  max_properties : Int,
+  max_properties : Int32,
 ) -> Result[Unit, @catalog.PropertyIssue] {
   @catalog.recheck_record_read_request(request, current, max_properties)
 }
@@ -50,17 +49,17 @@ pub fn hubspot_recheck_record_read_request(
 pub fn hubspot_project_record_read(
   request : @catalog.RecordReadRequest,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_columns : Int,
-  max_cursor_units : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_output_bytes : Int,
-  max_output_nodes : Int,
-  max_output_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_columns : Int32,
+  max_cursor_units : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_output_bytes : Int32,
+  max_output_nodes : Int32,
+  max_output_depth : Int32,
 ) -> Result[@catalog.RecordReadObservation, @catalog.RecordReadIssue] {
   @catalog.project_record_read_observation(
     request,
@@ -94,10 +93,37 @@ pub fn hubspot_record_read_wire(
 pub fn hubspot_recheck_record_read(
   original : @catalog.RecordReadObservation,
   current : @catalog.RecordReadObservation,
-  max_properties : Int,
-  max_comparison_work : Int,
+  max_properties : Int32,
+  max_comparison_work : Int32,
 ) -> Result[Unit, @catalog.RecordReadIssue] {
   @catalog.recheck_record_read_observation(
     original, current, max_properties, max_comparison_work,
   )
+}
+
+///|
+#export_name("hubspotPrepareRecordRead")
+pub fn hubspot_prepare_record_read__js(
+  js_arg_0 : @catalog.PropertyCatalog,
+  js_arg_1 : FixedArray[@catalog.RecordTarget],
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+) -> Result[@catalog.RecordReadRequest, @catalog.RecordReadIssue] {
+  let js_boundary_export_result = hubspot_prepare_record_read(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
+  js_boundary_export_result
 }

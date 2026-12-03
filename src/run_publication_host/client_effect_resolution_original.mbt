@@ -200,11 +200,14 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_journal_decision(
   signature : String,
   current : () -> Bool,
   limits : @checkpoint.WireLimits,
-  before_decode? : ((ClientRunJournalConstruction) -> Result[
+  before_decode~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  before_encode? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])? = None,
+  before_encode~ : ((Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
 ) -> Result[
   ClientEffectResolutionJournalDecision,
   ClientEffectResolutionOriginalIssue,
@@ -364,11 +367,14 @@ pub fn ClientEffectResolutionJournalDecision::prepare_resume_claim(
   lease_ms : Int64,
   current : @checkpoint.ResumeBinding,
   still_current : () -> Bool,
-  before_decode? : ((ClientRunJournalConstruction) -> Result[
+  before_decode~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  before_encode? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])? = None,
+  before_encode~ : ((Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
 ) -> Result[
   ClientEffectResolutionResumeClaim,
   ClientEffectResolutionOriginalIssue,
@@ -490,9 +496,9 @@ pub fn ClientEffectResolutionResumeClaim::confirmed(
 /// original. A new body, revision, locator or witness needs a new admission.
 pub fn[E] ClientEffectResolutionProofChallenge::require_waiting(
   self : ClientEffectResolutionProofChallenge,
-  read : (String, String, Int) -> Result[ClientJournalPhysicalRow?, E],
+  read : (String, String, Int32) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
-  observed_run? : ClientJournalPhysicalRow? = None,
+  observed_run~ : ClientJournalPhysicalRow? = None,
 ) -> Result[Unit, E] {
   let waiting = self.review.reference.waiting
   let submitted = client_saved_submission_row(waiting.submission)

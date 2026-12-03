@@ -20,7 +20,7 @@ priv struct ClientEffectDependencyWireInput {
 priv enum ClientEffectDependencyGroupStep {
   Capacity(@execution.ExecutionCapacity)
   Units(Int64)
-  Index(Int, Int64)
+  Index(Int32, Int64)
   Shape(Array[ClientEffectDependencyWireInput])
   Bodies(Array[@publication.CapturedEffectDependencyBody])
   Prepared(@publication.PreparedCapturedEffectDependencyInventory)
@@ -41,21 +41,21 @@ fn prepare_funded_effect_dependency_inventory(
     String,
     (@checked.CheckedLocalDependencyBody, @encode.EncodingConstructionGeometry),
   ]?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   grow : (@execution.ExecutionCapacity) -> Result[
     Unit,
     ClientInstalledManagedRunIssue,
   ],
   segment : (
-    ((Int) -> Bool) -> Result[
+    ((Int32) -> Bool) -> Result[
       ClientEffectDependencyGroupStep,
       ClientInstalledManagedRunIssue,
     ],
   ) -> Result[ClientEffectDependencyGroupStep, ClientInstalledManagedRunIssue],
-  original_artifacts? : Array[@publication_host.ClientEffectLocalResultArtifact]? = None,
-  catalog_original? : (@checked.CheckedProgram, ClientEffectOperationControls)? = None,
+  original_artifacts~ : Array[@publication_host.ClientEffectLocalResultArtifact]? = None,
+  catalog_original~ : (@checked.CheckedProgram, ClientEffectOperationControls)? = None,
 ) -> Result[
   (
     @publication.CapturedEffectDependencyInventory,
@@ -351,7 +351,7 @@ fn prepare_funded_effect_dependency_inventory(
             }
             let nodes = match input.shape {
               Emitted(g) | OriginalRelation(g) => g.nodes
-              Observed(g) => Int::min(g.node_upper, max_nodes)
+              Observed(g) => Int32::min(g.node_upper, max_nodes)
               RetainedRoot(_) => return Err(ForeignOriginal)
             }
             if !work(nodes) {

@@ -2,6 +2,7 @@
 /// Facts obtained from the retained execution and trusted activation owners.
 /// These are comparison inputs, not proof that an inventory is complete or
 /// that its physical input is durable. The execution owner retains that proof.
+#derive(Eq, Debug)
 pub(all) struct ModelInvocationBoundary {
   unit_id : String
   task_index : Int64
@@ -17,7 +18,7 @@ pub(all) struct ModelInvocationBoundary {
   installation_revision_cid : String
   configuration_contract_cid : String
   provider_configuration_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Deterministically linked immutable originals. This is neither a complete
@@ -340,7 +341,7 @@ pub fn check_model_original_run_binding(
 ///|
 pub fn model_invocation_scope_slot(
   value : BoundModelInvocationScope,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> (String, String, String)? {
   value.slots
   .get(ordinal)
@@ -361,7 +362,7 @@ pub fn model_invocation_scope_slot(
 /// Historical checks remain valid after cancellation or authority expiry.
 pub fn check_model_invocation_attempt(
   scope : BoundModelInvocationScope,
-  ordinal : Int,
+  ordinal : Int32,
   attempt : RunEvidenceValue,
   authority : RunEvidenceValue,
   attempt_index : Int64,
@@ -459,7 +460,7 @@ fn check_model_attempt_authority_basis(
 /// exact fixed slot. Current dispatch permission is deliberately separate.
 pub fn bind_model_invocation_saved_call(
   value : BoundModelInvocationScope,
-  ordinal : Int,
+  ordinal : Int32,
   capture : RunEvidenceValue,
   attempt : RunEvidenceValue,
   accounting : RunEvidenceValue,

@@ -16,10 +16,10 @@ priv enum DeltaInputPhase {
 /// owners and does not confer reference or execution authority.
 struct DeltaApplyInputPreparation {
   owner : @lower.BoundPrepared
-  step : Int
+  step : Int32
   mut base : @lifecycle.ProducerView?
   mut rows : @execution.ProducerRead?
-  column : Int
+  column : Int32
   contract : @contract.Contract
   limits : @delta.Limits
   mut output : @graph.OutputBuilder?
@@ -37,18 +37,18 @@ struct DeltaApplyInputPreparation {
 
 ///|
 priv enum DeltaInputPoll {
-  DeltaInputContinue(work~ : Int)
-  DeltaInputComplete(@decode.Cursor, work~ : Int)
-  DeltaInputFailed(DeltaApplyIssue, work~ : Int)
+  DeltaInputContinue(work~ : Int32)
+  DeltaInputComplete(@decode.Cursor, work~ : Int32)
+  DeltaInputFailed(DeltaApplyIssue, work~ : Int32)
 }
 
 ///|
-fn delta_input_workspace_slots(limits : @delta.Limits) -> Int? {
+fn delta_input_workspace_slots(limits : @delta.Limits) -> Int32? {
   // Source/decode indexes, bounded recheck/wire continuations and transient
   // conversion records. Borrowed Relation retention is still an input-owner
   // obligation. This logical admission is not a proof of total physical memory.
-  let nodes = Int::min(limits.max_output_nodes, limits.value_limits.max_nodes)
-  let depth = Int::min(limits.max_output_depth, limits.value_limits.max_depth)
+  let nodes = Int32::min(limits.max_output_nodes, limits.value_limits.max_nodes)
+  let depth = Int32::min(limits.max_output_depth, limits.value_limits.max_depth)
   guard nodes >= 0 && depth >= 0 && nodes <= 67108859 && depth <= 268435455 else {
     return None
   }
@@ -61,7 +61,7 @@ fn delta_input_workspace_slots(limits : @delta.Limits) -> Int? {
 ///|
 fn advance_delta_input(
   input : DeltaApplyInputPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> DeltaInputPoll {
   let mut used = 0
   while used < quantum {
@@ -72,15 +72,15 @@ fn advance_delta_input(
           @execution.producer_read_cell(rows, 0, input.column)
           is Some(@execution.Captured(value)) &&
           @value.start_recheck_runtime_value(value, input.contract, {
-            max_nodes: Int::min(
+            max_nodes: Int32::min(
               input.limits.max_output_nodes,
               input.limits.value_limits.max_nodes,
             ),
-            max_depth: Int::min(
+            max_depth: Int32::min(
               input.limits.max_output_depth,
               input.limits.value_limits.max_depth,
             ),
-            max_text_bytes: Int::min(
+            max_text_bytes: Int32::min(
               input.limits.max_output_text_bytes,
               input.limits.value_limits.max_text_bytes,
             ),
@@ -146,11 +146,11 @@ fn advance_delta_input(
             text,
             {
               max_input_bytes: input.limits.max_output_text_bytes,
-              max_nodes: Int::min(
+              max_nodes: Int32::min(
                 input.limits.max_output_nodes,
                 input.limits.value_limits.max_nodes,
               ),
-              max_depth: Int::min(
+              max_depth: Int32::min(
                 input.limits.max_output_depth,
                 input.limits.value_limits.max_depth,
               ),
@@ -173,11 +173,11 @@ fn advance_delta_input(
             input.parser = None
             input.decoder = match
               @decode.start_admission(parsed.node, {
-                max_nodes: Int::min(
+                max_nodes: Int32::min(
                   input.limits.max_output_nodes,
                   input.limits.value_limits.max_nodes,
                 ),
-                max_depth: Int::min(
+                max_depth: Int32::min(
                   input.limits.max_output_depth,
                   input.limits.value_limits.max_depth,
                 ),
@@ -255,9 +255,9 @@ fn cleanup_delta_input(input : DeltaApplyInputPreparation) -> Unit {
 
 ///|
 pub enum DeltaApplyInputPoll {
-  DeltaApplyInputContinue(work~ : Int)
-  DeltaApplyInputReady(work~ : Int)
-  DeltaApplyInputFailed(DeltaApplyIssue, work~ : Int)
+  DeltaApplyInputContinue(work~ : Int32)
+  DeltaApplyInputReady(work~ : Int32)
+  DeltaApplyInputFailed(DeltaApplyIssue, work~ : Int32)
 }
 
 ///|
@@ -277,7 +277,7 @@ fn delta_input_available(input : DeltaApplyInputPreparation) -> Bool {
 ///|
 fn delta_input_reads_available(
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
   base : @lifecycle.ProducerView,
   rows : @execution.ProducerRead,
   available : () -> Bool,
@@ -299,7 +299,7 @@ fn delta_input_reads_available(
 /// ready state exposes no cursor that could be substituted by an unbound value.
 pub fn prepare_delta_apply_input(
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   base : @lifecycle.ProducerView,
   rows : @execution.ProducerRead,
   limits : @delta.Limits,
@@ -410,7 +410,7 @@ pub fn prepare_delta_apply_input(
 ///|
 pub fn advance_delta_apply_input(
   input : DeltaApplyInputPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[DeltaApplyInputPoll, DeltaApplyIssue] {
   if quantum < 1 || input.phase is DeltaInputFinished {
     return Err(InvalidDeltaApplyKernel)
@@ -476,7 +476,7 @@ fn claim_delta_apply_input(
 pub fn start_delta_apply_from_admitted_input(
   control : @bounded.Control,
   input : DeltaApplyInputPreparation,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[DeltaApplyExecution, DeltaApplyIssue] {
   if control_work_limit is Some(limit) && limit < 0 {
     return Err(DeltaApplyControlWorkLimit)

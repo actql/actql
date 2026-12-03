@@ -5,11 +5,15 @@ test "exact aggregate output contracts close without inventing floating observat
       "[{\"derive\":{\"x\":\"concat($p, to_string($n))\"}},{\"group\":{\"by\":[],\"aggregates\":{\"count\":{\"fn\":\"count\"},\"decimal\":{\"fn\":\"sum\",\"expr\":\"CAST('1.00' AS DECIMAL(8,2))\"},\"minimum\":{\"fn\":\"min\",\"field\":\"id\"}}}}]",
     ),
   )
-  let index = index_program_operation_resolutions(profiles, 10000000, 100).unwrap()
-  let closed = close_program_operations(index, 10000000, 100).unwrap()
+  let index = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 100,
+  ).unwrap()
+  let closed = @pipeline_check_context.close_program_operations(
+    index, 10000000, 100,
+  ).unwrap()
   let mut contracts = 0
-  for i in 0..<operation_closure_count(closed) {
-    guard operation_closure_at(closed, i)
+  for i in 0..<@pipeline_check_context.operation_closure_count(closed) {
+    guard @pipeline_check_context.operation_closure_at(closed, i)
       is Some(ExecutionCheck(GroupExecution(check))) &&
       check.rule is ValidateResultContract(call) else {
       continue
@@ -49,11 +53,14 @@ test "exact aggregate output contracts close without inventing floating observat
       ),
     )
     assert_eq(
-      operation_execution_failure(GroupExecution(check)),
+      @pipeline_check_context.operation_execution_failure(GroupExecution(check)),
       RejectOperationOutput,
     )
     contracts += 1
   }
   assert_eq(contracts, 9)
-  assert_eq(operation_resolution_unresolved_count(index), 0)
+  assert_eq(
+    @pipeline_check_context.operation_resolution_unresolved_count(index),
+    0,
+  )
 }

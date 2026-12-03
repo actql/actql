@@ -17,7 +17,7 @@ test "unused Parameter declarations retain the existing input rejection" {
     let diagnostic = public_rejected(outcome)
     guard @program_check.diagnostic_cause(diagnostic)
       is @program_check.LocalConstructionFailure::Source(
-        Identity(References(Usage(UnusedParameter(declaration))))
+        Identity(References(Usage(UnusedParameter(declaration)))),
       ) else {
       raise @program_check.diagnostic_cause(diagnostic)
     }

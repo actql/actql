@@ -17,24 +17,24 @@ pub(all) enum StoredPublicationReadIssue[E] {
 fn[E] load_stored_publication(
   index : PublicationContract,
   index_wire : String,
-  index_bytes : Int,
+  index_bytes : Int32,
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
   read : (String) -> Result[Bytes?, E],
   read_group : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?,
   current : () -> Result[Unit, E],
-  max_contracts : Int,
-  max_total_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_contracts : Int32,
+  max_total_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
   effect_preview : String?,
-  read_captured_run : ((String, Int) -> Result[Bytes?, E])?,
-  fund_capture : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
+  read_captured_run : ((String, Int32) -> Result[Bytes?, E])?,
+  fund_capture : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
   fund_inventory : (
-    Int,
+    Int32,
     (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
   )?,
 ) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[E]] {
@@ -93,7 +93,7 @@ fn[E] load_stored_publication(
     // Each JSON value consumes at least one byte. The physical Read funds
     // this body before copying within the remaining graph extent.
     let wire_bound = if funded_capture {
-      Int::max(max_wire_bytes, bytes)
+      Int32::max(max_wire_bytes, bytes)
     } else {
       max_wire_bytes
     }
@@ -117,7 +117,7 @@ fn[E] load_stored_publication(
       }
       None =>
         if funded_capture {
-          Int::max(max_nodes, bytes)
+          Int32::max(max_nodes, bytes)
         } else {
           max_nodes
         }
@@ -134,8 +134,8 @@ fn[E] load_stored_publication(
       guard publication_contract_wire_usage(original) is Some((bytes, nodes, _)) else {
         return Err(References)
       }
-      chain_wire_bytes = Int::max(max_wire_bytes, bytes)
-      chain_nodes = Int::max(max_nodes, nodes)
+      chain_wire_bytes = Int32::max(max_wire_bytes, bytes)
+      chain_nodes = Int32::max(max_nodes, nodes)
     }
     retained[cid] = original
     if capture is None {
@@ -418,7 +418,7 @@ fn[E] load_stored_publication(
   if effect_preview is Some(_) {
     preparation.checked_effectful_receipt = Some(roots[5])
     preparation.live += 1
-    preparation.peak = Int::max(preparation.peak, preparation.live)
+    preparation.peak = Int32::max(preparation.peak, preparation.live)
   }
   Ok(preparation)
 }
@@ -438,17 +438,17 @@ pub fn[E] read_stored_effect_free_publication(
   definition_cid : String,
   read : (String, String) -> Result[Bytes?, E],
   current : () -> Result[Unit, E],
-  max_contracts : Int,
-  max_total_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
-  read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])? = None,
-  read_captured_run? : ((String, Int) -> Result[Bytes?, E])? = None,
-  fund_capture? : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)? = None,
-  fund_inventory? : (
-    Int,
+  max_contracts : Int32,
+  max_total_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
+  read_group~ : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])? = None,
+  read_captured_run~ : ((String, Int32) -> Result[Bytes?, E])? = None,
+  fund_capture~ : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)? = None,
+  fund_inventory~ : (
+    Int32,
     (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
   )? = None,
 ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
@@ -482,14 +482,14 @@ pub fn[E] read_stored_effect_publication(
   definition_cid : String,
   read : (String, String) -> Result[Bytes?, E],
   current : () -> Result[Unit, E],
-  max_contracts : Int,
-  max_total_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_contracts : Int32,
+  max_total_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
   completed_preview : String,
-  read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])? = None,
+  read_group~ : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])? = None,
 ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
   if !valid_contract_cid(completed_preview) {
     return Err(References)
@@ -521,18 +521,18 @@ fn[E] read_stored_publication(
   definition_cid : String,
   read : (String, String) -> Result[Bytes?, E],
   current : () -> Result[Unit, E],
-  max_contracts : Int,
-  max_total_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_contracts : Int32,
+  max_total_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
   effect_preview : String?,
   read_group : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?,
-  read_captured_run : ((String, Int) -> Result[Bytes?, E])?,
-  fund_capture : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
+  read_captured_run : ((String, Int32) -> Result[Bytes?, E])?,
+  fund_capture : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
   fund_inventory : (
-    Int,
+    Int32,
     (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
   )?,
 ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
@@ -628,9 +628,9 @@ fn admit_stored_contract_original(
   wire : String,
   index : PublicationContract,
   index_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   if name == "public_index_entry" &&
     index.name == name &&
@@ -651,9 +651,9 @@ fn stored_file_effect_computation_matches(
   definition : PublicationContract,
   invocation : PublicationContract,
   preview : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard saved_file_final_receipt_matches(receipt, preview, capture.identity) &&
     capture.name == "captured_run" &&

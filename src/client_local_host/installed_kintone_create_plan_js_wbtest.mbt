@@ -361,10 +361,10 @@ extern "js" fn installed_create_original_child(
     @publication_host.PreparedClientEffectComputation,
     @publication_host.ClientRequestIdentity,
     ClientInstalledEffectManagedPlan,
-    Int,
+    Int32,
     Bool,
-    Int,
-    Int,
+    Int32,
+    Int32,
     String,
   ) -> Result[
     ClientInstalledEffectOperationBorrow,

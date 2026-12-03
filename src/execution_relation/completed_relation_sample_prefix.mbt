@@ -13,9 +13,9 @@ pub(all) enum RelationSamplePrefixIssue {
 /// The calling Run owner separately retains the input pin and commit record.
 pub fn completed_relation_sample_prefix_construction_bytes(
   schema : RelationSchemaIdentityLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Int64? {
   guard schema.max_fields >= 0 &&
     @encode.text_writer_construction_inventory(
@@ -99,7 +99,7 @@ fn emit_relation_sample_value(
 // Checked object and enumeration frames yield one sibling per level. The
 // ordered schema writer adds no unordered key entries. Bound the active
 // stack independently of the total number of fields or schema wire bytes.
-fn relation_sample_schema_measurement_frames(depth : Int) -> Int? {
+fn relation_sample_schema_measurement_frames(depth : Int32) -> Int32? {
   if depth < 1 || depth > (2147483647 - 32) / 12 {
     None
   } else {
@@ -111,7 +111,7 @@ fn relation_sample_schema_measurement_frames(depth : Int) -> Int? {
 /// Cost of measuring the original schema before constructing the prefix.
 /// Neither the measured Schema identity nor any row data is allocated here.
 pub fn completed_relation_sample_schema_measurement_bytes(
-  depth : Int,
+  depth : Int32,
 ) -> Int64? {
   guard relation_sample_schema_measurement_frames(depth) is Some(frames) &&
     @encode.measuring_writer_construction_extent(0, depth) is Some(writer) &&
@@ -147,7 +147,7 @@ pub fn completed_relation_sample_schema_measurement_bytes(
 pub fn measure_completed_relation_sample_schema(
   output : CompletedOutput,
   limits : RelationSchemaIdentityLimits,
-  work : (Int) -> Bool,
+  work : (Int32) -> Bool,
 ) -> Result[RelationSchemaIdentityLimits, RelationSamplePrefixIssue] {
   guard completed_output_available(output) && output.table is Some(_) else {
     return Err(Unavailable)
@@ -179,14 +179,14 @@ pub fn measure_completed_relation_sample_schema(
 /// The result is private DATA until that owner admits the durable adoption.
 pub fn encode_completed_relation_sample_prefix(
   output : CompletedOutput,
-  max_items : Int,
+  max_items : Int32,
   schema_limits : RelationSchemaIdentityLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
-  original_current? : () -> Bool = () => true,
-) -> Result[(@encode.EncodedDocument, Int, Int), RelationSamplePrefixIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
+  original_current~ : () -> Bool = () => true,
+) -> Result[(@encode.EncodedDocument, Int32, Int32), RelationSamplePrefixIssue] {
   if max_items < 1 || max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(InvalidLimits)
   }
@@ -195,7 +195,7 @@ pub fn encode_completed_relation_sample_prefix(
   }
   guard output.table is Some(table) else { return Err(NotCellRepresentation) }
   let total = IndexedRows::row_count(table)
-  let items = Int::min(total, max_items)
+  let items = Int32::min(total, max_items)
   let names = RelationRows::field_names(table)
   let schema = completed_output_relation_schema(output)
   guard names.length() == IndexedRows::column_count(table) &&

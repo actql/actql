@@ -21,7 +21,7 @@ fn local_mock_control_construction(
       3L,
       2L,
       2L,
-      Int::max(preferred.length(), 30).to_int64(),
+      Int32::max(preferred.length(), 30).to_int64(),
     ),
     // Result wrappers2H2R2W, candidate/suffix2H40U; loop/map controls2H2R2W.
     // Canonical validation's normalization coexists with the borrowed-key Map.
@@ -54,10 +54,10 @@ fn local_mock_inventory_construction(
   }
   let mut longest = control_connection.length()
   for pair in sources {
-    longest = Int::max(longest, Int::max(pair.0.length(), pair.1.length()))
+    longest = Int32::max(longest, Int32::max(pair.0.length(), pair.1.length()))
   }
   if request_target is Some(pair) {
-    longest = Int::max(longest, Int::max(pair.0.length(), pair.1.length()))
+    longest = Int32::max(longest, Int32::max(pair.0.length(), pair.1.length()))
   }
   guard @canonical.nfc_lf_construction_extent(longest) is Some(nfc) else {
     return None
@@ -89,7 +89,7 @@ fn local_mock_inventory_construction(
 fn local_mock_account_construction(
   subjects : LocalMockAccountSubjects,
   update_targets : Array[(String, String)],
-  signing_key_units? : Int? = None,
+  signing_key_units~ : Int32? = None,
 ) -> AccountConfigurationConstruction? {
   let signing_units = match subjects.signing_key_resource {
     Some(value) => Some(value.length())
@@ -118,9 +118,12 @@ fn local_mock_account_construction(
     return None
   }
   let mut text = initial_text
-  let mut longest = Int::max(
+  let mut longest = Int32::max(
     subjects.account_id.length(),
-    Int::max(subjects.principal.length(), subjects.control_connection.length()),
+    Int32::max(
+      subjects.principal.length(),
+      subjects.control_connection.length(),
+    ),
   )
   for value in subjects.sources {
     guard @counts.checked_nonnegative_add_product(
@@ -132,7 +135,10 @@ fn local_mock_account_construction(
       return None
     }
     text = next
-    longest = Int::max(longest, Int::max(value.0.length(), value.1.length()))
+    longest = Int32::max(
+      longest,
+      Int32::max(value.0.length(), value.1.length()),
+    )
   }
   for task in subjects.model_tasks {
     guard @counts.checked_nonnegative_add_product(
@@ -144,7 +150,7 @@ fn local_mock_account_construction(
       return None
     }
     text = next
-    longest = Int::max(longest, task.length())
+    longest = Int32::max(longest, task.length())
   }
   for target in update_targets {
     guard @counts.checked_nonnegative_add_product(
@@ -156,7 +162,10 @@ fn local_mock_account_construction(
       return None
     }
     text = next
-    longest = Int::max(longest, Int::max(target.0.length(), target.1.length()))
+    longest = Int32::max(
+      longest,
+      Int32::max(target.0.length(), target.1.length()),
+    )
   }
   if subjects.request_target is Some(value) {
     guard @counts.checked_nonnegative_add_product(
@@ -168,7 +177,10 @@ fn local_mock_account_construction(
       return None
     }
     text = next
-    longest = Int::max(longest, Int::max(value.0.length(), value.1.length()))
+    longest = Int32::max(
+      longest,
+      Int32::max(value.0.length(), value.1.length()),
+    )
   }
   if signing_units is Some(units) {
     guard @counts.checked_nonnegative_add_product(text, units.to_int64(), 1L)
@@ -176,10 +188,10 @@ fn local_mock_account_construction(
       return None
     }
     text = next
-    longest = Int::max(longest, units)
+    longest = Int32::max(longest, units)
   }
   guard @canonical.nfc_lf_retained_output_units(text) is Some(normalized) &&
-    @canonical.nfc_lf_construction_scratch_extent(Int::max(longest, 128))
+    @canonical.nfc_lf_construction_scratch_extent(Int32::max(longest, 128))
     is Some(nfc) &&
     @shape.collection_construction_extent({
       records: 96L * entries + 64L,
@@ -238,7 +250,7 @@ fn local_mock_account_construction(
 pub fn local_mock_account_construction_before_signing(
   subjects : LocalMockAccountSubjects,
   update_targets : Array[(String, String)],
-  signing_key_units : Int,
+  signing_key_units : Int32,
 ) -> AccountConfigurationConstruction? {
   if subjects.signing_key_resource is Some(_) || signing_key_units < 1 {
     return None

@@ -3,13 +3,14 @@
 /// array copy, hash, wire or validation is constructed. This traversal's call
 /// stack and scalar/result controls must already be backed by its caller.
 /// It cannot fund its own traversal from the result it has yet to produce.
+#derive(Eq, Debug)
 pub(all) struct CheckedEmissionGeometry {
-  contract_nodes : Int
-  value_nodes : Int
-  depth : Int
-  enum_items : Int
-  max_fields : Int
-} derive(Eq, Debug)
+  contract_nodes : Int32
+  value_nodes : Int32
+  depth : Int32
+  enum_items : Int32
+  max_fields : Int32
+}
 
 ///|
 /// Exact value-node/container geometry of emit_checked; strings are borrowed
@@ -18,7 +19,7 @@ pub(all) struct CheckedEmissionGeometry {
 /// truncate, substitute a policy limit or weaken its original contract.
 pub fn checked_emission_geometry(
   value : Contract,
-  max_depth? : Int = 2147483647,
+  max_depth~ : Int32 = 2147483647,
 ) -> CheckedEmissionGeometry? {
   if max_depth < 1 {
     return None
@@ -84,8 +85,8 @@ pub fn checked_emission_geometry(
         if child.depth > 2147483645 {
           return None
         }
-        depth = Int::max(depth, child.depth + 2)
-        max_fields = Int::max(max_fields, child.max_fields)
+        depth = Int32::max(depth, child.depth + 2)
+        max_fields = Int32::max(max_fields, child.max_fields)
         if contracts > 2147483647L || nodes > 2147483647L || enums > 2147483647L {
           return None
         }

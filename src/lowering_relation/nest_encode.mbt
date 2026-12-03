@@ -38,7 +38,7 @@ fn emit_nest_column(
 ///|
 fn emit_nest_literal(
   out : @encode.Writer,
-  value : Int,
+  value : Int32,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(out)
   @encode.key(out, "type")

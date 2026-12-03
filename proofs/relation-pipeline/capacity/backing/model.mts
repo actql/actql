@@ -10,7 +10,7 @@ function dimension(value: Dimension) {
   assert(n >= 0n && n <= maximum, 'Outside admitted Int32 dimension');
   return n;
 }
-// This describes the pinned non-JS arithmetic. It performs no allocation.
+// This describes the pinned core capacity arithmetic. It performs no allocation.
 // Correspondence to the compiled core is a separate obligation.
 export function growthCapacity(current: Dimension, length: Dimension, required: Dimension): bigint {
   const cap = dimension(current), len = dimension(length), need = dimension(required);
@@ -38,7 +38,7 @@ export function liveSlotsCeiling(highWater: Dimension, backingCount: number, ini
 export function admitObservation(expectedTarget: string, executionTarget: string,
   contract: Contract, fact: Observation): SlotAdmission {
   assert.equal(executionTarget, expectedTarget, 'Backing fact belongs to another execution target');
-  assert(['wasm', 'native'].includes(expectedTarget), 'JS capacity() is not a backing-capacity observation');
+  assert(['js', 'wasm', 'native'].includes(expectedTarget), 'Unknown MoonBit backing target');
   assert.equal(fact.unit, 'MoonBit fixed-buffer slots');
   assert.equal(fact.allocationBytes, false, 'Missing wrapper/header/representation byte evidence');
   assert.equal(fact.highWater, contract.highWater, 'Observation labels differ from independent input contract');

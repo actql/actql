@@ -1,11 +1,12 @@
 ///|
 /// Measurements of original admitted members; no body walk, parse/hash, issuer
 /// or registry admission. max_nodes also bounds actual emitter stack/key depth.
+#derive(Eq, Debug)
 pub(all) struct RegistryConstructionGeometry {
-  members : Int
-  max_nodes : Int
-  max_fields : Int
-} derive(Eq, Debug)
+  members : Int32
+  max_nodes : Int32
+  max_fields : Int32
+}
 
 ///|
 pub fn observe_registry_construction_geometry(
@@ -16,20 +17,21 @@ pub fn observe_registry_construction_geometry(
   let mut fields = 0
   for index in 0..<count {
     let entry = environment.sections[position(ContractRegistry)][index]
-    nodes = Int::max(nodes, entry.nodes)
-    fields = Int::max(fields, @decode.object_length(entry.cursor).unwrap())
+    nodes = Int32::max(nodes, entry.nodes)
+    fields = Int32::max(fields, @decode.object_length(entry.cursor).unwrap())
   }
   { members: count, max_nodes: nodes, max_fields: fields, }
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RegistryConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Actual registry entries/name tuples coexist. One envelope's object view,
@@ -122,7 +124,7 @@ pub fn registry_construction_extent(
 /// reader/emitter/hash frames return. Growth backing remains a conservative
 /// upper bound; no input/body/string backing or physical ACK is released.
 pub fn registry_retained_construction_extent(
-  members : Int,
+  members : Int32,
 ) -> RegistryConstructionExtent? {
   if members < 0 {
     return None

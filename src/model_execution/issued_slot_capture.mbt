@@ -4,7 +4,7 @@
 /// another call's evidence roots. Store confirmation is a separate obligation.
 pub fn model_execution_issued_slot_capture(
   execution : ModelExecution,
-  slot : Int,
+  slot : Int32,
 ) -> Result[@publication.RunEvidenceValue, ModelExecutionIssue] {
   let state = execution.state
   guard (
@@ -117,7 +117,7 @@ pub fn model_execution_issued_slot_capture(
 /// not just their schema, matching slot text or a caller-selected profile.
 pub fn verify_model_execution_attempt_evidence(
   execution : ModelExecution,
-  slot : Int,
+  slot : Int32,
   attempt : @publication.RunEvidenceValue,
   accounting : @publication.RunEvidenceValue,
   outcome : @publication.RunEvidenceValue,

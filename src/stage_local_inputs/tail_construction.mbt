@@ -1,11 +1,12 @@
 ///|
 /// Completed constructor quantity on the SAME original Local read. This is
 /// not a Resource Owner, semantic admission, replacement Source or policy.
+#derive(Eq, Debug)
 pub(all) struct LocalCompletionConstructionInventory {
   peak : @environment.RegistryConstructionExtent
   retained : @environment.RegistryConstructionExtent
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct LocalTailConstruction {
@@ -15,7 +16,7 @@ priv struct LocalTailConstruction {
 ///|
 fn tail_units(
   value : @shape.CollectionConstructionExtent,
-  text? : Int64 = 0L,
+  text~ : Int64 = 0L,
 ) -> @environment.RegistryConstructionExtent {
   {
     record_headers: value.record_headers,
@@ -194,7 +195,7 @@ fn quote_local_completion(
       for i in 0..<fields {
         let (name, _) = @decode.field_at(source, i).unwrap()
         text += name.length().to_int64()
-        largest = Int::max(largest, name.length())
+        largest = Int32::max(largest, name.length())
         work += 2L
       }
       work += geometry.work + 1L

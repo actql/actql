@@ -17,9 +17,9 @@ fn row_input_phase_capacity(
   text : Int64,
   observations : Int64,
   token_units : Int64,
-  body_bytes : Int,
+  body_bytes : Int32,
   geometry : @source.JsonSourceGeometry?,
-  retain_wire? : Bool = true,
+  retain_wire~ : Bool = true,
 ) -> @execution.ExecutionCapacity? {
   let request = @sourcequery.source_acquisition_request(preparation.original)
   let fields = @sourcequery.parameterized_request_field_count(request)
@@ -113,8 +113,8 @@ fn row_input_phase_capacity(
     return @execution.execution_capacity(retained, retained)
   }
   let limits = preparation.limits.page
-  let nodes = Int::max(1, Int::min(actual.node_upper, limits.max_nodes))
-  let depth = Int::max(1, Int::min(actual.depth_upper, limits.max_depth))
+  let nodes = Int32::max(1, Int32::min(actual.node_upper, limits.max_nodes))
+  let depth = Int32::max(1, Int32::min(actual.depth_upper, limits.max_depth))
   guard @source.json_source_geometry_construction_extent(actual, nodes, depth)
     is Some(parser) &&
     @execution.preparation_representation_cost({
@@ -139,9 +139,9 @@ fn row_input_phase_capacity(
   }
   guard @decode.admission_construction_inventory(
       nodes,
-      Int::min(actual.fields, nodes),
-      Int::min(actual.objects, nodes),
-      Int::min(actual.arrays, nodes),
+      Int32::min(actual.fields, nodes),
+      Int32::min(actual.objects, nodes),
+      Int32::min(actual.arrays, nodes),
       depth,
     )
     is Some(index) &&

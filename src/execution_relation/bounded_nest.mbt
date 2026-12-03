@@ -54,44 +54,44 @@ priv struct BoundedNestState {
   mut port_preparation : TrustedOutputPreparation?
   mut metadata_lookup : ChargedRowMetadataLookup?
   mut metadata_started : Bool
-  mut metadata_part : Int
-  mut metadata_left : Int
-  mut metadata_offset : Int
+  mut metadata_part : Int32
+  mut metadata_left : Int32
+  mut metadata_offset : Int32
   mut name_charge : RowNameCharge?
-  keys : Array[(Int, Int)]
+  keys : Array[(Int32, Int32)]
   // Key terms first, then the resolved child order terms.
   terms : Array[ColumnOrder]
-  term_columns : Array[Int]
-  projection : Array[(String, Int)]
+  term_columns : Array[Int32]
+  projection : Array[(String, Int32)]
   names : Array[String]
-  output_columns : Array[Int?]
-  attachment_columns : Array[Int]
+  output_columns : Array[Int32?]
+  attachment_columns : Array[Int32]
   comparison : BoundedRowComparison
   pending : PendingUnits
   mut phase : BoundedNestPhase
-  mut index : Int
+  mut index : Int32
   mut charging : Bool
-  mut seed : Array[Int]
-  mut sorter : AggregateMergeSort[Int]?
-  mut child_index : Array[Int]
+  mut seed : Array[Int32]
+  mut sorter : AggregateMergeSort[Int32]?
+  mut child_index : Array[Int32]
   grouped : Array[Bool]
   mut grouped_bytes : Int64
   mut attached_bytes : Int64
   // The current parent row.
-  mut parent_row : Int
-  mut low : Int
-  mut high : Int
-  mut position : Int
-  matches : Array[Int]
-  mut item : Int
-  mut item_column : Int
+  mut parent_row : Int32
+  mut low : Int32
+  mut high : Int32
+  mut position : Int32
+  matches : Array[Int32]
+  mut item : Int32
+  mut item_column : Int32
   mut entries : Array[(String, @admitted.Value)]
   mut builder : @admitted.ArrayBuilder?
   mut measure : LogicalMeasureCursor?
   mut recheck : @admitted.RecheckCursor?
   mut nested : Value
   mut nested_bytes : Int64
-  mut column : Int
+  mut column : Int32
   mut output_row_open : Bool
   mut output_row : Array[@admitted.Value]
   mut output_pending : @admitted.CheckedValue?
@@ -131,8 +131,8 @@ pub enum BoundedNestPoll {
 ///|
 fn bounded_nest_failure(
   issue : BoundedNestIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedNestIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -195,7 +195,7 @@ fn bounded_nest_metadata_column(
   state : BoundedNestState,
   parent : Bool,
   field : @schema.FieldName,
-) -> Result[Int?, RowIssue] {
+) -> Result[Int32?, RowIssue] {
   if state.metadata_lookup is None {
     guard start_charged_row_metadata_lookup(
         producer_read_schema(if parent { state.parent } else { state.child }),
@@ -228,7 +228,11 @@ fn bounded_nest_metadata_column(
 
 ///|
 /// Parent rows are non-negative; child rows are encoded as `-1 - row`.
-fn bounded_nest_cell(state : BoundedNestState, row : Int, term : Int) -> Value? {
+fn bounded_nest_cell(
+  state : BoundedNestState,
+  row : Int32,
+  term : Int32,
+) -> Value? {
   if term < state.keys.length() {
     if row >= 0 {
       producer_read_cell(state.parent, row, state.keys[term].0)
@@ -245,10 +249,10 @@ fn bounded_nest_cell(state : BoundedNestState, row : Int, term : Int) -> Value? 
 ///|
 fn bounded_nest_compare(
   state : BoundedNestState,
-  left : Int,
-  right : Int,
-  terms : Int,
-) -> Result[Int?, RowIssue] {
+  left : Int32,
+  right : Int32,
+  terms : Int32,
+) -> Result[Int32?, RowIssue] {
   bounded_row_comparison_step_with(
     state.comparison,
     state.terms,
@@ -262,7 +266,7 @@ fn bounded_nest_compare(
 
 ///|
 /// Pay previously decided units, one per advance. Returns true when paid.
-fn bounded_nest_pay(state : BoundedNestState, units : Int) -> Bool? {
+fn bounded_nest_pay(state : BoundedNestState, units : Int32) -> Bool? {
   if !state.charging {
     state.pending.remaining = units
     state.charging = true
@@ -353,7 +357,7 @@ fn bounded_nest_measure_step(
 ///|
 fn bounded_nest_step(
   state : BoundedNestState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedNestIssue] {
   let mut used = 0
@@ -366,7 +370,7 @@ fn bounded_nest_step(
   let into = @lower.nest_kernel_into(kernel)
   let child_count = producer_read_row_count(state.child)
   let parent_count = producer_read_row_count(state.parent)
-  let row_limit = fn(used : Int) {
+  let row_limit = fn(used : Int32) {
     bounded_nest_failure(Rows(RowLimit), progress, used + 1)
   }
   while used < quantum {
@@ -1137,13 +1141,13 @@ pub fn start_bounded_nest(
   generated : GeneratedSequence,
   parent : ProducerRead,
   child : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedNestExecution, BoundedNestIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -1321,7 +1325,7 @@ pub fn start_bounded_nest(
 ///|
 pub fn advance_bounded_nest(
   value : BoundedNestExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedNestPoll, BoundedNestIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

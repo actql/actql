@@ -6,7 +6,7 @@ test "public parsed Catalog reuse retains current Parameter values and checked i
     max_bytes: 1000000,
     max_nodes: 100000,
     max_depth: 100,
-  }).unwrap()
+  })
   let values : Array[String] = []
   for number in [2, 3] {
     let supplied = @decode.admit(
@@ -58,7 +58,7 @@ test "public Catalog reuse refuses a foreign configured owner and retains curren
     max_bytes: 1000000,
     max_nodes: 100000,
     max_depth: 100,
-  }).unwrap()
+  })
   let profile = @program_check.checking_environment_profile_selection(
     environment,
   )
@@ -103,7 +103,7 @@ test "public Catalog reuse refuses a foreign configured owner and retains curren
     )
   catch {
     @program_check.LocalConstructionFailure::Program(
-      RetentionLimit(InputBytes, source_path="fixture.actql")
+      RetentionLimit(InputBytes, source_path="fixture.actql"),
     ) => ()
     other => raise other
   } noraise {

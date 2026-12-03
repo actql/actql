@@ -18,8 +18,8 @@ pub fn LocalSDKPayloadEncoding::original_payload_ordinals(
   view : @publication.PublicationCommitReadView,
   originals : Array[LocalResultPublication],
   result_name : String,
-  max_results : Int,
-) -> Result[(Int, Int), LocalSDKPayloadSelectionIssue] {
+  max_results : Int32,
+) -> Result[(Int32, Int32), LocalSDKPayloadSelectionIssue] {
   if max_results <= 0 || originals.length() > max_results {
     return Err(InvalidLimit)
   }
@@ -75,9 +75,9 @@ pub fn LocalSDKPayloadEncoding::stored_payload_ordinals(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,
-  max_results : Int,
-  max_contracts : Int,
-) -> Result[(Int, Int), LocalSDKPayloadSelectionIssue] {
+  max_results : Int32,
+  max_contracts : Int32,
+) -> Result[(Int32, Int32), LocalSDKPayloadSelectionIssue] {
   if max_results <= 0 || max_contracts <= 0 || max_contracts > 256 {
     return Err(InvalidLimit)
   }
@@ -111,10 +111,10 @@ fn stored_sdk_payload_coordinates(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,
-  max_results : Int,
-  max_contracts : Int,
-  selected_binding_cid? : String? = None,
-) -> Result[(Int, Int), LocalSDKPayloadSelectionIssue] {
+  max_results : Int32,
+  max_contracts : Int32,
+  selected_binding_cid~ : String? = None,
+) -> Result[(Int32, Int32), LocalSDKPayloadSelectionIssue] {
   if max_results < 1 ||
     max_results > 16 ||
     max_contracts < 1 ||
@@ -174,7 +174,7 @@ pub fn local_sdk_saved_result_coordinates(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,
-) -> Result[(Int, Int), LocalSDKReadOriginalsIssue] {
+) -> Result[(Int32, Int32), LocalSDKReadOriginalsIssue] {
   guard source.origin is Saved(_) else { return Err(InvalidOriginal) }
   match source.validate_view(owner, view) {
     Ok(_) => ()

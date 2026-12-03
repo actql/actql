@@ -1,13 +1,13 @@
 ///|
 fn context_entry_parent(
-  count : Int,
-  current? : () -> Bool = () => true,
-  calendar_policy? : String = "{}",
-  params? : String? = None,
+  count : Int32,
+  current~ : () -> Bool = () => true,
+  calendar_policy~ : String = "{}",
+  params~ : String? = None,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let (parent, owner, input) = batch_snapshot_parent(
     count,
@@ -16,9 +16,9 @@ fn context_entry_parent(
     calendar_policy~,
     params~,
   )
-  prepare_program_check_source_local_snapshots(owner).unwrap() |> ignore
-  prepare_program_check_source_local_tail(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_tail(owner).unwrap()
+  prepare_program_check_source_local_snapshots(owner) |> ignore
+  prepare_program_check_source_local_tail(owner) |> ignore
+  reconcile_program_check_source_local_tail(owner)
   (parent, owner, input)
 }
 
@@ -28,7 +28,7 @@ test "same Request parent backs original Context registration entrance without r
     let (parent, owner, input) = context_entry_parent(count)
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
-    prepare_program_check_source_context_input(owner).unwrap()
+    prepare_program_check_source_context_input(owner)
     assert_true(owner.phase == SourceContextInputPrepared)
     assert_true(owner.work is None)
     assert_eq(@context.source_registration_phase(read), RegistrationTransferred)
@@ -43,7 +43,7 @@ test "same Request parent backs original Context registration entrance without r
     )
     assert_true(
       physical_equal(
-        @checked.prepare_parsed_source_context_input(original).unwrap(),
+        @checked.prepare_parsed_source_context_input(original),
         context,
       ),
     )
@@ -57,12 +57,15 @@ test "same Request parent backs original Context registration entrance without r
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_context_input(owner).unwrap()
+    reconcile_program_check_source_context_input(owner)
     assert_true(owner.phase == SourceContextInputComplete)
     assert_true(
-      prepare_program_check_source_context_input(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_context_input(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(
       @resources.ledger_usage(parent.ledger).reserved_retention_bytes,
@@ -77,9 +80,9 @@ test "Context entry one-short grow retains original geometry and does not consum
     let (parent, owner, input) = context_entry_parent(2)
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
-    inspect_program_check_context_input(owner).unwrap()
+    inspect_program_check_context_input(owner)
     let geometry = @checked.parsed_source_context_input_geometry(original).unwrap()
-    quote_program_check_context_input(owner, original).unwrap()
+    quote_program_check_context_input(owner, original)
     let quote = owner.source_body_quote.unwrap()
     let usage = @resources.ledger_usage(parent.ledger)
     let limits = @resources.ledger_limits(parent.ledger)
@@ -100,7 +103,9 @@ test "Context entry one-short grow retains original geometry and does not consum
         limits.execution_bytes - usage.reserved_execution_bytes - quote.0 + 1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_context_input(owner)
+    let refused = Ok(prepare_program_check_source_context_input(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -129,9 +134,9 @@ test "Context entry one-short grow retains original geometry and does not consum
       is Err(AlreadyClaimed),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    prepare_program_check_source_context_input(owner).unwrap()
+    prepare_program_check_source_context_input(owner)
     assert_true(@checked.parsed_source_context_input(original) is Some(Ok(_)))
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -144,11 +149,13 @@ test "original Context header Calendar refusal retains exact failed result and m
   )
   let original = owner.source_registration.unwrap()
   assert_true(
-    prepare_program_check_source_context_input(owner)
+    (Ok(prepare_program_check_source_context_input(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(
       SourceRegistration(
-        ContextInput(Program(CalendarSelection(InvalidComponent)))
-      )
+        ContextInput(Program(CalendarSelection(InvalidComponent))),
+      ),
     ),
   )
   assert_true(owner.phase == SourceContextInputFailed)
@@ -167,8 +174,13 @@ test "original Context header Calendar refusal retains exact failed result and m
     )
     is Err(WrongPhase),
   )
-  assert_true(take_program_check_source_registration(owner) is Err(WrongPhase))
-  clear_program_check_preparation(owner).unwrap()
+  assert_true(
+    (Ok(take_program_check_source_registration(owner)) catch {
+      issue => Err(issue)
+    })
+    is Err(WrongPhase),
+  )
+  clear_program_check_preparation(owner)
   assert_eq(@resources.finish_preparation_phase_work64(work), Err(Closed))
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
@@ -186,19 +198,30 @@ test "Context entrance current refuses reentry and stop before geometry or regis
   let original = owner.source_registration.unwrap()
   let flags = Ref(0)
   action.val = Some(() => {
-    if prepare_program_check_source_context_input(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_source_context_input(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })
   stop.val = true
   assert_true(
-    prepare_program_check_source_context_input(owner)
+    (Ok(prepare_program_check_source_context_input(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -206,7 +229,7 @@ test "Context entrance current refuses reentry and stop before geometry or regis
   assert_true(@checked.parsed_source_context_input_geometry(original) is None)
   assert_true(@checked.parsed_source_context_input(original) is None)
   assert_true(owner.work is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -214,16 +237,22 @@ test "Context entrance current refuses reentry and stop before geometry or regis
 test "original Context entrance cannot resume after its owning parent continuation is cleared" {
   let (parent, owner, _) = context_entry_parent(0)
   let original = owner.source_registration.unwrap()
-  prepare_program_check_source_context_input(owner).unwrap()
+  prepare_program_check_source_context_input(owner)
   let input = @checked.parsed_source_context_input(original).unwrap().unwrap()
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   // These are semantic retirement checks before any later constructor. The
   // original parent has not yet been settled, and no topology is run on red.
   assert_true(
-    @checked.prepare_parsed_source_context_input(original) is Err(Unavailable),
+    (Ok(@checked.prepare_parsed_source_context_input(original)) catch {
+      issue => Err(issue)
+    })
+    is Err(Unavailable),
   )
   assert_true(
-    @checked.finish_parsed_source_registration(original) is Err(Unavailable),
+    (Ok(@checked.finish_parsed_source_registration(original)) catch {
+      issue => Err(issue)
+    })
+    is Err(Unavailable),
   )
   assert_true(
     @context.prepare_sourceview_context_from_input(input, None, [])

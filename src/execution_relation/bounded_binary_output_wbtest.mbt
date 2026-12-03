@@ -16,9 +16,9 @@ priv enum BinaryOutputFixturePoll {
 
 ///|
 fn binary_output_fixture(
-  kind : Int,
+  kind : Int32,
   output_values : ValueLimits,
-  max_entries? : Int = 100,
+  max_entries~ : Int32 = 100,
 ) -> (@bounded.Control, BinaryOutputFixture, Array[ProducerRead]) raise {
   let text = "x".repeat(4096)
   let schema = "{\"id\":{\"type\":\"number\",\"nullable\":false},\"tag\":{\"type\":\"string\",\"nullable\":false}}"

@@ -13,7 +13,7 @@ test "SQL grouped subexpressions reuse an evaluated key in an independent comple
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("ordinary group and derive admit the independent evaluated key")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT COUNT(*) + (pair.x + 1) AS n FROM pair GROUP BY x + 1",
       syntax_limits(),
@@ -40,7 +40,7 @@ test "SQL grouped subexpressions preserve property receivers and output collisio
     ] {
     let body = semantic(checked_group_property(source))
     assert_eq(
-      body.split("\"property\":").length(),
+      body.split("\"property\":").count(),
       2,
       msg="the grouped receiver is projected once, before GROUP: " + source,
     )
@@ -59,7 +59,7 @@ test "SQL grouped subexpressions keep ungrouped and sibling scope refusals" {
       "SELECT COUNT(*) + aql_pipe_group_bound_0 AS n FROM objects GROUP BY payload.score",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),
@@ -78,7 +78,7 @@ test "SQL grouped subexpressions retain CTE and JOIN input bindings" {
       "SELECT COUNT(*) + (l.x + 1) AS n FROM t AS l JOIN t AS r ON l.x = r.x GROUP BY l.x + 1 ORDER BY n",
       "SELECT COUNT(*) + (x + 1) AS n FROM t GROUP BY t.x + 1 |> WHERE n > 0 |> ORDER BY n",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -94,8 +94,8 @@ test "SQL grouped subexpressions retain CTE and JOIN input bindings" {
       Err(UnsupportedCte) => fail(source + ": UnsupportedCte")
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         fail(
           source +
@@ -128,7 +128,7 @@ test "SQL grouped subexpressions preserve original error locations under work li
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, pair_context(), {
+    @query_program.compile(query, pair_context(), {
       ..construction_limits(),
       max_expression_work: 20,
     })

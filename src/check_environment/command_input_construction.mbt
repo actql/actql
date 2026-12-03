@@ -8,8 +8,8 @@ let command_input_fields_key : String = "fields"
 ///|
 priv struct CommandInputConstruction {
   presence_form : Bool
-  fields : Int
-  required : Int
+  fields : Int32
+  required : Int32
   work : Int64
 }
 
@@ -49,7 +49,7 @@ fn command_input_retained_construction(
   let f = v.fields.to_int64()
   // Every retained required name must be distinct and declared. Invalid names
   // refuse before insertion, so this is a structural bound, not a new cap.
-  let r = Int::min(v.required, v.fields).to_int64()
+  let r = Int32::min(v.required, v.fields).to_int64()
   @shape.collection_construction_extent({
     records: 2L + f,
     record_references: 5L + 2L * f,

@@ -8,9 +8,14 @@ test "values wire resolution derives fixed identities without supplied proofs" {
     max_depth: 4,
     max_candidates: 1,
   }
-  let result = resolve_values_wire_limit(cells, 0, payload, metadata).unwrap()
+  let result = @pipeline_check_context.resolve_values_wire_limit(
+    cells, 0, payload, metadata,
+  ).unwrap()
   assert_true(
-    physical_equal(values_wire_bound_cells(result.bound).unwrap(), cells),
+    physical_equal(
+      @pipeline_check_context.values_wire_bound_cells(result.bound).unwrap(),
+      cells,
+    ),
   )
   assert_eq(
     (result.bound.bytes, result.bound.nodes, result.bound.depth),
@@ -26,9 +31,12 @@ test "values wire resolution derives fixed identities without supplied proofs" {
   )
   let changed = wire_bound_cells(supplied=Some(cursor("{\"n\":100}")))
   assert_true(
-    resolve_values_wire_limit(changed, 0, payload, metadata) is Err(_),
+    @pipeline_check_context.resolve_values_wire_limit(
+      changed, 0, payload, metadata,
+    )
+    is Err(_),
   )
-  let changed_result = resolve_values_wire_limit(
+  let changed_result = @pipeline_check_context.resolve_values_wire_limit(
     changed,
     0,
     { ..payload, max_bytes: 29, },
@@ -45,7 +53,12 @@ test "values wire resolution derives fixed identities without supplied proofs" {
       { ..payload, max_depth: 1, },
       { ..payload, max_bytes: -1, },
     ] {
-    assert_true(resolve_values_wire_limit(cells, 0, short, metadata) is Err(_))
+    assert_true(
+      @pipeline_check_context.resolve_values_wire_limit(
+        cells, 0, short, metadata,
+      )
+      is Err(_),
+    )
   }
   for
     short in [
@@ -55,19 +68,32 @@ test "values wire resolution derives fixed identities without supplied proofs" {
       { ..metadata, max_candidates: 0, },
       { ..metadata, max_nodes: -1, },
     ] {
-    assert_true(resolve_values_wire_limit(cells, 0, payload, short) is Err(_))
+    assert_true(
+      @pipeline_check_context.resolve_values_wire_limit(
+        cells, 0, payload, short,
+      )
+      is Err(_),
+    )
   }
   for index in [-1, 1, 10000] {
     assert_true(
-      resolve_values_wire_limit(cells, index, payload, metadata) is Err(_),
+      @pipeline_check_context.resolve_values_wire_limit(
+        cells, index, payload, metadata,
+      )
+      is Err(_),
     )
   }
-  assert_true(resolve_values_wire_limit(cells, 0, payload, metadata) is Ok(_))
+  assert_true(
+    @pipeline_check_context.resolve_values_wire_limit(
+      cells, 0, payload, metadata,
+    )
+    is Ok(_),
+  )
 }
 
 ///|
 test "empty values derive a byte proof for brackets rather than a zero row proof" {
-  let cells = check_program_operation_cells(
+  let cells = @pipeline_check_context.check_program_operation_cells(
     cells_fixture(
       "{\"type\":\"number\",\"nullable\":false}", "{\"type\":\"number\",\"default\":7}",
       "[]",
@@ -75,7 +101,7 @@ test "empty values derive a byte proof for brackets rather than a zero row proof
     10000000,
     100,
   ).unwrap()
-  let result = resolve_values_wire_limit(
+  let result = @pipeline_check_context.resolve_values_wire_limit(
     cells,
     0,
     { max_bytes: 2, max_nodes: 1, max_depth: 1, },
@@ -92,7 +118,14 @@ test "empty values derive a byte proof for brackets rather than a zero row proof
   )
   // Independent supplied-claim path must agree without being the expectation
   // source for the fixed identity vector above.
-  let applied = check_values_wire_bound(cells, 0, values_wire_claim(2), 2, 1, 1).unwrap()
+  let applied = @pipeline_check_context.check_values_wire_bound(
+    cells,
+    0,
+    values_wire_claim(2),
+    2,
+    1,
+    1,
+  ).unwrap()
   assert_eq(
     @wire.cid(@wire.program_proof_witness(result.bound.proof)),
     @wire.cid(@wire.program_proof_witness(applied.proof)),

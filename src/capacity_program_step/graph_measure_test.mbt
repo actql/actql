@@ -12,7 +12,7 @@ fn graph_measure_pipeline(body : String) -> @pipeline.CheckedPipeline {
 
 ///|
 fn measure_proof(
-  index : Int,
+  index : Int32,
   law : String,
   unit : String,
   value : Int64,
@@ -33,7 +33,7 @@ fn measure_proof(
 }
 
 ///|
-fn graph_seed(name : String, count : Int) -> String {
+fn graph_seed(name : String, count : Int32) -> String {
   "{\"values\":{\"schema\":{\"src\":{\"type\":\"number\",\"nullable\":false},\"dst\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[" +
   Array::makei(count, _ => "{\"src\":1,\"dst\":2}").join(",") +
   "]},\"as\":\"" +
@@ -42,7 +42,7 @@ fn graph_seed(name : String, count : Int) -> String {
 }
 
 ///|
-fn keyed_measure_seed(name : String, count : Int) -> String {
+fn keyed_measure_seed(name : String, count : Int32) -> String {
   "{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"src\":{\"type\":\"number\",\"nullable\":false},\"dst\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[" +
   Array::makei(count, index => {
     "{\"id\":" + index.to_string() + ",\"src\":0,\"dst\":0}"

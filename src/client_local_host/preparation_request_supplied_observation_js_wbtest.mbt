@@ -24,7 +24,10 @@ test "Request original protected Source report retains independent supplied type
         ),
       ),
     )
-    let terminal = match finish_request_computation_check(parent, input) {
+    let completion = Ok(finish_request_computation_check(parent, input)) catch {
+      issue => Err(issue)
+    }
+    let terminal = match completion {
       Err(issue) => issue
       Ok(_) => fail("an unresolved Source cannot become a checked execution")
     }
@@ -129,7 +132,10 @@ test "Request missing values keeps original Source inputs while fresh disclosure
       ),
     ),
   )
-  let terminal = match finish_request_computation_check(parent, input) {
+  let completion = Ok(finish_request_computation_check(parent, input)) catch {
+    issue => Err(issue)
+  }
+  let terminal = match completion {
     Err(issue) => issue
     Ok(_) => fail("the same original requires its missing parameter")
   }
@@ -225,7 +231,10 @@ test "Request original supplied locations use the matching representation withou
         (limits, @publication_host.client_standard_effect_computation_limits()),
       ),
     )
-    let terminal = match finish_request_computation_check(parent, input) {
+    let completion = Ok(finish_request_computation_check(parent, input)) catch {
+      issue => Err(issue)
+    }
+    let terminal = match completion {
       Err(issue) => issue
       Ok(_) => fail("the original protected Source must remain unresolved")
     }

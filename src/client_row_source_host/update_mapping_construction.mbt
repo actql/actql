@@ -19,7 +19,7 @@ fn update_mapping_original_geometry(
     bytes += next.bytes.to_int64()
     units += next.units.to_int64()
     nodes += next.nodes.to_int64()
-    depth = Int::max(depth, next.depth)
+    depth = Int32::max(depth, next.depth)
   }
   // The actual original reader has these cumulative parser limits. Once
   // exhausted it refuses before the next parse; no output is manufactured.
@@ -62,7 +62,7 @@ pub fn row_update_mapping_construction_capacity(
       )
       is Some(geometry) &&
       relation_document_mapping_construction_inventory({
-        max_bytes: Int::max(1, geometry.bytes),
+        max_bytes: Int32::max(1, geometry.bytes),
         max_nodes: geometry.nodes,
         max_depth: geometry.depth,
         max_rows: 0,
@@ -84,7 +84,7 @@ pub fn row_update_mapping_construction_capacity(
     !relation_restore_add(
       parts,
       relation_document_mapping_construction_inventory({
-        max_bytes: Int::max(1, geometry.bytes),
+        max_bytes: Int32::max(1, geometry.bytes),
         max_nodes: geometry.nodes,
         max_depth: geometry.depth,
         max_rows: 0,
@@ -134,7 +134,7 @@ pub fn row_update_mapping_construction_capacity(
   // UTF8 byte extents bound emitted bytes and retained UTF16 units; Unicode
   // source/identity names must not be priced as ASCII code units.
   let metadata_units = 2048L + 6L * body_units + 6L * sources.bytes.to_int64()
-  let depth = Int::min(declaration_limits.max_depth, geometry.depth + 8)
+  let depth = Int32::min(declaration_limits.max_depth, geometry.depth + 8)
   // Pre/post-seal Mapping trees, checked target schema, source descriptors,
   // written/required/omittable arrays, identity strings and returned metadata
   // coexist. Their borrowed declaration backing stays with its original owner.

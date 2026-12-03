@@ -1,16 +1,18 @@
 ///|
 /// Conditional successful-output count, not a Host ceiling or execution permit.
+#derive(Eq, Debug)
 pub struct RowCount {
   upper : Int64
   exact : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 /// Distinct graph extents; neither is a Relation row count.
+#derive(Eq, Debug)
 pub struct GraphCount {
   nodes : RowCount?
   edges : RowCount?
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct CountTable[T] {
@@ -183,8 +185,8 @@ fn join_count(
   left : RowCount?,
   right : RowCount?,
   kind : @join.Kind,
-  left_unique? : Bool = false,
-  right_unique? : Bool = false,
+  left_unique~ : Bool = false,
+  right_unique~ : Bool = false,
 ) -> RowCount? raise Stop {
   if kind is Right {
     return join_count(

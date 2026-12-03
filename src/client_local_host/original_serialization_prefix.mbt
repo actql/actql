@@ -9,15 +9,15 @@ pub fn start_client_original_serialization_prefix(
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  workspace? : @execution.ExecutionCapacity? = None,
+  workspace~ : @execution.ExecutionCapacity? = None,
 ) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue] {
   let ledger = match
     @publication_host.borrow_client_original_serialization_ledger(

@@ -121,8 +121,8 @@ test "partitioned top-k retains repeated partitions and completed rank order" {
       is Err(
         @lowering_relation.KernelFailure(
           0,
-          @lowering_relation.KernelBudgetExceeded
-        )
+          @lowering_relation.KernelBudgetExceeded,
+        ),
       ),
     )
   }
@@ -177,8 +177,8 @@ test "top-k binds a whole positive safe-integer Parameter before execution" {
           is Err(
             @lowering_relation.KernelFailure(
               0,
-              @lowering_relation.InvalidTopKCount
-            )
+              @lowering_relation.InvalidTopKCount,
+            ),
           ),
         )
     }

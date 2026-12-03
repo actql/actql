@@ -47,7 +47,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   Invocation(@publication.RunEvidenceValueIssue)
   Open(
     @resident.ResidentSourceComputeIssue,
-    @remote_output.NativeRemoteStandardInputFailure
+    @remote_output.NativeRemoteStandardInputFailure,
   )
 }
 
@@ -165,7 +165,7 @@ fn claim_native_client_retained_work_first_start_with_operations(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current_authorization : () -> Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue] {
   let reads = operations.map(value => value.reads)
   // Recheck after callbacks and each durable boundary. A reservation alone
@@ -216,7 +216,7 @@ fn NativeClientWorkFirstStart::require_current(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current : () -> Bool,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if !physical_equal(self.journal, journal) ||
     !(@host.client_request_identity_relation(self.request, request)
@@ -335,9 +335,9 @@ fn native_client_work_observer(
 pub fn NativeClientSourceWork::publication_invocation(
   self : NativeClientSourceWork,
   limits : @host.PublicationOutputExportLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     @publication.RunEvidenceValue,
@@ -421,7 +421,7 @@ fn require_native_client_work_current_record(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current_authorization : () -> Bool,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientSourceWorkIssue] {
   if !current_authorization() {
     return Err(AuthorizationDenied)
@@ -439,7 +439,7 @@ fn require_native_client_work_current_record(
 /// the existing strategy owner. This guard does not infer a lifecycle state.
 pub fn NativeClientSourceWork::execute_task(
   self : NativeClientSourceWork,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   match self.require_current() {
     Ok(_) => ()

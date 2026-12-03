@@ -33,7 +33,7 @@ pub fn prepare_client_captured_content(
   binding_wire : String,
   media_type : String,
   content_cid : String,
-  size_bytes : Int,
+  size_bytes : Int32,
   limits : @values.ReferenceLimits,
 ) -> Result[ClientCapturedContent, @publication.GeneratedContentReferenceIssue] {
   if !client_keyed_request_matches_acquisition(request, acquisition) ||
@@ -99,7 +99,7 @@ pub fn prepare_client_run_captured_content(
   binding_wire : String,
   media_type : String,
   content_cid : String,
-  size_bytes : Int,
+  size_bytes : Int32,
   limits : @values.ReferenceLimits,
 ) -> Result[ClientCapturedContent, @publication.GeneratedContentReferenceIssue] {
   let matches = match compiled.compilation {
@@ -241,9 +241,9 @@ pub fn client_captured_content_holding_cid(
 /// reference inventory used by the existing fixed-input continuation.
 /// These are conservative logical slots, not an allocator or RSS claim.
 pub fn client_captured_content_workspace_capacity(
-  max_bytes : Int,
-  inventory_count? : Int = 0,
-  inventory_wire_units? : Int64? = None,
+  max_bytes : Int32,
+  inventory_count~ : Int32 = 0,
+  inventory_wire_units~ : Int64? = None,
 ) -> (Int64, Int64)? {
   if max_bytes < 1 || max_bytes > 1048576 || inventory_count < 0 {
     return None
@@ -301,7 +301,7 @@ pub fn client_captured_content_identity(
 ///|
 pub fn client_captured_content_storage(
   value : ClientCapturedContent,
-) -> (String, String, String, Int) {
+) -> (String, String, String, Int32) {
   @publication.captured_content_reference_storage(value.candidate)
 }
 

@@ -178,7 +178,7 @@ let completed_output_document : String =
 
 ///|
 fn completed_output_materials_fixture(
-  document? : String = completed_output_document,
+  document~ : String = completed_output_document,
 ) -> (@remote.DispatchRequest, String, @remote.RemoteInputBinding) {
   let environment = @host.admit_client_check_environment(
     completed_output_environment,
@@ -267,7 +267,7 @@ fn completed_output_materials_fixture(
 ///|
 fn completed_output_custody_fixture(
   name : String,
-  file_custody? : Bool = true,
+  file_custody~ : Bool = true,
 ) -> (
   @journal.Journal,
   @remote.DispatchRequest,

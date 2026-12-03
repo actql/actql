@@ -2,8 +2,8 @@
 // Kinds 7 and 8 hold only a candidate for the one existing Run and its
 // exact predecessors. Python still owns the physical CAS and its Unknown.
 priv struct StoredMockEffectSDKStart {
-  rows : Int
-  dispatch : Int?
+  rows : Int32
+  dispatch : Int32?
   capacity : @resources.CapacityReservation
   mut step : @host.ClientEffectFirstStartStep?
   mut confirmed : Bool
@@ -18,19 +18,19 @@ fn mock_effect_start_run(value : Instance, run : StoredRun) -> Bool {
       kind: RETAINED_MOCK_REQUEST_KIND,
       project_request: Some({ effect_plan: Some({ journal: Some(_), .. }), .. }),
       ..
-    }
+    },
   )
 }
 
 ///|
 fn mock_effect_start_dependencies(
   value : Instance,
-  run : Int,
-  kind : Int,
-  producing : Int?,
-) -> Result[(Int, Int?), Int] {
-  let mut rows : Int? = None
-  let mut dispatch : Int? = None
+  run : Int32,
+  kind : Int32,
+  producing : Int32?,
+) -> Result[(Int32, Int32?), Int32] {
+  let mut rows : Int32? = None
+  let mut dispatch : Int32? = None
   for (key, child) in value.materials {
     if child.run != run || child.closing || producing == Some(key) {
       continue
@@ -90,7 +90,7 @@ fn mock_effect_start_next_row(
 ///|
 fn[T] with_mock_effect_start_read(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   start : StoredMockEffectSDKStart,
   successor : Bool,
   consume : (
@@ -98,10 +98,10 @@ fn[T] with_mock_effect_start_read(
     @host.ClientSavedSubmissionSnapshot,
     @host.ClientJournalPhysicalRow,
     @host.ClientEffectFirstStartStep?,
-    (Int64, Int64) -> Result[Unit, Int],
-  ) -> Result[T, Int],
-  managed? : @local_host.ClientInstalledManagedRun? = None,
-) -> Result[T, Int] {
+    (Int64, Int64) -> Result[Unit, Int32],
+  ) -> Result[T, Int32],
+  managed~ : @local_host.ClientInstalledManagedRun? = None,
+) -> Result[T, Int32] {
   if start.reading {
     return Err(-33)
   }
@@ -163,7 +163,7 @@ fn[T] with_mock_effect_start_read(
         }
       }
   }
-  fn current() -> Result[Unit, Int] {
+  fn current() -> Result[Unit, Int32] {
     let code = mock_effect_journal_observation_current(
       value,
       start.rows,
@@ -210,7 +210,11 @@ fn[T] with_mock_effect_start_read(
 }
 
 ///|
-fn sdk_journal_writer_capacity(bytes : Int, nodes : Int, depth : Int) -> Int64? {
+fn sdk_journal_writer_capacity(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> Int64? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
     return None
@@ -230,8 +234,8 @@ fn prepare_mock_effect_start(
   saved : @host.ClientSavedSubmissionSnapshot,
   locator : @host.ClientJournalPhysicalRow,
   dispatch : @host.ClientEffectFirstStartStep?,
-  fund : (Int64, Int64) -> Result[Unit, Int],
-) -> Result[(@host.ClientEffectFirstStartStep, Int), Int] {
+  fund : (Int64, Int64) -> Result[Unit, Int32],
+) -> Result[(@host.ClientEffectFirstStartStep, Int32), Int32] {
   guard @host.client_saved_submission_run_row(saved) is Some(before) &&
     sdk_journal_writer_capacity(4096, 32, 2) is Some(request_scratch) else {
     return Err(-4)
@@ -294,10 +298,10 @@ fn prepare_mock_effect_start(
 ///|
 fn stage_mock_effect_sdk_start(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   material : StoredMaterial,
   run : StoredRun,
-) -> Result[(@host.ClientJournalPhysicalMutation, Int), Int] {
+) -> Result[(@host.ClientJournalPhysicalMutation, Int32), Int32] {
   let (rows, dispatch) = match
     mock_effect_start_dependencies(
       value,
@@ -355,9 +359,9 @@ fn stage_mock_effect_sdk_start(
 ///|
 fn observe_mock_effect_sdk_start(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   start : StoredMockEffectSDKStart,
-) -> Int {
+) -> Int32 {
   guard value.materials.get(handle) is Some(material) &&
     material.produced &&
     !material.output_closed &&
@@ -401,7 +405,7 @@ fn observe_mock_effect_sdk_start(
 fn mock_effect_physical_claim(
   value : Instance,
   custody : StoredPhysicalStart,
-) -> (Int, StoredMockEffectSDKStart)? {
+) -> (Int32, StoredMockEffectSDKStart)? {
   guard custody.sdk_step is Some(handle) &&
     value.materials.get(handle) is Some(material) &&
     material.run == custody.run &&
@@ -416,9 +420,9 @@ fn mock_effect_physical_claim(
 fn check_mock_effect_physical_start(
   value : Instance,
   custody : StoredPhysicalStart,
-  handle : Int,
+  handle : Int32,
   claim : StoredMockEffectSDKStart,
-) -> Int {
+) -> Int32 {
   guard custody.invoked &&
     claim.confirmed &&
     !claim.reading &&
@@ -475,15 +479,15 @@ fn check_mock_effect_physical_start(
 fn reobserve_original_mock_effect_claim(
   value : Instance,
   custody : StoredPhysicalStart,
-  handle : Int,
+  handle : Int32,
   material : StoredMaterial,
   claim : StoredMockEffectSDKStart,
   step : @host.ClientEffectFirstStartStep,
   original : MockEffectJournalObservationOriginal,
   managed : @local_host.ClientInstalledManagedRun,
   physical : StoredHostCurrent,
-) -> Result[Unit, Int] {
-  fn current() -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
+  fn current() -> Result[Unit, Int32] {
     let code = mock_effect_journal_observation_current(
       value,
       claim.rows,
@@ -536,7 +540,7 @@ fn reobserve_original_mock_effect_claim(
   fn read_original(
     table,
     expected : @host.ClientJournalPhysicalRow,
-  ) -> Result[Unit, Int] {
+  ) -> Result[Unit, Int32] {
     match
       physical_journal_row(
         physical.physical,
@@ -577,9 +581,9 @@ fn reobserve_original_mock_effect_claim(
 fn adopt_mock_effect_physical_start(
   value : Instance,
   custody : StoredPhysicalStart,
-  handle : Int,
+  handle : Int32,
   claim : StoredMockEffectSDKStart,
-) -> Int {
+) -> Int32 {
   if custody.invoked {
     return check_mock_effect_physical_start(value, custody, handle, claim)
   }
@@ -630,7 +634,7 @@ fn adopt_mock_effect_physical_start(
 fn retire_mock_effect_physical_start(
   value : Instance,
   custody : StoredPhysicalStart,
-) -> Int {
+) -> Int32 {
   guard custody.mock_managed is Some(managed) else { return 0 }
   guard value.runs.get(custody.run) is Some(run) &&
     value.preparations.get(run.preparation) is Some(preparation) &&

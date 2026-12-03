@@ -38,10 +38,10 @@ fn emit_prepared_dependency_inventory(
 pub fn prepare_captured_effect_dependency_inventory(
   bodies : Array[CapturedEffectDependencyBody],
   roots : Array[CapturedEffectDependencyBody],
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
-  bounded_limits? : CapturedEffectDependencyLimits? = None,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
+  bounded_limits~ : CapturedEffectDependencyLimits? = None,
 ) -> Result[
   PreparedCapturedEffectDependencyInventory,
   CapturedEffectDependencyIssue,
@@ -55,7 +55,7 @@ pub fn prepare_captured_effect_dependency_inventory(
     }
     None =>
       {
-        max_entries: Int::max(bodies.length(), roots.length()),
+        max_entries: Int32::max(bodies.length(), roots.length()),
         max_total_bytes: 2147483647,
         max_depth: 64,
         max_references: 65536,
@@ -115,7 +115,7 @@ pub fn prepared_captured_effect_dependency_inventory_geometry(
 ///|
 pub fn issue_prepared_captured_effect_dependency_inventory(
   value : PreparedCapturedEffectDependencyInventory,
-  work : (Int) -> Bool,
+  work : (Int32) -> Bool,
 ) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue] {
   let geometry = value.geometry
   let writer = @encode.work_writer(
@@ -181,7 +181,7 @@ pub fn issue_prepared_captured_effect_dependency_inventory(
 // quote. This traverses no body tree or wire and conveys no authority.
 pub fn captured_effect_dependency_body_index_geometry(
   body : CapturedEffectDependencyBody,
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   let mut units = body.node.kind.length().to_int64() +
     body.node.identity.length().to_int64() +
     1L
@@ -199,7 +199,7 @@ pub fn captured_effect_dependency_body_index_geometry(
 pub fn captured_effect_dependency_inventory_matches_roots(
   inventory : CapturedEffectDependencyInventory,
   roots : Array[CapturedEffectDependencyBody],
-  work? : ((Int) -> Bool)? = None,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Bool {
   let expected : Map[String, String] = Map([])
   let found : Map[String, Bool] = Map([])

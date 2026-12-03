@@ -29,7 +29,7 @@ fn notion_database_read_declarations_is_original(
 pub fn read_notion_database_read_declarations(
   bytes : Bytes,
   limits : NotionReadContractLimits,
-  max_databases : Int,
+  max_databases : Int32,
 ) -> Result[NotionDatabaseReadDeclarations, NotionReadContractIssue] {
   if !read_contract_limits_valid(limits) || max_databases < 0 {
     return Err(InvalidLimits)
@@ -64,7 +64,7 @@ fn read_notion_database_read_declarations_cursor(
   identity_bytes : Bytes,
   original : @decode.Cursor,
   limits : NotionReadContractLimits,
-  max_databases : Int,
+  max_databases : Int32,
   budget : NotionReadContractBudget,
 ) -> Result[NotionDatabaseReadDeclarations, NotionReadContractIssue] {
   guard @decode.open_object(original) is Ok(root) &&
@@ -121,7 +121,7 @@ fn read_notion_database_read_declarations_cursor(
 ///|
 pub fn notion_database_read_declarations_count(
   declarations : NotionDatabaseReadDeclarations,
-) -> Int? {
+) -> Int32? {
   if notion_database_read_declarations_is_original(declarations) {
     Some(declarations.declarations.length())
   } else {
@@ -132,7 +132,7 @@ pub fn notion_database_read_declarations_count(
 ///|
 pub fn notion_database_read_declarations_alias_at(
   declarations : NotionDatabaseReadDeclarations,
-  index : Int,
+  index : Int32,
 ) -> String? {
   if !notion_database_read_declarations_is_original(declarations) ||
     index < 0 ||
@@ -146,7 +146,7 @@ pub fn notion_database_read_declarations_alias_at(
 ///|
 pub fn notion_database_read_declarations_at(
   declarations : NotionDatabaseReadDeclarations,
-  index : Int,
+  index : Int32,
 ) -> NotionDatabaseReadDeclaration? {
   if !notion_database_read_declarations_is_original(declarations) ||
     index < 0 ||
@@ -160,7 +160,7 @@ pub fn notion_database_read_declarations_at(
 ///|
 pub fn notion_database_read_declarations_matches(
   declarations : NotionDatabaseReadDeclarations,
-  index : Int,
+  index : Int32,
   declaration : NotionDatabaseReadDeclaration,
 ) -> Bool {
   match notion_database_read_declarations_at(declarations, index) {

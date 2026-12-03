@@ -1,13 +1,14 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum MappingPermissionIssue {
   InvalidLimits
   InvalidRequest
-  InvalidRule(Int)
+  InvalidRule(Int32)
   InvalidRequiredPermissions
   WorkLimit
   NoMatchingRule
   AmbiguousRules
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct MappingPermissionSelection {
@@ -17,7 +18,7 @@ pub struct MappingPermissionSelection {
   write_fields : Array[String]
   permissions : Array[String]
   required_permissions : Array[String]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -53,7 +54,7 @@ pub fn mapping_permission_required_names(
 }
 
 ///|
-pub fn mapping_permission_work(selection : MappingPermissionSelection) -> Int {
+pub fn mapping_permission_work(selection : MappingPermissionSelection) -> Int32 {
   selection.work
 }
 
@@ -64,8 +65,8 @@ priv suberror MappingPermissionStop {
 
 ///|
 fn mapping_permission_charge(
-  remaining : Ref[Int],
-  amount : Int,
+  remaining : Ref[Int32],
+  amount : Int32,
 ) -> Unit raise MappingPermissionStop {
   if amount < 0 || amount > remaining.val {
     raise MappingPermissionStop(WorkLimit)
@@ -76,7 +77,7 @@ fn mapping_permission_charge(
 ///|
 fn mapping_permission_words(
   array : @decode.Cursor,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
   invalid : MappingPermissionIssue,
   require_nonempty : Bool,
 ) -> Array[String] raise MappingPermissionStop {
@@ -152,7 +153,7 @@ fn mapping_permission_identity_supports(
 fn mapping_permission_rule_text(
   object : @decode.ObjectView,
   key : String,
-  index : Int,
+  index : Int32,
 ) -> String raise MappingPermissionStop {
   let value = match @decode.lookup(object, key) {
     Some(value) => value
@@ -178,7 +179,7 @@ priv struct MappingPermissionRule {
 fn mapping_permission_rules(
   shape : MappingContractShape,
   requested_fields : Array[String]?,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> (Array[String], Array[MappingPermissionRule]) raise MappingPermissionStop {
   let requested : Map[String, Bool] = Map([])
   if requested_fields is Some(fields) {
@@ -268,8 +269,8 @@ pub fn mapping_supports_operation(
   shape : MappingContractShape,
   effect_kind : String,
   selector_class : String,
-  max_work : Int,
-) -> Result[(Bool, Int), MappingPermissionIssue] {
+  max_work : Int32,
+) -> Result[(Bool, Int32), MappingPermissionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }
@@ -301,7 +302,7 @@ pub fn select_mapping_permissions(
   effect_kind : String,
   selector_class : String,
   write_fields : Array[String],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[MappingPermissionSelection, MappingPermissionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)

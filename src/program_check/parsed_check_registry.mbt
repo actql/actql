@@ -14,47 +14,47 @@ priv enum EnvironmentAdmissionStart {
     IdentityBudget,
     SourceLimits,
     @sourceviews.PipelineInputs,
-    @local_inputs.ProgramEnvironmentInputs
+    @local_inputs.ProgramEnvironmentInputs,
   )
   ReusedModes(
     @environment.SourceRequestContracts,
     @environment.CatalogReferences,
-    IdentityBudget
+    IdentityBudget,
   )
   ReusedCarriers(
     @environment.SourceRequestContracts,
     @environment.CatalogReferences,
-    IdentityBudget
+    IdentityBudget,
   )
   ReusedRequests(
     @environment.SourceRequestContracts,
     @environment.CatalogReferences,
-    IdentityBudget
+    IdentityBudget,
   )
   ReusedValues(
     @environment.SourceRequestContracts,
     @environment.CatalogReferences,
-    IdentityBudget
+    IdentityBudget,
   )
   ReusedReferences(
     @environment.SourceRequestContracts,
     @environment.CatalogReferences,
-    IdentityBudget
+    IdentityBudget,
   )
   ReusedPolicies(
     @environment.SourceRequestContracts,
     @environment.CatalogReferences,
-    IdentityBudget
+    IdentityBudget,
   )
   ReusedContents(
     @environment.SourceRequestContracts,
     @environment.CatalogReferences,
-    IdentityBudget
+    IdentityBudget,
   )
   Reused(
     @environment.SourceRequestContracts,
     @environment.CatalogReferences,
-    IdentityBudget
+    IdentityBudget,
   )
 }
 
@@ -62,8 +62,8 @@ priv enum EnvironmentAdmissionStart {
 pub struct ParsedCatalogInput {
   priv prelude : ParsedCheckPrelude
   priv geometry : @environment.RegistryConstructionGeometry?
-  priv initial_work : Int
-  priv inspection_work : Int
+  priv initial_work : Int32
+  priv inspection_work : Int32
 }
 
 ///|
@@ -129,14 +129,14 @@ pub fn prepare_parsed_catalog_input(
 }
 
 ///|
-pub fn parsed_catalog_inspection_work(input : ParsedCatalogInput) -> Int {
+pub fn parsed_catalog_inspection_work(input : ParsedCatalogInput) -> Int32 {
   input.inspection_work
 }
 
 ///|
 pub fn parsed_check_prelude_registry_members(
   prelude : ParsedCheckPrelude,
-) -> Int {
+) -> Int32 {
   @environment.member_count(
     prelude.original.environment.wire,
     @environment.ContractRegistry,
@@ -146,7 +146,7 @@ pub fn parsed_check_prelude_registry_members(
 ///|
 /// Existing restriction, never a memory demand or permission. Used by the
 /// original phase receipt before allocation; the prelude is not consumed here.
-pub fn parsed_catalog_semantic_work(input : ParsedCatalogInput) -> Int {
+pub fn parsed_catalog_semantic_work(input : ParsedCatalogInput) -> Int32 {
   input.initial_work
 }
 
@@ -183,7 +183,7 @@ pub fn parsed_catalog_construction_extent(
 /// NOT a hash-invocation count or total CPU work. Reader limits stay unchanged.
 pub fn observe_parsed_check_registry(
   input : ParsedCatalogInput,
-) -> (Result[ParsedCheckRegistry, ParsedCatalogPreparationIssue], Int) {
+) -> (Result[ParsedCheckRegistry, ParsedCatalogPreparationIssue], Int32) {
   let prelude = input.prelude
   if !prelude.available {
     return (Err(Prelude(AlreadyConsumed)), 0)
@@ -247,7 +247,7 @@ fn finish_environment_admission(
 ///|
 pub fn parsed_check_registry_remaining_work(
   prepared : ParsedCheckRegistry,
-) -> Result[Int, ParsedCheckPreludeIssue] {
+) -> Result[Int32, ParsedCheckPreludeIssue] {
   if !prepared.available {
     return Err(AlreadyConsumed)
   }
@@ -270,7 +270,7 @@ pub fn finish_parsed_check_registry(
 ///|
 fn finish_parsed_check_registry_owned(
   prepared : ParsedCheckRegistry,
-  source_context? : @context.SourceViewContextInput? = None,
+  source_context~ : @context.SourceViewContextInput? = None,
 ) -> CheckOutcome {
   let original = prepared.prelude.original
   // This SAME full remaining-check frame has already been backed. Observe
@@ -287,7 +287,7 @@ fn finish_parsed_check_registry_owned(
     let (source, result) = @stages.prepare_bindings(source, Some(supplied), {
       max_nodes: limits.topology.max_nodes,
       max_depth: limits.topology.max_depth,
-      max_text_bytes: Int::min(
+      max_text_bytes: Int32::min(
         limits.topology.max_text_bytes,
         limits.context.stages.max_text_bytes,
       ),
@@ -352,8 +352,8 @@ fn parsed_check_independent_supplied_original(
 ///|
 fn construct_after_parsed_check_registry(
   prepared : ParsedCheckRegistry,
-  source_context? : @context.SourceViewContextInput? = None,
-  prepared_source? : @stages.Source? = None,
+  source_context~ : @context.SourceViewContextInput? = None,
+  prepared_source~ : @stages.Source? = None,
 ) -> CheckedProgram raise LocalConstructionFailure {
   let prelude = prepared.prelude
   let {

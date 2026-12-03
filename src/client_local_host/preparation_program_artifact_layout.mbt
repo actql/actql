@@ -4,8 +4,8 @@
 // Codec geometry bounds every container by nodes and fields by nodes-1; the
 // original parser still enforces its actual admitted codec, never this shape.
 fn program_artifact_parse_layout(
-  geometry : (Int, Int, Int),
-  structure? : @encode.EncodingConstructionGeometry? = None,
+  geometry : (Int32, Int32, Int32),
+  structure~ : @encode.EncodingConstructionGeometry? = None,
 ) -> CompilationParseLayout? {
   let (bytes, nodes, depth) = geometry
   if bytes < 1 || nodes < 1 || depth < 0 {
@@ -22,12 +22,12 @@ fn program_artifact_parse_layout(
   ) = match structure {
     Some(value) if @encode.construction_geometry_usage(value) == geometry =>
       (
-        Int::min(nodes, value.arrays),
-        Int::min(nodes, value.objects),
-        Int::min(nodes - 1, value.fields),
-        Int::min(nodes - 1, value.fields),
-        Int::min(nodes - 1, value.largest_object),
-        Int::min(nodes, value.strings),
+        Int32::min(nodes, value.arrays),
+        Int32::min(nodes, value.objects),
+        Int32::min(nodes - 1, value.fields),
+        Int32::min(nodes - 1, value.fields),
+        Int32::min(nodes - 1, value.largest_object),
+        Int32::min(nodes, value.strings),
         value.text_units.to_int64(),
       )
     _ => (0, nodes, nodes - 1, nodes, nodes - 1, nodes, bytes.to_int64())
@@ -47,7 +47,7 @@ fn program_artifact_parse_layout(
   guard @source.json_shaped_construction_extent(
       bytes,
       nodes,
-      Int::max(1, depth),
+      Int32::max(1, depth),
       parse_fields,
       containers,
       objects,
@@ -141,14 +141,14 @@ fn program_artifact_construction_extents(
   value : @publication_host.ClientPureCompilationConstruction,
 ) -> (Int64, Int64)? {
   let parse_body = (
-    body : (Int, Int, Int),
+    body : (Int32, Int32, Int32),
     structure : @encode.EncodingConstructionGeometry?,
   ) => program_artifact_parse_layout(body, structure~)
-  let bounded = (geometry : (Int, Int, Int)) => {
+  let bounded = (geometry : (Int32, Int32, Int32)) => {
     (
-      Int::min(geometry.0, value.limits.max_wire_bytes),
-      Int::min(geometry.1, value.limits.max_nodes),
-      Int::min(geometry.2, value.limits.max_depth),
+      Int32::min(geometry.0, value.limits.max_wire_bytes),
+      Int32::min(geometry.1, value.limits.max_nodes),
+      Int32::min(geometry.2, value.limits.max_depth),
     )
   }
   // Fragment nodes/Result projection values are contained in the completed
@@ -167,9 +167,9 @@ fn program_artifact_construction_extents(
     )
   }
   let active_values : Array[
-    ((Int, Int, Int), @encode.EncodingConstructionGeometry?),
+    ((Int32, Int32, Int32), @encode.EncodingConstructionGeometry?),
   ] = []
-  let wires : Array[(Int, Int, Int)] = []
+  let wires : Array[(Int32, Int32, Int32)] = []
   for index in 0..<value.borrowed_inputs.length() {
     active_values.push(
       (

@@ -7,7 +7,7 @@ fn resident_provider_preview(
   consumer : @resident.ResidentSourceCompute,
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  local_result : Int,
+  local_result : Int32,
   artifact : @host.ClientEffectLocalResultArtifact,
   invocation : @publication.PublicationContract,
   facts : ResidentProviderFacts,

@@ -1,8 +1,8 @@
 ///|
 pub(all) struct StageRequirementLimits {
-  max_work : Int
-  max_requirements : Int
-  max_local_inputs : Int
+  max_work : Int32
+  max_requirements : Int32
+  max_local_inputs : Int32
 }
 
 ///|
@@ -24,8 +24,8 @@ struct StageRequirementClosure {
   incoming : ProgramIncomingClosure
   publications : ProgramPublicationClosure
   source_modes : ProgramSourceModeClosure
-  work : Int
-  count : Int
+  work : Int32
+  count : Int32
 }
 
 ///|
@@ -198,7 +198,7 @@ pub fn stage_requirement_publications(
 }
 
 ///|
-pub fn stage_requirement_usage(v : StageRequirementClosure) -> (Int, Int) {
+pub fn stage_requirement_usage(v : StageRequirementClosure) -> (Int32, Int32) {
   (v.work, v.count)
 }
 

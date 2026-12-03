@@ -29,7 +29,7 @@ fn core_input_retained(
 ) -> @shape.CollectionConstructionExtent? {
   guard @shape.map_retained_extent(
       1L,
-      body.names.capacity().to_int64(),
+      @map_capacity.map_bucket_capacity(body.names).to_int64(),
       body.names.length().to_int64(),
     )
     is Some(names) &&
@@ -188,7 +188,7 @@ fn core_input_step_construction(
           is Some(grow) &&
           @shape.map_retained_extent(
             1L,
-            body.names.capacity().to_int64(),
+            @map_capacity.map_bucket_capacity(body.names).to_int64(),
             body.names.length().to_int64(),
           )
           is Some(old) &&

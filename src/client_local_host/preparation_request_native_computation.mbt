@@ -1,9 +1,10 @@
 ///|
 /// Immutable selected compiler DATA, not an execution mode or an admission.
+#derive(Eq, Debug)
 pub(all) enum ClientRequestComputationKind {
   Pure
   Effect
-} derive(Eq, Debug)
+}
 
 ///|
 /// Read the original selected compiler branch without another checker/current.
@@ -54,20 +55,16 @@ pub fn[I, T] prepare_request_native_computation(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
-) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
-  match
-    prepare_request_native_computation_input(
-      owner,
-      input,
-      captured,
-      reader,
-      program_limits.checking.input,
-      supplied~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  supplied~ : T? = None,
+) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
+  prepare_request_native_computation_input(
+    owner,
+    input,
+    captured,
+    reader,
+    program_limits.checking.input,
+    supplied~,
+  )
   finish_request_original_computation(
     owner, input, environment, publication, evidence, program_limits, effect_limits,
   )
@@ -86,20 +83,16 @@ pub fn[I, T] prepare_request_native_computation_check(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
-) -> Result[Unit, ClientRequestTerminalIssue] {
-  match
-    prepare_request_native_computation_input(
-      owner,
-      input,
-      captured,
-      reader,
-      program_limits.checking.input,
-      supplied~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  supplied~ : T? = None,
+) -> Unit raise ClientRequestTerminalIssue {
+  prepare_request_native_computation_input(
+    owner,
+    input,
+    captured,
+    reader,
+    program_limits.checking.input,
+    supplied~,
+  )
   prepare_request_original_computation_check(
     owner, input, environment, publication, evidence, program_limits, effect_limits,
   )
@@ -112,8 +105,8 @@ fn[I, T] prepare_request_native_computation_input(
   captured : T,
   reader : @source.JsonDataReader[T],
   limits : @syntax.Limits,
-  supplied? : T? = None,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+  supplied~ : T? = None,
+) -> Unit raise ClientRequestTerminalIssue {
   let source = match
     prepare_request_native_program_input(
       owner,
@@ -123,18 +116,17 @@ fn[I, T] prepare_request_native_computation_input(
       limits,
       supplied~,
     ) {
-    Err(issue) => return Err(Preparation(issue))
+    Err(issue) => raise Preparation(issue)
     Ok(original) => original
   }
   match construct_program_json_preparation(source) {
-    Err(issue) => return Err(Preparation(ProgramJson(issue)))
+    Err(issue) => raise Preparation(ProgramJson(issue))
     Ok(_) => ()
   }
   match reconcile_program_json_preparation_structure(source) {
-    Err(issue) => return Err(Preparation(ProgramJson(issue)))
+    Err(issue) => raise Preparation(ProgramJson(issue))
     Ok(_) => ()
   }
-  Ok(())
 }
 
 ///|
@@ -146,7 +138,7 @@ fn[I] finish_request_original_computation(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
+) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
   let (program_limits, effect_limits) = request_original_query_check_limits(
     owner, program_limits, effect_limits,
   )
@@ -156,16 +148,12 @@ fn[I] finish_request_original_computation(
     @source_publication.prepared_published_effect_parts(
       publication, environment,
     ) {
-    Err(issue) => return Err(Publication(issue))
+    Err(issue) => raise Publication(issue)
     Ok(original) => original
   }
-  match
-    prepare_request_original_computation_check_owned(
-      owner, input, environment, catalog, evidence, program_limits, effect_limits,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  prepare_request_original_computation_check_owned(
+    owner, input, environment, catalog, evidence, program_limits, effect_limits,
+  )
   finish_request_checked_computation_targets(
     owner, input, update, store, command,
   )
@@ -210,8 +198,8 @@ pub fn[I] finish_request_checked_computation(
   input : I,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
-  guard !owner.debug_plan_read else { return Err(Preparation(WrongPhase)) }
+) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
+  guard !owner.debug_plan_read else { raise Preparation(WrongPhase) }
   finish_request_checked_computation_owned(
     owner, input, environment, publication,
   )
@@ -225,9 +213,9 @@ pub fn[I] finish_request_checked_debug_plan(
   input : I,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   guard owner.phase == ProgramCheck &&
     owner.submitted_intent is None &&
@@ -243,15 +231,17 @@ pub fn[I] finish_request_checked_debug_plan(
         )
       )
     ) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
-  finish_request_checked_computation_owned(
-    owner,
-    input,
-    environment,
-    publication,
-    debug_plan_read=true,
-  ).map(_ => ())
+  ignore(
+    finish_request_checked_computation_owned(
+      owner,
+      input,
+      environment,
+      publication,
+      debug_plan_read=true,
+    ),
+  )
 }
 
 ///|
@@ -260,26 +250,26 @@ fn[I] finish_request_checked_computation_owned(
   input : I,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  debug_plan_read? : Bool = false,
-) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
+  debug_plan_read~ : Bool = false,
+) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
   guard owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.program_check is Some(child) &&
     child.arguments is Some(arguments) &&
     arguments.source_catalog is Some(original_catalog) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let (update, store, command, catalog) = match
     @source_publication.prepared_published_effect_parts(
       publication, environment,
     ) {
-    Err(issue) => return Err(Publication(issue))
+    Err(issue) => raise Publication(issue)
     Ok(original) => original
   }
   // The policy-selected child Environment may differ, but its immutable
   // installation Catalog must still be the original one used before checking.
   guard @checked.source_catalog_same_original(original_catalog, catalog) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   owner.debug_plan_read = debug_plan_read
   finish_request_checked_computation_targets(
@@ -294,21 +284,18 @@ fn[I] finish_request_checked_computation_targets(
   update : @update_targets.UpdateTargetPublication?,
   store : @update_targets.StoreTargetPublication?,
   command : @update_targets.CommandTargetPublication?,
-) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
-  match
-    finish_request_computation_preparation(
-      owner,
-      input,
-      update_targets=update,
-      store_targets=store,
-      command_targets=command,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
+  finish_request_computation_preparation(
+    owner,
+    input,
+    update_targets=update,
+    store_targets=store,
+    command_targets=command,
+  )
+  match request_prepared_computation_kind(owner, input) {
+    Err(issue) => raise Preparation(issue)
+    Ok(kind) => kind
   }
-  request_prepared_computation_kind(owner, input).map_err(issue => {
-    Preparation(issue)
-  })
 }
 
 ///|
@@ -324,12 +311,12 @@ pub fn[I] prepare_request_original_computation_check(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   let catalog = match
     @source_publication.prepared_published_query_catalog(
       publication, environment,
     ) {
-    Err(issue) => return Err(Publication(issue))
+    Err(issue) => raise Publication(issue)
     Ok(original) => original
   }
   prepare_request_original_computation_check_owned(
@@ -346,7 +333,7 @@ fn[I] prepare_request_original_computation_check_owned(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   // The original retained header inventory selects Pure or Effect semantics.
   // Static checking stops before compilation/Run construction, but cannot
   // substitute the Pure checker's deliberate UnsupportedEffects boundary.
@@ -361,80 +348,63 @@ fn[I] prepare_request_original_computation_check_owned(
     source_catalog=Some(@checked.require_source_catalog_reuse(catalog)),
   )
   let child = match selected {
-    Err(issue) => return Err(Preparation(issue))
+    Err(issue) => raise Preparation(issue)
     Ok(original) => original
   }
-  match prepare_program_check_input(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
+  prepare_program_check_input(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
+  }
+  ignore(prepare_program_check_prelude(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
+  }
+  ignore(prepare_program_check_registry(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
+  }
+  reconcile_program_check_registry(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
+  }
+  match prepare_program_check_contents(child).0 {
+    Err(issue) => raise Preparation(ProgramCheck(issue))
     Ok(_) => ()
   }
-  match prepare_program_check_prelude(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  reconcile_program_check_contents(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_registry(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  ignore(prepare_program_check_references(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match reconcile_program_check_registry(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  reconcile_program_check_references(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_contents(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  ignore(prepare_program_check_policies(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match reconcile_program_check_contents(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  reconcile_program_check_policies(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_references(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  ignore(prepare_program_check_values(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match reconcile_program_check_references(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  reconcile_program_check_values(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_policies(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  ignore(prepare_program_check_views(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match reconcile_program_check_policies(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  reconcile_program_check_views(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_values(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  ignore(prepare_program_check_carriers(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match reconcile_program_check_values(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  reconcile_program_check_carriers(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_views(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  ignore(prepare_program_check_requests(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
-  match reconcile_program_check_views(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
-  }
-  match prepare_program_check_carriers(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
-  }
-  match reconcile_program_check_carriers(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
-  }
-  match prepare_program_check_requests(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
-  }
-  match reconcile_program_check_requests(child) {
-    Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-    Ok(_) => ()
+  reconcile_program_check_requests(child) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   finish_request_computation_check(owner, input)
 }

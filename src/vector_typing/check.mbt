@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   ToVectors
   NormalizeVectors
   ScoreVectors
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   ValidateVectorValues
   ValidateUniqueIdentities
@@ -16,7 +18,7 @@ pub(all) enum Obligation {
   ScoreOrder
   BindQuery(String)
   MatchDimensions
-} derive(Eq, Debug)
+}
 
 ///|
 struct Query {
@@ -340,12 +342,12 @@ pub fn query_values(query : Query) -> Array[Double]? {
 
 ///|
 /// Literal components without copying; symbolic queries have no component array.
-pub fn query_value_count(query : Query) -> Int? {
+pub fn query_value_count(query : Query) -> Int32? {
   query.values.map(v => v.length())
 }
 
 ///|
-pub fn query_value_at(query : Query, index : Int) -> Double? {
+pub fn query_value_at(query : Query, index : Int32) -> Double? {
   query.values.bind(v => v.get(index))
 }
 
@@ -361,13 +363,16 @@ pub fn pending_validations(value : CheckedVector) -> Array[Obligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn pending_validation_count(value : CheckedVector) -> Int {
+pub fn pending_validation_count(value : CheckedVector) -> Int32 {
   value.pending.length()
 }
 
 ///|
 /// O(1); invalid indices return None. Retains authored obligation order.
-pub fn pending_validation_at(value : CheckedVector, index : Int) -> Obligation? {
+pub fn pending_validation_at(
+  value : CheckedVector,
+  index : Int32,
+) -> Obligation? {
   value.pending.get(index)
 }
 

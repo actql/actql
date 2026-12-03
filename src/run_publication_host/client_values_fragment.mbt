@@ -1,10 +1,10 @@
 ///|
 fn client_values_fragment_output_contract(
   row : @contract.Contract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  emit? : (@contract.Contract, @encode.Writer) -> Unit raise @encode.EncodeFailure = @contract.emit_checked,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  emit~ : (@contract.Contract, @encode.Writer) -> Unit raise @encode.EncodeFailure = @contract.emit_checked,
 ) -> (String, String) raise @encode.EncodeFailure {
   let writer = @encode.buffered_hashing_writer(
     max_wire_bytes, max_nodes, max_depth, max_wire_bytes,
@@ -82,11 +82,11 @@ pub fn client_values_fragment_output_contract_cid(
 /// remain separate requirements before an Executable Plan can be issued.
 pub fn issue_prepared_client_values_fragment(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesFragmentNode, ClientValuesFragmentIssue] {
   issue_client_values_fragment_graph(
     value.graph,
@@ -104,11 +104,11 @@ pub fn issue_prepared_client_values_fragment(
 /// issuer. This computation evidence is neither an apply permit nor a Plan.
 pub fn issue_prepared_client_effect_values_fragment(
   value : PreparedClientEffectComputation,
-  task : Int,
+  task : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesFragmentNode, ClientValuesFragmentIssue] {
   issue_client_values_fragment_graph(
     @strategy.checked_effect_computation_graph(value.graph),
@@ -123,12 +123,12 @@ pub fn issue_prepared_client_effect_values_fragment(
 ///|
 fn issue_client_values_fragment_graph(
   graph : @strategy.CheckedDAG,
-  task : Int,
+  task : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  preparation? : PreparedClientProgram? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  preparation~ : PreparedClientProgram? = None,
 ) -> Result[ClientValuesFragmentNode, ClientValuesFragmentIssue] {
   issue_client_values_fragment_parts_graph(
     graph,
@@ -145,12 +145,12 @@ fn issue_client_values_fragment_graph(
 // Compiler-local immutable parts; serialized bytes never replace this original.
 fn issue_client_values_fragment_parts_graph(
   graph : @strategy.CheckedDAG,
-  task : Int,
+  task : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  preparation? : PreparedClientProgram? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  preparation~ : PreparedClientProgram? = None,
 ) -> Result[
   (ClientValuesFragmentNode, ClientValuesAoAParts),
   ClientValuesFragmentIssue,
@@ -227,12 +227,12 @@ fn issue_client_values_fragment_parts_graph(
 /// This is only one component of saved Executable Plan admission.
 pub fn admit_prepared_client_values_fragment(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   saved_wire : String,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesFragmentNode, ClientValuesFragmentAdmissionIssue] {
   let issued = match
     issue_prepared_client_values_fragment(
@@ -250,12 +250,12 @@ pub fn admit_prepared_client_values_fragment(
 ///|
 pub fn admit_prepared_client_effect_values_fragment(
   value : PreparedClientEffectComputation,
-  task : Int,
+  task : Int32,
   saved_wire : String,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesFragmentNode, ClientValuesFragmentAdmissionIssue] {
   let issued = match
     issue_prepared_client_effect_values_fragment(
@@ -320,12 +320,12 @@ fn measure_client_fragment_cid(
 /// to the Request owner's complete preallocation quote.
 pub fn measure_prepared_client_values_fragment(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Int, Int), ClientValuesFragmentIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), ClientValuesFragmentIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }

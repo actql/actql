@@ -43,14 +43,14 @@ test "OVER key reuse retains distinct current and original Pipe values" {
       "FROM objects AS original |> SET payload = other |> SELECT id, ROW_NUMBER() OVER (PARTITION BY COALESCE((original.payload).bucket, 'missing') ORDER BY id) AS before, RANK() OVER (PARTITION BY COALESCE(payload.bucket, 'missing') ORDER BY id) AS `current` |> ORDER BY id",
     ),
   )
-  assert_eq(body.split("\"coalesce\":").length() - 1, 2)
+  assert_eq(body.split("\"coalesce\":").count() - 1, 2)
   assert_true(body.contains("\"value\":{\"field\":\"payload\"}"))
   assert_true(body.contains("\"value\":{\"field\":\"aql_pipe_set_3\"}"))
 }
 
 ///|
 test "OVER key reuse distinguishes explicit object and Relation range receivers" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT id, ROW_NUMBER() OVER (ORDER BY (payload.payload).score, id) AS pos, RANK() OVER (ORDER BY payload.score DESC, id) AS ranking FROM objects AS payload ORDER BY id",
       syntax_limits(),
@@ -63,7 +63,7 @@ test "OVER key reuse distinguishes explicit object and Relation range receivers"
     is Checked(_),
   )
   let body = semantic(program)
-  assert_eq(body.split("\"property\":").length() - 1, 1)
+  assert_eq(body.split("\"property\":").count() - 1, 1)
   assert_true(body.contains("\"field\":\"score\""))
   assert_true(body.contains("\"value\":{\"field\":\"payload\"}"))
 }
@@ -75,7 +75,7 @@ test "OVER key reuse preserves bounded comparison and original source origin" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, values_context(), {
+    @query_program.compile(query, values_context(), {
       ..construction_limits(),
       max_expression_work: 6,
     })

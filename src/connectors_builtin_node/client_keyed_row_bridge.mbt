@@ -4,12 +4,12 @@
 /// accounting owner. The installed adapter always receives the Run's ledger.
 #export_name("clientProgramAcquisitionLedger")
 pub fn client_program_acquisition_ledger(
-  attempts : Int,
-  holdings : Int,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  planning_work : Int?,
+  planning_work : Int32?,
 ) -> Result[@resources.Ledger, @resources.LedgerIssue] {
   @resources.create_ledger({
     planning_work: planning_work.unwrap_or(0),
@@ -64,7 +64,7 @@ pub fn client_program_row_source_capture_begin(
 #export_name("clientProgramRowSourceCaptureAdvance")
 pub fn client_program_row_source_capture_advance(
   run : @client_row_source_host.RowRun,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), @client_row_source_host.RowHostIssue] {
   @client_row_source_host.advance_row_capture(run, quantum)
 }
@@ -81,7 +81,7 @@ pub fn client_program_row_source_capture_cleanup(
 #export_name("clientProgramRowSourceCaptureCleanupAdvance")
 pub fn client_program_row_source_capture_cleanup_advance(
   run : @client_row_source_host.RowRun,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.advance_row_capture_cleanup(run, quantum)
 }
@@ -117,7 +117,7 @@ pub fn client_program_keyed_acquisition_matches_effect_program(
 #export_name("clientProgramKeyedLeftReadRows")
 pub fn client_program_keyed_left_read_rows(
   left : @publication_host.ClientKeyedLeftRead,
-) -> Int? {
+) -> Int32? {
   @publication_host.client_keyed_left_read_rows(left)
 }
 
@@ -165,9 +165,9 @@ pub fn client_program_keyed_file_locator_cancel(
 #export_name("clientProgramKeyedRequestStart")
 pub fn client_program_keyed_request_start(
   left : @publication_host.ClientKeyedLeftRead,
-  row : Int,
-  max_work : Int,
-  max_text_bytes : Int,
+  row : Int32,
+  max_work : Int32,
+  max_text_bytes : Int32,
 ) -> Result[
   @publication_host.ClientKeyedRequestPreparation,
   @publication_host.ClientKeyedRequestIssue,
@@ -193,8 +193,8 @@ pub fn client_program_keyed_left_matches_acquisition(
 pub fn client_program_keyed_request_advance(
   preparation : @publication_host.ClientKeyedRequestPreparation,
 ) -> (
-  Int,
-  Int,
+  Int32,
+  Int32,
   @publication_host.ClientKeyedRequest?,
   @publication_host.ClientKeyedRequestIssue?,
 ) {
@@ -217,7 +217,7 @@ pub fn client_program_keyed_request_cancel(
 #export_name("clientProgramKeyedRequestWork")
 pub fn client_program_keyed_request_work(
   preparation : @publication_host.ClientKeyedRequestPreparation,
-) -> Int {
+) -> Int32 {
   @publication_host.client_keyed_request_preparation_work(preparation)
 }
 
@@ -225,7 +225,7 @@ pub fn client_program_keyed_request_work(
 #export_name("clientProgramKeyedRequestWire")
 pub fn client_program_keyed_request_wire(
   request : @publication_host.ClientKeyedRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.client_keyed_request_wire(request, max_bytes, 10000, 100)
 }
@@ -263,7 +263,6 @@ pub fn client_program_keyed_request_finish_io(
 }
 
 ///|
-#export_name("clientProgramKeyedLookupUsage")
 pub fn client_program_keyed_lookup_usage(
   left : @publication_host.ClientKeyedLeftRead,
 ) -> Array[Int64] {
@@ -304,7 +303,7 @@ pub fn client_program_select_single_keyed_acquisition(
 #export_name("clientProgramKeyedDirectAcquisitionCoordinates")
 pub fn client_program_keyed_direct_acquisition_coordinates(
   acquisition : @publication_host.ClientKeyedAcquisition,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   @publication_host.client_keyed_direct_acquisition_coordinates(acquisition)
 }
 
@@ -312,8 +311,8 @@ pub fn client_program_keyed_direct_acquisition_coordinates(
 #export_name("clientProgramKeyedLookupCapacity")
 pub fn client_program_keyed_lookup_capacity(
   acquisition : @publication_host.ClientKeyedAcquisition,
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> (Int64?, Int64?, Int64, Int64)? {
   @publication_host.client_keyed_lookup_capacity(
     acquisition, max_bytes, max_work,
@@ -321,10 +320,9 @@ pub fn client_program_keyed_lookup_capacity(
 }
 
 ///|
-#export_name("clientProgramKeyedAcquisitionInputCoordinates")
 pub fn client_program_keyed_acquisition_input_coordinates(
   acquisition : @publication_host.ClientKeyedAcquisition,
-) -> Array[Int]? {
+) -> Array[Int32]? {
   @publication_host.client_keyed_acquisition_coordinates(acquisition).map(coordinates => {
     let subject = @program_check.source_execution_subject(
       @publication_host.client_keyed_acquisition_check(acquisition),
@@ -334,7 +332,6 @@ pub fn client_program_keyed_acquisition_input_coordinates(
 }
 
 ///|
-#export_name("clientProgramKeyedRowCapacityTarget")
 pub fn client_program_keyed_row_capacity_target(
   capacity : @client_row_source_host.RowKeyedCapacity,
   declaration : @client_row_source_host.RowDeclaration,
@@ -347,7 +344,6 @@ pub fn client_program_keyed_row_capacity_target(
 }
 
 ///|
-#export_name("clientProgramPrepareKeyedCapturedLocalInstalledLedger")
 pub fn client_program_prepare_keyed_captured_local_installed_ledger(
   prepared : @publication_host.PreparedClientProgram,
   direct : @client_local_host.ClientInstalledCaptureCapacity,
@@ -355,8 +351,8 @@ pub fn client_program_prepare_keyed_captured_local_installed_ledger(
   keyed_capacity : @client_row_source_host.RowKeyedCapacity,
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -381,7 +377,6 @@ pub fn client_program_prepare_keyed_captured_local_installed_ledger(
 }
 
 ///|
-#export_name("clientProgramPrepareKeyedSerializationCapturedLedger")
 pub fn client_program_prepare_keyed_serialization_captured_ledger(
   prepared : @publication_host.PreparedClientProgram,
   direct : @client_local_host.ClientInstalledCaptureCapacity,
@@ -389,14 +384,14 @@ pub fn client_program_prepare_keyed_serialization_captured_ledger(
   keyed_capacity : @client_row_source_host.RowKeyedCapacity,
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   prefix_retained_bytes : Int64,
   prefix_execution_bytes : Int64,
   captured_content : Bool?,
@@ -425,7 +420,6 @@ pub fn client_program_prepare_keyed_serialization_captured_ledger(
 /// Reserve the same declaration-derived acquisition Ledger for a checked
 /// single keyed Model root. All Model/input/suffix capacity is derived by its
 /// existing common owner, never accepted as a caller-authored byte estimate.
-#export_name("clientProgramPrepareKeyedInferCapturedLedger")
 pub fn client_program_prepare_keyed_infer_captured_ledger(
   prepared : @publication_host.PreparedClientProgram,
   occurrence : @publication_host.ClientInferOccurrence,
@@ -434,8 +428,8 @@ pub fn client_program_prepare_keyed_infer_captured_ledger(
   keyed_capacity : @client_row_source_host.RowKeyedCapacity,
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -509,9 +503,9 @@ pub fn client_program_prepare_keyed_infer_captured_ledger(
 pub fn client_program_keyed_row_prepare_capacity(
   acquisition : @publication_host.ClientKeyedAcquisition,
   declaration : @client_row_source_host.RowDeclaration,
-  max_page_bytes : Int,
-  max_text_bytes : Int,
-  max_work : Int,
+  max_page_bytes : Int32,
+  max_text_bytes : Int32,
+  max_work : Int32,
 ) -> Result[
   @client_row_source_host.RowKeyedCapacity,
   @client_row_source_host.RowHostIssue,
@@ -540,9 +534,9 @@ pub fn client_program_keyed_row_prepare_acquisition(
   acquisition : @publication_host.ClientKeyedAcquisition,
   request : @publication_host.ClientKeyedRequest,
   declaration : @client_row_source_host.RowDeclaration,
-  max_page_bytes : Int,
-  max_text_bytes : Int,
-  max_work : Int,
+  max_page_bytes : Int32,
+  max_text_bytes : Int32,
+  max_work : Int32,
 ) -> Result[
   @client_row_source_host.RowKeyedAcquisition,
   @client_row_source_host.RowHostIssue,
@@ -587,7 +581,6 @@ pub fn client_program_keyed_row_start_accounted(
 }
 
 ///|
-#export_name("clientProgramKeyedRowTarget")
 pub fn client_program_keyed_row_target(
   acquisition : @client_row_source_host.RowKeyedAcquisition,
 ) -> Result[Array[String], @client_row_source_host.RowHostIssue] {
@@ -625,11 +618,10 @@ pub fn client_program_keyed_row_begin_charged_page(
 }
 
 ///|
-#export_name("clientProgramKeyedRowAdvancePage")
 pub fn client_program_keyed_row_advance_page(
   run : @client_row_source_host.RowRun,
-  quantum : Int,
-) -> Result[Array[Int], @client_row_source_host.RowHostIssue] {
+  quantum : Int32,
+) -> Result[Array[Int32], @client_row_source_host.RowHostIssue] {
   @client_row_source_host.advance_row_run_keyed_page(run, quantum).map(poll => {
     match poll {
       KeyedPageContinue(work~) => [0, 0, work]
@@ -675,8 +667,8 @@ pub fn client_program_keyed_row_capture_identity(
 pub fn client_program_keyed_lookup_start(
   left : @publication_host.ClientKeyedLeftRead,
   ledger : @resources.Ledger,
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> Result[
   @publication_host.ClientKeyedLookupInput,
   @publication_host.ClientKeyedRequestIssue,
@@ -691,7 +683,7 @@ pub fn client_program_keyed_lookup_start(
 pub fn client_program_keyed_lookup_find(
   lookup : @publication_host.ClientKeyedLookupInput,
   request : @publication_host.ClientKeyedRequest,
-) -> Result[Int, @publication_host.ClientKeyedRequestIssue] {
+) -> Result[Int32, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.find_client_keyed_lookup_response(lookup, request)
 }
 
@@ -718,9 +710,9 @@ pub fn client_program_keyed_lookup_request_plan_retain(
 #export_name("clientProgramKeyedLookupRequestPlanFinish")
 pub fn client_program_keyed_lookup_request_plan_finish(
   lookup : @publication_host.ClientKeyedLookupInput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.finish_client_keyed_capture_request_plan(
     lookup, max_bytes, max_nodes, max_depth,
@@ -733,7 +725,7 @@ pub fn client_program_keyed_lookup_request_plan_finish(
 #export_name("clientProgramKeyedLookupNextPlannedRow")
 pub fn client_program_keyed_lookup_next_planned_row(
   lookup : @publication_host.ClientKeyedLookupInput,
-) -> Result[Int, @publication_host.ClientKeyedRequestIssue] {
+) -> Result[Int32, @publication_host.ClientKeyedRequestIssue] {
   match @publication_host.client_keyed_lookup_next_planned_row(lookup) {
     Some(row) => Ok(row)
     None => Err(@publication_host.Assembly("unavailable_planned_request"))
@@ -745,7 +737,7 @@ pub fn client_program_keyed_lookup_next_planned_row(
 #export_name("clientProgramKeyedLookupPlannedRequest")
 pub fn client_program_keyed_lookup_planned_request(
   lookup : @publication_host.ClientKeyedLookupInput,
-  row : Int,
+  row : Int32,
 ) -> Result[
   @publication_host.ClientKeyedRequest,
   @publication_host.ClientKeyedRequestIssue,
@@ -757,7 +749,7 @@ pub fn client_program_keyed_lookup_planned_request(
 #export_name("clientProgramKeyedLookupRequestStart")
 pub fn client_program_keyed_lookup_request_start(
   lookup : @publication_host.ClientKeyedLookupInput,
-  row : Int,
+  row : Int32,
 ) -> Result[
   @publication_host.ClientKeyedRequestPreparation,
   @publication_host.ClientKeyedRequestIssue,
@@ -770,7 +762,7 @@ pub fn client_program_keyed_lookup_request_start(
 pub fn client_program_keyed_lookup_charge_verification(
   lookup : @publication_host.ClientKeyedLookupInput,
   request : @publication_host.ClientKeyedRequest,
-  bytes : Int,
+  bytes : Int32,
 ) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.charge_client_keyed_lookup_verification(
     lookup, request, bytes,
@@ -783,8 +775,8 @@ pub fn client_program_keyed_lookup_request_advance(
   lookup : @publication_host.ClientKeyedLookupInput,
   preparation : @publication_host.ClientKeyedRequestPreparation,
 ) -> (
-  Int,
-  Int,
+  Int32,
+  Int32,
   @publication_host.ClientKeyedRequest?,
   @publication_host.ClientKeyedRequestIssue?,
 ) {
@@ -801,7 +793,7 @@ pub fn client_program_keyed_lookup_request_advance(
 pub fn client_program_keyed_lookup_reuse(
   lookup : @publication_host.ClientKeyedLookupInput,
   request : @publication_host.ClientKeyedRequest,
-  index : Int,
+  index : Int32,
 ) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.reuse_client_keyed_lookup_response(lookup, request, index)
 }
@@ -837,7 +829,7 @@ pub fn client_program_keyed_lookup_accept_capture(
 #export_name("clientProgramKeyedLookupAdvance")
 pub fn client_program_keyed_lookup_advance(
   lookup : @publication_host.ClientKeyedLookupInput,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.advance_client_keyed_lookup_input(lookup, quantum)
 }
@@ -859,9 +851,9 @@ pub fn client_program_keyed_lookup_read(
 #export_name("clientProgramKeyedLookupPublicationInput")
 pub fn client_program_keyed_lookup_publication_input(
   lookup : @publication_host.ClientKeyedLookupInput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @execution.SuppliedRelationRead,
   @publication_host.ClientKeyedRequestIssue,
@@ -918,7 +910,7 @@ pub fn client_program_keyed_lookup_observation_wires(
 #export_name("clientProgramKeyedLookupCleanup")
 pub fn client_program_keyed_lookup_cleanup(
   lookup : @publication_host.ClientKeyedLookupInput,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.cleanup_client_keyed_lookup_input(lookup, quantum)
 }
@@ -938,9 +930,9 @@ pub fn client_program_issue_compiled_keyed_task_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -1013,10 +1005,9 @@ pub fn client_program_keyed_lookup_open_local_host(
 }
 
 ///|
-#export_name("clientProgramKeyedLookupTaskLayout")
 pub fn client_program_keyed_lookup_task_layout(
   prepared : @publication_host.PreparedClientProgram,
-) -> Array[(Int, Int?, Int?, Int?)] {
+) -> Array[(Int32, Int32?, Int32?, Int32?)] {
   let graph = @publication_host.prepared_client_graph(prepared)
   Array::makei(@strategy.graph_task_count(graph), task => {
     (
@@ -1032,7 +1023,7 @@ pub fn client_program_keyed_lookup_task_layout(
 #export_name("clientProgramKeyedLookupDagInputs")
 pub fn client_program_keyed_lookup_dag_inputs(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[
   (@execution.ProducerRead, @execution.SuppliedRelationRead),
   @strategy.RunIssue,
@@ -1070,7 +1061,6 @@ pub fn client_program_effect_keyed_lookup_join_prepare(
 }
 
 ///|
-#export_name("clientProgramKeyedLookupJoinCapacity")
 pub fn client_program_keyed_lookup_join_capacity(
   prepared : @client_local_host.ClientKeyedJoinPreparation,
 ) -> Array[Int64] {
@@ -1110,7 +1100,7 @@ pub fn client_program_keyed_lookup_dag_join_start(
 #export_name("clientProgramKeyedLookupJoinAdvance")
 pub fn client_program_keyed_lookup_join_advance(
   execution : @local.ManagedProviderExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   @local.advance_managed_provider(execution, quantum)
 }
@@ -1181,7 +1171,6 @@ pub fn client_program_keyed_join_output_export_next(
 }
 
 ///|
-#export_name("clientProgramKeyedJoinOutputExportFinish")
 pub fn client_program_keyed_join_output_export_finish(
   stream : @execution.CompletedOutputExport,
 ) -> Result[(Array[String], String, String), @execution.CompletedExportIssue] {
@@ -1205,4 +1194,237 @@ pub fn client_program_keyed_join_output_export_close(
   stream : @execution.CompletedOutputExport,
 ) -> Unit {
   @execution.cancel_completed_output_export(stream)
+}
+
+///|
+#export_name("clientProgramKeyedLookupUsage")
+pub fn client_program_keyed_lookup_usage__js(
+  js_arg_0 : @publication_host.ClientKeyedLeftRead,
+) -> FixedArray[Int64] {
+  let js_boundary_export_result = client_program_keyed_lookup_usage(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramKeyedAcquisitionInputCoordinates")
+pub fn client_program_keyed_acquisition_input_coordinates__js(
+  js_arg_0 : @publication_host.ClientKeyedAcquisition,
+) -> FixedArray[Int32]? {
+  let js_boundary_export_result = client_program_keyed_acquisition_input_coordinates(
+    js_arg_0,
+  )
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("clientProgramKeyedRowCapacityTarget")
+pub fn client_program_keyed_row_capacity_target__js(
+  js_arg_0 : @client_row_source_host.RowKeyedCapacity,
+  js_arg_1 : @client_row_source_host.RowDeclaration,
+) -> Result[FixedArray[String], @client_row_source_host.RowHostIssue] {
+  let js_boundary_export_result = client_program_keyed_row_capacity_target(
+    js_arg_0, js_arg_1,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPrepareKeyedCapturedLocalInstalledLedger")
+pub fn client_program_prepare_keyed_captured_local_installed_ledger__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : @client_local_host.ClientInstalledCaptureCapacity,
+  js_arg_2 : @publication_host.ClientKeyedAcquisition,
+  js_arg_3 : @client_row_source_host.RowKeyedCapacity,
+  js_arg_4 : FixedArray[Int64],
+  js_arg_5 : FixedArray[Int64],
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_9 : String,
+  js_arg_10 : String?,
+  js_arg_11 : String?,
+  js_arg_12 : Bool?,
+) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_keyed_captured_local_installed_ledger(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareKeyedSerializationCapturedLedger")
+pub fn client_program_prepare_keyed_serialization_captured_ledger__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : @client_local_host.ClientInstalledCaptureCapacity,
+  js_arg_2 : @publication_host.ClientKeyedAcquisition,
+  js_arg_3 : @client_row_source_host.RowKeyedCapacity,
+  js_arg_4 : FixedArray[Int64],
+  js_arg_5 : FixedArray[Int64],
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_9 : String,
+  js_arg_10 : String?,
+  js_arg_11 : String?,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int64,
+  js_arg_15 : Int64,
+  js_arg_16 : Bool?,
+) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_keyed_serialization_captured_ledger(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareKeyedInferCapturedLedger")
+pub fn client_program_prepare_keyed_infer_captured_ledger__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : @publication_host.ClientInferOccurrence,
+  js_arg_2 : @client_local_host.ClientInstalledCaptureCapacity,
+  js_arg_3 : @publication_host.ClientKeyedAcquisition,
+  js_arg_4 : @client_row_source_host.RowKeyedCapacity,
+  js_arg_5 : FixedArray[Int64],
+  js_arg_6 : FixedArray[Int64],
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_10 : String,
+  js_arg_11 : String?,
+  js_arg_12 : String?,
+  js_arg_13 : Bool?,
+) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_keyed_infer_captured_ledger(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramKeyedRowTarget")
+pub fn client_program_keyed_row_target__js(
+  js_arg_0 : @client_row_source_host.RowKeyedAcquisition,
+) -> Result[FixedArray[String], @client_row_source_host.RowHostIssue] {
+  let js_boundary_export_result = client_program_keyed_row_target(js_arg_0)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramKeyedRowAdvancePage")
+pub fn client_program_keyed_row_advance_page__js(
+  js_arg_0 : @client_row_source_host.RowRun,
+  js_arg_1 : Int32,
+) -> Result[FixedArray[Int32], @client_row_source_host.RowHostIssue] {
+  let js_boundary_export_result = client_program_keyed_row_advance_page(
+    js_arg_0, js_arg_1,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramKeyedLookupTaskLayout")
+pub fn client_program_keyed_lookup_task_layout__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+) -> FixedArray[(Int32, Int32?, Int32?, Int32?)] {
+  let js_boundary_export_result = client_program_keyed_lookup_task_layout(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramKeyedLookupJoinCapacity")
+pub fn client_program_keyed_lookup_join_capacity__js(
+  js_arg_0 : @client_local_host.ClientKeyedJoinPreparation,
+) -> FixedArray[Int64] {
+  let js_boundary_export_result = client_program_keyed_lookup_join_capacity(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramKeyedJoinOutputExportFinish")
+pub fn client_program_keyed_join_output_export_finish__js(
+  js_arg_0 : @execution.CompletedOutputExport,
+) -> Result[
+  (FixedArray[String], String, String),
+  @execution.CompletedExportIssue,
+] {
+  let js_boundary_export_result = client_program_keyed_join_output_export_finish(
+    js_arg_0,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let (js_boundary_field_2, js_boundary_field_3, js_boundary_field_4) = js_boundary_success_0
+          (
+            FixedArray::from_array(js_boundary_field_2[:]),
+            js_boundary_field_3,
+            js_boundary_field_4,
+          )
+        },
+      )
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
 }

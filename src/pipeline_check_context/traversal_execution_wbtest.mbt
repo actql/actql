@@ -1,10 +1,10 @@
 ///|
 fn traversal_checked_fixture(
   emission : String,
-  guard_text? : String = "",
-  parameters? : @parameter.Declarations? = None,
-  bindings? : @parameter.BoundValues? = None,
-  shortest? : Bool = false,
+  guard_text~ : String = "",
+  parameters~ : @parameter.Declarations? = None,
+  bindings~ : @parameter.BoundValues? = None,
+  shortest~ : Bool = false,
 ) -> (@pipeline.CheckedPipeline, @step_bounds.TraversalLimits) raise {
   let producer = property_execution_pipeline()
   guard @pipeline.output_carrier(producer) is Some(@carrier.GraphValue(graph)) else {
@@ -156,7 +156,7 @@ test "Shortest owns separate checked search and selected-output capacity scopes"
     let requirement = @pipeline.operation_obligations_at(group, index).unwrap()
     guard requirement
       is @pipeline.TraverseRequirement(
-        ShortestRequirement(ResolveShortestResources)
+        ShortestRequirement(ResolveShortestResources),
       ) else {
       continue
     }

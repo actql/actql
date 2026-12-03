@@ -12,7 +12,7 @@ fn retained_effect_result_capture(
   observation : @publication.RunEvidenceValue,
   acquired : @host.ClientEffectAcquiredEvidence,
   public_result : @host.PublicationOutputExport,
-  provider? : Bool = false,
+  provider~ : Bool = false,
 ) -> @resident.ResidentEffectResultCapture raise {
   let retention = retained_compute_effect_retention()
   let journal = @publication.seal_run_evidence_value(

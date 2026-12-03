@@ -10,7 +10,7 @@ fn prepare_original_mock_effect_dependencies(
   artifacts : Array[StoredMockEffectArtifact],
   inputs : @strategy.CapturedEffectInputs,
   unit : @host.ClientEffectCombinedSourceUnit,
-) -> Int {
+) -> Int32 {
   guard targets.workspace is None &&
     original.configuration.sdk is Some(sdk) &&
     original.configuration.host_current is Some(handle) &&
@@ -88,7 +88,7 @@ fn prepare_original_mock_effect_dependencies(
     Ok(bytes) => bytes
     Err(code) => return code
   }
-  if !prepare(retention.length(), Int::min(512, retention.length()), 8) {
+  if !prepare(retention.length(), Int32::min(512, retention.length()), 8) {
     return -4
   }
   guard @host.client_local_run_policy_retention_bodies(sdk.profile, retention)

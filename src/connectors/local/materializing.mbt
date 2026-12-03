@@ -2,11 +2,11 @@
 /// Bounded full-producer conversion, not only the receiving projection. Each
 /// converted input gets its own allowance; equal content does not share a copy.
 pub(all) struct LocalImportLimits {
-  max_rows : Int
+  max_rows : Int32
   values : @execution.ValueLimits
   wire : @execution.RowWireLimits
   row : @execution.RetainedRowDecodeLimits
-  max_batch_bytes : Int
+  max_batch_bytes : Int32
 }
 
 ///|
@@ -30,8 +30,8 @@ struct LocalMaterializingAttempt {
   mut sequence : @execution.GeneratedSequence
   execution : @execution.SequenceExecutionLimits
   mut numeric : @execution.NumericAggregateExecution?
-  max_rows : Int
-  max_value_bytes : Int
+  max_rows : Int32
+  max_value_bytes : Int32
   mut provider_execution : ManagedProviderExecution?
   // Snapshot only when cleanup releases the provider handle. The provider's
   // existing owner is the sole accumulator, also for close-driven stop polls.
@@ -49,7 +49,7 @@ struct LocalMaterializingAttempt {
   mut export_stream : @execution.CompletedOutputExport?
   mut export_receipt : @execution.CompletedOutputExportReceipt?
   mut release_check : (() -> Bool)?
-  mut cleanup_index : Int
+  mut cleanup_index : Int32
   mut cleanup_complete : Bool
   mut cleanup_advancing : Bool
 }
@@ -62,8 +62,8 @@ pub fn local_default_import_limits(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> LocalImportLimits {
-  let frame_bytes = Int::max(1, Int::min(measurement.max_bytes, 16777216))
-  let depth = Int::max(1, Int::min(measurement.max_depth, 64))
+  let frame_bytes = Int32::max(1, Int32::min(measurement.max_bytes, 16777216))
+  let depth = Int32::max(1, Int32::min(measurement.max_depth, 64))
   {
     max_rows: execution.rows.max_rows,
     values: execution.rows.input_values,
@@ -160,18 +160,18 @@ pub fn[E] prepare_local_materializing_execution(
   measurement : @execution.FixedInputGuardMeasureLimits,
   imports : LocalImportLimits,
   issue : (LocalMaterializingIssue) -> E,
-  join_output_ceiling? : (Int, Int64)? = None,
-  output_limits? : LocalExportLimits? = None,
-  join_output_ceilings? : Array[(Int, Int64)] = [],
-  expansion_output_ceilings? : Array[(Int, Int64)] = [],
-  session_output_ceilings? : Array[(Int, Int64)] = [],
-  interval_search_ceilings? : Array[(Int, Int64)] = [],
-  asof_search_ceilings? : Array[(Int, Int64)] = [],
-  sequence_match_ceilings? : Array[(Int, Int64, Int64)] = [],
-  aggregate_output_ceilings? : Array[@connector.AggregateOutputCeiling] = [],
-  analytic_envelopes? : Array[@connector.AnalyticEnvelope] = [],
-  family_providers? : Array[ManagedProvider] = [],
-  provider_capacity? : @connector.FixedComputeCapacity? = None,
+  join_output_ceiling~ : (Int32, Int64)? = None,
+  output_limits~ : LocalExportLimits? = None,
+  join_output_ceilings~ : Array[(Int32, Int64)] = [],
+  expansion_output_ceilings~ : Array[(Int32, Int64)] = [],
+  session_output_ceilings~ : Array[(Int32, Int64)] = [],
+  interval_search_ceilings~ : Array[(Int32, Int64)] = [],
+  asof_search_ceilings~ : Array[(Int32, Int64)] = [],
+  sequence_match_ceilings~ : Array[(Int32, Int64, Int64)] = [],
+  aggregate_output_ceilings~ : Array[@connector.AggregateOutputCeiling] = [],
+  analytic_envelopes~ : Array[@connector.AnalyticEnvelope] = [],
+  family_providers~ : Array[ManagedProvider] = [],
+  provider_capacity~ : @connector.FixedComputeCapacity? = None,
 ) -> Result[
   @connector.PreparedExecution[LocalMaterializingAttempt, E],
   LocalMaterializingIssue,
@@ -206,19 +206,19 @@ fn[E] prepare_local_materializing_execution_with_startup(
   measurement : @execution.FixedInputGuardMeasureLimits,
   imports : LocalImportLimits,
   issue : (LocalMaterializingIssue) -> E,
-  join_output_ceiling? : (Int, Int64)? = None,
-  output_limits? : LocalExportLimits? = None,
-  join_output_ceilings? : Array[(Int, Int64)] = [],
-  expansion_output_ceilings? : Array[(Int, Int64)] = [],
-  session_output_ceilings? : Array[(Int, Int64)] = [],
-  interval_search_ceilings? : Array[(Int, Int64)] = [],
-  asof_search_ceilings? : Array[(Int, Int64)] = [],
-  sequence_match_ceilings? : Array[(Int, Int64, Int64)] = [],
-  aggregate_output_ceilings? : Array[@connector.AggregateOutputCeiling] = [],
-  analytic_envelopes? : Array[@connector.AnalyticEnvelope] = [],
-  family_providers? : Array[ManagedProvider] = [],
-  provider_capacity? : @connector.FixedComputeCapacity? = None,
-  startup? : (@execution.ExecutionCapacity, Bool?)? = None,
+  join_output_ceiling~ : (Int32, Int64)? = None,
+  output_limits~ : LocalExportLimits? = None,
+  join_output_ceilings~ : Array[(Int32, Int64)] = [],
+  expansion_output_ceilings~ : Array[(Int32, Int64)] = [],
+  session_output_ceilings~ : Array[(Int32, Int64)] = [],
+  interval_search_ceilings~ : Array[(Int32, Int64)] = [],
+  asof_search_ceilings~ : Array[(Int32, Int64)] = [],
+  sequence_match_ceilings~ : Array[(Int32, Int64, Int64)] = [],
+  aggregate_output_ceilings~ : Array[@connector.AggregateOutputCeiling] = [],
+  analytic_envelopes~ : Array[@connector.AnalyticEnvelope] = [],
+  family_providers~ : Array[ManagedProvider] = [],
+  provider_capacity~ : @connector.FixedComputeCapacity? = None,
+  startup~ : (@execution.ExecutionCapacity, Bool?)? = None,
 ) -> Result[
   @connector.PreparedExecution[LocalMaterializingAttempt, E],
   LocalMaterializingIssue,
@@ -407,7 +407,7 @@ fn[E] prepare_local_materializing_execution_with_startup(
 ///|
 pub fn local_materializing_input(
   attempt : LocalMaterializingAttempt,
-  port : Int,
+  port : Int32,
 ) -> @execution.ProducerRead? {
   if attempt.closed || attempt.started {
     None
@@ -419,14 +419,14 @@ pub fn local_materializing_input(
 ///|
 pub fn local_materializing_input_count(
   attempt : LocalMaterializingAttempt,
-) -> Int {
+) -> Int32 {
   attempt.inputs.length()
 }
 
 ///|
 pub fn begin_local_materializing_input(
   attempt : LocalMaterializingAttempt,
-  port : Int,
+  port : Int32,
 ) -> Result[Unit, LocalMaterializingIssue] {
   guard local_materializing_input(attempt, port) is Some(input) &&
     !@execution.producer_read_has_cell_access(input) &&
@@ -458,7 +458,7 @@ pub fn begin_local_materializing_input(
 ///|
 pub fn append_local_materializing_input(
   attempt : LocalMaterializingAttempt,
-  port : Int,
+  port : Int32,
   row : String,
 ) -> Result[Unit, LocalMaterializingIssue] {
   guard !attempt.closed &&
@@ -485,7 +485,7 @@ pub fn append_local_materializing_input(
 /// common converter independently verifies the ordered logical identity.
 pub fn finish_local_materializing_input(
   attempt : LocalMaterializingAttempt,
-  port : Int,
+  port : Int32,
 ) -> Result[Unit, LocalMaterializingIssue] {
   guard !attempt.closed &&
     !attempt.started &&
@@ -572,7 +572,7 @@ pub(all) struct LocalMaterializingAdvance {
   complete : Bool
   waiting : Bool
   await_io : Bool
-  settlement : Int?
+  settlement : Int32?
   progress : Int64
   work : Int64
 }
@@ -599,7 +599,7 @@ pub fn bind_local_materializing_numeric_execution(
 /// The first advance requires every retained input to be fully imported.
 pub fn advance_local_materializing_attempt(
   attempt : LocalMaterializingAttempt,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[LocalMaterializingAdvance, LocalMaterializingIssue] {
   if attempt.closed {
     if quantum > 0 &&
@@ -810,7 +810,7 @@ pub fn local_materializing_stopped(attempt : LocalMaterializingAttempt) -> Bool 
 /// Available only after successful complete input and output measurement.
 pub fn local_materializing_guard_usage(
   attempt : LocalMaterializingAttempt,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   // Bounded providers admit their inputs step by step; there is no separate
   // whole-input guard measurement to report.
   ignore(attempt)
@@ -926,7 +926,7 @@ fn revoke_local_materializing_attempt(
 /// The common scratch witness only reads facts; it never performs this work.
 pub fn advance_local_materializing_cleanup(
   attempt : LocalMaterializingAttempt,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   if !attempt.closed || quantum <= 0 || attempt.cleanup_advancing {
     return false

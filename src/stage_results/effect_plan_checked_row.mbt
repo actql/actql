@@ -4,12 +4,13 @@
 /// projection alone establishes neither row custody nor Effect authority.
 pub struct EffectPlanCheckedRow {
   terminal : EffectPlanTerminal
-  source_row_index : Int
+  source_row_index : Int32
   selector : @value.CheckedValue
   fields : Array[(String, @value.CheckedValue)]
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectPlanCheckedRowIssue {
   InvalidLimits
   WorkLimit
@@ -22,20 +23,20 @@ pub(all) enum EffectPlanCheckedRowIssue {
   InvalidReadUsage
   ValueLimit
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct EffectPlanCheckedRowBudget {
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
-  depth : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
+  depth : Int32
 }
 
 ///|
 fn effect_plan_checked_row_spend(
   budget : EffectPlanCheckedRowBudget,
-  amount : Int,
+  amount : Int32,
 ) -> Bool {
   if amount < 0 || amount > budget.work {
     false
@@ -49,7 +50,12 @@ fn effect_plan_checked_row_spend(
 fn effect_plan_checked_row_read(
   terminal : EffectPlanTerminal,
   name : String,
-  read : (String, Int, @value.Limits) -> (@value.CheckedValue, Int, Int, Int)?,
+  read : (String, Int32, @value.Limits) -> (
+    @value.CheckedValue,
+    Int32,
+    Int32,
+    Int32,
+  )?,
   budget : EffectPlanCheckedRowBudget,
 ) -> Result[@value.CheckedValue, EffectPlanCheckedRowIssue] {
   let binding = effect_mapping_shape_effect(
@@ -113,10 +119,15 @@ fn effect_plan_checked_row_read(
 pub fn project_effect_plan_checked_row(
   terminal : EffectPlanTerminal,
   literals : EffectMappingLiterals,
-  source_row_index : Int,
-  read : (String, Int, @value.Limits) -> (@value.CheckedValue, Int, Int, Int)?,
-  max_fields : Int,
-  max_work : Int,
+  source_row_index : Int32,
+  read : (String, Int32, @value.Limits) -> (
+    @value.CheckedValue,
+    Int32,
+    Int32,
+    Int32,
+  )?,
+  max_fields : Int32,
+  max_work : Int32,
   values : @value.Limits,
 ) -> Result[EffectPlanCheckedRow, EffectPlanCheckedRowIssue] {
   if source_row_index < 0 ||
@@ -168,7 +179,7 @@ pub fn project_effect_plan_checked_row(
     if !effect_plan_checked_row_spend(budget, target.length()) {
       return Err(WorkLimit)
     }
-    longest_name = Int::max(longest_name, target.length())
+    longest_name = Int32::max(longest_name, target.length())
   }
   for index in 0..<literal_count {
     let literal = effect_mapping_literal_at(literals, index).unwrap()
@@ -183,7 +194,7 @@ pub fn project_effect_plan_checked_row(
       if !effect_plan_checked_row_spend(budget, literal.target_field.length()) {
         return Err(WorkLimit)
       }
-      longest_name = Int::max(longest_name, literal.target_field.length())
+      longest_name = Int32::max(longest_name, literal.target_field.length())
     }
   }
   if count != terminal.checked_changes {
@@ -256,14 +267,14 @@ pub fn effect_plan_checked_row_selector(
 }
 
 ///|
-pub fn effect_plan_checked_row_field_count(row : EffectPlanCheckedRow) -> Int {
+pub fn effect_plan_checked_row_field_count(row : EffectPlanCheckedRow) -> Int32 {
   row.fields.length()
 }
 
 ///|
 pub fn effect_plan_checked_row_field_at(
   row : EffectPlanCheckedRow,
-  index : Int,
+  index : Int32,
 ) -> (String, @value.CheckedValue)? {
   row.fields.get(index)
 }
@@ -271,9 +282,9 @@ pub fn effect_plan_checked_row_field_at(
 ///|
 pub fn effect_plan_checked_row_changes_wire(
   row : EffectPlanCheckedRow,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, EffectPlanCheckedRowIssue] {
   try {
     let writer = @encode.writer(max_bytes, max_nodes, max_depth)

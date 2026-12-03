@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelDependencyKind {
   ModelPrompt
   ModelRetryPolicy
   ModelBackoff
   ModelMediaInput(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Integrity and structural admission, not provider compatibility or authority.
@@ -13,10 +14,10 @@ pub struct ModelDependency {
   source : @decode.Cursor
   cid : String
   payload : @decode.Cursor?
-  count : Int
-  bytes : Int
-  nodes : Int
-  work : Int
+  count : Int32
+  bytes : Int32
+  nodes : Int32
+  work : Int32
 }
 
 ///|
@@ -28,11 +29,12 @@ pub(all) enum ModelDependencyIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelMediaRoleIssue {
   UnknownRole
   UnsupportedShape
   MediaTypeMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bound to the exact checked execution contract. No permission or provider
@@ -52,7 +54,7 @@ pub fn read_model_dependency(
   bytes : Bytes,
   expected_cid : String,
   limits : Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ModelDependency, ModelTaskIssue] {
   if limits.max_bytes < 0 ||
     limits.max_nodes < 0 ||
@@ -213,8 +215,8 @@ pub fn read_single_attempt_model_dependencies(
   retry : Bytes?,
   backoff : Bytes?,
   limits : Limits,
-  max_work : Int,
-  media? : Array[(String, Bytes)] = [],
+  max_work : Int32,
+  media~ : Array[(String, Bytes)] = [],
 ) -> Result[SingleAttemptModelDependencies, ModelDependencyIssue] {
   read_model_dependencies_selected(
     execution,
@@ -235,7 +237,7 @@ fn read_model_dependencies_selected(
   retry : Bytes?,
   backoff : Bytes?,
   limits : Limits,
-  max_work : Int,
+  max_work : Int32,
   media : Array[(String, Bytes)],
   original_mock : (ModelMockProfile, NormalizedPublicModelTask)?,
 ) -> Result[SingleAttemptModelDependencies, ModelDependencyIssue] {
@@ -372,8 +374,8 @@ fn validate_model_media_roles(
   input : @value_contract.Contract,
   dependencies : Array[ModelDependency],
   limits : Limits,
-  max_work : Int,
-) -> Result[Int, ModelDependencyIssue] {
+  max_work : Int32,
+) -> Result[Int32, ModelDependencyIssue] {
   guard input.shape is @value_contract.Object(fields) else {
     return Err(
       Body(ModelPrompt, { kind: InvalidObjectContract, source: None, }),
@@ -626,6 +628,6 @@ pub fn emit_model_prompt_payload(
 }
 
 ///|
-pub fn model_dependency_usage(value : ModelDependency) -> (Int, Int, Int) {
+pub fn model_dependency_usage(value : ModelDependency) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.work)
 }

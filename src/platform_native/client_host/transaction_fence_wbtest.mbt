@@ -2,14 +2,14 @@
 #borrow(database)
 extern "C" fn client_test_fail_commit(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit"
 
 ///|
 #borrow(database)
 extern "C" fn client_test_fail_commit_reply(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 
 ///|

@@ -1,5 +1,5 @@
 ///|
-fn managed_limit_schema(width : Int) -> @schema.Schema {
+fn managed_limit_schema(width : Int32) -> @schema.Schema {
   @schema.from_fields(
     Array::makei(width, i => {
       (

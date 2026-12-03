@@ -75,7 +75,7 @@ test "template original Source forwarding retains scope and rejects supplied val
     environment,
     limits,
     source_preparation=Some(source),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       @results.wiring_source(

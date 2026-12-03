@@ -1,0 +1,18 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/run_publication_js"
+
+import {
+  "actql/actql/run_publication",
+}
+
+// Values
+pub fn feed_durable_result_row_frames(@run_publication.DurableResultRowFrames, Bytes) -> Result[JsDurableResultRows, @run_publication.DurableResultRowFrameIssue]
+
+// Errors
+
+// Types and methods
+type JsDurableResultRows
+
+// Type aliases
+
+// Traits

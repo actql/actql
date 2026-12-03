@@ -1,14 +1,14 @@
 ///|
-fn physical_publisher_current(ticket : Int) -> Int = "actql_host" "publisher_current"
+fn physical_publisher_current(ticket : Int32) -> Int32 = "actql_host" "publisher_current"
 
 ///|
 /// Transport custody only. The original common port owns scope and authority.
 priv struct StoredPublisher {
-  parent : Int
-  physical : Int
+  parent : Int32
+  physical : Int32
   slot : @buffers.BufferSlot
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
-  mut configuration : Int
+  mut configuration : Int32
   mut store : String
   mut port : @publication.PublicationPublisherPort?
   mut closing : Bool
@@ -45,11 +45,11 @@ fn publisher_current(value : Instance, child : StoredPublisher) -> Bool {
 ///|
 pub fn reserve_publisher(
   nonce : Int64,
-  parent : Int,
-  input : Int,
-  physical_ticket : Int,
+  parent : Int32,
+  input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publication_preflights.get(parent)
     is Some({ closing: false, produced: true, .. } as preflight) &&
@@ -110,9 +110,9 @@ pub fn reserve_publisher(
 ///|
 pub fn install_publisher(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publishers.get(handle) is Some(child) &&
     value.publication_preflights.get(child.parent)
@@ -197,11 +197,11 @@ pub fn install_publisher(
 /// Store acknowledgement, public Run admission, or execution/retry permission.
 pub fn authorize_publisher(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-  stage : Int,
-  publication : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+  stage : Int32,
+  publication : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publishers.get(handle) is Some(child) &&
     child.port is Some(port) &&
@@ -286,7 +286,7 @@ pub fn authorize_publisher(
             commit_finished: true,
             commit_index: Some(index),
             ..
-          }
+          },
         ) &&
         original_parent == child.parent else {
         return -2
@@ -314,9 +314,9 @@ pub fn authorize_publisher(
 /// separate original validation path.
 fn validate_compute_publisher_start(
   value : Instance,
-  compute : Int,
-  live_only? : Bool = false,
-) -> Int {
+  compute : Int32,
+  live_only~ : Bool = false,
+) -> Int32 {
   guard value.computes.get(compute) is Some(native_compute) &&
     stored_compute_original_run(value, native_compute) is Some(original_run) &&
     value.run_configurations.get(original_run.configuration)
@@ -343,7 +343,7 @@ fn validate_compute_publisher_start(
 fn publisher_check_status(
   child : StoredPublisher,
   result : Result[Unit, @publication.PublicationPublisherIssue],
-) -> Int {
+) -> Int32 {
   if child.unknown {
     return -36
   }
@@ -356,7 +356,7 @@ fn publisher_check_status(
 }
 
 ///|
-pub fn close_publisher(nonce : Int64, handle : Int) -> Int {
+pub fn close_publisher(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publishers.get(handle) is Some(child) else {
     return -2

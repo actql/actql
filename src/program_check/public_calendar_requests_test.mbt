@@ -127,7 +127,7 @@ test "Calendar requests retain selection ownership through public supplementatio
   assert_true(
     @program_check.diagnostic_cause(diagnostic)
     is @program_check.LocalConstructionFailure::Source(
-      SourceView(Program(ForeignCalendarEnvironment))
+      SourceView(Program(ForeignCalendarEnvironment)),
     ),
   )
   for
@@ -150,7 +150,7 @@ test "Calendar requests retain selection ownership through public supplementatio
     assert_true(
       @program_check.diagnostic_cause(diagnostic)
       is @program_check.LocalConstructionFailure::Source(
-        SourceView(Program(CalendarSelection(InvalidComponent)))
+        SourceView(Program(CalendarSelection(InvalidComponent))),
       ),
     )
   }

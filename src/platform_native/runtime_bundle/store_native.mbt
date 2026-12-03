@@ -71,9 +71,9 @@ struct NativeRuntimeBundleStore {
   admission_authorities : Array[NativeRuntimeBundleAuthority]
   target_triple : String
   capacity_bytes : Int64
-  max_bundles : Int
-  max_owners : Int
-  max_record_bytes : Int
+  max_bundles : Int32
+  max_owners : Int32
+  max_record_bytes : Int32
   active_installers : Map[String, Bool]
   mut closed : Bool
   mut retiring : Bool
@@ -92,7 +92,7 @@ struct NativeRuntimeBundleInstaller {
   runtime_bundle_cid : String
   physical : @filesystem.Writer
   hash : @signature.Sha256Hasher
-  component_count : Int
+  component_count : Int32
   mut sealed_generation : @filesystem.NativeFileGeneration?
   mut sealed_digest : String
   mut closed : Bool
@@ -203,7 +203,7 @@ fn[T] filesystem_result(
 }
 
 ///|
-fn bounded(value : String, maximum : Int) -> Bool {
+fn bounded(value : String, maximum : Int32) -> Bool {
   !value.is_empty() && value.length() <= maximum
 }
 
@@ -327,7 +327,7 @@ fn allocation_is_reserved(
 fn entry_index(
   catalog : NativeRuntimeBundleCatalog,
   runtime_bundle_cid : String,
-) -> Int? {
+) -> Int32? {
   for index = 0; index < catalog.entries.length(); index = index + 1 {
     if entry_cid(catalog.entries[index]) == runtime_bundle_cid {
       return Some(index)
@@ -340,7 +340,7 @@ fn entry_index(
 fn staging_index(
   catalog : NativeRuntimeBundleCatalog,
   install_id : String,
-) -> Int? {
+) -> Int32? {
   for index = 0; index < catalog.staging.length(); index = index + 1 {
     if catalog.staging[index].install_id == install_id {
       return Some(index)
@@ -354,7 +354,7 @@ fn component_copy_index(
   catalog : NativeRuntimeBundleCatalog,
   runtime_bundle_cid : String,
   role : String,
-) -> Int? {
+) -> Int32? {
   for index = 0; index < catalog.component_copies.length(); index = index + 1 {
     let copy = catalog.component_copies[index]
     if copy.runtime_bundle_cid == runtime_bundle_cid && copy.role == role {
@@ -562,7 +562,7 @@ fn emit_component_copy(
 ///|
 fn catalog_bytes(
   catalog : NativeRuntimeBundleCatalog,
-  max_record_bytes : Int,
+  max_record_bytes : Int32,
 ) -> Result[Bytes, NativeRuntimeBundleStoreIssue] {
   let writer = @encode.writer(max_record_bytes, max_record_bytes, 5) catch {
     _ => return Err(StateCollision)
@@ -624,7 +624,7 @@ fn text(
 }
 
 ///|
-fn signed_int(value : String) -> Int raise NativeBundleCatalogStop {
+fn signed_int(value : String) -> Int32 raise NativeBundleCatalogStop {
   let number : Int64 = @string.from_str(value) catch {
     _ => raise NativeBundleCatalogStop
   }
@@ -981,13 +981,13 @@ fn catalog_json_limits(
     return Err(InvalidConfiguration)
   }
   Ok({
-    max_nodes: Int::min(caller.max_nodes, original.max_nodes),
-    max_depth: Int::min(caller.max_depth, original.max_depth),
-    max_string_bytes: Int::min(
+    max_nodes: Int32::min(caller.max_nodes, original.max_nodes),
+    max_depth: Int32::min(caller.max_depth, original.max_depth),
+    max_string_bytes: Int32::min(
       caller.max_string_bytes,
       original.max_string_bytes,
     ),
-    max_total_string_bytes: Int::min(
+    max_total_string_bytes: Int32::min(
       caller.max_total_string_bytes,
       original.max_total_string_bytes,
     ),
@@ -999,15 +999,15 @@ fn admit_catalog(
   store : NativeRuntimeBundleStore,
   revision : Int64,
   bytes : Bytes,
-  json_limits? : @decode.Limits? = None,
-  max_input_bytes? : Int? = None,
+  json_limits~ : @decode.Limits? = None,
+  max_input_bytes~ : Int32? = None,
 ) -> Result[NativeRuntimeBundleCatalog, NativeRuntimeBundleStoreIssue] {
   let limits = match catalog_json_limits(store, json_limits) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let byte_limit = match max_input_bytes {
-    Some(value) => Int::min(value, store.max_record_bytes)
+    Some(value) => Int32::min(value, store.max_record_bytes)
     None => store.max_record_bytes
   }
   // Reject before UTF8/String/Node materialization, not after a partial parse.
@@ -1188,8 +1188,8 @@ fn admit_store_catalog(
   store : NativeRuntimeBundleStore,
   revision : Int64,
   bytes : Bytes,
-  json_limits? : @decode.Limits? = None,
-  max_input_bytes? : Int? = None,
+  json_limits~ : @decode.Limits? = None,
+  max_input_bytes~ : Int32? = None,
 ) -> Result[NativeRuntimeBundleCatalog, NativeRuntimeBundleStoreIssue] {
   let catalog = match
     admit_catalog(store, revision, bytes, json_limits~, max_input_bytes~) {
@@ -1210,7 +1210,7 @@ fn admit_store_catalog(
 ///|
 fn initial_catalog_bytes(
   incarnation : String,
-  max_record_bytes : Int,
+  max_record_bytes : Int32,
 ) -> Result[Bytes, NativeRuntimeBundleStoreIssue] {
   catalog_bytes(
     {
@@ -1246,8 +1246,8 @@ fn require_open(
 ///|
 fn load_catalog(
   store : NativeRuntimeBundleStore,
-  max_body_bytes? : Int64? = None,
-  json_limits? : @decode.Limits? = None,
+  max_body_bytes~ : Int64? = None,
+  json_limits~ : @decode.Limits? = None,
 ) -> Result[NativeRuntimeBundleCatalog, NativeRuntimeBundleStoreIssue] {
   match require_open(store) {
     Ok(_) => ()
@@ -1373,8 +1373,8 @@ fn open_runtime_bundle_store_with_authorities(
   admission_authorities : Array[NativeRuntimeBundleAuthority],
   target_triple : String,
   capacity_bytes : Int64,
-  max_bundles : Int,
-  max_owners : Int,
+  max_bundles : Int32,
+  max_owners : Int32,
   max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue] {
   match
@@ -1402,8 +1402,8 @@ fn open_runtime_bundle_store_with_authorities_and_custody(
   admission_authorities : Array[NativeRuntimeBundleAuthority],
   target_triple : String,
   capacity_bytes : Int64,
-  max_bundles : Int,
-  max_owners : Int,
+  max_bundles : Int32,
+  max_owners : Int32,
   max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   if root_path.is_empty() ||
@@ -1611,8 +1611,8 @@ pub fn open_runtime_bundle_store_with_trust(
   trust : Array[NativeRuntimeBundleTrust],
   target_triple : String,
   capacity_bytes : Int64,
-  max_bundles : Int,
-  max_owners : Int,
+  max_bundles : Int32,
+  max_owners : Int32,
   max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue] {
   match
@@ -1642,8 +1642,8 @@ pub fn open_runtime_bundle_store_with_trust_and_custody(
   trust : Array[NativeRuntimeBundleTrust],
   target_triple : String,
   capacity_bytes : Int64,
-  max_bundles : Int,
-  max_owners : Int,
+  max_bundles : Int32,
+  max_owners : Int32,
   max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   let (authorities, admission_authorities) = match
@@ -1668,8 +1668,8 @@ pub fn open_runtime_bundle_store(
   authorities : Array[NativeRuntimeBundleAuthority],
   target_triple : String,
   capacity_bytes : Int64,
-  max_bundles : Int,
-  max_owners : Int,
+  max_bundles : Int32,
+  max_owners : Int32,
   max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreIssue] {
   open_runtime_bundle_store_with_authorities(
@@ -1827,7 +1827,7 @@ fn after_transition(
 ///|
 fn replace_entry(
   entries : Array[NativeRuntimeBundleEntry],
-  index : Int,
+  index : Int32,
   value : NativeRuntimeBundleEntry,
 ) -> Array[NativeRuntimeBundleEntry] {
   let result = entries.copy()
@@ -1838,7 +1838,7 @@ fn replace_entry(
 ///|
 fn remove_staging_at(
   staging : Array[NativeRuntimeBundleStaging],
-  index : Int,
+  index : Int32,
 ) -> Array[NativeRuntimeBundleStaging] {
   let result : Array[NativeRuntimeBundleStaging] = []
   for position = 0; position < staging.length(); position = position + 1 {
@@ -1852,7 +1852,7 @@ fn remove_staging_at(
 ///|
 fn replace_staging_at(
   staging : Array[NativeRuntimeBundleStaging],
-  index : Int,
+  index : Int32,
   value : NativeRuntimeBundleStaging,
 ) -> Array[NativeRuntimeBundleStaging] {
   let result = staging.copy()
@@ -1863,7 +1863,7 @@ fn replace_staging_at(
 ///|
 fn replace_copy_at(
   copies : Array[NativeRuntimeBundleComponentCopy],
-  index : Int,
+  index : Int32,
   replacement : NativeRuntimeBundleComponentCopy,
 ) -> Array[NativeRuntimeBundleComponentCopy] {
   let result = copies.copy()
@@ -1874,7 +1874,7 @@ fn replace_copy_at(
 ///|
 fn remove_copy_at(
   copies : Array[NativeRuntimeBundleComponentCopy],
-  index : Int,
+  index : Int32,
 ) -> Array[NativeRuntimeBundleComponentCopy] {
   let result : Array[NativeRuntimeBundleComponentCopy] = []
   for at = 0; at < copies.length(); at = at + 1 {
@@ -2811,8 +2811,8 @@ pub fn NativeRuntimeBundleStore::acquire_active_component_with_custody(
 fn NativeRuntimeBundleStore::active_entry_for_binding(
   self : NativeRuntimeBundleStore,
   binding : NativeActiveRuntimeBinding,
-  max_body_bytes? : Int64? = None,
-  json_limits? : @decode.Limits? = None,
+  max_body_bytes~ : Int64? = None,
+  json_limits~ : @decode.Limits? = None,
 ) -> Result[NativeRuntimeBundleEntry, NativeRuntimeBundleStoreIssue] {
   let catalog = match load_catalog(self, max_body_bytes~, json_limits~) {
     Ok(value) => value
@@ -2855,7 +2855,7 @@ fn NativeRuntimeBundleStore::active_entry_for_binding(
 /// neither current authority, allocator coverage nor cleanup acknowledgement.
 pub fn NativeRuntimeBundleStore::diagnostics_bounded_by(
   self : NativeRuntimeBundleStore,
-  ceiling : Int,
+  ceiling : Int32,
 ) -> Bool {
   guard ceiling > 0 && !self.closed && !self.retiring else { return false }
   match
@@ -2909,7 +2909,7 @@ pub fn NativeRuntimeBundleStore::verify_active_component_binding_with_body_limit
   self : NativeRuntimeBundleStore,
   binding : NativeActiveRuntimeBinding,
   max_body_bytes : Int64,
-  json_limits? : @decode.Limits? = None,
+  json_limits~ : @decode.Limits? = None,
 ) -> Result[Unit, NativeRuntimeBundleStoreIssue] {
   match
     self.active_entry_for_binding(

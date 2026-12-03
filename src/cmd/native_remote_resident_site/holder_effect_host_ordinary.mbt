@@ -2,10 +2,10 @@
 /// Bounds for the trusted application's ordinary file and JSON inputs. These
 /// are managed operation limits, not an allocation certificate or an RSS cap.
 priv struct HolderEffectHostOrdinaryLimits {
-  read_ceiling : Int
+  read_ceiling : Int32
   catalog_read_ceiling : Int64
   catalog_json_limits : @decode.Limits
-  diagnostic_ceiling : Int
+  diagnostic_ceiling : Int32
 }
 
 ///|
@@ -61,14 +61,14 @@ fn prepare_holder_effect_host_ordinary_scope(
 ///|
 fn holder_effect_host_scope_read_ceiling(
   scope : HolderEffectHostSetupScope,
-) -> Int {
+) -> Int32 {
   scope.ordinary.read_ceiling
 }
 
 ///|
 fn holder_effect_host_scope_diagnostic_ceiling(
   scope : HolderEffectHostSetupScope,
-) -> Int {
+) -> Int32 {
   scope.ordinary.diagnostic_ceiling
 }
 

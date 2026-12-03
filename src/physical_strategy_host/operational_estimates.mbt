@@ -1,17 +1,19 @@
 ///|
 /// A descriptive observation, never a prediction interval or dispatch grant.
+#derive(Eq, Debug)
 pub(all) struct OperationalTimeReference {
-  position : Int
-  task : Int
+  position : Int32
+  task : Int32
   quantity : String
   median_ms : Double?
   minimum_ms : Double?
   maximum_ms : Double?
-  sample_count : Int
+  sample_count : Int32
   unknown_reason : String?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct OperationalEstimateSidecar {
   request : PolicyRequest
   conditions : OperationalEstimateConditions
@@ -21,7 +23,7 @@ pub(all) struct OperationalEstimateSidecar {
   max_age_ms : Int64
   capture_ms : Double?
   references : Array[OperationalTimeReference]
-} derive(Eq, Debug)
+}
 
 ///|
 fn estimate_number(
@@ -221,7 +223,7 @@ pub fn admit_operational_estimate_sidecar_json(
         ].contains(quantity) {
         raise PolicyWireStop
       }
-      seen.add(key)
+      seen.insert(key)
       let mut found = false
       for assignment in assignments {
         let projected = policy_wire_decoded(@decode.elements(assignment))

@@ -109,7 +109,7 @@ fn retire_model_raw_usage_child(
 pub fn advance_model_reconciled_raw_usage(
   call : ModelPhysicalCall,
   response : ModelPhysicalChatResponse,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), ModelExecutionIssue] {
   if quantum < 1 {
     return Err(InvalidLimits)
@@ -159,7 +159,7 @@ fn advance_reconciled_raw_usage_owned(
   response : ModelPhysicalChatResponse,
   raw : ModelRawCaptureSave,
   entry : ModelCallEntry,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), ModelExecutionIssue] {
   let state = entry.prepared.owner.state
   if entry.trace.evidence is Some(_) {
@@ -265,8 +265,8 @@ fn finish_reconciled_raw_usage(
 /// observation, not a replacement Model outcome or a cleanup/send grant.
 pub fn advance_model_stopped_raw_usage(
   execution : ModelExecution,
-  slot : Int,
-  quantum : Int,
+  slot : Int32,
+  quantum : Int32,
 ) -> Result[(Bool, Int64, ModelExecutionIssue?), ModelExecutionIssue] {
   if quantum < 1 {
     return Err(InvalidLimits)
@@ -292,8 +292,8 @@ pub fn advance_model_stopped_raw_usage(
 ///|
 fn advance_model_stopped_raw_usage_owned(
   execution : ModelExecution,
-  slot : Int,
-  quantum : Int,
+  slot : Int32,
+  quantum : Int32,
 ) -> Result[(Bool, Int64, ModelExecutionIssue?), ModelExecutionIssue] {
   let state = execution.state
   guard state.progress.call is Some(call) &&

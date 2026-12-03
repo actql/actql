@@ -1,21 +1,21 @@
 ///|
 #borrow(path)
-extern "C" fn process_test_open(path : Bytes, flags : Int) -> Int = "open"
+extern "C" fn process_test_open(path : Bytes, flags : Int32) -> Int32 = "open"
 
 ///|
-extern "C" fn process_test_close(descriptor : Int) -> Int = "close"
+extern "C" fn process_test_close(descriptor : Int32) -> Int32 = "close"
 
 ///|
-extern "C" fn process_test_dup(descriptor : Int) -> Int = "dup"
+extern "C" fn process_test_dup(descriptor : Int32) -> Int32 = "dup"
 
 ///|
-extern "C" fn process_test_sleep(microseconds : Int) -> Int = "usleep"
+extern "C" fn process_test_sleep(microseconds : Int32) -> Int32 = "usleep"
 
 ///|
 struct InstalledProcessFixture {
   host : InstalledArenaHost
   domain : InstalledArenaDomain
-  descriptor : Int
+  descriptor : Int32
   path : String
 }
 
@@ -55,7 +55,7 @@ fn installed_process_fixture(label : String) -> InstalledProcessFixture raise {
 ///|
 fn installed_process_prepare(
   fixture : InstalledProcessFixture,
-  descriptor : Int,
+  descriptor : Int32,
   execution : Int64,
 ) -> InstalledArenaProcessReply {
   prepare_installed_arena_process_reply(

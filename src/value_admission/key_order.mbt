@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyOrderIssue {
   InvalidKey
   UnavailableReference
   DifferentReferenceDomain
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind a finite execution result to an exact non-null number contract.
@@ -21,7 +22,7 @@ pub fn checked_number_value(
 
 ///|
 /// Exact decimal order without conversion to binary64.
-fn compare_key_decimal(left : DecimalValue, right : DecimalValue) -> Int {
+fn compare_key_decimal(left : DecimalValue, right : DecimalValue) -> Int32 {
   let a = left.coefficient
   let b = right.coefficient
   let negative_a = a[0] == '-'
@@ -45,7 +46,7 @@ fn compare_key_decimal(left : DecimalValue, right : DecimalValue) -> Int {
   if exponent_a != exponent_b {
     return (if exponent_a < exponent_b { -1 } else { 1 }) * direction
   }
-  for index in 0..<Int::max(digits_a, digits_b) {
+  for index in 0..<Int32::max(digits_a, digits_b) {
     let digit_a = if index < digits_a { a[offset_a + index] } else { '0' }
     let digit_b = if index < digits_b { b[offset_b + index] } else { '0' }
     if digit_a != digit_b {
@@ -59,7 +60,7 @@ fn compare_key_decimal(left : DecimalValue, right : DecimalValue) -> Int {
 fn compare_nonnull_order_values(
   left : CheckedValue,
   right : CheckedValue,
-) -> Result[Int, KeyOrderIssue] {
+) -> Result[Int32, KeyOrderIssue] {
   match (left.value, right.value, left.contract.shape, right.contract.shape) {
     (Number(a), Number(b), @contract.Number, @contract.Number) =>
       Ok(if a < b { -1 } else if a > b { 1 } else { 0 })
@@ -111,7 +112,7 @@ fn compare_nonnull_order_values(
 pub fn compare_key_values(
   left : CheckedValue,
   right : CheckedValue,
-) -> Result[Int, KeyOrderIssue] {
+) -> Result[Int32, KeyOrderIssue] {
   if left.contract.nullable || right.contract.nullable {
     return Err(InvalidKey)
   }
@@ -125,7 +126,7 @@ pub fn compare_key_values(
 pub fn compare_present_key_values(
   left : CheckedValue,
   right : CheckedValue,
-) -> Result[Int, KeyOrderIssue] {
+) -> Result[Int32, KeyOrderIssue] {
   match (left.value, right.value) {
     (Null, Null) => Ok(0)
     (Null, _) => Ok(-1)
@@ -139,7 +140,7 @@ pub fn compare_present_key_values(
 pub fn compare_group_key_values(
   left : CheckedValue,
   right : CheckedValue,
-) -> Result[Int, KeyOrderIssue] {
+) -> Result[Int32, KeyOrderIssue] {
   if !@contract.key_comparable(left.contract, right.contract) {
     return Err(InvalidKey)
   }
@@ -188,7 +189,7 @@ fn same_author_order_domain(
 pub fn compare_author_order_values(
   left : CheckedValue,
   right : CheckedValue,
-) -> Result[Int, KeyOrderIssue] {
+) -> Result[Int32, KeyOrderIssue] {
   if !same_author_order_domain(left.contract.shape, right.contract.shape) {
     return Err(InvalidKey)
   }

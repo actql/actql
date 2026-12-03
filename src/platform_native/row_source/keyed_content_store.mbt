@@ -16,7 +16,7 @@ struct NativeRelationFileContentInput {
   content_utf8 : String
   binding_wire : String
   reference_limits : @admitted.ReferenceLimits
-  max_content_bytes : Int
+  max_content_bytes : Int32
   now_ms : () -> Int64
   now_utc : () -> String
   resolve_identity : (@admitted.ReferenceValue) -> String?
@@ -34,11 +34,11 @@ pub fn prepare_native_relation_file_content_input(
   content_utf8 : String,
   binding_wire : String,
   reference_limits : @admitted.ReferenceLimits,
-  max_content_bytes : Int,
+  max_content_bytes : Int32,
   now_ms : () -> Int64,
   now_utc : () -> String,
   resolve_identity : (@admitted.ReferenceValue) -> String?,
-  read_profile? : NativeRelationFileKeyedReadProfile? = None,
+  read_profile~ : NativeRelationFileKeyedReadProfile? = None,
 ) -> Result[NativeRelationFileContentInput, NativeRelationFileIssue] {
   if max_content_bytes < 0 ||
     !file_capture_text(content_utf8, 64) ||
@@ -143,7 +143,7 @@ priv enum NativeFileStorageCapacity {
 priv enum NativeFileContentWorkspace {
   NoContentWorkspace
   ProjectContentWorkspace
-  RetainProjectedContentBytes(Int)
+  RetainProjectedContentBytes(Int32)
   BuildContentPageWorkspace
 }
 
@@ -159,7 +159,7 @@ let no_file_content_workspace : @execution.PreparationRepresentationUnits = {
 ///|
 fn file_storage_capacity_inventory(
   store : @store.Store,
-  chunk_bytes : Int,
+  chunk_bytes : Int32,
   phase : NativeFileStorageCapacity?,
 ) -> @execution.PreparationRepresentationUnits? {
   match phase {
@@ -179,10 +179,10 @@ fn file_storage_capacity_inventory(
 fn native_relation_file_content_capacity(
   input : NativeRelationFileContentInput,
   provider : NativeRelationFilePreparedProvider,
-  response_bytes? : Int? = None,
-  storage? : NativeFileStorageCapacity? = None,
-  raw_storage? : NativeFileStorageCapacity? = None,
-  workspace? : NativeFileContentWorkspace = NoContentWorkspace,
+  response_bytes~ : Int32? = None,
+  storage~ : NativeFileStorageCapacity? = None,
+  raw_storage~ : NativeFileStorageCapacity? = None,
+  workspace~ : NativeFileContentWorkspace = NoContentWorkspace,
 ) -> (Int64, Int64)? {
   guard file_storage_capacity_inventory(
       input.store,
@@ -210,7 +210,9 @@ fn native_relation_file_content_capacity(
         file_content_projection_workspace(
           provider,
           response_bytes
-          .map(bytes => Int::min(input.max_content_bytes, Int::max(1, bytes)))
+          .map(bytes => {
+            Int32::min(input.max_content_bytes, Int32::max(1, bytes))
+          })
           .unwrap_or(input.max_content_bytes),
           response_bytes,
         ) {

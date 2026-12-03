@@ -96,11 +96,12 @@ pub(all) struct LocalMockAccountSubjects {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalMockProfileIssue {
   InvalidSubjects
   DuplicateUpdateTarget
   Configuration(ConfigurationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn local_mock_entry(
@@ -148,7 +149,7 @@ pub fn local_mock_account_configuration_prepared(
   subjects : LocalMockAccountSubjects,
   update_targets : Array[(String, String)],
   prepare : (AccountConfigurationConstruction) -> Bool,
-  original_result_read? : Bool = false,
+  original_result_read~ : Bool = false,
 ) -> Result[String, LocalMockProfileIssue]? {
   guard local_mock_account_construction(subjects, update_targets)
     is Some(request) &&

@@ -1,10 +1,10 @@
 ///|
 fn historical_pair_test_restore(
-  saved? : Bytes = historical_scalar_pair_test_saved_body(),
-  original? : ClientNativeLocalRuntime = scalar_pair_test_admit(
+  saved~ : Bytes = historical_scalar_pair_test_saved_body(),
+  original~ : ClientNativeLocalRuntime = scalar_pair_test_admit(
     scalar_pair_test_original_runtime_wire(),
   ),
-  historical? : ClientNativeLocalRuntime = scalar_pair_test_admit(
+  historical~ : ClientNativeLocalRuntime = scalar_pair_test_admit(
     historical_scalar_pair_test_runtime_wire(),
   ),
 ) -> Result[

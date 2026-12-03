@@ -16,7 +16,7 @@ pub(all) struct NativeRemoteObservedOutputIntent {
   transfer_attempt : String
   transfer_route : @transfer.RemoteTransferRoute
   destination_site_key : String
-  destination_site_generation : Int
+  destination_site_generation : Int32
   transfer_max_bytes : Int64
   transfer_expires_unix_ms : Int64
   source_grant_cid : String
@@ -37,7 +37,7 @@ pub(all) enum NativeRemoteObservedOutputPlanIssue {
 /// intent and movement authority.
 pub fn prepare_native_remote_observed_output_plan(
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   facts : @runtime.NativeRemoteOutputFacts,
   intent : NativeRemoteObservedOutputIntent,
 ) -> Result[NativeRemoteObservedOutputPlan, NativeRemoteObservedOutputPlanIssue] {

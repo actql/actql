@@ -56,7 +56,7 @@ test "shared Mock cap counts authenticated saved and Unknown attempts as spent" 
 // are not an SDK grant, authenticated saved call or normal physical recipe.
 fn shared_quantity_test_execution(
   capacity : ModelQuantityCapacity,
-  retained? : Int64 = 100L,
+  retained~ : Int64 = 100L,
 ) -> ModelExecution raise {
   let rows = prepared_capacity_test_rows()
   let base = prepared_capacity_test_limits(retained)
@@ -99,7 +99,7 @@ fn shared_quantity_test_execution(
 ///|
 fn shared_quantity_test_observed_attempt(
   active : ModelExecution,
-  slot : Int,
+  slot : Int32,
   tokens : Int64,
 ) -> Unit {
   let state = active.state

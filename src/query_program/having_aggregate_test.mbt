@@ -14,7 +14,7 @@ test "HAVING hidden aggregate matches the independent checked full Program" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the independent Values control requires no external inputs")
   }
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "SELECT x FROM t GROUP BY x HAVING COUNT(*) > 1 ORDER BY x",
       syntax_limits(),
@@ -44,13 +44,13 @@ test "HAVING hidden aggregates reuse only semantically identical input slots" {
       ("SELECT COUNT(*) AS n FROM t HAVING COUNT(*) > 0", 1),
       ("SELECT 1 AS n FROM t HAVING COUNT(*) > 0", 1),
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
     ).unwrap()
     let text = semantic(generated)
-    assert_eq(text.split("\"fn\":").length() - 1, aggregate_count, msg=source)
+    assert_eq(text.split("\"fn\":").count() - 1, aggregate_count, msg=source)
     match
       @check.check_parsed(
         generated,
@@ -73,7 +73,7 @@ test "HAVING hidden aggregate rejects ungrouped and nested alias inputs" {
       "SELECT x AS same, y AS same FROM t GROUP BY x, y HAVING SUM(same) > 0",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -94,7 +94,7 @@ test "HAVING hidden aggregate shares the selected qualified aggregate Program" {
     format=Json,
   ).unwrap()
   let source = "SELECT x, SUM(y) AS total FROM t GROUP BY x HAVING SUM(t.y) > 10 AND SUM(y) < 30 ORDER BY x"
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -132,7 +132,7 @@ test "HAVING hidden aggregate shares the selected qualified aggregate Program" {
 ///|
 test "HAVING hidden aggregate retains scoped CTE JOIN chain inputs" {
   let source = "WITH picked AS (SELECT x FROM t WHERE x > 0) SELECT p.x, COUNT(*) AS n FROM picked AS p JOIN (SELECT 1 AS k) AS seed ON p.x = seed.k MAX_OUTPUT_ROWS 10 JOIN (SELECT 1 AS k) AS second ON p.x = second.k MAX_OUTPUT_ROWS 10 GROUP BY p.x HAVING COUNT(*) > 1 ORDER BY x"
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -149,7 +149,7 @@ test "HAVING hidden aggregate retains scoped CTE JOIN chain inputs" {
 test "HAVING single JOIN grouping retains its evaluated aggregate scope" {
   let head = "WITH picked AS (SELECT x FROM t WHERE x > 0) SELECT p.x, COUNT(*) AS n FROM picked AS p JOIN (SELECT 1 AS k) AS seed ON p.x = seed.k MAX_OUTPUT_ROWS 10 GROUP BY p.x HAVING "
   for predicate in ["n > 1", "COUNT(*) > 1"] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(
         head + predicate + " ORDER BY x",
         syntax_limits(),

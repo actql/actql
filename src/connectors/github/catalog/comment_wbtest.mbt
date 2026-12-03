@@ -4,7 +4,7 @@ fn comment_limits() -> PageLimits {
 }
 
 ///|
-fn classify(status : Int, body : String) -> CommentOutcome {
+fn classify(status : Int32, body : String) -> CommentOutcome {
   classify_comment_response(
     status,
     headers([]),
@@ -27,8 +27,8 @@ fn created_reply(subject_type : String, subject_id : String) -> String {
 test "requests carry only the fixed documents and the exact body" {
   let body = "caf\u{65}\u{301}\r\n<b>"
   let expected : Json = {
-    "query": add_comment_mutation.to_json(),
-    "variables": { "subjectId": "I_1".to_json(), "body": body.to_json() },
+    "query": Json(add_comment_mutation),
+    "variables": { "subjectId": Json("I_1"), "body": Json(body) },
   }
   assert_eq(add_comment_request("I_1", body), Ok(expected.stringify()))
   // No normalization: a composed spelling is a different request.
@@ -58,8 +58,8 @@ test "requests carry only the fixed documents and the exact body" {
     Ok(
       (
         {
-          "query": comment_subject_query.to_json(),
-          "variables": { "id": "I_1".to_json() },
+          "query": Json(comment_subject_query),
+          "variables": { "id": Json("I_1") },
         } : Json).stringify(),
     ),
   )
@@ -78,7 +78,7 @@ fn subject(type_name : String, id : String, repository : String) -> String {
 }
 
 ///|
-fn repo(id : String, database_id : Int, name : String) -> String {
+fn repo(id : String, database_id : Int32, name : String) -> String {
   "{\"__typename\":\"Repository\",\"id\":\"" +
   id +
   "\",\"databaseId\":" +

@@ -3,9 +3,9 @@
 /// bytes before parsing; admission still owns node, depth, text,
 /// Unicode and duplicate-key checks before exposing an immutable cursor.
 priv enum RawJsonWork {
-  RawVisit(Json, Int, Edge, Int)
-  RawArrayNext(Array[Json], Int, Int, Int)
-  RawObjectNext(Array[(String, Json)], Int, Int, Int, @shape.KeyAdmission)
+  RawVisit(Json, Int32, Edge, Int32)
+  RawArrayNext(Array[Json], Int32, Int32, Int32)
+  RawObjectNext(Array[(String, Json)], Int32, Int32, Int32, @shape.KeyAdmission)
 }
 
 ///|
@@ -47,7 +47,7 @@ pub fn admit_raw_json(
           return Err(at(tree, parent, edge, span, BudgetExceeded))
         }
         let depth = parent_depth + (if is_container { 1 } else { 0 })
-        deepest = Int::max(deepest, depth)
+        deepest = Int32::max(deepest, depth)
         let remaining_nodes = limits.max_nodes - tree.length() - 1
         let owned : OwnedValue = match value {
           Null => Null
@@ -60,7 +60,7 @@ pub fn admit_raw_json(
                 remaining_text -= size
                 texts += 1
                 total_utf16 += text.length().to_int64()
-                largest_string = Int::max(largest_string, size)
+                largest_string = Int32::max(largest_string, size)
               }
               Err(kind) => return Err(at(tree, parent, edge, span, kind))
             }
@@ -80,7 +80,13 @@ pub fn admit_raw_json(
           }
         }
         let index = tree.length()
-        tree.push({ value: owned, span, parent, edge, })
+        tree.push({
+          value: owned,
+          span,
+          parent,
+          edge,
+          path_depth: parent_depth,
+        })
         if parent >= 0 {
           match (tree[parent].value, edge) {
             (ArrayValue(items), Element(_)) => items.push(index)
@@ -117,9 +123,9 @@ pub fn admit_raw_json(
             Ok(size) => {
               remaining_text -= size
               fields_count += 1
-              max_key = Int::max(max_key, key.length())
+              max_key = Int32::max(max_key, key.length())
               total_utf16 += key.length().to_int64()
-              largest_string = Int::max(largest_string, size)
+              largest_string = Int32::max(largest_string, size)
             }
             Err(kind) => return Err(at(tree, parent, edge, span, kind))
           }
@@ -170,8 +176,14 @@ pub fn admit_raw_scalar_column(
     values.length() > limits.max_nodes - 1 {
     return Err(at(tree, -1, Root, span, BudgetExceeded))
   }
-  let children : Array[Int] = []
-  tree.push({ value: ArrayValue(children), span, parent: -1, edge: Root, })
+  let children : Array[Int32] = []
+  tree.push({
+    value: ArrayValue(children),
+    span,
+    parent: -1,
+    edge: Root,
+    path_depth: 0,
+  })
   let mut remaining_text = limits.max_total_string_bytes
   let mut largest_string = 0
   let mut texts = 0
@@ -189,13 +201,13 @@ pub fn admit_raw_scalar_column(
         remaining_text -= size
         texts += 1
         total_utf16 += text.length().to_int64()
-        largest_string = Int::max(largest_string, size)
+        largest_string = Int32::max(largest_string, size)
         Text(text)
       }
       _ => return Err(at(tree, 0, Element(index), span, WrongType))
     }
     children.push(tree.length())
-    tree.push({ value, span, parent: 0, edge: Element(index), })
+    tree.push({ value, span, parent: 0, edge: Element(index), path_depth: 1, })
   }
   Ok({
     tree,

@@ -1,6 +1,7 @@
 ///|
 /// Identity of one logical Client request before physical Run admission.
 /// The two CIDs contain no Run, Site, worker, attempt or wall-clock identity.
+#derive(Eq, Debug)
 struct ClientRequestIdentity {
   authority_scope_cid : String
   caller_request_id : String
@@ -9,7 +10,7 @@ struct ClientRequestIdentity {
   program_definition_cid : String
   parameter_values_cid : String
   caller_input_intent_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn client_request_authority_scope_cid(
@@ -74,6 +75,7 @@ pub fn client_request_input_cid(value : ClientRequestIdentity) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientRequestIdentityIssue {
   InvalidAuthorityScope
   InvalidRequestId
@@ -81,14 +83,15 @@ pub(all) enum ClientRequestIdentityIssue {
   InvalidCheckedIdentity
   IdentityMismatch
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientRequestIdentityRelation {
   DifferentRequest
   SameRequest
   ChangedIntent
-} derive(Eq, Debug)
+}
 
 ///|
 /// A relation between two owner-verified identities. A different logical key
@@ -117,7 +120,7 @@ fn valid_client_request_cid(value : String) -> Bool {
 }
 
 ///|
-fn valid_sha256_hex_from(value : String, start : Int) -> Bool {
+fn valid_sha256_hex_from(value : String, start : Int32) -> Bool {
   if value.length() != start + 64 {
     return false
   }
@@ -219,7 +222,7 @@ pub fn prepare_client_original_effect_request_identity(
   prepared : PreparedClientEffectComputation,
   authority_scope_cid : String,
   caller_request_id : String,
-  submitted_input_cid? : String? = None,
+  submitted_input_cid~ : String? = None,
 ) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue] {
   let input = client_effect_original_input_intent_cid(prepared)
   if submitted_input_cid is Some(expected) &&
@@ -234,10 +237,11 @@ pub fn prepare_client_original_effect_request_identity(
 ///|
 /// Exact input identity from an independently retained Submission and Run.
 /// This holds no authored body and grants no current permission or authority.
+#derive(Eq)
 struct ClientEffectRetainedSubmissionInput {
   request : ClientRequestIdentity
   run_definition_cid : String
-} derive(Eq)
+}
 
 ///|
 /// The Host must already have authenticated the same submitted original and

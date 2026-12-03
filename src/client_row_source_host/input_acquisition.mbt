@@ -3,7 +3,7 @@
 /// The original parent funds actual construction before each phase; permitting
 /// a larger future input does not preallocate that maximum.
 pub(all) struct RowInputLimits {
-  max_rows : Int
+  max_rows : Int32
   page : RowPageLimits
   retention : @execution.ValueLimits
   wire : @execution.RowWireLimits
@@ -16,7 +16,7 @@ priv struct RowInputPreparation {
   sequence : @lower.PreparedSequence
   contracts : @execution.RegisteredRelationContracts
   owner : @lower.BoundPrepared
-  input_index : Int
+  input_index : Int32
   schema : @schema.Schema
   columns : Array[String]
   view : RowDeclaredView
@@ -91,7 +91,7 @@ pub fn prepare_row_input_acquisition(
   contracts : @execution.RegisteredRelationContracts,
   declaration : RowDeclaration,
   limits : RowInputLimits,
-  listing_policy? : @capacity.Policy? = None,
+  listing_policy~ : @capacity.Policy? = None,
 ) -> Result[RowInputAcquisition, RowHostIssue] {
   if !row_input_limits_valid(limits) {
     return Err(InvalidSpecification)
@@ -134,7 +134,7 @@ pub fn prepare_catalog_row_input_acquisition(
   sequence : @lower.PreparedSequence,
   contracts : @execution.RegisteredRelationContracts,
   limits : RowInputLimits,
-  listing_policy? : @capacity.Policy? = None,
+  listing_policy~ : @capacity.Policy? = None,
 ) -> Result[RowInputAcquisition, RowHostIssue] {
   let source = @sourcequery.mode_input(
     @sourcequery.source_acquisition_mode(original),
@@ -172,7 +172,7 @@ fn prepare_row_input_acquisition_original(
   declared_view : RowDeclaredView?,
   registration_name : String,
   limits : RowInputLimits,
-  listing_policy? : @capacity.Policy? = None,
+  listing_policy~ : @capacity.Policy? = None,
 ) -> Result[RowInputAcquisition, RowHostIssue] {
   if !row_input_limits_valid(limits) {
     return Err(InvalidSpecification)
@@ -313,7 +313,7 @@ pub fn row_input_acquisition_is_listing(value : RowInputAcquisition) -> Bool {
 }
 
 ///|
-pub fn row_input_acquisition_max_rows(value : RowInputAcquisition) -> Int {
+pub fn row_input_acquisition_max_rows(value : RowInputAcquisition) -> Int32 {
   value.preparation.limits.max_rows
 }
 
@@ -440,7 +440,7 @@ fn begin_input_row_run(
   run : RowRun,
   acquisition : RowInputAcquisition,
   page : RowPageLimits,
-  max_rows : Int,
+  max_rows : Int32,
   reference_issuer : @admitted.ReferenceIssuer?,
 ) -> Result[Unit, RowHostIssue] {
   let preparation = acquisition.preparation
@@ -679,7 +679,7 @@ fn capture_input_row_run(
 }
 
 ///|
-fn cleanup_input_row_capture(run : RowRun, quantum : Int) -> Bool {
+fn cleanup_input_row_capture(run : RowRun, quantum : Int32) -> Bool {
   if !run.closed || quantum <= 0 {
     return false
   }
@@ -710,7 +710,7 @@ fn cleanup_input_row_capture(run : RowRun, quantum : Int) -> Bool {
 pub fn check_row_input_compute_binding(
   capture : RowSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, RowHostIssue] {
   guard task >= 0 &&
     row_capture_source(capture) is Ok(_) &&

@@ -1,5 +1,5 @@
 ///|
-fn computed_view_fixture() -> (ManagedViewPlan[Int], @lower.BoundPrepared) raise {
+fn computed_view_fixture() -> (ManagedViewPlan[Int32], @lower.BoundPrepared) raise {
   let owner = capture_fixture()
   let source = managed_read_fixture(owner, Ref(true), index_cells=4)
   let receiver = typed_receiver(
@@ -23,7 +23,7 @@ fn computed_view_fixture() -> (ManagedViewPlan[Int], @lower.BoundPrepared) raise
 ///|
 fn computed_view_value(
   schema : @schema.Schema,
-  number : Int,
+  number : Int32,
 ) -> @admitted.CheckedValue {
   @admitted.admit(
     @schema.field_at(schema, 2).unwrap().contract,

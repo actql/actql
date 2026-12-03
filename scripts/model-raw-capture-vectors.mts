@@ -35,17 +35,17 @@ export function rawCaptureVectors() {
     source += `\n///|\ntest ${JSON.stringify(c.name)} {\n` +
       `  let body = ${JSON.stringify(body)}\n` +
       `  let wire = ${JSON.stringify(complete)}\n` +
-      `  let issued = seal_run_evidence_value(${JSON.stringify(c.kind)}, body, 8192, 128, 8).unwrap()\n` +
-      `  assert_eq(run_evidence_value_identity(issued), ${JSON.stringify(c.expected_cid)})\n` +
-      `  assert_eq(run_evidence_value_json(issued), wire)\n` +
-      `  let restored = admit_run_evidence_value(${JSON.stringify(c.kind)}, wire, 8192, 128, 8).unwrap()\n` +
-      `  assert_eq(run_evidence_value_json(restored), wire)\n` +
-      `  assert_true(admit_run_evidence_value(${JSON.stringify(c.kind)}, ${JSON.stringify(foreign)}, 8192, 128, 8) is Err(RunEvidenceIdentityMismatch))\n` +
-      `  assert_true(admit_run_evidence_value(${JSON.stringify(c.kind)}, " " + wire, 8192, 128, 8) is Err(RunEvidenceInvalidWire))\n` +
+      `  let issued = @run_publication.seal_run_evidence_value(${JSON.stringify(c.kind)}, body, 8192, 128, 8).unwrap()\n` +
+      `  assert_eq(@run_publication.run_evidence_value_identity(issued), ${JSON.stringify(c.expected_cid)})\n` +
+      `  assert_eq(@run_publication.run_evidence_value_json(issued), wire)\n` +
+      `  let restored = @run_publication.admit_run_evidence_value(${JSON.stringify(c.kind)}, wire, 8192, 128, 8).unwrap()\n` +
+      `  assert_eq(@run_publication.run_evidence_value_json(restored), wire)\n` +
+      `  assert_true(@run_publication.admit_run_evidence_value(${JSON.stringify(c.kind)}, ${JSON.stringify(foreign)}, 8192, 128, 8) is Err(RunEvidenceIdentityMismatch))\n` +
+      `  assert_true(@run_publication.admit_run_evidence_value(${JSON.stringify(c.kind)}, " " + wire, 8192, 128, 8) is Err(RunEvidenceInvalidWire))\n` +
       `  for invalid in [${invalidBodies.map(value => JSON.stringify(value)).join(',')}, body.replace(old="/0.1", new="/9.9")] {\n` +
-      `    assert_true(seal_run_evidence_value(${JSON.stringify(c.kind)}, invalid, 8192, 128, 8) is Err(RunEvidenceInvalidShape))\n` +
+      `    assert_true(@run_publication.seal_run_evidence_value(${JSON.stringify(c.kind)}, invalid, 8192, 128, 8) is Err(RunEvidenceInvalidShape))\n` +
       `  }\n` +
-      `  assert_true(admit_run_evidence_value(${JSON.stringify(c.kind)}, wire, 32, 128, 8) is Err(_))\n` +
+      `  assert_true(@run_publication.admit_run_evidence_value(${JSON.stringify(c.kind)}, wire, 32, 128, 8) is Err(_))\n` +
       `}\n`;
   }
   source = execFileSync(process.env.MOON_HOME

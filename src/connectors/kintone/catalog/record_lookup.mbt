@@ -2,15 +2,16 @@
 /// Positive bounds for one exact unique Text-key query. No capacity or I/O
 /// authority is issued by these synchronous request/response projections.
 pub(all) struct RecordLookupLimits {
-  max_key_bytes : Int
-  max_columns : Int
-  max_comparison_work : Int
-  max_request_bytes : Int
-  max_request_nodes : Int
-  max_request_depth : Int
+  max_key_bytes : Int32
+  max_columns : Int32
+  max_comparison_work : Int32
+  max_request_bytes : Int32
+  max_request_nodes : Int32
+  max_request_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordLookupIssue {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +25,7 @@ pub(all) enum RecordLookupIssue {
   ForeignCatalog
   ForeignRequest
   ChangedObservation
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original Catalog and exact query stay together. In particular this
@@ -34,7 +35,7 @@ pub struct RecordLookupRequest {
   priv key : String
   priv value : String
   priv names : Array[String]
-  priv max_comparison_work : Int
+  priv max_comparison_work : Int32
   priv document : @encode.EncodedDocument
 }
 
@@ -270,7 +271,7 @@ pub fn record_lookup_request_uses_catalog(
 ///|
 /// Require the explicitly requested total count, not short-page heuristics.
 /// Leading zeroes in count DATA do not rewrite any original target identity.
-fn record_lookup_count_is(text : String, count : Int) -> Bool {
+fn record_lookup_count_is(text : String, count : Int32) -> Bool {
   if text.is_empty() {
     return false
   }
@@ -285,7 +286,7 @@ fn record_lookup_count_is(text : String, count : Int) -> Bool {
 ///|
 pub fn project_record_key_lookup(
   request : RecordLookupRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : RecordPageLimits,
 ) -> Result[RecordLookupObservation, RecordLookupIssue] {

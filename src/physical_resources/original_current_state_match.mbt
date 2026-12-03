@@ -10,9 +10,9 @@ struct OriginalCurrentStateMatch[T] {
 
 ///|
 pub enum OriginalCurrentStateMatchPoll[T] {
-  CurrentMatchContinue(work~ : Int)
-  CurrentMatchComplete(OriginalCurrentStateMatch[T], work~ : Int)
-  CurrentMatchFailed(OriginalStateComparisonIssue, work~ : Int)
+  CurrentMatchContinue(work~ : Int32)
+  CurrentMatchComplete(OriginalCurrentStateMatch[T], work~ : Int32)
+  CurrentMatchFailed(OriginalStateComparisonIssue, work~ : Int32)
 }
 
 ///|
@@ -21,7 +21,7 @@ pub enum OriginalCurrentStateMatchPoll[T] {
 // borrow. It allocates nothing on the ordinary comparison entry.
 pub fn[T] advance_original_current_state_comparison_with_match(
   value : OriginalCurrentStateComparison[T],
-  quantum : Int,
+  quantum : Int32,
 ) -> OriginalCurrentStateMatchPoll[T] {
   let park = value.park
   let document = value.document

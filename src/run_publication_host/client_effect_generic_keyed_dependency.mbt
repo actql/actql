@@ -19,10 +19,10 @@ fn build_client_effect_keyed_generic_dependency_bodies(
   lookup : ClientKeyedLookupInput,
   state : ClientEffectKeyedGenericState,
   completed : ClientEffectKeyedGenericCompletion,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body : ((Int, Int, Int) -> Bool)?,
-  serial? : KeyedDependencySerialFunding? = None,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((Int32, Int32, Int32) -> Bool)?,
+  serial~ : KeyedDependencySerialFunding? = None,
 ) -> Result[
   Array[@publication.CapturedEffectDependencyBody],
   ClientEffectDependencyCaptureIssue,
@@ -52,7 +52,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     kind : String,
     cid : String,
     wire : String,
-    wire_extent : (Int, Int)?,
+    wire_extent : (Int32, Int32)?,
     serial_member : Bool,
   ) -> Unit raise GenericKeyedDependencyStop {
     let key = kind + "\u0000" + cid
@@ -112,7 +112,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     kind : String,
     cid : String,
     wire : String,
-    usage : (Int, Int, Int)?,
+    usage : (Int32, Int32, Int32)?,
     project : () -> Result[
       @publication.CapturedEffectDependencyBody,
       @publication.CapturedEffectDependencyIssue,
@@ -214,7 +214,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
   }
   fn receive_policy_body(
     body : @publication.CapturedEffectDependencyBody,
-    bytes : Int,
+    bytes : Int32,
   ) -> Result[Unit, @checked.LocalDependencyBodyIssue] {
     let kind = @publication.captured_effect_dependency_body_kind(body)
     let cid = @publication.captured_effect_dependency_body_cid(body)
@@ -560,8 +560,8 @@ fn prepare_client_effect_keyed_generic_dependencies(
   lookup : ClientKeyedLookupInput,
   state : ClientEffectKeyedGenericState,
   completed : ClientEffectKeyedGenericCompletion,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   guard lookup.identifying &&
     !lookup.closed &&
@@ -621,9 +621,9 @@ fn prepare_client_effect_keyed_generic_dependencies(
       let primary : Ref[ClientKeyedRequestIssue?] = Ref(None)
 
       let before = (
-        bytes : Int,
-        nodes : Int,
-        depth : Int,
+        bytes : Int32,
+        nodes : Int32,
+        depth : Int32,
         serial : KeyedDependencySerialCursor?,
       ) => {
         if primary.val is Some(_) ||

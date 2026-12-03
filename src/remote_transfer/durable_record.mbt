@@ -2,7 +2,7 @@
 /// Admitted durable body for one common Remote Transfer record.
 struct DurableRemoteTransferRecord {
   request : RemoteTransferRequest
-  state : Array[Int]
+  state : Array[Int32]
   body : String
 }
 
@@ -35,7 +35,7 @@ fn durable_transfer_text(
 fn durable_transfer_int(
   object : @decode.ObjectView,
   key : String,
-) -> Int raise DurableRemoteTransferStop {
+) -> Int32 raise DurableRemoteTransferStop {
   let value = durable_transfer_decoded(
     @decode.safe_integer(
       durable_transfer_decoded(@decode.required(object, key)),
@@ -59,8 +59,8 @@ fn durable_transfer_bool(
 
 ///|
 fn durable_transfer_record_limit(
-  manifest_bytes : Int,
-) -> Result[Int, RemoteTransferIssue] {
+  manifest_bytes : Int32,
+) -> Result[Int32, RemoteTransferIssue] {
   if manifest_bytes < 0 {
     return Err(InvalidTransfer)
   }
@@ -74,7 +74,7 @@ fn durable_transfer_record_limit(
 ///|
 fn emit_durable_remote_transfer_record(
   request : RemoteTransferRequest,
-  state : Array[Int],
+  state : Array[Int32],
 ) -> Result[String, RemoteTransferIssue] {
   if state.length() != 9 || restore_record(request, state.copy()) is Err(_) {
     return Err(InvalidTransfer)
@@ -158,7 +158,7 @@ pub fn remote_transfer_transition_durable_json(
 ///|
 pub fn remote_transfer_transition_expected_revision(
   transition : RemoteTransferTransition,
-) -> Int {
+) -> Int32 {
   transition.expected[0]
 }
 
@@ -179,8 +179,8 @@ pub fn remote_transfer_transition_journal_identity(
 ///|
 pub fn admit_durable_remote_transfer_record(
   bytes : Bytes,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[DurableRemoteTransferRecord, RemoteTransferIssue] {
   let max_input_bytes = match
@@ -295,7 +295,7 @@ pub fn restore_durable_remote_transfer_record(
 ///|
 pub fn durable_remote_transfer_record_revision(
   durable : DurableRemoteTransferRecord,
-) -> Int {
+) -> Int32 {
   durable.state[0]
 }
 

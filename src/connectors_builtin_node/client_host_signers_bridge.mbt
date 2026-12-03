@@ -4,10 +4,10 @@
 #export_name("clientHostSignersAdmit")
 pub fn client_host_signers_admit(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_signers : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_signers : Int32,
 ) -> Result[
   @publication_host.ClientHostSignerConfiguration,
   @publication_host.ClientHostSignerConfigurationIssue,
@@ -40,7 +40,7 @@ pub fn client_host_signers_explicit(
 #export_name("clientHostSignersCount")
 pub fn client_host_signers_count(
   value : @publication_host.ClientHostSignerConfiguration,
-) -> Int {
+) -> Int32 {
   value.signer_count()
 }
 

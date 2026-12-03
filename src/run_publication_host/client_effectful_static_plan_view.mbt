@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum ClientEffectfulStaticPlanIssue {
   ForeignCompilation
   InvalidLimits
@@ -7,7 +8,7 @@ pub(all) enum ClientEffectfulStaticPlanIssue {
   Contract(@publication.PublicationContractIssue)
   Encoding
   ForeignProjection
-} derive(Debug)
+}
 
 ///|
 fn emit_effectful_static_unknown(
@@ -168,12 +169,12 @@ fn emit_effectful_static_plan_view(
 pub fn client_effectful_static_plan_view(
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members? : Int = 64,
-  max_work? : Int = 10000,
-  debug_entry? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members~ : Int32 = 64,
+  max_work~ : Int32 = 10000,
+  debug_entry~ : Bool = false,
 ) -> Result[String, ClientEffectfulStaticPlanIssue] {
   issue_client_effectful_static_plan_view(
     prepared,
@@ -196,15 +197,15 @@ pub fn client_effectful_static_plan_view(
 fn issue_client_effectful_static_plan_view(
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  max_work : Int,
-  retained_explanation? : Ref[
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  max_work : Int32,
+  retained_explanation~ : Ref[
     (@publication.RunEvidenceValue, ClientEffectStaticDeclarationSet, String)?,
   ]? = None,
-  debug_entry? : Bool = false,
+  debug_entry~ : Bool = false,
 ) -> Result[String, ClientStaticExplanationSourceIssue] {
   if !physical_equal(compiled.owner, prepared) {
     return Err(Plan(ForeignCompilation))
@@ -278,9 +279,9 @@ pub fn check_client_effectful_static_plan_view_binding(
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientEffectfulStaticPlanIssue] {
   match
     client_effectful_static_plan_view(

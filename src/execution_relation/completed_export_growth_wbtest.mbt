@@ -1,7 +1,7 @@
 ///|
 test "physical batch growth uses measured row demand not the configured ceiling" {
   let stream = physical_batch_fixture(128)
-  let requests : Array[Int] = []
+  let requests : Array[Int32] = []
   let text = StringBuilder()
   let mut steps = 0
   for _ in 0..<100 {

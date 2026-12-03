@@ -3,7 +3,7 @@ test "Effect-only computation Receipt retains an exact empty public Manifest" {
   let program = ordering_test_cid("8")
   let template = receipt_test_template(program)
   let admission = receipt_test_admission(template, program)
-  let run = issue_run_definition(
+  let run = @run_publication.issue_run_definition(
     admission,
     "scope",
     "run",
@@ -15,9 +15,19 @@ test "Effect-only computation Receipt retains an exact empty public Manifest" {
     32,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = issue_run_invocation(template, observation, 65536, 4096, 32).unwrap()
-  let manifest = issue_result_manifest(run, invocation, [], [], 65536, 4096, 32).unwrap()
-  let outcome = issue_effect_free_run_receipt(
+  let invocation = @run_publication.issue_run_invocation(
+    template, observation, 65536, 4096, 32,
+  ).unwrap()
+  let manifest = @run_publication.issue_result_manifest(
+    run,
+    invocation,
+    [],
+    [],
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let outcome = @run_publication.issue_effect_free_run_receipt(
     admission,
     run,
     invocation,
@@ -43,13 +53,15 @@ test "Effect-only computation Receipt retains an exact empty public Manifest" {
     }
   }
   assert_true(
-    publication_contract_json(receipt).contains("\"result_artifacts\":{}"),
+    @run_publication.publication_contract_json(receipt).contains(
+      "\"result_artifacts\":{}",
+    ),
   )
 }
 
 ///|
-fn receipt_test_template(program : String) -> RunEvidenceValue {
-  seal_run_evidence_value(
+fn receipt_test_template(program : String) -> @run_publication.RunEvidenceValue {
+  @run_publication.seal_run_evidence_value(
     "bound_invocation_template",
     "{\"version\":\"actql-bound-invocation-template/0.1\"," +
     "\"program_definition_cid\":\"" +
@@ -74,17 +86,17 @@ fn receipt_test_template(program : String) -> RunEvidenceValue {
 
 ///|
 fn receipt_test_admission(
-  template : RunEvidenceValue,
+  template : @run_publication.RunEvidenceValue,
   program : String,
-) -> RunPublicationAdmission {
+) -> @run_publication.RunPublicationAdmission {
   let plan = admission_test_plan(program)
-  let prepared = seal_run_evidence_value(
+  let prepared = @run_publication.seal_run_evidence_value(
     "prepared_invocation",
     "{\"version\":\"actql-prepared-invocation/0.1\"," +
     "\"invocation_template_cid\":\"" +
-    run_evidence_value_identity(template) +
+    @run_publication.run_evidence_value_identity(template) +
     "\",\"compiled_plan_cid\":\"" +
-    publication_contract_identity(plan) +
+    @run_publication.publication_contract_identity(plan) +
     "\",\"execution_context_cid\":\"" +
     ordering_test_cid("2") +
     "\",\"host_policy_cid\":\"" +
@@ -95,11 +107,11 @@ fn receipt_test_admission(
     1024,
     12,
   ).unwrap()
-  let authorization = seal_run_evidence_value(
+  let authorization = @run_publication.seal_run_evidence_value(
     "run_authorization",
     "{\"version\":\"actql-run-authorization/0.1\"," +
     "\"prepared_invocation_cid\":\"" +
-    run_evidence_value_identity(prepared) +
+    @run_publication.run_evidence_value_identity(prepared) +
     "\",\"execution_context_cid\":\"" +
     ordering_test_cid("2") +
     "\",\"host_policy_cid\":\"" +
@@ -109,16 +121,20 @@ fn receipt_test_admission(
     1024,
     12,
   ).unwrap()
-  admit_run_publication(template, prepared, authorization, plan).unwrap()
+  @run_publication.admit_run_publication(
+    template, prepared, authorization, plan,
+  ).unwrap()
 }
 
 ///|
-fn receipt_test_observation(template : RunEvidenceValue) -> RunEvidenceValue {
-  seal_run_evidence_value(
+fn receipt_test_observation(
+  template : @run_publication.RunEvidenceValue,
+) -> @run_publication.RunEvidenceValue {
+  @run_publication.seal_run_evidence_value(
     "observation_set",
     "{\"version\":\"actql-observation-set/0.1\"," +
     "\"invocation_template_cid\":\"" +
-    run_evidence_value_identity(template) +
+    @run_publication.run_evidence_value_identity(template) +
     "\",\"source_evidence_cids\":[]," +
     "\"captured_input_artifact_cids\":[]," +
     "\"consistency\":\"no_external_sources\"," +
@@ -135,8 +151,8 @@ fn receipt_test_observation(template : RunEvidenceValue) -> RunEvidenceValue {
 }
 
 ///|
-fn receipt_test_journal() -> RunEvidenceValue {
-  seal_run_evidence_value(
+fn receipt_test_journal() -> @run_publication.RunEvidenceValue {
+  @run_publication.seal_run_evidence_value(
     "normalization_journal",
     "{\"version\":\"actql-normalization-journal/0.1\"," +
     "\"rule_catalog_cid\":\"" +
@@ -150,9 +166,9 @@ fn receipt_test_journal() -> RunEvidenceValue {
 
 ///|
 fn receipt_test_model_evidence(
-  artifact : PublicationContract,
-) -> RunEvidenceValue {
-  seal_run_evidence_value(
+  artifact : @run_publication.PublicationContract,
+) -> @run_publication.RunEvidenceValue {
+  @run_publication.seal_run_evidence_value(
     "model_invocation_evidence",
     "{\"version\":\"actql-model-invocation-evidence/0.1\"," +
     "\"model_task_contract_cid\":\"" +
@@ -162,7 +178,7 @@ fn receipt_test_model_evidence(
     "\",\"model_call_slot_cid\":\"" +
     ordering_test_cid("2") +
     "\",\"input_result_artifact_cid\":\"" +
-    publication_contract_identity(artifact) +
+    @run_publication.publication_contract_identity(artifact) +
     "\",\"input_row_identity_cid\":\"" +
     ordering_test_cid("3") +
     "\",\"input_row_identity\":\"row-1\"," +
@@ -187,7 +203,7 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
   let program = ordering_test_cid("8")
   let template = receipt_test_template(program)
   let admission = receipt_test_admission(template, program)
-  let run = issue_run_definition(
+  let run = @run_publication.issue_run_definition(
     admission,
     "scope",
     "run",
@@ -199,7 +215,9 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
     12,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = issue_run_invocation(template, observation, 65536, 1024, 12).unwrap()
+  let invocation = @run_publication.issue_run_invocation(
+    template, observation, 65536, 1024, 12,
+  ).unwrap()
   let policy = ordering_test_cid("e")
   let retention = manifest_test_retention(policy)
   let (definition, evidence, artifact) = manifest_test_result(
@@ -209,7 +227,7 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
     retention,
     policy,
   )
-  let manifest = issue_result_manifest(
+  let manifest = @run_publication.issue_result_manifest(
     run,
     invocation,
     [definition],
@@ -218,7 +236,7 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
     1024,
     12,
   ).unwrap()
-  let receipt = issue_effect_free_run_receipt(
+  let receipt = @run_publication.issue_effect_free_run_receipt(
     admission,
     run,
     invocation,
@@ -237,12 +255,12 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
     12,
   ).unwrap()
   for refusal in [0, 1, 2] {
-    let called : Array[Int] = []
+    let called : Array[Int32] = []
     let mut slots = -1L
-    let mut geometry : (Int, Int, Int)? = None
-    let sources : Array[RunEvidenceValue] = []
+    let mut geometry : (Int32, Int32, Int32)? = None
+    let sources : Array[@run_publication.RunEvidenceValue] = []
     let unrelated = receipt_test_journal()
-    let funded = issue_effect_free_run_receipt(
+    let funded = @run_publication.issue_effect_free_run_receipt(
       admission,
       run,
       invocation,
@@ -281,35 +299,35 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
       let value = funded.unwrap()
       let (bytes, nodes, depth) = geometry.unwrap()
       assert_eq(
-        publication_contract_wire_usage(value),
+        @run_publication.publication_contract_wire_usage(value),
         Some((bytes + 97, nodes + 1, depth)),
       )
       assert_eq(
-        publication_contract_identity(value),
-        publication_contract_identity(receipt),
+        @run_publication.publication_contract_identity(value),
+        @run_publication.publication_contract_identity(receipt),
       )
       assert_eq(
-        publication_contract_json(value),
-        publication_contract_json(receipt),
+        @run_publication.publication_contract_json(value),
+        @run_publication.publication_contract_json(receipt),
       )
     } else {
       assert_true(funded is Err(ReceiptIssuanceEncoding))
     }
   }
-  let wire = publication_contract_json(receipt)
+  let wire = @run_publication.publication_contract_json(receipt)
   assert_true(wire.contains("\"version\":\"actql-run-receipt/0.1\""))
   assert_true(
     wire.contains(
       "\"result_manifest_cid\":\"" +
-      publication_contract_identity(manifest) +
+      @run_publication.publication_contract_identity(manifest) +
       "\"",
     ),
   )
   assert_true(
     wire.contains(
       "\"artifact_derivation_evidence_cids\":[\"" +
-      publication_contract_identity(
-        result_ordering_derivation_contract(evidence),
+      @run_publication.publication_contract_identity(
+        @run_publication.result_ordering_derivation_contract(evidence),
       ) +
       "\"]",
     ),
@@ -319,7 +337,7 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
 ///|
 test "Run Receipt final Effect references are all present or all absent" {
   let chain = captured_run_test_chain()
-  let original = publication_contract_json(chain.receipt)
+  let original = @run_publication.publication_contract_json(chain.receipt)
   let body = @json.object_without_field(
     captured_test_value(original),
     "receipt_identity_cid",
@@ -344,7 +362,9 @@ test "Run Receipt final Effect references are all present or all absent" {
       new="{" + prefix + "\"aoa_ir_version\":",
     )
     assert_true(
-      seal_publication_contract("run_receipt", incomplete, 65536, 4096, 32)
+      @run_publication.seal_publication_contract(
+        "run_receipt", incomplete, 65536, 4096, 32,
+      )
       is Err(_),
     )
   }
@@ -352,15 +372,17 @@ test "Run Receipt final Effect references are all present or all absent" {
     old="{\"aoa_ir_version\":",
     new="{" + preview + applied + captured + "\"aoa_ir_version\":",
   )
-  let final_receipt = seal_publication_contract(
+  let final_receipt = @run_publication.seal_publication_contract(
     "run_receipt", final_body, 65536, 4096, 32,
   ).unwrap()
   assert_true(
-    publication_contract_identity(final_receipt) !=
-    publication_contract_identity(chain.receipt),
+    @run_publication.publication_contract_identity(final_receipt) !=
+    @run_publication.publication_contract_identity(chain.receipt),
   )
   assert_true(
-    publication_contract_json(final_receipt).contains(ordering_test_cid("3")),
+    @run_publication.publication_contract_json(final_receipt).contains(
+      ordering_test_cid("3"),
+    ),
   )
 }
 
@@ -369,7 +391,7 @@ test "Run Receipt issuer rejects a foreign captured ObservationSet" {
   let program = ordering_test_cid("8")
   let template = receipt_test_template(program)
   let admission = receipt_test_admission(template, program)
-  let run = issue_run_definition(
+  let run = @run_publication.issue_run_definition(
     admission,
     "scope",
     "run",
@@ -381,7 +403,9 @@ test "Run Receipt issuer rejects a foreign captured ObservationSet" {
     12,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = issue_run_invocation(template, observation, 65536, 1024, 12).unwrap()
+  let invocation = @run_publication.issue_run_invocation(
+    template, observation, 65536, 1024, 12,
+  ).unwrap()
   let retention = manifest_test_retention(ordering_test_cid("e"))
   let (definition, _, artifact) = manifest_test_result(
     "answer",
@@ -390,7 +414,7 @@ test "Run Receipt issuer rejects a foreign captured ObservationSet" {
     retention,
     ordering_test_cid("e"),
   )
-  let manifest = issue_result_manifest(
+  let manifest = @run_publication.issue_result_manifest(
     run,
     invocation,
     [definition],
@@ -403,7 +427,7 @@ test "Run Receipt issuer rejects a foreign captured ObservationSet" {
     receipt_test_template(ordering_test_cid("9")),
   )
   assert_true(
-    issue_effect_free_run_receipt(
+    @run_publication.issue_effect_free_run_receipt(
       admission,
       run,
       invocation,

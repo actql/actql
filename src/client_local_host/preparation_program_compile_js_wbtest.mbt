@@ -20,8 +20,7 @@ test "explicit Debug original Values graph is reserved at exact and one-short be
       let (parent, owner, _, input) = registration_parent_fixture(
         text=debug_original_values_document,
       )
-      guard finish_program_check_preparation(owner).unwrap()
-        is @checked.Checked(checked) else {
+      guard finish_program_check_preparation(owner) is @checked.Checked(checked) else {
         fail("original timed Values check must complete")
       }
       let original_calls = owner._observed_semantic_check_calls
@@ -51,11 +50,15 @@ test "explicit Debug original Values graph is reserved at exact and one-short be
           policy.execution_bytes - expected.1 + (if short { 1L } else { 0L })
         },
       ).unwrap()
-      let result = compile_program_check_preparation(
-        owner,
-        limits,
-        execution_profile=Debug,
-      )
+      let result = Ok(
+        compile_program_check_preparation(
+          owner,
+          limits,
+          execution_profile=Debug,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
       match result {
         Err(Work(issue)) =>
           fail("Debug did not reach geometry: " + @debug.to_string(issue))
@@ -76,15 +79,22 @@ test "explicit Debug original Values graph is reserved at exact and one-short be
         assert_eq(owner._observed_program_compile_calls, 0L)
         assert_true(owner.compilation_known_work > 0L)
         assert_true(
-          compile_program_check_preparation(owner, limits) is Err(ChangedInputs),
+          (Ok(compile_program_check_preparation(owner, limits)) catch {
+            issue => Err(issue)
+          })
+          is Err(ChangedInputs),
         )
         @resources.settle_capacity(parent.ledger, blocker).unwrap()
         assert_true(
-          compile_program_check_preparation(
-            owner,
-            limits,
-            execution_profile=Debug,
-          )
+          (Ok(
+            compile_program_check_preparation(
+              owner,
+              limits,
+              execution_profile=Debug,
+            ),
+          ) catch {
+            issue => Err(issue)
+          })
           is Ok(_),
         )
       } else {
@@ -131,7 +141,7 @@ test "explicit Debug original Values graph is reserved at exact and one-short be
       )
       assert_eq(owner._observed_semantic_check_calls, original_calls)
       assert_true(owner.work is None && owner.topology_work is None)
-      clear_program_check_preparation(owner).unwrap()
+      clear_program_check_preparation(owner)
       abort_request_preparation_after_cleanup(parent).unwrap()
       assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
     }
@@ -144,20 +154,18 @@ test "explicit Debug geometry exhaustion stays before compiler without pretendin
     let (parent, owner, _, _) = registration_parent_fixture(
       text=debug_original_values_document,
     )
-    assert_true(
-      finish_program_check_preparation(owner).unwrap() is @checked.Checked(_),
-    )
+    assert_true(finish_program_check_preparation(owner) is @checked.Checked(_))
     let original = @publication_host.client_standard_program_preparation_limits()
     let limits = if work {
       { ..original, max_graph_work: 0, }
     } else {
       { ..original, max_tasks: 2, }
     }
-    let result = compile_program_check_preparation(
-      owner,
-      limits,
-      execution_profile=Debug,
-    )
+    let result = Ok(
+      compile_program_check_preparation(owner, limits, execution_profile=Debug),
+    ) catch {
+      issue => Err(issue)
+    }
     match result {
       Err(Work(issue)) =>
         fail(
@@ -175,7 +183,7 @@ test "explicit Debug geometry exhaustion stays before compiler without pretendin
     )
     assert_eq(owner._observed_program_compile_calls, 0L)
     assert_true(owner.compiled_program is None && owner.work is None)
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   }
@@ -186,8 +194,7 @@ test "explicit Debug returned topology work survives declined grow until actual 
   let (parent, owner, _, input) = registration_parent_fixture(
     text=debug_original_values_document,
   )
-  guard finish_program_check_preparation(owner).unwrap()
-    is @checked.Checked(checked) else {
+  guard finish_program_check_preparation(owner) is @checked.Checked(checked) else {
     fail("original checked input required")
   }
   let q = @context.operation_closure_count(
@@ -210,11 +217,15 @@ test "explicit Debug returned topology work survives declined grow until actual 
     0L,
   ).unwrap()
   assert_true(
-    compile_program_check_preparation(
-      owner,
-      @publication_host.client_standard_program_preparation_limits(),
-      execution_profile=Debug,
-    )
+    (Ok(
+      compile_program_check_preparation(
+        owner,
+        @publication_host.client_standard_program_preparation_limits(),
+        execution_profile=Debug,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(RetentionLimit))),
   )
   let original_work = owner.topology_work.unwrap()
@@ -226,7 +237,7 @@ test "explicit Debug returned topology work survives declined grow until actual 
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
   // No selected graph, lowered owner or Run was constructed. Clear returns
   // the SAME pending continuation and existing parent, without a new phase.
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_true(owner.topology_work is None)
   assert_true(
     @resources.remaining_preparation_phase_work_continuation64(original_work)
@@ -249,38 +260,54 @@ test "explicit Debug selected graph grow fences callback reentry on the same ori
       true
     },
   )
-  assert_true(
-    finish_program_check_preparation(owner).unwrap() is @checked.Checked(_),
-  )
+  assert_true(finish_program_check_preparation(owner) is @checked.Checked(_))
   let limits = @publication_host.client_standard_program_preparation_limits()
   action.val = Some(() => {
     if owner.phase is DebugCompilationQuoted(_) {
       action.val = None
-      if compile_program_check_preparation(
-          owner,
-          limits,
-          execution_profile=Debug,
-        )
+      if (Ok(
+          compile_program_check_preparation(
+            owner,
+            limits,
+            execution_profile=Debug,
+          ),
+        ) catch {
+          issue => Err(issue)
+        })
         is Err(WrongPhase) {
         flags.val += 1
       }
-      if clear_program_check_preparation(owner) is Err(WrongPhase) {
+      if (Ok(clear_program_check_preparation(owner)) catch {
+          issue => Err(issue)
+        })
+        is Err(WrongPhase) {
         flags.val += 2
       }
-      if take_program_compilation_preparation(owner) is Err(WrongPhase) {
+      let transfer_refused = try {
+        let _ = take_program_compilation_preparation(owner)
+        false
+      } catch {
+        WrongPhase => true
+        _ => false
+      }
+      if transfer_refused {
         flags.val += 4
       }
     }
   })
   assert_true(
-    compile_program_check_preparation(owner, limits, execution_profile=Debug)
+    (Ok(
+      compile_program_check_preparation(owner, limits, execution_profile=Debug),
+    ) catch {
+      issue => Err(issue)
+    })
     is Ok(_),
   )
   action.val = None
   assert_eq(flags.val, 7)
   assert_eq(owner._observed_program_compile_calls, 1L)
   assert_true(owner.topology_work is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
@@ -296,7 +323,7 @@ test "same Effect compiler backs bounded typed selections before constructor at 
   assert_eq(sequence_demand_scalar_delta_bytes, 8L * 4L)
   for retention in [true, false] {
     let (parent, owner, input, _) = request_effect_fixture()
-    finish_effect_program_check_preparation(owner).unwrap() |> ignore
+    finish_effect_program_check_preparation(owner) |> ignore
     let before = @resources.preparation_capacity_working_extents(
       owner.capacity,
       input,
@@ -324,7 +351,9 @@ test "same Effect compiler backs bounded typed selections before constructor at 
         279L
       },
     ).unwrap()
-    let result = compile_effect_program_check_preparation(owner)
+    let result = Ok(compile_effect_program_check_preparation(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         result is Err(Capacity(Resource(RetentionLimit)))
@@ -346,9 +375,14 @@ test "same Effect compiler backs bounded typed selections before constructor at 
       ),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    assert_true(compile_effect_program_check_preparation(owner) is Ok(_))
+    assert_true(
+      (Ok(compile_effect_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Ok(_),
+    )
     assert_eq(owner.compilation_quote, quote)
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   }
@@ -366,25 +400,33 @@ test "same Request compiles its retained check and declared Results without a se
     }
     true
   })
-  guard finish_program_check_preparation(owner).unwrap()
-    is @checked.Checked(checked) else {
+  guard finish_program_check_preparation(owner) is @checked.Checked(checked) else {
     fail("original complete check expected")
   }
   let original_program = parent.held_program.unwrap()
   let limits = @publication_host.client_standard_program_preparation_limits()
   action.val = Some(() => {
-    if compile_program_check_preparation(owner, limits) is Err(WrongPhase) {
+    if (Ok(compile_program_check_preparation(owner, limits)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
-    if take_program_check_preparation_outcome(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_preparation_outcome(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })
   let before = calls.val
-  let prepared = compile_program_check_preparation(owner, limits).unwrap()
+  let prepared = compile_program_check_preparation(owner, limits)
   action.val = None
   assert_eq(calls.val - before, 1)
   assert_eq(flags.val, 7)
@@ -408,13 +450,16 @@ test "same Request compiles its retained check and declared Results without a se
   )
   assert_true(owner.compilation_known_work > 0L)
   assert_true(
-    compile_program_check_preparation(owner, limits) is Err(WrongPhase),
+    (Ok(compile_program_check_preparation(owner, limits)) catch {
+      issue => Err(issue)
+    })
+    is Err(WrongPhase),
   )
   let held = @resources.preparation_capacity_working_extents(
     parent.capacity,
     input,
   ).unwrap()
-  let (taken, known) = take_program_compilation_preparation(owner).unwrap()
+  let (taken, known) = take_program_compilation_preparation(owner)
   assert_true(physical_equal(prepared, taken) && known > 0L)
   assert_eq(calls.val - before, 1)
   assert_true(
@@ -434,9 +479,7 @@ test "same Request compiles its retained check and declared Results without a se
 ///|
 test "same compiler quote preserves original configuration and checked Program across declined admission" {
   let (parent, owner, _, input) = registration_parent_fixture()
-  assert_true(
-    finish_program_check_preparation(owner).unwrap() is @checked.Checked(_),
-  )
+  assert_true(finish_program_check_preparation(owner) is @checked.Checked(_))
   let original = owner.check_outcome.unwrap()
   let before = @resources.preparation_capacity_working_extents(
     parent.capacity,
@@ -450,7 +493,9 @@ test "same compiler quote preserves original configuration and checked Program a
   ).unwrap()
   let limits = @publication_host.client_standard_program_preparation_limits()
   assert_true(
-    compile_program_check_preparation(owner, limits)
+    (Ok(compile_program_check_preparation(owner, limits)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(RetentionLimit))),
   )
   let quote = owner.compilation_quote
@@ -459,14 +504,21 @@ test "same compiler quote preserves original configuration and checked Program a
   )
   assert_true(physical_equal(owner.check_outcome.unwrap(), original))
   assert_true(
-    compile_program_check_preparation(owner, { ..limits, max_tasks: 0, })
+    (Ok(compile_program_check_preparation(owner, { ..limits, max_tasks: 0, })) catch {
+      issue => Err(issue)
+    })
     is Err(ChangedInputs),
   )
   assert_eq(owner.compilation_quote, quote)
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
-  assert_true(compile_program_check_preparation(owner, limits) is Ok(_))
+  assert_true(
+    (Ok(compile_program_check_preparation(owner, limits)) catch {
+      issue => Err(issue)
+    })
+    is Ok(_),
+  )
   assert_eq(owner.compilation_quote, quote)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -474,14 +526,16 @@ test "same compiler quote preserves original configuration and checked Program a
 test "same retained compiler preserves original lower and graph typed refusals without rechecking or success substitution" {
   for graph in [false, true] {
     let (parent, owner, _, _) = registration_parent_fixture()
-    let outcome = finish_program_check_preparation(owner).unwrap()
+    let outcome = finish_program_check_preparation(owner)
     let original = @publication_host.client_standard_program_preparation_limits()
     let limits = if graph {
       { ..original, max_tasks: 0, }
     } else {
       { ..original, lowering: { ..original.lowering, max_work: 0, }, }
     }
-    let result = compile_program_check_preparation(owner, limits)
+    let result = Ok(compile_program_check_preparation(owner, limits)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if graph {
         result is Err(Compilation(Graph(TaskLimit)))
@@ -496,9 +550,12 @@ test "same retained compiler preserves original lower and graph typed refusals w
       owner.work is None,
     )
     assert_true(
-      compile_program_check_preparation(owner, original) is Err(WrongPhase),
+      (Ok(compile_program_check_preparation(owner, original)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -523,14 +580,13 @@ test "same Request compiler retains original default Parameter binding and Unico
       new="\"from\":\"t\",\"fields\":[\"id\",\"値\"]",
     )
   let (parent, owner, _, _) = registration_parent_fixture(text~)
-  guard finish_program_check_preparation(owner).unwrap()
-    is @checked.Checked(checked) else {
+  guard finish_program_check_preparation(owner) is @checked.Checked(checked) else {
     fail("original default Parameter and Unicode Program must finish check")
   }
   let prepared = compile_program_check_preparation(
     owner,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_true(physical_equal(@strategy.graph_program(graph), checked))
   let first = @strategy.graph_task_owner(graph, 0).unwrap()
@@ -545,14 +601,14 @@ test "same Request compiler retains original default Parameter binding and Unico
   assert_eq(imported.producer_node_id, "a")
   assert_eq(imported.result_name, "r")
   assert_eq(@publication_host.prepared_client_result_count(prepared), 1)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
 ///|
 test "Effect Debug refuses a one-short selected graph grow before compiling and retries the same quote" {
   let (parent, owner, input, _) = request_effect_fixture()
-  finish_effect_program_check_preparation(owner).unwrap() |> ignore
+  finish_effect_program_check_preparation(owner) |> ignore
   let candidate = owner.effect_candidate.unwrap()
   let checked = @checked.effect_computation_checked_program(candidate)
   let limits = owner.effect_limits.unwrap().program
@@ -582,7 +638,11 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
     0L,
   ).unwrap()
   assert_true(
-    compile_effect_program_check_preparation(owner, execution_profile=Debug)
+    (Ok(
+      compile_effect_program_check_preparation(owner, execution_profile=Debug),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(RetentionLimit))),
   )
   assert_true(owner.compiled_effect is None)
@@ -599,15 +659,19 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
     is Err(WrongPhase),
   )
   assert_true(
-    compile_effect_program_check_preparation(owner) is Err(ChangedInputs),
+    (Ok(compile_effect_program_check_preparation(owner)) catch {
+      issue => Err(issue)
+    })
+    is Err(ChangedInputs),
   )
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
-  let compiled = match
-    compile_effect_program_check_preparation(owner, execution_profile=Debug) {
-    Ok(value) => value
-    Err(EffectCompilation(Graph(issue))) =>
+  let compiled = compile_effect_program_check_preparation(
+    owner,
+    execution_profile=Debug,
+  ) catch {
+    EffectCompilation(Graph(issue)) =>
       fail("Funded same-request Debug graph: " + @debug.to_string(issue))
-    Err(_) => fail("Funded Debug request failed before graph construction")
+    _ => fail("Funded Debug request failed before graph construction")
   }
   assert_eq(owner.compilation_quote, Some(quote))
   assert_true(owner.topology_work is None)
@@ -619,7 +683,7 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
   assert_eq(@strategy.checked_task_control_operation_task(graph, 0, 0), Some(0))
   assert_eq(@strategy.checked_task_control_operation_task(graph, 0, 1), Some(1))
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
@@ -629,15 +693,16 @@ test "Effect Debug remaps the private write input and keeps the public Result on
   let (parent, owner, _, _) = request_effect_fixture(
     write_input_before_last_step=true,
   )
-  finish_effect_program_check_preparation(owner).unwrap() |> ignore
-  let prepared = match
-    compile_effect_program_check_preparation(owner, execution_profile=Debug) {
-    Ok(value) => value
-    Err(EffectCompilation(Graph(issue))) =>
+  finish_effect_program_check_preparation(owner) |> ignore
+  let prepared = compile_effect_program_check_preparation(
+    owner,
+    execution_profile=Debug,
+  ) catch {
+    EffectCompilation(Graph(issue)) =>
       fail(
         "Debug graph with distinct private Result: " + @debug.to_string(issue),
       )
-    Err(_) =>
+    _ =>
       fail(
         "Debug request with distinct private Result failed before graph construction",
       )
@@ -668,15 +733,15 @@ test "Effect Debug remaps the private write input and keeps the public Result on
   )
   assert_false(physical_equal(public_port, private_port))
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
 ///|
 test "Normal Effect keeps its fused original when Debug has not been selected" {
   let (parent, owner, _, _) = request_effect_fixture()
-  finish_effect_program_check_preparation(owner).unwrap() |> ignore
-  let prepared = compile_effect_program_check_preparation(owner).unwrap()
+  finish_effect_program_check_preparation(owner) |> ignore
+  let prepared = compile_effect_program_check_preparation(owner)
   let checked = @publication_host.prepared_client_effect_computation_graph(
     prepared,
   )
@@ -686,7 +751,7 @@ test "Normal Effect keeps its fused original when Debug has not been selected" {
   assert_eq(@strategy.checked_task_control_operation_task(graph, 0, 1), None)
   assert_true(owner.topology_work is None)
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 

@@ -3,7 +3,7 @@
 /// from bounded possible exposure; neither is inferred from bytes read.
 pub(all) enum NativeResultSinkWrite {
   SinkChunkConfirmed
-  SinkChunkFailed(Int, Int)
+  SinkChunkFailed(Int32, Int32)
 }
 
 ///|
@@ -29,7 +29,7 @@ priv enum NativeResultSinkPhase {
   ConfirmChunk(Bool)
   FinishSink
   Receipt
-  Terminate(NativeResultSinkIssue, Int?, Int?)
+  Terminate(NativeResultSinkIssue, Int32?, Int32?)
   Complete(@store.NativeResultDeliverySuccess)
   Failed(NativeResultSinkIssue, @store.NativeResultDeliveryFailure)
   Closing
@@ -42,19 +42,19 @@ priv enum NativeResultSinkPhase {
 /// or repeats a physical write while confirming its chunk or terminal receipt.
 struct NativeResultSink {
   session : NativeResultAccessSession
-  chunk_bytes : Int
-  max_output_bytes : Int
+  chunk_bytes : Int32
+  max_output_bytes : Int32
   write : (Bytes) -> NativeResultSinkWrite
   finish : () -> Bool
-  mut written : Int
+  mut written : Int32
   mut phase : NativeResultSinkPhase
 }
 
 ///|
 pub fn install_native_result_sink(
   session : NativeResultAccessSession,
-  chunk_bytes : Int,
-  max_output_bytes : Int,
+  chunk_bytes : Int32,
+  max_output_bytes : Int32,
   write : (Bytes) -> NativeResultSinkWrite,
   finish : () -> Bool,
 ) -> Result[NativeResultSink, NativeResultSinkIssue] {
@@ -94,7 +94,7 @@ pub fn NativeResultSink::poll(
       let next_bytes = if remaining == 0 {
         1
       } else {
-        Int::min(self.chunk_bytes, remaining)
+        Int32::min(self.chunk_bytes, remaining)
       }
       match self.session.next(next_bytes) {
         Err(issue) => {

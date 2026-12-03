@@ -1,6 +1,6 @@
 ///|
 #borrow(source, target)
-extern "C" fn rename_restoration_root(source : Bytes, target : Bytes) -> Int = "actql_test_restoration_rename"
+extern "C" fn rename_restoration_root(source : Bytes, target : Bytes) -> Int32 = "actql_test_restoration_rename"
 
 ///|
 fn move_restoration_root(source : String, target : String) -> Unit raise {
@@ -55,7 +55,7 @@ test "native restoration cleanup retries the original root and preserves foreign
         () => slot.verify_current_hold() == Ok(()),
       )
       is @runtime.CompletedRuntimePending(
-        @runtime.CompletedMaterialUnavailable("output-restore-physical")
+        @runtime.CompletedMaterialUnavailable("output-restore-physical"),
       ),
     )
     assert_true(
@@ -182,7 +182,7 @@ test "native pending restoration reconciles release before physical retry" {
       () => true,
     )
     is @runtime.CompletedRuntimePending(
-      @runtime.CleanupPending("restoration-transition")
+      @runtime.CleanupPending("restoration-transition"),
     ),
   )
   assert_true(runtime.cleanup_pending())
@@ -269,7 +269,7 @@ test "native pending restoration cancellation keeps original exclusive cleanup c
       runtime, request, binding, root, 10L, current,
     )
     is @runtime.CompletedRuntimePending(
-      @runtime.CleanupPending("restoration-transition")
+      @runtime.CleanupPending("restoration-transition"),
     ),
   )
   assert_eq(@site.site_status(site)[6], 10L)
@@ -348,7 +348,7 @@ test "native restoration revocation after physical callback moves exact output t
         @site.revoke_site(site)
         match restored {
           @standard.NativeRestoredOutput(
-            @runtime.NativeRemoteOutputReady(output)
+            @runtime.NativeRemoteOutputReady(output),
           ) => @runtime.RestoredCompletedOutput(output)
           _ =>
             @runtime.CompletedOutputUnavailable("unexpected-output", () => false)
@@ -357,7 +357,7 @@ test "native restoration revocation after physical callback moves exact output t
       cleanup=Some(port),
     )
     is @runtime.CompletedRuntimePending(
-      @runtime.CleanupPending("restoration-authority")
+      @runtime.CleanupPending("restoration-authority"),
     ),
   )
   assert_eq(opens.val, 1)
@@ -445,7 +445,7 @@ test "native capacity retry after Site revocation restores only original cleanup
       runtime, request, binding, root, 10L, current,
     )
     is @runtime.CompletedRuntimePending(
-      @runtime.CleanupPending("restoration-transition")
+      @runtime.CleanupPending("restoration-transition"),
     ),
   )
   assert_eq(@site.site_status(site)[6], 10L)
@@ -529,7 +529,7 @@ test "native cleanup survives first use refusal and rechecks custody after physi
       cleanup=Some(port),
     )
     is @runtime.CompletedRuntimePending(
-      @runtime.CompletedMaterialUnavailable("output-restore-current")
+      @runtime.CompletedMaterialUnavailable("output-restore-current"),
     ),
   )
   assert_true(

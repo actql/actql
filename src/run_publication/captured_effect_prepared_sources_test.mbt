@@ -1,18 +1,21 @@
 ///|
 fn prepared_source_test_project(
   chain : CapturedRunTestChain,
-  captured : PublicationContract,
-  prepared : PreparedCapturedEffectRun,
-  preview : EffectPreviewIdentity,
-  indices : Array[Int],
-  artifacts : Array[PublicationContract],
+  captured : @run_publication.PublicationContract,
+  prepared : @run_publication.PreparedCapturedEffectRun,
+  preview : @run_publication.EffectPreviewIdentity,
+  indices : Array[Int32],
+  artifacts : Array[@run_publication.PublicationContract],
   store : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  invocation? : PublicationContract? = None,
-) -> Result[Array[CapturedEffectSourceArtifact], RunEvidenceChainIssue] {
-  prepared_captured_effect_run_sources(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  invocation~ : @run_publication.PublicationContract? = None,
+) -> Result[
+  Array[@run_publication.CapturedEffectSourceArtifact],
+  @run_publication.RunEvidenceChainIssue,
+] {
+  @run_publication.prepared_captured_effect_run_sources(
     chain.run,
     invocation.unwrap_or(chain.invocation),
     [chain.definition],
@@ -37,7 +40,7 @@ test "prepared Source combined call preserves legacy Result and Table binding se
     let chain = captured_run_test_chain()
     let captured = final_test_captured(chain, table~)
     let preview = final_test_preview(chain, plan=!table, table~)
-    let prepared = prepare_recovered_captured_effect_run(
+    let prepared = @run_publication.prepare_recovered_captured_effect_run(
       captured,
       65536,
       4096,
@@ -57,7 +60,7 @@ test "prepared Source combined call preserves legacy Result and Table binding se
       4096,
       32,
     ).unwrap()
-    let legacy = admit_captured_effect_source_from_capture(
+    let legacy = @run_publication.admit_captured_effect_source_from_capture(
       preview,
       0,
       chain.invocation,
@@ -70,12 +73,12 @@ test "prepared Source combined call preserves legacy Result and Table binding se
     ).unwrap()
     assert_eq(sources.length(), 1)
     assert_eq(
-      captured_effect_source_holding_cid(sources[0]),
-      captured_effect_source_holding_cid(legacy),
+      @run_publication.captured_effect_source_holding_cid(sources[0]),
+      @run_publication.captured_effect_source_holding_cid(legacy),
     )
     assert_eq(
-      captured_effect_source_artifact_cid(sources[0]),
-      captured_effect_source_artifact_cid(legacy),
+      @run_publication.captured_effect_source_artifact_cid(sources[0]),
+      @run_publication.captured_effect_source_artifact_cid(legacy),
     )
   }
 }
@@ -85,7 +88,7 @@ test "prepared Source combined call rejects foreign capture changed chain body S
   let chain = captured_run_test_chain()
   let captured = final_test_captured(chain)
   let preview = final_test_preview(chain)
-  let prepared = prepare_recovered_captured_effect_run(
+  let prepared = @run_publication.prepare_recovered_captured_effect_run(
     captured,
     65536,
     4096,
@@ -269,8 +272,12 @@ test "prepared Source combined call rejects foreign capture changed chain body S
 // members. No provider, send, authorisation or physical holding is executed.
 fn prepared_source_test_members(
   chain : CapturedRunTestChain,
-  n : Int,
-) -> (PublicationContract, EffectPreviewIdentity, Array[PublicationContract]) {
+  n : Int32,
+) -> (
+  @run_publication.PublicationContract,
+  @run_publication.EffectPreviewIdentity,
+  Array[@run_publication.PublicationContract],
+) {
   let placeholder = ordering_test_cid("a")
   let raw = final_test_preview_wire(chain, placeholder, placeholder)
   let value = captured_test_value(raw)
@@ -315,22 +322,22 @@ fn prepared_source_test_members(
       new="\"effect_preview_cid\":\"" + preview_cid + "\"",
     )
   }
-  let (_, members) = derive_effect_preview_identities(
+  let (_, members) = @run_publication.derive_effect_preview_identities(
     build(Array::make(n, placeholder), placeholder),
     2097152,
     100000,
     32,
   ).unwrap()
-  let (preview_cid, _) = derive_effect_preview_identities(
+  let (preview_cid, _) = @run_publication.derive_effect_preview_identities(
     build(members, placeholder),
     2097152,
     100000,
     32,
   ).unwrap()
-  let preview = admit_effect_preview_identity(
+  let preview = @run_publication.admit_effect_preview_identity(
     build(members, preview_cid),
-    publication_contract_identity(chain.run),
-    run_evidence_value_identity(chain.authoring),
+    @run_publication.publication_contract_identity(chain.run),
+    @run_publication.run_evidence_value_identity(chain.authoring),
     2097152,
     100000,
     32,
@@ -340,7 +347,7 @@ fn prepared_source_test_members(
   let locals = []
   let plans = []
   for index in 0..<n {
-    let source = admit_captured_effect_source_artifact(
+    let source = @run_publication.admit_captured_effect_source_artifact(
       preview,
       index,
       chain.invocation,
@@ -351,7 +358,7 @@ fn prepared_source_test_members(
     locals.push(final_test_local_source(chain, source))
     plans.push(("Write" + index.to_string(), "{}"))
   }
-  let snapshot = admit_captured_result_snapshot(
+  let snapshot = @run_publication.admit_captured_result_snapshot(
     chain.definition,
     chain.artifact,
     "[{\"value\":7}]",
@@ -360,7 +367,7 @@ fn prepared_source_test_members(
     4096,
     32,
   ).unwrap()
-  let captured = issue_effectful_captured_run(
+  let captured = @run_publication.issue_effectful_captured_run(
     chain.run,
     chain.invocation,
     [chain.definition],
@@ -387,7 +394,7 @@ test "prepared Source combined call validates one actual N-member chain instead 
   for n in [1, 2, 17] {
     let chain = captured_run_test_chain()
     let (captured, preview, artifacts) = prepared_source_test_members(chain, n)
-    let prepared = prepare_recovered_captured_effect_run(
+    let prepared = @run_publication.prepare_recovered_captured_effect_run(
       captured,
       2097152,
       100000,
@@ -409,7 +416,7 @@ test "prepared Source combined call validates one actual N-member chain instead 
     ).unwrap()
     assert_eq(projected.length(), n)
     assert_true(
-      captured_effect_source_inventory_from_capture_valid(
+      @run_publication.captured_effect_source_inventory_from_capture_valid(
         preview,
         indices,
         artifacts,
@@ -423,7 +430,7 @@ test "prepared Source combined call validates one actual N-member chain instead 
     )
     let mut whole_source_entries = n // Actual inventory validator visits N.
     for index in 0..<n {
-      let legacy = admit_captured_effect_source_from_capture(
+      let legacy = @run_publication.admit_captured_effect_source_from_capture(
         preview,
         index,
         chain.invocation,
@@ -436,8 +443,8 @@ test "prepared Source combined call validates one actual N-member chain instead 
       ).unwrap()
       whole_source_entries += 1
       assert_eq(
-        captured_effect_source_holding_cid(projected[index]),
-        captured_effect_source_holding_cid(legacy),
+        @run_publication.captured_effect_source_holding_cid(projected[index]),
+        @run_publication.captured_effect_source_holding_cid(legacy),
       )
     }
     assert_eq(whole_source_entries, 2 * n)

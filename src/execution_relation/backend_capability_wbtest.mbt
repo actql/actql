@@ -2,8 +2,8 @@
 fn capability_request(
   rows : String,
   operation : String,
-  ordered? : Bool = false,
-  nullable? : Bool = true,
+  ordered~ : Bool = false,
+  nullable~ : Bool = true,
 ) -> @lower.FragmentRequest {
   let sequence = prepared_sequence(
     bound_pipeline(
@@ -216,7 +216,7 @@ test "backend preparation does not evaluate data dependent failures or change la
       assert_true(
         result
         is Err(
-          Rows(1, Evaluation(0, 0, { kind: Scalar(ArithmeticFailure), .. }))
+          Rows(1, Evaluation(0, 0, { kind: Scalar(ArithmeticFailure), .. })),
         ),
       )
     } else {

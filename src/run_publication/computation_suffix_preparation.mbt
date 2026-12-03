@@ -4,9 +4,9 @@ priv struct ComputationSuffixInputs {
   program : String?
   external_model_cids : Array[String]
   preview : EffectPreviewIdentity?
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -14,12 +14,12 @@ priv enum ComputationSuffixPhase {
   Begin
   Authoring(EvidenceStreamPreparation, @json.CanonicalValue)
   Models
-  Model(Int)
-  Identity(Int, String, EvidenceStreamPreparation)
-  External(Int)
+  Model(Int32)
+  Identity(Int32, String, EvidenceStreamPreparation)
+  External(Int32)
   SortModels(@sort.Sort)
   SortExternal(@sort.Sort)
-  Compare(Int, Int)
+  Compare(Int32, Int32)
   Done
 }
 
@@ -28,7 +28,7 @@ priv enum ComputationSuffixPhase {
 /// state from the prelude. Physical custody remains with the parent owner.
 priv struct ComputationSuffixPreparation {
   mut inputs : ComputationSuffixInputs?
-  max_workspace : Int
+  max_workspace : Int32
   mut models : @json.FrozenArray[@json.CanonicalValue]?
   mut listed : @json.FrozenArray[@json.CanonicalValue]?
   model_keys : Array[Array[String]]
@@ -36,15 +36,15 @@ priv struct ComputationSuffixPreparation {
   mut model_sort : @sort.Sort?
   mut external_sort : @sort.Sort?
   mut phase : ComputationSuffixPhase
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
 }
 
 ///|
 fn start_computation_suffix(
   inputs : ComputationSuffixInputs,
-  max_workspace : Int,
+  max_workspace : Int32,
 ) -> ComputationSuffixPreparation {
   {
     inputs: Some(inputs),
@@ -65,13 +65,13 @@ fn start_computation_suffix(
 ///|
 fn ComputationSuffixPreparation::reserve(
   self : ComputationSuffixPreparation,
-  slots : Int,
+  slots : Int32,
 ) -> Result[Unit, RunEvidenceChainIssue] {
   if slots < 0 || slots > self.max_workspace - self.live {
     return Err(EvidenceEncoding)
   }
   self.live += slots
-  self.peak = Int::max(self.peak, self.live)
+  self.peak = Int32::max(self.peak, self.live)
   Ok(())
 }
 
@@ -134,7 +134,7 @@ fn ComputationSuffixPreparation::step(
         Ok(result) => result
         Err(_) => return Err(EvidenceEmbeddedIdentity("authoring_context_cid"))
       }
-      self.peak = Int::max(self.peak, self.live + child.peak)
+      self.peak = Int32::max(self.peak, self.live + child.peak)
       if done {
         if !child.finish().unwrap() ||
           evidence_string(authoring, "program_definition_cid") != inputs.program {
@@ -190,7 +190,7 @@ fn ComputationSuffixPreparation::step(
             EvidenceReferenceMismatch("model_invocation_evidence_cids"),
           )
       }
-      self.peak = Int::max(self.peak, self.live + child.peak)
+      self.peak = Int32::max(self.peak, self.live + child.peak)
       if done {
         if !child.finish().unwrap() {
           return Err(
@@ -278,8 +278,8 @@ fn ComputationSuffixPreparation::step(
 ///|
 fn ComputationSuffixPreparation::advance(
   self : ComputationSuffixPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), RunEvidenceChainIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), RunEvidenceChainIssue] {
   if self.closed || quantum < 1 {
     return Err(EvidenceEncoding)
   }

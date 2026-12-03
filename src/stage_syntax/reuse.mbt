@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RetentionLimit {
   InputBytes
   SourceNodes
@@ -8,15 +9,16 @@ pub(all) enum RetentionLimit {
   StringBytes
   TotalStringBytes
   Stages
-} derive(Eq, Debug)
+}
 
 ///|
 /// Retained sizes, not parsing work performed by a later reuse.
+#derive(Eq, Debug)
 pub(all) struct ProgramUsage {
   source : @source.ParseUsage
   tree : @wire.AdmissionUsage
-  stages : Int
-} derive(Eq, Debug)
+  stages : Int32
+}
 
 ///|
 pub fn program_usage(program : Program) -> ProgramUsage {

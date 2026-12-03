@@ -207,7 +207,7 @@ fn NativeClientEffectSourceWork::require_preparation_start(
 ///|
 pub fn NativeClientEffectSourceWork::execute_task(
   self : NativeClientEffectSourceWork,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   match self.require_current() {
     Ok(_) => {

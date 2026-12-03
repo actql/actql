@@ -206,7 +206,7 @@ test "exact saved material skips the fresh hash only after every canonical row p
   let cid = client_task_material_original_cid(wire).unwrap()
   let keys = [key + ":0", key + ":1", key + ":2", key + ":3"]
   let reads : Array[String] = []
-  let hashed : Array[Int] = []
+  let hashed : Array[Int32] = []
   let digest = (bytes : Bytes) => {
     hashed.push(bytes.length())
     @sha.hex(bytes)

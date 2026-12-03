@@ -9,7 +9,7 @@ priv struct NativeLocalEffectValuesPolicySelection {
 ///|
 fn NativeLocalEffectValuesPolicySelection::current(
   self : NativeLocalEffectValuesPolicySelection,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Bool {
   local_run_policy_selected(self.host, self.file.name, capture~) is Ok(current) &&
   current.body == self.file.body
@@ -52,8 +52,8 @@ fn NativeLocalHostConnection::select_effect_values_policy_originals(
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
   run_file : String,
-  reads? : NativeClientJournalReadAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[
   (String, NativeLocalEffectValuesPolicySelection?),
   NativeClientRunJournalIssue,

@@ -6,7 +6,7 @@ fn correlated_unnest_seed() -> String {
 }
 
 ///|
-fn correlated_unnest_context() -> Context {
+fn correlated_unnest_context() -> @query_program.Context {
   {
     ..fixture_context(),
     inputs: [
@@ -37,7 +37,7 @@ test "correlated UNNEST preserves the explicit predicate order and LIMIT" {
     @check.check_parsed(expected, check_environment(), None, check_limits())
     is Checked(_),
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT p.id, element, position FROM parents p CROSS JOIN UNNEST(p.items) element WITH OFFSET position WHERE element IS NOT NULL ORDER BY p.id, position LIMIT 2",
       syntax_limits(),
@@ -75,7 +75,7 @@ test "correlated UNNEST retains parent slots in an independently checked Program
       "SELECT `p`.id, `element`, `position` FROM `parents` AS `p` CROSS JOIN UNNEST(`p`.items) `element` WITH OFFSET `position` ORDER BY `p`.id, `position`",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let actual = compile(
+    let actual = @query_program.compile(
       query,
       correlated_unnest_context(),
       construction_limits(),
@@ -95,7 +95,7 @@ test "correlated UNNEST retains original arrays and immutable Pipe ranges" {
       "SELECT p.id, p.items, element, position FROM parents p CROSS JOIN UNNEST(p.items) element WITH OFFSET position ORDER BY p.id, position",
       "FROM parents p |> SET items = [9] |> CROSS JOIN UNNEST(p.items) element WITH OFFSET position |> SELECT p.id, p.items, element, position |> ORDER BY p.id, position",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       correlated_unnest_context(),
       construction_limits(),
@@ -109,7 +109,7 @@ test "correlated UNNEST retains original arrays and immutable Pipe ranges" {
       is Checked(_),
     )
   }
-  let parent_star = compile(
+  let parent_star = @query_program.compile(
     @query.parse_query(
       "SELECT p.*, element, position FROM parents p CROSS JOIN UNNEST(p.items) element WITH OFFSET position ORDER BY p.id, position",
       syntax_limits(),
@@ -140,7 +140,7 @@ test "correlated UNNEST keeps both closed object receivers" {
       max_text_bytes: 10000,
     },
   ).unwrap()
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT l AS original, r AS matched, l.id AS left_id, r.id AS right_id FROM UNNEST(@left) l CROSS JOIN UNNEST(@right) r",
       syntax_limits(),
@@ -182,7 +182,7 @@ test "correlated UNNEST rejects stale ranges and duplicate element aliases" {
         "offset",
       ),
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       correlated_unnest_context(),
       construction_limits(),
@@ -205,7 +205,7 @@ test "correlated UNNEST rejects stale ranges and duplicate element aliases" {
 
 ///|
 test "correlated UNNEST follows a checked ordinary JOIN without a second executor" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT p.id, element, position FROM parents p JOIN parents q ON p.id = q.id MAX_OUTPUT_ROWS 10 CROSS JOIN UNNEST(p.items) element WITH OFFSET position ORDER BY p.id, position",
       syntax_limits(),

@@ -9,11 +9,12 @@ pub struct ClientProjectLocalFiles {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectLocalFilesIssue {
   InvalidLocalFilesConnection
   LocalFilesVersionUnavailable
   CsvTable(@row_host.LocalCsvTableIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn client_project_local_files_issue_code(
@@ -31,9 +32,9 @@ pub fn client_project_local_files_issue_code(
 /// Validate all selected table declarations before returning any member.
 pub fn ClientProjectConnections::local_files(
   self : Self,
-  index : Int,
-  max_path_bytes : Int,
-  max_depth : Int,
+  index : Int32,
+  max_path_bytes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientProjectLocalFiles, ClientProjectLocalFilesIssue] {
   guard self.at(index) is Some((connection, "local", wire)) else {
     return Err(InvalidLocalFilesConnection)
@@ -55,9 +56,9 @@ pub fn ClientProjectConnections::local_files(
 /// This route accepts file views and CSV tables; each table must be supported.
 pub fn[E] ClientProjectConnections::funded_local_files(
   self : Self,
-  index : Int,
-  max_path_bytes : Int,
-  max_depth : Int,
+  index : Int32,
+  max_path_bytes : Int32,
+  max_depth : Int32,
   grow : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   issue : (ClientProjectLocalFilesIssue) -> E,
 ) -> Result[ClientProjectLocalFiles, E] {
@@ -89,8 +90,8 @@ pub fn[E] ClientProjectConnections::funded_local_files(
 fn[E] project_local_files_from_entry(
   connection : String,
   wire : String,
-  max_path_bytes : Int,
-  max_depth : Int,
+  max_path_bytes : Int32,
+  max_depth : Int32,
   csv_only~ : Bool,
   table_funding~ : (@decode.Cursor) -> Result[Unit, E],
   issue~ : (ClientProjectLocalFilesIssue) -> E,

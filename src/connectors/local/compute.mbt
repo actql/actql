@@ -84,7 +84,7 @@ pub fn local_fixed_compute_candidate(
   sequence : @execution.GeneratedSequence,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[
   @connector.PreparedCompute[@execution.GeneratedSequence],
   @connector.FixedComputeIssue,
@@ -124,8 +124,8 @@ pub fn[T] local_managed_fixed_compute_candidate(
   sequence : @execution.GeneratedSequence,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
-  max_entries : Int,
-  provider_supported? : Bool = false,
+  max_entries : Int32,
+  provider_supported~ : Bool = false,
 ) -> Result[
   @connector.PreparedManagedCompute[T, @execution.GeneratedSequence],
   @connector.FixedComputeIssue,
@@ -334,15 +334,15 @@ pub fn local_managed_sequence_supported(
 /// the same constrained sequence.
 pub fn constrain_local_managed_sequence(
   sequence : @execution.GeneratedSequence,
-  join_output_ceilings? : Array[(Int, Int64)] = [],
-  expansion_output_ceilings? : Array[(Int, Int64)] = [],
-  session_output_ceilings? : Array[(Int, Int64)] = [],
-  interval_search_ceilings? : Array[(Int, Int64)] = [],
-  asof_search_ceilings? : Array[(Int, Int64)] = [],
-  sequence_match_ceilings? : Array[(Int, Int64, Int64)] = [],
-  aggregate_output_ceilings? : Array[@connector.AggregateOutputCeiling] = [],
-  analytic_envelopes? : Array[@connector.AnalyticEnvelope] = [],
-  numeric? : @execution.NumericAggregateExecution? = None,
+  join_output_ceilings~ : Array[(Int32, Int64)] = [],
+  expansion_output_ceilings~ : Array[(Int32, Int64)] = [],
+  session_output_ceilings~ : Array[(Int32, Int64)] = [],
+  interval_search_ceilings~ : Array[(Int32, Int64)] = [],
+  asof_search_ceilings~ : Array[(Int32, Int64)] = [],
+  sequence_match_ceilings~ : Array[(Int32, Int64, Int64)] = [],
+  aggregate_output_ceilings~ : Array[@connector.AggregateOutputCeiling] = [],
+  analytic_envelopes~ : Array[@connector.AnalyticEnvelope] = [],
+  numeric~ : @execution.NumericAggregateExecution? = None,
 ) -> Result[@execution.GeneratedSequence, @connector.FixedComputeIssue] {
   let mut constrained = sequence
   if numeric is Some(execution) {
@@ -442,8 +442,8 @@ pub fn prepare_local_compute_execution(
   prepared : @connector.PreparedCompute[@execution.GeneratedSequence],
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  join_output_ceiling? : (Int, Int64)? = None,
-  join_output_ceilings? : Array[(Int, Int64)] = [],
+  join_output_ceiling~ : (Int32, Int64)? = None,
+  join_output_ceilings~ : Array[(Int32, Int64)] = [],
 ) -> Result[@connector.SynchronousCompute, @connector.FixedComputeIssue] {
   guard @connector.fixed_compute_choice_payload(choice, prepared)
     is Some(sequence) else {
@@ -501,8 +501,8 @@ pub fn execute_local_fixed_compute(
   prepared : @connector.PreparedCompute[@execution.GeneratedSequence],
   limits : @execution.SequenceExecutionLimits,
   measurement~ : @execution.FixedInputGuardMeasureLimits,
-  join_output_ceiling? : (Int, Int64)? = None,
-  join_output_ceilings? : Array[(Int, Int64)] = [],
+  join_output_ceiling~ : (Int32, Int64)? = None,
+  join_output_ceilings~ : Array[(Int32, Int64)] = [],
   representations? : Array[@execution.CompletedOutput?],
 ) -> Result[@execution.CompletedSequence, @connector.FixedComputeIssue] {
   execute_local_fixed_compute_with_usage(
@@ -524,11 +524,11 @@ pub fn execute_local_fixed_compute_with_usage(
   prepared : @connector.PreparedCompute[@execution.GeneratedSequence],
   limits : @execution.SequenceExecutionLimits,
   measurement~ : @execution.FixedInputGuardMeasureLimits,
-  join_output_ceiling? : (Int, Int64)? = None,
-  join_output_ceilings? : Array[(Int, Int64)] = [],
+  join_output_ceiling~ : (Int32, Int64)? = None,
+  join_output_ceilings~ : Array[(Int32, Int64)] = [],
   representations? : Array[@execution.CompletedOutput?],
 ) -> Result[
-  (@execution.CompletedSequence, (Int, Int, Int)),
+  (@execution.CompletedSequence, (Int32, Int32, Int32)),
   @connector.FixedComputeIssue,
 ] {
   guard @connector.fixed_compute_choice_payload(choice, prepared)

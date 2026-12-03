@@ -12,20 +12,21 @@ pub fn collection(Steps) -> @pipeline_parameters.Collected
 
 pub fn emit(Steps, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn prepare(@pipeline_parameters.Collected, max_work~ : Int) -> Result[Steps, Issue]
+pub fn prepare(@pipeline_parameters.Collected, max_work~ : Int32) -> Result[Steps, Issue]
 
-pub fn work(Steps) -> Int
+pub fn work(Steps) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   WorkLimit
   InvalidOrigin
   NonCanonicalText
   InvalidNumber
-} derive(Eq, @debug.Debug)
+}
 
 type Steps
 

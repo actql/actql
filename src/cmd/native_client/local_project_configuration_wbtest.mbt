@@ -1025,7 +1025,7 @@ test "Native Project Mock nested registry keeps original path bases and retires 
 ///|
 fn native_project_mock_model_fixture(
   name : String,
-  operation? : String = "check",
+  operation~ : String = "check",
 ) -> LocalProjectMockDeclarations raise {
   let directory = @env.get_env_var(
       "ACTQL_TEST_NATIVE_PROJECT_CONFIGURATION_ROOT",

@@ -41,14 +41,14 @@ test "Parameter default body inventories original nested builders and Decimal ba
   let mut peak_children = 0
   let mut completed = None
   for _ in 0..<1000 {
-    peak_frames = Int::max(peak_frames, original.frames.length())
+    peak_frames = Int32::max(peak_frames, original.frames.length())
     for frame in original.frames {
       match frame {
         TypedObjectInput(object, _)
         | TypedObjectFind(object, _, _, _, _, _)
         | TypedObjectNames(object, _)
         | TypedObjectNext(object, _, _) =>
-          peak_children = Int::max(peak_children, object.children.length())
+          peak_children = Int32::max(peak_children, object.children.length())
         _ => ()
       }
     }

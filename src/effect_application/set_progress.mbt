@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectItemProgress {
   ItemUnattempted
   ItemSending
@@ -6,13 +7,14 @@ pub(all) enum EffectItemProgress {
   ItemAccepted
   ItemFailed
   ItemUnknown
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectItemFailurePolicy {
   HaltMember
   ContinueMember
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct EffectMemberProgress {
@@ -22,26 +24,28 @@ pub(all) struct EffectMemberProgress {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectSetOutcome {
   SetRunning
   SetSucceeded
   SetFailed
   SetNeedsReconciliation
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectSetProgressIssue {
   InvalidLimits
   InvalidMember
   CapacityExceeded
   InvalidHistory
-  ForeignLedgerEntry(Int, Int)
-  ForeignPreviewRow(Int, Int)
-} derive(Eq, Debug)
+  ForeignLedgerEntry(Int32, Int32)
+  ForeignPreviewRow(Int32, Int32)
+}
 
 ///|
 pub(all) struct EffectSetFrontier {
-  ready : Array[(Int, Int)]
+  ready : Array[(Int32, Int32)]
   outcome : EffectSetOutcome
 }
 
@@ -53,9 +57,9 @@ pub(all) struct EffectSetFrontier {
 /// row of its member from starting, but does not suppress another member.
 pub fn effect_set_frontier(
   members : Array[EffectMemberProgress],
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[EffectSetFrontier, EffectSetProgressIssue] {
   if max_members < 1 ||
     max_members > 1000 ||
@@ -64,7 +68,7 @@ pub fn effect_set_frontier(
     members.length() > max_members {
     return Err(InvalidLimits)
   }
-  let ready : Array[(Int, Int)] = []
+  let ready : Array[(Int32, Int32)] = []
   let mut work = 0
   let mut rows = 0
   let mut any_sending = false
@@ -159,11 +163,11 @@ pub fn effect_set_frontier(
 ///|
 pub fn effect_set_frontier_from_codes(
   effect_ids : Array[String],
-  policies : Array[Int],
-  row_states : Array[Array[Int]],
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
+  policies : Array[Int32],
+  row_states : Array[Array[Int32]],
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[EffectSetFrontier, EffectSetProgressIssue] {
   if max_members < 1 ||
     max_rows < 0 ||
@@ -216,14 +220,14 @@ pub fn effect_set_frontier_from_codes(
 /// function never authorizes another physical send.
 fn effect_set_frontier_from_ledger_entries(
   effect_ids : Array[String],
-  policies : Array[Int],
+  policies : Array[Int32],
   locators : Array[Array[LogicalItemLocator]],
   expected_bases : Array[Array[EffectLedgerBasis]],
   heads : Array[Array[EffectLedgerEntry?]],
   active_owners : Array[Array[Bool]],
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[EffectSetFrontier, EffectSetProgressIssue] {
   if max_members < 1 ||
     max_rows < 0 ||
@@ -350,9 +354,9 @@ pub fn effect_set_frontier_from_preview_ledger_entries(
   expected_bases : Array[Array[EffectLedgerBasis]],
   heads : Array[Array[EffectLedgerEntry?]],
   active_owners : Array[Array[Bool]],
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[EffectSetFrontier, EffectSetProgressIssue] {
   let count = @publication.effect_preview_member_count(preview)
   if max_members < 1 ||
@@ -369,7 +373,7 @@ pub fn effect_set_frontier_from_preview_ledger_entries(
     return Err(InvalidLimits)
   }
   let effect_ids : Array[String] = []
-  let policies : Array[Int] = []
+  let policies : Array[Int32] = []
   let mut total_rows = 0
   let mut work = 0
   let preview_cid = @publication.effect_preview_semantic_identity(preview)
@@ -460,7 +464,7 @@ pub fn effect_set_frontier_from_preview_ledger_entries(
 }
 
 ///|
-pub fn effect_set_frontier_outcome_code(frontier : EffectSetFrontier) -> Int {
+pub fn effect_set_frontier_outcome_code(frontier : EffectSetFrontier) -> Int32 {
   match frontier.outcome {
     SetRunning => 0
     SetSucceeded => 1
@@ -470,15 +474,15 @@ pub fn effect_set_frontier_outcome_code(frontier : EffectSetFrontier) -> Int {
 }
 
 ///|
-pub fn effect_set_frontier_ready_count(frontier : EffectSetFrontier) -> Int {
+pub fn effect_set_frontier_ready_count(frontier : EffectSetFrontier) -> Int32 {
   frontier.ready.length()
 }
 
 ///|
 pub fn effect_set_frontier_ready_member(
   frontier : EffectSetFrontier,
-  index : Int,
-) -> Int {
+  index : Int32,
+) -> Int32 {
   if index < 0 || index >= frontier.ready.length() {
     return -1
   }
@@ -488,8 +492,8 @@ pub fn effect_set_frontier_ready_member(
 ///|
 pub fn effect_set_frontier_ready_row(
   frontier : EffectSetFrontier,
-  index : Int,
-) -> Int {
+  index : Int32,
+) -> Int32 {
   if index < 0 || index >= frontier.ready.length() {
     return -1
   }

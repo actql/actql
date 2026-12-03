@@ -12,6 +12,7 @@ pub struct TextRankCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TextRankResource {
   TokenUtf8Bytes
   TokensPerText
@@ -23,10 +24,10 @@ pub(all) enum TextRankResource {
   OutputOrderingWork
   ValueAndTemporaryBytes
   RetainedLexicalState
-} derive(Eq, Debug)
+}
 
 ///|
-pub fn text_rank_resource_count(check : TextRankCheck) -> Int {
+pub fn text_rank_resource_count(check : TextRankCheck) -> Int32 {
   match check.rule {
     ResolveTokenizerAndNormalizedTextCeilings => 4
     ResolveStatisticsScoringAndOutputResources => 6
@@ -37,7 +38,7 @@ pub fn text_rank_resource_count(check : TextRankCheck) -> Int {
 ///|
 pub fn text_rank_resource_at(
   check : TextRankCheck,
-  index : Int,
+  index : Int32,
 ) -> TextRankResource? {
   match (check.rule, index) {
     (ResolveTokenizerAndNormalizedTextCeilings, 0) => Some(TokenUtf8Bytes)

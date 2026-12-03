@@ -26,7 +26,7 @@ test "staged check and Catalog continuation retain the original Source and compl
       evidence,
       limits,
       source_preparation=Some(source),
-    ).unwrap()
+    )
     // The captured binder result, not this now-invalid registration array,
     // continues through every real semantic entrance below.
     let original_sources = evidence[0].sources
@@ -132,7 +132,7 @@ test "Request-stage original supplied binding reuses fitting values and replaces
       evidence,
       limits,
       source_preparation=Some(source),
-    ).unwrap()
+    )
     let prelude = @program_check.observe_parsed_check_prelude(original).0.unwrap()
     let registry = @program_check.observe_parsed_check_registry(
       @program_check.prepare_parsed_catalog_input(prelude).unwrap(),

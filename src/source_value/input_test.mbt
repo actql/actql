@@ -8,7 +8,11 @@ test "strict UTF8 rejects overlong surrogate truncated and out of range sequence
   for bytes in bad {
     for prefix in [b"", b"\xef\xbb\xbf", b" \"\xc3\xa9"] {
       let input = prefix + bytes
-      guard parse_json_bytes(input, limits(), source_path="bad.json")
+      guard @source_value.parse_json_bytes(
+          input,
+          limits(),
+          source_path="bad.json",
+        )
         is Err(error) else {
         fail("expected malformed UTF8")
       }
@@ -29,7 +33,7 @@ test "UTF8 scalar endpoints and literal replacement character remain valid" {
     ] {
     let source = "\"" + text + "\""
     let bytes = @utf8.encode(source)
-    guard parse_json_bytes(bytes, limits(bytes=bytes.length())).unwrap().value
+    guard @source_value.parse_json_bytes(bytes, limits(bytes=bytes.length())).unwrap().value
       is String(actual) else {
       fail("expected string")
     }
@@ -42,12 +46,15 @@ test "one leading BOM is accepted without hiding extra BOMs or later documents" 
   let source = "\ufeff \r\n{\"a\":1}"
   assert_true(parsed(source).value is Object(_))
   assert_true(
-    parse_json_bytes(@utf8.encode(source), limits()).unwrap().value is Object(_),
+    @source_value.parse_json_bytes(@utf8.encode(source), limits()).unwrap().value
+    is Object(_),
   )
   for
     text in ["\ufeff\ufeff{}", " \ufeff{}", "{}\ufeff", "\ufeff", "\ufeff{} {}"] {
-    assert_true(parse_json(text, limits()) is Err(_))
-    assert_true(parse_json_bytes(@utf8.encode(text), limits()) is Err(_))
+    assert_true(@source_value.parse_json(text, limits()) is Err(_))
+    assert_true(
+      @source_value.parse_json_bytes(@utf8.encode(text), limits()) is Err(_),
+    )
   }
   assert_true(parsed("\"\ufeff\"").value is String("\ufeff"))
 }
@@ -58,14 +65,15 @@ test "input preflight has explicit size encoding and setting precedence" {
   let low = String::from_array([(0xdc00).unsafe_to_char()])
   for malformed in [high, low] {
     let source = "a😀" + malformed
-    guard parse_json(source, limits()) is Err(error) else {
+    guard @source_value.parse_json(source, limits()) is Err(error) else {
       fail("expected invalid UTF16")
     }
     assert_eq(error.issue, InvalidUtf16)
     assert_eq(error.location, Utf16Offset(3))
     assert_eq(error.path, None)
     assert_true(
-      parse_json(source, limits(bytes=0)) is Err({ issue: InputLimit, .. }),
+      @source_value.parse_json(source, limits(bytes=0))
+      is Err({ issue: InputLimit, .. }),
     )
   }
   for
@@ -75,20 +83,26 @@ test "input preflight has explicit size encoding and setting precedence" {
       limits(nodes=-1),
       limits(depth=-1),
     ] {
-    assert_true(parse_json(high, bound) is Err({ issue: InvalidLimits, .. }))
     assert_true(
-      parse_json_bytes(b"\xff", bound) is Err({ issue: InvalidLimits, .. }),
+      @source_value.parse_json(high, bound) is Err({ issue: InvalidLimits, .. }),
+    )
+    assert_true(
+      @source_value.parse_json_bytes(b"\xff", bound)
+      is Err({ issue: InvalidLimits, .. }),
     )
   }
   assert_true(
-    parse_json_bytes(b"\xff", limits(bytes=0)) is Err({ issue: InputLimit, .. }),
+    @source_value.parse_json_bytes(b"\xff", limits(bytes=0))
+    is Err({ issue: InputLimit, .. }),
   )
-  assert_true(parse_json("0", limits(bytes=2147483646)) is Ok(_))
+  assert_true(@source_value.parse_json("0", limits(bytes=2147483646)) is Ok(_))
   // Preflight examines the whole encoding before JSON grammar.
   assert_true(
-    parse_json_bytes(b"?\xff", limits()) is Err({ issue: InvalidUtf8, .. }),
+    @source_value.parse_json_bytes(b"?\xff", limits())
+    is Err({ issue: InvalidUtf8, .. }),
   )
   assert_true(
-    parse_json("?" + high, limits()) is Err({ issue: InvalidUtf16, .. }),
+    @source_value.parse_json("?" + high, limits())
+    is Err({ issue: InvalidUtf16, .. }),
   )
 }

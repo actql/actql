@@ -1,10 +1,11 @@
 ///|
 /// The selected contract's read authority, not a current permission grant.
+#derive(Eq, Debug)
 pub(all) enum SourceReadAuthority {
   ReadMetadata
   ReadContent
   ReadBinary
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_source_authority(

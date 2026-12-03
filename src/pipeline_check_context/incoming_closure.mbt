@@ -2,24 +2,24 @@
 pub enum IncomingClosureIssue {
   InvalidLimits
   BudgetExceeded
-  UnresolvedReceipt(Int)
-  UnresolvedSuccessContracts(Int)
-  InvalidOccurrence(Int)
+  UnresolvedReceipt(Int32)
+  UnresolvedSuccessContracts(Int32)
+  InvalidOccurrence(Int32)
 }
 
 ///|
 struct ProgramIncomingClosure {
   owner : ProgramIncomingLinks
   checks : Array[IncomingExecutionCheck]
-  work : Int
+  work : Int32
 }
 
 ///|
 /// Close activation-check bindings, not import identities or observed results.
 pub fn close_program_incoming(
   owner : ProgramIncomingLinks,
-  max_work : Int,
-  max_requirements : Int,
+  max_work : Int32,
+  max_requirements : Int32,
 ) -> Result[ProgramIncomingClosure, IncomingClosureIssue] {
   if max_work < 0 || max_requirements < 0 {
     return Err(InvalidLimits)
@@ -76,19 +76,19 @@ pub fn incoming_closure_owner(
 }
 
 ///|
-pub fn incoming_closure_count(v : ProgramIncomingClosure) -> Int {
+pub fn incoming_closure_count(v : ProgramIncomingClosure) -> Int32 {
   v.checks.length()
 }
 
 ///|
 pub fn incoming_closure_at(
   v : ProgramIncomingClosure,
-  index : Int,
+  index : Int32,
 ) -> IncomingExecutionCheck? {
   v.checks.get(index)
 }
 
 ///|
-pub fn incoming_closure_work(v : ProgramIncomingClosure) -> Int {
+pub fn incoming_closure_work(v : ProgramIncomingClosure) -> Int32 {
   v.work
 }

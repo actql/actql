@@ -1,13 +1,13 @@
 ///|
 fn pull_request_fields_fixture(
   replacements : Array[(String, Json)],
-  omitted? : String = "",
+  omitted~ : String = "",
 ) -> @decode.ObjectView {
   let values : Map[String, Json] = {
-    "baseRefName": "main".to_json(),
-    "headRefName": "feature/original".to_json(),
-    "isDraft": false.to_json(),
-    "mergeable": "UNKNOWN".to_json(),
+    "baseRefName": Json("main"),
+    "headRefName": Json("feature/original"),
+    "isDraft": Json(false),
+    "mergeable": Json("UNKNOWN"),
     "mergedAt": Json::null(),
     "mergedBy": Json::null(),
     "reviewDecision": Json::null(),
@@ -48,13 +48,13 @@ test "PullRequest fixed request preserves native state and repository variables 
       labels: [" é ", "none", "2"],
     }).unwrap()
     let expected : Json = {
-      "query": pull_requests_query.to_json(),
+      "query": Json(pull_requests_query),
       "variables": {
-        "id": "R_A".to_json(),
-        "first": (17).to_json(),
-        "after": "original-cursor".to_json(),
-        "states": [native.to_json()],
-        "labels": [" é ".to_json(), "none".to_json(), "2".to_json()],
+        "id": Json("R_A"),
+        "first": Json(17),
+        "after": Json("original-cursor"),
+        "states": [Json(native)],
+        "labels": [Json(" é "), Json("none"), Json("2")],
       },
     }
     assert_eq(wire, expected.stringify())
@@ -87,9 +87,9 @@ test "PullRequest fixed request preserves native state and repository variables 
 test "PullRequest native fields retain exact ref names and undecided observations" {
   let fields = graphql_pull_request_fields(
     pull_request_fields_fixture([
-      ("baseRefName", "release/\u{65E5}\u{672C}".to_json()),
-      ("headRefName", "e\u0301/original".to_json()),
-      ("isDraft", true.to_json()),
+      ("baseRefName", Json("release/\u{65E5}\u{672C}")),
+      ("headRefName", Json("e\u0301/original")),
+      ("isDraft", Json(true)),
     ]),
   ).unwrap()
   assert_eq(fields, {
@@ -113,7 +113,7 @@ test "PullRequest mergeability and review enums have explicit closed corresponde
     ] {
     assert_eq(
       graphql_pull_request_fields(
-        pull_request_fields_fixture([("mergeable", native.to_json())]),
+        pull_request_fields_fixture([("mergeable", Json(native))]),
       ).unwrap().mergeable,
       expected,
     )
@@ -126,7 +126,7 @@ test "PullRequest mergeability and review enums have explicit closed corresponde
     ] {
     assert_eq(
       graphql_pull_request_fields(
-        pull_request_fields_fixture([("reviewDecision", native.to_json())]),
+        pull_request_fields_fixture([("reviewDecision", Json(native))]),
       ).unwrap().review_decision,
       Some(expected),
     )
@@ -135,11 +135,11 @@ test "PullRequest mergeability and review enums have explicit closed corresponde
 
 ///|
 test "PullRequest observed merge actor and time stay separate from authority" {
-  let actor : Json = { "login": "bot[bot]".to_json() }
+  let actor : Json = { "login": Json("bot[bot]") }
   let fields = graphql_pull_request_fields(
     pull_request_fields_fixture([
       ("mergedBy", actor),
-      ("mergedAt", "2026-10-19T01:02:03Z".to_json()),
+      ("mergedAt", Json("2026-10-19T01:02:03Z")),
     ]),
   ).unwrap()
   assert_eq(fields.merged_by, Some("bot[bot]"))
@@ -161,14 +161,14 @@ test "PullRequest malformed requested fields refuse instead of becoming SQL null
   for
     (name, value) in [
       ("baseRefName", Json::null()),
-      ("headRefName", (7).to_json()),
-      ("isDraft", "false".to_json()),
-      ("mergeable", "false".to_json()),
+      ("headRefName", Json(7)),
+      ("isDraft", Json("false")),
+      ("mergeable", Json("false")),
       ("mergeable", Json::null()),
-      ("mergedAt", "yesterday".to_json()),
-      ("mergedBy", "octo".to_json()),
+      ("mergedAt", Json("yesterday")),
+      ("mergedBy", Json("octo")),
       ("mergedBy", Json::object({})),
-      ("reviewDecision", "APPROVED_FUTURE".to_json()),
+      ("reviewDecision", Json("APPROVED_FUTURE")),
     ] {
     assert_true(
       graphql_pull_request_fields(pull_request_fields_fixture([(name, value)]))
@@ -182,12 +182,13 @@ fn graphql_pull_request_fixture(
   state : String,
   fields : Array[(String, String)],
 ) -> String {
-  let common = graphql_issue(
-    1,
-    [("state", state.to_json().stringify()), ..fields],
-  ).replace_all(old="\"stateReason\":null,", new="")
+  let common = graphql_issue(1, [("state", Json(state).stringify()), ..fields]).replace_all(
+    old="\"stateReason\":null,",
+    new="",
+  )
   let native = "\"__typename\":\"PullRequest\",\"baseRefName\":\"main\",\"headRefName\":\"deleted/original\",\"isDraft\":false,\"mergeable\":\"UNKNOWN\",\"mergedAt\":null,\"mergedBy\":null,\"reviewDecision\":null,"
-  (native + common.view(start_offset=1).to_owned()) |> fn(row) { "{" + row }
+  let fields = common.unsafe_view(start=1, end=common.length()).to_owned()
+  "{" + (native + fields)
 }
 
 ///|
@@ -305,7 +306,7 @@ test "PullRequest page keeps the original repository and pagination refusal boun
 }
 
 ///|
-fn pull_request_nested_read(max_pages? : Int = 4) -> PullRequestPageRead {
+fn pull_request_nested_read(max_pages~ : Int32 = 4) -> PullRequestPageRead {
   let body = pull_request_outer_fixture(
     graphql_pull_request_fixture("MERGED", [
       ("assignees", field_connection("assignees", ["a"], 3, Some("A0"))),
@@ -326,7 +327,7 @@ fn pull_request_nested_read(max_pages? : Int = 4) -> PullRequestPageRead {
 fn pull_request_field_response(
   field : String,
   values : Array[String],
-  total : Int,
+  total : Int32,
   after : String?,
 ) -> String {
   field_response(field, values, total, after)

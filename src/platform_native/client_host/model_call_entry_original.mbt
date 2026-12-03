@@ -5,11 +5,11 @@
 // construction allowance; a disk quota cannot fund these live constructors.
 fn NativeLocalJournalCapture::prepare_model_entry_construction(
   self : NativeLocalJournalCapture,
-  output_bytes : Int?,
-  nodes? : Int = 16,
-  depth? : Int = 2,
-  additional? : (Int, Int, Int)? = None,
-  additional_controls? : @execution.PreparationRepresentationUnits? = None,
+  output_bytes : Int32?,
+  nodes~ : Int32 = 16,
+  depth~ : Int32 = 2,
+  additional~ : (Int32, Int32, Int32)? = None,
+  additional_controls~ : @execution.PreparationRepresentationUnits? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.closing &&
     self.original_resources is Some(original) &&
@@ -85,12 +85,12 @@ fn NativeLocalJournalCapture::prepare_model_entry_construction(
 fn native_model_entry_body(
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  slot : Int,
+  slot : Int32,
   call : @publication.RunEvidenceValue,
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
-  maximum : Int,
-  dependency? : NativeModelEntryDependency? = None,
+  maximum : Int32,
+  dependency~ : NativeModelEntryDependency? = None,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   guard native_model_entry_dependency_geometry(dependency)
     is Some((_, nodes, depth)) else {

@@ -1,15 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationFillIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  InvalidFill(Int)
+  ForeignOwner(Int32)
+  InvalidFill(Int32)
   Scalar(OperationScalarIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct OperationFillResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   pivot : @relation.CheckedPivot
   parameter : @parameter.BoundParameter
@@ -21,7 +22,7 @@ struct ProgramOperationFills {
   requirements : ProgramOperationRequirements
   frames : ProgramOperationFrames
   entries : Array[OperationFillResolution]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -61,8 +62,8 @@ fn fill_contract_cost(
 /// coercion. The source declaration and pivot must belong to the owned Program.
 pub fn check_program_operation_fills(
   frames : ProgramOperationFrames,
-  max_work : Int,
-  max_resolutions : Int,
+  max_work : Int32,
+  max_resolutions : Int32,
 ) -> Result[ProgramOperationFills, OperationFillIssue] {
   if max_work < 0 || max_resolutions < 0 {
     return Err(InvalidLimits)
@@ -159,19 +160,19 @@ pub fn operation_fills_frames(
 }
 
 ///|
-pub fn operation_fills_count(v : ProgramOperationFills) -> Int {
+pub fn operation_fills_count(v : ProgramOperationFills) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_fill_at(
   v : ProgramOperationFills,
-  index : Int,
+  index : Int32,
 ) -> OperationFillResolution? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_fills_work(v : ProgramOperationFills) -> Int {
+pub fn operation_fills_work(v : ProgramOperationFills) -> Int32 {
   v.work
 }

@@ -1,23 +1,26 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   Bucket
   Series
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarUnit {
   Day
   Week
   Month
   Quarter
   Year
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WeekStart {
   Monday
   Sunday
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum Endpoint {
@@ -32,6 +35,7 @@ pub enum Input {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -45,7 +49,7 @@ pub(all) enum IssueKind {
   UnknownParameter(String)
   IncompatibleParameter(String)
   ReversedRange
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -56,17 +60,17 @@ pub struct Issue {
 
 ///|
 pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
 ///|

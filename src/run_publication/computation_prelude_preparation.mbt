@@ -5,24 +5,24 @@ priv enum ComputationPreludeContinuation {
   Observation
   Manifest
   Results
-  Source(Int)
+  Source(Int32)
   Capture
 }
 
 ///|
 priv enum ComputationPreludePhase {
   Begin
-  Root(PublicationRootPreparation)
+  Root(PublicationRootPreparation[Array[PublicationContract]])
   Receipt
-  Programs(Int)
+  Programs(Int32)
   Prepared
   Check(
     EvidenceStreamPreparation,
     ComputationPreludeContinuation,
-    RunEvidenceChainIssue
+    RunEvidenceChainIssue,
   )
-  Sources(Int)
-  External(Int, Int, Bool)
+  Sources(Int32)
+  External(Int32, Int32, Bool)
   Capture
   Done
 }
@@ -32,7 +32,7 @@ priv enum ComputationPreludePhase {
 /// physical custody remain with the caller; this owner retains traversal only.
 priv struct ComputationPreludePreparation {
   mut inputs : ComputationEvidenceInputs?
-  max_workspace : Int
+  max_workspace : Int32
   mut phase : ComputationPreludePhase
   mut prepared : @json.CanonicalValue?
   mut authorization : @json.CanonicalValue?
@@ -43,16 +43,16 @@ priv struct ComputationPreludePreparation {
   mut context : @json.CanonicalValue?
   mut program : String?
   mut models : Array[String]
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
 }
 
 ///|
 fn start_computation_prelude(
   inputs : ComputationEvidenceInputs,
-  max_workspace : Int,
-  after_root? : Bool = false,
+  max_workspace : Int32,
+  after_root~ : Bool = false,
 ) -> ComputationPreludePreparation {
   {
     inputs: Some(inputs),
@@ -285,7 +285,7 @@ fn ComputationPreludePreparation::step(
       match child.advance(1) {
         Err(issue) => return Err(issue)
         Ok((done, _)) => {
-          self.peak = Int::max(self.peak, self.live + child.peak)
+          self.peak = Int32::max(self.peak, self.live + child.peak)
           if done {
             child.cancel()
             self.phase = Receipt
@@ -374,7 +374,7 @@ fn ComputationPreludePreparation::step(
       match child.advance(1) {
         Err(_) => return Err(issue)
         Ok((done, _)) => {
-          self.peak = Int::max(self.peak, self.live + child.peak)
+          self.peak = Int32::max(self.peak, self.live + child.peak)
           if done {
             if !child.finish().unwrap() {
               return Err(issue)
@@ -435,7 +435,7 @@ fn ComputationPreludePreparation::step(
               return Err(EvidenceEncoding)
             }
             self.live += 1
-            self.peak = Int::max(self.peak, self.live)
+            self.peak = Int32::max(self.peak, self.live)
             self.models.push(identity)
             self.phase = External(index + 1, source, matches)
           }
@@ -492,8 +492,8 @@ fn computation_prelude_program_identity(
 ///|
 fn ComputationPreludePreparation::advance(
   self : ComputationPreludePreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), RunEvidenceChainIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), RunEvidenceChainIssue] {
   if self.closed || quantum < 1 {
     return Err(EvidenceEncoding)
   }

@@ -1,7 +1,7 @@
 ///|
 test "reference constructor and returned ownership use generated routes and independent fixed counts" {
   assert_eq(
-    catalog_reference_construction_extent({
+    @check_environment.catalog_reference_construction_extent({
       catalogs: 1,
       members: 0,
       member_nodes: 0,
@@ -15,14 +15,14 @@ test "reference constructor and returned ownership use generated routes and inde
       owned_wire_bytes: 0L,
     }),
   )
-  let small = CatalogReferenceGeometry::{
+  let small = @check_environment.CatalogReferenceGeometry::{
     catalogs: 1,
     members: 2,
     member_nodes: 8,
     max_member_nodes: 4,
   }
   assert_eq(
-    catalog_reference_construction_extent(small),
+    @check_environment.catalog_reference_construction_extent(small),
     Some({
       record_headers: 284L,
       reference_slots: 980L,
@@ -32,7 +32,7 @@ test "reference constructor and returned ownership use generated routes and inde
     }),
   )
   assert_eq(
-    catalog_reference_retained_extent(small),
+    @check_environment.catalog_reference_retained_extent(small),
     Some({
       record_headers: 40L,
       reference_slots: 115L,
@@ -42,18 +42,28 @@ test "reference constructor and returned ownership use generated routes and inde
     }),
   )
   assert_true(
-    catalog_reference_construction_extent({ ..small, member_nodes: -1, })
+    @check_environment.catalog_reference_construction_extent({
+      ..small,
+      member_nodes: -1,
+    })
     is None,
   )
   assert_true(
-    catalog_reference_construction_extent({ ..small, max_member_nodes: 9, })
+    @check_environment.catalog_reference_construction_extent({
+      ..small,
+      max_member_nodes: 9,
+    })
     is None,
   )
   assert_true(
-    catalog_reference_construction_extent({ ..small, members: 0, }) is None,
+    @check_environment.catalog_reference_construction_extent({
+      ..small,
+      members: 0,
+    })
+    is None,
   )
   assert_true(
-    catalog_reference_construction_extent({
+    @check_environment.catalog_reference_construction_extent({
       catalogs: 2147483647,
       members: 2147483647,
       member_nodes: 2147483647,
@@ -66,38 +76,46 @@ test "reference constructor and returned ownership use generated routes and inde
 ///|
 test "actual reference observer retains repeated roles and original one-short partial charges" {
   let contents = reference_fixture(view_count=3, modes=10)
-  let geometry = observe_reference_construction_geometry(contents)
+  let geometry = @check_environment.observe_reference_construction_geometry(
+    contents,
+  )
   assert_eq(geometry.catalogs, 1)
   assert_eq(geometry.members, 4)
-  let (result, work) = observe_catalog_references(contents, reference_caps())
+  let (result, work) = @check_environment.observe_catalog_references(
+    contents,
+    reference_caps(),
+  )
   let references = result.unwrap()
-  assert_eq(reference_usage(references), (work, 126))
+  assert_eq(@check_environment.reference_usage(references), (work, 126))
   assert_true(126 <= geometry.member_nodes / 4)
-  assert_eq(reference_construction_observation_work(contents), 8L)
-  let (short, charged) = observe_catalog_references(contents, {
-    max_work: work - 1,
-    max_references: 126,
-  })
+  assert_eq(
+    @check_environment.reference_construction_observation_work(contents),
+    8L,
+  )
+  let (short, charged) = @check_environment.observe_catalog_references(
+    contents,
+    { max_work: work - 1, max_references: 126, },
+  )
   assert_true(short is Err(issue) && issue.kind == WorkLimit)
   assert_eq(charged, work - 1)
   assert_true(
-    check_catalog_references(contents, {
+    @check_environment.check_catalog_references(contents, {
       max_work: work - 1,
       max_references: 126,
     })
     is Err(issue) &&
     issue.kind == WorkLimit,
   )
-  let (limited, charged) = observe_catalog_references(contents, {
-    max_work: work,
-    max_references: 125,
-  })
+  let (limited, charged) = @check_environment.observe_catalog_references(
+    contents,
+    { max_work: work, max_references: 125, },
+  )
   assert_true(limited is Err(issue) && issue.kind == ReferenceLimit)
   assert_true(charged > 0 && charged < work)
-  let (invalid, charged) = observe_catalog_references(contents, {
-    max_work: -1,
-    max_references: 126,
-  })
+  let (invalid, charged) = @check_environment.observe_catalog_references(
+    contents,
+    { max_work: -1, max_references: 126, },
+  )
   assert_true(invalid is Err(issue) && issue.kind == InvalidLimits)
   assert_eq(charged, 0)
 }
@@ -105,7 +123,7 @@ test "actual reference observer retains repeated roles and original one-short pa
 ///|
 test "data-policy inventory retains unused bodies and exact output ownership without text copies" {
   assert_eq(
-    data_policy_construction_extent({
+    @check_environment.data_policy_construction_extent({
       envelopes: 1,
       policies: 1,
       references: 1,
@@ -120,7 +138,7 @@ test "data-policy inventory retains unused bodies and exact output ownership wit
     }),
   )
   assert_eq(
-    data_policy_retained_extent({
+    @check_environment.data_policy_retained_extent({
       envelopes: 1,
       policies: 1,
       references: 1,
@@ -140,50 +158,76 @@ test "data-policy inventory retains unused bodies and exact output ownership wit
     unused_policy=Some(body),
     view_count=3,
   )
-  let references = observe_catalog_references(contents, reference_caps()).0.unwrap()
-  let geometry = observe_data_policy_construction_geometry(references)
+  let references = @check_environment.observe_catalog_references(
+    contents,
+    reference_caps(),
+  ).0.unwrap()
+  let geometry = @check_environment.observe_data_policy_construction_geometry(
+    references,
+  )
   assert_eq(geometry.policies, 2)
   assert_eq(geometry.references, 45)
   assert_eq(geometry.policy_references, 3)
-  let (result, work) = observe_source_data_policies(references, policy_limits())
+  let (result, work) = @check_environment.observe_source_data_policies(
+    references,
+    policy_limits(),
+  )
   let policies = result.unwrap()
-  assert_eq(data_policy_usage(policies), (work, 2))
-  assert_true(physical_equal(data_policy_references(policies), references))
-  let catalog = catalog_at(contents, 0).unwrap()
+  assert_eq(@check_environment.data_policy_usage(policies), (work, 2))
+  assert_true(
+    physical_equal(
+      @check_environment.data_policy_references(policies),
+      references,
+    ),
+  )
+  let catalog = @check_environment.catalog_at(contents, 0).unwrap()
   for i in 0..<3 {
-    let original = catalog_view_at(catalog, i).unwrap()
-    let retained = source_view_policy(policies, original).unwrap()
+    let original = @check_environment.catalog_view_at(catalog, i).unwrap()
+    let retained = @check_environment.source_view_policy(policies, original).unwrap()
     assert_true(
       physical_equal(
-        reference_member(source_view_policy_reference(retained)),
+        @check_environment.reference_member(
+          @check_environment.source_view_policy_reference(retained),
+        ),
         original,
       ),
     )
   }
-  let (short, charged) = observe_source_data_policies(references, {
-    max_work: work - 1,
-    max_policies: 2,
-  })
+  let (short, charged) = @check_environment.observe_source_data_policies(
+    references,
+    { max_work: work - 1, max_policies: 2, },
+  )
   assert_eq(short is Err(WorkLimit), true)
   assert_eq(charged, work - 1)
-  let (limited, charged) = observe_source_data_policies(references, {
-    max_work: work,
-    max_policies: 1,
-  })
+  let (limited, charged) = @check_environment.observe_source_data_policies(
+    references,
+    { max_work: work, max_policies: 1, },
+  )
   assert_true(limited is Err(PolicyLimit))
   assert_true(charged > 0 && charged < work)
   let invalid = reference_fixture(
     policy_body=Some(body),
     unused_policy=Some(Json::null()),
   )
-  let refs = check_catalog_references(invalid, reference_caps()).unwrap()
-  let (bad, used) = observe_source_data_policies(refs, policy_limits())
+  let refs = @check_environment.check_catalog_references(
+    invalid,
+    reference_caps(),
+  ).unwrap()
+  let (bad, used) = @check_environment.observe_source_data_policies(
+    refs,
+    policy_limits(),
+  )
   assert_true(bad is Err(InvalidPolicy(_)))
   assert_true(used > 0)
   assert_true(
-    check_source_data_policies(refs, policy_limits()) is Err(InvalidPolicy(_)),
+    @check_environment.check_source_data_policies(refs, policy_limits())
+    is Err(InvalidPolicy(_)),
   )
   assert_true(
-    data_policy_construction_extent({ ..geometry, policies: -1, }) is None,
+    @check_environment.data_policy_construction_extent({
+      ..geometry,
+      policies: -1,
+    })
+    is None,
   )
 }

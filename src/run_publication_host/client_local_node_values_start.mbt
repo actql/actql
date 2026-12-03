@@ -194,9 +194,12 @@ pub fn[E] prepare_client_local_node_values_start_step(
     Unit,
     ClientJournalDecodingIssue,
   ],
-  fund_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  fund_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
   custody_lost : E,
-  dispatch? : ClientLocalNodeValuesObservedStartStep? = None,
+  dispatch~ : ClientLocalNodeValuesObservedStartStep? = None,
 ) -> Result[ClientLocalNodeValuesStartStep, ClientLocalNodeValuesStartIssue[E]] {
   if !current_authorization {
     return Err(Start(AuthorizationDenied))

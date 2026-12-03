@@ -27,6 +27,7 @@ pub using @graph {
   type CheckedEffectRunIssue,
   type CheckedTaskReference,
   type CheckedTaskIdentity,
+  type CheckedTaskIdentitySnapshot,
   type CheckedTaskInputIdentity,
   type CheckedTaskReferenceIssue,
   expand_internal_carrier_tasks,
@@ -94,6 +95,7 @@ pub using @graph {
   graph_captured_prefix,
   prepare_checked_task_reference,
   checked_task_identity,
+  checked_task_identity_snapshot,
   checked_task_output_matches,
 }
 

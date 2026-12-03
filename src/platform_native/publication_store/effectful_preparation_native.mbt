@@ -22,8 +22,8 @@ fn prepared_file_publication_wire(
   receipt_cid : String,
   committed_at : String,
   generations : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
 ) -> Result[String, NativePublicationStoreIssue] {
   if generations.is_empty() ||
     committed_at.is_empty() ||
@@ -61,9 +61,9 @@ fn prepared_file_publication_wire(
 pub fn Store::retain_prepared_file_publication(
   self : Store,
   prepared : NativePreparedFilePublication,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     if self.closed {
@@ -103,7 +103,7 @@ pub fn Store::retain_prepared_file_publication(
         @publication.publication_contract_identity(prepared.receipt),
         prepared.committed_at,
         prepared.material_generations,
-        Int::min(max_wire_bytes, self.max_record_bytes),
+        Int32::min(max_wire_bytes, self.max_record_bytes),
         max_nodes,
       ) {
       Ok(value) => value
@@ -130,9 +130,9 @@ pub fn Store::inspect_prepared_effectful_publication(
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[NativePreparedFilePublication?, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     if self.closed {
@@ -172,15 +172,15 @@ pub fn Store::inspect_prepared_effectful_publication(
 fn Store::read_prepared_file_publication(
   self : Store,
   key : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
 ) -> Result[NativePreparedFilePublication?, NativePublicationStoreIssue] {
   let stored = match self.database.read("prepared_publication_index", key) {
     Ok(value) => value
     Err(@sqlite.NotFound) => return Ok(None)
     Err(issue) => return Err(Database(issue))
   }
-  let max_bytes = Int::min(max_wire_bytes, self.max_record_bytes)
+  let max_bytes = Int32::min(max_wire_bytes, self.max_record_bytes)
   guard stored.revision == 0L &&
     @source.parse_json_bytes_preserving(stored.body, {
       max_input_bytes: max_bytes,

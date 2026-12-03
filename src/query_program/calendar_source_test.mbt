@@ -119,7 +119,7 @@ fn calendar_source_lower(
   text : String,
   profile : @environment.SelectedCalendarProfile,
 ) -> @program.Program raise {
-  compile_query_script(
+  @query_program.compile_query_script(
     calendar_source_script(text),
     { ..pair_context(), inputs: [], calendar_profile: Some(profile), },
     construction_limits(),
@@ -187,15 +187,15 @@ test "Calendar text reaches unchanged series and bucket operation bodies" {
 ///|
 test "Calendar missing profile remains an explicit common refusal" {
   let text = "WITH days AS (calendar_series(start:'2000-01-01T00:00:00.000Z',end:'2000-01-03T00:00:00.000Z',unit:'day',timezone:'UTC')) SELECT start,`end` FROM days"
-  guard compile_query_script(
+  guard @query_program.compile_query_script(
       calendar_source_script(text),
       { ..pair_context(), inputs: [], },
       construction_limits(),
     )
     is Err(
       BindingPreparation(
-        LocalProgram(Pipeline(_, { kind: Calendar(MissingProfile), .. }))
-      )
+        LocalProgram(Pipeline(_, { kind: Calendar(MissingProfile), .. })),
+      ),
     ) else {
     fail("Calendar source must not choose an ambient or default profile")
   }
@@ -255,7 +255,7 @@ test "Calendar source context retains the exact selection and rejects foreign Ca
       max_bytes: 100000,
       max_nodes: 10000,
       max_depth: 100,
-    }).unwrap(),
+    }),
   )
   let context = @frontend.bind_query_context(
     [],
@@ -375,7 +375,7 @@ test "Calendar literal-only selectors and timestamp domains keep common refusals
       "unit:'week',timezone:'UTC'", "unit:'day',timezone:'UTC',week_start:'monday'",
       "unit:'day',timezone:'utc'", "unit:'fortnight',timezone:'UTC'", "unit:NULL,timezone:'UTC'",
     ] {
-    let result = compile_query_script(
+    let result = @query_program.compile_query_script(
       calendar_source_script(
         "WITH days AS (calendar_series(start:'2000-01-01T00:00:00.000Z',end:'2000-01-03T00:00:00.000Z'," +
         options +
@@ -387,11 +387,11 @@ test "Calendar literal-only selectors and timestamp domains keep common refusals
     assert_true(
       result
       is Err(
-        BindingPreparation(LocalProgram(Pipeline(_, { kind: Calendar(_), .. })))
+        BindingPreparation(LocalProgram(Pipeline(_, { kind: Calendar(_), .. }))),
       ),
     )
   }
-  let numeric = compile_query_script(
+  let numeric = @query_program.compile_query_script(
     calendar_source_script(
       "WITH `rows` AS (SELECT 1 AS clock) FROM rows |> calendar_bucket(time:clock,unit:'day',timezone:'UTC',into:bucket) |> SELECT bucket",
     ),
@@ -401,7 +401,7 @@ test "Calendar literal-only selectors and timestamp domains keep common refusals
   assert_true(
     numeric
     is Err(
-      BindingPreparation(LocalProgram(Pipeline(_, { kind: Calendar(_), .. })))
+      BindingPreparation(LocalProgram(Pipeline(_, { kind: Calendar(_), .. }))),
     ),
   )
 }

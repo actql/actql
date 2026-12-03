@@ -59,7 +59,7 @@ pub fn execute_selected_relation_step(
 
 ///|
 fn selected_relation_issue(
-  step : Int,
+  step : Int32,
   issue : BoundedBindingRowsIssue,
 ) -> SequenceRunIssue {
   match issue {

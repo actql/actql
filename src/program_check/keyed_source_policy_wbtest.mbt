@@ -1,6 +1,6 @@
 ///|
 fn keyed_source_policy_fixture(
-  verified? : Bool = false,
+  verified~ : Bool = false,
 ) -> CheckedProgram raise {
   let environment = request_policy_internal_environment()
   let originals : Array[CheckedProgram] = []

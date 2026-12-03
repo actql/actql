@@ -1,5 +1,5 @@
 ///|
-fn dependency_workspace_remainder(max_bytes : Int) -> Int64 raise {
+fn dependency_workspace_remainder(max_bytes : Int32) -> Int64 raise {
   let (lookup, cleanup) = keyed_wire_usage_fixture()
   defer assert_true(cleanup())
   let basis = lookup.retained_bytes
@@ -303,8 +303,8 @@ test "policy batch keeps both construction quotes and settles disjoint adopted r
   fn collect(
     wire : String,
     cid : String,
-    bytes : Int,
-    nodes : Int,
+    bytes : Int32,
+    nodes : Int32,
     meter : KeyedDependencySerialCursor?,
   ) -> Unit {
     let (body, _) = admit_client_effect_dependency_capture_body(
@@ -526,7 +526,7 @@ fn measured_test_body(
   lookup : ClientKeyedLookupInput,
   cursor : KeyedDependencySerialCursor,
   wire : String,
-  nodes : Int,
+  nodes : Int32,
 ) -> @publication.CapturedEffectDependencyBody {
   admit_client_effect_dependency_capture_body(
     "request_values",

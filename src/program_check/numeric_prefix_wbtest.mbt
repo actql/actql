@@ -57,7 +57,7 @@ test "formal closure composes incremental collection with numeric preparation on
     )
     // Independent phase accounting: use each retained preparation's own prefix
     // and suffix, not the aggregate remaining budget as the expected value.
-    let phases : Array[(Int, Int)] = []
+    let phases : Array[(Int32, Int32)] = []
     if @context.core_contract_numeric_slots(contracts) is Some(slots) {
       phases.push(
         (
@@ -92,7 +92,7 @@ test "formal closure composes incremental collection with numeric preparation on
     let profiles = @context.core_contract_profile_checks(contracts).unwrap()
     let mut shared = @context.operation_calendar_work(profiles)
     for (base, total) in phases {
-      shared = Int::max(shared, base) + (total - base)
+      shared = Int32::max(shared, base) + (total - base)
     }
     let requirement_work = @context.stage_requirement_usage(requirements).0
     assert_true(shared <= requirement_work)

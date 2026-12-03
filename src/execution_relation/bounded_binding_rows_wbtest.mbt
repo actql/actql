@@ -1,11 +1,11 @@
 ///|
 fn bounded_binding_rows_source(
   rows : String,
-  id_nullable? : Bool = false,
-  distinct? : Bool = false,
-  unused_payload? : Bool = false,
-  top_k_source? : Bool = false,
-  top_k_by_source? : Bool = false,
+  id_nullable~ : Bool = false,
+  distinct~ : Bool = false,
+  unused_payload~ : Bool = false,
+  top_k_source~ : Bool = false,
+  top_k_by_source~ : Bool = false,
 ) -> (@lower.BoundPrepared, CompletedOutput) raise {
   let text = "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":" +
     (if id_nullable { "true" } else { "false" }) +
@@ -56,32 +56,32 @@ fn bounded_binding_rows_source(
 ///|
 fn bounded_binding_rows_receiver(
   source_owner : @lower.BoundPrepared,
-  metadata_operation? : String? = None,
-  metadata_max_depth? : Int = 100,
-  source_step? : Int = 0,
-  following_step? : Bool = false,
-  filter? : Bool = false,
-  assert_all? : Bool = false,
-  assert_unique? : Bool = false,
-  unique_text? : Bool = false,
-  select? : Bool = false,
-  select_name? : String? = None,
-  rename? : Bool = false,
-  drop? : Bool = false,
-  take? : Bool = false,
-  top_k? : Bool = false,
-  top_k_by? : Bool = false,
-  top_k_by_empty? : Bool = false,
-  sort? : Bool = false,
-  sort_empty? : Bool = false,
-  distinct? : Bool = false,
-  dedupe? : Bool = false,
-  distinct_keyed? : Bool = false,
-  derive_scalar? : Bool = false,
-  derive_name? : String = "next",
-  derive_text? : Bool = false,
-  compare_text? : Bool = false,
-  membership_text? : Bool = false,
+  metadata_operation~ : String? = None,
+  metadata_max_depth~ : Int32 = 100,
+  source_step~ : Int32 = 0,
+  following_step~ : Bool = false,
+  filter~ : Bool = false,
+  assert_all~ : Bool = false,
+  assert_unique~ : Bool = false,
+  unique_text~ : Bool = false,
+  select~ : Bool = false,
+  select_name~ : String? = None,
+  rename~ : Bool = false,
+  drop~ : Bool = false,
+  take~ : Bool = false,
+  top_k~ : Bool = false,
+  top_k_by~ : Bool = false,
+  top_k_by_empty~ : Bool = false,
+  sort~ : Bool = false,
+  sort_empty~ : Bool = false,
+  distinct~ : Bool = false,
+  dedupe~ : Bool = false,
+  distinct_keyed~ : Bool = false,
+  derive_scalar~ : Bool = false,
+  derive_name~ : String = "next",
+  derive_text~ : Bool = false,
+  compare_text~ : Bool = false,
+  membership_text~ : Bool = false,
 ) -> @lower.BoundPrepared {
   let producer = @pipeline.produced_input(
     @lower.pipeline(@lower.bound_preparation(source_owner)),
@@ -186,36 +186,36 @@ fn bounded_binding_rows_receiver(
 ///|
 fn bounded_binding_rows_fixture(
   rows : String,
-  following_step? : Bool = false,
-  filter? : Bool = false,
-  assert_all? : Bool = false,
-  assert_unique? : Bool = false,
-  unique_text? : Bool = false,
-  select? : Bool = false,
-  rename? : Bool = false,
-  drop? : Bool = false,
-  take? : Bool = false,
-  top_k? : Bool = false,
-  top_k_by? : Bool = false,
-  top_k_by_empty? : Bool = false,
-  sort? : Bool = false,
-  sort_empty? : Bool = false,
-  distinct? : Bool = false,
-  dedupe? : Bool = false,
-  distinct_keyed? : Bool = false,
-  unused_payload? : Bool = false,
-  derive_scalar? : Bool = false,
-  derive_text? : Bool = false,
-  compare_text? : Bool = false,
-  membership_text? : Bool = false,
-  id_nullable? : Bool = false,
-  input_limits? : ValueLimits? = None,
-  max_work? : Int = 100000,
-  max_entries? : Int = 10000,
-  max_frames? : Int = 100,
-  fragment_rows? : Int64 = 2L,
-  logical_limits? : LogicalLimits? = None,
-  constrain? : ((GeneratedSequence) -> GeneratedSequence)? = None,
+  following_step~ : Bool = false,
+  filter~ : Bool = false,
+  assert_all~ : Bool = false,
+  assert_unique~ : Bool = false,
+  unique_text~ : Bool = false,
+  select~ : Bool = false,
+  rename~ : Bool = false,
+  drop~ : Bool = false,
+  take~ : Bool = false,
+  top_k~ : Bool = false,
+  top_k_by~ : Bool = false,
+  top_k_by_empty~ : Bool = false,
+  sort~ : Bool = false,
+  sort_empty~ : Bool = false,
+  distinct~ : Bool = false,
+  dedupe~ : Bool = false,
+  distinct_keyed~ : Bool = false,
+  unused_payload~ : Bool = false,
+  derive_scalar~ : Bool = false,
+  derive_text~ : Bool = false,
+  compare_text~ : Bool = false,
+  membership_text~ : Bool = false,
+  id_nullable~ : Bool = false,
+  input_limits~ : ValueLimits? = None,
+  max_work~ : Int32 = 100000,
+  max_entries~ : Int32 = 10000,
+  max_frames~ : Int32 = 100,
+  fragment_rows~ : Int64 = 2L,
+  logical_limits~ : LogicalLimits? = None,
+  constrain~ : ((GeneratedSequence) -> GeneratedSequence)? = None,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, ProducerRead) raise {
   let (source_owner, source) = bounded_binding_rows_source(
     rows,
@@ -1310,7 +1310,7 @@ test "bounded selected empty sort uses linear charged advances" {
 ///|
 fn bounded_binding_rows_ordered_context(
   sequence : @lower.PreparedSequence,
-  rows? : Int64 = 2L,
+  rows~ : Int64 = 2L,
 ) -> FragmentRuntimeContext raise {
   guard @lower.sequence_step(sequence, 0) is Some(@lower.RowStep(kernel)) else {
     fail("ordered row kernel")
@@ -1437,11 +1437,11 @@ fn bounded_binding_rows_ordered_fixture() -> (
 
 ///|
 fn bounded_binding_rows_keyed_take_fixture(
-  max_work : Int,
-  max_entries? : Int = 10000,
-  long_text? : Bool = false,
-  long_text_selected? : Bool = false,
-  output_limits? : ValueLimits? = None,
+  max_work : Int32,
+  max_entries~ : Int32 = 10000,
+  long_text~ : Bool = false,
+  long_text_selected~ : Bool = false,
+  output_limits~ : ValueLimits? = None,
 ) -> (BoundedBindingRowsExecution, ProducerRead) raise {
   let source_owner = take_key_owner("[{\"sort\":[]}]")
   let source_sequence = prepared_sequence(source_owner)
@@ -1742,8 +1742,8 @@ test "bounded selected assertion admits its exact input boundary" {
 ///|
 fn verify_selected_assertion_resources(
   unique : Bool,
-  exact_work : Int,
-  exact_slots : Int,
+  exact_work : Int32,
+  exact_slots : Int32,
 ) -> Unit raise {
   let rows = "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]"
   for
@@ -2553,8 +2553,8 @@ test "bounded selected projection admits exact work and workspace" {
 ///|
 fn bounded_projection_source_form_limits(
   rename : Bool,
-  work : Int,
-  workspace : Int,
+  work : Int32,
+  workspace : Int32,
   accepted : Bool,
 ) -> Unit raise {
   let rows = "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]"
@@ -3273,7 +3273,7 @@ test "bounded binding input reuses one cursor without retaining prior values" {
           }
         }
         if cursor.frames.is_empty() {
-          cells = Int::max(cells, state.charge_row * 3 + state.charge_column)
+          cells = Int32::max(cells, state.charge_row * 3 + state.charge_column)
         }
       }
     } else if state.phase is RetainInputs {
@@ -3358,7 +3358,7 @@ test "bounded binding input value admission has an exact boundary" {
 }
 
 ///|
-fn unused_binding_payload_rows(count : Int) -> String {
+fn unused_binding_payload_rows(count : Int32) -> String {
   "[{\"id\":1,\"payload\":[" + Array::make(count, "1").join(",") + "]}]"
 }
 

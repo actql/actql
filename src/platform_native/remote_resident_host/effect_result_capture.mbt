@@ -41,9 +41,9 @@ pub fn ResidentSourceCompute::capture_effect_result(
   binding_digests : Array[String],
   source_evidence : Array[@publication.RunEvidenceValue],
   limits : @host.PublicationOutputExportLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResidentEffectResultCapture, ResidentEffectResultCaptureIssue] {
   let current = () => self.resident_effect_inputs_current(inputs)
   if !current() {

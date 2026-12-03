@@ -1,11 +1,11 @@
 ///|
 fn bounded_sequence_source(
-  empty? : Bool = false,
-  unicode? : Bool = false,
-  extra_columns? : Int = 0,
-  text_keys? : Bool = false,
-  key_name? : String? = None,
-  source_rows? : String? = None,
+  empty~ : Bool = false,
+  unicode~ : Bool = false,
+  extra_columns~ : Int32 = 0,
+  text_keys~ : Bool = false,
+  key_name~ : String? = None,
+  source_rows~ : String? = None,
 ) -> (@lower.BoundPrepared, CompletedOutput) raise {
   if extra_columns < 0 || (extra_columns > 0 && !empty) {
     fail("wide sequence source requires empty rows")
@@ -105,24 +105,24 @@ fn bounded_sequence_source(
 
 ///|
 fn bounded_sequence_try_fixture(
-  overlap? : String = "allow",
-  contiguity? : String = "subsequence",
-  empty? : Bool = false,
-  grouped? : Bool = true,
-  max_output_rows? : Int? = None,
-  max_work? : Int = 100000,
-  max_rows? : Int = 100,
-  max_entries? : Int = 10000,
-  unicode? : Bool = false,
-  extra_columns? : Int = 0,
-  extra_patterns? : Int = 0,
-  text_keys? : Bool = false,
-  constrain? : (GeneratedSequence) -> GeneratedSequence = value => value,
-  name_bytes? : Int = 10000,
-  key_name? : String? = None,
-  start_name? : String = "start",
-  first_predicate? : String = "value = 1",
-  source_rows? : String? = None,
+  overlap~ : String = "allow",
+  contiguity~ : String = "subsequence",
+  empty~ : Bool = false,
+  grouped~ : Bool = true,
+  max_output_rows~ : Int32? = None,
+  max_work~ : Int32 = 100000,
+  max_rows~ : Int32 = 100,
+  max_entries~ : Int32 = 10000,
+  unicode~ : Bool = false,
+  extra_columns~ : Int32 = 0,
+  extra_patterns~ : Int32 = 0,
+  text_keys~ : Bool = false,
+  constrain~ : (GeneratedSequence) -> GeneratedSequence = value => value,
+  name_bytes~ : Int32 = 10000,
+  key_name~ : String? = None,
+  start_name~ : String = "start",
+  first_predicate~ : String = "value = 1",
+  source_rows~ : String? = None,
 ) -> (
   @bounded.Control,
   Result[BoundedSequenceMatchExecution, BoundedSequenceMatchIssue],
@@ -164,7 +164,7 @@ fn bounded_sequence_try_fixture(
       "\"as\":\"" +
       start_name +
       "\",\"where\":" +
-      first_predicate.to_json().stringify() +
+      Json(first_predicate).stringify() +
       "},{" +
       "\"as\":\"end\",\"where\":\"value = 2\"}" +
       pattern_tail +
@@ -231,18 +231,18 @@ fn bounded_sequence_try_fixture(
 
 ///|
 fn bounded_sequence_fixture(
-  overlap? : String = "allow",
-  contiguity? : String = "subsequence",
-  empty? : Bool = false,
-  grouped? : Bool = true,
-  max_output_rows? : Int? = None,
-  max_work? : Int = 100000,
-  max_rows? : Int = 100,
-  max_entries? : Int = 10000,
-  unicode? : Bool = false,
-  extra_patterns? : Int = 0,
-  text_keys? : Bool = false,
-  constrain? : (GeneratedSequence) -> GeneratedSequence = value => value,
+  overlap~ : String = "allow",
+  contiguity~ : String = "subsequence",
+  empty~ : Bool = false,
+  grouped~ : Bool = true,
+  max_output_rows~ : Int32? = None,
+  max_work~ : Int32 = 100000,
+  max_rows~ : Int32 = 100,
+  max_entries~ : Int32 = 10000,
+  unicode~ : Bool = false,
+  extra_patterns~ : Int32 = 0,
+  text_keys~ : Bool = false,
+  constrain~ : (GeneratedSequence) -> GeneratedSequence = value => value,
 ) -> (@bounded.Control, BoundedSequenceMatchExecution, ProducerRead) raise {
   let (control, execution, input) = bounded_sequence_try_fixture(
     overlap~,

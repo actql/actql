@@ -7,7 +7,7 @@ priv struct LocalProjectMockFileReferences {
   scope : String
   authority : String
   provider : String
-  max_items : Int
+  max_items : Int32
 }
 
 ///|

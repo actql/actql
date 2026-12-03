@@ -8,6 +8,7 @@ struct LedgerContinuationState {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LedgerContinuationIssue {
   InvalidRecord
   PendingOriginal
@@ -17,7 +18,7 @@ pub(all) enum LedgerContinuationIssue {
   NotPristine
   Encoding
   Resource(LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn continuation_state_valid(state : OriginalLedgerSnapshot) -> Bool {
@@ -281,7 +282,7 @@ fn restore_quiescent_ledger_state_current(
 ///|
 /// Internal restoration fence. A freshly allocated Ledger with the same
 /// limits is not an original continuation, even before its first attempt.
-pub fn restored_ledger_attempts(ledger : Ledger) -> Int? {
+pub fn restored_ledger_attempts(ledger : Ledger) -> Int32? {
   if ledger.continuation_restored {
     Some(ledger.usage.attempts)
   } else {

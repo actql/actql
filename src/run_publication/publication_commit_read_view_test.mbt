@@ -1,7 +1,7 @@
 ///|
 priv struct CommitReadFixture {
-  preparation : PublicationCommitPreparation
-  originals : Array[PublicationContract]
+  preparation : @run_publication.PublicationCommitPreparation
+  originals : Array[@run_publication.PublicationContract]
 }
 
 ///|
@@ -12,7 +12,7 @@ fn commit_read_fixture() -> CommitReadFixture {
   let chain = captured_run_test_chain(
     schema_cid="sha256:98fbcb0aa0d1065cf0b027b6390716452941ac4723d0b2cadfce3476280683db",
   )
-  let snapshot = admit_captured_result_snapshot(
+  let snapshot = @run_publication.admit_captured_result_snapshot(
     chain.definition,
     chain.artifact,
     "[{\"value\":7}]",
@@ -21,7 +21,7 @@ fn commit_read_fixture() -> CommitReadFixture {
     4096,
     32,
   ).unwrap()
-  let captured = issue_effect_free_captured_run(
+  let captured = @run_publication.issue_effect_free_captured_run(
     chain.run,
     chain.invocation,
     [chain.definition],
@@ -36,9 +36,13 @@ fn commit_read_fixture() -> CommitReadFixture {
     4096,
     32,
   ).unwrap()
-  let derivation = result_ordering_derivation_contract(chain.evidence)
-  let ordering = result_ordering_evidence_contract(chain.evidence)
-  let binding = issue_durable_result_binding(
+  let derivation = @run_publication.result_ordering_derivation_contract(
+    chain.evidence,
+  )
+  let ordering = @run_publication.result_ordering_evidence_contract(
+    chain.evidence,
+  )
+  let binding = @run_publication.issue_durable_result_binding(
     chain.run,
     chain.definition,
     chain.invocation,
@@ -57,7 +61,7 @@ fn commit_read_fixture() -> CommitReadFixture {
     4096,
     32,
   ).unwrap()
-  let request = issue_publication_request(
+  let request = @run_publication.issue_publication_request(
     chain.run,
     [chain.definition],
     "local",
@@ -69,7 +73,7 @@ fn commit_read_fixture() -> CommitReadFixture {
     4096,
     32,
   ).unwrap()
-  let attempt = issue_publication_attempt(
+  let attempt = @run_publication.issue_publication_attempt(
     request,
     chain.run,
     "attempt",
@@ -80,7 +84,7 @@ fn commit_read_fixture() -> CommitReadFixture {
     4096,
     32,
   ).unwrap()
-  let index_entry = issue_public_index_entry(
+  let index_entry = @run_publication.issue_public_index_entry(
     chain.run,
     chain.invocation,
     chain.manifest,
@@ -95,7 +99,7 @@ fn commit_read_fixture() -> CommitReadFixture {
     32,
   ).unwrap()
   {
-    preparation: start_effect_free_publication_commit_check(
+    preparation: @run_publication.start_effect_free_publication_commit_check(
       chain.run,
       chain.invocation,
       [chain.definition],
@@ -136,9 +140,9 @@ fn commit_read_fixture() -> CommitReadFixture {
 
 ///|
 fn commit_read_complete(
-  preparation : PublicationCommitPreparation,
-  quantum : Int,
-) -> Int raise {
+  preparation : @run_publication.PublicationCommitPreparation,
+  quantum : Int32,
+) -> Int32 raise {
   let mut work = 0
   for _ in 0..<500000 {
     let (done, used) = preparation.advance(quantum).unwrap()
@@ -173,10 +177,13 @@ test "commit read view projects original full chain with quantum independent wor
     for ordinal in 0..<14 {
       let contract = fixture.preparation.view_contract(view, ordinal).unwrap()
       assert_true(physical_equal(contract, fixture.originals[ordinal]))
-      assert_eq(publication_contract_name(contract), expected_names[ordinal])
       assert_eq(
-        publication_contract_json(contract),
-        publication_contract_json(fixture.originals[ordinal]),
+        @run_publication.publication_contract_name(contract),
+        expected_names[ordinal],
+      )
+      assert_eq(
+        @run_publication.publication_contract_json(contract),
+        @run_publication.publication_contract_json(fixture.originals[ordinal]),
       )
     }
     assert_true(
@@ -216,12 +223,15 @@ test "commit read view cancellation refuses reads until original cleanup release
   commit_read_complete(fixture.preparation, 64) |> ignore
   let view = fixture.preparation.finish_view().unwrap()
   let index_entry = fixture.originals[7]
-  let original_wire = publication_contract_json(index_entry)
+  let original_wire = @run_publication.publication_contract_json(index_entry)
   fixture.preparation.cancel()
   fixture.preparation.cancel()
   assert_true(fixture.preparation.view_count(view) is Err(CommitEncoding))
   assert_true(fixture.preparation.view_contract(view, 7) is Err(CommitEncoding))
-  assert_eq(publication_contract_json(index_entry), original_wire)
+  assert_eq(
+    @run_publication.publication_contract_json(index_entry),
+    original_wire,
+  )
   fixture.preparation.release_view(view).unwrap()
   assert_true(fixture.preparation.finish_view() is Err(CommitEncoding))
 }
@@ -295,17 +305,20 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
     assert_eq(
       entries[ordinal],
       (
-        PUBLICATION_STORE_CONTRACT_NAMESPACE,
-        publication_contract_identity(contract),
-        @utf8.encode(publication_contract_json(contract)),
+        @run_publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+        @run_publication.publication_contract_identity(contract),
+        @utf8.encode(@run_publication.publication_contract_json(contract)),
         false,
       ),
     )
   }
-  assert_eq(entries[expected].0, PUBLICATION_STORE_SCHEMA_NAMESPACE)
+  assert_eq(
+    entries[expected].0,
+    @run_publication.PUBLICATION_STORE_SCHEMA_NAMESPACE,
+  )
   assert_eq(entries[expected].2, @utf8.encode(schema))
   assert_false(entries[expected].3)
-  let (key, body) = publication_store_index_row(
+  let (key, body) = @run_publication.publication_store_index_row(
     original.view_contract(view, 7).unwrap(),
     65536,
     4096,
@@ -313,7 +326,7 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
   ).unwrap()
   assert_eq(
     entries[expected + 1],
-    (PUBLICATION_STORE_INDEX_NAMESPACE, key, body, true),
+    (@run_publication.PUBLICATION_STORE_INDEX_NAMESPACE, key, body, true),
   )
   let written = entries.copy()
   entries.clear()
@@ -322,7 +335,7 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
   entries.clear()
   assert_true(
     rows.visit((namespace_name, key, body, fresh) => {
-      if namespace_name == PUBLICATION_STORE_SCHEMA_NAMESPACE {
+      if namespace_name == @run_publication.PUBLICATION_STORE_SCHEMA_NAMESPACE {
         false
       } else {
         accept(namespace_name, key, body, fresh)

@@ -85,7 +85,7 @@ test('typed census refuses an old snapshot Map or changed cursor workspace owner
     ['bounded_binding_rows.mbt', 'snapshot : Array[(String, Value)]', 'snapshot : Map[String, Value]'],
     ['row_metadata_cursor.mbt', 'workspace : RowWorkspace', 'workspace : RowWorkspace?'],
     ['row_name_charge.mbt', 'closed : Bool', 'closed : Int'],
-    ['trusted_output.mbt', 'mut bytes : Int', 'mut bytes : Int64'],
+    ['trusted_output.mbt', 'mut bytes : Int32', 'mut bytes : Int64'],
   ]) {
     assert.throws(() => checkCensus(root, path => {
       const source = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');

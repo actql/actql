@@ -6,12 +6,12 @@ struct ClientLogicalObservation {
   mut original : @publication_host.ClientStructuralExplanationOriginal?
   mut attached : @strategy.CapturedDAG?
   record_bytes : Int64
-  bytes : Int
-  nodes : Int
-  depth : Int
-  projection_nodes : Int
-  mut pending : Int
-  mut record_peak : Int
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
+  projection_nodes : Int32
+  mut pending : Int32
+  mut record_peak : Int32
   mut reading : Bool
   mut closing : Bool
 }
@@ -39,7 +39,7 @@ pub(all) enum ClientLogicalObservationIssue {
   LogicalObservationProjection(@publication_host.ClientLogicalTaskBoundaryIssue)
   LogicalObservationCleanup(
     ClientLogicalObservationIssue,
-    ClientLogicalObservation
+    ClientLogicalObservation,
   )
 }
 
@@ -65,7 +65,7 @@ let logical_observation_control_bytes : Int64 = @execution.preparation_represent
 ///|
 fn logical_observation_original(
   value : ClientLogicalObservation,
-  delivering? : Bool = false,
+  delivering~ : Bool = false,
 ) -> (
   @publication_host.PreparedClientProgram,
   @publication_host.ClientCompiledRun,
@@ -90,7 +90,7 @@ fn logical_observation_original(
 // Run's actual Resource current callback, then recheck its SAME originals.
 fn logical_observation_current(
   value : ClientLogicalObservation,
-  delivering? : Bool = false,
+  delivering~ : Bool = false,
 ) -> (
   @publication_host.PreparedClientProgram,
   @publication_host.ClientCompiledRun,
@@ -106,7 +106,7 @@ fn logical_observation_current(
 ///|
 fn reserve_logical_observation(
   value : ClientLogicalObservation,
-  records : Int,
+  records : Int32,
 ) -> Result[Unit, ClientLogicalObservationIssue] {
   guard logical_observation_original(value) is Some((prepared, _)) else {
     return Err(LogicalObservationForeignOriginal)
@@ -122,7 +122,7 @@ fn reserve_logical_observation(
     Err(issue) => return Err(LogicalObservationCapacity(issue))
     Ok(extents) => extents
   }
-  let extra_records = Int::max(0, records - value.record_peak)
+  let extra_records = Int32::max(0, records - value.record_peak)
   let fixed = if value.record_peak == 0 {
     @strategy.captured_logical_observation_construction_bytes()
   } else {
@@ -156,7 +156,7 @@ fn reserve_logical_observation(
   }
   value.cleanup.held_retained = r
   value.cleanup.held_execution = e
-  value.record_peak = Int::max(value.record_peak, records)
+  value.record_peak = Int32::max(value.record_peak, records)
   Ok(())
 }
 
@@ -169,9 +169,9 @@ pub fn prepare_installed_logical_observation(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[ClientLogicalObservation, ClientLogicalObservationIssue] {
   if run.source_free_opening {
     return Err(LogicalObservationWorkActive)
@@ -210,9 +210,9 @@ fn construct_installed_logical_observation(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[ClientLogicalObservation, ClientLogicalObservationIssue] {
   // Original Plan/Facts use the existing admitted Plan read profile. The
   // small closed logical_step_key contains fixed names, two 71-byte CIDs and
@@ -506,7 +506,7 @@ pub fn capture_installed_logical_observation_record(
 // borrows its key/context. Recheck the original token after that callback.
 fn read_logical_observation_record(
   value : ClientLogicalObservationRecord,
-  field : Int,
+  field : Int32,
 ) -> Result[String, ClientLogicalObservationIssue] {
   guard value.captured && value.original is Some((owner, _)) else {
     return Err(LogicalObservationReturned)

@@ -55,11 +55,11 @@ fn[P, C] emit_client_task_result_input_parts(
 ///|
 fn issue_client_task_result_input_projection(
   graph : @strategy.CheckedDAG,
-  index : Int,
+  index : Int32,
   source : ClientTaskFragmentNode,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskResultInputProjection?, ClientTaskPlanGraphIssue] {
   let port = match @strategy_view.graph_result_input_port(graph, index) {
     Ok(Some(port)) => port
@@ -145,7 +145,7 @@ fn issue_client_task_result_input_projection(
 /// projection, this upper bound does not select the actual CID-equality branch.
 fn measure_client_task_result_input_projection(
   graph : @strategy.CheckedDAG,
-  index : Int,
+  index : Int32,
   source_node : String,
   source_port : String,
 ) -> Result[ClientResultGraphConstruction?, ClientTaskPlanGraphIssue] {
@@ -217,9 +217,9 @@ fn client_task_result_input_projection_edge(
   source : ClientTaskResultInputProjection,
   node : String,
   port : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @canonical.CanonicalValue? {
   try {
     let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)

@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
-  max_work : Int
-  max_slots : Int
-  max_references : Int
-  max_pointer_units : Int
-  max_direct_text_bytes : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_slots : Int32
+  max_references : Int32
+  max_pointer_units : Int32
+  max_direct_text_bytes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   ForeignRoot
@@ -15,7 +17,7 @@ pub(all) enum Issue {
   Slots(@pipeline.ExpressionSlotIssue)
   Syntax(@expression.Issue)
   References(@references.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct Collected {
@@ -23,8 +25,8 @@ struct Collected {
   expressions : @pipeline.ExpressionSlots
   operands : @pipeline.ParameterSlots
   index : @references.Index
-  work : Int
-  direct_text_bytes : Int
+  work : Int32
+  direct_text_bytes : Int32
 }
 
 ///|
@@ -34,11 +36,11 @@ priv suberror Stop {
 
 ///|
 priv struct Budget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
-fn spend(budget : Budget, amount : Int) -> Unit raise Stop {
+fn spend(budget : Budget, amount : Int32) -> Unit raise Stop {
   if amount > budget.remaining {
     raise Stop(WorkLimit)
   }
@@ -212,11 +214,11 @@ pub fn operands(value : Collected) -> @pipeline.ParameterSlots {
 }
 
 ///|
-pub fn work(value : Collected) -> Int {
+pub fn work(value : Collected) -> Int32 {
   value.work
 }
 
 ///|
-pub fn direct_text_bytes(value : Collected) -> Int {
+pub fn direct_text_bytes(value : Collected) -> Int32 {
   value.direct_text_bytes
 }

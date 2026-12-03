@@ -5,7 +5,7 @@ fn emit_prepared_publication_row_body(
   body : PreparedPublicationRowBody,
   writer : @encode.Writer,
   budget : IdentityBudget,
-  cid? : String? = None,
+  cid~ : String? = None,
 ) -> Unit raise UnitBuildFailure {
   identity_charge(budget, body.candidates.length())
   try {
@@ -288,12 +288,12 @@ test "publication arithmetic context comes from retained application membership"
 // One-shot private emitter retained for direct canonical-vector consumers.
 fn emit_publication_row_body(
   unit : BuiltUnit,
-  index : Int,
+  index : Int32,
   host : @host.Witness,
   writer : @encode.Writer,
   budget : IdentityBudget,
-  cid? : String? = None,
-  proofs? : Array[ReidentifiedStep]? = None,
+  cid~ : String? = None,
+  proofs~ : Array[ReidentifiedStep]? = None,
 ) -> Unit raise UnitBuildFailure {
   let body = prepare_publication_row_body(unit, index, host, budget, proofs~)
   emit_prepared_publication_row_body(body, writer, budget, cid~)

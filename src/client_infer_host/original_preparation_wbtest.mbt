@@ -3,12 +3,12 @@
 // physical byte census, adopted normal profile or durable Store authentication.
 fn original_preparation_test_read(
   active : Execution,
-  ledger_limits? : @resources.LedgerLimits = active.limits.model.ledger,
-  reservation_slots? : Int = 4,
-  spent_planning? : Bool = false,
-  quantities? : @resources.QuantityAmounts? = None,
-  holding_slots? : Int = 2,
-  run_id? : String = "infer-run",
+  ledger_limits~ : @resources.LedgerLimits = active.limits.model.ledger,
+  reservation_slots~ : Int32 = 4,
+  spent_planning~ : Bool = false,
+  quantities~ : @resources.QuantityAmounts? = None,
+  holding_slots~ : Int32 = 2,
+  run_id~ : String = "infer-run",
 ) -> (@resources.Ledger, @publication_host.ClientModelReadPreparation) {
   let (compiled, definition) = invocation_fixture_compiled(active, run_id~)
   let ledger = @resources.create_ledger(ledger_limits).unwrap()

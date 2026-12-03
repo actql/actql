@@ -92,7 +92,7 @@ pub fn borrow_client_original_keyed_captured_ledger(
   prepared : PreparedClientProgram,
   keyed : ClientKeyedAcquisition,
   source : @query.CapturedInputSource,
-  prefix? : @resources.Reservation? = None,
+  prefix~ : @resources.Reservation? = None,
 ) -> Result[@resources.Ledger, ClientModelReadPreparationIssue] {
   if !client_model_origin_matches(scope.origin, compiled, definition, plan) ||
     !client_compiled_run_matches(compiled, prepared) ||
@@ -143,8 +143,8 @@ pub fn start_client_original_keyed_lookup_input(
   prepared : PreparedClientProgram,
   keyed : ClientKeyedAcquisition,
   left : ClientKeyedLeftRead,
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue] {
   if !physical_equal(left.acquisition, keyed) {
     return Err(ForeignLeft)
@@ -182,13 +182,13 @@ pub fn borrow_client_original_keyed_child(
   keyed : ClientKeyedAcquisition,
   lookup : ClientKeyedLookupInput,
   request : ClientKeyedRequest,
-  prefix? : @resources.Reservation? = None,
+  prefix~ : @resources.Reservation? = None,
 ) -> Result[
   (
     @resources.Ledger,
     @resources.OriginalLedgerIdentity,
     @resources.Reservation,
-    Int,
+    Int32,
     @acquisition.KeyedRowRequest,
   ),
   ClientKeyedRequestIssue,

@@ -224,7 +224,6 @@ pub fn client_program_effect_run_materials_target_selections(
 }
 
 ///|
-#export_name("clientProgramEffectTargetSelectionOriginal")
 pub fn client_program_effect_target_selection_original(
   prepared : @publication_host.PreparedClientEffectComputation,
 ) -> Array[@publication_host.ClientEffectUpdateTargetSelections] {
@@ -283,7 +282,6 @@ pub fn client_program_effect_target_selection_current(
 }
 
 ///|
-#export_name("clientProgramEffectTargetSelectionCurrentData")
 pub fn client_program_effect_target_selection_current_data(
   original : @publication_host.ClientEffectUpdateTargetSelections,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -296,7 +294,6 @@ pub fn client_program_effect_target_selection_current_data(
 }
 
 ///|
-#export_name("clientProgramIssueEffectTargetInstallationData")
 pub fn client_program_issue_effect_target_installation_data(
   facts : Array[String],
 ) -> Result[
@@ -321,7 +318,6 @@ pub fn client_program_effect_target_installations_shape(wire : String) -> Bool {
 }
 
 ///|
-#export_name("clientProgramEffectTargetInstallationsDataEqual")
 pub fn client_program_effect_target_installations_data_equal(
   left : Array[String],
   right : Array[String],
@@ -338,7 +334,6 @@ pub fn client_program_effect_target_prepared_original_shape(
 }
 
 ///|
-#export_name("clientProgramEffectTargetRunOriginalShape")
 pub fn client_program_effect_target_run_original_shape(
   wire : String,
   evidence : Array[String],
@@ -378,7 +373,6 @@ pub fn client_program_effect_target_selection_data_cid(
 }
 
 ///|
-#export_name("clientProgramEffectTargetRunSelectionCid")
 pub fn client_program_effect_target_run_selection_cid(
   wire : String,
 ) -> Result[Array[String], @publication_host.ClientEffectUpdateTargetIssue] {
@@ -386,8 +380,7 @@ pub fn client_program_effect_target_run_selection_cid(
 }
 
 ///|
-#export_name("clientProgramEffectTargetOriginalCodecLimits")
-pub fn client_program_effect_target_original_codec_limits() -> Array[Int] {
+pub fn client_program_effect_target_original_codec_limits() -> Array[Int32] {
   @publication_host.client_effect_target_original_codec_limits()
 }
 
@@ -415,8 +408,8 @@ pub fn client_program_issue_request_effect_prepared_original(
   input : ClientLocalPreparationInputOriginal,
   prepared : @publication_host.PreparedClientEffectComputation,
   compilation : @publication_host.ClientEffectCompilation,
-) -> Result[String, ClientRequestProgramModuleBridgeIssue] {
-  @client_local_host.construct_request_effect_materials(
+) -> ClientNodeReply[String, ClientRequestProgramModuleBridgeIssue] {
+  let wire = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -429,7 +422,13 @@ pub fn client_program_issue_request_effect_prepared_original(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(wire))
 }
 
 ///|
@@ -443,8 +442,8 @@ pub fn client_program_issue_request_effect_run_materials(
   allowed : @publication_host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   request : @publication_host.ClientRequestIdentity?,
-) -> Result[String, ClientRequestProgramModuleBridgeIssue] {
-  @client_local_host.construct_request_effect_materials(
+) -> ClientNodeReply[String, ClientRequestProgramModuleBridgeIssue] {
+  let wire = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -457,7 +456,13 @@ pub fn client_program_issue_request_effect_run_materials(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(wire))
 }
 
 ///|
@@ -483,7 +488,7 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
   calendar : Bool,
   text_rank : Bool,
   environment : @program_check.CheckEnvironment,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientEffectRunMaterials,
   ClientRequestProgramModuleBridgeIssue,
 ] {
@@ -491,10 +496,11 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
   // manifests. Do not reparse them outside the original funded constructor.
   let manifests = match client_generated_manifest_admission.val {
     Some(Ok(value)) => value
-    Some(Err(issue)) => return Err(Manifests(issue))
-    None => return Err(Manifests(@publication_host.InvalidBudget))
+    Some(Err(issue)) => return ClientNodeReply(Err(Manifests(issue)))
+    None =>
+      return ClientNodeReply(Err(Manifests(@publication_host.InvalidBudget)))
   }
-  @client_local_host.construct_request_effect_materials(
+  let materials = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -516,5 +522,103 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(materials))
+}
+
+///|
+#export_name("clientProgramEffectTargetSelectionOriginal")
+pub fn client_program_effect_target_selection_original__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+) -> FixedArray[@publication_host.ClientEffectUpdateTargetSelections] {
+  let js_boundary_export_result = client_program_effect_target_selection_original(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramEffectTargetSelectionCurrentData")
+pub fn client_program_effect_target_selection_current_data__js(
+  js_arg_0 : @publication_host.ClientEffectUpdateTargetSelections,
+  js_arg_1 : @publication_host.PreparedClientEffectComputation,
+  js_arg_2 : FixedArray[@publication_host.ClientEffectTargetInstallationData],
+  js_arg_3 : String,
+) -> Bool {
+  let js_boundary_export_result = client_program_effect_target_selection_current_data(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramIssueEffectTargetInstallationData")
+pub fn client_program_issue_effect_target_installation_data__js(
+  js_arg_0 : FixedArray[String],
+) -> Result[
+  (String, String, @publication_host.ClientEffectTargetInstallationData),
+  @publication_host.ClientEffectUpdateTargetIssue,
+] {
+  let js_boundary_export_result = client_program_issue_effect_target_installation_data(
+    Array::from_fixed_array(js_arg_0),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramEffectTargetInstallationsDataEqual")
+pub fn client_program_effect_target_installations_data_equal__js(
+  js_arg_0 : FixedArray[String],
+  js_arg_1 : FixedArray[String],
+) -> Bool {
+  let js_boundary_export_result = client_program_effect_target_installations_data_equal(
+    Array::from_fixed_array(js_arg_0),
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramEffectTargetRunOriginalShape")
+pub fn client_program_effect_target_run_original_shape__js(
+  js_arg_0 : String,
+  js_arg_1 : FixedArray[String],
+) -> Bool {
+  let js_boundary_export_result = client_program_effect_target_run_original_shape(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramEffectTargetRunSelectionCid")
+pub fn client_program_effect_target_run_selection_cid__js(
+  js_arg_0 : String,
+) -> Result[FixedArray[String], @publication_host.ClientEffectUpdateTargetIssue] {
+  let js_boundary_export_result = client_program_effect_target_run_selection_cid(
+    js_arg_0,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramEffectTargetOriginalCodecLimits")
+pub fn client_program_effect_target_original_codec_limits__js() -> FixedArray[
+  Int32,
+] {
+  let js_boundary_export_result = client_program_effect_target_original_codec_limits()
+  FixedArray::from_array(js_boundary_export_result[:])
 }

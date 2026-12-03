@@ -19,7 +19,6 @@ pub fn client_program_prepare_duckdb_capture_capacity(
 }
 
 ///|
-#export_name("clientProgramDuckDBCaptureCapacityValues")
 pub fn client_program_duckdb_capture_capacity_values(
   capacity : @client_local_host.ClientDuckDBCaptureCapacity,
 ) -> Array[Int64] {
@@ -36,7 +35,6 @@ pub fn client_program_duckdb_capture_capacity_accepts(
 }
 
 ///|
-#export_name("clientProgramPrepareMultiCapturedEffectCapacityLedger")
 pub fn client_program_prepare_multi_captured_effect_capacity_ledger(
   prepared : @publication_host.PreparedClientEffectComputation,
   capacities : Array[@client_local_host.ClientDuckDBCaptureCapacity],
@@ -54,7 +52,6 @@ pub fn client_program_prepare_multi_captured_effect_capacity_ledger(
 }
 
 ///|
-#export_name("clientProgramPrepareMultiCapturedLocalCapacityLedger")
 pub fn client_program_prepare_multi_captured_local_capacity_ledger(
   prepared : @publication_host.PreparedClientProgram,
   capacities : Array[@client_local_host.ClientDuckDBCaptureCapacity],
@@ -80,4 +77,65 @@ pub fn client_program_installed_duckdb_capture_capacity_accepts(
   @client_local_host.installed_duckdb_capture_capacity_accepts(
     capacity, selected,
   )
+}
+
+///|
+#export_name("clientProgramDuckDBCaptureCapacityValues")
+pub fn client_program_duckdb_capture_capacity_values__js(
+  js_arg_0 : @client_local_host.ClientDuckDBCaptureCapacity,
+) -> FixedArray[Int64] {
+  let js_boundary_export_result = client_program_duckdb_capture_capacity_values(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramPrepareMultiCapturedEffectCapacityLedger")
+pub fn client_program_prepare_multi_captured_effect_capacity_ledger__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+  js_arg_1 : FixedArray[@client_local_host.ClientDuckDBCaptureCapacity],
+  js_arg_2 : FixedArray[Int64],
+  js_arg_3 : FixedArray[Int64],
+  js_arg_4 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_5 : String,
+  js_arg_6 : String?,
+  js_arg_7 : String?,
+) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_multi_captured_effect_capacity_ledger(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPrepareMultiCapturedLocalCapacityLedger")
+pub fn client_program_prepare_multi_captured_local_capacity_ledger__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : FixedArray[@client_local_host.ClientDuckDBCaptureCapacity],
+  js_arg_2 : FixedArray[Int64],
+  js_arg_3 : FixedArray[Int64],
+  js_arg_4 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_5 : String,
+  js_arg_6 : String?,
+  js_arg_7 : String?,
+) -> @resources.Ledger? {
+  let js_boundary_export_result = client_program_prepare_multi_captured_local_capacity_ledger(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+  )
+  js_boundary_export_result
 }

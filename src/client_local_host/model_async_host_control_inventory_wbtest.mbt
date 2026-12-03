@@ -52,7 +52,7 @@ test "Node async shell remains on the same original Request through Graph comple
       manifests=request_program_module_manifests(),
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       caller_material=if supplied { Some(storage) } else { None },
-    ).unwrap()
+    )
     |> ignore
     let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
     if supplied {
@@ -130,16 +130,20 @@ test "Node async shell exact capacity succeeds and one-short retains original fa
         ).unwrap(),
       )
     }
-    let result = prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      caller_material=Some(storage),
-    )
+    let result = Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        caller_material=Some(storage),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     if dimension < 0 || dimension == 2 {
       result.unwrap() |> ignore
       let after = @resources.preparation_capacity_working_extents(
@@ -258,7 +262,7 @@ test "synchronous Source0 Mock and legacy keep their original exact Graph capaci
       manifests=request_program_module_manifests(),
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       caller_material=material,
-    ).unwrap()
+    )
     |> ignore
     let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
     if mode == 0 {

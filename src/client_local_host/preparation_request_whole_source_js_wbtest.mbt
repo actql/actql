@@ -4,12 +4,12 @@ let request_whole_source_document : String =
 
 ///|
 fn request_whole_source_fixture(
-  current? : () -> Bool = () => true,
-  reserve_plan? : Bool = true,
-  text? : String = request_whole_source_document,
+  current~ : () -> Bool = () => true,
+  reserve_plan~ : Bool = true,
+  text~ : String = request_whole_source_document,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   @publication_host.ClientRequestIdentity,
 ) raise {
@@ -19,13 +19,13 @@ fn request_whole_source_fixture(
     environment=Some(pure_provider_environment(declaration)),
     current~,
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("the original Whole Program must check")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   continue_request_program_preparation(parent, input).unwrap() |> ignore
   if reserve_plan {
     reserve_request_program_plan(parent, input).unwrap()
@@ -211,7 +211,7 @@ test "Project File Request preserves two named Results over one original acquisi
     Err(_) => fail("the original named File intent must enter the same Request")
   }
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   assert_eq(request_checked_pure_direct_source_count(parent, input), Some(1L))
@@ -247,7 +247,7 @@ test "Project File Request preserves two named Results over one original acquisi
   ).unwrap()
   let limits = installed_row_input_policy(100, 1048576, 4096, 32, 100)
   let manifests = request_program_module_manifests()
-  let compilation_limits = request_program_compilation_limits(parent, input).unwrap()
+  let compilation_limits = request_program_compilation_limits(parent, input)
   let provider_factory = _ => []
   let initial_usage = @resources.ledger_usage(parent.ledger)
   let duplicate = observe()
@@ -287,11 +287,20 @@ test "Project File Request preserves two named Results over one original acquisi
   ).unwrap()
   let before_provider = @resources.ledger_usage(parent.ledger)
   assert_true(
-    reserve_request_whole_file_provider_selection(parent, [1], selected, quote)
+    (Ok(
+      reserve_request_whole_file_provider_selection(
+        parent,
+        [1],
+        selected,
+        quote,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before_provider)
-  reserve_request_whole_file_provider_selection(parent, input, selected, quote).unwrap()
+  reserve_request_whole_file_provider_selection(parent, input, selected, quote)
   assert_eq(
     @resources.preparation_capacity_working_extents(capacity, input).unwrap(),
     (retained + quoted, execution + quoted),
@@ -304,7 +313,7 @@ test "Project File Request preserves two named Results over one original acquisi
     @resources.ledger_usage(parent.ledger).transferred_bytes,
     before_provider.transferred_bytes,
   )
-  let artifact = match
+  let compiled = Ok(
     prepare_request_program_compilation(
       parent,
       input,
@@ -313,7 +322,11 @@ test "Project File Request preserves two named Results over one original acquisi
       compilation_limits~,
       retained_output=false,
       provider_factory~,
-    ) {
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  let artifact = match compiled {
     Ok(value) => value
     Err(TaskCompilation(Plan(TaskGraph(UnsupportedGraph)))) =>
       fail("the original two-Result compilation refused its graph")
@@ -607,8 +620,8 @@ fn prepare_file_named_result_definition(
 
 ///|
 fn check_file_named_result_materials(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
@@ -705,8 +718,8 @@ fn check_file_named_result_materials(
 
 ///|
 fn check_file_named_result_first_run_rows(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   snapshot : @publication_host.ClientSavedSubmissionSnapshot,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
@@ -1379,7 +1392,7 @@ fn check_file_named_result_outputs(
     prepared,
     request,
     [captured],
-  ).unwrap()
+  )
   let invocation = owner.publication_invocation.unwrap()
   let definition = owner.publication_definition.unwrap()
   let first = @strategy.next_captured_task(dag)
@@ -1680,7 +1693,7 @@ test "Request Whole domain retains each original route before its plural Plan" {
   let original_capacity = parent.program_capacity.unwrap()
   let (direct, sources) = reserve_request_whole_source_construction(
     parent, input, request,
-  ).unwrap()
+  )
   assert_eq(sources.length(), 2)
   assert_true(parent.phase == ProgramPlanReserved)
   assert_true(parent.program_domain_quote is None)
@@ -1841,9 +1854,11 @@ test "Request Whole domain exact and one-short keep the same original reservatio
           0L
         },
       ).unwrap()
-      let result = reserve_request_whole_source_construction(
-        parent, input, request,
-      )
+      let result = Ok(
+        reserve_request_whole_source_construction(parent, input, request),
+      ) catch {
+        issue => Err(issue)
+      }
       if shortage == 0L {
         assert_true(result is Ok(_))
         assert_true(parent.phase == ProgramPlanReserved)
@@ -1866,14 +1881,20 @@ test "Request Whole domain does not revive its original after current loss" {
     current.val
   })
   current.val = false
-  assert_true(
-    reserve_request_whole_source_construction(parent, input, request) is Err(_),
-  )
+  let lost = Ok(
+    reserve_request_whole_source_construction(parent, input, request),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(lost is Err(_))
   assert_true(parent.phase != ProgramPlanReserved)
   current.val = true
-  assert_true(
-    reserve_request_whole_source_construction(parent, input, request) is Err(_),
-  )
+  let retry = Ok(
+    reserve_request_whole_source_construction(parent, input, request),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(retry is Err(_))
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
@@ -1926,7 +1947,7 @@ test "static JOIN Plan describes the original Sources without preparing a Run" {
     65536,
     8192,
     64,
-  ).unwrap()
+  )
   assert_true(wire.contains("actql-plan-view/0.1"), msg=wire)
   assert_true(wire.contains("\"compiled_plan_cid\""), msg=wire)
   assert_true(!wire.contains("\"run_ref\""), msg=wire)

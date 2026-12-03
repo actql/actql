@@ -16,7 +16,7 @@ pub struct NativeHttpsRequest {
 ///|
 pub struct NativeHttpsServer {
   server : Server
-  max_response_bytes : Int
+  max_response_bytes : Int32
 }
 
 ///|
@@ -34,13 +34,13 @@ fn valid_text(value : String) -> Bool {
 ///|
 pub fn open(
   host : String,
-  port : Int,
+  port : Int32,
   certificate_path : String,
   key_path : String,
   client_ca_path : String,
-  max_request_bytes : Int,
-  max_response_bytes : Int,
-  max_pending_requests : Int,
+  max_request_bytes : Int32,
+  max_response_bytes : Int32,
+  max_pending_requests : Int32,
 ) -> Result[NativeHttpsServer, NativeHttpsServerIssue] {
   if !supported_ffi() {
     return Err(UnsupportedTarget)
@@ -80,14 +80,14 @@ pub fn open(
 }
 
 ///|
-pub fn NativeHttpsServer::port(self : NativeHttpsServer) -> Int {
+pub fn NativeHttpsServer::port(self : NativeHttpsServer) -> Int32 {
   port_ffi(self.server)
 }
 
 ///|
 pub fn NativeHttpsServer::poll(
   self : NativeHttpsServer,
-  timeout_milliseconds : Int,
+  timeout_milliseconds : Int32,
 ) -> Result[NativeHttpsRequest?, NativeHttpsServerIssue] {
   if timeout_milliseconds < 0 {
     return Err(InvalidRequest)
@@ -145,7 +145,7 @@ pub fn NativeHttpsRequest::header(
 pub fn NativeHttpsServer::respond(
   self : NativeHttpsServer,
   request : NativeHttpsRequest,
-  status : Int,
+  status : Int32,
   content_type : String,
   body : Bytes,
 ) -> Result[Unit, NativeHttpsServerIssue] {

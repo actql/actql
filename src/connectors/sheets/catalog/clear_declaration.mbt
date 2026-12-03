@@ -47,7 +47,7 @@ pub fn clear_command_json(
   guard body is Object(fields) else {
     return Err(range_failure("InvalidSheetsClearInput"))
   }
-  fields["contract_cid"] = cid.to_json()
+  fields["contract_cid"] = Json(cid)
   let command = Json::object(fields)
   let body = match range_canonical(command, limits) {
     Ok(body) => body

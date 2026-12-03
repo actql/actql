@@ -1,53 +1,54 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CompleteEqualityIssue {
   InvalidCompleteEqualityLimits
   CompleteEqualityLimit
   CompleteEqualityReferenceUnavailable
   CompleteEqualityReferenceDomain
   CompleteEqualityTerminal
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum EqualityFrame {
-  CompareValue(Value, Value, Int)
-  ChargeText(String, Int)
-  CompareText(String, String, Int)
-  CompareDecimal(DecimalValue, DecimalValue, Int)
-  CompareArray(FrozenArray[Value], FrozenArray[Value], Int, Int)
+  CompareValue(Value, Value, Int32)
+  ChargeText(String, Int32)
+  CompareText(String, String, Int32)
+  CompareDecimal(DecimalValue, DecimalValue, Int32)
+  CompareArray(FrozenArray[Value], FrozenArray[Value], Int32, Int32)
   CompareObject(
     FrozenArray[(String, Value)],
     FrozenArray[(String, Value)],
-    Int,
-    Int
+    Int32,
+    Int32,
   )
   CompareObjectNames(
     FrozenArray[(String, Value)],
     FrozenArray[(String, Value)],
-    Int,
-    Int,
-    Int
+    Int32,
+    Int32,
+    Int32,
   )
-  CompareVector(FrozenArray[Double], FrozenArray[Double], Int)
+  CompareVector(FrozenArray[Double], FrozenArray[Double], Int32)
 }
 
 ///|
 struct CompleteEquality {
   limits : Limits
   frames : Array[EqualityFrame]
-  mut nodes : Int
-  mut text_bytes : Int
+  mut nodes : Int32
+  mut text_bytes : Int32
   mut terminal : Bool
 }
 
 ///|
 pub enum CompleteEqualityPoll {
-  EqualityContinue(work~ : Int)
-  EqualityComplete(equal~ : Bool, work~ : Int)
-  EqualityFailed(CompleteEqualityIssue, work~ : Int)
+  EqualityContinue(work~ : Int32)
+  EqualityComplete(equal~ : Bool, work~ : Int32)
+  EqualityFailed(CompleteEqualityIssue, work~ : Int32)
 }
 
 ///|
-fn equality_text_scalar(text : String, index : Int) -> (Int, Int)? {
+fn equality_text_scalar(text : String, index : Int32) -> (Int32, Int32)? {
   if index < 0 || index >= text.length() {
     return None
   }
@@ -109,7 +110,7 @@ pub fn start_complete_equality(
 ///|
 /// Live continuations only. A single poll can grow the stack by at most two.
 /// Borrowed immutable payloads are not copied or transferred by this cursor.
-pub fn complete_equality_pending_frames(value : CompleteEquality) -> Int {
+pub fn complete_equality_pending_frames(value : CompleteEquality) -> Int32 {
   value.frames.length()
 }
 
@@ -117,7 +118,7 @@ pub fn complete_equality_pending_frames(value : CompleteEquality) -> Int {
 /// Upper bound on live continuations after the next one-unit poll. Inspect
 /// only its frame tag: scalar continuation polls do not reserve container
 /// growth that they cannot perform.
-pub fn complete_equality_next_frame_bound(value : CompleteEquality) -> Int {
+pub fn complete_equality_next_frame_bound(value : CompleteEquality) -> Int32 {
   let growth = match value.frames.last() {
     Some(CompareValue(_, _, _) | CompareObject(_, _, _, _)) => 2
     Some(CompareObjectNames(_, _, _, _, _) | CompareArray(_, _, _, _)) => 1
@@ -137,7 +138,7 @@ pub fn cancel_complete_equality(value : CompleteEquality) -> Unit {
 fn equality_result(
   value : CompleteEquality,
   equal : Bool,
-  work : Int,
+  work : Int32,
 ) -> CompleteEqualityPoll {
   value.terminal = true
   value.frames.clear()
@@ -148,7 +149,7 @@ fn equality_result(
 fn equality_failure(
   value : CompleteEquality,
   issue : CompleteEqualityIssue,
-  work : Int,
+  work : Int32,
 ) -> CompleteEqualityPoll {
   value.terminal = true
   value.frames.clear()
@@ -158,7 +159,7 @@ fn equality_failure(
 ///|
 pub fn advance_complete_equality(
   value : CompleteEquality,
-  quantum : Int,
+  quantum : Int32,
 ) -> CompleteEqualityPoll {
   if value.terminal {
     return EqualityFailed(CompleteEqualityTerminal, work=0)
@@ -284,7 +285,7 @@ pub fn advance_complete_equality(
           if digits_a - left.scale != digits_b - right.scale {
             return equality_result(value, false, work)
           }
-          let length = Int::max(digits_a, digits_b)
+          let length = Int32::max(digits_a, digits_b)
           if index < length {
             let digit_a = if index < digits_a {
               a[offset_a + index]

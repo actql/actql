@@ -155,7 +155,7 @@ pub fn cross_pending_validations(value : CheckedCrossJoin) -> Array[Obligation] 
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn cross_pending_validation_count(value : CheckedCrossJoin) -> Int {
+pub fn cross_pending_validation_count(value : CheckedCrossJoin) -> Int32 {
   value.pending.length()
 }
 
@@ -163,7 +163,7 @@ pub fn cross_pending_validation_count(value : CheckedCrossJoin) -> Int {
 /// O(1); invalid indices return None. Retains authored obligation order.
 pub fn cross_pending_validation_at(
   value : CheckedCrossJoin,
-  index : Int,
+  index : Int32,
 ) -> Obligation? {
   value.pending.get(index)
 }

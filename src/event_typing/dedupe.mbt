@@ -18,12 +18,12 @@ pub fn dedupe_keys(spec : DedupeSpec) -> Array[@row.FieldName] {
 }
 
 ///|
-pub fn dedupe_key_count(spec : DedupeSpec) -> Int {
+pub fn dedupe_key_count(spec : DedupeSpec) -> Int32 {
   spec.keys.length()
 }
 
 ///|
-pub fn dedupe_key_at(spec : DedupeSpec, index : Int) -> @row.FieldName? {
+pub fn dedupe_key_at(spec : DedupeSpec, index : Int32) -> @row.FieldName? {
   spec.keys.get(index)
 }
 
@@ -33,12 +33,12 @@ pub fn dedupe_order(spec : DedupeSpec) -> Array[OrderTerm] {
 }
 
 ///|
-pub fn dedupe_order_count(spec : DedupeSpec) -> Int {
+pub fn dedupe_order_count(spec : DedupeSpec) -> Int32 {
   spec.order.length()
 }
 
 ///|
-pub fn dedupe_order_at(spec : DedupeSpec, index : Int) -> OrderTerm? {
+pub fn dedupe_order_at(spec : DedupeSpec, index : Int32) -> OrderTerm? {
   spec.order.get(index)
 }
 
@@ -108,7 +108,7 @@ pub fn check_dedupe(
           if e.diagnostic is Some(d) {
             raise Stop({
               kind: Decode(d.kind),
-              path: d.path.copy(),
+              path: Array::from_fixed_array(d.path),
               span: d.span,
             })
           }

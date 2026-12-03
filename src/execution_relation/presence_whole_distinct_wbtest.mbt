@@ -1,8 +1,8 @@
 ///|
 fn presence_whole_distinct_fixture(
-  empty? : Bool = false,
-  input_limits? : ValueLimits = run_limits().input_values,
-  workspace_limit? : Int = 10000,
+  empty~ : Bool = false,
+  input_limits~ : ValueLimits = run_limits().input_values,
+  workspace_limit~ : Int32 = 10000,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, ProducerRead) raise {
   presence_filter_fixture(
     operations=Some("[{\"distinct\":true}]"),

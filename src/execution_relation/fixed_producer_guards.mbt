@@ -38,8 +38,8 @@ pub fn execute_fixed_producer_guarded(
   input : ProducerRead,
   target : @pipeline.Target,
   execution : SequenceExecutionLimits,
-  max_rows~ : Int,
-  max_value_bytes~ : Int,
+  max_rows~ : Int32,
+  max_value_bytes~ : Int32,
   physical : FixedInputGuardMeasureLimits,
 ) -> Result[CompletedSequence, FixedInputGuardIssue] {
   execute_fixed_producers_guarded(
@@ -62,8 +62,8 @@ pub fn execute_fixed_producers_guarded(
   inputs : Array[ProducerRead],
   target : @pipeline.Target,
   execution : SequenceExecutionLimits,
-  max_rows~ : Int,
-  max_value_bytes~ : Int,
+  max_rows~ : Int32,
+  max_value_bytes~ : Int32,
   physical : FixedInputGuardMeasureLimits,
 ) -> Result[CompletedSequence, FixedInputGuardIssue] {
   execute_fixed_producers_guarded_with_usage(
@@ -86,10 +86,10 @@ pub fn execute_fixed_producers_guarded_with_usage(
   inputs : Array[ProducerRead],
   target : @pipeline.Target,
   execution : SequenceExecutionLimits,
-  max_rows~ : Int,
-  max_value_bytes~ : Int,
+  max_rows~ : Int32,
+  max_value_bytes~ : Int32,
   physical : FixedInputGuardMeasureLimits,
-) -> Result[(CompletedSequence, (Int, Int, Int)), FixedInputGuardIssue] {
+) -> Result[(CompletedSequence, (Int32, Int32, Int32)), FixedInputGuardIssue] {
   if max_rows < 0 ||
     max_value_bytes < 0 ||
     physical.max_work < 0 ||

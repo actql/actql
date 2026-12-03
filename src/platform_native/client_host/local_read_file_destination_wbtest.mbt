@@ -1,7 +1,7 @@
 ///|
 fn file_destination_fixture(
   name : String,
-  maximum? : Int = 64,
+  maximum~ : Int32 = 64,
 ) -> NativeLocalReadFileDestination {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let root = @filesystem.open_private_root(path).unwrap()

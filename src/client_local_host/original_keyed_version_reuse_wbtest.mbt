@@ -2,9 +2,9 @@
 // Authored version-history rows in an ordinary Relation Source. No FILES
 // listing receipt admits contradictory observations for the same Resource.
 fn original_keyed_version_row(
-  index : Int,
+  index : Int32,
   columns : Array[String],
-  reverse_versions? : Bool = false,
+  reverse_versions~ : Bool = false,
 ) -> String {
   let fields = columns.map(name => {
     let value = match name {
@@ -30,7 +30,7 @@ fn original_keyed_version_row(
 ///|
 // Expected right rows are independent of emitted requests/results. Version
 // changes, Resource identity does not; the two Content CIDs are authored.
-fn original_keyed_version_response(index : Int) -> String {
+fn original_keyed_version_response(index : Int32) -> String {
   "{\"content\":" +
   original_keyed_child_content(index) +
   ",\"resource\":" +
@@ -144,18 +144,18 @@ fn original_keyed_publication_construction_quote(
 
 ///|
 fn original_keyed_version_history(
-  suffix? : Bool = false,
-  content? : Bool = false,
-  typed_content? : Bool = false,
-  same_ledger_consumer? : Bool = false,
-  one_short_census? : Bool = false,
-  unknown_left_rows? : Bool = false,
-  request_retention_boundary? : Int = 0,
-  publication_order? : Bool = false,
-  publication_refusal? : Bool = false,
-  publication_reentry? : Bool = false,
-  pre_dispatch_plan? : Bool = false,
-  pre_plan_failure? : Int = 0,
+  suffix~ : Bool = false,
+  content~ : Bool = false,
+  typed_content~ : Bool = false,
+  same_ledger_consumer~ : Bool = false,
+  one_short_census~ : Bool = false,
+  unknown_left_rows~ : Bool = false,
+  request_retention_boundary~ : Int32 = 0,
+  publication_order~ : Bool = false,
+  publication_refusal~ : Bool = false,
+  publication_reentry~ : Bool = false,
+  pre_dispatch_plan~ : Bool = false,
+  pre_plan_failure~ : Int32 = 0,
 ) -> Unit raise {
   let source_contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
@@ -413,7 +413,7 @@ fn original_keyed_version_history(
       4096, 100000,
     )
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   complete = false
@@ -735,7 +735,7 @@ fn original_keyed_version_history(
           _ => stopped.val,
         )
         is Err(
-          Lookup(@publication_host.Assembly("original_child_custody_changed"))
+          Lookup(@publication_host.Assembly("original_child_custody_changed")),
         ),
       )
       assert_eq(@resources.ledger_usage(ledger), before)
@@ -1103,7 +1103,7 @@ fn original_keyed_version_history(
       4096, 100000,
     )
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   @row_source_host.close_accounted_row_run(direct).unwrap()

@@ -18,27 +18,27 @@ import {
 }
 
 // Values
-pub fn accept(@adapter.NativeReceiving, @adapter.NativeReceiptPort, Int, String) -> Bool
+pub fn accept(@adapter.NativeReceiving, @adapter.NativeReceiptPort, Int32, String) -> Bool
 
-pub fn begin(@adapter.NativeReceiving, Int, String) -> @adapter.NativeReceiptPort
+pub fn begin(@adapter.NativeReceiving, Int32, String) -> @adapter.NativeReceiptPort
 
-pub fn broad_accept(BroadFixture, Int, String) -> Bool
+pub fn broad_accept(BroadFixture, Int32, String) -> Bool
 
 pub fn broad_begin(BroadFixture, String) -> Bool
 
 pub fn broad_cancel(BroadFixture) -> Unit
 
-pub fn broad_create(Int) -> BroadFixture
+pub fn broad_create(Int32) -> BroadFixture
 
 pub fn broad_finish(BroadFixture) -> Bool
 
 pub fn broad_identity(BroadFixture) -> String
 
-pub fn broad_metadata(BroadFixture, Int, String, String) -> Bool
+pub fn broad_metadata(BroadFixture, Int32, String, String) -> Bool
 
-pub fn broad_parameter(BroadFixture, Int) -> String
+pub fn broad_parameter(BroadFixture, Int32) -> String
 
-pub fn broad_residual(BroadFixture, String, String, String, Int) -> String
+pub fn broad_residual(BroadFixture, String, String, String, Int32) -> String
 
 pub fn broad_sql(BroadFixture, Bool) -> String
 
@@ -46,7 +46,7 @@ pub fn cancel(@adapter.NativeReceiving) -> Unit
 
 pub fn create() -> @adapter.NativeReceiving
 
-pub fn create_guarded(Int, Int, Int) -> @adapter.NativeReceiving
+pub fn create_guarded(Int32, Int32, Int32) -> @adapter.NativeReceiving
 
 pub fn demand_usage(@adapter.NativeReceiving) -> String
 
@@ -54,25 +54,25 @@ pub fn finish(@adapter.NativeReceiving, @adapter.NativeReceiptPort) -> Bool
 
 pub fn issued_broad_abort(IssuedBroadFixture) -> Unit
 
-pub fn issued_broad_accept(IssuedBroadFixture, Int, String) -> Bool
+pub fn issued_broad_accept(IssuedBroadFixture, Int32, String) -> Bool
 
 pub fn issued_broad_attempt(IssuedBroadFixture) -> @acquisition.DuckDBBroadAttempt
 
 pub fn issued_broad_begin(IssuedBroadFixture, String) -> Bool
 
-pub fn issued_broad_bind(IssuedBroadFixture, @acquisition.DuckDBBroadObservation, Int) -> String
+pub fn issued_broad_bind(IssuedBroadFixture, @acquisition.DuckDBBroadObservation, Int32) -> String
 
 pub fn issued_broad_close(IssuedBroadFixture) -> Unit
 
-pub fn issued_broad_complete(IssuedBroadFixture, Int) -> Bool
+pub fn issued_broad_complete(IssuedBroadFixture, Int32) -> Bool
 
 pub fn issued_broad_configuration(IssuedBroadFixture) -> @host.BroadHostConfiguration
 
-pub fn issued_broad_consume_input(IssuedBroadFixture, @execution_relation.BoundProducerInput, Int) -> String
+pub fn issued_broad_consume_input(IssuedBroadFixture, @execution_relation.BoundProducerInput, Int32) -> String
 
 pub fn issued_broad_consumer(IssuedBroadFixture) -> @lowering_relation.BoundPrepared
 
-pub fn issued_broad_create(String, String, String, String, String, String, String, Int, (@acquisition.DuckDBBroadAttempt) -> Bool) -> IssuedBroadFixture
+pub fn issued_broad_create(String, String, String, String, String, String, String, Int32, (@acquisition.DuckDBBroadAttempt) -> Bool) -> IssuedBroadFixture
 
 pub fn issued_broad_document(IssuedBroadFixture) -> String
 
@@ -80,11 +80,11 @@ pub fn issued_broad_finish(IssuedBroadFixture) -> Bool
 
 pub fn issued_broad_ids(IssuedBroadFixture) -> String
 
-pub fn issued_broad_metadata(IssuedBroadFixture, Int, String, String) -> Bool
+pub fn issued_broad_metadata(IssuedBroadFixture, Int32, String, String) -> Bool
 
 pub fn issued_broad_observation(IssuedBroadFixture) -> @acquisition.DuckDBBroadObservation
 
-pub fn issued_broad_parameter(IssuedBroadFixture, Int) -> String
+pub fn issued_broad_parameter(IssuedBroadFixture, Int32) -> String
 
 pub fn issued_broad_requirement(IssuedBroadFixture) -> String
 
@@ -92,23 +92,23 @@ pub fn issued_broad_sql(IssuedBroadFixture, Bool) -> String
 
 pub fn issued_native_abort(IssuedNativeFixture) -> Unit
 
-pub fn issued_native_accept(IssuedNativeFixture, Int, String) -> Bool
+pub fn issued_native_accept(IssuedNativeFixture, Int32, String) -> Bool
 
 pub fn issued_native_attempt(IssuedNativeFixture) -> @acquisition.DuckDBNativeAttempt
 
 pub fn issued_native_begin(IssuedNativeFixture, Bool, String) -> Bool
 
-pub fn issued_native_bind(IssuedNativeFixture, @acquisition.DuckDBNativeObservation, Int) -> String
+pub fn issued_native_bind(IssuedNativeFixture, @acquisition.DuckDBNativeObservation, Int32) -> String
 
 pub fn issued_native_close(IssuedNativeFixture) -> Unit
 
-pub fn issued_native_complete(IssuedNativeFixture, Int) -> Bool
+pub fn issued_native_complete(IssuedNativeFixture, Int32) -> Bool
 
 pub fn issued_native_configuration(IssuedNativeFixture) -> @host.NativeHostConfiguration
 
-pub fn issued_native_consume_output(IssuedNativeFixture, @execution_relation.CompletedOutput, Int) -> String
+pub fn issued_native_consume_output(IssuedNativeFixture, @execution_relation.CompletedOutput, Int32) -> String
 
-pub fn issued_native_create(String, String, String, String, String, String, String, String, Int, (@acquisition.DuckDBNativeAttempt) -> Bool) -> IssuedNativeFixture
+pub fn issued_native_create(String, String, String, String, String, String, String, String, Int32, (@acquisition.DuckDBNativeAttempt) -> Bool) -> IssuedNativeFixture
 
 pub fn issued_native_document(IssuedNativeFixture) -> String
 
@@ -116,35 +116,37 @@ pub fn issued_native_finish(IssuedNativeFixture) -> Bool
 
 pub fn issued_native_ids(IssuedNativeFixture) -> String
 
-pub fn issued_native_materialize(IssuedNativeFixture, Int) -> String
+pub fn issued_native_materialize(IssuedNativeFixture, Int32) -> String
 
-pub fn issued_native_metadata(IssuedNativeFixture, Int, String, String) -> Bool
+pub fn issued_native_metadata(IssuedNativeFixture, Int32, String, String) -> Bool
 
 pub fn issued_native_observation(IssuedNativeFixture) -> @acquisition.DuckDBNativeObservation
 
-pub fn issued_native_parameter(IssuedNativeFixture, Int) -> String
+pub fn issued_native_parameter(IssuedNativeFixture, Int32) -> String
 
 pub fn issued_native_requirement(IssuedNativeFixture) -> String
 
 pub fn issued_native_retained_input(IssuedNativeFixture, @execution_relation.CompletedOutput) -> @execution_relation.ProducerRead?
 
-pub fn issued_native_sql(IssuedNativeFixture, Int) -> String
+pub fn issued_native_sql(IssuedNativeFixture, Int32) -> String
 
 pub fn issued_native_verify(IssuedNativeFixture) -> Bool
 
-pub fn managed_chained_take_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int], @execution_relation.ManagedExecutionProfile, String, String, String, () -> Bool) -> ManagedTakeFixture raise
+pub fn managed_chained_take_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], @execution_relation.ManagedExecutionProfile, String, String, String, () -> Bool) -> ManagedTakeFixture raise
 
-pub fn managed_column_measurement(@execution_relation.ManagedProducerRead[Int]) -> Array[Int]
+pub fn managed_column_measurement(@execution_relation.ManagedProducerRead[Int32]) -> Array[Int32]
 
-pub fn managed_count_read(@adapter.ManagedFixedQuery[Int], @execution_relation.ManagedCompletedOutput[Int]) -> @execution_relation.ManagedProducerRead[Int]
+pub fn managed_column_measurement__js(@execution_relation.ManagedProducerRead[Int32]) -> FixedArray[Int32]
 
-pub fn managed_derive_computed(ManagedTakeFixture) -> @execution_relation.ManagedComputedView[Int]
+pub fn managed_count_read(@adapter.ManagedFixedQuery[Int32], @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
 
-pub fn managed_derive_filter_input(ManagedTakeFixture, @execution_relation.ManagedCompletedOutput[Int]) -> @execution_relation.ManagedProducerRead[Int]
+pub fn managed_derive_computed(ManagedTakeFixture) -> @execution_relation.ManagedComputedView[Int32]
 
-pub fn managed_derive_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int], @execution_relation.ManagedExecutionProfile, String, String, String, () -> Bool) -> ManagedTakeFixture raise
+pub fn managed_derive_filter_input(ManagedTakeFixture, @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
 
-pub fn managed_derive_next_input(ManagedTakeFixture, @execution_relation.ManagedCompletedOutput[Int]) -> @execution_relation.ManagedProducerRead[Int]
+pub fn managed_derive_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], @execution_relation.ManagedExecutionProfile, String, String, String, () -> Bool) -> ManagedTakeFixture raise
+
+pub fn managed_derive_next_input(ManagedTakeFixture, @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
 
 pub fn managed_file_physical_limits() -> @adapter.PhysicalResultLimits
 
@@ -154,69 +156,83 @@ pub fn managed_file_transport_limits() -> @adapter.TransportColumnLimits
 
 pub fn managed_file_values() -> @execution_relation.ManagedOutputValues
 
-pub fn managed_filter_occurrence_sql(@adapter.ManagedFixedQuery[Int], String, String) -> String
+pub fn managed_filter_occurrence_sql(@adapter.ManagedFixedQuery[Int32], String, String) -> String
 
-pub fn managed_filter_selection(@adapter.ManagedFixedQuery[Int], Array[Int]) -> @execution_relation.ManagedViewSelection[Int]
+pub fn managed_filter_selection(@adapter.ManagedFixedQuery[Int32], Array[Int32]) -> @execution_relation.ManagedViewSelection[Int32]
 
-pub fn managed_fixed_query(@execution_relation.ManagedProducerRead[Int]) -> @adapter.ManagedFixedQuery[Int]
+pub fn managed_filter_selection__js(@adapter.ManagedFixedQuery[Int32], FixedArray[Int32]) -> @execution_relation.ManagedViewSelection[Int32]
 
-pub fn managed_fixed_query_input_file_sql(@adapter.ManagedFixedQuery[Int]) -> String
+pub fn managed_fixed_query(@execution_relation.ManagedProducerRead[Int32]) -> @adapter.ManagedFixedQuery[Int32]
 
-pub fn managed_fixed_query_matches(@adapter.ManagedFixedQuery[Int], @execution_relation.ManagedProducerRead[Int]) -> Bool
+pub fn managed_fixed_query_input_file_sql(@adapter.ManagedFixedQuery[Int32]) -> String
 
-pub fn managed_fixed_query_output_row_ceiling(@adapter.ManagedFixedQuery[Int], Int) -> Int
+pub fn managed_fixed_query_matches(@adapter.ManagedFixedQuery[Int32], @execution_relation.ManagedProducerRead[Int32]) -> Bool
 
-pub fn managed_fixed_query_parameter(@adapter.ManagedFixedQuery[Int]) -> String raise
+pub fn managed_fixed_query_output_row_ceiling(@adapter.ManagedFixedQuery[Int32], Int32) -> Int32
 
-pub fn managed_fixed_query_sql(@adapter.ManagedFixedQuery[Int]) -> Array[String]
+pub fn managed_fixed_query_parameter(@adapter.ManagedFixedQuery[Int32]) -> String raise
 
-pub fn managed_fixed_view_plan(@adapter.ManagedFixedQuery[Int]) -> @execution_relation.ManagedViewPlan[Int]
+pub fn managed_fixed_query_sql(@adapter.ManagedFixedQuery[Int32]) -> Array[String]
+
+pub fn managed_fixed_query_sql__js(@adapter.ManagedFixedQuery[Int32]) -> FixedArray[String]
+
+pub fn managed_fixed_view_plan(@adapter.ManagedFixedQuery[Int32]) -> @execution_relation.ManagedViewPlan[Int32]
 
 pub fn managed_fixture_enable_index(@execution_relation.ManagedOutputValues) -> Unit raise
 
-pub fn managed_query_completion(@adapter.ManagedFixedQuery[Int], @execution_relation.ManagedExecutionProfile, String, String, String, Int, () -> Bool, (@execution_relation.ManagedOutputValueReceipt) -> Bool) -> @compute.ManagedInputDuckDBCompletion[Int] raise
+pub fn managed_query_completion(@adapter.ManagedFixedQuery[Int32], @execution_relation.ManagedExecutionProfile, String, String, String, Int32, () -> Bool, (@execution_relation.ManagedOutputValueReceipt) -> Bool) -> @compute.ManagedInputDuckDBCompletion[Int32] raise
 
-pub fn managed_selected_text_measurements(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int], Array[Int]) -> Array[Int] raise
+pub fn managed_selected_text_measurements(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], Array[Int32]) -> Array[Int32] raise
 
-pub fn managed_single_row_selection_facts(@execution_relation.ManagedProducerRead[Int], Int) -> @execution_relation.ManagedViewOutputFacts raise
+pub fn managed_selected_text_measurements__js(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], FixedArray[Int32]) -> FixedArray[Int32] raise
 
-pub fn managed_take_chain_compile_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int], String) -> Array[String] raise
+pub fn managed_single_row_selection_facts(@execution_relation.ManagedProducerRead[Int32], Int32) -> @execution_relation.ManagedViewOutputFacts raise
 
-pub fn managed_take_compile_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int], Int64, Int64, String, String, String, Int, Bool) -> Array[String] raise
+pub fn managed_take_chain_compile_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], String) -> Array[String] raise
 
-pub fn managed_take_completion(ManagedTakeFixture) -> @execution_relation.ManagedCompletionPort[(@execution_relation.ManagedOutputValueReceipt, @execution_relation.ManagedRetainedOutput[Int]), Int]
+pub fn managed_take_chain_compile_fixture__js(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], String) -> FixedArray[String] raise
 
-pub fn managed_take_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int], @execution_relation.ManagedExecutionProfile, String, String, String, () -> Bool) -> ManagedTakeFixture raise
+pub fn managed_take_compile_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], Int64, Int64, String, String, String, Int32, Bool) -> Array[String] raise
 
-pub fn managed_take_input(ManagedTakeFixture) -> @execution_relation.ManagedProducerRead[Int]
+pub fn managed_take_compile_fixture__js(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], Int64, Int64, String, String, String, Int32, Bool) -> FixedArray[String] raise
 
-pub fn managed_take_next_index_facts(@execution_relation.ManagedProducerRead[Int]) -> Array[Int]
+pub fn managed_take_completion(ManagedTakeFixture) -> @execution_relation.ManagedCompletionPort[(@execution_relation.ManagedOutputValueReceipt, @execution_relation.ManagedRetainedOutput[Int32]), Int32]
 
-pub fn managed_take_next_input(ManagedTakeFixture, @execution_relation.ManagedCompletedOutput[Int]) -> @execution_relation.ManagedProducerRead[Int]
+pub fn managed_take_fixture(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32], @execution_relation.ManagedExecutionProfile, String, String, String, () -> Bool) -> ManagedTakeFixture raise
 
-pub fn managed_take_occurrence(ManagedTakeFixture, Int) -> Int
+pub fn managed_take_input(ManagedTakeFixture) -> @execution_relation.ManagedProducerRead[Int32]
+
+pub fn managed_take_next_index_facts(@execution_relation.ManagedProducerRead[Int32]) -> Array[Int32]
+
+pub fn managed_take_next_index_facts__js(@execution_relation.ManagedProducerRead[Int32]) -> FixedArray[Int32]
+
+pub fn managed_take_next_input(ManagedTakeFixture, @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
+
+pub fn managed_take_occurrence(ManagedTakeFixture, Int32) -> Int32
 
 pub fn managed_take_query_available(ManagedTakeFixture) -> Bool
 
-pub fn managed_take_selection(ManagedTakeFixture) -> @execution_relation.ManagedViewSelection[Int]
+pub fn managed_take_selection(ManagedTakeFixture) -> @execution_relation.ManagedViewSelection[Int32]
 
 pub fn managed_take_sql(ManagedTakeFixture) -> String
 
 pub fn managed_take_stage_ranges(ManagedTakeFixture) -> Array[String]
 
+pub fn managed_take_stage_ranges__js(ManagedTakeFixture) -> FixedArray[String]
+
 pub fn managed_take_values(ManagedTakeFixture) -> @execution_relation.ManagedOutputValues
 
-pub fn metadata(@adapter.NativeReceiving, Int, String, String) -> Bool
+pub fn metadata(@adapter.NativeReceiving, Int32, String, String) -> Bool
 
 pub fn owned_count_create(IssuedNativeFixture, @execution_relation.CompletedOutput, String, String, String) -> OwnedFixedFixture
 
 pub fn owned_fixed_abort(OwnedFixedFixture) -> Unit
 
-pub fn owned_fixed_accept(OwnedFixedFixture, Int, String) -> Bool
+pub fn owned_fixed_accept(OwnedFixedFixture, Int32, String) -> Bool
 
-pub fn owned_fixed_begin(OwnedFixedFixture, String, Int) -> Bool
+pub fn owned_fixed_begin(OwnedFixedFixture, String, Int32) -> Bool
 
-pub fn owned_fixed_column_count(OwnedFixedFixture) -> Int
+pub fn owned_fixed_column_count(OwnedFixedFixture) -> Int32
 
 pub fn owned_fixed_configuration(OwnedFixedFixture) -> @actql/actql/connectors/duckdb/driver.ComputeHostConfiguration
 
@@ -228,39 +244,41 @@ pub fn owned_fixed_finish(OwnedFixedFixture) -> Bool
 
 pub fn owned_fixed_local_cid(OwnedFixedFixture) -> String
 
-pub fn owned_fixed_managed_count_input(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int]) -> @execution_relation.ManagedProducerRead[Int]
+pub fn owned_fixed_managed_count_input(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
 
-pub fn owned_fixed_managed_filter_input(@adapter.ManagedFixedQuery[Int], @execution_relation.ManagedCompletedOutput[Int]) -> @execution_relation.ManagedProducerRead[Int]
+pub fn owned_fixed_managed_filter_input(@adapter.ManagedFixedQuery[Int32], @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
 
-pub fn owned_fixed_managed_input(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int]) -> @execution_relation.ManagedProducerRead[Int]?
+pub fn owned_fixed_managed_input(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]?
 
-pub fn owned_fixed_managed_input_usage(OwnedFixedFixture, @execution_relation.ManagedProducerRead[Int]) -> Array[Int]
+pub fn owned_fixed_managed_input_usage(OwnedFixedFixture, @execution_relation.ManagedProducerRead[Int32]) -> Array[Int32]
 
-pub fn owned_fixed_managed_keyed_count_input(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int]) -> @execution_relation.ManagedProducerRead[Int]
+pub fn owned_fixed_managed_input_usage__js(OwnedFixedFixture, @execution_relation.ManagedProducerRead[Int32]) -> FixedArray[Int32]
+
+pub fn owned_fixed_managed_keyed_count_input(OwnedFixedFixture, @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
 
 pub fn owned_fixed_next(OwnedFixedFixture, @execution_relation.CompletedOutput, String, String, String) -> OwnedFixedFixture
 
-pub fn owned_fixed_parameter(OwnedFixedFixture, Int, Int, Bool) -> String
+pub fn owned_fixed_parameter(OwnedFixedFixture, Int32, Int32, Bool) -> String
 
 pub fn owned_fixed_retained_cid(OwnedFixedFixture, @execution_relation.CompletedOutput) -> String
 
 pub fn owned_fixed_retained_input(OwnedFixedFixture, @execution_relation.CompletedOutput) -> @execution_relation.ProducerRead?
 
-pub fn owned_fixed_row_count(OwnedFixedFixture) -> Int
+pub fn owned_fixed_row_count(OwnedFixedFixture) -> Int32
 
 pub fn owned_fixed_rows(OwnedFixedFixture) -> String
 
-pub fn owned_fixed_sql(OwnedFixedFixture, Int) -> String
+pub fn owned_fixed_sql(OwnedFixedFixture, Int32) -> String
 
 pub fn owned_join_create(IssuedNativeFixture, @execution_relation.CompletedOutput, String, String, String) -> OwnedFixedFixture
 
-pub fn parameter(@adapter.NativeReceiving, Int, Int) -> String
+pub fn parameter(@adapter.NativeReceiving, Int32, Int32) -> String
 
 pub fn ready(@adapter.NativeReceiving) -> Bool
 
 pub fn receipt_identities(@adapter.NativeReceiving) -> String
 
-pub fn sql(@adapter.NativeReceiving, Int) -> String
+pub fn sql(@adapter.NativeReceiving, Int32) -> String
 
 pub fn strategy_fixture_accounted(StrategyFixture) -> StrategyFixture
 
@@ -270,19 +288,19 @@ pub fn strategy_fixture_adaptive_dispatch(StrategyFixture) -> @connectors_builti
 
 pub fn strategy_fixture_attach(StrategyFixture, @physical_strategy_host.CapturedDAG) -> Bool
 
-pub fn strategy_fixture_can_bind(StrategyFixture, Int) -> Bool
+pub fn strategy_fixture_can_bind(StrategyFixture, Int32) -> Bool
 
-pub fn strategy_fixture_captured_retained_subset(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, String, String, String, Int, Int) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
+pub fn strategy_fixture_captured_retained_subset(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, String, String, String, Int32, Int32) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_cid(StrategyFixture, Int) -> String
+pub fn strategy_fixture_cid(StrategyFixture, Int32) -> String
 
-pub fn strategy_fixture_close_output(StrategyFixture, Int) -> Unit
+pub fn strategy_fixture_close_output(StrategyFixture, Int32) -> Unit
 
-pub fn strategy_fixture_compute(StrategyFixture, Int) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration
+pub fn strategy_fixture_compute(StrategyFixture, Int32) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration
 
-pub fn strategy_fixture_configured_task_step_count(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int) -> Int?
+pub fn strategy_fixture_configured_task_step_count(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32) -> Int32?
 
-pub fn strategy_fixture_consume(StrategyFixture, Int, String) -> String
+pub fn strategy_fixture_consume(StrategyFixture, Int32, String) -> String
 
 pub fn strategy_fixture_costed_dispatch(StrategyFixture, Int64) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
@@ -298,19 +316,19 @@ pub fn strategy_fixture_estimate(StrategyFixture) -> Int64
 
 pub fn strategy_fixture_graph(StrategyFixture) -> @physical_strategy.CheckedDAG
 
-pub fn strategy_fixture_history_placement(StrategyFixture, Int) -> String
+pub fn strategy_fixture_history_placement(StrategyFixture, Int32) -> String
 
 pub fn strategy_fixture_join_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
 
 pub fn strategy_fixture_ledger(StrategyFixture) -> @physical_resources.Ledger
 
-pub fn strategy_fixture_local(StrategyFixture, Int) -> Bool
+pub fn strategy_fixture_local(StrategyFixture, Int32) -> Bool
 
 pub fn strategy_fixture_managed_after_first_dispatch(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_managed_candidate_accepts(StrategyFixture, @connector_sdk.ManagedFixedComputeRequest[Int], @connector_sdk.ManagedFixedComputeRequest[Int]) -> Bool
+pub fn strategy_fixture_managed_candidate_accepts(StrategyFixture, @connector_sdk.ManagedFixedComputeRequest[Int32], @connector_sdk.ManagedFixedComputeRequest[Int32]) -> Bool
 
-pub fn strategy_fixture_managed_configuration(StrategyFixture, Int, @connector_sdk.ManagedFixedComputeRequest[Int], @execution_relation.ManagedExecutionProfile, Int64) -> @actql/actql/connectors/duckdb/driver.ManagedStrategyComputeHostConfiguration[Int]
+pub fn strategy_fixture_managed_configuration(StrategyFixture, Int32, @connector_sdk.ManagedFixedComputeRequest[Int32], @execution_relation.ManagedExecutionProfile, Int64) -> @actql/actql/connectors/duckdb/driver.ManagedStrategyComputeHostConfiguration[Int32]
 
 pub fn strategy_fixture_managed_dispatch(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
@@ -318,43 +336,49 @@ pub fn strategy_fixture_managed_execution_close(StrategyFixture, @physical_strat
 
 pub fn strategy_fixture_managed_execution_settle(StrategyFixture, @physical_strategy_host.TaskExecution) -> Bool
 
-pub fn strategy_fixture_managed_execution_start(StrategyFixture, Int, @connector_sdk.ManagedFixedComputeRequest[Int], @execution_relation.ManagedExecutionProfile) -> @physical_strategy_host.TaskExecution
+pub fn strategy_fixture_managed_execution_start(StrategyFixture, Int32, @connector_sdk.ManagedFixedComputeRequest[Int32], @execution_relation.ManagedExecutionProfile) -> @physical_strategy_host.TaskExecution
 
-pub fn strategy_fixture_managed_filter_arithmetic(@actql/actql/connectors/local/driver.LocalDispatchIssue, Int) -> Bool
+pub fn strategy_fixture_managed_filter_arithmetic(@actql/actql/connectors/local/driver.LocalDispatchIssue, Int32) -> Bool
 
-pub fn strategy_fixture_managed_identity_candidate_accepts(StrategyFixture, Int, @execution_relation.ManagedCompletedOutput[Int]) -> Bool
+pub fn strategy_fixture_managed_identity_candidate_accepts(StrategyFixture, Int32, @execution_relation.ManagedCompletedOutput[Int32]) -> Bool
 
-pub fn strategy_fixture_managed_input(StrategyFixture, Int, @execution_relation.ManagedCompletedOutput[Int]) -> @execution_relation.ManagedProducerRead[Int]
+pub fn strategy_fixture_managed_input(StrategyFixture, Int32, @execution_relation.ManagedCompletedOutput[Int32]) -> @execution_relation.ManagedProducerRead[Int32]
 
 pub fn strategy_fixture_managed_obligation_labels(StrategyFixture, Bool, Bool, Bool) -> Array[String]
 
-pub fn strategy_fixture_managed_output_matches(StrategyFixture, Int, @execution_relation.ManagedCompletedOutput[Int]) -> Bool
+pub fn strategy_fixture_managed_obligation_labels__js(StrategyFixture, Bool, Bool, Bool) -> FixedArray[String]
+
+pub fn strategy_fixture_managed_output_matches(StrategyFixture, Int32, @execution_relation.ManagedCompletedOutput[Int32]) -> Bool
 
 pub fn strategy_fixture_managed_policy_accepted(StrategyFixture, Bool, Bool, Bool) -> Bool
 
-pub fn strategy_fixture_managed_request(StrategyFixture, Int, @execution_relation.ManagedCompletedOutput[Int]) -> @connector_sdk.ManagedFixedComputeRequest[Int]
+pub fn strategy_fixture_managed_request(StrategyFixture, Int32, @execution_relation.ManagedCompletedOutput[Int32]) -> @connector_sdk.ManagedFixedComputeRequest[Int32]
 
-pub fn strategy_fixture_managed_request_accepts(@execution_relation.ManagedProducerRead[Int], Int) -> Bool
+pub fn strategy_fixture_managed_request_accepts(@execution_relation.ManagedProducerRead[Int32], Int32) -> Bool
 
-pub fn strategy_fixture_managed_request_input_count(@connector_sdk.ManagedFixedComputeRequest[Int]) -> Int
+pub fn strategy_fixture_managed_request_input_count(@connector_sdk.ManagedFixedComputeRequest[Int32]) -> Int32
 
-pub fn strategy_fixture_managed_request_query(StrategyFixture, @connector_sdk.ManagedFixedComputeRequest[Int]) -> @adapter.ManagedFixedQuery[Int]
+pub fn strategy_fixture_managed_request_query(StrategyFixture, @connector_sdk.ManagedFixedComputeRequest[Int32]) -> @adapter.ManagedFixedQuery[Int32]
 
-pub fn strategy_fixture_managed_request_query_sql(@adapter.ManagedFixedQuery[Int]) -> Array[String]
+pub fn strategy_fixture_managed_request_query_sql(@adapter.ManagedFixedQuery[Int32]) -> Array[String]
 
-pub fn strategy_fixture_managed_selection_matches(@adapter.ManagedFixedQuery[Int], Array[Int]) -> Bool
+pub fn strategy_fixture_managed_request_query_sql__js(@adapter.ManagedFixedQuery[Int32]) -> FixedArray[String]
+
+pub fn strategy_fixture_managed_selection_matches(@adapter.ManagedFixedQuery[Int32], Array[Int32]) -> Bool
+
+pub fn strategy_fixture_managed_selection_matches__js(@adapter.ManagedFixedQuery[Int32], FixedArray[Int32]) -> Bool
 
 pub fn strategy_fixture_managed_two_site_dispatch(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_module_subset(StrategyFixture, Int) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
+pub fn strategy_fixture_module_subset(StrategyFixture, Int32) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_next(StrategyFixture) -> Int
+pub fn strategy_fixture_next(StrategyFixture) -> Int32
 
 pub fn strategy_fixture_numeric_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
 
 pub fn strategy_fixture_open(StrategyFixture, @execution_query.CapturedInputSource) -> Bool
 
-pub fn strategy_fixture_placement(StrategyFixture, Int) -> String
+pub fn strategy_fixture_placement(StrategyFixture, Int32) -> String
 
 pub fn strategy_fixture_replan(StrategyFixture, Int64) -> Bool
 
@@ -374,7 +398,7 @@ pub fn strategy_fixture_retained_events_asof_arithmetic(@actql/actql/connectors/
 
 pub fn strategy_fixture_retained_input_limit(@actql/actql/connectors/local/driver.LocalDispatchIssue) -> Bool
 
-pub fn strategy_fixture_retained_local_limits(StrategyFixture, Int, Int) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
+pub fn strategy_fixture_retained_local_limits(StrategyFixture, Int32, Int32) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
 pub fn strategy_fixture_retained_local_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
@@ -402,7 +426,7 @@ pub fn strategy_fixture_sga_reach_create(String, String, String, String, String,
 
 pub fn strategy_fixture_sga_reach_sized_create(String, String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
 
-pub fn strategy_fixture_sga_retained_node_limit(StrategyFixture, Int) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
+pub fn strategy_fixture_sga_retained_node_limit(StrategyFixture, Int32) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
 pub fn strategy_fixture_sga_retained_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
@@ -416,9 +440,9 @@ pub fn strategy_fixture_sga_traverse_paths_sized_create(String, String, String, 
 
 pub fn strategy_fixture_sga_traverse_sized_create(String, String, String, String, String, String, String, String, String, Int64) -> StrategyFixture
 
-pub fn strategy_fixture_source_free_retained_subset(@run_publication_host.PreparedClientProgram, String, String, String, Int, Int) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
+pub fn strategy_fixture_source_free_retained_subset(@run_publication_host.PreparedClientProgram, String, String, String, Int32, Int32) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_task_step_count(StrategyFixture, Int) -> Int?
+pub fn strategy_fixture_task_step_count(StrategyFixture, Int32) -> Int32?
 
 pub fn strategy_fixture_tea_create(String, String, String, String, String, String, String, String, String) -> StrategyFixture
 
@@ -432,7 +456,7 @@ pub fn strategy_fixture_two_resources_create(String, String, String, String, Str
 
 pub fn strategy_fixture_two_resources_dispatch(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_usage(StrategyFixture, Int) -> Int64
+pub fn strategy_fixture_usage(StrategyFixture, Int32) -> Int64
 
 pub fn strategy_fixture_veca_consumer_filter_arithmetic(@actql/actql/connectors/local/driver.LocalDispatchIssue) -> Bool
 
@@ -440,11 +464,13 @@ pub fn strategy_fixture_veca_create(String, String, String, String, String, Stri
 
 pub fn strategy_fixture_veca_retained_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
-pub fn strategy_fixture_veca_scored_create(String, String, String, String, String, String, String, String, String, String, Int) -> StrategyFixture
+pub fn strategy_fixture_veca_scored_create(String, String, String, String, String, String, String, String, String, String, Int32) -> StrategyFixture
 
 pub fn strategy_fixture_veca_subset(StrategyFixture) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
 
 pub fn subgraph_cancel_advance(SubgraphCancelFixture) -> Array[Int64]
+
+pub fn subgraph_cancel_advance__js(SubgraphCancelFixture) -> FixedArray[Int64]
 
 pub fn subgraph_cancel_cleanup(SubgraphCancelFixture) -> Bool
 

@@ -34,7 +34,7 @@ fn NativeLocalSavedEffectReview::saved_effect_display_preview(
       self._retained_constructor_bytes,
       bytes,
       usage.nodes,
-      Int::max(1, usage.depth),
+      Int32::max(1, usage.depth),
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -352,7 +352,7 @@ pub fn NativeMockEffectReview::display_preview_in_original_read(
         saved._retained_display_constructor_bytes,
         geometry.input_bytes,
         geometry.node_upper,
-        Int::max(1, geometry.depth_upper),
+        Int32::max(1, geometry.depth_upper),
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -407,9 +407,9 @@ pub fn NativeMockEffectReview::display_preview_in_original_read(
 fn NativeLocalJournalCapture::prepare_effect_display_identity_construction(
   self : Self,
   retained_originals : Int64,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.original_resources is Some(original) &&
     original.active_phase is Some(@arena.HostRead) &&
@@ -483,8 +483,8 @@ fn NativeLocalJournalCapture::prepare_effect_display_identity_construction(
 // preserving cursor. Canonical owner facts include actual backing capacities;
 // one enum per node, FrozenArray+array per container and object-entry tuples.
 fn effect_display_root_retained(root : @canonical.CanonicalValue) -> Int64? {
-  guard @canonical.representation_extent(root, 8192, 64, 65536) is Ok(extent) else {
-    return None
+  let extent = @canonical.representation_extent(root, 8192, 64, 65536) catch {
+    _ => return None
   }
   let containers = extent.arrays + extent.objects
   @execution.preparation_representation_cost({

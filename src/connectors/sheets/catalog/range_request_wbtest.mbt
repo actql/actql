@@ -12,7 +12,7 @@ test "Sheets append preimage remains exact and target independent of update doma
       { name: "number", cell_type: Number, nullable: true, },
       { name: "flag", cell_type: Boolean, nullable: true, },
     ],
-    ["=é\r\n".to_json(), (-2.5).to_json(), false.to_json()],
+    [Json("=é\r\n"), Json(-2.5), Json(false)],
     owned_limits(),
   ).unwrap()
   let origin = "https://sheets.example.test"
@@ -55,7 +55,7 @@ fn owned_target(binding_cid : String) -> String {
 
 ///|
 fn owned_binding(
-  binding_cid? : String = "sha256:" + "b".repeat(64),
+  binding_cid~ : String = "sha256:" + "b".repeat(64),
 ) -> RangeBinding {
   admit_range_binding(
     owned_configuration(),
@@ -74,7 +74,7 @@ fn owned_value() -> String {
 ///|
 fn owned_effect(
   binding : RangeBinding,
-  effect_id? : String = "replace",
+  effect_id~ : String = "replace",
 ) -> String raise {
   let value = @json.parse(owned_value()) catch { _ => fail("fixed value") }
   let target = @json.parse(binding.target_wire) catch {
@@ -82,9 +82,9 @@ fn owned_effect(
   }
   let body : Json = [
     {
-      "effect_id": effect_id.to_json(),
+      "effect_id": Json(effect_id),
       "effect_kind": "command",
-      "resolved_command_contract_cid": binding.command_cid.to_json(),
+      "resolved_command_contract_cid": Json(binding.command_cid),
       "changes": [
         {
           "intended_changes": { "value": value },
@@ -101,7 +101,7 @@ fn owned_recovery(binding : RangeBinding) -> String raise {
   let entry = range_recovery_entry(binding, "replace").unwrap()
   let value = @json.parse(entry) catch { _ => fail("fixed entry") }
   guard value is Object(fields) else { fail("entry object") }
-  fields["memberIndex"] = (0).to_json()
+  fields["memberIndex"] = Json(0)
   Json::array([Json::object(fields)]).stringify()
 }
 
@@ -174,7 +174,7 @@ test "Sheets owned reference uses unchanged provider range and authority identit
       _ => fail("fixed target")
     }
     guard target is Object(fields) else { fail("target object") }
-    fields[field] = "foreign".to_json()
+    fields[field] = Json("foreign")
     let result = prepare_range_request(
       binding,
       owned_value(),
@@ -407,8 +407,8 @@ test "range parser keeps the original full refusal boundary without constructing
     is Object(kept) else {
     fail("same object")
   }
-  assert_eq(kept.get("text"), Some("e\u0301\r\n".to_json()))
-  assert_eq(kept.get("b"), Some(true.to_json()))
+  assert_eq(kept.get("text"), Some(Json("e\u0301\r\n")))
+  assert_eq(kept.get("b"), Some(Json(true)))
 }
 
 ///|
@@ -432,7 +432,7 @@ test "original request material survives repeated facts without admitting a copi
   // the private original native Json retained by this binding/request.
   let public_copy = @json.parse(first) catch { _ => fail("fixed facts") }
   guard public_copy is Object(fields) else { fail("facts object") }
-  fields.set("value", "foreign consumer copy".to_json())
+  fields.set("value", Json("foreign consumer copy"))
   fields.set("target", Json::null())
   assert_eq(range_request_json(binding, request), Ok(first))
   let foreign = owned_binding()

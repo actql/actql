@@ -5,9 +5,9 @@
 fn audit_local_completion_free_dedupe(
   operation : @relation.CheckedOperation,
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
-  available : Int,
-) -> Int? {
+  step : Int32,
+  available : Int32,
+) -> Int32? {
   guard available > 0 &&
     @relation.operation(operation) == @relation.DedupeRows &&
     @pipeline.step_at(pipeline, step) is Some(original) &&
@@ -77,8 +77,8 @@ fn audit_local_completion_free_dedupe(
 fn local_dedupe_field_work(
   schema : @schema.Schema,
   field : @schema.FieldName,
-  available : Int,
-) -> Int? {
+  available : Int32,
+) -> Int32? {
   let name = @schema.reference_name(field)
   let mut remaining = available
   let mut width = @schema.field_count(schema)

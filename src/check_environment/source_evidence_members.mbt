@@ -1,5 +1,6 @@
 ///|
 /// Checked logical selection, not a runtime grant or acquisition receipt.
+#derive(Eq)
 pub(all) struct ConnectorSourceEvidenceSelector {
   source_ref : String
   source_contract_cid : String
@@ -7,16 +8,17 @@ pub(all) struct ConnectorSourceEvidenceSelector {
   carrier_schema_contract_cid : String
   source_data_policy_cid : String
   data_classification : String
-} derive(Eq)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceEvidenceMemberIssue {
   MissingMember
   AmbiguousMember
   InvalidMember
   ContractMismatch(String)
   CapabilityMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 struct ConnectorSourceEvidenceMembers {

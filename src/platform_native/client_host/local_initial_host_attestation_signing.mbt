@@ -16,7 +16,7 @@ struct NativeLocalInitialHostAttestationSigning {
 ///|
 fn NativeLocalInitialHostAttestationPreparation::require_current_locked(
   self : NativeLocalInitialHostAttestationPreparation,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let binding = self.authenticated.binding
   let host = binding.host
@@ -112,7 +112,7 @@ fn NativeLocalInitialHostAttestationPreparation::require_current(
 ///|
 fn NativeLocalInitialHostAttestationPreparation::require_current_with_reads(
   self : NativeLocalInitialHostAttestationPreparation,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeLocalInitialHostAttestationIssue] {
   let authenticated = self.authenticated
   let binding = authenticated.binding
@@ -192,7 +192,7 @@ pub fn NativeLocalInitialHostAttestationPreparation::prepare_signing(
 ///|
 fn NativeLocalInitialHostAttestationSigning::require_current(
   self : NativeLocalInitialHostAttestationSigning,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeLocalInitialHostAttestationIssue] {
   match self.require_original_frame() {
     Err(issue) => return Err(issue)
@@ -227,7 +227,7 @@ fn NativeLocalInitialHostAttestationSigning::require_original_frame(
 ///|
 fn NativeLocalInitialHostAttestationSigning::require_use_locked(
   self : NativeLocalInitialHostAttestationSigning,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let preparation = self.preparation
   match preparation.require_current_locked(reads~) {
@@ -301,7 +301,7 @@ pub fn NativeLocalInitialHostAttestationSigning::sign_once(
 ///|
 fn NativeLocalInitialHostAttestationSigning::sign_once_with_operations(
   self : NativeLocalInitialHostAttestationSigning,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[String, NativeLocalInitialHostAttestationIssue] {
   let reads = operations.map(value => value.reads)
   match self.require_current(reads~) {
@@ -487,7 +487,7 @@ pub fn NativeLocalInitialHostAttestationSigning::original_verified_resolution(
 ///|
 fn NativeLocalInitialHostAttestationSigning::original_verified_resolution_with_operations(
   self : NativeLocalInitialHostAttestationSigning,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[String, NativeLocalInitialHostAttestationIssue] {
   let reads = operations.map(value => value.reads)
   match self.require_current(reads~) {
@@ -643,7 +643,7 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_in_same_c
 fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_with_operations(
   self : NativeLocalInitialHostAttestationSigning,
   wire : String,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeLocalInitialHostAttestationIssue] {
   let reads = operations.map(value => value.reads)
   let preparation = self.preparation

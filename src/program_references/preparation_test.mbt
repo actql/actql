@@ -39,9 +39,12 @@ fn retained_stages(
 fn prepare_usage(
   requests : @requests.Slots,
   stages : Array[@stages.CollectedStage],
-  max_work : Int,
-) -> Result[DeclarationUsage, PreparationIssue] {
-  prepare_declaration_usage(
+  max_work : Int32,
+) -> Result[
+  @program_references.DeclarationUsage,
+  @program_references.PreparationIssue,
+] {
+  @program_references.prepare_declaration_usage(
     requests,
     stages,
     preparation_body_limits(),
@@ -65,17 +68,23 @@ test "owned declaration preparation needs no runtime values and retains original
   )
   let stages = retained_stages(uses)
   let checked = prepare_usage(slots, stages, 8000000).unwrap()
-  let inventory = usage_inventory(checked)
-  assert_true(physical_equal(requests(inventory), slots))
+  let inventory = @program_references.usage_inventory(checked)
+  assert_true(physical_equal(@program_references.requests(inventory), slots))
   for i in 0..<stages.length() {
     assert_true(
       physical_equal(
-        @body.stage(@body.parameter_body(stage_uses(inventory, i).unwrap())),
+        @body.stage(
+          @body.parameter_body(
+            @program_references.stage_uses(inventory, i).unwrap(),
+          ),
+        ),
         stages[i],
       ),
     )
   }
-  let index = parameters(program_index(inventory))
+  let index = @program_references.parameters(
+    @program_references.program_index(inventory),
+  )
   let paths = []
   for i in 0..<@parameters.reference_count(index) {
     paths.push(@parameters.reference_at(index, i).unwrap().path)
@@ -84,13 +93,19 @@ test "owned declaration preparation needs no runtime values and retains original
     "/stages/0/effects/d/delete/where/0/lt/1", "/stages/0/inputs/remote~1~0/request/p",
     "/stages/0/steps/0/take", "/stages/1/steps/0/take",
   ])
-  let existing = check_declaration_usage(
-    prepare(slots, uses, caps()).unwrap(),
+  let existing = @program_references.check_declaration_usage(
+    @program_references.prepare(slots, uses, caps()).unwrap(),
     max_work=8000000,
   ).unwrap()
-  assert_eq(usage_work(checked), usage_work(existing))
-  let exact = usage_work(checked)
-  assert_eq(usage_work(prepare_usage(slots, stages, exact).unwrap()), exact)
+  assert_eq(
+    @program_references.usage_work(checked),
+    @program_references.usage_work(existing),
+  )
+  let exact = @program_references.usage_work(checked)
+  assert_eq(
+    @program_references.usage_work(prepare_usage(slots, stages, exact).unwrap()),
+    exact,
+  )
   assert_true(prepare_usage(slots, stages, exact - 1) is Err(_))
   assert_true(prepare_usage(slots, stages, 0) is Err(BudgetExceeded))
   assert_true(prepare_usage(slots, stages, -1) is Err(InvalidLimits))
@@ -134,7 +149,7 @@ test "owned declaration preparation rejects foreign reordered and incomplete sta
     is Err(Inventory(StageCountMismatch)),
   )
   assert_true(
-    prepare_declaration_usage(
+    @program_references.prepare_declaration_usage(
       slots,
       stages,
       { ..preparation_body_limits(), max_work: 0, },
@@ -145,7 +160,7 @@ test "owned declaration preparation rejects foreign reordered and incomplete sta
     is Err(Body(0, WorkLimit)),
   )
   assert_true(
-    prepare_declaration_usage(
+    @program_references.prepare_declaration_usage(
       slots,
       stages,
       preparation_body_limits(),
@@ -156,7 +171,7 @@ test "owned declaration preparation rejects foreign reordered and incomplete sta
     is Err(Uses(0, WorkLimit)),
   )
   assert_true(
-    prepare_declaration_usage(
+    @program_references.prepare_declaration_usage(
       slots,
       stages,
       preparation_body_limits(),

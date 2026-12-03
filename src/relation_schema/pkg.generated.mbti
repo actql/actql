@@ -12,31 +12,31 @@ pub fn all_fields_required(Schema) -> Bool
 
 pub fn as_object(Schema) -> @value_contract.Contract?
 
-pub fn compare_reference_fragment(FieldName, FieldName, Int, Int) -> (Int?, Int, Int)
+pub fn compare_reference_fragment(FieldName, FieldName, Int32, Int32) -> (Int32?, Int32, Int32)
 
-pub fn field_at(Schema, Int) -> Field?
+pub fn field_at(Schema, Int32) -> Field?
 
 pub fn field_contract(Field) -> @value_contract.Contract
 
-pub fn field_count(Schema) -> Int
+pub fn field_count(Schema) -> Int32
 
 pub fn field_presence(Field) -> Presence
 
 pub fn field_reference_name(Field) -> String
 
-pub fn field_reference_name_at(Schema, Int) -> String?
+pub fn field_reference_name_at(Schema, Int32) -> String?
 
-pub fn field_reference_name_bytes(Schema) -> Int
+pub fn field_reference_name_bytes(Schema) -> Int32
 
 pub fn fields(Schema) -> Array[Field]
 
-pub fn from_fields(Array[(FieldName, @value_contract.Contract)], max_fields~ : Int, max_name_bytes~ : Int) -> Result[Schema, Issue]
+pub fn from_fields(Array[(FieldName, @value_contract.Contract)], max_fields~ : Int32, max_name_bytes~ : Int32) -> Result[Schema, Issue]
 
 pub fn from_object(@value_contract.Contract) -> Result[Schema, Issue]
 
-pub fn from_object_construction_extent(Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn from_object_construction_extent(Int32) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn from_presence_fields(Array[(FieldName, @value_contract.Contract, Presence)], max_fields~ : Int, max_name_bytes~ : Int) -> Result[Schema, Issue]
+pub fn from_presence_fields(Array[(FieldName, @value_contract.Contract, Presence)], max_fields~ : Int32, max_name_bytes~ : Int32) -> Result[Schema, Issue]
 
 pub fn has_qualified_fields(Schema) -> Bool
 
@@ -50,9 +50,9 @@ pub fn reference_name(FieldName) -> String
 
 pub fn reference_name_construction_extent(FieldName) -> SchemaConstructionInventory
 
-pub fn unqualified_presence_construction_inventory(Int, Int) -> SchemaConstructionInventory?
+pub fn unqualified_presence_construction_inventory(Int32, Int32) -> SchemaConstructionInventory?
 
-pub fn unqualified_presence_retained_extent(Int, Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn unqualified_presence_retained_extent(Int32, Int32) -> @decode_shape.CollectionConstructionExtent?
 
 // Errors
 
@@ -63,36 +63,41 @@ pub struct Field {
   presence : Presence
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FieldName {
   Unqualified(String)
   Qualified(Side, String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidRowContract
   InvalidLimits
   LimitExceeded
   DuplicateField(FieldName)
   InvalidField(FieldName, @value_contract.ConstructionIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Presence {
   Required
   Conditional
-} derive(Eq, @debug.Debug)
+}
 
 type Schema
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SchemaConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Side {
   Left
   Right
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

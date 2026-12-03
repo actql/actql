@@ -9,6 +9,7 @@ pub(all) struct UpdateTargetAlias {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UpdateTargetIssue {
   InvalidPublication
   UnresolvedTarget
@@ -16,7 +17,7 @@ pub(all) enum UpdateTargetIssue {
   UnresolvedMapping
   AmbiguousMapping
   WorkLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// One immutable projection of the original admitted environment. Candidate
@@ -62,8 +63,8 @@ pub fn resolved_update_target_identity(
 // This neither selects an operation nor admits current installation/authority.
 fn copy_effect_target_aliases(
   aliases : Array[UpdateTargetAlias],
-  max_work : Int,
-) -> Result[(Array[UpdateTargetAlias], Int), UpdateTargetIssue] {
+  max_work : Int32,
+) -> Result[(Array[UpdateTargetAlias], Int32), UpdateTargetIssue] {
   if aliases.length() > 1024 || max_work < 0 {
     return Err(InvalidPublication)
   }
@@ -96,7 +97,7 @@ fn copy_effect_target_aliases(
 pub fn bind_update_target_publication(
   mappings : @environment.MappingContractShapes,
   aliases : Array[UpdateTargetAlias],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[UpdateTargetPublication, UpdateTargetIssue] {
   let (owned, alias_work) = match
     copy_effect_target_aliases(aliases, max_work) {
@@ -136,7 +137,7 @@ pub fn resolve_update_target_binding(
   publication : UpdateTargetPublication,
   name : Array[@query.NamePart],
   explicit_mapping : @query.NamePart?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedUpdateTarget, UpdateTargetIssue] {
   resolve_effect_target_candidates(
     publication,
@@ -155,7 +156,7 @@ fn resolve_effect_target_candidates(
   candidates : Array[@environment.MappingContractShape],
   name : Array[@query.NamePart],
   explicit_mapping : @query.NamePart?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedUpdateTarget, UpdateTargetIssue] {
   if name.is_empty() || name.length() > 16 || max_work < 0 {
     return Err(UnresolvedTarget)
@@ -224,9 +225,9 @@ pub fn resolve_concrete_update_target_binding(
   publication : UpdateTargetPublication,
   target : String,
   mapping_reference : String,
-  max_work : Int,
-  effect_kind? : String = "update",
-  match_tuple? : Bool = false,
+  max_work : Int32,
+  effect_kind~ : String = "update",
+  match_tuple~ : Bool = false,
 ) -> Result[ResolvedUpdateTarget, UpdateTargetIssue] {
   if effect_kind != "update" && effect_kind != "delete" {
     return Err(InvalidPublication)
@@ -248,9 +249,9 @@ fn resolve_concrete_effect_target_candidates(
   candidates : Array[@environment.MappingContractShape],
   target : String,
   mapping_reference : String,
-  max_work : Int,
-  effect_kind? : String = "update",
-  match_tuple? : Bool = false,
+  max_work : Int32,
+  effect_kind~ : String = "update",
+  match_tuple~ : Bool = false,
 ) -> Result[ResolvedUpdateTarget, UpdateTargetIssue] {
   if max_work < 0 {
     return Err(WorkLimit)

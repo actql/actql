@@ -1,6 +1,6 @@
 ///|
 fn client_effect_serialized_infer_fixture(
-  keep? : Bool = false,
+  keep~ : Bool = false,
 ) -> PreparedClientEffectComputation raise {
   let (_, _, limits) = client_composed_effect_base_fixture()
   let base = admit_client_check_environment(

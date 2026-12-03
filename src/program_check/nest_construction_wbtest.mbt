@@ -65,7 +65,7 @@ test "owned nest construction links guards depth and both output scopes across i
       assert_eq((items, values, output), (3, 3, 3))
     } catch {
       LocalConstructionFailure::Closure(
-        ConstructionFailure::NestValues(@context.DepthExceeded)
+        ConstructionFailure::NestValues(@context.DepthExceeded),
       ) => {
         assert_eq(depth, 1)
         assert_eq(checked.length(), 0)

@@ -64,6 +64,7 @@ test('Node installation touches only the configured module subset', async () => 
   const task = {};
   let executions = 0;
   let taskReads = 0;
+  let inputReads = 0;
   const moon = new Proxy({
     strategyHostTask: (value: unknown) => {
       assert.equal(value, task); taskReads++; return 0;
@@ -86,7 +87,12 @@ test('Node installation touches only the configured module subset', async () => 
     },
     strategyModule_local_Dispatch: (owner: unknown, value: unknown) => {
       assert.equal(owner, setup); assert.equal(value, task); executions++;
-      return {inputs: [],
+      return {
+        input_at(index: number) {
+          assert.equal(index, 0);
+          inputReads++;
+          return undefined;
+        },
         advance: () => ({complete: true, progress: 0n, work: 0n}),
         settle() {}, complete() {},
         guard_usage: () => [0, 0, 0], close() {}};
@@ -105,6 +111,7 @@ test('Node installation touches only the configured module subset', async () => 
   await entries[0].run(task);
   assert.equal(executions, 1);
   assert.equal(taskReads, 1);
+  assert.equal(inputReads, 1);
   assert.equal(entries[0].finish, undefined);
   assert.ok(Object.isFrozen(entries));
 });

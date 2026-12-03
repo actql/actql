@@ -14,7 +14,7 @@ struct SharedCapacity {
 struct SharedAllocation {
   owner : SharedCapacity
   mut bytes : Int64
-  mut readers : Int
+  mut readers : Int32
   mut retiring : Bool
   mut released : Bool
 }
@@ -220,7 +220,7 @@ pub(all) struct SharedCapacityUsage {
 ///|
 pub(all) struct SharedAllocationUsage {
   bytes : Int64
-  readers : Int
+  readers : Int32
   retiring : Bool
   released : Bool
 }

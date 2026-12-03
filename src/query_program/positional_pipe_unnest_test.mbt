@@ -2,7 +2,7 @@
 test "positional UNNEST preserves anonymous projection" {
   let source = "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS kept,-y |> CROSS JOIN UNNEST([10,20]) AS element |> SELECT *) ORDER BY a,b,c"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -29,7 +29,7 @@ test "positional UNNEST preserves anonymous projection" {
 test "positional UNNEST preserves duplicate projection" {
   let source = "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS v,-y AS `V` |> CROSS JOIN UNNEST([10,20]) AS element |> SELECT *) ORDER BY a,b,c"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -82,7 +82,7 @@ test "positional UNNEST keeps current values, offsets, predicates and authored p
       "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS kept,-y |> CROSS JOIN UNNEST([10]) AS aql_set_anonymous_4 |> WHERE aql_set_anonymous_4>0 |> SELECT *) ORDER BY a,b,c",
       "SELECT 0 AS a,0 AS b,0 AS c,0 AS d UNION ALL (FROM t |> SELECT x AS v,-y AS `V` |> CROSS JOIN UNNEST([10]) AS element WITH OFFSET aql_set_duplicate_2 |> SELECT *) ORDER BY a,b,c,d",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -104,7 +104,7 @@ test "positional UNNEST keeps current values, offsets, predicates and authored p
 ///|
 test "positional UNNEST arguments cannot read private or ambiguous projected values" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS kept,-y |> CROSS JOIN UNNEST([aql_set_anonymous_4]) AS element |> SELECT *) ORDER BY a,b,c",
         syntax_limits(),
@@ -115,7 +115,7 @@ test "positional UNNEST arguments cannot read private or ambiguous projected val
     is Err(UnknownColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS v,-y AS `V` |> CROSS JOIN UNNEST([v]) AS element |> SELECT *) ORDER BY a,b,c",
         syntax_limits(),
@@ -126,7 +126,7 @@ test "positional UNNEST arguments cannot read private or ambiguous projected val
     is Err(AmbiguousColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS v,-y AS `V` |> AS r |> CROSS JOIN UNNEST([r.v]) AS element |> SELECT *) ORDER BY a,b,c",
         syntax_limits(),
@@ -137,7 +137,7 @@ test "positional UNNEST arguments cannot read private or ambiguous projected val
     is Err(AmbiguousColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS kept,-y |> CROSS JOIN UNNEST([y]) AS element |> SELECT *) ORDER BY a,b,c",
         syntax_limits(),
@@ -148,7 +148,7 @@ test "positional UNNEST arguments cannot read private or ambiguous projected val
     is Err(Expression({ issue: @expression.UnknownReference, .. })),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS kept,-y |> CROSS JOIN UNNEST([t.x]) AS element |> SELECT *) ORDER BY a,b,c",
         syntax_limits(),

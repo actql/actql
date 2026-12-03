@@ -17,10 +17,11 @@ pub struct EffectLocalOperation {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectLocalOperationResult {
   Applied(String)
   Conflict(String?)
-} derive(Eq, Debug)
+}
 
 ///|
 /// This pure value is not a COMMIT acknowledgment. Its backend must atomically
@@ -48,9 +49,9 @@ fn local_operation_text(
 /// and primary identity. Neither this digest nor equal configuration is authority.
 pub fn effect_local_installation_cid(
   configuration_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, EffectRowOutcomeIssue] {
   if configuration_wire.length() > max_wire_bytes {
     return Err(ForeignResponse)
@@ -76,9 +77,9 @@ pub fn effect_local_target_cid(
   installation_cid : String,
   resource : String,
   row_identity_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, EffectRowOutcomeIssue] {
   if !valid_contract_cid(installation_cid) ||
     resource.is_empty() ||
@@ -132,8 +133,8 @@ pub fn effect_local_target_cid(
 /// installation facts supplied by the trusted Host, not newly issued grants.
 pub fn prepare_effect_local_operation(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   installation_cid : String,
   target_cid : String,
   canonical_request_cid : String,
@@ -179,9 +180,9 @@ pub fn prepare_effect_local_operation(
 fn local_operation_outcome(
   result : EffectLocalOperationResult,
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@json.CanonicalValue, EffectRowOutcomeIssue] {
   let value = match
     parse_effect_outcome_shape(wire, max_wire_bytes, max_nodes, max_depth) {
@@ -216,9 +217,9 @@ pub fn prepare_effect_local_operation_receipt(
   operation : EffectLocalOperation,
   result : EffectLocalOperationResult,
   typed_outcome_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLocalOperationReceipt, EffectRowOutcomeIssue] {
   let outcome = match
     local_operation_outcome(
@@ -295,9 +296,9 @@ pub fn prepare_effect_local_operation_receipt(
 pub fn admit_effect_local_operation_receipt(
   operation : EffectLocalOperation,
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLocalOperationReceipt, EffectRowOutcomeIssue] {
   let contract = match
     admit_publication_contract(
@@ -361,13 +362,13 @@ pub fn effect_local_operation_receipt_cid(
 /// The byte digest addresses complete local receipt bytes, never HTTP data.
 pub fn issue_effect_row_outcome_receipt_from_local(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   response : EffectLocalOperationReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowOutcomeIssue] {
   let operation = response.operation
   if operation.effect_preview_cid != effect_preview_semantic_identity(preview) ||
@@ -414,9 +415,9 @@ fn seal_effect_local_row_outcome(
   dispatch_entry_cid : String,
   response : PublicationContract,
   outcome : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowOutcomeIssue] {
   let bytes = @utf8.encode(response.wire)
   let body = try {
@@ -456,14 +457,14 @@ fn seal_effect_local_row_outcome(
 ///|
 pub fn admit_effect_row_outcome_receipt_from_local(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   response : EffectLocalOperationReceipt,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowOutcomeIssue] {
   let candidate = match
     admit_publication_contract(

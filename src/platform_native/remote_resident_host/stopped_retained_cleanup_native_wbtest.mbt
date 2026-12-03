@@ -6,7 +6,7 @@
 #borrow(root)
 extern "C" fn cleanup_fail_root_sync(
   root : @filesystem.Root,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_filesystem_test_fail_root_sync"
 
 ///|
@@ -42,8 +42,8 @@ fn cleanup_complete(
   site : @site.ExecutionSite,
   request : @remote.DispatchRequest,
   manifest : @cleanup_manifest.PhysicalManifest,
-  file_custody? : @journal.NativeOutputFileCustody? = None,
-  claimant? : String? = None,
+  file_custody~ : @journal.NativeOutputFileCustody? = None,
+  claimant~ : String? = None,
 ) -> (
   @remote.DispatchRecord,
   @remote.RemoteExecutionEvidence,
@@ -137,11 +137,11 @@ fn cleanup_complete(
 ///|
 fn stopped_cleanup_fixture(
   name : String,
-  producer_file? : Bool = false,
-  complete_consumer? : Bool = true,
-  borrow_input? : Bool = true,
-  producer_claim? : Bool = false,
-  deliver_consumer? : Bool = true,
+  producer_file~ : Bool = false,
+  complete_consumer~ : Bool = true,
+  borrow_input~ : Bool = true,
+  producer_claim~ : Bool = false,
+  deliver_consumer~ : Bool = true,
 ) -> StoppedCleanupFixture {
   let (sqlite_path, parent, files) = match cleanup_storage_configuration(name) {
     Ok(configuration) => configuration
@@ -703,7 +703,7 @@ test "stopped retained cleanup retries original custody after task release and r
 fn stopped_source_cleanup_apply(
   f : StoppedCleanupFixture,
   current : () -> Bool,
-  recorded? : Bool = false,
+  recorded~ : Bool = false,
 ) -> Result[
   @host.ClientRetainedSourceCleanup,
   ResidentStoppedSourceCleanupIssue,

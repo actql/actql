@@ -5,14 +5,14 @@
 /// budgets, rather than sorting unaccounted arrays during every emission.
 priv struct AnalyticSource {
   root : @decode.Cursor
-  objects : Map[Int, Array[(String, @decode.Cursor)]]
+  objects : Map[Int32, Array[(String, @decode.Cursor)]]
 }
 
 ///|
 priv enum AnalyticSourceFrame {
   Value(@decode.Cursor)
-  ArrayRest(@decode.Cursor, Int, Int)
-  ObjectRest(Array[(String, @decode.Cursor)], Int)
+  ArrayRest(@decode.Cursor, Int32, Int32)
+  ObjectRest(Array[(String, @decode.Cursor)], Int32)
 }
 
 ///|
@@ -31,7 +31,7 @@ fn prepare_analytic_source(
   try {
     let reserve = fn(
       cursor : @decode.Cursor,
-      count : Int,
+      count : Int32,
     ) -> Unit raise ExpressionStop {
       if count > limits.max_nodes - budget.nodes {
         expression_fail(cursor, ExpressionBudgetExceeded)
@@ -40,7 +40,7 @@ fn prepare_analytic_source(
     }
     let spend = fn(
       cursor : @decode.Cursor,
-      count : Int,
+      count : Int32,
     ) -> Unit raise ExpressionStop {
       if count > limits.max_work - budget.work {
         expression_fail(cursor, ExpressionBudgetExceeded)
@@ -50,7 +50,7 @@ fn prepare_analytic_source(
     // Charge the source record and first temporary traversal slot before
     // allocation. Temporary slots are conservatively charged cumulatively.
     reserve(root, 2)
-    let objects : Map[Int, Array[(String, @decode.Cursor)]] = Map([])
+    let objects : Map[Int32, Array[(String, @decode.Cursor)]] = Map([])
     let pending = [root]
     while pending.pop() is Some(cursor) {
       spend(cursor, 1)

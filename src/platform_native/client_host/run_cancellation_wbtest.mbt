@@ -6,7 +6,7 @@ fn NativeClientRunJournal::cancellation_test_operation(
   request : @host.ClientRequestIdentity,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
+  expected_revision : Int32,
   current : () -> Bool,
   terminal_observed : () -> Bool,
 ) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {

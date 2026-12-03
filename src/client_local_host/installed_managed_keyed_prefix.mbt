@@ -3,15 +3,48 @@
 pub fn prepared_installed_managed_keyed_prefix_requirements(
   selected : ClientInstalledManagedKeyedPreparation,
 ) -> Result[Array[Int64], ClientInstalledManagedRunIssue] {
+  prepared_installed_managed_keyed_prefix_requirements_into(
+    selected, installed_keyed_prefix_array,
+  )
+}
+
+///|
+pub fn prepared_installed_managed_keyed_prefix_requirements_fixed(
+  selected : ClientInstalledManagedKeyedPreparation,
+) -> Result[FixedArray[Int64], ClientInstalledManagedRunIssue] {
+  prepared_installed_managed_keyed_prefix_requirements_into(
+    selected, installed_keyed_prefix_fixed_array,
+  )
+}
+
+///|
+fn[A] prepared_installed_managed_keyed_prefix_requirements_into(
+  selected : ClientInstalledManagedKeyedPreparation,
+  project : (Int64, Int64) -> A,
+) -> Result[A, ClientInstalledManagedRunIssue] {
   guard selected.prefix is Some(prefix) else { return Err(Unsupported) }
-  Ok([
-    0L,
-    1L,
-    0L,
-    0L,
-    @execution.execution_capacity_retained_bytes(prefix.capacity),
-    @execution.execution_capacity_execution_bytes(prefix.capacity),
-  ])
+  Ok(
+    project(
+      @execution.execution_capacity_retained_bytes(prefix.capacity),
+      @execution.execution_capacity_execution_bytes(prefix.capacity),
+    ),
+  )
+}
+
+///|
+fn installed_keyed_prefix_array(
+  retained : Int64,
+  execution : Int64,
+) -> Array[Int64] {
+  [0L, 1L, 0L, 0L, retained, execution]
+}
+
+///|
+fn installed_keyed_prefix_fixed_array(
+  retained : Int64,
+  execution : Int64,
+) -> FixedArray[Int64] {
+  [0L, 1L, 0L, 0L, retained, execution]
 }
 
 ///|

@@ -19,9 +19,9 @@ fn local_project_read_selected_model_task(
   project : LocalProjectConfiguration,
   registry_path : String,
   registry : @run_host.ClientProjectModelRegistry,
-  index : Int,
+  index : Int32,
   limits : @compiler_environment.ModelTaskLimits,
-  fund_document? : Bool = false,
+  fund_document~ : Bool = false,
 ) -> Result[
   (
     String,

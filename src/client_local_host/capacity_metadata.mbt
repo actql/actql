@@ -5,9 +5,9 @@
 fn client_local_scalar_metadata_envelope(
   inventory : ClientLocalSchemaProofInventory,
   graph : @strategy.CheckedDAG,
-  max_rows : Int,
+  max_rows : Int32,
   result_envelope : ClientLocalResultEnvelope,
-) -> (Int64, Int)? {
+) -> (Int64, Int32)? {
   if inventory.carrier_values ||
     inventory.original_count != @strategy.graph_task_count(graph) ||
     max_rows < 1 {
@@ -32,7 +32,7 @@ fn client_local_scalar_metadata_envelope(
       width <= fields else {
       return None
     }
-    names = Int::max(names, @schema.field_reference_name_bytes(schema))
+    names = Int32::max(names, @schema.field_reference_name_bytes(schema))
   }
   if names < 0 {
     return None
@@ -91,8 +91,8 @@ fn client_local_scalar_metadata_envelope(
 /// it does not allocate an additional rows-by-fields cell matrix.
 fn client_local_result_metadata_retained(
   envelope : ClientLocalResultEnvelope,
-  max_rows : Int,
-  schema_bytes : Int,
+  max_rows : Int32,
+  schema_bytes : Int32,
 ) -> Int64? {
   if max_rows < 1 || schema_bytes < 0 {
     return None

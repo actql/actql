@@ -1,43 +1,46 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct RegexPatternLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
-  max_pattern_depth : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
+  max_pattern_depth : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RegexPatternIssue {
   InvalidLimits
   BudgetExceeded
-  MissingPolicy(Int)
-  MissingBindings(Int)
-  InvalidSite(Int)
-  InvalidArgument(Int, String)
-  PatternCeiling(Int)
-  UnknownCapture(Int)
-  MultipleCaptures(Int)
-  Pattern(Int, @regex.Issue)
-  Replacement(Int, @replacement.Issue)
-  SqlReplacement(Int, @replacement.Issue)
-  SqlReplacementCapture(Int)
-} derive(Eq, Debug)
+  MissingPolicy(Int32)
+  MissingBindings(Int32)
+  InvalidSite(Int32)
+  InvalidArgument(Int32, String)
+  PatternCeiling(Int32)
+  UnknownCapture(Int32)
+  MultipleCaptures(Int32)
+  Pattern(Int32, @regex.Issue)
+  Replacement(Int32, @replacement.Issue)
+  SqlReplacement(Int32, @replacement.Issue)
+  SqlReplacementCapture(Int32)
+}
 
 ///|
 pub(all) enum RegexOperation {
   Match
-  Extract(Int)
+  Extract(Int32)
   Replace(@replacement.Replacement)
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RegexPatternUsage {
-  work : Int
-  text_bytes : Int
-  ast_bytes : Int
-  ast_nodes : Int
-} derive(Eq, Debug)
+  work : Int32
+  text_bytes : Int32
+  ast_bytes : Int32
+  ast_nodes : Int32
+}
 
 ///|
 struct RegexPatternResolution {
@@ -59,7 +62,7 @@ struct RegexPatternChecks {
 
 ///|
 priv struct RegexBudget {
-  mut work : Int
+  mut work : Int32
 }
 
 ///|
@@ -68,7 +71,7 @@ priv suberror RegexStop {
 }
 
 ///|
-fn regex_spend(b : RegexBudget, n : Int) -> Unit raise RegexStop {
+fn regex_spend(b : RegexBudget, n : Int32) -> Unit raise RegexStop {
   if n > b.work {
     raise RegexStop(BudgetExceeded)
   }
@@ -76,7 +79,10 @@ fn regex_spend(b : RegexBudget, n : Int) -> Unit raise RegexStop {
 }
 
 ///|
-fn[T] regex_decoded(v : Result[T, @decode.Issue], i : Int) -> T raise RegexStop {
+fn[T] regex_decoded(
+  v : Result[T, @decode.Issue],
+  i : Int32,
+) -> T raise RegexStop {
   match v {
     Ok(v) => v
     Err(_) => raise RegexStop(InvalidSite(i))
@@ -94,7 +100,7 @@ fn regex_argument(
   site : ExpressionValidationSite,
   body : @decode.ObjectView,
   name : String,
-  i : Int,
+  i : Int32,
   b : RegexBudget,
 ) -> (StaticRegexValue, @parameter.BoundParameter?) raise RegexStop {
   regex_spend(b, 1)
@@ -144,7 +150,7 @@ fn regex_argument(
 ///|
 fn regex_text(
   value : StaticRegexValue,
-  i : Int,
+  i : Int32,
   name : String,
 ) -> String raise RegexStop {
   match value {
@@ -243,7 +249,7 @@ pub fn check_regex_patterns(
           max_nodes: b.work,
           max_depth: limits.max_pattern_depth,
           max_ast_bytes: limits.max_ast_bytes - ast_bytes,
-          max_ast_nodes: Int::min(limits.max_ast_nodes - ast_nodes, b.work),
+          max_ast_nodes: Int32::min(limits.max_ast_nodes - ast_nodes, b.work),
         }) {
         Ok(v) => v
         Err(@regex.BudgetExceeded) => raise RegexStop(BudgetExceeded)
@@ -304,7 +310,10 @@ pub fn check_regex_patterns(
               max_input_bytes: bytes,
               max_parts: b.work,
               max_ast_bytes: limits.max_ast_bytes - ast_bytes,
-              max_ast_nodes: Int::min(limits.max_ast_nodes - ast_nodes, b.work),
+              max_ast_nodes: Int32::min(
+                limits.max_ast_nodes - ast_nodes,
+                b.work,
+              ),
             },
             syntax~,
           ) {
@@ -371,14 +380,14 @@ pub fn regex_pattern_context(
 }
 
 ///|
-pub fn regex_pattern_count(v : RegexPatternChecks) -> Int {
+pub fn regex_pattern_count(v : RegexPatternChecks) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn regex_pattern_at(
   v : RegexPatternChecks,
-  i : Int,
+  i : Int32,
 ) -> RegexPatternResolution? {
   v.entries.get(i)
 }

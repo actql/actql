@@ -1,6 +1,6 @@
 ///|
 // Build input proof material from the source law, not from compiler output.
-fn series_test_claim(count : Int) -> @wire.ProgramProofClaim {
+fn series_test_claim(count : Int32) -> @wire.ProgramProofClaim {
   let proof = "{\"inputs\":[],\"law_id\":\"actql.bound.time-series\",\"semantic_ref\":\"checked-step:0\",\"unit\":\"rows\",\"value\":" +
     count.to_string() +
     ",\"version\":\"actql-bound-proof/0.1\"}"
@@ -149,10 +149,10 @@ test "formal time series rejects incorrect counts without a partial Program" {
         SourceView(
           Context(
             Stages(
-              Capacity(stage, visit, Program(Application(_, ValueMismatch)))
-            )
-          )
-        )
+              Capacity(stage, visit, Program(Application(_, ValueMismatch))),
+            ),
+          ),
+        ),
       ) => {
         assert_eq(stage, 1)
         assert_eq(visit, 0)
@@ -186,8 +186,8 @@ test "formal time series validates bound steps even for empty ranges" {
       catch {
         Closure(
           Operations(
-            Scalars(InvalidValue(_, @pipeline.Milliseconds("n", signed=false)))
-          )
+            Scalars(InvalidValue(_, @pipeline.Milliseconds("n", signed=false))),
+          ),
         ) => ()
         error => raise error
       } noraise {

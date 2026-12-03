@@ -15,11 +15,13 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
   // Exact nonsecret original extents. Two identity/load text reads alone
   // retain 13 text units and one wire byte per original publication byte.
   let prefix = 2L * (337472L + 337865L) * (13L * 8L + 1L)
+  let describe_nodes = 28020
+  let observation_units = 984
   let observation = sf_initialization_construction_capacity(
     [251217],
-    [28020],
+    [describe_nodes],
     334956,
-    984,
+    observation_units,
     [7],
     984,
     10,
@@ -29,9 +31,10 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
     limits,
     phase=Observation,
   ).unwrap()
+  let declared_fields = 71
   let declaration = initialization_declaration_construction_capacity(
-    [71, 2500],
-    984,
+    [declared_fields, 2500],
+    observation_units,
     [7],
     984,
     10,
@@ -53,21 +56,37 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
   // Old28020 potential object owners in each become
   // at most32 live object frames. Each retired KeyAdmission/Map owner is
   //8H19R21W (entries/growth remain charged):448 bytes at the common tariff.
-  let retired_map_owners = 28020L - 32L
+  let retired_map_owners = describe_nodes.to_int64() - 32L
   let retired_map_bytes = 16L * (8L * retired_map_owners) +
     8L * (19L * retired_map_owners) +
     8L * (21L * retired_map_owners)
   assert_eq(retired_map_bytes, 12538624L)
-  assert_eq(peak, 212287177L - 2L * retired_map_bytes)
+  // The indexed decoder retains one 8B path-depth word per node. The
+  // observation peak co-counts one Describe index and three binding indexes.
+  let describe_depth_bytes = 8L * describe_nodes.to_int64()
+  let binding_depth_bytes = 8L * 3L * observation_units.to_int64()
+  assert_eq(
+    peak,
+    212287177L -
+    2L * retired_map_bytes +
+    describe_depth_bytes +
+    binding_depth_bytes,
+  )
   // Declaration skips Describe parsing but still decodes StaticDeclaration
   // JSON:16 envelope nodes +32 for one resource +20 per71 fields. Its
   //1468 possible object owners become64 active frames; all entries stay.
-  let export_map_owners = 16L + 32L + 20L * 71L - 64L
+  let export_nodes = 16L + 32L + 20L * declared_fields.to_int64()
+  let export_map_owners = export_nodes - 64L
   let export_map_bytes = 16L * (8L * export_map_owners) +
     8L * (19L * export_map_owners) +
     8L * (21L * export_map_owners)
   assert_eq(export_map_bytes, 628992L)
-  assert_eq(declared, 38337530L - 2L * export_map_bytes)
+  // Declaration co-counts the export index and the same three binding indexes.
+  let export_depth_bytes = 8L * export_nodes
+  assert_eq(
+    declared,
+    38337530L - 2L * export_map_bytes + export_depth_bytes + binding_depth_bytes,
+  )
   println(
     "SF phased peak=\{peak} retained=\{retained} declaration=\{declared} prefix=\{prefix}",
   )
@@ -77,9 +96,9 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
   assert_true(prefix + 2L * (retained + declared) + peak < 536870912L)
   let whole = sf_initialization_construction_capacity(
     [251217],
-    [28020],
+    [describe_nodes],
     334956,
-    984,
+    observation_units,
     [7],
     984,
     10,

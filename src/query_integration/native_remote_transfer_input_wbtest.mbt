@@ -114,7 +114,7 @@ test "incremental direct destination uses common standard input verifier" {
   for index, chunk in chunks {
     let mut offset = 0
     while offset < chunk.length() {
-      let count = Int::min(3, chunk.length() - offset)
+      let count = Int32::min(3, chunk.length() - offset)
       let frame = Bytes::from_array(
         Array::makei(count, unit => chunk[offset + unit]),
       )
@@ -286,7 +286,7 @@ test "incremental direct destination uses common standard input verifier" {
   for index, chunk in chunks {
     let mut offset = 0
     while offset < chunk.length() {
-      let count = Int::min(3, chunk.length() - offset)
+      let count = Int32::min(3, chunk.length() - offset)
       assert_true(
         run_session.feed(
           index,
@@ -386,7 +386,7 @@ test "incremental direct destination uses common standard input verifier" {
   for index, chunk in chunks {
     let mut offset = 0
     while offset < chunk.length() {
-      let count = Int::min(3, chunk.length() - offset)
+      let count = Int32::min(3, chunk.length() - offset)
       assert_true(
         source_session.feed(
           index,
@@ -432,7 +432,7 @@ test "incremental direct destination uses common standard input verifier" {
   for index, chunk in chunks {
     let mut offset = 0
     while offset < chunk.length() {
-      let count = Int::min(3, chunk.length() - offset)
+      let count = Int32::min(3, chunk.length() - offset)
       assert_true(
         delayed_source_session.feed(
           index,
@@ -888,45 +888,45 @@ test "standard Local reads the exact committed Transfer destination" {
       @native_remote_agent.DispatchObserved(
         observed_dispatch,
         observed_completion,
-        _
-      )
+        _,
+      ),
     ) else {
     match occurrence {
       Err(
         @native_remote_standard.Component(
           @native_remote_standard.Agent(
-            @native_remote_agent.Runtime(@native_remote_runtime.Physical(code))
-          )
-        )
+            @native_remote_agent.Runtime(@native_remote_runtime.Physical(code)),
+          ),
+        ),
       ) => fail("standard Transfer runtime failed: " + code)
       Err(
         @native_remote_standard.Component(
           @native_remote_standard.Agent(
             @native_remote_agent.RuntimeObserved(
               @native_remote_runtime.Physical(code),
-              _
-            )
-          )
-        )
+              _,
+            ),
+          ),
+        ),
       ) => fail("standard Transfer runtime failed after acceptance: " + code)
       Err(
         @native_remote_standard.Component(
           @native_remote_standard.Agent(
             @native_remote_agent.Runtime(
-              @native_remote_runtime.CleanupPending(code)
-            )
-          )
-        )
+              @native_remote_runtime.CleanupPending(code),
+            ),
+          ),
+        ),
       ) => fail("standard Transfer cleanup remained pending: " + code)
       Err(
         @native_remote_standard.Component(
           @native_remote_standard.Agent(
             @native_remote_agent.RuntimeObserved(
               @native_remote_runtime.CleanupPending(code),
-              _
-            )
-          )
-        )
+              _,
+            ),
+          ),
+        ),
       ) => fail("standard Transfer cleanup remained pending: " + code)
       _ => fail("standard Transfer dispatch was not observed over HTTPS")
     }
@@ -1070,8 +1070,8 @@ test "standard Local reads the exact committed Transfer destination" {
   guard first_output_send
     is Err(
       @native_remote_standard.Component(
-        @native_remote_standard.TransferSend(first_failure)
-      )
+        @native_remote_standard.TransferSend(first_failure),
+      ),
     ) &&
     @native_transfer.transfer_send_failure_issue(first_failure)
     is @native_transfer.ReconciliationRequired &&
@@ -1086,8 +1086,8 @@ test "standard Local reads the exact committed Transfer destination" {
     Ok(value) => value
     Err(
       @native_remote_standard.Component(
-        @native_remote_standard.TransferSend(failure)
-      )
+        @native_remote_standard.TransferSend(failure),
+      ),
     ) =>
       match @native_transfer.transfer_send_failure_issue(failure) {
         @native_transfer.SourceMismatch => fail("output source mismatch")
@@ -1115,9 +1115,9 @@ test "standard Local reads the exact committed Transfer destination" {
     is Err(
       @native_remote_standard.Component(
         @native_remote_standard.Runtime(
-          @native_remote_runtime.CleanupPending(_)
-        )
-      )
+          @native_remote_runtime.CleanupPending(_),
+        ),
+      ),
     ) else {
     fail("live output reader did not retain Site shutdown ownership")
   }
@@ -1138,28 +1138,28 @@ test "standard Local reads the exact committed Transfer destination" {
       Err(
         @native_remote_standard.Component(
           @native_remote_standard.Agent(
-            @native_remote_agent.Runtime(@native_remote_runtime.Physical(code))
-          )
-        )
+            @native_remote_agent.Runtime(@native_remote_runtime.Physical(code)),
+          ),
+        ),
       ) => fail("standard Transfer release physical failure: " + code)
       Err(
         @native_remote_standard.Component(
           @native_remote_standard.Agent(
             @native_remote_agent.Runtime(
-              @native_remote_runtime.CleanupPending(code)
-            )
-          )
-        )
+              @native_remote_runtime.CleanupPending(code),
+            ),
+          ),
+        ),
       ) => fail("standard Transfer release cleanup pending: " + code)
       Err(
         @native_remote_standard.Component(
           @native_remote_standard.Agent(
             @native_remote_agent.RuntimeObserved(
               @native_remote_runtime.CleanupPending(code),
-              _
-            )
-          )
-        )
+              _,
+            ),
+          ),
+        ),
       ) => fail("observed standard Transfer cleanup pending: " + code)
       Ok(@native_remote_agent.ReleasePending(identity, revision)) =>
         fail(

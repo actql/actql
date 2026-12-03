@@ -103,7 +103,7 @@ pub fn NativeLocalHostConnection::acquire_signing_key_account(
   crypto : @crypto.Library,
   configuration_file : String,
   kind : @checkpoint.CheckpointKind,
-  reviewer? : NativeLocalInstalledEffectReviewer? = None,
+  reviewer~ : NativeLocalInstalledEffectReviewer? = None,
 ) -> Result[NativeLocalSigningAccountBinding, NativeLocalSigningAccountIssue] {
   guard self.session.settings.files
     .iter()

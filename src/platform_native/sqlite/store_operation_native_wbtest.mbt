@@ -2,8 +2,8 @@
 #borrow(library, receiver)
 extern "C" fn store_test_prepare_operation(
   library : Library,
-  receiver : Ref[Int],
-  route : FuncRef[(Ref[Int], Library, Int) -> Int],
+  receiver : Ref[Int32],
+  route : FuncRef[(Ref[Int32], Library, Int32) -> Int32],
 ) -> NativeStoreOperationOriginal = "actql_native_sqlite_prepare_store_operation"
 
 ///|

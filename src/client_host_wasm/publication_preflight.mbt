@@ -21,21 +21,24 @@ priv enum StoredPublicationPreflightOrigin {
 
 ///|
 priv struct StoredComputePublicationPreflight {
-  source : Int
-  compute : Int
+  source : Int32
+  compute : Int32
   mut prepared : @local_run.LocalPublicationPreflight?
   mut capacity : (@resources.Ledger, @resources.CapacityReservation, Int64)?
 }
 
 ///|
 priv struct StoredFilePublicationPreflight {
-  start : Int
+  start : Int32
   work : StoredSDKFileCaptureWork
-  mut prepared : @local_run.LocalCapturedTaskPublicationPreflight[Ref[Int], Int]?
+  mut prepared : @local_run.LocalCapturedTaskPublicationPreflight[
+    Ref[Int32],
+    Int32,
+  ]?
   mut capacity : (@resources.Ledger, @resources.CapacityReservation)?
   mut request_started : Bool
-  mut request_failure : Int?
-  mut request_publisher : Int?
+  mut request_failure : Int32?
+  mut request_publisher : Int32?
   mut capture_started : Bool
 }
 
@@ -53,8 +56,8 @@ fn stored_publication_preflight_prepared(
 ///|
 fn compute_publication_preflight(
   value : Instance,
-  compute : Int,
-) -> (Int, StoredPublicationPreflight)? {
+  compute : Int32,
+) -> (Int32, StoredPublicationPreflight)? {
   for handle, record in value.publication_preflights {
     if record.origin is ComputePublicationPreflight(original) &&
       original.compute == compute {
@@ -69,7 +72,7 @@ fn stored_preflight_current(
   value : Instance,
   record : StoredPublicationPreflight,
   account : @authorization.AdmittedAccountConfiguration,
-  pending_confirmation? : Bool = false,
+  pending_confirmation~ : Bool = false,
 ) -> Bool {
   record.produced &&
   stored_preflight_original_current(
@@ -83,11 +86,11 @@ fn stored_preflight_current(
 ///|
 pub fn reserve_publication_preflight(
   nonce : Int64,
-  source : Int,
-  input : Int,
-  physical_ticket : Int,
+  source : Int32,
+  input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.copies.get(input) is Some((input_slot, physical)) else {
     return -2
@@ -99,7 +102,7 @@ pub fn reserve_publication_preflight(
       source,
     )
     is Some(
-      { closing: false, produced: true, invocation: Some(_), compute, .. }
+      { closing: false, produced: true, invocation: Some(_), compute, .. },
     ) &&
     value.computes.get(compute) is Some({ closing: false, host: Some(_), .. }) {
     if compute_publication_preflight(value, compute) is Some(_) {
@@ -118,7 +121,7 @@ pub fn reserve_publication_preflight(
         produced: true,
         output_closed: false,
         ..
-      }
+      },
     ) {
     if value.publication_preflights
       .values()
@@ -210,9 +213,9 @@ pub fn reserve_publication_preflight(
 ///|
 pub fn prepare_publication_preflight(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publication_preflights.get(handle) is Some(record) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
@@ -234,7 +237,7 @@ fn prepare_compute_publication_preflight(
   record : StoredPublicationPreflight,
   origin : StoredComputePublicationPreflight,
   current : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard value.run_invocations.get(origin.source)
     is Some({ closing: false, invocation: Some(invocation), .. }) &&
     value.computes.get(origin.compute) is Some(compute) &&
@@ -344,7 +347,7 @@ fn supply_publication_preflight(
   record : StoredPublicationPreflight,
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
-) -> Int {
+) -> Int32 {
   let writer = @encode.writer(1048576, 3, 1) catch { _ => return -34 }
   let wire = try {
     @encode.begin_object(writer)
@@ -374,7 +377,7 @@ fn stored_preflight_original_current(
   value : Instance,
   record : StoredPublicationPreflight,
   account : @authorization.AdmittedAccountConfiguration,
-  pending_confirmation? : Bool = false,
+  pending_confirmation~ : Bool = false,
 ) -> Bool {
   let origin = match record.origin {
     ComputePublicationPreflight(origin) => origin
@@ -410,7 +413,7 @@ fn stored_preflight_original_current(
 }
 
 ///|
-pub fn publication_preflight_length(nonce : Int64, handle : Int) -> Int {
+pub fn publication_preflight_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publication_preflights.get(handle) is Some(record) else {
     return -2
@@ -425,7 +428,10 @@ pub fn publication_preflight_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn retire_publication_preflight_output(nonce : Int64, handle : Int) -> Int {
+pub fn retire_publication_preflight_output(
+  nonce : Int64,
+  handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publication_preflights.get(handle) is Some(record) else {
     return -2
@@ -449,7 +455,7 @@ pub fn retire_publication_preflight_output(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_publication_preflight(nonce : Int64, handle : Int) -> Int {
+pub fn close_publication_preflight(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publication_preflights.get(handle) is Some(record) else {
     return -2
@@ -474,7 +480,7 @@ pub fn close_publication_preflight(nonce : Int64, handle : Int) -> Int {
           produced: true,
           model_issuance: Some(_),
           ..
-        }
+        },
       ) &&
       compute == original.compute &&
       value.computes.get(compute) is Some({ host: Some(host), .. }) &&
@@ -535,9 +541,9 @@ pub fn close_publication_preflight(nonce : Int64, handle : Int) -> Int {
 /// Original checked inventory size, not a caller subset or publication result.
 pub fn publication_preflight_result_count(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     !value.closing &&
     !value.runtime_closing &&

@@ -3,13 +3,13 @@ pub enum PrepareEnvironmentIssue {
   InvalidLimits
   BudgetExceeded
   Index(@refs.Issue)
-  Snapshot(Int, @snapshot.MembershipIssue)
-  UnknownStage(Int, String)
-  Stage(Int, Issue)
-  Environment(Int, EnvironmentIssue)
+  Snapshot(Int32, @snapshot.MembershipIssue)
+  UnknownStage(Int32, String)
+  Stage(Int32, Issue)
+  Environment(Int32, EnvironmentIssue)
   Collection(ProgramEnvironmentIssue)
   ForeignSourceViews
-  ConnectorSnapshot(Int, @environment.SourceEvidenceMemberIssue)
+  ConnectorSnapshot(Int32, @environment.SourceEvidenceMemberIssue)
 }
 
 ///|
@@ -22,7 +22,7 @@ pub fn prepare_environment(
   source : @stages.Source,
   environment : @environment.WireEnvironment,
   limits : Limits,
-  sourceviews? : @sourceviews.Inputs? = None,
+  sourceviews~ : @sourceviews.Inputs? = None,
 ) -> Result[ProgramEnvironmentInputs, PrepareEnvironmentIssue] {
   let read = match
     begin_local_environment_preparation(

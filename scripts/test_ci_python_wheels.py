@@ -1276,8 +1276,9 @@ class LinuxOrchestrationTests(unittest.TestCase):
             def command(args, **options):
                 commands.append(args)
                 if args[0] == 'moon':
+                    self.assertIn('src/client_host_wasm/export/client_host_wasm', args)
                     directory = Path(args[args.index('--target-dir') + 1])
-                    module = directory / 'wasm/release/build/client_host_wasm/client_host_wasm.wasm'
+                    module = directory / 'wasm/release/build/client_host_wasm/export/client_host_wasm/client_host_wasm.wasm'
                     module.parent.mkdir(parents=True)
                     module.write_bytes(b'explicit compiler port; not executable Wasm')
                     builds.append(module)
@@ -1353,8 +1354,9 @@ class SubmissionObservationTests(unittest.TestCase):
                 return target
             def command(args, **options):
                 if args[0] == 'moon':
+                    self.assertIn('src/client_host_wasm/export/client_host_wasm', args)
                     target = Path(args[args.index('--target-dir') + 1])
-                    module = target / 'wasm/release/build/client_host_wasm/client_host_wasm.wasm'
+                    module = target / 'wasm/release/build/client_host_wasm/export/client_host_wasm/client_host_wasm.wasm'
                     module.parent.mkdir(parents=True)
                     module.write_bytes(b'explicit build port; not executable Core')
                     builds.append(module)

@@ -2,7 +2,7 @@
 fn registered_stage(
   source : @stages.Source,
   registrations : Array[(String, @pipeline.InputContract)],
-  stage_index? : Int = 0,
+  stage_index~ : Int32 = 0,
 ) -> @stages.CollectedStage {
   let body = @decode.open_object(
     @syntax.stage_body(@stages.stage_at(source, stage_index).unwrap()),
@@ -45,90 +45,146 @@ fn check_pipeline_stages_fixture(
     "},\"steps\":[],\"results\":{\"r\":{}}}," +
     "{\"id\":\"c\",\"inputs\":{},\"steps\":[],\"results\":{\"r\":{}}}"
   let source_inputs = fixture_inputs(input, stage_bodies=Some(stages))
-  let resolved = resolve(source_inputs, catalog, caps()).unwrap()
-  let prepared = prepare_pipeline_inputs(resolved, 10000000).unwrap()
-  assert_eq(pipeline_input_count(prepared, 0), Some(2))
-  assert_eq(pipeline_input_count(prepared, 1), Some(1))
-  assert_eq(pipeline_input_count(prepared, 2), Some(0))
-  assert_true(pipeline_input_source(prepared, 2, 0) is None)
+  let resolved = @sourceview_resolution.resolve(source_inputs, catalog, caps()).unwrap()
+  let prepared = @sourceview_resolution.prepare_pipeline_inputs(
+    resolved, 10000000,
+  ).unwrap()
+  assert_eq(@sourceview_resolution.pipeline_input_count(prepared, 0), Some(2))
+  assert_eq(@sourceview_resolution.pipeline_input_count(prepared, 1), Some(1))
+  assert_eq(@sourceview_resolution.pipeline_input_count(prepared, 2), Some(0))
+  assert_true(
+    @sourceview_resolution.pipeline_input_source(prepared, 2, 0) is None,
+  )
   assert_eq(
-    declaration(pipeline_input_source(prepared, 1, 0).unwrap()).stage_index,
+    @sourceview_resolution.declaration(
+      @sourceview_resolution.pipeline_input_source(prepared, 1, 0).unwrap(),
+    ).stage_index,
     1,
   )
   let registrations = [
-    pipeline_input_at(prepared, 0, 1).unwrap(),
-    pipeline_input_at(prepared, 0, 0).unwrap(),
+    @sourceview_resolution.pipeline_input_at(prepared, 0, 1).unwrap(),
+    @sourceview_resolution.pipeline_input_at(prepared, 0, 0).unwrap(),
   ]
   let source = @inputs.source(source_inputs)
   let first = registered_stage(source, registrations)
   registrations.clear()
-  assert_true(attach_pipeline_inputs(prepared, first, 10000000) is Ok(_))
+  assert_true(
+    @sourceview_resolution.attach_pipeline_inputs(prepared, first, 10000000)
+    is Ok(_),
+  )
   let second = registered_stage(
     source,
-    [pipeline_input_at(prepared, 1, 0).unwrap()],
+    [@sourceview_resolution.pipeline_input_at(prepared, 1, 0).unwrap()],
     stage_index=1,
   )
-  assert_true(attach_pipeline_inputs(prepared, second, 10000000) is Ok(_))
+  assert_true(
+    @sourceview_resolution.attach_pipeline_inputs(prepared, second, 10000000)
+    is Ok(_),
+  )
 }
 
 ///|
 fn check_pipeline_fixture(
-  resolved : Resolved,
+  resolved : @sourceview_resolution.Resolved,
   foreign_catalog : @environment.SourceRequestContracts,
   foreign_source : @inputs.Inputs,
 ) -> Unit raise {
-  let prepared = prepare_pipeline_inputs(resolved, 10000000).unwrap()
-  assert_true(physical_equal(pipeline_resolution(prepared), resolved))
-  assert_eq(pipeline_input_count(prepared, 0), Some(1))
-  assert_true(pipeline_input_count(prepared, -1) is None)
-  assert_true(pipeline_input_count(prepared, 1) is None)
-  assert_true(pipeline_input_at(prepared, 0, 1) is None)
-  assert_true(pipeline_input_at(prepared, -1, 0) is None)
-  assert_true(pipeline_input_source(prepared, 1, 0) is None)
+  let prepared = @sourceview_resolution.prepare_pipeline_inputs(
+    resolved, 10000000,
+  ).unwrap()
   assert_true(
     physical_equal(
-      pipeline_input_source(prepared, 0, 0).unwrap(),
-      at(resolved, 0).unwrap(),
+      @sourceview_resolution.pipeline_resolution(prepared),
+      resolved,
     ),
   )
-  let registration = pipeline_input_at(prepared, 0, 0).unwrap()
+  assert_eq(@sourceview_resolution.pipeline_input_count(prepared, 0), Some(1))
+  assert_true(@sourceview_resolution.pipeline_input_count(prepared, -1) is None)
+  assert_true(@sourceview_resolution.pipeline_input_count(prepared, 1) is None)
+  assert_true(@sourceview_resolution.pipeline_input_at(prepared, 0, 1) is None)
+  assert_true(@sourceview_resolution.pipeline_input_at(prepared, -1, 0) is None)
+  assert_true(
+    @sourceview_resolution.pipeline_input_source(prepared, 1, 0) is None,
+  )
+  assert_true(
+    physical_equal(
+      @sourceview_resolution.pipeline_input_source(prepared, 0, 0).unwrap(),
+      @sourceview_resolution.at(resolved, 0).unwrap(),
+    ),
+  )
+  let registration = @sourceview_resolution.pipeline_input_at(prepared, 0, 0).unwrap()
   let registrations = [registration]
-  let source = @inputs.source(inputs(resolved))
+  let source = @inputs.source(@sourceview_resolution.inputs(resolved))
   let stage = registered_stage(source, registrations)
   registrations.clear()
-  let attached = attach_pipeline_inputs(prepared, stage, 10000000).unwrap()
-  assert_true(physical_equal(attached_pipeline_inputs(attached), prepared))
-  assert_true(physical_equal(attached_pipeline_stage(attached), stage))
+  let attached = @sourceview_resolution.attach_pipeline_inputs(
+    prepared, stage, 10000000,
+  ).unwrap()
   assert_true(
-    prepare_pipeline_inputs(resolved, pipeline_inputs_work(prepared)) is Ok(_),
+    physical_equal(
+      @sourceview_resolution.attached_pipeline_inputs(attached),
+      prepared,
+    ),
   )
   assert_true(
-    prepare_pipeline_inputs(resolved, pipeline_inputs_work(prepared) - 1)
-    is Err(WorkLimit),
+    physical_equal(
+      @sourceview_resolution.attached_pipeline_stage(attached),
+      stage,
+    ),
   )
-  assert_true(prepare_pipeline_inputs(resolved, -1) is Err(InvalidLimits))
   assert_true(
-    attach_pipeline_inputs(prepared, stage, pipeline_attachment_work(attached))
+    @sourceview_resolution.prepare_pipeline_inputs(
+      resolved,
+      @sourceview_resolution.pipeline_inputs_work(prepared),
+    )
     is Ok(_),
   )
   assert_true(
-    attach_pipeline_inputs(
-      prepared,
-      stage,
-      pipeline_attachment_work(attached) - 1,
+    @sourceview_resolution.prepare_pipeline_inputs(
+      resolved,
+      @sourceview_resolution.pipeline_inputs_work(prepared) - 1,
     )
     is Err(WorkLimit),
   )
-  assert_true(attach_pipeline_inputs(prepared, stage, -1) is Err(InvalidLimits))
-  let other = prepare_pipeline_inputs(
-    resolve(inputs(resolved), foreign_catalog, caps()).unwrap(),
+  assert_true(
+    @sourceview_resolution.prepare_pipeline_inputs(resolved, -1)
+    is Err(InvalidLimits),
+  )
+  assert_true(
+    @sourceview_resolution.attach_pipeline_inputs(
+      prepared,
+      stage,
+      @sourceview_resolution.pipeline_attachment_work(attached),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @sourceview_resolution.attach_pipeline_inputs(
+      prepared,
+      stage,
+      @sourceview_resolution.pipeline_attachment_work(attached) - 1,
+    )
+    is Err(WorkLimit),
+  )
+  assert_true(
+    @sourceview_resolution.attach_pipeline_inputs(prepared, stage, -1)
+    is Err(InvalidLimits),
+  )
+  let other = @sourceview_resolution.prepare_pipeline_inputs(
+    @sourceview_resolution.resolve(
+      @sourceview_resolution.inputs(resolved),
+      foreign_catalog,
+      caps(),
+    ).unwrap(),
     10000000,
   ).unwrap()
   let same_shape = registered_stage(source, [
-    pipeline_input_at(other, 0, 0).unwrap(),
+    @sourceview_resolution.pipeline_input_at(other, 0, 0).unwrap(),
   ])
   assert_true(
-    attach_pipeline_inputs(prepared, same_shape, 10000000)
+    @sourceview_resolution.attach_pipeline_inputs(
+      prepared, same_shape, 10000000,
+    )
     is Err(ForeignInput("remote")),
   )
   // The common checker refuses a foreign declaration before attachment.
@@ -154,15 +210,16 @@ fn check_pipeline_fixture(
     )
     is Err({ kind: KeyEvidence(InputContractMismatch), .. }),
   )
-  let foreign_owner = prepare_pipeline_inputs(
-    resolve(foreign_source, foreign_catalog, caps()).unwrap(),
+  let foreign_owner = @sourceview_resolution.prepare_pipeline_inputs(
+    @sourceview_resolution.resolve(foreign_source, foreign_catalog, caps()).unwrap(),
     10000000,
   ).unwrap()
   let foreign = registered_stage(@inputs.source(foreign_source), [
-    pipeline_input_at(foreign_owner, 0, 0).unwrap(),
+    @sourceview_resolution.pipeline_input_at(foreign_owner, 0, 0).unwrap(),
   ])
   assert_true(
-    attach_pipeline_inputs(prepared, foreign, 10000000) is Err(ForeignStage),
+    @sourceview_resolution.attach_pipeline_inputs(prepared, foreign, 10000000)
+    is Err(ForeignStage),
   )
   // A reconstructed Carrier is not the selected contract owner even when its
   // row contract is shared and its complete type is equal.
@@ -170,7 +227,7 @@ fn check_pipeline_fixture(
     is @pipeline.SourceViewInput(original_stage, declared_name, _, owner) else {
     fail("carrier registration")
   }
-  guard pipeline_input_at(foreign_owner, 0, 0).unwrap().1
+  guard @sourceview_resolution.pipeline_input_at(foreign_owner, 0, 0).unwrap().1
     is @pipeline.SourceViewInput(_, _, foreign_declaration, _) else {
     fail("foreign declaration registration")
   }
@@ -208,7 +265,9 @@ fn check_pipeline_fixture(
       (registration.0, @pipeline.CarrierInput(copied)),
     ])
     assert_true(
-      attach_pipeline_inputs(prepared, copied_stage, 10000000)
+      @sourceview_resolution.attach_pipeline_inputs(
+        prepared, copied_stage, 10000000,
+      )
       is Err(ForeignInput("remote")),
     )
   }

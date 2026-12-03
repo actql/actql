@@ -8,30 +8,33 @@ test "unused temporal generators require TEA in every owned producer visit" {
       ),
     ),
   )
-  let selected = bind_capacity_policy(
+  let selected = @pipeline_check_context.bind_capacity_policy(
     inputs,
     capacity,
     max_work=1000000,
     max_text_bytes=1000000,
     max_policy_nodes=100,
   ).unwrap()
-  let validation = prepare_expression_validation(selected, validation_limits()).unwrap()
-  let expressions = check_text_bounds(
-    check_patterns(validation, pattern_limits()).unwrap(),
+  let validation = @pipeline_check_context.prepare_expression_validation(
+    selected,
+    validation_limits(),
+  ).unwrap()
+  let expressions = @pipeline_check_context.check_text_bounds(
+    @pipeline_check_context.check_patterns(validation, pattern_limits()).unwrap(),
     bound_limits(),
   ).unwrap()
-  let profiles = check_expression_profiles(
+  let profiles = @pipeline_check_context.check_expression_profiles(
     validation,
     { text_time: false, veca: false, },
     1000000,
   ).unwrap()
-  let preparation = assemble_preparation(
+  let preparation = @pipeline_check_context.assemble_preparation(
     preparation_sources_fixture(selected),
     expressions,
     profiles,
     preparation_limits(),
   ).unwrap()
-  let declared : PureOperationProfiles = {
+  let declared : @pipeline_check_context.PureOperationProfiles = {
     rela: true,
     sga: false,
     tea: false,
@@ -39,12 +42,14 @@ test "unused temporal generators require TEA in every owned producer visit" {
     text_rank: false,
   }
   assert_true(
-    check_operation_profiles(preparation, declared, 10000000)
+    @pipeline_check_context.check_operation_profiles(
+      preparation, declared, 10000000,
+    )
     is Err(UnsupportedProfile(0, 0, 0, @pipeline.TEA)),
   )
   // Merely declaring Calendar does not silently enable its TEA prerequisite.
   assert_true(
-    check_operation_profiles(
+    @pipeline_check_context.check_operation_profiles(
       preparation,
       { ..declared, calendar: true, },
       10000000,
@@ -52,17 +57,22 @@ test "unused temporal generators require TEA in every owned producer visit" {
     is Err(UnsupportedProfile(0, 0, 0, @pipeline.TEA)),
   )
   let admitted = { ..declared, tea: true, }
-  let result = check_operation_profiles(preparation, admitted, 10000000).unwrap()
-  assert_eq(operation_profiles_count(result), 6)
+  let result = @pipeline_check_context.check_operation_profiles(
+    preparation, admitted, 10000000,
+  ).unwrap()
+  assert_eq(@pipeline_check_context.operation_profiles_count(result), 6)
   assert_eq(
-    operation_profiles_work(result),
-    preparation_usage(preparation).work + 18,
+    @pipeline_check_context.operation_profiles_work(result),
+    @pipeline_check_context.preparation_usage(preparation).work + 18,
   )
   assert_true(
-    physical_equal(operation_profiles_preparation(result), preparation),
+    physical_equal(
+      @pipeline_check_context.operation_profiles_preparation(result),
+      preparation,
+    ),
   )
   assert_true(
-    check_operation_profiles(
+    @pipeline_check_context.check_operation_profiles(
       preparation,
       { ..admitted, rela: false, },
       10000000,
@@ -70,10 +80,10 @@ test "unused temporal generators require TEA in every owned producer visit" {
     is Err(UnsupportedProfile(0, 0, 1, @pipeline.RelA)),
   )
   assert_true(
-    check_operation_profiles(
+    @pipeline_check_context.check_operation_profiles(
       preparation,
       admitted,
-      operation_profiles_work(result) - 1,
+      @pipeline_check_context.operation_profiles_work(result) - 1,
     )
     is Err(BudgetExceeded),
   )

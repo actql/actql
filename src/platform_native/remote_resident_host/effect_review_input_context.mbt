@@ -30,7 +30,7 @@ pub(all) struct ResidentEffectReviewInputFacts {
   producer : ResidentEffectProducerCapture
   receiver : @host.ClientEffectLocalResultArtifact
   imported : @host.ClientEffectImportedEvidence
-  root_index : Int
+  root_index : Int32
 }
 
 ///|
@@ -172,9 +172,9 @@ pub fn ResidentEffectReviewInputContext::capture_result(
   self : ResidentEffectReviewInputContext,
   journal : @journal.Journal,
   normalization : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResidentEffectResultCapture, ResidentEffectResultCaptureIssue] {
   guard self.facts(journal) is Some(facts) else { return Err(Unavailable) }
   // The current compilation supports exactly zero opaque declarations. Prove
@@ -220,15 +220,15 @@ pub fn ResidentRetainedConsumer::prepare_effect_review_inputs(
   journal : @journal.Journal,
   producer : ResidentEffectProducerExecuted,
   producer_journal : @journal.Journal,
-  consumer_stage : Int,
-  import_index : Int,
+  consumer_stage : Int32,
+  import_index : Int32,
   retention : @publication.PublicationContract,
   export_limits : @host.PublicationOutputExportLimits,
-  max_pins : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_pins : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResidentEffectReviewInputContext, ResidentEffectReviewInputFailure] {
   if max_pins <= 0 ||
     max_work <= 0 ||

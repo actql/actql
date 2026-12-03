@@ -1,10 +1,10 @@
 ///|
 fn local_csv_encoding_wire_bounds(
-  width : Int,
+  width : Int32,
   field_text_units : Int64,
-  key_count : Int,
+  key_count : Int32,
   key_text_units : Int64,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   if !local_csv_column_count_is_valid(width) ||
     key_count < 0 ||
     key_count > width {
@@ -45,8 +45,8 @@ fn local_csv_encoding_wire_bounds(
 
 ///|
 fn local_csv_table_assembly_inventory(
-  width : Int,
-  key_count : Int,
+  width : Int32,
+  key_count : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let w = width.to_int64()
   let k = key_count.to_int64()
@@ -90,12 +90,12 @@ fn local_csv_table_assembly_inventory(
 ///|
 /// Bounded column and key geometry shared by typed and transport projections.
 pub(all) struct LocalCsvTableMetadataGeometry {
-  width : Int
-  key_count : Int
+  width : Int32
+  key_count : Int32
   field_text_units : Int64
   key_text_units : Int64
-  schema_bytes : Int
-  facts_bytes : Int
+  schema_bytes : Int32
+  facts_bytes : Int32
 }
 
 ///|

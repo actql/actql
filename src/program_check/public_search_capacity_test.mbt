@@ -3,7 +3,7 @@
 // coordinates or expected acceptance from an already checked Program.
 fn public_search_capacity(
   environment : @environment.WireEnvironment,
-  step : Int,
+  step : Int32,
 ) -> @context.StageCapacityInput raise @encode.EncodeFailure {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {

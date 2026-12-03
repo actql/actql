@@ -95,7 +95,7 @@ fn prepare_local_initial_resolution_library(
 pub fn NativeLocalReviewerProofMaterials::prepare_initial_resolution_signing(
   self : NativeLocalReviewerProofMaterials,
   attempt_id : String,
-  earlier_valid_until? : Int64? = None,
+  earlier_valid_until~ : Int64? = None,
 ) -> Result[
   NativeLocalInitialResolutionSigning,
   NativeLocalInitialResolutionSigningIssue,
@@ -126,7 +126,7 @@ pub fn NativeLocalReviewerProofMaterials::prepare_initial_approval_signing(
 fn NativeLocalReviewerProofMaterials::prepare_initial_original_signing(
   self : NativeLocalReviewerProofMaterials,
   attempt_id : String,
-  earlier_valid_until? : Int64? = None,
+  earlier_valid_until~ : Int64? = None,
 ) -> Result[
   NativeLocalInitialResolutionSigning,
   NativeLocalInitialResolutionSigningIssue,
@@ -580,7 +580,7 @@ fn NativeLocalInitialResolutionSigning::original_wire_with_operations(
 fn NativeLocalInitialResolutionSigning::original_wire_in_current(
   self : NativeLocalInitialResolutionSigning,
   current : NativeLocalInitialSigningCurrent,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[String, NativeLocalInitialResolutionSigningIssue] {
   let reads = operations.map(value => value.reads)
   guard self.signature is Some(signature) &&

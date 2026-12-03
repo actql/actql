@@ -9,7 +9,7 @@ test "preparation currentness reentry cannot bypass borrower slots or settle twi
     execution_bytes: 100L,
   }).unwrap()
   let input = [1]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -73,7 +73,7 @@ test "preparation retirement failure clears owned references but never refunds u
     execution_bytes: 100L,
   }).unwrap()
   let input = [1]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -123,7 +123,7 @@ test "preparation phase growth respects other holdings and stopping never author
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,

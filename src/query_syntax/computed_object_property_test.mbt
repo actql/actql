@@ -1,12 +1,12 @@
 ///|
 test "computed object property access has highest precedence and original spans" {
   let text = "-COALESCE(payload, other).`nested`.score + 1"
-  let expression = parse_expression(
+  let expression = @query_syntax.parse_expression(
     text,
     expression_limits(),
     source_path="computed.sql",
   ).unwrap()
-  match kind(expression, expression_root(expression)) {
+  match kind(expression, @query_syntax.expression_root(expression)) {
     Binary("+", left, _) =>
       match kind(expression, left) {
         Unary("-", access) =>
@@ -20,11 +20,13 @@ test "computed object property access has highest precedence and original spans"
                 }
                 _ => fail("postfix chains must preserve each receiver")
               }
-              let node = expression_node(expression, access).unwrap()
+              let node = @query_syntax.expression_node(expression, access).unwrap()
               assert_eq(node.start, 1)
               assert_eq(node.end, 40)
               assert_eq(
-                @origin.span(expression_origin(expression, access).unwrap()).source_path,
+                @origin.span(
+                  @query_syntax.expression_origin(expression, access).unwrap(),
+                ).source_path,
                 "computed.sql",
               )
             }
@@ -38,15 +40,15 @@ test "computed object property access has highest precedence and original spans"
 
 ///|
 test "computed object property children retain their receiver owner and remapped indices" {
-  let expression = parse_expression(
+  let expression = @query_syntax.parse_expression(
     "1 + COALESCE(@first, @second).score",
     expression_limits(),
   ).unwrap()
-  match kind(expression, expression_root(expression)) {
+  match kind(expression, @query_syntax.expression_root(expression)) {
     Binary(_, _, access) => {
-      let child = expression_child(expression, access).unwrap()
-      assert_eq(expression_node_count(child), 4)
-      match kind(child, expression_root(child)) {
+      let child = @query_syntax.expression_child(expression, access).unwrap()
+      assert_eq(@query_syntax.expression_node_count(child), 4)
+      match kind(child, @query_syntax.expression_root(child)) {
         Property(receiver, _) =>
           match kind(child, receiver) {
             Call(_, args) => {
@@ -65,11 +67,11 @@ test "computed object property children retain their receiver owner and remapped
 ///|
 test "computed object property parsing preserves node depth and work ceilings" {
   let text = "COALESCE(@a, @b).nested.score"
-  let expression = parse_expression(text, expression_limits()).unwrap()
-  let nodes = expression_node_count(expression)
-  let work = expression_work(expression)
+  let expression = @query_syntax.parse_expression(text, expression_limits()).unwrap()
+  let nodes = @query_syntax.expression_node_count(expression)
+  let work = @query_syntax.expression_work(expression)
   assert_true(
-    parse_expression(text, {
+    @query_syntax.parse_expression(text, {
       ..expression_limits(),
       max_nodes: nodes,
       max_depth: 4,
@@ -84,12 +86,13 @@ test "computed object property parsing preserves node depth and work ceilings" {
       { ..expression_limits(), max_work: work - 1, },
     ] {
     assert_true(
-      parse_expression(text, limited) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_expression(text, limited)
+      is Err({ issue: Syntax(_), .. }),
     )
   }
   for text in ["COALESCE(@a, @b).", "(@a).1", "(@a)..score"] {
     assert_true(
-      parse_expression(text, expression_limits())
+      @query_syntax.parse_expression(text, expression_limits())
       is Err({ issue: Syntax(_), .. }),
     )
   }

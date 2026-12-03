@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SessionExecutionRule {
   AssignSessionBoundaries
   DeriveSessionIdentity
-} derive(Eq, Debug)
+}
 
 ///|
 /// Future checks owned by one session occurrence. Neither is an observed
@@ -20,11 +21,11 @@ pub struct SessionExecutionCheck {
 ///|
 fn session_execution_check(
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   entries : Array[OperationRequirementSite],
   states : Array[OperationResolutionState],
-  max_work : Int,
-) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int) {
+  max_work : Int32,
+) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int32) {
   guard site.requirement is @pipeline.EventRequirement(pending) &&
     (pending == @event.SessionArithmetic || pending == @event.SessionIdentity) else {
     return (Ok(None), 0)
@@ -82,7 +83,7 @@ fn session_execution_check(
 fn session_gap_resolution(
   gap : @window.Milliseconds,
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   entries : Array[OperationRequirementSite],
   states : Array[OperationResolutionState],
   budget : OperationScalarBudget,

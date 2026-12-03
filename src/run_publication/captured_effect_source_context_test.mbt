@@ -2,19 +2,19 @@
 // Real publication fixtures exercise the public projection and refusal paths.
 // No Store custody, current authorization or physical completion is supplied.
 fn source_context_fixture(
-  prepared? : Bool = false,
+  prepared~ : Bool = false,
 ) -> (
   CapturedRunTestChain,
-  PublicationContract,
-  EffectPreviewIdentity,
-  CapturedEffectSourceArtifact,
+  @run_publication.PublicationContract,
+  @run_publication.EffectPreviewIdentity,
+  @run_publication.CapturedEffectSourceArtifact,
 ) {
   let chain = captured_run_test_chain()
   let captured = final_test_captured(chain)
   let preview = final_test_preview(chain)
   let artifact = final_test_source_artifact(chain)
   let source = if prepared {
-    let original = prepare_recovered_captured_effect_run(
+    let original = @run_publication.prepare_recovered_captured_effect_run(
       captured,
       65536,
       4096,
@@ -34,7 +34,7 @@ fn source_context_fixture(
       32,
     ).unwrap()[0]
   } else {
-    admit_captured_effect_source_from_capture(
+    @run_publication.admit_captured_effect_source_from_capture(
       preview,
       0,
       chain.invocation,
@@ -51,12 +51,12 @@ fn source_context_fixture(
 
 ///|
 fn source_context_result_string(
-  contract : PublicationContract,
+  contract : @run_publication.PublicationContract,
   field : String,
 ) -> String? {
   match
     @json.object_field(
-      captured_test_value(publication_contract_json(contract)),
+      captured_test_value(@run_publication.publication_contract_json(contract)),
       field,
     ) {
     Some(@json.String(value)) => Some(value)
@@ -69,14 +69,14 @@ test "Source context producers preserve the public unbound Result projection and
   for prepared in [false, true] {
     let (chain, captured, preview, source) = source_context_fixture(prepared~)
     // The ordinary artifact constructor has no admitted captured-context association.
-    let legacy = admit_captured_effect_source_artifact(
+    let legacy = @run_publication.admit_captured_effect_source_artifact(
       preview,
       0,
       chain.invocation,
       final_test_source_artifact(chain),
       ordering_test_cid("d"),
     ).unwrap()
-    let result = captured_effect_source_result_from_original_capture(
+    let result = @run_publication.captured_effect_source_result_from_original_capture(
       preview,
       0,
       chain.invocation,
@@ -84,7 +84,7 @@ test "Source context producers preserve the public unbound Result projection and
       captured,
       ordering_test_cid("d"),
     ).unwrap()
-    let legacy_result = captured_effect_source_result_from_original_capture(
+    let legacy_result = @run_publication.captured_effect_source_result_from_original_capture(
       preview,
       0,
       chain.invocation,
@@ -92,10 +92,13 @@ test "Source context producers preserve the public unbound Result projection and
       captured,
       ordering_test_cid("d"),
     ).unwrap()
-    assert_eq(publication_contract_name(result), "result_artifact")
     assert_eq(
-      publication_contract_json(result),
-      publication_contract_json(legacy_result),
+      @run_publication.publication_contract_name(result),
+      "result_artifact",
+    )
+    assert_eq(
+      @run_publication.publication_contract_json(result),
+      @run_publication.publication_contract_json(legacy_result),
     )
     for field in ["logical_result_cid", "result_schema_cid"] {
       let expected = source_context_result_string(chain.artifact, field)
@@ -108,21 +111,23 @@ test "Source context producers preserve the public unbound Result projection and
 ///|
 test "separately admitted equal capture Preview and invocation retain full projection semantics" {
   let (chain, captured, preview, source) = source_context_fixture()
-  let (bytes, nodes, depth) = publication_contract_wire_usage(captured).unwrap()
-  let other_captured = admit_publication_contract(
+  let (bytes, nodes, depth) = @run_publication.publication_contract_wire_usage(
+    captured,
+  ).unwrap()
+  let other_captured = @run_publication.admit_publication_contract(
     "captured_run",
-    publication_contract_json(captured),
+    @run_publication.publication_contract_json(captured),
     bytes,
     nodes,
     depth,
   ).unwrap()
   let other_preview = final_test_preview(chain)
-  let (invocation_bytes, invocation_nodes, invocation_depth) = publication_contract_wire_usage(
+  let (invocation_bytes, invocation_nodes, invocation_depth) = @run_publication.publication_contract_wire_usage(
     chain.invocation,
   ).unwrap()
-  let other_invocation = admit_publication_contract(
+  let other_invocation = @run_publication.admit_publication_contract(
     "run_invocation",
-    publication_contract_json(chain.invocation),
+    @run_publication.publication_contract_json(chain.invocation),
     invocation_bytes,
     invocation_nodes,
     invocation_depth,
@@ -133,7 +138,7 @@ test "separately admitted equal capture Preview and invocation retain full proje
       (captured, other_preview, chain.invocation),
       (captured, preview, other_invocation),
     ] {
-    let result = captured_effect_source_result_from_original_capture(
+    let result = @run_publication.captured_effect_source_result_from_original_capture(
       selected_preview,
       0,
       invocation,
@@ -151,7 +156,9 @@ test "separately admitted equal capture Preview and invocation retain full proje
 ///|
 test "Source context reuse preserves explicit small limits and foreign member Store artifact and context refusal" {
   let (chain, captured, preview, source) = source_context_fixture()
-  let (bytes, nodes, depth) = publication_contract_wire_usage(captured).unwrap()
+  let (bytes, nodes, depth) = @run_publication.publication_contract_wire_usage(
+    captured,
+  ).unwrap()
   assert_true(bytes > 1024 && nodes > 1 && depth > 1)
   for
     (small_bytes, small_nodes, small_depth) in [
@@ -161,7 +168,7 @@ test "Source context reuse preserves explicit small limits and foreign member St
       (bytes, nodes, 1),
     ] {
     assert_true(
-      captured_effect_source_result_from_capture(
+      @run_publication.captured_effect_source_result_from_capture(
         preview,
         0,
         chain.invocation,
@@ -181,7 +188,7 @@ test "Source context reuse preserves explicit small limits and foreign member St
       (0, ordering_test_cid("e")),
     ] {
     assert_true(
-      captured_effect_source_result_from_original_capture(
+      @run_publication.captured_effect_source_result_from_original_capture(
         preview,
         member_index,
         chain.invocation,
@@ -195,7 +202,7 @@ test "Source context reuse preserves explicit small limits and foreign member St
   let table_preview = final_test_preview(chain, plan=false, table=true)
   let foreign_source = final_test_source(chain, table_preview, table=true)
   assert_true(
-    captured_effect_source_result_from_original_capture(
+    @run_publication.captured_effect_source_result_from_original_capture(
       preview,
       0,
       chain.invocation,
@@ -207,7 +214,7 @@ test "Source context reuse preserves explicit small limits and foreign member St
   )
   let foreign_capture = final_test_captured(chain, table=true)
   assert_true(
-    captured_effect_source_result_from_original_capture(
+    @run_publication.captured_effect_source_result_from_original_capture(
       preview,
       0,
       chain.invocation,

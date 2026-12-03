@@ -14,7 +14,7 @@ import {createInstalledTableEffect} from './installed-table-effect.mjs';
 import {installDuckDBSourceProfile, createInstalledDuckDBSource} from './installed-duckdb-source.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {captureConfigurationReaders} from './source-profile-json.mjs';
-import {runtimeField, runtimeTag, runtimeIsBoxedSome, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeTag, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {createInstalledCredentialSourceReader, installedJsonSourceReaderLimitNames,
   installedJsonSourceReaderProfileLimitNames} from './installed-credential-source-reader.mjs';
 import {types as nodeTypes} from 'node:util';
@@ -516,8 +516,7 @@ export function createInstalledHostServices({root, principalId, moon, assertCurr
       }
       if (sourceImplementations.has(selection)) fail('InstalledSourceReaderProfileSelectedLate');
       if (typeof sourceProfile !== 'function') fail('InstalledSourceReaderProfileUnavailable');
-      const returned = Reflect.apply(sourceProfile, moon, [metadata, origin]);
-      const values = runtimeIsBoxedSome(returned) ? runtimeField(returned, 0) : undefined;
+      const values = Reflect.apply(sourceProfile, moon, [metadata, origin]);
       if (!Array.isArray(values) || values.length !== installedJsonSourceReaderProfileLimitNames.length ||
           values.some(value => !Number.isSafeInteger(value) || value < 1 || value >= 2147483647)) {
         fail('InvalidInstalledSourceReaderProfile');

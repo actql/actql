@@ -96,7 +96,7 @@ fn lower_text_expression() -> @lower.Expression {
 fn lower_text_frame(
   logical : LogicalBudget,
   workspace : RowWorkspace,
-  input? : String = String::make(128, 'İ'),
+  input~ : String = String::make(128, 'İ'),
 ) -> ExpressionFrame {
   expression_frame(
     lower_text_expression(),

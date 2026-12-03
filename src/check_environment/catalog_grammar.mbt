@@ -1,5 +1,6 @@
 ///|
 /// Declared interpretation-body references, not concrete policy or Catalog data.
+#derive(Eq, Debug)
 pub(all) enum CatalogGrammar {
   EnvironmentBody
   ValueGrammarBody
@@ -8,7 +9,7 @@ pub(all) enum CatalogGrammar {
   ExpressionGrammar(ExpressionContractBody)
   TextPolicyGrammarBody
   CapacityGrammarBody
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CatalogGrammarDependency {
@@ -39,7 +40,7 @@ pub fn catalog_dependency_grammar(v : CatalogBodyDependency) -> CatalogGrammar? 
 }
 
 ///|
-pub fn catalog_grammar_dependency_count(v : CatalogGrammar) -> Int {
+pub fn catalog_grammar_dependency_count(v : CatalogGrammar) -> Int32 {
   match v {
     EnvironmentBody => environment_grammar_edge_count()
     ExpressionGrammar(body) => expression_contract_dependency_count(body)
@@ -54,7 +55,7 @@ pub fn catalog_grammar_dependency_count(v : CatalogGrammar) -> Int {
 ///|
 pub fn catalog_grammar_dependency_at(
   v : CatalogGrammar,
-  index : Int,
+  index : Int32,
 ) -> CatalogGrammarDependency? {
   match v {
     EnvironmentBody => environment_grammar_edge(index)

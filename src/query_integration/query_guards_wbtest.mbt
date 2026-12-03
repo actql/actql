@@ -281,7 +281,7 @@ test "bounded query guards share input output allowances and reject unpublished 
               assert_true(
                 issue
                 is @connector.Guard(
-                  @execution.Measurement(Output, 0, -1, OutputLimit)
+                  @execution.Measurement(Output, 0, -1, OutputLimit),
                 ),
               )
             2 => assert_true(issue is @connector.Guard(@execution.OutputRows))

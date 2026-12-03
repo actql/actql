@@ -47,7 +47,7 @@ fn local_same_read_request(
 // the actual verified-payload-bounded backing from the SAME original Read
 // before frame/serializer construction. Physical chunks remain independent;
 // this DATA projection issues no grant or resource.
-fn local_result_row_frame_limit(max_output : Int) -> Int {
+fn local_result_row_frame_limit(max_output : Int32) -> Int32 {
   max_output
 }
 
@@ -152,7 +152,7 @@ fn local_selected_result_stream(
   result_name~ : String,
   format~ : String,
   attempt_id~ : String,
-  max_output~ : Int,
+  max_output~ : Int32,
   current~ : () -> Bool,
   retained~ : (
     LocalCommandPreparationOriginal,
@@ -270,13 +270,13 @@ fn local_admitted_result_stream(
   selected~ : LocalOriginalRunSelection,
   binding~ : @local_host.NativeLocalReadPolicyBinding,
   request~ : @local_result.NativeResultAccessRequest,
-  max_output~ : Int,
+  max_output~ : Int32,
   current~ : () -> Bool,
   store~ : @local_store.Store,
   retained~ : LocalCommandBusinessOriginal,
   captured_selection~ : @local_host.NativeClientOriginalRunSelection,
-  material? : @local_result.NativeResultMaterialReceiver? = None,
-  file_destination? : LocalResultFileSelection? = None,
+  material~ : @local_result.NativeResultMaterialReceiver? = None,
+  file_destination~ : LocalResultFileSelection? = None,
 ) -> String raise ClientStop {
   let attempt_id = request.attempt_id
   guard retained.store is Some(actual) &&

@@ -1,18 +1,20 @@
 ///|
 /// The execution boundary a delegated decision guards.
+#derive(Eq, Debug)
 pub(all) enum DecisionBoundary {
   Preparation
   Acquisition
   Activation
   Transfer
   EffectCommit
-} derive(Eq, Debug)
+}
 
 ///|
 /// The exact subject a Host answer must echo. CIDs are supplied by the
 /// caller: `configuration_cid` identifies the admitted configuration,
 /// `subject_cid` the sealed decision subject (review projection, run unit,
 /// plan and preview, ...) and `context_cid` the authorization context.
+#derive(Eq, Debug)
 pub(all) struct DecisionSubject {
   account_id : String
   configuration_cid : String
@@ -21,16 +23,17 @@ pub(all) struct DecisionSubject {
   boundary : DecisionBoundary
   subject_cid : String
   context_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// A bound delegated decision request. Only `prepare_decision_request`
 /// creates it, and only from a `DelegatedMatch`.
+#derive(Eq, Debug)
 struct DecisionRequest {
   subject : DecisionSubject
   answering_authorities : Array[String]
   required_claims : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn DecisionRequest::subject(self : DecisionRequest) -> DecisionSubject {
@@ -55,6 +58,7 @@ pub fn DecisionRequest::required_claims(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RequestIssue {
   InvalidConfigurationCid
   InvalidSubjectCid
@@ -64,7 +68,7 @@ pub(all) enum RequestIssue {
   DuplicateAnsweringAuthority(String)
   InvalidRequiredClaim
   DuplicateRequiredClaim(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn sorted_unique_names(
@@ -98,7 +102,7 @@ pub fn prepare_decision_request(
   subject_cid~ : String,
   context_cid~ : String,
   answering_authorities~ : Array[String],
-  required_claims? : Array[String] = [],
+  required_claims~ : Array[String] = [],
 ) -> Result[DecisionRequest, RequestIssue] {
   if !valid_cid(configuration_cid) {
     return Err(InvalidConfigurationCid)
@@ -145,65 +149,72 @@ pub fn prepare_decision_request(
 /// The echoed subject and the answering authority. `authority` must be the
 /// principal authenticated by the Host adapter, never a value read from an
 /// unauthenticated answer body.
+#derive(Eq, Debug)
 pub(all) struct AnswerBinding {
   subject : DecisionSubject
   authority : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// A technical failure to obtain a decision. It is not a rejection.
+#derive(Eq, Debug)
 pub(all) enum DecisionFailureReason {
   Timeout
   Unavailable
   MalformedAnswer
   AdapterError(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Adapter vocabulary. `Permit` carries the claims the authority satisfied.
 /// `Defer` echoes the subject but needs no answering authority: it grants
 /// nothing and leads to a Checkpoint.
+#derive(Eq, Debug)
 pub(all) enum HostAnswer {
   Permit(AnswerBinding, Array[String])
   Reject(AnswerBinding)
   Defer(DecisionSubject)
   Failure(DecisionFailureReason)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Why an answer is not admitted. A rejected answer changes no state.
+#derive(Eq, Debug)
 pub(all) enum AnswerIssue {
   SubjectMismatch
   UnauthorizedAuthority(String)
   MissingRequiredClaim(String)
   UnrequestedClaim(String)
   DuplicateClaim(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Why dispatch is authorized. The caller still runs every independent
 /// technical check (types, bounds, capabilities, provider requirements).
+#derive(Eq, Debug)
 pub enum DispatchBasis {
   AccountAllow(String)
   HostPermit(DecisionSubject, String, Array[String])
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub enum Denial {
   Account(DenyReason)
   RejectedByHost(DecisionSubject, String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// What the runtime does at the boundary. `Checkpoint` requires the caller to
 /// persist the sealed request and continuation before claiming a wait.
 /// `DecisionFailure` dispatches nothing and is not an intentional rejection.
+#derive(Eq, Debug)
 pub enum RuntimeAction {
   AuthorizedForDispatch(DispatchBasis)
   Deny(Denial)
   Checkpoint(DecisionRequest)
   DecisionFailure(DecisionFailureReason)
-} derive(Eq, Debug)
+}
 
 ///|
 /// The action for an outcome that needs no Host decision: allow and deny.

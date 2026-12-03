@@ -356,7 +356,7 @@ fn local_command_primary_diagnostic(message : String) -> (String, String) {
 fn local_command_failure_text(
   message : String,
   json : Bool,
-  primary? : LocalCommandPreparationIssue? = None,
+  primary~ : LocalCommandPreparationIssue? = None,
 ) -> String {
   // Borrow the already retained first failure before command cleanup. Only
   // these two closed legacy fronts disclose constructor labels; no payload,

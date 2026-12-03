@@ -16,8 +16,8 @@ fn installed_effect_catalog_role(kind : String) -> Bool {
 // Two actual indexes: complete input-body keys and the visited typed edges.
 // No maximum Environment forest, byte-as-entry conversion or policy ceiling.
 fn installed_effect_catalog_index_capacity(
-  entries : Int,
-  references : Int,
+  entries : Int32,
+  references : Int32,
   names : Int64,
 ) -> @execution.ExecutionCapacity? {
   if entries < 0 || references < 0 || names < 0L {
@@ -68,15 +68,15 @@ fn close_installed_effect_catalog_references(
   control : ClientEffectOperationControls,
   bodies : Array[@publication.CapturedEffectDependencyBody],
   roots : Array[@publication.CapturedEffectDependencyBody],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   grow : (@execution.ExecutionCapacity) -> Result[
     Unit,
     ClientInstalledManagedRunIssue,
   ],
   segment : (
-    ((Int) -> Bool) -> Result[
+    ((Int32) -> Bool) -> Result[
       ClientEffectDependencyGroupStep,
       ClientInstalledManagedRunIssue,
     ],
@@ -198,7 +198,7 @@ fn close_installed_effect_catalog_references(
           }
           while @checked.checked_local_catalog_selection_remaining(selection) >
                 0 {
-            let visits = Int::min(
+            let visits = Int32::min(
               256,
               @checked.checked_local_catalog_selection_remaining(selection),
             )

@@ -3,7 +3,7 @@
 // claim index. Selection does not make observation or enforcement claims.
 fn select_source_acquisition_rows(
   requests : SourceRequestContexts,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   (SourceRowContexts, Array[Array[@capacity.TargetMembership?]]),
   PrepareSourcesIssue,
@@ -29,7 +29,7 @@ fn select_source_acquisition_rows(
     let closure = requests.contexts.contexts[stage].context.capacity
     let rows : Array[@step_bounds.TargetRows?] = []
     let owned : Array[@capacity.TargetMembership?] = []
-    let selected_rows : Map[(Bool, Int), @capacity.TargetMembership?] = Map([])
+    let selected_rows : Map[(Bool, Int32), @capacity.TargetMembership?] = Map([])
     for index in 0..<@sourceviews.keyed_join_count(joins) {
       if work == max_work {
         return Err(BudgetExceeded)

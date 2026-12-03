@@ -61,18 +61,18 @@ fn client_source_preparation_issue_code(
               LocalProgram(
                 Pipeline(
                   _,
-                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. }
-                )
-              )
+                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
+                ),
+              ),
             )
             | BindingPreparationSource(
               LocalProgram(
                 Pipeline(
                   _,
-                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. }
-                )
+                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
+                ),
               ),
-              _
+              _,
             )
             | BindingPreparation(
               SourceProgram(
@@ -82,10 +82,10 @@ fn client_source_preparation_issue_code(
                     {
                       kind: GraphMatch(Structure(UnsupportedGraphOperation)),
                       ..
-                    }
-                  )
-                )
-              )
+                    },
+                  ),
+                ),
+              ),
             )
             | BindingPreparationSource(
               SourceProgram(
@@ -95,11 +95,11 @@ fn client_source_preparation_issue_code(
                     {
                       kind: GraphMatch(Structure(UnsupportedGraphOperation)),
                       ..
-                    }
-                  )
-                )
+                    },
+                  ),
+                ),
               ),
-              _
+              _,
             ) => "source_implementation_limit"
             // Only the original frontend's typed construction/admission
             // budget is an analysis limit. Opaque Source/array limits above
@@ -111,53 +111,53 @@ fn client_source_preparation_issue_code(
               | StringLimit
               | OriginLimit
               | OutputLimit
-              | Admission({ kind: BudgetExceeded, .. })
+              | Admission({ kind: BudgetExceeded, .. }),
             )
             | Admission(
               Structure(StageLimit, ..)
               | RetentionLimit(_, ..)
-              | Decode({ kind: BudgetExceeded, .. })
+              | Decode({ kind: BudgetExceeded, .. }),
             ) => "source_analysis_limit"
             // Closed strategy values are authored DATA, not case-folded field
             // names. Preserve the Common owner's exact invalid-input cause.
             BindingPreparation(
               LocalProgram(
-                Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. })
-              )
+                Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
+              ),
             )
             | BindingPreparationSource(
               LocalProgram(
-                Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. })
+                Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
               ),
-              _
+              _,
             )
             | BindingPreparation(
               SourceProgram(
                 Program(
-                  Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. })
-                )
-              )
+                  Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
+                ),
+              ),
             )
             | BindingPreparationSource(
               SourceProgram(
                 Program(
-                  Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. })
-                )
+                  Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
+                ),
               ),
-              _
+              _,
             ) => "source_invalid_input"
             // The published-Catalog wrapper retains this exact authored
             // missing Event field from the common pipeline owner.
             BindingPreparation(
               SourceProgram(
-                Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. }))
-              )
+                Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
+              ),
             )
             | BindingPreparationSource(
               SourceProgram(
-                Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. }))
+                Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
               ),
-              _
+              _,
             ) => "source_invalid_input"
             // These typed facts come from the existing lowerer. The public
             // submission projection must still establish audience disclosure.
@@ -167,7 +167,7 @@ fn client_source_preparation_issue_code(
               EmptyOrAmbiguousLabel
               | ReservedRole
               | DuplicateLabel,
-              _
+              _,
             )
             | RangeAliasRequiresRelation
             | UnknownColumn
@@ -185,10 +185,10 @@ fn client_source_preparation_issue_code(
                 | InvalidJsonLiteral(_)
                 | NullTypeUnresolved,
                 ..
-              }
+              },
             )
             | Expression(
-              { issue: UnknownReference | InvalidArguments | InvalidNumber, .. }
+              { issue: UnknownReference | InvalidArguments | InvalidNumber, .. },
             ) => "source_invalid_input"
             // Incomplete internal correspondence is not an authored label
             // conflict, even when the lowerer retains the INFER token origin.
@@ -332,8 +332,8 @@ fn client_program_lower_source(
   environment : @program_check.CheckEnvironment,
   publication : String,
   declarations : String?,
-  public_primary? : Bool = false,
-  source_catalog_out? : Array[@program_check.PreparedSourceCatalog]? = None,
+  public_primary~ : Bool = false,
+  source_catalog_out~ : Array[@program_check.PreparedSourceCatalog]? = None,
 ) -> Result[@source_frontend.Lowered, ClientProgramBridgeIssue] {
   let selected = match @source_frontend.select_format(format) {
     Ok(Text) => @source_frontend.Text
@@ -415,7 +415,6 @@ pub(all) enum ClientSourceComputationBridgeOutcome {
 }
 
 ///|
-#export_name("clientProgramPrepareSourceComputationWithParameters")
 pub fn client_program_prepare_source_computation_with_parameters(
   document : String,
   format : String,
@@ -436,7 +435,6 @@ pub fn client_program_prepare_source_computation_with_parameters(
 /// A new public Source selects its primary in the same Common frontend.
 /// The original entry above retains the explicit historical answer recipe;
 /// neither entry renames an admitted or saved Program.
-#export_name("clientProgramPreparePublicSourceComputationWithParameters")
 pub fn client_program_prepare_public_source_computation_with_parameters(
   document : String,
   format : String,
@@ -470,7 +468,7 @@ fn client_prepare_source_computation(
   parameters : String?,
   allow_effects : Bool,
   evidence : Array[@context.StageCapacityInput],
-  public_primary? : Bool = false,
+  public_primary~ : Bool = false,
 ) -> ClientSourceComputationBridgeOutcome {
   let catalogs : Array[@program_check.PreparedSourceCatalog] = []
   let lowered = match
@@ -603,4 +601,54 @@ pub fn client_program_source_computation_effect(
     SourcePure(_) => None
     SourceEffect(value) => Some(value)
   }
+}
+
+///|
+#export_name("clientProgramPrepareSourceComputationWithParameters")
+pub fn client_program_prepare_source_computation_with_parameters__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : @program_check.CheckEnvironment,
+  js_arg_3 : String,
+  js_arg_4 : String?,
+  js_arg_5 : String?,
+  js_arg_6 : Bool,
+  js_arg_7 : FixedArray[@context.StageCapacityInput],
+) -> ClientSourceComputationBridgeOutcome {
+  let js_boundary_export_result = client_program_prepare_source_computation_with_parameters(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    Array::from_fixed_array(js_arg_7),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPreparePublicSourceComputationWithParameters")
+pub fn client_program_prepare_public_source_computation_with_parameters__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : @program_check.CheckEnvironment,
+  js_arg_3 : String,
+  js_arg_4 : String?,
+  js_arg_5 : String?,
+  js_arg_6 : Bool,
+  js_arg_7 : FixedArray[@context.StageCapacityInput],
+) -> ClientSourceComputationBridgeOutcome {
+  let js_boundary_export_result = client_program_prepare_public_source_computation_with_parameters(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    Array::from_fixed_array(js_arg_7),
+  )
+  js_boundary_export_result
 }

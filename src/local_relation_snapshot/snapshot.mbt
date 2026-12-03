@@ -3,12 +3,13 @@ let snapshot_reference_field : String = "source_ref"
 
 ///|
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -16,13 +17,14 @@ pub(all) enum Issue {
   IdentityMismatch
   NonCanonicalBytes
   TypeContract(@contract.AdmissionError)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Completeness {
   Complete
   Partial
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Materialization {
@@ -40,8 +42,8 @@ struct Snapshot {
   scores : Array[(String, ScoreDeclaration)]?
   score_source : @decode.Cursor?
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -347,6 +349,6 @@ pub fn cid(v : Snapshot) -> String {
 }
 
 ///|
-pub fn usage(v : Snapshot) -> (Int, Int) {
+pub fn usage(v : Snapshot) -> (Int32, Int32) {
   (v.bytes, v.nodes)
 }

@@ -5,7 +5,7 @@
 pub fn admit_object_upload_target_observation(
   binding : ObjectUploadBinding,
   name : String,
-  status : Int,
+  status : Int32,
   body : Bytes,
   headers : Array[(String, String)],
 ) -> Result[ObjectUploadObservation, ObjectUploadIssue] {

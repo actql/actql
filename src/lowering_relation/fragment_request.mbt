@@ -38,7 +38,7 @@ pub fn prepare_fragment_request(
   pipeline : FragmentPipeline,
   max_rows : Int64,
   max_value_bytes : Int64,
-  row_limits? : FragmentRowLimits? = None,
+  row_limits~ : FragmentRowLimits? = None,
 ) -> Result[FragmentRequest, FragmentRequestIssue] {
   if max_rows < 1L ||
     max_rows > 9007199254740991L ||

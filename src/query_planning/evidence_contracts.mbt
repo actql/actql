@@ -4,15 +4,15 @@
 struct QueryEvidenceContracts {
   _acquisition : @identity.CanonicalValue
   _evidence : @identity.CanonicalValue
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
 pub(all) struct QueryEvidenceLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -85,6 +85,6 @@ pub fn admit_query_evidence_contracts(
 ///|
 pub fn query_evidence_contract_usage(
   value : QueryEvidenceContracts,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (value.bytes, value.nodes)
 }

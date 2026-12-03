@@ -44,7 +44,7 @@ fn native_access_fixture(
   store : @store.Store,
   store_authority_cid : String,
   token : String,
-  checked_schema? : String? = None,
+  checked_schema~ : String? = None,
 ) -> AccessPublicationFixture {
   let program_cid = native_access_cid(token + "-program")
   let template = native_access_evidence(

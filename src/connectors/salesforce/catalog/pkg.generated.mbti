@@ -12,21 +12,21 @@ import {
 // Values
 pub fn acknowledge_query_page(QueryRead, QueryPage) -> Result[Unit, QueryReadIssue]
 
-pub fn address_component_role_bounds() -> (Int, Int)
+pub fn address_component_role_bounds() -> (Int32, Int32)
 
 pub fn begin_catalog_sync(ResourceListing) -> CatalogSync
 
 pub fn begin_named_catalog_sync(Array[String]) -> Result[CatalogSync, ListingIssue]
 
-pub fn begin_query_read(ReadProjection, String, QueryPageLimits, Int, Int64) -> Result[QueryRead, QueryReadIssue]
+pub fn begin_query_read(ReadProjection, String, QueryPageLimits, Int32, Int64) -> Result[QueryRead, QueryReadIssue]
 
 pub fn bind_read_projection_contracts(ReadProjection, Array[@value_contract.Contract]) -> ReadProjection?
 
 pub fn cancel_catalog_sync(CatalogSync) -> Result[Unit, CatalogSyncIssue]
 
-pub fn catalog_http_failure(Int, Bytes, Int) -> DescribeFailure
+pub fn catalog_http_failure(Int32, Bytes, Int32) -> DescribeFailure
 
-pub fn catalog_observation_construction_dimensions(CatalogObservation) -> Array[Int]
+pub fn catalog_observation_construction_dimensions(CatalogObservation) -> Array[Int32]
 
 pub fn catalog_observation_first_unconfirmed_field(CatalogObservation, CatalogObservationBinding, String, Array[String]) -> Result[String?, CatalogObservationIssue]
 
@@ -46,7 +46,7 @@ pub fn catalog_observation_resource(CatalogObservation, CatalogObservationBindin
 
 pub fn catalog_observation_resource_outcome(CatalogObservation, CatalogObservationBinding, String) -> Result[ResourceDescribeOutcome, CatalogObservationIssue]
 
-pub fn catalog_observation_resource_summary_json(CatalogObservation, CatalogObservationBinding, String, Int) -> Result[String, CatalogObservationIssue]
+pub fn catalog_observation_resource_summary_json(CatalogObservation, CatalogObservationBinding, String, Int32) -> Result[String, CatalogObservationIssue]
 
 pub fn catalog_response_sha256(Bytes) -> String
 
@@ -100,7 +100,7 @@ pub fn local_target_read_request_cid(LocalTargetReadRequest) -> String
 
 pub fn local_target_read_request_path(LocalTargetReadRequest) -> String
 
-pub fn prepare_catalog_observation(CatalogSync, CatalogObservationBinding, String, Array[String?], Array[String?], Int) -> Result[CatalogObservation, CatalogObservationIssue]
+pub fn prepare_catalog_observation(CatalogSync, CatalogObservationBinding, String, Array[String?], Array[String?], Int32) -> Result[CatalogObservation, CatalogObservationIssue]
 
 pub fn prepare_continue_write_collection(Array[WriteCollectionItem], String, WriteCollectionRequestLimits) -> Result[WriteCollectionRequest, WriteCollectionRequestIssue]
 
@@ -110,35 +110,35 @@ pub fn prepare_execution_mapping(StaticDeclaration, String, ExecutionWrite, Decl
 
 pub fn prepare_execution_write_body(ExecutionMapping, WriteProjection, Bytes, WriteBodyLimits) -> Result[WriteBody, WriteBodyIssue]
 
-pub fn prepare_local_catalog_observation(CatalogSync, LocalCatalogObservationBinding, String, Array[String?], Array[String?], Int) -> Result[CatalogObservation, CatalogObservationIssue]
+pub fn prepare_local_catalog_observation(CatalogSync, LocalCatalogObservationBinding, String, Array[String?], Array[String?], Int32) -> Result[CatalogObservation, CatalogObservationIssue]
 
 pub fn prepare_local_delete_projection(CatalogObservation, LocalCatalogObservationBinding, String) -> Result[DeleteProjection, DeleteProjectionIssue]
 
-pub fn prepare_local_target_read_request(SingleWriteRequest, LocalCatalogObservationBinding, CatalogObservation, String, Int) -> Result[LocalTargetReadRequest, WriteRequestIssue]
+pub fn prepare_local_target_read_request(SingleWriteRequest, LocalCatalogObservationBinding, CatalogObservation, String, Int32) -> Result[LocalTargetReadRequest, WriteRequestIssue]
 
-pub fn prepare_local_write_projection(CatalogObservation, LocalCatalogObservationBinding, String, WriteOperation, Array[String], Int) -> Result[WriteProjection, WriteProjectionIssue]
+pub fn prepare_local_write_projection(CatalogObservation, LocalCatalogObservationBinding, String, WriteOperation, Array[String], Int32) -> Result[WriteProjection, WriteProjectionIssue]
 
-pub fn prepare_observed_target_preview_row(SingleWriteRequest, TargetObservation, Int) -> Result[TargetPreviewRow, TargetObservationIssue]
+pub fn prepare_observed_target_preview_row(SingleWriteRequest, TargetObservation, Int32) -> Result[TargetPreviewRow, TargetObservationIssue]
 
 pub fn prepare_query_read_response(QueryRead, String, Bytes) -> Result[@source_value.JsonSourceGeometry, QueryReadIssue]
 
-pub fn prepare_read_projection(CatalogObservation, CatalogObservationBinding, String, Array[String], Int) -> Result[ReadProjection, ReadProjectionIssue]
+pub fn prepare_read_projection(CatalogObservation, CatalogObservationBinding, String, Array[String], Int32) -> Result[ReadProjection, ReadProjectionIssue]
 
 pub fn prepare_single_write_request(WriteBody, String, WriteTargetValue, WriteRequestLimits) -> Result[SingleWriteRequest, WriteRequestIssue]
 
-pub fn prepare_target_observation(SingleWriteRequest, Int, Bytes, TargetObservationLimits) -> Result[TargetObservation, TargetObservationIssue]
+pub fn prepare_target_observation(SingleWriteRequest, Int32, Bytes, TargetObservationLimits) -> Result[TargetObservation, TargetObservationIssue]
 
 pub fn prepare_write_body(WriteProjection, Bytes, WriteBodyLimits) -> Result[WriteBody, WriteBodyIssue]
 
 pub fn prepare_write_body_omitting(WriteProjection, Bytes, WriteBodyLimits, Array[String]) -> Result[WriteBody, WriteBodyIssue]
 
-pub fn prepare_write_capability_evidence(SingleWriteRequest, String, WriteCapabilityRoute, Int) -> Result[WriteCapabilityEvidence, WriteCapabilityIssue]
+pub fn prepare_write_capability_evidence(SingleWriteRequest, String, WriteCapabilityRoute, Int32) -> Result[WriteCapabilityEvidence, WriteCapabilityIssue]
 
-pub fn prepare_write_projection(CatalogObservation, CatalogObservationBinding, String, WriteOperation, Array[String], Int) -> Result[WriteProjection, WriteProjectionIssue]
+pub fn prepare_write_projection(CatalogObservation, CatalogObservationBinding, String, WriteOperation, Array[String], Int32) -> Result[WriteProjection, WriteProjectionIssue]
 
-pub fn prepare_write_target_identity(WriteProjection, WriteTargetValue, Int, Int) -> Result[WriteTargetIdentity, WriteCollectionRequestIssue]
+pub fn prepare_write_target_identity(WriteProjection, WriteTargetValue, Int32, Int32) -> Result[WriteTargetIdentity, WriteCollectionRequestIssue]
 
-pub fn project_collection_effect_outcome_at(WriteCollectionResponse, Int, Int, Int, Int) -> Result[WriteRowEffectProjection, WriteCollectionResponseIssue]
+pub fn project_collection_effect_outcome_at(WriteCollectionResponse, Int32, Int32, Int32, Int32) -> Result[WriteRowEffectProjection, WriteCollectionResponseIssue]
 
 pub fn project_describe(Bytes, String, DescribeLimits) -> Result[ResourceMetadata, DescribeIssue]
 
@@ -148,19 +148,19 @@ pub fn project_resource_listing(Bytes, ListLimits) -> Result[ResourceListing, Li
 
 pub fn project_resource_listing_for(Bytes, ListLimits, Array[String]) -> Result[ResourceListing, ListingIssue]
 
-pub fn project_single_effect_outcome(WriteSingleResponse, String, Int, Int, Int) -> Result[WriteRowEffectProjection, WriteCollectionResponseIssue]
+pub fn project_single_effect_outcome(WriteSingleResponse, String, Int32, Int32, Int32) -> Result[WriteRowEffectProjection, WriteCollectionResponseIssue]
 
-pub fn project_write_collection_rejection(Int, Bytes, WriteCollectionRequest, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
+pub fn project_write_collection_rejection(Int32, Bytes, WriteCollectionRequest, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
 
-pub fn project_write_collection_response(Bytes, WriteCollectionKind, Int, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
+pub fn project_write_collection_response(Bytes, WriteCollectionKind, Int32, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
 
-pub fn project_write_collection_response_for_request(Int, Bytes, WriteCollectionRequest, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
+pub fn project_write_collection_response_for_request(Int32, Bytes, WriteCollectionRequest, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
 
-pub fn project_write_single_rejection(Int, Bytes, SingleWriteRequest, WriteCollectionResponseLimits) -> Result[WriteSingleResponse, WriteSingleResponseIssue]
+pub fn project_write_single_rejection(Int32, Bytes, SingleWriteRequest, WriteCollectionResponseLimits) -> Result[WriteSingleResponse, WriteSingleResponseIssue]
 
-pub fn project_write_single_success(Int, Bytes, WriteSingleKind, WriteCollectionResponseLimits) -> Result[WriteSingleResponse, WriteSingleResponseIssue]
+pub fn project_write_single_success(Int32, Bytes, WriteSingleKind, WriteCollectionResponseLimits) -> Result[WriteSingleResponse, WriteSingleResponseIssue]
 
-pub fn query_page_cell(QueryPage, Int, Int) -> @value_admission.CheckedValue?
+pub fn query_page_cell(QueryPage, Int32, Int32) -> @value_admission.CheckedValue?
 
 pub fn query_page_done(QueryPage) -> Bool
 
@@ -172,7 +172,7 @@ pub fn query_page_next_url(QueryPage) -> String?
 
 pub fn query_page_response_sha256(QueryPage) -> String
 
-pub fn query_page_row_count(QueryPage) -> Int
+pub fn query_page_row_count(QueryPage) -> Int32
 
 pub fn query_page_total_size(QueryPage) -> Int64
 
@@ -184,11 +184,11 @@ pub fn query_read_complete(QueryRead) -> Bool
 
 pub fn query_read_next_path(QueryRead) -> Result[String?, QueryReadIssue]
 
-pub fn query_read_page_count(QueryRead) -> Int
+pub fn query_read_page_count(QueryRead) -> Int32
 
-pub fn query_read_response_columns(QueryRead) -> Int
+pub fn query_read_response_columns(QueryRead) -> Int32
 
-pub fn query_read_response_value_node_bound(QueryRead, @source_value.JsonSourceGeometry) -> Int
+pub fn query_read_response_value_node_bound(QueryRead, @source_value.JsonSourceGeometry) -> Int32
 
 pub fn query_read_row_count(QueryRead) -> Int64
 
@@ -200,7 +200,7 @@ pub fn read_projection_has_prefilter(ReadProjection) -> Bool
 
 pub fn read_projection_id_sortable(ReadProjection) -> Bool
 
-pub fn read_projection_matches_site_scope(ReadProjection, String, String, String, String, Int, String, String, String, String, String) -> Bool
+pub fn read_projection_matches_site_scope(ReadProjection, String, String, String, String, Int32, String, String, String, String, String) -> Bool
 
 pub fn read_projection_observation(ReadProjection) -> String
 
@@ -208,7 +208,7 @@ pub fn read_projection_ordered_by_id(ReadProjection) -> Bool
 
 pub fn read_projection_resource(ReadProjection) -> String
 
-pub fn read_projection_row_limit(ReadProjection) -> Int?
+pub fn read_projection_row_limit(ReadProjection) -> Int32?
 
 pub fn read_projection_soql(ReadProjection) -> String
 
@@ -224,11 +224,11 @@ pub fn recheck_write_collection_request(WriteCollectionRequest, CatalogObservati
 
 pub fn recheck_write_projection(WriteProjection, CatalogObservation) -> Result[Unit, WriteProjectionIssue]
 
-pub fn recover_catalog_observation(String, Bytes, Array[Bytes?], Array[Int], CatalogObservationBinding, String, Array[String?], Array[String?], ListLimits, DescribeLimits, Int) -> Result[CatalogObservation, CatalogObservationRecoveryIssue]
+pub fn recover_catalog_observation(String, Bytes, Array[Bytes?], Array[Int32], CatalogObservationBinding, String, Array[String?], Array[String?], ListLimits, DescribeLimits, Int32) -> Result[CatalogObservation, CatalogObservationRecoveryIssue]
 
-pub fn recover_local_named_catalog_observation(String, Array[String], Array[Bytes?], Array[Int], LocalCatalogObservationBinding, Array[String?], Array[String?], DescribeLimits, Int) -> Result[CatalogObservation, CatalogObservationRecoveryIssue]
+pub fn recover_local_named_catalog_observation(String, Array[String], Array[Bytes?], Array[Int32], LocalCatalogObservationBinding, Array[String?], Array[String?], DescribeLimits, Int32) -> Result[CatalogObservation, CatalogObservationRecoveryIssue]
 
-pub fn recover_named_catalog_observation(String, Array[String], Array[Bytes?], Array[Int], CatalogObservationBinding, Array[String?], Array[String?], DescribeLimits, Int) -> Result[CatalogObservation, CatalogObservationRecoveryIssue]
+pub fn recover_named_catalog_observation(String, Array[String], Array[Bytes?], Array[Int32], CatalogObservationBinding, Array[String?], Array[String?], DescribeLimits, Int32) -> Result[CatalogObservation, CatalogObservationRecoveryIssue]
 
 pub fn recover_single_write_request(WriteProjection, String, String, String, WriteBodyLimits, WriteRequestLimits) -> Result[SingleWriteRequest, RecoveredWriteRequestIssue]
 
@@ -246,13 +246,13 @@ pub fn salesforce_implementation(String) -> SalesforceImplementation?
 
 pub fn select_described_resource(ResourceListing, String, ResourceMetadata?) -> Result[ResourceMetadata, ResourceSelectionIssue]
 
-pub fn single_write_member_footprint(Array[SingleWriteRequest], Int, Int) -> Result[(String, String, String, String, String, Array[String]), WriteCollectionRequestIssue]
+pub fn single_write_member_footprint(Array[SingleWriteRequest], Int32, Int32) -> Result[(String, String, String, String, String, Array[String]), WriteCollectionRequestIssue]
 
 pub fn single_write_request_body(SingleWriteRequest) -> String
 
-pub fn single_write_request_boundary_cid(SingleWriteRequest, Int) -> Result[String, WriteCollectionRequestIssue]
+pub fn single_write_request_boundary_cid(SingleWriteRequest, Int32) -> Result[String, WriteCollectionRequestIssue]
 
-pub fn single_write_request_cid(SingleWriteRequest, String, Int) -> Result[String, WriteRequestIssue]
+pub fn single_write_request_cid(SingleWriteRequest, String, Int32) -> Result[String, WriteRequestIssue]
 
 pub fn single_write_request_effect_kind(SingleWriteRequest) -> String
 
@@ -262,9 +262,9 @@ pub fn single_write_request_kind(SingleWriteRequest) -> WriteSingleKind
 
 pub fn single_write_request_matches_local_binding(SingleWriteRequest, LocalCatalogObservationBinding) -> Bool
 
-pub fn single_write_request_matches_preview_row_target(SingleWriteRequest, String, Int) -> Result[Bool, WriteCollectionRequestIssue]
+pub fn single_write_request_matches_preview_row_target(SingleWriteRequest, String, Int32) -> Result[Bool, WriteCollectionRequestIssue]
 
-pub fn single_write_request_matches_site_scope(SingleWriteRequest, String, String, String, String, Int, String, String, String, String, String) -> Bool
+pub fn single_write_request_matches_site_scope(SingleWriteRequest, String, String, String, String, Int32, String, String, String, String, String) -> Bool
 
 pub fn single_write_request_method(SingleWriteRequest) -> String
 
@@ -274,7 +274,7 @@ pub fn single_write_request_path(SingleWriteRequest) -> String
 
 pub fn single_write_request_resource(SingleWriteRequest) -> String
 
-pub fn single_write_request_target_identity(SingleWriteRequest, Int) -> Result[WriteTargetIdentity?, WriteCollectionRequestIssue]
+pub fn single_write_request_target_identity(SingleWriteRequest, Int32) -> Result[WriteTargetIdentity?, WriteCollectionRequestIssue]
 
 pub fn single_write_request_value(SingleWriteRequest) -> String
 
@@ -300,11 +300,11 @@ pub fn target_preview_row_guard_cid(TargetPreviewRow) -> String
 
 pub fn target_preview_row_target_wire(TargetPreviewRow) -> String
 
-pub fn with_exact_int_comparison(ReadProjection, String, ExactIntComparison, Int) -> ReadProjection?
+pub fn with_exact_int_comparison(ReadProjection, String, ExactIntComparison, Int32) -> ReadProjection?
 
 pub fn with_id_order(ReadProjection) -> ReadProjection?
 
-pub fn with_row_limit(ReadProjection, Int) -> ReadProjection?
+pub fn with_row_limit(ReadProjection, Int32) -> ReadProjection?
 
 pub fn write_body_json(WriteBody) -> String
 
@@ -316,29 +316,29 @@ pub fn write_body_value_refusal_json(WriteBodyIssue, WriteProjection) -> String?
 
 pub fn write_capability_body(WriteCapabilityEvidence) -> String
 
-pub fn write_capability_construction_limits(Int) -> @source_value.ParseLimits?
+pub fn write_capability_construction_limits(Int32) -> @source_value.ParseLimits?
 
-pub fn write_capability_generated_construction_limits(@source_value.ParseLimits, Int, Int) -> @source_value.ParseLimits?
+pub fn write_capability_generated_construction_limits(@source_value.ParseLimits, Int32, Int32) -> @source_value.ParseLimits?
 
 pub fn write_capability_identity(WriteCapabilityEvidence) -> String
 
 pub fn write_capability_route(WriteCapabilityEvidence) -> WriteCapabilityRoute
 
-pub fn write_collection_bound_result_at(WriteCollectionResponse, Int) -> (String, WriteRowResult)?
+pub fn write_collection_bound_result_at(WriteCollectionResponse, Int32) -> (String, WriteRowResult)?
 
 pub fn write_collection_request_body(WriteCollectionRequest) -> String
 
-pub fn write_collection_request_boundary_cid(WriteCollectionRequest, Int) -> Result[String, WriteCollectionRequestIssue]
+pub fn write_collection_request_boundary_cid(WriteCollectionRequest, Int32) -> Result[String, WriteCollectionRequestIssue]
 
-pub fn write_collection_request_cid(WriteCollectionRequest, String, Int) -> Result[String, WriteRequestIssue]
+pub fn write_collection_request_cid(WriteCollectionRequest, String, Int32) -> Result[String, WriteRequestIssue]
 
 pub fn write_collection_request_effect_kind(WriteCollectionRequest) -> String
 
 pub fn write_collection_request_grant_operation(WriteCollectionRequest) -> String
 
-pub fn write_collection_request_matches_preview_row_target(WriteCollectionRequest, Int, String, Int) -> Result[Bool, WriteCollectionRequestIssue]
+pub fn write_collection_request_matches_preview_row_target(WriteCollectionRequest, Int32, String, Int32) -> Result[Bool, WriteCollectionRequestIssue]
 
-pub fn write_collection_request_matches_site_scope(WriteCollectionRequest, String, String, String, String, Int, String, String, String, String, String) -> Bool
+pub fn write_collection_request_matches_site_scope(WriteCollectionRequest, String, String, String, String, Int32, String, String, String, String, String) -> Bool
 
 pub fn write_collection_request_method(WriteCollectionRequest) -> String
 
@@ -348,21 +348,21 @@ pub fn write_collection_request_path(WriteCollectionRequest) -> String
 
 pub fn write_collection_request_resource(WriteCollectionRequest) -> String
 
-pub fn write_collection_request_row_body(WriteCollectionRequest, Int) -> String?
+pub fn write_collection_request_row_body(WriteCollectionRequest, Int32) -> String?
 
-pub fn write_collection_request_row_cid(WriteCollectionRequest, Int) -> String?
+pub fn write_collection_request_row_cid(WriteCollectionRequest, Int32) -> String?
 
-pub fn write_collection_request_row_count(WriteCollectionRequest) -> Int
+pub fn write_collection_request_row_count(WriteCollectionRequest) -> Int32
 
-pub fn write_collection_request_target_identity(WriteCollectionRequest, Int, Int) -> Result[WriteTargetIdentity?, WriteCollectionRequestIssue]
+pub fn write_collection_request_target_identity(WriteCollectionRequest, Int32, Int32) -> Result[WriteTargetIdentity?, WriteCollectionRequestIssue]
 
 pub fn write_collection_response_sha256(WriteCollectionResponse) -> String
 
-pub fn write_collection_result_at(WriteCollectionResponse, Int) -> WriteRowResult?
+pub fn write_collection_result_at(WriteCollectionResponse, Int32) -> WriteRowResult?
 
-pub fn write_collection_result_count(WriteCollectionResponse) -> Int
+pub fn write_collection_result_count(WriteCollectionResponse) -> Int32
 
-pub fn write_projection_boundary_cid(WriteProjection, Int) -> Result[String, WriteCollectionRequestIssue]
+pub fn write_projection_boundary_cid(WriteProjection, Int32) -> Result[String, WriteCollectionRequestIssue]
 
 pub fn write_projection_fields(WriteProjection) -> Array[String]
 
@@ -397,10 +397,11 @@ pub fn write_target_scheme_cid(WriteTargetIdentity) -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum CatalogExecutionBinding {
   SiteCatalog(CatalogObservationBinding)
   DirectLocalCatalog(LocalCatalogObservationBinding)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct CatalogObservation {
   names : Array[String]
@@ -411,6 +412,7 @@ pub struct CatalogObservation {
   cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CatalogObservationBinding {
   namespace_id : String
   principal : String
@@ -418,15 +420,16 @@ pub(all) struct CatalogObservationBinding {
   connection_revision : String
   org_id : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   connector_registration : String
   connector_revision : String
   resource_origin : String
   run_invocation_cid : String
   dispatch_request_cid : String
   sync_occurrence : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CatalogObservationIssue {
   IncompleteSync
   InvalidBinding
@@ -436,8 +439,9 @@ pub(all) enum CatalogObservationIssue {
   ForeignBinding
   DescribeUnavailable(DescribeFailure)
   Resource(ResourceSelectionIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CatalogObservationRecoveryIssue {
   InvalidInventory
   ResponseMismatch
@@ -445,53 +449,58 @@ pub(all) enum CatalogObservationRecoveryIssue {
   Listing(ListingIssue)
   Sync(CatalogSyncIssue)
   Observation(CatalogObservationIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct CatalogSync {
   listing : ResourceListing
   listed : Bool
   outcomes : Array[ResourceDescribeOutcome]
-  mut next_index : Int
+  mut next_index : Int32
   mut finished : Bool
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CatalogSyncIssue {
   AlreadyFinished
   WrongResource
   NoPendingResource
   Incomplete
   Describe(DescribeIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct DeclarationExclusion {
   resource : String
   field : String
   reason : DeclarationExclusionReason
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeclarationExclusionReason {
   UnconfirmedNullability
   UnsupportedType(String)
-  UnsupportedPrecision(Int?, Int?)
+  UnsupportedPrecision(Int32?, Int32?)
   NotQueryable
   CreateRequirementUnknown(String)
   NoRecordIdentity
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeclarationIssue {
   InvalidConnectorId
   InvalidSelection
   ForeignImplementation
   Observation(CatalogObservationIssue)
   OutputLimit
-} derive(Eq, @debug.Debug)
-
-pub(all) struct DeclarationLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
 }
 
+pub(all) struct DeclarationLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DeclarationUseIssue {
   ForeignDeclaration
   Undeclared
@@ -499,7 +508,7 @@ pub(all) enum DeclarationUseIssue {
   UndeclaredKey(String)
   SchemaChanged(String)
   OmittedField(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct DeclaredView {
   resource : String
@@ -527,13 +536,15 @@ pub struct DeleteProjection {
   resource : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeleteProjectionIssue {
   Observation(CatalogObservationIssue)
   DeletionNotProved
   NoRecordIdentity
   ForeignCurrentObservation
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DescribeFailure {
   PermissionDenied
   RateLimited
@@ -542,8 +553,9 @@ pub(all) enum DescribeFailure {
   InvalidMetadata
   Cancelled
   NotFound
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DescribeIssue {
   InvalidLimits
   BudgetExceeded
@@ -551,23 +563,24 @@ pub(all) enum DescribeIssue {
   ResourceMismatch
   DuplicateField(String)
   InvalidField(String)
-} derive(Eq, @debug.Debug)
-
-pub(all) struct DescribeLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_fields : Int
-  max_name_units : Int
 }
 
+pub(all) struct DescribeLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_fields : Int32
+  max_name_units : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ExactIntComparison {
   Equal
   Less
   LessEqual
   Greater
   GreaterEqual
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ExecutionMapping {
   declaration : StaticDeclaration
@@ -580,6 +593,7 @@ pub struct ExecutionMapping {
   body : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExecutionMappingIssue {
   NotWritable(String)
   OperationNotDeclared
@@ -591,14 +605,15 @@ pub(all) enum ExecutionMappingIssue {
   MissingRequiredField(String)
   InvalidNullBehavior(String)
   OutputLimit
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExecutionWrite {
   CreatePayload(Array[String])
   CreateFromResult(Array[RowSource])
   UpdateById(Array[String])
   UpsertByExternalId(String, Array[String])
-} derive(Eq, @debug.Debug)
+}
 
 pub struct FieldMetadata {
   name : String
@@ -616,17 +631,17 @@ pub struct FieldMetadata {
   case_sensitive : Bool?
   reference_to : Array[String]
   compound_field_name : String?
-  precision : Int?
-  scale : Int?
+  precision : Int32?
+  scale : Int32?
 }
 
 pub(all) struct ListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_resources : Int
-  max_selected : Int
-  max_name_units : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_resources : Int32
+  max_selected : Int32
+  max_name_units : Int32
 }
 
 pub struct ListedResource {
@@ -636,13 +651,15 @@ pub struct ListedResource {
   updateable : Bool
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ListingIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
   DuplicateResource(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LocalCatalogObservationBinding {
   account_configuration_cid : String
   account_id : String
@@ -660,7 +677,7 @@ pub(all) struct LocalCatalogObservationBinding {
   resource_origin : String
   run_invocation_cid : String
   sync_occurrence : String
-} derive(Eq, @debug.Debug)
+}
 
 pub struct LocalTargetReadRequest {
   original : SingleWriteRequest
@@ -677,6 +694,7 @@ pub struct QueryPage {
   response_sha256 : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum QueryPageIssue {
   InvalidLimits
   BudgetExceeded
@@ -688,30 +706,31 @@ pub(all) enum QueryPageIssue {
   ValueAdmission(String, @value_admission.Issue)
   ValueOutOfRange(String)
   ValueBeyondScale(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct QueryPageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_locator_units : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_locator_units : Int32
 }
 
 pub struct QueryRead {
   plan : ReadProjection
   api_version : String
   page_limits : QueryPageLimits
-  max_pages : Int
+  max_pages : Int32
   max_total_rows : Int64
   mut next_path : String?
   mut pending_page : QueryPage?
   mut pending_source : QueryResponseSource?
-  mut page_count : Int
+  mut page_count : Int32
   mut row_count : Int64
   mut interrupted : Bool
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum QueryReadIssue {
   InvalidLimits
   InvalidQuery
@@ -723,16 +742,17 @@ pub(all) enum QueryReadIssue {
   PageLimit
   RowLimit
   Page(QueryPageIssue)
-} derive(Eq, @debug.Debug)
+}
 
 type QueryResponseSource
 
+#derive(Eq, @debug.Debug)
 pub(all) struct QueryValueViolation {
   resource : String
   field : String
   expected_type : String
   kind : String
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ReadProjection {
   observation_cid : String
@@ -742,13 +762,14 @@ pub struct ReadProjection {
   field_components : Array[Array[(String, FieldMetadata)]]
   contracts : Array[@value_contract.Contract]
   soql : String
-  max_soql_bytes : Int
+  max_soql_bytes : Int32
   prefiltered : Bool
   id_sortable : Bool
   ordered_by_id : Bool
-  row_limit : Int?
+  row_limit : Int32?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ReadProjectionIssue {
   Observation(CatalogObservationIssue)
   Requirement(ResourceRequirementIssue)
@@ -758,12 +779,13 @@ pub(all) enum ReadProjectionIssue {
   UnsupportedReadType(String)
   ForeignCurrentObservation
   SchemaChanged(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RecoveredWriteRequestIssue {
   Body(WriteBodyIssue)
   Request(WriteRequestIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum ResourceDescribeOutcome {
   Pending
@@ -773,7 +795,7 @@ pub(all) enum ResourceDescribeOutcome {
 
 pub struct ResourceListing {
   selected : Array[ListedResource]
-  visible_count : Int
+  visible_count : Int32
   truncated : Bool
   response_sha256 : String
 }
@@ -788,6 +810,7 @@ pub struct ResourceMetadata {
   deletable : Bool?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ResourceRequirementIssue {
   DuplicateRequestedField(String)
   FieldUnconfirmed(String)
@@ -800,20 +823,22 @@ pub(all) enum ResourceRequirementIssue {
   MissingRequiredCreateField(String)
   ExternalIdNotUnique(String)
   ExternalTargetInBody(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ResourceSelectionIssue {
   ListingTruncated
   NotVisible
   DescribeRequired
   DescribeMismatch
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RowSource {
   target : String
   source : String
   null_behavior : String
-} derive(Eq, @debug.Debug)
+}
 
 pub struct SalesforceImplementation {
   connector_revision : String
@@ -833,7 +858,7 @@ pub struct SingleWriteRequest {
   kind : WriteSingleKind
   projection : WriteProjection
   target : WriteTargetValue
-  max_target_bytes : Int
+  max_target_bytes : Int32
 }
 
 pub struct StaticDeclaration {
@@ -865,18 +890,19 @@ pub struct TargetObservation {
   source_object_cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TargetObservationIssue {
   InvalidLimits
   CapacityExceeded
   InvalidRecord
   ForeignTarget
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct TargetObservationLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_identity_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_identity_bytes : Int32
 }
 
 pub struct TargetPreviewRow {
@@ -893,6 +919,7 @@ pub struct WriteBody {
   value_json : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteBodyIssue {
   InvalidLimits
   BudgetExceeded
@@ -904,12 +931,12 @@ pub(all) enum WriteBodyIssue {
   ValueOutOfRange(String)
   SubsecondTimestamp(String)
   ValueBeyondScale(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct WriteBodyLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 pub struct WriteCapabilityEvidence {
@@ -922,18 +949,20 @@ pub struct WriteCapabilityEvidence {
   cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteCapabilityIssue {
   InvalidLimits
   InvalidRuntime
   ForeignRequest
   OutputLimit
   CurrentCatalog(WriteProjectionIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteCapabilityRoute {
   SerialRows
   ContinueCollection
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct WriteCollectionItem {
   row_preview_cid : String
@@ -941,11 +970,12 @@ pub(all) struct WriteCollectionItem {
   target : WriteTargetValue
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteCollectionKind {
   CollectionCreate
   CollectionUpdate
   CollectionUpsert
-} derive(Eq, @debug.Debug)
+}
 
 pub struct WriteCollectionRequest {
   verb : String
@@ -956,9 +986,10 @@ pub struct WriteCollectionRequest {
   row_preview_cids : Array[String]
   row_bodies : Array[String]
   targets : Array[WriteTargetValue]
-  max_target_bytes : Int
+  max_target_bytes : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteCollectionRequestIssue {
   InvalidLimits
   InvalidVersion
@@ -969,16 +1000,17 @@ pub(all) enum WriteCollectionRequestIssue {
   DuplicateTarget
   InvalidBody
   CapacityExceeded
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WriteCollectionRequestLimits {
-  max_path_bytes : Int
-  max_target_bytes : Int
-  max_body_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-} derive(Eq, @debug.Debug)
+  max_path_bytes : Int32
+  max_target_bytes : Int32
+  max_body_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+}
 
 pub struct WriteCollectionResponse {
   results : Array[WriteRowResult]
@@ -987,26 +1019,28 @@ pub struct WriteCollectionResponse {
   rejection : WriteRejection?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteCollectionResponseIssue {
   InvalidLimits
   BudgetExceeded
   UnexpectedStatus
   InvalidResponse
   CountMismatch
-} derive(Eq, @debug.Debug)
-
-pub(all) struct WriteCollectionResponseLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
 }
 
+pub(all) struct WriteCollectionResponseLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteOperation {
   WriteCreate
   WriteUpdateById
   WriteUpsertByExternalId(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct WriteProjection {
   observation_cid : String
@@ -1018,6 +1052,7 @@ pub struct WriteProjection {
   external_target : FieldMetadata?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteProjectionIssue {
   Observation(CatalogObservationIssue)
   Requirement(ResourceRequirementIssue)
@@ -1028,19 +1063,22 @@ pub(all) enum WriteProjectionIssue {
   UnsupportedWriteType(String)
   ForeignCurrentObservation
   SchemaChanged(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WriteProviderError {
   status_code : String
   message : String
   fields : Array[String]
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WriteRejection {
   code : String
-  http_status : Int
-} derive(Eq, @debug.Debug)
+  http_status : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteRequestIssue {
   InvalidLimits
   InvalidVersion
@@ -1050,12 +1088,12 @@ pub(all) enum WriteRequestIssue {
   CapacityExceeded
   InvalidOrigin
   Encoding
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct WriteRequestLimits {
-  max_path_bytes : Int
-  max_target_bytes : Int
-  max_body_bytes : Int
+  max_path_bytes : Int32
+  max_target_bytes : Int32
+  max_body_bytes : Int32
 }
 
 pub struct WriteRowEffectProjection {
@@ -1064,16 +1102,18 @@ pub struct WriteRowEffectProjection {
   response_sha256 : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteRowResult {
   RowApplied(String, Bool)
   RowFailed(Array[WriteProviderError])
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteSingleKind {
   SingleCreate
   SingleUpdateById(String)
   SingleUpsert
-} derive(Eq, @debug.Debug)
+}
 
 pub struct WriteSingleResponse {
   result : WriteRowResult
@@ -1081,12 +1121,13 @@ pub struct WriteSingleResponse {
   rejection : WriteRejection?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteSingleResponseIssue {
   InvalidLimits
   BudgetExceeded
   UnexpectedStatus
   InvalidResponse
-} derive(Eq, @debug.Debug)
+}
 
 pub struct WriteTargetIdentity {
   boundary_cid : String
@@ -1094,12 +1135,13 @@ pub struct WriteTargetIdentity {
   object_cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WriteTargetValue {
   NoWriteTarget
   RecordId(String)
   ExternalText(String)
-  ExternalInt(Int)
-} derive(Eq, @debug.Debug)
+  ExternalInt(Int32)
+}
 
 // Type aliases
 

@@ -1,5 +1,5 @@
 ///|
-fn sf_initialization_base64_digit(code : Int) -> Int {
+fn sf_initialization_base64_digit(code : Int32) -> Int32 {
   if code >= 65 && code <= 90 {
     code - 65
   } else if code >= 97 && code <= 122 {
@@ -16,7 +16,7 @@ fn sf_initialization_base64_digit(code : Int) -> Int {
 }
 
 ///|
-fn sf_initialization_wire_node_increment(byte : Int) -> Int64 {
+fn sf_initialization_wire_node_increment(byte : Int32) -> Int64 {
   if byte == 123 || byte == 91 {
     2L
   } else if byte == 58 || byte == 44 || byte == 92 {
@@ -34,9 +34,9 @@ fn sf_initialization_wire_node_increment(byte : Int) -> Int64 {
 // This is representation demand DATA, never JSON/Describe admission.
 fn sf_initialization_original_geometry(
   encoded : String,
-  max_bytes : Int,
-  max_nodes : Int,
-) -> (Int, Int)? {
+  max_bytes : Int32,
+  max_nodes : Int32,
+) -> (Int32, Int32)? {
   let length = encoded.length()
   if max_bytes < 1 || max_nodes < 1 || length % 4 != 0 {
     return None
@@ -93,13 +93,13 @@ fn sf_initialization_original_geometry(
 /// conservative fallback; neither entry changes producer or admission rules.
 pub fn initialization_original_construction_capacity(
   encoded_bodies : Array[String?],
-  observation_units : Int,
-  name_lengths : Array[Int],
-  binding_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  observation_units : Int32,
+  name_lengths : Array[Int32],
+  binding_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   describe : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
   limits : @catalog.DeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
   sf_initialization_original_capacity(
@@ -119,13 +119,13 @@ pub fn initialization_original_construction_capacity(
 ///|
 pub fn initialization_observation_construction_capacity(
   encoded_bodies : Array[String?],
-  observation_units : Int,
-  name_lengths : Array[Int],
-  binding_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  observation_units : Int32,
+  name_lengths : Array[Int32],
+  binding_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   describe : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
   limits : @catalog.DeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
   sf_initialization_original_capacity(
@@ -145,13 +145,13 @@ pub fn initialization_observation_construction_capacity(
 ///|
 fn sf_initialization_original_capacity(
   encoded_bodies : Array[String?],
-  observation_units : Int,
-  name_lengths : Array[Int],
-  binding_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  observation_units : Int32,
+  name_lengths : Array[Int32],
+  binding_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   describe : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
   limits : @catalog.DeclarationLimits,
   phase : SfInitializationPhase,
 ) -> @execution.ExecutionCapacity? {

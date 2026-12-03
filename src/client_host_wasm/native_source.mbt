@@ -2,7 +2,7 @@
 /// Trusted installed physical binding, separate from authored input and Run
 /// activation. Its immutable loan precedes any interrupted configuration.
 priv struct StoredNativeSourceConfiguration {
-  run : Int
+  run : Int32
   borrow : @buffers.BufferBorrow
   mut invoked : Bool
   mut attempt_reserved : Bool
@@ -30,7 +30,7 @@ fn optional_text(
 }
 
 ///|
-fn required_int32(object : @decode.ObjectView, name : String) -> Int? {
+fn required_int32(object : @decode.ObjectView, name : String) -> Int32? {
   match @decode.required(object, name) {
     Ok(cursor) => @decode.int32(cursor).to_option()
     Err(_) => None
@@ -40,9 +40,9 @@ fn required_int32(object : @decode.ObjectView, name : String) -> Int? {
 ///|
 pub fn reserve_native_source_configuration(
   nonce : Int64,
-  run : Int,
-  input : Int,
-) -> Int {
+  run : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.runs.get(run) is Some(original) &&
     original.outcome is Some(Ok(_)) &&
@@ -80,7 +80,7 @@ pub fn reserve_native_source_configuration(
 /// Core derives the exact checked requirement and admits the Native receipt
 /// contracts. Installed Source metadata, a Run permit and a read account are
 /// not physical invocation, settlement or a verified Source capture.
-pub fn configure_native_source(nonce : Int64, handle : Int) -> Int {
+pub fn configure_native_source(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_sources.get(handle) is Some(record) &&
     value.runs.get(record.run) is Some({ outcome: Some(Ok(plan)), .. }) else {
@@ -158,8 +158,8 @@ pub fn configure_native_source(nonce : Int64, handle : Int) -> Int {
 /// It is a capacity request, not admission or evidence of successful execution.
 pub fn native_source_capacity(
   nonce : Int64,
-  handle : Int,
-  field : Int,
+  handle : Int32,
+  field : Int32,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.native_sources.get(handle) is Some(record) &&
@@ -175,7 +175,7 @@ pub fn native_source_capacity(
 }
 
 ///|
-pub fn native_source_configured(nonce : Int64, handle : Int) -> Int {
+pub fn native_source_configured(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_sources.get(handle) is Some(record) else {
     return -2
@@ -190,7 +190,10 @@ pub fn native_source_configured(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Private typed construction evidence, not a public Source-disclosure reason
 /// or permission to dispatch. The original failed outcome remains unchanged.
-pub fn native_source_configuration_issue(nonce : Int64, handle : Int) -> Int {
+pub fn native_source_configuration_issue(
+  nonce : Int64,
+  handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_sources.get(handle) is Some(record) else {
     return -2
@@ -220,7 +223,10 @@ pub fn native_source_configuration_issue(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_native_source_configuration(nonce : Int64, handle : Int) -> Int {
+pub fn close_native_source_configuration(
+  nonce : Int64,
+  handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_sources.get(handle) is Some(record) else {
     return -2

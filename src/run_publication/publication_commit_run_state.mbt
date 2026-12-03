@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObservedPublicationRunStateIssue {
   Commit(PublicationCommitIssue)
   Projection(DeliveryIssuanceIssue)
   State(RunStateIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Project the original completed computation after full stored-chain validation.
@@ -16,9 +17,9 @@ pub fn PublicationCommitPreparation::observed_run_state_wire(
   preparation : PublicationCommitPreparation,
   view : PublicationCommitReadView,
   observed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ObservedPublicationRunStateIssue] {
   let inputs = match preparation.read_view_inputs(view) {
     Ok(inputs) => inputs

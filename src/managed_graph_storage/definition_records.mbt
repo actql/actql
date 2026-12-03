@@ -87,8 +87,8 @@ fn element_identity(
   profile : @carrier.GraphDefinition,
   definition : @carrier.GraphNodeDefinition,
   keys : Array[@value.CheckedValue],
-  pending_work : Int,
-) -> Result[(@value.CheckedValue?, Int), Issue] {
+  pending_work : Int32,
+) -> Result[(@value.CheckedValue?, Int32), Issue] {
   let preparation = match
     start_element_identity(builder, profile, definition, keys, pending_work) {
     Ok(preparation) => preparation
@@ -117,7 +117,7 @@ fn element_identity(
 fn exclude_property_row(
   builder : Builder,
   values : Array[@value.CheckedValue],
-  work : Int,
+  work : Int32,
 ) -> Result[Unit, Issue] {
   // Exclusion does not exempt an input row from byte and work admission.
   let (_, bytes, used) = match encoded_values(builder, values, 0, work + 1) {
@@ -138,7 +138,7 @@ fn exclude_property_row(
 ///|
 pub fn append_node(
   builder : Builder,
-  definition_index : Int,
+  definition_index : Int32,
   keys : Array[@value.CheckedValue],
   properties : Array[@value.CheckedValue],
 ) -> Result[Unit, Issue] {
@@ -173,7 +173,7 @@ pub fn append_node(
 ///|
 pub fn append_edge(
   builder : Builder,
-  definition_index : Int,
+  definition_index : Int32,
   keys : Array[@value.CheckedValue],
   source_keys : Array[@value.CheckedValue],
   target_keys : Array[@value.CheckedValue],
@@ -303,14 +303,14 @@ pub fn append_edge(
 }
 
 ///|
-pub fn node_definition_index(value : Storage, index : Int) -> Int? {
+pub fn node_definition_index(value : Storage, index : Int32) -> Int32? {
   value.nodes.get(index).map(node => node.definition_index)
 }
 
 ///|
 pub fn node_typed_key(
   value : Storage,
-  index : Int,
+  index : Int32,
 ) -> Array[@value.CheckedValue]? {
   value.nodes.get(index).map(node => node.typed_key.copy())
 }
@@ -320,21 +320,21 @@ pub fn node_typed_key(
 /// reference evidence must not be reconstructed from the projected identity.
 pub fn node_typed_key_at(
   value : Storage,
-  index : Int,
-  component : Int,
+  index : Int32,
+  component : Int32,
 ) -> @value.CheckedValue? {
   value.nodes.get(index).bind(node => node.typed_key.get(component))
 }
 
 ///|
-pub fn edge_definition_index(value : Storage, index : Int) -> Int? {
+pub fn edge_definition_index(value : Storage, index : Int32) -> Int32? {
   value.edges.get(index).map(edge => edge.definition_index)
 }
 
 ///|
 pub fn edge_typed_key(
   value : Storage,
-  index : Int,
+  index : Int32,
 ) -> Array[@value.CheckedValue]? {
   value.edges.get(index).map(edge => edge.typed_key.copy())
 }
@@ -342,14 +342,14 @@ pub fn edge_typed_key(
 ///|
 pub fn edge_typed_key_at(
   value : Storage,
-  index : Int,
-  component : Int,
+  index : Int32,
+  component : Int32,
 ) -> @value.CheckedValue? {
   value.edges.get(index).bind(edge => edge.typed_key.get(component))
 }
 
 ///|
-pub fn edge_identity(value : Storage, index : Int) -> @value.CheckedValue? {
+pub fn edge_identity(value : Storage, index : Int32) -> @value.CheckedValue? {
   value.edges.get(index).map(edge => edge.identity)
 }
 
@@ -357,12 +357,12 @@ pub fn edge_identity(value : Storage, index : Int) -> @value.CheckedValue? {
 /// The canonical identity token is already retained by the uniqueness index.
 /// Its array wrapper is common to every token and does not change ordering.
 /// No identity re-encoding or property comparison is performed during a read.
-pub fn node_identity_order_key(value : Storage, index : Int) -> String? {
+pub fn node_identity_order_key(value : Storage, index : Int32) -> String? {
   value.nodes.get(index).map(node => node.identity_order_key)
 }
 
 ///|
-pub fn edge_identity_order_key(value : Storage, index : Int) -> String? {
+pub fn edge_identity_order_key(value : Storage, index : Int32) -> String? {
   value.edges.get(index).map(edge => edge.identity_order_key)
 }
 
@@ -518,7 +518,7 @@ fn property_lookup_key(
 pub fn edge_identity_index(
   value : Storage,
   identity : @value.CheckedValue,
-) -> Result[Int?, Issue] {
+) -> Result[Int32?, Issue] {
   match property_lookup_scope(value, identity, edge=true) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

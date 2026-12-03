@@ -1,7 +1,7 @@
 ///|
 struct LocalCapturedTaskResultPublication[Store, E] {
   preflight : LocalCapturedTaskPublicationPreflight[Store, E]
-  index : Int
+  index : Int32
   output : @host.PublicationOutputExport
   material : LocalResultPublicationMaterial
 }
@@ -23,7 +23,7 @@ fn[E] captured_task_result_issue(
 ///|
 fn[Store, E] check_local_captured_result_output(
   preflight : LocalCapturedTaskPublicationPreflight[Store, E],
-  index : Int,
+  index : Int32,
   output : @host.PublicationOutputExport,
 ) -> Result[
   @publication.PublicationContract,
@@ -54,7 +54,7 @@ fn[Store, E] check_local_captured_result_output(
 /// Only the preflight can choose the result ordinal, data policy or retention.
 pub fn[Store, E] issue_local_captured_task_result_publication(
   preflight : LocalCapturedTaskPublicationPreflight[Store, E],
-  index : Int,
+  index : Int32,
   output : @host.PublicationOutputExport,
   limits : LocalPublicationIntentLimits,
   current : () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]],
@@ -130,7 +130,7 @@ pub fn[Store, E] issue_local_captured_task_result_publication(
 pub fn[Store, E] reuse_local_captured_task_result_publication(
   value : LocalCapturedTaskResultPublication[Store, E],
   preflight : LocalCapturedTaskPublicationPreflight[Store, E],
-  index : Int,
+  index : Int32,
   output : @host.PublicationOutputExport,
   current : () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]],
 ) -> Result[
@@ -223,9 +223,9 @@ fn captured_task_publication_inventory_funding(
 
 ///|
 fn captured_task_publication_material_funding(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   fund : (Int64, Int64) -> Bool,
 ) -> Bool {
   // The issuer measures before the final self CID and outer key are added.
@@ -337,7 +337,7 @@ pub fn[Store, E] start_local_captured_task_publication_capture(
   source_evidence : @publication.RunEvidenceValue,
   snapshots : Array[@publication.CapturedResultSnapshot],
   limits : LocalPublicationIntentLimits,
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
   current : () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]],
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
@@ -516,7 +516,7 @@ fn[Store, E] captured_task_payload_target(
 ///|
 pub fn[Store, E] prepare_local_captured_task_payload_request(
   preflight : LocalCapturedTaskPublicationPreflight[Store, E],
-  ordinal : Int,
+  ordinal : Int32,
   original : LocalCapturedTaskResultPublication[Store, E],
   store : String,
   generation : String,
@@ -546,7 +546,7 @@ pub fn[Store, E] prepare_local_captured_task_payload_request(
 ///|
 pub fn[Store, E] prepare_local_captured_task_payload_replay(
   preflight : LocalCapturedTaskPublicationPreflight[Store, E],
-  ordinal : Int,
+  ordinal : Int32,
   original : LocalCapturedTaskResultPublication[Store, E],
   request : @payload.PublicationPayloadRequest,
   current : () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]],
@@ -575,7 +575,7 @@ pub fn[Store, E] prepare_local_captured_task_payload_replay(
 ///|
 pub fn[Store, E] issue_local_captured_task_sealed_result_binding(
   preflight : LocalCapturedTaskPublicationPreflight[Store, E],
-  ordinal : Int,
+  ordinal : Int32,
   original : LocalCapturedTaskResultPublication[Store, E],
   record : @payload.PublicationPayloadRecord,
   limits : LocalPublicationIntentLimits,
@@ -636,7 +636,7 @@ pub fn[Store, E] prepare_local_captured_task_commit_candidate(
   bindings : Array[@publication.PublicationContract],
   committed_at : String,
   limits : LocalPublicationIntentLimits,
-  max_workspace : Int,
+  max_workspace : Int32,
   current : () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]],
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
@@ -761,7 +761,7 @@ pub fn[Store, E] prepare_local_captured_task_commit_candidate(
 ///|
 pub fn[Store, E] local_captured_task_result_schema_field(
   preflight : LocalCapturedTaskPublicationPreflight[Store, E],
-  ordinal : Int,
+  ordinal : Int32,
   original : LocalCapturedTaskResultPublication[Store, E],
   field : LocalResultSchemaField,
   current : () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]],

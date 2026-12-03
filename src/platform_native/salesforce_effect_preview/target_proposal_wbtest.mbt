@@ -2,7 +2,7 @@
 // Pure fixtures for the common checked-request seam. No Provider, issuer,
 // opaque Work or actual capture authority is supplied by these materials.
 fn target_proposal_test_mapping(
-  host_adoption_cid? : String = local_target_test_cid("5"),
+  host_adoption_cid~ : String = local_target_test_cid("5"),
 ) -> (@catalog.ExecutionMapping, @catalog.WriteProjection) {
   let (target, _) = local_target_test_materials()
   let binding = {

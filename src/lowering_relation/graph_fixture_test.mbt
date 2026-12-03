@@ -88,7 +88,7 @@ test "unconnected subgraph and incomplete Mean cannot issue retired Graph kernel
       issue.kind is @pipeline.Graph(@graph.UnsupportedGraphOperation) ||
       issue.kind
       is @pipeline.GraphMatch(
-        @graph.Structure(@graph.UnsupportedGraphOperation)
+        @graph.Structure(@graph.UnsupportedGraphOperation),
       )
     }
     if !expected {

@@ -25,13 +25,17 @@ test "Program proof forms bind identities and retain repeated inputs" {
   ]
   for fixture in fixtures {
     let (proof, wire, expected, count, has_program) = fixture
-    let limits : Limits = { max_bytes: 10000, max_nodes: 100, max_depth: 10, }
-    let witness = admit(@utf8.encode(wire), expected, limits).unwrap()
+    let limits : @capacity_witness.Limits = {
+      max_bytes: 10000,
+      max_nodes: 100,
+      max_depth: 10,
+    }
+    let witness = @capacity_witness.admit(@utf8.encode(wire), expected, limits).unwrap()
     let bytes = @utf8.encode(proof)
-    let claim = bind_program_proof(bytes, witness, limits).unwrap()
+    let claim = @capacity_witness.bind_program_proof(bytes, witness, limits).unwrap()
     let exact_nodes = (if has_program { 8 } else { 7 }) + count
     assert_true(
-      bind_program_proof(bytes, witness, {
+      @capacity_witness.bind_program_proof(bytes, witness, {
         ..limits,
         max_nodes: exact_nodes,
         max_depth: 2,
@@ -39,60 +43,75 @@ test "Program proof forms bind identities and retain repeated inputs" {
       is Ok(_),
     )
     assert_true(
-      bind_program_proof(bytes, witness, {
+      @capacity_witness.bind_program_proof(bytes, witness, {
         ..limits,
         max_nodes: exact_nodes - 1,
       })
       is Err(BudgetExceeded),
     )
     assert_true(
-      bind_program_proof(bytes, witness, { ..limits, max_depth: 1, })
+      @capacity_witness.bind_program_proof(bytes, witness, {
+        ..limits,
+        max_depth: 1,
+      })
       is Err(BudgetExceeded),
     )
-    assert_eq(cid(program_proof_witness(claim)), expected)
-    assert_eq(program_proof_input_count(claim), count)
-    assert_eq(program_proof_input_at(claim, count), None)
-    assert_eq(program_proof_input_at(claim, -1), None)
+    assert_eq(
+      @capacity_witness.cid(@capacity_witness.program_proof_witness(claim)),
+      expected,
+    )
+    assert_eq(@capacity_witness.program_proof_input_count(claim), count)
+    assert_eq(@capacity_witness.program_proof_input_at(claim, count), None)
+    assert_eq(@capacity_witness.program_proof_input_at(claim, -1), None)
     if count > 0 {
       assert_eq(
-        program_proof_input_at(claim, 0),
-        program_proof_input_at(claim, 1),
+        @capacity_witness.program_proof_input_at(claim, 0),
+        @capacity_witness.program_proof_input_at(claim, 1),
       )
     }
     if has_program {
       assert_eq(
-        program_proof_form(claim),
+        @capacity_witness.program_proof_form(claim),
         ProgramDependencies(
           "sha256:0000000000000000000000000000000000000000000000000000000000000003",
         ),
       )
     } else {
-      assert_eq(program_proof_form(claim), DerivedInputs)
+      assert_eq(@capacity_witness.program_proof_form(claim), DerivedInputs)
     }
     assert_true(
-      bind_program_proof(bytes, witness, {
+      @capacity_witness.bind_program_proof(bytes, witness, {
         ..limits,
         max_bytes: bytes.length(),
       })
       is Ok(_),
     )
     assert_true(
-      bind_program_proof(bytes, witness, {
+      @capacity_witness.bind_program_proof(bytes, witness, {
         ..limits,
         max_bytes: bytes.length() - 1,
       })
       is Err(BudgetExceeded),
     )
     assert_true(
-      bind_program_proof(bytes, witness, { ..limits, max_nodes: 0, })
+      @capacity_witness.bind_program_proof(bytes, witness, {
+        ..limits,
+        max_nodes: 0,
+      })
       is Err(BudgetExceeded),
     )
     assert_true(
-      bind_program_proof(bytes, witness, { ..limits, max_depth: 0, })
+      @capacity_witness.bind_program_proof(bytes, witness, {
+        ..limits,
+        max_depth: 0,
+      })
       is Err(BudgetExceeded),
     )
     assert_true(
-      bind_program_proof(bytes, witness, { ..limits, max_bytes: -1, })
+      @capacity_witness.bind_program_proof(bytes, witness, {
+        ..limits,
+        max_bytes: -1,
+      })
       is Err(InvalidLimits),
     )
   }
@@ -100,7 +119,7 @@ test "Program proof forms bind identities and retain repeated inputs" {
 
 ///|
 test "Program proof binding rejects self-consistent foreign and noncanonical claims" {
-  let fixtures : Array[(String, String, String, Issue)] = [
+  let fixtures : Array[(String, String, String, @capacity_witness.Issue)] = [
     (
       "{\"inputs\":[\"sha256:0000000000000000000000000000000000000000000000000000000000000001\",\"sha256:0000000000000000000000000000000000000000000000000000000000000001\"],\"law_id\":\"actql.bound.append\",\"semantic_ref\":\"step:0\",\"unit\":\"rows\",\"value\":2,\"version\":\"actql-bound-proof/1.0\"}",
       "{\"dependencies\":[\"sha256:0000000000000000000000000000000000000000000000000000000000000001\",\"sha256:df539e8bea45e3f15759a74b92dbe42ca257b21036874b024fa8b8cd7feb776c\"],\"derivation\":{\"op\":\"source\"},\"law_id\":\"actql.bound.append\",\"role\":\"proven_upper_bound\",\"source\":{\"kind\":\"program\",\"proof_cid\":\"sha256:df539e8bea45e3f15759a74b92dbe42ca257b21036874b024fa8b8cd7feb776c\",\"semantic_ref\":\"step:0\"},\"unit\":\"rows\",\"value\":2,\"version\":\"actql-bound-witness/0.1\",\"witness_cid\":\"sha256:190b54b872ca9c430439999ebad8767f34cee409fd59c2b61d2d06ac74503ced\"}",
@@ -206,9 +225,14 @@ test "Program proof binding rejects self-consistent foreign and noncanonical cla
   ]
   for fixture in fixtures {
     let (proof, wire, expected, issue) = fixture
-    let limits : Limits = { max_bytes: 10000, max_nodes: 100, max_depth: 10, }
-    let witness = admit(@utf8.encode(wire), expected, limits).unwrap()
-    match bind_program_proof(@utf8.encode(proof), witness, limits) {
+    let limits : @capacity_witness.Limits = {
+      max_bytes: 10000,
+      max_nodes: 100,
+      max_depth: 10,
+    }
+    let witness = @capacity_witness.admit(@utf8.encode(wire), expected, limits).unwrap()
+    match
+      @capacity_witness.bind_program_proof(@utf8.encode(proof), witness, limits) {
       Err(actual) => assert_eq(actual, issue)
       Ok(_) => fail("invalid proof accepted")
     }

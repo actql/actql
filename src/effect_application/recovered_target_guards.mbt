@@ -6,7 +6,7 @@ struct RecoveredEffectTargetGuards {
   preview : @publication.EffectPreviewIdentity
   scope_cid : String
   required_rows : Map[String, Bool]
-  selected_member : Int?
+  selected_member : Int32?
 }
 
 ///|
@@ -18,10 +18,10 @@ pub fn recover_effect_target_guards(
   expected_bases : Array[Array[EffectLedgerBasis]],
   heads : Array[Array[EffectLedgerEntry?]],
   active_owners : Array[Array[Bool]],
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
-  selected_member? : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
+  selected_member? : Int32,
 ) -> Result[RecoveredEffectTargetGuards, EffectSetProgressIssue] {
   if max_members < 1 ||
     max_rows < 0 ||
@@ -101,9 +101,9 @@ pub fn check_recovered_effect_target_guards(
   scope : LogicalRequestScope,
   recovered : RecoveredEffectTargetGuards,
   observations : Array[EffectTargetVersionObservation],
-  max_rows : Int,
-  max_work : Int,
-  selected_member? : Int,
+  max_rows : Int32,
+  max_work : Int32,
+  selected_member? : Int32,
 ) -> Result[Unit, EffectPreviewTargetGuardIssue] {
   if !physical_equal(recovered.preview, preview) ||
     recovered.scope_cid != logical_request_scope_cid(scope) ||

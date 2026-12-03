@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub fn[S, T, E] advance(Session[S, T, E], Token, Int) -> Result[Observation[T, E], Issue]
+pub fn[S, T, E] advance(Session[S, T, E], Token, Int32) -> Result[Observation[T, E], Issue]
 
 pub fn[S, T, E] cleanup(Session[S, T, E]) -> Result[Bool, Issue]
 
@@ -22,7 +22,7 @@ pub fn request_deadline(Control) -> Bool
 
 pub fn[S, T, E] session_stopped(Session[S, T, E]) -> Bool
 
-pub fn[S, T, E] start(Control, S, (S, Int, Reader) -> KernelStep[T, E], (S) -> Bool, (T) -> Bool) -> (Session[S, T, E], Token)
+pub fn[S, T, E] start(Control, S, (S, Int32, Reader) -> KernelStep[T, E], (S) -> Bool, (T) -> Bool) -> (Session[S, T, E], Token)
 
 pub fn stop_requested(Reader) -> StopReason?
 
@@ -31,6 +31,7 @@ pub fn stop_requested(Reader) -> StopReason?
 // Types and methods
 type Control
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidQuantum
   ForeignToken
@@ -39,13 +40,13 @@ pub(all) enum Issue {
   InvalidKernelReport
   CounterOverflow
   NotStopped
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum KernelStep[T, E] {
-  Continue(Int, Int)
-  Complete(T, Int, Int)
-  Failed(E, Int, Int)
-  Stopped(StopReason, Int, Int)
+  Continue(Int32, Int32)
+  Complete(T, Int32, Int32)
+  Failed(E, Int32, Int32)
+  Stopped(StopReason, Int32, Int32)
 }
 
 pub enum Observation[T, E] {
@@ -59,10 +60,11 @@ type Reader
 
 type Session[S, T, E]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum StopReason {
   Cancelled
   Deadline
-} derive(Eq, @debug.Debug)
+}
 
 type Token
 

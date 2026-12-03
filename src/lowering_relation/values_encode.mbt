@@ -17,7 +17,7 @@ pub(all) enum ValuesIssue {
 
 ///|
 /// Allocation-free semantic view; no execution or complete-fragment admission.
-pub fn node_values_row_count(node : PreparedNode) -> Int? {
+pub fn node_values_row_count(node : PreparedNode) -> Int32? {
   match node.payload {
     Values(values) => Some(@values.row_count(values))
     _ => None
@@ -28,7 +28,7 @@ pub fn node_values_row_count(node : PreparedNode) -> Int? {
 /// Borrow the original literal admission's cached charged text envelope.
 /// Parameters are not measured as their later bound values; callers retain
 /// their independent policy. This neither scans rows nor grants capacity.
-pub fn node_values_literal_text_bytes(node : PreparedNode) -> Int? {
+pub fn node_values_literal_text_bytes(node : PreparedNode) -> Int32? {
   match node.payload {
     Values(values) =>
       if @values.pending_binding_cell_at(values, 1) is Some(_) {
@@ -45,9 +45,9 @@ pub fn node_values_literal_text_bytes(node : PreparedNode) -> Int? {
 /// canonical emission share this cell interpretation, not a frontend payload.
 pub fn bound_values_cell(
   owner : BoundPrepared,
-  step : Int,
-  row : Int,
-  column : Int,
+  step : Int32,
+  row : Int32,
+  column : Int32,
 ) -> Result[@value.CheckedValue, ValuesIssue] {
   guard owner.prepared.nodes.get(step) is Some(node) &&
     node.payload is Values(values) else {
@@ -60,8 +60,8 @@ pub fn bound_values_cell(
 fn resolved_values_cell(
   owner : BoundPrepared,
   values : @values.CheckedValues,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[@value.CheckedValue, ValuesIssue] {
   guard @values.row_at(values, row) is Some(source) &&
     @values.cell_at(source, column) is Some(cell) else {
@@ -80,9 +80,9 @@ fn resolved_values_cell(
 ///|
 pub fn prepare_values_node(
   owner : BoundPrepared,
-  index : Int,
-  max_rows~ : Int,
-  max_cells~ : Int,
+  index : Int32,
+  max_rows~ : Int32,
+  max_cells~ : Int32,
 ) -> Result[PreparedValues, ValuesIssue] {
   if max_rows < 0 || max_cells < 0 {
     return Err(InvalidValuesLimits)

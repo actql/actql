@@ -3,17 +3,18 @@
 
 ///|
 pub(all) struct ObjectCollectionLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectCollectionIssue {
   InvalidBinding
   CapacityExceeded
   ForeignBinding
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct ObjectCollectionBinding {
@@ -92,8 +93,8 @@ pub fn prepare_object_collection_binding(
     collection_json(
       {
         "version": "actql-gcs-provider/0.1",
-        "project": project.to_json(),
-        "bucket": bucket.to_json(),
+        "project": Json(project),
+        "bucket": Json(bucket),
       },
       limits,
     ) {
@@ -104,9 +105,9 @@ pub fn prepare_object_collection_binding(
     collection_json(
       {
         "version": "actql-gcs-resource-scope/0.1",
-        "project": project.to_json(),
-        "bucket": bucket.to_json(),
-        "prefix": prefix.to_json(),
+        "project": Json(project),
+        "bucket": Json(bucket),
+        "prefix": Json(prefix),
       },
       limits,
     ) {
@@ -120,12 +121,12 @@ pub fn prepare_object_collection_binding(
       {
         "version": "actql.collection_resource_identity/0.1",
         "provider_namespace": "gcs",
-        "resource_kind": resource_kind.to_json(),
-        "target_ref": target_ref.to_json(),
+        "resource_kind": Json(resource_kind),
+        "target_ref": Json(target_ref),
         "collection_identity": {
-          "project": project.to_json(),
-          "bucket": bucket.to_json(),
-          "prefix": prefix.to_json(),
+          "project": Json(project),
+          "bucket": Json(bucket),
+          "prefix": Json(prefix),
         },
         "boundary_topology": "connector_connection",
       },
@@ -141,11 +142,11 @@ pub fn prepare_object_collection_binding(
         "$actql_ref": "resource",
         "version": "actql-resource-ref/0.1",
         "provider_namespace": "gcs",
-        "resource_kind": resource_kind.to_json(),
-        "provider_identity_cid": provider.to_json(),
-        "authority_scope_cid": scope.to_json(),
-        "boundary_cid": catalog_cid.to_json(),
-        "identity_cid": identity_cid.to_json(),
+        "resource_kind": Json(resource_kind),
+        "provider_identity_cid": Json(provider),
+        "authority_scope_cid": Json(scope),
+        "boundary_cid": Json(catalog_cid),
+        "identity_cid": Json(identity_cid),
       },
       limits,
     ) {

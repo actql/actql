@@ -9,14 +9,14 @@ test "working debit DATA is callback free and same selected parent current is ch
     execution_bytes: 2000L,
   }).unwrap()
   let input = [1]
-  let prefix : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let prefix : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     500L,
     600L,
     max_borrowers=1,
   ).unwrap()
-  let owner : PreparationCapacity[Array[Int], Bool] = continue_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Bool] = continue_preparation_capacity(
     prefix, input,
   ).unwrap()
   let calls = Ref(0)
@@ -73,14 +73,14 @@ test "new constructor current fence retains selected original debit on callback 
   let bootstrap = reserve_capacity(ledger, 100L, 1L).unwrap()
   begin_original_ledger_inventory(ledger, bootstrap, 1, 0, 0).unwrap() |> ignore
   let input = [1]
-  let prefix : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let prefix : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     500L,
     600L,
     max_borrowers=1,
   ).unwrap()
-  let owner : PreparationCapacity[Array[Int], Bool] = continue_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Bool] = continue_preparation_capacity(
     prefix, input,
   ).unwrap()
   let calls = Ref(0)

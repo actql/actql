@@ -95,7 +95,7 @@ test "final gate starts original fixed invocation once and retains unknown entry
     )
     let events : Array[String] = []
     let handles : Array[@model.ModelCallEntry] = []
-    let actual_entry_counts : Array[(Int, Int)] = []
+    let actual_entry_counts : Array[(Int32, Int32)] = []
     assert_true(
       @model.bind_prepared_model_observation(prepared, observation => {
         let (_, _, event, _) = @model.model_physical_observation_facts(

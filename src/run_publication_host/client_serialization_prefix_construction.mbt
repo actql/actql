@@ -5,13 +5,13 @@
 /// the actual bound input, including a detour from an earlier authored step.
 pub fn measure_prepared_client_serialization_prefix_construction(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_preparation_work : Int,
+  task : Int32,
+  step : Int32,
+  max_preparation_work : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentConstruction, ClientSerializationPrefixIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(Fragment(InvalidLimits))

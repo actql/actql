@@ -32,7 +32,7 @@ fn NativeLocalHostConnection::check_signing_grant_submission_locked(
   grant : @credential.LocalSigningCredentialGrant,
   request : @host.ClientRequestIdentity,
   expected_run : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let scope = @credential.local_signing_credential_grant_scope(grant)
   if !local_signing_grant_matches_request(grant, request) ||
@@ -94,7 +94,7 @@ fn NativeLocalHostConnection::check_signing_grant_original_locked(
   grant : @credential.LocalSigningCredentialGrant,
   request : @host.ClientRequestIdentity,
   expected_run : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   match
     self.check_signing_grant_submission_locked(

@@ -19,9 +19,9 @@ pub fn issue_prepared_client_infer_execution_material(
   value : PreparedClientProgram,
   graph : ClientInferPlanGraph,
   manifests : ClientCompilationManifests,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExecutionMaterial, ClientExecutionMaterialIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -56,9 +56,9 @@ pub(all) enum ClientExecutionMaterialAdmissionIssue {
 pub struct ClientExecutionMaterial {
   owner : PreparedClientProgram
   body : @canonical.CanonicalValue
-  wire_bytes : Int
-  wire_nodes : Int
-  wire_depth : Int
+  wire_bytes : Int32
+  wire_nodes : Int32
+  wire_depth : Int32
   wire : String
   invocation_template_cid : String
   invocation_template_wire : String
@@ -70,9 +70,9 @@ pub struct ClientExecutionMaterial {
 fn client_execution_material_body(
   value : ClientExecutionMaterial,
   owner : PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @canonical.CanonicalValue? {
   if !physical_equal(value.owner, owner) ||
     max_wire_bytes <= 0 ||
@@ -115,9 +115,9 @@ pub fn issue_prepared_client_values_execution_material(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExecutionMaterial, ClientExecutionMaterialIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -152,9 +152,9 @@ pub fn issue_prepared_client_task_execution_material(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExecutionMaterial, ClientExecutionMaterialIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -191,12 +191,12 @@ fn issue_prepared_client_execution_material_with_template(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   template : @publication.RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   result_plans~ : Array[ClientResultPlanIdentity],
-  effect_plan_cids? : Array[(String, String)] = [],
-  effect_target_selections? : ClientEffectUpdateTargetSelections? = None,
+  effect_plan_cids~ : Array[(String, String)] = [],
+  effect_target_selections~ : ClientEffectUpdateTargetSelections? = None,
 ) -> Result[ClientExecutionMaterial, ClientExecutionMaterialIssue] {
   let bindings = match
     issue_prepared_client_empty_invocation_bindings(
@@ -310,9 +310,9 @@ pub fn admit_prepared_client_values_execution_material(
   saved_wire : String,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExecutionMaterial, ClientExecutionMaterialAdmissionIssue] {
   let issued = match
     issue_prepared_client_values_execution_material(
@@ -336,9 +336,9 @@ pub fn admit_prepared_client_infer_execution_material(
   graph : ClientInferPlanGraph,
   saved_wire : String,
   manifests : ClientCompilationManifests,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExecutionMaterial, ClientExecutionMaterialAdmissionIssue] {
   let issued = match
     issue_prepared_client_infer_execution_material(
@@ -358,12 +358,12 @@ pub fn admit_prepared_client_infer_execution_material(
 // is supplied as a static pure function, not an external Host callback.
 fn client_material_result_plan(
   value : PreparedClientProgram,
-  result : Int,
+  result : Int32,
   original_plans : Array[ClientResultPlanIdentity],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  issue : (PreparedClientProgram, Int, Int, Int, Int) -> Result[
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  issue : (PreparedClientProgram, Int32, Int32, Int32, Int32) -> Result[
     ClientResultPlanIdentity,
     ClientResultPlanIssue,
   ],
@@ -395,7 +395,7 @@ fn[P, C] emit_client_execution_material_body(
   effect_target_selections : @canonical.CanonicalValue?,
   emit_program : (P, @encode.Writer) -> Unit raise @encode.EncodeFailure,
   emit_cid : (C, @encode.Writer) -> Unit raise @encode.EncodeFailure,
-  measured_effect_targets? : @encode.EncodingConstructionGeometry? = None,
+  measured_effect_targets~ : @encode.EncodingConstructionGeometry? = None,
 ) -> Unit raise @encode.EncodeFailure {
   let identity = prepared_client_identity(value)
   @encode.begin_object(writer)
@@ -462,10 +462,10 @@ fn[P, C] emit_client_execution_material_body(
 pub fn measure_prepared_client_execution_material(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Int, Int), ClientExecutionMaterialIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), ClientExecutionMaterialIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }

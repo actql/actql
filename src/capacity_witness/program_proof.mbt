@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramProofForm {
   DerivedInputs
   ProgramDependencies(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Integrity-bound Program proof claim, not a verified operation or source fact.
@@ -151,14 +152,14 @@ pub fn program_proof_form(proof : ProgramProofClaim) -> ProgramProofForm {
 }
 
 ///|
-pub fn program_proof_input_count(proof : ProgramProofClaim) -> Int {
+pub fn program_proof_input_count(proof : ProgramProofClaim) -> Int32 {
   proof.inputs.length()
 }
 
 ///|
 pub fn program_proof_input_at(
   proof : ProgramProofClaim,
-  index : Int,
+  index : Int32,
 ) -> String? {
   proof.inputs.get(index)
 }

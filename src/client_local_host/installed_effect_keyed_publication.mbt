@@ -9,7 +9,7 @@ fn reserve_installed_effect_keyed_encoding(
   identity : String,
   name : String,
   geometry : @encode.EncodingConstructionGeometry,
-  complete_body? : Bool = false,
+  complete_body~ : Bool = false,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard effect_unit_publication_capacity(
       [(name, geometry)],
@@ -38,9 +38,9 @@ pub fn issue_installed_effect_keyed_invocation(
   lookup : @publication_host.ClientKeyedLookupInput,
   started : String,
   completed : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,
@@ -147,9 +147,9 @@ pub fn prepare_installed_effect_keyed_source_unit(
   host : @strategy.CapturedEffectRunDAG,
   lookup : @publication_host.ClientKeyedLookupInput,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectKeyedSourceUnit,
   ClientEffectUnitPreparationIssue,
@@ -260,9 +260,9 @@ pub fn prepare_installed_effect_keyed_result_artifact(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   ClientEffectUnitPreparationIssue,

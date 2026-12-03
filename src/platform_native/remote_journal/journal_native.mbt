@@ -802,7 +802,7 @@ fn Journal::recover_all(
 pub fn Journal::restart(
   self : Journal,
   replacement : @site.ExecutionSite,
-) -> Result[Int, NativeRemoteJournalIssue] {
+) -> Result[Int32, NativeRemoteJournalIssue] {
   if self.closed {
     return Err(Closed)
   }
@@ -1415,8 +1415,8 @@ pub fn Journal::commit_evidence_transition(
   evidence : @remote.RemoteExecutionEvidence,
   subject : @remote.RemoteManagedOutputSubject,
   measurement : @remote.RemoteManagedOutputMeasurement,
-  source_observation? : @remote.RemoteSourceObservation? = None,
-  file_custody? : NativeOutputFileCustody? = None,
+  source_observation~ : @remote.RemoteSourceObservation? = None,
+  file_custody~ : NativeOutputFileCustody? = None,
 ) -> Result[Unit, NativeRemoteJournalIssue] {
   if self.closed {
     return Err(Closed)
@@ -1721,9 +1721,9 @@ pub fn CoordinatorJournal::require(
 pub fn CoordinatorJournal::commit_transition(
   self : CoordinatorJournal,
   transition : @remote.CoordinatorDispatchTransition,
-  evidence? : @remote.RemoteExecutionEvidence? = None,
-  subject? : @remote.RemoteManagedOutputSubject? = None,
-  measurement? : @remote.RemoteManagedOutputMeasurement? = None,
+  evidence~ : @remote.RemoteExecutionEvidence? = None,
+  subject~ : @remote.RemoteManagedOutputSubject? = None,
+  measurement~ : @remote.RemoteManagedOutputMeasurement? = None,
 ) -> Result[Unit, NativeRemoteJournalIssue] {
   if self.closed {
     return Err(Closed)

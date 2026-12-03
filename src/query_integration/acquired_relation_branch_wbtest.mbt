@@ -106,7 +106,7 @@ test "retained binary JOIN chain preserves its fused capacity owner" {
 ///|
 fn acquired_relation_branch_checked(
   document : String,
-  join_steps? : Array[Int] = [],
+  join_steps~ : Array[Int32] = [],
 ) -> @program_check.CheckedProgram raise {
   let input_limits : @syntax.Limits = {
     source: { max_input_bytes: 1000000, max_nodes: 100000, max_depth: 100, },
@@ -236,8 +236,8 @@ test "shared captured producer feeds both append ports and cleans up eight rows"
     },
     None,
   ).unwrap()
-  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int]] = []
-  let outputs : Array[@execution.ManagedCompletedOutput[Int]] = []
+  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
+  let outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
   let lives : Array[Ref[Bool]] = []
   for task in 1..<6 {
     let live = Ref(true)

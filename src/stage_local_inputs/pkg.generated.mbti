@@ -21,15 +21,15 @@ pub fn advance_local_environment_preparation(LocalEnvironmentPreparation) -> Loc
 
 pub fn assemble_environment(@stage_parameters.Source, @check_environment.WireEnvironment, Array[EnvironmentInputs], Limits) -> Result[ProgramEnvironmentInputs, ProgramEnvironmentIssue]
 
-pub fn attach(Prepared, @stage_parameters.CollectedStage, max_work~ : Int) -> Result[Attached, Issue]
+pub fn attach(Prepared, @stage_parameters.CollectedStage, max_work~ : Int32) -> Result[Attached, Issue]
 
-pub fn attach_reconciled(EnvironmentInputs, @stage_parameters.CollectedStage, max_work~ : Int) -> Result[ReconciledAttachment, Issue]
+pub fn attach_reconciled(EnvironmentInputs, @stage_parameters.CollectedStage, max_work~ : Int32) -> Result[ReconciledAttachment, Issue]
 
 pub fn attached_inputs(Attached) -> Prepared
 
 pub fn attached_stage(Attached) -> @stage_parameters.CollectedStage
 
-pub fn attached_work(Attached) -> Int
+pub fn attached_work(Attached) -> Int32
 
 pub fn begin_local_environment_preparation(@stage_parameters.Source, @check_environment.WireEnvironment, Limits, sourceviews? : @sourceview_input.Inputs?) -> Result[LocalEnvironmentPreparation, PrepareEnvironmentIssue]
 
@@ -41,23 +41,23 @@ pub fn bound_snapshot(SnapshotBinding) -> @local_relation_snapshot.Snapshot
 
 pub fn clear_local_environment_preparation(LocalEnvironmentPreparation) -> Unit
 
-pub fn count(Prepared) -> Int
+pub fn count(Prepared) -> Int32
 
-pub fn entry_at(Prepared, Int) -> (String, @local_relation_input.Checked)?
+pub fn entry_at(Prepared, Int32) -> (String, @local_relation_input.Checked)?
 
 pub fn environment_assertions(EnvironmentInputs) -> CheckedSnapshots
 
-pub fn environment_input_at(EnvironmentInputs, Int) -> (String, @pipeline_typing.InputContract)?
+pub fn environment_input_at(EnvironmentInputs, Int32) -> (String, @pipeline_typing.InputContract)?
 
 pub fn environment_program(ProgramEnvironmentInputs) -> @stage_parameters.Source
 
-pub fn environment_score_snapshot_at(EnvironmentInputs, Int) -> @local_relation_snapshot.Snapshot?
+pub fn environment_score_snapshot_at(EnvironmentInputs, Int32) -> @local_relation_snapshot.Snapshot?
 
-pub fn environment_snapshot_at(EnvironmentInputs, Int) -> @local_relation_snapshot.EnvironmentSnapshot?
+pub fn environment_snapshot_at(EnvironmentInputs, Int32) -> @local_relation_snapshot.EnvironmentSnapshot?
 
 pub fn environment_usage(EnvironmentInputs) -> Usage
 
-pub fn input_at(Prepared, Int) -> (String, @pipeline_typing.InputContract)?
+pub fn input_at(Prepared, Int32) -> (String, @pipeline_typing.InputContract)?
 
 pub fn input_environment(EnvironmentInputs) -> @check_environment.WireEnvironment
 
@@ -67,7 +67,7 @@ pub fn local_environment_groups_driver_extent() -> @decode_shape.CollectionConst
 
 pub fn local_environment_groups_quotation_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn local_environment_groups_work_bound(LocalEnvironmentPreparation) -> Int?
+pub fn local_environment_groups_work_bound(LocalEnvironmentPreparation) -> Int32?
 
 pub fn local_environment_index_construction(LocalEnvironmentPreparation) -> @stage_source_refs.IndexConstructionInventory?
 
@@ -85,11 +85,11 @@ pub fn local_environment_index_inspection_work(LocalEnvironmentPreparation) -> I
 
 pub fn local_environment_index_quotation_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn local_environment_index_work_bound(LocalEnvironmentPreparation) -> Int?
+pub fn local_environment_index_work_bound(LocalEnvironmentPreparation) -> Int32?
 
 pub fn local_environment_preparation_failure_phase(LocalEnvironmentPreparation) -> LocalEnvironmentPhase?
 
-pub fn local_environment_preparation_groups_work(LocalEnvironmentPreparation) -> Int?
+pub fn local_environment_preparation_groups_work(LocalEnvironmentPreparation) -> Int32?
 
 pub fn local_environment_preparation_index_usage(LocalEnvironmentPreparation) -> @stage_source_refs.Usage?
 
@@ -101,7 +101,7 @@ pub fn local_environment_preparation_phase(LocalEnvironmentPreparation) -> Local
 
 pub fn local_environment_preparation_retained_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn local_environment_preparation_snapshot_emission(LocalEnvironmentPreparation) -> (Int, (Int, Int, Int)?)?
+pub fn local_environment_preparation_snapshot_emission(LocalEnvironmentPreparation) -> (Int32, (Int32, Int32, Int32)?)?
 
 pub fn local_environment_preparation_usage(LocalEnvironmentPreparation) -> Usage?
 
@@ -113,7 +113,7 @@ pub fn local_environment_snapshot_batch_inspection_extent(LocalEnvironmentPrepar
 
 pub fn local_environment_snapshot_batch_retained_extent(LocalEnvironmentPreparation) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn local_environment_snapshot_construction_geometry(LocalEnvironmentPreparation) -> (Int, Int, Int)?
+pub fn local_environment_snapshot_construction_geometry(LocalEnvironmentPreparation) -> (Int32, Int32, Int32)?
 
 pub fn local_environment_snapshot_construction_inspection_extent() -> @decode_shape.CollectionConstructionExtent
 
@@ -139,7 +139,7 @@ pub fn local_environment_snapshot_text_construction(LocalEnvironmentPreparation)
 
 pub fn local_environment_snapshot_work_observation_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn local_environment_snapshots_work_bound(LocalEnvironmentPreparation) -> Int?
+pub fn local_environment_snapshots_work_bound(LocalEnvironmentPreparation) -> Int32?
 
 pub fn local_environment_tail_construction(LocalEnvironmentPreparation) -> LocalCompletionConstructionInventory?
 
@@ -149,33 +149,33 @@ pub fn local_environment_tail_inspection_extent(LocalEnvironmentPreparation) -> 
 
 pub fn local_environment_tail_inspection_retained_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn local_environment_tail_work_bound(LocalEnvironmentPreparation) -> Int?
+pub fn local_environment_tail_work_bound(LocalEnvironmentPreparation) -> Int32?
 
 pub fn local_environment_tail_work_observation_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn observe_advance_local_environment_snapshot(LocalEnvironmentPreparation) -> (LocalEnvironmentPhase, Int?)
+pub fn observe_advance_local_environment_snapshot(LocalEnvironmentPreparation) -> (LocalEnvironmentPhase, Int32?)
 
-pub fn observe_advance_local_environment_tail(LocalEnvironmentPreparation) -> (LocalEnvironmentPhase, Int?)
+pub fn observe_advance_local_environment_tail(LocalEnvironmentPreparation) -> (LocalEnvironmentPhase, Int32?)
 
-pub fn observe_begin_local_environment_preparation(@stage_parameters.Source, @check_environment.WireEnvironment, Limits, sourceviews? : @sourceview_input.Inputs?) -> (Result[LocalEnvironmentPreparation, PrepareEnvironmentIssue], Int)
+pub fn observe_begin_local_environment_preparation(@stage_parameters.Source, @check_environment.WireEnvironment, Limits, sourceviews? : @sourceview_input.Inputs?) -> (Result[LocalEnvironmentPreparation, PrepareEnvironmentIssue], Int32)
 
 pub fn observe_local_environment_index_construction(LocalEnvironmentPreparation) -> Int64?
 
 pub fn observe_local_environment_snapshot_batch_construction(LocalEnvironmentPreparation) -> @local_relation_snapshot.MemberReadConstructionInventory?
 
-pub fn observe_local_environment_snapshot_construction(LocalEnvironmentPreparation) -> (Int, Int, Int)?
+pub fn observe_local_environment_snapshot_construction(LocalEnvironmentPreparation) -> (Int32, Int32, Int32)?
 
 pub fn observe_local_environment_snapshot_reference_construction(LocalEnvironmentPreparation) -> (@local_source_ref.ReferenceReadConstructionInventory?, Int64)?
 
 pub fn observe_local_environment_tail_construction(LocalEnvironmentPreparation) -> LocalCompletionConstructionInventory?
 
-pub fn prepare(@stage_parameters.Source, Int, Limits, sourceviews? : @sourceview_input.Inputs?) -> Result[Prepared, Issue]
+pub fn prepare(@stage_parameters.Source, Int32, Limits, sourceviews? : @sourceview_input.Inputs?) -> Result[Prepared, Issue]
 
 pub fn prepare_environment(@stage_parameters.Source, @check_environment.WireEnvironment, Limits, sourceviews? : @sourceview_input.Inputs?) -> Result[ProgramEnvironmentInputs, PrepareEnvironmentIssue]
 
 pub fn program_environment(ProgramEnvironmentInputs) -> @check_environment.WireEnvironment
 
-pub fn program_environment_stage(ProgramEnvironmentInputs, Int) -> EnvironmentInputs?
+pub fn program_environment_stage(ProgramEnvironmentInputs, Int32) -> EnvironmentInputs?
 
 pub fn program_environment_usage(ProgramEnvironmentInputs) -> Usage
 
@@ -189,9 +189,9 @@ pub fn reconciled_inputs(ReconciledAttachment) -> EnvironmentInputs
 
 pub fn reconciled_stage(ReconciledAttachment) -> @stage_parameters.CollectedStage
 
-pub fn reconciled_work(ReconciledAttachment) -> Int
+pub fn reconciled_work(ReconciledAttachment) -> Int32
 
-pub fn schema_agreement_at(SchemaAssertions, Int) -> @local_relation_input.SchemaAgreement?
+pub fn schema_agreement_at(SchemaAssertions, Int32) -> @local_relation_input.SchemaAgreement?
 
 pub fn schema_assertion_usage(SchemaAssertions) -> Usage
 
@@ -199,9 +199,9 @@ pub fn schema_inputs(SchemaAssertions) -> Prepared
 
 pub fn snapshot_assertions(CheckedSnapshots) -> SchemaAssertions
 
-pub fn snapshot_binding_at(CheckedSnapshots, Int) -> SnapshotBinding?
+pub fn snapshot_binding_at(CheckedSnapshots, Int32) -> SnapshotBinding?
 
-pub fn snapshot_count(CheckedSnapshots) -> Int
+pub fn snapshot_count(CheckedSnapshots) -> Int32
 
 pub fn snapshot_inputs(CheckedSnapshots) -> Prepared
 
@@ -213,7 +213,7 @@ pub fn source(Prepared) -> @stage_parameters.Source
 
 pub fn sourceview_inputs(Prepared) -> @sourceview_input.Inputs?
 
-pub fn stage_index(Prepared) -> Int
+pub fn stage_index(Prepared) -> Int32
 
 pub fn take_local_environment_preparation_result(LocalEnvironmentPreparation) -> Result[ProgramEnvironmentInputs, PrepareEnvironmentIssue]?
 
@@ -231,7 +231,7 @@ type EnvironmentInputs
 pub enum EnvironmentIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignEnvironment(Int)
+  ForeignEnvironment(Int32)
   Snapshots(SnapshotIssue)
   Scores(String, @vector_checking.Issue)
   InputEvidence(String, @pipeline_typing.Issue)
@@ -248,18 +248,20 @@ pub enum Issue {
 }
 
 pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LocalCompletionConstructionInventory {
   peak : @check_environment.RegistryConstructionExtent
   retained : @check_environment.RegistryConstructionExtent
   inspection_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalEnvironmentPhase {
   LocalEnvironmentIndex
   LocalEnvironmentGroups
@@ -271,7 +273,7 @@ pub(all) enum LocalEnvironmentPhase {
   LocalEnvironmentFailed
   LocalEnvironmentTransferred
   LocalEnvironmentRetired
-} derive(Eq, @debug.Debug)
+}
 
 type LocalEnvironmentPreparation
 
@@ -279,13 +281,13 @@ pub enum PrepareEnvironmentIssue {
   InvalidLimits
   BudgetExceeded
   Index(@stage_source_refs.Issue)
-  Snapshot(Int, @local_relation_snapshot.MembershipIssue)
-  UnknownStage(Int, String)
-  Stage(Int, Issue)
-  Environment(Int, EnvironmentIssue)
+  Snapshot(Int32, @local_relation_snapshot.MembershipIssue)
+  UnknownStage(Int32, String)
+  Stage(Int32, Issue)
+  Environment(Int32, EnvironmentIssue)
   Collection(ProgramEnvironmentIssue)
   ForeignSourceViews
-  ConnectorSnapshot(Int, @check_environment.SourceEvidenceMemberIssue)
+  ConnectorSnapshot(Int32, @check_environment.SourceEvidenceMemberIssue)
 }
 
 type Prepared
@@ -296,12 +298,12 @@ pub enum ProgramEnvironmentIssue {
   InvalidLimits
   BudgetExceeded
   StageCountMismatch
-  ForeignProgram(Int)
-  ForeignEnvironment(Int)
-  DuplicateStage(Int)
-  DuplicateMember(Int)
-  UncheckedSnapshot(Int)
-  ConnectorSnapshot(Int, @check_environment.SourceEvidenceMemberIssue)
+  ForeignProgram(Int32)
+  ForeignEnvironment(Int32)
+  DuplicateStage(Int32)
+  DuplicateMember(Int32)
+  UncheckedSnapshot(Int32)
+  ConnectorSnapshot(Int32, @check_environment.SourceEvidenceMemberIssue)
 }
 
 type ReconciledAttachment
@@ -327,11 +329,12 @@ pub enum SnapshotIssue {
   Assertions(SchemaIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+}
 
 // Type aliases
 

@@ -19,7 +19,7 @@ test "Request-owned Parameters retain default and original supplied values throu
       ),
     )
     assert_true(physical_equal(parent.parameter_source.unwrap(), source))
-    finish_request_computation_preparation(parent, input).unwrap()
+    finish_request_computation_preparation(parent, input)
     assert_true(parent.parameter_source is None)
     let prepared = parent.compiled_program.unwrap()
     prepare_request_program_module_body(
@@ -30,7 +30,7 @@ test "Request-owned Parameters retain default and original supplied values throu
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=true,
       provider_factory=_ => [],
-    ).unwrap()
+    )
     let plan = parent.program_source_free.unwrap()
     let request = @publication_host.prepare_source_free_client_request_identity(
       prepared,
@@ -173,7 +173,7 @@ test "Request-owned Parameters refuse before the first declaration allocation wi
 test "one Parameter semantic phase keeps one grow across composite declarations and reentry" {
   let input = [1]
   let calls = Ref(0)
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let fenced = Ref(0)
   let parent = begin_request_preparation(

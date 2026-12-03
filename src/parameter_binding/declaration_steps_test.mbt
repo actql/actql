@@ -188,7 +188,7 @@ test "staged declarations retain absent empty and original parameter-count heade
   assert_true(
     @parameter_binding.finish_declaration_read(count)
     is Err(
-      @parameter_binding.ParameterIssue(@parameter_binding.ParameterLimit, ..)
+      @parameter_binding.ParameterIssue(@parameter_binding.ParameterLimit, ..),
     ),
   )
   assert_true(@parameter_binding.declaration_read_pending_syntax(count) is None)
@@ -240,7 +240,7 @@ test "staged valid name retains original typed null refusal and nonnull cursor i
     fail("original required nonnull refusal")
   }
   assert_eq(issue.kind, @decode.UnexpectedNull)
-  assert_eq(issue.path, @decode.cursor_path(selected))
+  assert_eq(issue.path, FixedArray::from_array(@decode.cursor_path(selected)))
   assert_eq(issue.span, @decode.cursor_span(selected))
   let original = staged_declaration_cursor("0")
   assert_true(

@@ -12,9 +12,9 @@ struct ClientEffectSourceFreeInvocationOriginal {
 pub fn issue_client_effect_source_free_invocation_original(
   compilation : ClientEffectCompilation,
   policy : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectSourceFreeInvocationOriginal,
   @publication.RunEvidenceValueIssue,

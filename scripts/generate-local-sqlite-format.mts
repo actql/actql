@@ -234,7 +234,7 @@ if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
   throw new Error('Invalid Local SQLite record role');
 }
 const quoted = JSON.stringify;
-const moonConstant = (name: string, type: 'String' | 'Int', value: string | number,
+const moonConstant = (name: string, type: 'String' | 'Int32', value: string | number,
   visibility: '' | 'pub ' = '') => `///|\n${visibility}const ${name} : ${type} = ${quoted(value)}\n\n`;
 generated('adapters/store-local/local-sqlite-format.generated.mts',
   '// Generated from scripts/local-sqlite-format.json.\nexport const localSqliteFormat = ' +
@@ -311,6 +311,6 @@ generated('src/run_publication/publication_storage_format_generated.mbt',
   ('// Generated from scripts/local-sqlite-format.json.\n\n' +
     moonConstant('PUBLICATION_STORE_INDEX_NAMESPACE', 'String', publicationIndex.namespace, 'pub ') +
     moonConstant('PUBLICATION_STORE_CONTRACT_NAMESPACE', 'String', publicationContract.namespace, 'pub ') +
-    moonConstant('PUBLICATION_STORE_CONTRACT_POINTER_BYTES', 'Int', publicationIndex.pointerBytes, 'pub ') +
+    moonConstant('PUBLICATION_STORE_CONTRACT_POINTER_BYTES', 'Int32', publicationIndex.pointerBytes, 'pub ') +
     moonConstant('PUBLICATION_STORE_INDEX_KEY_VERSION', 'String', publicationIndex.keyVersion) +
     moonConstant('PUBLICATION_STORE_INDEX_CONTRACT_VERSION', 'String', publicationIndex.pointedContractVersion)).trimEnd() + '\n');

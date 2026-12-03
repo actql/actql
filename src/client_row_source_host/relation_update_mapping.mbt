@@ -54,12 +54,13 @@ pub fn prepare_row_delete_mapping_from_writes(
 }
 
 ///|
+#derive(Eq)
 priv enum FileMappingKind {
   FileCreate
   FileUpdate
   FileDelete
   FileUpsert
-} derive(Eq)
+}
 
 ///|
 /// Select an insert-capable Mapping for the same original complete File row.
@@ -82,8 +83,8 @@ pub fn prepare_row_file_upsert_mapping(
 ///|
 fn file_tuple_identity_body(fields : Array[String]) -> Json {
   object([
-    ("kind", "tuple".to_json()),
-    ("fields", Json::array(fields.map(field => field.to_json()))),
+    ("kind", Json("tuple")),
+    ("fields", Json::array(fields.map(field => Json(field)))),
   ])
 }
 
@@ -107,7 +108,7 @@ fn relation_file_tuple_key_valid(
 ///|
 fn file_write_key(
   cursor : @decode.Cursor,
-  max_fields : Int,
+  max_fields : Int32,
 ) -> (String, Array[String]?)? {
   if @decode.text(cursor) is Ok(identity) {
     return Some((identity, None))

@@ -47,8 +47,8 @@ pub fn prepare_installed_managed_capture_plan(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  runtime_admission? : Bool = false,
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_capture_plan_owned(
     prepared,
@@ -84,12 +84,12 @@ fn prepare_installed_managed_capture_plan_owned(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  direct_occurrences? : @publication_host.ClientDirectAcquisitionOccurrences? = None,
-  model? : @publication_host.ClientInferPlanGraph? = None,
-  model_graphs? : Array[@publication_host.ClientInferPlanGraph]? = None,
-  runtime_admission? : Bool = false,
-  whole_sources? : Array[ClientInstalledWholeSourceCapacity] = [],
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
+  model~ : @publication_host.ClientInferPlanGraph? = None,
+  model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
+  runtime_admission~ : Bool = false,
+  whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   let identity = @publication_host.prepared_client_identity(prepared)
   if identity.program_definition_cid !=
@@ -509,7 +509,7 @@ pub fn prepared_installed_managed_capture_requirements(
 /// than Native capture. No declaration, query or read token is reconstructed.
 pub fn prepared_installed_managed_capture_acquisition(
   original : ClientInstalledManagedCapturePlan,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> @row_source_host.RowAcquisition? {
   match original.captures.get(occurrence) {
     Some(value) => value.acquisition
@@ -523,7 +523,7 @@ pub fn prepared_installed_managed_capture_acquisition(
 /// read, execution, cleanup or resource authority.
 pub fn prepared_installed_managed_whole_source_capacity(
   original : ClientInstalledManagedCapturePlan,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> ClientInstalledWholeSourceCapacity? {
   original.whole_sources.get(occurrence)
 }
@@ -632,16 +632,13 @@ pub fn open_installed_managed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   if value.source_free_opening || value.source_free_captured is Some(_) {
-    return Err(Managed(AlreadyBound))
+    raise Managed(AlreadyBound)
   }
   guard value.captured_preparation is Some(plan) &&
     plan.configuration is Some(_) &&
@@ -651,19 +648,20 @@ pub fn open_installed_managed_capture_host(
     } else {
       plan.captures.length()
     }) else {
-    return Err(Managed(ForeignOriginal))
+    raise Managed(ForeignOriginal)
   }
   // Bound the snapshot by the retained original occurrence inventory before
   // copying. The subsequent current callback may reenter, not alter this DATA.
   value.source_free_opening = true
-  let result = open_installed_managed_capture_host_owned(
+  defer {
+    value.source_free_opening = false
+  }
+  open_installed_managed_capture_host_owned(
     value,
     prepared,
     request,
     sources.copy(),
   )
-  value.source_free_opening = false
-  result
 }
 
 ///|
@@ -672,18 +670,15 @@ fn open_installed_managed_capture_host_owned(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   guard value.captured_preparation is Some(plan) &&
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, request) else {
-    return Err(Managed(ForeignOriginal))
+    raise Managed(ForeignOriginal)
   }
   let graph = plan.graph
   let first = if !plan.whole_sources.is_empty() {
@@ -698,10 +693,10 @@ fn open_installed_managed_capture_host_owned(
       plan.compute_sequences,
       plan.capacity_plan.admitted_rows,
     ) {
-    return Err(Managed(ForeignOriginal))
+    raise Managed(ForeignOriginal)
   }
   let ledger = match require_installed_managed_run(value) {
-    Err(issue) => return Err(Managed(issue))
+    Err(issue) => raise Managed(issue)
     Ok(ledger) => ledger
   }
   let opened = if !plan.whole_sources.is_empty() {
@@ -710,7 +705,7 @@ fn open_installed_managed_capture_host_owned(
           sources[index],
           source.original,
         ) {
-        return Err(Managed(ForeignOriginal))
+        raise Managed(ForeignOriginal)
       }
     }
     @strategy.open_source_inputs_dag(graph, sources, ledger)
@@ -724,7 +719,7 @@ fn open_installed_managed_capture_host_owned(
     )
   }
   let run = match opened {
-    Err(issue) => return Err(Run(issue))
+    Err(issue) => raise Run(issue)
     Ok(run) => run
   }
   bind_retained_installed_capture_host(value, plan, ledger, run)
@@ -739,23 +734,21 @@ pub fn open_installed_managed_keyed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   lookup : @publication_host.ClientKeyedLookupInput,
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   if value.source_free_opening || value.source_free_captured is Some(_) {
-    return Err(Managed(AlreadyBound))
+    raise Managed(AlreadyBound)
   }
   value.source_free_opening = true
-  let result = open_installed_managed_keyed_capture_host_owned(
+  defer {
+    value.source_free_opening = false
+  }
+  open_installed_managed_keyed_capture_host_owned(
     value, prepared, request, lookup,
   )
-  value.source_free_opening = false
-  result
 }
 
 ///|
@@ -764,28 +757,25 @@ fn open_installed_managed_keyed_capture_host_owned(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   lookup : @publication_host.ClientKeyedLookupInput,
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   let plan = match installed_managed_capture_plan(value, prepared, request) {
-    Err(issue) => return Err(Managed(issue))
+    Err(issue) => raise Managed(issue)
     Ok(plan) => plan
   }
   if !plan.whole_sources.is_empty() || plan.captures.length() != 1 {
-    return Err(Managed(ForeignOriginal))
+    raise Managed(ForeignOriginal)
   }
   let ledger = match require_installed_managed_run(value) {
-    Err(issue) => return Err(Managed(issue))
+    Err(issue) => raise Managed(issue)
     Ok(ledger) => ledger
   }
   let run = match
     @publication_host.open_client_keyed_lookup_dag(prepared, lookup, ledger) {
-    Err(issue) => return Err(Keyed(issue))
+    Err(issue) => raise Keyed(issue)
     Ok(run) => run
   }
   bind_retained_installed_capture_host(value, plan, ledger, run)
@@ -797,34 +787,31 @@ fn bind_retained_installed_capture_host(
   plan : ClientInstalledManagedCapturePlan,
   ledger : @resources.Ledger,
   run : @strategy.CapturedDAG,
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   guard plan.configuration is Some(configuration) else {
     ignore(reject_client_local_run(run))
-    return Err(Configuration)
+    raise Configuration
   }
   value.source_free_captured = Some(run)
   let host = bind_client_local_configuration(run, configuration, 1L, 0L, 0L, 0L)
   match require_installed_managed_run(value) {
     Err(issue) => {
       ignore(reject_client_local_run(run))
-      return Err(Managed(issue))
+      raise Managed(issue)
     }
     Ok(original) =>
       if !physical_equal(original, ledger) {
         ignore(reject_client_local_run(run))
-        return Err(Managed(ForeignOriginal))
+        raise Managed(ForeignOriginal)
       }
   }
   match host {
-    None => Err(Configuration)
-    Some(host) => Ok((host, run, plan.sequences))
+    None => raise Configuration
+    Some(host) => (host, run, plan.sequences)
   }
 }
 
@@ -834,7 +821,7 @@ fn bind_retained_installed_capture_host(
 /// full original declaration; no copied wire/CID can supply this constructor.
 pub fn begin_installed_managed_capture_read(
   value : ClientInstalledManagedRun,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[ClientInstalledSourceRead, ClientInstalledManagedRunIssue] {
   guard value.captured_preparation is Some(plan) &&
     plan.captures.get(occurrence) is Some(capacity) &&
@@ -883,7 +870,7 @@ pub fn installed_managed_capture_publication_geometry_original(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-) -> (@strategy.CheckedDAG, @execution.RetainedRowDecodeLimits, Int, Int)? {
+) -> (@strategy.CheckedDAG, @execution.RetainedRowDecodeLimits, Int32, Int32)? {
   guard installed_managed_preparation_admission_original(
       value, prepared, request,
     )

@@ -254,7 +254,7 @@ fn[C] emit_client_model_provider_binding_body(
 /// No input contract, provider or authority has been admitted by this measure.
 pub fn measure_client_model_provider_binding_construction(
   provider_id : String,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   let writer = @encode.measuring_writer(16384, 256, 8) catch {
     _ => return None
   }

@@ -24,11 +24,12 @@ pub(all) struct NativeLocalModelConfigurationSelection {
 
 ///|
 /// Physical operation identity, independent of opening/current/cleanup outcome.
+#derive(Eq)
 pub(all) enum NativeLocalAdoptionCaptureOperation {
   OpenCapturedAdoption
   ObserveCapturedAdoption
   CloseCapturedAdoption
-} derive(Eq)
+}
 
 ///|
 priv enum NativeLocalAdoptionCaptureOpening {
@@ -77,9 +78,9 @@ fn prepare_local_existing_adoption_capture(
   input : NativeLocalExistingAdoptionInput,
   crypto : @crypto.Library,
   root_opening : NativeLocalAdoptionRootOpening,
-  existing_only? : Bool = true,
-  model_configurations? : Array[NativeLocalModelConfigurationSelection]? = None,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  existing_only~ : Bool = true,
+  model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   // Reuse the existing configuration limit before copying caller-owned DATA.
   // Selection, ordering and all physical validation remain in Adoption itself.
@@ -139,9 +140,9 @@ pub fn prepare_native_local_existing_adoption_capture(
 pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
   input : NativeLocalExistingAdoptionInput,
   crypto : @crypto.Library,
-  diagnostic_ceiling : Int,
-  model_configurations? : Array[NativeLocalModelConfigurationSelection]? = None,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  diagnostic_ceiling : Int32,
+  model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
     input,
@@ -159,9 +160,9 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
 pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
   input : NativeLocalExistingAdoptionInput,
   crypto : @crypto.Library,
-  diagnostic_ceiling : Int,
-  model_configurations? : Array[NativeLocalModelConfigurationSelection]? = None,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  diagnostic_ceiling : Int32,
+  model_configurations~ : Array[NativeLocalModelConfigurationSelection]? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
     input,
@@ -188,13 +189,13 @@ fn NativeLocalAdoptionCapture::reply(
 /// reply allocation. An interruption cannot authorize another physical attempt.
 pub fn NativeLocalAdoptionCapture::open(
   self : NativeLocalAdoptionCapture,
-  product? : NativeLocalProductConfigurationCapture? = None,
-  operator_host? : NativeLocalOperatorHostOriginal? = None,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
-  canonical_journal? : Bool = false,
-  retained_sdk_read? : Bool = false,
-  retained_product? : NativeLocalRetainedProductOpening? = None,
-  initialization? : NativeLocalJournalInitialization = WithOperationCustody,
+  product~ : NativeLocalProductConfigurationCapture? = None,
+  operator_host~ : NativeLocalOperatorHostOriginal? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  canonical_journal~ : Bool = false,
+  retained_sdk_read~ : Bool = false,
+  retained_product~ : NativeLocalRetainedProductOpening? = None,
+  initialization~ : NativeLocalJournalInitialization = WithOperationCustody,
 ) -> NativeLocalAdoptionCaptureReply {
   if self.closing {
     return self.reply(OpenCapturedAdoption, Some(AdoptionCaptureClosed))
@@ -266,9 +267,9 @@ pub fn NativeLocalAdoptionCapture::capture_journal(
   self : NativeLocalAdoptionCapture,
   library : @sqlite.Library,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   let session = match self.journal_capture_session() {
     Err(issue) => return Err(issue)
@@ -317,10 +318,10 @@ pub fn NativeLocalAdoptionCapture::capture_journal_with_original_resources(
   resources : @arena.InstalledArenaLocalHostResources,
   read : @arena.InstalledArenaOriginalRead,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
-  metadata_retained? : Int64 = 0L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
+  metadata_retained~ : Int64 = 0L,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   self.capture_original_journal_resources(
     host,
@@ -346,10 +347,10 @@ pub fn NativeLocalAdoptionCapture::capture_command_journal_with_original_resourc
   resources : @arena.InstalledArenaLocalHostResources,
   read : @arena.InstalledArenaOriginalRead,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
-  metadata_retained? : Int64 = 0L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
+  metadata_retained~ : Int64 = 0L,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   self.capture_original_journal_resources(
     host,
@@ -372,15 +373,15 @@ fn NativeLocalAdoptionCapture::capture_original_journal_resources(
   resources : @arena.InstalledArenaLocalHostResources,
   read : @arena.InstalledArenaOriginalRead,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
   command_preparation_journal : Bool,
   initial_signing : (
     NativeLocalInitialSigningMaterial,
     @host.ClientLocalSigningBootstrapPolicy,
   )?,
-  max_retained_intent_bytes? : Int64 = 67108864L,
-  metadata_retained? : Int64 = 0L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
+  metadata_retained~ : Int64 = 0L,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   let session = match self.journal_capture_session() {
     Err(issue) => return Err(issue)
@@ -415,10 +416,10 @@ pub fn NativeLocalAdoptionCapture::capture_initial_journal_with_original_resourc
   material : NativeLocalInitialSigningMaterial,
   policy : @host.ClientLocalSigningBootstrapPolicy,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
-  metadata_retained? : Int64 = 0L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
+  metadata_retained~ : Int64 = 0L,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   self.capture_original_journal_resources(
     host,
@@ -445,10 +446,10 @@ pub fn NativeLocalAdoptionCapture::capture_initial_command_journal_with_original
   material : NativeLocalInitialSigningMaterial,
   policy : @host.ClientLocalSigningBootstrapPolicy,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
-  metadata_retained? : Int64 = 0L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
+  metadata_retained~ : Int64 = 0L,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   self.capture_original_journal_resources(
     host,
@@ -469,7 +470,7 @@ pub fn NativeLocalAdoptionCapture::capture_initial_command_journal_with_original
 /// handed to the journal, its whole binding check owns current observation.
 pub fn NativeLocalAdoptionCapture::check_current(
   self : NativeLocalAdoptionCapture,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> NativeLocalAdoptionCaptureReply {
   if self.closing {
     return self.reply(ObserveCapturedAdoption, Some(AdoptionCaptureClosed))
@@ -600,7 +601,7 @@ pub fn NativeLocalAdoptionCaptureReply::original_capture(
 ///|
 pub fn NativeLocalAdoptionCaptureReply::operation_tag(
   self : NativeLocalAdoptionCaptureReply,
-) -> Int {
+) -> Int32 {
   match self.operation {
     OpenCapturedAdoption => 1
     ObserveCapturedAdoption => 2
@@ -611,7 +612,7 @@ pub fn NativeLocalAdoptionCaptureReply::operation_tag(
 ///|
 pub fn NativeLocalAdoptionCaptureReply::issue_family(
   self : NativeLocalAdoptionCaptureReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(AdoptionNotOpened) => 1

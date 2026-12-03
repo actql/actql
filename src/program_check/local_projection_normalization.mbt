@@ -4,9 +4,9 @@
 // completion. The encoded canonical body is the existing REL.select params.
 fn local_projection_normalization_entry(
   operation : @relation.CheckedOperation,
-  step : Int,
-  available : Int,
-) -> (LocalSortNormalizationEntry, Int)? {
+  step : Int32,
+  available : Int32,
+) -> (LocalSortNormalizationEntry, Int32)? {
   let key = match @relation.operation(operation) {
     Rename => "rename"
     Drop => "drop"

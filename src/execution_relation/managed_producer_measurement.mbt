@@ -10,8 +10,8 @@ struct ManagedProducerMeasurement {
   live : Array[() -> Bool]
   budget : FixedInputGuardBudget
   initial : FixedInputGuardMeasureLimits
-  max_rows : Int
-  max_value_bytes : Int
+  max_rows : Int32
+  max_value_bytes : Int32
   identity : Ref[Bool]
   mut open : Bool
 }
@@ -21,7 +21,7 @@ struct ManagedProducerMeasurement {
 /// work performed or permission to use unavailable material.
 pub fn managed_producer_measurement_usage(
   producer : ManagedProducerMeasurement,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (
     producer.initial.max_work - producer.budget.work,
     producer.initial.max_bytes - producer.budget.bytes,
@@ -36,10 +36,10 @@ pub fn managed_producer_measurement_usage(
 pub fn[T] prepare_reused_managed_producer_measurement(
   inputs : Array[ManagedProducerRead[T]],
   target : @pipeline.Target,
-  max_rows~ : Int,
-  max_value_bytes~ : Int,
+  max_rows~ : Int32,
+  max_value_bytes~ : Int32,
   limits : FixedInputGuardMeasureLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> Result[ManagedProducerMeasurement, FixedInputGuardIssue] {
   if max_rows < 0 ||
     max_value_bytes < 0 ||
@@ -200,6 +200,6 @@ pub fn managed_output_value_managed_measurement_matches(
 ///|
 pub fn managed_output_value_managed_measurement_usage(
   receipt : ManagedOutputValueReceipt,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   receipt.managed_measurement.map(pair => pair.1)
 }

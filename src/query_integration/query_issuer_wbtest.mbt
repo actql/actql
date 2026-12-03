@@ -24,7 +24,7 @@ fn query_issuer_attempt(
   issuer : @mock.MockQueryIssuer,
   sequence : @query.QuerySequence,
   route : @mock.QueryRealization,
-  rows? : Array[String]? = None,
+  rows~ : Array[String]? = None,
 ) -> @mock.MockQueryAttempt {
   let inputs = match rows {
     Some(rows) => rows.map(input_cursor)
@@ -46,7 +46,7 @@ fn query_issuer_attempt(
 ///|
 fn query_issuer_run(
   attempt : @mock.MockQueryAttempt,
-  retention? : @mock.MockRetentionLimits = query_retention_limits(),
+  retention~ : @mock.MockRetentionLimits = query_retention_limits(),
 ) -> Unit {
   @mock.execute_mock_query(
     attempt,

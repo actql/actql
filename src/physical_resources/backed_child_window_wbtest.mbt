@@ -2,13 +2,13 @@
 // Same Resource originals only. Owner-after-acquisition calls stand in for
 // physical receipts; these cases prove no Native mapping, allocator or ACK.
 fn backed_window_fixture(
-  acquire_window? : ((Int64, Int64) -> Result[Unit, LedgerIssue])? = None,
+  acquire_window~ : ((Int64, Int64) -> Result[Unit, LedgerIssue])? = None,
 ) -> (
   Ledger,
   SharedCapacity,
   SharedAllocation,
-  BackedExecutionLiveProjection[Ref[Int], Ref[Int], Ref[Int]],
-  Ref[Int],
+  BackedExecutionLiveProjection[Ref[Int32], Ref[Int32], Ref[Int32]],
+  Ref[Int32],
   ImportedChildLedger,
   Ledger,
 ) raise {
@@ -24,7 +24,7 @@ fn backed_window_fixture(
   let control = allocate_shared_capacity(capacity, 16L).unwrap()
   let mapped = allocate_shared_capacity(capacity, 64L).unwrap()
   let provider = Ref(1)
-  let region : BackedExecutionRegion[Ref[Int], Ref[Int]] = issue_backed_execution_region(
+  let region : BackedExecutionRegion[Ref[Int32], Ref[Int32]] = issue_backed_execution_region(
     capacity, mapped, provider,
   ).unwrap()
   let child = Ref(2)
@@ -362,7 +362,7 @@ test "same physical owner publishes usable window before any projection or child
   let mapped = allocate_shared_capacity(capacity, 64L).unwrap()
   let provider = Ref(1)
   let child = Ref(2)
-  let region : BackedExecutionRegion[Ref[Int], Ref[Int]] = issue_backed_execution_region(
+  let region : BackedExecutionRegion[Ref[Int32], Ref[Int32]] = issue_backed_execution_region(
     capacity, mapped, provider,
   ).unwrap()
   let ticket = reserve_backed_execution_delegation(

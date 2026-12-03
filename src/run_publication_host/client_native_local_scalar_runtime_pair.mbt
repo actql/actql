@@ -8,6 +8,7 @@ struct ClientNativeLocalScalarRuntimePair {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientNativeLocalScalarRuntimePairIssue {
   UnknownPredecessor
   UnsupportedPlatform
@@ -16,7 +17,7 @@ pub(all) enum ClientNativeLocalScalarRuntimePairIssue {
   InvalidOriginal
   ForeignPreparation
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn scalar_pair_asset(

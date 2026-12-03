@@ -1,11 +1,12 @@
 ///|
 /// Original newly constructed input evidence holdings, not evidence validity,
 /// a Resource grant or physical release. Work counts buffer/container visits.
+#derive(Eq, Debug)
 pub(all) struct InputEvidenceRetainedConstruction {
   extent : @shape.CollectionConstructionExtent
   owned_utf16_units : Int64
   observation_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only the KeySet container is new for singleton_key; its original witness
@@ -82,13 +83,13 @@ pub fn source_ranking_retained_construction(
 ) -> InputEvidenceRetainedConstruction? {
   guard @shape.map_retained_extent(
       1L,
-      original.tuples.capacity().to_int64(),
+      @map_capacity.map_bucket_capacity(original.tuples).to_int64(),
       original.tuples.length().to_int64(),
     )
     is Some(tuples) &&
     @shape.map_retained_extent(
       1L,
-      original.score_aliases.capacity().to_int64(),
+      @map_capacity.map_bucket_capacity(original.score_aliases).to_int64(),
       original.score_aliases.length().to_int64(),
     )
     is Some(scores) &&

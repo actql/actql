@@ -1,6 +1,6 @@
 ///|
 test "ranking publication retains repeated weighted inputs and original producer evidence" {
-  let usages : Array[Int] = []
+  let usages : Array[Int32] = []
   for count in [2, 3, 4] {
     for nested in [false, true] {
       let weights = "[0," + Array::make(count - 1, "1").join(",") + "]"

@@ -5,7 +5,7 @@ priv struct RawTextAdmission {
   cursor : @admitted.RecheckCursor
   workspace : RowWorkspace
   mut value : @admitted.Value?
-  mut remaining : Int
+  mut remaining : Int32
   mut checked : Bool
   mut closed : Bool
 }

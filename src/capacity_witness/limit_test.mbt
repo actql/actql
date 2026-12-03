@@ -2,7 +2,7 @@
 // These synthetic claims test integrity, not source-law applicability.
 
 ///|
-fn limit_graph() -> ArithmeticClaims {
+fn limit_graph() -> @capacity_witness.ArithmeticClaims {
   let witnesses = [
     claim_fixture(
       "{\"dependencies\":[\"sha256:0000000000000000000000000000000000000000000000000000000000000000\"],\"derivation\":{\"op\":\"source\"},\"law_id\":\"actql.host.relation-output\",\"role\":\"host_ceiling\",\"source\":{\"field\":\"max_relation_output_rows\",\"kind\":\"host_policy\",\"policy_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\"},\"unit\":\"rows\",\"value\":10,\"version\":\"actql-bound-witness/0.1\",\"witness_cid\":\"sha256:ca296c391c5862917005095a829bfb4190135299746162feb97c112217ecfe2d\"}",
@@ -21,11 +21,14 @@ fn limit_graph() -> ArithmeticClaims {
       "sha256:5ada0d8a4950d707fbae104e63609c487782dc6799018b3cdf09ab04afdf2895",
     ),
   ]
-  check_arithmetic_claims(witnesses, { max_witnesses: 4, max_references: 4, }).unwrap()
+  @capacity_witness.check_arithmetic_claims(witnesses, {
+    max_witnesses: 4,
+    max_references: 4,
+  }).unwrap()
 }
 
 ///|
-fn limit_caps() -> LimitLimits {
+fn limit_caps() -> @capacity_witness.LimitLimits {
   { max_bytes: 10000, max_nodes: 200, max_depth: 10, max_candidates: 10, }
 }
 
@@ -78,44 +81,71 @@ test "canonical limit claims retain candidate occurrences and recomputed minima"
   ]
   for (body, id, maximum, n, binding) in cases {
     let bytes = @utf8.encode(body)
-    let v = admit_limit(bytes, id, claims, limit_caps()).unwrap()
-    assert_true(physical_equal(limit_claims(v), claims))
-    assert_eq(limit_cid(v), id)
-    assert_eq(limit_subject(v), "stage.s.output")
+    let v = @capacity_witness.admit_limit(bytes, id, claims, limit_caps()).unwrap()
+    assert_true(physical_equal(@capacity_witness.limit_claims(v), claims))
+    assert_eq(@capacity_witness.limit_cid(v), id)
+    assert_eq(@capacity_witness.limit_subject(v), "stage.s.output")
     let writer = @encode.writer(10000, 200, 10)
-    emit_limit(v, writer)
+    @capacity_witness.emit_limit(v, writer)
     assert_eq(@encode.finish(writer), body)
-    assert_eq(@arithmetic.minimum_value(limit_minimum(v)), maximum)
-    assert_eq(@arithmetic.minimum_guard_binding(limit_minimum(v)), binding)
-    assert_eq(@arithmetic.minimum_candidate_count(limit_minimum(v)), n)
+    assert_eq(
+      @arithmetic.minimum_value(@capacity_witness.limit_minimum(v)),
+      maximum,
+    )
+    assert_eq(
+      @arithmetic.minimum_guard_binding(@capacity_witness.limit_minimum(v)),
+      binding,
+    )
+    assert_eq(
+      @arithmetic.minimum_candidate_count(@capacity_witness.limit_minimum(v)),
+      n,
+    )
     let exact = {
       ..limit_caps(),
       max_bytes: bytes.length(),
       max_candidates: n,
     }
-    assert_true(admit_limit(bytes, id, claims, exact) is Ok(_))
+    assert_true(
+      @capacity_witness.admit_limit(bytes, id, claims, exact) is Ok(_),
+    )
     assert_eq(
-      admit_limit(bytes, id, claims, { ..exact, max_bytes: bytes.length() - 1, }).unwrap_err(),
+      @capacity_witness.admit_limit(bytes, id, claims, {
+        ..exact,
+        max_bytes: bytes.length() - 1,
+      }).unwrap_err(),
       BudgetExceeded,
     )
     assert_eq(
-      admit_limit(bytes, id, claims, { ..exact, max_candidates: n - 1, }).unwrap_err(),
+      @capacity_witness.admit_limit(bytes, id, claims, {
+        ..exact,
+        max_candidates: n - 1,
+      }).unwrap_err(),
       BudgetExceeded,
     )
     assert_eq(
-      admit_limit(@utf8.encode(" " + body), id, claims, limit_caps()).unwrap_err(),
+      @capacity_witness.admit_limit(
+        @utf8.encode(" " + body),
+        id,
+        claims,
+        limit_caps(),
+      ).unwrap_err(),
       NoncanonicalArtifact,
     )
     assert_eq(
-      admit_limit(bytes, "sha256:" + "0".repeat(64), claims, limit_caps()).unwrap_err(),
+      @capacity_witness.admit_limit(
+        bytes,
+        "sha256:" + "0".repeat(64),
+        claims,
+        limit_caps(),
+      ).unwrap_err(),
       IdentityMismatch,
     )
-    let empty = check_arithmetic_claims([], {
+    let empty = @capacity_witness.check_arithmetic_claims([], {
       max_witnesses: 0,
       max_references: 0,
     }).unwrap()
     assert_eq(
-      admit_limit(bytes, id, empty, limit_caps()).unwrap_err(),
+      @capacity_witness.admit_limit(bytes, id, empty, limit_caps()).unwrap_err(),
       InvalidWitness,
     )
   }
@@ -180,7 +210,13 @@ test "self-consistent limit hashes cannot hide invalid claims or repaired bodies
       ),
     ] {
     assert_true(
-      admit_limit(@utf8.encode(body), id, claims, limit_caps()) is Err(_),
+      @capacity_witness.admit_limit(
+        @utf8.encode(body),
+        id,
+        claims,
+        limit_caps(),
+      )
+      is Err(_),
     )
   }
 }

@@ -17,7 +17,7 @@ fn row_presence_cursor(text : String) -> @decode.Cursor {
 
 ///|
 fn row_presence_owner(
-  conditional? : Bool = true,
+  conditional~ : Bool = true,
 ) -> (@lower.BoundPrepared, @schema.Schema) {
   let schema = @schema.from_presence_fields(
     [

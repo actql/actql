@@ -1,18 +1,21 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct DemandLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_links : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_links : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DemandIssue {
   InvalidLimits
   BudgetExceeded
   InvalidNode
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DemandTestKind {
   IsTrue
   NotTrue
@@ -21,51 +24,53 @@ pub(all) enum DemandTestKind {
   // simple CASE's already evaluated selector in the same frame.
   CaseMatch
   CaseNoMatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// A test of an already evaluated node in the same expression frame.
+#derive(Eq, Debug)
 pub struct DemandTest {
-  node_index : Int
+  node_index : Int32
   kind : DemandTestKind
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DemandUsage {
-  work : Int
-  text_bytes : Int
-  links : Int
-} derive(Eq, Debug)
+  work : Int32
+  text_bytes : Int32
+  links : Int32
+}
 
 ///|
 priv struct DemandAddress {
-  parent : Int?
+  parent : Int32?
   segment : @decode.PathSegment?
-  bytes : Int
+  bytes : Int32
 }
 
 ///|
 priv struct DemandLink {
-  previous : Int?
+  previous : Int32?
   condition : DemandTest
-  count : Int
+  count : Int32
 }
 
 ///|
 struct DemandPaths {
   expression : TypedExpression
   addresses : Array[DemandAddress]
-  positions : Array[Int?]
+  positions : Array[Int32?]
   conditions : Array[DemandLink]
-  heads : Array[Int?]
+  heads : Array[Int32?]
   usage : DemandUsage
 }
 
 ///|
 priv struct DemandBudget {
-  mut work : Int
-  mut text : Int
-  mut links : Int
+  mut work : Int32
+  mut text : Int32
+  mut links : Int32
 }
 
 ///|
@@ -74,7 +79,7 @@ priv suberror DemandStop {
 }
 
 ///|
-fn demand_spend(b : DemandBudget, n : Int) -> Unit raise DemandStop {
+fn demand_spend(b : DemandBudget, n : Int32) -> Unit raise DemandStop {
   if n > b.work {
     raise DemandStop(BudgetExceeded)
   }
@@ -93,10 +98,10 @@ fn demand_link(b : DemandBudget) -> Unit raise DemandStop {
 ///|
 fn demand_address(
   addresses : Array[DemandAddress],
-  parent : Int,
+  parent : Int32,
   segment : @decode.PathSegment,
   b : DemandBudget,
-) -> Int raise DemandStop {
+) -> Int32 raise DemandStop {
   demand_link(b)
   let name = match segment {
     Key(name) => name
@@ -137,11 +142,11 @@ fn demand_address(
 ///|
 fn demand_append(
   conditions : Array[DemandLink],
-  previous : Int?,
-  node_index : Int,
+  previous : Int32?,
+  node_index : Int32,
   kind : DemandTestKind,
   b : DemandBudget,
-) -> Int raise DemandStop {
+) -> Int32 raise DemandStop {
   demand_link(b)
   let count = match previous {
     Some(i) => conditions[i].count + 1
@@ -171,9 +176,9 @@ pub fn derive_demands(
     let n = node_count(expression)
     demand_spend(b, n)
     demand_spend(b, n)
-    let positions : Array[Int?] = Array::make(n, None)
-    let heads : Array[Int?] = Array::make(n, None)
-    let by_source : Map[Int, Int] = Map([])
+    let positions : Array[Int32?] = Array::make(n, None)
+    let heads : Array[Int32?] = Array::make(n, None)
+    let by_source : Map[Int32, Int32] = Map([])
     let root = @syntax.tree(expression.expression)
     for i in 0..<n {
       demand_spend(b, 1)
@@ -185,7 +190,7 @@ pub fn derive_demands(
     let addresses : Array[DemandAddress] = [
       { parent: None, segment: None, bytes: 0, },
     ]
-    let pending : Array[(@decode.Cursor, Int)] = [(root, 0)]
+    let pending : Array[(@decode.Cursor, Int32)] = [(root, 0)]
     while pending.pop() is Some((cursor, address)) {
       demand_spend(b, 1)
       if by_source.get(@decode.tree_index(root, cursor).unwrap()) is Some(i) {
@@ -300,8 +305,8 @@ pub fn demand_usage(v : DemandPaths) -> DemandUsage {
 /// Return a detached outer-to-inner test list, bounded before allocation.
 pub fn demand_tests(
   v : DemandPaths,
-  node : Int,
-  max_tests~ : Int,
+  node : Int32,
+  max_tests~ : Int32,
 ) -> Result[Array[DemandTest], DemandIssue] {
   if max_tests < 0 {
     return Err(InvalidLimits)
@@ -336,8 +341,8 @@ pub fn demand_tests(
 /// An implicit CASE ELSE has no source occurrence and returns None.
 pub fn demand_pointer(
   v : DemandPaths,
-  node : Int,
-  max_bytes~ : Int,
+  node : Int32,
+  max_bytes~ : Int32,
 ) -> Result[String?, DemandIssue] {
   if max_bytes < 0 {
     return Err(InvalidLimits)

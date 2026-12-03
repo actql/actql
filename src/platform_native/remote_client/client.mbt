@@ -5,14 +5,14 @@ pub(all) enum NativeRemoteClientIssue {
   Http(@http.NativeHttpIssue)
   Journal(@journal.NativeRemoteJournalIssue)
   Protocol(@remote.DispatchIssue)
-  HttpStatus(Int)
+  HttpStatus(Int32)
   InvalidUtf8
   OutputReportRefused(String)
   EffectCheckpointRefused(String)
   NotAuthorized
   OutcomeUnknownPersistence(
     @journal.NativeRemoteJournalIssue,
-    NativeRemoteClientIssue
+    NativeRemoteClientIssue,
   )
 }
 
@@ -56,7 +56,7 @@ pub fn remote_dispatch_authorized(
 // Used by the Native transport; non-Native targets expose only refusal stubs.
 #warnings("-unused_value")
 fn admit_bundle_custody_report_reply(
-  status : Int,
+  status : Int32,
   text : String,
   delivery : @remote.RemotePollBundleCustody,
   response : @bundle.RemoteBundleCustodyResponse,

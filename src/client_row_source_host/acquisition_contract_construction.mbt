@@ -1,13 +1,13 @@
 ///|
 // These are the existing original admission limits, shared by admission and
 // its constructor inventory. They are not caller capacity or new restrictions.
-let row_contract_nodes : Int = 10000
+let row_contract_nodes : Int32 = 10000
 
 ///|
-let row_contract_depth : Int = 100
+let row_contract_depth : Int32 = 100
 
 ///|
-let row_contract_input_utf16 : Int = 100000
+let row_contract_input_utf16 : Int32 = 100000
 
 ///|
 // from_json input UTF16 and the later cumulative canonical UTF8/node writer
@@ -84,8 +84,8 @@ fn row_contract_raw_json_shape(
 /// backing and the original synchronous hashing writer remain independent.
 /// No protocol is parsed, admitted, issued or replaced by this quantity DATA.
 pub fn row_acquisition_contracts_construction_capacity(
-  query_units : Int,
-  evidence_units : Int,
+  query_units : Int32,
+  evidence_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   if query_units < 0 || evidence_units < 0 {
     return None
@@ -94,8 +94,8 @@ pub fn row_acquisition_contracts_construction_capacity(
   // Each parser may refuse before producing even a root. Keep both fixed
   // contexts and their literal/number builder backing, including empty input.
   let raw_nodes = Int64::max(2L, raw_units)
-  let canonical_nodes = Int::min(query_units, row_contract_nodes).to_int64() +
-    Int::min(evidence_units, row_contract_nodes).to_int64()
+  let canonical_nodes = Int32::min(query_units, row_contract_nodes).to_int64() +
+    Int32::min(evidence_units, row_contract_nodes).to_int64()
   let text_units = Int64::min(
     raw_units,
     2L * row_contract_input_utf16.to_int64(),
@@ -133,7 +133,10 @@ pub fn row_acquisition_contracts_construction_capacity(
     is Some(controls) &&
     @canonical.nfc_lf_retained_output_units(text_units) is Some(keys) &&
     @canonical.nfc_lf_construction_scratch_extent(
-      Int::min(Int::max(query_units, evidence_units), row_contract_input_utf16),
+      Int32::min(
+        Int32::max(query_units, evidence_units),
+        row_contract_input_utf16,
+      ),
     )
     is Some(normalization) &&
     @encode.hash_writer_construction_inventory(

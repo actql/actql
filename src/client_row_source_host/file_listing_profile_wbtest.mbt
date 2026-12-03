@@ -4,7 +4,7 @@
 // not a fabricated facts CID or a test-only resolver.
 fn listing_profile_fixture(
   maximum : Int64?,
-  examined? : Int64? = None,
+  examined~ : Int64? = None,
 ) -> @environment.FileListProfile raise {
   let fields : Json = {
     "resource": {

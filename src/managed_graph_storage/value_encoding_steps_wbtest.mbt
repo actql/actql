@@ -10,8 +10,8 @@ fn encoded_fixture_value() -> @value.CheckedValue {
 ///|
 fn complete_value_encoding(
   value : ValueEncoding,
-  quantum : Int,
-) -> Result[(String, Int, Int, Int), Issue] raise {
+  quantum : Int32,
+) -> Result[(String, Int32, Int32, Int32), Issue] raise {
   let mut total = 0
   for _ in 0..<1000 {
     let poll = advance_value_encoding(value, quantum)

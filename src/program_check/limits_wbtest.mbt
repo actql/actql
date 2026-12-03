@@ -1,5 +1,5 @@
 ///|
-fn source_limits_fixture(stage_count : Int) -> SourceLimits {
+fn source_limits_fixture(stage_count : Int32) -> SourceLimits {
   {
     topology: {
       max_stages: stage_count,

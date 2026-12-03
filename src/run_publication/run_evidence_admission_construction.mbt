@@ -2,6 +2,7 @@
 /// Constructor quantities for ONE bounded admit_run_evidence_value call.
 /// This is DATA in the existing preparation units, not capacity or authority.
 /// The caller separately retains its input and prices these original units.
+#derive(Eq, Debug)
 pub(all) struct RunEvidenceAdmissionConstruction {
   retained : @shape.CollectionConstructionExtent
   retained_utf16_units : Int64
@@ -10,7 +11,7 @@ pub(all) struct RunEvidenceAdmissionConstruction {
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Actual nonpreserving parse_contract_wire, generated shape, complete and
@@ -18,9 +19,9 @@ pub(all) struct RunEvidenceAdmissionConstruction {
 /// the supplied wire, not merely a policy ceiling on a larger supplied value.
 /// Both canonical forests and both serializer stacks are summed deliberately.
 pub fn run_evidence_admission_construction_inventory(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> RunEvidenceAdmissionConstruction? {
   // This closed inventory serves the unchanged saved-evidence reader limits.
   // Refusal here does not change that reader's syntax or admission limits.
@@ -40,9 +41,9 @@ pub fn run_evidence_admission_construction_inventory(
 /// existing settlement reader admits up to 1 MiB, 100,000 nodes and depth 100.
 /// Its preserving byte parser and canonical conversion keep exact data keys.
 pub fn model_capture_bundle_read_construction_inventory(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> RunEvidenceAdmissionConstruction? {
   if bytes < 1 ||
     bytes > 1048576 ||
@@ -74,10 +75,10 @@ pub fn model_capture_bundle_read_construction_inventory(
 
 ///|
 fn run_evidence_admission_construction_for_bounds(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  data_keys? : Bool = false,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  data_keys~ : Bool = false,
 ) -> RunEvidenceAdmissionConstruction? {
   let parser = if data_keys {
     @decode.preserving_json_parser_construction_inventory(bytes, nodes, depth)
@@ -139,7 +140,7 @@ fn run_evidence_admission_construction_for_bounds(
     retained_utf16_units: conversion.retained_utf16_units +
     (if data_keys { 2L } else { 1L }) * bytes.to_int64() +
     71L +
-    Int::max("prepared_invocation".length(), "run_authorization".length()).to_int64(),
+    Int32::max("prepared_invocation".length(), "run_authorization".length()).to_int64(),
     record_headers: parser.record_headers +
     2L * canonical.record_headers +
     validation.record_headers +

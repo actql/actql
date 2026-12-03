@@ -6,43 +6,45 @@ priv type NativeExecutorSlotAnchor
 ///|
 #borrow(path)
 extern "C" fn scoped_anchor_open_ffi(
-  descriptor : Int,
+  descriptor : Int32,
   path : Bytes,
-  length : Int,
+  length : Int32,
 ) -> NativeExecutorSlotAnchor = "actql_executor_slot_anchor_open"
 
 ///|
 #borrow(anchor)
 extern "C" fn scoped_anchor_status_ffi(
   anchor : NativeExecutorSlotAnchor,
-) -> Int = "actql_executor_slot_anchor_status"
+) -> Int32 = "actql_executor_slot_anchor_status"
 
 ///|
 #borrow(anchor)
 extern "C" fn scoped_anchor_thread_ffi(
   anchor : NativeExecutorSlotAnchor,
-) -> Int = "actql_executor_slot_anchor_thread_current"
+) -> Int32 = "actql_executor_slot_anchor_thread_current"
 
 ///|
 #borrow(anchor, path)
 extern "C" fn scoped_anchor_current_ffi(
   anchor : NativeExecutorSlotAnchor,
   path : Bytes,
-  length : Int,
-  require_pin : Int,
-) -> Int = "actql_executor_slot_anchor_current"
+  length : Int32,
+  require_pin : Int32,
+) -> Int32 = "actql_executor_slot_anchor_current"
 
 ///|
 #borrow(anchor, path)
 extern "C" fn scoped_anchor_pin_ffi(
   anchor : NativeExecutorSlotAnchor,
   path : Bytes,
-  length : Int,
-) -> Int = "actql_executor_slot_anchor_pin"
+  length : Int32,
+) -> Int32 = "actql_executor_slot_anchor_pin"
 
 ///|
 #borrow(anchor)
-extern "C" fn scoped_anchor_close_ffi(anchor : NativeExecutorSlotAnchor) -> Int = "actql_executor_slot_anchor_close"
+extern "C" fn scoped_anchor_close_ffi(
+  anchor : NativeExecutorSlotAnchor,
+) -> Int32 = "actql_executor_slot_anchor_close"
 
 ///|
 // This is process/slot custody, not permission, capacity, a Store ACK or a
@@ -57,8 +59,8 @@ struct NativeScopedExecutorHolder {
   mut channel : NativeHolderChannel?
   mut duplex : NativeScopedDuplexTransport?
   mut child_launch : NativeScopedDuplexChildLaunch?
-  mut input : Int
-  mut output : Int
+  mut input : Int32
+  mut output : Int32
   mut partial_close_unknown : Bool
   mut parent_close_unknown : Bool
   mut stop : NativeScopedExecutorStop?
@@ -84,7 +86,7 @@ struct NativeScopedExecutorStop {
 }
 
 ///|
-fn scoped_slot_issue(status : Int) -> NativeExecutorSlotIssue {
+fn scoped_slot_issue(status : Int32) -> NativeExecutorSlotIssue {
   match status {
     1 => Busy
     2 => Replaced

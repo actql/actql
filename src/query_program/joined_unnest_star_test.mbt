@@ -1,5 +1,5 @@
 ///|
-fn joined_unnest_star_seed(name? : String = "parents") -> String {
+fn joined_unnest_star_seed(name~ : String = "parents") -> String {
   (
     #|{"values":{"schema":{"id":{"type":"number","nullable":false},"items":{"type":"array","nullable":true,"max_items":3,"items":{"type":"object","nullable":true,"fields":{"code":{"type":"number","nullable":false},"label":{"type":"string","nullable":true}}}}},"rows":[{"id":2,"items":[{"code":20,"label":null},null,{"code":20,"label":null}]},{"id":1,"items":[{"code":10,"label":"a"}]},{"id":3,"items":[]},{"id":4,"items":null}]},"as":"
   ) +
@@ -15,7 +15,7 @@ test "joined star uses the current ARRAY while preserving its original range" {
       " |> CROSS JOIN UNNEST(p.items) e WITH OFFSET position |> SELECT p.id, e.*, position |> ORDER BY p.id, position",
       " |> CROSS JOIN UNNEST(items) e WITH OFFSET position |> SELECT * |> ORDER BY id, position",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(head + tail, syntax_limits()).unwrap(),
       joined_unnest_star_context(),
       construction_limits(),
@@ -26,7 +26,7 @@ test "joined star uses the current ARRAY while preserving its original range" {
     )
   }
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         head + " |> CROSS JOIN UNNEST(items) e |> SELECT e.*",
         syntax_limits(),
@@ -51,7 +51,7 @@ test "joined correlated star preserves exact type scope and work refusals" {
         1,
       ),
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits()).unwrap(),
       joined_unnest_star_context(),
       construction_limits(),
@@ -76,7 +76,7 @@ test "joined correlated star preserves exact type scope and work refusals" {
     is Err({ issue: Syntax(_), span: Some(_), }),
   )
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         "SELECT e.* FROM parents p JOIN keys k ON p.id = k.key MAX_OUTPUT_ROWS 4 CROSS JOIN UNNEST(p.items) e",
         syntax_limits(),
@@ -89,7 +89,7 @@ test "joined correlated star preserves exact type scope and work refusals" {
 }
 
 ///|
-fn joined_unnest_star_keys(name? : String = "keys") -> String {
+fn joined_unnest_star_keys(name~ : String = "keys") -> String {
   (
     #|{"values":{"schema":{"key":{"type":"number","nullable":false}},"rows":[{"key":1},{"key":2},{"key":3},{"key":4}]},"as":"
   ) +
@@ -98,7 +98,7 @@ fn joined_unnest_star_keys(name? : String = "keys") -> String {
 }
 
 ///|
-fn joined_unnest_star_context() -> Context {
+fn joined_unnest_star_context() -> @query_program.Context {
   {
     ..fixture_context(),
     inputs: [
@@ -170,7 +170,7 @@ test "joined correlated star obtains the child scope from actual JOIN output" {
       "FROM parents p |> JOIN keys k ON p.id = k.key MAX_OUTPUT_ROWS 4 |> CROSS JOIN UNNEST(p.items) e WITH OFFSET position |> SELECT p.id, e.*, position |> ORDER BY p.id, position",
     ] {
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(text, syntax_limits()).unwrap(),
         joined_unnest_star_context(),
         construction_limits(),
@@ -202,7 +202,7 @@ test "joined ordinary range accepts quoted parenthesized property correlation" {
     Err(diagnostic) => fail(@debug.to_string(diagnostic))
   }
   let actual = match
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       joined_unnest_star_context(),
       construction_limits(),

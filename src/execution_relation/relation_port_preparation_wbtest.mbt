@@ -109,7 +109,7 @@ test "Cross Join output name admission starts before its one-short resume refusa
 
 ///|
 fn binary_port_fixture(
-  kind : Int,
+  kind : Int32,
 ) -> (@bounded.Control, BinaryOutputFixture, Array[ProducerRead]) raise {
   match kind {
     0 => {
@@ -144,7 +144,7 @@ fn binary_port_cursor(value : BinaryOutputFixture) -> TrustedOutputPreparation? 
 }
 
 ///|
-fn binary_port_usage(value : BinaryOutputFixture) -> (Int, Int, Int) {
+fn binary_port_usage(value : BinaryOutputFixture) -> (Int32, Int32, Int32) {
   match value {
     Append(value) =>
       (
@@ -170,7 +170,7 @@ fn binary_port_usage(value : BinaryOutputFixture) -> (Int, Int, Int) {
 ///|
 fn advance_binary_port_fixture(
   value : BinaryOutputFixture,
-  quantum : Int,
+  quantum : Int32,
 ) -> (CompletedOutput?, Int64) raise {
   match value {
     Append(value) =>
@@ -213,7 +213,7 @@ fn finish_binary_port_fixture(value : BinaryOutputFixture) -> Int64 raise {
 ///|
 test "binary completion names preserve exact bytes logical charges and order across quanta" {
   for kind in 0..<6 {
-    let mut usage : (Int, Int, Int)? = None
+    let mut usage : (Int32, Int32, Int32)? = None
     let mut total_work : Int64? = None
     for quantum in [1, 7, 256] {
       let (_, execution, reads) = binary_port_fixture(kind)
@@ -314,7 +314,7 @@ test "binary completion port stops within each name phase before input scan" {
 test "Values completion Unicode admission preserves exact bytes and logical charges" {
   // values_0 twice (16), id (2), and 256 ASCII plus emoji (260): 278.
   let name = "x".repeat(256) + "😀"
-  let mut usage : (Int, Int)? = None
+  let mut usage : (Int32, Int32)? = None
   let mut total_work : Int64? = None
   for quantum in [1, 7, 256] {
     let (_, started) = bounded_values_fixture(

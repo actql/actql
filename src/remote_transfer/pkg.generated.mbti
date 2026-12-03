@@ -9,9 +9,9 @@ import {
 // Values
 pub fn admit_destination_receipt_json(String, RemoteTransferRequest, String) -> Result[RemoteTransferDestinationReceipt, RemoteTransferIssue]
 
-pub fn admit_durable_remote_transfer_record(Bytes, Int, Int, Int64) -> Result[DurableRemoteTransferRecord, RemoteTransferIssue]
+pub fn admit_durable_remote_transfer_record(Bytes, Int32, Int32, Int64) -> Result[DurableRemoteTransferRecord, RemoteTransferIssue]
 
-pub fn admit_durable_remote_transfer_store_use_record(Bytes, Int, Int, Int64) -> Result[DurableRemoteTransferStoreUseRecord, RemoteTransferIssue]
+pub fn admit_durable_remote_transfer_store_use_record(Bytes, Int32, Int32, Int64) -> Result[DurableRemoteTransferStoreUseRecord, RemoteTransferIssue]
 
 pub fn admit_remote_transfer_reply_json(String, RemoteTransferRequest) -> Result[RemoteTransferRecord, RemoteTransferIssue]
 
@@ -21,11 +21,11 @@ pub fn admit_remote_transfer_store_use_cancellation_reply_json(String, RemoteTra
 
 pub fn admit_remote_transfer_store_use_reply_json(String, RemoteTransferRequest, String, RemoteTransferStoreUseReplyKind) -> Result[RemoteTransferStoreUseReply, RemoteTransferIssue]
 
-pub fn admit_request(String, String, RemoteTransferRoute, String, Int, String, Int, String, @physical_manifest.PhysicalManifest, Int64, Int64, String, String, String, String) -> Result[RemoteTransferRequest, RemoteTransferIssue]
+pub fn admit_request(String, String, RemoteTransferRoute, String, Int32, String, Int32, String, @physical_manifest.PhysicalManifest, Int64, Int64, String, String, String, String) -> Result[RemoteTransferRequest, RemoteTransferIssue]
 
-pub fn admit_request_json(String, String, String, String, Int, Int, Int64) -> Result[RemoteTransferRequest, RemoteTransferIssue]
+pub fn admit_request_json(String, String, String, String, Int32, Int32, Int64) -> Result[RemoteTransferRequest, RemoteTransferIssue]
 
-pub fn admit_transfer_admission_envelope_json(String, String, String, Int, Int, Int64) -> Result[RemoteTransferRequest, RemoteTransferIssue]
+pub fn admit_transfer_admission_envelope_json(String, String, String, Int32, Int32, Int64) -> Result[RemoteTransferRequest, RemoteTransferIssue]
 
 pub fn commit_store_use_transition(RemoteTransferStoreUseTransition, Bool) -> Result[RemoteTransferStoreUseRecord, RemoteTransferIssue]
 
@@ -49,13 +49,13 @@ pub fn durable_remote_transfer_record_json(DurableRemoteTransferRecord) -> Strin
 
 pub fn durable_remote_transfer_record_request_identity(DurableRemoteTransferRecord) -> String
 
-pub fn durable_remote_transfer_record_revision(DurableRemoteTransferRecord) -> Int
+pub fn durable_remote_transfer_record_revision(DurableRemoteTransferRecord) -> Int32
 
 pub fn durable_remote_transfer_store_use_identity(DurableRemoteTransferStoreUseRecord) -> String
 
 pub fn durable_remote_transfer_store_use_json(DurableRemoteTransferStoreUseRecord) -> String
 
-pub fn durable_remote_transfer_store_use_revision(DurableRemoteTransferStoreUseRecord) -> Int
+pub fn durable_remote_transfer_store_use_revision(DurableRemoteTransferStoreUseRecord) -> Int32
 
 pub fn open_record(RemoteTransferRequest) -> RemoteTransferRecord
 
@@ -69,7 +69,7 @@ pub fn prepare_destination_receipt(RemoteTransferRequest, String) -> Result[Remo
 
 pub fn prepare_failure(RemoteTransferRecord, Bool, Bool) -> Result[RemoteTransferTransition, RemoteTransferIssue]
 
-pub fn prepare_request(String, String, RemoteTransferRoute, String, Int, String, Int, String, @physical_manifest.PhysicalManifest, Int64, Int64, String, String, String) -> Result[RemoteTransferRequest, RemoteTransferIssue]
+pub fn prepare_request(String, String, RemoteTransferRoute, String, Int32, String, Int32, String, @physical_manifest.PhysicalManifest, Int64, Int64, String, String, String) -> Result[RemoteTransferRequest, RemoteTransferIssue]
 
 pub fn prepare_source_settled(RemoteTransferRecord, Bool, Bool) -> Result[RemoteTransferTransition, RemoteTransferIssue]
 
@@ -83,7 +83,7 @@ pub fn prepare_store_use_complete(RemoteTransferStoreUseRecord, RemoteTransferDe
 
 pub fn prepare_store_use_failure(RemoteTransferStoreUseRecord, Bool) -> Result[RemoteTransferStoreUseTransition, RemoteTransferIssue]
 
-pub fn prepare_store_use_progress(RemoteTransferStoreUseRecord, Int, Int64) -> Result[RemoteTransferStoreUseTransition, RemoteTransferIssue]
+pub fn prepare_store_use_progress(RemoteTransferStoreUseRecord, Int32, Int64) -> Result[RemoteTransferStoreUseTransition, RemoteTransferIssue]
 
 pub fn prepare_store_use_start(RemoteTransferStoreUseRecord) -> Result[RemoteTransferStoreUseTransition, RemoteTransferIssue]
 
@@ -93,19 +93,19 @@ pub fn prepare_unknown(RemoteTransferRecord) -> Result[RemoteTransferTransition,
 
 pub fn record_is_destination_committed(RemoteTransferRecord) -> Bool
 
-pub fn record_projection(RemoteTransferRecord) -> Array[Int]
+pub fn record_projection(RemoteTransferRecord) -> Array[Int32]
 
 pub fn record_request(RemoteTransferRecord) -> RemoteTransferRequest
 
 pub fn record_request_identity(RemoteTransferRecord) -> String
 
-pub fn record_revision(RemoteTransferRecord) -> Int
+pub fn record_revision(RemoteTransferRecord) -> Int32
 
 pub fn remote_transfer_record_durable_json(RemoteTransferRecord) -> Result[String, RemoteTransferIssue]
 
 pub fn remote_transfer_reply_json(RemoteTransferRecord) -> Result[String, RemoteTransferIssue]
 
-pub fn remote_transfer_store_upload_reply_json(RemoteTransferRequest, RemoteTransferStoreUploadReplyKind, Int, Bool) -> Result[String, RemoteTransferIssue]
+pub fn remote_transfer_store_upload_reply_json(RemoteTransferRequest, RemoteTransferStoreUploadReplyKind, Int32, Bool) -> Result[String, RemoteTransferIssue]
 
 pub fn remote_transfer_store_upload_reply_projection(RemoteTransferStoreUploadReply) -> Array[String]
 
@@ -121,13 +121,13 @@ pub fn remote_transfer_store_use_reply_projection(RemoteTransferStoreUseReply) -
 
 pub fn remote_transfer_store_use_transition_durable_json(RemoteTransferStoreUseTransition) -> Result[String, RemoteTransferIssue]
 
-pub fn remote_transfer_store_use_transition_expected_revision(RemoteTransferStoreUseTransition) -> Int
+pub fn remote_transfer_store_use_transition_expected_revision(RemoteTransferStoreUseTransition) -> Int32
 
 pub fn remote_transfer_store_use_transition_journal_identity(RemoteTransferStoreUseTransition) -> String
 
 pub fn remote_transfer_transition_durable_json(RemoteTransferTransition) -> Result[String, RemoteTransferIssue]
 
-pub fn remote_transfer_transition_expected_revision(RemoteTransferTransition) -> Int
+pub fn remote_transfer_transition_expected_revision(RemoteTransferTransition) -> Int32
 
 pub fn remote_transfer_transition_journal_identity(RemoteTransferTransition) -> Result[String, RemoteTransferIssue]
 
@@ -137,9 +137,13 @@ pub fn request_active_at(RemoteTransferRequest, Int64) -> Bool
 
 pub fn request_chunk_byte_lengths(RemoteTransferRequest) -> Array[Int64]
 
+pub fn request_chunk_byte_lengths_fixed(RemoteTransferRequest) -> FixedArray[Int64]
+
 pub fn request_chunk_cids(RemoteTransferRequest) -> Array[String]
 
-pub fn request_chunk_row_counts(RemoteTransferRequest) -> Array[Int]
+pub fn request_chunk_cids_fixed(RemoteTransferRequest) -> FixedArray[String]
+
+pub fn request_chunk_row_counts(RemoteTransferRequest) -> Array[Int32]
 
 pub fn request_cid(RemoteTransferRequest) -> String
 
@@ -159,7 +163,7 @@ pub fn request_projection(RemoteTransferRequest) -> Array[String]
 
 pub fn request_route(RemoteTransferRequest) -> RemoteTransferRoute
 
-pub fn request_row_count(RemoteTransferRequest) -> Int
+pub fn request_row_count(RemoteTransferRequest) -> Int32
 
 pub fn request_schema_contract_cid(RemoteTransferRequest) -> String
 
@@ -169,9 +173,9 @@ pub fn restore_durable_remote_transfer_record(DurableRemoteTransferRecord) -> Re
 
 pub fn restore_durable_remote_transfer_store_use_record(DurableRemoteTransferStoreUseRecord) -> Result[RemoteTransferStoreUseRecord, RemoteTransferIssue]
 
-pub fn restore_record(RemoteTransferRequest, Array[Int]) -> Result[RemoteTransferRecord, RemoteTransferIssue]
+pub fn restore_record(RemoteTransferRequest, Array[Int32]) -> Result[RemoteTransferRecord, RemoteTransferIssue]
 
-pub fn restore_store_use_record(RemoteTransferStoreUse, Int, Int, Int, Int, Int64, Bool, String) -> Result[RemoteTransferStoreUseRecord, RemoteTransferIssue]
+pub fn restore_store_use_record(RemoteTransferStoreUse, Int32, Int32, Int32, Int32, Int64, Bool, String) -> Result[RemoteTransferStoreUseRecord, RemoteTransferIssue]
 
 pub fn store_upload_progress(RemoteTransferRecord) -> RemoteStoreUploadProgress
 
@@ -185,11 +189,15 @@ pub fn store_use_transition_journal_key(RemoteTransferStoreUseTransition) -> Arr
 
 pub fn store_use_transition_projection(RemoteTransferStoreUseTransition) -> (Array[String], Array[String])
 
+pub fn store_use_transition_projection_fixed(RemoteTransferStoreUseTransition) -> (FixedArray[String], FixedArray[String])
+
 pub fn transfer_admission_envelope_json(RemoteTransferRequest) -> Result[String, RemoteTransferIssue]
 
 pub fn transition_journal_key(RemoteTransferTransition) -> Array[String]
 
-pub fn transition_projection(RemoteTransferTransition) -> (Array[Int], Array[Int])
+pub fn transition_projection(RemoteTransferTransition) -> (Array[Int32], Array[Int32])
+
+pub fn transition_projection_fixed(RemoteTransferTransition) -> (FixedArray[Int32], FixedArray[Int32])
 
 // Errors
 
@@ -198,29 +206,33 @@ type DurableRemoteTransferRecord
 
 type DurableRemoteTransferStoreUseRecord
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteDirectCancelDecision {
   DirectCancelPreCommit
   DirectCancelAlreadyCommitted
   DirectCancelTerminal
   DirectCancelReconciliationRequired
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteDirectTransferProgress {
   DirectTransferStart
   DirectTransferCopying
   DirectTransferSourceSettled
   DirectTransferCommitted
   DirectTransferReconciliationRequired
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteStoreUploadProgress {
   StoreUploadStart
   StoreUploadCopying
   StoreUploadSealed
   StoreUploadCommitted
   StoreUploadReconciliationRequired
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteTransferAttemptState {
   TransferAdmitted
   TransferCopying
@@ -228,81 +240,90 @@ pub(all) enum RemoteTransferAttemptState {
   TransferFailed
   TransferCancelled
   TransferUnknown
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteTransferCleanupState {
   TransferCleanupActive
   TransferCleanupReleased
   TransferCleanupUnknown
   TransferCleanupForceLost
   TransferCleanupRecoveredAfterLoss
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteTransferDestinationReceipt
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteTransferIntegrityState {
   TransferIntegrityPending
   TransferIntegrityVerified
   TransferIntegrityRejected
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteTransferIssue {
   InvalidTransfer
   TransferIdentityMismatch
   TransferCapacityExceeded
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteTransferObjectState {
   NoTransferObject
   TransferObjectReserved
   TransferObjectUploading
   TransferObjectSealed
   TransferObjectReclaimed
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteTransferRecord
 
 type RemoteTransferRequest
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteTransferRoute {
   DirectStream
   TransferStore
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteTransferStoreUploadReply
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteTransferStoreUploadReplyKind {
   StoreUploadAdmissionReply
   StoreUploadChunkReply
   StoreUploadCommitReply
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteTransferStoreUse
 
 type RemoteTransferStoreUseCancellationReply
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteTransferStoreUseCleanupState {
   StoreUseCleanupActive
   StoreUseCleanupReleased
   StoreUseCleanupUnknown
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteTransferStoreUseRecord
 
 type RemoteTransferStoreUseReply
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteTransferStoreUseReplyKind {
   StoreUseAdmissionReply
   StoreUseCompletionReply
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteTransferStoreUseState {
   StoreUseAdmitted
   StoreUseReading
   StoreUseCompleted
   StoreUseFailed
   StoreUseUnknown
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteTransferStoreUseTransition
 

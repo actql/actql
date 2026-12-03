@@ -4,7 +4,7 @@ test "prepared publication constructor reaches local Source sizing with genuine 
     let chain = captured_run_test_chain()
     let captured = final_test_captured(chain, table~)
     let preview = final_test_preview(chain, plan=!table, table~)
-    let prepared = prepare_recovered_captured_effect_run(
+    let prepared = @run_publication.prepare_recovered_captured_effect_run(
       captured,
       65536,
       4096,
@@ -12,10 +12,13 @@ test "prepared publication constructor reaches local Source sizing with genuine 
       _ => true,
     ).unwrap()
     assert_true(
-      physical_equal(prepared_captured_effect_run_contract(prepared), captured),
+      physical_equal(
+        @run_publication.prepared_captured_effect_run_contract(prepared),
+        captured,
+      ),
     )
     assert_true(
-      validate_prepared_effectful_computation_evidence_chain(
+      @run_publication.validate_prepared_effectful_computation_evidence_chain(
         chain.run,
         chain.invocation,
         [chain.definition],
@@ -34,14 +37,14 @@ test "prepared publication constructor reaches local Source sizing with genuine 
     let (set_wire, members, _) = final_test_receipts(preview)
     let contracts = [captured, chain.receipt]
     let receipts = [set_wire, members[0]]
-    let original_wire = publication_contract_json(captured)
-    let original_cid = publication_contract_identity(captured)
+    let original_wire = @run_publication.publication_contract_json(captured)
+    let original_cid = @run_publication.publication_contract_identity(captured)
     for issue in [false, true] {
-      let legacy = effectful_publication_construction_inventory(
+      let legacy = @run_publication.effectful_publication_construction_inventory(
         issue, contracts, receipts, 65536, 4096, 32,
       ).unwrap()
       let spent = Ref(0)
-      let sized = effectful_publication_construction_inventory(
+      let sized = @run_publication.effectful_publication_construction_inventory(
         issue,
         contracts,
         receipts,
@@ -70,7 +73,7 @@ test "prepared publication constructor reaches local Source sizing with genuine 
       assert_true(sized.1.owned_wire_bytes > 0L)
       let declined = Ref(0)
       assert_eq(
-        effectful_publication_construction_inventory(
+        @run_publication.effectful_publication_construction_inventory(
           issue,
           contracts,
           receipts,
@@ -87,7 +90,7 @@ test "prepared publication constructor reaches local Source sizing with genuine 
       )
       assert_eq(declined.val, 1)
       assert_eq(
-        effectful_publication_construction_inventory(
+        @run_publication.effectful_publication_construction_inventory(
           issue,
           contracts,
           receipts,
@@ -99,8 +102,14 @@ test "prepared publication constructor reaches local Source sizing with genuine 
         None,
       )
     }
-    assert_eq(publication_contract_json(captured), original_wire)
-    assert_eq(publication_contract_identity(captured), original_cid)
+    assert_eq(
+      @run_publication.publication_contract_json(captured),
+      original_wire,
+    )
+    assert_eq(
+      @run_publication.publication_contract_identity(captured),
+      original_cid,
+    )
   }
 }
 
@@ -108,34 +117,34 @@ test "prepared publication constructor reaches local Source sizing with genuine 
 test "prepared publication constructor does not reuse an equal-wire foreign captured original" {
   let chain = captured_run_test_chain()
   let captured = final_test_captured(chain)
-  let prepared = prepare_recovered_captured_effect_run(
+  let prepared = @run_publication.prepare_recovered_captured_effect_run(
     captured,
     65536,
     4096,
     32,
     _ => true,
   ).unwrap()
-  let foreign = admit_publication_contract(
+  let foreign = @run_publication.admit_publication_contract(
     "captured_run",
-    publication_contract_json(captured),
+    @run_publication.publication_contract_json(captured),
     65536,
     4096,
     32,
   ).unwrap()
   assert_eq(
-    publication_contract_identity(foreign),
-    publication_contract_identity(captured),
+    @run_publication.publication_contract_identity(foreign),
+    @run_publication.publication_contract_identity(captured),
   )
   assert_false(physical_equal(foreign, captured))
   let (set_wire, members, _) = final_test_receipts(final_test_preview(chain))
   for issue in [false, true] {
     let contracts = [foreign, chain.receipt]
     let receipts = [set_wire, members[0]]
-    let legacy = effectful_publication_construction_inventory(
+    let legacy = @run_publication.effectful_publication_construction_inventory(
       issue, contracts, receipts, 65536, 4096, 32,
     ).unwrap()
     let calls = Ref(0)
-    let sized = effectful_publication_construction_inventory(
+    let sized = @run_publication.effectful_publication_construction_inventory(
       issue,
       contracts,
       receipts,

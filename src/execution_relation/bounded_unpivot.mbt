@@ -17,7 +17,7 @@ fn unpivot_input_available(input : BoundedUnpivotInput) -> Bool {
 fn unpivot_input_matches(
   input : BoundedUnpivotInput,
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
 ) -> Bool {
   match input {
     CompletedUnpivotInput(read) =>
@@ -36,7 +36,7 @@ fn unpivot_input_schema(input : BoundedUnpivotInput) -> @schema.Schema {
 }
 
 ///|
-fn unpivot_input_count(input : BoundedUnpivotInput) -> Int {
+fn unpivot_input_count(input : BoundedUnpivotInput) -> Int32 {
   match input {
     CompletedUnpivotInput(read) => producer_read_row_count(read)
     SuppliedUnpivotInput(read) => supplied_relation_read_row_count(read)
@@ -46,8 +46,8 @@ fn unpivot_input_count(input : BoundedUnpivotInput) -> Int {
 ///|
 fn unpivot_input_cell(
   input : BoundedUnpivotInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   match input {
     CompletedUnpivotInput(read) => producer_read_cell(read, row, column)
@@ -98,26 +98,26 @@ priv struct BoundedUnpivotState {
   mut port_preparation : TrustedOutputPreparation?
   mut phase : BoundedUnpivotPhase
   mut names : Array[String]
-  ordinals : Map[String, Int]
-  mut columns : Array[Int]
+  ordinals : Map[String, Int32]
+  mut columns : Array[Int32]
   mut labels : Array[String]
-  keeps : Map[String, Int]
-  mut output_columns : Array[Int]
-  mut field : Int
+  keeps : Map[String, Int32]
+  mut output_columns : Array[Int32]
+  mut field : Int32
   mut saw_name : Bool
   mut saw_value : Bool
-  mut charge_row : Int
-  mut charge_column : Int
+  mut charge_row : Int32
+  mut charge_column : Int32
   mut charge_open : Bool
   mut charge_measure : SteppedValueMeasure?
-  mut source : Int
-  mut occurrence : Int
-  mut column : Int
+  mut source : Int32
+  mut occurrence : Int32
+  mut column : Int32
   mut checked_row : Array[@admitted.Value]
   mut output_recheck : @admitted.RecheckCursor?
   mut output_charge : BoundedOutputRowCharge?
-  mut emitted : Int
-  max_rows : Int
+  mut emitted : Int32
+  max_rows : Int32
 }
 
 ///|
@@ -160,8 +160,8 @@ pub enum BoundedUnpivotPoll {
 ///|
 fn fail_bounded_unpivot(
   issue : BoundedUnpivotIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedUnpivotIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -208,7 +208,7 @@ fn cleanup_bounded_unpivot_state(state : BoundedUnpivotState) -> Bool {
 ///|
 fn bounded_unpivot_step(
   state : BoundedUnpivotState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedUnpivotIssue] {
   let mut used = 0
@@ -582,13 +582,13 @@ fn start_bounded_unpivot_input(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : BoundedUnpivotInput,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -719,13 +719,13 @@ pub fn start_bounded_unpivot(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue] {
   start_bounded_unpivot_input(
     engine,
@@ -746,13 +746,13 @@ pub fn start_bounded_unpivot_supplied(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : SuppliedRelationRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedUnpivotExecution, BoundedUnpivotIssue] {
   start_bounded_unpivot_input(
     engine,
@@ -771,7 +771,7 @@ pub fn start_bounded_unpivot_supplied(
 ///|
 pub fn advance_bounded_unpivot(
   value : BoundedUnpivotExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedUnpivotPoll, BoundedUnpivotIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

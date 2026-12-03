@@ -28,16 +28,16 @@ fn bounded_cross_source(
 
 ///|
 fn bounded_cross_fixture(
-  max_rows? : Int = 4,
-  max_work? : Int = 1000,
-  max_entries? : Int = 100,
-  input_nodes? : Int = 1000,
-  input_text? : Int = 10000,
-  left_rows? : String = "[{\"id\":1},{\"id\":2}]",
-  right_rows? : String = "[{\"tag\":\"a\"},{\"tag\":\"b\"}]",
-  self_source? : Bool = false,
-  name_bytes? : Int = 10000,
-  output_values? : ValueLimits = run_limits().output_values,
+  max_rows~ : Int32 = 4,
+  max_work~ : Int32 = 1000,
+  max_entries~ : Int32 = 100,
+  input_nodes~ : Int32 = 1000,
+  input_text~ : Int32 = 10000,
+  left_rows~ : String = "[{\"id\":1},{\"id\":2}]",
+  right_rows~ : String = "[{\"tag\":\"a\"},{\"tag\":\"b\"}]",
+  self_source~ : Bool = false,
+  name_bytes~ : Int32 = 10000,
+  output_values~ : ValueLimits = run_limits().output_values,
 ) -> (
   @bounded.Control,
   Result[BoundedCrossJoinExecution, BoundedCrossJoinIssue],

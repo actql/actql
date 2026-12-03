@@ -3,20 +3,26 @@ test "each owned stage resolves its emitted expression root without a caller CID
   let (identity, _, _) = prepared_identity_fixture()
   let (other, _, _) = prepared_identity_fixture()
   assert_true(!physical_equal(identity, other))
-  assert_eq(program_identity_stage_count(identity), 2)
-  let original_usage = program_identity_usage(identity)
+  assert_eq(@pipeline_check_context.program_identity_stage_count(identity), 2)
+  let original_usage = @pipeline_check_context.program_identity_usage(identity)
   for i in 0..<2 {
-    let stage = program_identity_stage_at(identity, i).unwrap()
+    let stage = @pipeline_check_context.program_identity_stage_at(identity, i).unwrap()
     let semantic = @program_refs.stage_definition_semantics(
-      stage_identity_definition(stage),
+      @pipeline_check_context.stage_identity_definition(stage),
     )
-    let root = stage_identity_expression_contract_cid(stage)
+    let root = @pipeline_check_context.stage_identity_expression_contract_cid(
+      stage,
+    )
     assert_eq(
       root, "sha256:a069a6f15af6839329f64987bc41308ede21a8fee9a8c23dbfb6e4b6d082260f",
     )
     assert_eq(root, @program_refs.stage_semantics_expression_contract(semantic))
-    let inherited = stage_identity_inherited_text_time(stage).unwrap()
-    let expression_body = stage_identity_expression_body(stage).unwrap()
+    let inherited = @pipeline_check_context.stage_identity_inherited_text_time(
+      stage,
+    ).unwrap()
+    let expression_body = @pipeline_check_context.stage_identity_expression_body(
+      stage,
+    ).unwrap()
     assert_eq(expression_body, @environment.ExpressionRoot)
     assert_eq(@environment.expression_contract_body_cid(expression_body), root)
     assert_eq(
@@ -34,17 +40,29 @@ test "each owned stage resolves its emitted expression root without a caller CID
     )
     assert_eq(@environment.inherited_text_time_dependency_count(inherited), 8)
     // Semantic contract sharing does not equate the owned stage or Program.
-    let foreign = program_identity_stage_at(other, i).unwrap()
+    let foreign = @pipeline_check_context.program_identity_stage_at(other, i).unwrap()
     assert_true(!physical_equal(stage, foreign))
-    assert_eq(stage_identity_expression_contract_cid(foreign), root)
+    assert_eq(
+      @pipeline_check_context.stage_identity_expression_contract_cid(foreign),
+      root,
+    )
     assert_true(
-      physical_equal(program_identity_stage_at(identity, i).unwrap(), stage),
+      physical_equal(
+        @pipeline_check_context.program_identity_stage_at(identity, i).unwrap(),
+        stage,
+      ),
     )
   }
   // Read-only indexed access neither repeats hashing nor allocates a new owner.
-  assert_eq(program_identity_usage(identity), original_usage)
+  assert_eq(
+    @pipeline_check_context.program_identity_usage(identity),
+    original_usage,
+  )
   for invalid in [-2147483648, -1, 2, 2147483647] {
-    assert_true(program_identity_stage_at(identity, invalid) is None)
+    assert_true(
+      @pipeline_check_context.program_identity_stage_at(identity, invalid)
+      is None,
+    )
   }
 }
 

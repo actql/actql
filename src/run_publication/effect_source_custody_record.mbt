@@ -11,7 +11,7 @@ pub fn native_effect_source_custody_record_json(
   physical_digest : String,
   physical_bytes : Int64,
   cleanup_complete : Bool,
-  max_record_bytes : Int,
+  max_record_bytes : Int32,
 ) -> Result[String, PublicationContractIssue] {
   let writer = @encode.writer(max_record_bytes, 128, 4) catch {
     _ => return Err(Encoding)

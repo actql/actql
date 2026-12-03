@@ -27,7 +27,7 @@ test "Pipe WHERE window independent control is accepted by the common checker" {
 
 ///|
 test "Pipe WHERE window preserves the complete current row" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM t |> WHERE ROW_NUMBER() OVER (ORDER BY y) <= 1 |> ORDER BY x",
       syntax_limits(),
@@ -94,7 +94,7 @@ test "Pipe WHERE window placeholders cannot revive hidden fields or removed rang
         "UnknownColumn",
       ),
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),

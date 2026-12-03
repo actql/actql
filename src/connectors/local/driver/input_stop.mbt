@@ -1,15 +1,16 @@
 ///|
+#derive(Eq)
 priv enum LocalManagedInputStopPhase {
   Bridges
   Imports
   Stopped
-} derive(Eq)
+}
 
 ///|
 /// Progress over existing input owners; revocation does not release their roots.
 priv struct LocalManagedInputStop {
   mut phase : LocalManagedInputStopPhase
-  mut index : Int
+  mut index : Int32
   mut advancing : Bool
 }
 

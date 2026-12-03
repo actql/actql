@@ -46,8 +46,8 @@ fn graph_delta_input_limits() -> @bounded_graph_diff.Limits {
 
 ///|
 fn graph_delta_input_fixture(
-  count? : Int = 1,
-  text? : String = graph_delta_empty_actions(),
+  count~ : Int32 = 1,
+  text~ : String = graph_delta_empty_actions(),
 ) -> (
   @lower.BoundPrepared,
   @carrier_runtime.ProducerView,
@@ -703,7 +703,7 @@ test "Delta input recheck observes the same effective bounds as conversion works
         }
         @local_sga.DeltaApplyInputFailed(
           @local_sga.DeltaApplyInvalidInput,
-          work=used
+          work=used,
         ) => {
           assert_eq(used, 1)
           work += used
@@ -751,8 +751,8 @@ test "Delta preparation loses no input custody on revocation cleanup or invalid 
       is Ok(
         @local_sga.DeltaApplyInputFailed(
           @local_sga.DeltaApplyInputUnavailable,
-          work=0
-        )
+          work=0,
+        ),
       ),
     )
     @local_sga.cleanup_delta_apply_input(input)
@@ -876,21 +876,21 @@ test "Delta admitted input keeps borrowed owners across stop loss and exhausted 
           is @local_sga.DeltaApplyStopped(
             @bounded.Cancelled,
             progress=0L,
-            work=0L
+            work=0L,
           )
         "loss" =>
           poll
           is @local_sga.DeltaApplyFailed(
             @local_sga.DeltaApplyInputUnavailable,
             progress=0L,
-            work=0L
+            work=0L,
           )
         _ =>
           poll
           is @local_sga.DeltaApplyFailed(
             @local_sga.DeltaApplyControlWorkLimit,
             progress=0L,
-            work=0L
+            work=0L,
           )
       },
     )

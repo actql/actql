@@ -15,8 +15,8 @@ pub fn client_effect_review_checkpoint_members(
   definition : @publication.PublicationContract,
   checkpoint_wire : String,
   limits : @checkpoint.WireLimits,
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[Array[String], ClientEffectCheckpointMembersIssue] {
   if max_members < 1 || max_members > 64 || max_work < 1 || max_work > 10000 {
     return Err(InvalidLimits)

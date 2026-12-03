@@ -39,7 +39,7 @@ pub fn NativeClientSubmittedEffectValuesWorkFailure::close(
 ///|
 fn submitted_effect_values_failure(
   issue : NativeClientSubmittedEffectValuesWorkIssue,
-  cleanup? : () -> Bool = () => true,
+  cleanup~ : () -> Bool = () => true,
 ) -> NativeClientSubmittedEffectValuesWorkFailure {
   { issue, cleanup, cleaned: false, }
 }
@@ -138,8 +138,8 @@ pub fn NativeLocalHostConnection::open_submitted_effect_values_work(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   current_time : () -> String,
   current_epoch_clock : () -> Double,
 ) -> Result[

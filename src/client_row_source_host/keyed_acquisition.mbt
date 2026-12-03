@@ -26,7 +26,7 @@ struct RowKeyedAcquisition {
     RowKeyedRequirement,
   ]
   limits : RowKeyedLimits
-  max_rows : Int
+  max_rows : Int32
   mut input_available : (() -> Bool)?
 }
 
@@ -73,7 +73,7 @@ pub fn prepare_keyed_row_acquisition(
   request : @sourcequery.KeyedRowRequest,
   declaration : RowDeclaration,
   limits : RowKeyedLimits,
-  input_available? : (() -> Bool)? = None,
+  input_available~ : (() -> Bool)? = None,
 ) -> Result[RowKeyedAcquisition, RowHostIssue] {
   if !valid_keyed_row_limits(limits) {
     return Err(InvalidSpecification)
@@ -162,7 +162,7 @@ fn start_keyed_row_acquisition_owned(
     @resources.Ledger,
     @resources.OriginalLedgerIdentity,
     @resources.Reservation,
-    Int,
+    Int32,
     @resources.Reservation?,
   )?,
 ) -> Result[RowRun, RowHostIssue] {
@@ -259,11 +259,11 @@ pub fn start_original_accounted_keyed_row_acquisition(
   ledger : @resources.Ledger,
   identity : @resources.OriginalLedgerIdentity,
   assembly : @resources.Reservation,
-  accepted_children : Int,
+  accepted_children : Int32,
   transfer_bytes : Int64,
   execution_scratch : Int64,
   cleanup_confirmed : (RowAttempt) -> Bool,
-  prefix? : @resources.Reservation? = None,
+  prefix~ : @resources.Reservation? = None,
 ) -> Result[RowRun, RowHostIssue] {
   start_accounted_keyed_row_acquisition_owned(
     acquisition,
@@ -290,7 +290,7 @@ fn start_accounted_keyed_row_acquisition_owned(
     @resources.Ledger,
     @resources.OriginalLedgerIdentity,
     @resources.Reservation,
-    Int,
+    Int32,
     @resources.Reservation?,
   )?,
 ) -> Result[RowRun, RowHostIssue] {
@@ -382,7 +382,7 @@ pub fn begin_keyed_row_run_response_attempt(
 ///|
 pub fn begin_keyed_row_run(
   run : RowRun,
-  reference_issuer? : @admitted.ReferenceIssuer? = None,
+  reference_issuer~ : @admitted.ReferenceIssuer? = None,
 ) -> Result[Unit, RowHostIssue] {
   guard !run.closed &&
     run.attempt.state is Pending &&
@@ -499,7 +499,7 @@ pub fn keyed_row_acquisition_target(
 ///|
 pub fn advance_row_run_keyed_page(
   run : RowRun,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[RowKeyedPagePoll, RowHostIssue] {
   guard !run.closed && run.attempt.state is Reading(read) else {
     return Err(InvalidState)
@@ -696,7 +696,7 @@ pub fn keyed_row_capture_export_construction_capacity(
 /// current permission escape, and no Result output limit replaces its shape.
 pub fn keyed_row_capture_dimensions(
   capture : RowKeyedSourceCapture,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (
     @execution.captured_row_count(capture.retention.rows),
     @schema.field_count(@execution.captured_schema(capture.retention.rows)),

@@ -1,7 +1,7 @@
 ///|
 fn path_at(
   tree : Array[OwnedNode],
-  parent : Int,
+  parent : Int32,
   edge : Edge,
 ) -> Array[PathSegment] {
   let reversed : Array[PathSegment] = []
@@ -29,22 +29,62 @@ fn path_at(
 }
 
 ///|
+fn path_segment(edge : Edge) -> PathSegment {
+  match edge {
+    Element(index) => @source.Index(index)
+    Field(key, _) => @source.Key(key)
+    Root => abort("root has no path segment")
+  }
+}
+
+///|
+/// Use the admission depth to write the error's array in source order with one
+/// ancestry walk. The optional key is the diagnostic's final segment.
+fn issue_path_at(
+  tree : Array[OwnedNode],
+  parent : Int32,
+  edge : Edge,
+  depth : Int32,
+  key : String?,
+) -> FixedArray[PathSegment] {
+  if depth == 0 {
+    return match key {
+      Some(key) => [@source.Key(key)]
+      None => []
+    }
+  }
+  let length = depth + (if key is Some(_) { 1 } else { 0 })
+  let path = FixedArray::make(length, path_segment(edge))
+  if key is Some(key) {
+    path[depth] = @source.Key(key)
+  }
+  let mut ancestor = parent
+  for index = depth - 2; index >= 0; index = index - 1 {
+    let node = tree[ancestor]
+    path[index] = path_segment(node.edge)
+    ancestor = node.parent
+  }
+  path
+}
+
+///|
 fn at(
   tree : Array[OwnedNode],
-  parent : Int,
+  parent : Int32,
   edge : Edge,
   span : @span.Span,
   kind : IssueKind,
 ) -> Issue {
-  { kind, path: path_at(tree, parent, edge), span, }
+  let depth = if parent < 0 { 0 } else { tree[parent].path_depth + 1 }
+  { kind, path: issue_path_at(tree, parent, edge, depth, None), span, }
 }
 
 ///|
 fn text_charge(
   text : String,
   limits : Limits,
-  remaining : Int,
-) -> Result[Int, IssueKind] {
+  remaining : Int32,
+) -> Result[Int32, IssueKind] {
   // Use the tighter allowance before scanning; no unbounded Unicode preflight.
   let allowance = if remaining < limits.max_string_bytes {
     remaining
@@ -83,29 +123,30 @@ struct Admission {
   limits : Limits
   mut tree : Array[OwnedNode]
   work : Array[Work]
-  mut remaining_text : Int
-  mut deepest : Int
-  mut largest_string : Int
-  mut fields : Int
-  mut texts : Int
-  mut max_key_utf16 : Int
+  mut remaining_text : Int32
+  mut deepest : Int32
+  mut largest_string : Int32
+  mut fields : Int32
+  mut texts : Int32
+  mut max_key_utf16 : Int32
   mut total_utf16 : Int64
   mut terminal : Bool
   mut text : @scalar.Utf8Admission?
-  mut measured_text : Int?
+  mut measured_text : Int32?
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AdmissionControlIssue {
   InvalidQuantum
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum AdmissionPoll {
-  AdmissionContinue(work~ : Int)
-  AdmissionComplete(Cursor, work~ : Int)
-  AdmissionFailed(Issue, work~ : Int)
+  AdmissionContinue(work~ : Int32)
+  AdmissionComplete(Cursor, work~ : Int32)
+  AdmissionFailed(Issue, work~ : Int32)
 }
 
 ///|
@@ -182,7 +223,7 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
           return Err(at(tree, parent, edge, node.span, BudgetExceeded))
         }
         let depth = parent_depth + (if is_container { 1 } else { 0 })
-        admission.deepest = Int::max(admission.deepest, depth)
+        admission.deepest = Int32::max(admission.deepest, depth)
         let remaining_nodes = limits.max_nodes - tree.length() - 1
         let value : OwnedValue = match node.value {
           @source.Null => Null
@@ -193,7 +234,7 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
               admission.measured_text = None
               Ok(bytes)
             } else if value.length() > 64 {
-              let allowance = Int::min(
+              let allowance = Int32::min(
                 limits.max_string_bytes,
                 admission.remaining_text,
               )
@@ -214,7 +255,7 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
                 admission.remaining_text -= size
                 admission.texts += 1
                 admission.total_utf16 += value.length().to_int64()
-                admission.largest_string = Int::max(
+                admission.largest_string = Int32::max(
                   admission.largest_string,
                   size,
                 )
@@ -237,7 +278,13 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
           }
         }
         let index = tree.length()
-        tree.push({ value, span: node.span, parent, edge, })
+        tree.push({
+          value,
+          span: node.span,
+          parent,
+          edge,
+          path_depth: parent_depth,
+        })
         if parent >= 0 {
           match (tree[parent].value, edge) {
             (ArrayValue(items), Element(_)) => items.push(index)
@@ -268,7 +315,7 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
             admission.measured_text = None
             Ok(bytes)
           } else if field.key.length() > 64 {
-            let allowance = Int::min(
+            let allowance = Int32::min(
               limits.max_string_bytes,
               admission.remaining_text,
             )
@@ -289,12 +336,12 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
             Ok(size) => {
               admission.remaining_text -= size
               admission.fields += 1
-              admission.max_key_utf16 = Int::max(
+              admission.max_key_utf16 = Int32::max(
                 admission.max_key_utf16,
                 field.key.length(),
               )
               admission.total_utf16 += field.key.length().to_int64()
-              admission.largest_string = Int::max(
+              admission.largest_string = Int32::max(
                 admission.largest_string,
                 size,
               )
@@ -318,7 +365,7 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
 /// escape; immutable cursor ownership transfers only at successful completion.
 pub fn advance_admission(
   admission : Admission,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[AdmissionPoll, AdmissionControlIssue] {
   if quantum < 1 {
     return Err(InvalidQuantum)

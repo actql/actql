@@ -34,7 +34,7 @@ fn prepare_input_completeness(
     bindings.push(Array::make(count, None))
   }
   let put = fn(
-    stage : Int,
+    stage : Int32,
     name : String,
     binding : InputCompletenessBinding,
   ) raise UnitBuildFailure {
@@ -137,8 +137,8 @@ fn prepare_input_completeness(
 /// Indexed by the checked pipeline's input position, not Catalog or request order.
 pub fn unit_input_completeness(
   program : CheckedProgram,
-  stage : Int,
-  input : Int,
+  stage : Int32,
+  input : Int32,
 ) -> InputCompletenessRequirement? {
   program.input_completeness.get(stage).bind(values => values.get(input))
 }

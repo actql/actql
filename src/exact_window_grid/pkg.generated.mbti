@@ -6,9 +6,9 @@ import {
 }
 
 // Values
-pub fn compare(Coordinate, @bigint.BigInt) -> Int
+pub fn compare(Coordinate, @bigint.BigInt) -> Int32
 
-pub fn compare_coordinates(Coordinate, Coordinate) -> Int
+pub fn compare_coordinates(Coordinate, Coordinate) -> Int32
 
 pub fn exact_binary64_boundary(@bigint.BigInt) -> Double?
 
@@ -16,7 +16,7 @@ pub fn from_finite_number(Double) -> Coordinate?
 
 pub fn from_timestamp_milliseconds(Int64) -> Coordinate
 
-pub fn from_timestamp_parts(Int64, Int) -> Coordinate?
+pub fn from_timestamp_parts(Int64, Int32) -> Coordinate?
 
 pub fn latest_start(Coordinate, Int64, Int64) -> @bigint.BigInt
 

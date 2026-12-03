@@ -39,7 +39,7 @@ fn retry_control_orphan_store_cleanup(
   journal : Ref[ControlReplayJournalCustody?],
   slot : @slot.NativeExecutorSlot,
   slot_progress : Ref[ControlTerminalClose],
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Bool {
   guard failed.val is Some(original) else { return true }
   guard original.retry_cleanup() is Ok(_) else { return false }
@@ -59,7 +59,7 @@ fn retain_control_orphan_reader_cleanup(
   journal : Ref[ControlReplayJournalCustody?],
   slot : @slot.NativeExecutorSlot,
   slot_progress : Ref[ControlTerminalClose],
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Unit {
   install_partial_holder_cleanup_signal(report_progress~)
   ignore(

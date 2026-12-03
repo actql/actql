@@ -8,11 +8,11 @@
 fn LocalValuesExecution::prepare_publication_bridge(
   self : LocalValuesExecution,
   row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int,
-  bridge_max_name_bytes : Int,
+  bridge_max_entries : Int32,
+  bridge_max_name_bytes : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[
-  (@execution.ManagedPublicationBridge[Int], @execution.CompletedOutput),
+  (@execution.ManagedPublicationBridge[Int32], @execution.CompletedOutput),
   LocalValuesPublicationBridgeIssue,
 ] {
   self.prepare_publication_bridge_for_task(
@@ -33,13 +33,13 @@ fn LocalValuesExecution::prepare_publication_bridge(
 #cfg(target="js")
 fn LocalValuesExecution::prepare_publication_bridge_for_task(
   self : LocalValuesExecution,
-  task : Int,
+  task : Int32,
   row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int,
-  bridge_max_name_bytes : Int,
+  bridge_max_entries : Int32,
+  bridge_max_name_bytes : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[
-  (@execution.ManagedPublicationBridge[Int], @execution.CompletedOutput),
+  (@execution.ManagedPublicationBridge[Int32], @execution.CompletedOutput),
   LocalValuesPublicationBridgeIssue,
 ] {
   guard self.publication_original_for_task(task)

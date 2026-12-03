@@ -13,7 +13,11 @@ test "Catalog headers are closed and required even without consumers" {
       original.replace(old="actql.connector_catalog/0.1", new="unknown"),
     ] {
     assert_true(
-      check_catalog_contents(catalog_environment([body], []), caps()) is Err(_),
+      @check_environment.check_catalog_contents(
+        catalog_environment([body], []),
+        caps(),
+      )
+      is Err(_),
     )
   }
 }
@@ -31,5 +35,7 @@ test "Catalog integrity defers SourceView selector uniqueness to resource resolu
     [],
     views~,
   )
-  assert_true(check_catalog_contents(registry, caps()) is Ok(_))
+  assert_true(
+    @check_environment.check_catalog_contents(registry, caps()) is Ok(_),
+  )
 }

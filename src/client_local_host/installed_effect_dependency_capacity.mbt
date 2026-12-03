@@ -3,10 +3,10 @@
 // exporter. Counts come from the original captured inventory, never bytes or
 // a Host-selected limit. Source/Result physical holdings remain independent.
 fn installed_effect_dependency_index_capacity(
-  results : Int,
-  members : Int,
-  names? : Int64 = 0L,
-  tables? : Int = 0,
+  results : Int32,
+  members : Int32,
+  names~ : Int64 = 0L,
+  tables~ : Int32 = 0,
 ) -> @execution.ExecutionCapacity? {
   if results < 0 || members < 0 || names < 0L || tables < 0 {
     return None
@@ -141,8 +141,8 @@ fn retain_installed_effect_dependency_index(
 
 ///|
 fn installed_effect_dependency_entry_extent(
-  entries : Int,
-  units : Int,
+  entries : Int32,
+  units : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if entries < 0 || units < 0 {
     return None
@@ -187,9 +187,9 @@ fn installed_effect_dependency_catalog_entry_capacity() -> @execution.ExecutionC
 // arrays exist. Actual entries/Units and existing JSON depth are quantities,
 // never permissions, row credit or max_nodes-per-body precharges.
 pub fn installed_effect_dependency_fixed_capacity(
-  entries : Int,
-  units : Int,
-  depth : Int,
+  entries : Int32,
+  units : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if depth < 0 {
     return None
@@ -272,7 +272,7 @@ fn retain_installed_effect_dependency_capacity(
   ledger : @resources.Ledger,
   control : ClientEffectOperationControls,
   added : @execution.ExecutionCapacity,
-  previous_workspace_retired? : Bool = false,
+  previous_workspace_retired~ : Bool = false,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   let next = match control.dependency_capacity {
     None => added
@@ -494,7 +494,7 @@ fn installed_effect_dependency_body_capacity(
 
 ///|
 fn installed_effect_dependency_key_capacity(
-  entries : Int,
+  entries : Int32,
   units : Int64,
 ) -> @execution.ExecutionCapacity? {
   if entries < 0 || units < 0L {
@@ -569,9 +569,9 @@ fn installed_effect_dependency_shared_body_capacity() -> @execution.ExecutionCap
 // synchronous scratch. The returned preparation retains only borrowed body
 // and root vectors with its own limits and measured geometry.
 pub fn installed_effect_dependency_graph_capacity(
-  entries : Int,
-  roots : Int,
-  references : Int,
+  entries : Int32,
+  roots : Int32,
+  references : Int32,
   key_units : Int64,
 ) -> @execution.ExecutionCapacity? {
   if entries < 0 || roots < 0 || references < 0 || key_units < 0L {
@@ -628,7 +628,7 @@ pub fn installed_effect_dependency_graph_capacity(
 // wire buffer is constructed here. Existing body/index holdings stay charged.
 pub fn installed_effect_dependency_envelope_capacity(
   geometry : @encode.EncodingConstructionGeometry,
-  entries : Int,
+  entries : Int32,
   key_units : Int64,
 ) -> @execution.ExecutionCapacity? {
   if entries < 0 || key_units < 0L || geometry.bytes < 0 || geometry.depth < 0 {

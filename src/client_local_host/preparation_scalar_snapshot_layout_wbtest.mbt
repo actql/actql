@@ -65,7 +65,7 @@ test "scalar snapshot actual indexed cursor admission fits canonical retained bo
     }
   }
   let v = value.unwrap()
-  let actual = @identity.representation_extent(v, 7, 2, 1000).unwrap()
+  let actual = @identity.representation_extent(v, 7, 2, 1000)
   assert_eq(actual.nodes, 7L)
   let containers = actual.arrays + actual.objects
   let measured : @execution.PreparationRepresentationUnits = {
@@ -153,7 +153,7 @@ test "JSON leaf snapshot retains Unicode Text and prices original escaped wire" 
       _ => fail("original Unicode Text cursor admission")
     }
   }
-  let actual = @identity.representation_extent(value.unwrap(), 5, 2, 26).unwrap()
+  let actual = @identity.representation_extent(value.unwrap(), 5, 2, 26)
   let containers = actual.arrays + actual.objects
   let measured : @execution.PreparationRepresentationUnits = {
     record_headers: actual.nodes + 3L * containers + 4L + 4L,

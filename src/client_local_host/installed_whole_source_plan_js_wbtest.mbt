@@ -9,13 +9,13 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
     text=document,
     environment=Some(pure_provider_environment(declaration)),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("unfiltered whole Source must check")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -253,7 +253,7 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
     prepared,
     request,
     [captured],
-  ).unwrap()
+  )
   assert_false(@strategy.captured_task_completed(dag, 0))
   assert_eq(@strategy.next_captured_task(dag), Some(0))
   @row_source_host.check_row_input_compute_binding(capture, dag, 0).unwrap()
@@ -283,9 +283,9 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
 // Actual checked Source/Request and RowRun with explicit physical reader ports.
 // This isolates cumulative capture policy; it is not ordinary Table acceptance.
 fn whole_source_selected_capture_bytes_fixture(
-  selected_bytes : Int,
-  max_pages? : Int = 3,
-  explicit_small? : Bool = false,
+  selected_bytes : Int32,
+  max_pages~ : Int32 = 3,
+  explicit_small~ : Bool = false,
 ) -> Unit raise {
   let declaration = @row_source_host.generate_row_declaration(
     "pure-provider",
@@ -317,13 +317,13 @@ fn whole_source_selected_capture_bytes_fixture(
       pure_provider_environment(declaration, artifact_bytes=Some(1000)),
     ),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("whole Source must check under its selected original Host policy")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),

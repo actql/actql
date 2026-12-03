@@ -1,7 +1,7 @@
 ///|
 pub(all) struct BroadHostLimits {
   physical : @duckdb.PhysicalResultLimits
-  metadata_work : Int
+  metadata_work : Int32
   retention : @execution.ValueLimits
   completion : @duckdb_query.DuckDBBroadCompletionLimits
   transport : @duckdb.TransportColumnLimits
@@ -116,7 +116,7 @@ pub fn broad_host_scan(run : BroadHostRun) -> @duckdb.BroadScan {
 ///|
 pub fn broad_host_metadata(
   run : BroadHostRun,
-  rows : Int,
+  rows : Int32,
   fields : Array[(String, @duckdb.PhysicalType)],
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, BroadHostIssue] {
@@ -150,7 +150,7 @@ pub fn begin_broad_host_receipt(
 ///|
 pub fn accept_broad_host_chunk(
   run : BroadHostRun,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, BroadHostIssue] {
   if run.closed {
@@ -192,7 +192,7 @@ pub fn bind_broad_host_input(
   run : BroadHostRun,
   observation : @duckdb_query.DuckDBBroadObservation,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
 ) -> Result[@execution.BoundProducerInput, BroadHostIssue] {
   if run.closed {
     return Err(InvalidState)

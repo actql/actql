@@ -1,6 +1,6 @@
 ///|
 // Structural integer/parser/formatter entries only, not physical byte funding.
-const DECIMAL_ARITHMETIC_SLOTS : Int = 64
+const DECIMAL_ARITHMETIC_SLOTS : Int32 = 64
 
 ///|
 fn decimal_arithmetic_expression_value(
@@ -45,8 +45,8 @@ fn decimal_arithmetic_value(
   operation : @lower.BinaryOperator,
   left : @admitted.DecimalValue,
   right : @admitted.DecimalValue,
-  precision : Int,
-  scale : Int,
+  precision : Int32,
+  scale : Int32,
 ) -> Result[Value, ScalarIssue] {
   let zero = @bigint.BigInt::from_int(0)
   let a = decimal_coefficient_magnitude(left)
@@ -55,7 +55,7 @@ fn decimal_arithmetic_value(
   let signed_b = if right.coefficient[0] == '-' { zero - b } else { b }
   let coefficient = match operation {
     Add | Subtract => {
-      if scale != Int::max(left.scale, right.scale) {
+      if scale != Int32::max(left.scale, right.scale) {
         return Err(InvalidOperand)
       }
       let aligned_a = signed_a * decimal_scale_power(scale - left.scale)

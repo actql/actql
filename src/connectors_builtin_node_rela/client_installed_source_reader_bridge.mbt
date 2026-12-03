@@ -4,12 +4,12 @@
 /// Quote the explicitly selected Calendar profile before its existing parser.
 #export_name("clientProgramInstalledCalendarArtifactConstructionCapacity")
 pub fn client_program_installed_calendar_artifact_construction_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  zones : Int,
-  transitions : Int,
-  policy_fields : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  zones : Int32,
+  transitions : Int32,
+  policy_fields : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_calendar_artifact_construction_capacity(
     bytes, nodes, depth, zones, transitions, policy_fields,
@@ -19,17 +19,15 @@ pub fn client_program_installed_calendar_artifact_construction_capacity(
 ///|
 /// Original installed JSON reader representation DATA. Core admission remains
 /// at the existing same-acquisition provider RowRun and actual parent Ledger.
-#export_name("clientProgramInstalledSourceReaderPolicy")
-pub fn client_program_installed_source_reader_policy() -> Array[Int] {
+pub fn client_program_installed_source_reader_policy() -> Array[Int32] {
   @client_local_host.installed_source_reader_policy()
 }
 
 ///|
-#export_name("clientProgramInstalledJsonSourceReaderCapacity")
 pub fn client_program_installed_json_source_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_json_source_reader_capacity(
     limits, columns, secret_bytes,
@@ -37,11 +35,10 @@ pub fn client_program_installed_json_source_reader_capacity(
 }
 
 ///|
-#export_name("clientProgramInstalledJsonCursorSourceReaderCapacity")
 pub fn client_program_installed_json_cursor_source_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_json_cursor_source_reader_capacity(
     limits, columns, secret_bytes,
@@ -52,11 +49,10 @@ pub fn client_program_installed_json_cursor_source_reader_capacity(
 /// Project the existing common native-reader composition. The supplied domain
 /// quote is the original provider constructor, not a numeric allowance or a
 /// permission. Its caller keeps that same quote on the bound Source Reader.
-#export_name("clientProgramInstalledNativeSourceReaderCapacity")
 pub fn client_program_installed_native_source_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   native : @execution.ExecutionCapacity?,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_native_source_reader_capacity(
@@ -65,24 +61,22 @@ pub fn client_program_installed_native_source_reader_capacity(
 }
 
 ///|
-#export_name("clientProgramInstalledJsonSourceReaderProfile")
 pub fn client_program_installed_json_source_reader_profile(
-  metadata_responses : Int,
-  origin_units : Int,
-) -> Array[Int]? {
+  metadata_responses : Int32,
+  origin_units : Int32,
+) -> Array[Int32]? {
   @client_local_host.installed_json_source_reader_profile(
     metadata_responses, origin_units,
   )
 }
 
 ///|
-#export_name("clientProgramInstalledGmailThreadReaderCapacity")
 pub fn client_program_installed_gmail_thread_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  list_pages : Int,
-  mailbox_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  list_pages : Int32,
+  mailbox_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_gmail_thread_reader_capacity(
     limits, columns, secret_bytes, list_pages, mailbox_bytes,
@@ -90,12 +84,11 @@ pub fn client_program_installed_gmail_thread_reader_capacity(
 }
 
 ///|
-#export_name("clientProgramInstalledSlackSourceReaderCapacity")
 pub fn client_program_installed_slack_source_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  protocol_pages : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  protocol_pages : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_slack_source_reader_capacity(
     limits, columns, secret_bytes, protocol_pages,
@@ -103,11 +96,10 @@ pub fn client_program_installed_slack_source_reader_capacity(
 }
 
 ///|
-#export_name("clientProgramInstalledJsonSourceReaderCapacityWithRequest")
 pub fn client_program_installed_json_source_reader_capacity_with_request(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_json_source_reader_capacity_with_request(
@@ -116,11 +108,10 @@ pub fn client_program_installed_json_source_reader_capacity_with_request(
 }
 
 ///|
-#export_name("clientProgramInstalledJsonCursorSourceReaderCapacityWithRequest")
 pub fn client_program_installed_json_cursor_source_reader_capacity_with_request(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_json_cursor_source_reader_capacity_with_request(
@@ -129,11 +120,10 @@ pub fn client_program_installed_json_cursor_source_reader_capacity_with_request(
 }
 
 ///|
-#export_name("clientProgramInstalledJsonIdentityCursorSourceReaderCapacityWithRequest")
 pub fn client_program_installed_json_identity_cursor_source_reader_capacity_with_request(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_json_identity_cursor_source_reader_capacity_with_request(
@@ -142,11 +132,10 @@ pub fn client_program_installed_json_identity_cursor_source_reader_capacity_with
 }
 
 ///|
-#export_name("clientProgramInstalledPreservingJsonSourceReaderCapacityWithRequest")
 pub fn client_program_installed_preserving_json_source_reader_capacity_with_request(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_preserving_json_source_reader_capacity_with_request(
@@ -158,18 +147,17 @@ pub fn client_program_installed_preserving_json_source_reader_capacity_with_requ
 /// Original installed Salesforce limits, not Run admission or a replacement
 /// schema. The native domain owns its Describe/recovery/typed query constructors;
 /// the shared Reader owns response custody, original binding and cleanup.
-#export_name("clientProgramInstalledSalesforceSourceReaderCapacity")
 pub fn client_program_installed_salesforce_source_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  describe : Array[Int],
-  max_observation_bytes : Int,
-  binding_units : Int,
-  resource_units : Int,
-  query_pages : Int,
-  api_units : Int,
-  soql_units : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  describe : Array[Int32],
+  max_observation_bytes : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
+  query_pages : Int32,
+  api_units : Int32,
+  soql_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   installed_salesforce_reader_capacity(
     limits,
@@ -190,19 +178,18 @@ pub fn client_program_installed_salesforce_source_reader_capacity(
 /// Initial controls (zero) or the largest actual owned response extent.
 /// Only constructor DATA is narrowed: original response/parser rejection
 /// limits stay unchanged. The same RowRun must grow before any projection.
-#export_name("clientProgramInstalledSalesforceSourceReaderResponseCapacity")
 pub fn client_program_installed_salesforce_source_reader_response_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  describe : Array[Int],
-  max_observation_bytes : Int,
-  binding_units : Int,
-  resource_units : Int,
-  query_pages : Int,
-  api_units : Int,
-  soql_units : Int,
-  response_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  describe : Array[Int32],
+  max_observation_bytes : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
+  query_pages : Int32,
+  api_units : Int32,
+  soql_units : Int32,
+  response_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   installed_salesforce_reader_capacity(
     limits,
@@ -221,17 +208,17 @@ pub fn client_program_installed_salesforce_source_reader_response_capacity(
 
 ///|
 fn installed_salesforce_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  describe : Array[Int],
-  max_observation_bytes : Int,
-  binding_units : Int,
-  resource_units : Int,
-  query_pages : Int,
-  api_units : Int,
-  soql_units : Int,
-  response_bytes : Int?,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  describe : Array[Int32],
+  max_observation_bytes : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
+  query_pages : Int32,
+  api_units : Int32,
+  soql_units : Int32,
+  response_bytes : Int32?,
 ) -> @execution.ExecutionCapacity? {
   if limits.length() != 16 ||
     describe.length() != 5 ||
@@ -241,24 +228,24 @@ fn installed_salesforce_reader_capacity(
     return None
   }
   let bytes = match response_bytes {
-    None => Int::max(limits[0], describe[0])
+    None => Int32::max(limits[0], describe[0])
     Some(value) => {
-      if value < 0 || value > Int::max(limits[0], describe[0]) {
+      if value < 0 || value > Int32::max(limits[0], describe[0]) {
         return None
       }
       // Even empty/invalid bodies retain the initial refusal constructors.
-      Int::max(1, value)
+      Int32::max(1, value)
     }
   }
-  let query_bytes = Int::min(limits[0], bytes)
-  let describe_bytes = Int::min(describe[0], bytes)
+  let query_bytes = Int32::min(limits[0], bytes)
+  let describe_bytes = Int32::min(describe[0], bytes)
   let native = @salesforce_host.native_read_construction_capacity(
     {
       max_bytes: describe_bytes,
       max_nodes: if response_bytes is None {
         describe[1]
       } else {
-        Int::min(describe[1], describe_bytes)
+        Int32::min(describe[1], describe_bytes)
       },
       max_depth: describe[2],
       max_fields: describe[3],
@@ -269,7 +256,7 @@ fn installed_salesforce_reader_capacity(
       max_nodes: if response_bytes is None {
         limits[2]
       } else {
-        Int::min(limits[2], query_bytes)
+        Int32::min(limits[2], query_bytes)
       },
       max_depth: limits[3],
       max_rows: limits[4],
@@ -322,24 +309,23 @@ fn installed_salesforce_reader_capacity(
 /// This is the existing reader's next constructor DATA, not admission or a
 /// replacement query. The QueryRead retains its original preflight before any
 /// fallible quote; only its same body/path can later consume that parser.
-#export_name("clientProgramInstalledSalesforceCurrentResponseCapacity")
 pub fn client_program_installed_salesforce_current_response_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  describe : Array[Int],
-  max_observation_bytes : Int,
-  binding_units : Int,
-  resource_units : Int,
-  query_pages : Int,
-  api_units : Int,
-  soql_units : Int,
-  metadata_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  describe : Array[Int32],
+  max_observation_bytes : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
+  query_pages : Int32,
+  api_units : Int32,
+  soql_units : Int32,
+  metadata_bytes : Int32,
   read : @salesforce_catalog.QueryRead?,
   path : String,
   body : Bytes?,
   received_bytes : Int64,
-  received_responses : Int,
+  received_responses : Int32,
 ) -> Result[@execution.ExecutionCapacity, @salesforce_catalog.QueryReadIssue] {
   if limits.length() != 16 ||
     describe.length() != 5 ||
@@ -375,12 +361,12 @@ pub fn client_program_installed_salesforce_current_response_capacity(
       installed_salesforce_describe_source_geometry(body, describe)
     _ => None
   }
-  let metadata = Int::max(1, metadata_bytes)
-  let query_bytes = geometry.map(g => Int::max(1, g.input_bytes)).unwrap_or(1)
+  let metadata = Int32::max(1, metadata_bytes)
+  let query_bytes = geometry.map(g => Int32::max(1, g.input_bytes)).unwrap_or(1)
   let native = @salesforce_host.native_read_construction_capacity(
     {
       max_bytes: metadata,
-      max_nodes: Int::min(describe[1], metadata),
+      max_nodes: Int32::min(describe[1], metadata),
       max_depth: describe[2],
       max_fields: describe[3],
       max_name_units: describe[4],
@@ -459,7 +445,7 @@ pub fn client_program_installed_salesforce_current_response_capacity(
 // keep the former complete envelope and original metadata consumer/error path.
 fn installed_salesforce_describe_source_geometry(
   body : Bytes,
-  limits : Array[Int],
+  limits : Array[Int32],
 ) -> @source.JsonSourceGeometry? {
   @salesforce_host.named_describe_response_geometry(body, {
     max_bytes: limits[0],
@@ -468,4 +454,279 @@ fn installed_salesforce_describe_source_geometry(
     max_fields: limits[3],
     max_name_units: limits[4],
   })
+}
+
+///|
+#export_name("clientProgramInstalledSourceReaderPolicy")
+pub fn client_program_installed_source_reader_policy__js() -> FixedArray[Int32] {
+  let js_boundary_export_result = client_program_installed_source_reader_policy()
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramInstalledJsonSourceReaderCapacity")
+pub fn client_program_installed_json_source_reader_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_json_source_reader_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledJsonCursorSourceReaderCapacity")
+pub fn client_program_installed_json_cursor_source_reader_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_json_cursor_source_reader_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledNativeSourceReaderCapacity")
+pub fn client_program_installed_native_source_reader_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : @execution.ExecutionCapacity?,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_native_source_reader_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledJsonSourceReaderProfile")
+pub fn client_program_installed_json_source_reader_profile__js(
+  js_arg_0 : Int32,
+  js_arg_1 : Int32,
+) -> FixedArray[Int32]? {
+  let js_boundary_export_result = client_program_installed_json_source_reader_profile(
+    js_arg_0, js_arg_1,
+  )
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("clientProgramInstalledGmailThreadReaderCapacity")
+pub fn client_program_installed_gmail_thread_reader_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_gmail_thread_reader_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledSlackSourceReaderCapacity")
+pub fn client_program_installed_slack_source_reader_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_slack_source_reader_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledJsonSourceReaderCapacityWithRequest")
+pub fn client_program_installed_json_source_reader_capacity_with_request__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : @execution.ExecutionCapacity?,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_json_source_reader_capacity_with_request(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledJsonCursorSourceReaderCapacityWithRequest")
+pub fn client_program_installed_json_cursor_source_reader_capacity_with_request__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : @execution.ExecutionCapacity?,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_json_cursor_source_reader_capacity_with_request(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledJsonIdentityCursorSourceReaderCapacityWithRequest")
+pub fn client_program_installed_json_identity_cursor_source_reader_capacity_with_request__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : @execution.ExecutionCapacity?,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_json_identity_cursor_source_reader_capacity_with_request(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledPreservingJsonSourceReaderCapacityWithRequest")
+pub fn client_program_installed_preserving_json_source_reader_capacity_with_request__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : @execution.ExecutionCapacity?,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_preserving_json_source_reader_capacity_with_request(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledSalesforceSourceReaderCapacity")
+pub fn client_program_installed_salesforce_source_reader_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : FixedArray[Int32],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_salesforce_source_reader_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledSalesforceSourceReaderResponseCapacity")
+pub fn client_program_installed_salesforce_source_reader_response_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : FixedArray[Int32],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_installed_salesforce_source_reader_response_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledSalesforceCurrentResponseCapacity")
+pub fn client_program_installed_salesforce_current_response_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : FixedArray[Int32],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : @salesforce_catalog.QueryRead?,
+  js_arg_12 : String,
+  js_arg_13 : Bytes?,
+  js_arg_14 : Int64,
+  js_arg_15 : Int32,
+) -> Result[@execution.ExecutionCapacity, @salesforce_catalog.QueryReadIssue] {
+  let js_boundary_export_result = client_program_installed_salesforce_current_response_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+  )
+  js_boundary_export_result
 }

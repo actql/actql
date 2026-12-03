@@ -6,8 +6,8 @@
 /// announced byte count. This is constructor DATA, not a received-byte ticket,
 /// a row admission, a new limit, a physical-stop observation or a reservation.
 fn installed_table_body_construction_inventory(
-  body_bytes : Int,
-  max_depth : Int,
+  body_bytes : Int32,
+  max_depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if body_bytes < 1 || max_depth < 1 {
     return None
@@ -88,8 +88,8 @@ fn installed_table_body_construction_inventory(
 /// controls BEFORE entry and call the SAME RowRun grow BEFORE allocation.
 pub fn installed_table_source_body_capacity(
   previous : @execution.ExecutionCapacity,
-  body_bytes : Int,
-  max_depth : Int,
+  body_bytes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard installed_table_body_construction_inventory(body_bytes, max_depth)
     is Some(inventory) &&
@@ -107,7 +107,7 @@ pub fn installed_table_source_body_capacity(
 /// three outbound stages (payload snapshot, envelope preflight, send encoding)
 /// conservatively keep their full original profile peaks live simultaneously.
 pub fn installed_table_source_reader_capacity(
-  columns : Int,
+  columns : Int32,
   profile : @execution.ExecutionCapacity,
 ) -> @execution.ExecutionCapacity? {
   if columns < 1 {
@@ -191,7 +191,7 @@ pub fn installed_table_source_reader_capacity(
 /// BOTH original Host/decoder Buffers; Common alone admits the actual rows.
 pub fn installed_table_source_serialization_capacity(
   previous : @execution.ExecutionCapacity,
-  original_body_bytes : Int,
+  original_body_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   if original_body_bytes < 1 {
     return None
@@ -219,11 +219,11 @@ pub fn installed_table_source_serialization_capacity(
 /// request; this DATA projection neither acknowledges stop nor grants a read.
 pub fn installed_table_source_completed_capacity(
   initial : @execution.ExecutionCapacity,
-  nodes : Int,
-  fields : Int,
-  objects : Int,
-  arrays : Int,
-  utf16_units : Int,
+  nodes : Int32,
+  fields : Int32,
+  objects : Int32,
+  arrays : Int32,
+  utf16_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard nodes > 0 &&
     fields >= 0 &&

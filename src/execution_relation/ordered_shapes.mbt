@@ -20,7 +20,7 @@ pub(all) enum OrderedShapeIssue {
 fn emit_closed_row_shape(
   schema : @schema.Schema,
   out : @encode.Writer,
-  self_cid? : String? = None,
+  self_cid~ : String? = None,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(out)
   @encode.key(out, "additional_fields")
@@ -95,9 +95,9 @@ fn prepare_ordered_shapes(
 /// Emits the self-CID preimage; the envelope will add self_cid separately.
 fn emit_ordered_context(
   shapes : OrderedShapes,
-  prefix : Int,
+  prefix : Int32,
   out : @encode.Writer,
-  self_cid? : String? = None,
+  self_cid~ : String? = None,
 ) -> Unit raise @encode.EncodeFailure {
   if prefix < 0 ||
     prefix > @lower.ordered_binding_count(ordered_params_kernel(shapes.params)) {

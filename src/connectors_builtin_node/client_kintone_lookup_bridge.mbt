@@ -4,12 +4,12 @@
 ///|
 #export_name("clientProgramKintoneLookupLimits")
 pub fn client_program_kintone_lookup_limits(
-  max_key_bytes : Int,
-  max_columns : Int,
-  max_comparison_work : Int,
-  max_request_bytes : Int,
-  max_request_nodes : Int,
-  max_request_depth : Int,
+  max_key_bytes : Int32,
+  max_columns : Int32,
+  max_comparison_work : Int32,
+  max_request_bytes : Int32,
+  max_request_nodes : Int32,
+  max_request_depth : Int32,
 ) -> @kintone_catalog.RecordLookupLimits {
   {
     max_key_bytes,
@@ -22,7 +22,6 @@ pub fn client_program_kintone_lookup_limits(
 }
 
 ///|
-#export_name("clientProgramKintoneLookupRequest")
 pub fn client_program_kintone_lookup_request(
   catalog : @kintone_catalog.FormFieldCatalog,
   key : String,
@@ -68,7 +67,7 @@ pub fn client_program_kintone_lookup_recheck_form(
 #export_name("clientProgramKintoneLookupResponse")
 pub fn client_program_kintone_lookup_response(
   request : @kintone_catalog.RecordLookupRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : @kintone_catalog.RecordPageLimits,
 ) -> Result[
@@ -102,4 +101,26 @@ pub fn client_program_kintone_lookup_match(
   observed : @kintone_catalog.RecordLookupObservation,
 ) -> Result[Unit, @kintone_catalog.RecordLookupIssue] {
   @kintone_catalog.match_record_key_lookup(original, observed)
+}
+
+///|
+#export_name("clientProgramKintoneLookupRequest")
+pub fn client_program_kintone_lookup_request__js(
+  js_arg_0 : @kintone_catalog.FormFieldCatalog,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : @kintone_catalog.RecordLookupLimits,
+) -> Result[
+  @kintone_catalog.RecordLookupRequest,
+  @kintone_catalog.RecordLookupIssue,
+] {
+  let js_boundary_export_result = client_program_kintone_lookup_request(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+  )
+  js_boundary_export_result
 }

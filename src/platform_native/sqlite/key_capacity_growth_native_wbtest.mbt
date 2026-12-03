@@ -278,7 +278,7 @@ test "key-scoped capacity requires original transaction and shares row rollback 
 }
 
 ///|
-extern "C" fn key_growth_sql_counter(tag : Int) -> Int64 = "actql_native_timing_counter_value"
+extern "C" fn key_growth_sql_counter(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
 
 ///|
 test "key growth uses one update and only an eligible initialization adds an insert" {

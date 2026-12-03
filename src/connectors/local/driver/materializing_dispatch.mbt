@@ -2,14 +2,14 @@
 /// Metadata admission is independent of payload and logical-row wire traversal.
 /// These are validation ceilings, not a claim that every slot is allocated.
 pub(all) struct LocalManagedMetadataLimits {
-  name_bytes : Int
-  bridge_entries : Int
-  completion_entries : Int
+  name_bytes : Int32
+  bridge_entries : Int32
+  completion_entries : Int32
   schema : @execution.RelationSchemaIdentityLimits
-  result_workspace_entries : Int
+  result_workspace_entries : Int32
   // None preserves a caller's already quoted workspace. Some retains the
   // initial row extent; the SAME task must fund actual growth before export.
-  result_rows_reserved : Int?
+  result_rows_reserved : Int32?
   retained_bytes : Int64
 }
 
@@ -21,7 +21,7 @@ pub fn configure_local_retained_inputs(
   installed : LocalDispatchModule,
   limits : @local.LocalImportLimits,
   milliseconds : Int64?,
-  metadata? : LocalManagedMetadataLimits? = None,
+  metadata~ : LocalManagedMetadataLimits? = None,
 ) -> Result[Unit, LocalDispatchIssue] {
   if installed.policy_sealed ||
     installed.import_policy is Some(_) ||
@@ -47,11 +47,11 @@ pub fn configure_local_retained_inputs(
 /// Installed Local-only operations. These are not a common backend enumeration
 /// or result constructor. Every closure is bound to the admitted task attempt.
 pub struct LocalInputFrames {
-  maxBytes : Int
-  maxRows : Int
-  maxRowBytes : Int
-  maxDepth : Int
-  maxFrameBytes : Int
+  maxBytes : Int32
+  maxRows : Int32
+  maxRowBytes : Int32
+  maxDepth : Int32
+  maxFrameBytes : Int32
 }
 
 ///|
@@ -68,12 +68,13 @@ pub struct LocalInputTransfer {
 ///|
 pub struct LocalDispatchOperations {
   inputs : Array[LocalInputTransfer]
+  input_at : (Array[LocalInputTransfer], Int32) -> LocalInputTransfer?
   output : LocalOutputTransfer?
   execute : () -> Result[Unit, LocalDispatchIssue]
-  advance : (Int) -> Result[LocalManagedAdvance, LocalDispatchIssue]
+  advance : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
   request_cancel : () -> Bool
   execution_stopped : () -> Bool
-  guard_usage : () -> Array[Int]
+  guard_usage : () -> FixedArray[Int32]
   // Work reported by the bounded provider of a completed attempt.
   provider_work : () -> Int64?
   // Diagnostic work remains observable after failure and close; not billing.
@@ -86,6 +87,52 @@ pub struct LocalDispatchOperations {
   complete : () -> Result[Unit, LocalDispatchIssue]
   close : () -> Unit
   cleanup_refresh : () -> Bool
+}
+
+///|
+/// A JS Host can borrow transfers by position with no access to their owner.
+pub struct LocalDispatchJsOperations {
+  input_at : (Int32) -> LocalInputTransfer?
+  output : LocalOutputTransfer?
+  execute : () -> Result[Unit, LocalDispatchIssue]
+  advance : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
+  request_cancel : () -> Bool
+  execution_stopped : () -> Bool
+  guard_usage : () -> FixedArray[Int32]
+  provider_work : () -> Int64?
+  cumulative_provider_work : () -> Result[
+    Int64,
+    @local.ManagedProviderWorkIssue,
+  ]
+  publication_output : () -> @execution.CompletedOutput?
+  settle : () -> Result[Unit, LocalDispatchIssue]
+  complete : () -> Result[Unit, LocalDispatchIssue]
+  close : () -> Unit
+  cleanup_refresh : () -> Bool
+}
+
+///|
+pub fn project_local_dispatch_js(
+  operations : LocalDispatchOperations,
+) -> LocalDispatchJsOperations {
+  let inputs = operations.inputs
+  let input_at = operations.input_at
+  {
+    input_at: index => input_at(inputs, index),
+    output: operations.output,
+    execute: operations.execute,
+    advance: operations.advance,
+    request_cancel: operations.request_cancel,
+    execution_stopped: operations.execution_stopped,
+    guard_usage: operations.guard_usage,
+    provider_work: operations.provider_work,
+    cumulative_provider_work: operations.cumulative_provider_work,
+    publication_output: operations.publication_output,
+    settle: operations.settle,
+    complete: operations.complete,
+    close: operations.close,
+    cleanup_refresh: operations.cleanup_refresh,
+  }
 }
 
 ///|
@@ -397,6 +444,7 @@ pub fn[C, E] start_local_dispatch(
       }
       Ok({
         inputs,
+        input_at: Array::get,
         output: output_limits.map(limits => {
           local_output_transfer(
             run,
@@ -521,7 +569,7 @@ fn seal_local_materializing_numeric_completion(
   run : @strategy.CapturedDAG,
   ticket : @strategy.TaskExecution,
   attempt : @local.LocalMaterializingAttempt,
-  numeric_count : Int,
+  numeric_count : Int32,
 ) -> Result[Unit, LocalDispatchIssue] {
   if numeric_count > 0 && !@strategy.seal_task_numeric_reductions(run, ticket) {
     @local.close_local_materializing_attempt(attempt)
@@ -553,7 +601,7 @@ fn local_materializing_failure(
   ticket : @strategy.TaskExecution,
   attempt : @local.LocalMaterializingAttempt,
   issue : @local.LocalMaterializingIssue,
-  primary? : LocalDispatchIssue? = None,
+  primary~ : LocalDispatchIssue? = None,
 ) -> LocalDispatchIssue {
   match primary {
     Some(Execution(failure)) =>

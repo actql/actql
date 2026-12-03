@@ -1,8 +1,8 @@
 ///|
 fn sequence_demand_fixture(
-  rows : Int,
+  rows : Int32,
   second : Bool,
-  fields? : Int = 1,
+  fields~ : Int32 = 1,
 ) -> @publication_host.PreparedClientProgram raise {
   let assets = @publication_host.client_local_product_assets()
   // Same installed Local selector as installed-host-policy.mjs, not a new

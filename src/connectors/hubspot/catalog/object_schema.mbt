@@ -6,11 +6,11 @@
 pub fn object_schema_wire(
   catalog : PropertyCatalog,
   names : Array[String],
-  max_columns : Int,
-  max_name_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_columns : Int32,
+  max_name_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ObjectPageIssue] {
   if max_columns <= 0 ||
     max_name_bytes <= 0 ||

@@ -4,9 +4,9 @@
 fn resume_test_expression(
   source : String,
   logical : LogicalBudget,
-  quantum : Int,
-  drain? : Bool = false,
-  max_control? : Int = 10000,
+  quantum : Int32,
+  drain~ : Bool = false,
+  max_control~ : Int32 = 10000,
 ) -> Result[EvaluatedValue, EvalIssue] {
   let frame = expression_frame(
     lowered(source),

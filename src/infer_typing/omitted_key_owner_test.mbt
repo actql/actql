@@ -14,7 +14,14 @@ test "omitted infer key refuses foreign records with an equal row contract" {
     ),
   )
   assert_true(
-    check(body(key=None), foreign, Some(original_keys), tasks(), None, limits())
+    @infer_typing.check(
+      body(key=None),
+      foreign,
+      Some(original_keys),
+      tasks(),
+      None,
+      limits(),
+    )
     is Err({ kind: InputKeyOwnerMismatch, .. }),
   )
 }
@@ -45,7 +52,7 @@ test "omitted infer key rejects stale projection evidence and retains its actual
   // A key from the earlier producer is not proof about the projected records,
   // even when a real key transfer exists for the same source field.
   assert_true(
-    check(
+    @infer_typing.check(
       body(key=None),
       projected,
       Some(original_keys),
@@ -55,7 +62,7 @@ test "omitted infer key rejects stale projection evidence and retains its actual
     )
     is Err({ kind: InputKeyOwnerMismatch, .. }),
   )
-  let checked = check(
+  let checked = @infer_typing.check(
     body(key=None),
     projected,
     Some(transferred),
@@ -63,17 +70,20 @@ test "omitted infer key rejects stale projection evidence and retains its actual
     None,
     limits(),
   ).unwrap()
-  assert_eq(key_count(checked), 1)
-  assert_eq(key_at(checked, 0).unwrap().field, @schema.Unqualified("ticket"))
+  assert_eq(@infer_typing.key_count(checked), 1)
+  assert_eq(
+    @infer_typing.key_at(checked, 0).unwrap().field,
+    @schema.Unqualified("ticket"),
+  )
   assert_true(
     physical_equal(
-      input_records(checked),
+      @infer_typing.input_records(checked),
       @evidence.key_set_records(transferred),
     ),
   )
   assert_true(
     physical_equal(
-      key_witness(checked),
+      @infer_typing.key_witness(checked),
       @evidence.key_witness_at(transferred, 0).unwrap(),
     ),
   )

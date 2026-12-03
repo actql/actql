@@ -42,7 +42,7 @@ test "Graph traversal node output continues as a Relation WITH producer" {
     body.contains("\"hops\":[{\"direction\":\"out\",\"edge_types\":[]}]"),
   )
   assert_true(body.contains("\"path_mode\":\"walk\""))
-  assert_eq(body.split("\"traverse\":").length(), 2)
+  assert_eq(body.split("\"traverse\":").count(), 2)
   match
     @check.check_parsed_with_evidence(
       actual,
@@ -86,7 +86,7 @@ test "Graph traversal retains malformed authored bodies for common refusal" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         parsed,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -104,7 +104,7 @@ test "Graph traversal missing selector field is refused by operand name resoluti
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       parsed,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

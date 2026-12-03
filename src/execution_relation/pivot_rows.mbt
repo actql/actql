@@ -57,12 +57,12 @@ fn[T : RelationRows] evaluate_pivot_rows(
   kernel : @lower.PreparedKernel,
   input : T,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-  numeric? : NumericAggregateExecution? = None,
-  step? : Int = -1,
+  numeric~ : NumericAggregateExecution? = None,
+  step~ : Int32 = -1,
 ) -> Result[Table, RowIssue] {
   let result : Array[Array[Value]] = []
   let state = match

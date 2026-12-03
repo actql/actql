@@ -1,12 +1,15 @@
 ///|
 priv struct RecheckBudget {
-  mut nodes : Int
-  mut text : Int
-  max_depth : Int
+  mut nodes : Int32
+  mut text : Int32
+  max_depth : Int32
 }
 
 ///|
-fn recheck_remaining_work(budget : RecheckBudget, work : (Limits, Int)?) -> Int {
+fn recheck_remaining_work(
+  budget : RecheckBudget,
+  work : (Limits, Int32)?,
+) -> Int32 {
   match work {
     None => 2147483647
     Some((initial, limit)) =>
@@ -20,10 +23,10 @@ fn recheck_remaining_work(budget : RecheckBudget, work : (Limits, Int)?) -> Int 
 fn recheck_text(
   value : String,
   budget : RecheckBudget,
-  identifier? : Bool = false,
-  work? : (Limits, Int)? = None,
-) -> Int? {
-  let available = Int::min(budget.text, recheck_remaining_work(budget, work))
+  identifier~ : Bool = false,
+  work~ : (Limits, Int32)? = None,
+) -> Int32? {
+  let available = Int32::min(budget.text, recheck_remaining_work(budget, work))
   guard @scalar.admit_utf8_length(value, available) is Ok(bytes) else {
     return None
   }
@@ -38,8 +41,8 @@ fn recheck_text(
 fn recheck_json(
   value : Value,
   budget : RecheckBudget,
-  depth : Int,
-  work? : (Limits, Int)? = None,
+  depth : Int32,
+  work~ : (Limits, Int32)? = None,
 ) -> Bool {
   if budget.nodes == 0 || recheck_remaining_work(budget, work) == 0 {
     return false
@@ -86,8 +89,8 @@ fn recheck_value(
   value : Value,
   contract : @contract.Contract,
   budget : RecheckBudget,
-  depth : Int,
-  work? : (Limits, Int)? = None,
+  depth : Int32,
+  work~ : (Limits, Int32)? = None,
 ) -> Bool {
   if budget.nodes == 0 || recheck_remaining_work(budget, work) == 0 {
     return false
@@ -218,8 +221,8 @@ pub fn recheck_runtime_value_usage(
   value : Value,
   contract : @contract.Contract,
   limits : Limits,
-  max_work? : Int? = None,
-) -> (CheckedValue, Int, Int)? {
+  max_work~ : Int32? = None,
+) -> (CheckedValue, Int32, Int32)? {
   if limits.max_nodes < 0 ||
     limits.max_depth < 0 ||
     limits.max_text_bytes < 0 ||

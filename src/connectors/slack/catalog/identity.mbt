@@ -11,7 +11,7 @@ pub struct SlackWorkspaceIdentity {
 fn workspace_identity_text(
   root : @decode.ObjectView,
   name : String,
-  max_text_bytes : Int,
+  max_text_bytes : Int32,
 ) -> Result[String, SlackUserListIssue] {
   guard @decode.lookup(root, name) is Some(cursor) &&
     @decode.text(cursor) is Ok(text) &&
@@ -32,10 +32,10 @@ fn workspace_identity_text(
 ///|
 pub fn project_slack_workspace_identity(
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_identity_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_identity_bytes : Int32,
 ) -> Result[SlackWorkspaceIdentity, SlackUserListIssue] {
   if max_bytes <= 0 ||
     max_nodes <= 0 ||

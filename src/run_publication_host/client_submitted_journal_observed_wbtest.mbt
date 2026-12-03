@@ -12,7 +12,7 @@ test "observed cold row retains exact original identity and same-parse geometry"
     intent,
     before_construction=Some((_, _, _) => Ok(())),
   ).unwrap()
-  let observed : Array[(Int, Int64, Int, Int)] = []
+  let observed : Array[(Int32, Int64, Int32, Int32)] = []
   let restored = decode_client_submitted_journal_row(
     body,
     before_construction=Some(stage => {
@@ -116,7 +116,7 @@ test "observed cold row resource refusal cannot replace canonical admission" {
 /// representation and returns the decode scratch.
 fn assert_submitted_decode_handoffs(
   stages : Array[ClientSubmittedJournalConstruction],
-  decodes : Int,
+  decodes : Int32,
 ) -> Unit raise {
   assert_eq(stages.length(), decodes * 3)
   for index in 0..<decodes {

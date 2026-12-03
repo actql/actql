@@ -171,12 +171,12 @@ fn local_managed_resource_failure_cause(
 ///|
 /// Original sequence step, or -1 when this failure has no such row occurrence.
 /// This ordinal DATA is not a current proof, retry or execution permission.
-pub fn local_managed_failure_row_step(issue : LocalDispatchIssue) -> Int {
+pub fn local_managed_failure_row_step(issue : LocalDispatchIssue) -> Int32 {
   match issue {
     LogicalWorkLimit(step, _, _) if step >= 0 => step
     Configuration(@connector.Execution(@execution.Rows(step, _)))
     | Execution(
-      @strategy.Compute(@connector.Execution(@execution.Rows(step, _)))
+      @strategy.Compute(@connector.Execution(@execution.Rows(step, _))),
     ) if step >= 0 => step
     _ => -1
   }
@@ -187,7 +187,7 @@ pub fn local_managed_failure_row_step(issue : LocalDispatchIssue) -> Int {
 /// provider's closed work failure. No new counter or allowance is created.
 fn local_managed_provider_failure(
   issue : @connector.FixedComputeIssue,
-  initial_work_limit : Int,
+  initial_work_limit : Int32,
 ) -> LocalDispatchIssue {
   match issue {
     @connector.ControlWorkLimit => ControlWorkLimit(initial_work_limit)
@@ -201,9 +201,9 @@ fn local_managed_provider_failure(
 // value establishes which installation selected this Fragment's policy.
 fn local_managed_provider_failure_for_sequence(
   issue : @connector.FixedComputeIssue,
-  initial_work_limit : Int,
+  initial_work_limit : Int32,
   installed : LocalDispatchModule,
-  task : Int,
+  task : Int32,
   sequence : @execution.GeneratedSequence,
 ) -> LocalDispatchIssue {
   let preparation = installed.preparation
@@ -238,7 +238,7 @@ fn local_managed_provider_failure_for_sequence(
 /// an acquired 10M policy never becomes the source-free installation knob.
 pub fn local_managed_advance_logical_work_policy(
   issue : LocalDispatchIssue,
-) -> (Int, Int64, String)? {
+) -> (Int32, Int64, String)? {
   match issue {
     LogicalWorkLimit(step, limit, origin) if step >= 0 && limit >= 0L =>
       Some(
@@ -260,7 +260,7 @@ pub fn local_managed_advance_logical_work_policy(
 /// not a failure; physical ExecutionLimit is memory and must stay unclassified.
 pub fn local_managed_advance_control_work_limit(
   issue : LocalDispatchIssue,
-) -> Int? {
+) -> Int32? {
   match issue {
     ControlWorkLimit(limit) if limit >= 0 => Some(limit)
     _ => None
@@ -272,21 +272,21 @@ pub fn local_managed_advance_control_work_limit(
 /// from the provider control counter. No generic CaptureLimit is classified.
 pub fn local_managed_advance_capture_work(
   issue : LocalDispatchIssue,
-) -> Array[Int]? {
+) -> Array[Int32]? {
   match issue {
     Configuration(
       @connector.Execution(
         @execution.Capture(
           step,
-          @execution.CaptureWorkRefusal(limit, remaining)
-        )
-      )
+          @execution.CaptureWorkRefusal(limit, remaining),
+        ),
+      ),
     ) if step >= 0 && limit >= 0 && remaining >= 0 && remaining <= limit =>
       Some([step, limit])
     Configuration(
       @connector.Execution(
-        @execution.Capture(step, @execution.CaptureWorkLimit(limit))
-      )
+        @execution.Capture(step, @execution.CaptureWorkLimit(limit)),
+      ),
     ) if step >= 0 && limit >= 0 => Some([step, limit])
     _ => None
   }
@@ -332,8 +332,8 @@ pub fn local_managed_failure_budget(
     }
     Configuration(
       @connector.Execution(
-        @execution.Capture(_, @execution.CaptureWorkRefusal(policy, available))
-      )
+        @execution.Capture(_, @execution.CaptureWorkRefusal(policy, available)),
+      ),
     ) if policy >= 0 && available >= 0 && available <= policy =>
       Some(
         (

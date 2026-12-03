@@ -7,10 +7,10 @@
 pub fn client_program_effect_command_content_prepare_artifact(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[Unit, @publication_host.ClientEffectCommandContentIssue] {
   @publication_host.prepare_client_effect_command_content_artifact(
     owner, inputs, member_index, artifact, max_fields, max_work,
@@ -21,7 +21,7 @@ pub fn client_program_effect_command_content_prepare_artifact(
 #export_name("clientProgramEffectCommandContentReleaseArtifact")
 pub fn client_program_effect_command_content_release_artifact(
   artifact : @publication_host.ClientEffectLocalResultArtifact,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   @publication_host.advance_release_client_effect_command_content_artifact(
     artifact, quantum,
@@ -33,12 +33,12 @@ pub fn client_program_effect_command_content_release_artifact(
 pub fn client_program_effect_command_content_borrow(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
-  row : Int,
+  row : Int32,
   input_name : String,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[
   @publication_host.ClientEffectCommandContent,
   @publication_host.ClientEffectCommandContentIssue,
@@ -54,9 +54,9 @@ pub fn client_program_effect_command_content_matches(
   value : @publication_host.ClientEffectCommandContent,
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
-  row : Int,
+  row : Int32,
   input_name : String,
 ) -> Bool {
   @publication_host.client_effect_command_content_matches(

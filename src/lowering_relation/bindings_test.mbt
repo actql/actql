@@ -9,7 +9,7 @@ fn declarations() -> @parameter.Declarations {
 ///|
 fn prepared_with(
   d : @parameter.Declarations,
-  tail? : String = "",
+  tail~ : String = "",
 ) -> @lowering_relation.Prepared {
   @lowering_relation.prepare(
     @pipeline.check(

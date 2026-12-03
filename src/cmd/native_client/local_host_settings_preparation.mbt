@@ -105,22 +105,22 @@ let local_host_metadata_entry_bytes : Int64 = {
 fn local_host_metadata_parser_quote(
   geometry : @source.JsonSourceGeometry,
 ) -> (Int64, Int64)? {
-  let nodes = Int::max(1, geometry.node_upper)
-  let depth = Int::max(1, Int::min(64, geometry.depth_upper))
-  let fields = Int::min(geometry.fields, nodes - 1)
-  let objects = Int::min(geometry.objects, nodes)
-  let arrays = Int::min(geometry.arrays, nodes - objects)
+  let nodes = Int32::max(1, geometry.node_upper)
+  let depth = Int32::max(1, Int32::min(64, geometry.depth_upper))
+  let fields = Int32::min(geometry.fields, nodes - 1)
+  let objects = Int32::min(geometry.objects, nodes)
+  let arrays = Int32::min(geometry.arrays, nodes - objects)
   // Preserve the existing non-normalizing parser. Actual preflight nodes,
   // fields and containers size the tree; text bytes never price node counts.
   guard @source.json_shaped_construction_extent(
-      Int::max(1, geometry.input_bytes),
+      Int32::max(1, geometry.input_bytes),
       nodes,
       depth,
       fields,
       objects + arrays,
       objects,
       fields,
-      Int::min(geometry.quoted_tokens, nodes),
+      Int32::min(geometry.quoted_tokens, nodes),
       normalize_keys=false,
     )
     is Some(source) &&
@@ -134,7 +134,10 @@ fn local_host_metadata_parser_quote(
       geometry.quoted_raw_utf16_units.to_int64(),
       keep_spans=true,
       string_nodes=Some(
-        Int::min(nodes, Int::max(0, geometry.quoted_tokens - geometry.fields)),
+        Int32::min(
+          nodes,
+          Int32::max(0, geometry.quoted_tokens - geometry.fields),
+        ),
       ),
     )
     is Some(borrowed) else {
@@ -198,8 +201,8 @@ fn local_host_metadata_parser_quote(
 ///|
 fn local_host_settings_cursor(
   text : String,
-  max_input_bytes? : Int = 2147483646,
-  max_nodes? : Int = 2147483646,
+  max_input_bytes~ : Int32 = 2147483646,
+  max_nodes~ : Int32 = 2147483646,
 ) -> @decode.Cursor raise ClientStop {
   guard command_preparation_invocation.val is Some(_) else {
     return local_input_cursor(text)
@@ -211,8 +214,8 @@ fn local_host_settings_cursor(
   let preflight = @source.start_json_source_preflight(
     text,
     {
-      max_input_bytes: Int::min(max_input_bytes, Int::max(1, bytes)),
-      max_nodes: Int::min(max_nodes, Int::max(1, text.length())),
+      max_input_bytes: Int32::min(max_input_bytes, Int32::max(1, bytes)),
+      max_nodes: Int32::min(max_nodes, Int32::max(1, text.length())),
       max_depth: 64,
     },
     data_keys=true,
@@ -253,10 +256,10 @@ fn local_host_settings_cursor(
   }
   let source = parsed_source.unwrap()
   @decode.admit(source, {
-    max_nodes: Int::max(1, geometry.node_upper),
+    max_nodes: Int32::max(1, geometry.node_upper),
     max_depth: 64,
-    max_string_bytes: Int::max(1, geometry.input_bytes),
-    max_total_string_bytes: Int::max(1, geometry.input_bytes),
+    max_string_bytes: Int32::max(1, geometry.input_bytes),
+    max_total_string_bytes: Int32::max(1, geometry.input_bytes),
   }).unwrap_or_else(() => stop("LocalInputNotAdmitted"))
 }
 
@@ -264,7 +267,7 @@ fn local_host_settings_cursor(
 fn local_host_settings_object(
   cursor : @decode.Cursor,
   keys : Array[String],
-  path_depth : Int,
+  path_depth : Int32,
   invalid : String,
 ) -> @decode.ObjectView raise ClientStop {
   if command_preparation_invocation.val is Some(_) {
@@ -325,7 +328,7 @@ fn local_host_settings_fields_prepare() -> Unit raise ClientStop {
 // Before elements() copies Cursor wrappers, and before the result Array or
 // LocalHostSettings/caller pair are constructed. Original Strings/Spans stay borrowed
 // from the funded immutable index; this quote adds no second text copy.
-fn local_host_settings_array_prepare(count : Int) -> Unit raise ClientStop {
+fn local_host_settings_array_prepare(count : Int32) -> Unit raise ClientStop {
   if command_preparation_invocation.val is None {
     return
   }

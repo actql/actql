@@ -8,7 +8,7 @@
 // shorter. Both have twenty value nodes and depth one.
 // This proves only codec eligibility, never an entry CID, durable state or
 // permission. Tighter or unsupported codecs keep their original issuer path.
-const EFFECT_LEDGER_CLAIM_DISPATCH_FIXED_BYTES : Int = 1400
+const EFFECT_LEDGER_CLAIM_DISPATCH_FIXED_BYTES : Int32 = 1400
 
 ///|
 /// 0: use the original codec; 1: exact immutable facts match; 2: mismatch.
@@ -23,10 +23,10 @@ pub fn effect_ledger_claim_facts_status(
   intent_fingerprint_cid : String,
   canonical_request_cid : String,
   expected_scope_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Int {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Int32 {
   // Eligibility precedes fact comparison, preserving the original codec's
   // refusal precedence even when an unsupported caller also changes facts.
   if max_wire_bytes < 1 ||

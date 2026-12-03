@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum ValuesRowLimitIssue {
   InvalidLimits
   BudgetExceeded
@@ -9,7 +10,7 @@ pub(all) enum ValuesRowLimitIssue {
   Application(@step_bounds.Issue)
   Host(@host.Issue)
   Arithmetic(@wire.ClosureIssue)
-} derive(Debug)
+}
 
 ///|
 /// Row-count selection shares the exact operation and policy of the wire limit.
@@ -42,7 +43,7 @@ fn resolve_values_row_limit_metered(
   wire : ValuesWireLimit,
   limits : @wire.LimitLimits,
   meter : ValuesMetadataBudget?,
-  retained? : @step_bounds.StepBound? = None,
+  retained~ : @step_bounds.StepBound? = None,
 ) -> Result[ValuesRowLimit, ValuesRowLimitIssue] {
   if limits.max_bytes < 0 ||
     limits.max_nodes < 0 ||

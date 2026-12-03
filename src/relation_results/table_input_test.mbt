@@ -37,14 +37,20 @@ test "private Table input retains declared presence independently of nullable" {
   let body =
     #|{"material":{"from":"rows","fields":["tag","p","id"]}}
   let declaration = cursor(body)
-  let checked = check_table_inputs(pipeline, declaration, limits()).unwrap()
-  assert_eq(table_input_count(checked), 1)
-  assert_true(physical_equal(table_inputs_pipeline(checked), pipeline))
-  let input = lookup_table_input(checked, "material").unwrap()
-  assert_eq(table_input_name(input), "material")
-  assert_eq(table_input_fields(input), ["tag", "p", "id"])
-  assert_eq(table_input_target(input), @pipeline.Input(0))
-  let schema = table_input_schema(input)
+  let checked = @relation_results.check_table_inputs(
+    pipeline,
+    declaration,
+    limits(),
+  ).unwrap()
+  assert_eq(@relation_results.table_input_count(checked), 1)
+  assert_true(
+    physical_equal(@relation_results.table_inputs_pipeline(checked), pipeline),
+  )
+  let input = @relation_results.lookup_table_input(checked, "material").unwrap()
+  assert_eq(@relation_results.table_input_name(input), "material")
+  assert_eq(@relation_results.table_input_fields(input), ["tag", "p", "id"])
+  assert_eq(@relation_results.table_input_target(input), @pipeline.Input(0))
+  let schema = @relation_results.table_input_schema(input)
   let p = @schema.lookup_reference(schema, "p").unwrap()
   let id = @schema.lookup_reference(schema, "id").unwrap()
   let tag = @schema.lookup_reference(schema, "tag").unwrap()
@@ -77,11 +83,11 @@ test "private Table input retains declared presence independently of nullable" {
     @relation_results.check(pipeline, declaration, limits())
     is Err({ kind: PresenceRequired("p"), .. }),
   )
-  let copied = table_input_fields(input)
+  let copied = @relation_results.table_input_fields(input)
   copied[0] = "changed"
-  assert_eq(table_input_fields(input), ["tag", "p", "id"])
-  assert_true(table_input_at(checked, -1) is None)
-  assert_true(lookup_table_input(checked, "unknown") is None)
+  assert_eq(@relation_results.table_input_fields(input), ["tag", "p", "id"])
+  assert_true(@relation_results.table_input_at(checked, -1) is None)
+  assert_true(@relation_results.lookup_table_input(checked, "unknown") is None)
 }
 
 ///|
@@ -104,7 +110,7 @@ test "private Table input closes exact authored bindings and fields" {
   ]
   for (body, expected) in cases {
     assert_eq(
-      check_table_inputs(pipeline, cursor(body), limits()).unwrap_err().kind,
+      @relation_results.check_table_inputs(pipeline, cursor(body), limits()).unwrap_err().kind,
       expected,
     )
   }
@@ -114,7 +120,10 @@ test "private Table input closes exact authored bindings and fields" {
       "{\"material\":{\"from\":\"rows\",\"fields\":[\"id\",\"p\"],\"presence\":\"required\"}}",
       "{\"material\":{\"from\":\"rows\",\"fields\":[\"id\",\"p\"],\"meta\":{}}}",
     ] {
-    assert_true(check_table_inputs(pipeline, cursor(body), limits()) is Err(_))
+    assert_true(
+      @relation_results.check_table_inputs(pipeline, cursor(body), limits())
+      is Err(_),
+    )
   }
 }
 
@@ -124,8 +133,8 @@ test "private Table input uses bounded common field and source admission" {
   let body =
     #|{"material":{"from":"rows","fields":["id","p"]}}
   let declaration = cursor(body)
-  let used = table_inputs_usage(
-    check_table_inputs(pipeline, declaration, limits()).unwrap(),
+  let used = @relation_results.table_inputs_usage(
+    @relation_results.check_table_inputs(pipeline, declaration, limits()).unwrap(),
   )
   let exact = {
     ..limits(),
@@ -134,7 +143,9 @@ test "private Table input uses bounded common field and source admission" {
     max_text_bytes: used.text_bytes,
     max_results: 1,
   }
-  assert_true(check_table_inputs(pipeline, declaration, exact) is Ok(_))
+  assert_true(
+    @relation_results.check_table_inputs(pipeline, declaration, exact) is Ok(_),
+  )
   for
     cap in [
       { ..exact, max_work: used.work - 1, },
@@ -143,7 +154,7 @@ test "private Table input uses bounded common field and source admission" {
       { ..exact, max_results: 0, },
     ] {
     assert_true(
-      check_table_inputs(pipeline, declaration, cap)
+      @relation_results.check_table_inputs(pipeline, declaration, cap)
       is Err({ kind: BudgetExceeded, .. }),
     )
   }

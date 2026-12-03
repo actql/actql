@@ -5,7 +5,7 @@
 struct ClientInstalledSourceRead {
   mut original : ClientInstalledSourceRead?
   mut child : @resources.ImportedChildLedger?
-  mut managed_run : (ClientInstalledManagedRun, Int)?
+  mut managed_run : (ClientInstalledManagedRun, Int32)?
   mut ledger : @resources.Ledger?
   mut owner : ClientLocalSequenceOwner?
   mut declaration : @row_source_host.RowDeclaration?
@@ -305,8 +305,8 @@ pub fn attach_installed_source_read_acquisition(
   declaration : @row_source_host.RowDeclaration,
   requirement : @planning.QueryRequirement,
   acquisition : @row_source_host.RowAcquisition,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[Unit, ClientInstalledSourceReadIssue] {
   match require_installed_source_read_current(value) {
     Err(issue) => return Err(issue)
@@ -478,7 +478,7 @@ pub fn start_installed_source_read_listing_rows(
   original_stop : (@row_source_host.RowAttempt) -> Bool,
   transfer_bytes : Int64,
   execution_bytes : Int64,
-  response_capacity? : Bool = false,
+  response_capacity~ : Bool = false,
 ) -> Result[@row_source_host.RowRun, ClientInstalledSourceReadIssue] {
   let ledger = match claim_installed_source_read_start(value, acquisition) {
     Err(issue) => return Err(issue)

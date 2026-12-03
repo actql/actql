@@ -5,7 +5,7 @@
 fn native_whole_source_publication_task(
   prepared : @host.PreparedClientProgram,
   original : @sourceviews.SourceAcquisition,
-) -> Int? {
+) -> Int32? {
   let stage = @sourceviews.declaration(
       @sourceviews.mode_input(@sourceviews.source_acquisition_mode(original)),
     ).stage_index
@@ -35,8 +35,8 @@ priv struct NativeRelationFileWholeEvidence {
   policy : String
   started : String
   completed : String
-  max_wire_bytes : Int
-  max_nodes : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
 }
 
 ///|
@@ -47,10 +47,10 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
   self : NativeClientRelationFileWork,
   owner : @local.ClientInstalledManagedRun,
   sources : Array[NativeRelationFileWholeSource],
-  max_wire_bytes : Int,
-  max_nodes : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
   result_controls : Int64,
-  model_source_bindings~ : Int,
+  model_source_bindings~ : Int32,
 ) -> Result[NativeRelationFileWholeEvidence, NativeClientSourceWorkIssue] {
   guard self.source is Managed(physical, _) &&
     sources.length() > 0 &&
@@ -485,9 +485,9 @@ fn NativeClientRelationFileWork::managed_whole_publication_invocation(
   self : NativeClientRelationFileWork,
   owner : @local.ClientInstalledManagedRun,
   sources : Array[NativeRelationFileWholeSource],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   result_controls : Int64,
 ) -> Result[
   (

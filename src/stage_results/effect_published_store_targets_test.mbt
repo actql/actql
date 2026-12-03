@@ -65,10 +65,10 @@ fn published_store_parts(
 
 ///|
 fn published_store_result_bindings(
-  target? : String = "connector://storage/archive",
-  mapping? : String = "mapping:fixture.archive.v1",
-  contract? : String = "command:fixture.upload.v1",
-) -> EffectResultBindings {
+  target~ : String = "connector://storage/archive",
+  mapping~ : String = "mapping:fixture.archive.v1",
+  contract~ : String = "command:fixture.upload.v1",
+) -> @stage_results.EffectResultBindings {
   let effects = "{\"upload\":{\"command\":{\"from\":{\"result\":\"r\"},\"target\":{\"published_store\":{\"target_ref\":\"" +
     target +
     "\",\"mapping_ref\":\"" +
@@ -77,7 +77,7 @@ fn published_store_result_bindings(
     contract +
     "\",\"input\":{}}}}"
   let (checked, headers) = effect_binding_inputs(effects)
-  bind_effect_results(headers, checked, 100).unwrap()
+  @stage_results.bind_effect_results(headers, checked, 100).unwrap()
 }
 
 ///|
@@ -86,19 +86,24 @@ test "published STORE target keeps original collection pair and Effect occurrenc
     published_store_environment("collection"),
   )
   let effects = published_store_result_bindings()
-  let targets = bind_effect_command_targets(
+  let targets = @stage_results.bind_effect_command_targets(
     effects,
     references,
     100,
     mappings=Some(mappings),
   ).unwrap()
-  assert_eq(effect_command_target_count(targets), 2)
+  assert_eq(@stage_results.effect_command_target_count(targets), 2)
   for index in 0..<2 {
-    let binding = effect_command_target_at(targets, index).unwrap()
-    let effect = effect_result_binding_at(effects, index).unwrap()
-    assert_true(physical_equal(effect_command_target_effect(binding), effect))
-    assert_eq(effect_result_field_binding_count(effect), 0)
-    let pair = effect_command_target_store_binding(binding).unwrap()
+    let binding = @stage_results.effect_command_target_at(targets, index).unwrap()
+    let effect = @stage_results.effect_result_binding_at(effects, index).unwrap()
+    assert_true(
+      physical_equal(
+        @stage_results.effect_command_target_effect(binding),
+        effect,
+      ),
+    )
+    assert_eq(@stage_results.effect_result_field_binding_count(effect), 0)
+    let pair = @stage_results.effect_command_target_store_binding(binding).unwrap()
     assert_true(
       physical_equal(
         @environment.store_command_mapping(pair),
@@ -108,7 +113,7 @@ test "published STORE target keeps original collection pair and Effect occurrenc
     assert_true(
       physical_equal(
         @environment.store_command_target(pair),
-        effect_command_target_contract(binding),
+        @stage_results.effect_command_target_contract(binding),
       ),
     )
     assert_eq(
@@ -116,17 +121,21 @@ test "published STORE target keeps original collection pair and Effect occurrenc
       ("create", "none"),
     )
     assert_eq(
-      @environment.command_target_cid(effect_command_target_contract(binding)),
+      @environment.command_target_cid(
+        @stage_results.effect_command_target_contract(binding),
+      ),
       "sha256:cc127c70d073273d011fbb36068fb8b45e77cab31fa5d0737553bccb9978b0f2",
     )
     assert_eq(
-      @syntax.effect_header_stage(effect_result_binding_header(effect)),
+      @syntax.effect_header_stage(
+        @stage_results.effect_result_binding_header(effect),
+      ),
       index,
     )
   }
-  let work = effect_command_targets_work(targets)
+  let work = @stage_results.effect_command_targets_work(targets)
   assert_true(
-    bind_effect_command_targets(
+    @stage_results.bind_effect_command_targets(
       effects,
       references,
       work,
@@ -135,8 +144,8 @@ test "published STORE target keeps original collection pair and Effect occurrenc
     is Ok(_),
   )
   assert_eq(
-    effect_command_target_issue_kind(
-      bind_effect_command_targets(
+    @stage_results.effect_command_target_issue_kind(
+      @stage_results.bind_effect_command_targets(
         effects,
         references,
         work - 1,
@@ -154,8 +163,8 @@ test "published STORE selection refuses missing copied and unrelated original me
   )
   let effects = published_store_result_bindings()
   assert_eq(
-    effect_command_target_issue_kind(
-      bind_effect_command_targets(effects, references, 100).unwrap_err(),
+    @stage_results.effect_command_target_issue_kind(
+      @stage_results.bind_effect_command_targets(effects, references, 100).unwrap_err(),
     ),
     MissingStoreMappings,
   )
@@ -163,8 +172,8 @@ test "published STORE selection refuses missing copied and unrelated original me
     published_store_environment("collection"),
   )
   assert_eq(
-    effect_command_target_issue_kind(
-      bind_effect_command_targets(
+    @stage_results.effect_command_target_issue_kind(
+      @stage_results.bind_effect_command_targets(
         effects,
         references,
         100,
@@ -177,28 +186,31 @@ test "published STORE selection refuses missing copied and unrelated original me
     (effects, expected) in [
       (
         published_store_result_bindings(mapping="mapping:fixture.missing.v1"),
-        EffectCommandTargetIssueKind::MissingStoreMapping(
+        @stage_results.EffectCommandTargetIssueKind::MissingStoreMapping(
           "mapping:fixture.missing.v1",
         ),
       ),
       (
         published_store_result_bindings(target="connector://storage/other"),
-        EffectCommandTargetIssueKind::StoreTargetMismatch,
+        @stage_results.EffectCommandTargetIssueKind::StoreTargetMismatch,
       ),
       (
         published_store_result_bindings(contract="command:fixture.other.v1"),
-        EffectCommandTargetIssueKind::StoreContractMismatch,
+        @stage_results.EffectCommandTargetIssueKind::StoreContractMismatch,
       ),
     ] {
-    let issue = bind_effect_command_targets(
+    let issue = @stage_results.bind_effect_command_targets(
       effects,
       references,
       100,
       mappings=Some(mappings),
     ).unwrap_err()
-    assert_eq(effect_command_target_issue_kind(issue), expected)
-    assert_eq(effect_command_target_issue_stage(issue), 0)
-    assert_eq(effect_command_target_issue_effect(issue), "upload")
+    assert_eq(@stage_results.effect_command_target_issue_kind(issue), expected)
+    assert_eq(@stage_results.effect_command_target_issue_stage(issue), 0)
+    assert_eq(
+      @stage_results.effect_command_target_issue_effect(issue),
+      "upload",
+    )
   }
 }
 
@@ -218,13 +230,16 @@ test "published STORE refuses missing relationship and foreign Catalog instead o
     let (mappings, references) = published_store_parts(
       published_store_environment(kind),
     )
-    let issue = bind_effect_command_targets(
+    let issue = @stage_results.bind_effect_command_targets(
       published_store_result_bindings(),
       references,
       100,
       mappings=Some(mappings),
     ).unwrap_err()
-    assert_eq(effect_command_target_issue_kind(issue), StoreBinding(expected))
+    assert_eq(
+      @stage_results.effect_command_target_issue_kind(issue),
+      StoreBinding(expected),
+    )
   }
 }
 
@@ -234,7 +249,7 @@ test "static candidate passes its same admitted Mapping owner into published STO
   let (mappings, references) = published_store_parts(environment)
   let effects = "{\"upload\":{\"command\":{\"from\":{\"result\":\"r\"},\"target\":{\"published_store\":{\"target_ref\":\"connector://storage/archive\",\"mapping_ref\":\"mapping:fixture.archive.v1\"}},\"contract\":\"command:fixture.upload.v1\",\"input\":{\"id\":{\"literal\":\"one\"},\"value\":{\"literal\":\"original\"}}}}}"
   let (checked, headers) = effect_binding_inputs(effects)
-  let candidate = prepare_effect_static_candidate(
+  let candidate = @stage_results.prepare_effect_static_candidate(
     headers,
     checked,
     environment,
@@ -243,23 +258,25 @@ test "static candidate passes its same admitted Mapping owner into published STO
     effect_static_candidate_limits(),
   ).unwrap()
   assert_eq(
-    effect_command_input_count(
-      effect_static_candidate_command_inputs(candidate),
+    @stage_results.effect_command_input_count(
+      @stage_results.effect_static_candidate_command_inputs(candidate),
     ),
     2,
   )
   assert_eq(
-    effect_mapping_rule_count(effect_static_candidate_mapping_rules(candidate)),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.effect_static_candidate_mapping_rules(candidate),
+    ),
     0,
   )
   // Structural selection cannot act as an installed ReferenceIssuer. The old
   // row-only projection must refuse instead of manufacturing a target.
-  let input = effect_command_input_at(
-    effect_static_candidate_command_inputs(candidate),
+  let input = @stage_results.effect_command_input_at(
+    @stage_results.effect_static_candidate_command_inputs(candidate),
     0,
   ).unwrap()
   assert_eq(
-    project_effect_command_row(
+    @stage_results.project_effect_command_row(
       input,
       effect_plan_test_row("{\"amount\":1}"),
       10,
@@ -268,18 +285,20 @@ test "static candidate passes its same admitted Mapping owner into published STO
       100,
       10,
     ).unwrap_err(),
-    EffectCommandRowIssue::MissingTarget,
+    @stage_results.EffectCommandRowIssue::MissingTarget,
   )
-  let targets = effect_static_candidate_command_targets(candidate)
+  let targets = @stage_results.effect_static_candidate_command_targets(
+    candidate,
+  )
   assert_true(
-    effect_command_target_store_binding(
-      effect_command_target_at(targets, 0).unwrap(),
+    @stage_results.effect_command_target_store_binding(
+      @stage_results.effect_command_target_at(targets, 0).unwrap(),
     )
     is Some(_),
   )
-  let work = effect_static_candidate_work(candidate)
+  let work = @stage_results.effect_static_candidate_work(candidate)
   assert_true(
-    prepare_effect_static_candidate(
+    @stage_results.prepare_effect_static_candidate(
       headers,
       checked,
       environment,
@@ -290,7 +309,7 @@ test "static candidate passes its same admitted Mapping owner into published STO
     is Ok(_),
   )
   assert_true(
-    prepare_effect_static_candidate(
+    @stage_results.prepare_effect_static_candidate(
       headers,
       checked,
       environment,

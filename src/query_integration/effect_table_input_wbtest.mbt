@@ -1,9 +1,9 @@
 ///|
 fn verify_captured_private_table_input(
   empty : Bool,
-  repeated? : Bool = false,
-  original_subject? : Bool = false,
-  requested_stop? : Bool = false,
+  repeated~ : Bool = false,
+  original_subject~ : Bool = false,
+  requested_stop~ : Bool = false,
 ) -> Unit raise {
   assert_false(repeated && original_subject)
   assert_true(!requested_stop || original_subject)
@@ -934,9 +934,9 @@ fn verify_captured_private_table_input(
     is Err(
       @effect_binding.Static(
         @effect_binding.Inventory(
-          @stage_results.Inventory(@stage_results.SourceMismatch("save"))
-        )
-      )
+          @stage_results.Inventory(@stage_results.SourceMismatch("save")),
+        ),
+      ),
     ),
   )
   assert_true(

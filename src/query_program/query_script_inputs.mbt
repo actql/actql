@@ -12,7 +12,7 @@ priv struct ScriptSources {
   value_tables : Map[String, JoinChainScope]
   binding_ranges : Array[ScriptBindingRange]
   carriers : Map[String, @carrier.Carrier]
-  mut carrier_work : Int
+  mut carrier_work : Int32
 }
 
 ///|
@@ -20,8 +20,8 @@ priv struct ScriptSources {
 // checked pipeline, never from a second semantic reference scanner.
 priv struct ScriptBindingRange {
   steps : Array[@builder.Node]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -35,9 +35,9 @@ fn bind_script_input(
   sources : ScriptSources,
   steps : Array[@builder.Node],
   reserved : Array[String],
-  predicate? : @builder.Node? = None,
-  capture? : Bool = true,
-  capture_originals? : Array[(Int, String, @builder.Node, @builder.Node?)]? = None,
+  predicate~ : @builder.Node? = None,
+  capture~ : Bool = true,
+  capture_originals~ : Array[(Int32, String, @builder.Node, @builder.Node?)]? = None,
 ) -> Input raise Abort {
   let fields = columns(input)
   match input.source {
@@ -163,7 +163,7 @@ fn unshared_script_sources(
   script : @query.QueryScript,
   inputs : Array[Input],
 ) -> Array[String] {
-  let counts : Map[String, Int] = Map([])
+  let counts : Map[String, Int32] = Map([])
   let pending = [(@query.script_query(script), [])]
   while pending.pop() is Some((query, inherited)) {
     // A binding sees earlier bindings; its own name enters scope only afterwards.

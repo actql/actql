@@ -18,9 +18,9 @@ fn is_lookup_effect_dependency_kind(kind : String) -> Bool {
 fn admit_lookup_effect_dependency_body(
   kind : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   let contract = match
     admit_publication_contract(kind, wire, max_bytes, max_nodes, max_depth) {

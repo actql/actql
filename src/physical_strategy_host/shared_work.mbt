@@ -4,7 +4,7 @@
 /// categories. Preparing this estimate does not allocate an execution resource.
 struct SharedWorkEstimate {
   owner : StrategyOfferOwner
-  slots : Int
+  slots : Int32
   lines : Array[@cost.SerialEstimateLine]
   duration : @cost.DurationEstimate
 }
@@ -12,9 +12,9 @@ struct SharedWorkEstimate {
 ///|
 pub fn prepare_shared_work(
   run : CapturedDAG,
-  slots : Int,
+  slots : Int32,
   lines : Array[@cost.SerialEstimateLine],
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[SharedWorkEstimate, SearchIssue] {
   if slots < 0 || max_entries < 0 {
     return Err(InvalidCapacity)

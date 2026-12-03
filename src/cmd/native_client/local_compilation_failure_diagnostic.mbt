@@ -19,7 +19,7 @@ fn local_compilation_plan_tag(
 ///|
 fn local_compilation_preparation_tag(
   issue : @local_values.ClientRequestPreparationIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Int64 {
   match issue {
     ForeignOriginal => 1L
@@ -83,7 +83,7 @@ fn local_compilation_effect_materials_tag(
 ///|
 fn local_compilation_failure_tags(
   issue : @local_values.ClientRequestProgramPlanIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   emit(10, 8L)
   let family = match issue {

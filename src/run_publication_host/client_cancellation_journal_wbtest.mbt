@@ -79,7 +79,7 @@ fn empty_cancellation_journal_rows() -> Array[
 ///|
 fn cancellation_journal_inspect(
   rows : Array[(String, ClientJournalPhysicalRow)],
-) -> Result[(Int, Int64), String] {
+) -> Result[(Int32, Int64), String] {
   inspect_client_cancellation_journal_inventory(
     1024,
     (table, cursor) => inventory_scan(rows, table, cursor),

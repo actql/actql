@@ -4,12 +4,13 @@
 // existing RowRun and installed Source.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ContentMetadataIssue {
   InvalidMetadata
   MetadataMismatch
   RepresentationUnsupported
   InvalidDigest
-} derive(Eq, Debug)
+}
 
 ///|
 fn content_decimal(text : String, positive~ : Bool) -> Bool {
@@ -20,10 +21,10 @@ fn content_decimal(text : String, positive~ : Bool) -> Bool {
 }
 
 ///|
-fn content_digest(text : String, expected : Int) -> Bool {
+fn content_digest(text : String, expected : Int32) -> Bool {
   try {
     let bytes = @base64.decode(text[:])
-    bytes.length() == expected && @base64.encode(bytes.view()) == text
+    bytes.length() == expected && @base64.encode(bytes.exact_view()) == text
   } catch {
     _ => false
   }
@@ -95,19 +96,19 @@ pub fn content_metadata_json(
     }
   }
   let fields : Map[String, Json] = {
-    "bucket": bucket.to_json(),
-    "objectName": name.to_json(),
-    "generation": generation.to_json(),
-    "metageneration": metageneration.to_json(),
-    "sizeBytes": size.to_json(),
-    "mediaType": media_type.to_json(),
-    "crc32c": crc32c.to_json(),
+    "bucket": Json(bucket),
+    "objectName": Json(name),
+    "generation": Json(generation),
+    "metageneration": Json(metageneration),
+    "sizeBytes": Json(size),
+    "mediaType": Json(media_type),
+    "crc32c": Json(crc32c),
   }
   if encoding is Some(value) {
-    fields["contentEncoding"] = value.to_json()
+    fields["contentEncoding"] = Json(value)
   }
   if md5 is Some(value) {
-    fields["md5"] = value.to_json()
+    fields["md5"] = Json(value)
   }
   // The private projection has bounded additional key spelling, not another
   // response allowance or a capacity grant. It overlaps the original bytes.

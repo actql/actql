@@ -1,7 +1,7 @@
 ///|
 /// Push dispatches the test HTTPS server itself received: its
 /// `/remote/received` reply is exactly `{"dispatch":N}`.
-fn native_remote_received(client : @http.Client, origin : String) -> Int {
+fn native_remote_received(client : @http.Client, origin : String) -> Int32 {
   let response = client.post_json(origin + "/remote/received", b"{}").unwrap()
   guard response.status == 200 else { abort("received count status") }
   let text = @utf8.decode(response.body) catch {

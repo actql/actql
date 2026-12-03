@@ -3,11 +3,11 @@
 /// activation, current publisher permission or durable outcome is synthesized.
 pub fn reserve_source_free_invocation(
   nonce : Int64,
-  compute : Int,
-  input : Int,
-  physical_ticket : Int,
+  compute : Int32,
+  input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.computes.get(compute)
     is Some(
@@ -18,7 +18,7 @@ pub fn reserve_source_free_invocation(
         host: Some(_),
         start: Some(_),
         ..
-      }
+      },
     ) &&
     value.copies.get(input) is Some((input_slot, physical)) else {
     return -2
@@ -31,9 +31,9 @@ pub fn reserve_source_free_invocation(
 ///|
 pub fn prepare_source_free_invocation(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_invocations.get(handle) is Some(record) &&
     record.source_free &&
@@ -45,7 +45,7 @@ pub fn prepare_source_free_invocation(
         host: Some(host),
         start: Some(start),
         ..
-      } as compute
+      } as compute,
     ) &&
     compute.current_configuration == Some(current_configuration) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
@@ -123,7 +123,7 @@ pub fn prepare_source_free_invocation(
 }
 
 ///|
-pub fn source_free_invocation_length(nonce : Int64, handle : Int) -> Int {
+pub fn source_free_invocation_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_invocations.get(handle) is Some(record) &&
     record.source_free else {
@@ -133,7 +133,7 @@ pub fn source_free_invocation_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_source_free_invocation(nonce : Int64, handle : Int) -> Int {
+pub fn close_source_free_invocation(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_invocations.get(handle) is Some(record) &&
     record.source_free else {

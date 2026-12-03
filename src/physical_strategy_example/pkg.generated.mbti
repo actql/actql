@@ -23,11 +23,11 @@ pub fn application_acquisition_selection_document(ApplicationAcquisitionSelectio
 
 pub fn application_acquisition_selection_native(ApplicationAcquisitionSelection) -> @host.NativeHostConfiguration?
 
-pub fn application_bind_readmitted_output(Application, Int, Int, Int, @execution_relation.CompletedOutput) -> @execution_relation.ProducerRead raise
+pub fn application_bind_readmitted_output(Application, Int32, Int32, Int32, @execution_relation.CompletedOutput) -> @execution_relation.ProducerRead raise
 
 pub fn application_bounded_ledger(@physical_resources.LedgerLimits) -> @physical_resources.Ledger raise
 
-pub fn application_compute_count(Application) -> Int
+pub fn application_compute_count(Application) -> Int32
 
 pub fn application_compute_transfer_capacity(Application) -> Int64
 
@@ -51,9 +51,9 @@ pub fn application_native_retained_strategy_dispatch(Application, @physical_stra
 
 pub fn application_native_retained_task_transfer_capacity(Application) -> Int64
 
-pub fn application_output_cid(@physical_strategy_host.CapturedDAG, Int) -> String?
+pub fn application_output_cid(@physical_strategy_host.CapturedDAG, Int32) -> String?
 
-pub fn application_profile_output_cid(Application, @physical_strategy_host.CapturedDAG, Int) -> String?
+pub fn application_profile_output_cid(Application, @physical_strategy_host.CapturedDAG, Int32) -> String?
 
 pub fn application_program_identity(Application) -> @pipeline_check_context.ProgramSourceIdentity
 
@@ -61,25 +61,37 @@ pub fn application_retained_dispatch(Application, @physical_strategy_host.Captur
 
 pub fn application_retained_local_dispatch(Application, @physical_strategy_host.CapturedDAG, Int64, Int64, Int64, Int64, Int64, Array[Int64], Bool) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise
 
+pub fn application_retained_local_dispatch_fixed(Application, @physical_strategy_host.CapturedDAG, Int64, Int64, Int64, Int64, Int64, FixedArray[Int64], Bool) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise
+
 pub fn application_retained_task_estimate_dispatch(Application, @physical_strategy_host.CapturedDAG, Int64, Int64, Int64, Int64, Int64, Array[Int64], Array[Int64], Bool, Bool) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise
 
-pub fn application_select_acquisition(Application, String, String, String, Array[Int]) -> ApplicationAcquisitionSelection raise
+pub fn application_retained_task_estimate_dispatch_fixed(Application, @physical_strategy_host.CapturedDAG, Int64, Int64, Int64, Int64, Int64, FixedArray[Int64], FixedArray[Int64], Bool, Bool) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue] raise
+
+pub fn application_select_acquisition(Application, String, String, String, Array[Int32]) -> ApplicationAcquisitionSelection raise
+
+pub fn application_select_acquisition__js(Application, String, String, String, FixedArray[Int32]) -> ApplicationAcquisitionSelection raise
 
 pub fn application_strategy_dispatch(Application, @physical_strategy_host.CapturedDAG, Int64, Bool) -> @standard_host.StrategyHostDispatch raise
 
-pub fn application_task_completion_preparation(Application, Int) -> @execution_relation.CompletionPreparation raise
+pub fn application_task_completion_preparation(Application, Int32) -> @execution_relation.CompletionPreparation raise
 
-pub fn application_task_content_read(Application, Int, @execution_relation.RetainedCompletionDescriptor) -> @execution_relation.RetainedContentRead raise
+pub fn application_task_content_read(Application, Int32, @execution_relation.RetainedCompletionDescriptor) -> @execution_relation.RetainedContentRead raise
 
 pub fn application_task_identity(@physical_strategy.CheckedTaskReference) -> @physical_strategy.CheckedTaskIdentity
 
+pub fn application_task_identity_snapshot(@physical_strategy.CheckedTaskReference) -> @physical_strategy.CheckedTaskIdentitySnapshot
+
 pub fn application_task_manifest(String, String, String, String, @physical_task_manifest.DataProfile) -> Array[@physical_strategy.CheckedTaskIdentity] raise
+
+pub fn application_task_manifest__js(String, String, String, String, @physical_task_manifest.DataProfile) -> FixedArray[@physical_strategy.CheckedTaskIdentity] raise
 
 pub fn application_task_manifest_default(String, String, String, String) -> Array[@physical_strategy.CheckedTaskIdentity] raise
 
+pub fn application_task_manifest_default__js(String, String, String, String) -> FixedArray[@physical_strategy.CheckedTaskIdentity] raise
+
 pub fn application_task_output_matches(@physical_strategy.CheckedTaskReference, @execution_relation.CompletedOutput) -> Bool
 
-pub fn application_task_reference(Application, Int) -> @physical_strategy.CheckedTaskReference raise
+pub fn application_task_reference(Application, Int32) -> @physical_strategy.CheckedTaskReference raise
 
 pub fn prepare_application(String, String, String, String, String, String, String, String, String, String, String, String) -> Application raise
 

@@ -1,11 +1,13 @@
 ///|
 /// An explicit interpretation mode, never a target value or authority.
+#derive(Eq, Debug)
 pub(all) enum PublishedCommandBindingMode {
   Installation
   Identifier
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublishedCommandBindingIssue {
   InvalidLimit
   WorkLimit
@@ -14,7 +16,7 @@ pub(all) enum PublishedCommandBindingIssue {
   InvalidIdentifierType(@value_contract.AdmissionError)
   UnsupportedIdentifierDomain
   Command(CommandTargetIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Retains the exact original Command/Catalog/environment and checked domain.
@@ -22,9 +24,9 @@ pub(all) enum PublishedCommandBindingIssue {
 pub struct PublishedCommandBinding {
   target : CommandTarget
   identifier : @value_contract.Contract?
-  work : Int
-  nodes : Int
-  text : Int
+  work : Int32
+  nodes : Int32
+  text : Int32
 }
 
 ///|
@@ -52,7 +54,7 @@ pub fn published_command_binding_identifier_type(
 }
 
 ///|
-pub fn published_command_binding_work(value : PublishedCommandBinding) -> Int {
+pub fn published_command_binding_work(value : PublishedCommandBinding) -> Int32 {
   value.work
 }
 
@@ -60,7 +62,7 @@ pub fn published_command_binding_work(value : PublishedCommandBinding) -> Int {
 /// Counts use the existing checked-type account, not JSON byte or heap size.
 pub fn published_command_binding_usage(
   value : PublishedCommandBinding,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (value.nodes, value.text)
 }
 
@@ -72,7 +74,7 @@ pub fn select_published_command_binding(
   contents : CatalogContents,
   reference : String,
   limits : @value_contract.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[PublishedCommandBinding, PublishedCommandBindingIssue] {
   if max_work < 0 ||
     limits.max_nodes < 0 ||
@@ -97,7 +99,7 @@ fn admit_published_command_binding(
   target : CommandTarget,
   source : @decode.Cursor,
   limits : @value_contract.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[PublishedCommandBinding, PublishedCommandBindingIssue] {
   let remaining = max_work - command_target_work(target)
   if remaining < 2 {
@@ -146,9 +148,9 @@ fn admit_published_command_binding(
       }
       let (contract, child_nodes, child_text) = match
         @value_contract.read_checked_usage(body, {
-          max_nodes: Int::min(limits.max_nodes - nodes, type_work),
+          max_nodes: Int32::min(limits.max_nodes - nodes, type_work),
           max_depth: limits.max_depth - 1,
-          max_text_bytes: Int::min(limits.max_text_bytes - text, type_work),
+          max_text_bytes: Int32::min(limits.max_text_bytes - text, type_work),
         }) {
         Ok(value) => value
         Err(@value_contract.ContractIssue(@value_contract.BudgetExceeded, ..)) =>
@@ -199,7 +201,7 @@ pub fn command_target_selection_published(
 }
 
 ///|
-pub fn command_target_selection_work(value : CommandTargetSelection) -> Int {
+pub fn command_target_selection_work(value : CommandTargetSelection) -> Int32 {
   value.published
   .map(published_command_binding_work)
   .unwrap_or(command_target_work(value.target))
@@ -208,7 +210,7 @@ pub fn command_target_selection_work(value : CommandTargetSelection) -> Int {
 ///|
 pub fn command_target_selection_usage(
   value : CommandTargetSelection,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   value.published.map(published_command_binding_usage).unwrap_or((0, 0))
 }
 
@@ -219,7 +221,7 @@ pub fn select_command_target_binding(
   contents : CatalogContents,
   reference : String,
   limits : @value_contract.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[CommandTargetSelection, PublishedCommandBindingIssue] {
   if max_work < 0 ||
     limits.max_nodes < 0 ||

@@ -25,7 +25,7 @@ pub struct ResultPublication {
 /// consumer release cannot invalidate an in-flight Store export.
 pub fn start_result_publication(
   binding : InvocationBinding,
-  result : Int,
+  result : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[ResultPublication, ResultPublicationIssue] {
   guard !binding.output_use.released &&
@@ -90,8 +90,8 @@ pub fn result_publication_selection(
 ///|
 pub fn advance_result_publication(
   value : ResultPublication,
-  quantum : Int,
-) -> Result[(Bool, Int), ResultPublicationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), ResultPublicationIssue] {
   if value.released ||
     value.cancelled ||
     value.ready ||

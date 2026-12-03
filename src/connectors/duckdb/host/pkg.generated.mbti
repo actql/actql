@@ -21,23 +21,23 @@ pub fn abort_broad_host(BroadHostRun) -> Unit
 
 pub fn abort_native_host(NativeHostRun) -> Unit
 
-pub fn accept_broad_host_chunk(BroadHostRun, Int, Array[@decode_core.Cursor]) -> Result[Unit, BroadHostIssue]
+pub fn accept_broad_host_chunk(BroadHostRun, Int32, Array[@decode_core.Cursor]) -> Result[Unit, BroadHostIssue]
 
-pub fn accept_native_host_chunk(NativeHostRun, Int, Array[@decode_core.Cursor]) -> Result[Unit, NativeHostIssue]
+pub fn accept_native_host_chunk(NativeHostRun, Int32, Array[@decode_core.Cursor]) -> Result[Unit, NativeHostIssue]
 
 pub fn begin_broad_host_receipt(BroadHostRun, Array[(String, @adapter.PhysicalType)]) -> Result[Unit, BroadHostIssue]
 
 pub fn begin_native_host_receipt(NativeHostRun, @adapter.NativeReceiptRole, Array[(String, @adapter.PhysicalType)]) -> Result[Unit, NativeHostIssue]
 
-pub fn bind_broad_host_input(BroadHostRun, @acquisition.DuckDBBroadObservation, @lowering_relation.BoundPrepared, Int) -> Result[@execution_relation.BoundProducerInput, BroadHostIssue]
+pub fn bind_broad_host_input(BroadHostRun, @acquisition.DuckDBBroadObservation, @lowering_relation.BoundPrepared, Int32) -> Result[@execution_relation.BoundProducerInput, BroadHostIssue]
 
-pub fn bind_native_host_input(NativeHostRun, @acquisition.DuckDBNativeObservation, @lowering_relation.BoundPrepared, Int, Int, @execution_relation.ValueLimits, Int, Int) -> Result[@execution_relation.BoundProducerInput, NativeHostIssue]
+pub fn bind_native_host_input(NativeHostRun, @acquisition.DuckDBNativeObservation, @lowering_relation.BoundPrepared, Int32, Int32, @execution_relation.ValueLimits, Int32, Int32) -> Result[@execution_relation.BoundProducerInput, NativeHostIssue]
 
 pub fn broad_capture_configuration(BroadHostConfiguration) -> CaptureConfiguration
 
 pub fn broad_host_attempt(BroadHostRun) -> @acquisition.DuckDBBroadAttempt
 
-pub fn broad_host_metadata(BroadHostRun, Int, Array[(String, @adapter.PhysicalType)], Array[@decode_core.Cursor]) -> Result[Unit, BroadHostIssue]
+pub fn broad_host_metadata(BroadHostRun, Int32, Array[(String, @adapter.PhysicalType)], Array[@decode_core.Cursor]) -> Result[Unit, BroadHostIssue]
 
 pub fn broad_host_scan(BroadHostRun) -> @adapter.BroadScan
 
@@ -51,7 +51,7 @@ pub fn broad_host_source_capture_source_ref(BroadHostSourceCapture) -> String?
 
 pub fn capture_broad_host_source(BroadHostRun, @acquisition.DuckDBBroadObservation) -> Result[BroadHostSourceCapture, @execution_query.CapturedSourceIssue]
 
-pub fn capture_native_host_source(NativeHostRun, @acquisition.DuckDBNativeObservation, Bool, Int, @execution_relation.ValueLimits, Int, Int) -> Result[NativeHostSourceCapture, @execution_query.CapturedSourceIssue]
+pub fn capture_native_host_source(NativeHostRun, @acquisition.DuckDBNativeObservation, Bool, Int32, @execution_relation.ValueLimits, Int32, Int32) -> Result[NativeHostSourceCapture, @execution_query.CapturedSourceIssue]
 
 pub fn cleanup_broad_host_residual(BroadHostRun) -> Result[Bool, @connector_sdk.FixedComputeIssue]
 
@@ -101,13 +101,13 @@ pub fn native_capture_configuration(NativeHostConfiguration) -> CaptureConfigura
 
 pub fn native_host_attempt(NativeHostRun) -> @acquisition.DuckDBNativeAttempt
 
-pub fn native_host_metadata(NativeHostRun, Int, Array[(String, @adapter.PhysicalType)], Array[@decode_core.Cursor]) -> Result[Unit, NativeHostIssue]
+pub fn native_host_metadata(NativeHostRun, Int32, Array[(String, @adapter.PhysicalType)], Array[@decode_core.Cursor]) -> Result[Unit, NativeHostIssue]
 
-pub fn native_host_output(NativeHostRun, @acquisition.DuckDBNativeObservation, Int, @execution_relation.ValueLimits) -> Result[@acquisition.DuckDBNativeOutput, NativeHostIssue]
+pub fn native_host_output(NativeHostRun, @acquisition.DuckDBNativeObservation, Int32, @execution_relation.ValueLimits) -> Result[@acquisition.DuckDBNativeOutput, NativeHostIssue]
 
-pub fn native_host_retained_output(NativeHostRun, @acquisition.DuckDBNativeObservation, Int, Int) -> Result[@execution_relation.CompletedOutput, NativeHostIssue]
+pub fn native_host_retained_output(NativeHostRun, @acquisition.DuckDBNativeObservation, Int32, Int32) -> Result[@execution_relation.CompletedOutput, NativeHostIssue]
 
-pub fn native_host_retained_source(NativeHostRun, @acquisition.DuckDBNativeObservation, Int, Int) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
+pub fn native_host_retained_source(NativeHostRun, @acquisition.DuckDBNativeObservation, Int32, Int32) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
 
 pub fn native_host_scan(NativeHostRun) -> @adapter.NativeScan
 
@@ -131,7 +131,7 @@ pub fn start_configured_broad_host(BroadHostConfiguration, String, (@acquisition
 
 pub fn start_configured_native_host(NativeHostConfiguration, String, (@acquisition.DuckDBNativeAttempt) -> Bool) -> Result[NativeHostRun, NativeHostIssue]
 
-pub fn start_native_host(@query_planning.QueryTwoReceiptContract, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBNativePreparation], String, Int, @adapter.PhysicalResultLimits, Int, @execution_relation.FixedInputGuardMeasureLimits, (@acquisition.DuckDBNativeAttempt) -> Bool) -> Result[NativeHostRun, NativeHostIssue]
+pub fn start_native_host(@query_planning.QueryTwoReceiptContract, @query_planning.QueryRequirement, @query_planning.AcquisitionChoice[@query_planning.QueryRequirement], @query_planning.PreparedAcquisition[@query_planning.QueryRequirement, @acquisition.DuckDBNativePreparation], String, Int32, @adapter.PhysicalResultLimits, Int32, @execution_relation.FixedInputGuardMeasureLimits, (@acquisition.DuckDBNativeAttempt) -> Bool) -> Result[NativeHostRun, NativeHostIssue]
 
 pub fn verify_native_host(NativeHostRun, @acquisition.DuckDBNativeObservation) -> Bool
 
@@ -148,7 +148,7 @@ pub(all) enum BroadHostIssue {
 
 pub(all) struct BroadHostLimits {
   physical : @adapter.PhysicalResultLimits
-  metadata_work : Int
+  metadata_work : Int32
   retention : @execution_relation.ValueLimits
   completion : @acquisition.DuckDBBroadCompletionLimits
   transport : @adapter.TransportColumnLimits
@@ -181,13 +181,13 @@ pub(all) enum NativeHostIssue {
 
 pub(all) struct NativeHostLimits {
   physical : @adapter.PhysicalResultLimits
-  metadata_work : Int
+  metadata_work : Int32
   measurement : @execution_relation.FixedInputGuardMeasureLimits
   completion : @acquisition.DuckDBNativeCompletionLimits
   retention : @execution_relation.ValueLimits
-  output_rows : Int
-  output_entries : Int
-  output_name_bytes : Int
+  output_rows : Int32
+  output_entries : Int32
+  output_name_bytes : Int32
   transport : @adapter.TransportColumnLimits
 }
 
@@ -201,6 +201,7 @@ pub struct NativeSourceEvidenceContext {
   members : @check_environment.ConnectorSourceEvidenceMembers
 }
 
+#derive(@debug.Debug)
 pub(all) enum NativeSourceEvidenceIssue {
   ObservationUnavailable
   ObservationMismatch
@@ -209,7 +210,7 @@ pub(all) enum NativeSourceEvidenceIssue {
   InvalidPolicy
   Encoding(@encode_core.EncodeFailure)
   Evidence(@run_publication.RunEvidenceValueIssue)
-} derive(@debug.Debug)
+}
 
 // Type aliases
 

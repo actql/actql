@@ -14,7 +14,7 @@ fn advance_original_mock_effect_public_results(
   inputs : @strategy.CapturedEffectInputs,
   publication : @host.ClientEffectDirectSourcesPublication,
   unit : @host.ClientEffectCombinedSourceUnit,
-) -> Int {
+) -> Int32 {
   let materials = original.journal.materials
   let count = @host.prepared_client_effect_result_count(materials.prepared)
   guard count > 0 && targets.bound is Some(_) && targets.workspace is None else {
@@ -83,11 +83,11 @@ fn prepare_original_mock_effect_public_result(
   targets : StoredMockEffectTargetDrive,
   materials : @host.ClientEffectRunMaterials,
   selected : StoredMockEffectArtifact,
-  ordinal : Int,
+  ordinal : Int32,
   inputs : @strategy.CapturedEffectInputs,
   publication : @host.ClientEffectDirectSourcesPublication,
   unit : @host.ClientEffectCombinedSourceUnit,
-) -> Result[StoredMockEffectPublicResult, Int] {
+) -> Result[StoredMockEffectPublicResult, Int32] {
   guard selected.capture.original() is Some((_, _, receipt)) &&
     physical_equal(
       receipt,
@@ -237,7 +237,7 @@ fn advance_original_mock_effect_public_manifest(
   materials : @host.ClientEffectRunMaterials,
   results : Array[StoredMockEffectPublicResult],
   publication : @host.ClientEffectDirectSourcesPublication,
-) -> Int {
+) -> Int32 {
   if targets.public_manifest is Some(manifest) {
     return advance_original_mock_effect_public_receipt(
       drive, targets, materials, manifest, publication,

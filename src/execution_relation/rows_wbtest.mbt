@@ -13,10 +13,10 @@ fn table_from_capture(input : CapturedRows) -> Table {
 fn evaluate_rows(
   kernel : @lower.PreparedKernel,
   input : Table,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
-  analytic_envelope? : SelectedAnalyticEnvelope? = None,
+  analytic_envelope~ : SelectedAnalyticEnvelope? = None,
 ) -> Result[Table, RowIssue] {
   evaluate_rows_with_workspace(
     kernel,
@@ -41,7 +41,7 @@ fn row_owner(tail : String) -> @lower.BoundPrepared {
 ///|
 fn row_kernel(
   owner : @lower.BoundPrepared,
-  index : Int,
+  index : Int32,
 ) -> @lower.PreparedKernel {
   @lower.prepare_kernel(owner, index, max_bindings=100, max_name_bytes=1000, {
     max_nodes: 1000,

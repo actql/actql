@@ -2,12 +2,14 @@
 // new execution owner. The existing Effect/credential owners retain those.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectMutationKind {
   PatchMetadata
   DeleteObject
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectRequestIssue {
   InvalidBinding
   InvalidChanges
@@ -15,14 +17,14 @@ pub(all) enum ObjectRequestIssue {
   ForeignBinding
   StaleObservation
   CapacityExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct ObjectRequestLimits {
   metadata : ObjectMetadataLimits
-  max_path_bytes : Int
-  max_body_bytes : Int
-  max_identity_bytes : Int
+  max_path_bytes : Int32
+  max_body_bytes : Int32
+  max_identity_bytes : Int32
 }
 
 ///|
@@ -116,7 +118,7 @@ pub fn prepare_object_mutation_binding(
 ///|
 fn mutation_part(
   value : String,
-  maximum : Int,
+  maximum : Int32,
 ) -> Result[String, ObjectRequestIssue] {
   if @scalar.admit_utf8_length(value, maximum) is Err(_) {
     return Err(CapacityExceeded)
@@ -153,7 +155,7 @@ fn mutation_part(
 ///|
 fn mutation_json(
   value : Json,
-  maximum : Int,
+  maximum : Int32,
   limits : ObjectMetadataLimits,
 ) -> Result[String, ObjectRequestIssue] {
   try {
@@ -228,15 +230,13 @@ fn mutation_request(
   let preimage : Json = {
     "version": "actql-gcs-object-mutation-request/0.1",
     "resource_origin": "https://storage.googleapis.com",
-    "method": verb.to_json(),
-    "path": path.to_json(),
-    "body": body.to_json(),
-    "catalog_cid": binding.catalog_cid.to_json(),
-    "installation_cid": binding.installation_cid.to_json(),
-    "contract_cid": binding.contract_cid.to_json(),
-    "permissions": Json::array(
-      binding.permissions.map(value => value.to_json()),
-    ),
+    "method": Json(verb),
+    "path": Json(path),
+    "body": Json(body),
+    "catalog_cid": Json(binding.catalog_cid),
+    "installation_cid": Json(binding.installation_cid),
+    "contract_cid": Json(binding.contract_cid),
+    "permissions": Json::array(binding.permissions.map(value => Json(value))),
   }
   let wire = match
     mutation_json(
@@ -303,14 +303,14 @@ fn prepare_object_metadata_patch_input(
   let mut after = { ..before, metadata: Some(before.metadata.unwrap_or([])), }
   let body : Map[String, Json] = Map([])
   if content_type is Some(value) {
-    body["contentType"] = value.to_json()
+    body["contentType"] = Json(value)
     after = { ..after, content_type: Some(value), }
   }
   let patch : Map[String, Json] = Map([])
   if metadata is Some(entries) {
     let desired : Map[String, Json] = Map([])
     for (key, text) in entries {
-      desired[key] = text.to_json()
+      desired[key] = Json(text)
     }
     if original.fields.metadata is Some(previous) {
       for (key, _) in previous {
@@ -324,7 +324,7 @@ fn prepare_object_metadata_patch_input(
     }
     after = { ..after, metadata: Some(entries), }
   }
-  patch["actql-request"] = marker.to_json()
+  patch["actql-request"] = Json(marker)
   body["metadata"] = Json::object(patch)
   let body = match
     mutation_json(
@@ -401,7 +401,7 @@ fn admit_object_metadata_patch_input(
       guard @decode.text(cursor) is Ok(value) else {
         return Err(InvalidChanges)
       }
-      authored["content_type"] = value.to_json()
+      authored["content_type"] = Json(value)
       Some(value)
     }
   }
@@ -445,7 +445,7 @@ fn admit_object_metadata_patch_input(
       if key == "actql-request" {
         return Err(ReservedMetadata)
       }
-      desired[key] = text.to_json()
+      desired[key] = Json(text)
       logical.push((key, text))
     }
     metadata_fields = Some(logical)

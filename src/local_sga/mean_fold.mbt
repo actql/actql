@@ -4,8 +4,8 @@
 /// This private cursor does not establish the enclosing realization's peak
 /// reservation for inputs, accumulators, output and arithmetic scratch.
 priv struct MeanArithmeticBudget {
-  max_bits : Int
-  mut remaining : Int
+  max_bits : Int32
+  mut remaining : Int32
 }
 
 ///|
@@ -19,6 +19,7 @@ fn take_mean_arithmetic(value : MeanArithmeticBudget) -> Bool {
 }
 
 ///|
+#derive(Eq)
 priv enum MeanFoldPhase {
   AdmitMeanSamples
   ResetMeanPositions
@@ -42,9 +43,10 @@ priv enum MeanFoldPhase {
   AppendMeanRecord
   FinishMeanFold
   MeanFoldTerminal
-} derive(Eq)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MeanFoldIssue {
   InvalidMeanFold
   MeanInputUnavailable
@@ -54,13 +56,13 @@ pub(all) enum MeanFoldIssue {
   MeanFoldProperty(MeanPropertyIssue)
   MeanFoldArithmetic(@exact.Issue)
   MeanFoldStorage(@storage.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum MeanFoldPoll {
-  MeanFoldContinue(Int)
-  MeanFoldComplete(@storage.Storage, Int)
-  MeanFoldFailed(MeanFoldIssue, Int)
+  MeanFoldContinue(Int32)
+  MeanFoldComplete(@storage.Storage, Int32)
+  MeanFoldFailed(MeanFoldIssue, Int32)
 }
 
 ///|
@@ -76,19 +78,19 @@ priv struct MeanFold {
   arithmetic : MeanArithmeticBudget
   total : @exact.WeightSum
   mut present : @exact.WeightSum?
-  mut remaining : Int
+  mut remaining : Int32
   mut phase : MeanFoldPhase
   mut edge : Bool
-  mut sample : Int
-  mut index : Int
-  positions : Array[Int]
+  mut sample : Int32
+  mut index : Int32
+  positions : Array[Int32]
   mut previous : String?
   mut selected : String?
   mut candidate : String?
-  mut selected_sample : Int
-  mut selected_index : Int
+  mut selected_sample : Int32
+  mut selected_index : Int32
   mut comparison : @value.BoundedKeyComparison?
-  mut definition_index : Int
+  mut definition_index : Int32
   mut definition : @carrier.GraphNodeDefinition?
   mut identity : @value.CheckedValue?
   mut source : @value.CheckedValue?
@@ -96,8 +98,8 @@ priv struct MeanFold {
   mut source_token : String?
   mut target_token : String?
   retained_nodes : Array[String]
-  mut endpoint : Int
-  mut column : Int
+  mut endpoint : Int32
+  mut column : Int32
   mut keys : Array[@value.CheckedValue]
   mut properties : Array[@value.CheckedValue]
   mut property : MeanProperty?
@@ -110,7 +112,7 @@ fn prepare_mean_fold(
   inputs : Array[GraphReadSource],
   builder : @storage.Builder,
   limits : @storage.Limits,
-  remaining : Int,
+  remaining : Int32,
   arithmetic : MeanArithmeticBudget,
 ) -> Result[MeanFold, MeanFoldIssue] {
   let options = @graph_type.checked_mean_options(checked)
@@ -169,7 +171,7 @@ fn prepare_mean_fold(
 }
 
 ///|
-fn mean_fold_count(value : MeanFold, sample : Int) -> Int? {
+fn mean_fold_count(value : MeanFold, sample : Int32) -> Int32? {
   let input = value.inputs[sample]
   if !graph_read_available(input) {
     return None
@@ -182,7 +184,7 @@ fn mean_fold_count(value : MeanFold, sample : Int) -> Int? {
 }
 
 ///|
-fn mean_fold_token(value : MeanFold, sample : Int, index : Int) -> String? {
+fn mean_fold_token(value : MeanFold, sample : Int32, index : Int32) -> String? {
   if value.edge {
     graph_read_edge_identity_order_key(value.inputs[sample], index)
   } else {
@@ -193,7 +195,7 @@ fn mean_fold_token(value : MeanFold, sample : Int, index : Int) -> String? {
 ///|
 fn mean_fold_definition(
   value : MeanFold,
-  index : Int,
+  index : Int32,
 ) -> @carrier.GraphNodeDefinition? {
   if value.edge {
     @carrier.graph_edge_at(value.profile, index).map(
@@ -236,7 +238,7 @@ fn mean_fold_next_identity(value : MeanFold) -> Unit {
 fn mean_fold_failed(
   value : MeanFold,
   issue : MeanFoldIssue,
-  used : Int,
+  used : Int32,
 ) -> MeanFoldPoll {
   value.remaining -= used
   // Failure is not cleanup acknowledgement. The enclosing owner still has
@@ -274,7 +276,7 @@ fn mean_fold_endpoint_complete(value : MeanFold) -> Unit {
 }
 
 ///|
-fn advance_mean_fold(value : MeanFold, quantum : Int) -> MeanFoldPoll {
+fn advance_mean_fold(value : MeanFold, quantum : Int32) -> MeanFoldPoll {
   if quantum < 1 || value.phase == MeanFoldTerminal {
     return MeanFoldFailed(InvalidMeanFold, 0)
   }
@@ -283,7 +285,7 @@ fn advance_mean_fold(value : MeanFold, quantum : Int) -> MeanFoldPoll {
     if used >= value.remaining {
       return mean_fold_failed(value, MeanFoldWorkLimit, used)
     }
-    let budget = Int::min(quantum - used, value.remaining - used)
+    let budget = Int32::min(quantum - used, value.remaining - used)
     match value.phase {
       AdmitMeanSamples => {
         used += 1

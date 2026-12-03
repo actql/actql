@@ -65,7 +65,7 @@ pub fn prepare_client_transfer_input(
   request : @transfer.RemoteTransferRequest,
   destination_use_id : String,
   destination_receipt_cid : String,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[ClientTransferInput, ClientTransferInputIssue] {
   let body = match
     client_transfer_input_body(
@@ -95,9 +95,9 @@ fn client_transfer_input_text(
 ///|
 pub fn admit_client_transfer_input(
   binding : @remote.RemoteInputBinding,
-  max_binding_bytes : Int,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_binding_bytes : Int32,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[ClientTransferInput, ClientTransferInputIssue] {
   let body = @remote.remote_input_binding_body(binding)

@@ -15,20 +15,20 @@ test "Model retention inventory: map backing survives logical cleanup" {
       (26, 32),
       (27, 64),
     ] {
-    let values : Map[Int, Int] = Map([])
+    let values : Map[Int32, Int32] = Map([])
     for ordinal in 0..<rows {
       values[ordinal] = ordinal
     }
     assert_eq(values.length(), rows)
-    assert_eq(values.capacity(), slots)
+    assert_eq(@map_capacity.map_bucket_capacity(values), slots)
     if rows > 0 {
       values[0] = -1
       assert_eq(values.length(), rows)
-      assert_eq(values.capacity(), slots)
+      assert_eq(@map_capacity.map_bucket_capacity(values), slots)
     }
     values.clear()
     assert_eq(values.length(), 0)
-    assert_eq(values.capacity(), slots)
+    assert_eq(@map_capacity.map_bucket_capacity(values), slots)
     for ordinal in 0..<rows {
       assert_true(values.get(ordinal) is None)
     }
@@ -38,7 +38,7 @@ test "Model retention inventory: map backing survives logical cleanup" {
       values[ordinal] = ordinal + 1
     }
     assert_eq(values.length(), rows)
-    assert_eq(values.capacity(), slots)
+    assert_eq(@map_capacity.map_bucket_capacity(values), slots)
   }
 }
 

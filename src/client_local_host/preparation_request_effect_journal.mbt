@@ -18,7 +18,7 @@ pub fn[I, E] prepare_request_effect_journal_append(
   host_adoption_cid : String,
   read_selection_cid : String,
   now : Double,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[
     @publication_host.ClientJournalPhysicalRow?,
     E,
@@ -33,8 +33,8 @@ pub fn[I, E] prepare_request_effect_journal_append(
   ],
   confirm_cancellation : () -> Result[Unit, E],
   custody_lost : E,
-  stage_wire? : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])? = None,
-  indexed_store? : Bool = false,
+  stage_wire~ : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])? = None,
+  indexed_store~ : Bool = false,
 ) -> Result[
   @publication_host.ClientEffectRunJournalAppend,
   @publication_host.ClientRunJournalAppendIssue[E],

@@ -1,28 +1,28 @@
 ///|
-fn physical_input_byte(input : Int, index : Int) -> Int = "actql_host" "input_byte"
+fn physical_input_byte(input : Int32, index : Int32) -> Int32 = "actql_host" "input_byte"
 
 ///|
 fn physical_input_copy(
-  input : Int,
-  start : Int,
-  offset : Int,
-  length : Int,
-) -> Int = "actql_host" "input_copy"
+  input : Int32,
+  start : Int32,
+  offset : Int32,
+  length : Int32,
+) -> Int32 = "actql_host" "input_copy"
 
 ///|
-fn physical_input_cleanup(input : Int) -> Int = "actql_host" "input_cleanup"
+fn physical_input_cleanup(input : Int32) -> Int32 = "actql_host" "input_cleanup"
 
 ///|
-fn physical_reader_stop(input : Int, reader : Int) -> Int = "actql_host" "reader_stop"
+fn physical_reader_stop(input : Int32, reader : Int32) -> Int32 = "actql_host" "reader_stop"
 
 ///|
-fn physical_native_settled(handle : Int) -> Int = "actql_host" "native_settled"
+fn physical_native_settled(handle : Int32) -> Int32 = "actql_host" "native_settled"
 
 ///|
-fn physical_native_stopped(handle : Int) -> Int = "actql_host" "native_stopped"
+fn physical_native_stopped(handle : Int32) -> Int32 = "actql_host" "native_stopped"
 
 ///|
-fn physical_native_cleaned(handle : Int) -> Int = "actql_host" "native_cleaned"
+fn physical_native_cleaned(handle : Int32) -> Int32 = "actql_host" "native_cleaned"
 
 ///|
 /// Private instance handles are never Client wire refs or execution authority.
@@ -34,47 +34,47 @@ priv struct Instance {
   wasm_capacity : @resources.SharedCapacity
   host_capacity : @resources.SharedCapacity?
   platform_vm : @resources.PlatformVMCapacity?
-  workspaces : Map[Int, (Int, @buffers.WorkspaceLoan)]
-  workspace_slots : Int
+  workspaces : Map[Int32, (Int32, @buffers.WorkspaceLoan)]
+  workspace_slots : Int32
   mut runtime_closing : Bool
   mut closing : Bool
-  copies : Map[Int, (@buffers.BufferSlot, Int)]
-  readers : Map[Int, @buffers.BufferBorrow]
-  environments : Map[Int, StoredEnvironment]
-  preparations : Map[Int, StoredPreparation]
-  run_configurations : Map[Int, StoredRunConfiguration]
-  runs : Map[Int, StoredRun]
-  submissions : Map[Int, StoredSubmissionProjection]
-  bootstraps : Map[Int, StoredBootstrap]
-  client_checks : Map[Int, StoredClientCheck]
-  host_currents : Map[Int, StoredHostCurrent]
-  original_metadata : Map[Int, StoredOriginalMetadata]
-  journal_observations : Map[Int, StoredJournalObservation]
-  materials : Map[Int, StoredMaterial]
-  restorations : Map[Int, StoredRestoration]
-  physical_starts : Map[Int, StoredPhysicalStart]
-  native_sources : Map[Int, StoredNativeSourceConfiguration]
-  native_attempts : Map[Int, StoredNativeAttempt]
-  native_commands : Map[Int, StoredNativeCommand]
-  computes : Map[Int, StoredNativeCompute]
-  run_invocations : Map[Int, StoredRunInvocation]
-  publication_preflights : Map[Int, StoredPublicationPreflight]
-  publishers : Map[Int, StoredPublisher]
-  publications : Map[Int, StoredPublication]
-  result_bindings : Map[Int, StoredResultBinding]
-  commit_exports : Map[Int, StoredPublicationCommitExport]
-  payload_requests : Map[Int, StoredPayloadRequest]
-  payload_chunks : Map[Int, StoredPayloadChunk]
-  payload_records : Map[Int, StoredPayloadRecord]
-  payload_reservations : Map[Int, StoredPayloadReservation]
-  payload_writings : Map[Int, StoredPayloadWriting]
-  payload_allocations : Map[Int, StoredPayloadAllocation]
-  payload_bindings : Map[Int, StoredPayloadBinding]
-  payload_names : Map[Int, StoredPayloadNames]
-  tasks : Map[Int, StoredManagedTask]
-  result_exports : Map[Int, StoredResultExport]
-  result_chunks : Map[Int, StoredResultChunk]
-  mut next_handle : Int
+  copies : Map[Int32, (@buffers.BufferSlot, Int32)]
+  readers : Map[Int32, @buffers.BufferBorrow]
+  environments : Map[Int32, StoredEnvironment]
+  preparations : Map[Int32, StoredPreparation]
+  run_configurations : Map[Int32, StoredRunConfiguration]
+  runs : Map[Int32, StoredRun]
+  submissions : Map[Int32, StoredSubmissionProjection]
+  bootstraps : Map[Int32, StoredBootstrap]
+  client_checks : Map[Int32, StoredClientCheck]
+  host_currents : Map[Int32, StoredHostCurrent]
+  original_metadata : Map[Int32, StoredOriginalMetadata]
+  journal_observations : Map[Int32, StoredJournalObservation]
+  materials : Map[Int32, StoredMaterial]
+  restorations : Map[Int32, StoredRestoration]
+  physical_starts : Map[Int32, StoredPhysicalStart]
+  native_sources : Map[Int32, StoredNativeSourceConfiguration]
+  native_attempts : Map[Int32, StoredNativeAttempt]
+  native_commands : Map[Int32, StoredNativeCommand]
+  computes : Map[Int32, StoredNativeCompute]
+  run_invocations : Map[Int32, StoredRunInvocation]
+  publication_preflights : Map[Int32, StoredPublicationPreflight]
+  publishers : Map[Int32, StoredPublisher]
+  publications : Map[Int32, StoredPublication]
+  result_bindings : Map[Int32, StoredResultBinding]
+  commit_exports : Map[Int32, StoredPublicationCommitExport]
+  payload_requests : Map[Int32, StoredPayloadRequest]
+  payload_chunks : Map[Int32, StoredPayloadChunk]
+  payload_records : Map[Int32, StoredPayloadRecord]
+  payload_reservations : Map[Int32, StoredPayloadReservation]
+  payload_writings : Map[Int32, StoredPayloadWriting]
+  payload_allocations : Map[Int32, StoredPayloadAllocation]
+  payload_bindings : Map[Int32, StoredPayloadBinding]
+  payload_names : Map[Int32, StoredPayloadNames]
+  tasks : Map[Int32, StoredManagedTask]
+  result_exports : Map[Int32, StoredResultExport]
+  result_chunks : Map[Int32, StoredResultChunk]
+  mut next_handle : Int32
 }
 
 ///|
@@ -128,7 +128,7 @@ fn selected(nonce : Int64) -> Instance? {
 }
 
 ///|
-fn issue_code(issue : @buffers.BufferIssue) -> Int {
+fn issue_code(issue : @buffers.BufferIssue) -> Int32 {
   match issue {
     ForeignOwner => -1
     InvalidLimits => -3
@@ -145,7 +145,7 @@ fn issue_code(issue : @buffers.BufferIssue) -> Int {
 }
 
 ///|
-fn status(result : Result[Unit, @buffers.BufferIssue]) -> Int {
+fn status(result : Result[Unit, @buffers.BufferIssue]) -> Int32 {
   match result {
     Ok(_) => 0
     Err(issue) => issue_code(issue)
@@ -161,10 +161,10 @@ fn install_buffer_instance(
   wasm_capacity : @resources.SharedCapacity,
   host_capacity : @resources.SharedCapacity?,
   pool : @buffers.BufferPool,
-  max_slots : Int,
+  max_slots : Int32,
   installed_sequences : InstalledSequenceContracts,
-  platform_vm? : @resources.PlatformVMCapacity? = None,
-) -> Int {
+  platform_vm~ : @resources.PlatformVMCapacity? = None,
+) -> Int32 {
   instance.val = Some({
     nonce,
     pool,
@@ -221,7 +221,7 @@ fn install_buffer_instance(
 ///|
 fn imported_child_issue_code(
   issue : @resources.ImportedChildLedgerIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     Unavailable => -42
     Unknown => -41
@@ -233,7 +233,7 @@ fn imported_child_issue_code(
 }
 
 ///|
-fn retain_live_issue(issue : @resources.ImportedChildLedgerIssue) -> Int {
+fn retain_live_issue(issue : @resources.ImportedChildLedgerIssue) -> Int32 {
   live_initial_issue.val = Some(issue)
   imported_child_issue_code(issue)
 }
@@ -245,9 +245,9 @@ fn retain_live_issue(issue : @resources.ImportedChildLedgerIssue) -> Int {
 pub fn open_live(
   nonce : Int64,
   total_bytes : Int64,
-  max_slots : Int,
-  max_wire_bytes : Int,
-) -> Int {
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+) -> Int32 {
   if nonce <= 0L ||
     live_initialization_attempt.val is Some(_) ||
     instance.val is Some(_) ||
@@ -298,7 +298,7 @@ pub fn open_live(
 ///|
 /// Explicit outer-operation flush, never an automatic RPC per byte getter.
 /// The Resource Owner retains the original snapshot after a failed/lost ACK.
-pub fn report_live(nonce : Int64) -> Int {
+pub fn report_live(nonce : Int64) -> Int32 {
   guard live_initialization_attempt.val is Some(original) && original == nonce else {
     return -1
   }
@@ -313,7 +313,7 @@ pub fn report_live(nonce : Int64) -> Int {
 }
 
 ///|
-pub fn stop_live(nonce : Int64) -> Int {
+pub fn stop_live(nonce : Int64) -> Int32 {
   guard live_initialization_attempt.val is Some(original) && original == nonce else {
     return -1
   }
@@ -330,16 +330,16 @@ pub fn stop_live(nonce : Int64) -> Int {
 pub fn open(
   nonce : Int64,
   total_bytes : Int64,
-  max_slots : Int,
-  max_wire_bytes : Int,
-  planning_work : Int,
-  attempts : Int,
-  holdings : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+  planning_work : Int32,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
   host_capacity_bytes : Int64,
-) -> Int {
+) -> Int32 {
   open_buffer_instance(
     nonce,
     total_bytes,
@@ -361,16 +361,16 @@ pub fn open(
 pub fn open_platform(
   nonce : Int64,
   total_bytes : Int64,
-  max_slots : Int,
-  max_wire_bytes : Int,
-  planning_work : Int,
-  attempts : Int,
-  holdings : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+  planning_work : Int32,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
   host_capacity_bytes : Int64,
-) -> Int {
+) -> Int32 {
   if host_capacity_bytes != 0L {
     return -3
   }
@@ -391,26 +391,27 @@ pub fn open_platform(
 }
 
 ///|
+#derive(Eq)
 priv enum BufferInitialization {
   ScalarDiagnostic
   OriginalPlatform
-} derive(Eq)
+}
 
 ///|
 fn open_buffer_instance(
   nonce : Int64,
   total_bytes : Int64,
-  max_slots : Int,
-  max_wire_bytes : Int,
-  planning_work : Int,
-  attempts : Int,
-  holdings : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+  planning_work : Int32,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
   host_capacity_bytes : Int64,
   initialization : BufferInitialization,
-) -> Int {
+) -> Int32 {
   if nonce <= 0L ||
     live_initialization_attempt.val is Some(_) ||
     instance.val is Some(_) ||
@@ -489,7 +490,7 @@ fn open_buffer_instance(
 }
 
 ///|
-fn reserve_input_admission(value : Instance, physical_input : Int) -> Int {
+fn reserve_input_admission(value : Instance, physical_input : Int32) -> Int32 {
   if value.closing {
     return -5
   }
@@ -511,10 +512,10 @@ fn reserve_input_admission(value : Instance, physical_input : Int) -> Int {
 ///|
 pub fn reserve(
   nonce : Int64,
-  physical_input : Int,
-  wire_bytes : Int,
+  physical_input : Int32,
+  wire_bytes : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   let admission = reserve_input_admission(value, physical_input)
   if admission != 0 {
@@ -535,7 +536,12 @@ pub fn reserve(
 }
 
 ///|
-pub fn fill(nonce : Int64, handle : Int, start : Int, count : Int) -> Int {
+pub fn fill(
+  nonce : Int64,
+  handle : Int32,
+  start : Int32,
+  count : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.copies.get(handle) is Some((slot, physical_input)) else {
     return -2
@@ -556,7 +562,12 @@ pub fn fill(nonce : Int64, handle : Int, start : Int, count : Int) -> Int {
 /// The ordinary Host copies only after the same Buffer Owner admits this
 /// position. Staging lives in the already bounded VM; it never becomes a
 /// second input/owner or escapes the synchronous original input loan.
-pub fn fill_block(nonce : Int64, handle : Int, start : Int, count : Int) -> Int {
+pub fn fill_block(
+  nonce : Int64,
+  handle : Int32,
+  start : Int32,
+  count : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.copies.get(handle) is Some((slot, physical_input)) else {
     return -2
@@ -593,7 +604,7 @@ pub fn fill_block(nonce : Int64, handle : Int, start : Int, count : Int) -> Int 
 ///|
 /// A supplied Buffer is readable only once its File projection has
 /// finished. A transport handle does not publish the semantic owner.
-fn file_projection_read_status(value : Instance, handle : Int) -> Int {
+fn file_projection_read_status(value : Instance, handle : Int32) -> Int32 {
   if value.publications.get(handle) is Some(record) {
     return file_publication_output_read_status(value, record)
   }
@@ -609,10 +620,10 @@ fn file_projection_read_status(value : Instance, handle : Int) -> Int {
 /// call or retaining this offset as an identity, grant or cleanup handle.
 pub fn read_block(
   nonce : Int64,
-  handle : Int,
-  start : Int,
-  length : Int,
-) -> Int {
+  handle : Int32,
+  start : Int32,
+  length : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.copies.get(handle) is Some((slot, _)) else { return -2 }
   if value.closing ||
@@ -635,14 +646,14 @@ pub fn read_block(
 }
 
 ///|
-pub fn seal(nonce : Int64, handle : Int) -> Int {
+pub fn seal(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.copies.get(handle) is Some((slot, _)) else { return -2 }
   status(@buffers.seal_buffer(value.pool, slot, 16384, 64))
 }
 
 ///|
-pub fn byte(nonce : Int64, handle : Int, index : Int) -> Int {
+pub fn byte(nonce : Int64, handle : Int32, index : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.copies.get(handle) is Some((slot, _)) else { return -2 }
   let readable = file_projection_read_status(value, handle)
@@ -660,9 +671,9 @@ pub fn byte(nonce : Int64, handle : Int, index : Int) -> Int {
 /// byte still passes the same Buffer Owner checks; no memory view escapes.
 pub fn read_packed(
   nonce : Int64,
-  handle : Int,
-  start : Int,
-  count : Int,
+  handle : Int32,
+  start : Int32,
+  count : Int32,
 ) -> Int64 {
   guard selected(nonce) is Some(value) else { return -1L }
   guard value.copies.get(handle) is Some((slot, _)) else { return -2L }
@@ -684,7 +695,7 @@ pub fn read_packed(
 }
 
 ///|
-pub fn borrow(nonce : Int64, handle : Int) -> Int {
+pub fn borrow(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.copies.get(handle) is Some((slot, physical_input)) else {
     return -2
@@ -711,7 +722,7 @@ pub fn borrow(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn return_reader(nonce : Int64, reader : Int) -> Int {
+pub fn return_reader(nonce : Int64, reader : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.readers.get(reader) is Some(borrow) else { return -2 }
   let result = status(@buffers.return_buffer_borrow(value.pool, borrow))
@@ -722,7 +733,7 @@ pub fn return_reader(nonce : Int64, reader : Int) -> Int {
 }
 
 ///|
-pub fn close(nonce : Int64, handle : Int) -> Int {
+pub fn close(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.copies.get(handle) is Some((slot, _)) else { return -2 }
   if value.bootstraps.contains(handle) ||
@@ -759,7 +770,7 @@ pub fn reserved(nonce : Int64) -> Int64 {
 }
 
 ///|
-pub fn close_pool(nonce : Int64) -> Int {
+pub fn close_pool(nonce : Int64) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   value.closing = true
   if live_initialization.val is Some(_) {

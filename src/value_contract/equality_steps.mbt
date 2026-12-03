@@ -1,10 +1,10 @@
 ///|
 priv enum EqualityFrame {
   Pair(Contract, Contract)
-  Names(Fields, Fields, Int, Int)
-  Children(Fields, Fields, Int)
-  ParameterText(String, String, Int)
-  Enumerants(TextEnumeration, TextEnumeration, Int, Int)
+  Names(Fields, Fields, Int32, Int32)
+  Children(Fields, Fields, Int32)
+  ParameterText(String, String, Int32)
+  Enumerants(TextEnumeration, TextEnumeration, Int32, Int32)
 }
 
 ///|
@@ -13,8 +13,8 @@ priv enum EqualityFrame {
 /// children are visited in canonical forward order. No field array is copied.
 struct TypeEquality {
   pending : Array[EqualityFrame]
-  mut remaining : Int
-  mut scheduled : Int
+  mut remaining : Int32
+  mut scheduled : Int32
   mut terminal : Bool
 }
 
@@ -22,7 +22,7 @@ struct TypeEquality {
 pub fn start_type_equality(
   left : Contract,
   right : Contract,
-  max_pairs : Int,
+  max_pairs : Int32,
 ) -> TypeEquality raise RelationError {
   if max_pairs < 0 {
     raise InvalidRelationLimit
@@ -38,7 +38,7 @@ pub fn start_type_equality(
 ///|
 /// Maximum live continuation count during the next advance, before allocation.
 /// Callers reserve their frame custody before invoking the step.
-pub fn type_equality_next_frames(cursor : TypeEquality) -> Int {
+pub fn type_equality_next_frames(cursor : TypeEquality) -> Int32 {
   if cursor.terminal || cursor.pending.is_empty() {
     return 0
   }
@@ -141,7 +141,7 @@ pub fn advance_type_equality(
       if a.length() != b.length() {
         return equality_done(cursor, false)
       }
-      let end = offset + Int::min(64, a.length() - offset)
+      let end = offset + Int32::min(64, a.length() - offset)
       for position in offset..<end {
         if a[position] != b[position] {
           return equality_done(cursor, false)
@@ -165,7 +165,7 @@ pub fn advance_type_equality(
       if left.length() != right.length() {
         return equality_done(cursor, false)
       }
-      let end = offset + Int::min(64, left.length() - offset)
+      let end = offset + Int32::min(64, left.length() - offset)
       for index in offset..<end {
         if left[index] != right[index] {
           return equality_done(cursor, false)
@@ -186,7 +186,7 @@ pub fn advance_type_equality(
       if a.length() != b.length() {
         return equality_done(cursor, false)
       }
-      let end = offset + Int::min(64, a.length() - offset)
+      let end = offset + Int32::min(64, a.length() - offset)
       for index in offset..<end {
         if a[index] != b[index] {
           return equality_done(cursor, false)

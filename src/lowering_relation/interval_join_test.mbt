@@ -169,8 +169,8 @@ test "interval join preparation enforces exact entry budget" {
     is Err(
       @lowering_relation.IntervalJoinFailure(
         1,
-        @lowering_relation.IntervalJoinPreparationLimit
-      )
+        @lowering_relation.IntervalJoinPreparationLimit,
+      ),
     ),
   )
 }

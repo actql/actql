@@ -2,7 +2,7 @@
 pub struct ParsedPoliciesInput {
   priv owner : ParsedCheckRegistry
   priv geometry : @environment.DataPolicyConstructionGeometry?
-  priv initial_work : Int
+  priv initial_work : Int32
   priv inspection_work : Int64
 }
 
@@ -48,7 +48,7 @@ pub fn parsed_policies_inspection_work(input : ParsedPoliciesInput) -> Int64 {
 }
 
 ///|
-pub fn parsed_policies_semantic_work(input : ParsedPoliciesInput) -> Int {
+pub fn parsed_policies_semantic_work(input : ParsedPoliciesInput) -> Int32 {
   input.initial_work
 }
 
@@ -105,7 +105,7 @@ pub fn parsed_policies_retained_extent(
 ///|
 pub fn observe_parsed_check_policies(
   input : ParsedPoliciesInput,
-) -> (Result[Unit, ParsedCatalogPreparationIssue], Int) {
+) -> (Result[Unit, ParsedCatalogPreparationIssue], Int32) {
   let owner = input.owner
   if !owner.available {
     return (Err(Prelude(AlreadyConsumed)), 0)

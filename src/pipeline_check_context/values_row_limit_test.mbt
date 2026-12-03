@@ -1,6 +1,6 @@
 ///|
 test "values row selection retains exact count and applicable Host ceiling" {
-  let wire = resolve_values_wire_limit(
+  let wire = @pipeline_check_context.resolve_values_wire_limit(
     wire_bound_cells(),
     0,
     { max_bytes: 25, max_nodes: 7, max_depth: 2, },
@@ -12,17 +12,17 @@ test "values row selection retains exact count and applicable Host ceiling" {
     max_depth: 10,
     max_candidates: 2,
   }
-  let result = resolve_values_row_limit(wire, limits).unwrap()
+  let result = @pipeline_check_context.resolve_values_row_limit(wire, limits).unwrap()
   assert_true(physical_equal(result.wire, wire))
   assert_true(
     physical_equal(
       @program.checked_pipeline(result.rows),
-      values_wire_bound_pipeline(wire.bound),
+      @pipeline_check_context.values_wire_bound_pipeline(wire.bound),
     ),
   )
   assert_eq(
     @program.checked_step(result.rows),
-    values_wire_bound_step(wire.bound),
+    @pipeline_check_context.values_wire_bound_step(wire.bound),
   )
   assert_true(
     physical_equal(
@@ -59,14 +59,18 @@ test "values row selection retains exact count and applicable Host ceiling" {
       { ..limits, max_depth: 0, },
       { ..limits, max_bytes: -1, },
     ] {
-    assert_true(resolve_values_row_limit(wire, short) is Err(_))
+    assert_true(
+      @pipeline_check_context.resolve_values_row_limit(wire, short) is Err(_),
+    )
   }
-  assert_true(resolve_values_row_limit(wire, limits) is Ok(_))
+  assert_true(
+    @pipeline_check_context.resolve_values_row_limit(wire, limits) is Ok(_),
+  )
 }
 
 ///|
 test "empty values select the zero Program count without omitting Host candidate" {
-  let cells = check_program_operation_cells(
+  let cells = @pipeline_check_context.check_program_operation_cells(
     cells_fixture(
       "{\"type\":\"number\",\"nullable\":false}", "{\"type\":\"number\",\"default\":7}",
       "[]",
@@ -80,13 +84,13 @@ test "empty values select the zero Program count without omitting Host candidate
     max_depth: 10,
     max_candidates: 2,
   }
-  let wire = resolve_values_wire_limit(
+  let wire = @pipeline_check_context.resolve_values_wire_limit(
     cells,
     0,
     { max_bytes: 2, max_nodes: 1, max_depth: 1, },
     limits,
   ).unwrap()
-  let result = resolve_values_row_limit(wire, limits).unwrap()
+  let result = @pipeline_check_context.resolve_values_row_limit(wire, limits).unwrap()
   assert_eq(@derivation.minimum_value(@wire.limit_minimum(result.limit)), 0L)
   assert_eq(@wire.claim_count(@wire.limit_claims(result.limit)), 2)
   assert_eq(result.wire.bound.bytes, 2)

@@ -91,7 +91,7 @@ pub fn NativeRuntimeBundleStore::retention_context(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let revision : Int = @string.from_str(state[0]) catch {
+  let revision : Int32 = @string.from_str(state[0]) catch {
     _ => return Err(StateCollision)
   }
   Ok({
@@ -132,7 +132,7 @@ fn member_receipt(
   })
   let revision = match entry {
     Some(value) => {
-      let revision : Int = @string.from_str(
+      let revision : Int32 = @string.from_str(
         @bundle.bundle_record_projection(value.record)[0],
       ) catch {
         _ => return Err(StateCollision)

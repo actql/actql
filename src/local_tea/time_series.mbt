@@ -13,10 +13,10 @@ priv struct TimeSeriesState {
   port : @execution.TrustedOutputPort[Unit]
   contract : @contract.Contract
   step : Int64
-  row_count : Int
-  mut control_work_remaining : Int
+  row_count : Int32
+  mut control_work_remaining : Int32
   mut current : Int64
-  mut row : Int
+  mut row : Int32
   mut phase : TimeSeriesPhase
 }
 
@@ -40,6 +40,7 @@ pub enum TimeSeriesPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TimeSeriesExecutionIssue {
   InvalidSeriesKernel
   InvalidSeriesLimits
@@ -48,12 +49,12 @@ pub(all) enum TimeSeriesExecutionIssue {
   SeriesOutput(@execution.CaptureIssue)
   SeriesCompletion(@execution.TrustedOutputIssue)
   SeriesExecution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn time_series_step(
   state : TimeSeriesState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, TimeSeriesExecutionIssue] {
   let mut used = 0
@@ -138,12 +139,12 @@ pub fn start_time_series(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
-  max_rows : Int,
+  step : Int32,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit? : Int? = None,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit~ : Int32? = None,
 ) -> Result[TimeSeriesExecution, TimeSeriesExecutionIssue] {
   if max_rows < 0 || max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidSeriesLimits)
@@ -236,7 +237,7 @@ pub fn start_time_series(
 ///|
 pub fn advance_time_series(
   value : TimeSeriesExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[TimeSeriesPoll, TimeSeriesExecutionIssue] {
   guard value.token is Some(token) else {
     return Err(SeriesExecution(@bounded.Terminal))

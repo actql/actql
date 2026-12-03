@@ -61,7 +61,7 @@ pub fn published_update_targets(
 fn published_update_targets_from_root(
   environment : @program_check.CheckEnvironment,
   root : @decode.Cursor,
-  admission? : PublicationEnvironmentAdmission? = None,
+  admission~ : PublicationEnvironmentAdmission? = None,
 ) -> Result[@query_program.UpdateTargetPublication?, PublicationIssue] {
   try {
     let object = @decode.closed_object(root, [

@@ -2,7 +2,7 @@
 // Actual non-JS backing, not a normal Resource admission or a heap/RSS bound.
 // The scalar ordinal view grows exactly; the builtin Map owns its bucket growth.
 test "exact scalar census backing and indexed originals preserve token order across growth" {
-  let slots : OriginalTokenSlots[Ref[Int]] = original_token_slots(capacity=6)
+  let slots : OriginalTokenSlots[Ref[Int32]] = original_token_slots(capacity=6)
   let original = Ref(100)
   slots.push(original, 100)
   let same_values = slots.values
@@ -21,7 +21,7 @@ test "exact scalar census backing and indexed originals preserve token order acr
   let replacement = Ref(200)
   slots.push(replacement, 200)
   assert_true(physical_equal(slots[19], replacement))
-  assert_true(slots.values.capacity() >= 20)
+  assert_true(@map_capacity.map_bucket_capacity(slots.values) >= 20)
   assert_eq(slots.order.capacity(), 20)
   slots.clear()
   slots.shrink_to_fit()

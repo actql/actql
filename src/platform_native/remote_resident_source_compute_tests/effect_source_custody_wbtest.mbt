@@ -11,9 +11,9 @@ fn retained_effect_source_store(
   inputs : @strategy.CapturedEffectInputs,
   artifact : @host.ClientEffectLocalResultArtifact,
   source : @publication.CapturedEffectSourceArtifact,
-  local_result : Int,
+  local_result : Int32,
   stop_custodies : Array[(@resident.ResidentEffectSourceCustody, @store.Store)],
-  provider? : Bool = false,
+  provider~ : Bool = false,
 ) -> Unit raise {
   let root_path = @env.get_env_var("ACTQL_TEST_NATIVE_RETAINED_TASK_ROOT").unwrap()
   let root = @filesystem.open_root(root_path).unwrap()
@@ -85,7 +85,7 @@ fn retained_effect_source_store(
       resident_compute_limits(),
     )
     is Err(
-      { issue: ForeignInput, custody: None, writer: None, cleanup_issue: None, }
+      { issue: ForeignInput, custody: None, writer: None, cleanup_issue: None, },
     ),
   )
   assert_eq(allocations.val, 0)
@@ -297,7 +297,7 @@ fn retained_effect_source_store(
         custody: Some(seal_custody),
         writer: Some(seal_writer),
         cleanup_issue: None,
-      }
+      },
     ) else {
     fail("failed seal dropped the original writer or pretended to persist")
   }
@@ -321,7 +321,7 @@ fn retained_effect_source_store(
         custody: Some(_),
         writer: None,
         cleanup_issue: None,
-      }
+      },
     ),
   )
   assert_true(seal_custody.retry_cleanup() is Err(Store(CleanupPending)))
@@ -363,7 +363,7 @@ fn retained_effect_source_store(
   )
   guard failed
     is Err(
-      { custody: Some(failed_custody), writer: None, cleanup_issue: None, .. }
+      { custody: Some(failed_custody), writer: None, cleanup_issue: None, .. },
     ) else {
     fail("failed Native export lost custody or writer cleanup failed")
   }

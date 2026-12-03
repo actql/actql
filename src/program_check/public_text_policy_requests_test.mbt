@@ -74,7 +74,7 @@ test "text policy supplementation rechecks admission and remaining profile oblig
   assert_true(
     @program_check.diagnostic_cause(later)
     is @program_check.LocalConstructionFailure::Source(
-      Identity(References(Usage(UnusedParameter(_))))
+      Identity(References(Usage(UnusedParameter(_)))),
     ),
   )
   let text = text.replace(
@@ -106,7 +106,7 @@ test "text policy supplementation rechecks admission and remaining profile oblig
   assert_true(
     @program_check.diagnostic_cause(profile_failure)
     is @program_check.LocalConstructionFailure::Source(
-      Checks(ExpressionProfiles(UnsupportedProfile(_, _)))
+      Checks(ExpressionProfiles(UnsupportedProfile(_, _))),
     ),
   )
   assert_true(
@@ -151,7 +151,7 @@ test "text policy supplementation rechecks admission and remaining profile oblig
     assert_true(
       @program_check.diagnostic_cause(diagnostic)
       is @program_check.LocalConstructionFailure::Source(
-        Checks(Validation(TextTime(_)))
+        Checks(Validation(TextTime(_))),
       ),
     )
   }

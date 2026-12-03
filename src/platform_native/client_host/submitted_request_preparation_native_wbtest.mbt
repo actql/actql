@@ -71,8 +71,8 @@ fn submitted_request_native_work(
   physical : @arena.InstalledArenaRetainedExecution,
   initial : @resources.BackedPreparationAdmission[@host.ClientSubmittedIntent],
   input : @host.ClientSubmittedIntent,
-  expected_rows? : Array[String]? = None,
-  selected_environment? : @checked.CheckEnvironment? = None,
+  expected_rows~ : Array[String]? = None,
+  selected_environment~ : @checked.CheckEnvironment? = None,
 ) -> @local.ClientInstalledManagedRun raise {
   arena
   .enter_domain_retained_execution(physical)
@@ -104,16 +104,16 @@ fn submitted_request_native_work(
     Err(
       Request(
         Preparation(
-          ProgramJson(Syntax(Parse({ issue: @source.NodeLimit, .. })))
-        )
-      )
+          ProgramJson(Syntax(Parse({ issue: @source.NodeLimit, .. }))),
+        ),
+      ),
     ) => fail("Native Request original JSON Source NodeLimit")
     Err(
       Request(
         Preparation(
-          ProgramJson(Source(Syntax(Parse({ issue: @source.NodeLimit, .. }))))
-        )
-      )
+          ProgramJson(Source(Syntax(Parse({ issue: @source.NodeLimit, .. })))),
+        ),
+      ),
     ) => fail("Native Request original JSON Source input NodeLimit")
     Err(Request(Preparation(ProgramJson(_)))) =>
       fail("Native Request ProgramJson")
@@ -171,18 +171,25 @@ fn submitted_request_native_work(
     1000,
     20,
   ).native_request_stage("Native Request stage 6")
-  let limits = @local.request_program_compilation_limits(parent, input).native_request_stage(
-    "Native Request stage 7",
-  )
-  @local.prepare_request_program_module_body(
-    parent,
-    input,
-    contracts,
-    manifests~,
-    compilation_limits=limits,
-    retained_output=false,
-    provider_factory=_ => [],
-  ).native_request_stage("Native Request stage 8")
+  let selected_limits = Ok(
+    @local.request_program_compilation_limits(parent, input),
+  ) catch {
+    issue => Err(issue)
+  }
+  let limits = selected_limits.native_request_stage("Native Request stage 7")
+  (Ok(
+    @local.prepare_request_program_module_body(
+      parent,
+      input,
+      contracts,
+      manifests~,
+      compilation_limits=limits,
+      retained_output=false,
+      provider_factory=_ => [],
+    ),
+  ) catch {
+    issue => Err(issue)
+  }).native_request_stage("Native Request stage 8")
   let request = @host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),

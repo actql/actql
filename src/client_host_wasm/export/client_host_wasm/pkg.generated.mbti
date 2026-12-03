@@ -1,0 +1,633 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/client_host_wasm/export/client_host_wasm"
+
+// Values
+pub fn accept_native_event(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn acquire_result_reader_evidence(Int64, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> Int64
+
+pub fn admit_publication_index_conflict(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn advance_managed_task(Int64, Int32, Int32) -> Int32
+
+pub fn advance_managed_task_finalization(Int64, Int32, Int32) -> Int32
+
+pub fn advance_managed_task_lifecycle(Int64, Int32, Int32) -> Int32
+
+pub fn advance_portable_model_response(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn advance_portable_model_settlement(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn advance_publication_commit(Int64, Int32, Int32, Int32) -> Int64
+
+pub fn advance_saved_read_operation(Int64, Int32, Int32, Int32, Int64) -> Int64
+
+pub fn advance_source_publication(Int64, Int32, Int32) -> Int32
+
+pub fn advance_wait_publication_capture(Int64, Int32, Int32, Int32) -> Int64
+
+pub fn advance_wait_publication_observation(Int64, Int32, Int32, Int32) -> Int64
+
+pub fn advance_wait_result(Int64, Int32, Int32) -> Int32
+
+pub fn allocated(Int64) -> Int64
+
+pub fn authorize_publisher(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn begin_file_prepublication_cleanup_after_unwind(Int64, Int32) -> Int32
+
+pub fn begin_payload_allocation(Int64, Int32, Int32) -> Int32
+
+pub fn begin_payload_record(Int64, Int32, Int32) -> Int32
+
+pub fn begin_payload_reservation(Int64, Int32, Int32) -> Int32
+
+pub fn begin_payload_writing(Int64, Int32, Int32) -> Int32
+
+pub fn begin_publication_sdk_delivery_preparation_cleanup(Int64, Int32, Int32) -> Int32
+
+pub fn begin_submission_cleanup(Int64, Int32) -> Int32
+
+pub fn bind_host_current(Int64, Int32) -> Int32
+
+pub fn bind_publication_sdk_payload_record(Int64, Int32, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn bind_restored_preparation(Int64, Int32, Int32) -> Int32
+
+pub fn bootstrap_length(Int64, Int32) -> Int32
+
+pub fn borrow(Int64, Int32) -> Int32
+
+pub fn byte(Int64, Int32, Int32) -> Int32
+
+pub fn check_portable_model_request(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn claim_portable_model_request(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn client_check_length(Int64, Int32) -> Int32
+
+pub fn close(Int64, Int32) -> Int32
+
+pub fn close_bootstrap(Int64, Int32) -> Int32
+
+pub fn close_client_check(Int64, Int32) -> Int32
+
+pub fn close_environment(Int64, Int32) -> Int32
+
+pub fn close_host_current(Int64, Int32) -> Int32
+
+pub fn close_journal_observation(Int64, Int32) -> Int32
+
+pub fn close_managed_task(Int64, Int32) -> Int32
+
+pub fn close_material(Int64, Int32) -> Int32
+
+pub fn close_native_attempt(Int64, Int32) -> Int32
+
+pub fn close_native_command(Int64, Int32) -> Int32
+
+pub fn close_native_compute(Int64, Int32) -> Int32
+
+pub fn close_native_event(Int64, Int32) -> Int32
+
+pub fn close_native_source_configuration(Int64, Int32) -> Int32
+
+pub fn close_original_metadata(Int64, Int32) -> Int32
+
+pub fn close_payload_allocation(Int64, Int32) -> Int32
+
+pub fn close_payload_binding(Int64, Int32) -> Int32
+
+pub fn close_payload_chunk(Int64, Int32) -> Int32
+
+pub fn close_payload_names(Int64, Int32) -> Int32
+
+pub fn close_payload_record(Int64, Int32) -> Int32
+
+pub fn close_payload_request(Int64, Int32) -> Int32
+
+pub fn close_payload_reservation(Int64, Int32) -> Int32
+
+pub fn close_payload_writing(Int64, Int32) -> Int32
+
+pub fn close_physical_start(Int64, Int32) -> Int32
+
+pub fn close_pool(Int64) -> Int32
+
+pub fn close_preparation(Int64, Int32) -> Int32
+
+pub fn close_publication(Int64, Int32) -> Int32
+
+pub fn close_publication_commit_export(Int64, Int32) -> Int32
+
+pub fn close_publication_preflight(Int64, Int32) -> Int32
+
+pub fn close_publisher(Int64, Int32) -> Int32
+
+pub fn close_restoration(Int64, Int32) -> Int32
+
+pub fn close_result_binding(Int64, Int32) -> Int32
+
+pub fn close_result_chunk(Int64, Int32) -> Int32
+
+pub fn close_result_export(Int64, Int32) -> Int32
+
+pub fn close_run(Int64, Int32) -> Int32
+
+pub fn close_run_configuration(Int64, Int32) -> Int32
+
+pub fn close_source_free_invocation(Int64, Int32) -> Int32
+
+pub fn close_source_publication(Int64, Int32) -> Int32
+
+pub fn close_submission_projection(Int64, Int32) -> Int32
+
+pub fn close_workspace(Int64, Int32) -> Int32
+
+pub fn complete_managed_task(Int64, Int32) -> Int32
+
+pub fn configure_native_compute(Int64, Int32) -> Int32
+
+pub fn configure_native_source(Int64, Int32) -> Int32
+
+pub fn configure_source_free_compute_current(Int64, Int32, Int32) -> Int32
+
+pub fn confirm_payload_allocation(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn confirm_payload_record(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn confirm_payload_reservation(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn confirm_payload_writing(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn confirm_physical_start(Int64, Int32) -> Int32
+
+pub fn confirm_publication_sdk_payload_chunk(Int64, Int32) -> Int64
+
+pub fn confirm_publication_sdk_run_state(Int64, Int32, Int32) -> Int32
+
+pub fn confirm_publication_sdk_terminal_commit(Int64, Int32, Int32) -> Int32
+
+pub fn confirm_sdk_dispatch_material(Int64, Int32) -> Int32
+
+pub fn confirm_sdk_publication_material(Int64, Int32) -> Int32
+
+pub fn current_client_check(Int64, Int32, Int32) -> Int32
+
+pub fn dispatch_action(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn emit_publication_sdk_run_state(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn enter_host_current_read(Int64, Int32, Int32, Int32, Int32, Int64, Int64, Int64, Int64, Int64, Int64) -> Int32
+
+pub fn feed_managed_task(Int64, Int32, Int32) -> Int32
+
+pub fn fill(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn fill_block(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn finish_portable_model_entry(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn finish_portable_model_raw_store(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn finish_portable_model_request(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn finish_portable_model_settlement_store(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn finish_publication_commit(Int64, Int32, Int32) -> Int32
+
+pub fn finish_source_publication(Int64, Int32, Int32) -> Int32
+
+pub fn host_abi_version() -> Int32
+
+pub fn inspect_journal_observation(Int64, Int32) -> Int32
+
+pub fn inspect_portable_model_entry(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn inspect_portable_model_raw_store(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn inspect_portable_model_settlement_store(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn inspect_submitted_run_definition_collision(Int64, Int32, Int32) -> Int32
+
+pub fn install_current_run_configuration(Int64, Int32, Int32) -> Int32
+
+pub fn install_environment(Int64, Int32) -> Int32
+
+pub fn install_publisher(Int64, Int32, Int32) -> Int32
+
+pub fn install_run_configuration(Int64, Int32) -> Int32
+
+pub fn install_sdk_run_configuration(Int64, Int32, Int32) -> Int32
+
+pub fn install_source_environment(Int64, Int32) -> Int32
+
+pub fn journal_admission_length(Int64, Int32) -> Int32
+
+pub fn journal_observation_revision(Int64, Int32, Int32) -> Int64
+
+pub fn leave_host_current_read(Int64, Int32, Int32, Int64) -> Int32
+
+pub fn managed_task_assessment(Int64, Int32, Int32, Int32) -> Int64
+
+pub fn managed_task_inputs_ready(Int64, Int32) -> Int32
+
+pub fn managed_task_issue(Int64, Int32) -> Int32
+
+pub fn managed_task_progress(Int64, Int32, Int32) -> Int64
+
+pub fn managed_task_started(Int64, Int32) -> Int32
+
+pub fn material_length(Int64, Int32) -> Int32
+
+pub fn material_restored(Int64, Int32) -> Int32
+
+pub fn measure_publication_sdk_run_state(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn native_attempt_started(Int64, Int32) -> Int32
+
+pub fn native_command_length(Int64, Int32) -> Int32
+
+pub fn native_compute_configured(Int64, Int32) -> Int32
+
+pub fn native_source_capacity(Int64, Int32, Int32) -> Int64
+
+pub fn native_source_completed(Int64, Int32) -> Int32
+
+pub fn native_source_configuration_issue(Int64, Int32) -> Int32
+
+pub fn native_source_configured(Int64, Int32) -> Int32
+
+pub fn observe_cancellation_stop_interest(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn observe_publication_sdk_first_commit(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn observe_publication_sdk_terminal(Int64, Int32, Int32) -> Int32
+
+pub fn open(Int64, Int64, Int32, Int32, Int32, Int32, Int32, Int64, Int64, Int64, Int64) -> Int32
+
+pub fn open_live(Int64, Int64, Int32, Int32) -> Int32
+
+pub fn open_platform(Int64, Int64, Int32, Int32, Int32, Int32, Int32, Int64, Int64, Int64, Int64) -> Int32
+
+pub fn original_metadata_length(Int64, Int32) -> Int32
+
+pub fn payload_allocation_length(Int64, Int32) -> Int32
+
+pub fn payload_binding_length(Int64, Int32) -> Int32
+
+pub fn payload_binding_transport_limit(Int64, Int32) -> Int32
+
+pub fn payload_chunk_final(Int64, Int32) -> Int32
+
+pub fn payload_chunk_length(Int64, Int32) -> Int32
+
+pub fn payload_names_length(Int64, Int32) -> Int32
+
+pub fn payload_record_length(Int64, Int32) -> Int32
+
+pub fn payload_request_length(Int64, Int32) -> Int32
+
+pub fn payload_reservation_length(Int64, Int32) -> Int32
+
+pub fn payload_writing_length(Int64, Int32) -> Int32
+
+pub fn physical_start_ready(Int64, Int32) -> Int32
+
+pub fn portable_model_entry_bound(Int64, Int32, Int32) -> Int32
+
+pub fn portable_model_raw_bound(Int64, Int32, Int32) -> Int32
+
+pub fn portable_model_raw_sealed_bound(Int64, Int32, Int32) -> Int32
+
+pub fn portable_model_request_bound(Int64, Int32, Int32) -> Int32
+
+pub fn portable_model_settlement_bound(Int64, Int32, Int32) -> Int32
+
+pub fn portable_model_settlement_store_bound(Int64, Int32, Int32) -> Int32
+
+pub fn prepare_exact_publication_observation(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn prepare_managed_task_finalization(Int64, Int32) -> Int32
+
+pub fn prepare_portable_model_dispatch(Int64, Int32, Int32) -> Int32
+
+pub fn prepare_program(Int64, Int32) -> Int32
+
+pub fn prepare_publication_commit(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn prepare_publication_lookup(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn prepare_publication_observation(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn prepare_publication_preflight(Int64, Int32, Int32) -> Int32
+
+pub fn prepare_publication_sdk_payload_input(Int64, Int32, Int64, Int32) -> Int32
+
+pub fn prepare_publication_sdk_payload_selection(Int64, Int32, Int64, Int32) -> Int32
+
+pub fn prepare_publication_sdk_read_delivery_storage(Int64, Int32, Int32, Int32, Int32, Int64, Int64) -> Int32
+
+pub fn prepare_publication_sdk_saved_payload(Int64, Int32, Int32, Int64, Int32, Int32, Int32) -> Int32
+
+pub fn prepare_resolved_effect_publication(Int64, Int32, Int32) -> Int32
+
+pub fn prepare_run(Int64, Int32) -> Int32
+
+pub fn prepare_sdk_run(Int64, Int32, Int32) -> Int32
+
+pub fn prepare_source_free_invocation(Int64, Int32, Int32) -> Int32
+
+pub fn prepare_source_publication(Int64, Int32, Int32) -> Int32
+
+pub fn prepared_outcome(Int64, Int32) -> Int32
+
+pub fn prepared_results(Int64, Int32) -> Int32
+
+pub fn prepared_tasks(Int64, Int32) -> Int32
+
+pub fn produce_bootstrap(Int64, Int32) -> Int32
+
+pub fn produce_client_check(Int64, Int32) -> Int32
+
+pub fn produce_material(Int64, Int32) -> Int32
+
+pub fn produce_native_command(Int64, Int32) -> Int32
+
+pub fn produce_original_metadata(Int64, Int32) -> Int32
+
+pub fn produce_payload_allocation(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn produce_payload_binding(Int64, Int32, Int32) -> Int32
+
+pub fn produce_payload_chunk(Int64, Int32, Int32) -> Int32
+
+pub fn produce_payload_names(Int64, Int32, Int32) -> Int32
+
+pub fn produce_payload_record(Int64, Int32, Int32) -> Int32
+
+pub fn produce_payload_request(Int64, Int32, Int32) -> Int32
+
+pub fn produce_payload_reservation(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn produce_payload_writing(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn produce_portable_model_entry(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn produce_portable_model_raw(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn produce_portable_model_raw_sealed(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn produce_portable_model_request(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn produce_portable_model_settlement(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn produce_portable_model_settlement_store(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn produce_publication_commit_export(Int64, Int32, Int32) -> Int32
+
+pub fn produce_publication_commit_index_key(Int64, Int32, Int32) -> Int32
+
+pub fn produce_publication_commit_storage_window(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn produce_publication_lookup_dependencies(Int64, Int32, Int32) -> Int32
+
+pub fn produce_publication_observed_index(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn produce_publication_observed_run_state(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn produce_publication_sdk_delivery_lookup(Int64, Int32, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn produce_publication_sdk_payload_chunk(Int64, Int32, Int32, Int32, Int64, Int32, Int32) -> Int32
+
+pub fn produce_publication_sdk_terminal_storage(Int64, Int32, Int32, Int64, Int32, Int32) -> Int32
+
+pub fn produce_result_binding(Int64, Int32, Int32) -> Int32
+
+pub fn produce_result_chunk(Int64, Int32) -> Int32
+
+pub fn produce_sdk_bootstrap(Int64, Int32) -> Int32
+
+pub fn produce_submission_projection(Int64, Int32) -> Int32
+
+pub fn project_host_authority_scope(Int64, Int32) -> Int32
+
+pub fn publication_commit_export_count(Int64, Int32, Int32) -> Int32
+
+pub fn publication_commit_export_length(Int64, Int32) -> Int32
+
+pub fn publication_commit_export_result_count(Int64, Int32, Int32) -> Int32
+
+pub fn publication_length(Int64, Int32) -> Int32
+
+pub fn publication_preflight_length(Int64, Int32) -> Int32
+
+pub fn publication_preflight_result_count(Int64, Int32, Int32) -> Int32
+
+pub fn publication_work(Int64, Int32) -> Int64
+
+pub fn read_block(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn read_packed(Int64, Int32, Int32, Int32) -> Int64
+
+pub fn read_saved_submission_admission(Int64, Int32, Int32) -> Int64
+
+pub fn report_live(Int64) -> Int32
+
+pub fn reserve(Int64, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_bootstrap(Int64, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_bounded_publication_commit_export(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_client_check(Int64, Int32, Int32, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_host_current(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_journal_observation(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_managed_task(Int64, Int32, Int32) -> Int32
+
+pub fn reserve_material(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_native_attempt(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn reserve_native_command(Int64, Int32, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_native_compute(Int64, Int32, Int32) -> Int32
+
+pub fn reserve_native_source_configuration(Int64, Int32, Int32) -> Int32
+
+pub fn reserve_next_sdk_task(Int64, Int32, Int32) -> Int32
+
+pub fn reserve_original_metadata(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_payload_allocation(Int64, Int32, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_payload_binding(Int64, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_payload_chunk(Int64, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_payload_names(Int64, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_payload_record(Int64, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_payload_request(Int64, Int32, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_payload_reservation(Int64, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_payload_writing(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_physical_start(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn reserve_portable_model_entry(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_portable_model_raw(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_portable_model_raw_sealed(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_portable_model_request(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_portable_model_settlement(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_portable_model_settlement_store(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_preparation(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn reserve_publication(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_publication_commit_export(Int64, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_publication_preflight(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_publisher(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_restoration(Int64, Int32) -> Int32
+
+pub fn reserve_result_binding(Int64, Int32, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_result_chunk(Int64, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_result_export(Int64, Int32, Int32) -> Int32
+
+pub fn reserve_result_from_compute(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn reserve_run(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn reserve_sdk_physical_start(Int64, Int32, Int32) -> Int32
+
+pub fn reserve_source_free_compute(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn reserve_source_free_invocation(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_source_publication(Int64, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_submission_preparation_failure(Int64, Int32, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_submission_projection(Int64, Int32, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_submitted_rows_material(Int64, Int32, Int32, Int32, Int32, Int64) -> Int32
+
+pub fn reserve_workspace(Int64, Int32, Int64) -> Int32
+
+pub fn reserved(Int64) -> Int64
+
+pub fn restore_material(Int64, Int32) -> Int32
+
+pub fn restore_run(Int64, Int32, Int32) -> Int32
+
+pub fn restore_sdk_material(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn result_binding_length(Int64, Int32) -> Int32
+
+pub fn result_chunk_final(Int64, Int32) -> Int32
+
+pub fn result_chunk_length(Int64, Int32) -> Int32
+
+pub fn retire_material_output(Int64, Int32) -> Int32
+
+pub fn retire_publication_exact_observation_transport(Int64, Int32) -> Int32
+
+pub fn retire_publication_lookup(Int64, Int32) -> Int32
+
+pub fn retire_publication_observation(Int64, Int32) -> Int32
+
+pub fn retire_publication_output(Int64, Int32) -> Int32
+
+pub fn retire_publication_preflight_output(Int64, Int32) -> Int32
+
+pub fn retire_publication_sdk_delivery_output(Int64, Int32) -> Int32
+
+pub fn retire_submission_output(Int64, Int32) -> Int32
+
+pub fn return_reader(Int64, Int32) -> Int32
+
+pub fn root_reserved(Int64) -> Int64
+
+pub fn run_prepared(Int64, Int32) -> Int32
+
+pub fn seal(Int64, Int32) -> Int32
+
+pub fn source_free_invocation_length(Int64, Int32) -> Int32
+
+pub fn source_publication_length(Int64, Int32) -> Int32
+
+pub fn source_publication_progress(Int64, Int32, Int32) -> Int64
+
+pub fn stage_portable_model_entry(Int64, Int32, Int32) -> Int32
+
+pub fn stage_sdk_start_material(Int64, Int32) -> Int32
+
+pub fn start_managed_task(Int64, Int32) -> Int32
+
+pub fn start_native_attempt(Int64, Int32) -> Int32
+
+pub fn start_payload_replay(Int64, Int32, Int32) -> Int32
+
+pub fn stop_live(Int64) -> Int32
+
+pub fn submission_projection_length(Int64, Int32) -> Int32
+
+pub fn validate_host_current(Int64, Int32) -> Int32
+
+pub fn validate_live_result_reader_facts(Int64, Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn validate_payload_allocation(Int64, Int32, Int32) -> Int32
+
+pub fn validate_payload_binding(Int64, Int32, Int32) -> Int32
+
+pub fn validate_payload_chunk(Int64, Int32, Int32) -> Int32
+
+pub fn validate_payload_names(Int64, Int32, Int32) -> Int32
+
+pub fn validate_payload_record(Int64, Int32, Int32) -> Int32
+
+pub fn validate_payload_reservation(Int64, Int32, Int32) -> Int32
+
+pub fn validate_payload_writing(Int64, Int32, Int32) -> Int32
+
+pub fn validate_publication_run(Int64, Int32, Int32, Int32) -> Int32
+
+pub fn validate_publication_sdk_live_return(Int64, Int32, Int32) -> Int32
+
+pub fn validate_publication_sdk_read_delivery_storage(Int64, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn validate_publication_sdk_run_state(Int64, Int32, Int32) -> Int32
+
+pub fn validate_saved_result_reader_facts(Int64, Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn validate_sdk_publication_material(Int64, Int32) -> Int32
+
+pub fn validate_sealed_result_reader_facts(Int64, Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn validate_submission_append(Int64, Int32, Int32) -> Int32
+
+pub fn validate_submitted_rows_material(Int64, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

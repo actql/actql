@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EnvironmentIssue {
   InvalidLimits
   ForeignProgram
-  ForeignInputs(Int)
+  ForeignInputs(Int32)
   InconsistentUsage
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct EnvironmentContext {
@@ -19,9 +20,9 @@ struct EnvironmentContext {
 pub fn attach_environment(
   inputs : InputContexts,
   snapshots : @local_inputs.ProgramEnvironmentInputs,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
-  max_local_input_nodes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
+  max_local_input_nodes~ : Int32,
 ) -> Result[EnvironmentContext, EnvironmentIssue] {
   if max_work < 0 || max_text_bytes < 0 || max_local_input_nodes < 0 {
     return Err(InvalidLimits)

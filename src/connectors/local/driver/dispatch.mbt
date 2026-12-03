@@ -16,7 +16,7 @@ struct LocalDispatchModule {
 }
 
 ///|
-fn local_task_slot(installed : LocalDispatchModule, task : Int) -> Int {
+fn local_task_slot(installed : LocalDispatchModule, task : Int32) -> Int32 {
   task - @strategy.captured_compute_first_task(installed.run)
 }
 
@@ -37,7 +37,7 @@ pub fn local_dispatch_next_carrier_path(
 /// Carrier predecessor must supply its exact managed material instead.
 pub fn local_dispatch_predecessor_is_carrier(
   installed : LocalDispatchModule,
-  producer : Int,
+  producer : Int32,
 ) -> Bool {
   let first = @strategy.captured_compute_first_task(installed.run)
   if producer < first ||
@@ -59,7 +59,7 @@ priv enum LocalDispatchPlan {
       @strategy.RunIssue,
     ],
     @local.LocalImportLimits,
-    @local.LocalExportLimits?
+    @local.LocalExportLimits?,
   )
 }
 
@@ -79,10 +79,10 @@ pub(all) enum LocalDispatchIssue {
   // unsupported identity.
   IdentityExport(@execution.CompletedExportIssue)
   CarrierSnapshot(@carrier_runtime.SnapshotIssue)
-  ControlWorkLimit(Int)
+  ControlWorkLimit(Int32)
   // The SAME generated Fragment supplied this limit and diagnostic origin.
   // These are not retained demand/remaining quantities or another allowance.
-  LogicalWorkLimit(Int, Int64, LocalWorkPolicy)
+  LogicalWorkLimit(Int32, Int64, LocalWorkPolicy)
   // Exact failed reservation DATA; the original quota cause stays distinct
   // from current/foreign/cleanup and generic physical failures.
   ExecutionCapacityRefusal(@resources.LedgerIssue, Int64, Int64, Int64)
@@ -96,9 +96,9 @@ pub fn prepare_local_dispatch_module(
   sequences : Array[@execution.GeneratedSequence],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_work : Int,
+  max_work : Int32,
   managed_capacity? : @connector.FixedComputeCapacity,
-  managed_providers? : Array[@local.ManagedProvider] = [],
+  managed_providers~ : Array[@local.ManagedProvider] = [],
 ) -> Result[LocalDispatchModule, LocalDispatchIssue] {
   let original = match
     prepare_local_dispatch_plan(
@@ -142,8 +142,8 @@ fn local_effective_import_limits(
 // smaller startup. Injected/unsupported constructors retain the full quote.
 fn local_dispatch_ready_input_capacity(
   installed : LocalDispatchModule,
-  task : Int,
-  max_work : Int,
+  task : Int32,
+  max_work : Int32,
 ) -> Result[@strategy.PhysicalEnvelope, LocalDispatchIssue] {
   let startup = @local.local_module_materializing_start_capacity(
     installed.implementation,
@@ -256,9 +256,9 @@ fn local_dispatch_ready_input_capacity(
 /// only collects the resulting owned offer and composes its declared work.
 pub fn estimate_local_dispatch_offer(
   installed : LocalDispatchModule,
-  task : Int,
+  task : Int32,
   lines : Array[@cost.SerialEstimateLine],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[@strategy.TaskOffer, LocalDispatchIssue] {
   if !local_dispatch_offer_supported(installed, task) {
     return Err(Configuration(ComputeUnsupported))
@@ -296,14 +296,14 @@ pub fn estimate_local_dispatch_offer(
 
 ///|
 /// Work inventory owned by this realization, not by the Host's rate policy.
-pub fn local_dispatch_work_slots() -> Int {
+pub fn local_dispatch_work_slots() -> Int32 {
   5
 }
 
 ///|
 pub fn prepare_local_dispatch(
   installed : LocalDispatchModule,
-  task : Int,
+  task : Int32,
   revision : @strategy.StrategyRevision,
   request : @connector.FixedComputeRequest,
 ) -> Result[@host.DispatchWork, LocalDispatchIssue] {

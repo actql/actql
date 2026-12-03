@@ -36,24 +36,24 @@ type Reader
 #borrow(path)
 extern "C" fn open_root_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
 ) -> Root = "actql_native_filesystem_open_root_with_diagnostics"
 
 ///|
 #borrow(path)
 extern "C" fn open_private_root_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
 ) -> Root = "actql_native_filesystem_open_private_root_with_diagnostics"
 
 ///|
 #borrow(path)
 extern "C" fn open_private_root_with_custody_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
 ) -> Root = "actql_native_filesystem_open_private_root_with_custody_diagnostics"
 
 ///|
@@ -78,14 +78,18 @@ extern "C" fn root_acquisition_error_ffi(root : Root) -> Bytes = "actql_native_f
 
 ///|
 #borrow(root, name)
-extern "C" fn acquire_lock_ffi(root : Root, name : Bytes, length : Int) -> Lock = "actql_native_filesystem_acquire_lock"
+extern "C" fn acquire_lock_ffi(
+  root : Root,
+  name : Bytes,
+  length : Int32,
+) -> Lock = "actql_native_filesystem_acquire_lock"
 
 ///|
 #borrow(root, name)
 extern "C" fn acquire_exclusive_lock_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
 ) -> Lock = "actql_native_filesystem_acquire_exclusive_lock"
 
 ///|
@@ -113,7 +117,7 @@ extern "C" fn lock_cleanup_error_ffi(lock : Lock) -> Bytes = "actql_native_files
 extern "C" fn create_writer_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
   max_bytes : Int64,
 ) -> Writer = "actql_native_filesystem_create_writer"
 
@@ -134,20 +138,20 @@ extern "C" fn writer_error_ffi(writer : Writer) -> Bytes = "actql_native_filesys
 extern "C" fn writer_append_ffi(
   writer : Writer,
   chunk : Bytes,
-  length : Int,
-) -> Int = "actql_native_filesystem_writer_append"
+  length : Int32,
+) -> Int32 = "actql_native_filesystem_writer_append"
 
 ///|
 #borrow(writer, name)
 extern "C" fn writer_seal_ffi(
   writer : Writer,
   name : Bytes,
-  length : Int,
-) -> Int = "actql_native_filesystem_writer_seal"
+  length : Int32,
+) -> Int32 = "actql_native_filesystem_writer_seal"
 
 ///|
 #borrow(writer)
-extern "C" fn writer_cancel_ffi(writer : Writer) -> Int = "actql_native_filesystem_writer_cancel"
+extern "C" fn writer_cancel_ffi(writer : Writer) -> Int32 = "actql_native_filesystem_writer_cancel"
 
 ///|
 #borrow(writer)
@@ -174,7 +178,7 @@ extern "C" fn writer_inode_ffi(writer : Writer) -> UInt64 = "actql_native_filesy
 extern "C" fn verify_generation_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
   device : UInt64,
   inode : UInt64,
   size : Int64,
@@ -185,8 +189,8 @@ extern "C" fn verify_generation_ffi(
 extern "C" fn inspect_generation_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
-) -> Int = "actql_native_filesystem_inspect_generation"
+  length : Int32,
+) -> Int32 = "actql_native_filesystem_inspect_generation"
 
 ///|
 #borrow(root)
@@ -202,25 +206,25 @@ extern "C" fn root_result_size_ffi(root : Root) -> Int64 = "actql_native_filesys
 
 ///|
 #borrow(root)
-extern "C" fn sync_root_ffi(root : Root) -> Int = "actql_native_filesystem_sync_root"
+extern "C" fn sync_root_ffi(root : Root) -> Int32 = "actql_native_filesystem_sync_root"
 
 ///|
 #borrow(root, name)
 extern "C" fn reclaim_generation_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
   device : UInt64,
   inode : UInt64,
   size : Int64,
-) -> Int = "actql_native_filesystem_reclaim_generation"
+) -> Int32 = "actql_native_filesystem_reclaim_generation"
 
 ///|
 #borrow(root, name)
 extern "C" fn open_reader_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
   device : UInt64,
   inode : UInt64,
   size : Int64,
@@ -240,11 +244,11 @@ extern "C" fn reader_open_error_ffi(reader : Reader) -> Bytes = "actql_native_fi
 
 ///|
 #borrow(reader)
-extern "C" fn reader_open_kind_ffi(reader : Reader) -> Int = "actql_native_filesystem_reader_open_failure_kind"
+extern "C" fn reader_open_kind_ffi(reader : Reader) -> Int32 = "actql_native_filesystem_reader_open_failure_kind"
 
 ///|
 #borrow(reader)
-extern "C" fn reader_next_ffi(reader : Reader, max_bytes : Int) -> Int = "actql_native_filesystem_reader_next"
+extern "C" fn reader_next_ffi(reader : Reader, max_bytes : Int32) -> Int32 = "actql_native_filesystem_reader_next"
 
 ///|
 #borrow(reader)
@@ -256,15 +260,15 @@ extern "C" fn reader_eof_ffi(reader : Reader) -> Bool = "actql_native_filesystem
 
 ///|
 #borrow(reader)
-extern "C" fn reader_finish_ffi(reader : Reader) -> Int = "actql_native_filesystem_reader_finish_dispatch"
+extern "C" fn reader_finish_ffi(reader : Reader) -> Int32 = "actql_native_filesystem_reader_finish_dispatch"
 
 ///|
 #borrow(reader)
-extern "C" fn reader_close_ffi(reader : Reader) -> Int = "actql_native_filesystem_reader_close_dispatch"
+extern "C" fn reader_close_ffi(reader : Reader) -> Int32 = "actql_native_filesystem_reader_close_dispatch"
 
 ///|
 #borrow(root)
-extern "C" fn root_close_ffi(root : Root) -> Int = "actql_native_filesystem_root_close_dispatch"
+extern "C" fn root_close_ffi(root : Root) -> Int32 = "actql_native_filesystem_root_close_dispatch"
 
 ///|
 /// Acknowledges this directory descriptor's close, not retirement of children.
@@ -302,7 +306,7 @@ fn writer_message(writer : Writer) -> String {
 /// detail. Omission preserves legacy behavior and does not establish funding.
 pub fn open_root(
   path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Root, NativeFilesystemIssue] {
   if diagnostic_ceiling is Some(limit) && limit <= 0 {
     return Err(InvalidLimit)
@@ -325,7 +329,7 @@ pub fn open_root(
 /// as a usable Root, and cleanup neither reopens nor proves child retirement.
 pub fn open_root_with_custody(
   path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Root, NativeRootOpenFailure] {
   if diagnostic_ceiling is Some(limit) && limit <= 0 {
     return Err({ original_issue: InvalidLimit, root: None, })
@@ -351,7 +355,7 @@ pub fn open_root_with_custody(
 /// physical containment, not adoption, freshness or execution authority.
 pub fn open_private_root(
   path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Root, NativeFilesystemIssue] {
   if diagnostic_ceiling is Some(limit) && limit <= 0 {
     return Err(InvalidLimit)
@@ -374,7 +378,7 @@ pub fn open_private_root(
 /// original separately from cleanup. Retirement never admits that failed Root.
 pub fn open_private_root_with_custody(
   path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Root, NativeRootOpenFailure] {
   if diagnostic_ceiling is Some(limit) && limit <= 0 {
     return Err({ original_issue: InvalidLimit, root: None, })
@@ -556,7 +560,7 @@ pub fn Root::create_writer(
 pub fn Writer::append(
   self : Writer,
   chunk : Bytes,
-  length? : Int,
+  length? : Int32,
 ) -> Result[Unit, NativeFilesystemIssue] {
   let count = length.unwrap_or(chunk.length())
   guard count >= 0 && count <= chunk.length() else { return Err(InvalidLimit) }
@@ -605,8 +609,8 @@ extern "C" fn writer_adopt_name_ffi(
   writer : Writer,
   target : Root,
   name : Bytes,
-  length : Int,
-) -> Int = "actql_native_filesystem_writer_adopt_name"
+  length : Int32,
+) -> Int32 = "actql_native_filesystem_writer_adopt_name"
 
 ///|
 /// Give the open staging file its public name under `target` and drop its
@@ -840,7 +844,7 @@ fn Root::open_named_file_reader_with_custody(
 ///|
 pub fn Reader::next(
   self : Reader,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[NativeFileChunk, NativeFilesystemIssue] {
   if max_bytes <= 0 || max_bytes > 1048576 {
     return Err(InvalidReadSize)
@@ -881,33 +885,33 @@ pub fn Reader::close(self : Reader) -> Result[Unit, NativeFilesystemIssue] {
 extern "C" fn create_directory_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
-) -> Int = "actql_native_filesystem_create_directory"
+  length : Int32,
+) -> Int32 = "actql_native_filesystem_create_directory"
 
 ///|
 #borrow(root, name)
 extern "C" fn inspect_directory_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
-) -> Int = "actql_native_filesystem_inspect_directory"
+  length : Int32,
+) -> Int32 = "actql_native_filesystem_inspect_directory"
 
 ///|
 #borrow(root, name)
 extern "C" fn remove_directory_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
   device : UInt64,
   inode : UInt64,
-) -> Int = "actql_native_filesystem_remove_directory"
+) -> Int32 = "actql_native_filesystem_remove_directory"
 
 ///|
 #borrow(root, name)
 extern "C" fn open_child_root_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
 ) -> Root = "actql_native_filesystem_open_child_root"
 
 ///|
@@ -1016,7 +1020,7 @@ priv enum NativeReaderOpenIssueKind {
 }
 
 ///|
-fn reader_open_kind(code : Int) -> NativeReaderOpenIssueKind {
+fn reader_open_kind(code : Int32) -> NativeReaderOpenIssueKind {
   if code == 2 {
     GenerationFailure
   } else {

@@ -11,7 +11,7 @@ test "POW SQL Programs match independent canonical literal controls" {
         ),
       ] {
       let expected = round_trunc_literal_control("{\"pow\":" + children + "}")
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT " + name + "(" + arguments + ") AS value",
           syntax_limits(),
@@ -48,7 +48,7 @@ test "POW refuses foreign domains and invalid arities without coercion" {
       Err(_) => ()
       Ok(parsed) =>
         match
-          compile(
+          @query_program.compile(
             parsed,
             { ..fixture_context(), inputs: [], },
             construction_limits(),

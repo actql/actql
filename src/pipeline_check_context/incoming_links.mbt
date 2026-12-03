@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IncomingLinksIssue {
   InvalidLimits
   ForeignIdentity
   BudgetExceeded
   OperationCoverage(OperationResolutionIndexIssue)
-  LocalInputOwner(Int, Int)
-} derive(Eq, Debug)
+  LocalInputOwner(Int32, Int32)
+}
 
 ///|
 /// Owned incoming requirements and operation checks, not an executable Program.
@@ -14,7 +15,7 @@ struct ProgramIncomingLinks {
   incoming : ProgramIncomingRequirements
   resolutions : ProgramOperationResolutionIndex
   local_inputs : Array[LocalInputRequirement]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -114,7 +115,7 @@ pub fn incoming_links_requirements(
 }
 
 ///|
-pub fn incoming_links_work(v : ProgramIncomingLinks) -> Int {
+pub fn incoming_links_work(v : ProgramIncomingLinks) -> Int32 {
   v.work
 }
 
@@ -126,14 +127,14 @@ pub fn incoming_links_resolutions(
 }
 
 ///|
-pub fn incoming_links_local_input_count(v : ProgramIncomingLinks) -> Int {
+pub fn incoming_links_local_input_count(v : ProgramIncomingLinks) -> Int32 {
   v.local_inputs.length()
 }
 
 ///|
 pub fn incoming_links_local_input_at(
   v : ProgramIncomingLinks,
-  index : Int,
+  index : Int32,
 ) -> LocalInputRequirement? {
   v.local_inputs.get(index)
 }

@@ -9,18 +9,18 @@ priv struct SplitFunctionState {
   delimiter : String
   null_result : Bool
   root : ExpressionRootLease?
-  reserved : Int
-  mut allocated : Int
-  mut position : Int
-  mut matched : Int
-  mut part_start : Int
-  mut part_end : Int
-  mut emission : Int
+  reserved : Int32
+  mut allocated : Int32
+  mut position : Int32
+  mut matched : Int32
+  mut part_start : Int32
+  mut part_end : Int32
+  mut emission : Int32
   mut scan_done : Bool
   mut building : Bool
-  mut count : Int
-  mut units : Int
-  mut bytes : Int
+  mut count : Int32
+  mut units : Int32
+  mut bytes : Int32
   mut weight : Int64
   mut array : @admitted.ArrayBuilder?
   mut text_builder : StringBuilder?
@@ -113,9 +113,9 @@ fn start_split_function(
 ///|
 fn size_split_output(
   state : SplitFunctionState,
-  bytes : Int,
-  weight : Int,
-  units : Int,
+  bytes : Int32,
+  weight : Int32,
+  units : Int32,
 ) -> Result[Unit, EvalIssue] {
   let expression = state.expression
   if bytes > 2147483647 - state.bytes || units > 1073741823 - state.units {
@@ -140,8 +140,8 @@ fn size_split_output(
 ///|
 fn split_part_boundary(
   state : SplitFunctionState,
-  end : Int,
-  next : Int,
+  end : Int32,
+  next : Int32,
   final_part : Bool,
 ) -> Result[Unit, EvalIssue] {
   let expression = state.expression
@@ -149,7 +149,7 @@ fn split_part_boundary(
     // The sizing pass has already admitted all UTF-16 units and array slots.
     // Exact capacity preserves the pinned builder's transfer-only finish.
     state.text_builder = Some(
-      StringBuilder(size_hint=(end - state.part_start) * 2),
+      StringBuilder(capacity=(end - state.part_start) * 2),
     )
     state.emission = state.part_start
     state.part_end = end
@@ -183,9 +183,9 @@ fn split_part_boundary(
 fn literal_delimiter_step(
   input : String,
   delimiter : String,
-  position : Int,
-  matched : Int,
-) -> Int? {
+  position : Int32,
+  matched : Int32,
+) -> Int32? {
   if !delimiter.is_empty() &&
     delimiter.length() <= input.length() - position &&
     input[position + matched] == delimiter[matched] {
@@ -199,8 +199,8 @@ fn literal_delimiter_step(
 fn select_split_part(
   state : TextFunctionState,
   cursor : SplitPartCursor,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
 ) -> Unit {
   state.trim_start = start
   state.trim_end = end

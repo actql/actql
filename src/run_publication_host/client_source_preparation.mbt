@@ -80,8 +80,8 @@ pub fn prepare_client_source_computation(
   intent : ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
   publication : String,
-  public_primary? : Bool = false,
-  publication_environment? : @source_publication.PreparedPublishedQueryEnvironment? = None,
+  public_primary~ : Bool = false,
+  publication_environment~ : @source_publication.PreparedPublishedQueryEnvironment? = None,
 ) -> Result[ClientSourcePreparation, ClientSourcePreparationIssue] {
   // This legacy preparation has no same-Request Debug graph construction
   // reservation. Preserve the intent, but never silently compile Normal.

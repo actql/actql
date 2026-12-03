@@ -2,16 +2,20 @@
 // Constructor DATA on the SAME Request, not another Resource or input issuer.
 priv struct ClientRequestHttpInput {
   base : (Int64, Int64)
-  wire_limit : Int
-  mut wire : Int
-  mut chunks : Int
-  mut quantum : Int
+  wire_limit : Int32
+  mut wire : Int32
+  mut chunks : Int32
+  mut quantum : Int32
   mut json_attempted : Bool
   mut work : @resources.PreparationPhaseWork64?
 }
 
 ///|
-fn request_http_copy_bytes(wire : Int, chunks : Int, quantum : Int) -> Int64? {
+fn request_http_copy_bytes(
+  wire : Int32,
+  chunks : Int32,
+  quantum : Int32,
+) -> Int64? {
   if wire < 0 ||
     chunks < 1 ||
     quantum < 1 ||
@@ -44,10 +48,10 @@ fn request_http_copy_bytes(wire : Int, chunks : Int, quantum : Int) -> Int64? {
 pub fn[I] reserve_request_http_input(
   owner : ClientRequestPreparation[I],
   input : I,
-  wire : Int,
-  chunks : Int,
-  quantum : Int,
-  wire_limit : Int,
+  wire : Int32,
+  chunks : Int32,
+  quantum : Int32,
+  wire_limit : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == Open &&
     !owner.intent_attempted &&
@@ -168,8 +172,8 @@ pub fn[I] prepare_request_http_json(
         @source.start_json_source_preflight(
           wire,
           {
-            max_input_bytes: Int::max(1, 3 * wire.length()),
-            max_nodes: Int::max(1, wire.length()),
+            max_input_bytes: Int32::max(1, 3 * wire.length()),
+            max_nodes: Int32::max(1, wire.length()),
             max_depth: @publication_host.client_standard_program_preparation_limits().checking.input.source.max_depth,
           },
           data_keys=true,

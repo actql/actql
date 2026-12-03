@@ -1,5 +1,5 @@
 ///|
-fn content_test_schema(conditional? : Bool = false) -> @schema.Schema {
+fn content_test_schema(conditional~ : Bool = false) -> @schema.Schema {
   @schema.from_presence_fields(
     [
       (
@@ -38,7 +38,7 @@ fn content_test_limits() -> ContentProfileLimits {
 fn content_test_profile(
   format : ContentFormat,
   options : String,
-  conditional? : Bool = false,
+  conditional~ : Bool = false,
 ) -> ContentSerializationProfile {
   prepare_content_serialization_profile(
     format,
@@ -52,7 +52,7 @@ fn content_test_profile(
 ///|
 fn content_test_encoder(
   profile : ContentSerializationProfile,
-  bytes? : Int = 4096,
+  bytes~ : Int32 = 4096,
 ) -> ContentByteEncoder {
   start_content_byte_encoder(
     profile,
@@ -67,8 +67,8 @@ fn content_test_encoder(
 ///|
 fn drain_content_test(
   owner : ContentByteEncoder,
-  quantum : Int,
-) -> (String, Int) raise {
+  quantum : Int32,
+) -> (String, Int32) raise {
   let output = StringBuilder()
   let mut work = 0
   for _ in 0..<10000 {
@@ -92,7 +92,7 @@ fn drain_content_test(
 ///|
 fn content_test_row(
   owner : ContentByteEncoder,
-  id : Int,
+  id : Int32,
   value : String?,
 ) -> Unit {
   let schema = content_test_schema()
@@ -120,7 +120,7 @@ fn content_test_row(
 ///|
 test "Content runtime rows retain absence NULL values and quantum invariant work" {
   let expected = "{\"id\":1}\n{\"id\":2,\"value\":null}\n{\"id\":3,\"value\":\"ok\"}\n"
-  let mut total : Int? = None
+  let mut total : Int32? = None
   for quantum in [1, 7, 64] {
     let profile = content_test_profile(
       ContentJsonl,
@@ -216,7 +216,7 @@ test "Content CSV generates independent 55-byte golden across quanta" {
   let expected = "id,value\r\n1,\"a,b\"\r\n2,\"\"\r\n3,\\N\r\n4,\"\\N\"\r\n5,\"say \"\"hi\"\"\"\r\n"
   // Independent reviewed vector: framing is intentionally unlike Result CSV.
   assert_eq(@utf8.encode(expected).length(), 55)
-  let mut baseline : Int? = None
+  let mut baseline : Int32? = None
   for quantum in [1, 7, 64] {
     let owner = content_test_encoder(profile, bytes=55)
     let output = StringBuilder()

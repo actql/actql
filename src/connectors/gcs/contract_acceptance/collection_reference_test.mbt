@@ -109,12 +109,12 @@ test "GCS original collection rejects a different scope or complete Mapping befo
     mappings[0] is Object(mapping) else {
     abort("fixture")
   }
-  mapping["resource_identity_cid"] = ("sha256:" + "f".repeat(64)).to_json()
+  mapping["resource_identity_cid"] = Json("sha256:" + "f".repeat(64))
   ignore(mapping.remove("mapping_contract_cid"))
-  mapping["mapping_contract_cid"] = cid(Json::object(mapping)).to_json()
+  mapping["mapping_contract_cid"] = Json(cid(Json::object(mapping)))
   ignore(body.remove("evidence_bundle_cid"))
   let evidence = cid(Json::object(body))
-  body["evidence_bundle_cid"] = evidence.to_json()
+  body["evidence_bundle_cid"] = Json(evidence)
   let altered = @environment.read(
     @utf8.encode(canonical(Json::object(body))),
     evidence,

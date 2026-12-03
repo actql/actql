@@ -42,7 +42,7 @@ test "Values command projects only the original typed row execution limit" {
 
 ///|
 test "Values failure diagnostics distinguish normalization budget from graph and current" {
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   let emit = (tag, value) => fields[tag] = value
   local_values_failure_tags(
     @local_host.Normalization(CommonInventory(BudgetExceeded)),
@@ -64,7 +64,7 @@ test "Values failure diagnostics distinguish normalization budget from graph and
 
 ///|
 test "Values failure diagnostics preserve configuration and physical transaction uncertainty" {
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   let emit = (tag, value) => fields[tag] = value
   local_values_failure_tags(@local_host.Configuration, emit)
   assert_eq(fields.get(11), Some(7003L))

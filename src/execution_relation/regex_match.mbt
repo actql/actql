@@ -2,12 +2,12 @@
 // Existing row workspace allowance for the fixed expression state, its
 // captured reserve callback, and the simultaneous backing-quote arguments.
 // The matcher separately supplies the growing collection representation.
-const REGEX_MATCH_SLOTS : Int = 4
+const REGEX_MATCH_SLOTS : Int32 = 4
 
 ///|
 priv struct RegexWorkspace {
   owner : RowWorkspace
-  mut slots : Int
+  mut slots : Int32
 }
 
 ///|
@@ -53,7 +53,7 @@ priv struct RegexMatchFrame {
   left_root : ExpressionRootLease?
   right_root : ExpressionRootLease?
   workspace : RegexWorkspace
-  mut position : Int
+  mut position : Int32
   mut points : Int64
   mut bytes : Int64
   mut search : @regex.Search?
@@ -152,7 +152,7 @@ fn advance_regex_search(
 ///|
 fn begin_regex_search(
   state : RegexMatchFrame,
-  from : Int,
+  from : Int32,
 ) -> Result[Unit, EvalIssue] {
   let expression = state.expression
   // The physical reserve gates every backing increase. Entry limits only

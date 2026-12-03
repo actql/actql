@@ -29,7 +29,7 @@ pub fn prepare_compute_author_context(
 ///|
 pub fn compute_author_sequence(
   context : ComputeAuthorContext,
-  task : Int,
+  task : Int32,
 ) -> @execution.CompletionPreparation? {
   context.sequences.get(
     task - @strategy.captured_compute_first_task(context.driver.owner.run),
@@ -39,7 +39,7 @@ pub fn compute_author_sequence(
 ///|
 pub fn charge_compute_author_planning(
   context : ComputeAuthorContext,
-  work : Int,
+  work : Int32,
 ) -> Result[Unit, @resources.LedgerIssue] {
   @resources.charge_planning(
     @strategy.captured_dag_ledger(context.driver.owner.run),
@@ -50,12 +50,12 @@ pub fn charge_compute_author_planning(
 ///|
 pub fn propose_compute_author_work(
   context : ComputeAuthorContext,
-  task : Int,
+  task : Int32,
   registration : @connector.CapabilityRegistration,
-  work_slots : Int,
+  work_slots : Int32,
   lines : Array[@cost.SerialEstimateLine],
   envelope : @strategy.PhysicalEnvelope,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[@strategy.TaskOffer, @strategy.SearchIssue] {
   @strategy.prepare_task_offer(
     context.driver.owner.run,

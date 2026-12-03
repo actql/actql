@@ -23,7 +23,7 @@ pub fn start_client_model_current_state_comparison(
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
   document : @resources.OriginalCurrentStateDocument,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   ClientModelCurrentStateComparison,
   @resources.OriginalStateComparisonIssue,
@@ -52,7 +52,7 @@ pub fn advance_client_model_current_state_comparison(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   @resources.OriginalStateComparisonPoll,
   ClientModelReadPreparationIssue,
@@ -83,7 +83,7 @@ pub fn advance_client_model_current_state_comparison_with_match(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   @resources.OriginalCurrentStateMatchPoll[ClientModelReadOrigin],
   ClientModelReadPreparationIssue,

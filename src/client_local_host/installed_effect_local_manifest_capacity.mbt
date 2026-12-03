@@ -2,11 +2,11 @@
 // The same checked Manifest visits its Result names and Effect table headers,
 // builds temporary maps and name arrays, and adopts a private Artifact vector.
 pub fn installed_effect_local_manifest_inventory(
-  results : Int,
-  headers : Int,
-  artifacts : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  results : Int32,
+  headers : Int32,
+  artifacts : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   let slots = results.to_int64() + headers.to_int64() + artifacts.to_int64()
   guard results >= 0 &&

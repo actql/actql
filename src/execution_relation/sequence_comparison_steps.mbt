@@ -1,17 +1,18 @@
 ///|
+#derive(Eq)
 priv enum BoundedSequenceComparisonKind {
   IdentityComparison
   PartitionComparison
   OrderedComparison
-} derive(Eq)
+}
 
 ///|
 /// Pair and purpose remain fixed while the shared value cursor is pending.
 /// The original input owner retains every borrowed cell until kernel stop.
 fn begin_bounded_sequence_comparison(
   state : BoundedSequenceState,
-  left : Int,
-  right : Int,
+  left : Int32,
+  right : Int32,
   kind : BoundedSequenceComparisonKind,
 ) -> Bool {
   if state.compare_left == -1 {

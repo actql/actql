@@ -2,9 +2,9 @@
 // Pure closed decoder/real Ledger controls. No Store, Account grant, dispatch,
 // normal Host or fuel qualification is supplied by this fixture.
 fn journal_decode_fixture(
-  cleanup? : () -> Bool = () => true,
-  retention? : Int64 = 33554432L,
-  execution? : Int64 = 268435456L,
+  cleanup~ : () -> Bool = () => true,
+  retention~ : Int64 = 33554432L,
+  execution~ : Int64 = 268435456L,
 ) -> (
   Instance,
   StoredJournalObservation,
@@ -66,7 +66,7 @@ test "journal typed observation quote refuses the original smaller component pro
 // These quantities are the unchanged _ordinary_core_limits Source, not a
 // raised product profile. Existing parent/input/pool/output holdings coexist.
 fn journal_observation_profile_fixture(
-  cleanup? : () -> Bool = () => true,
+  cleanup~ : () -> Bool = () => true,
 ) -> (
   Instance,
   StoredJournalObservation,
@@ -1038,7 +1038,7 @@ test "SQLite write return changes facts only after the exact committed scope ret
   let state = sdk_journal_bind_facts(sdk_journal_test_database())
   let wire = sdk_journal_test_stamp()
   let before = state.admit_read(10L, wire).unwrap()
-  let absent : Result[@host.ClientJournalPhysicalRow?, Int] = Ok(None)
+  let absent : Result[@host.ClientJournalPhysicalRow?, Int32] = Ok(None)
   let key : @host.ClientJournalPhysicalKey = {
     namespace_name: "client_runs",
     key: "original",

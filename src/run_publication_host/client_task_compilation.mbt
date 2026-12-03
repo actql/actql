@@ -60,11 +60,11 @@ pub fn issue_prepared_client_task_compilation(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   issue_prepared_client_task_compilation_owned(
     value, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
@@ -81,11 +81,11 @@ pub fn observe_prepared_client_task_plan_encoding(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   nodes_out~ : Ref[Int64],
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   nodes_out.val = 0L
@@ -107,12 +107,12 @@ fn issue_prepared_client_task_compilation_owned(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  plan_encoding_nodes_out? : Ref[Int64]? = None,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   let (plan, template, graph) = match
     issue_prepared_client_task_plan_parts(
@@ -142,12 +142,12 @@ fn finish_client_task_compilation(
   plan : ClientTaskExecutablePlan,
   template : @publication.RunEvidenceValue,
   graph : ClientTaskPlanGraph,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  infer? : ClientInferPlanGraph? = None,
-  infers? : Array[ClientInferPlanGraph] = [],
-  serialization? : ClientSerializationPlanGraph? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  infer~ : ClientInferPlanGraph? = None,
+  infers~ : Array[ClientInferPlanGraph] = [],
+  serialization~ : ClientSerializationPlanGraph? = None,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   // Consume before any fallible work. The completed Plan retains no extra
   // parsed graph/material tree, including after a refused continuation.
@@ -324,10 +324,10 @@ fn finish_client_task_compilation(
 /// nonempty canonical tuple array without introducing another identity domain.
 fn client_task_plan_target_selections_cid(
   plan : ClientTaskExecutablePlan,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  original? : ClientExecutablePlanReadOriginals? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  original~ : ClientExecutablePlanReadOriginals? = None,
 ) -> Result[String?, ClientTaskCompilationIssue] {
   let material = if original is Some(original) &&
     plan.plan.wire == original.plan_wire &&
@@ -396,10 +396,10 @@ fn client_task_compilation_graph_original(
   owner : PreparedClientProgram,
   plan : ClientTaskExecutablePlan,
   graph : ClientTaskPlanGraph,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  original? : ClientExecutablePlanReadOriginals? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  original~ : ClientExecutablePlanReadOriginals? = None,
 ) -> @canonical.CanonicalValue? {
   if original is Some(original) &&
     physical_equal(owner, original.owner) &&

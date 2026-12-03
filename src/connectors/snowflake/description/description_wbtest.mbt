@@ -32,15 +32,15 @@ fn target() -> TableTarget {
 ///|
 fn metadata_row(
   name : String,
-  ordinal : Int,
+  ordinal : Int32,
   kind : String,
-  nullable? : Bool = false,
-  precision? : Int? = None,
-  scale? : Int? = None,
-  length? : Int? = None,
-  database? : String = "PRODUCT",
-  schema? : String = "USAGE",
-  table? : String = "USAGE_30D",
+  nullable~ : Bool = false,
+  precision~ : Int32? = None,
+  scale~ : Int32? = None,
+  length~ : Int32? = None,
+  database~ : String = "PRODUCT",
+  schema~ : String = "USAGE",
+  table~ : String = "USAGE_30D",
 ) -> Json {
   Json::array([
     Json::string(database),
@@ -77,8 +77,8 @@ fn hero_rows() -> Array[Json] {
 ///|
 fn metadata_response(
   data : Array[Json],
-  total? : Int = 3,
-  partition_counts? : Array[Int] = [3],
+  total~ : Int32 = 3,
+  partition_counts~ : Array[Int32] = [3],
 ) -> @response.ResultSet {
   let headers = [
     "TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "COLUMN_NAME", "ORDINAL_POSITION",
@@ -107,13 +107,13 @@ fn metadata_response(
         Json::object(
           Map([
             ("format", Json::string("jsonv2")),
-            ("numRows", total.to_json()),
+            ("numRows", Json(total)),
             ("rowType", Json::array(columns)),
             (
               "partitionInfo",
               Json::array(
                 partition_counts.map(value => {
-                  Json::object(Map([("rowCount", value.to_json())]))
+                  Json::object(Map([("rowCount", Json(value))]))
                 }),
               ),
             ),

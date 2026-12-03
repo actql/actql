@@ -6,9 +6,9 @@ pub fn client_installation_publication_storage_prepare(
   contract : String,
   authority : String,
   generation : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[
   @publication.InstallationPublicationStorageBinding,
   @publication.PublicationContractIssue,

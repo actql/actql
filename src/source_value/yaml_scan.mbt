@@ -1,15 +1,15 @@
 ///|
-fn yaml_space(unit : Int) -> Bool {
+fn yaml_space(unit : Int32) -> Bool {
   unit == 0x20 || unit == 0x09 || unit == 0x0a || unit == 0x0d
 }
 
 ///|
-fn yaml_break(unit : Int) -> Bool {
+fn yaml_break(unit : Int32) -> Bool {
   unit == 0x0a || unit == 0x0d
 }
 
 ///|
-fn Parser::yaml_at(self : Parser, ahead : Int) -> Int {
+fn Parser::yaml_at(self : Parser, ahead : Int32) -> Int32 {
   let index = self.offset + ahead
   if index >= self.source.length() {
     -1
@@ -19,7 +19,7 @@ fn Parser::yaml_at(self : Parser, ahead : Int) -> Int {
 }
 
 ///|
-fn Parser::yaml_take(self : Parser) -> Int raise ParseAbort {
+fn Parser::yaml_take(self : Parser) -> Int32 raise ParseAbort {
   let value = self.yaml_at(0)
   if (
       value >= 0 &&
@@ -62,7 +62,7 @@ fn Parser::yaml_newline(self : Parser) -> Unit raise ParseAbort {
 /// Tabs after that required prefix are separation, never indentation.
 fn Parser::yaml_skip(
   self : Parser,
-  flow_indent? : Int? = None,
+  flow_indent~ : Int32? = None,
 ) -> Unit raise ParseAbort {
   let mut prefix = self.column == 1
   let mut tab = false
@@ -101,13 +101,13 @@ fn Parser::yaml_skip(
 }
 
 ///|
-fn Parser::yaml_indicator(self : Parser, unit : Int) -> Bool {
+fn Parser::yaml_indicator(self : Parser, unit : Int32) -> Bool {
   self.yaml_at(0) == unit &&
   (self.yaml_at(1) < 0 || yaml_space(self.yaml_at(1)))
 }
 
 ///|
-fn Parser::yaml_marker(self : Parser, unit : Int) -> Bool {
+fn Parser::yaml_marker(self : Parser, unit : Int32) -> Bool {
   self.column == 1 &&
   self.yaml_at(0) == unit &&
   self.yaml_at(1) == unit &&
@@ -117,7 +117,7 @@ fn Parser::yaml_marker(self : Parser, unit : Int) -> Bool {
 
 ///|
 /// Find an implicit scalar-key separator without inspecting descendant values.
-fn Parser::yaml_colon(self : Parser, flow : Bool) -> Int? {
+fn Parser::yaml_colon(self : Parser, flow : Bool) -> Int32? {
   let start = self.offset
   let mut i = start
   let mut quote = 0
@@ -197,7 +197,7 @@ fn yaml_decoded(chars : Array[Char]) -> String {
 /// Only spaces satisfy indentation; subsequent tabs are separation.
 fn Parser::yaml_quoted_prefix(
   self : Parser,
-  parent_indent : Int,
+  parent_indent : Int32,
 ) -> Unit raise ParseAbort {
   let mut spaces = 0
   while self.yaml_at(0) == 0x20 {
@@ -214,7 +214,7 @@ fn Parser::yaml_quoted_prefix(
 fn Parser::yaml_quoted(
   self : Parser,
   key : Bool,
-  parent_indent : Int,
+  parent_indent : Int32,
 ) -> String raise ParseAbort {
   let quote = self.yaml_take()
   let chars : Array[Char] = []
@@ -344,9 +344,9 @@ fn Parser::yaml_quoted(
 /// Locate a plain-scalar continuation without consuming sibling layout.
 fn Parser::yaml_continuation(
   self : Parser,
-  parent_indent : Int,
+  parent_indent : Int32,
   flow : Bool,
-) -> Int? {
+) -> Int32? {
   let mut i = self.offset
   let mut breaks = 0
   while i < self.source.length() && yaml_break(self.source[i].to_int()) {
@@ -394,8 +394,8 @@ fn Parser::yaml_plain(
   self : Parser,
   flow : Bool,
   key : Bool,
-  parent_indent : Int,
-  multiline_key? : Bool = false,
+  parent_indent : Int32,
+  multiline_key~ : Bool = false,
 ) -> Value raise ParseAbort {
   let start = self.point()
   let first = self.yaml_at(0)

@@ -71,7 +71,7 @@ pub fn start_model_http_chat_request_projection(
   provider : AdmittedStructuredModelProvider,
   request : ModelRequest,
   installation : @environment.ModelResponseProfileInstallation,
-  max_frames : Int,
+  max_frames : Int32,
 ) -> Result[ModelHttpChatProjection, OpenAIChatProjectionIssue] {
   let selected = provider.capability
   if !model_http_chat_installation_matches(provider, installation) {
@@ -135,7 +135,7 @@ pub fn prepare_model_http_chat_request(
   provider : AdmittedStructuredModelProvider,
   request : ModelRequest,
   installation : @environment.ModelResponseProfileInstallation,
-  max_frames : Int,
+  max_frames : Int32,
 ) -> Result[PreparedModelHttpChatRequest, OpenAIChatProjectionIssue] {
   let original = match
     start_model_http_chat_request_projection(
@@ -203,7 +203,7 @@ pub fn prepared_model_http_chat_plan(
   installation : @environment.ModelResponseProfileInstallation,
   quantities : @resources.QuantityAmounts,
   start : (ModelCallEntry) -> ModelPhysicalCall?,
-  measured_transfer? : Bool = false,
+  measured_transfer~ : Bool = false,
 ) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue] {
   prepare_original_model_http_chat_plan(
     original,
@@ -220,7 +220,7 @@ fn prepare_original_model_http_chat_plan(
   installation : @environment.ModelResponseProfileInstallation,
   quantities : @resources.QuantityAmounts,
   start : ModelHttpChatStart?,
-  measured_transfer? : Bool = false,
+  measured_transfer~ : Bool = false,
 ) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue] {
   let capability = original.provider.capability
   let execution = original.provider.original.execution
@@ -259,10 +259,10 @@ pub fn start_model_http_chat_preflight(
   request : ModelRequest,
   installation : @environment.ModelResponseProfileInstallation,
   quantities : @resources.QuantityAmounts,
-  max_frames : Int,
+  max_frames : Int32,
   fund : (@relation.ExecutionCapacity) -> Result[Unit, ModelExecutionIssue],
   start : ModelHttpChatStart?,
-  measured_transfer? : Bool = false,
+  measured_transfer~ : Bool = false,
 ) -> Result[ModelRequestPreflight, ModelExecutionIssue] {
   if !model_http_chat_installation_matches(provider, installation) {
     return Err(RequestIdentity)
@@ -380,7 +380,7 @@ pub fn entered_model_http_chat_material(
 pub fn model_call_entry_http_request_bytes(
   entry : ModelCallEntry,
   prepared : ModelPreparedCallSet,
-) -> Int? {
+) -> Int32? {
   guard !entry.send_started &&
     model_call_entry_persistence_owned(entry, prepared) &&
     prepared.owner.state.physical_plans.get(entry.slot) is Some(plan) &&

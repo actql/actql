@@ -17,8 +17,8 @@ pub fn prepare_native_relation_file_provider(
   declaration : @rows.RowDeclaration,
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
-  response_measured? : Bool = false,
-  ordered_fields? : Array[String]? = None,
+  response_measured~ : Bool = false,
+  ordered_fields~ : Array[String]? = None,
 ) -> Result[NativeRelationFilePreparedProvider, NativeRelationFileIssue] {
   if !file_capture_selected_input_valid(selection, limits) {
     return Err(InvalidInput)
@@ -141,7 +141,7 @@ fn file_capture_provider_matches(
 // This borrows the admitted Contract; it does not rebuild or authorize it.
 fn file_provider_projection_inventory(
   provider : NativeRelationFilePreparedProvider,
-  response_bytes? : Int? = None,
+  response_bytes~ : Int32? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   let selection = provider.selection
   guard file_capture_projection_backing_page(
@@ -173,7 +173,7 @@ fn file_provider_projection_inventory(
 // These are logical implementation units, not an allocator/RSS or stop proof.
 fn file_provider_completed_query_capacity(
   provider : NativeRelationFilePreparedProvider,
-  response_bytes : Int,
+  response_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   if response_bytes < 0 || response_bytes > provider.limits.page.max_bytes {
     return None

@@ -7,7 +7,7 @@ priv struct CommitCursorFixture {
 ///|
 fn commit_cursor_fixture(
   names : Array[String],
-  namespace_id? : String = "local",
+  namespace_id~ : String = "local",
 ) -> CommitCursorFixture {
   let retention = inventory_fixture(0).retention
   let cid = inventory_fixture_cid

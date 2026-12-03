@@ -2,14 +2,15 @@
 /// Bounds for one complete original Form Fields response. These describe a
 /// caller's finite physical projection, not a language or permission limit.
 pub(all) struct FormFieldLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_fields : Int
-  max_name_units : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_fields : Int32
+  max_name_units : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum FormFieldIssue {
   InvalidLimits
   BudgetExceeded
@@ -17,11 +18,12 @@ pub(all) enum FormFieldIssue {
   InvalidField(String)
   FieldUnavailable
   UniqueKeyUnconfirmed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only the original response constructs this metadata. A table path and its
 /// field code remain distinct from labels, option display order and row IDs.
+#derive(Eq)
 pub struct FormFieldMetadata {
   code : String
   native_type : String
@@ -33,7 +35,7 @@ pub struct FormFieldMetadata {
   priv options : Array[String]?
   priv write_expression : String?
   priv write_lookup_targets : Array[String]?
-} derive(Eq)
+}
 
 ///|
 /// A pure observation, not an admitted RowDeclaration, acquisition or grant.
@@ -288,7 +290,7 @@ pub fn project_form_fields(
 ///|
 /// Read-only original inventory size. This allocates no path/name snapshots
 /// and grants no lookup, write or capacity authority.
-pub fn form_field_count(catalog : FormFieldCatalog) -> Int {
+pub fn form_field_count(catalog : FormFieldCatalog) -> Int32 {
   catalog.fields.length()
 }
 

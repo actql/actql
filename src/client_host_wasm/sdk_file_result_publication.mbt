@@ -1,19 +1,24 @@
 ///|
 priv struct StoredFilePublicationCapture {
   original : StoredFilePublicationPreflight
-  results : Array[@local_run.LocalCapturedTaskResultPublication[Ref[Int], Int]]
-  mut manifest : @local_run.LocalCapturedTaskPublicationManifest[Ref[Int], Int]?
+  results : Array[
+    @local_run.LocalCapturedTaskResultPublication[Ref[Int32], Int32],
+  ]
+  mut manifest : @local_run.LocalCapturedTaskPublicationManifest[
+    Ref[Int32],
+    Int32,
+  ]?
   mut capacity : (@resources.Ledger, @resources.CapacityReservation)?
   mut retained : Int64
   mut execution : Int64
-  mut state_export : Int?
+  mut state_export : Int32?
 }
 
 ///|
 fn select_sdk_file_publication_capture(
   value : Instance,
-  source : Int,
-) -> (Int, StoredFilePublicationPreflight)? {
+  source : Int32,
+) -> (Int32, StoredFilePublicationPreflight)? {
   guard value.physical_starts.get(source)
     is Some({ file_managed: Some(managed), .. }) &&
     !managed.closing &&
@@ -42,7 +47,7 @@ fn sdk_file_capture_custody_current(
   value : Instance,
   record : StoredPublication,
   file : StoredFilePublicationCapture,
-) -> Int {
+) -> Int32 {
   if record.closing || value.closing || value.runtime_closing {
     return -5
   }
@@ -63,7 +68,7 @@ fn sdk_file_capture_custody_current(
           stream: Some(_),
           ended: true,
           ..
-        }
+        },
       ) &&
       result == ordinal &&
       named.parent == parent &&
@@ -80,8 +85,8 @@ fn sdk_file_capture_publication_current(
   record : StoredPublication,
   file : StoredFilePublicationCapture,
   account : @authorization.AdmittedAccountConfiguration,
-  selected_file_projection? : Bool = false,
-) -> Int {
+  selected_file_projection~ : Bool = false,
+) -> Int32 {
   let custody = sdk_file_capture_custody_current(value, record, file)
   if custody != 0 {
     return custody
@@ -104,7 +109,7 @@ fn sdk_file_capture_require_current(
   record : StoredPublication,
   file : StoredFilePublicationCapture,
   account : @authorization.AdmittedAccountConfiguration,
-) -> Result[Unit, @local_run.LocalCapturedTaskPublicationPreflightIssue[Int]] {
+) -> Result[Unit, @local_run.LocalCapturedTaskPublicationPreflightIssue[Int32]] {
   let status = sdk_file_capture_publication_current(
     value, record, file, account,
   )
@@ -133,7 +138,7 @@ fn prepare_sdk_file_publication_capture(
   record : StoredPublication,
   file : StoredFilePublicationCapture,
   account : @authorization.AdmittedAccountConfiguration,
-) -> Int {
+) -> Int32 {
   let checked = sdk_file_capture_publication_current(
     value, record, file, account,
   )
@@ -168,7 +173,7 @@ fn prepare_sdk_file_publication_capture(
     @local_run.local_captured_task_publication_preflight_count(preflight) {
     return -35
   }
-  let handles : Array[Int] = []
+  let handles : Array[Int32] = []
   for ordinal, original in originals {
     guard @decode.int32(original) is Ok(handle) &&
       !handles.contains(handle) &&
@@ -183,7 +188,7 @@ fn prepare_sdk_file_publication_capture(
           closing: false,
           issue: None,
           ..
-        }
+        },
       ) &&
       result == ordinal &&
       named.parent == record.preflight &&
@@ -211,10 +216,13 @@ fn seal_sdk_file_publication_results(
   value : Instance,
   record : StoredPublication,
   file : StoredFilePublicationCapture,
-  preflight : @local_run.LocalCapturedTaskPublicationPreflight[Ref[Int], Int],
+  preflight : @local_run.LocalCapturedTaskPublicationPreflight[
+    Ref[Int32],
+    Int32,
+  ],
   dag : @strategy.CapturedDAG,
   account : @authorization.AdmittedAccountConfiguration,
-) -> Int {
+) -> Int32 {
   // Fixed wrappers, the per-Result inventory and one measuring cursor.
   // Output/receipt inputs already belong to the finished Result streams.
   let count = record.results.length().to_int64()
@@ -304,8 +312,8 @@ fn advance_sdk_file_publication_capture(
   record : StoredPublication,
   file : StoredFilePublicationCapture,
   account : @authorization.AdmittedAccountConfiguration,
-  quantum : Int,
-) -> Result[(Bool, Int), Int] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), Int32] {
   guard file.original.prepared is Some(preflight) else { return Err(-35) }
   let limits = sdk_file_capture_limits(value)
   let current = () => {
@@ -389,7 +397,7 @@ fn advance_sdk_file_publication_capture(
 fn retire_sdk_file_publication_capture(
   record : StoredPublication,
   file : StoredFilePublicationCapture,
-) -> Int {
+) -> Int32 {
   record.snapshot = None
   record.capture = None
   record.receipt = None

@@ -1,5 +1,5 @@
 ///|
-fn aggregate_property_context() -> Context {
+fn aggregate_property_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       (
@@ -25,7 +25,7 @@ fn aggregate_property_context() -> Context {
 
 ///|
 fn checked_aggregate_property(text : String) -> @program.Program raise {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     aggregate_property_context(),
     construction_limits(),
@@ -93,7 +93,7 @@ test "aggregate property paths preserve computed arguments and numeric evidence"
     "SELECT bucket, COUNT(DISTINCT payload.score) AS n, COUNTIF(payload.score > 10) AS positive, SUM(objects.payload.score + 1) AS total, AVG(payload.score) AS mean, MAX(`payload`.`score`) AS hi FROM objects GROUP BY bucket ORDER BY bucket",
     syntax_limits(),
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     aggregate_property_context(),
     construction_limits(),
@@ -153,7 +153,7 @@ test "aggregate property paths retain scope and common field type refusals" {
       "SELECT COUNT(payload.missing) AS n FROM objects", "SELECT COUNT(id.score) AS n FROM objects",
       "SELECT COUNTIF(payload.score) AS n FROM objects",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       aggregate_property_context(),
       construction_limits(),
@@ -165,7 +165,7 @@ test "aggregate property paths retain scope and common field type refusals" {
     )
   }
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM objects AS old |> AS `current` |> AGGREGATE COUNT(old.payload.score) AS n",
         syntax_limits(),
@@ -185,7 +185,7 @@ test "aggregate property paths retain bounded work and original diagnostics" {
     syntax_limits(),
   ).unwrap()
   match
-    compile(query, aggregate_property_context(), {
+    @query_program.compile(query, aggregate_property_context(), {
       ..construction_limits(),
       max_expression_work: 1,
     }) {

@@ -13,7 +13,7 @@ test "static native Request checks raw large JSON once and compiles only for exp
     None,
     environment,
     publication,
-  ).unwrap()
+  )
   assert_true(owner.submitted_intent is None && owner.compiled_program is None)
   assert_true(
     owner.program_check.unwrap().check_outcome is Some(@checked.Checked(_)),
@@ -50,7 +50,7 @@ test "static native Request checks raw large JSON once and compiles only for exp
     environment,
     publication,
     request_program_module_manifests(),
-  ).unwrap()
+  )
   assert_true(plan.contains("actql-plan-view/0.1"), msg=plan)
   assert_true(physical_equal(owner.held_program.unwrap(), program))
   assert_true(
@@ -64,16 +64,20 @@ test "static native Request checks raw large JSON once and compiles only for exp
 test "static native Request preserves Parameters-first malformed input and same typed refusal" {
   let (environment, publication) = request_query_publication_fixture()
   let (owner, input) = native_driver_parent("{ malformed input")
-  let result = prepare_request_native_document_check(
-    owner,
-    input,
-    "{ malformed input",
-    @frontend.Json,
-    Some("{ malformed Parameters"),
-    None,
-    environment,
-    publication,
-  )
+  let result = Ok(
+    prepare_request_native_document_check(
+      owner,
+      input,
+      "{ malformed input",
+      @frontend.Json,
+      Some("{ malformed Parameters"),
+      None,
+      environment,
+      publication,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(
     result is Err(Preparation(Parameters(@local_preparation.SuppliedSyntax(_)))),
   )
@@ -91,16 +95,20 @@ test "static native Request keeps SQL Pipe originals configured primary and decl
       ("WITH seed AS (SELECT @n AS id) FROM seed |> SELECT id", @frontend.Text),
     ] {
     let (owner, input) = native_driver_parent(document)
-    let checked = prepare_request_native_document_check(
-      owner,
-      input,
-      document,
-      format,
-      Some("{\"n\":7}"),
-      Some("{\"n\":{\"type\":\"number\"}}"),
-      environment,
-      publication,
-    )
+    let checked = Ok(
+      prepare_request_native_document_check(
+        owner,
+        input,
+        document,
+        format,
+        Some("{\"n\":7}"),
+        Some("{\"n\":{\"type\":\"number\"}}"),
+        environment,
+        publication,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     match checked {
       Err(QuerySyntax(Frontend(@frontend.QuerySyntax(issue)))) =>
         fail(@debug.to_string(issue))
@@ -119,7 +127,7 @@ test "static native Request keeps SQL Pipe originals configured primary and decl
       environment,
       publication,
       request_program_module_manifests(),
-    ).unwrap()
+    )
     assert_true(plan.contains("actql-plan-view/0.1"), msg=plan)
     assert_true(
       physical_equal(
@@ -138,32 +146,40 @@ test "static native Request foreign input refuses before parser and capacity cha
   let (owner, input) = native_driver_parent("SELECT 2 AS id")
   let before = @resources.ledger_usage(owner.ledger)
   assert_true(
-    prepare_request_native_document_check(
-      owner,
-      [1],
-      "SELECT 2 AS id",
-      @frontend.Sql,
-      None,
-      None,
-      environment,
-      publication,
-    )
+    (Ok(
+      prepare_request_native_document_check(
+        owner,
+        [1],
+        "SELECT 2 AS id",
+        @frontend.Sql,
+        None,
+        None,
+        environment,
+        publication,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(owner.ledger), before)
   assert_true(owner.query_syntax is None && owner.program_json is None)
   abort_request_preparation_after_cleanup(owner).unwrap()
   assert_true(
-    prepare_request_native_document_check(
-      owner,
-      input,
-      "SELECT 2 AS id",
-      @frontend.Sql,
-      None,
-      None,
-      environment,
-      publication,
-    )
+    (Ok(
+      prepare_request_native_document_check(
+        owner,
+        input,
+        "SELECT 2 AS id",
+        @frontend.Sql,
+        None,
+        None,
+        environment,
+        publication,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
 }
@@ -172,16 +188,20 @@ test "static native Request foreign input refuses before parser and capacity cha
 test "static native Request retains explicit root NULL as an invalid supplied original" {
   let (environment, publication) = request_query_publication_fixture()
   let (owner, input) = native_driver_parent(native_driver_program)
-  let result = prepare_request_native_document_check(
-    owner,
-    input,
-    native_driver_program,
-    @frontend.Json,
-    Some("null"),
-    None,
-    environment,
-    publication,
-  )
+  let result = Ok(
+    prepare_request_native_document_check(
+      owner,
+      input,
+      native_driver_program,
+      @frontend.Json,
+      Some("null"),
+      None,
+      environment,
+      publication,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(
     owner.native_parameters is Some(original) && @decode.is_null(original),
   )
@@ -218,16 +238,20 @@ test "static native Request preserves original private Source and authored Effec
       None,
     )
     let (owner, input) = native_driver_parent(document)
-    let checked = prepare_request_native_document_check(
-      owner,
-      input,
-      document,
-      @frontend.Json,
-      None,
-      None,
-      environment,
-      publication,
-    )
+    let checked = Ok(
+      prepare_request_native_document_check(
+        owner,
+        input,
+        document,
+        @frontend.Json,
+        None,
+        None,
+        environment,
+        publication,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     let actual = match checked {
       Ok(_) =>
         project_request_completed_check_outcome(
@@ -334,7 +358,7 @@ test "static Native DELETE verifies only the visible original scalar Mapping" {
       None,
       environment,
       publication,
-    ).unwrap()
+    )
     let child = parent.program_check.unwrap()
     let original = child.static_effect_check.unwrap()
     assert_true(original.result is Some(Ok(_)))
@@ -440,16 +464,20 @@ test "static Native UPDATE keeps one original semantic check and never compiles 
       assignment +
       ")"
     let (parent, input) = native_driver_parent(document)
-    let outcome = prepare_request_native_document_check(
-      parent,
-      input,
-      document,
-      @frontend.Text,
-      None,
-      None,
-      environment,
-      publication,
-    )
+    let outcome = Ok(
+      prepare_request_native_document_check(
+        parent,
+        input,
+        document,
+        @frontend.Text,
+        None,
+        None,
+        environment,
+        publication,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     let child = parent.program_check.unwrap()
     let original = child.static_effect_check.unwrap()
     let result = original.result.unwrap()
@@ -477,7 +505,7 @@ test "static Native UPDATE keeps one original semantic check and never compiles 
       guard outcome is Err(issue) &&
         issue
         is Preparation(
-          ProgramCheck(EffectCompilation(Static(MappingLiterals(_))))
+          ProgramCheck(EffectCompilation(Static(MappingLiterals(_)))),
         ) else {
         fail("retain the actual static Mapping type error")
       }
@@ -542,16 +570,20 @@ test "static Native unresolved UPDATE preserves independent prefix type failure 
       operand +
       " AS value) SELECT 1 AS id |> RESULT out |> EFFECT UPDATE hidden.Account FROM RESULT out ID id SET (Name = 1)"
     let (parent, input) = native_driver_parent(document)
-    let outcome = prepare_request_native_document_check(
-      parent,
-      input,
-      document,
-      @frontend.Text,
-      None,
-      None,
-      environment,
-      publication,
-    )
+    let outcome = Ok(
+      prepare_request_native_document_check(
+        parent,
+        input,
+        document,
+        @frontend.Text,
+        None,
+        None,
+        environment,
+        publication,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     guard outcome is Err(issue) else {
       fail("an unresolved target cannot issue a complete static check")
     }
@@ -598,7 +630,7 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
   for short in [false, true] {
     for retention in [true, false] {
       let (parent, child, input, _) = request_effect_fixture(automatic=true)
-      finish_request_computation_check(parent, input).unwrap()
+      finish_request_computation_check(parent, input)
       let candidate = child.effect_candidate.unwrap()
       let checked = @checked.effect_computation_checked_program(candidate)
       let environment = child.arguments.unwrap().environment
@@ -629,9 +661,11 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
           limits.execution_bytes - expected.1 + (if short { 1L } else { 0L })
         },
       ).unwrap()
-      let result = prepare_request_static_effect_check(
-        parent, input, publication,
-      )
+      let result = Ok(
+        prepare_request_static_effect_check(parent, input, publication),
+      ) catch {
+        issue => Err(issue)
+      }
       let original = child.static_effect_check.unwrap()
       assert_true(physical_equal(original.publication, publication))
       assert_eq(child.compilation_quote, Some(expected))
@@ -642,12 +676,12 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
           if retention {
             result
             is Err(
-              Preparation(ProgramCheck(Capacity(Resource(RetentionLimit))))
+              Preparation(ProgramCheck(Capacity(Resource(RetentionLimit)))),
             )
           } else {
             result
             is Err(
-              Preparation(ProgramCheck(Capacity(Resource(ExecutionLimit))))
+              Preparation(ProgramCheck(Capacity(Resource(ExecutionLimit)))),
             )
           },
         )
@@ -658,7 +692,7 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
       }
       @resources.settle_capacity(parent.ledger, blocker).unwrap()
       if short {
-        prepare_request_static_effect_check(parent, input, publication).unwrap()
+        prepare_request_static_effect_check(parent, input, publication)
       }
       assert_true(physical_equal(child.static_effect_check.unwrap(), original))
       assert_true(physical_equal(child.effect_candidate.unwrap(), candidate))
@@ -694,7 +728,7 @@ test "static Effect report admits both findings per header before its exact orig
         None,
         environment,
         publication,
-      ).unwrap()
+      )
       let child = parent.program_check.unwrap()
       let selected = child.static_effect_check.unwrap()
       let result = selected.result.unwrap()

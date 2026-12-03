@@ -103,7 +103,7 @@ pub(all) struct NativeCredentialOperation {
   path : String
   secret_path : String
   verb : @http_client.NativeHttpMethod
-  max_request_bytes : Int
+  max_request_bytes : Int32
 }
 
 pub(all) struct NativeCredentialRequest {
@@ -116,7 +116,7 @@ pub(all) enum NativeCredentialResourceIssue {
   InvalidConfiguration
   AccessDenied
   UseAlreadyClaimed
-  ResourceRejected(Int)
+  ResourceRejected(Int32)
   Credential(@remote_credential.RemoteCredentialIssue)
   Signature(@signature.NativeSignatureIssue)
   Journal(@sqlite.NativeSqliteIssue)
@@ -130,7 +130,7 @@ type NativeCredentialResourceService
 
 pub(all) struct NativeCredentialResponse {
   use_cid : String
-  status : Int
+  status : Int32
   body : Bytes
 }
 
@@ -139,21 +139,21 @@ pub(all) struct NativeCredentialScope {
   namespace_id : String
   environment : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
   connector_registration : String
   connector_revision : String
   resource_origin : String
   operation : String
   run_invocation_cid : String
-  task_attempt : Int
+  task_attempt : Int32
   dispatch_request_cid : String
 }
 
 pub(all) struct NativeCredentialUseStatus {
   use_cid : String
   outcome : String
-  status : Int?
+  status : Int32?
 }
 
 pub(all) struct NativeLocalCredentialAuthorization {
@@ -193,12 +193,13 @@ pub fn NativeLocalSigningHistoryCandidate::grant_cid(Self) -> String
 pub fn NativeLocalSigningHistoryCandidate::observed_outcome(Self) -> NativeLocalSigningHistoryOutcome
 pub fn NativeLocalSigningHistoryCandidate::original_use(Self) -> @remote_credential.LocalSigningCredentialUse
 
+#derive(Eq)
 pub(all) enum NativeLocalSigningHistoryOutcome {
   Claimed
   Succeeded
   Failed
   Unknown
-} derive(Eq)
+}
 
 pub(all) struct NativeLocalSigningHistoryReadAccess {
   database : @sqlite.Database

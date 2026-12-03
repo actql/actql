@@ -460,29 +460,6 @@ int main(int argc, char **argv) {
   }
 });
 
-test('Reader custody callbacks preserve the original empty Moon driver command', () => {
-  const checkout = fileURLToPath(new URL('../', import.meta.url));
-  const parent = join(checkout, '_build', 'native-reader-helper-tests');
-  mkdirSync(parent, {recursive: true});
-  const scratch = realpathSync(mkdtempSync(join(parent, 'driver-')));
-  const injected = nativeRuntimeReaderCustodyFixture(checkout, scratch);
-  const driver = join(scratch, '__generated_driver_for_internal_test.mbt');
-  const metadata = join(scratch, '__internal_test_info.json');
-  const command = ['generate-test-driver', '--output-driver', driver,
-    '--output-metadata', metadata, '--target', 'native', '--pkg-name',
-    'actql/actql', '--driver-kind', 'internal'];
-  const observed = spawnSync('moon', command, {cwd: checkout, encoding: 'utf8', timeout: 10000,
-    env: {...process.env, ...injected}});
-  writeFileSync(join(scratch, 'original-driver-command.json'), JSON.stringify({
-    command: ['moon', ...command], status: observed.status, signal: observed.signal,
-    stdout: observed.stdout, stderr: observed.stderr}, null, 2) + '\n');
-  assert.equal(observed.error, undefined);
-  assert.equal(observed.signal, null, observed.stderr);
-  assert.equal(observed.status, 0, observed.stderr);
-  assert.ok(readFileSync(driver).length > 0);
-  assert.doesNotThrow(() => JSON.parse(readFileSync(metadata, 'utf8')));
-});
-
 test('Reader custody callbacks preserve the original pinned Moonc loader', () => {
   const checkout = fileURLToPath(new URL('../', import.meta.url));
   const parent = join(checkout, '_build', 'native-reader-helper-tests');

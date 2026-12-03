@@ -1,5 +1,5 @@
 ///|
-fn borrowed_text_expression(forward? : Bool = false) -> @lower.Expression {
+fn borrowed_text_expression(forward~ : Bool = false) -> @lower.Expression {
   let body = if forward {
     "{\"coalesce\":[{\"field\":\"payload\"},{\"literal\":null}]}"
   } else {

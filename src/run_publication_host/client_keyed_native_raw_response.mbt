@@ -22,7 +22,7 @@ pub fn prepare_client_keyed_native_raw_response(
   retention : @publication.PublicationContract,
   binding_wire : String,
   content_cid : String,
-  size_bytes : Int,
+  size_bytes : Int32,
   captured_at : String,
   now_ms : Int64,
   limits : @values.ReferenceLimits,
@@ -93,7 +93,7 @@ pub fn prepare_client_keyed_native_raw_response(
   }
   let constructed = with_keyed_protocol_construction(
     state,
-    Int::max(quote_bytes, 2048),
+    Int32::max(quote_bytes, 2048),
     2L,
     limits.max_nodes,
     limits.max_depth,

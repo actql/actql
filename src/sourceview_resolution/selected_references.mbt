@@ -18,7 +18,7 @@ fn request_catalog_references(
 ///|
 /// All admitted role occurrences of the selected SourceView, not the complete
 /// Program's local contract closure or a mode-specific dependency projection.
-pub fn selected_reference_count(v : ResolvedInput) -> Int {
+pub fn selected_reference_count(v : ResolvedInput) -> Int32 {
   @environment.catalog_member_reference_count(
     request_catalog_references(v.owner.catalog),
     @environment.source_request_member(v.selected.contract),
@@ -28,7 +28,7 @@ pub fn selected_reference_count(v : ResolvedInput) -> Int {
 ///|
 pub fn selected_reference_at(
   v : ResolvedInput,
-  index : Int,
+  index : Int32,
 ) -> @environment.CatalogReference? {
   @environment.catalog_member_reference_at(
     request_catalog_references(v.owner.catalog),

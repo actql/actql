@@ -6,9 +6,9 @@ fn answer_fixture_summary() -> String {
 ///|
 fn prepare_answer_fixture(
   wire : String,
-  decision? : String = "approved",
-  at? : String = "2026-11-18T01:02:03.000Z",
-  key? : String = "fixture-key",
+  decision~ : String = "approved",
+  at~ : String = "2026-11-18T01:02:03.000Z",
+  key~ : String = "fixture-key",
 ) -> Result[
   @checkpoint_document.AnswerPreparation,
   @checkpoint_document.CandidateIssue,

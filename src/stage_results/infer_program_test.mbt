@@ -29,7 +29,7 @@ fn infer_program_tasks() -> @environment.ModelTasks {
 ///|
 fn infer_program_source(
   keep : Bool,
-  structured_join? : Bool = false,
+  structured_join~ : Bool = false,
 ) -> @parameters.Source {
   let tail = if keep {
     (
@@ -54,10 +54,14 @@ fn infer_program_source(
 }
 
 ///|
-fn infer_program_pipeline(wiring : ResultWiring) -> @pipeline.CheckedPipeline {
+fn infer_program_pipeline(
+  wiring : @stage_results.ResultWiring,
+) -> @pipeline.CheckedPipeline {
   @collection.pipeline(
     @parameters.collection(
-      stage_port_source(wiring_stage_at(wiring, 0).unwrap()),
+      @stage_results.stage_port_source(
+        @stage_results.wiring_stage_at(wiring, 0).unwrap(),
+      ),
     ),
   )
 }
@@ -67,7 +71,7 @@ test "ordinary Program preparation retains typed INFER and KEEP dependencies" {
   for keep in [false, true] {
     let source = infer_program_source(keep)
     let tasks = infer_program_tasks()
-    let prepared = prepare_local_program(
+    let prepared = @stage_results.prepare_local_program(
       source,
       local_program_limits(),
       model_tasks=Some(tasks),
@@ -80,7 +84,7 @@ test "ordinary Program preparation retains typed INFER and KEEP dependencies" {
     }
     let pipeline = infer_program_pipeline(wiring)
     assert_eq(usage.steps, if keep { 5 } else { 4 })
-    assert_eq(export_count(wiring), 1)
+    assert_eq(@stage_results.export_count(wiring), 1)
     assert_eq(@pipeline.lookup(pipeline, "snapshot"), Some(Step(0)))
     assert_eq(@pipeline.lookup(pipeline, "captured"), Some(Step(1)))
     let step = @pipeline.step_at(pipeline, 1).unwrap()
@@ -156,7 +160,7 @@ test "ordinary Program preparation retains typed INFER and KEEP dependencies" {
 ///|
 test "ordinary INFER reports missing installation alias and candidate key" {
   let source = infer_program_source(false)
-  guard prepare_local_program(source, local_program_limits())
+  guard @stage_results.prepare_local_program(source, local_program_limits())
     is Err(Pipeline(0, issue)) else {
     fail("uninstalled model task was admitted")
   }
@@ -244,7 +248,7 @@ test "ordinary INFER reports missing installation alias and candidate key" {
 ///|
 test "KEEP join projection retains the existing qualified field grammar" {
   let source = infer_program_source(true, structured_join=true)
-  guard prepare_local_program(
+  guard @stage_results.prepare_local_program(
       source,
       local_program_limits(),
       model_tasks=Some(infer_program_tasks()),
@@ -270,7 +274,7 @@ test "Program preparation rejects a same-CID foreign ModelTask environment" {
     },
   ).unwrap()
   assert_true(
-    prepare_local_program(
+    @stage_results.prepare_local_program(
       source,
       local_program_limits(),
       environment=Some(locals),
@@ -280,7 +284,7 @@ test "Program preparation rejects a same-CID foreign ModelTask environment" {
   )
   let foreign = infer_program_tasks()
   assert_true(
-    prepare_local_program(
+    @stage_results.prepare_local_program(
       source,
       local_program_limits(),
       environment=Some(locals),

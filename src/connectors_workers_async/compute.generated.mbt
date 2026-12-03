@@ -5,8 +5,8 @@
 /// remain absent; registration/ownership checks use the shared SDK.
 pub fn[E] assemble_compute_contributions(
   registry : @connector.CapabilityRegistry,
-  max_entries : Int,
-  with_reference_compute? : (
+  max_entries : Int32,
+  with_reference_compute~ : (
     @binding3.NumericComputeContribution,
     (@binding4.RunIssue) -> E,
     (@binding4.RunIssue) -> E,
@@ -65,9 +65,9 @@ struct ConfiguredComputeModules[E] {
 pub fn[E] assemble_configured_compute_modules(
   driver : @host.DispatchDriver,
   registry : @connector.CapabilityRegistry,
-  max_entries : Int,
+  max_entries : Int32,
   installation_issue : (@connector.CapabilityInstallationIssue) -> E,
-  with_reference_compute? : (
+  with_reference_compute~ : (
     @binding3.NumericComputeContribution,
     (@binding4.RunIssue) -> E,
     (@binding4.RunIssue) -> E,
@@ -104,9 +104,9 @@ pub fn[E] assemble_configured_compute_modules(
 pub fn[E] configure_compute_modules(
   driver : @host.DispatchDriver,
   registry : @connector.CapabilityRegistry,
-  max_entries : Int,
+  max_entries : Int32,
   installation_issue : (@connector.CapabilityInstallationIssue) -> E,
-  with_reference_compute? : (
+  with_reference_compute~ : (
     @connector.CapabilityRegistration,
     @binding3.NumericComputeConfiguration,
     (@binding4.RunIssue) -> E,
@@ -213,11 +213,11 @@ pub fn[C, E] dispatch_reference_compute_with_completion_admission(
 /// Prepare one managed task through the configured implementation.
 pub fn[E] dispatch_managed_reference_compute(
   value : ConfiguredComputeModules[E],
-  completed : Array[@execution.ManagedCompletedOutput[Int]],
+  completed : ArrayView[@execution.ManagedCompletedOutput[Int32]],
   obligations : @execution.ManagedObligations,
   output_file_bytes : Int64,
 ) -> Result[
-  @binding3.NumericManagedDispatchConfiguration[Int]?,
+  @binding3.NumericManagedDispatchConfiguration[Int32]?,
   ConfiguredDispatchIssue[E],
 ] {
   match value.installed_reference_compute {
@@ -242,9 +242,9 @@ pub fn[E] open_configured_compute_host(
   modules : ConfiguredComputeModules[E],
   registry : @connector.CapabilityRegistry,
   capacity : @connector.FixedComputeCapacity,
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_implementations : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_implementations : Int32,
 ) -> Result[ConfiguredComputeHost[E], @host.ComputeHostIssue[E]] {
   @host.open_compute_host(
     modules.driver,

@@ -12,8 +12,8 @@ priv struct AnalyticEvaluation[T] {
   analytic : @lower.PreparedAnalytic
   input : T
   names : Array[String]
-  count : Int
-  max_rows : Int
+  count : Int32
+  max_rows : Int32
   control : ControlBudget
   output : ValueBudget
   workspace : RowWorkspace
@@ -22,77 +22,77 @@ priv struct AnalyticEvaluation[T] {
   envelope : SelectedAnalyticEnvelope?
   identity_limits : ValueLimits
   numeric : NumericAggregateExecution?
-  step : Int
-  accept_row : (Array[Value], Int) -> Result[Unit, RowIssue]
-  call_count : Int
+  step : Int32
+  accept_row : (Array[Value], Int32) -> Result[Unit, RowIssue]
+  call_count : Int32
   pending : PendingUnits
   mut charging : Bool
-  mut phase : Int
-  mut index : Int
-  mut inner : Int
+  mut phase : Int32
+  mut index : Int32
+  mut inner : Int32
   // Resumable envelope measurement of one row array.
   mut writer : @encode.Writer?
   mut wire : SteppedRuntimeWire?
   mut measure_ordered : Bool
-  mut measure_start : Int
-  mut measure_end : Int
-  mut measure_position : Int
-  mut measure_column : Int
+  mut measure_start : Int32
+  mut measure_end : Int32
+  mut measure_position : Int32
+  mut measure_column : Int32
   mut measure_ceiling : Int64
   mut measure_scope : AnalyticEnvelopeScope
-  mut measure_next : Int
-  ordinals : Map[String, Int]
+  mut measure_next : Int32
+  ordinals : Map[String, Int32]
   input_roots : Array[ExpressionRootLease]
   mut input_logical : SteppedLogicalRow[IndexedRow[T]]?
   partitions : Array[ColumnOrder]
   peer_order : Array[ColumnOrder]
   complete : Array[ColumnOrder]
   mut sorter : StableOrderExecution[T]?
-  mut sorted : Array[Int]
+  mut sorted : Array[Int32]
   comparison : BoundedRowComparison
   ranges : Array[AnalyticPartitionRange]
-  mut range_start : Int
+  mut range_start : Int32
   aggregate_arguments : Array[AggregateInput?]
   count_indices : Array[AnalyticCountIndex?]
-  mut prefix : Array[Int]
+  mut prefix : Array[Int32]
   // Per-row indexes.
-  position_by_row : Array[Int]
-  peer_end_by_row : Array[Int]
-  partition_by_row : Array[Int]
-  ranks : Array[Int]
-  dense_ranks : Array[Int]
-  references : Array[Array[Int]]
+  position_by_row : Array[Int32]
+  peer_end_by_row : Array[Int32]
+  partition_by_row : Array[Int32]
+  ranks : Array[Int32]
+  dense_ranks : Array[Int32]
+  references : Array[Array[Int32]]
   demanded : Array[Array[Bool]]
   mut needs_aggregate_demand : Bool
-  mut range_index : Int
-  mut position : Int
-  mut peer_start : Int
-  mut dense : Int
+  mut range_index : Int32
+  mut position : Int32
+  mut peer_start : Int32
+  mut dense : Int32
   mut frame_memberships : Int64
   // Frame aggregate demand.
-  difference : Array[Int]
+  difference : Array[Int32]
   aggregate_demand : Array[Bool]
   mut has_aggregate_demand : Bool
-  mut active : Int
+  mut active : Int32
   // Evaluated call values.
   evaluated : Array[Array[Value?]]
   arguments : Array[Array[Value?]]
   included : Array[Array[Bool]]
-  failure_sources : Array[Array[Int]]
-  call_order : Array[Int]
-  mut cursor : Int
-  mut source_index : Int
-  mut call_position : Int
-  mut call_phase : Int
+  failure_sources : Array[Array[Int32]]
+  call_order : Array[Int32]
+  mut cursor : Int32
+  mut source_index : Int32
+  mut call_position : Int32
+  mut call_phase : Int32
   mut expression : AggregateExpressionExecution[T]?
   mut values : Array[Value]
-  mut local_indices : Array[Int]
-  mut frame_end : Int
-  mut baseline : Int
+  mut local_indices : Array[Int32]
+  mut frame_end : Int32
+  mut baseline : Int32
   mut direct : AggregateDirect[DynamicAggregateRows]?
-  call_by_name : Map[String, Int]
+  call_by_name : Map[String, Int32]
   output_names : Array[String]
-  output_columns : Array[(Bool, Int)]
+  output_columns : Array[(Bool, Int32)]
   mut output_writer : @encode.Writer?
   mut row : Array[Value]
   mut row_retention : SteppedRowRetention?
@@ -106,7 +106,7 @@ priv struct AnalyticEvaluation[T] {
 fn[T : RelationRows] start_analytic_evaluation(
   analytic : @lower.PreparedAnalytic,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -115,8 +115,8 @@ fn[T : RelationRows] start_analytic_evaluation(
   envelope : SelectedAnalyticEnvelope?,
   identity_limits : ValueLimits,
   numeric : NumericAggregateExecution?,
-  step : Int,
-  accept_row : (Array[Value], Int) -> Result[Unit, RowIssue],
+  step : Int32,
+  accept_row : (Array[Value], Int32) -> Result[Unit, RowIssue],
 ) -> AnalyticEvaluation[T] {
   {
     analytic,
@@ -285,7 +285,7 @@ fn[T : RelationRows] advance_analytic_evaluation(
 /// Pay previously decided units, one per advance. Returns true when paid.
 fn[T] analytic_pay(
   s : AnalyticEvaluation[T],
-  units : Int,
+  units : Int32,
 ) -> Result[Bool, RowIssue] {
   if !s.charging {
     s.pending.remaining = units
@@ -305,7 +305,7 @@ fn[T] analytic_pay(
 fn[T] analytic_pay_text(
   s : AnalyticEvaluation[T],
   text : String,
-  entry : Int,
+  entry : Int32,
 ) -> Result[Bool, RowIssue] {
   if !s.charging {
     match utf8_units(text) {
@@ -323,11 +323,11 @@ fn[T] analytic_pay_text(
 fn[T] analytic_begin_measure(
   s : AnalyticEvaluation[T],
   ordered : Bool,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
   ceiling : Int64,
   scope : AnalyticEnvelopeScope,
-  next : Int,
+  next : Int32,
 ) -> Unit {
   s.writer = None
   s.measure_ordered = ordered
@@ -465,7 +465,7 @@ fn[T : RelationRows] analytic_measure_step(
 ///|
 fn[T] analytic_frame_aggregate(
   s : AnalyticEvaluation[T],
-  call_index : Int,
+  call_index : Int32,
 ) -> @lower.PreparedAggregate? {
   match
     @lower.analytic_call_function(
@@ -480,7 +480,7 @@ fn[T] analytic_frame_aggregate(
 fn[T] analytic_resolve(
   s : AnalyticEvaluation[T],
   field : @schema.FieldName,
-) -> Result[Int?, RowIssue] {
+) -> Result[Int32?, RowIssue] {
   let name = @schema.reference_name(field)
   match analytic_pay_text(s, name, 0) {
     Err(issue) => Err(issue)
@@ -512,7 +512,7 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
       if count > s.max_rows {
         return Err(RowLimit)
       }
-      if s.envelope is Some(value) && Int64::from_int(count) > value.output_rows {
+      if s.envelope is Some(value) && count.to_int64() > value.output_rows {
         return Err(AnalyticEnvelope(OutputRows))
       }
       match s.envelope {
@@ -977,14 +977,14 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
         let call = @lower.analytic_call_at(analytic, call_index).unwrap()
         let reference = match @lower.analytic_call_function(call) {
           PreparedLag(_, offset) =>
-            if offset <= Int64::from_int(relative) {
+            if offset <= relative.to_int64() {
               s.sorted[position - offset.to_int()]
             } else {
               -1
             }
           PreparedLead(_, offset) => {
             let remaining = length - relative - 1
-            if offset <= Int64::from_int(remaining) {
+            if offset <= remaining.to_int64() {
               s.sorted[position + offset.to_int()]
             } else {
               -1
@@ -1025,7 +1025,7 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
                 Some(frame) =>
                   match analytic_frame_range(frame, relative, length) {
                     None => 0L
-                    Some((first, end)) => Int64::from_int(end - first)
+                    Some((first, end)) => (end - first).to_int64()
                   }
                 None => 0L // default memberships are metered with the peer ends
               }
@@ -1415,8 +1415,8 @@ fn[T] analytic_resolve_default_frames(
 fn[T] analytic_aggregate_interval(
   s : AnalyticEvaluation[T],
   range : AnalyticPartitionRange,
-  source : Int,
-) -> (Int, Int) {
+  source : Int32,
+) -> (Int32, Int32) {
   match @lower.analytic_frame(s.analytic) {
     None => (range.start, s.peer_end_by_row[source])
     Some(frame) =>
@@ -1434,7 +1434,7 @@ fn[T] analytic_aggregate_interval(
 
 ///|
 /// Advance the failure-order cursor over (partition, source, call).
-fn[T] analytic_next_call(s : AnalyticEvaluation[T], next_phase : Int) -> Unit {
+fn[T] analytic_next_call(s : AnalyticEvaluation[T], next_phase : Int32) -> Unit {
   s.call_phase = 0
   s.call_position += 1
   if s.call_position >= s.call_order.length() {
@@ -1460,8 +1460,8 @@ fn[T] analytic_next_call(s : AnalyticEvaluation[T], next_phase : Int) -> Unit {
 fn[T : RelationRows] analytic_expression_step(
   s : AnalyticEvaluation[T],
   expression : @lower.Expression,
-  source : Int,
-  call_index : Int,
+  source : Int32,
+  call_index : Int32,
 ) -> Result[Value?, RowIssue] {
   let state = match s.expression {
     Some(value) => value

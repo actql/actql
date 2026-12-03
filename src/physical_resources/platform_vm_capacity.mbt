@@ -6,7 +6,7 @@ struct PlatformVMCapacity {
   ledger : Ledger
   capacity : SharedCapacity
   nonce : Int64
-  observe : (Int64, Int) -> Int64
+  observe : (Int64, Int32) -> Int64
   mut closing : Bool
   mut failure : ImportedChildLedgerIssue?
 }
@@ -16,7 +16,7 @@ fn bind_platform_vm_capacity_original(
   nonce : Int64,
   ledger : Ledger,
   capacity : SharedCapacity,
-  observe : (Int64, Int) -> Int64,
+  observe : (Int64, Int32) -> Int64,
 ) -> Result[PlatformVMCapacity, ImportedChildLedgerIssue] {
   if nonce <= 0L ||
     ledger.imported_child is Some(_) ||

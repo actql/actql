@@ -4,10 +4,10 @@
 /// result before the first lookup point in the already entered Read.
 pub fn admit_publication_index_conflict(
   nonce : Int64,
-  handle : Int,
-  publisher : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  publisher : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) else {
     return -2
@@ -55,11 +55,11 @@ pub fn admit_publication_index_conflict(
 /// no Python comparison or publisher permission is accepted as a commit fact.
 pub fn prepare_publication_lookup(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  publisher : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  publisher : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
     value.copies.get(input) is Some((slot, physical)) &&
@@ -153,7 +153,7 @@ pub fn prepare_publication_lookup(
 /// Return only this same original index borrow after observation and projected
 /// reference loans finish cleanup. A stop failure keeps the handle/loan live.
 /// The caller separately closes its original physical input; no Run is closed.
-pub fn retire_publication_lookup(nonce : Int64, handle : Int) -> Int {
+pub fn retire_publication_lookup(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) else {
     return -2

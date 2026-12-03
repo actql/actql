@@ -505,10 +505,10 @@ test "Shortest validates unvisited weights and preserves hop-capped cost selecti
           }
           @local_sga.TraverseFailed(
             @local_sga.TraversePathIssue(
-              @local_sga.TraversePathsShortest(issue)
+              @local_sga.TraversePathsShortest(issue),
             ),
             progress~,
-            work~
+            work~,
           ) => {
             assert_eq(Some(issue), expected_issue)
             assert_eq(progress, 0L)

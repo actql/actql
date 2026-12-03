@@ -8,9 +8,9 @@ let before_limit_standard_environment : String =
 fn before_limit_standard_prepared(
   text : String,
   format : @frontend.Format,
-  parameter_declarations? : String? = None,
-  parameter_values? : @decode.Cursor? = None,
-  numeric_profile_cid? : String? = None,
+  parameter_declarations~ : String? = None,
+  parameter_values~ : @decode.Cursor? = None,
+  numeric_profile_cid~ : String? = None,
 ) -> @publication_host.PreparedClientProgram raise {
   let environment = @publication_host.admit_client_check_environment(
     before_limit_standard_environment,

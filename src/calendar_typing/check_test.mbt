@@ -70,7 +70,7 @@ test "bucket validates its clock and requires known output freshness" {
   assert_true(
     @carrier.lookup(rows, Unqualified("bucket"))
     is Present(
-      { contract: Some({ nullable: false, shape: @contract.Object(_), }), .. }
+      { contract: Some({ nullable: false, shape: @contract.Object(_), }), .. },
     ),
   )
   assert_true(

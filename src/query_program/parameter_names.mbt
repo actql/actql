@@ -3,13 +3,13 @@
 // names remain exact; no value or contract is normalized by this index.
 priv struct ParameterNames {
   names : Map[String, String]
-  mut work : Int
+  mut work : Int32
 }
 
 ///|
 fn query_parameter_names(
   declarations : @parameters.Declarations?,
-  max_work : Int,
+  max_work : Int32,
 ) -> ParameterNames? raise Abort {
   guard declarations is Some(declarations) else { return None }
   let names : Map[String, String] = Map([])

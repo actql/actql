@@ -24,10 +24,10 @@ pub(all) enum InferPreparationIssue {
   WorkLimit
   WorkspaceLimit
   ValueLimit
-  InvalidKey(Int, Int)
-  DuplicateKey(Int, Int)
-  InvalidMappedValue(Int, Int)
-  Evaluation(Int, Int, EvalIssue)
+  InvalidKey(Int32, Int32)
+  DuplicateKey(Int32, Int32)
+  InvalidMappedValue(Int32, Int32)
+  Evaluation(Int32, Int32, EvalIssue)
   Comparison(@admitted.KeyOrderIssue)
   Logical(LogicalBudgetIssue)
   Session(@bounded.Issue)
@@ -35,10 +35,10 @@ pub(all) enum InferPreparationIssue {
 
 ///|
 pub(all) struct InferPreparationLimits {
-  max_items : Int
-  max_work : Int
-  max_frames : Int
-  max_workspace_slots : Int
+  max_items : Int32
+  max_work : Int32
+  max_frames : Int32
+  max_workspace_slots : Int32
   values : @admitted.Limits
   logical : LogicalLimits
 }
@@ -102,7 +102,7 @@ pub fn bind_infer_completed_input(
 }
 
 ///|
-fn infer_rows_count(input : InferRowInput) -> Int {
+fn infer_rows_count(input : InferRowInput) -> Int32 {
   match input.source {
     CapturedInput(rows) => captured_row_count(rows)
     CompletedInput(output) => completed_row_count(output)
@@ -119,7 +119,11 @@ fn infer_rows_available(input : InferRowInput) -> Bool {
 }
 
 ///|
-fn infer_rows_cell(input : InferRowInput, row : Int, column : Int) -> Value? {
+fn infer_rows_cell(
+  input : InferRowInput,
+  row : Int32,
+  column : Int32,
+) -> Value? {
   match input.source {
     CapturedInput(rows) => captured_cell(rows, row, column).map(capture)
     CompletedInput(output) => completed_cell(output, row, column)
@@ -132,13 +136,13 @@ fn infer_rows_cell(input : InferRowInput, row : Int, column : Int) -> Value? {
 struct PreparedInferRows {
   input : InferRowInput
   keys : Array[Array[@admitted.CheckedValue]]
-  order : Array[Int]
+  order : Array[Int32]
   values : Array[Array[@admitted.CheckedValue]]
   workspace : RowWorkspace
   logical : LogicalBudget
   roots : Array[LogicalRoot]
   mut reclaimed : Bool
-  mut consumers : Int
+  mut consumers : Int32
 }
 
 ///|
@@ -193,7 +197,7 @@ pub fn prepared_infer_rows_owner(
 }
 
 ///|
-pub fn prepared_infer_rows_count(value : PreparedInferRows) -> Int {
+pub fn prepared_infer_rows_count(value : PreparedInferRows) -> Int32 {
   value.order.length()
 }
 
@@ -207,8 +211,8 @@ pub fn prepared_infer_rows_item_guard(value : PreparedInferRows) -> Int64? {
 ///|
 pub fn prepared_infer_rows_key(
   value : PreparedInferRows,
-  slot : Int,
-  component : Int,
+  slot : Int32,
+  component : Int32,
 ) -> @admitted.CheckedValue? {
   if value.reclaimed || !infer_rows_available(value.input) {
     return None
@@ -222,8 +226,8 @@ pub fn prepared_infer_rows_key(
 ///|
 pub fn prepared_infer_rows_value(
   value : PreparedInferRows,
-  slot : Int,
-  role : Int,
+  slot : Int32,
+  role : Int32,
 ) -> @admitted.CheckedValue? {
   if value.reclaimed || !infer_rows_available(value.input) {
     return None
@@ -284,25 +288,25 @@ priv struct InferPreparationState {
   roots : Array[LogicalRoot]
   mut pending_root : LogicalRoot?
   mut phase : InferPreparationPhase
-  key_columns : Array[Int]
-  source_columns : Array[Int]
+  key_columns : Array[Int32]
+  source_columns : Array[Int32]
   keys : Array[Array[@admitted.CheckedValue]]
-  mut order : Array[Int]
-  mut sort : AggregateMergeSort[Int]?
+  mut order : Array[Int32]
+  mut sort : AggregateMergeSort[Int32]?
   mut comparison_failure : InferPreparationIssue?
   values : Array[Array[@admitted.CheckedValue]]
-  mut row : Int
-  mut field : Int
-  mut column : Int
-  mut component : Int
+  mut row : Int32
+  mut field : Int32
+  mut column : Int32
+  mut component : Int32
   mut comparison : @admitted.BoundedKeyComparison?
   mut recheck : @admitted.RecheckCursor?
-  mut recheck_slots : Int
-  mut value_nodes : Int
-  mut value_bytes : Int
+  mut recheck_slots : Int32
+  mut value_nodes : Int32
+  mut value_bytes : Int32
   snapshot : Map[String, Value]
   mut frame : ExpressionFrame?
-  mut snapshot_slots : Int
+  mut snapshot_slots : Int32
   mut mapped : Array[@admitted.CheckedValue]
   name_charge : BoundedTextCharge
   mut snapshot_charged : Bool
@@ -443,7 +447,7 @@ fn infer_preparation_cleanup(state : InferPreparationState) -> Bool {
 ///|
 fn infer_preparation_reserve(
   state : InferPreparationState,
-  size : Int,
+  size : Int32,
 ) -> Result[Unit, InferPreparationIssue] {
   if reserve_slots(state.workspace, size) {
     Ok(())
@@ -455,7 +459,7 @@ fn infer_preparation_reserve(
 ///|
 // This converts representation, not admission. The caller must subsequently
 // use the exact receiving contract's resumable runtime recheck.
-fn infer_preparation_value(value : Value, max_text : Int) -> @admitted.Value? {
+fn infer_preparation_value(value : Value, max_text : Int32) -> @admitted.Value? {
   match value {
     Captured(value) => Some(value)
     Text(value) => @admitted.text_value(value, max_text)
@@ -478,8 +482,8 @@ fn infer_preparation_start_recheck(
   // their finite upper bound before constructing the shared recheck cursor.
   let slots = match contract.shape {
     @contract.Array(_, ..) | @contract.Object(_) | @contract.Json => {
-      let depth = Int::min(
-        Int::min(state.limits.values.max_depth, state.value_nodes),
+      let depth = Int32::min(
+        Int32::min(state.limits.values.max_depth, state.value_nodes),
         1073741822,
       )
       depth * 2 + 3
@@ -507,9 +511,9 @@ fn infer_preparation_start_recheck(
 ///|
 fn infer_preparation_compare(
   state : InferPreparationState,
-  left : Int,
-  right : Int,
-) -> Result[Int?, InferPreparationIssue] {
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, InferPreparationIssue] {
   let count = @evidence.infer_key_count(
     @lower.infer_inputs_owner(state.input.prepared),
   )
@@ -881,7 +885,7 @@ fn infer_preparation_step(
 ///|
 fn infer_preparation_advance(
   state : InferPreparationState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[PreparedInferRows, InferPreparationIssue] {
   let mut work = 0
@@ -923,7 +927,7 @@ fn infer_preparation_advance(
 ///|
 pub fn advance_infer_rows_preparation(
   value : InferRowsPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[InferRowsPreparationPoll, InferPreparationIssue] {
   match @bounded.advance(value.session, value.token, quantum) {
     Err(issue) => Err(Session(issue))
@@ -952,7 +956,7 @@ pub fn infer_rows_preparation_stopped(value : InferRowsPreparation) -> Bool {
 ///|
 pub fn infer_rows_preparation_usage(
   value : InferRowsPreparation,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (
     value.state.limits.max_work - value.state.control.remaining,
     value.state.workspace.live,

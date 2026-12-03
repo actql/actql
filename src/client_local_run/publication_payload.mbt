@@ -10,7 +10,7 @@ pub(all) enum LocalPublicationPayloadIssue {
 /// custody, and neither this child nor its cancellation changes publication.
 pub fn prepare_local_preflight_payload_replay(
   preflight : LocalPublicationPreflight,
-  result : Int,
+  result : Int32,
   original : LocalResultPublication,
   request : @payload.PublicationPayloadRequest,
   account : @authorization.AdmittedAccountConfiguration,
@@ -43,7 +43,7 @@ pub fn prepare_local_preflight_payload_replay(
 /// Store acknowledgement, and it does not start a write or replace the Result.
 pub fn prepare_local_preflight_payload_request(
   preflight : LocalPublicationPreflight,
-  result : Int,
+  result : Int32,
   original : LocalResultPublication,
   account : @authorization.AdmittedAccountConfiguration,
   store_authority_cid : String,
@@ -79,13 +79,13 @@ pub fn prepare_local_preflight_payload_request(
 /// Result custody or grant current publisher authority.
 pub fn issue_local_preflight_sealed_result_binding(
   preflight : LocalPublicationPreflight,
-  result : Int,
+  result : Int32,
   original : LocalResultPublication,
   record : @payload.PublicationPayloadRecord,
   account : @authorization.AdmittedAccountConfiguration,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, LocalPublicationPayloadIssue] {
   match
     reuse_local_preflight_result_publication(

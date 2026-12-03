@@ -45,7 +45,7 @@ fn portable_model_invocation_limits(
 fn portable_model_invocation_capacity(
   active : @infer.Execution,
   limits : @infer.ObservationIssuanceLimits,
-  members : Int,
+  members : Int32,
 ) -> Result[@model.OriginalModelPublicationCapacity, @infer.Issue] {
   guard @infer.prepared_observation_issuance_metadata_bytes(
       limits,
@@ -80,7 +80,7 @@ fn advance_portable_model_invocation(
   start : @local_run.LocalComputeStart,
   current : StoredRunConfiguration,
   adopted : @local_host.ClientInstalledManagedRun,
-) -> Int {
+) -> Int32 {
   guard stored_compute_original_run(value, compute) is Some(original) &&
     compute.current_configuration == Some(original.configuration) &&
     portable_compute_task_current(
@@ -134,8 +134,8 @@ fn advance_portable_model_invocation(
         Ok(capacity) => capacity
         Err(
           @infer.Model(
-            @model.Ledger(@resources.RetentionLimit | @resources.ExecutionLimit)
-          )
+            @model.Ledger(@resources.RetentionLimit | @resources.ExecutionLimit),
+          ),
         ) => return -4
         Err(_) => return -32
       }

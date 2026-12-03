@@ -236,9 +236,9 @@ fn lower_script_carrier_calls(
   steps : Array[@builder.Node],
   reserved : Array[String],
   output : String,
-  retained? : Array[RetainedResult]? = None,
-  allow_nonrelation? : Bool = false,
-  set_head? : Bool = false,
+  retained~ : Array[RetainedResult]? = None,
+  allow_nonrelation~ : Bool = false,
+  set_head~ : Bool = false,
 ) -> Input raise Abort {
   let selected = selected_input(query, { ..context, inputs: known, }, limits)
   let mut input = bind_script_input(

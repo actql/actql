@@ -76,7 +76,7 @@ pub fn strategy_fixture_replan(
 
 ///|
 #export_name("strategyFixturePlacement")
-pub fn strategy_fixture_placement(f : StrategyFixture, task : Int) -> String {
+pub fn strategy_fixture_placement(f : StrategyFixture, task : Int32) -> String {
   guard f.selected is Some(revision) &&
     @strategy.strategy_registration(revision, task) is Some(registration) else {
     return "unselected"

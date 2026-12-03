@@ -13,7 +13,7 @@ import {
 }
 
 // Values
-pub fn admit_content_media_type_descriptor(String, Int) -> Result[Unit, ContentMediaTypeIssue]
+pub fn admit_content_media_type_descriptor(String, Int32) -> Result[Unit, ContentMediaTypeIssue]
 
 pub fn advance_checked_emission(CheckedEmission) -> Bool raise @encode_core.EncodeFailure
 
@@ -23,57 +23,57 @@ pub fn advance_type_equality(TypeEquality) -> Bool? raise RelationError
 
 pub fn array_contract(Contract, nullable~ : Bool, max_items? : Int64?) -> Contract?
 
-pub fn assignable(Contract, Contract, Int) -> Bool raise RelationError
+pub fn assignable(Contract, Contract, Int32) -> Bool raise RelationError
 
-pub fn assignable_usage(Contract, Contract, Int) -> (Bool, Int) raise RelationError
+pub fn assignable_usage(Contract, Contract, Int32) -> (Bool, Int32) raise RelationError
 
 pub fn cancel_checked_emission(CheckedEmission) -> Unit
 
 pub fn cancel_type_equality(TypeEquality) -> Unit
 
-pub fn checked_emission_construction_extent(Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn checked_emission_construction_extent(Int32) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn checked_emission_geometry(Contract, max_depth? : Int) -> CheckedEmissionGeometry?
+pub fn checked_emission_geometry(Contract, max_depth? : Int32) -> CheckedEmissionGeometry?
 
 pub fn checked_emission_next_construction_extent(CheckedEmission) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn content_reference_contract(String?, nullable~ : Bool, max_name_bytes~ : Int) -> Contract?
+pub fn content_reference_contract(String?, nullable~ : Bool, max_name_bytes~ : Int32) -> Contract?
 
 pub fn contract_nullable(Contract) -> Bool
 
 pub fn contract_type_name(Contract) -> String
 
-pub fn decimal_contract(Int, Int, nullable~ : Bool) -> Contract?
+pub fn decimal_contract(Int32, Int32, nullable~ : Bool) -> Contract?
 
 pub fn emit_checked(Contract, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn field_at(Fields, Int) -> Field?
+pub fn field_at(Fields, Int32) -> Field?
 
-pub fn field_count(Fields) -> Int
+pub fn field_count(Fields) -> Int32
 
-pub fn field_name_bytes(Fields) -> Int
+pub fn field_name_bytes(Fields) -> Int32
 
 pub fn fields(Fields) -> Array[Field]
 
-pub fn join_nullability(Contract, Contract, Int) -> Contract? raise RelationError
+pub fn join_nullability(Contract, Contract, Int32) -> Contract? raise RelationError
 
-pub fn join_nullability_usage(Contract, Contract, Int) -> (Contract?, Int) raise RelationError
+pub fn join_nullability_usage(Contract, Contract, Int32) -> (Contract?, Int32) raise RelationError
 
-pub fn json_schema_emission_bounded_construction_extent(Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn json_schema_emission_bounded_construction_extent(Int32) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn key_comparable(Contract, Contract) -> Bool
 
 pub fn nonnull_resource_ref_kind(Contract) -> String?
 
-pub fn normalize_content_media_type_case(String, Int) -> Result[String, ContentMediaTypeIssue]
+pub fn normalize_content_media_type_case(String, Int32) -> Result[String, ContentMediaTypeIssue]
 
-pub fn object_construction_inventory(Int, Int) -> ObjectConstructionInventory?
+pub fn object_construction_inventory(Int32, Int32) -> ObjectConstructionInventory?
 
-pub fn object_contract(Array[(String, Contract)], nullable~ : Bool, max_fields~ : Int, max_name_bytes~ : Int) -> Result[Contract, ConstructionIssue]
+pub fn object_contract(Array[(String, Contract)], nullable~ : Bool, max_fields~ : Int32, max_name_bytes~ : Int32) -> Result[Contract, ConstructionIssue]
 
-pub fn object_retained_construction_extent(Int, Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn object_retained_construction_extent(Int32, Int32) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn observe_checked_usage(@decode_core.Cursor, Limits) -> (Result[(Contract, Int, Int), AdmissionError], Int, Int)
+pub fn observe_checked_usage(@decode_core.Cursor, Limits) -> (Result[(Contract, Int32, Int32), AdmissionError], Int32, Int32)
 
 pub fn observe_parameter_read_construction_geometry(@decode_core.Cursor) -> ParameterReadConstructionGeometry
 
@@ -81,7 +81,7 @@ pub fn observe_parameter_read_construction_sources(@decode_core.Cursor) -> Param
 
 pub fn observe_read_construction_geometry(@decode_core.Cursor) -> @decode_core.SubtreeGeometry
 
-pub fn parameter_field_at(ParameterFields, Int) -> (String, ParameterType)?
+pub fn parameter_field_at(ParameterFields, Int32) -> (String, ParameterType)?
 
 pub fn parameter_fields(ParameterFields) -> Array[(String, ParameterType)]
 
@@ -89,71 +89,75 @@ pub fn parameter_read_construction_inventory(ParameterReadConstructionGeometry) 
 
 pub fn parameter_read_phase_construction_inventory(ParameterReadConstructionGeometry, Int64, Limits) -> ParameterReadPhaseConstructionInventory?
 
-pub fn parameter_syntax_maximum_decimal_precision(ParameterSyntax) -> Int
+pub fn parameter_syntax_maximum_decimal_precision(ParameterSyntax) -> Int32
 
 pub fn primitive(Primitive, nullable~ : Bool) -> Contract
 
 pub fn read_author(@decode_core.Cursor, Limits) -> Result[Contract, AdmissionError]
 
-pub fn read_author_usage(@decode_core.Cursor, Limits) -> Result[(Contract, Int, Int), AdmissionError]
+pub fn read_author_usage(@decode_core.Cursor, Limits) -> Result[(Contract, Int32, Int32), AdmissionError]
 
 pub fn read_checked(@decode_core.Cursor, Limits) -> Result[Contract, AdmissionError]
 
-pub fn read_checked_usage(@decode_core.Cursor, Limits) -> Result[(Contract, Int, Int), AdmissionError]
+pub fn read_checked_usage(@decode_core.Cursor, Limits) -> Result[(Contract, Int32, Int32), AdmissionError]
 
 pub fn read_construction_inventory(@decode_core.SubtreeGeometry) -> ReadConstructionInventory?
 
 pub fn read_parameter_syntax(@decode_core.Cursor, Limits) -> Result[ParameterSyntax, AdmissionError]
 
-pub fn relation_construction_inventory(Int) -> RelationConstructionInventory?
+pub fn relation_construction_inventory(Int32) -> RelationConstructionInventory?
 
-pub fn start_checked_emission(Contract, @encode_core.Writer, Int) -> CheckedEmission raise @encode_core.EncodeFailure
+pub fn start_checked_emission(Contract, @encode_core.Writer, Int32) -> CheckedEmission raise @encode_core.EncodeFailure
 
-pub fn start_json_schema_emission(Contract, @encode_core.Writer, Int) -> Result[CheckedEmission, JsonSchemaIssue]
+pub fn start_json_schema_emission(Contract, @encode_core.Writer, Int32) -> Result[CheckedEmission, JsonSchemaIssue]
 
-pub fn start_type_equality(Contract, Contract, Int) -> TypeEquality raise RelationError
+pub fn start_type_equality(Contract, Contract, Int32) -> TypeEquality raise RelationError
 
 pub fn string_contract(nullable~ : Bool, min_length? : Int64?, max_codepoints? : Int64?, max_utf8_bytes? : Int64?) -> Contract?
 
 pub fn string_enum_contract(Array[String], Limits, nullable~ : Bool, min_length? : Int64?, max_codepoints? : Int64?, max_utf8_bytes? : Int64?) -> Contract?
 
-pub fn stringify_checked(Contract, Int, Int, Int) -> String raise @encode_core.EncodeFailure
+pub fn stringify_checked(Contract, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
-pub fn text_enumerant_at(TextLimits, Int) -> String?
+pub fn text_enumerant_at(TextLimits, Int32) -> String?
 
-pub fn text_enumerant_count(TextLimits) -> Int?
+pub fn text_enumerant_count(TextLimits) -> Int32?
 
-pub fn type_equal(Contract, Contract, Int) -> Bool raise RelationError
+pub fn type_equal(Contract, Contract, Int32) -> Bool raise RelationError
 
-pub fn type_equality_next_frames(TypeEquality) -> Int
+pub fn type_equality_next_frames(TypeEquality) -> Int32
 
 pub fn vector_contract(Double, nullable~ : Bool) -> Contract?
 
 pub fn with_nullability(Contract, Bool) -> Contract
 
 // Errors
+#derive(Eq, @debug.Debug)
 pub(all) suberror RelationError {
   InvalidRelationLimit
   RelationLimit
-} derive(Eq, @debug.Debug)
+}
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum AdmissionError {
   InvalidLimits
   Decode(@decode_core.Issue)
   ContractIssue(ContractIssue, path~ : Array[@source_value.PathSegment], span~ : @source_span.Span)
-} derive(Eq, @debug.Debug)
+}
 
 type CheckedEmission
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CheckedEmissionGeometry {
-  contract_nodes : Int
-  value_nodes : Int
-  depth : Int
-  enum_items : Int
-  max_fields : Int
-} derive(Eq, @debug.Debug)
+  contract_nodes : Int32
+  value_nodes : Int32
+  depth : Int32
+  enum_items : Int32
+  max_fields : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConstructionIssue {
   InvalidConstructionLimits
   ConstructionLimit
@@ -161,19 +165,21 @@ pub(all) enum ConstructionIssue {
   NonCanonicalConstructionName(String)
   InvalidConstructionUnicode
   DuplicateConstructionName(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ContentMediaTypeIssue {
   Utf8(@decode_scalar.Utf8AdmissionIssue)
   InvalidSyntax
   NonCanonicalCase
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Contract {
   nullable : Bool
   shape : Shape
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ContractIssue {
   UnknownType(String)
   InvalidFieldName(String)
@@ -182,7 +188,7 @@ pub(all) enum ContractIssue {
   InvalidFixedField
   InvalidRange
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Field {
   name : String
@@ -191,37 +197,41 @@ pub struct Field {
 
 type Fields
 
+#derive(Eq, @debug.Debug)
 pub(all) enum JsonSchemaIssue {
   Unsupported
   Limit
   Closed
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ObjectConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type ParameterFields
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ParameterReadConstructionGeometry {
-  types : Int
-  arrays : Int
-  objects : Int
-  fields : Int
-  enumerants : Int
-  enumeration_arrays : Int
-  max_view_fields : Int
-  max_identifier_units : Int
+  types : Int32
+  arrays : Int32
+  objects : Int32
+  fields : Int32
+  enumerants : Int32
+  enumeration_arrays : Int32
+  max_view_fields : Int32
+  max_identifier_units : Int32
   work : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ParameterReadConstructionSources {
   geometry : ParameterReadConstructionGeometry
@@ -230,12 +240,13 @@ pub struct ParameterReadConstructionSources {
   work : Int64
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ParameterReadPhaseConstructionInventory {
   returned : @decode_shape.CollectionConstructionExtent
   temporary : @decode_shape.CollectionConstructionExtent
   normalization : @canonical_value.NormalizationConstructionExtent?
-  sort_fields : Int
-} derive(Eq, @debug.Debug)
+  sort_fields : Int32
+}
 
 pub enum ParameterRule {
   Plain
@@ -257,6 +268,7 @@ pub struct ParameterType {
   rule : ParameterRule
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Primitive {
   StringType
   NumberType
@@ -266,18 +278,20 @@ pub(all) enum Primitive {
   JsonType
   Signed64Type
   BytesType
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ReadConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RelationConstructionInventory {
   joined : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
-} derive(Eq, @debug.Debug)
+}
 
 pub enum Shape {
   Text(TextLimits)
@@ -286,7 +300,7 @@ pub enum Shape {
   Timestamp
   Date
   Json
-  Decimal(precision~ : Int, scale~ : Int)
+  Decimal(precision~ : Int32, scale~ : Int32)
   Array(Contract, max_items~ : Int64?)
   Object(Fields)
   Vector(dimensions~ : Double)
@@ -296,14 +310,16 @@ pub enum Shape {
   Bytes
 }
 
-type TextEnumeration derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug)
+type TextEnumeration
 
+#derive(Eq, @debug.Debug)
 pub struct TextLimits {
   min_length : Int64?
   max_codepoints : Int64?
   max_utf8_bytes : Int64?
   enumeration : TextEnumeration?
-} derive(Eq, @debug.Debug)
+}
 
 type TypeEquality
 

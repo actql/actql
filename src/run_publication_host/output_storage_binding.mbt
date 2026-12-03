@@ -10,11 +10,11 @@ pub fn PublicationOutputExport::issue_durable_binding(
   retention : @publication.PublicationContract,
   material_generation_cid : String,
   store_authority_cid : String,
-  observed_byte_count : Int,
+  observed_byte_count : Int32,
   physical_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, PublicationOutputExportIssue] {
   guard self.receipt is Some(receipt) &&
     @execution.completed_relation_export_receipt_live(receipt) else {

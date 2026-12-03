@@ -1,7 +1,7 @@
 ///|
 // Only checked original scalar schemas justify this smaller value envelope.
 // Unknown or nested contracts retain the general budget; no rows are sampled.
-fn client_local_scalar_schema_width(schema : @schema.Schema) -> Int? {
+fn client_local_scalar_schema_width(schema : @schema.Schema) -> Int32? {
   client_local_scalar_schema_precision(schema, false).map(_ => {
     @schema.field_count(schema)
   })
@@ -14,7 +14,7 @@ fn client_local_scalar_schema_width(schema : @schema.Schema) -> Int? {
 fn client_local_scalar_schema_precision(
   schema : @schema.Schema,
   decimal : Bool,
-) -> Int? {
+) -> Int32? {
   let width = @schema.field_count(schema)
   if width > client_local_schema_proof_work() {
     return None
@@ -28,7 +28,7 @@ fn client_local_scalar_schema_precision(
         if !decimal {
           return None
         }
-        precision = Int::max(precision, p)
+        precision = Int32::max(precision, p)
       }
       _ => return None
     }
@@ -39,8 +39,8 @@ fn client_local_scalar_schema_precision(
 ///|
 fn client_local_scalar_nodes(
   sequences : Array[@execution.GeneratedSequence],
-  max_rows : Int,
-) -> Int? {
+  max_rows : Int32,
+) -> Int32? {
   match client_local_schema_proof_inventory(sequences) {
     Some(inventory) => client_local_inventory_nodes(inventory, max_rows)
     None => None

@@ -2,9 +2,9 @@
 // Input material for a known source ordinal, not output from Program checking.
 fn local_sequence_capacity_fixture(
   environment : @environment.WireEnvironment,
-  maximum : Int,
-  step : Int,
-  output_proof? : Bool = false,
+  maximum : Int32,
+  step : Int32,
+  output_proof~ : Bool = false,
 ) -> @host.HostSources raise @encode.EncodeFailure {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {
@@ -302,7 +302,7 @@ test "formal sequence rejects missing coverage without partial Programs" {
       )
     catch {
       LocalConstructionFailure::Source(
-        SourceFailure::SourceView(Context(Stages(Capacity(1, 0, issue))))
+        SourceFailure::SourceView(Context(Stages(Capacity(1, 0, issue)))),
       ) =>
         if guard_text == "" {
           assert_true(issue is SequenceCollection(MissingApplication(0)))
@@ -425,7 +425,7 @@ test "formal sequence rejects invalid within binding even for empty imported inp
       )
     catch {
       LocalConstructionFailure::Closure(
-        Operations(Scalars(InvalidValue(_, Milliseconds("n", signed=false))))
+        Operations(Scalars(InvalidValue(_, Milliseconds("n", signed=false)))),
       ) => ()
       error => raise error
     } noraise {

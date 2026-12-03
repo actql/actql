@@ -18,7 +18,7 @@ priv struct NativeLocalInitialSigningCurrent {
 fn NativeLocalReviewerProofMaterials::initial_signing_current(
   self : NativeLocalReviewerProofMaterials,
   scope : @credential.LocalSigningCredentialScope,
-  original_use? : (
+  original_use~ : (
     NativeLocalGrantOriginal,
     @credential.LocalSigningCredentialUse,
   )? = None,
@@ -61,7 +61,7 @@ fn NativeLocalReviewerProofMaterials::initial_signing_current_after_original_sco
   self : NativeLocalReviewerProofMaterials,
   scope : @credential.LocalSigningCredentialScope,
   subject : NativeLocalOriginalEffectSigningSubjectRead,
-  original_use? : (
+  original_use~ : (
     NativeLocalGrantOriginal,
     @credential.LocalSigningCredentialUse,
   )? = None,
@@ -115,7 +115,7 @@ fn NativeLocalReviewerProofMaterials::initial_signing_current_after_original_sco
 // observation. No Store acquisition or renewed capture holding occurs here.
 fn NativeLocalInitialSigningCurrent::require_locked(
   self : NativeLocalInitialSigningCurrent,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let materials = self.materials
   let reviewer = materials.reviewer

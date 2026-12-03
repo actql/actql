@@ -3,14 +3,14 @@
 /// handles grant neither public Result access nor a terminal Run outcome.
 priv struct StoredResultExport {
   origin : StoredResultExportOrigin
-  result : Int
+  result : Int32
   mut invoked : Bool
   mut pending : Bool
   mut closing : Bool
-  mut position : Int
-  mut bridge : @execution.ManagedPublicationBridge[Int]?
+  mut position : Int32
+  mut bridge : @execution.ManagedPublicationBridge[Int32]?
   mut preparation : @host.CapturedClientResultTransformation?
-  mut progress : (Bool, Int)?
+  mut progress : (Bool, Int32)?
   mut stream : @host.PublicationOutputExport?
   // Keep the original issued roots with the Result, independently of child
   // snapshot cancellation. Closing the Result releases this cache as well.
@@ -21,7 +21,7 @@ priv struct StoredResultExport {
 
 ///|
 priv enum StoredResultExportOrigin {
-  TaskResult(Int)
+  TaskResult(Int32)
   FileNamedResult(StoredSDKFileNamedResult)
 }
 
@@ -34,11 +34,11 @@ priv enum StoredResultExportIssue {
   Export(@host.PublicationOutputExportIssue)
   Buffer(@buffers.BufferIssue)
   FileExport(@local_host.LocalValuesResultExportIssue)
-  FileCurrent(Int)
+  FileCurrent(Int32)
 }
 
 ///|
-fn result_export_issue_code(issue : StoredResultExportIssue) -> Int {
+fn result_export_issue_code(issue : StoredResultExportIssue) -> Int32 {
   // Preserve typed Owner evidence. Only existing custody/capacity failures
   // have scalar projections; public reasons still require disclosure checks.
   match issue {
@@ -57,7 +57,11 @@ fn result_export_issue_code(issue : StoredResultExportIssue) -> Int {
 }
 
 ///|
-pub fn reserve_result_export(nonce : Int64, task : Int, result : Int) -> Int {
+pub fn reserve_result_export(
+  nonce : Int64,
+  task : Int32,
+  result : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(task) is Some(record) &&
     record.completed is Some(_) &&
@@ -80,9 +84,9 @@ pub fn reserve_result_export(nonce : Int64, task : Int, result : Int) -> Int {
 ///|
 fn reserve_result_export_record(
   value : Instance,
-  result : Int,
+  result : Int32,
   origin : StoredResultExportOrigin,
-) -> Int {
+) -> Int32 {
   if value.closing || value.next_handle == 2147483647 {
     return -5
   }
@@ -113,10 +117,10 @@ fn reserve_result_export_record(
 /// One pre-reserved physical copy. A lost acknowledgement cannot advance the
 /// exporter again: this issued chunk remains the only read invocation.
 priv struct StoredResultChunk {
-  result : Int
-  physical_ticket : Int
+  result : Int32
+  physical_ticket : Int32
   slot : @buffers.BufferSlot?
-  reservation_issue : Int
+  reservation_issue : Int32
   mut invoked : Bool
   mut pending : Bool
   mut produced : Bool
@@ -127,10 +131,10 @@ priv struct StoredResultChunk {
 ///|
 pub fn reserve_result_chunk(
   nonce : Int64,
-  result : Int,
-  physical_ticket : Int,
+  result : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.result_exports.get(result) is Some(record) &&
     record.stream is Some(_) else {
@@ -183,7 +187,7 @@ pub fn reserve_result_chunk(
 }
 
 ///|
-pub fn produce_result_chunk(nonce : Int64, handle : Int) -> Int {
+pub fn produce_result_chunk(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.result_chunks.get(handle) is Some(chunk) &&
     value.result_exports.get(chunk.result) is Some(record) &&
@@ -253,7 +257,10 @@ pub fn produce_result_chunk(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-fn result_chunk_read_status(value : Instance, chunk : StoredResultChunk) -> Int {
+fn result_chunk_read_status(
+  value : Instance,
+  chunk : StoredResultChunk,
+) -> Int32 {
   match value.result_exports.get(chunk.result) {
     Some({ origin: FileNamedResult(_), closing, pending, .. }) =>
       if value.closing || value.runtime_closing || closing || chunk.closing {
@@ -268,7 +275,7 @@ fn result_chunk_read_status(value : Instance, chunk : StoredResultChunk) -> Int 
 }
 
 ///|
-pub fn result_chunk_length(nonce : Int64, handle : Int) -> Int {
+pub fn result_chunk_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.result_chunks.get(handle) is Some(chunk) &&
     chunk.produced &&
@@ -285,7 +292,7 @@ pub fn result_chunk_length(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Only the export Owner's successful finish produces the final marker. EOF
 /// is not a publication receipt, Run success or permission to execute again.
-pub fn result_chunk_final(nonce : Int64, handle : Int) -> Int {
+pub fn result_chunk_final(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.result_chunks.get(handle) is Some(chunk) &&
     chunk.produced else {
@@ -303,7 +310,7 @@ pub fn result_chunk_final(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_result_chunk(nonce : Int64, handle : Int) -> Int {
+pub fn close_result_chunk(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.result_chunks.get(handle) is Some(chunk) else {
     return -2
@@ -332,14 +339,14 @@ pub fn close_result_chunk(nonce : Int64, handle : Int) -> Int {
 fn start_wait_result_export(
   value : Instance,
   record : StoredResultExport,
-) -> Int {
+) -> Int32 {
   if record.origin is FileNamedResult(file) {
     return start_sdk_file_result_export(value, record, file)
   }
   guard record.origin is TaskResult(task) &&
     value.tasks.get(task)
     is Some(
-      { completed: Some(completed), operations: Some(operations), compute, .. }
+      { completed: Some(completed), operations: Some(operations), compute, .. },
     ) &&
     value.computes.get(compute)
     is Some({ host: Some(host), closing: false, .. }) else {
@@ -393,8 +400,8 @@ fn start_wait_result_export(
 fn feed_wait_result_export(
   value : Instance,
   record : StoredResultExport,
-  quantum : Int,
-) -> Int {
+  quantum : Int32,
+) -> Int32 {
   guard record.bridge is Some(bridge) &&
     record.origin is TaskResult(task_handle) &&
     value.tasks.get(task_handle) is Some(task) &&
@@ -474,7 +481,11 @@ fn feed_wait_result_export(
 /// Finish preparation in the Wait operation. One turn can copy one bounded
 /// producer slice and transform one bounded slice. Each new turn is admitted
 /// by the original caller after its previous physical Read has returned.
-pub fn advance_wait_result(nonce : Int64, handle : Int, quantum : Int) -> Int {
+pub fn advance_wait_result(
+  nonce : Int64,
+  handle : Int32,
+  quantum : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.result_exports.get(handle) is Some(record) else {
     return -2
@@ -532,7 +543,7 @@ pub fn advance_wait_result(nonce : Int64, handle : Int, quantum : Int) -> Int {
 }
 
 ///|
-pub fn close_result_export(nonce : Int64, handle : Int) -> Int {
+pub fn close_result_export(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.result_exports.get(handle) is Some(record) else {
     return -2
@@ -590,10 +601,10 @@ pub fn close_result_export(nonce : Int64, handle : Int) -> Int {
 /// supplies a task number, copied completion flag or substitute Result mapping.
 pub fn reserve_result_from_compute(
   nonce : Int64,
-  compute : Int,
-  result : Int,
-  current_configuration : Int,
-) -> Int {
+  compute : Int32,
+  result : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     !value.closing &&
     !value.runtime_closing &&

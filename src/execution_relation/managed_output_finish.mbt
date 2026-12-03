@@ -12,22 +12,22 @@ priv enum ManagedOutputFinishPhase {
 /// They never grant execution, retention or reference authority themselves.
 priv struct ManagedOutputFinishCursor {
   mut phase : ManagedOutputFinishPhase
-  mut row : Int
-  mut column : Int
-  mut reference : Int
-  mut input : Int
+  mut row : Int32
+  mut column : Int32
+  mut reference : Int32
+  mut input : Int32
   references : Array[Array[Array[@admitted.ReferenceValue]]]
-  column_usage : Array[(Int, Int)]
-  column_maxima : Array[Int]
-  column_nulls : Array[Int]
-  mut fixed_measurement : (Ref[Bool], (Int, Int, Int))?
-  mut managed_measurement : (Ref[Bool], (Int, Int, Int))?
+  column_usage : Array[(Int32, Int32)]
+  column_maxima : Array[Int32]
+  column_nulls : Array[Int32]
+  mut fixed_measurement : (Ref[Bool], (Int32, Int32, Int32))?
+  mut managed_measurement : (Ref[Bool], (Int32, Int32, Int32))?
 }
 
 ///|
 pub(all) struct ManagedOutputFinishAdvance {
   receipt : ManagedOutputValueReceipt?
-  steps : Int
+  steps : Int32
 }
 
 ///|
@@ -36,7 +36,7 @@ pub(all) struct ManagedOutputFinishAdvance {
 /// resumes this same stream without restarting admission or resetting budgets.
 pub fn advance_managed_output_values_finish(
   stream : ManagedOutputValues,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ManagedOutputFinishAdvance, ManagedOutputValueIssue] {
   if quantum <= 0 || stream.active_uses != 0 || !stream.open || stream.reading {
     return Err(Closed)
@@ -56,7 +56,7 @@ pub fn advance_managed_output_values_finish(
 ///|
 fn advance_managed_output_finish_active(
   stream : ManagedOutputValues,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ManagedOutputFinishAdvance, ManagedOutputValueIssue] {
   if stream.finish_cursor is None {
     stream.finish_started = true

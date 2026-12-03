@@ -17,7 +17,7 @@ test "independent JOIN value-table control preserves a scalar result" {
 ///|
 test "JOIN right derived value-table alias is its scalar value" {
   let p = match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         "SELECT r AS value FROM (SELECT 7 AS id) l CROSS JOIN (FROM UNNEST([1,2]) element) r MAX_OUTPUT_ROWS 10 ORDER BY value",
         syntax_limits(),
@@ -54,7 +54,7 @@ test "JOIN right derived value-table alias is its scalar value" {
 ///|
 test "JOIN ON resolves a right scalar value-table receiver" {
   let p = match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         "SELECT r AS value FROM (SELECT 1 AS id) l JOIN (FROM UNNEST([1,2]) element) r ON l.id=r MAX_OUTPUT_ROWS 10",
         syntax_limits(),
@@ -93,7 +93,7 @@ test "JOIN preserves nullable object scalar and OFFSET output kinds on either si
       "SELECT l.id,r AS value FROM (SELECT 1 AS id UNION ALL SELECT 3) l LEFT JOIN (FROM UNNEST([1,2]) old_r) r ON l.id=r MAX_OUTPUT_ROWS 10 ORDER BY l.id",
       "SELECT r AS row,r.element AS value,r.position FROM (SELECT 7 AS id) l CROSS JOIN (FROM UNNEST([1,2]) element WITH OFFSET position) r MAX_OUTPUT_ROWS 10 ORDER BY position",
     ] {
-    let p = compile_query_script(
+    let p = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..values_context(), inputs: [], },
       construction_limits(),
@@ -110,7 +110,7 @@ test "JOIN preserves nullable object scalar and OFFSET output kinds on either si
       _ => fail("closed joined value-table source")
     }
   }
-  let p = compile_query_script(
+  let p = @query_program.compile_query_script(
     @query.parse_query_script(
       "SELECT r AS value,r.id AS id FROM (SELECT 7 AS key) l CROSS JOIN (FROM UNNEST(@items) old_r) r MAX_OUTPUT_ROWS 10 ORDER BY id NULLS FIRST,value.label NULLS FIRST",
       syntax_limits(),
@@ -146,7 +146,7 @@ test "JOIN does not restore the old derived value receiver or a scalar star" {
       "SELECT old_r FROM (SELECT 7 AS id) l CROSS JOIN (FROM UNNEST([1,2]) old_r) r MAX_OUTPUT_ROWS 10",
       "SELECT r.* FROM (SELECT 7 AS id) l CROSS JOIN (FROM UNNEST([1,2]) old_r) r MAX_OUTPUT_ROWS 10",
     ] {
-    let result = compile_query_script(
+    let result = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..values_context(), inputs: [], },
       construction_limits(),

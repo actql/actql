@@ -17,16 +17,16 @@ priv enum RecordGuardPhase {
 priv struct RecordGuardState {
   source : RecordGuardSource
   scope : FixedInputGuardPhase
-  rows : Int
-  columns : Int
-  ceiling : Int
+  rows : Int32
+  columns : Int32
+  ceiling : Int32
   initial : FixedInputGuardMeasureLimits
   budget : FixedInputGuardBudget
   workspace : RowWorkspace
-  writer_nodes : Int
-  writer_depth : Int
-  mut row : Int
-  mut column : Int
+  writer_nodes : Int32
+  writer_depth : Int32
+  mut row : Int32
+  mut column : Int32
   mut writer : @encode.Writer?
   mut phase : RecordGuardPhase
 }
@@ -51,7 +51,7 @@ fn record_guard_available(source : RecordGuardSource) -> Bool {
 }
 
 ///|
-fn record_guard_name(source : RecordGuardSource, column : Int) -> String {
+fn record_guard_name(source : RecordGuardSource, column : Int32) -> String {
   match source {
     Supplied(read) =>
       @schema.reference_name(
@@ -64,8 +64,8 @@ fn record_guard_name(source : RecordGuardSource, column : Int) -> String {
 ///|
 fn record_guard_cell(
   source : RecordGuardSource,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[Value?, FixedInputGuardIssue] {
   // Measurement reads typed presence, not expression access that requires a
   // schema-wide presence guarantee. A missing required cell is still invalid.
@@ -136,7 +136,7 @@ fn step_record_guard(
         } else {
           let writer = @encode.measuring_writer(
             state.budget.bytes,
-            Int::min(state.budget.nodes, state.writer_nodes),
+            Int32::min(state.budget.nodes, state.writer_nodes),
             state.writer_depth,
           )
           state.writer = Some(writer)
@@ -188,12 +188,12 @@ fn step_record_guard(
 fn start_record_guard(
   control : @bounded.Control,
   source : RecordGuardSource,
-  rows : Int,
-  columns : Int,
+  rows : Int32,
+  columns : Int32,
   scope : FixedInputGuardPhase,
-  ceiling : Int,
+  ceiling : Int32,
   physical : FixedInputGuardMeasureLimits,
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
 ) -> Result[FixedRecordGuardScan, FixedInputGuardIssue] {
   if ceiling < 0 ||
     physical.max_work < 0 ||
@@ -214,8 +214,11 @@ fn start_record_guard(
   }
   // Limit the writer's live envelope, not the cumulative node allowance.
   // A high cumulative allowance must not require allocating it up front.
-  let writer_depth = Int::min(physical.max_depth, (max_workspace_slots - 1) / 3)
-  let writer_nodes = Int::min(
+  let writer_depth = Int32::min(
+    physical.max_depth,
+    (max_workspace_slots - 1) / 3,
+  )
+  let writer_nodes = Int32::min(
     physical.max_nodes,
     (max_workspace_slots - writer_depth - 1) / 2,
   )
@@ -285,9 +288,9 @@ fn start_record_guard(
 pub fn start_supplied_record_guard(
   control : @bounded.Control,
   input : SuppliedRelationRead,
-  ceiling : Int,
+  ceiling : Int32,
   physical : FixedInputGuardMeasureLimits,
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
 ) -> Result[FixedRecordGuardScan, FixedInputGuardIssue] {
   start_record_guard(
     control,
@@ -305,9 +308,9 @@ pub fn start_supplied_record_guard(
 pub fn start_completed_record_guard(
   control : @bounded.Control,
   output : CompletedOutput,
-  ceiling : Int,
+  ceiling : Int32,
   physical : FixedInputGuardMeasureLimits,
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
 ) -> Result[FixedRecordGuardScan, FixedInputGuardIssue] {
   if output.table is None {
     return Err(InputRepresentationRequired(0))
@@ -327,7 +330,7 @@ pub fn start_completed_record_guard(
 ///|
 pub fn advance_fixed_record_guard(
   scan : FixedRecordGuardScan,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   @bounded.Observation[FixedInputGuardMeasureLimits, FixedInputGuardIssue],
   @bounded.Issue,

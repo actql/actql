@@ -36,13 +36,13 @@ fn funded_request_source_environment() -> (
 ///|
 fn funded_request_source_parent(
   wire : String,
-  limits? : @resources.LedgerLimits? = None,
+  limits~ : @resources.LedgerLimits? = None,
 ) -> (
   @resources.Ledger,
-  @resources.BackedExecutionLiveAccess[Ref[Int], Ref[Int], Array[Int]],
-  @resources.BackedPreparationAdmission[Array[Int]],
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  @resources.BackedExecutionLiveAccess[Ref[Int32], Ref[Int32], Array[Int32]],
+  @resources.BackedPreparationAdmission[Array[Int32]],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
 ) {
   let limits = limits.unwrap_or(
     client_local_preparation_initial_limits(client_local_resource_policy()).unwrap(),
@@ -66,45 +66,61 @@ let funded_request_source_pure_wire : String =
 
 ///|
 fn compile_funded_request_source(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   environment : @checked.CheckEnvironment,
   publication : String,
   selected : @source_publication.PreparedPublishedQueryEnvironment,
-) -> Unit {
+) -> Unit raise ClientRequestTerminalIssue {
   prepare_request_source_input(parent, input, environment, publication).unwrap()
   let (text, format, declarations, _) = request_source_input_parts(
     parent, input,
   ).unwrap()
-  parse_request_query_syntax(parent, input, text, format).unwrap() |> ignore
-  lower_request_published_query(
-    parent,
-    input,
-    selected,
-    environment,
-    declarations,
-    public_primary=true,
-  ).unwrap()
-  |> ignore
-  prepare_request_original_computation_check(
-    parent,
-    input,
-    environment,
-    selected,
-    [],
-    @publication_host.client_standard_program_preparation_limits(),
-    @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
-  finish_request_checked_computation(parent, input, environment, selected).unwrap()
+  let parsed = Ok(parse_request_query_syntax(parent, input, text, format)) catch {
+    issue => Err(issue)
+  }
+  parsed.unwrap() |> ignore
+  let lowered = Ok(
+    lower_request_published_query(
+      parent,
+      input,
+      selected,
+      environment,
+      declarations,
+      public_primary=true,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  lowered.unwrap() |> ignore
+  let checked = Ok(
+    prepare_request_original_computation_check(
+      parent,
+      input,
+      environment,
+      selected,
+      [],
+      @publication_host.client_standard_program_preparation_limits(),
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  checked.unwrap()
+  finish_request_checked_computation(parent, input, environment, selected)
   |> ignore
 }
 
 ///|
 fn close_funded_request_source(
-  access : @resources.BackedExecutionLiveAccess[Ref[Int], Ref[Int], Array[Int]],
-  initial : @resources.BackedPreparationAdmission[Array[Int]],
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  access : @resources.BackedExecutionLiveAccess[
+    Ref[Int32],
+    Ref[Int32],
+    Array[Int32],
+  ],
+  initial : @resources.BackedPreparationAdmission[Array[Int32]],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
 ) -> Unit raise {
   let frame = @resources.backed_preparation_original_frame(initial, input).unwrap()
   assert_true(
@@ -205,7 +221,7 @@ test "funded Source Request transfers same Source compiler to actual Run and kee
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let request = @publication_host.client_source_computation_request(
     source,
     "sha256:" + "a".repeat(64),
@@ -308,7 +324,11 @@ test "funded Source Request one-short intake refuses before constructor and cann
   assert_false(context.attempted)
   assert_true(context.outcome is None && parent.query_syntax is None)
   assert_true(
-    parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql)
+    (Ok(
+      parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Request(ForeignOriginal)),
   )
   assert_true(parent.query_syntax is None)
@@ -328,10 +348,13 @@ test "funded Source Request failed parser retains original prefix and child unti
   let source = request_source_input_original(parent).unwrap()
   let (text, format, _, _) = request_source_input_parts(parent, input).unwrap()
   assert_true(
-    parse_request_query_syntax(parent, input, text, format) is Err(Frontend(_)),
+    (Ok(parse_request_query_syntax(parent, input, text, format)) catch {
+      issue => Err(issue)
+    })
+    is Err(Frontend(_)),
   )
   assert_true(parent.phase == QuerySyntaxFailed)
-  let (known, _) = request_query_syntax_work(parent, input).unwrap()
+  let (known, _) = request_query_syntax_work(parent, input)
   assert_true(known > 0L)
   assert_true(physical_equal(context, parent.source_input.unwrap()))
   assert_true(
@@ -366,8 +389,7 @@ test "funded Source terminal refuses resolved nested ARRAY before body consumer"
     let (text, actual_format, declarations, _) = request_source_input_parts(
       parent, input,
     ).unwrap()
-    parse_request_query_syntax(parent, input, text, actual_format).unwrap()
-    |> ignore
+    parse_request_query_syntax(parent, input, text, actual_format) |> ignore
     lower_request_published_query(
       parent,
       input,
@@ -375,7 +397,7 @@ test "funded Source terminal refuses resolved nested ARRAY before body consumer"
       environment,
       declarations,
       public_primary=true,
-    ).unwrap()
+    )
     |> ignore
     prepare_request_original_computation_check(
       parent,
@@ -385,13 +407,16 @@ test "funded Source terminal refuses resolved nested ARRAY before body consumer"
       [],
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
-    ).unwrap()
+    )
     let original = parent.held_program.unwrap()
-    guard finish_request_checked_computation(
-        parent, input, environment, selected,
-      )
+    let finished = Ok(
+      finish_request_checked_computation(parent, input, environment, selected),
+    ) catch {
+      issue => Err(issue)
+    }
+    guard finished
       is Err(
-        Preparation(SourceInput(Source(@publication_host.ArrayProfile(_))))
+        Preparation(SourceInput(Source(@publication_host.ArrayProfile(_)))),
       ) else {
       fail("funded Source terminal skipped checked ARRAY profile: " + format)
     }

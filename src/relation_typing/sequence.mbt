@@ -1,16 +1,19 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SequenceOverlap {
   Allow
   Disallow
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SequenceContiguity {
   Adjacent
   Subsequence
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SequenceObligation {
   ValidateEventValues
   UniqueEventIdentity
@@ -19,7 +22,7 @@ pub(all) enum SequenceObligation {
   AtomicMatchLimits
   TeaProfile
   BindWithin(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct SequencePattern {
@@ -29,12 +32,13 @@ pub struct SequencePattern {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SequenceUsage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-  tokens : Int
-} derive(Eq, Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+  tokens : Int32
+}
 
 ///|
 struct CheckedSequence {
@@ -325,14 +329,14 @@ pub fn sequence_pattern(v : CheckedSequence) -> Array[SequencePattern] {
 }
 
 ///|
-pub fn sequence_pattern_count(v : CheckedSequence) -> Int {
+pub fn sequence_pattern_count(v : CheckedSequence) -> Int32 {
   v.pattern.length()
 }
 
 ///|
 pub fn sequence_pattern_at(
   v : CheckedSequence,
-  index : Int,
+  index : Int32,
 ) -> SequencePattern? {
   v.pattern.get(index)
 }
@@ -371,7 +375,7 @@ pub fn sequence_pending_validations(
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn sequence_pending_validation_count(v : CheckedSequence) -> Int {
+pub fn sequence_pending_validation_count(v : CheckedSequence) -> Int32 {
   v.pending.length()
 }
 
@@ -379,7 +383,7 @@ pub fn sequence_pending_validation_count(v : CheckedSequence) -> Int {
 /// O(1); invalid indices return None. Retains authored obligation order.
 pub fn sequence_pending_validation_at(
   v : CheckedSequence,
-  index : Int,
+  index : Int32,
 ) -> PendingValidation? {
   v.pending.get(index)
 }
@@ -391,7 +395,7 @@ pub fn sequence_obligations(v : CheckedSequence) -> Array[SequenceObligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn sequence_obligation_count(v : CheckedSequence) -> Int {
+pub fn sequence_obligation_count(v : CheckedSequence) -> Int32 {
   v.obligations.length()
 }
 
@@ -399,7 +403,7 @@ pub fn sequence_obligation_count(v : CheckedSequence) -> Int {
 /// O(1); invalid indices return None. Retains authored obligation order.
 pub fn sequence_obligation_at(
   v : CheckedSequence,
-  index : Int,
+  index : Int32,
 ) -> SequenceObligation? {
   v.obligations.get(index)
 }

@@ -9,8 +9,8 @@ pub fn[E] read_local_node_values_sdk_delivery_attempt(
   principal : String,
   purpose : String,
   attempt_id : String,
-  max_results : Int,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  max_results : Int32,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]] {
   match current() {

@@ -21,10 +21,10 @@ pub fn normalized_public_model_task_matches_response_profile(
 pub fn normalized_public_model_task_response_profile(
   value : NormalizedPublicModelTask,
   template : ModelResponseProfile,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
 ) -> Result[(String, String), ModelTaskIssue] {
   let source = Some(value.declaration.original)
   if max_bytes < 0 || max_nodes < 0 || max_depth < 0 || max_work < 0 {

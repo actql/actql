@@ -2,7 +2,7 @@
 // Run-owned completion DATA. Never retain an input binding, read reference,
 // output, callback or physical holding here. The same checked task commits once.
 priv struct CapturedTaskCompletion {
-  producer : Int?
+  producer : Int32?
   original : @execution.CompletedOutputOccurrence?
 }
 
@@ -12,7 +12,7 @@ priv struct CapturedTaskCompletion {
 // static graph reachability alone cannot create a successful completion.
 fn prepare_captured_task_completion(
   graph : CheckedDAG,
-  task : Int,
+  task : Int32,
   original : @execution.CompletedOutputOccurrence?,
 ) -> CapturedTaskCompletion? {
   // Only Effect consumers need this historical correspondence. Pure task
@@ -20,7 +20,7 @@ fn prepare_captured_task_completion(
   if !graph_program_has_effects(graph) {
     return None
   }
-  let mut producer : Int? = None
+  let mut producer : Int32? = None
   if graph_task_input_count(graph, task) == Some(1) {
     for edge in graph.data_iter() {
       if edge.consumer == task {
@@ -40,8 +40,8 @@ fn prepare_captured_task_completion(
 ///|
 fn captured_completed_edge_matches(
   run : CapturedDAG,
-  consumer : Int,
-  producer : Int,
+  consumer : Int32,
+  producer : Int32,
 ) -> Bool {
   match run.lifetimes[consumer].completion {
     Some(completion) => completion.producer == Some(producer)

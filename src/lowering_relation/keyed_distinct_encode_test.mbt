@@ -76,8 +76,8 @@ test "keyed distinct expands projection before distinct with collision-checked I
     is Err(
       @lowering_relation.KernelFailure(
         1,
-        @lowering_relation.KernelBudgetExceeded
-      )
+        @lowering_relation.KernelBudgetExceeded,
+      ),
     ),
   )
 }

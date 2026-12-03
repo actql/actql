@@ -3,7 +3,7 @@
 /// The neutral constructor is also available without a Local execution engine.
 pub fn generated_sequence_requirements(
   generated : GeneratedSequence,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[@lower.SequenceRequirements, @lower.SequenceRequirementsIssue] {
   if max_entries < 0 || generated.contexts.length() > max_entries {
     return Err(InvalidLimits)

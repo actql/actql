@@ -1,7 +1,7 @@
 ///|
 fn delete_test_description(
-  permission? : String = "true",
-  identity? : String = "{\"name\":\"Id\",\"type\":\"id\",\"nillable\":false}",
+  permission~ : String = "true",
+  identity~ : String = "{\"name\":\"Id\",\"type\":\"id\",\"nillable\":false}",
 ) -> String {
   "{\"name\":\"Record__c\",\"queryable\":true,\"createable\":true,\"updateable\":true," +
   (if permission.is_empty() { "" } else { "\"deletable\":" + permission + "," }) +

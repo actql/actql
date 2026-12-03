@@ -1,5 +1,5 @@
 import {setImmediate as yieldToHost} from 'node:timers/promises';
-import {runtimeField, runtimeOptionalField} from '../../../host-common/compiler-binding.generated.mjs';
+import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {createMoonBitRetainedRowFrames} from '../../../store-local/moonbit-row-frames.mjs';
 import {retainedStorageBody, retainedStorageContract} from '../../../store-local/representations.mjs';
 import {DuckDBTransportError, provisionComputeDatabase, validateLimits} from './session.mjs';
@@ -39,7 +39,7 @@ export type ResidentRuntime = MoonBitRetainedFrameBindings & Readonly<{
   residentTransferBegin(graph: unknown, table: unknown, transferBytes: bigint, scratchBytes: bigint): unknown;
   residentImportSql(table: unknown, insert: boolean): unknown;
   residentImportMaterial(table: unknown): unknown;
-  residentImportScalarNames(table: unknown): unknown;
+  residentImportScalarNames(table: unknown): readonly string[] | undefined;
   residentImportCanonicalCopyMatches(table: unknown, cid: string, bytes: number, rows: number): boolean;
   residentImportTableName(table: unknown): unknown;
   residentImportStreamBegin(table: unknown, rows: number,
@@ -175,8 +175,8 @@ export function residentStrategyEnvironment(
         const material = checked(moon.residentImportMaterial(table)) as object | undefined;
         const body = material == null ? undefined : retainedStorageBody(material) as RetainedBody;
         const scalarNames = material != null && boundedTransport(limits) && limits.threads === 1
-          ? runtimeOptionalField(moon.residentImportScalarNames(table), 0) as readonly string[] | undefined : undefined;
-        const scalarStaging = scalarNames?.length === columns &&
+          ? moon.residentImportScalarNames(table) : undefined;
+        const scalarStaging = Array.isArray(scalarNames) && scalarNames.length === columns &&
           moon.residentImportCanonicalCopyMatches(table, body!.cid, body!.bytes, count);
         nativeScalarStaging = scalarStaging;
         const appender = material != null && limits.threads === 1

@@ -3,7 +3,7 @@
 /// and Graph output contract remain on the prepared owner.
 fn emit_graph_normalize_node(
   owner : BoundPrepared,
-  index : Int,
+  index : Int32,
   out : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   guard owner.prepared.nodes.get(index) is Some(node) &&

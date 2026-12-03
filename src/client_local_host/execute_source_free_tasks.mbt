@@ -44,15 +44,15 @@ fn close_local_values_tasks(
 /// The legacy single-task/Effect entry is unchanged.
 pub fn execute_source_free_local_tasks_guarded(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  require_live? : (() -> Bool)? = None,
-  drive_task? : ((Int, @local_driver.LocalManagedDispatchOperations[Int]) -> Result[
+  require_live~ : (() -> Bool)? = None,
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
-  cleanup_ready? : (() -> Bool)? = None,
+  cleanup_ready~ : (() -> Bool)? = None,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
   execute_local_tasks_guarded(
     setup,
@@ -75,15 +75,15 @@ pub fn execute_installed_whole_source_values_guarded(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  drive_task? : ((Int, @local_driver.LocalManagedDispatchOperations[Int]) -> Result[
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
-  cleanup_ready? : (() -> Bool)? = None,
-  prepare_task? : ((Int, LocalWholeTaskPreparation) -> Result[
+  cleanup_ready~ : (() -> Bool)? = None,
+  prepare_task~ : ((Int32, LocalWholeTaskPreparation) -> Result[
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
@@ -130,10 +130,10 @@ pub fn execute_installed_whole_source_values_guarded(
 pub fn execute_retained_effect_local_tasks_guarded(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   captured : @strategy.CapturedEffectRunDAG,
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  require_live? : (() -> Bool)? = None,
+  require_live~ : (() -> Bool)? = None,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
@@ -164,10 +164,10 @@ pub fn execute_captured_local_tasks_guarded(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   capture : @row_source_host.RowSourceCapture,
   requirements : ClientLocalRequirements,
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  require_live? : (() -> Bool)? = None,
+  require_live~ : (() -> Bool)? = None,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
@@ -311,15 +311,15 @@ pub fn execute_installed_captured_local_tasks_guarded(
   request : @publication_host.ClientRequestIdentity,
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   captures : Array[@row_source_host.RowSourceCapture],
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  require_live? : (() -> Bool)? = None,
-  drive_task? : ((Int, @local_driver.LocalManagedDispatchOperations[Int]) -> Result[
+  require_live~ : (() -> Bool)? = None,
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
-  cleanup_ready? : (() -> Bool)? = None,
+  cleanup_ready~ : (() -> Bool)? = None,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
@@ -373,20 +373,20 @@ pub fn execute_installed_captured_local_tasks_guarded(
 ///|
 fn execute_local_tasks_guarded(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   require_current : () -> Bool,
   require_live~ : (() -> Bool)?,
-  first~ : Int,
-  drive_task? : ((Int, @local_driver.LocalManagedDispatchOperations[Int]) -> Result[
+  first~ : Int32,
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
-  cleanup_ready? : (() -> Bool)? = None,
-  retained_effect? : @strategy.CapturedEffectRunDAG? = None,
-  whole_source? : ClientInstalledManagedCapturePlan? = None,
-  captured_source? : ClientInstalledManagedCapturePlan? = None,
-  prepare_whole_task? : ((Int, LocalWholeTaskPreparation) -> Result[
+  cleanup_ready~ : (() -> Bool)? = None,
+  retained_effect~ : @strategy.CapturedEffectRunDAG? = None,
+  whole_source~ : ClientInstalledManagedCapturePlan? = None,
+  captured_source~ : ClientInstalledManagedCapturePlan? = None,
+  prepare_whole_task~ : ((Int32, LocalWholeTaskPreparation) -> Result[
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
@@ -509,7 +509,7 @@ fn execute_local_tasks_guarded(
       }
     }
     let producers = @strategy.captured_next_managed_producers(run)
-    let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int]] = []
+    let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = []
     for input_index, producer in producers {
       if supplied_whole &&
         prepare_whole_task is Some(_) &&
@@ -720,7 +720,7 @@ fn execute_local_tasks_guarded(
     primary.completed is Some(completed) else {
     return reject(MissingOutput)
   }
-  let lookup = fn(task : Int) {
+  let lookup = fn(task : Int32) {
     guard tasks.get(task) is Some(Some(original)) &&
       original.completed is Some(output) else {
       return None
@@ -809,13 +809,13 @@ fn prepare_local_values_task(
   graph : @strategy.CheckedDAG,
   installed : @local_driver.LocalDispatchModule,
   tasks : Array[LocalValuesTaskExecution?],
-  first : Int,
+  first : Int32,
   continuation : Bool,
   supplied_whole : Bool,
   captured_prefix : Bool,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[
-  (Int, Array[Int], @local_driver.LocalManagedDispatchConfiguration[Int]),
+  (Int32, Array[Int32], @local_driver.LocalManagedDispatchConfiguration[Int32]),
   LocalValuesExecutionIssue,
 ] {
   guard @strategy.next_captured_task(run) is Some(index) &&
@@ -831,7 +831,7 @@ fn prepare_local_values_task(
     return Err(UnsupportedGraph)
   }
   let producers = @strategy.captured_next_managed_producers(run)
-  let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int]] = []
+  let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = []
   for producer in producers {
     if (continuation || supplied_whole) && producer == -1 {
       inputs.push(@local_driver.local_managed_supplied_relation_input())
@@ -879,13 +879,13 @@ fn prepare_local_values_task(
 ///|
 fn start_local_values_task(
   run : @strategy.CapturedDAG,
-  index : Int,
+  index : Int32,
   installed : @local_driver.LocalDispatchModule,
-  prepared : @local_driver.LocalManagedDispatchConfiguration[Int],
+  prepared : @local_driver.LocalManagedDispatchConfiguration[Int32],
   select_registration : Bool,
-  canonical_managed_rows? : Bool = false,
+  canonical_managed_rows~ : Bool = false,
 ) -> Result[
-  @local_driver.LocalManagedDispatchOperations[Int],
+  @local_driver.LocalManagedDispatchOperations[Int32],
   LocalValuesExecutionIssue,
 ] {
   // The same original Source-free Host has one selected Local module.

@@ -1,16 +1,16 @@
 ///|
 priv struct CheckedLocalUnitResultPort {
-  stage : Int
-  task : Int
+  stage : Int32
+  task : Int32
   occurrence : @execution.ManagedResultOccurrence
 }
 
 ///|
 fn require_captured_local_unit_completion(
   run : CapturedDAG,
-  unit : Int,
-  max_work : Int,
-) -> Result[Int, RunIssue] {
+  unit : Int32,
+  max_work : Int32,
+) -> Result[Int32, RunIssue] {
   let graph = run.graph
   if unit < 0 || unit >= graph.stage_tasks_count() {
     return Err(ForeignCandidate)
@@ -43,7 +43,7 @@ fn require_captured_local_unit_completion(
 ///|
 fn append_checked_local_unit_result_ports(
   graph : CheckedDAG,
-  stage : Int,
+  stage : Int32,
   publications : @ports.ResultPorts,
   output : Array[CheckedLocalUnitResultPort],
 ) -> Result[Unit, RunIssue] {
@@ -77,7 +77,7 @@ fn append_checked_local_unit_result_ports(
 /// The original pin set owns liveness and cleanup for every declared Result.
 struct CapturedCompletedUnitResults {
   run : CapturedDAG
-  unit : Int
+  unit : Int32
   pins : CapturedAnyResultOutputSet
 }
 
@@ -86,9 +86,9 @@ struct CapturedCompletedUnitResults {
 /// declared Result ports from the checked wiring, including private Results.
 pub fn pin_captured_completed_unit_results(
   run : CapturedDAG,
-  unit : Int,
-  max_pins : Int,
-  max_work : Int,
+  unit : Int32,
+  max_pins : Int32,
+  max_work : Int32,
 ) -> Result[CapturedCompletedUnitResults, RunIssue] {
   if run.stopped {
     return Err(Stopped)
@@ -137,7 +137,7 @@ pub fn pin_captured_completed_unit_results(
 pub fn captured_completed_unit_results_match(
   value : CapturedCompletedUnitResults,
   run : CapturedDAG,
-  unit : Int,
+  unit : Int32,
 ) -> Bool {
   value.pins.live &&
   !run.stopped &&
@@ -148,7 +148,7 @@ pub fn captured_completed_unit_results_match(
 ///|
 pub fn captured_completed_unit_result_count(
   value : CapturedCompletedUnitResults,
-) -> Int {
+) -> Int32 {
   if captured_completed_unit_results_match(value, value.run, value.unit) {
     value.pins.borrows.length()
   } else {
@@ -159,7 +159,7 @@ pub fn captured_completed_unit_result_count(
 ///|
 pub fn captured_completed_unit_result_at(
   value : CapturedCompletedUnitResults,
-  index : Int,
+  index : Int32,
 ) -> CapturedAnyResultBorrow? {
   if !captured_completed_unit_results_match(value, value.run, value.unit) {
     return None

@@ -1,8 +1,8 @@
 ///|
 fn identity_scan_fixture(
   source : CompletedOutput,
-  work? : Int = 29,
-  workspace? : Int = 47,
+  work~ : Int32 = 29,
+  workspace~ : Int32 = 47,
 ) -> CompletedRelationIdentityScan {
   // Two columns reserve 16 metadata slots and three ten-node writers.
   // The remaining slot holds one scalar/name measurement frame.
@@ -289,7 +289,7 @@ test "completed identity yields inside both long column key streams" {
 ///|
 fn retained_identity_body_fixture(
   source : CompletedOutput,
-  retained? : Bool = true,
+  retained~ : Bool = true,
 ) -> CompletedRelationIdentityScan {
   start_completed_relation_identity_scan(
     source,

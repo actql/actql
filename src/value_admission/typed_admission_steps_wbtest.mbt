@@ -10,7 +10,7 @@ fn typed_steps_contract(text : String) -> @contract.Contract {
 ///|
 fn finish_typed_steps(
   admission : TypedAdmission,
-) -> Result[(CheckedValue, Int, Int), Issue] {
+) -> Result[(CheckedValue, Int32, Int32), Issue] {
   for _ in 0..<100000 {
     match advance_typed_admission(admission) {
       TypedAdmissionContinue => ()
@@ -31,7 +31,7 @@ fn host_typed_usage(
   contract : @contract.Contract,
   cursor : @decode.Cursor,
   limits : Limits,
-) -> Result[(CheckedValue, Int, Int), Issue] {
+) -> Result[(CheckedValue, Int32, Int32), Issue] {
   admit_host_usage(
     bind_reference_reissuer((_, _) => None),
     contract,

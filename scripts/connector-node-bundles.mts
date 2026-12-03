@@ -260,6 +260,9 @@ for (const {name, compute: c} of entries) {
   const pkg = moduleType.slice(0, moduleType.lastIndexOf('.'));
   const result = c.dispatch_result === 'Unit' ? 'Unit' : Array.isArray(c.dispatch_result)
     ? `(${c.dispatch_result.map(type).join(', ')})` : type(c.dispatch_result);
+  const projection = c.js_dispatch_projection;
+  const jsResult = projection === undefined ? result : `${pkg}.${projection.type}`;
+  const projectDispatch = projection === undefined ? 'value' : `${pkg}.${projection.project}(value)`;
   bridge += `
 ///|
 #export_name("strategyModule_${name}_Registration")
@@ -272,10 +275,10 @@ pub fn ${name}_registration(setup : ${host}) -> @connector.CapabilityRegistratio
 pub fn ${name}_dispatch(
   setup : ${host},
   task : @host_driver.PreparedTaskDispatch,${c.completion_dispatch ? '\n  completion_ready : () -> Bool,' : ''}
-) -> ${result} raise NodeHostFailure {
+) -> ${jsResult} raise NodeHostFailure {
   match @builtin.dispatch_${name}${c.completion_dispatch ? '_with_completion_admission' : ''}(@builtin.configured_host_modules(setup),
     @host_driver.compute_host_dispatch(@builtin.configured_host_runtime(setup)), task${c.completion_dispatch ? ', completion_ready' : ''}) {
-    Ok(value) => value
+    Ok(value) => ${projectDispatch}
     Err(MissingImplementation) => raise InvalidCommand
     Err(Implementation(issue)) => raise Execution(issue)
   }
@@ -283,12 +286,13 @@ pub fn ${name}_dispatch(
 `;
   if (c.managed_dispatch) {
     const managedResult = `${type(c.managed_dispatch_result!)}[Int]${c.managed_dispatch_optional === true ? '?' : ''}`;
+    const borrowOutputs = c.managed_dispatch_output_view === true;
+    const exportName = `#export_name("strategyModule_${name}_ManagedDispatch")\n`;
     bridge += `
 ///|
-#export_name("strategyModule_${name}_ManagedDispatch")
-pub fn ${name}_managed_dispatch(
+${borrowOutputs ? exportName : ''}pub fn ${name}_managed_dispatch(
   setup : ${host},
-  completed : Array[@execution.ManagedCompletedOutput[Int]],
+  completed : ${borrowOutputs ? 'FixedArray' : 'Array'}[@execution.ManagedCompletedOutput[Int]],
   output_file_bytes : Int64,
 ) -> ${managedResult} raise NodeHostFailure {
   let obligations = match @strategy.captured_next_managed_obligations(
@@ -301,7 +305,7 @@ pub fn ${name}_managed_dispatch(
     Err(_) => raise InvalidCommand
   }
   match @builtin.dispatch_managed_${name}(
-    @builtin.configured_host_modules(setup), completed, obligations,
+    @builtin.configured_host_modules(setup), ${borrowOutputs ? 'completed.exact_view()' : 'completed'}, obligations,
     output_file_bytes,
   ) {
     Ok(value) => value
@@ -310,6 +314,18 @@ pub fn ${name}_managed_dispatch(
   }
 }
 `;
+    if (!borrowOutputs) {
+      bridge += `
+///|
+${exportName}pub fn ${name}_managed_dispatch__js(
+  setup : ${host},
+  completed : FixedArray[@execution.ManagedCompletedOutput[Int]],
+  output_file_bytes : Int64,
+) -> ${managedResult} raise NodeHostFailure {
+  ${name}_managed_dispatch(setup, Array::from_fixed_array(completed), output_file_bytes)
+}
+`;
+    }
     if (c.managed_duration) {
       bridge += `
 ///|
@@ -472,6 +488,8 @@ if (hasClientProgramBridge) {
   dependencies.set('actql/actql/query_program', 'query_program');
   dependencies.set('actql/actql/query_syntax', 'query_syntax');
 }
+// Keep numbered connector aliases stable when adding a shared bridge import.
+dependencies.set('actql/actql/run_publication_js', 'publication_js');
 if (buildInputs !== undefined) {
   for (const path of dependencies.keys()) {
     if (path === `${buildInputs.host.namespace}/${assembly}`) continue;

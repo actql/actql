@@ -26,7 +26,7 @@ fn emit_reidentified_derivation(
   mapping : Map[String, Array[String]],
   writer : @encode.Writer,
   budget : IdentityBudget,
-  operands? : Array[(String, String)] = [],
+  operands~ : Array[(String, String)] = [],
 ) -> Unit raise UnitBuildFailure {
   // Resolve every reference through the conversion map: missing dependencies
   // cannot survive as old CIDs. Failure cannot expose the unfinished writer.
@@ -121,7 +121,7 @@ fn reidentify_step(
   bound : @step_bounds.StepBound,
   inputs : Array[ReidentifiedStep],
   budget : IdentityBudget,
-  graph_inputs? : Array[ReidentifiedGraphInput] = [],
+  graph_inputs~ : Array[ReidentifiedGraphInput] = [],
 ) -> ReidentifiedStep raise UnitBuildFailure {
   guard unit_operation_source(
       unit,
@@ -219,7 +219,7 @@ fn reidentify_step(
     raise UnconvertedProofInput
   }
   identity_charge(remaining, count)
-  let occurrences : Map[String, Int] = Map([])
+  let occurrences : Map[String, Int32] = Map([])
   for cid in original_inputs {
     identity_charge(remaining, cid.length())
     occurrences[cid] = occurrences.get(cid).unwrap_or(0) + 1

@@ -2,14 +2,14 @@
 /// Resolved Relation ports retained by the same preparation that allocates
 /// canonical node identities. These views never revisit frontend operations,
 /// invent input evidence, or grant execution authority.
-pub fn preparation_input_count(prepared : Prepared) -> Int {
+pub fn preparation_input_count(prepared : Prepared) -> Int32 {
   prepared.input_carriers.length()
 }
 
 ///|
 pub fn preparation_input_schema(
   prepared : Prepared,
-  index : Int,
+  index : Int32,
 ) -> @schema.Schema? {
   prepared.input_schemas.get(index).unwrap_or(None)
 }
@@ -19,14 +19,17 @@ pub fn preparation_input_schema(
 /// metadata only; it is not a runtime value, read authority, or completion.
 pub fn preparation_input_carrier(
   prepared : Prepared,
-  index : Int,
+  index : Int32,
 ) -> @carrier.Carrier? {
   prepared.input_carriers.get(index)
 }
 
 ///|
 /// Input provenance category, not proof that a producer has completed.
-pub fn preparation_input_is_produced(prepared : Prepared, index : Int) -> Bool {
+pub fn preparation_input_is_produced(
+  prepared : Prepared,
+  index : Int32,
+) -> Bool {
   @pipeline.input_producer(prepared.owner, index) is Some(_)
 }
 
@@ -35,7 +38,7 @@ pub fn preparation_input_is_produced(prepared : Prepared, index : Int) -> Bool {
 /// SourceView keys/ranking, prove acquisition, or grant execution authority.
 pub fn preparation_input_is_source_view(
   prepared : Prepared,
-  index : Int,
+  index : Int32,
 ) -> Bool {
   @pipeline.input_contract_at(prepared.owner, index)
   is Some(@pipeline.SourceViewInput(_, _, _, _))
@@ -44,7 +47,7 @@ pub fn preparation_input_is_source_view(
 ///|
 pub fn preparation_input_keys(
   prepared : Prepared,
-  index : Int,
+  index : Int32,
 ) -> @evidence.KeySet? {
   @pipeline.candidate_keys(prepared.owner, @pipeline.Input(index))
 }
@@ -52,12 +55,15 @@ pub fn preparation_input_keys(
 ///|
 /// Ordered input occurrences, not a deduplicated predecessor set. A self join
 /// retains both occurrences even when they identify the same logical input.
-pub fn node_input_target(node : PreparedNode, index : Int) -> @pipeline.Target? {
+pub fn node_input_target(
+  node : PreparedNode,
+  index : Int32,
+) -> @pipeline.Target? {
   node.input_targets.get(index)
 }
 
 ///|
-pub fn node_input_count(node : PreparedNode) -> Int {
+pub fn node_input_count(node : PreparedNode) -> Int32 {
   node.input_targets.length()
 }
 
@@ -67,7 +73,7 @@ pub fn node_input_count(node : PreparedNode) -> Int {
 /// not authority to read a particular completion.
 pub fn node_accepts_managed_carrier_view(
   node : PreparedNode,
-  index : Int,
+  index : Int32,
 ) -> Bool {
   if index < 0 || index >= node.input_targets.length() {
     return false
@@ -334,7 +340,7 @@ pub fn node_can_split_carrier_transform(node : PreparedNode) -> Bool {
 /// metadata, not a second interpretation of the authored operation name.
 pub fn node_accepts_managed_relation_view(
   node : PreparedNode,
-  index : Int,
+  index : Int32,
 ) -> Bool {
   if node.payload is GraphConstructionValue(checked) {
     return operation(node) == "BRIDGE.rows.to_graph" &&
@@ -429,7 +435,7 @@ pub fn node_accepts_managed_relation_view(
 }
 
 ///|
-pub fn node_input_step(node : PreparedNode, index : Int) -> Int? {
+pub fn node_input_step(node : PreparedNode, index : Int32) -> Int32? {
   match node_input_target(node, index) {
     Some(@pipeline.Step(step)) => Some(step)
     _ => None
@@ -495,7 +501,7 @@ pub fn preparation_output_target(prepared : Prepared) -> @pipeline.Target? {
 /// Original input score assertions, before downstream metadata transfer.
 pub fn preparation_input_ranking(
   prepared : Prepared,
-  index : Int,
+  index : Int32,
 ) -> @evidence.RankingInput? {
   @pipeline.ranking_evidence(prepared.owner, @pipeline.Input(index))
 }

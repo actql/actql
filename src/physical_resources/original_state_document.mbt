@@ -6,30 +6,31 @@
 struct OriginalStateDocument {
   mut source : @decode.Cursor?
   state : OriginalLedgerSnapshot
-  counts : (Int, Int, Int)
+  counts : (Int32, Int32, Int32)
 }
 
 ///|
 struct OriginalStateDocumentRead {
   mut document : OriginalStateDocument?
-  total : Int
-  mut position : Int
+  total : Int32
+  mut position : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalStateDocumentIssue {
   InvalidBounds
   InvalidQuantum
   WorkLimit
   InvalidRecord
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum OriginalStateDocumentPoll {
-  DocumentContinue(work~ : Int)
-  DocumentComplete(OriginalStateDocument, work~ : Int)
-  DocumentFailed(OriginalStateDocumentIssue, work~ : Int)
+  DocumentContinue(work~ : Int32)
+  DocumentComplete(OriginalStateDocument, work~ : Int32)
+  DocumentFailed(OriginalStateDocumentIssue, work~ : Int32)
 }
 
 ///|
@@ -40,7 +41,7 @@ priv suberror OriginalStateDocumentFailure {
 ///|
 fn document_array(
   c : @decode.Cursor,
-  count : Int,
+  count : Int32,
 ) -> Unit raise OriginalStateDocumentFailure {
   if @decode.array_length(c) != Some(count) {
     raise BadDocument
@@ -50,7 +51,7 @@ fn document_array(
 ///|
 fn document_at(
   c : @decode.Cursor,
-  index : Int,
+  index : Int32,
 ) -> @decode.Cursor raise OriginalStateDocumentFailure {
   match @decode.element_at(c, index) {
     Some(value) => value
@@ -87,7 +88,7 @@ fn document_nonnegative(
 }
 
 ///|
-fn document_int(c : @decode.Cursor) -> Int raise OriginalStateDocumentFailure {
+fn document_int(c : @decode.Cursor) -> Int32 raise OriginalStateDocumentFailure {
   let value = document_long(c)
   if value < -2147483648L || value > 2147483647L {
     raise BadDocument
@@ -96,7 +97,9 @@ fn document_int(c : @decode.Cursor) -> Int raise OriginalStateDocumentFailure {
 }
 
 ///|
-fn document_count(c : @decode.Cursor) -> Int raise OriginalStateDocumentFailure {
+fn document_count(
+  c : @decode.Cursor,
+) -> Int32 raise OriginalStateDocumentFailure {
   let value = document_int(c)
   if value < 0 {
     raise BadDocument
@@ -115,7 +118,7 @@ fn document_bool(c : @decode.Cursor) -> Bool raise OriginalStateDocumentFailure 
 ///|
 fn document_optional_int(
   c : @decode.Cursor,
-) -> Int? raise OriginalStateDocumentFailure {
+) -> Int32? raise OriginalStateDocumentFailure {
   if @decode.is_null(c) {
     None
   } else {
@@ -239,8 +242,8 @@ fn document_reservation(
 ///|
 fn document_header(
   c : @decode.Cursor,
-  bounds : (Int, Int, Int),
-  phase? : String = "reading",
+  bounds : (Int32, Int32, Int32),
+  phase~ : String = "reading",
 ) -> OriginalLedgerSnapshot raise OriginalStateDocumentFailure {
   document_array(c, 12)
   if @decode.text(document_at(c, 0)) != Ok("actql-original-ledger-state/0.1") {
@@ -303,10 +306,10 @@ fn document_header(
 // detached token arrays or duplicate body map is made by this codec.
 pub fn start_original_state_document_read(
   source : @decode.Cursor,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  max_work : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  max_work : Int32,
 ) -> Result[OriginalStateDocumentRead, OriginalStateDocumentIssue] {
   if max_reservations < 1 || max_holdings < 0 || max_delegations < 0 {
     return Err(InvalidBounds)
@@ -342,10 +345,10 @@ pub fn start_original_state_document_read(
 // reader. This candidate has no production Model caller or restoration power.
 pub fn start_original_state_document_read_in_owned_tree(
   source : @decode.Cursor,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  max_work : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  max_work : Int32,
   owned_tree_limits : @decode.Limits,
 ) -> Result[OriginalStateDocumentRead, OriginalStateDocumentIssue] {
   if max_reservations < 1 ||
@@ -416,7 +419,7 @@ pub fn cancel_original_state_document_read(
 ///|
 pub fn advance_original_state_document_read(
   read : OriginalStateDocumentRead,
-  quantum : Int,
+  quantum : Int32,
 ) -> OriginalStateDocumentPoll {
   if quantum < 1 {
     return DocumentFailed(InvalidQuantum, work=0)
@@ -525,7 +528,7 @@ pub fn original_state_document_quantities(
 ///|
 pub fn original_state_document_capacity_cursor(
   document : OriginalStateDocument,
-) -> Int?? {
+) -> Int32?? {
   if document.source is Some(_) {
     Some(document.state.next_capacity_serial)
   } else {

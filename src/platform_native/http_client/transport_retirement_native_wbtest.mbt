@@ -1,6 +1,9 @@
 ///|
 #borrow(client)
-extern "C" fn retirement_fixture_dns_port(client : Client, port : Int) -> Unit = "actql_native_http_test_dns_port"
+extern "C" fn retirement_fixture_dns_port(
+  client : Client,
+  port : Int32,
+) -> Unit = "actql_native_http_test_dns_port"
 
 ///|
 #borrow(library)
@@ -316,7 +319,7 @@ test "incremental bearer POST retires its original on pending DNS cancellation a
 fn retirement_fixture_check_dns(
   library : Library,
   scenario : String,
-  timeout_ms : Int,
+  timeout_ms : Int32,
 ) -> Unit raise {
   let environment = name => {
     @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_" + name).unwrap()

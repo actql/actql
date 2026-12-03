@@ -1,7 +1,7 @@
 ///|
 fn selected_projection_metadata_fixture(
   body : String,
-  bytes : Int,
+  bytes : Int32,
 ) -> BoundedBindingRowsExecution raise {
   indexed_snapshot_fixture(
     "x".repeat(128) + "😀é",

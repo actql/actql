@@ -1,24 +1,26 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum UseIssue {
   InvalidLimits
   WorkLimit
   ForeignResults
-} derive(Eq, Debug)
+}
 
 ///|
 /// A syntactic consumer position, not a selected acquisition strategy.
+#derive(Eq, Debug)
 pub(all) enum SourceUse {
-  StepInput(Int, @pipeline.InputRole)
-  JoinRight(Int)
-  ResultInput(Int)
-} derive(Eq, Debug)
+  StepInput(Int32, @pipeline.InputRole)
+  JoinRight(Int32)
+  ResultInput(Int32)
+}
 
 ///|
 struct PipelineUses {
   attachment : PipelineAttachment
   results : @stage_results.Checked
   entries : Array[Array[SourceUse]]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -27,7 +29,7 @@ struct PipelineUses {
 pub fn collect_pipeline_uses(
   attachment : PipelineAttachment,
   results : @stage_results.Checked,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[PipelineUses, UseIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -51,7 +53,7 @@ pub fn collect_pipeline_uses(
     remaining -= cost
   }
   let entries : Array[Array[SourceUse]] = Array::makei(inputs.length(), _ => [])
-  let names : Map[String, Int] = Map([])
+  let names : Map[String, Int32] = Map([])
   for i in 0..<inputs.length() {
     let name = inputs[i].input.declaration.input_name
     if name.length() > remaining {
@@ -60,7 +62,7 @@ pub fn collect_pipeline_uses(
     remaining -= name.length()
     names[name] = i
   }
-  let positions : Array[Int?] = Array::makei(n, _ => None)
+  let positions : Array[Int32?] = Array::makei(n, _ => None)
   for i in 0..<n {
     let name = @pipeline.input_at(pipeline, i).unwrap().0
     if name.length() > remaining {
@@ -118,20 +120,20 @@ pub fn pipeline_uses_results(v : PipelineUses) -> @stage_results.Checked {
 }
 
 ///|
-pub fn pipeline_uses_work(v : PipelineUses) -> Int {
+pub fn pipeline_uses_work(v : PipelineUses) -> Int32 {
   v.work
 }
 
 ///|
-pub fn pipeline_use_count(v : PipelineUses, input : Int) -> Int? {
+pub fn pipeline_use_count(v : PipelineUses, input : Int32) -> Int32? {
   v.entries.get(input).map(xs => xs.length())
 }
 
 ///|
 pub fn pipeline_use_at(
   v : PipelineUses,
-  input : Int,
-  occurrence : Int,
+  input : Int32,
+  occurrence : Int32,
 ) -> SourceUse? {
   v.entries.get(input).bind(xs => xs.get(occurrence))
 }

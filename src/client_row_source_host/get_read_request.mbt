@@ -2,17 +2,18 @@
 /// Pure closed GET declaration DATA. These bounds describe construction and
 /// transport shape, never a Run, Account, read grant or Resource reservation.
 pub(all) struct RowSourceGetReadLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_path_bytes : Int
-  max_query_pairs : Int
-  max_query_value_units : Int
-  max_header_name_bytes : Int
-  max_header_value_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_path_bytes : Int32
+  max_query_pairs : Int32
+  max_query_value_units : Int32
+  max_header_name_bytes : Int32
+  max_header_value_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RowSourceGetReadIssue {
   InvalidLimits
   InvalidRead
@@ -23,7 +24,7 @@ pub(all) enum RowSourceGetReadIssue {
   InvalidHeader
   InvalidCursor
   ForeignRead
-} derive(Eq, Debug)
+}
 
 ///|
 /// Retained original parser backing and checked request fields in this SAME
@@ -35,7 +36,7 @@ struct RowSourceGetRead {
   path : String
   query : Array[(String, String)]
   cursor_parameter : String?
-  page_size : (String, Int)?
+  page_size : (String, Int32)?
   version_header : (String, String)?
   limits : RowSourceGetReadLimits
 }
@@ -85,7 +86,7 @@ fn get_read_no_control(text : String, space : Bool) -> Bool {
 }
 
 ///|
-fn get_read_path(path : String, bound : Int) -> Bool {
+fn get_read_path(path : String, bound : Int32) -> Bool {
   if !path.has_prefix("/") ||
     path.has_prefix("//") ||
     !get_read_no_control(path, true) ||
@@ -338,8 +339,8 @@ pub fn admit_row_source_get_read(
 /// This returns request DATA, never a read/claim/cleanup permission.
 pub fn row_source_get_read_page(
   read : RowSourceGetRead,
-  remaining_rows : Int,
-  page_hint : Int,
+  remaining_rows : Int32,
+  page_hint : Int32,
   cursor : String?,
 ) -> Result[RowSourceGetPageRequest, RowSourceGetReadIssue] {
   if !physical_equal(read.origin, projected_json_page_origin) {
@@ -359,7 +360,7 @@ pub fn row_source_get_read_page(
   if read.page_size is Some((parameter, limit)) {
     query.push([
       parameter,
-      Int::min(limit, Int::min(page_hint, remaining_rows)).to_string(),
+      Int32::min(limit, Int32::min(page_hint, remaining_rows)).to_string(),
     ])
   }
   if cursor is Some(value) {
@@ -424,7 +425,7 @@ pub fn row_source_get_page_frame(
 /// The whole request remains opaque and bound to its original namespace.
 pub fn row_source_get_read_metadata(
   read : RowSourceGetRead,
-) -> Result[(String, Bool, Int, Int, Int), RowSourceGetReadIssue] {
+) -> Result[(String, Bool, Int32, Int32, Int32), RowSourceGetReadIssue] {
   if !physical_equal(read.origin, projected_json_page_origin) {
     return Err(ForeignRead)
   }

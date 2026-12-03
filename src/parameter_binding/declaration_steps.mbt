@@ -2,12 +2,13 @@
 /// Constructor boundaries of the SAME semantic read, not grants or proofs.
 /// Header/type/default reservation remains the caller's responsibility. An
 /// input phase is observed, never supplied back as authority to this reader.
+#derive(Eq, Debug)
 pub(all) enum DeclarationReadPhase {
   DeclarationHeader
   DeclarationType
   DeclarationValue
   DeclarationComplete
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum DeclarationReadState {
@@ -25,7 +26,7 @@ priv struct DeclarationReadBody {
   entries : Array[Declaration]
   mut current : @decode.Cursor?
   mut syntax : @contract.ParameterSyntax?
-  mut index : Int
+  mut index : Int32
   mut construction : DeclarationReadConstruction?
 }
 

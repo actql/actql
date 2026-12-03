@@ -141,7 +141,7 @@ fn advance_pipeline_core_imported(body : PipelineCoreBody) -> Unit raise Stop {
       body.delta_inputs.unwrap().push(current)
       let actual = @shape.map_retained_extent(
         1L,
-        current.fields.capacity().to_int64(),
+        @map_capacity.map_bucket_capacity(current.fields).to_int64(),
         current.fields.length().to_int64(),
       ).unwrap()
       // Completed Maps are immutable during this original import loop. Retain

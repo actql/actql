@@ -16,13 +16,14 @@ pub struct ClientInferDispatchAdmission {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientInferDispatchIssue {
   ForeignRun
   Expired
   Authorization(@authorization.DispatchBindingIssue)
   Evidence(@publication.RunEvidenceValueIssue)
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn issue_client_infer_dispatch_admission(
@@ -31,11 +32,11 @@ pub fn issue_client_infer_dispatch_admission(
   current : @authorization.AdmittedAccountConfiguration,
   principal : String,
   at : String,
-  delegated_action? : @authorization.RuntimeAction? = None,
-  model_scope? : @publication.BoundModelInvocationScope? = None,
-  evidence_bytes? : Int = 16384,
-  evidence_nodes? : Int = 256,
-  evidence_depth? : Int = 8,
+  delegated_action~ : @authorization.RuntimeAction? = None,
+  model_scope~ : @publication.BoundModelInvocationScope? = None,
+  evidence_bytes~ : Int32 = 16384,
+  evidence_nodes~ : Int32 = 256,
+  evidence_depth~ : Int32 = 8,
   observe_current~ : () -> Result[
     (@authorization.AdmittedAccountConfiguration, String),
     ClientInferDispatchIssue,
@@ -246,7 +247,7 @@ pub fn measure_client_infer_account_dispatch_authority(
   connection : String,
   resource : String,
   entry : String,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   try {
     let writer = @encode.measuring_writer(16384, 256, 8)
     emit_client_infer_dispatch_authority_body(
@@ -283,7 +284,7 @@ pub fn measure_client_infer_account_dispatch_authority(
 /// bounded input preparation. Changed account policy cannot reuse a permit.
 pub fn check_client_infer_dispatch_current(
   value : ClientInferDispatchAdmission,
-  observed_at? : Ref[String]? = None,
+  observed_at~ : Ref[String]? = None,
 ) -> Result[Unit, ClientInferDispatchIssue] {
   let (configuration, at) = match (value.current)() {
     Ok(observation) => observation

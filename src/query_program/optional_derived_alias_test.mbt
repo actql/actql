@@ -32,7 +32,7 @@ test "unnamed derived table preserves NULL predicate duplicates and explicit ord
       fail("unaliased derived source: " + reason)
     Err(_) => fail("unexpected parse error")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     query,
     { ..values_context(), inputs: [], },
     construction_limits(),
@@ -66,7 +66,7 @@ test "unaliased table preserves its inner Pipe ranges and value receiver" {
       Err(_) => fail("parse error")
     }
     let actual = match
-      compile(query, join_order_context(), construction_limits()) {
+      @query_program.compile(query, join_order_context(), construction_limits()) {
       Ok(p) => p
       Err(_) => fail(source + ": lowering refusal")
     }
@@ -91,7 +91,7 @@ test "unaliased projected or set outputs do not restore discarded ranges" {
       "SELECT r.x FROM (FROM t |> AS r |> SELECT x)", "SELECT r.x FROM (FROM t |> AS r |> SET x=x+10) `current`",
       "SELECT t.x FROM (FROM t |> UNION ALL (FROM t))",
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -102,7 +102,7 @@ test "unaliased projected or set outputs do not restore discarded ranges" {
       msg=source,
     )
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT x FROM (FROM t |> UNION ALL (FROM t)) ORDER BY x",
       syntax_limits(),
@@ -129,7 +129,8 @@ test "unnamed derived table preserves ranges across transparent parentheses" {
     "SELECT r.x AS original FROM ((FROM t |> AS r)) ORDER BY original",
     syntax_limits(),
   ).unwrap()
-  let p = match compile(q, join_order_context(), construction_limits()) {
+  let p = match
+    @query_program.compile(q, join_order_context(), construction_limits()) {
     Ok(p) => p
     Err(_) => fail("transparent parentheses lost the range")
   }
@@ -160,7 +161,7 @@ test "unnamed projected sources match the independent established producer Progr
       "SELECT b,a FROM (SELECT a,b FROM left_rows WHERE a>0)", "SELECT b,a FROM (FROM left_rows |> WHERE a>0 |> SELECT a,b)",
       "FROM (FROM left_rows |> WHERE a>0 |> SELECT a,b) |> SELECT b,a",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       set_context(),
       construction_limits(),

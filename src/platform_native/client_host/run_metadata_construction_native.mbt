@@ -54,10 +54,10 @@ fn NativeLocalJournalReadQueries::prepare_metadata_construction(
 // a UTF16 String rather than encoded Bytes. Keep that output live in the
 // metadata accumulator before later wrappers and the final row are built.
 fn native_metadata_string_writer_working(
-  bytes : Int,
+  bytes : Int32,
   units : Int64,
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
 ) -> (Int64, Int64, Int64)? {
   if bytes <= 0 || units < 0L || units > bytes.to_int64() {
     return None
@@ -111,7 +111,7 @@ fn native_metadata_writer_limit(
     Unit,
     NativeClientRunJournalIssue,
   ])?,
-) -> Result[Int, NativeClientRunJournalIssue] {
+) -> Result[Int32, NativeClientRunJournalIssue] {
   match before_construction {
     None => Ok(131072)
     Some(reserve) => {

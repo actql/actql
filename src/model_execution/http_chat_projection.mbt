@@ -7,11 +7,11 @@ pub fn project_http_chat_request(
   provider : AdmittedModelProvider,
   request : ModelRequest,
   model_id : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_frames : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_frames : Int32,
+  max_work : Int32,
 ) -> Result[(String, String, String, String, String), OpenAIChatProjectionIssue] {
   if model_id.is_empty() {
     return Err(Unsupported)
@@ -70,11 +70,11 @@ fn emit_http_chat_request(
   request : ModelRequest,
   value : (String, String, String, String, String, String, String),
   model_id : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_frames : Int,
-  max_remaining : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_frames : Int32,
+  max_remaining : Int32,
 ) -> Result[String, OpenAIChatProjectionIssue] {
   guard @environment.model_task_generation_config(request.task)
     is Some(generation) else {

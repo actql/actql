@@ -14,21 +14,21 @@ import {
 // Values
 pub fn close_numeric_output(CompletedNumericOutput) -> Unit
 
-pub fn complete_numeric_output(@execution_relation.CompletionPreparation, MeasuredNumericOutput, Int, Int) -> Result[CompletedNumericOutput, PlanIssue]
+pub fn complete_numeric_output(@execution_relation.CompletionPreparation, MeasuredNumericOutput, Int32, Int32) -> Result[CompletedNumericOutput, PlanIssue]
 
 pub fn[T] execute_managed_numeric_output(@connector_sdk.ManagedFixedComputeChoice[T], @connector_sdk.PreparedManagedCompute[T, ManagedNumericCompute[T]], @execution_relation.ProducerRead, @execution_relation.CompletionPreparation, NumericExecutionLimits, () -> Bool) -> Result[@execution_relation.CompletedOutput, PlanIssue]
 
 pub fn execute_numeric_attempt(NumericAttempt) -> Result[Unit, PlanIssue]
 
-pub fn materialize_numeric_output(NumericPlan, @execution_relation.ProducerRead, Int, Int, @execution_relation.ValueLimits) -> Result[@execution_relation.AdmittedOutputRows, PlanIssue]
+pub fn materialize_numeric_output(NumericPlan, @execution_relation.ProducerRead, Int32, Int32, @execution_relation.ValueLimits) -> Result[@execution_relation.AdmittedOutputRows, PlanIssue]
 
-pub fn measure_numeric_output(NumericPlan, @execution_relation.ProducerRead, Int, Int, Int, @execution_relation.ValueLimits, @execution_relation.FixedInputGuardMeasureLimits, root_limits~ : @execution_relation.FixedInputGuardMeasureLimits) -> Result[MeasuredNumericOutput, PlanIssue]
+pub fn measure_numeric_output(NumericPlan, @execution_relation.ProducerRead, Int32, Int32, Int32, @execution_relation.ValueLimits, @execution_relation.FixedInputGuardMeasureLimits, root_limits~ : @execution_relation.FixedInputGuardMeasureLimits) -> Result[MeasuredNumericOutput, PlanIssue]
 
-pub fn measured_numeric_root_usage(MeasuredNumericOutput) -> (Int, Int, Int)
+pub fn measured_numeric_root_usage(MeasuredNumericOutput) -> (Int32, Int32, Int32)
 
 pub fn measured_numeric_rows(MeasuredNumericOutput) -> @execution_relation.AdmittedOutputRows
 
-pub fn measured_numeric_usage(MeasuredNumericOutput) -> (Int, Int, Int)
+pub fn measured_numeric_usage(MeasuredNumericOutput) -> (Int32, Int32, Int32)
 
 pub fn numeric_attempt_completed_output(NumericAttempt) -> @execution_relation.CompletedOutput?
 
@@ -40,17 +40,17 @@ pub fn numeric_execution_capacity(NumericExecutionLimits) -> Result[@connector_s
 
 pub fn numeric_plan_owner(NumericPlan) -> @lowering_relation.BoundPrepared
 
-pub fn[T] offer_managed_numeric_compute(@connector_sdk.CapabilityRegistration, @connector_sdk.ManagedFixedComputeRequest[T], Int, Int, @lowering_relation.ExpressionLimits, Int, Array[@physical_cost.SerialEstimateLine], @connector_sdk.QueryQuantities) -> Result[@connector_sdk.PreparedManagedCompute[T, ManagedNumericCompute[T]], PlanIssue]
+pub fn[T] offer_managed_numeric_compute(@connector_sdk.CapabilityRegistration, @connector_sdk.ManagedFixedComputeRequest[T], Int32, Int32, @lowering_relation.ExpressionLimits, Int32, Array[@physical_cost.SerialEstimateLine], @connector_sdk.QueryQuantities) -> Result[@connector_sdk.PreparedManagedCompute[T, ManagedNumericCompute[T]], PlanIssue]
 
-pub fn offer_numeric_compute(@connector_sdk.CapabilityRegistration, @connector_sdk.FixedComputeRequest, Int, Int, @lowering_relation.ExpressionLimits, Int, Array[@physical_cost.SerialEstimateLine], @connector_sdk.QueryQuantities) -> Result[@connector_sdk.PreparedCompute[NumericCompute], PlanIssue]
+pub fn offer_numeric_compute(@connector_sdk.CapabilityRegistration, @connector_sdk.FixedComputeRequest, Int32, Int32, @lowering_relation.ExpressionLimits, Int32, Array[@physical_cost.SerialEstimateLine], @connector_sdk.QueryQuantities) -> Result[@connector_sdk.PreparedCompute[NumericCompute], PlanIssue]
 
 pub fn[E] prepare_numeric_execution(@connector_sdk.FixedComputeChoice, @connector_sdk.PreparedCompute[NumericCompute], @execution_relation.CompletionPreparation, NumericExecutionLimits, (PlanIssue) -> E) -> Result[@connector_sdk.PreparedExecution[NumericAttempt, E], PlanIssue]
 
-pub fn prepare_numeric_plan(@lowering_relation.BoundPrepared, Int, Int, @lowering_relation.ExpressionLimits) -> Result[NumericPlan, PlanIssue]
+pub fn prepare_numeric_plan(@lowering_relation.BoundPrepared, Int32, Int32, @lowering_relation.ExpressionLimits) -> Result[NumericPlan, PlanIssue]
 
-pub fn propose_numeric_compute(NumericImplementation, @connector_sdk.FixedComputeRequest, Int, Int, @lowering_relation.ExpressionLimits, Int, Array[@physical_cost.SerialEstimateLine], @connector_sdk.QueryQuantities) -> Result[@connector_sdk.PreparedCompute[NumericCompute], PlanIssue]
+pub fn propose_numeric_compute(NumericImplementation, @connector_sdk.FixedComputeRequest, Int32, Int32, @lowering_relation.ExpressionLimits, Int32, Array[@physical_cost.SerialEstimateLine], @connector_sdk.QueryQuantities) -> Result[@connector_sdk.PreparedCompute[NumericCompute], PlanIssue]
 
-pub fn select_numeric_rows(NumericPlan, @execution_relation.ProducerRead, Int) -> Result[(Array[Int], Array[Int]), PlanIssue]
+pub fn select_numeric_rows(NumericPlan, @execution_relation.ProducerRead, Int32) -> Result[(Array[Int32], Array[Int32]), PlanIssue]
 
 // Errors
 
@@ -66,12 +66,12 @@ type NumericAttempt
 type NumericCompute
 
 pub(all) struct NumericExecutionLimits {
-  max_work : Int
+  max_work : Int32
   values : @execution_relation.ValueLimits
   physical : @execution_relation.FixedInputGuardMeasureLimits
   roots : @execution_relation.FixedInputGuardMeasureLimits
-  max_entries : Int
-  max_name_bytes : Int
+  max_entries : Int32
+  max_name_bytes : Int32
 }
 
 type NumericImplementation
@@ -86,9 +86,9 @@ pub(all) enum PlanIssue {
   Decoding(@decode_core.Issue)
   Output(@execution_relation.CaptureIssue)
   Guard(@execution_relation.FixedInputGuardIssue)
-  RootValueBytes(Int, Int)
-  RootWorkLimit(Int, Int)
-  RootMeasurement(Int, Int, @encode_core.EncodeFailure)
+  RootValueBytes(Int32, Int32)
+  RootWorkLimit(Int32, Int32)
+  RootMeasurement(Int32, Int32, @encode_core.EncodeFailure)
   Completion(@execution_relation.TrustedOutputIssue)
   Candidate(@connector_sdk.FixedComputeIssue)
   ManagedCandidate(@connector_sdk.FixedComputeIssue)

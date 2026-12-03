@@ -23,7 +23,7 @@ fn snowflake_host_borrow(
   prepared : @snowflake_read.PreparedRead,
   run : @row_host.RowRun,
   stopped : Ref[Bool],
-  checks : Ref[Int],
+  checks : Ref[Int32],
 ) -> @snowflake_read.Read {
   let borrow = @row_host.borrow_row_run_responses(
     run,

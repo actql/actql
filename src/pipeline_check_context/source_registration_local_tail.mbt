@@ -4,14 +4,14 @@
 /// it never grants capacity, refunds prior work or acknowledges physical stop.
 pub fn source_registration_local_tail_work(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   read.local_tail_work
 }
 
 ///|
 pub fn source_registration_local_tail_work_bound(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   read.local_child.bind(@local_inputs.local_environment_tail_work_bound)
 }
 

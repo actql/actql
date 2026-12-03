@@ -1,5 +1,5 @@
 ///|
-const CLIENT_LOCAL_EXECUTION_OWNER_BODY_BYTES : Int = 4096
+const CLIENT_LOCAL_EXECUTION_OWNER_BODY_BYTES : Int32 = 4096
 
 ///|
 /// The original token and physical anchor selected by the active Node owner.

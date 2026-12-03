@@ -16,7 +16,7 @@ priv struct JournalMetadataOriginalReadFixture {
 suberror JournalMetadataFixtureDomainFailure {
   JournalMetadataFixtureDomainFailure(
     String,
-    @bootstrap.NativeBackedExecutionIssue
+    @bootstrap.NativeBackedExecutionIssue,
   )
 }
 
@@ -31,7 +31,7 @@ impl Show for JournalMetadataFixtureDomainFailure with fn output(self, logger) {
 
 ///|
 fn journal_metadata_original_read_fixture(
-  retained_limit? : Int64 = 4194304L,
+  retained_limit~ : Int64 = 4194304L,
 ) -> JournalMetadataOriginalReadFixture raise {
   let fixture = journal_metadata_original_read_resources(retained_limit)
   fixture.original
@@ -68,9 +68,9 @@ fn journal_metadata_original_read_fixture(
 ///|
 fn journal_metadata_original_read_resources(
   retained_limit : Int64,
-  shared_wal_bytes? : Int64 = 0L,
-  workspace? : Int64 = 1048576L,
-  read_execution_limit? : Int64 = 67108864L,
+  shared_wal_bytes~ : Int64 = 0L,
+  workspace~ : Int64 = 1048576L,
+  read_execution_limit~ : Int64 = 67108864L,
 ) -> JournalMetadataOriginalReadFixture raise {
   let mib = 1048576L
   let arena_bytes = 256L * mib
@@ -173,7 +173,7 @@ fn journal_metadata_original_read_resources(
 ///|
 // Fixture input is issued once by the real checked owner before entering the
 // measured Read. No legacy Database, raw Plan factory or admission stub is used.
-fn journal_metadata_original_row(ordinal : Int) -> (String, Bytes) {
+fn journal_metadata_original_row(ordinal : Int32) -> (String, Bytes) {
   let suffix = ordinal.to_string()
   let (request, prepared, compiled, definition) = journal_test_run(
     "metadata-request-" + ordinal.to_string(),
@@ -287,11 +287,11 @@ test "Journal metadata retains multiple decoded originals on one real Read throu
           @arena.Read(
             @arena.Domain(
               @bootstrap.Accounting(
-                @resources.Resource(@resources.InvalidLimits)
-              )
-            )
-          )
-        )
+                @resources.Resource(@resources.InvalidLimits),
+              ),
+            ),
+          ),
+        ),
       ) => {
         assert_true(held.val.length() >= 2)
         // Earlier callbacks in this refused decode may already have returned
@@ -340,7 +340,7 @@ test "Journal metadata retains multiple decoded originals on one real Read throu
 ///|
 fn effect_route_original_read_quote_case(
   one_short : Bool,
-  signing? : Bool = false,
+  signing~ : Bool = false,
 ) -> Unit raise {
   let limit = 4194304L // Existing fixture default, not a product allowance.
   let initial = 65536L + 65536L // Original bootstrap + initial Read consumer.
@@ -473,7 +473,7 @@ fn native_model_http_configuration_original_read_refusal(
     record_headers: 3L,
     reference_slots: 2L,
     scalar_words: 0L,
-    owned_utf16_units: Int::min(256, body.length()).to_int64(),
+    owned_utf16_units: Int32::min(256, body.length()).to_int64(),
     owned_wire_bytes: 0L,
   }).unwrap()
   let prefix = if one_short { 4194304L - 2L * 65536L - cost + 1L } else { 0L }

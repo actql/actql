@@ -7,7 +7,7 @@ test "DISTINCT aggregate windows never reinterpret an authored ROWS frame" {
       name +
       "(DISTINCT amount) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS n FROM orders"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -31,7 +31,7 @@ test "DISTINCT analytic refusal covers inherited and expression windows" {
       "SELECT COUNT(DISTINCT amount) OVER (ROWS CURRENT ROW) AS n FROM orders", "SELECT COUNT(DISTINCT amount) OVER () AS n FROM orders",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -65,7 +65,7 @@ test "ordinary analytic calls preserve an independent full Program" {
       "SELECT " + projection + " FROM orders ORDER BY id",
       "FROM orders |> SELECT " + projection + " |> ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -73,7 +73,7 @@ test "ordinary analytic calls preserve an independent full Program" {
     check_statistical_program(actual)
     assert_eq(semantic(actual), semantic(expected))
   }
-  let grouped = compile(
+  let grouped = @query_program.compile(
     @query.parse_query(
       "SELECT COUNT(DISTINCT amount) AS n, SUM(DISTINCT amount) AS total, AVG(DISTINCT amount) AS average FROM orders",
       syntax_limits(),
@@ -82,5 +82,5 @@ test "ordinary analytic calls preserve an independent full Program" {
     construction_limits(),
   ).unwrap()
   check_statistical_program(grouped)
-  assert_eq(semantic(grouped).split("\"distinct\":true").length() - 1, 3)
+  assert_eq(semantic(grouped).split("\"distinct\":true").count() - 1, 3)
 }

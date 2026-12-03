@@ -10,6 +10,7 @@ pub struct ClientStructuralExplanationOriginal {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientExplanationFactsIssue {
   OriginalPlan(ClientCompiledRunPlanIssue)
   ForeignOriginal
@@ -17,15 +18,16 @@ pub(all) enum ClientExplanationFactsIssue {
   Meaning(ClientExplanationProjectionIssue)
   Encoding(@encode.EncodeFailure)
   Evidence(@publication.RunEvidenceValueIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Exact output extents only. Measurement and original/emit/parse/hash overlap
 /// still require real backing from the caller's existing read scope.
+#derive(Eq, Debug)
 pub(all) struct ClientExplanationFactsConstruction {
-  body : (Int, Int, Int)
-  complete : (Int, Int, Int)
-} derive(Eq, Debug)
+  body : (Int32, Int32, Int32)
+  complete : (Int32, Int32, Int32)
+}
 
 ///|
 /// Capture once while the exact compiler owner is retained. Normal/old Runs
@@ -33,9 +35,9 @@ pub(all) struct ClientExplanationFactsConstruction {
 pub fn capture_client_structural_explanation_original(
   compiled : ClientCompiledRun,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientStructuralExplanationOriginal, ClientExplanationFactsIssue] {
   capture_client_structural_explanation_plan_original(
     compiled, prepared, max_bytes, max_nodes, max_depth,
@@ -50,9 +52,9 @@ pub fn capture_client_structural_explanation_original(
 pub fn capture_client_structural_explanation_plan_original(
   compiled : ClientCompiledRun,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (ClientStructuralExplanationOriginal, String),
   ClientExplanationFactsIssue,
@@ -112,7 +114,7 @@ fn explanation_original_text(
 fn explanation_original_ordinal(
   value : @canonical.CanonicalValue,
   field : String,
-) -> Int raise @encode.EncodeFailure {
+) -> Int32 raise @encode.EncodeFailure {
   guard @canonical.object_field(value, field) is Some(@canonical.Number(number)) &&
     @scalar.read_safe_integer(number) is Some(integer) &&
     integer >= 0L &&
@@ -158,7 +160,7 @@ fn write_client_explanation_facts(
   prepared : PreparedClientProgram,
   plan : @publication.PublicationContract,
   map : @canonical.CanonicalValue,
-  max_nodes : Int,
+  max_nodes : Int32,
   complete : Bool,
 ) -> Result[Unit, ClientExplanationFactsIssue] {
   let identity = prepared_client_identity(prepared)
@@ -247,9 +249,9 @@ pub fn measure_client_structural_explanation_facts(
   original : ClientStructuralExplanationOriginal,
   compiled : ClientCompiledRun,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExplanationFactsConstruction, ClientExplanationFactsIssue] {
   if !explanation_original_matches(original, compiled, prepared) {
     return Err(ForeignOriginal)
@@ -269,9 +271,9 @@ fn measure_client_explanation_facts_from_map(
   prepared : PreparedClientProgram,
   plan : @publication.PublicationContract,
   map : @canonical.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExplanationFactsConstruction, ClientExplanationFactsIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidReadLimits)
@@ -309,9 +311,9 @@ pub fn seal_client_structural_explanation_facts(
   original : ClientStructuralExplanationOriginal,
   compiled : ClientCompiledRun,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientExplanationFactsIssue] {
   if !explanation_original_matches(original, compiled, prepared) {
     return Err(ForeignOriginal)
@@ -331,9 +333,9 @@ fn seal_client_explanation_facts_from_map(
   prepared : PreparedClientProgram,
   plan : @publication.PublicationContract,
   map : @canonical.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientExplanationFactsIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidReadLimits)

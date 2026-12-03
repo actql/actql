@@ -9,10 +9,10 @@ pub fn prepare_installed_effect_dependency_bodies(
   request : @publication_host.ClientRequestIdentity,
   expected_plan : ClientInstalledEffectManagedPlan,
   inputs : @strategy.CapturedEffectInputs,
-  unit : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @checked.CheckedLocalDependencyBody)],
   ClientInstalledManagedRunIssue,
@@ -41,10 +41,10 @@ fn prepare_installed_effect_dependency_bodies_original(
   request : @publication_host.ClientRequestIdentity,
   expected_plan : ClientInstalledEffectManagedPlan,
   inputs : @strategy.CapturedEffectInputs,
-  unit : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @checked.CheckedLocalDependencyBody)],
   ClientInstalledManagedRunIssue,
@@ -255,8 +255,8 @@ fn prepare_installed_effect_dependency_bodies_original(
       },
       spend => {
         let keys : Array[String] = []
-        let firsts : Array[Int] = []
-        let seen : Map[String, Int] = Map([])
+        let firsts : Array[Int32] = []
+        let seen : Map[String, Int32] = Map([])
         for index in 0..<count {
           let (role, census) = censuses[index]
           let cid = @checked.checked_local_dependency_census_cid(census)

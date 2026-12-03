@@ -1,10 +1,13 @@
 ///|
 fn prepared_reference_branch(
-  operations : OperationProfileChecks,
-  max_work : Int,
-) -> Result[ProgramReferences, PreparedReferencesIssue] {
+  operations : @pipeline_check_context.OperationProfileChecks,
+  max_work : Int32,
+) -> Result[
+  @pipeline_check_context.ProgramReferences,
+  @pipeline_check_context.PreparedReferencesIssue,
+] {
   let limits = source_preparation_limits()
-  prepare_program_references(
+  @pipeline_check_context.prepare_program_references(
     operations,
     limits.body,
     limits.uses,
@@ -14,7 +17,7 @@ fn prepared_reference_branch(
 }
 
 ///|
-fn source_preparation_limits() -> SourcePreparationLimits {
+fn source_preparation_limits() -> @pipeline_check_context.SourcePreparationLimits {
   {
     body: {
       max_work: 1000000,
@@ -53,25 +56,27 @@ fn source_preparation_limits() -> SourcePreparationLimits {
 ///|
 test "owned reference preparation preserves declaration use and shared work" {
   let (identity, _, _) = prepared_identity_fixture()
-  let sources = program_identity_sources(identity)
-  let operations = program_sources_operations(sources)
-  let prior = program_sources_references(sources)
-  let exact = program_reference_work(prior)
+  let sources = @pipeline_check_context.program_identity_sources(identity)
+  let operations = @pipeline_check_context.program_sources_operations(sources)
+  let prior = @pipeline_check_context.program_sources_references(sources)
+  let exact = @pipeline_check_context.program_reference_work(prior)
   let result = prepared_reference_branch(operations, exact).unwrap()
-  let stages = program_reference_stages(prior)
-  let bound = stage_operations(stages)
-  let slots = source_request_slots(
-    source_rows_requests(
-      source_policy_rows(
-        source_capacity_context(
-          source_producer_capacity(
-            preparation_sources(operation_profiles_preparation(operations)),
+  let stages = @pipeline_check_context.program_reference_stages(prior)
+  let bound = @pipeline_check_context.stage_operations(stages)
+  let slots = @pipeline_check_context.source_request_slots(
+    @pipeline_check_context.source_rows_requests(
+      @pipeline_check_context.source_policy_rows(
+        @pipeline_check_context.source_capacity_context(
+          @pipeline_check_context.source_producer_capacity(
+            @pipeline_check_context.preparation_sources(
+              @pipeline_check_context.operation_profiles_preparation(operations),
+            ),
           ),
         ),
       ),
     ),
   )
-  let independent = attach_program_references(
+  let independent = @pipeline_check_context.attach_program_references(
     stages,
     reference_values_for(
       @stages.bound_operations(bound),
@@ -80,34 +85,44 @@ test "owned reference preparation preserves declaration use and shared work" {
     ),
     max_work=exact,
   ).unwrap()
-  assert_eq(program_reference_work(result), program_reference_work(independent))
-  assert_eq(program_reference_work(result), exact)
+  assert_eq(
+    @pipeline_check_context.program_reference_work(result),
+    @pipeline_check_context.program_reference_work(independent),
+  )
+  assert_eq(@pipeline_check_context.program_reference_work(result), exact)
   assert_true(
     physical_equal(
-      program_reference_stages(result),
-      program_reference_stages(prior),
+      @pipeline_check_context.program_reference_stages(result),
+      @pipeline_check_context.program_reference_stages(prior),
     ),
   )
   assert_true(
     physical_equal(
-      @program_refs.parameter_values(program_reference_values(result)),
-      @program_refs.parameter_values(program_reference_values(prior)),
+      @program_refs.parameter_values(
+        @pipeline_check_context.program_reference_values(result),
+      ),
+      @program_refs.parameter_values(
+        @pipeline_check_context.program_reference_values(prior),
+      ),
     ),
   )
-  let rebound = bind_program_sources(
+  let rebound = @pipeline_check_context.bind_program_sources(
     operations,
     result,
-    program_sources_bindings(sources),
+    @pipeline_check_context.program_sources_bindings(sources),
     10000000,
   ).unwrap()
-  let rebuilt = identify_program_sources(rebound, identity_limits()).unwrap()
+  let rebuilt = @pipeline_check_context.identify_program_sources(
+    rebound,
+    identity_limits(),
+  ).unwrap()
   assert_eq(
-    program_identity_definition_cid(rebuilt),
-    program_identity_definition_cid(identity),
+    @pipeline_check_context.program_identity_definition_cid(rebuilt),
+    @pipeline_check_context.program_identity_definition_cid(identity),
   )
   assert_eq(
-    program_identity_parameter_values_cid(rebuilt),
-    program_identity_parameter_values_cid(identity),
+    @pipeline_check_context.program_identity_parameter_values_cid(rebuilt),
+    @pipeline_check_context.program_identity_parameter_values_cid(identity),
   )
   assert_true(prepared_reference_branch(operations, exact - 1) is Err(_))
   assert_true(prepared_reference_branch(operations, 0) is Err(BudgetExceeded))

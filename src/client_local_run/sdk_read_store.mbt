@@ -48,7 +48,7 @@ fn[E] sdk_read_store_observation(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[
@@ -124,7 +124,7 @@ pub fn[E] issue_local_sdk_read_grant_for_source(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[@publication.PublicationContract, LocalSDKReadStoreIssue[E]] {
@@ -197,7 +197,7 @@ fn[E] check_sdk_read_original_current(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,
-  max_results : Int,
+  max_results : Int32,
   current : () -> Result[Unit, E],
 ) -> Result[Unit, LocalSDKReadStoreIssue[E]] {
   let actual = original.materials
@@ -251,7 +251,7 @@ pub fn[E] prepare_local_sdk_read_evidence_for_source(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[LocalSDKReadEvidenceDecision, LocalSDKReadStoreIssue[E]] {
@@ -316,7 +316,7 @@ pub fn[E] issue_local_sdk_read_grant_from_store(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[@publication.PublicationContract, LocalSDKReadStoreIssue[E]] {
@@ -352,7 +352,7 @@ pub fn[E] prepare_local_sdk_read_evidence_from_store(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[LocalSDKReadEvidenceDecision, LocalSDKReadStoreIssue[E]] {

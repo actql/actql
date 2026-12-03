@@ -3,7 +3,7 @@
 /// double (arraycore_nonjs.mbt::array_growth_capacity). JS exposes only logical
 /// length; this common logical spare-capacity envelope covers that length too.
 /// This is not a claim about either engine's allocator or physical heap size.
-fn closed_values_append_capacity(length : Int) -> Int64? {
+fn closed_values_append_capacity(length : Int32) -> Int64? {
   if length < 0 {
     return None
   }
@@ -31,7 +31,7 @@ fn closed_values_append_capacity(length : Int) -> Int64? {
 /// two retained arrays or one frame per comparison. ASCII comparison borrows
 /// strings. This constructor convention excludes opaque runtime stack backing.
 fn closed_values_sort_scratch_layout(
-  fields : Int,
+  fields : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if fields <= 0 {
     return None

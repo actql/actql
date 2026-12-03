@@ -18,7 +18,7 @@ test "SELECT aggregate expression matches an independent complete Program" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the independent grouped expression has closed Values inputs")
   }
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query("SELECT COUNT(*) + 1 AS next FROM t", syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -44,16 +44,12 @@ test "SELECT aggregate expression reuses only identical input meanings" {
       ),
       ("SELECT x, COUNT(*) AS n FROM t GROUP BY x HAVING COUNT(*) > 0", 1),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
     ).unwrap()
-    assert_eq(
-      semantic(program).split("\"fn\":").length() - 1,
-      calls,
-      msg=source,
-    )
+    assert_eq(semantic(program).split("\"fn\":").count() - 1, calls, msg=source)
     match
       @check.check_parsed(
         program,
@@ -79,7 +75,7 @@ test "SELECT aggregate expression keeps sibling and ungrouped input refusals" {
       "SELECT SUM(y) + x AS n FROM t", "SELECT SUM(y) + t.x AS n FROM t", "SELECT COUNT(*) + 1 AS x, x + 1 AS next FROM t",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -98,7 +94,7 @@ test "SELECT aggregate expression retains CTE and completed Pipe scopes" {
       "SELECT COUNT(*) + 1 AS n FROM t |> SELECT n + 1 AS next |> ORDER BY next",
       "SELECT COUNT(*) + 1 AS n FROM t |> WHERE n > 1 |> SELECT n", "SELECT COUNT(*) + 1 AS n FROM t |> AS summary |> SELECT summary.n",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -144,7 +140,7 @@ test "SELECT aggregate expression keeps implicit star columns with private-looki
       },
     ],
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT *, COUNT(*) + 1 AS next FROM t GROUP BY 1, 2 ORDER BY next, y",
       syntax_limits(),

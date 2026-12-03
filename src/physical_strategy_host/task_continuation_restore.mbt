@@ -2,20 +2,20 @@
 /// The authenticated Journal and Store caller supplies the original occurrence
 /// together with an independently admitted live output on the receiving graph.
 pub(all) struct RestoredTaskOccurrence {
-  task : Int
-  generation : Int
-  attempt : Int
+  task : Int32
+  generation : Int32
+  attempt : Int32
   output : @execution.CompletedOutput?
   retire : (() -> Bool)?
 }
 
 ///|
 pub(all) struct RestoredTaskCut {
-  start_revision : Int
-  control_revision : Int
-  generation : Int
-  completed_task : Int
-  next_task : Int
+  start_revision : Int32
+  control_revision : Int32
+  generation : Int32
+  completed_task : Int32
+  next_task : Int32
   completed : ReadOnlyArray[RestoredTaskOccurrence]
 }
 
@@ -23,7 +23,7 @@ pub(all) struct RestoredTaskCut {
 /// Index and attempt arrays, transient output wrappers, and validation
 /// controls. The receiving output reservation covers its retained wrapper,
 /// resource entry and release callback until the last actual borrower returns.
-pub fn restored_task_cut_backing(tasks : Int) -> Int64 {
+pub fn restored_task_cut_backing(tasks : Int32) -> Int64 {
   @execution.preparation_representation_cost({
     record_headers: 18L + 4L * tasks.to_int64(),
     reference_slots: 32L + 8L * tasks.to_int64(),
@@ -155,8 +155,8 @@ pub fn restore_captured_task_cut(
 fn validate_restored_task_cut(
   graph : CheckedDAG,
   cut : RestoredTaskCut,
-  attempts : Int,
-  tasks : Int,
+  attempts : Int32,
+  tasks : Int32,
 ) -> Result[Unit, CapturedTaskContinuationIssue] {
   let by_task = FixedArray::make(tasks, -1)
   let by_generation = FixedArray::make(cut.generation, 0)

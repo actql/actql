@@ -49,7 +49,7 @@ test "backed initialization binds original input before its single start and wai
   assert_true(
     take_backed_initialization_admission(initial, input) is Err(AlreadyConsumed),
   )
-  let body : PreparationCapacity[Ref[Int], Unit] = reserve_preparation_capacity(
+  let body : PreparationCapacity[Ref[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     0L,

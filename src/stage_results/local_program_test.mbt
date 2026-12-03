@@ -1,8 +1,8 @@
 ///|
 fn local_program_source(
   two_stages : Bool,
-  bad_later? : Bool = false,
-  untyped? : Bool = false,
+  bad_later~ : Bool = false,
+  untyped~ : Bool = false,
 ) -> @parameters.Source {
   let first =
     #|{"id":"first","inputs":{"rows":{"carrier":"relation","schema":{"id":{"type":"number","nullable":false}},"primary_key":["id"]}},"steps":[{"derive":{"extra":"id + 1"},"as":"prepared"}],"results":{"out":{"from":"prepared","fields":["id","extra"]}}}
@@ -56,7 +56,7 @@ fn local_program_parse(text : String) -> @parameters.Source {
 }
 
 ///|
-fn local_program_limits() -> LocalProgramLimits {
+fn local_program_limits() -> @stage_results.LocalProgramLimits {
   {
     max_stages: 100,
     max_steps: 100,
@@ -73,17 +73,23 @@ fn local_program_limits() -> LocalProgramLimits {
 test "local Program preparation constructs source-owned pipelines and Result ports" {
   for multiple in [false, true] {
     let source = local_program_source(multiple)
-    let (wired, used) = prepare_local_program(source, local_program_limits()).unwrap()
-    assert_true(physical_equal(wiring_source(wired), source))
+    let (wired, used) = @stage_results.prepare_local_program(
+      source,
+      local_program_limits(),
+    ).unwrap()
+    assert_true(physical_equal(@stage_results.wiring_source(wired), source))
     assert_eq(used.steps, if multiple { 2 } else { 1 })
     assert_eq(used.results, used.steps)
-    assert_eq(export_count(wired), 1)
-    let owner = wiring_stage_at(wired, used.steps - 1).unwrap()
+    assert_eq(@stage_results.export_count(wired), 1)
+    let owner = @stage_results.wiring_stage_at(wired, used.steps - 1).unwrap()
     assert_true(
-      physical_equal(export_stage(export_at(wired, 0).unwrap()), owner),
+      physical_equal(
+        @stage_results.export_stage(@stage_results.export_at(wired, 0).unwrap()),
+        owner,
+      ),
     )
     let pipeline = @collection.pipeline(
-      @parameters.collection(stage_port_source(owner)),
+      @parameters.collection(@stage_results.stage_port_source(owner)),
     )
     assert_eq(@pipeline.step_count(pipeline), 1)
     assert_eq(@pipeline.lookup(pipeline, "prepared"), Some(@pipeline.Step(0)))
@@ -104,18 +110,20 @@ test "local Program preparation constructs source-owned pipelines and Result por
       ),
     )
     if multiple {
-      let resolved = attached_imports(wiring_imports_at(wired, 1).unwrap())
-      assert_eq(import_count(resolved), 2)
+      let resolved = @stage_results.attached_imports(
+        @stage_results.wiring_imports_at(wired, 1).unwrap(),
+      )
+      assert_eq(@stage_results.import_count(resolved), 2)
       for i in 0..<2 {
-        let imported = import_at(resolved, i).unwrap()
+        let imported = @stage_results.import_at(resolved, i).unwrap()
         assert_true(
           physical_equal(
-            input_stage(imported),
-            wiring_stage_at(wired, 0).unwrap(),
+            @stage_results.input_stage(imported),
+            @stage_results.wiring_stage_at(wired, 0).unwrap(),
           ),
         )
         let index = match
-          @pipeline.lookup(pipeline, input_name(imported)).unwrap() {
+          @pipeline.lookup(pipeline, @stage_results.input_name(imported)).unwrap() {
           @pipeline.Input(index) => index
           _ => {
             fail("expected imported input")
@@ -125,17 +133,22 @@ test "local Program preparation constructs source-owned pipelines and Result por
         assert_true(
           physical_equal(
             @pipeline.input_producer(pipeline, index).unwrap(),
-            input_producer(imported),
+            @stage_results.input_producer(imported),
           ),
         )
       }
     }
     // Repeating preparation does not reuse an equal-shaped publication owner.
-    let (other, _) = prepare_local_program(source, local_program_limits()).unwrap()
+    let (other, _) = @stage_results.prepare_local_program(
+      source,
+      local_program_limits(),
+    ).unwrap()
     assert_false(
       physical_equal(
-        stage_port_publications(owner),
-        stage_port_publications(wiring_stage_at(other, used.steps - 1).unwrap()),
+        @stage_results.stage_port_publications(owner),
+        @stage_results.stage_port_publications(
+          @stage_results.wiring_stage_at(other, used.steps - 1).unwrap(),
+        ),
       ),
     )
   }
@@ -145,7 +158,10 @@ test "local Program preparation constructs source-owned pipelines and Result por
 test "local Program preparation bills all stages and retained prefixes exactly once" {
   for multiple in [false, true] {
     let source = local_program_source(multiple)
-    let (_, used) = prepare_local_program(source, local_program_limits()).unwrap()
+    let (_, used) = @stage_results.prepare_local_program(
+      source,
+      local_program_limits(),
+    ).unwrap()
     let exact = {
       ..local_program_limits(),
       max_stages: used.steps,
@@ -156,7 +172,7 @@ test "local Program preparation bills all stages and retained prefixes exactly o
       max_tokens: used.tokens,
       max_text_bytes: used.text_bytes,
     }
-    let (_, again) = prepare_local_program(source, exact).unwrap()
+    let (_, again) = @stage_results.prepare_local_program(source, exact).unwrap()
     assert_eq(used, again)
     for
       cap in [
@@ -169,10 +185,10 @@ test "local Program preparation bills all stages and retained prefixes exactly o
         { ..exact, max_text_bytes: exact.max_text_bytes - 1, },
         { ..exact, max_depth: 0, },
       ] {
-      assert_true(prepare_local_program(source, cap) is Err(_))
+      assert_true(@stage_results.prepare_local_program(source, cap) is Err(_))
     }
     assert_true(
-      prepare_local_program(source, { ..exact, max_work: -1, })
+      @stage_results.prepare_local_program(source, { ..exact, max_work: -1, })
       is Err(InvalidLimits),
     )
   }
@@ -182,7 +198,7 @@ test "local Program preparation bills all stages and retained prefixes exactly o
 test "local Program preparation rejects late failures and unsupported receipt inputs" {
   let invalid = local_program_source(true, bad_later=true)
   assert_true(
-    prepare_local_program(invalid, local_program_limits())
+    @stage_results.prepare_local_program(invalid, local_program_limits())
     is Err(Pipeline(1, _)),
   )
   // Receipt imports must not disappear just because resolve_imports handles
@@ -193,7 +209,7 @@ test "local Program preparation rejects late failures and unsupported receipt in
     ),
   )
   assert_true(
-    prepare_local_program(receipts, local_program_limits())
+    @stage_results.prepare_local_program(receipts, local_program_limits())
     is Err(UnsupportedReceipt(1, "r")),
   )
 }
@@ -206,7 +222,7 @@ test "local Program preparation does not skip unused invalid local declarations"
     ),
   )
   assert_true(
-    prepare_local_program(source, local_program_limits())
+    @stage_results.prepare_local_program(source, local_program_limits())
     is Err(LocalInput(0, _)),
   )
 }
@@ -214,11 +230,16 @@ test "local Program preparation does not skip unused invalid local declarations"
 ///|
 test "local Program wiring retains input proofs and the same stages in whole-Program collection" {
   let source = local_program_source(true)
-  let (wired, _) = prepare_local_program(source, local_program_limits()).unwrap()
+  let (wired, _) = @stage_results.prepare_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
   let stages = []
   for i in 0..<2 {
-    let stage = stage_port_source(wiring_stage_at(wired, i).unwrap())
-    let attachment = wiring_local_input_at(wired, i).unwrap()
+    let stage = @stage_results.stage_port_source(
+      @stage_results.wiring_stage_at(wired, i).unwrap(),
+    )
+    let attachment = @stage_results.wiring_local_input_at(wired, i).unwrap()
     assert_true(physical_equal(@local.attached_stage(attachment), stage))
     let inputs = @local.attached_inputs(attachment)
     assert_true(physical_equal(@local.source(inputs), source))
@@ -237,7 +258,9 @@ test "local Program wiring retains input proofs and the same stages in whole-Pro
     assert_true(
       physical_equal(
         @parameters.operations_stage_at(operations, i).unwrap(),
-        @local.attached_stage(wiring_local_input_at(wired, i).unwrap()),
+        @local.attached_stage(
+          @stage_results.wiring_local_input_at(wired, i).unwrap(),
+        ),
       ),
     )
   }
@@ -247,13 +270,15 @@ test "local Program wiring retains input proofs and the same stages in whole-Pro
       @results.publication_orders_results(
         @results.checked_publication_orders(
           @results.ports_orders(
-            stage_port_publications(wiring_stage_at(wired, i).unwrap()),
+            @stage_results.stage_port_publications(
+              @stage_results.wiring_stage_at(wired, i).unwrap(),
+            ),
           ),
         ),
       ),
     )
   }
-  let all_results = collect_checked(operations, publications, {
+  let all_results = @stage_results.collect_checked(operations, publications, {
     max_results: 2,
     max_work: 1000000,
     max_nodes: 100000,
@@ -261,18 +286,21 @@ test "local Program wiring retains input proofs and the same stages in whole-Pro
   }).unwrap()
   for i in 0..<2 {
     assert_true(
-      physical_equal(stage_at(all_results, i).unwrap(), publications[i]),
+      physical_equal(
+        @stage_results.stage_at(all_results, i).unwrap(),
+        publications[i],
+      ),
     )
   }
   stages.clear()
-  assert_true(wiring_local_input_at(wired, -1) is None)
-  assert_true(wiring_local_input_at(wired, 2) is None)
+  assert_true(@stage_results.wiring_local_input_at(wired, -1) is None)
+  assert_true(@stage_results.wiring_local_input_at(wired, 2) is None)
   let (generic_source, generic_stages, generic_imports) = wiring_fixture()
-  let generic = wire_results(
+  let generic = @stage_results.wire_results(
     generic_source,
     generic_stages,
     generic_imports,
     wiring_limits(),
   ).unwrap()
-  assert_true(wiring_local_input_at(generic, 0) is None)
+  assert_true(@stage_results.wiring_local_input_at(generic, 0) is None)
 }

@@ -1,5 +1,5 @@
 ///|
-fn create_construction_write(fields : Int) -> @catalog.RecordWriteLimits {
+fn create_construction_write(fields : Int32) -> @catalog.RecordWriteLimits {
   {
     max_fields: fields,
     max_name_bytes: 512,

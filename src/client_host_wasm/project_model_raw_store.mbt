@@ -3,7 +3,7 @@ priv enum PortableModelRawStoreState {
   Building
   Ready
   Offered
-  Observed(Int)
+  Observed(Int32)
   Validated(@model.ModelPhysicalCallPoll)
 }
 
@@ -11,7 +11,7 @@ priv enum PortableModelRawStoreState {
 /// A single scoped Raw cell. It retains the sealed output and the proof of
 /// the bounded physical readback until that original Store reader has closed.
 priv struct PortableModelRawStore {
-  output : Int
+  output : Int32
   mut state : PortableModelRawStoreState
   mut response_capacity : @resources.CapacityReservation?
 }
@@ -43,9 +43,9 @@ fn portable_model_raw_store_original(
 ///|
 pub fn portable_model_raw_sealed_bound(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-) -> Int {
+  handle : Int32,
+  compute : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.compute == compute &&
@@ -63,11 +63,11 @@ pub fn portable_model_raw_sealed_bound(
 ///|
 pub fn reserve_portable_model_raw_sealed(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-  physical_ticket : Int,
+  handle : Int32,
+  compute : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   let bound = portable_model_raw_sealed_bound(nonce, handle, compute)
   if bound <= 0 {
     return bound
@@ -100,7 +100,7 @@ pub fn reserve_portable_model_raw_sealed(
 }
 
 ///|
-fn portable_model_raw_store_capacity(plaintext : Int) -> (Int64, Int64)? {
+fn portable_model_raw_store_capacity(plaintext : Int32) -> (Int64, Int64)? {
   // The saved Chat carrier keeps one actual UTF-8-decoded body and its
   // receipt. Sealing and authentication use their own physical buffers.
   // Include the transient canonical encoding and verified plaintext decoder
@@ -132,11 +132,11 @@ fn portable_model_raw_store_capacity(plaintext : Int) -> (Int64, Int64)? {
 ///|
 pub fn produce_portable_model_raw_sealed(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-  input : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     portable_model_raw_store_original(value, record)
@@ -188,8 +188,8 @@ fn with_portable_raw_input(
   value : Instance,
   selected_task : StoredPortableModelMember,
   slot : @buffers.BufferSlot,
-  consume : (Bytes) -> Int,
-) -> Int {
+  consume : (Bytes) -> Int32,
+) -> Int32 {
   let borrow = match
     @buffers.borrow_filled_payload_input(value.pool, slot, () => true) {
     Ok(borrow) => borrow
@@ -217,11 +217,11 @@ fn with_portable_raw_input(
 /// Neither observation authorizes examining a decoded response.
 pub fn inspect_portable_model_raw_store(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-  input : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     portable_model_raw_store_original(value, record)
@@ -264,11 +264,11 @@ pub fn inspect_portable_model_raw_store(
 /// readback returned. Refusal after an attempted write remains Unknown.
 pub fn finish_portable_model_raw_store(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-  mode : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+  mode : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     portable_model_task_retained(value, record)
@@ -350,10 +350,10 @@ pub fn finish_portable_model_raw_store(
 /// managed dispatch advances and charges its own bounded Model decoder.
 pub fn advance_portable_model_response(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  quantum : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  quantum : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     !record.closing &&

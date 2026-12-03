@@ -13,7 +13,7 @@ fn join_family_step(step : @pipeline.CheckedStep) -> Bool {
 fn derive_join_limits(
   prepared : @stage_results.PreparedLocalSource,
   derived : RowCapacityResult,
-  max_work : Int,
+  max_work : Int32,
   metadata : @wire.Limits,
   selected_policy : @policy.Policy,
 ) -> Result[RowCapacityResult, CapacityStageIssue] {
@@ -26,7 +26,7 @@ fn derive_join_limits(
   let mut remaining = max_work
   let mut bytes = 0
   let mut nodes = 0
-  fn spend(amount : Int) -> Bool {
+  fn spend(amount : Int32) -> Bool {
     if amount < 0 || amount > remaining {
       false
     } else {
@@ -48,7 +48,7 @@ fn derive_join_limits(
       @pipeline.contextual_closure_at(orders, 0).unwrap(),
     )
     let material = materials[stage]
-    let covered : Map[Int, Bool] = Map([])
+    let covered : Map[Int32, Bool] = Map([])
     if !spend(material.consumers.length()) {
       return Err(BudgetExceeded)
     }
@@ -58,7 +58,7 @@ fn derive_join_limits(
       }
     }
     let requests : Array[@host.ResolvedLimitRequest] = []
-    let steps : Array[Int] = []
+    let steps : Array[Int32] = []
     for index in 0..<@pipeline.step_count(pipeline) {
       if !spend(1) {
         return Err(BudgetExceeded)

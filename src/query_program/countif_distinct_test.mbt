@@ -12,7 +12,7 @@ test "COUNTIF DISTINCT matches an independent common COUNT conditional Program" 
     text in [
       "SELECT COUNTIF(DISTINCT amount > 0) AS n FROM orders", "FROM orders |> AGGREGATE COUNTIF(DISTINCT amount > 0) AS n",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -34,14 +34,14 @@ test "COUNTIF DISTINCT preserves Boolean demand filters and input scopes" {
       "SELECT COUNTIF(DISTINCT 1 / 0 > 0 WHERE FALSE) AS n",
     ] {
     check_statistical_program(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
       ).unwrap(),
     )
   }
-  let rejected = compile(
+  let rejected = @query_program.compile(
     @query.parse_query(
       "SELECT COUNTIF(DISTINCT amount) AS n FROM orders",
       syntax_limits(),
@@ -59,7 +59,7 @@ test "COUNTIF DISTINCT preserves Boolean demand filters and input scopes" {
     is Rejected(_),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT COUNTIF(DISTINCT missing > 0) AS n FROM orders",
         syntax_limits(),
@@ -73,7 +73,7 @@ test "COUNTIF DISTINCT preserves Boolean demand filters and input scopes" {
 
 ///|
 test "COUNTIF DISTINCT keeps the authored predicate once in the Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT COUNTIF(DISTINCT amount > 0) AS once, COUNTIF(amount > 0) AS every FROM orders",
       syntax_limits(),
@@ -82,8 +82,8 @@ test "COUNTIF DISTINCT keeps the authored predicate once in the Program" {
     construction_limits(),
   ).unwrap()
   check_statistical_program(actual)
-  assert_eq(semantic(actual).split("\"distinct\":true").length() - 1, 1)
-  assert_eq(semantic(actual).split("\"gt\":[").length() - 1, 2)
+  assert_eq(semantic(actual).split("\"distinct\":true").count() - 1, 1)
+  assert_eq(semantic(actual).split("\"gt\":[").count() - 1, 2)
   assert_true(semantic(actual).contains("\"fn\":\"count_if\""))
   assert_true(!semantic(actual).contains("\"distinct\":["))
 }
@@ -95,7 +95,7 @@ test "DISTINCT COUNTIF does not imply an authored analytic frame is supported" {
       "()", "(ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT COUNTIF(DISTINCT amount > 0) OVER " +
           window +

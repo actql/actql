@@ -14,9 +14,9 @@ pub type JsonConstructionExtent = JsonLiteralConstructionExtent
 /// Unicode/escaped text uses the byte bound as a UTF16 bound, without ASCII
 /// eligibility. All values, including discarded duplicates, spend node limits.
 pub fn json_construction_extent(
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   normalize_keys~ : Bool,
 ) -> JsonConstructionExtent? {
   json_construction_extent_owned(
@@ -38,14 +38,14 @@ pub fn json_construction_extent(
 /// admission, syntax validation or permission. General callers without those
 /// original observations keep json_construction_extent's whole-node bounds.
 pub fn json_shaped_construction_extent(
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  fields : Int,
-  containers : Int,
-  objects : Int,
-  largest_object : Int,
-  strings : Int,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  fields : Int32,
+  containers : Int32,
+  objects : Int32,
+  largest_object : Int32,
+  strings : Int32,
   normalize_keys~ : Bool,
 ) -> JsonConstructionExtent? {
   json_construction_extent_owned(
@@ -63,14 +63,14 @@ pub fn json_shaped_construction_extent(
 
 ///|
 fn json_construction_extent_owned(
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  fields : Int,
-  containers : Int,
-  objects : Int,
-  largest_object : Int,
-  strings : Int,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  fields : Int32,
+  containers : Int32,
+  objects : Int32,
+  largest_object : Int32,
+  strings : Int32,
   normalize_keys~ : Bool,
 ) -> JsonConstructionExtent? {
   if max_input_bytes < 1 ||
@@ -92,7 +92,7 @@ fn json_construction_extent_owned(
   // Completing that Frame drops the Map; the returned Object retains fields,
   // not the seen-key owner. All parsed entries, including discarded duplicate
   // values, remain covered separately by the full node bound.
-  let live_objects = Int::min(objects, max_depth)
+  let live_objects = Int32::min(objects, max_depth)
   let live_keys = Int64::min(
     fields.to_int64(),
     live_objects.to_int64() * largest_object.to_int64(),
@@ -107,7 +107,7 @@ fn json_construction_extent_owned(
   let c = containers.to_int64()
   let string_headers = fields.to_int64() + strings.to_int64()
   let edges = nodes - 1L
-  let depth = Int::min(max_nodes, max_depth).to_int64() + 1L
+  let depth = Int32::min(max_nodes, max_depth).to_int64() + 1L
   // Node/Value/Span:3H4R8W; Field/key Span:2H4R6W; at most
   // two decoded key/value Strings per node. Each container owns its wrapper
   // and backing. Fields and containers are each bounded by all parsed nodes.
@@ -176,9 +176,9 @@ fn json_construction_extent_owned(
 /// resumable JsonParse1H1R4W, ready geometry1H12W and its two carriers2H2R2W.
 /// This is the existing logical JS recipe, not Native physical backing.
 pub fn json_source_grammar_construction_extent(
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> JsonConstructionExtent? {
   guard json_construction_extent(
       max_input_bytes,
@@ -200,8 +200,8 @@ pub fn json_source_grammar_construction_extent(
 /// not an ASCII eligibility assertion or another text/count traversal.
 pub fn json_source_geometry_construction_extent(
   geometry : JsonSourceGeometry,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> JsonConstructionExtent? {
   if geometry.input_bytes < 0 ||
     geometry.fields < 0 ||
@@ -215,20 +215,20 @@ pub fn json_source_geometry_construction_extent(
     max_depth < 1 {
     return None
   }
-  let fields = Int::min(geometry.fields, max_nodes)
+  let fields = Int32::min(geometry.fields, max_nodes)
   let containers = Int64::min(
     geometry.objects.to_int64() + geometry.arrays.to_int64(),
     max_nodes.to_int64(),
   ).to_int()
   guard json_shaped_construction_extent(
-      Int::max(1, geometry.input_bytes),
+      Int32::max(1, geometry.input_bytes),
       max_nodes,
       max_depth,
       fields,
       containers,
-      Int::min(geometry.objects, containers),
+      Int32::min(geometry.objects, containers),
       fields,
-      Int::min(geometry.quoted_tokens, max_nodes),
+      Int32::min(geometry.quoted_tokens, max_nodes),
       normalize_keys=false,
     )
     is Some(common) &&

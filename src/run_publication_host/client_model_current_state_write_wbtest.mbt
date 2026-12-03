@@ -5,7 +5,7 @@ fn client_current_write_test_scope(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
-  planning : Int,
+  planning : Int32,
 ) -> (ClientModelReadScope, ClientModelReadConsumer) {
   let ledger = @resources.create_ledger({
     planning_work: planning,
@@ -118,7 +118,7 @@ test "checked current Writer refuses foreign scopes parks and cursors before pro
     )
     is @resources.StateWriteFailed(
       @resources.Original(@resources.ChangedOriginalState),
-      work=0
+      work=0,
     ),
   )
   assert_true(
@@ -127,7 +127,7 @@ test "checked current Writer refuses foreign scopes parks and cursors before pro
     )
     is @resources.StateWriteFailed(
       @resources.Original(@resources.ChangedOriginalState),
-      work=0
+      work=0,
     ),
   )
   assert_eq(@encode.writer_progress(writer), (0, 0, 0))

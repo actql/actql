@@ -1,7 +1,7 @@
 ///|
 fn bounded_unpivot_issue(
   issue : @execution.BoundedUnpivotIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.InputLimit => @connector.Execution(@execution.InputLimit)

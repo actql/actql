@@ -8,7 +8,7 @@ pub fn generated_bounded_ranking_capacity(
   generated : GeneratedSequence,
   limits : SequenceExecutionLimits,
   measurement : FixedInputGuardMeasureLimits,
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
 ) -> ExecutionCapacity? {
   guard generated_sequence_step_count(generated) == 1 &&
     generated_sequence_step_index_at(generated, 0) is Some(step) &&
@@ -46,7 +46,7 @@ pub fn generated_bounded_ranking_capacity(
     ..limits,
     rows: {
       ..limits.rows,
-      operation_entries: Int::max(
+      operation_entries: Int32::max(
         limits.rows.operation_entries,
         max_workspace_slots,
       ),

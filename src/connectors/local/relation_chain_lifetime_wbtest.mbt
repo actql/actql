@@ -13,7 +13,7 @@ fn chain_lifetime_child_capacity(
 ///|
 // Each multi-child chain keeps its own handles and two read cursors.
 // The provider selection workspace contributes one shared startup peak.
-fn chain_lifetime_start_control_bytes(count : Int) -> Int64 {
+fn chain_lifetime_start_control_bytes(count : Int32) -> Int64 {
   count.to_int64() * 256L + 512L + local_provider_selection_recipe_field_bytes
 }
 
@@ -108,7 +108,7 @@ fn chain_lifetime_bind(
 ///|
 fn chain_lifetime_generated(
   owner : @lower.BoundPrepared,
-  fragment_work? : Int64 = 100000L,
+  fragment_work~ : Int64 = 100000L,
 ) -> @execution.GeneratedSequence raise {
   let sequence = @lower.prepare_sequence(owner, {
     max_steps: 100,
@@ -198,7 +198,7 @@ fn chain_lifetime_generated(
 /// ProducerRead. Separate source-free cases below audit Values and UNNEST.
 fn chain_lifetime_fixture(
   body : String,
-  source_name? : String = "id",
+  source_name~ : String = "id",
 ) -> (
   @execution.GeneratedSequence,
   @execution.ProducerRead,
@@ -292,7 +292,7 @@ fn chain_lifetime_start(
 /// executions; this probe also requires the real cleanup callback to run.
 fn chain_lifetime_watch_child(
   state : RelationChainExecutionState,
-  cleanups : Array[Int],
+  cleanups : Array[Int32],
 ) -> Unit {
   let child = state.current.unwrap()
   let position = state.position

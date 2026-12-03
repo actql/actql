@@ -35,13 +35,16 @@ pub fn CoordinatorInitializationCleanup::pending(
 
 ///|
 #borrow(path)
-extern "C" fn inspection_open(path : Bytes, length : Int) -> JournalInspection = "actql_journal_inspection_open"
+extern "C" fn inspection_open(
+  path : Bytes,
+  length : Int32,
+) -> JournalInspection = "actql_journal_inspection_open"
 
 ///|
 #borrow(path)
 extern "C" fn inspection_open_bounded(
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_snapshot_bytes : Int64,
 ) -> JournalInspection = "actql_journal_inspection_open_bounded"
 
@@ -49,7 +52,7 @@ extern "C" fn inspection_open_bounded(
 #borrow(path)
 extern "C" fn inspection_open_command_bounded(
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_snapshot_bytes : Int64,
 ) -> JournalInspection = "actql_journal_inspection_open_command_bounded"
 
@@ -57,7 +60,7 @@ extern "C" fn inspection_open_command_bounded(
 #borrow(path)
 extern "C" fn publication_inspection_open_command_bounded(
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_snapshot_bytes : Int64,
   device : UInt64,
   inode : UInt64,

@@ -3,7 +3,7 @@
 /// Writer and original indexed tree. This describes emit_body, not semantic
 /// checking or another encoder. Node count bounds every edge and stack slot.
 pub fn admitted_source_emission_construction_extent(
-  nodes : Int,
+  nodes : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if nodes < 1 {
     return None

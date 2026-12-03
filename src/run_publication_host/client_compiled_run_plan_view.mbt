@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientCompiledRunPlanIssue {
   ForeignCompilation
   UnsupportedCompilation
   Projection(ClientInteractivePlanIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // The Request already retains this compiler artifact before Run admission.
@@ -36,12 +37,12 @@ fn client_pure_compilation_original_plan(
 pub fn client_pure_compilation_static_plan_view(
   compilation : ClientRunCompilation,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  inspect_installed? : Bool = false,
-  debug_entry? : Bool = false,
-  entry_breakpoint_profile? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  inspect_installed~ : Bool = false,
+  debug_entry~ : Bool = false,
+  entry_breakpoint_profile~ : Bool = false,
 ) -> Result[String, ClientCompiledRunPlanIssue] {
   let plan = match
     client_pure_compilation_original_plan(prepared, compilation) {
@@ -69,10 +70,10 @@ pub fn client_pure_compilation_static_plan_view(
 pub fn client_compiled_run_static_plan_view(
   compiled : ClientCompiledRun,
   original : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  inspect_installed? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  inspect_installed~ : Bool = false,
 ) -> Result[String, ClientCompiledRunPlanIssue] {
   if !client_compiled_run_matches(compiled, original) {
     return Err(ForeignCompilation)
@@ -105,9 +106,9 @@ pub fn client_compiled_run_static_plan_view(
 fn capture_client_compiled_static_plan_original(
   compiled : ClientCompiledRun,
   original : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   inspect_installed : Bool,
 ) -> Result[(String, @publication.RunEvidenceValue), ClientCompiledRunPlanIssue] {
   if !client_compiled_run_matches(compiled, original) {

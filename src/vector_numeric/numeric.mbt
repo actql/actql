@@ -1,17 +1,19 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   NonFinite
   ZeroVector
   InvalidMemberCount
   InvalidRankingOperand
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Metric {
   Cosine
   Dot
   L2
-} derive(Eq, Debug)
+}
 
 ///|
 struct ScoreFold {
@@ -23,17 +25,18 @@ struct ScoreFold {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PoolMethod {
   Mean
   Sum
   Max
-} derive(Eq, Debug)
+}
 
 ///|
 struct PoolFold {
   reduction : PoolMethod
   mut value : Double
-  mut count : Int
+  mut count : Int32
 }
 
 ///|

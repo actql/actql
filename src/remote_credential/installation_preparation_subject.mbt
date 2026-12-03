@@ -5,6 +5,7 @@
 /// and original declaration behind its separate opaque operational custody.
 /// declaration_source_cid names the exact retained declaration source bytes;
 /// it is not a semantic Contract CID or a replacement for that original.
+#derive(Eq, Debug)
 pub(all) struct InstallationPreparationSubjectFields {
   account_configuration_cid : String
   account_id : String
@@ -15,19 +16,20 @@ pub(all) struct InstallationPreparationSubjectFields {
   installation_request_id : String
   principal : String
   runtime_bundle_cid : String
-  site_generation : Int
+  site_generation : Int32
   site_key : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 struct InstallationPreparationSubject {
   fields : InstallationPreparationSubjectFields
   body : String
   identity : String
-} derive(Eq, Debug)
+}
 
 ///|
-fn installation_preparation_text(value : String, bound : Int) -> Bool {
+fn installation_preparation_text(value : String, bound : Int32) -> Bool {
   bounded_text(value, bound) && !value.contains("\u{0}")
 }
 

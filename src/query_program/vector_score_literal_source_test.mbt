@@ -13,7 +13,7 @@ test "canonical vector score SQL and Pipe match the independent common expressio
         metric +
         "') AS value |> ORDER BY id",
       ] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         vector_scalar_context(),
         construction_limits(),

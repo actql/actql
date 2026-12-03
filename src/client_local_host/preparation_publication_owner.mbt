@@ -8,7 +8,7 @@ struct ClientProgramPublication {
   mut retiring : Bool
   mut publication_definition : @publication.PublicationContract?
   mut publication_invocation : @publication.PublicationContract?
-  row_bound : Int?
+  row_bound : Int32?
   snapshot_prequoted : Bool
   mut retained_quote : Int64
   mut execution_quote : Int64
@@ -19,7 +19,7 @@ struct ClientProgramPublication {
   mut snapshot : ClientProgramSnapshot?
   mut snapshot_starting : Bool
   completed_snapshots : Array[@publication.CapturedResultSnapshot]
-  mut next_snapshot_index : Int
+  mut next_snapshot_index : Int32
   mut capture_started : Bool
   mut capture : ClientProgramCapture?
 }

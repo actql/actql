@@ -3,7 +3,7 @@
 /// closed update owners. It cannot be used as a mapped-create inventory.
 struct LocalUpdateCompletionFreeInventory {
   owner : EffectProgramStaticCandidate
-  audited_work : Int
+  audited_work : Int32
 }
 
 ///|
@@ -25,18 +25,19 @@ fn audit_local_update_completion_free(
 }
 
 ///|
+#derive(Eq)
 priv enum LocalMappedWriteProfile {
   UpdateOnly
   ScalarFile
   OrderedFile
-} derive(Eq)
+}
 
 ///|
 fn audit_local_mapped_write(
   computation : EffectComputationCandidate,
   effects : @results.EffectStaticCandidate,
-  work : Int,
-  profile? : LocalMappedWriteProfile = UpdateOnly,
+  work : Int32,
+  profile~ : LocalMappedWriteProfile = UpdateOnly,
 ) -> CompletionFreeAudit {
   let checked = computation.checked
   let headers = computation.headers
@@ -239,7 +240,7 @@ pub fn local_update_completion_free_inventory_matches(
 ///|
 pub fn local_update_completion_free_inventory_work(
   inventory : LocalUpdateCompletionFreeInventory,
-) -> Int {
+) -> Int32 {
   inventory.audited_work
 }
 
@@ -250,7 +251,7 @@ pub fn local_update_completion_free_inventory_work(
 struct LocalCommonUpdateCompletionFreeInventory {
   owner : EffectProgramStaticCandidate
   computation : LocalCommonNormalizationInventory
-  audited_work : Int
+  audited_work : Int32
 }
 
 ///|
@@ -259,7 +260,7 @@ struct LocalCommonUpdateCompletionFreeInventory {
 struct LocalCommonUpdateSourceNormalizationInventory {
   owner : EffectProgramStaticCandidate
   computation : LocalCommonNormalizationInventory
-  audited_work : Int
+  audited_work : Int32
 }
 
 ///|
@@ -323,14 +324,14 @@ fn audit_common_update_normalization_inventory(
 struct LocalCommonFileMutationNormalizationInventory {
   owner : EffectProgramStaticCandidate
   computation : LocalCommonNormalizationInventory
-  audited_work : Int
+  audited_work : Int32
   ordered : Bool
 }
 
 ///|
 pub fn effect_program_common_file_mutation_normalization_inventory(
   candidate : EffectProgramStaticCandidate,
-  ordered? : Bool = false,
+  ordered~ : Bool = false,
 ) -> Result[
   LocalCommonFileMutationNormalizationInventory,
   CompletionFreeInventoryIssue,
@@ -378,7 +379,7 @@ fn audit_common_mapped_write_normalization_inventory(
   allow_source_completion : Bool,
   profile : LocalMappedWriteProfile,
 ) -> Result[
-  (LocalCommonNormalizationInventory, Int),
+  (LocalCommonNormalizationInventory, Int32),
   CompletionFreeInventoryIssue,
 ] {
   let computation = match

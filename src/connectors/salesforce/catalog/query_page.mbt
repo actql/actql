@@ -1,13 +1,14 @@
 ///|
 pub(all) struct QueryPageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_locator_units : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_locator_units : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum QueryPageIssue {
   InvalidLimits
   BudgetExceeded
@@ -21,7 +22,7 @@ pub(all) enum QueryPageIssue {
   ValueOutOfRange(String)
   /// A decimal reply with a nonzero digit beyond its declared scale.
   ValueBeyondScale(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One bounded Salesforce query batch. This is provider observation material,
@@ -37,9 +38,9 @@ pub struct QueryPage {
 
 ///|
 priv struct QueryValueBudget {
-  mut nodes : Int
-  mut text_bytes : Int
-  max_depth : Int
+  mut nodes : Int32
+  mut text_bytes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -540,15 +541,15 @@ pub fn query_page_matches_projection(
 }
 
 ///|
-pub fn query_page_row_count(page : QueryPage) -> Int {
+pub fn query_page_row_count(page : QueryPage) -> Int32 {
   page.rows.length()
 }
 
 ///|
 pub fn query_page_cell(
   page : QueryPage,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.CheckedValue? {
   match page.rows.get(row) {
     Some(values) => values.get(column)
@@ -586,12 +587,13 @@ pub fn query_page_total_size(page : QueryPage) -> Int64 {
 /// A provider value that is not a value of its declared ActQL type. It names
 /// the Resource, the field, the declared type and the kind of violation;
 /// the value itself is never part of it.
+#derive(Eq, Debug)
 pub(all) struct QueryValueViolation {
   resource : String
   field : String
   expected_type : String
   kind : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// The value violation behind a page failure, if the failure is one: the
@@ -650,10 +652,10 @@ pub fn query_page_value_violation(
 /// A violation as canonical JSON.
 pub fn query_value_violation_json(value : QueryValueViolation) -> String {
   object([
-    ("expected_type", value.expected_type.to_json()),
-    ("field", value.field.to_json()),
-    ("kind", value.kind.to_json()),
-    ("resource", value.resource.to_json()),
+    ("expected_type", Json(value.expected_type)),
+    ("field", Json(value.field)),
+    ("kind", Json(value.kind)),
+    ("resource", Json(value.resource)),
   ]).stringify()
 }
 

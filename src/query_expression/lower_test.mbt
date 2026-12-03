@@ -14,7 +14,7 @@ fn fixture(text : String) -> @query.Expression {
 }
 
 ///|
-fn limits() -> Limits {
+fn limits() -> @query_expression.Limits {
   {
     construction: {
       source: { max_input_bytes: 10000, max_nodes: 10000, max_depth: 100, },
@@ -45,13 +45,13 @@ fn limits() -> Limits {
 
 ///|
 fn emit(text : String) -> String raise {
-  let lowered = lower(
+  let lowered = @query_expression.lower(
     fixture(text),
     path => if path.length() == 1 { Some(path[0].value) } else { None },
     limits(),
   ).unwrap()
   let writer = @encode.writer(100000, 10000, 100)
-  @expression.emit_source(expression(lowered), writer)
+  @expression.emit_source(@query_expression.expression(lowered), writer)
   @encode.finish(writer)
 }
 
@@ -86,30 +86,47 @@ test "query expression lowering preserves tree precedence and parameter identity
 
 ///|
 test "lowering never infers a qualified reference or passes through an unknown function" {
-  assert_true(lower(fixture("t.x"), _ => None, limits()) is Err(_))
-  assert_true(lower(fixture("unknown(x)"), _ => Some("x"), limits()) is Err(_))
   assert_true(
-    lower(fixture("ACTQL.OTHER(x)"), _ => Some("x"), limits()) is Err(_),
+    @query_expression.lower(fixture("t.x"), _ => None, limits()) is Err(_),
   )
-  assert_true(lower(fixture("CONCAT()"), _ => None, limits()) is Err(_))
+  assert_true(
+    @query_expression.lower(fixture("unknown(x)"), _ => Some("x"), limits())
+    is Err(_),
+  )
+  assert_true(
+    @query_expression.lower(fixture("ACTQL.OTHER(x)"), _ => Some("x"), limits())
+    is Err(_),
+  )
+  assert_true(
+    @query_expression.lower(fixture("CONCAT()"), _ => None, limits()) is Err(_),
+  )
 }
 
 ///|
 test "integer literals are checked before rounding and generated trees retain admission bounds" {
   assert_eq(emit("9007199254740991"), "{\"literal\":9007199254740991}")
   for text in ["9007199254740992", "99999999999999999999999999", "1e99999"] {
-    assert_true(lower(fixture(text), _ => None, limits()) is Err(_), msg=text)
+    assert_true(
+      @query_expression.lower(fixture(text), _ => None, limits()) is Err(_),
+      msg=text,
+    )
   }
   assert_eq(emit(".5"), "{\"literal\":0.5}")
   assert_eq(emit("1."), "{\"literal\":1}")
   assert_true(
-    lower(fixture("1+2"), _ => None, { ..limits(), max_work: 2, }) is Err(_),
+    @query_expression.lower(fixture("1+2"), _ => None, {
+      ..limits(),
+      max_work: 2,
+    })
+    is Err(_),
   )
   let tiny = {
     ..limits(),
     construction: { ..limits().construction, max_output_bytes: 1, },
   }
-  assert_true(lower(fixture("1+2"), _ => None, tiny) is Err(_))
+  assert_true(
+    @query_expression.lower(fixture("1+2"), _ => None, tiny) is Err(_),
+  )
 }
 
 ///|
@@ -121,7 +138,9 @@ test "signed literal normalization keeps negative IN values and admits NULL comp
   )
   assert_eq(emit("NULL = x"), "{\"eq\":[{\"literal\":null},{\"field\":\"x\"}]}")
   assert_eq(emit("-0.0"), "{\"literal\":0}")
-  assert_true(lower(fixture("+'string'"), _ => None, limits()) is Err(_))
+  assert_true(
+    @query_expression.lower(fixture("+'string'"), _ => None, limits()) is Err(_),
+  )
 }
 
 ///|
@@ -165,8 +184,8 @@ test "query clauses append to one source owner without expression reparse" {
       None
     }
   }
-  ignore(append(first, resolve, builder, 10000).unwrap())
-  let root = append(second, resolve, builder, 10000).unwrap()
+  ignore(@query_expression.append(first, resolve, builder, 10000).unwrap())
+  let root = @query_expression.append(second, resolve, builder, 10000).unwrap()
   let source = @builder.finish(builder, root).unwrap()
   let admitted = @expression.admit(@builder.cursor(source), limits().expression).unwrap()
   let writer = @encode.writer(100000, 10000, 100)
@@ -179,7 +198,9 @@ test "query clauses append to one source owner without expression reparse" {
     @query.expression_document(first),
     limits().construction,
   ).unwrap()
-  assert_true(append(fixture("z"), resolve, other, 10000) is Err(_))
+  assert_true(
+    @query_expression.append(fixture("z"), resolve, other, 10000) is Err(_),
+  )
   @builder.discard(other)
 }
 
@@ -192,7 +213,7 @@ test "property lowering resolves a scope prefix without flattening names" {
     @query.expression_document(expression),
     limits().construction,
   ).unwrap()
-  let root = append_with_properties(
+  let root = @query_expression.append_with_properties(
     expression,
     path => {
       if path.length() == 1 && path[0].value == "assessment" {
@@ -217,7 +238,13 @@ test "property lowering resolves a scope prefix without flattening names" {
     limits().construction,
   ).unwrap()
   assert_true(
-    append_with_properties(expression, _ => Some("slot"), bounded, 1) is Err(_),
+    @query_expression.append_with_properties(
+      expression,
+      _ => Some("slot"),
+      bounded,
+      1,
+    )
+    is Err(_),
   )
   @builder.discard(bounded)
 }
@@ -229,7 +256,7 @@ test "macro and property resolution share one bounded expression tree" {
     @query.expression_document(expression),
     limits().construction,
   ).unwrap()
-  let root = append_with_macros(
+  let root = @query_expression.append_with_macros(
     expression,
     path => {
       if path.length() == 2 &&
@@ -279,7 +306,13 @@ test "macro property opt-in preserves default resolution and charges prefix work
     limits().construction,
   ).unwrap()
   assert_true(
-    append_with_macros(expression, resolve, (_, _) => None, legacy, 10000)
+    @query_expression.append_with_macros(
+      expression,
+      resolve,
+      (_, _) => None,
+      legacy,
+      10000,
+    )
     is Err({ issue: UnknownReference, origin: Some(_), }),
   )
   @builder.discard(legacy)
@@ -288,7 +321,7 @@ test "macro property opt-in preserves default resolution and charges prefix work
     limits().construction,
   ).unwrap()
   assert_true(
-    append_with_macros(
+    @query_expression.append_with_macros(
       expression,
       resolve,
       (_, _) => None,
@@ -312,10 +345,13 @@ test "Named numeric arguments share query literal admission" {
       ("-.5", -0.5),
       ("9007199254740991", 9007199254740991.0),
     ] {
-    assert_eq(numeric_literal(token).unwrap(), expected)
+    assert_eq(@query_expression.numeric_literal(token).unwrap(), expected)
   }
   for token in ["9007199254740993", "1e999"] {
-    assert_true(numeric_literal(token) is Err(InvalidNumber), msg=token)
+    assert_true(
+      @query_expression.numeric_literal(token) is Err(InvalidNumber),
+      msg=token,
+    )
   }
 }
 
@@ -333,10 +369,13 @@ test "searched CASE preserves omitted ELSE for Common completion and keeps expli
 ///|
 test "zero exponent literals retain their mantissa under leading-zero normalization" {
   for token in ["0e10", "0e-10", "-0e10", "0E0", "00e10", "0e99999", "0e-99999"] {
-    let value = numeric_literal(token).unwrap()
+    let value = @query_expression.numeric_literal(token).unwrap()
     assert_eq(value.reinterpret_as_uint64(), 0UL, msg=token)
   }
   for token in ["0e", "0e+", "0e-", "0e--1", "1e999", "00e1x"] {
-    assert_true(numeric_literal(token) is Err(InvalidNumber), msg=token)
+    assert_true(
+      @query_expression.numeric_literal(token) is Err(InvalidNumber),
+      msg=token,
+    )
   }
 }

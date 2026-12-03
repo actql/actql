@@ -1,5 +1,5 @@
 ///|
-fn publication_original_wire_geometry(wire : String) -> (Int, Int, Int) {
+fn publication_original_wire_geometry(wire : String) -> (Int32, Int32, Int32) {
   let value = parse_plan_identity_value(wire, 100000, 10000, 100).unwrap()
   let writer = @encode.measuring_writer(100000, 10000, 100) catch {
     _ => abort("fixture writer")

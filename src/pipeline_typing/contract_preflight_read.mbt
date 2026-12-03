@@ -9,26 +9,27 @@ priv enum ContractPreflightState {
 }
 
 ///|
+#derive(Eq)
 priv enum ContractPreflightStep {
   Node
   Fields
   PushArray
   PushField
-} derive(Eq)
+}
 
 ///|
 priv struct ContractPreflightRead {
   b : Budget
   source : @decode.Cursor
-  work : Array[(@contract.Contract, Int)]
+  work : Array[(@contract.Contract, Int32)]
   mut state : ContractPreflightState
   mut step : ContractPreflightStep
   mut fields : @contract.Fields?
   mut child : @contract.Contract?
-  mut depth : Int
-  mut index : Int
-  mut count : Int
-  mut retained_tuples : Int
+  mut depth : Int32
+  mut index : Int32
+  mut count : Int32
+  mut retained_tuples : Int32
 }
 
 ///|
@@ -36,7 +37,7 @@ fn begin_contract_preflight_read(
   b : Budget,
   source : @decode.Cursor,
   root : @contract.Contract,
-  depth : Int,
+  depth : Int32,
 ) -> ContractPreflightRead {
   {
     b,
@@ -123,7 +124,7 @@ fn advance_contract_preflight_read_owned(
       read.retained_tuples = if work.capacity() != old_capacity {
         work.length()
       } else {
-        Int::max(read.retained_tuples, work.length())
+        Int32::max(read.retained_tuples, work.length())
       }
       read.child = None
       read.step = Node
@@ -134,7 +135,7 @@ fn advance_contract_preflight_read_owned(
       read.retained_tuples = if work.capacity() != old_capacity {
         work.length()
       } else {
-        Int::max(read.retained_tuples, work.length())
+        Int32::max(read.retained_tuples, work.length())
       }
       read.child = None
       read.index += 1

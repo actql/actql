@@ -3,19 +3,19 @@ priv struct EvidenceRetirementFixture {
   registration : @planning.QueryEvidenceRegistration[
     @planning.QueryEvidenceContracts,
     @planning.QueryRequirement,
-    Ref[Int],
+    Ref[Int32],
   ]
   authority : @planning.QueryEvidenceAttemptAuthority[
     @planning.QueryEvidenceContracts,
     @planning.QueryRequirement,
-    Ref[Int],
+    Ref[Int32],
   ]
-  issuer : Ref[Int]
-  attempt : Ref[Int]
+  issuer : Ref[Int32]
+  attempt : Ref[Int32]
   retention : @planning.MeasuredQueryRows
   issued : @planning.QueryEvidenceIssued[
-    Ref[Int],
-    Ref[Int],
+    Ref[Int32],
+    Ref[Int32],
     @planning.MeasuredQueryRows,
   ]
 }

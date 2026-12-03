@@ -2,10 +2,11 @@
 // These are provider request identities, never approval or dispatch authority.
 
 ///|
+#derive(Eq, Debug)
 pub struct RangeFailure {
   code : String
   refusal : Issue?
-} derive(Eq, Debug)
+}
 
 ///|
 fn range_failure(code : String) -> RangeFailure {
@@ -96,7 +97,7 @@ fn range_configuration_value(value : Json) -> Result[Json, RangeFailure] {
   match value {
     String(value) =>
       match @text.normalize_nfc(value) {
-        Ok(value) => Ok(value.to_json())
+        Ok(value) => Ok(Json(value))
         Err(_) => Err(range_failure("InvalidCanonicalText"))
       }
     Array(values) => {
@@ -145,11 +146,11 @@ fn range_content_cid(
 ///|
 fn range_json_value(range : GridRange) -> Json {
   {
-    "sheetId": range.sheet_id.to_json(),
-    "startRow": range.start_row.to_json(),
-    "endRow": range.end_row.to_json(),
-    "startColumn": range.start_column.to_json(),
-    "endColumn": range.end_column.to_json(),
+    "sheetId": Json(range.sheet_id),
+    "startRow": Json(range.start_row),
+    "endRow": Json(range.end_row),
+    "startColumn": Json(range.start_column),
+    "endColumn": Json(range.end_column),
   }
 }
 
@@ -160,8 +161,8 @@ fn range_provider_identity_document(
 ) -> Json {
   {
     "version": "actql-sheets-provider/0.1",
-    "api_origin": origin.to_json(),
-    "spreadsheet_id": spreadsheet_id.to_json(),
+    "api_origin": Json(origin),
+    "spreadsheet_id": Json(spreadsheet_id),
   }
 }
 
@@ -182,10 +183,10 @@ fn range_reference_document(
     "version": "actql-resource-ref/0.1",
     "provider_namespace": "sheets",
     "resource_kind": "sheet_range",
-    "provider_identity_cid": provider_cid.to_json(),
-    "identity_cid": identity_cid.to_json(),
-    "authority_scope_cid": binding_cid.to_json(),
-    "boundary_cid": catalog_cid.to_json(),
+    "provider_identity_cid": Json(provider_cid),
+    "identity_cid": Json(identity_cid),
+    "authority_scope_cid": Json(binding_cid),
+    "boundary_cid": Json(catalog_cid),
   }
 }
 

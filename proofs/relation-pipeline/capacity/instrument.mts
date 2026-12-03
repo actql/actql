@@ -195,7 +195,9 @@ export function instrument(path: string, original: string): string {
     assert.equal(changed.split(before).length, 2, `Ambiguous observation site ${path}`);
     changed = changed.replace(before, after);
   }
-  if (path === packagePath) changed = instrumentPackage(changed);
+  if (path === packagePath) {
+    changed = instrumentPackage(changed) + '\nimport {\n  "actql/actql/map_capacity",\n}\n';
+  }
   if (path === rows) changed += '\n' + readFileSync(new URL('./observer.mbt.txt', import.meta.url), 'utf8');
   return changed;
 }
@@ -217,8 +219,9 @@ export const mutations: CapacityMutation[] = [
     after: '            bound: if cursor.bound.consumer_step is Some(_) { { ..cursor.bound, output: copy_completed_output_independent(cursor.bound.output, completed_row_count(cursor.bound.output), completed_column_count(cursor.bound.output)).unwrap(), } } else { cursor.bound },',
     fault: 'borrowed backing was replaced', event: 'input-view', resource: 'checked handoff backing ownership', edge: true },
   { name: 'oversized-metadata-map', path: rows,
-    before: '  let input_ordinals : Map[String, Int] = Map([])',
-    after: '  let input_ordinals : Map[String, Int] = Map([], capacity=16)',
+    before: '  let input_ordinals : Map[String, Int32] = Map([])',
+    // Eight reserved entries require sixteen buckets in the pinned core.
+    after: '  let input_ordinals : Map[String, Int32] = Map([], capacity=8)',
     fault: 'Map buckets exceed the admitted constructor bound', event: 'start', resource: 'input ordinal Map table slots' },
 ];
 export function workspaceOverlay(original: string, offset: unknown): string {

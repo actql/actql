@@ -1,6 +1,6 @@
 ///|
 fn connector_test_schedules(
-  slots : Int,
+  slots : Int32,
   milliseconds : Int64,
 ) -> Array[@cost.RateSchedule] {
   let schedule = @cost.prepare_rate_schedule(

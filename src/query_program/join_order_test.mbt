@@ -1,6 +1,6 @@
 ///|
-fn join_order_context() -> Context {
-  let inputs : Array[Input] = []
+fn join_order_context() -> @query_program.Context {
+  let inputs : Array[@query_program.Input] = []
   for
     (name, fields, body) in [
       (
@@ -35,7 +35,7 @@ fn join_order_context() -> Context {
 
 ///|
 fn checked_join_order(source : String) -> String raise {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -69,7 +69,7 @@ test "JOIN ORDER aliases reuse computed slots without SELECT expansion" {
     "SELECT t.x + 1 AS score FROM t JOIN r ON t.x = r.k ORDER BY score + 1, score + 1 DESC",
   )
   // One declared SELECT expression and one shared ORDER expression.
-  assert_eq(wire.split("\"add\":").length(), 3)
+  assert_eq(wire.split("\"add\":").count(), 3)
   assert_true(wire.contains("{\"field\":\"score\"}"))
   assert_true(wire.contains("\"fields\":[\"score\"]"))
 }
@@ -83,7 +83,7 @@ test "JOIN ORDER accepts several aliases of the same selected expression" {
       "t.x + 1 AS a, t.x + 1 AS b FROM t JOIN r ON t.x = r.k ORDER BY t.x + 1",
     )
     // Each SELECT occurrence is evaluated once; sorting reuses the first slot.
-    assert_eq(wire.split("\"add\":").length(), 3)
+    assert_eq(wire.split("\"add\":").count(), 3)
     assert_true(wire.contains("\"field\":\"a\",\"nulls\":\"first\""))
     assert_false(wire.contains("aql_join_sort_"))
     assert_true(wire.contains("\"fields\":[\"a\",\"b\"]"))
@@ -118,6 +118,6 @@ test "ORDER reuse distinguishes a reference rebound by a selected alias" {
       "SELECT -x AS x FROM t ORDER BY -x", "SELECT -t.x AS x FROM t JOIN r ON t.x = r.k ORDER BY -x",
     ] {
     let wire = checked_join_order(source)
-    assert_eq(wire.split("\"negate\":").length(), 3)
+    assert_eq(wire.split("\"negate\":").count(), 3)
   }
 }

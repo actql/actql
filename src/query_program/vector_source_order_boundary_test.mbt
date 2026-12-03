@@ -1,7 +1,7 @@
 ///|
 // This freezes an unresolved installed-Source boundary, not successful public
 // Vector acceptance. A local schema control supplies no implicit key or order.
-fn vector_source_order_context(keyed : Bool) -> Context {
+fn vector_source_order_context(keyed : Bool) -> @query_program.Context {
   let schema =
     #|{"id":{"type":"number","nullable":false},"left_vector":{"type":"vector","dimensions":2,"nullable":false},"right_vector":{"type":"vector","dimensions":2,"nullable":true}}
   let declaration = @wire.admit(
@@ -53,7 +53,7 @@ test "Source scalar projection precedes intermediate publication without inventi
     let text = "SELECT id, " +
       name +
       "(left_vector,right_vector) AS value FROM vectors ORDER BY id"
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       vector_source_order_context(false),
       construction_limits(),
@@ -107,7 +107,7 @@ test "Source scalar projection precedes intermediate publication without inventi
 
 ///|
 test "Source Vector output still rejects absent publication order evidence" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT id, VECTOR_CONCAT(left_vector,right_vector) AS value FROM vectors ORDER BY id",
       syntax_limits(),
@@ -142,7 +142,7 @@ test "an explicitly declared local key distinguishes admitted Vector capture ord
   // This positive control is not a replacement for the installed SourceView.
   // Local key declaration is authoritative only for this separate local input.
   for (name, _) in vector_scalar_expressions() {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT id, " +
         name +

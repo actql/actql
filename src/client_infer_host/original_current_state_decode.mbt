@@ -16,12 +16,13 @@ priv enum OriginalCurrentDecodePhase {
 struct OriginalModelCurrentStateDecode {
   mut park : @publication_host.ClientModelResourcePark?
   mut phase : OriginalCurrentDecodePhase
-  mut remaining : Int
+  mut remaining : Int32
   tree_limits : @decode.Limits
-  reader_work : Int
+  reader_work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalModelCurrentStateDecodeIssue {
   Original(@resources.OriginalReadIssue)
   Parse(@source.ParseError)
@@ -32,13 +33,13 @@ pub(all) enum OriginalModelCurrentStateDecodeIssue {
   InvalidRecord
   WorkLimit
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum OriginalModelCurrentStateDecodePoll {
-  CurrentDecodeContinue(work~ : Int)
-  CurrentDecodeComplete(@resources.OriginalCurrentStateDocument, work~ : Int)
-  CurrentDecodeFailed(OriginalModelCurrentStateDecodeIssue, work~ : Int)
+  CurrentDecodeContinue(work~ : Int32)
+  CurrentDecodeComplete(@resources.OriginalCurrentStateDocument, work~ : Int32)
+  CurrentDecodeFailed(OriginalModelCurrentStateDecodeIssue, work~ : Int32)
 }
 
 ///|
@@ -49,7 +50,7 @@ pub fn start_original_model_current_state_decode(
   wire : String,
   parse_limits : @source.ParseLimits,
   tree_limits : @decode.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   OriginalModelCurrentStateDecode,
   OriginalModelCurrentStateDecodeIssue,
@@ -113,7 +114,7 @@ pub fn cancel_original_model_current_state_decode(
 fn fail_original_current_decode(
   value : OriginalModelCurrentStateDecode,
   issue : OriginalModelCurrentStateDecodeIssue,
-  work : Int,
+  work : Int32,
 ) -> OriginalModelCurrentStateDecodePoll {
   cancel_original_model_current_state_decode(value)
   CurrentDecodeFailed(issue, work~)
@@ -125,7 +126,7 @@ pub fn advance_original_model_current_state_decode(
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   value : OriginalModelCurrentStateDecode,
-  quantum : Int,
+  quantum : Int32,
 ) -> OriginalModelCurrentStateDecodePoll {
   if quantum < 1 {
     return CurrentDecodeFailed(InvalidQuantum, work=0)
@@ -146,7 +147,7 @@ pub fn advance_original_model_current_state_decode(
     if value.remaining == 0 {
       return fail_original_current_decode(value, WorkLimit, work)
     }
-    let allowance = Int::min(quantum - work, value.remaining)
+    let allowance = Int32::min(quantum - work, value.remaining)
     match value.phase {
       Parsing(child) => {
         let poll = match @source.advance_json_parse(child, allowance) {
@@ -286,7 +287,7 @@ pub fn start_original_model_current_state_comparison(
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   document : @resources.OriginalCurrentStateDocument,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @publication_host.ClientModelCurrentStateComparison,
   @resources.OriginalStateComparisonIssue,
@@ -313,7 +314,7 @@ pub fn advance_original_model_current_state_comparison(
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   value : @publication_host.ClientModelCurrentStateComparison,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   @resources.OriginalStateComparisonPoll,
   @publication_host.ClientModelReadPreparationIssue,
@@ -340,7 +341,7 @@ pub fn advance_original_model_current_state_comparison_with_match(
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   value : @publication_host.ClientModelCurrentStateComparison,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   @resources.OriginalCurrentStateMatchPoll[
     @publication_host.ClientModelReadOrigin,

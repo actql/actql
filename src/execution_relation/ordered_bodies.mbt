@@ -4,7 +4,7 @@
 /// Caller writer limits span all bodies; temporary sort entries are bounded.
 fn emit_ordered_context_bodies(
   links : OrderedLinks,
-  max_entries : Int,
+  max_entries : Int32,
   out : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   if max_entries < 0 || links.slots.length() > max_entries {

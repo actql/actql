@@ -1,7 +1,7 @@
 ///|
 fn sdk_payload_codec_issue(
-  issue : @local_run.LocalSDKReadPayloadCodecIssue[Int],
-) -> Int {
+  issue : @local_run.LocalSDKReadPayloadCodecIssue[Int32],
+) -> Int32 {
   match issue {
     Observation(code)
     | Store(Observation(code))
@@ -23,7 +23,7 @@ fn original_sdk_payload_codecs(
   record : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
   observed_at_ms : Int64,
-) -> Result[@local_run.LocalSDKPayloadEncoding, Int] {
+) -> Result[@local_run.LocalSDKPayloadEncoding, Int32] {
   guard sdk_first_delivery(record) is Some(first) else { return Err(-30) }
   with_sdk_delivery_read_phase(value, record, context, first, read => {
     sdk_payload_codecs_from_rows(
@@ -39,7 +39,7 @@ fn saved_sdk_delivery_read(
 ) -> @local_run.LocalSDKSavedRead? {
   guard configuration_host_current(value, configuration)
     is Some(
-      { installed_read: Some(journal), publication_read: Some(publication), .. }
+      { installed_read: Some(journal), publication_read: Some(publication), .. },
     ) else {
     return None
   }
@@ -53,9 +53,9 @@ fn sdk_payload_codecs_from_rows(
   context : OriginalSDKReadContext,
   first : @local_run.LocalSDKReadDeliveryPreparation,
   observed_at_ms : Int64,
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-  saved_payload? : (StoredPayloadRecord, Int, Int)? = None,
-) -> Result[@local_run.LocalSDKPayloadEncoding, Int] {
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+  saved_payload~ : (StoredPayloadRecord, Int32, Int32)? = None,
+) -> Result[@local_run.LocalSDKPayloadEncoding, Int32] {
   guard retained_sdk_read_request(value, record) is Some(request) &&
     request.result_name == context.result_name &&
     request.format == context.format &&
@@ -124,7 +124,7 @@ fn finish_sdk_payload_selection(
   record : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
   encoding : @local_run.LocalSDKPayloadEncoding,
-) -> Int {
+) -> Int32 {
   record.pending = true
   let current = (context.check_current)()
   record.pending = false
@@ -167,10 +167,10 @@ fn finish_sdk_payload_selection(
 /// Store/Run ACK occurs. Caller workspace is funded before first preparation.
 pub fn prepare_publication_sdk_payload_selection(
   nonce : Int64,
-  handle : Int,
+  handle : Int32,
   observed_at_ms : Int64,
-  current_configuration : Int,
-) -> Int {
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) &&
     record.sdk_saved_driver is None &&
@@ -233,13 +233,13 @@ pub fn prepare_publication_sdk_payload_selection(
 /// Only the physical host opens the descriptor after this phase succeeds.
 pub fn prepare_publication_sdk_saved_payload(
   nonce : Int64,
-  first_handle : Int,
-  payload_record : Int,
+  first_handle : Int32,
+  payload_record : Int32,
   observed_at_ms : Int64,
-  current_configuration : Int,
-  result : Int,
-  binding_index : Int,
-) -> Int {
+  current_configuration : Int32,
+  result : Int32,
+  binding_index : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(first_handle) is Some(first) &&
     first.sdk_saved_driver is Some(driver) &&

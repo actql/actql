@@ -5,11 +5,11 @@
 pub(all) struct ClientValuesRunMaterialsLimits {
   preparation : ClientProgramPreparationLimits
   sequence : @lower.SequenceLimits
-  max_sequence_steps : Int
-  max_sequence_work : Int
-  max_evidence_bytes : Int
-  max_evidence_nodes : Int
-  max_evidence_depth : Int
+  max_sequence_steps : Int32
+  max_sequence_work : Int32
+  max_evidence_bytes : Int32
+  max_evidence_nodes : Int32
+  max_evidence_depth : Int32
 }
 
 ///|
@@ -124,8 +124,8 @@ fn issue_client_run_materials_input(
   environment_wire : String,
   program : String,
   parameters_wire : String?,
-  infer_input? : (String, String)? = None,
-  infer_inputs_wire? : String? = None,
+  infer_input~ : (String, String)? = None,
+  infer_inputs_wire~ : String? = None,
 ) -> Result[String, ClientValuesRunMaterialsIssue] {
   let environment_cid = @checked.checking_environment_cid(environment)
   guard environment_cid == prepared_client_check_environment_cid(prepared) &&
@@ -186,14 +186,14 @@ fn encode_client_run_materials_body(
   environment_wire : String,
   program : String,
   parameters_wire : String?,
-  request_wire? : String? = None,
-  normalization_wire? : String? = None,
-  target_selections_wire? : String? = None,
-  infer_input? : (String, String)? = None,
-  infer_inputs_wire? : String? = None,
-  infer_native_read_profile? : String? = None,
-  source_free_policy_input? : (String, String)? = None,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
+  request_wire~ : String? = None,
+  normalization_wire~ : String? = None,
+  target_selections_wire~ : String? = None,
+  infer_input~ : (String, String)? = None,
+  infer_inputs_wire~ : String? = None,
+  infer_native_read_profile~ : String? = None,
+  source_free_policy_input~ : (String, String)? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientValuesRunMaterialsIssue] {
   if (infer_input is Some(_) && infer_inputs_wire is Some(_)) ||
     (infer_native_read_profile is Some(_) && infer_input is None) {
@@ -409,7 +409,7 @@ priv struct ClientRunMaterialsEnvelope {
 // to Saved. Parsing the envelope does not rebuild the checked Program.
 fn read_client_run_materials_envelope(
   materials : String,
-  before_body : ((String, Int, Int, Int) -> Bool)?,
+  before_body : ((String, Int32, Int32, Int32) -> Bool)?,
 ) -> Result[ClientRunMaterialsEnvelope, ClientValuesRunMaterialsIssue] {
   let max_bytes = match before_body {
     None => @remote.REMOTE_RUN_MATERIALS_MAX_BYTES
@@ -497,9 +497,9 @@ fn read_client_run_materials_body(
   materials : String,
   expressions : @context.ExpressionProfiles,
   operations : @context.PureOperationProfiles,
-  numeric_profile_cid? : String? = None,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
-  original_environment? : @checked.CheckEnvironment? = None,
+  numeric_profile_cid~ : String? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
+  original_environment~ : @checked.CheckEnvironment? = None,
 ) -> Result[ClientRunMaterialsBody, ClientValuesRunMaterialsIssue] {
   let {
     object,
@@ -529,7 +529,7 @@ fn read_client_run_materials_body(
           }
           // A JSON value needs at least one input byte. The same Local
           // holding pays for this duplicate tree BEFORE UTF8/parser admission.
-          let nodes = Int::max(1, bytes)
+          let nodes = Int32::max(1, bytes)
           if !fund("parameters_read", bytes, nodes, 64) {
             return Err(MaterialsConstructionRefused("parameters_read"))
           }
@@ -596,7 +596,7 @@ fn read_client_run_materials_body(
         }
         // Match the intrinsic bounds of admit_client_check_environment_wire;
         // retain the outer tree and any earlier parameter tree in the SAME owner.
-        if !fund("environment_read", bytes, Int::max(1, bytes), 64) {
+        if !fund("environment_read", bytes, Int32::max(1, bytes), 64) {
           return Err(MaterialsConstructionRefused("environment_read"))
         }
       }
@@ -726,9 +726,9 @@ fn read_client_run_materials_input(
   expressions : @context.ExpressionProfiles,
   operations : @context.PureOperationProfiles,
   limits : ClientValuesRunMaterialsLimits,
-  allow_infer? : Bool = false,
-  numeric_profile_cid? : String? = None,
-  restore_normalization? : ((PreparedClientProgram, String) -> Bool)? = None,
+  allow_infer~ : Bool = false,
+  numeric_profile_cid~ : String? = None,
+  restore_normalization~ : ((PreparedClientProgram, String) -> Bool)? = None,
 ) -> Result[ClientRunMaterialsInput, ClientValuesRunMaterialsIssue] {
   let body = match
     read_client_run_materials_body(
@@ -842,7 +842,7 @@ pub fn admit_client_values_run_materials(
   operations : @context.PureOperationProfiles,
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
-  numeric_profile_cid? : String? = None,
+  numeric_profile_cid~ : String? = None,
 ) -> Result[ClientValuesRunMaterials, ClientValuesRunMaterialsIssue] {
   let input = match
     read_client_run_materials_input(

@@ -206,8 +206,8 @@ test "original input capacity rejects foreign scope and preserves one-short retr
     )
     is Err(
       @publication_host.Read(
-        Resource(@resources.Resource(@resources.ExecutionLimit))
-      )
+        Resource(@resources.Resource(@resources.ExecutionLimit)),
+      ),
     ),
   )
   assert_eq(@resources.ledger_usage(ledger), before)

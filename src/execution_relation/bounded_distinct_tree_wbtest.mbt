@@ -1,8 +1,8 @@
 ///|
 fn nested_distinct_fixture(
-  max_work? : Int = 100000,
-  max_entries? : Int = 10000,
-  max_frames? : Int = 100,
+  max_work~ : Int32 = 100000,
+  max_entries~ : Int32 = 10000,
+  max_frames~ : Int32 = 100,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, ProducerRead) raise {
   let schema = "{\"id\":{\"type\":\"object\",\"nullable\":false," +
     "\"fields\":{\"p\":{\"type\":\"array\",\"nullable\":false," +
@@ -67,7 +67,7 @@ fn nested_distinct_texts(output : CompletedOutput) -> Array[String] raise {
 
 ///|
 test "whole-row DISTINCT yields during nested comparison and preserves logical work" {
-  let mut prior : Int? = None
+  let mut prior : Int32? = None
   for quantum in [1, 7] {
     let (_, execution, input) = nested_distinct_fixture()
     let mut output : CompletedOutput? = None
@@ -208,7 +208,7 @@ test "whole-row DISTINCT complete comparator accepts exact work and rejects one 
     let orders : Array[ColumnOrder] = [
       { column: 0, descending: false, nulls_first: false, },
     ]
-    let mut result : Result[Int?, OrderingIssue] = Ok(None)
+    let mut result : Result[Int32?, OrderingIssue] = Ok(None)
     for _ in 0..<2000 {
       result = bounded_row_comparison_step_with(
         execution.state.comparison,

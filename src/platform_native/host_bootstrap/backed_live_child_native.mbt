@@ -1,10 +1,11 @@
 ///|
+#derive(Eq)
 priv enum NativeBackedLiveChildPurpose {
   Worker
   Read
   Initialization
   Request
-} derive(Eq)
+}
 
 ///|
 /// Same parent domain and Common live access. R is an original installed
@@ -217,7 +218,7 @@ pub fn[T, C, I] NativeHostBootstrap::prepare_backed_original_initialization_admi
   original : T,
   record : NativeBackedLiveChild[T, C, I],
   input : I,
-  acquire_window? : ((Int64, Int64) -> Result[Unit, @resources.LedgerIssue])? = None,
+  acquire_window~ : ((Int64, Int64) -> Result[Unit, @resources.LedgerIssue])? = None,
 ) -> Result[
   @resources.BackedInitializationAdmission[I],
   NativeBackedOriginalReadIssue,

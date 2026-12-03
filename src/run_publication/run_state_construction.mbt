@@ -3,9 +3,9 @@
 /// This is construction DATA, not a status, authority, Store ACK or changed
 /// semantic limit. The caller keeps this packet coheld with its live validator.
 pub fn run_state_observation_construction_inventory(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> (
   EffectPreviewIdentityConstructionInventory,
   EffectPreviewIdentityConstructionInventory,
@@ -16,7 +16,7 @@ pub fn run_state_observation_construction_inventory(
     is Some(codec) else {
     return None
   }
-  let n = Int::min(max_bytes, max_nodes).to_int64()
+  let n = Int32::min(max_bytes, max_nodes).to_int64()
   guard @shape.collection_construction_extent({
       // Availability records and fixed observation/state/controller carriers.
       records: 16L + n,

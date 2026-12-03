@@ -10,15 +10,15 @@ priv enum MeanPhase {
 ///|
 priv struct MeanState {
   owner : @lower.BoundPrepared
-  step : Int
+  step : Int32
   checked : @graph_type.CheckedMean
   views : Array[@lifecycle.ProducerView]
   sources : Array[GraphReadSource]
   reservation : MeanReservation
   storage_bytes : Int64
   mut available : () -> Bool
-  mut remaining : Int
-  mut admitted : Int
+  mut remaining : Int32
+  mut admitted : Int32
   mut phase : MeanPhase
   mut active : MeanFold?
   mut output : @graph.OutputBuilder?
@@ -26,6 +26,7 @@ priv struct MeanState {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MeanIssue {
   InvalidMeanExecution
   MeanInputBinding
@@ -33,7 +34,7 @@ pub(all) enum MeanIssue {
   MeanFoldFailure(MeanFoldIssue)
   MeanOutputFailure(@graph.Issue)
   MeanExecutionFailure(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct MeanExecution {
@@ -52,7 +53,7 @@ pub enum MeanPoll {
 ///|
 fn mean_step(
   state : MeanState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@graph.Completed, MeanIssue] {
   // This includes the yield after private storage finishes, before Material
@@ -66,7 +67,7 @@ fn mean_step(
   if state.remaining < 1 {
     return @bounded.Failed(MeanFoldFailure(MeanFoldWorkLimit), 0, 0)
   }
-  let budget = Int::min(quantum, state.remaining)
+  let budget = Int32::min(quantum, state.remaining)
   match state.phase {
     AdmitMeanView => {
       state.remaining -= 1
@@ -203,13 +204,13 @@ fn cleanup_mean_state(state : MeanState) -> Bool {
 pub fn start_mean_views(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   inputs : Array[@lifecycle.ProducerView],
   limits : @storage.Limits,
   profile : MeanLimits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[MeanExecution, MeanIssue] {
   guard @lower.sequence_step(sequence, step)
     is Some(@lower.GraphMeanStep(prepared)) else {
@@ -234,7 +235,7 @@ pub fn start_mean_views(
     reservation,
     storage_bytes,
     available,
-    remaining: Int::min(
+    remaining: Int32::min(
       limits.max_work,
       control_work_limit.unwrap_or(limits.max_work),
     ),
@@ -253,7 +254,7 @@ pub fn start_mean_views(
 ///|
 pub fn advance_mean(
   value : MeanExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[MeanPoll, MeanIssue] {
   guard value.token is Some(token) else {
     return Err(MeanExecutionFailure(@bounded.Terminal))

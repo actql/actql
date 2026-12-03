@@ -26,14 +26,14 @@ test "DISTINCT ORDER reuses the same property across receiver syntax" {
       "SELECT DISTINCT (payload).score AS score FROM objects ORDER BY objects.payload.score NULLS LAST",
       "SELECT DISTINCT ((payload)).`SCORE` AS score FROM objects ORDER BY payload.score NULLS LAST",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
     ).unwrap()
     let body = semantic(actual)
     assert_eq(body, semantic(expected), msg=text)
-    assert_eq(body.split("\"property\":").length(), 2, msg=text)
+    assert_eq(body.split("\"property\":").count(), 2, msg=text)
     assert_false(body.contains("aql_pipe_sort_"), msg=text)
     assert_true(body.contains("\"distinct\":[\"score\"]"), msg=text)
     assert_true(
@@ -57,7 +57,7 @@ test "DISTINCT ORDER reuses equivalent property subtrees without repeating arith
         "{\"negate\":{\"property\":{\"name\":\"score\",\"value\":{\"field\":\"payload\"}}}}",
       ),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       group_property_context(),
       construction_limits(),
@@ -67,7 +67,7 @@ test "DISTINCT ORDER reuses equivalent property subtrees without repeating arith
       semantic(order_receiver_expected(key)),
       msg=text,
     )
-    assert_eq(semantic(actual).split("\"property\":").length(), 2, msg=text)
+    assert_eq(semantic(actual).split("\"property\":").count(), 2, msg=text)
     assert_false(semantic(actual).contains("aql_pipe_sort_"), msg=text)
   }
 }
@@ -81,7 +81,7 @@ test "ORDER reuse cannot confuse a range column with an explicit object receiver
       "SELECT DISTINCT (payload).score + 1 AS score FROM objects AS payload ORDER BY payload.score + 1",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         group_receiver_scope_context(),
         construction_limits(),
@@ -94,7 +94,7 @@ test "ORDER reuse cannot confuse a range column with an explicit object receiver
 
 ///|
 test "Pipe DISTINCT ORDER retains the evaluated equivalent property slot" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM objects AS active |> SELECT DISTINCT active.payload.score AS score |> ORDER BY (payload).score NULLS LAST",
       syntax_limits(),
@@ -102,7 +102,7 @@ test "Pipe DISTINCT ORDER retains the evaluated equivalent property slot" {
     group_property_context(),
     construction_limits(),
   ).unwrap()
-  assert_eq(semantic(actual).split("\"property\":").length(), 2)
+  assert_eq(semantic(actual).split("\"property\":").count(), 2)
   assert_false(semantic(actual).contains("aql_pipe_sort_"))
   assert_true(
     @check.check_parsed(actual, check_environment(), None, check_limits())

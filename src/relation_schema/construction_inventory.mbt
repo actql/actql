@@ -1,16 +1,17 @@
 ///|
 /// Original unqualified field assembly used by admitted Carrier declarations.
 /// Children are already checked and borrowed; this DATA is not type admission.
+#derive(Eq, Debug)
 pub(all) struct SchemaConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn unqualified_presence_construction_inventory(
-  fields : Int,
-  max_name_utf16_units : Int,
+  fields : Int32,
+  max_name_utf16_units : Int32,
 ) -> SchemaConstructionInventory? {
   if fields < 0 || max_name_utf16_units < 0 {
     return None
@@ -22,7 +23,7 @@ pub fn unqualified_presence_construction_inventory(
   // Per-name object_contract returns before the final all-field assembler;
   // use that same owner's larger F envelope (one slot covers invalid/empty).
   let one = @contract.object_construction_inventory(
-    Int::max(1, fields),
+    Int32::max(1, fields),
     max_name_utf16_units,
   ).unwrap()
   let frame = @shape.collection_construction_extent({
@@ -48,8 +49,8 @@ pub fn unqualified_presence_construction_inventory(
 
 ///|
 pub fn unqualified_presence_retained_extent(
-  fields : Int,
-  instances : Int,
+  fields : Int32,
+  instances : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if fields < 0 || instances < 0 {
     return None
@@ -77,7 +78,7 @@ pub fn unqualified_presence_retained_extent(
 ///|
 /// O(1) wrapper around the original non-null Object; no field copies.
 pub fn from_object_construction_extent(
-  instances : Int,
+  instances : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if instances < 0 {
     return None

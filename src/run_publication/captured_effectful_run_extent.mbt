@@ -3,7 +3,7 @@
 // key vector or text is constructed until the Host funds the returned extent.
 fn capture_value_construction_extent(
   value : @json.CanonicalValue,
-  work : (Int) -> Bool,
+  work : (Int32) -> Bool,
 ) -> @encode.EncodingConstructionGeometry? {
   let writer = @encode.work_construction_census_writer(
     2147483647, 2147483647, 64, work,
@@ -24,11 +24,11 @@ fn capture_value_construction_extent(
 // ordinary issuer still performs its exact plan/Preview identity validation.
 fn capture_plan_construction_extent(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
-) -> (Int, Int, Int)? {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
+) -> (Int32, Int32, Int32)? {
   if wire.length() == 2147483647 || !work(wire.length() + 1) {
     return None
   }
@@ -78,10 +78,10 @@ fn captured_effectful_run_construction_extent(
   dependencies : CapturedEffectDependencyInventory,
   dependency_geometry : @encode.EncodingConstructionGeometry,
   content_generations : Array[BoundContentGeneration],
-  max_body_bytes : Int,
-  max_body_nodes : Int,
-  max_body_depth : Int,
-  work : (Int) -> Bool,
+  max_body_bytes : Int32,
+  max_body_nodes : Int32,
+  max_body_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> CapturedRunConstructionExtent? {
   if plan_names.length() != plan_wires.length() ||
     dependencies.wire.length() > dependency_geometry.bytes ||
@@ -110,11 +110,11 @@ fn captured_effectful_run_construction_extent(
     authoring_extent.nodes.to_int64() +
     dependency_geometry.nodes.to_int64()
   let mut metadata_nodes = nodes
-  let mut depth = Int::max(
+  let mut depth = Int32::max(
     3,
-    Int::max(
+    Int32::max(
       receipt_extent.depth + 1,
-      Int::max(authoring_extent.depth + 2, dependency_geometry.depth + 2),
+      Int32::max(authoring_extent.depth + 2, dependency_geometry.depth + 2),
     ),
   )
   let mut source_work = 0L
@@ -143,8 +143,11 @@ fn captured_effectful_run_construction_extent(
       1L +
       snapshot.fields.length().to_int64()
     fields += snapshot.fields.length().to_int64()
-    max_fields = Int::max(max_fields, snapshot.fields.length())
-    depth = Int::max(depth, Int::max(artifact.depth, snapshot.row_depth) + 3)
+    max_fields = Int32::max(max_fields, snapshot.fields.length())
+    depth = Int32::max(
+      depth,
+      Int32::max(artifact.depth, snapshot.row_depth) + 3,
+    )
     for field in snapshot.fields {
       if !work(1) {
         return None
@@ -169,7 +172,7 @@ fn captured_effectful_run_construction_extent(
       6L * source.holding_cid.length().to_int64()
     nodes += artifact.nodes.to_int64() + 1L
     metadata_nodes += artifact.nodes.to_int64() + 1L
-    depth = Int::max(depth, artifact.depth + 3)
+    depth = Int32::max(depth, artifact.depth + 3)
   }
   for source in local_sources {
     if !work(1) {
@@ -184,7 +187,7 @@ fn captured_effectful_run_construction_extent(
     bytes += capture_map_key_extent(source.effect_id) + value.bytes.to_int64()
     nodes += value.nodes.to_int64()
     metadata_nodes += value.nodes.to_int64()
-    depth = Int::max(depth, value.depth + 3)
+    depth = Int32::max(depth, value.depth + 3)
   }
   for advance in advances {
     if !work(1) {
@@ -196,7 +199,7 @@ fn captured_effectful_run_construction_extent(
     bytes += 1L + value.bytes.to_int64()
     nodes += value.nodes.to_int64()
     metadata_nodes += value.nodes.to_int64()
-    depth = Int::max(depth, value.depth + 3)
+    depth = Int32::max(depth, value.depth + 3)
   }
   for model in models {
     if !work(1) {
@@ -210,7 +213,7 @@ fn captured_effectful_run_construction_extent(
       6L * model.identity.length().to_int64()
     nodes += value.nodes.to_int64() + 1L
     metadata_nodes += value.nodes.to_int64() + 1L
-    depth = Int::max(depth, value.depth + 3)
+    depth = Int32::max(depth, value.depth + 3)
   }
   for index in 0..<preview.member_effect_ids.length() {
     if !work(1) {
@@ -244,7 +247,7 @@ fn captured_effectful_run_construction_extent(
     bytes += capture_map_key_extent(plan_names[index]) + b.to_int64()
     nodes += n.to_int64()
     metadata_nodes += n.to_int64()
-    depth = Int::max(depth, d + 3)
+    depth = Int32::max(depth, d + 3)
   }
   if !content_generations.is_empty() {
     // Generated field name/array and five fixed member keys per observation.
@@ -267,7 +270,7 @@ fn captured_effectful_run_construction_extent(
         bytes += value_extent.bytes.to_int64()
         nodes += value_extent.nodes.to_int64()
         metadata_nodes += value_extent.nodes.to_int64()
-        depth = Int::max(depth, value_extent.depth + 4)
+        depth = Int32::max(depth, value_extent.depth + 4)
       }
     }
   }
@@ -314,11 +317,11 @@ pub fn prepare_original_effectful_capture_plan(
   dependencies : CapturedEffectDependencyInventory,
   dependency_geometry : @encode.EncodingConstructionGeometry,
   content_generations : Array[BoundContentGeneration],
-  max_body_bytes : Int,
-  max_body_nodes : Int,
-  max_body_depth : Int,
-  work : (Int) -> Bool,
-  original_limits? : (Int, Int, Int, Int)? = None,
+  max_body_bytes : Int32,
+  max_body_nodes : Int32,
+  max_body_depth : Int32,
+  work : (Int32) -> Bool,
+  original_limits~ : (Int32, Int32, Int32, Int32)? = None,
 ) -> CapturedRunConstructionPlan? {
   guard captured_effectful_run_construction_extent(
       receipt, snapshots, sources, local_sources, advances, authoring, models, preview,

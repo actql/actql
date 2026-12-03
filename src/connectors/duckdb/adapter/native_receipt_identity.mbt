@@ -11,12 +11,12 @@ pub(all) enum NativeReceiptIdentityIssue {
 ///|
 priv struct ReceiptDigest {
   order : @execution.RowWireOrder
-  columns : Int
+  columns : Int32
   cid : String
-  bytes : Int
-  nodes : Int
-  rows : Int
-  work : Int
+  bytes : Int32
+  nodes : Int32
+  rows : Int32
+  work : Int32
 }
 
 ///|
@@ -94,8 +94,8 @@ fn hash_native_receipt(
 pub fn identify_native_receipts(
   value : NativeReceiving,
   limits : @execution.RowWireLimits,
-  max_received_rows : Int,
-  max_received_bytes : Int,
+  max_received_rows : Int32,
+  max_received_bytes : Int32,
 ) -> Result[NativeReceiptIdentities, NativeReceiptIdentityIssue] {
   if !(value.phase is Received) {
     abort_native_receiving(value)
@@ -114,8 +114,8 @@ pub fn identify_native_receipts(
 fn identify_native_receipts_impl(
   value : NativeReceiving,
   limits : @execution.RowWireLimits,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
 ) -> Result[NativeReceiptIdentities, NativeReceiptIdentityIssue] {
   if limits.max_columns < 0 ||
     limits.max_order_work < 0 ||
@@ -188,7 +188,7 @@ fn receipt_digest(
 pub fn native_receipt_digest(
   receipts : NativeReceiptIdentities,
   role : NativeReceiptRole,
-) -> (String, Int, Int, Int) {
+) -> (String, Int32, Int32, Int32) {
   let digest = receipt_digest(receipts, role)
   (digest.cid, digest.bytes, digest.nodes, digest.rows)
 }
@@ -197,7 +197,7 @@ pub fn native_receipt_digest(
 pub fn native_receipt_field(
   receipts : NativeReceiptIdentities,
   role : NativeReceiptRole,
-  index : Int,
+  index : Int32,
 ) -> String? {
   let digest = receipt_digest(receipts, role)
   if index < 0 || index >= digest.columns {
@@ -210,6 +210,6 @@ pub fn native_receipt_field(
 pub fn native_receipt_field_count(
   receipts : NativeReceiptIdentities,
   role : NativeReceiptRole,
-) -> Int {
+) -> Int32 {
   receipt_digest(receipts, role).columns
 }

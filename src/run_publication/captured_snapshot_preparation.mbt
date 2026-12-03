@@ -4,11 +4,11 @@ priv enum CapturedSnapshotPhase {
   Decode(@decode.Admission)
   Canonical(@json.CursorAdmission)
   Emit(@json.CanonicalEmit)
-  Compare(String, Int)
+  Compare(String, Int32)
   Fields
   Sort(@sort.Sort)
-  Unique(Int, Int)
-  Rows(Int, Int, Int)
+  Unique(Int32, Int32)
+  Rows(Int32, Int32, Int32)
   Hash(@json.CanonicalEmit)
   Done
 }
@@ -21,25 +21,50 @@ struct CapturedResultSnapshotPreparation {
   name : String
   definition : PublicationContract
   artifact : PublicationContract
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_workspace : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_workspace : Int32
   mut wire : String?
-  mut source_fields : Array[String]?
+  mut source_fields : SnapshotFieldOriginal?
   mut rows : @json.CanonicalValue?
   fields : Array[String]
   keys : Array[Array[String]]
   mut sorted : @sort.Sort?
   mut writer : @encode.Writer?
   mut phase : CapturedSnapshotPhase
-  mut field : Int
-  mut live : Int
-  mut peak : Int
+  mut field : Int32
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
-  mut row_wire_bytes : Int
-  mut row_nodes : Int
-  mut row_depth : Int
+  mut row_wire_bytes : Int32
+  mut row_nodes : Int32
+  mut row_depth : Int32
+}
+
+///|
+priv enum SnapshotFieldOriginal {
+  FieldArray(Array[String])
+  FieldView(ArrayView[String])
+}
+
+///|
+fn SnapshotFieldOriginal::length(self : SnapshotFieldOriginal) -> Int32 {
+  match self {
+    FieldArray(fields) => fields.length()
+    FieldView(fields) => fields.length()
+  }
+}
+
+///|
+fn SnapshotFieldOriginal::at(
+  self : SnapshotFieldOriginal,
+  index : Int32,
+) -> String {
+  match self {
+    FieldArray(fields) => fields[index]
+    FieldView(fields) => fields[index]
+  }
 }
 
 ///|
@@ -48,10 +73,33 @@ pub fn start_captured_result_snapshot(
   artifact : PublicationContract,
   rows_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
+) -> Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue] {
+  start_captured_result_snapshot_selected(
+    definition,
+    artifact,
+    rows_wire,
+    FieldArray(fields),
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    max_workspace,
+  )
+}
+
+///|
+fn start_captured_result_snapshot_selected(
+  definition : PublicationContract,
+  artifact : PublicationContract,
+  rows_wire : String,
+  fields : SnapshotFieldOriginal,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue] {
   if definition.name != "result_definition" ||
     artifact.name != "result_artifact" {
@@ -114,10 +162,10 @@ fn start_captured_snapshot_value_check(
   artifact : PublicationContract,
   rows : @json.CanonicalValue,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue] {
   if definition.name != "result_definition" ||
     artifact.name != "result_artifact" {
@@ -145,7 +193,7 @@ fn start_captured_snapshot_value_check(
     max_depth,
     max_workspace,
     wire: None,
-    source_fields: Some(fields),
+    source_fields: Some(FieldArray(fields)),
     rows: Some(rows),
     fields: [],
     keys: [],
@@ -165,13 +213,13 @@ fn start_captured_snapshot_value_check(
 ///|
 fn CapturedResultSnapshotPreparation::reserve(
   self : CapturedResultSnapshotPreparation,
-  count : Int,
+  count : Int32,
 ) -> Result[Unit, CapturedRunIssuanceIssue] {
   if count < 0 || count > self.max_workspace - self.live {
     return Err(CaptureIssuanceEncoding)
   }
   self.live += count
-  self.peak = Int::max(self.peak, self.live)
+  self.peak = Int32::max(self.peak, self.live)
   Ok(())
 }
 
@@ -277,7 +325,7 @@ fn CapturedResultSnapshotPreparation::step(
           self.source_fields = None
           self.phase = Sort(sort)
         } else {
-          let field = fields[self.field]
+          let field = fields.at(self.field)
           guard !field.is_empty() &&
             @canonical.normalize_nfc_lf(field) is Ok(normalized) else {
             return Err(CaptureIssuanceInvalidFields(self.name))
@@ -393,8 +441,8 @@ fn CapturedResultSnapshotPreparation::step(
 ///|
 pub fn CapturedResultSnapshotPreparation::advance(
   self : CapturedResultSnapshotPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CapturedRunIssuanceIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CapturedRunIssuanceIssue] {
   if self.closed || quantum < 1 {
     return Err(CaptureIssuanceEncoding)
   }

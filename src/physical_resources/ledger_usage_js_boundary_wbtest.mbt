@@ -11,17 +11,14 @@ extern "js" fn usage_boundary_url() -> String =
   #|() => import.meta.url
 
 ///|
-/// The actual Core-created Array[Int64] crosses directly to the real Host
+/// The actual Core-created FixedArray[Int64] crosses directly to the real Host
 /// adapter. The one runtime callback returns that SAME array without copying,
 /// padding, JSON admission or another MoonBit namespace. No provider runs.
-// Keep this exact current bridge Array ABI under test; a FixedArray copy
-// would weaken the original-object identity assertion below.
-#warnings("-deprecated")
 extern "js" fn usage_boundary_observe(
   loader : UsageBoundaryLoader,
-  values : Array[Int64],
+  values : FixedArray[Int64],
   pending : Bool,
-  phase : Int,
+  phase : Int32,
 ) -> Bool =
   #|(loader,values,pending,phase) => {
   #|  const assert=loader('node:assert/strict');
@@ -49,7 +46,7 @@ extern "js" fn usage_boundary_observe(
 fn usage_boundary_check(
   loader : UsageBoundaryLoader,
   ledger : Ledger,
-  phase : Int,
+  phase : Int32,
 ) -> Unit raise {
   let usage = ledger_usage(ledger)
   assert_true(

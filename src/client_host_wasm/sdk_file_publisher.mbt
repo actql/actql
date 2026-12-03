@@ -3,9 +3,9 @@ fn install_file_preflight_publisher(
   value : Instance,
   child : StoredPublisher,
   file : StoredFilePublicationPreflight,
-  current_configuration : Int,
+  current_configuration : Int32,
   current : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard file.prepared is Some(preflight) &&
     value.physical_starts.get(file.start) is Some(start) &&
     value.runs.get(start.run) is Some(run) &&
@@ -50,7 +50,7 @@ fn install_file_preflight_publisher(
 ///|
 fn file_request_publisher_still_held(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   child : StoredPublisher,
   parent : StoredPublicationPreflight,
   file : StoredFilePublicationPreflight,
@@ -75,14 +75,14 @@ fn file_request_publisher_still_held(
 ///|
 fn authorize_file_preflight_request(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   child : StoredPublisher,
   parent : StoredPublicationPreflight,
   file : StoredFilePublicationPreflight,
   port : @publication.PublicationPublisherPort,
-  current_configuration : Int,
+  current_configuration : Int32,
   current : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if file.request_failure is Some(code) {
     return code
   }
@@ -99,7 +99,7 @@ fn authorize_file_preflight_request(
     value,
     file,
     (_, _, _, _, original, snapshot, locator, recheck) => {
-      fn check() -> Result[Unit, Int] {
+      fn check() -> Result[Unit, Int32] {
         if !file_request_publisher_still_held(
             value, handle, child, parent, file, port,
           ) {
@@ -189,7 +189,7 @@ fn authorize_file_preflight_request(
 ///|
 fn file_has_finished_capture(
   value : Instance,
-  scope : Int,
+  scope : Int32,
   file : StoredFilePublicationPreflight,
 ) -> Bool {
   value.publications
@@ -209,7 +209,7 @@ fn file_has_finished_capture(
 fn file_publication_request_current(
   value : Instance,
   work : StoredSDKFileCaptureWork,
-) -> Int {
+) -> Int32 {
   for preflight_handle, parent in value.publication_preflights {
     if parent.origin is FilePublicationPreflight(file) &&
       physical_equal(file.work, work) {
@@ -253,7 +253,7 @@ fn file_publication_request_current(
 fn sdk_file_publisher_capture_matches(
   value : Instance,
   record : StoredPublication,
-  publisher : Int,
+  publisher : Int32,
   child : StoredPublisher,
   parent : StoredPublicationPreflight,
   file : StoredFilePublicationPreflight,
@@ -276,14 +276,14 @@ fn sdk_file_publisher_capture_matches(
 fn authorize_sdk_file_commit(
   value : Instance,
   record : StoredPublication,
-  publisher : Int,
+  publisher : Int32,
   child : StoredPublisher,
   parent : StoredPublicationPreflight,
   file : StoredFilePublicationPreflight,
   port : @publication.PublicationPublisherPort,
-  current_configuration : Int,
+  current_configuration : Int32,
   current : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard file.prepared is Some(preflight) &&
     sdk_file_publisher_capture_matches(
       value, record, publisher, child, parent, file, port,
@@ -305,7 +305,7 @@ fn authorize_sdk_file_commit(
     locator,
     read,
   ) => {
-    fn check() -> Result[Unit, Int] {
+    fn check() -> Result[Unit, Int32] {
       if !sdk_file_publisher_capture_matches(
           value, record, publisher, child, parent, file, port,
         ) ||
@@ -368,15 +368,15 @@ fn authorize_sdk_file_commit(
 fn authorize_sdk_file_observed_index(
   value : Instance,
   record : StoredPublication,
-  publisher : Int,
+  publisher : Int32,
   child : StoredPublisher,
   parent : StoredPublicationPreflight,
   file : StoredFilePublicationPreflight,
   port : @publication.PublicationPublisherPort,
-  current_configuration : Int,
+  current_configuration : Int32,
   observed : @publication.PublicationContract,
-  file_state? : (Int, @host.ClientSavedRunStateUpdate)? = None,
-) -> Int {
+  file_state~ : (Int32, @host.ClientSavedRunStateUpdate)? = None,
+) -> Int32 {
   guard record.observation is Some(ObservedStored(_, stored_attempt, stored)) &&
     physical_equal(stored, observed) &&
     record.observation_publisher == Some(publisher) &&

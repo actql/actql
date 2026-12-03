@@ -8,7 +8,7 @@ priv enum LocalProjectMockEffectReader {
 
 ///|
 priv struct LocalProjectMockEffectSourceInput {
-  _retained_coordinates : (Int, Int, Int)
+  _retained_coordinates : (Int32, Int32, Int32)
   _retained_source : LocalProjectMockSourceDeclaration
   _retained_input : @local_values.ClientInstalledEffectSourceInput
   _retained_reader : LocalProjectMockEffectReader

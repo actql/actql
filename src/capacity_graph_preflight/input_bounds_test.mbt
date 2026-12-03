@@ -252,9 +252,9 @@ fn graph_proof(
   law : String,
   value : Int64,
   derivation : String,
-  reference? : String = "checked-step:0",
-  unit? : String = "rows",
-  inputs? : Array[String] = [],
+  reference~ : String = "checked-step:0",
+  unit~ : String = "rows",
+  inputs~ : Array[String] = [],
 ) -> @wire.ProgramProofClaim {
   let body = "{\"inputs\":" +
     cid_array(inputs) +
@@ -297,7 +297,7 @@ fn graph_proof(
 }
 
 ///|
-fn cid_array(ids : Array[String], unique? : Bool = false) -> String {
+fn cid_array(ids : Array[String], unique~ : Bool = false) -> String {
   let ordered : Array[String] = []
   for id in ids {
     if unique && ordered.contains(id) {

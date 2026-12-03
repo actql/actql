@@ -6,28 +6,35 @@ priv enum ProtocolSchemaRule {
   AnyRule
   NullRule
   BoolRule(Bool?)
-  StringRule(String?, Array[String], Int, Int)
-  StringCeilingRule(Int)
-  ObjectCeilingRule(Int)
+  StringRule(String?, Array[String], Int32, Int32)
+  StringCeilingRule(Int32)
+  ObjectCeilingRule(Int32)
   NumberRule
   IntegerRule(Int64?, Int64?)
-  ArrayRule(Int, Int, Bool, Int)
-  ContainsRule(Int)
-  TupleRule(Array[Int])
-  ObjectRule(Array[(String, Int)], Array[String], Int, Int, String?, Int)
-  OneOfRule(Array[Int])
-  AnyOfRule(Array[Int])
-  AllOfRule(Array[Int])
-  NotRule(Int)
-  ConditionalRule(Int, Int, Int)
+  ArrayRule(Int32, Int32, Bool, Int32)
+  ContainsRule(Int32)
+  TupleRule(Array[Int32])
+  ObjectRule(
+    Array[(String, Int32)],
+    Array[String],
+    Int32,
+    Int32,
+    String?,
+    Int32,
+  )
+  OneOfRule(Array[Int32])
+  AnyOfRule(Array[Int32])
+  AllOfRule(Array[Int32])
+  NotRule(Int32)
+  ConditionalRule(Int32, Int32, Int32)
 }
 
 ///|
 priv struct ProtocolValidationBudget {
-  mut remaining : Int
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  mut remaining : Int32
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -38,7 +45,7 @@ fn protocol_any_rule() -> ProtocolSchemaRule {
 ///|
 /// JSON Schema lengths count Unicode scalar values. Admitted canonical text
 /// already excludes unpaired surrogates; do not count a pair as two cells.
-fn protocol_scalar_length(text : String) -> Int {
+fn protocol_scalar_length(text : String) -> Int32 {
   let mut count = 0
   let mut i = 0
   while i < text.length() {
@@ -66,8 +73,8 @@ fn protocol_bool_rule(exact : Bool?) -> ProtocolSchemaRule {
 fn protocol_string_rule(
   exact : String?,
   choices : Array[String],
-  pattern : Int,
-  min_length : Int,
+  pattern : Int32,
+  min_length : Int32,
 ) -> ProtocolSchemaRule {
   StringRule(exact, choices, pattern, min_length)
 }
@@ -87,10 +94,10 @@ fn protocol_number_rule() -> ProtocolSchemaRule {
 
 ///|
 fn protocol_array_rule(
-  items : Int,
-  min_items : Int,
+  items : Int32,
+  min_items : Int32,
   unique : Bool,
-  max_items : Int,
+  max_items : Int32,
 ) -> ProtocolSchemaRule {
   ArrayRule(items, min_items, unique, max_items)
 }
@@ -98,17 +105,17 @@ fn protocol_array_rule(
 ///|
 // Exact positional schemas borrow the existing immutable rule table. They
 // neither copy the input array nor grant authority to a decoded resource state.
-fn protocol_tuple_rule(items : Array[Int]) -> ProtocolSchemaRule {
+fn protocol_tuple_rule(items : Array[Int32]) -> ProtocolSchemaRule {
   TupleRule(items)
 }
 
 ///|
 /// `additional` is -2 for allowed, -1 for rejected, or a schema index.
 fn protocol_object_rule(
-  properties : Array[(String, Int)],
+  properties : Array[(String, Int32)],
   required : Array[String],
-  additional : Int,
-  min_properties : Int,
+  additional : Int32,
+  min_properties : Int32,
   forbidden_property_prefix : String?,
 ) -> ProtocolSchemaRule {
   ObjectRule(
@@ -119,12 +126,12 @@ fn protocol_object_rule(
 
 ///|
 fn protocol_named_object_rule(
-  properties : Array[(String, Int)],
+  properties : Array[(String, Int32)],
   required : Array[String],
-  additional : Int,
-  min_properties : Int,
+  additional : Int32,
+  min_properties : Int32,
   forbidden_property_prefix : String?,
-  property_name_pattern : Int,
+  property_name_pattern : Int32,
 ) -> ProtocolSchemaRule {
   ObjectRule(
     properties, required, additional, min_properties, forbidden_property_prefix,
@@ -133,12 +140,12 @@ fn protocol_named_object_rule(
 }
 
 ///|
-fn protocol_one_of_rule(alternatives : Array[Int]) -> ProtocolSchemaRule {
+fn protocol_one_of_rule(alternatives : Array[Int32]) -> ProtocolSchemaRule {
   OneOfRule(alternatives)
 }
 
 ///|
-fn version_token_char(unit : Int) -> Bool {
+fn version_token_char(unit : Int32) -> Bool {
   (unit >= 48 && unit <= 57) ||
   (unit >= 65 && unit <= 90) ||
   (unit >= 97 && unit <= 122) ||
@@ -169,7 +176,7 @@ fn valid_version_token(value : String) -> Bool {
 }
 
 ///|
-fn protocol_string_pattern(value : String, pattern : Int) -> Bool {
+fn protocol_string_pattern(value : String, pattern : Int32) -> Bool {
   match pattern {
     0 => true
     1 => valid_contract_cid(value)
@@ -298,9 +305,9 @@ fn protocol_string_pattern(value : String, pattern : Int) -> Bool {
 
 ///|
 fn protocol_property_schema(
-  properties : Array[(String, Int)],
+  properties : Array[(String, Int32)],
   name : String,
-) -> Int? {
+) -> Int32? {
   for (key, value) in properties {
     if key == name {
       return Some(value)
@@ -361,7 +368,7 @@ fn protocol_unique_string_array(
 ///|
 fn validate_protocol_node(
   value : @json.CanonicalValue,
-  index : Int,
+  index : Int32,
   nodes : Array[ProtocolSchemaRule],
   budget : ProtocolValidationBudget,
 ) -> Bool {
@@ -390,9 +397,9 @@ fn validate_generated_protocol_shape(
   name : String,
   value : @json.CanonicalValue,
   complete : Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard generated_protocol_schema_root(name, complete) is Some(root) else {
     return false
@@ -422,9 +429,9 @@ fn validate_generated_protocol_shape(
 /// structural field names and the complete wire must already be canonical.
 pub fn parse_effect_preview_shape(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@json.CanonicalValue, PublicationContractIssue] {
   let value = match
     parse_contract_wire(
@@ -448,9 +455,9 @@ pub fn parse_effect_preview_shape(
 fn check_effect_preview_shape_original(
   wire : String,
   value : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@json.CanonicalValue, PublicationContractIssue] {
   let canonical = @json.stringify_value(
     value, max_wire_bytes, max_nodes, max_depth,
@@ -474,9 +481,9 @@ fn check_effect_preview_shape_original(
 /// Ordering must not normalize the values whose identities will be sealed.
 pub fn canonical_effect_preview_draft_wire(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, PublicationContractIssue] {
   let value = match
     parse_contract_wire(
@@ -508,9 +515,9 @@ pub fn canonical_effect_preview_draft_wire(
 /// Provider result/error data remains exact inside the closed outer shape.
 pub fn parse_effect_outcome_shape(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@json.CanonicalValue, PublicationContractIssue] {
   let value = match
     parse_contract_wire(
@@ -545,9 +552,9 @@ pub fn parse_effect_outcome_shape(
 // Current public validation cannot select this private compatibility path.
 fn validate_historical_run_state_shape(
   value : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard generated_protocol_schema_root("run_state", true) is Some(root) else {
     return false

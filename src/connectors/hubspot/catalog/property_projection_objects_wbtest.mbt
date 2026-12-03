@@ -50,8 +50,8 @@ test "Observed property projection counts objects while full JSON admission coun
   )
   let parsed = property_response_observed_construction(
     geometry,
-    Int::min(geometry.node_upper, limits.max_nodes),
-    Int::min(geometry.depth_upper, limits.max_depth),
+    Int32::min(geometry.node_upper, limits.max_nodes),
+    Int32::min(geometry.depth_upper, limits.max_depth),
   ).unwrap()
   assert_true(
     execution >= @execution.preparation_representation_cost(parsed).unwrap(),

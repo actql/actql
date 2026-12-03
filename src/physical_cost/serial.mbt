@@ -2,36 +2,39 @@
 /// An estimate for a disjoint group of physical work slots. Slots are local
 /// accounting addresses, never canonical occurrences or evidence identities.
 pub(all) struct SerialEstimateLine {
-  work_slots : Array[Int]
+  work_slots : Array[Int32]
   milliseconds : Int64?
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DurationEstimate {
   Complete(Int64)
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub enum CostIssue {
   InvalidLimit
   PlanningLimit
-  EmptyCoverage(Int)
-  InvalidSlot(Int, Int)
-  DuplicateSlot(Int)
-  NegativeDuration(Int)
+  EmptyCoverage(Int32)
+  InvalidSlot(Int32, Int32)
+  DuplicateSlot(Int32)
+  NegativeDuration(Int32)
   DurationOverflow
   InvalidPreference
-} derive(Eq, Debug)
+}
 
 ///|
 /// A cost decision is NOT semantic admission, a reservation or a dispatch token.
+#derive(Eq, Debug)
 pub enum CostChoice {
   NoCandidates
-  EstimatedFastest(Int, Int64)
-  HostPreferred(Int)
+  EstimatedFastest(Int32, Int64)
+  HostPreferred(Int32)
   Deferred
-} derive(Eq, Debug)
+}
 
 ///|
 /// Compose estimates for serial work, with no overlap/streaming assumed.
@@ -41,9 +44,9 @@ pub enum CostChoice {
 /// Missing slots or missing durations make the total unknown, not zero.
 /// Invalid estimates do not imply that the corresponding capability is absent.
 pub fn assess_serial(
-  required_work : Int,
+  required_work : Int32,
   lines : Array[SerialEstimateLine],
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[DurationEstimate, CostIssue] {
   if required_work < 0 || max_entries < 0 {
     return Err(InvalidLimit)
@@ -53,7 +56,7 @@ pub fn assess_serial(
     return Err(PlanningLimit)
   }
   let mut remaining = max_entries - required_work - lines.length()
-  let seen : Map[Int, Bool] = Map([])
+  let seen : Map[Int32, Bool] = Map([])
   let mut total = 0L
   let mut unknown = false
   for i = 0; i < lines.length(); i = i + 1 {
@@ -105,8 +108,8 @@ pub fn assess_serial(
 /// No I/O, acquisition, fallback execution, or resource reservation occurs here.
 pub fn choose_serial(
   estimates : Array[DurationEstimate],
-  host_priority : Array[Int]?,
-  max_entries : Int,
+  host_priority : Array[Int32]?,
+  max_entries : Int32,
 ) -> Result[CostChoice, CostIssue] {
   if max_entries < 0 {
     return Err(InvalidLimit)
@@ -122,7 +125,7 @@ pub fn choose_serial(
       if order.length() != estimates.length() {
         return Err(InvalidPreference)
       }
-      let seen : Map[Int, Bool] = Map([])
+      let seen : Map[Int32, Bool] = Map([])
       for index in order {
         if index < 0 || index >= estimates.length() || seen.contains(index) {
           return Err(InvalidPreference)

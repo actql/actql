@@ -1,25 +1,28 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct SearchOptions {
-  from : Int
+  from : Int32
   multiline : Bool
   dot_all : Bool
-  max_entries : Int
-} derive(Eq, Debug)
+  max_entries : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SearchIssue {
   InvalidSearchOptions
-  MalformedInput(Int)
+  MalformedInput(Int32)
   SearchWorkspaceLimit
   SearchCancelled
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bounds index the original admitted UTF-16 String.
+#derive(Eq, Debug)
 pub(all) struct Span {
-  start : Int
-  end : Int
-} derive(Eq, Debug)
+  start : Int32
+  end : Int32
+}
 
 ///|
 struct Match {
@@ -33,7 +36,7 @@ pub fn match_span(value : Match) -> Span {
 }
 
 ///|
-pub fn capture_span(value : Match, capture : Int) -> Span? {
+pub fn capture_span(value : Match, capture : Int32) -> Span? {
   if capture == 0 {
     return Some(value.span)
   }
@@ -45,32 +48,32 @@ pub fn capture_span(value : Match, capture : Int) -> Span? {
 
 ///|
 priv enum Task {
-  Apply(Int)
-  SequenceAt(Int, Int)
-  BranchAt(Int, Int)
-  RepeatAt(Int, Int64)
-  EndCapture(Int, Int)
-  ClassAt(Int, Int, Int, Int)
+  Apply(Int32)
+  SequenceAt(Int32, Int32)
+  BranchAt(Int32, Int32)
+  RepeatAt(Int32, Int64)
+  EndCapture(Int32, Int32)
+  ClassAt(Int32, Int32, Int32, Int32)
 }
 
 ///|
 priv struct Continuation {
   task : Task
-  next : Int
+  next : Int32
 }
 
 ///|
 priv struct Choice {
-  position : Int
-  continuation : Int
-  mark : Int
+  position : Int32
+  continuation : Int32
+  mark : Int32
 }
 
 ///|
 priv struct Mark {
-  index : Int
+  index : Int32
   span : Span
-  previous : Int
+  previous : Int32
 }
 
 ///|
@@ -93,13 +96,13 @@ struct Search {
   mut choices : Array[Choice]
   mut marks : Array[Mark]
   mut captures : Array[Span?]
-  mut continuation_count : Int
-  mut choice_count : Int
-  mut mark_count : Int
-  mut start : Int
-  mut position : Int
-  mut continuation : Int
-  mut mark : Int
+  mut continuation_count : Int32
+  mut choice_count : Int32
+  mut mark_count : Int32
+  mut start : Int32
+  mut position : Int32
+  mut continuation : Int32
+  mut mark : Int32
   mut phase : SearchPhase
 }
 
@@ -214,7 +217,7 @@ fn reserve_entry(search : Search) -> Unit raise SearchStop {
 fn[T] store_entry(
   search : Search,
   entries : Array[T],
-  index : Int,
+  index : Int32,
   entry : T,
 ) -> Unit raise SearchStop {
   if index == entries.length() {
@@ -226,7 +229,11 @@ fn[T] store_entry(
 }
 
 ///|
-fn push_task(search : Search, task : Task, next : Int) -> Int raise SearchStop {
+fn push_task(
+  search : Search,
+  task : Task,
+  next : Int32,
+) -> Int32 raise SearchStop {
   let index = search.continuation_count
   store_entry(search, search.continuations, index, { task, next, })
   search.continuation_count += 1
@@ -239,7 +246,7 @@ fn prepend(search : Search, task : Task) -> Unit raise SearchStop {
 }
 
 ///|
-fn save_choice(search : Search, continuation : Int) -> Unit raise SearchStop {
+fn save_choice(search : Search, continuation : Int32) -> Unit raise SearchStop {
   store_entry(search, search.choices, search.choice_count, {
     position: search.position,
     continuation,
@@ -249,7 +256,7 @@ fn save_choice(search : Search, continuation : Int) -> Unit raise SearchStop {
 }
 
 ///|
-fn search_scalar(text : String, at : Int) -> (Int, Int) raise SearchStop {
+fn search_scalar(text : String, at : Int32) -> (Int32, Int32) raise SearchStop {
   let unit = text[at].to_int()
   if unit >= 0xd800 && unit <= 0xdbff {
     guard text.get(at + 1) is Some(low) else {
@@ -268,7 +275,7 @@ fn search_scalar(text : String, at : Int) -> (Int, Int) raise SearchStop {
 }
 
 ///|
-fn search_escape(escape : String, point : Int) -> Bool {
+fn search_escape(escape : String, point : Int32) -> Bool {
   let digit = point >= 48 && point <= 57
   let word = digit ||
     point == 95 ||
@@ -331,8 +338,8 @@ fn miss(search : Search) -> SearchPoll raise SearchStop {
 ///|
 fn choose_branch(
   search : Search,
-  node : Int,
-  branch : Int,
+  node : Int32,
+  branch : Int32,
 ) -> Unit raise SearchStop {
   guard search.pattern.entries[node].node is Alternation(branches) else {
     abort("Non-alternation in regex branch continuation")
@@ -351,7 +358,7 @@ fn choose_branch(
 ///|
 fn repeat_at(
   search : Search,
-  node : Int,
+  node : Int32,
   count : Int64,
 ) -> SearchPoll raise SearchStop {
   guard search.pattern.entries[node].node is Repeat(minimum, maximum, child) else {
@@ -377,10 +384,10 @@ fn repeat_at(
 ///|
 fn class_at(
   search : Search,
-  node : Int,
-  item : Int,
-  point : Int,
-  next : Int,
+  node : Int32,
+  item : Int32,
+  point : Int32,
+  next : Int32,
 ) -> SearchPoll raise SearchStop {
   guard search.pattern.entries[node].node is CharacterClass(negative, items) else {
     abort("Non-class in regex class continuation")
@@ -407,7 +414,7 @@ fn class_at(
 }
 
 ///|
-fn apply_node(search : Search, index : Int) -> SearchPoll raise SearchStop {
+fn apply_node(search : Search, index : Int32) -> SearchPoll raise SearchStop {
   let at = search.position
   let node = search.pattern.entries[index].node
   match node {

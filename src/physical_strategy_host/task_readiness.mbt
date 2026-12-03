@@ -4,9 +4,9 @@
 /// from equal payload bytes. This projection grants no execution or input read.
 pub fn next_dependency_ready_task(
   graph : CheckedDAG,
-  completed : (Int) -> Bool,
-  first_task? : Int = 0,
-) -> Int? {
+  completed : (Int32) -> Bool,
+  first_task~ : Int32 = 0,
+) -> Int32? {
   if first_task < 0 || first_task >= graph.owners_count() {
     return None
   }
@@ -22,8 +22,8 @@ pub fn next_dependency_ready_task(
 // Shared by scheduling and pre-work control. The caller owns completion.
 fn dependency_task_ready(
   graph : CheckedDAG,
-  completed : (Int) -> Bool,
-  task : Int,
+  completed : (Int32) -> Bool,
+  task : Int32,
 ) -> Bool {
   let mut ready = true
   for edge in graph.data_iter() {

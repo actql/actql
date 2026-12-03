@@ -1,37 +1,39 @@
 ///|
+#derive(Eq)
 priv enum Phase {
   Initialize
   PrepareRun
   MergeRun
   Finished
-} derive(Eq)
+}
 
 ///|
 struct Sort {
   keys : Array[Array[String]]
-  validation_arity : Int?
-  mut source : Array[Int]
-  mut target : Array[Int]
+  validation_arity : Int32?
+  mut source : Array[Int32]
+  mut target : Array[Int32]
   mut phase : Phase
-  mut index : Int
-  mut width : Int
-  mut start : Int
-  mut middle : Int
-  mut end : Int
-  mut left : Int
-  mut right : Int
-  mut output : Int
-  mut comparison_component : Int
-  mut comparison_offset : Int
+  mut index : Int32
+  mut width : Int32
+  mut start : Int32
+  mut middle : Int32
+  mut end : Int32
+  mut left : Int32
+  mut right : Int32
+  mut output : Int32
+  mut comparison_component : Int32
+  mut comparison_offset : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   InvalidKey
   WorkspaceLimit
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum Poll {
@@ -40,7 +42,7 @@ pub enum Poll {
 }
 
 ///|
-fn checked_multiply(left : Int, right : Int) -> Int? {
+fn checked_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -53,7 +55,7 @@ fn checked_multiply(left : Int, right : Int) -> Int? {
 /// prepare_deferred so validation advances within the supplied work quantum.
 pub fn prepare(
   keys : Array[Array[String]],
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
 ) -> Result[Sort, Issue] {
   if max_workspace_slots < 0 {
     return Err(InvalidLimits)
@@ -71,7 +73,7 @@ pub fn prepare(
 /// never preparation alone, establishes a valid sorted index.
 pub fn prepare_deferred(
   keys : Array[Array[String]],
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
 ) -> Result[Sort, Issue] {
   if max_workspace_slots < 0 {
     return Err(InvalidLimits)
@@ -86,8 +88,8 @@ pub fn prepare_deferred(
 ///|
 fn prepare_sort(
   keys : Array[Array[String]],
-  max_workspace_slots : Int,
-  validation_arity : Int?,
+  max_workspace_slots : Int32,
+  validation_arity : Int32?,
 ) -> Result[Sort, Issue] {
   guard checked_multiply(keys.length(), 2) is Some(required) else {
     return Err(WorkspaceLimit)
@@ -115,7 +117,7 @@ fn prepare_sort(
 }
 
 ///|
-pub fn advance(value : Sort, quantum : Int) -> Result[Poll, Issue] {
+pub fn advance(value : Sort, quantum : Int32) -> Result[Poll, Issue] {
   if quantum < 1 {
     return Err(InvalidLimits)
   }
@@ -170,9 +172,9 @@ pub fn advance(value : Sort, quantum : Int) -> Result[Poll, Issue] {
           continue
         }
         value.middle = value.start +
-          Int::min(value.width, value.source.length() - value.start)
+          Int32::min(value.width, value.source.length() - value.start)
         value.end = value.middle +
-          Int::min(value.width, value.source.length() - value.middle)
+          Int32::min(value.width, value.source.length() - value.middle)
         value.left = value.start
         value.right = value.middle
         value.output = value.start
@@ -240,7 +242,7 @@ pub fn advance(value : Sort, quantum : Int) -> Result[Poll, Issue] {
 }
 
 ///|
-pub fn count(value : Sort) -> Int {
+pub fn count(value : Sort) -> Int32 {
   if value.phase == Finished {
     value.source.length()
   } else {
@@ -249,7 +251,7 @@ pub fn count(value : Sort) -> Int {
 }
 
 ///|
-pub fn index_at(value : Sort, index : Int) -> Int? {
+pub fn index_at(value : Sort, index : Int32) -> Int32? {
   if value.phase != Finished {
     None
   } else {
@@ -258,7 +260,11 @@ pub fn index_at(value : Sort, index : Int) -> Int? {
 }
 
 ///|
-pub fn key_component_at(value : Sort, index : Int, component : Int) -> String? {
+pub fn key_component_at(
+  value : Sort,
+  index : Int32,
+  component : Int32,
+) -> String? {
   guard value.phase == Finished &&
     value.source.get(index) is Some(source) &&
     value.keys.get(source) is Some(key) else {

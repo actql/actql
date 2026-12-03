@@ -1,18 +1,18 @@
 ///|
-fn dependency_test_id(index : Int) -> String {
+fn dependency_test_id(index : Int32) -> String {
   let hash = @sha.text_hex(index.to_string()).unwrap()
   "sha256:" + hash
 }
 
 ///|
-fn dependency_test_ref(index : Int) -> CapturedEffectDependencyReference {
+fn dependency_test_ref(index : Int32) -> CapturedEffectDependencyReference {
   { kind: "fixture", identity: dependency_test_id(index), }
 }
 
 ///|
 fn dependency_test_node(
-  index : Int,
-  children : Array[Int],
+  index : Int32,
+  children : Array[Int32],
 ) -> CapturedEffectDependencyNode {
   {
     kind: "fixture",

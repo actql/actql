@@ -1,5 +1,5 @@
 ///|
-fn decode_phase_request(identity : String, attempt : Int) -> DispatchRequest {
+fn decode_phase_request(identity : String, attempt : Int32) -> DispatchRequest {
   let cid = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   prepare_dispatch_request(
     "coordinator-a", cid, "task-a", attempt, identity, "site-a", 1, cid, "local",

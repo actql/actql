@@ -2,10 +2,11 @@
 /// Locator and revision of a single accepted cancellation in the original
 /// Journal. A candidate head carries neither a commit acknowledgement nor a
 /// current Run permission.
+#derive(Eq, Debug)
 pub struct ClientAcceptedCancellationHead {
   record_key : String
   observed_revision : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn decode_client_accepted_cancellation_head(
@@ -163,7 +164,7 @@ struct ClientLegacyCancellationHeads {
 
 ///|
 pub fn[E] read_client_legacy_cancellation_heads(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   fund : (Int64, Int64, Int64) -> Result[Unit, E],

@@ -12,8 +12,8 @@ fn seal_preparation_test_complete() -> String {
 ///|
 fn seal_preparation_test_finish(
   preparation : PublicationSealPreparation,
-  quantum : Int,
-) -> Result[(PublicationContract, Int), PublicationContractIssue] raise {
+  quantum : Int32,
+) -> Result[(PublicationContract, Int32), PublicationContractIssue] raise {
   let mut work = 0
   for _ in 0..<10000 {
     match preparation.advance(quantum) {

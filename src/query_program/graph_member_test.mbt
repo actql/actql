@@ -15,7 +15,7 @@ test "Graph member spelling binds to the independently checked projection" {
       "SELECT a.id AS id, a.payload.score AS score", "SELECT a.id AS id, a.payload.SCORE AS score",
       "SELECT `A`.`ID` AS id, `A`.`PAYLOAD`.`ScOrE` AS score",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_projection_property_source(tail),
         syntax_limits(),
@@ -38,7 +38,7 @@ test "Graph member spelling binds to the independently checked projection" {
 
 ///|
 test "Graph member spelling is retained through an ordinary projected receiver" {
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(
       graph_projection_property_source(
         "SELECT a.id AS id, a.payload AS kept |> SELECT id, kept.SCORE AS score",

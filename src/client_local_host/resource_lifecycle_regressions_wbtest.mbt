@@ -3,10 +3,10 @@
 // No HostJournal/public Run or installed-package acceptance is claimed here.
 fn resource_lifecycle_execute_sql(
   sql : String,
-  format? : String = "sql",
-  memory? : Int64? = None,
-  source_free_max_work? : Int? = None,
-  observe_limits? : Bool = false,
+  format~ : String = "sql",
+  memory~ : Int64? = None,
+  source_free_max_work~ : Int32? = None,
+  observe_limits~ : Bool = false,
 ) -> Array[String] raise {
   let policy = client_local_resource_policy()
   let environment = collection_capacity_selected_environment(
@@ -42,23 +42,27 @@ fn resource_lifecycle_execute_sql(
   defer (if parent.phase != Selected && parent.phase != Selecting {
     abort_request_preparation_after_cleanup(parent).unwrap()
   })
-  let checked = prepare_request_default_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(sql, format),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    @publication_host.client_standard_effect_computation_limits(),
-  )
+  let checked = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(sql, format),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   if checked is Err(issue) {
     fail(
       "OriginalRequestCheck:" + sql + ":" + direct_union_terminal_detail(issue),
     )
   }
-  finish_request_checked_computation(parent, input, environment, publication).unwrap()
+  finish_request_checked_computation(parent, input, environment, publication)
   |> ignore
   let prepared = parent.compiled_program.unwrap()
   let contracts = request_program_module_contracts()
@@ -67,11 +71,11 @@ fn resource_lifecycle_execute_sql(
     input,
     contracts,
     manifests=request_program_module_manifests(),
-    compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
+    compilation_limits=request_program_compilation_limits(parent, input),
     retained_output=true,
     provider_factory=_ => [],
     source_free_max_work~,
-  ).unwrap()
+  )
   let plan = parent.program_source_free.unwrap()
   if observe_limits {
     let selected = plan.capacity_plan
@@ -264,7 +268,7 @@ test "unfiltered and all-pass filtered ten-thousand rows share original resource
 }
 
 ///|
-fn resource_lifecycle_boundary_rows(count : Int) -> Unit raise {
+fn resource_lifecycle_boundary_rows(count : Int32) -> Unit raise {
   let digits = Array::makei(10, n => "SELECT " + n.to_string() + " AS n").join(
     " UNION ALL ",
   )

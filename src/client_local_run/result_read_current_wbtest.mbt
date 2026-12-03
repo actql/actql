@@ -2,9 +2,9 @@
 fn result_read_account(
   run_read : @authorization.ConfiguredOutcome,
   result_read : @authorization.ConfiguredOutcome,
-  resource? : String = "result/answer",
-  principal? : String = "local-user",
-  connection? : String = "python.local",
+  resource~ : String = "result/answer",
+  principal~ : String = "local-user",
+  connection~ : String = "python.local",
 ) -> @authorization.AdmittedAccountConfiguration {
   let original_wire =
     #|{"version":"actql-execution-account-config/0.1","account_id":"local-account","entries":[{"entry_id":"publication","outcome":"allow","principal":{"any_of":["local-user"]},"connection":{"any_of":["python.local"]},"resource":{"any_of":["run"]},"operation":{"any_of":["publish"]},"exclusions":[]},{"entry_id":"submission","outcome":"allow","principal":{"all":true},"connection":{"any_of":["python.local"]},"resource":{"any_of":["runs"]},"operation":{"any_of":["submit"]},"exclusions":[]}]}

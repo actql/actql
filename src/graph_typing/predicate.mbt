@@ -1,18 +1,18 @@
 ///|
 pub(all) struct PredicateLimits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-  max_tokens : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+  max_tokens : Int32
 }
 
 ///|
 pub(all) struct PredicateUsage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-  tokens : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+  tokens : Int32
 }
 
 ///|
@@ -175,19 +175,19 @@ pub fn predicate_expression(c : CheckedPredicate) -> @typing.TypedExpression {
 }
 
 ///|
-pub fn predicate_reference_count(c : CheckedPredicate) -> Int {
+pub fn predicate_reference_count(c : CheckedPredicate) -> Int32 {
   c.references.length()
 }
 
 ///|
-pub fn predicate_reference_name(c : CheckedPredicate, index : Int) -> String? {
+pub fn predicate_reference_name(c : CheckedPredicate, index : Int32) -> String? {
   c.references.get(index).map(value => value.0)
 }
 
 ///|
 pub fn predicate_reference_field(
   c : CheckedPredicate,
-  index : Int,
+  index : Int32,
 ) -> @row.FieldName? {
   c.references.get(index).map(value => value.1)
 }

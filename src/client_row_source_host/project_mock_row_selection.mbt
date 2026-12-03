@@ -60,7 +60,7 @@ fn project_mock_collection_paths_overlap(
   selected : Array[String],
   prior : Array[String],
 ) -> Bool {
-  for index in 0..<Int::min(selected.length(), prior.length()) {
+  for index in 0..<Int32::min(selected.length(), prior.length()) {
     if selected[index] != prior[index] {
       return false
     }
@@ -141,7 +141,7 @@ fn[R] project_mock_conflicts_with_writes(
   path : Array[String],
   rows : Array[R],
   writes : Array[ProjectMockWriteDeclaration],
-  end : Int,
+  end : Int32,
   resource : (R) -> String,
   collection : (R) -> Array[String],
 ) -> Bool {

@@ -88,7 +88,7 @@ fn NativeLocalHostConnection::preparation_grant_lookup_current(
   principal : String,
   connection : String,
   reference : NativeLocalPreparationGrantReference,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[Unit, NativeLocalSalesforcePreparationIssue] {
   guard reference.original.grant is PreparationGrant(grant) else {
     return Err(ForeignInstallation)
@@ -234,8 +234,8 @@ fn NativeLocalHostConnection::lookup_preparation_grant_operation_with_read(
   principal : String,
   connection : String,
   reference : NativeLocalPreparationGrantReference,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   NativeLocalPreparationGrantLookup,
   NativeLocalSalesforcePreparationIssue,

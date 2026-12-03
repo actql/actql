@@ -8,9 +8,9 @@ struct ClientNodeLocalJournalInstallation {
 }
 
 ///|
-fn node_local_journal_identity(
-  words : Array[Double],
-  start : Int,
+fn node_local_journal_fixed_identity(
+  words : FixedArray[Double],
+  start : Int32,
 ) -> (UInt64, UInt64)? {
   client_journal_read_stamp_identity(
     words[start],
@@ -32,7 +32,7 @@ pub fn client_select_node_local_journal_installation(
   source_file : String,
   source_path : String,
   state_name : String,
-  words : Array[Double],
+  words : FixedArray[Double],
   select_initialization : (Bytes) -> Bytes,
 ) -> Result[
   ClientNodeLocalJournalInstallation,
@@ -40,10 +40,11 @@ pub fn client_select_node_local_journal_installation(
 ] {
   guard account.state is @authorization.Admitted(original) &&
     words.length() == 18 &&
-    node_local_journal_identity(words, 0) is Some(parent) &&
-    node_local_journal_identity(words, 4) is Some(root) &&
-    node_local_journal_identity(words, 8) is Some(source_root) &&
-    node_local_journal_identity(words, 12) is Some((source_dev, source_ino)) &&
+    node_local_journal_fixed_identity(words, 0) is Some(parent) &&
+    node_local_journal_fixed_identity(words, 4) is Some(root) &&
+    node_local_journal_fixed_identity(words, 8) is Some(source_root) &&
+    node_local_journal_fixed_identity(words, 12)
+    is Some((source_dev, source_ino)) &&
     client_node_submission_nonnegative_word64(words[16], words[17])
     is Some(source_size) else {
     return Err(@publication_host.ChangedOriginal)
@@ -86,7 +87,7 @@ pub fn client_select_node_local_journal_installation(
 pub fn client_select_node_local_journal_adoption(
   selected : ClientNodeLocalJournalInstallation,
   requested : String,
-  words : Array[Double],
+  words : FixedArray[Double],
   observe : (Bytes, Bytes) -> (String, Bytes, Bytes, Bytes),
   visit : (String, String, Double, Double, Bytes) -> Bool,
 ) -> Result[
@@ -94,11 +95,12 @@ pub fn client_select_node_local_journal_adoption(
   @publication_host.ClientLocalJournalAdoptionIssue,
 ] {
   guard words.length() == 16 &&
-    node_local_journal_identity(words, 0) is Some(state) &&
-    node_local_journal_identity(words, 4) is Some((config_dev, config_ino)) &&
+    node_local_journal_fixed_identity(words, 0) is Some(state) &&
+    node_local_journal_fixed_identity(words, 4)
+    is Some((config_dev, config_ino)) &&
     client_node_submission_nonnegative_word64(words[8], words[9])
     is Some(config_size) &&
-    node_local_journal_identity(words, 10) is Some((db_dev, db_ino)) &&
+    node_local_journal_fixed_identity(words, 10) is Some((db_dev, db_ino)) &&
     client_node_submission_nonnegative_word64(words[14], words[15])
     is Some(db_size) else {
     return Err(@publication_host.ChangedOriginal)
@@ -202,9 +204,9 @@ pub fn client_visit_node_local_journal_first_write(
 /// Encode settings selected by the original file and results directory loans.
 #export_name("clientProjectNodeLocalSettings")
 pub fn client_project_node_local_settings(
-  files : Array[(String, Bytes, Array[Double])],
+  files : FixedArray[(String, Bytes, FixedArray[Double])],
   managed_path : String,
-  managed_identity : Array[Double],
+  managed_identity : FixedArray[Double],
   digest : (Bytes) -> String,
   visit : ((String, String, Bytes) -> Bool)?,
 ) -> Result[
@@ -213,14 +215,15 @@ pub fn client_project_node_local_settings(
 ] {
   guard files.length() == 8 &&
     managed_identity.length() == 4 &&
-    node_local_journal_identity(managed_identity, 0) is Some((device, inode)) else {
+    node_local_journal_fixed_identity(managed_identity, 0)
+    is Some((device, inode)) else {
     return Err(InvalidOriginal)
   }
   let originals : Array[@publication_host.ClientLocalJournalSettingsFile] = []
   for file in files {
     let (name, body, words) = file
     guard words.length() == 6 &&
-      node_local_journal_identity(words, 0) is Some((device, inode)) &&
+      node_local_journal_fixed_identity(words, 0) is Some((device, inode)) &&
       client_node_submission_nonnegative_word64(words[4], words[5])
       is Some(size) &&
       size > 0L else {
@@ -325,7 +328,7 @@ pub fn client_select_node_local_store_authority(
 #export_name("clientSelectNodeValuesInstalledPolicy")
 pub fn client_select_node_values_installed_policy(
   selected : ClientNodeLocalJournalInstallation,
-  originals : Array[Bytes],
+  originals : FixedArray[Bytes],
   principal : String,
   connection : String?,
   adoption : Bytes,

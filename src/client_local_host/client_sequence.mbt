@@ -7,7 +7,7 @@ pub fn prepare_client_local_sequences(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  task_count? : Int? = None,
+  task_count~ : Int32? = None,
 ) -> Array[@execution.GeneratedSequence]? {
   prepare_client_local_sequences_owned(
     Pure(prepared),
@@ -28,7 +28,7 @@ pub fn prepare_client_effect_local_sequences(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  task_count? : Int? = None,
+  task_count~ : Int32? = None,
 ) -> Array[@execution.GeneratedSequence]? {
   prepare_client_local_sequences_owned(
     Effect(prepared),
@@ -106,12 +106,12 @@ fn client_local_owner_sequence_limits(
 /// both halves retain the original bound Program invocation.
 pub fn prepare_client_infer_prefix(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> @execution.GeneratedSequence? {
   guard @publication_host.client_infer_prefix_owner(prepared, task, step)
     is Some(_) ||
@@ -137,13 +137,13 @@ pub fn prepare_client_infer_prefix(
 /// preparation. This empty-input entry must not admit an acquired Source.
 pub fn prepare_client_serialization_prefix(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  query_time? : (
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
@@ -170,13 +170,13 @@ pub fn prepare_client_serialization_prefix(
 /// The caller must supply that capture through exact operation input bindings.
 pub fn prepare_client_acquired_serialization_prefix(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  query_time? : (
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
@@ -288,8 +288,8 @@ pub fn prepare_client_acquired_serialization_prefix(
 /// no acquisition, generation, task reservation or Effect approval.
 pub fn prepare_client_effect_serialization_prefix(
   prepared : @publication_host.PreparedClientEffectComputation,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -315,13 +315,13 @@ pub fn prepare_client_effect_serialization_prefix(
 ///|
 fn prepare_client_serialization_prefix_owned(
   prepared : ClientLocalSequenceOwner,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  query_time? : (
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
@@ -389,11 +389,11 @@ fn prepare_client_serialization_prefix_owned(
 /// execution. Its completed output must be supplied through exact bindings.
 pub fn prepare_client_infer_suffix(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> @execution.GeneratedSequence? {
   guard @publication_host.client_infer_prefix_owner(prepared, 0, step)
     is Some(_) ||
@@ -420,8 +420,8 @@ pub fn prepare_client_composed_infer_prefix(
   occurrence : @publication_host.ClientInferOccurrence,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> @execution.GeneratedSequence? {
   if !@publication_host.client_infer_occurrence_matches(occurrence, prepared) {
     return None
@@ -443,8 +443,8 @@ pub fn prepare_client_effect_infer_prefix(
   occurrence : @publication_host.ClientInferOccurrence,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> @execution.GeneratedSequence? {
   if !@publication_host.client_infer_occurrence_matches_effect(
       occurrence, prepared,
@@ -468,8 +468,8 @@ pub fn prepare_client_composed_infer_suffix(
   occurrence : @publication_host.ClientInferOccurrence,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> @execution.GeneratedSequence? {
   if !@publication_host.client_infer_occurrence_matches(occurrence, prepared) {
     return None
@@ -491,8 +491,8 @@ pub fn prepare_client_effect_infer_suffix(
   occurrence : @publication_host.ClientInferOccurrence,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> @execution.GeneratedSequence? {
   if !@publication_host.client_infer_occurrence_matches_effect(
       occurrence, prepared,
@@ -546,13 +546,13 @@ fn prepare_owned_infer_segment(
 /// neither required nor executed by this physical acquisition preparation.
 fn prepare_client_query_acquisition_prefix(
   prepared : ClientLocalSequenceOwner,
-  task : Int,
-  source_index : Int,
+  task : Int32,
+  source_index : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  query_time? : (
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
@@ -602,7 +602,7 @@ fn prepare_client_query_acquisition_prefix(
 fn prepare_client_restored_serialization_sequence(
   prepared : @publication_host.PreparedClientProgram,
   occurrence : @publication_host.ClientInferOccurrence,
-  serialization_step : Int,
+  serialization_step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -641,19 +641,19 @@ fn prepare_client_local_sequences_owned(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  task_count? : Int? = None,
-  source_free_max_work? : Int? = None,
-  infer_prefix? : (Int, Int)? = None,
-  infer_suffix? : (Int, Int)? = None,
-  selected_task? : Int? = None,
-  acquisition_source? : (Int, Int)? = None,
-  serialization_input? : (Int, @lower.PreparedSerialization)? = None,
-  serialization_restore? : (Int, Int, Int)? = None,
-  query_time? : (
+  task_count~ : Int32? = None,
+  source_free_max_work~ : Int32? = None,
+  infer_prefix~ : (Int32, Int32)? = None,
+  infer_suffix~ : (Int32, Int32)? = None,
+  selected_task~ : Int32? = None,
+  acquisition_source~ : (Int32, Int32)? = None,
+  serialization_input~ : (Int32, @lower.PreparedSerialization)? = None,
+  serialization_restore~ : (Int32, Int32, Int32)? = None,
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
-  compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
+  compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
 ) -> Result[Array[@execution.GeneratedSequence], ClientInstalledManagedRunIssue] {
   guard client_local_sequence_selection_matches(
     installed_contracts, values_body, fragment_body, ordered_body,
@@ -953,7 +953,7 @@ fn prepare_client_local_sequences_owned(
               source_free_max_work~,
             )
             (
-              Int::min(
+              Int32::min(
                 client_local_import_limits_for_rows(
                   client_local_default_row_profile(),
                   values,

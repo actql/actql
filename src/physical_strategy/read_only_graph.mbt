@@ -11,39 +11,42 @@ pub fn CheckedDAG::source_free_root_value(self : CheckedDAG) -> Bool {
 }
 
 ///|
-pub fn CheckedDAG::captured_prefix_value(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::captured_prefix_value(self : CheckedDAG) -> Int32 {
   self.captured_prefix
 }
 
 ///|
-pub fn CheckedDAG::original_tasks_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::original_tasks_count(self : CheckedDAG) -> Int32 {
   self.original_tasks.length()
 }
 
 ///|
-pub fn CheckedDAG::original_tasks_at(self : CheckedDAG, index : Int) -> Int? {
+pub fn CheckedDAG::original_tasks_at(
+  self : CheckedDAG,
+  index : Int32,
+) -> Int32? {
   self.original_tasks.get(index)
 }
 
 ///|
-pub fn CheckedDAG::original_tasks_iter(self : CheckedDAG) -> Iter[Int] {
+pub fn CheckedDAG::original_tasks_iter(self : CheckedDAG) -> Iter[Int32] {
   self.original_tasks.iter()
 }
 
 ///|
-pub fn CheckedDAG::original_task_count_value(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::original_task_count_value(self : CheckedDAG) -> Int32 {
   self.original_task_count
 }
 
 ///|
-pub fn CheckedDAG::owners_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::owners_count(self : CheckedDAG) -> Int32 {
   self.owners.length()
 }
 
 ///|
 pub fn CheckedDAG::owners_at(
   self : CheckedDAG,
-  index : Int,
+  index : Int32,
 ) -> @lower.BoundPrepared? {
   self.owners.get(index)
 }
@@ -54,27 +57,27 @@ pub fn CheckedDAG::owners_iter(self : CheckedDAG) -> Iter[@lower.BoundPrepared] 
 }
 
 ///|
-pub fn CheckedDAG::stage_tasks_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::stage_tasks_count(self : CheckedDAG) -> Int32 {
   self.stage_tasks.length()
 }
 
 ///|
 pub fn CheckedDAG::stage_tasks_iter_at(
   self : CheckedDAG,
-  index : Int,
-) -> Iter[Int]? {
+  index : Int32,
+) -> Iter[Int32]? {
   checked_graph_rows_iter_at(self.stage_tasks, index)
 }
 
 ///|
-pub fn CheckedDAG::targets_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::targets_count(self : CheckedDAG) -> Int32 {
   self.targets.length()
 }
 
 ///|
 pub fn CheckedDAG::targets_at(
   self : CheckedDAG,
-  index : Int,
+  index : Int32,
 ) -> @pipeline.Target?? {
   self.targets.get(index)
 }
@@ -85,57 +88,60 @@ pub fn CheckedDAG::targets_iter(self : CheckedDAG) -> Iter[@pipeline.Target?] {
 }
 
 ///|
-pub fn CheckedDAG::input_counts_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::input_counts_count(self : CheckedDAG) -> Int32 {
   self.input_counts.length()
 }
 
 ///|
-pub fn CheckedDAG::input_counts_at(self : CheckedDAG, index : Int) -> Int? {
+pub fn CheckedDAG::input_counts_at(self : CheckedDAG, index : Int32) -> Int32? {
   self.input_counts.get(index)
 }
 
 ///|
-pub fn CheckedDAG::input_counts_iter(self : CheckedDAG) -> Iter[Int] {
+pub fn CheckedDAG::input_counts_iter(self : CheckedDAG) -> Iter[Int32] {
   self.input_counts.iter()
 }
 
 ///|
-pub fn CheckedDAG::selected_steps_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::selected_steps_count(self : CheckedDAG) -> Int32 {
   self.selected_steps.length()
 }
 
 ///|
-pub fn CheckedDAG::selected_steps_at(self : CheckedDAG, index : Int) -> Int?? {
+pub fn CheckedDAG::selected_steps_at(
+  self : CheckedDAG,
+  index : Int32,
+) -> Int32?? {
   self.selected_steps.get(index)
 }
 
 ///|
-pub fn CheckedDAG::selected_steps_iter(self : CheckedDAG) -> Iter[Int?] {
+pub fn CheckedDAG::selected_steps_iter(self : CheckedDAG) -> Iter[Int32?] {
   self.selected_steps.iter()
 }
 
 ///|
-pub fn CheckedDAG::prefix_ends_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::prefix_ends_count(self : CheckedDAG) -> Int32 {
   self.prefix_ends.length()
 }
 
 ///|
-pub fn CheckedDAG::prefix_ends_at(self : CheckedDAG, index : Int) -> Int?? {
+pub fn CheckedDAG::prefix_ends_at(self : CheckedDAG, index : Int32) -> Int32?? {
   self.prefix_ends.get(index)
 }
 
 ///|
-pub fn CheckedDAG::prefix_ends_iter(self : CheckedDAG) -> Iter[Int?] {
+pub fn CheckedDAG::prefix_ends_iter(self : CheckedDAG) -> Iter[Int32?] {
   self.prefix_ends.iter()
 }
 
 ///|
-pub fn CheckedDAG::data_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::data_count(self : CheckedDAG) -> Int32 {
   self.data.length()
 }
 
 ///|
-pub fn CheckedDAG::data_at(self : CheckedDAG, index : Int) -> DataEdge? {
+pub fn CheckedDAG::data_at(self : CheckedDAG, index : Int32) -> DataEdge? {
   self.data.get(index)
 }
 
@@ -145,14 +151,14 @@ pub fn CheckedDAG::data_iter(self : CheckedDAG) -> Iter[DataEdge] {
 }
 
 ///|
-pub fn CheckedDAG::supplied_slots_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::supplied_slots_count(self : CheckedDAG) -> Int32 {
   self.supplied_slots.length()
 }
 
 ///|
 pub fn CheckedDAG::supplied_slots_at(
   self : CheckedDAG,
-  index : Int,
+  index : Int32,
 ) -> LocalInputSlot? {
   self.supplied_slots.get(index)
 }
@@ -165,12 +171,12 @@ pub fn CheckedDAG::supplied_slots_iter(
 }
 
 ///|
-pub fn CheckedDAG::control_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::control_count(self : CheckedDAG) -> Int32 {
   self.control.length()
 }
 
 ///|
-pub fn CheckedDAG::control_at(self : CheckedDAG, index : Int) -> ControlEdge? {
+pub fn CheckedDAG::control_at(self : CheckedDAG, index : Int32) -> ControlEdge? {
   self.control.get(index)
 }
 
@@ -180,40 +186,40 @@ pub fn CheckedDAG::control_iter(self : CheckedDAG) -> Iter[ControlEdge] {
 }
 
 ///|
-pub fn CheckedDAG::operations_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::operations_count(self : CheckedDAG) -> Int32 {
   self.operations.length()
 }
 
 ///|
 pub fn CheckedDAG::operations_iter_at(
   self : CheckedDAG,
-  index : Int,
+  index : Int32,
 ) -> Iter[TaskOperationRequirement]? {
   checked_graph_rows_iter_at(self.operations, index)
 }
 
 ///|
-pub fn CheckedDAG::numeric_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::numeric_count(self : CheckedDAG) -> Int32 {
   self.numeric.length()
 }
 
 ///|
 pub fn CheckedDAG::numeric_iter_at(
   self : CheckedDAG,
-  index : Int,
+  index : Int32,
 ) -> Iter[TaskNumericObservation]? {
   checked_graph_rows_iter_at(self.numeric, index)
 }
 
 ///|
-pub fn CheckedDAG::results_count(self : CheckedDAG) -> Int {
+pub fn CheckedDAG::results_count(self : CheckedDAG) -> Int32 {
   self.results.length()
 }
 
 ///|
 pub fn CheckedDAG::results_at(
   self : CheckedDAG,
-  index : Int,
+  index : Int32,
 ) -> CheckedResultOccurrence? {
   self.results.get(index)
 }
@@ -242,14 +248,14 @@ pub fn CheckedEffectComputationDAG::graph_value(
 ///|
 pub fn CheckedEffectComputationDAG::sources_count(
   self : CheckedEffectComputationDAG,
-) -> Int {
+) -> Int32 {
   self.sources.length()
 }
 
 ///|
 pub fn CheckedEffectComputationDAG::sources_at(
   self : CheckedEffectComputationDAG,
-  index : Int,
+  index : Int32,
 ) -> CheckedEffectSourcePort?? {
   self.sources.get(index)
 }
@@ -264,14 +270,14 @@ pub fn CheckedEffectComputationDAG::sources_iter(
 ///|
 pub fn CheckedEffectComputationDAG::table_sources_count(
   self : CheckedEffectComputationDAG,
-) -> Int {
+) -> Int32 {
   self.table_sources.length()
 }
 
 ///|
 pub fn CheckedEffectComputationDAG::table_sources_at(
   self : CheckedEffectComputationDAG,
-  index : Int,
+  index : Int32,
 ) -> CheckedEffectTableInputPort?? {
   self.table_sources.get(index)
 }
@@ -284,19 +290,25 @@ pub fn CheckedEffectComputationDAG::table_sources_iter(
 }
 
 ///|
-pub fn CheckedDAG::stage_tasks_count_at(self : CheckedDAG, index : Int) -> Int? {
+pub fn CheckedDAG::stage_tasks_count_at(
+  self : CheckedDAG,
+  index : Int32,
+) -> Int32? {
   checked_graph_rows_count_at(self.stage_tasks, index)
 }
 
 ///|
 fn[T] checked_graph_rows_iter_at(
   rows : Array[Array[T]],
-  index : Int,
+  index : Int32,
 ) -> Iter[T]? {
   rows.get(index).map(row => row.iter())
 }
 
 ///|
-fn[T] checked_graph_rows_count_at(rows : Array[Array[T]], index : Int) -> Int? {
+fn[T] checked_graph_rows_count_at(
+  rows : Array[Array[T]],
+  index : Int32,
+) -> Int32? {
   rows.get(index).map(row => row.length())
 }

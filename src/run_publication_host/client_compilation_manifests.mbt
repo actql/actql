@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientCompilationManifestIssue {
   InvalidBudget
   InvalidGrammarManifest
   InvalidBarrierManifest
   GrammarManifestMismatch
   BarrierManifestMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 /// Verified compiler inputs for an Executable Plan. These identities do not
@@ -36,9 +37,9 @@ pub fn client_compilation_barrier_manifest_cid(
 pub fn admit_client_compilation_manifests(
   grammar_wire : String,
   barrier_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientCompilationManifests, ClientCompilationManifestIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidBudget)

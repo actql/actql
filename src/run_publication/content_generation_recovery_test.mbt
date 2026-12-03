@@ -6,7 +6,7 @@ test "saved Content generation needs original identity and current issued refere
     7,
   ).unwrap()
   let context = @json.object_field(
-    captured_test_value(publication_contract_json(captured)),
+    captured_test_value(@run_publication.publication_contract_json(captured)),
     "effect_context",
   ).unwrap()
   guard @json.object_field(context, "content_generations")
@@ -17,7 +17,7 @@ test "saved Content generation needs original identity and current issued refere
   let wire = captured_test_wire(
     @json.object_field(record, "content_reference").unwrap(),
   )
-  let binding : GeneratedContentBinding = {
+  let binding : @run_publication.GeneratedContentBinding = {
     content_store_id: "fixture",
     content_store_cid: ordering_test_cid("1"),
     workspace_scope_cid: ordering_test_cid("2"),
@@ -36,18 +36,18 @@ test "saved Content generation needs original identity and current issued refere
     max_depth: 8,
     max_text_units: 4096,
   }
-  let candidate = prepare_stored_generated_content_reference(
+  let candidate = @run_publication.prepare_stored_generated_content_reference(
     wire, binding, limits,
   ).unwrap()
   let live = Ref(true)
   let issuer = @admitted.bind_reference_issuer((_, value) => value == wire, _ => {
     live.val
   })
-  let content = issue_stored_generated_content_reference(
+  let content = @run_publication.issue_stored_generated_content_reference(
     candidate, issuer, limits,
   ).unwrap()
   let template = content_capture_test_template()
-  let input = admit_run_evidence_value(
+  let input = @run_publication.admit_run_evidence_value(
     "content_input_artifact",
     captured_test_wire(
       @json.object_field(record, "content_input_artifact").unwrap(),
@@ -56,14 +56,14 @@ test "saved Content generation needs original identity and current issued refere
     4096,
     32,
   ).unwrap()
-  let derivation = admit_run_evidence_value(
+  let derivation = @run_publication.admit_run_evidence_value(
     "content_evidence",
     captured_test_wire(@json.object_field(record, "content_evidence").unwrap()),
     65536,
     4096,
     32,
   ).unwrap()
-  let evidence = admit_run_evidence_value(
+  let evidence = @run_publication.admit_run_evidence_value(
     "content_generation",
     captured_test_wire(
       @json.object_field(record, "content_generation").unwrap(),
@@ -72,11 +72,11 @@ test "saved Content generation needs original identity and current issued refere
     4096,
     32,
   ).unwrap()
-  let expected = run_evidence_value_identity(
-    bound_content_generation_value(original).unwrap(),
+  let expected = @run_publication.run_evidence_value_identity(
+    @run_publication.bound_content_generation_value(original).unwrap(),
   )
-  let run = publication_contract_identity(chain.run)
-  let restored = readmit_generated_content_observation(
+  let run = @run_publication.publication_contract_identity(chain.run)
+  let restored = @run_publication.readmit_generated_content_observation(
     template,
     run,
     "content-1",
@@ -88,7 +88,7 @@ test "saved Content generation needs original identity and current issued refere
     candidate,
     content,
   ).unwrap()
-  let from_capture = readmit_captured_generated_content_observation(
+  let from_capture = @run_publication.readmit_captured_generated_content_observation(
     captured,
     chain.run,
     template,
@@ -100,8 +100,8 @@ test "saved Content generation needs original identity and current issued refere
     content,
   ).unwrap()
   assert_eq(
-    bound_content_generation_reference(from_capture),
-    bound_content_generation_reference(original),
+    @run_publication.bound_content_generation_reference(from_capture),
+    @run_publication.bound_content_generation_reference(original),
   )
   for
     (store, index, node, barrier) in [
@@ -112,7 +112,7 @@ test "saved Content generation needs original identity and current issued refere
       (ordering_test_cid("1"), 0, "content-1", ordering_test_cid("c")),
     ] {
     assert_true(
-      readmit_captured_generated_content_observation(
+      @run_publication.readmit_captured_generated_content_observation(
         captured,
         chain.run,
         template,
@@ -127,21 +127,25 @@ test "saved Content generation needs original identity and current issued refere
     )
   }
   assert_eq(
-    run_evidence_value_json(bound_content_generation_value(restored).unwrap()),
-    run_evidence_value_json(bound_content_generation_value(original).unwrap()),
-  )
-  assert_eq(
-    bound_content_generation_reference(restored),
-    bound_content_generation_reference(original),
-  )
-  assert_eq(
-    run_evidence_value_json(
-      bound_content_generation_input_artifact(restored).unwrap(),
+    @run_publication.run_evidence_value_json(
+      @run_publication.bound_content_generation_value(restored).unwrap(),
     ),
-    run_evidence_value_json(input),
+    @run_publication.run_evidence_value_json(
+      @run_publication.bound_content_generation_value(original).unwrap(),
+    ),
+  )
+  assert_eq(
+    @run_publication.bound_content_generation_reference(restored),
+    @run_publication.bound_content_generation_reference(original),
+  )
+  assert_eq(
+    @run_publication.run_evidence_value_json(
+      @run_publication.bound_content_generation_input_artifact(restored).unwrap(),
+    ),
+    @run_publication.run_evidence_value_json(input),
   )
   assert_true(
-    issue_content_run_invocation(
+    @run_publication.issue_content_run_invocation(
       template,
       chain.observation,
       [restored],
@@ -159,7 +163,7 @@ test "saved Content generation needs original identity and current issued refere
       (run, "content-1", ordering_test_cid("b"), ordering_test_cid("f")),
     ] {
     assert_true(
-      readmit_generated_content_observation(
+      @run_publication.readmit_generated_content_observation(
         template, changed_run, node, barrier, identity, input, derivation, evidence,
         candidate, content,
       )
@@ -169,7 +173,7 @@ test "saved Content generation needs original identity and current issued refere
   // Even a valid new self CID does not replace the authenticated original
   // generation's committed input/derivation closure.
   let input_body = @json.object_without_field(
-    captured_test_value(run_evidence_value_json(input)),
+    captured_test_value(@run_publication.run_evidence_value_json(input)),
     "input_artifact_cid",
   ).unwrap()
   for
@@ -188,7 +192,7 @@ test "saved Content generation needs original identity and current issued refere
         "\"input_fragment_cid\":\"" + ordering_test_cid("f") + "\"",
       ),
     ] {
-    let substituted = seal_run_evidence_value(
+    let substituted = @run_publication.seal_run_evidence_value(
       "content_input_artifact",
       captured_test_wire(input_body).replace(old=before, new=after),
       65536,
@@ -196,7 +200,7 @@ test "saved Content generation needs original identity and current issued refere
       32,
     ).unwrap()
     assert_true(
-      readmit_generated_content_observation(
+      @run_publication.readmit_generated_content_observation(
         template,
         run,
         "content-1",
@@ -212,10 +216,12 @@ test "saved Content generation needs original identity and current issued refere
     )
   }
   live.val = false
-  assert_true(bound_content_generation_value(restored) is None)
-  assert_true(bound_content_generation_value(from_capture) is None)
+  assert_true(@run_publication.bound_content_generation_value(restored) is None)
   assert_true(
-    readmit_captured_generated_content_observation(
+    @run_publication.bound_content_generation_value(from_capture) is None,
+  )
+  assert_true(
+    @run_publication.readmit_captured_generated_content_observation(
       captured,
       chain.run,
       template,
@@ -229,7 +235,7 @@ test "saved Content generation needs original identity and current issued refere
     is Err(_),
   )
   assert_true(
-    readmit_generated_content_observation(
+    @run_publication.readmit_generated_content_observation(
       template,
       run,
       "content-1",

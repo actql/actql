@@ -54,11 +54,11 @@ pub fn prepared_client_model_measurement_storage(
 
 ///|
 fn client_pure_compilation_limits_valid(
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   max_facts > 0 &&
   max_witnesses > 0 &&
@@ -103,8 +103,8 @@ pub fn prepared_client_serialization_measurement_storage(
 fn client_pure_measurement_storage_owned(
   value : PreparedClientProgram,
   components : Array[ClientInferPlanGraph],
-  serialization? : ClientSerializationPlanGraph? = None,
-  allow_empty_results? : Bool = false,
+  serialization~ : ClientSerializationPlanGraph? = None,
+  allow_empty_results~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
   let graph = value.graph
   let tasks = @strategy.graph_task_count(graph).to_int64()

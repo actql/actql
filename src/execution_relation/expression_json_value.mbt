@@ -1,7 +1,7 @@
 ///|
 // Selection and emission each borrow the original input. The quoted scanner
 // retains only its active parent stack, funded separately from this cursor.
-const JSON_VALUE_CURSOR_SLOTS : Int = 32
+const JSON_VALUE_CURSOR_SLOTS : Int32 = 32
 
 ///|
 priv enum JsonValueInput {
@@ -13,16 +13,20 @@ priv enum JsonValueInput {
 priv enum JsonValueSelection {
   JsonCompilePath
   JsonScanRaw
-  JsonSelectData(@admitted.Value, Int)
-  JsonFindDataMember(@admitted.FrozenArray[(String, @admitted.Value)], Int, Int)
+  JsonSelectData(@admitted.Value, Int32)
+  JsonFindDataMember(
+    @admitted.FrozenArray[(String, @admitted.Value)],
+    Int32,
+    Int32,
+  )
   JsonCompareDataKey(
     @admitted.FrozenArray[(String, @admitted.Value)],
-    Int,
-    Int,
-    Int,
-    Int
+    Int32,
+    Int32,
+    Int32,
+    Int32,
   )
-  JsonEmitSelected(String, Int, Int, Bool, Int)
+  JsonEmitSelected(String, Int32, Int32, Bool, Int32)
 }
 
 ///|
@@ -30,7 +34,7 @@ priv struct JsonValueQuery {
   path : JsonValuePath
   input : JsonValueInput
   mut selection : JsonValueSelection
-  mut scalar_slots : Int
+  mut scalar_slots : Int32
 }
 
 ///|
@@ -73,8 +77,8 @@ fn select_json_value_text(
   state : TextFunctionState,
   scope : ExpressionRoots?,
   text : String,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
   escaped : Bool,
 ) -> Result[Value?, EvalIssue] {
   match admit_text_expression_output(state.expression, scope) {

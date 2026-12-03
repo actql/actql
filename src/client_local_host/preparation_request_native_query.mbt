@@ -11,7 +11,7 @@ fn request_native_parameter_input_limits(
       units,
       values,
       2147483646,
-      Int::min(source.max_depth, tree.max_depth),
+      Int32::min(source.max_depth, tree.max_depth),
     )
     is Some((bytes, nodes, depth)) &&
     bytes < 2147483646 else {
@@ -37,15 +37,15 @@ fn[I, T] prepare_request_native_query_input(
   reader : @source.JsonDataReader[T],
   supplied : T?,
   declarations : T?,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == Open &&
     !owner.native_parameters_ready &&
     request_intent_input_ready(owner) &&
     owner.program_json is None else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let mut bytes = 0L
   let parameter_limits = if supplied is Some(_) {
@@ -55,7 +55,7 @@ fn[I, T] prepare_request_native_query_input(
         owner.snapshot_values,
       ) {
       Some(limits) => Some(limits)
-      None => return Err(Preparation(Policy))
+      None => raise Preparation(Policy)
     }
   } else {
     None
@@ -68,7 +68,7 @@ fn[I, T] prepare_request_native_query_input(
       )
       is Some(units) &&
       @execution.preparation_representation_cost(units) is Some(cost) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     bytes = cost
   }
@@ -82,7 +82,7 @@ fn[I, T] prepare_request_native_query_input(
       is Some(units) &&
       @execution.preparation_representation_cost(units) is Some(cost) &&
       @execution.checked_preparation_add_product(bytes, cost, 1L) is Some(total) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     // Typed declaration entries/types/defaults coexist with the retained
     // Source/index. Reuse the shared observed-data envelope once for that
@@ -94,18 +94,18 @@ fn[I, T] prepare_request_native_query_input(
       is Some(typed) &&
       @execution.checked_preparation_add_product(total, typed, 1L)
       is Some(combined) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     bytes = combined
   }
   let (r0, e0) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(r0, bytes, 1L) is Some(r) &&
     @execution.checked_preparation_add_product(e0, bytes, 1L) is Some(e) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   owner.phase = Selecting
   if bytes != 0L {
@@ -113,7 +113,7 @@ fn[I, T] prepare_request_native_query_input(
       @resources.reserve_working_preparation_phase(owner.capacity, input, r, e) {
       Err(issue) => {
         owner.phase = ProgramJsonFailed
-        return Err(Preparation(Capacity(issue)))
+        raise Preparation(Capacity(issue))
       }
       Ok(_) => ()
     }
@@ -130,7 +130,7 @@ fn[I, T] prepare_request_native_query_input(
         ) {
         Err(issue) => {
           owner.phase = ProgramJsonFailed
-          return Err(Preparation(Parameters(issue)))
+          raise Preparation(Parameters(issue))
         }
         Ok(value) => Some(value)
       }
@@ -142,14 +142,13 @@ fn[I, T] prepare_request_native_query_input(
         @source_publication.admit_captured_query_declarations(value, reader) {
         Err(issue) => {
           owner.phase = ProgramJsonFailed
-          return Err(Publication(Publication(issue)))
+          raise Publication(Publication(issue))
         }
         Ok(value) => Some(value)
       }
   }
   owner.native_parameters_ready = true
   owner.phase = Open
-  Ok(())
 }
 
 ///|
@@ -167,28 +166,24 @@ pub fn[I, T] prepare_request_native_query_computation(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
-  declarations? : T? = None,
-  public_primary? : Bool = true,
-) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
-  match
-    prepare_request_native_query_computation_input(
-      owner,
-      input,
-      document,
-      format,
-      reader,
-      environment,
-      publication,
-      program_limits,
-      binding_limits=Some(request_query_binding_limits(program_limits.checking)),
-      public_primary~,
-      supplied~,
-      declarations~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  supplied~ : T? = None,
+  declarations~ : T? = None,
+  public_primary~ : Bool = true,
+) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
+  prepare_request_native_query_computation_input(
+    owner,
+    input,
+    document,
+    format,
+    reader,
+    environment,
+    publication,
+    program_limits,
+    binding_limits=Some(request_query_binding_limits(program_limits.checking)),
+    public_primary~,
+    supplied~,
+    declarations~,
+  )
   finish_request_original_computation(
     owner, input, environment, publication, evidence, program_limits, effect_limits,
   )
@@ -204,28 +199,24 @@ fn[I, T] prepare_request_native_query_computation_input(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   program_limits : @publication_host.ClientProgramPreparationLimits,
-  binding_limits? : @admitted.Limits? = None,
-  supplied? : T? = None,
-  declarations? : T? = None,
-  public_primary? : Bool = true,
-  lexical_work? : Int? = None,
-) -> Result[Unit, ClientRequestTerminalIssue] {
-  match
-    prepare_request_native_query_input(
-      owner, input, reader, supplied, declarations,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  binding_limits~ : @admitted.Limits? = None,
+  supplied~ : T? = None,
+  declarations~ : T? = None,
+  public_primary~ : Bool = true,
+  lexical_work~ : Int32? = None,
+) -> Unit raise ClientRequestTerminalIssue {
+  prepare_request_native_query_input(
+    owner, input, reader, supplied, declarations,
+  )
   // Borrow the SAME immutable selection already used by the input owner.
   // This existing parent slot later transfers to checking/compiler use.
   owner.computation_limits = Some(program_limits)
-  match
-    parse_request_query_syntax(owner, input, document, format, lexical_work~) {
-    Err(issue) => return Err(QuerySyntax(issue))
-    Ok(_) => ()
+  ignore(
+    parse_request_query_syntax(owner, input, document, format, lexical_work~),
+  ) catch {
+    issue => raise QuerySyntax(issue)
   }
-  match
+  ignore(
     lower_request_published_query(
       owner,
       input,
@@ -234,11 +225,10 @@ fn[I, T] prepare_request_native_query_computation_input(
       None,
       public_primary~,
       binding_limits~,
-    ) {
-    Err(issue) => return Err(QueryLowering(issue))
-    Ok(_) => ()
+    ),
+  ) catch {
+    issue => raise QueryLowering(issue)
   }
-  Ok(())
 }
 
 ///|
@@ -255,24 +245,20 @@ pub fn[I, T] prepare_request_native_source_computation(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
-  public_primary? : Bool = true,
-) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
-  match
-    prepare_request_native_source_computation_input(
-      owner,
-      input,
-      captured,
-      reader,
-      environment,
-      publication,
-      program_limits,
-      public_primary~,
-      supplied~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  supplied~ : T? = None,
+  public_primary~ : Bool = true,
+) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
+  prepare_request_native_source_computation_input(
+    owner,
+    input,
+    captured,
+    reader,
+    environment,
+    publication,
+    program_limits,
+    public_primary~,
+    supplied~,
+  )
   finish_request_original_computation(
     owner, input, environment, publication, evidence, program_limits, effect_limits,
   )
@@ -291,24 +277,20 @@ pub fn[I, T] prepare_request_native_source_computation_check(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
-  public_primary? : Bool = true,
-) -> Result[Unit, ClientRequestTerminalIssue] {
-  match
-    prepare_request_native_source_computation_input(
-      owner,
-      input,
-      captured,
-      reader,
-      environment,
-      publication,
-      program_limits,
-      public_primary~,
-      supplied~,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  supplied~ : T? = None,
+  public_primary~ : Bool = true,
+) -> Unit raise ClientRequestTerminalIssue {
+  prepare_request_native_source_computation_input(
+    owner,
+    input,
+    captured,
+    reader,
+    environment,
+    publication,
+    program_limits,
+    public_primary~,
+    supplied~,
+  )
   let (program_limits, effect_limits) = request_original_query_check_limits(
     owner, program_limits, effect_limits,
   )
@@ -326,34 +308,34 @@ fn[I, T] prepare_request_native_source_computation_input(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   program_limits : @publication_host.ClientProgramPreparationLimits,
-  supplied? : T? = None,
-  public_primary? : Bool = true,
-  default_source? : Bool = false,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+  supplied~ : T? = None,
+  public_primary~ : Bool = true,
+  default_source~ : Bool = false,
+) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == Open &&
     !owner.native_parameters_ready &&
     request_intent_input_ready(owner) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let limits = program_limits.checking
   owner.phase = Selecting
   if (reader.kind)(captured) != 5 {
     owner.phase = ProgramJsonFailed
-    return Err(QuerySyntax(Frontend(@frontend.InvalidFormat)))
+    raise QuerySyntax(Frontend(@frontend.InvalidFormat))
   }
   let document = (reader.field)(captured, "text")
   let format = (reader.field)(captured, "format")
   if (reader.kind)(document) != 3 || (reader.kind)(format) != 3 {
     owner.phase = ProgramJsonFailed
-    return Err(QuerySyntax(Frontend(@frontend.InvalidFormat)))
+    raise QuerySyntax(Frontend(@frontend.InvalidFormat))
   }
   let selected = match @frontend.select_format((reader.text)(format)) {
     Err(issue) => {
       owner.phase = ProgramJsonFailed
-      return Err(QuerySyntax(Frontend(issue)))
+      raise QuerySyntax(Frontend(issue))
     }
     Ok(value) => value
   }
@@ -369,39 +351,37 @@ fn[I, T] prepare_request_native_source_computation_input(
     // carry their original declarations inside the authored Program itself.
     if declarations is Some(_) {
       owner.phase = ProgramJsonFailed
-      return Err(QuerySyntax(Frontend(@frontend.InvalidFormat)))
+      raise QuerySyntax(Frontend(@frontend.InvalidFormat))
     }
     owner.phase = Open
-    match
-      prepare_request_native_query_input(owner, input, reader, supplied, None) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    prepare_request_native_query_input(owner, input, reader, supplied, None)
     if default_source && selected == @frontend.Json {
-      return prepare_request_default_json_computation_input(
+      prepare_request_default_json_computation_input(
         owner,
         input,
         document,
         limits.input,
       )
+    } else {
+      prepare_request_document_computation_input(
+        owner,
+        input,
+        document,
+        if selected == @frontend.Json {
+          @syntax.Json
+        } else {
+          @syntax.Yaml
+        },
+        limits.input,
+      )
     }
-    return prepare_request_document_computation_input(
-      owner,
-      input,
-      document,
-      if selected == @frontend.Json {
-        @syntax.Json
-      } else {
-        @syntax.Yaml
-      },
-      limits.input,
-    )
+    return
   }
   let lexical_work = if default_source {
     let original = request_source_lexical_work(document)
     guard original is Some(_) else {
       owner.phase = QuerySyntaxFailed
-      return Err(Preparation(ProgramCheck(Overflow)))
+      raise Preparation(ProgramCheck(Overflow))
     }
     original
   } else {

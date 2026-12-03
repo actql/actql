@@ -178,7 +178,7 @@ pub fn NativeClientMockModelWork::observation_original(
 /// retained capture operation backs the bounded array before entry.
 pub fn NativeClientMockModelWork::completed_observation_originals(
   self : Self,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> (
   @publication.RunEvidenceValue,
   @publication.PublicationContract,
@@ -451,9 +451,9 @@ pub fn NativeClientMockModelWork::local_observation_original(
 /// metadata constructors before this entry; no Model capacity is reissued.
 pub fn NativeClientMockModelWork::local_effect_invocation(
   self : Self,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @host.ClientEffectLocalInvocation? {
   guard !self.closing &&
     !self.closed &&
@@ -573,9 +573,9 @@ pub fn NativeClientMockModelWork::local_observation_dependency_originals(
 pub fn NativeClientMockModelWork::local_effect_direct_source_evidence(
   self : Self,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@host.ClientEffectLocalInvocation, Array[@host.ClientEffectAcquiredEvidence]),
   @host.ClientEffectAcquiredEvidenceIssue,
@@ -608,12 +608,12 @@ pub fn NativeClientMockModelWork::local_effect_direct_source_evidence(
 pub fn NativeClientMockModelWork::local_effect_model_acquired_evidence(
   self : Self,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  imports? : @host.ClientEffectImportedEvidence? = None,
-  before_inventory? : ((Int64) -> Bool)? = None,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  imports~ : @host.ClientEffectImportedEvidence? = None,
+  before_inventory~ : ((Int64) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
   @host.ClientEffectModelAcquiredEvidence,
   @host.ClientEffectAcquiredEvidenceIssue,
@@ -683,10 +683,10 @@ pub fn NativeClientMockModelWork::local_effect_model_artifact(
   acquired : @host.ClientEffectModelAcquiredEvidence,
   definition : @host.ClientEffectLocalResultDefinition,
   receipt : @execution.CompletedRelationExportReceipt,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  funding? : @host.ClientEffectModelArtifactFunding? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  funding~ : @host.ClientEffectModelArtifactFunding? = None,
 ) -> Result[
   @host.ClientEffectLocalResultArtifact,
   @host.ClientEffectLocalResultArtifactIssue,

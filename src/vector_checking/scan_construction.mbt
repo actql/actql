@@ -29,7 +29,7 @@ pub fn scan_construction_extent(
     record_references: 3L * n + 11L + child.reference_slots + utf8.1,
     record_words: 2L * n + 13L + child.scalar_words + utf8.2,
     reference_arrays: 2L,
-    reference_items: n + Int::max(g.max_fields, g.max_array_items).to_int64(),
+    reference_items: n + Int32::max(g.max_fields, g.max_array_items).to_int64(),
     scalar_arrays: 0L,
     scalar_items: 0L,
     maps: 0L,

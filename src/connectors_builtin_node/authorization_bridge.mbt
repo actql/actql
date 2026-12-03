@@ -205,7 +205,6 @@ pub fn execution_authorization_evaluation_action(
 }
 
 ///|
-#export_name("executionAuthorizationPrepare")
 pub fn execution_authorization_prepare(
   evaluation : AuthorizationEvaluation,
   configuration_cid : String,
@@ -263,7 +262,6 @@ pub fn execution_authorization_request_json(
 /// Admit one Host answer. `kind` is permit, reject, defer or failure; the
 /// echoed subject is the fixed ten-field projection. A malformed or
 /// unbindable answer is a decision failure, never a rejection or a permit.
-#export_name("executionAuthorizationAnswer")
 pub fn execution_authorization_answer(
   request : AuthorizationRequest,
   kind : String,
@@ -393,7 +391,7 @@ pub fn execution_authorization_decision_json(
 #export_name("strategyHostAuthorizeActivation")
 pub fn strategy_host_authorize_activation(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
   decision : AuthorizationDecision,
 ) -> Bool {
   guard decision.action is Some(action) else { return false }
@@ -406,4 +404,48 @@ pub fn strategy_host_authorize_activation(
     grant,
   )
   is Ok(_)
+}
+
+///|
+#export_name("executionAuthorizationPrepare")
+pub fn execution_authorization_prepare__js(
+  js_arg_0 : AuthorizationEvaluation,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : FixedArray[String],
+) -> AuthorizationRequest {
+  let js_boundary_export_result = execution_authorization_prepare(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("executionAuthorizationAnswer")
+pub fn execution_authorization_answer__js(
+  js_arg_0 : AuthorizationRequest,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : String,
+  js_arg_4 : FixedArray[String],
+  js_arg_5 : String,
+) -> AuthorizationDecision {
+  let js_boundary_export_result = execution_authorization_answer(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    js_arg_5,
+  )
+  js_boundary_export_result
 }

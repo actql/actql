@@ -2,14 +2,15 @@
 /// Physical limits for one complete properties response. These do not grant
 /// schema access, prove currentness, or impose a Connector language limit.
 pub(all) struct PropertyLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_properties : Int
-  max_name_units : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_properties : Int32
+  max_name_units : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PropertyIssue {
   InvalidLimits
   BudgetExceeded
@@ -22,12 +23,13 @@ pub(all) enum PropertyIssue {
   WriteUnconfirmed(String)
   ReadOnlyProperty(String)
   UniqueKeyUnconfirmed(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only the properties response constructs these facts. Labels are never
 /// substituted for internal option values. Definition editability and value
 /// editability are different provider facts.
+#derive(Eq)
 pub struct PropertyMetadata {
   name : String
   native_type : String
@@ -35,7 +37,7 @@ pub struct PropertyMetadata {
   priv options : Array[String]
   unique : Bool
   writable : Bool?
-} derive(Eq)
+}
 
 ///|
 /// Pure projection, not an admitted Catalog or a credential. The physical

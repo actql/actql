@@ -5,7 +5,7 @@
 pub fn client_program_keyed_lookup_prepare_left_identity(
   lookup : @publication_host.ClientKeyedLookupInput,
   limits : @publication_host.PublicationOutputExportLimits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.prepare_client_keyed_captured_left_identity(
     lookup, limits, max_work,
@@ -16,16 +16,16 @@ pub fn client_program_keyed_lookup_prepare_left_identity(
 #export_name("clientProgramKeyedLookupBindQuerySourceMetadata")
 pub fn client_program_keyed_lookup_bind_query_source_metadata(
   lookup : @publication_host.ClientKeyedLookupInput,
-  index : Int,
+  index : Int32,
   requirement : @planning.QueryRequirement,
   identity : @query.CapturedSourceRelationIdentity,
   logical : @publication.RunEvidenceValue,
   observation : @publication.RunEvidenceValue,
   request : @publication_host.ClientRequestIdentity,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.bind_client_keyed_query_source_metadata(
     lookup, index, requirement, identity, logical, observation, request, retention,
@@ -37,15 +37,15 @@ pub fn client_program_keyed_lookup_bind_query_source_metadata(
 #export_name("clientProgramKeyedLookupBindWholeSourceMetadata")
 pub fn client_program_keyed_lookup_bind_whole_source_metadata(
   lookup : @publication_host.ClientKeyedLookupInput,
-  index : Int,
+  index : Int32,
   identity : @query.CapturedSourceRelationIdentity,
   logical : @publication.RunEvidenceValue,
   observation : @publication.RunEvidenceValue,
   request : @publication_host.ClientRequestIdentity,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.bind_client_keyed_whole_source_metadata(
     lookup, index, identity, logical, observation, request, retention, max_bytes,
@@ -60,9 +60,9 @@ pub fn client_program_keyed_lookup_prepare_left_relation(
   request : @publication_host.ClientRequestIdentity,
   retention : @publication.PublicationContract,
   issuer : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.prepare_client_keyed_native_left_relation(
     lookup, request, retention, issuer, max_bytes, max_nodes, max_depth,
@@ -78,9 +78,9 @@ pub fn client_program_keyed_lookup_prepare_activation(
   issuer : String,
   recorded_at : String,
   now_ms : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientKeyedNativeActivation,
   @publication_host.ClientKeyedRequestIssue,
@@ -99,7 +99,7 @@ pub fn client_program_keyed_lookup_declared_file_activation_record(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   graph : @publication_host.ClientInferPlanGraph,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.prepare_client_keyed_declared_file_activation_record(
     original, request, compiled, definition, graph, max_bytes,
@@ -112,7 +112,7 @@ pub fn client_program_keyed_lookup_declared_file_activation_record(
 #export_name("clientProgramKeyedLookupActivationFields")
 pub fn client_program_keyed_lookup_activation_fields(
   original : @publication_host.ClientKeyedNativeActivation,
-) -> (String, String, Int, Int) {
+) -> (String, String, Int32, Int32) {
   (
     @publication.publication_contract_identity(original.batch),
     @publication.publication_contract_identity(original.slot),
@@ -146,7 +146,7 @@ pub fn client_program_keyed_lookup_prepare_retention(
   metadata_delete_by : String,
   metadata_policy : String,
   clock_contract : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication_host.ClientKeyedRequestIssue,
@@ -179,7 +179,7 @@ pub fn client_program_keyed_lookup_declared_file_page_record(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   graph : @publication_host.ClientInferPlanGraph,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @publication_host.ClientKeyedRequestIssue] {
   @publication_host.prepare_client_keyed_declared_file_page_record(
     page, keyed_request, request, compiled, definition, graph, max_bytes,
@@ -205,7 +205,7 @@ pub fn client_program_keyed_lookup_captured_page_matches(
 #export_name("clientProgramKeyedLookupCapturedPageFields")
 pub fn client_program_keyed_lookup_captured_page_fields(
   page : @publication_host.ClientKeyedNativeCapturedPage,
-) -> (String, String, String, Int) {
+) -> (String, String, String, Int32) {
   (
     page.batch_plan_cid,
     page.call_slot_cid,
@@ -249,13 +249,13 @@ pub fn client_program_keyed_lookup_prepare_declared_file_raw_capture(
   availability_cid : String,
   issuer_cid : String,
   content_cid : String,
-  size_bytes : Int,
+  size_bytes : Int32,
   captured_at : String,
   now_ms : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[
   @publication_host.ClientKeyedNativeRawResponse,
   @publication_host.ClientKeyedRequestIssue,
@@ -285,10 +285,10 @@ pub fn client_program_keyed_lookup_prepare_captured_page(
   raw : @publication_host.ClientKeyedNativeRawResponse,
   recorded_at : String,
   limits : @publication_host.PublicationOutputExportLimits,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientKeyedNativeCapturedPage,
   @publication_host.ClientKeyedRequestIssue,
@@ -304,9 +304,9 @@ pub fn client_program_keyed_lookup_declared_file_publication_input(
   lookup : @publication_host.ClientKeyedLookupInput,
   recorded_at : String,
   now_ms : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @execution.SuppliedRelationRead,
   @publication_host.ClientKeyedRequestIssue,
@@ -322,7 +322,6 @@ pub fn client_program_keyed_lookup_declared_file_publication_input(
 }
 
 ///|
-#export_name("clientProgramKeyedLookupBindDeclaredFilePhysicalSource")
 pub fn client_program_keyed_lookup_bind_declared_file_physical_source(
   lookup : @publication_host.ClientKeyedLookupInput,
   declarations : Array[@client_row_source_host.RowDeclaration],
@@ -330,4 +329,17 @@ pub fn client_program_keyed_lookup_bind_declared_file_physical_source(
   @publication_host.bind_client_keyed_declared_file_physical_source(
     lookup, declarations,
   )
+}
+
+///|
+#export_name("clientProgramKeyedLookupBindDeclaredFilePhysicalSource")
+pub fn client_program_keyed_lookup_bind_declared_file_physical_source__js(
+  js_arg_0 : @publication_host.ClientKeyedLookupInput,
+  js_arg_1 : FixedArray[@client_row_source_host.RowDeclaration],
+) -> Result[Unit, @publication_host.ClientKeyedRequestIssue] {
+  let js_boundary_export_result = client_program_keyed_lookup_bind_declared_file_physical_source(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
 }

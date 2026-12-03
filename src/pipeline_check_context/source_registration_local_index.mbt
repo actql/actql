@@ -2,7 +2,7 @@
 /// The SAME private Local child and its originally captured index limits.
 pub fn source_registration_local_index_work_bound(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   read.local_child.bind(@local_inputs.local_environment_index_work_bound)
 }
 

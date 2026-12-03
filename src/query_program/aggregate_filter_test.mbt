@@ -17,7 +17,7 @@ test "aggregate WHERE preserves independent filters and ordinary demand" {
     text in [
       "SELECT COUNT(* WHERE TRUE) AS n, SUM(1 / 0 WHERE FALSE) AS total", "SELECT ALL COUNT(* WHERE TRUE) n, SUM(1 / 0 WHERE FALSE) total",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -45,7 +45,7 @@ test "aggregate WHERE reads the independently expanded UNNEST input" {
     text in [
       "SELECT COUNT(* WHERE element > 1) AS n FROM UNNEST(@items) AS element", "SELECT ALL COUNT(* WHERE element > 1) n FROM UNNEST(@items) AS element",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..fixture_context(),
@@ -77,7 +77,7 @@ test "aggregate filters resolve the input scope and retain ordinary validation" 
       "FROM orders |> AS before |> SET amount = 0 |> AGGREGATE COUNT(* WHERE before.amount > 0) AS n",
       "SELECT COUNT(* WHERE amount > 0) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS n FROM orders",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -94,7 +94,7 @@ test "aggregate filters resolve the input scope and retain ordinary validation" 
       "FROM orders |> AS old |> AS `current` |> AGGREGATE COUNT(* WHERE old.amount > 0) AS n",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -103,7 +103,7 @@ test "aggregate filters resolve the input scope and retain ordinary validation" 
       msg=text,
     )
   }
-  let invalid = compile(
+  let invalid = @query_program.compile(
     @query.parse_query(
       "SELECT COUNT(* WHERE amount) AS n FROM orders",
       syntax_limits(),
@@ -127,7 +127,7 @@ test "filtered DISTINCT array retains a non-argument predicate input" {
     construction_limits().program,
     format=Json,
   ).unwrap()
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "SELECT ARRAY_AGG(DISTINCT id IGNORE NULLS WHERE amount > 0 ORDER BY id) AS ids FROM orders",
       syntax_limits(),

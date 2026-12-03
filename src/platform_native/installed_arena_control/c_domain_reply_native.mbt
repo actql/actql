@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 pub(all) enum InstalledArenaDomainOperation {
   PrepareDomain
   ObserveDomain
@@ -13,7 +14,7 @@ pub(all) enum InstalledArenaDomainOperation {
   LeaveDomainRead
   EnterDomainReadCleanup
   CloseDomainRead
-} derive(Eq)
+}
 
 ///|
 /// Immutable original typed reply; private transport, not execution permission.
@@ -47,11 +48,11 @@ fn domain_unit_reply(
 pub fn prepare_installed_arena_domain_reply(
   host : InstalledArenaHost,
   scope : InstalledArenaBackingBorrow,
-  fd : Int,
+  fd : Int32,
   bytes : Int64,
-  planning_work : Int,
-  attempts : Int,
-  holdings : Int,
+  planning_work : Int32,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
@@ -96,10 +97,10 @@ pub fn prepare_installed_arena_domain_reply(
 pub fn prepare_installed_arena_initial_domain_reply(
   host : InstalledArenaHost,
   scope : InstalledArenaBackingBorrow,
-  fd : Int,
-  planning_work : Int,
-  attempts : Int,
-  holdings : Int,
+  fd : Int32,
+  planning_work : Int32,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
 ) -> InstalledArenaDomainReply {
   match
@@ -206,7 +207,7 @@ pub fn project_installed_arena_domain_reply(
 /// Bounded immutable DATA getter. Absence and out-of-range never fabricate zero.
 pub fn InstalledArenaDomainReply::material_scalar(
   self : InstalledArenaDomainReply,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Int64 {
   guard self.material is Some(material) else { return -1L }
   match ordinal {
@@ -244,7 +245,7 @@ pub fn InstalledArenaDomainReply::material_recipe(
   self : InstalledArenaDomainReply,
 ) -> Bytes {
   match self.material {
-    None => Bytes::new(0)
+    None => Bytes::make(0, b'\x00')
     Some(material) => material.extent.recipe
   }
 }
@@ -266,7 +267,7 @@ pub fn InstalledArenaDomainReply::original_domain(
 ///|
 pub fn InstalledArenaDomainReply::operation_tag(
   self : InstalledArenaDomainReply,
-) -> Int {
+) -> Int32 {
   match self.operation {
     PrepareDomain => 1
     ObserveDomain => 2
@@ -287,7 +288,7 @@ pub fn InstalledArenaDomainReply::operation_tag(
 ///|
 pub fn InstalledArenaDomainReply::issue_family(
   self : InstalledArenaDomainReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(@bootstrap.Accounting(_)) => 8

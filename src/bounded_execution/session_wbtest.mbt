@@ -1,17 +1,17 @@
 ///|
 priv struct CounterState {
-  mut current : Int
-  limit : Int
-  mut cleanup_calls : Int
+  mut current : Int32
+  limit : Int32
+  mut cleanup_calls : Int32
   mut cleanup_ready : Bool
 }
 
 ///|
 fn counter_step(
   state : CounterState,
-  quantum : Int,
+  quantum : Int32,
   reader : Reader,
-) -> KernelStep[Int, String] {
+) -> KernelStep[Int32, String] {
   let mut used = 0
   while state.current < state.limit && used < quantum {
     if stop_requested(reader) is Some(reason) {
@@ -33,7 +33,7 @@ test "a request delivered during one step suppresses completion" {
   let state = { current: 0, limit: 1, cleanup_calls: 0, cleanup_ready: true, }
   let result_held = Ref(true)
   let dispose_calls = Ref(0)
-  let step : (CounterState, Int, Reader) -> KernelStep[Int, String] = fn(
+  let step : (CounterState, Int32, Reader) -> KernelStep[Int32, String] = fn(
     state,
     _quantum,
     _reader,
@@ -102,7 +102,7 @@ test "idle stop requires the current token and leaves cleanup with the owner" {
 test "bounded session rejects invalid reports before cleanup" {
   let invalid_control = control()
   let state = { current: 0, limit: 1, cleanup_calls: 0, cleanup_ready: true, }
-  let invalid_step : (CounterState, Int, Reader) -> KernelStep[Int, String] = fn(
+  let invalid_step : (CounterState, Int32, Reader) -> KernelStep[Int32, String] = fn(
     _state,
     quantum,
     _reader,
@@ -138,7 +138,7 @@ test "unaccepted result disposal remains pending and retryable" {
   let result_held = Ref(true)
   let disposal_ready = Ref(false)
   let disposal_calls = Ref(0)
-  let step : (CounterState, Int, Reader) -> KernelStep[Int, String] = fn(
+  let step : (CounterState, Int32, Reader) -> KernelStep[Int32, String] = fn(
     _state,
     quantum,
     _reader,
@@ -189,7 +189,7 @@ test "accepted result custody transfers without session disposal" {
 test "counter overflow retains completed result for cleanup" {
   let state = { current: 0, limit: 1, cleanup_calls: 0, cleanup_ready: true, }
   let result_held = Ref(true)
-  let step : (CounterState, Int, Reader) -> KernelStep[Int, String] = fn(
+  let step : (CounterState, Int32, Reader) -> KernelStep[Int32, String] = fn(
     _state,
     _quantum,
     _reader,

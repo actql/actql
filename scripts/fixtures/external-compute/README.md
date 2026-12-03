@@ -51,6 +51,13 @@ second runtime to exchange opaque handles with the bridge. The harness must:
    preparation and the generated dispatch bridge must use this same linked JS
    module and its Error tags.
 
+The JavaScript boundary check joins the authored scenario exports with the
+compiler interfaces from this assembled workspace. Run
+`moon info --frozen --target js src/runtime src/compute` in the prepared Host
+module. Copy the generated runtime interface to
+`compute-host/src/scenario/pkg.generated.mbti` and the generated Compute
+interface to `compute-host/src/compute/pkg.generated.mbti`.
+
 The scenario selects only `with_external_numeric`; numeric limits match
 `connector_conformance.configure_subset` mode 1. The common registry is the
 ordinary `connector_sdk` registry. No scheduler, registry authority, completion

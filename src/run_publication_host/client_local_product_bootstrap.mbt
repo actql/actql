@@ -18,7 +18,7 @@ pub(all) struct ClientLocalProductSDKSettings {
   sdk_read : String
   store : String
   journal_ttl_ms : Double
-  journal_record_limit : Int
+  journal_record_limit : Int32
   journal_snapshot_bytes : Int64
 }
 
@@ -476,14 +476,14 @@ fn product_sdk_bootstrap_originals(
   configuration_root : String,
   observed_at : String,
   scope : @publication.LocalSDKResultReadScope,
-  mock? : @authorization.LocalMockAccountSubjects? = None,
-  mock_preparation? : (
+  mock~ : @authorization.LocalMockAccountSubjects? = None,
+  mock_preparation~ : (
     Array[(String, String)],
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
-  file_account? : (String, String)? = None,
-  protected_account? : Bytes? = None,
-  standard_account? : ProductStandardBootstrapAccount? = None,
+  file_account~ : (String, String)? = None,
+  protected_account~ : Bytes? = None,
+  standard_account~ : ProductStandardBootstrapAccount? = None,
 ) -> Result[
   ClientLocalProductSDKBootstrapOriginals,
   ClientLocalProductConfigurationIssue,
@@ -552,13 +552,13 @@ fn product_bootstrap_originals(
   configuration_root : String,
   observed_at : String,
   original_result_read : Bool,
-  mock? : @authorization.LocalMockAccountSubjects? = None,
-  mock_preparation? : (
+  mock~ : @authorization.LocalMockAccountSubjects? = None,
+  mock_preparation~ : (
     Array[(String, String)],
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
-  file_account? : (String, String)? = None,
-  standard_account? : ProductStandardBootstrapAccount? = None,
+  file_account~ : (String, String)? = None,
+  standard_account~ : ProductStandardBootstrapAccount? = None,
 ) -> Result[
   ClientLocalProductBootstrapOriginals,
   ClientLocalProductConfigurationIssue,

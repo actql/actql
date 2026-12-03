@@ -52,10 +52,10 @@ fn client_whole_local_result_manifest_inputs_match(
 pub fn issue_client_whole_local_result_manifest(
   unit : ClientWholeLocalUnitPublication,
   artifacts : Array[ClientWholeLocalResultArtifact],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  fund_controls : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  fund_controls : (Int32) -> Bool,
   fund_body : (@encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[ClientWholeLocalResultManifest, ClientEffectLocalManifestIssue] {
   let count = artifacts.length()
@@ -185,7 +185,7 @@ pub fn client_whole_local_result_manifest_matches(
 fn client_whole_local_result_manifest_member(
   value : ClientWholeLocalResultManifest,
   artifact : ClientWholeLocalResultArtifact,
-) -> Int? {
+) -> Int32? {
   if !client_whole_local_result_manifest_inputs_match(
       value.unit,
       value.artifacts,

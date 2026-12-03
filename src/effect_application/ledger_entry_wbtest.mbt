@@ -6,8 +6,8 @@ fn ledger_test_cid(digit : String) -> String {
 ///|
 fn ledger_test_wire(
   state : String,
-  fence : Int,
-  attempt : Int,
+  fence : Int32,
+  attempt : Int32,
   prior : String,
   outcome : String,
   self_cid : String,

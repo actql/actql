@@ -12,6 +12,8 @@ import {
 // Values
 pub fn application_task_manifest(String, String, String, String, DataProfile?) -> Array[@physical_strategy.CheckedTaskIdentity] raise
 
+pub fn application_task_manifest_snapshot(String, String, String, String, DataProfile?) -> FixedArray[@physical_strategy.CheckedTaskIdentitySnapshot] raise
+
 pub fn prepare_application_graph_prelude(String, String, String, String, DataProfile?) -> ApplicationGraphPrelude raise
 
 pub fn validate_data_profile(DataProfile) -> Bool
@@ -27,16 +29,16 @@ pub struct ApplicationGraphPrelude {
 }
 
 pub(all) struct DataProfile {
-  source_rows : Int
-  task_rows : Int
-  columns : Int
-  value_bytes : Int
-  wire_bytes : Int
-  value_nodes : Int
-  text_bytes : Int
-  work : Int
-  entries : Int
-  batch_bytes : Int
+  source_rows : Int32
+  task_rows : Int32
+  columns : Int32
+  value_bytes : Int32
+  wire_bytes : Int32
+  value_nodes : Int32
+  text_bytes : Int32
+  work : Int32
+  entries : Int32
+  batch_bytes : Int32
 }
 
 // Type aliases

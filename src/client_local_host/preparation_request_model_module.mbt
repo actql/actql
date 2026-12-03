@@ -5,15 +5,15 @@
 // remain trusted installed Host work; no Provider payload or IO allowance is
 // inferred from its count. Node supplies its compiled composition count, RelA0.
 fn request_model_module_container_bytes(
-  tasks : Int,
-  captures : Int,
-  installed_providers : Int,
-  provider_captures? : Int = 0,
-  input_segments? : Int = 0,
-  model_components? : Int = 0,
-  whole_inputs? : Bool = false,
-  portable_invocation? : Bool = false,
-  portable_single_plan? : Bool = false,
+  tasks : Int32,
+  captures : Int32,
+  installed_providers : Int32,
+  provider_captures~ : Int32 = 0,
+  input_segments~ : Int32 = 0,
+  model_components~ : Int32 = 0,
+  whole_inputs~ : Bool = false,
+  portable_invocation~ : Bool = false,
+  portable_single_plan~ : Bool = false,
 ) -> Int64? {
   // A captured Stage can also own the serialized Model continuation. Its
   // Compute tail is then empty, but the module's fixed containers still exist.
@@ -141,22 +141,19 @@ fn[I] begin_request_model_module(
   definition : @publication.PublicationContract,
   compilation : @publication_host.ClientTaskCompilation,
   contracts : ClientInstalledSequenceContracts,
-  captures : Int,
-  installed_providers : Int,
+  captures : Int32,
+  installed_providers : Int32,
   query_time : @publication_host.ClientQueryTimePreparation?,
-  provider_captures? : Int = 0,
-  component_inputs? : Bool = false,
-  whole_inputs? : Bool = false,
-) -> Result[
-  @publication_host.PreparedClientProgram,
-  ClientRequestProgramPlanIssue,
-] {
+  provider_captures~ : Int32 = 0,
+  component_inputs~ : Bool = false,
+  whole_inputs~ : Bool = false,
+) -> @publication_host.PreparedClientProgram raise ClientRequestProgramPlanIssue {
   let retained_graphs = match owner.program_domain_compilation_inputs {
     Some(RequestModelCompilation(_, _, original_contracts, original)) => {
       guard physical_equal(original_contracts, contracts) &&
         compilation.infers.length() == 1 &&
         physical_equal(compilation.infers[0], original) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       compilation.infers
     }
@@ -164,20 +161,18 @@ fn[I] begin_request_model_module(
       guard physical_equal(original_contracts, contracts) &&
         originals.length() > 1 &&
         originals.length() == compilation.infers.length() else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       for index, original in originals {
         if !physical_equal(original, compilation.infers[index]) {
-          return Err(Preparation(ForeignOriginal))
+          raise Preparation(ForeignOriginal)
         }
       }
       originals
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
-  guard retained_graphs.length() > 0 else {
-    return Err(Preparation(ForeignOriginal))
-  }
+  guard retained_graphs.length() > 0 else { raise Preparation(ForeignOriginal) }
   let graph = retained_graphs[0]
   let module_ready = match owner.phase {
     ModelPlanReserved => true
@@ -206,7 +201,7 @@ fn[I] begin_request_model_module(
     ) &&
     @publication_host.check_client_compiled_run_definition(compiled, definition)
     is Ok(_) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let identity = @publication_host.prepared_client_identity(prepared)
   guard identity.program_definition_cid ==
@@ -214,7 +209,7 @@ fn[I] begin_request_model_module(
     identity.parameter_values_cid ==
     @publication_host.client_request_parameters_cid(request) &&
     installed_mock_model_compilation_matches(prepared, compilation) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   // A serialized Model cannot construct its module before the original
   // same-Request prefix has retained its compiler and constructor output.
@@ -230,14 +225,14 @@ fn[I] begin_request_model_module(
       physical_equal(original, component)
     _ => false
   }) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   if query_time is Some(original) {
     match
       @publication_host.client_query_time_preparation_context_for_run(
         original, prepared, compiled, definition, request,
       ) {
-      Err(issue) => return Err(QueryTime(issue))
+      Err(issue) => raise QueryTime(issue)
       Ok(_) => ()
     }
   }
@@ -265,7 +260,7 @@ fn[I] begin_request_model_module(
     }
   }
   if input_segments > 2147483647L {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   let portable_invocation = owner.phase is PortableModelMetadataIssued(_)
   let captured_tasks = @strategy.graph_captured_prefix(dag)
@@ -294,22 +289,19 @@ fn[I] begin_request_model_module(
       portable_single_plan=portable_invocation && retained_graphs.length() == 1,
     )
     is Some(bytes) else {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(value) => value
   }
   // Every earlier Graph/compiler/material grow is retained, including the
   // original variable Plan debit. Never apply that older absolute quote again.
-  guard r >= quoted_r && e >= quoted_e else { return Err(Preparation(Policy)) }
+  guard r >= quoted_r && e >= quoted_e else { raise Preparation(Policy) }
   owner.phase = Selecting
-  match
-    reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-    Err(issue) => Err(issue)
-    Ok(_) => Ok(prepared)
-  }
+  reserve_request_domain_graph_construction(owner, input, prepared, bytes)
+  prepared
 }
 
 ///|
@@ -323,21 +315,17 @@ fn[I] request_native_model_protocol_construction_bytes(
   query : String,
   evidence : String,
   receipts : String,
-) -> Result[Int64, ClientRequestProgramPlanIssue] {
+) -> Int64 raise ClientRequestProgramPlanIssue {
   guard owner.program_capacity is Some(capacity) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  match
-    reserve_request_domain_graph_construction(
-      owner, input, prepared, request_model_material_preflight_control_bytes,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  reserve_request_domain_graph_construction(
+    owner, input, prepared, request_model_material_preflight_control_bytes,
+  )
   // The checked grow retained its exact absolute target. Read that DATA,
   // not the same current callback again merely to recover the prior debit.
   guard owner.program_domain_quote is Some((quoted_r, quoted_e)) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let r = quoted_r - request_model_material_preflight_control_bytes
   let e = quoted_e - request_model_material_preflight_control_bytes
@@ -366,16 +354,16 @@ fn[I] request_native_model_protocol_construction_bytes(
     owner.program_capacity is Some(original_capacity) &&
     physical_equal(original_capacity, capacity) &&
     owner.program_domain_quote == Some((quoted_r, quoted_e)) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   match returned {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
   owner.program_domain_quote = None
   match bytes {
-    None => Err(Preparation(Policy))
-    Some(value) => Ok(value)
+    None => raise Preparation(Policy)
+    Some(value) => value
   }
 }
 
@@ -389,7 +377,7 @@ fn[I] reconcile_request_native_model_construction(
   input : I,
   prepared : @publication_host.PreparedClientProgram,
   scratch : Int64,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == Selecting &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -400,7 +388,7 @@ fn[I] reconcile_request_native_model_construction(
     scratch >= 0L &&
     scratch < r &&
     scratch <= e else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let result = @resources.reconcile_working_preparation_phase(
     capacity,
@@ -416,14 +404,11 @@ fn[I] reconcile_request_native_model_construction(
     owner.program_capacity is Some(original_capacity) &&
     physical_equal(original_capacity, capacity) &&
     owner.program_domain_quote == Some((r, e)) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   match result {
-    Err(issue) => Err(Preparation(Capacity(issue)))
-    Ok(_) => {
-      owner.program_domain_quote = Some((r - scratch, e - scratch))
-      Ok(())
-    }
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(_) => owner.program_domain_quote = Some((r - scratch, e - scratch))
   }
 }
 
@@ -438,14 +423,11 @@ fn[I] construct_request_model_input(
   graph : @publication_host.ClientInferPlanGraph,
   contracts : ClientInstalledSequenceContracts,
   query_time : @publication_host.ClientQueryTimePreparation?,
-) -> Result[
-  (@execution.GeneratedSequence, @execution.GeneratedSequence?),
-  ClientRequestProgramPlanIssue,
-] {
+) -> (@execution.GeneratedSequence, @execution.GeneratedSequence?) raise ClientRequestProgramPlanIssue {
   let mut input_prefix = None
   let mut input_suffix = None
   if graph.serialization is Some(_) {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   let input_calls = if @publication_host.client_infer_occurrence_terminal(
       graph.occurrence,
@@ -458,13 +440,9 @@ fn[I] construct_request_model_input(
     program_check_data_extent_cost(data) is Some(variable) &&
     @execution.checked_preparation_add_product(0L, variable, input_calls)
     is Some(bytes) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
-  match
-    reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  reserve_request_domain_graph_construction(owner, input, prepared, bytes)
   // The actual Model input and suffix precede their one deferred
   // provider. They replace the legacy early lowering, not its originals.
   let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
@@ -481,11 +459,11 @@ fn[I] construct_request_model_input(
       infer_prefix=Some((task, step - 1)),
       query_time=query_time.map(original => (original, request)),
     ) {
-    Err(issue) => return Err(Installed(issue))
+    Err(issue) => raise Installed(issue)
     Ok(value) => value
   }
   guard prefix.get(0) is Some(original_prefix) else {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   input_prefix = Some(original_prefix)
   if input_calls == 2L {
@@ -500,16 +478,16 @@ fn[I] construct_request_model_input(
         infer_suffix=Some((task, step)),
         query_time=query_time.map(original => (original, request)),
       ) {
-      Err(issue) => return Err(Installed(issue))
+      Err(issue) => raise Installed(issue)
       Ok(value) => value
     }
     guard suffix.get(0) is Some(original_suffix) else {
-      return Err(Installed(Unsupported))
+      raise Installed(Unsupported)
     }
     input_suffix = Some(original_suffix)
   }
-  guard input_prefix is Some(prefix) else { return Err(Installed(Unsupported)) }
-  Ok((prefix, input_suffix))
+  guard input_prefix is Some(prefix) else { raise Installed(Unsupported) }
+  (prefix, input_suffix)
 }
 
 ///|
@@ -525,32 +503,29 @@ pub fn[I] prepare_request_model_source_free_module(
   compilation : @publication_host.ClientTaskCompilation,
   contracts : ClientInstalledSequenceContracts,
   retained_output : Bool,
-  installed_providers : Int,
+  installed_providers : Int32,
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  component_factory? : ((
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  component_factory~ : ((
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider)? = None,
-  components_factory? : ((
-    Int,
+  components_factory~ : ((
+    Int32,
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider)? = None,
-) -> Result[
-  ClientInstalledManagedSourceFreePreparation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> ClientInstalledManagedSourceFreePreparation raise ClientRequestProgramPlanIssue {
   if (
       component_factory is Some(_) &&
       (compilation.infers.length() != 1 || components_factory is Some(_))
     ) ||
     (components_factory is Some(_) && compilation.infers.length() < 2) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   // The plural callback contributes one actual provider per compiler member.
   // Add that inventory HERE, once, beside its checked module construction;
@@ -561,61 +536,58 @@ pub fn[I] prepare_request_model_source_free_module(
         compilation.infers.length(),
       )
       is Some(total) else {
-      return Err(Installed(InsufficientCapacity))
+      raise Installed(InsufficientCapacity)
     }
     total
   } else {
     installed_providers
   }
   let selected_phase = owner.phase
-  preparation_module_call(
+  let result : Result[
+    ClientInstalledManagedSourceFreePreparation,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
-      let prepared = match
-        begin_request_model_module(
-          owner,
-          input,
-          request,
-          compiled,
-          definition,
-          compilation,
-          contracts,
-          0,
-          installed_providers,
-          query_time,
-          component_inputs=component_factory is Some(_) ||
-            components_factory is Some(_),
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(value) => value
+      let prepared = begin_request_model_module(
+        owner,
+        input,
+        request,
+        compiled,
+        definition,
+        compilation,
+        contracts,
+        0,
+        installed_providers,
+        query_time,
+        component_inputs=component_factory is Some(_) ||
+          components_factory is Some(_),
+      ) catch {
+        issue => return Err(issue)
       }
       let mut input_prefix = None
       let mut input_suffix = None
       let mut component_inputs = None
       if component_factory is Some(_) {
-        let (prefix, suffix) = match
-          construct_request_model_input(
-            owner,
-            input,
-            prepared,
-            request,
-            compilation.infers[0],
-            contracts,
-            query_time,
-          ) {
-          Err(issue) => return Err(issue)
-          Ok(value) => value
+        let (prefix, suffix) = construct_request_model_input(
+          owner,
+          input,
+          prepared,
+          request,
+          compilation.infers[0],
+          contracts,
+          query_time,
+        ) catch {
+          issue => return Err(issue)
         }
         input_prefix = Some(prefix)
         input_suffix = suffix
       } else if components_factory is Some(_) {
         let inputs = []
         for graph in compilation.infers {
-          let original = match
-            construct_request_model_input(
-              owner, input, prepared, request, graph, contracts, query_time,
-            ) {
-            Err(issue) => return Err(issue)
-            Ok(value) => value
+          let original = construct_request_model_input(
+            owner, input, prepared, request, graph, contracts, query_time,
+          ) catch {
+            issue => return Err(issue)
           }
           inputs.push(original)
         }
@@ -670,6 +642,7 @@ pub fn[I] prepare_request_model_source_free_module(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  result.unwrap_or_error()
 }
 
 ///|
@@ -691,29 +664,29 @@ pub fn[I] prepare_request_model_capture_module(
   transport_execution_bytes : Array[Int64],
   contracts : ClientInstalledSequenceContracts,
   retained_output : Bool,
-  installed_providers : Int,
+  installed_providers : Int32,
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  providers? : Array[@execution.ExecutionCapacity?]? = None,
-  whole_sources? : Array[ClientInstalledWholeSourceCapacity] = [],
-  native_source_ref? : String? = None,
-  native_database_schema? : String? = None,
-  native_table? : String? = None,
-  native_receipt_body? : String? = None,
-  component_factory? : ((
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  providers~ : Array[@execution.ExecutionCapacity?]? = None,
+  whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  native_source_ref~ : String? = None,
+  native_database_schema~ : String? = None,
+  native_table~ : String? = None,
+  native_receipt_body~ : String? = None,
+  component_factory~ : ((
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider)? = None,
-  components_factory? : ((
-    Int,
+  components_factory~ : ((
+    Int32,
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider)? = None,
-) -> Result[ClientInstalledManagedCapturePlan, ClientRequestProgramPlanIssue] {
+) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue {
   let native = native_source_ref is Some(_)
   let whole = !whole_sources.is_empty()
   let count = if whole {
@@ -724,7 +697,7 @@ pub fn[I] prepare_request_model_capture_module(
     declarations.length()
   }
   if whole && (native || !declarations.is_empty() || providers is Some(_)) {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   if (
       native &&
@@ -744,7 +717,7 @@ pub fn[I] prepare_request_model_capture_module(
         native_receipt_body is Some(_)
       )
     ) {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   if (count != 1 && count != 2) ||
     transport_bytes.length() != count ||
@@ -753,14 +726,14 @@ pub fn[I] prepare_request_model_capture_module(
       providers is Some(originals) &&
       (originals.length() != count || originals.any(value => value is None))
     ) {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   if (
       component_factory is Some(_) &&
       (compilation.infers.length() != 1 || components_factory is Some(_))
     ) ||
     (components_factory is Some(_) && compilation.infers.length() < 2) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let installed_providers = if components_factory is Some(_) {
     guard request_model_provider_count(
@@ -768,7 +741,7 @@ pub fn[I] prepare_request_model_capture_module(
         compilation.infers.length(),
       )
       is Some(total) else {
-      return Err(Installed(InsufficientCapacity))
+      raise Installed(InsufficientCapacity)
     }
     total
   } else {
@@ -778,42 +751,41 @@ pub fn[I] prepare_request_model_capture_module(
     PortableModelMetadataIssued(original) => Some(original)
     _ => None
   }
-  preparation_module_call(
+  let result : Result[
+    ClientInstalledManagedCapturePlan,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
-      let prepared = match
-        begin_request_model_module(
-          owner,
-          input,
-          request,
-          compiled,
-          definition,
-          compilation,
-          contracts,
-          count,
-          installed_providers,
-          query_time,
-          provider_captures=if providers is Some(_) { count } else { 0 },
-          component_inputs=component_factory is Some(_) ||
-            components_factory is Some(_),
-          whole_inputs=whole,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(value) => value
+      let prepared = begin_request_model_module(
+        owner,
+        input,
+        request,
+        compiled,
+        definition,
+        compilation,
+        contracts,
+        count,
+        installed_providers,
+        query_time,
+        provider_captures=if providers is Some(_) { count } else { 0 },
+        component_inputs=component_factory is Some(_) ||
+          components_factory is Some(_),
+        whole_inputs=whole,
+      ) catch {
+        issue => return Err(issue)
       }
       let protocol_bytes = if whole {
         0L
       } else if native {
-        match
-          request_native_model_protocol_construction_bytes(
-            owner,
-            input,
-            prepared,
-            query_contract_body,
-            evidence_contract_body,
-            native_receipt_body.unwrap(),
-          ) {
-          Err(issue) => return Err(issue)
-          Ok(value) => value
+        request_native_model_protocol_construction_bytes(
+          owner,
+          input,
+          prepared,
+          query_contract_body,
+          evidence_contract_body,
+          native_receipt_body.unwrap(),
+        ) catch {
+          issue => return Err(issue)
         }
       } else {
         match
@@ -893,10 +865,8 @@ pub fn[I] prepare_request_model_capture_module(
         }
         complete
       }
-      match
-        reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
       // Lower the actual Model input once before its provider factory. This
       // pure output coexists with module/configuration and remains on that
@@ -907,12 +877,10 @@ pub fn[I] prepare_request_model_capture_module(
       if components_factory is Some(_) {
         let inputs = []
         for graph in compilation.infers {
-          let original = match
-            construct_request_model_input(
-              owner, input, prepared, request, graph, contracts, query_time,
-            ) {
-            Err(issue) => return Err(issue)
-            Ok(value) => value
+          let original = construct_request_model_input(
+            owner, input, prepared, request, graph, contracts, query_time,
+          ) catch {
+            issue => return Err(issue)
           }
           inputs.push(original)
         }
@@ -1100,12 +1068,10 @@ pub fn[I] prepare_request_model_capture_module(
           is Some(returned) else {
           return Err(Preparation(Policy))
         }
-        match
-          reconcile_request_native_model_construction(
-            owner, input, prepared, returned,
-          ) {
-          Err(issue) => return Err(issue)
-          Ok(_) => ()
+        reconcile_request_native_model_construction(
+          owner, input, prepared, returned,
+        ) catch {
+          issue => return Err(issue)
         }
       }
       let original = match
@@ -1163,6 +1129,7 @@ pub fn[I] prepare_request_model_capture_module(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  result.unwrap_or_error()
 }
 
 ///|
@@ -1238,7 +1205,7 @@ fn[I] request_model_direct_occurrences_owned(
 }
 
 ///|
-fn request_model_provider_count(families : Int, models : Int) -> Int? {
+fn request_model_provider_count(families : Int32, models : Int32) -> Int32? {
   guard families >= 0 &&
     models >= 0 &&
     @execution.checked_preparation_add_product(

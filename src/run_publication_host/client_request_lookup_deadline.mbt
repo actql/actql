@@ -3,7 +3,7 @@ const CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE : String = "client_request_lookup
 
 ///|
 // Two SHA-256 CIDs, two newline separators, and the canonical UTC instant.
-const CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES : Int = 168
+const CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES : Int32 = 168
 
 ///|
 fn client_request_lookup_deadline_body(
@@ -22,7 +22,7 @@ fn prepare_client_request_lookup_deadline(
   request : ClientRequestIdentity,
   definition_cid : String,
   observed_at : String,
-  fund : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue] {
   guard @values.timestamp_epoch_milliseconds(observed_at) is Some(at) &&
     @values.epoch_milliseconds_timestamp(at + 604800000L) is Some(expires_at) else {

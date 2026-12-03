@@ -13,10 +13,10 @@ fn mutation_mapping_catalog(
     Ok(_) => return Err(InvalidDeclaration)
     Err(issue) => return Err(issue)
   }
-  guard declared.get("connector_id") == Some(connector_id.to_json()) &&
-    declared.get("connector_registration") == Some("gcs".to_json()) &&
-    declared.get("connector_version") == Some("gcs/0.1".to_json()) &&
-    declared.get("catalog_cid") == Some(binding.catalog_cid.to_json()) &&
+  guard declared.get("connector_id") == Some(Json(connector_id)) &&
+    declared.get("connector_registration") == Some(Json("gcs")) &&
+    declared.get("connector_version") == Some(Json("gcs/0.1")) &&
+    declared.get("catalog_cid") == Some(Json(binding.catalog_cid)) &&
     declared.get("catalog") is Some(String(catalog_wire)) &&
     declared.get("contracts") is Some(Array(contract_wires)) &&
     declared.get("views") is Some(Array(views)) &&
@@ -30,10 +30,10 @@ fn mutation_mapping_catalog(
     Err(issue) => return Err(issue)
   }
   guard catalog.length() == 7 &&
-    catalog.get("schema") == Some("actql.connector_catalog/0.1".to_json()) &&
-    catalog.get("connector_id") == Some(connector_id.to_json()) &&
-    catalog.get("connector_version") == Some("gcs/0.1".to_json()) &&
-    catalog.get("catalog_cid") == Some(binding.catalog_cid.to_json()) &&
+    catalog.get("schema") == Some(Json("actql.connector_catalog/0.1")) &&
+    catalog.get("connector_id") == Some(Json(connector_id)) &&
+    catalog.get("connector_version") == Some(Json("gcs/0.1")) &&
+    catalog.get("catalog_cid") == Some(Json(binding.catalog_cid)) &&
     catalog.get("commands") is Some(Array(_)) &&
     catalog.get("contracts") is Some(Array(contracts)) &&
     catalog.get("source_views") is Some(Array(source_views)) &&
@@ -62,9 +62,9 @@ fn mutation_mapping_catalog(
     Err(issue) => return Err(issue)
   }
   if manifest.length() != 3 ||
-    manifest.get("connector") != Some("gcs".to_json()) ||
-    manifest.get("connector_id") != Some(connector_id.to_json()) ||
-    manifest.get("connector_version") != Some("gcs/0.1".to_json()) {
+    manifest.get("connector") != Some(Json("gcs")) ||
+    manifest.get("connector_id") != Some(Json(connector_id)) ||
+    manifest.get("connector_version") != Some(Json("gcs/0.1")) {
     return Err(InvalidDeclaration)
   }
   match upload_declaration_json(Json::object(manifest), limits) {
@@ -78,7 +78,7 @@ fn mutation_mapping_catalog(
   let mut selected = None
   for view in views {
     guard view is Object(fields) else { return Err(InvalidDeclaration) }
-    if fields.get("source_ref") == Some((target + "#records").to_json()) {
+    if fields.get("source_ref") == Some(Json(target + "#records")) {
       guard selected is None && fields.get("view_cid") is Some(String(cid)) else {
         return Err(InvalidDeclaration)
       }
@@ -89,11 +89,11 @@ fn mutation_mapping_catalog(
   let mut matches = 0
   for view in source_views {
     guard view is Object(fields) else { return Err(InvalidDeclaration) }
-    if fields.get("contract_cid") == Some(cid.to_json()) &&
-      fields.get("connector_id") == Some(connector_id.to_json()) &&
-      fields.get("connector_version") == Some("gcs/0.1".to_json()) &&
-      fields.get("resource_kind") == Some("file".to_json()) &&
-      fields.get("view_id") == Some("records".to_json()) {
+    if fields.get("contract_cid") == Some(Json(cid)) &&
+      fields.get("connector_id") == Some(Json(connector_id)) &&
+      fields.get("connector_version") == Some(Json("gcs/0.1")) &&
+      fields.get("resource_kind") == Some(Json("file")) &&
+      fields.get("view_id") == Some(Json("records")) {
       matches += 1
     }
   }
@@ -172,29 +172,29 @@ pub fn object_mutation_mapping_json(
       [["content_type"], ["metadata"], ["content_type", "metadata"]]
     DeleteObject => [[]]
   }
-  let permissions = Json::array(
-    binding.permissions.map(value => value.to_json()),
-  )
+  let permissions = Json::array(binding.permissions.map(value => Json(value)))
   let rules : Array[Json] = field_sets.map(names => {
-    "effect_kind": (match binding.kind {
-      PatchMetadata => "update"
-      DeleteObject => "delete"
-    }).to_json(),
+    "effect_kind": Json(
+      match binding.kind {
+        PatchMetadata => "update"
+        DeleteObject => "delete"
+      },
+    ),
     "selector_class": "id",
-    "write_fields": Json::array(names.map(name => name.to_json())),
+    "write_fields": Json::array(names.map(name => Json(name))),
     "permissions": permissions,
   })
   let mapping : Json = {
     "schema": "actql.mapping_contract/0.1",
-    "mapping_ref": mapping_ref.to_json(),
+    "mapping_ref": Json(mapping_ref),
     "version": "gcs/0.1",
-    "target_ref": target.to_json(),
-    "connector_manifest_cid": manifest_cid.to_json(),
-    "resource_identity_cid": identity_cid.to_json(),
-    "target_schema_identity": schema_cid.to_json(),
+    "target_ref": Json(target),
+    "connector_manifest_cid": Json(manifest_cid),
+    "resource_identity_cid": Json(identity_cid),
+    "target_schema_identity": Json(schema_cid),
     "target_schema": schema,
     "primary_identity": "name",
-    "writable_fields": Json::array(writable.map(name => name.to_json())),
+    "writable_fields": Json::array(writable.map(name => Json(name))),
     "required_fields": [],
     "conversions": [],
     "permission_rules": Json::array(rules),

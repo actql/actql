@@ -64,7 +64,7 @@ fn scope_named_columns(
 fn projection_result_column(
   projection : @query.Projection,
   label : String,
-  name_view? : NamespaceView? = None,
+  name_view~ : NamespaceView? = None,
 ) -> ResultColumn {
   { slot: label, label, name: projection_alias(projection), name_view, }
 }
@@ -94,7 +94,7 @@ fn selected_result_columns(
 // names can collide with a generated stem or its underscore suffixes.
 fn result_column_display_names(
   columns : Array[ResultColumn],
-  max_work : Int,
+  max_work : Int32,
 ) -> Array[String] raise Abort {
   match result_column_display_names_work(columns, max_work) {
     Ok((names, _)) => names
@@ -105,8 +105,8 @@ fn result_column_display_names(
 ///|
 fn result_column_display_names_work(
   columns : Array[ResultColumn],
-  max_work : Int,
-) -> Result[(Array[String], Int), @expression.Issue] {
+  max_work : Int32,
+) -> Result[(Array[String], Int32), @expression.Issue] {
   let mut remaining = max_work
   let result : Array[String] = []
   for index, column in columns {
@@ -158,7 +158,7 @@ fn publish_script_result_columns(
   input : Input,
   steps : Array[@builder.Node],
   reserved : Array[String],
-  max_work : Int,
+  max_work : Int32,
 ) -> Input raise Abort {
   guard script_result_columns(sources, input.name) is Some(columns) &&
     columns.any(column => column.name is None) else {
@@ -230,7 +230,7 @@ fn merge_set_result_columns(
   output : Array[String],
   left_matched : Array[String],
   right_matched : Array[String],
-  max_work : Int,
+  max_work : Int32,
 ) -> Array[ResultColumn]? raise Abort {
   if left is None && right is None {
     return None
@@ -240,7 +240,7 @@ fn merge_set_result_columns(
     raise Abort(InvalidContext)
   }
   let mut remaining = max_work
-  let spend = fn(amount : Int) -> Unit raise Abort {
+  let spend = fn(amount : Int32) -> Unit raise Abort {
     if amount < 0 || amount > remaining {
       raise Abort(Expression({ issue: @expression.WorkLimit, origin: None, }))
     }

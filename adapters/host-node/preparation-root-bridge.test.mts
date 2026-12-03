@@ -5,7 +5,6 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {checked} from '../host-common/runtime-result.mjs';
 
 type SnapshotUnits = Parameters<typeof moon.clientProgramReserveRequestSnapshot>[2];
-type PreparationLimits = (policy: unknown) => readonly [bigint, bigint, bigint, bigint, bigint, bigint];
 
 const originalFor = (input: object) => resources.retainOrdinaryManagedRun(input, {
   planningWork: 100, attempts: 100, holdings: 100,
@@ -34,7 +33,9 @@ test('actual compiled preparation bridge refuses same-shaped foreign original an
 test('actual Request snapshot funds the original Unicode document and aborts its same child',async()=>{
  const {snapshotClientRequest}=await import('../../packages/client-wire/index.mjs');
  const input=Object.freeze({}),policy=moon.clientLocalResourcePolicyOriginal();
- const [planning,attempts,holdings,transfer,retained,execution]=(moon.clientLocalPreparationResourceLimits as PreparationLimits)(policy);
+ const limits = moon.clientLocalPreparationResourceLimits(policy, undefined, undefined);
+ assert.ok(Array.isArray(limits) && limits.length === 6 && limits.every(limit => typeof limit === 'bigint'));
+ const [planning,attempts,holdings,transfer,retained,execution] = limits;
  const original=resources.retainOrdinaryManagedRun(input,{planningWork:Number(planning),attempts:Number(attempts),holdings:Number(holdings),transferBytes:transfer,retainedBytes:retained,executionBytes:execution},()=>{},()=>false,'local-preparation');
  const admission=checked(moon.clientProgramPrepareLocalPreparationAdmission(original,input));
  const parent=checked(moon.clientProgramBeginRequestPreparation(admission,input,policy));
@@ -51,7 +52,9 @@ test('actual Request snapshot funds the original Unicode document and aborts its
 
 test('actual Request snapshot rejects a foreign input without replacing its original parent',()=>{
  const input=Object.freeze({}),policy=moon.clientLocalResourcePolicyOriginal();
- const [planning,attempts,holdings,transfer,retained,execution]=(moon.clientLocalPreparationResourceLimits as PreparationLimits)(policy);
+ const limits = moon.clientLocalPreparationResourceLimits(policy, undefined, undefined);
+ assert.ok(Array.isArray(limits) && limits.length === 6 && limits.every(limit => typeof limit === 'bigint'));
+ const [planning,attempts,holdings,transfer,retained,execution] = limits;
  const original=resources.retainOrdinaryManagedRun(input,{planningWork:Number(planning),attempts:Number(attempts),holdings:Number(holdings),transferBytes:transfer,retainedBytes:retained,executionBytes:execution},()=>{},()=>false,'local-preparation');
  const admission=checked(moon.clientProgramPrepareLocalPreparationAdmission(original,input));
  const parent=checked(moon.clientProgramBeginRequestPreparation(admission,input,policy));

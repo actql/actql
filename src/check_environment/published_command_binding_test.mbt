@@ -1,7 +1,9 @@
 ///|
 // Static synthetic Catalog originals only. These fixtures do not install a
 // mailbox/channel, resolve an identifier or issue an execution target/grant.
-fn published_command_fixture(binding : Json?) -> CatalogContents raise {
+fn published_command_fixture(
+  binding : Json?,
+) -> @check_environment.CatalogContents raise {
   let target : Json = { "cardinality": "single", "resource_kind": "mailbox" }
   if binding is Some(value) {
     guard target is Object(fields) else { abort("target fixture") }
@@ -13,7 +15,7 @@ fn published_command_fixture(binding : Json?) -> CatalogContents raise {
     canonical_fixture(target),
   )
   let catalog = catalog_fixture("example", [], commands=[command])
-  check_catalog_contents(
+  @check_environment.check_catalog_contents(
     catalog_environment([catalog], [], commands=[command]),
     caps(),
   ).unwrap()
@@ -39,29 +41,41 @@ fn published_identifier_fixture() -> Json {
 ///|
 test "published Command installation mode retains exact original Catalog and environment" {
   let contents = published_command_fixture(Some({ "kind": "installation" }))
-  let bound = select_published_command_binding(
+  let bound = @check_environment.select_published_command_binding(
     contents,
     "command:mailbox.send.v1",
     published_command_limits(),
     1000,
   ).unwrap()
-  assert_eq(published_command_binding_mode(bound), Installation)
-  assert_true(published_command_binding_identifier_type(bound) is None)
-  assert_eq(published_command_binding_usage(bound), (2, 12))
-  assert_eq(published_command_binding_work(bound), 16)
-  let target = published_command_binding_target(bound)
-  assert_eq(command_target_id(target), "command:mailbox.send.v1")
-  assert_eq(command_target_resource_kind(target), "mailbox")
+  assert_eq(
+    @check_environment.published_command_binding_mode(bound),
+    Installation,
+  )
+  assert_true(
+    @check_environment.published_command_binding_identifier_type(bound) is None,
+  )
+  assert_eq(@check_environment.published_command_binding_usage(bound), (2, 12))
+  assert_eq(@check_environment.published_command_binding_work(bound), 16)
+  let target = @check_environment.published_command_binding_target(bound)
+  assert_eq(
+    @check_environment.command_target_id(target),
+    "command:mailbox.send.v1",
+  )
+  assert_eq(@check_environment.command_target_resource_kind(target), "mailbox")
   assert_true(
     physical_equal(
-      command_target_catalog(target),
-      catalog_at(contents, 0).unwrap(),
+      @check_environment.command_target_catalog(target),
+      @check_environment.catalog_at(contents, 0).unwrap(),
     ),
   )
   assert_true(
     physical_equal(
-      member_environment(command_target_member(target)),
-      contract_registry_environment(catalog_registry(contents)),
+      @check_environment.member_environment(
+        @check_environment.command_target_member(target),
+      ),
+      @check_environment.contract_registry_environment(
+        @check_environment.catalog_registry(contents),
+      ),
     ),
   )
 }
@@ -69,29 +83,37 @@ test "published Command installation mode retains exact original Catalog and env
 ///|
 test "published Command identifier mode keeps the complete checked original key domain" {
   let contents = published_command_fixture(Some(published_identifier_fixture()))
-  let bound = select_published_command_binding(
+  let bound = @check_environment.select_published_command_binding(
     contents,
     "command:mailbox.send.v1",
     published_command_limits(),
     1000,
   ).unwrap()
-  assert_eq(published_command_binding_mode(bound), Identifier)
-  let identifier = published_command_binding_identifier_type(bound).unwrap()
+  assert_eq(
+    @check_environment.published_command_binding_mode(bound),
+    Identifier,
+  )
+  let identifier = @check_environment.published_command_binding_identifier_type(
+    bound,
+  ).unwrap()
   assert_true(!identifier.nullable)
   guard identifier.shape is @value_contract.Text(parameters) else {
     abort("original checked string domain")
   }
   assert_eq(parameters.max_utf8_bytes, Some(64L))
-  assert_eq(published_command_binding_usage(bound), (3, 16))
-  assert_eq(published_command_binding_work(bound), 21)
+  assert_eq(@check_environment.published_command_binding_usage(bound), (3, 16))
+  assert_eq(@check_environment.published_command_binding_work(bound), 21)
 }
 
 ///|
 test "absent Command binding keeps legacy field meaning and cannot become an installation default" {
   let old = published_command_fixture(None)
-  assert_true(select_command_target(old, "command:mailbox.send.v1", 2) is Ok(_))
   assert_true(
-    select_published_command_binding(
+    @check_environment.select_command_target(old, "command:mailbox.send.v1", 2)
+    is Ok(_),
+  )
+  assert_true(
+    @check_environment.select_published_command_binding(
       old,
       "command:mailbox.send.v1",
       published_command_limits(),
@@ -106,7 +128,9 @@ test "absent Command binding keeps legacy field meaning and cannot become an ins
   for binding in bindings {
     let contents = published_command_fixture(Some(binding))
     assert_true(
-      select_command_target(contents, "command:mailbox.send.v1", 1000)
+      @check_environment.select_command_target(
+        contents, "command:mailbox.send.v1", 1000,
+      )
       is Err(InvalidCommand("command:mailbox.send.v1")),
     )
   }
@@ -132,7 +156,7 @@ test "published Command binding is closed and malformed presence never becomes a
   for binding in bindings {
     let contents = published_command_fixture(Some(binding))
     assert_true(
-      select_published_command_binding(
+      @check_environment.select_published_command_binding(
         contents,
         "command:mailbox.send.v1",
         published_command_limits(),
@@ -171,7 +195,7 @@ test "published Command identifiers require the existing checked nonnull KeyComp
       Some({ "kind": "identifier", "identity_contract": contract }),
     )
     assert_true(
-      select_published_command_binding(
+      @check_environment.select_published_command_binding(
         contents,
         "command:mailbox.send.v1",
         published_command_limits(),
@@ -186,7 +210,7 @@ test "published Command identifiers require the existing checked nonnull KeyComp
       Some({ "kind": "identifier", "identity_contract": contract }),
     )
     assert_true(
-      select_published_command_binding(
+      @check_environment.select_published_command_binding(
         contents,
         "command:mailbox.send.v1",
         published_command_limits(),
@@ -205,7 +229,7 @@ test "published Command selection budgets original walk, declaration and every c
     Some({ "kind": "identifier", "identity_contract": Json::null() }),
   )
   assert_true(
-    select_published_command_binding(
+    @check_environment.select_published_command_binding(
       exhausted,
       "command:mailbox.send.v1",
       published_command_limits(),
@@ -213,7 +237,7 @@ test "published Command selection budgets original walk, declaration and every c
     )
     is Err(WorkLimit),
   )
-  let cases : Array[(Json, Int, Int, Int)] = [
+  let cases : Array[(Json, Int32, Int32, Int32)] = [
     ({ "kind": "installation" }, 2, 12, 16),
     (published_identifier_fixture(), 3, 16, 21),
   ]
@@ -225,7 +249,7 @@ test "published Command selection budgets original walk, declaration and every c
       max_text_bytes: text,
     }
     assert_true(
-      select_published_command_binding(
+      @check_environment.select_published_command_binding(
         contents, "command:mailbox.send.v1", exact, work,
       )
       is Ok(_),
@@ -238,7 +262,7 @@ test "published Command selection budgets original walk, declaration and every c
         ({ ..exact, max_depth: 0, }, work),
       ] {
       assert_true(
-        select_published_command_binding(
+        @check_environment.select_published_command_binding(
           contents, "command:mailbox.send.v1", limits, remaining_work,
         )
         is Err(WorkLimit),
@@ -251,14 +275,14 @@ test "published Command selection budgets original walk, declaration and every c
         { ..exact, max_text_bytes: -1, },
       ] {
       assert_true(
-        select_published_command_binding(
+        @check_environment.select_published_command_binding(
           contents, "command:mailbox.send.v1", limits, work,
         )
         is Err(InvalidLimit),
       )
     }
     assert_true(
-      select_published_command_binding(
+      @check_environment.select_published_command_binding(
         contents, "command:mailbox.send.v1", exact, -1,
       )
       is Err(InvalidLimit),
@@ -270,29 +294,36 @@ test "published Command selection budgets original walk, declaration and every c
 test "equal Command self CIDs preserve distinct original environments and exact reference lookup" {
   let original = published_command_fixture(Some({ "kind": "installation" }))
   let copy = published_command_fixture(Some({ "kind": "installation" }))
-  let first = select_published_command_binding(
+  let first = @check_environment.select_published_command_binding(
     original,
     "command:mailbox.send.v1",
     published_command_limits(),
     1000,
   ).unwrap()
-  let second = select_published_command_binding(
+  let second = @check_environment.select_published_command_binding(
     copy,
     "command:mailbox.send.v1",
     published_command_limits(),
     1000,
   ).unwrap()
-  let a = published_command_binding_target(first)
-  let b = published_command_binding_target(second)
-  assert_eq(command_target_cid(a), command_target_cid(b))
+  let a = @check_environment.published_command_binding_target(first)
+  let b = @check_environment.published_command_binding_target(second)
+  assert_eq(
+    @check_environment.command_target_cid(a),
+    @check_environment.command_target_cid(b),
+  )
   assert_true(
     !physical_equal(
-      member_environment(command_target_member(a)),
-      member_environment(command_target_member(b)),
+      @check_environment.member_environment(
+        @check_environment.command_target_member(a),
+      ),
+      @check_environment.member_environment(
+        @check_environment.command_target_member(b),
+      ),
     ),
   )
   assert_true(
-    select_published_command_binding(
+    @check_environment.select_published_command_binding(
       original,
       "command:mailbox.other.v1",
       published_command_limits(),
@@ -305,36 +336,46 @@ test "equal Command self CIDs preserve distinct original environments and exact 
 ///|
 test "Command target selection keeps legacy ResourceRef and published modes exclusive" {
   let legacy = published_command_fixture(None)
-  let selected = select_command_target_binding(
+  let selected = @check_environment.select_command_target_binding(
     legacy,
     "command:mailbox.send.v1",
     { max_nodes: 0, max_depth: 0, max_text_bytes: 0, },
     2,
   ).unwrap()
-  assert_true(command_target_selection_published(selected) is None)
-  assert_eq(command_target_selection_work(selected), 2)
-  assert_eq(command_target_selection_usage(selected), (0, 0))
-  let target = command_target_selection_target(selected)
-  let original = select_command_target(legacy, "command:mailbox.send.v1", 2).unwrap()
-  assert_eq(command_target_id(target), command_target_id(original))
-  assert_eq(command_target_cid(target), command_target_cid(original))
-  assert_eq(command_target_resource_kind(target), "mailbox")
+  assert_true(
+    @check_environment.command_target_selection_published(selected) is None,
+  )
+  assert_eq(@check_environment.command_target_selection_work(selected), 2)
+  assert_eq(@check_environment.command_target_selection_usage(selected), (0, 0))
+  let target = @check_environment.command_target_selection_target(selected)
+  let original = @check_environment.select_command_target(
+    legacy, "command:mailbox.send.v1", 2,
+  ).unwrap()
+  assert_eq(
+    @check_environment.command_target_id(target),
+    @check_environment.command_target_id(original),
+  )
+  assert_eq(
+    @check_environment.command_target_cid(target),
+    @check_environment.command_target_cid(original),
+  )
+  assert_eq(@check_environment.command_target_resource_kind(target), "mailbox")
   assert_true(
     physical_equal(
-      command_target_member(target),
-      command_target_member(original),
+      @check_environment.command_target_member(target),
+      @check_environment.command_target_member(original),
     ),
   )
   assert_true(
     physical_equal(
-      command_target_catalog(target),
-      command_target_catalog(original),
+      @check_environment.command_target_catalog(target),
+      @check_environment.command_target_catalog(original),
     ),
   )
   // A published-only caller still cannot mistake a legacy declaration for a
   // fixed installation. The complete selector does not change that API.
   assert_true(
-    select_published_command_binding(
+    @check_environment.select_published_command_binding(
       legacy,
       "command:mailbox.send.v1",
       published_command_limits(),
@@ -348,33 +389,35 @@ test "Command target selection keeps legacy ResourceRef and published modes excl
   ]
   for binding in bindings {
     let contents = published_command_fixture(Some(binding))
-    let selection = select_command_target_binding(
+    let selection = @check_environment.select_command_target_binding(
       contents,
       "command:mailbox.send.v1",
       published_command_limits(),
       1000,
     ).unwrap()
-    let published = command_target_selection_published(selection).unwrap()
+    let published = @check_environment.command_target_selection_published(
+      selection,
+    ).unwrap()
     assert_true(
       physical_equal(
-        command_target_selection_target(selection),
-        published_command_binding_target(published),
+        @check_environment.command_target_selection_target(selection),
+        @check_environment.published_command_binding_target(published),
       ),
     )
     assert_eq(
-      command_target_selection_work(selection),
-      published_command_binding_work(published),
+      @check_environment.command_target_selection_work(selection),
+      @check_environment.published_command_binding_work(published),
     )
     assert_eq(
-      command_target_selection_usage(selection),
-      published_command_binding_usage(published),
+      @check_environment.command_target_selection_usage(selection),
+      @check_environment.published_command_binding_usage(published),
     )
   }
 }
 
 ///|
 test "Command target selection never falls back from malformed explicit published binding" {
-  let cases : Array[(Json, PublishedCommandBindingIssue)] = [
+  let cases : Array[(Json, @check_environment.PublishedCommandBindingIssue)] = [
     (Json::null(), InvalidBinding),
     ({}, InvalidBinding),
     ({ "kind": "installation", "extra": false }, InvalidBinding),
@@ -390,7 +433,7 @@ test "Command target selection never falls back from malformed explicit publishe
   for (binding, issue) in cases {
     let contents = published_command_fixture(Some(binding))
     assert_eq(
-      select_command_target_binding(
+      @check_environment.select_command_target_binding(
         contents,
         "command:mailbox.send.v1",
         published_command_limits(),
@@ -403,7 +446,7 @@ test "Command target selection never falls back from malformed explicit publishe
     Some({ "kind": "identifier", "identity_contract": {} }),
   )
   assert_true(
-    select_command_target_binding(
+    @check_environment.select_command_target_binding(
       invalid,
       "command:mailbox.send.v1",
       published_command_limits(),
@@ -417,7 +460,7 @@ test "Command target selection never falls back from malformed explicit publishe
 test "Command target selection charges one original walk and preserves all budget refusals" {
   let legacy = published_command_fixture(None)
   assert_true(
-    select_command_target_binding(
+    @check_environment.select_command_target_binding(
       legacy,
       "command:mailbox.send.v1",
       published_command_limits(),
@@ -425,7 +468,7 @@ test "Command target selection charges one original walk and preserves all budge
     )
     is Err(WorkLimit),
   )
-  let cases : Array[(Json?, Int, Int, Int)] = [
+  let cases : Array[(Json?, Int32, Int32, Int32)] = [
     (None, 0, 0, 2),
     (Some({ "kind": "installation" }), 2, 12, 16),
     (Some(published_identifier_fixture()), 3, 16, 21),
@@ -437,13 +480,16 @@ test "Command target selection charges one original walk and preserves all budge
       max_depth: 1,
       max_text_bytes: text,
     }
-    let selected = select_command_target_binding(
+    let selected = @check_environment.select_command_target_binding(
       contents, "command:mailbox.send.v1", limits, work,
     ).unwrap()
-    assert_eq(command_target_selection_work(selected), work)
-    assert_eq(command_target_selection_usage(selected), (nodes, text))
+    assert_eq(@check_environment.command_target_selection_work(selected), work)
+    assert_eq(
+      @check_environment.command_target_selection_usage(selected),
+      (nodes, text),
+    )
     assert_true(
-      select_command_target_binding(
+      @check_environment.select_command_target_binding(
         contents,
         "command:mailbox.send.v1",
         limits,
@@ -458,20 +504,20 @@ test "Command target selection charges one original walk and preserves all budge
         { ..limits, max_text_bytes: -1, },
       ] {
       assert_true(
-        select_command_target_binding(
+        @check_environment.select_command_target_binding(
           contents, "command:mailbox.send.v1", invalid, work,
         )
         is Err(InvalidLimit),
       )
     }
     assert_true(
-      select_command_target_binding(
+      @check_environment.select_command_target_binding(
         contents, "command:mailbox.send.v1", limits, -1,
       )
       is Err(InvalidLimit),
     )
     assert_true(
-      select_command_target_binding(
+      @check_environment.select_command_target_binding(
         contents, "command:mailbox.other.v1", limits, 1000,
       )
       is Err(Command(MissingCommand("command:mailbox.other.v1"))),

@@ -4,7 +4,7 @@
 priv struct SgaCallProvenance {
   document : @origin.Document
   arguments : Array[(String, SgaArgument)]
-  ranges : Array[(Int, Int)]
+  ranges : Array[(Int32, Int32)]
 }
 
 ///|
@@ -31,7 +31,7 @@ pub impl Eq for SgaCall with fn equal(self : SgaCall, other : SgaCall) -> Bool {
 /// This range describes the entire argument value, not a nested child expression.
 pub fn sga_argument_origin(
   call : SgaCall,
-  index : Int,
+  index : Int32,
   document : @origin.Document,
 ) -> @origin.Origin? {
   guard index >= 0 &&

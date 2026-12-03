@@ -209,7 +209,7 @@ test "restored Content child start exposes partial failed work instead of a zero
   assert_true(
     @local.advance_managed_provider(child, 7)
     is Ok(
-      Failed(@connector.Execution(@execution.InputSet), progress=0L, work=4L)
+      Failed(@connector.Execution(@execution.InputSet), progress=0L, work=4L),
     ),
   )
   assert_eq(@local.managed_provider_cumulative_work(child), Ok(4L))

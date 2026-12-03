@@ -5,9 +5,9 @@
 pub fn check_interactive_logical_map_binding(
   map : RunEvidenceValue,
   plan : PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, RunEvidenceValueIssue] {
   if map.name != "logical_map" || plan.name != "compiled_plan" {
     return Err(UnknownRunEvidence)
@@ -150,8 +150,8 @@ pub fn check_interactive_logical_map_binding(
 fn match_interactive_step_selector(
   step : @json.CanonicalValue,
   selector : @json.CanonicalValue,
-  remaining : Int,
-) -> Result[(Bool, Int), RunEvidenceValueIssue] {
+  remaining : Int32,
+) -> Result[(Bool, Int32), RunEvidenceValueIssue] {
   if remaining <= 0 {
     return Err(RunEvidenceInvalidLimits)
   }
@@ -189,8 +189,8 @@ fn match_interactive_step_selector(
 fn interactive_sample_step_selected(
   step : @json.CanonicalValue,
   targets : @json.FrozenArray[@json.CanonicalValue],
-  remaining : Int,
-) -> Result[(Bool, Int), RunEvidenceValueIssue] {
+  remaining : Int32,
+) -> Result[(Bool, Int32), RunEvidenceValueIssue] {
   let mut work = remaining
   for i in 0..<@json.array_count(targets) {
     let target = @json.array_at(targets, i).unwrap()
@@ -211,8 +211,8 @@ fn interactive_sample_step_selected(
 fn resolve_interactive_breakpoint_target(
   target : @json.CanonicalValue,
   steps : @json.FrozenArray[@json.CanonicalValue],
-  remaining : Int,
-) -> Result[((String, String, String), Int), RunEvidenceValueIssue] {
+  remaining : Int32,
+) -> Result[((String, String, String), Int32), RunEvidenceValueIssue] {
   if remaining <= 0 {
     return Err(RunEvidenceInvalidLimits)
   }
@@ -255,7 +255,7 @@ fn check_interactive_breakpoint_projection(
   effective : @json.CanonicalValue,
   resolved : @json.CanonicalValue,
   steps : @json.FrozenArray[@json.CanonicalValue],
-  remaining : Int,
+  remaining : Int32,
 ) -> Result[Unit, RunEvidenceValueIssue] {
   guard @json.object_field(effective, "execution") is Some(execution) &&
     @json.object_field(execution, "breakpoints") is Some(@json.Array(targets)) &&
@@ -321,9 +321,9 @@ pub fn check_interactive_admission_binding(
   plan : PublicationContract,
   original_namespace_id : String,
   original_run_definition_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, RunEvidenceValueIssue] {
   checked_interactive_admission_outputs(
     intent, requested, effective, resolved, map, admission, plan, original_namespace_id,
@@ -342,9 +342,9 @@ fn checked_interactive_admission_outputs(
   plan : PublicationContract,
   original_namespace_id : String,
   original_run_definition_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Map[String, Bool], RunEvidenceValueIssue] {
   if intent.name != "control_request_intent" ||
     requested.name != "control_profile" ||
@@ -500,9 +500,9 @@ pub fn bind_interactive_relation_sample_selection(
   plan : PublicationContract,
   original_namespace_id : String,
   original_run_definition_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[InteractiveRelationSampleSelection?, RunEvidenceValueIssue] {
   checked_interactive_admission_outputs(
     intent, requested, effective, resolved, map, admission, plan, original_namespace_id,
@@ -589,11 +589,11 @@ pub fn interactive_profile_requires_breakpoint_entry(
 /// caller authenticates the submitted intent and funds the entire issuance.
 pub fn issue_interactive_entry_breakpoint_profile(
   policy : RunEvidenceValue,
-  count : Int,
-  step_at : (Int) -> String?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  count : Int32,
+  step_at : (Int32) -> String?,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   guard interactive_profile_requires_entry_stop(policy) &&
     count >= 1 &&
@@ -639,7 +639,7 @@ pub fn issue_interactive_entry_breakpoint_profile(
 /// authority, map equality, selection bounds and the physical task binding.
 pub fn interactive_resolved_before_step(
   profile : RunEvidenceValue,
-  index : Int,
+  index : Int32,
 ) -> String? {
   guard profile.name == "resolved_control_profile" &&
     @json.object_field(profile.value, "breakpoints")
@@ -670,7 +670,9 @@ pub fn interactive_relation_sample_output_limits(
 
 ///|
 /// Constant-time geometry from the admitted profile for its read owner.
-pub fn interactive_profile_breakpoint_count(profile : RunEvidenceValue) -> Int {
+pub fn interactive_profile_breakpoint_count(
+  profile : RunEvidenceValue,
+) -> Int32 {
   if profile.name == "control_profile" &&
     @json.object_field(profile.value, "execution") is Some(execution) &&
     @json.object_field(execution, "breakpoints") is Some(@json.Array(targets)) {
@@ -695,15 +697,15 @@ pub fn issue_interactive_relation_sample_admission(
   reference_wire : String,
   fingerprint_cid : String,
   authority_scope_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   expected_breakpoint_map_cid? : String,
 ) -> Result[
   (RunEvidenceValue, RunEvidenceValue, RunEvidenceValue),
   RunEvidenceValueIssue,
 ] {
-  guard reference_wire.length() <= Int::min(4096, max_bytes) &&
+  guard reference_wire.length() <= Int32::min(4096, max_bytes) &&
     valid_contract_cid(fingerprint_cid) &&
     valid_contract_cid(authority_scope_cid) else {
     return Err(
@@ -890,7 +892,7 @@ pub fn issue_interactive_relation_sample_admission(
 
 ///|
 /// Finite geometry for comparing one complete original submission reference.
-pub fn interactive_submission_reference_limits() -> (Int, Int, Int) {
+pub fn interactive_submission_reference_limits() -> (Int32, Int32, Int32) {
   (4096, 32, 4)
 }
 

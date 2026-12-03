@@ -5,10 +5,10 @@
 pub fn validate_original_unpublished_run_state(
   definition : PublicationContract,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  model_failure? : (String, BoundModelHttpFailure)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  model_failure~ : (String, BoundModelHttpFailure)? = None,
 ) -> Result[RunOutcomeStatus, PublicationContractIssue] {
   if definition.name != "run_definition" {
     return Err(InvalidField("run_definition"))
@@ -94,9 +94,9 @@ pub fn validate_original_succeeded_run_state(
   definition : PublicationContract,
   manifest : PublicationContract,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, PublicationContractIssue] {
   validate_original_succeeded_run_state_body(
     definition, manifest, wire, max_bytes, max_nodes, max_depth, false,
@@ -111,9 +111,9 @@ pub fn validate_historical_original_succeeded_run_state(
   definition : PublicationContract,
   manifest : PublicationContract,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, PublicationContractIssue] {
   validate_original_succeeded_run_state_body(
     definition, manifest, wire, max_bytes, max_nodes, max_depth, true,
@@ -125,9 +125,9 @@ fn validate_original_succeeded_run_state_body(
   definition : PublicationContract,
   manifest : PublicationContract,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   historical : Bool,
 ) -> Result[Unit, PublicationContractIssue] {
   if definition.name != "run_definition" ||

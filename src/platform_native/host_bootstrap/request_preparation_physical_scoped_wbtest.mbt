@@ -158,7 +158,7 @@ test "actual anonymous Request census grows at equal totals and retains old usag
     .prepare_backed_request_admission(original, live, input)
     .unwrap()
   let ledger = @resources.start_backed_preparation_admission(initial, input).unwrap()
-  let owner : @resources.PreparationCapacity[Ref[Int], Ref[Int]] = @resources.reserve_preparation_capacity_inventory(
+  let owner : @resources.PreparationCapacity[Ref[Int32], Ref[Int32]] = @resources.reserve_preparation_capacity_inventory(
     ledger,
     input,
     4096L,

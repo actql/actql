@@ -104,9 +104,9 @@ fn fixed_compute_attempt_limits() -> @duckdb_compute.DuckDBComputeLimits {
 fn fixed_compute_attempt_fixture(
   transport : FixedComputeTestTransport,
   limits : @duckdb_compute.DuckDBComputeLimits,
-  ceiling? : Int = 5,
-  supplied_input? : @execution.ProducerRead? = None,
-  generated? : @execution.GeneratedSequence? = None,
+  ceiling~ : Int32 = 5,
+  supplied_input~ : @execution.ProducerRead? = None,
+  generated~ : @execution.GeneratedSequence? = None,
   stream_transport? : @duckdb.TransportColumnLimits,
 ) -> (@duckdb_compute.DuckDBComputeAttempt, @execution.ProducerRead) raise {
   let input = match supplied_input {

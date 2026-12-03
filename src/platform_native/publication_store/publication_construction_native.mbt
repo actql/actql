@@ -231,7 +231,7 @@ fn publication_index_inventory_cost(
 // The seven contract-kind pairs/five reference triples and returned fact
 // record are closed. Binding identities are borrowed; their growing/sort
 // vectors remain per-occurrence. No namespace/String copy is made here.
-fn publication_index_measurement_cost(bindings : Int) -> Int64? {
+fn publication_index_measurement_cost(bindings : Int32) -> Int64? {
   guard bindings >= 0 &&
     @shape.collection_construction_extent({
       records: 7L + 5L + 1L,
@@ -278,9 +278,9 @@ pub fn Store::issue_public_index_entry_in_original_read(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   committed_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Result[
     @publication.PublicationContract,
@@ -332,9 +332,9 @@ fn Store::issue_public_index_entry_in_scope(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   committed_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Result[
     @publication.PublicationContract,

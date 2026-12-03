@@ -22,17 +22,17 @@ fn client_local_json_leaf_schema(schema : @schema.Schema) -> Bool {
 /// bound retained roots/wire buffers, not measured heap or logical work. The
 /// original prefix reservation retains them through physical cleanup.
 pub(all) struct ClientSerializationWorkspaceLimits {
-  generation_bytes : Int
-  generation_nodes : Int
-  generation_depth : Int
-  generation_frames : Int
-  identity_slots : Int
-  reference_bytes : Int
-  reference_nodes : Int
-  reference_depth : Int
-  contract_bytes : Int
-  contract_nodes : Int
-  contract_depth : Int
+  generation_bytes : Int32
+  generation_nodes : Int32
+  generation_depth : Int32
+  generation_frames : Int32
+  identity_slots : Int32
+  reference_bytes : Int32
+  reference_nodes : Int32
+  reference_depth : Int32
+  contract_bytes : Int32
+  contract_nodes : Int32
+  contract_depth : Int32
   export_limits : @publication_host.PublicationOutputExportLimits
 }
 
@@ -98,9 +98,9 @@ pub fn client_serialization_workspace_capacity(
   // generic contract codec can accept larger bodies but does not allocate them
   // in this Content constructor or its encrypted three-proof holding path.
   let (proof_bytes, proof_nodes, proof_depth) = @publication_host.client_serialization_evidence_codec_bounds()
-  let contract_bytes = Int::min(limits.contract_bytes, proof_bytes)
-  let contract_nodes = Int::min(limits.contract_nodes, proof_nodes)
-  let contract_depth = Int::min(limits.contract_depth, proof_depth)
+  let contract_bytes = Int32::min(limits.contract_bytes, proof_bytes)
+  let contract_nodes = Int32::min(limits.contract_nodes, proof_nodes)
+  let contract_depth = Int32::min(limits.contract_depth, proof_depth)
   // Original byte completion, issued Ref and three private proof bodies remain
   // alive together. Two reference bodies overlap candidate issuance; proof
   // canonical bodies and their encrypted Store transport may overlap cleanup.
@@ -200,7 +200,7 @@ pub fn client_serialization_workspace_capacity(
 /// The direct Int projection creates no Option/tuple carrier at the JS ABI.
 pub fn client_serialization_json_leaf_field_count(
   component : @publication_host.ClientSerializationPlanGraph,
-) -> Int {
+) -> Int32 {
   let schema = @pipeline.serialization_input_schema(
     @lower.serialization_checked(component.barrier),
   )
@@ -215,7 +215,7 @@ pub fn client_serialization_json_leaf_field_count(
 /// Unknown/external input preserves the existing installed producer ceiling.
 pub fn client_serialization_input_row_bound(
   component : @publication_host.ClientSerializationPlanGraph,
-) -> Int? {
+) -> Int32? {
   let prepared = @lower.bound_preparation(
     @lower.serialization_owner(component.barrier),
   )
@@ -238,7 +238,7 @@ pub fn client_serialization_input_row_bound(
 /// This neither reserves capacity nor authorizes generation or publication.
 fn client_serialization_output_limits(
   component : @publication_host.ClientSerializationPlanGraph,
-  generation_rows : Int,
+  generation_rows : Int32,
   limits : ClientSerializationWorkspaceLimits,
 ) -> ClientSerializationWorkspaceLimits? {
   if generation_rows < 0 ||
@@ -247,11 +247,11 @@ fn client_serialization_output_limits(
     return None
   }
   let output = limits.export_limits
-  let rows = Int::min(
-    Int::min(output.max_rows, component.max_rows),
+  let rows = Int32::min(
+    Int32::min(output.max_rows, component.max_rows),
     generation_rows,
   )
-  let bytes = Int::min(limits.generation_bytes, component.max_bytes)
+  let bytes = Int32::min(limits.generation_bytes, component.max_bytes)
   if rows < 0 || bytes < 0 {
     return None
   }
@@ -273,13 +273,16 @@ fn client_serialization_output_limits(
     logical_nodes <= 2147483647L else {
     return None
   }
-  let value_nodes = Int::min(output.values.max_nodes, value_nodes.to_int())
-  let wire_nodes = Int::min(output.payload_wire.max_nodes, wire_nodes.to_int())
-  let logical_nodes = Int::min(
+  let value_nodes = Int32::min(output.values.max_nodes, value_nodes.to_int())
+  let wire_nodes = Int32::min(
+    output.payload_wire.max_nodes,
+    wire_nodes.to_int(),
+  )
+  let logical_nodes = Int32::min(
     output.logical_wire.max_nodes,
     logical_nodes.to_int(),
   )
-  let columns = Int::min(output.payload_wire.max_columns, fields)
+  let columns = Int32::min(output.payload_wire.max_columns, fields)
   guard @execution.checked_preparation_add_product(
       0L,
       wire_nodes.to_int64(),
@@ -307,7 +310,7 @@ fn client_serialization_output_limits(
   Some({
     ..limits,
     generation_bytes: bytes,
-    identity_slots: Int::min(limits.identity_slots, slots.to_int()),
+    identity_slots: Int32::min(limits.identity_slots, slots.to_int()),
     export_limits: {
       ..output,
       max_rows: rows,
@@ -320,7 +323,7 @@ fn client_serialization_output_limits(
       logical_wire: {
         ..output.logical_wire,
         max_nodes: logical_nodes,
-        max_columns: Int::min(output.logical_wire.max_columns, fields),
+        max_columns: Int32::min(output.logical_wire.max_columns, fields),
       },
     },
   })
@@ -386,7 +389,7 @@ fn client_terminal_serialization_workspace_limits() -> ClientSerializationWorksp
 /// limits; include the complete reference and outer row/Relation wrappers.
 fn client_terminal_content_result_workspace(
   workspace : ClientSerializationWorkspaceLimits,
-  result_count : Int,
+  result_count : Int32,
 ) -> (
   @publication_host.PublicationOutputExportLimits,
   @execution.ExecutionCapacity,
@@ -400,21 +403,21 @@ fn client_terminal_content_result_workspace(
   let nodes = workspace.reference_nodes + 32
   let limits = {
     ..original,
-    max_result_fields: Int::min(original.max_result_fields, 5),
+    max_result_fields: Int32::min(original.max_result_fields, 5),
     max_rows: 1,
     values: {
       ..original.values,
-      max_nodes: Int::min(original.values.max_nodes, nodes),
+      max_nodes: Int32::min(original.values.max_nodes, nodes),
     },
     payload_wire: {
       ..original.payload_wire,
-      max_columns: Int::min(original.payload_wire.max_columns, 5),
-      max_nodes: Int::min(original.payload_wire.max_nodes, nodes),
+      max_columns: Int32::min(original.payload_wire.max_columns, 5),
+      max_nodes: Int32::min(original.payload_wire.max_nodes, nodes),
     },
     logical_wire: {
       ..original.logical_wire,
-      max_columns: Int::min(original.logical_wire.max_columns, 5),
-      max_nodes: Int::min(original.logical_wire.max_nodes, nodes),
+      max_columns: Int32::min(original.logical_wire.max_columns, 5),
+      max_nodes: Int32::min(original.logical_wire.max_nodes, nodes),
     },
   }
   guard @local.local_export_retention_capacity({

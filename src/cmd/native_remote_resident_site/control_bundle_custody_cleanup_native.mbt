@@ -25,8 +25,8 @@ fn control_bundle_custody_cleanup(
   delivery : @remote.RemotePollBundleCustody,
   slot : @slot.NativeExecutorSlot,
   completion : ControlBundleCustodyCompletion,
-  store? : @bundle.NativeRuntimeBundleStore? = None,
-  failed_store? : @bundle.NativeRuntimeBundleStoreOpenFailure? = None,
+  store~ : @bundle.NativeRuntimeBundleStore? = None,
+  failed_store~ : @bundle.NativeRuntimeBundleStoreOpenFailure? = None,
 ) -> ControlBundleCustodyCleanup {
   {
     delivery,
@@ -74,7 +74,7 @@ fn retry_control_bundle_custody_cleanup(
 /// into the test driver stream; the production default remains the CLI report.
 fn advance_control_bundle_custody_cleanup(
   original : ControlBundleCustodyCleanup,
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> PendingBundleCustody? {
   guard retry_control_bundle_custody_cleanup(original) else {
     return Some(Retiring(original))
@@ -125,7 +125,7 @@ fn report_unconfirmed_bundle_custody(
   pending : PendingBundleCustody,
   reason : String,
   category : String,
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> PendingBundleCustody {
   match pending {
     Unconfirmed(original) =>

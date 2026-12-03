@@ -4,7 +4,7 @@
 /// width even when unknown keys refuse. No name/type/Value admission runs here.
 pub fn binding_header_construction_extent(
   original : BindingReadInput,
-  root_path_depth : Int,
+  root_path_depth : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if root_path_depth < 0 || !(original.state is AwaitingBindingHeader) {
     return None

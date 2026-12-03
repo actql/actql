@@ -176,8 +176,8 @@ fn native_mapped_create_context_review(
   journal : @dispatch_journal.Journal,
   producer : @resident.ResidentEffectProducerExecuted,
   producer_journal : @dispatch_journal.Journal,
-  approved_row? : Bool = false,
-  journal_path? : String? = None,
+  approved_row~ : Bool = false,
+  journal_path~ : String? = None,
 ) -> Unit raise {
   native_mapped_create_phase("original-holders")
   let consumer = holder.effect_computation(journal).unwrap()

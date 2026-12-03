@@ -7,7 +7,7 @@ struct ClientInferInputExecution {
   mut retained_input : ClientInferRetainedInput?
   mut sequence : @execution.GeneratedSequence?
   producer_inputs : Array[@local.ManagedProviderInput]
-  infer_step : Int
+  infer_step : Int32
   owner : @lower.BoundPrepared
   target : @pipeline.Target
   expressions : @lower.PreparedInferInputs
@@ -49,15 +49,15 @@ pub enum ClientInferInputPoll {
 /// admitted by the same preparation used by ordinary Local execution.
 pub fn start_client_infer_input(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   mapping : @execution.InferPreparationLimits,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   if mapping.max_work < 0 || execution.max_work < 0 {
     return Err(InvalidLimits)
@@ -94,16 +94,16 @@ pub fn start_client_infer_input(
 /// The caller owns the capture until this input execution is reclaimed.
 pub fn start_client_acquired_infer_input(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   source : @query.CapturedInputSource,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   mapping : @execution.InferPreparationLimits,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   guard @publication_host.client_acquired_infer_prefix_owner(
       prepared, task, step,
@@ -138,8 +138,8 @@ pub fn start_client_acquired_infer_input(
 fn start_client_captured_infer_input_sequence(
   owner : @lower.BoundPrepared,
   prefix : @execution.GeneratedSequence,
-  capture : Int,
-  step : Int,
+  capture : Int32,
+  step : Int32,
   source : @query.CapturedInputSource,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
@@ -192,7 +192,7 @@ fn start_client_captured_infer_input_sequence(
 ///|
 fn start_client_infer_input_sequence(
   sequence : @execution.GeneratedSequence,
-  step : Int,
+  step : Int32,
   inputs : Array[@local.ManagedProviderInput],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
@@ -268,8 +268,8 @@ pub fn start_client_composed_infer_input(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   mapping : @execution.InferPreparationLimits,
-  keyed? : @publication_host.ClientKeyedLookupInput? = None,
-  captured? : (
+  keyed~ : @publication_host.ClientKeyedLookupInput? = None,
+  captured~ : (
     @publication_host.PreparedClientProgram,
     @query.CapturedInputSource,
   )? = None,
@@ -530,7 +530,7 @@ pub fn client_infer_completion_preparation(
 pub fn start_client_serialized_infer_input(
   occurrence : @publication_host.ClientInferOccurrence,
   sequence : @execution.GeneratedSequence,
-  serialization_step : Int,
+  serialization_step : Int32,
   output : @execution.CompletedOutput,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
@@ -622,7 +622,7 @@ pub fn client_infer_completed_result_artifact_input(
   active : ClientInferInputExecution,
   occurrence : @publication_host.ClientInferOccurrence,
   plan : @publication_host.ClientInferPlanGraph,
-  import_index : Int,
+  import_index : Int32,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
   manifest : @publication_host.ClientEffectLocalManifest,
 ) -> Result[
@@ -646,10 +646,10 @@ pub fn client_infer_completed_whole_result_artifact_input(
   active : ClientInferInputExecution,
   occurrence : @publication_host.ClientInferOccurrence,
   plan : @publication_host.ClientInferPlanGraph,
-  import_index : Int,
+  import_index : Int32,
   artifact : @publication_host.ClientWholeLocalResultArtifact,
   manifest : @publication_host.ClientWholeLocalResultManifest,
-  reader? : @publication_host.ClientInferWholeResultReaderOriginal? = None,
+  reader~ : @publication_host.ClientInferWholeResultReaderOriginal? = None,
 ) -> Result[
   @publication_host.ClientInferResultArtifactInput,
   @publication_host.ClientInferCallScopeIssue,
@@ -681,7 +681,7 @@ fn client_infer_completed_input_provenance(
 ) -> (
   @execution.CompletedOutput,
   @execution.GeneratedSequence,
-  Array[(Int, Int, @execution.FixedRelationRead)],
+  Array[(Int32, Int32, @execution.FixedRelationRead)],
   @execution.CompletedSegmentInputs,
 )? {
   guard !active.reclaimed &&
@@ -691,7 +691,7 @@ fn client_infer_completed_input_provenance(
     client_infer_completed_input(active) is Some(output) else {
     return None
   }
-  let bindings : Array[(Int, Int, @execution.FixedRelationRead)] = []
+  let bindings : Array[(Int32, Int32, @execution.FixedRelationRead)] = []
   let count = @execution.generated_sequence_step_count(sequence)
   let mut work = 0
   for position in 0..<count {
@@ -755,7 +755,7 @@ fn client_infer_completed_input_provenance(
 /// drain the next phase in the same call, preserving the caller's quantum.
 pub fn advance_client_infer_input(
   active : ClientInferInputExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ClientInferInputPoll, ClientInferInputIssue] {
   if quantum <= 0 || active.stopped || active.reclaimed {
     return Err(InvalidLimits)

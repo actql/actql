@@ -3,11 +3,11 @@ struct ComputeNodeRun {
   attempt : @duckdb_compute.DuckDBComputeAttempt
   managed_attempt : @execution.ManagedExecutionAttempt
   transport : @duckdb.TransportColumnLimits
-  strategy : (@strategy.CapturedDAG, Int, @duckdb_driver.CapturedDuckDBTask)?
+  strategy : (@strategy.CapturedDAG, Int32, @duckdb_driver.CapturedDuckDBTask)?
   mut closed : Bool
   stream_owner : Ref[Bool]
   managed_storage_bytes : Int64?
-  managed_index_cells : Int?
+  managed_index_cells : Int32?
   managed_index_bytes : Int64
 }
 
@@ -41,7 +41,7 @@ pub fn compute_strategy_scratch_capacity(
 #export_name("computeStrategyManagedIndexCells")
 pub fn compute_strategy_managed_index_cells(
   setup : @duckdb_driver.StrategyComputeHostConfiguration,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   guard @duckdb_driver.configured_strategy_managed_index_cells(setup)
     is Some(cells) else {
     raise Physical(InvalidLimits)
@@ -117,7 +117,7 @@ pub fn compute_managed_retained_strategy_host_open(
   execution_bytes : Int64,
   file_bytes : Int64,
   released : () -> Bool,
-  max_index_cells : Int,
+  max_index_cells : Int32,
 ) -> ComputeNodeRun raise NodeHostFailure {
   guard @execution.managed_row_measurement_capacity_bytes(max_index_cells)
     is Some(index_bytes) else {
@@ -181,7 +181,7 @@ fn open_strategy_compute_host(
   execution_bytes : Int64,
   resident? : @duckdb_driver.DuckDBResidentInputs,
   retained_storage? : (Int64, () -> Bool),
-  managed_index? : (Int, Int64),
+  managed_index? : (Int32, Int64),
 ) -> ComputeNodeRun raise NodeHostFailure {
   match
     @duckdb_driver.start_configured_strategy_compute_host(
@@ -232,7 +232,7 @@ fn open_strategy_compute_host(
 #export_name("computeResidentSql")
 pub fn compute_resident_sql(
   run : ComputeNodeRun,
-  kind : Int,
+  kind : Int32,
 ) -> String raise NodeHostFailure {
   if !@duckdb_compute.duckdb_compute_inputs_ready(run.attempt) {
     raise InvalidCommand
@@ -271,11 +271,11 @@ pub fn compute_resident_commit(
 #export_name("computeResidentCleanupSql")
 pub fn compute_resident_cleanup_sql(
   run : ComputeNodeRun,
-) -> Array[String] raise NodeHostFailure {
+) -> FixedArray[String] raise NodeHostFailure {
   guard run.strategy is Some((graph, _, task_handle)) else {
     raise InvalidCommand
   }
-  match @duckdb_driver.captured_duckdb_cleanup_sql(graph, task_handle) {
+  match @duckdb_driver.captured_duckdb_cleanup_sql_fixed(graph, task_handle) {
     Ok(value) => value
     Err(issue) => raise Strategy(issue)
   }
@@ -350,7 +350,7 @@ pub fn compute_host_attempt(
 #export_name("computeHostMeasurementUsage")
 pub fn compute_host_measurement_usage(
   run : ComputeNodeRun,
-) -> Array[Int] raise NodeHostFailure {
+) -> FixedArray[Int32] raise NodeHostFailure {
   guard @duckdb_compute.duckdb_compute_measurement_usage(run.attempt)
     is Some(usage) else {
     raise InvalidCommand
@@ -364,7 +364,7 @@ pub fn compute_host_measurement_usage(
 #export_name("computeHostComparisonUsage")
 pub fn compute_host_comparison_usage(
   run : ComputeNodeRun,
-) -> Array[String] raise NodeHostFailure {
+) -> FixedArray[String] raise NodeHostFailure {
   guard @duckdb_compute.duckdb_compute_demand_usage(run.attempt) is Some(demand) else {
     raise InvalidCommand
   }
@@ -389,9 +389,9 @@ pub fn compute_host_comparison_usage(
 #export_name("computeHostCount")
 pub fn compute_host_count(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   columns : Bool,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   guard @duckdb.fixed_compute_import(
       @duckdb_compute.duckdb_compute_attempt_plan(run.attempt),
       port,
@@ -410,8 +410,8 @@ pub fn compute_host_count(
 #export_name("computeHostLogicalColumnCount")
 pub fn compute_host_logical_column_count(
   run : ComputeNodeRun,
-  port : Int,
-) -> Int raise NodeHostFailure {
+  port : Int32,
+) -> Int32 raise NodeHostFailure {
   guard @duckdb.fixed_compute_import(
       @duckdb_compute.duckdb_compute_attempt_plan(run.attempt),
       port,
@@ -424,7 +424,7 @@ pub fn compute_host_logical_column_count(
 
 ///|
 #export_name("computeHostImportCount")
-pub fn compute_host_import_count(run : ComputeNodeRun) -> Int {
+pub fn compute_host_import_count(run : ComputeNodeRun) -> Int32 {
   @duckdb.fixed_compute_import_count(
     @duckdb_compute.duckdb_compute_attempt_plan(run.attempt),
   )
@@ -434,8 +434,8 @@ pub fn compute_host_import_count(run : ComputeNodeRun) -> Int {
 #export_name("computeHostSql")
 pub fn compute_host_sql(
   run : ComputeNodeRun,
-  kind : Int,
-  port : Int,
+  kind : Int32,
+  port : Int32,
 ) -> String raise NodeHostFailure {
   let compute = @duckdb_compute.duckdb_compute_attempt_plan(run.attempt)
   guard @duckdb.fixed_compute_import(compute, port) is Some(imported) else {
@@ -458,11 +458,11 @@ pub fn compute_host_sql(
 #export_name("computeHostImportBatch")
 pub fn compute_host_import_batch(
   run : ComputeNodeRun,
-  port : Int,
-  rows : Int,
-  max_parameters : Int,
-  max_sql_bytes : Int,
-) -> (Int, String) raise NodeHostFailure {
+  port : Int32,
+  rows : Int32,
+  max_parameters : Int32,
+  max_sql_bytes : Int32,
+) -> (Int32, String) raise NodeHostFailure {
   guard @duckdb.fixed_compute_import(
       @duckdb_compute.duckdb_compute_attempt_plan(run.attempt),
       port,
@@ -483,10 +483,10 @@ pub fn compute_host_import_batch(
 #export_name("computeHostParameter")
 pub fn compute_host_parameter(
   run : ComputeNodeRun,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   predicate : Bool,
-  port : Int,
+  port : Int32,
 ) -> String raise NodeHostFailure {
   let compute = @duckdb_compute.duckdb_compute_attempt_plan(run.attempt)
   let parameter = if predicate {
@@ -540,7 +540,7 @@ pub fn compute_host_begin(
 #export_name("computeHostAccept")
 pub fn compute_host_accept(
   run : ComputeNodeRun,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Unit raise NodeHostFailure {
   match
@@ -591,7 +591,7 @@ pub fn compute_host_complete(
 
 ///|
 #export_name("computeHostQueryParameterCount")
-pub fn compute_host_query_parameter_count(run : ComputeNodeRun) -> Int {
+pub fn compute_host_query_parameter_count(run : ComputeNodeRun) -> Int32 {
   @duckdb.fixed_query_parameter_count(
     @duckdb.fixed_compute_query(
       @duckdb_compute.duckdb_compute_attempt_plan(run.attempt),

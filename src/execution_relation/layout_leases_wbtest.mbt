@@ -11,9 +11,9 @@ priv struct LayoutLedger {
 ///|
 priv struct LayoutBuffer {
   ledger : LayoutLedger
-  slots : Int
-  bytes : Int
-  mut owners : Int
+  slots : Int32
+  bytes : Int32
+  mut owners : Int32
 }
 
 ///|
@@ -33,8 +33,8 @@ priv struct LayoutOwnedBuffer[T] {
 ///|
 fn[T] allocate_owned_layout_buffer(
   ledger : LayoutLedger,
-  slots : Int,
-  bytes : Int,
+  slots : Int32,
+  bytes : Int32,
   build : () -> T,
 ) -> Result[LayoutOwnedBuffer[T], LayoutStorageIssue] {
   match allocate_layout_buffer(ledger, slots, bytes) {
@@ -72,7 +72,7 @@ fn[T] release_owned_layout_buffer(
 ///|
 test "owned physical buffers precharge construction and clear released references" {
   let ledger = layout_ledger(1, 9216, 10)
-  let builds : Array[Int] = []
+  let builds : Array[Int32] = []
   let column : LayoutOwnedBuffer[LayoutColumn] = allocate_owned_layout_buffer(
     ledger,
     1,
@@ -108,7 +108,7 @@ test "owned physical buffers precharge construction and clear released reference
 }
 
 ///|
-fn layout_ledger(slots : Int, bytes : Int, work : Int) -> LayoutLedger {
+fn layout_ledger(slots : Int32, bytes : Int32, work : Int32) -> LayoutLedger {
   {
     slots: { ..row_workspace(slots), live: 0, peak: 0, },
     bytes: { ..row_workspace(bytes), live: 0, peak: 0, },
@@ -120,8 +120,8 @@ fn layout_ledger(slots : Int, bytes : Int, work : Int) -> LayoutLedger {
 ///|
 fn allocate_layout_buffer(
   ledger : LayoutLedger,
-  slots : Int,
-  bytes : Int,
+  slots : Int32,
+  bytes : Int32,
 ) -> Result[LayoutBufferLease, LayoutStorageIssue] {
   if slots < 0 || bytes < 0 || ledger.slots.limit < 0 || ledger.bytes.limit < 0 {
     return Err(Shape)

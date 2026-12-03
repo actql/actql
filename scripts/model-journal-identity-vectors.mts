@@ -76,17 +76,17 @@ export function journalIdentityVectors() {
   for (const [i, f] of cases.entries()) {
     const complete = canonicalText({...f.body, self_cid: f.expected_cid});
     moon += `\n///|\ntest "original journal identity independent ${i}" {\n` +
-      `  let value = seal_run_evidence_value(${JSON.stringify(f.kind)},\n` +
+      `  let value = @run_publication.seal_run_evidence_value(${JSON.stringify(f.kind)},\n` +
       `    ${JSON.stringify(f.expected_canonical_bytes)}, 16384, 512, 12).unwrap()\n` +
-      `  assert_eq(run_evidence_value_identity(value), ${JSON.stringify(f.expected_cid)})\n` +
-      `  assert_eq(run_evidence_value_json(value), ${JSON.stringify(complete)})\n` +
-      `  let admitted = admit_run_evidence_value(${JSON.stringify(f.kind)},\n` +
+      `  assert_eq(@run_publication.run_evidence_value_identity(value), ${JSON.stringify(f.expected_cid)})\n` +
+      `  assert_eq(@run_publication.run_evidence_value_json(value), ${JSON.stringify(complete)})\n` +
+      `  let admitted = @run_publication.admit_run_evidence_value(${JSON.stringify(f.kind)},\n` +
       `    ${JSON.stringify(complete)}, 16384, 512, 12).unwrap()\n` +
-      `  assert_eq(run_evidence_value_json(admitted), ${JSON.stringify(complete)})\n}\n`;
+      `  assert_eq(@run_publication.run_evidence_value_json(admitted), ${JSON.stringify(complete)})\n}\n`;
   }
   for (const [i, [kind, body]] of invalid.entries()) {
     moon += `\n///|\ntest "original journal identity invalid ${i}" {\n` +
-      `  assert_true(seal_run_evidence_value(${JSON.stringify(kind)},\n` +
+      `  assert_true(@run_publication.seal_run_evidence_value(${JSON.stringify(kind)},\n` +
       `    ${JSON.stringify(canonicalText(body))}, 16384, 512, 12) is Err(RunEvidenceInvalidShape))\n}\n`;
   }
   const changes = [
@@ -100,14 +100,14 @@ export function journalIdentityVectors() {
   for (const [i, [kind, original, changed]] of changes.entries()) {
     const complete = canonicalText({...changed, self_cid: hash(original)});
     moon += `\n///|\ntest "original journal identity changed binding ${i}" {\n` +
-      `  assert_true(admit_run_evidence_value(${JSON.stringify(kind)},\n` +
+      `  assert_true(@run_publication.admit_run_evidence_value(${JSON.stringify(kind)},\n` +
       `    ${JSON.stringify(complete)}, 16384, 512, 12) is Err(RunEvidenceIdentityMismatch))\n}\n`;
   }
   const complete = canonicalText({...originalEntry, self_cid: hash(originalEntry)});
   moon += '\n///|\ntest "original journal identity exact wire and limits" {\n' +
-    `  assert_true(admit_run_evidence_value("model_journal_entry",\n` +
+    `  assert_true(@run_publication.admit_run_evidence_value("model_journal_entry",\n` +
     `    ${JSON.stringify(' ' + complete)}, 16384, 512, 12) is Err(RunEvidenceInvalidWire))\n` +
-    `  assert_true(seal_run_evidence_value("model_journal_entry",\n` +
+    `  assert_true(@run_publication.seal_run_evidence_value("model_journal_entry",\n` +
     `    ${JSON.stringify(canonicalText(originalEntry))}, 8, 512, 12) is Err(RunEvidenceInvalidWire))\n}\n`;
   moon = execFileSync(process.env.MOON_HOME ? join(process.env.MOON_HOME, 'bin/moonfmt')
     : 'moonfmt', ['-'], {input: moon, encoding: 'utf8'});

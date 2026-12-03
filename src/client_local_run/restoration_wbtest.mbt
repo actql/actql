@@ -2,11 +2,11 @@
 fn restore_fixture(
   input : @input.LocalPreparedInput,
   original : LocalRunPlan,
-  authority? : String = "sha256:" + "b".repeat(64),
-  context? : String = context_cid(),
-  policy? : String = "sha256:" + "c".repeat(64),
-  current? : @authorization.AdmittedAccountConfiguration = account(Allow),
-  allowed? : @authorization.DispatchAuthorization = permit(
+  authority~ : String = "sha256:" + "b".repeat(64),
+  context~ : String = context_cid(),
+  policy~ : String = "sha256:" + "c".repeat(64),
+  current~ : @authorization.AdmittedAccountConfiguration = account(Allow),
+  allowed~ : @authorization.DispatchAuthorization = permit(
     input,
     account(Allow),
   ),

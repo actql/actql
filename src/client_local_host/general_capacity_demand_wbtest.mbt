@@ -449,8 +449,8 @@ test "Decimal SUM CTE keeps its original checked source through the Local Plan" 
       fail("authored SQL lowering: UnknownColumn before capacity")
     Err(
       @frontend.QueryLowering(
-        @update_targets.Expression({ issue: UnknownReference, .. })
-      )
+        @update_targets.Expression({ issue: UnknownReference, .. }),
+      ),
     ) =>
       fail("authored SQL lowering: Expression.UnknownReference before capacity")
     Err(@frontend.QueryLowering(@update_targets.UnsupportedCte)) =>
@@ -578,7 +578,7 @@ test "Decimal node demand preserves original coefficient and input wire backing"
   for precision in [1, 8, 38] {
     let original = @contract.decimal_contract(
       precision,
-      Int::min(precision, 2),
+      Int32::min(precision, 2),
       nullable=false,
     ).unwrap()
     for units in [1, 4, 39, 500000] {
@@ -611,11 +611,11 @@ test "Decimal node demand preserves original coefficient and input wire backing"
       assert_true(retained <= node)
       assert_eq(
         body.owned_value_utf16_units,
-        Int::min(units, precision + 1).to_int64(),
+        Int32::min(units, precision + 1).to_int64(),
       )
       assert_eq(
         body.owned_decimal_scratch_utf16_units,
-        2L + 3L * Int::min(units, precision).to_int64(),
+        2L + 3L * Int32::min(units, precision).to_int64(),
       )
       // Original borrowed input String plus current coefficient-builder text.
       // Keep the complete old DecodedTextBytes allowance; the few fixed text

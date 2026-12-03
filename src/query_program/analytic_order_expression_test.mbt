@@ -34,7 +34,7 @@ test "SQL and Pipe OVER expression order lower to the independent Program" {
       "FROM orders |> SELECT id, amount, ROW_NUMBER() OVER (ORDER BY (-amount) NULLS LAST, (id)) AS pos |> ORDER BY id",
     ] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -50,7 +50,7 @@ test "SQL and Pipe OVER expression order lower to the independent Program" {
 
 ///|
 fn analytic_expression_program(text : String) -> @program.Program {
-  compile(
+  @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     values_context(),
     construction_limits(),
@@ -83,10 +83,10 @@ test "OVER order expressions share input evaluation across different windows" {
       "SELECT ROW_NUMBER() OVER (ORDER BY amount + 1, id) AS pos, RANK() OVER (ORDER BY amount + 1 DESC) AS ranking FROM orders",
     ),
   )
-  assert_eq(wire.split("\"add\":").length(), 2)
-  assert_eq(wire.split("\"derive\":").length(), 2)
-  assert_eq(wire.split("\"analytic\":").length(), 3)
-  assert_eq(wire.split("\"field\":\"aql_analytic_sort_6\"").length(), 3)
+  assert_eq(wire.split("\"add\":").count(), 2)
+  assert_eq(wire.split("\"derive\":").count(), 2)
+  assert_eq(wire.split("\"analytic\":").count(), 3)
+  assert_eq(wire.split("\"field\":\"aql_analytic_sort_6\"").count(), 3)
 }
 
 ///|
@@ -127,7 +127,7 @@ test "OVER refuses missing and sibling names without exposing computed slots" {
       "SELECT ROW_NUMBER() OVER (ORDER BY pos) AS pos FROM orders", "FROM orders AS old |> AS `current` |> SELECT ROW_NUMBER() OVER (ORDER BY old.amount) AS pos",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -137,7 +137,7 @@ test "OVER refuses missing and sibling names without exposing computed slots" {
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT ROW_NUMBER() OVER (ORDER BY missing + 1) AS pos FROM orders",
         syntax_limits(),
@@ -153,7 +153,7 @@ test "OVER refuses missing and sibling names without exposing computed slots" {
 test "OVER derived ordering keeps the common expression work budget" {
   let limits = { ..construction_limits(), max_expression_work: 1, }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT ROW_NUMBER() OVER (ORDER BY amount + 1) AS pos FROM orders",
         syntax_limits(),
@@ -167,7 +167,7 @@ test "OVER derived ordering keeps the common expression work budget" {
 
 ///|
 test "OVER property order retains nullable input receiver before SELECT alias" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT id, payload.score AS original_score, other AS payload, ROW_NUMBER() OVER (ORDER BY objects.payload.score + 1 NULLS LAST, id) AS pos FROM objects ORDER BY id",
       syntax_limits(),

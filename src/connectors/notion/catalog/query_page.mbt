@@ -1,11 +1,12 @@
 ///|
 pub(all) struct NotionQueryLimits {
   metadata : NotionDatabaseLimits
-  max_rows : Int
-  max_cursor_bytes : Int
+  max_rows : Int32
+  max_cursor_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionQueryIssue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +19,7 @@ pub(all) enum NotionQueryIssue {
   InvalidProperty(String)
   UnsupportedEntry(String)
   IncompleteQuery
-} derive(Eq, Debug)
+}
 
 ///|
 /// Vendor DATA under the original property, not an admitted logical cell,
@@ -53,7 +54,7 @@ pub struct OriginalNotionQueryPage {
 ///|
 fn query_metadata_text(
   cursor : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NotionQueryIssue] {
   match metadata_text(cursor, max_bytes, true) {
     Ok(value) => Ok(value)
@@ -100,8 +101,8 @@ fn original_query_row(
   source : NotionDataSourceCatalog,
   original : @decode.Cursor,
   raw : Bytes,
-  max_properties : Int,
-  max_identity_bytes : Int,
+  max_properties : Int32,
+  max_identity_bytes : Int32,
 ) -> Result[OriginalNotionQueryRow, NotionQueryIssue] {
   guard @decode.open_object(original) is Ok(row) &&
     @decode.lookup(row, "object") is Some(kind) &&
@@ -266,14 +267,14 @@ pub fn notion_query_page_original(
 }
 
 ///|
-pub fn notion_query_page_row_count(page : OriginalNotionQueryPage) -> Int {
+pub fn notion_query_page_row_count(page : OriginalNotionQueryPage) -> Int32 {
   page.rows.length()
 }
 
 ///|
 pub fn notion_query_page_row_at(
   page : OriginalNotionQueryPage,
-  index : Int,
+  index : Int32,
 ) -> OriginalNotionQueryRow? {
   if index < 0 || index >= page.rows.length() {
     None
@@ -298,14 +299,14 @@ pub fn notion_query_row_original(
 }
 
 ///|
-pub fn notion_query_row_property_count(row : OriginalNotionQueryRow) -> Int {
+pub fn notion_query_row_property_count(row : OriginalNotionQueryRow) -> Int32 {
   row.properties.length()
 }
 
 ///|
 pub fn notion_query_row_property_at(
   row : OriginalNotionQueryRow,
-  index : Int,
+  index : Int32,
 ) -> OriginalNotionProperty? {
   if index < 0 || index >= row.properties.length() {
     None
@@ -331,9 +332,9 @@ pub fn notion_query_property_value(
 ///|
 pub fn notion_query_page_metadata_wire(
   page : OriginalNotionQueryPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionQueryIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -369,7 +370,7 @@ pub fn notion_query_page_metadata_wire(
 /// String is data, not a logical Value or physical response retirement receipt.
 pub fn notion_query_property_value_json(
   value : OriginalNotionProperty,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NotionQueryIssue] {
   if max_bytes <= 0 {
     return Err(InvalidLimits)
@@ -391,7 +392,7 @@ pub fn notion_query_property_value_json(
 ///|
 pub fn notion_query_page_original_json(
   page : OriginalNotionQueryPage,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NotionQueryIssue] {
   if max_bytes <= 0 {
     return Err(InvalidLimits)

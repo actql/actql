@@ -1,31 +1,33 @@
 ///|
-const LOGICAL_SCOPE_CALLER_BYTES : Int = 256
+const LOGICAL_SCOPE_CALLER_BYTES : Int32 = 256
 
 ///|
-const LOGICAL_SCOPE_WIRE_BYTES : Int = 1792
+const LOGICAL_SCOPE_WIRE_BYTES : Int32 = 1792
 
 ///|
-const LOGICAL_SCOPE_NODES : Int = 4
+const LOGICAL_SCOPE_NODES : Int32 = 4
 
 ///|
-const LOGICAL_SCOPE_DEPTH : Int = 1
+const LOGICAL_SCOPE_DEPTH : Int32 = 1
 
 ///|
 /// One canonical logical request key shared by Client ingress and Effect
 /// dispatch. Intent and physical attempts have separate identities.
+#derive(Eq, Debug)
 struct LogicalRequestScope {
   authority_scope_cid : String
   caller_request_id : String
   cid : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LogicalRequestScopeIssue {
   InvalidAuthorityScope
   InvalidCallerRequest
   InvalidLimits
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn logical_request_scope_cid(value : LogicalRequestScope) -> String {
@@ -57,7 +59,7 @@ fn valid_scope_cid(value : String) -> Bool {
 }
 
 ///|
-fn valid_caller_id(value : String, max_caller_bytes : Int) -> Bool {
+fn valid_caller_id(value : String, max_caller_bytes : Int32) -> Bool {
   if value.is_empty() ||
     value.length() > max_caller_bytes ||
     @utf8.encode(value).length() > max_caller_bytes {
@@ -82,7 +84,7 @@ fn valid_caller_id(value : String, max_caller_bytes : Int) -> Bool {
 pub fn prepare_logical_request_scope(
   authority_scope_cid : String,
   caller_request_id : String,
-  max_caller_bytes : Int,
+  max_caller_bytes : Int32,
 ) -> Result[LogicalRequestScope, LogicalRequestScopeIssue] {
   if max_caller_bytes < 1 || max_caller_bytes > LOGICAL_SCOPE_CALLER_BYTES {
     return Err(InvalidLimits)
@@ -124,7 +126,7 @@ pub fn prepare_logical_request_scope(
 pub fn prepare_scope_cid(
   authority_scope_cid : String,
   caller_request_id : String,
-  max_caller_bytes : Int,
+  max_caller_bytes : Int32,
 ) -> Result[String, LogicalRequestScopeIssue] {
   match
     prepare_logical_request_scope(

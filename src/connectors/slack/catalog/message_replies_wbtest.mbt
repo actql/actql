@@ -13,7 +13,7 @@ fn replies_limits() -> SlackMessageRepliesLimits {
 ///|
 fn replies_source(
   rows : String,
-  index : Int,
+  index : Int32,
 ) -> (SlackMessagePage, SlackMessageReplies) {
   let history = message_history()
   let request = begin_slack_message_history(history).unwrap()

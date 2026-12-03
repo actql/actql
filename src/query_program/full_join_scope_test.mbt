@@ -18,7 +18,7 @@ test "FULL joined-row scope retains explicit checked identity premises" {
       }
     _ => fail("independent FULL inputs must retain genuine identity evidence")
   }
-  let generated = compile_query_script(
+  let generated = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH lefts AS (FROM t |> ASSERT UNIQUE BY (x)), rights AS (FROM r |> ASSERT UNIQUE BY (k)) SELECT * FROM lefts AS t FULL JOIN rights AS r ON t.x = r.k MAX_OUTPUT_ROWS 10 ORDER BY k NULLS LAST",
       syntax_limits(),
@@ -37,7 +37,7 @@ test "FULL joined-row scope retains explicit checked identity premises" {
 
 ///|
 test "unkeyed FULL joined-row scope keeps the common identity refusal" {
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "SELECT t.x, COUNT(*) AS n FROM t FULL JOIN r ON t.x = r.k MAX_OUTPUT_ROWS 10 GROUP BY t.x",
       syntax_limits(),
@@ -66,7 +66,7 @@ test "FULL shared scope rejects duplicate USING keys and invalid ON" {
       ),
       ("SELECT * FROM t FULL JOIN r ON t.x > r.k MAX_OUTPUT_ROWS 10", false),
     ] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

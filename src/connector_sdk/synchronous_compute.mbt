@@ -20,7 +20,7 @@ pub(all) enum SynchronousComputeFailure {
 struct SynchronousCompute {
   candidate : FixedComputeCandidate
   capacity : SynchronousComputeCapacity
-  join_output_ceilings : Array[(Int, Int64)]
+  join_output_ceilings : Array[(Int32, Int64)]
   aggregate_output_ceilings : Array[AggregateOutputCeiling]
   analytic_envelopes : Array[AnalyticEnvelope]
   execute : () -> Result[@execution.CompletedOutput, SynchronousComputeFailure]
@@ -35,10 +35,10 @@ pub fn[T] bind_synchronous_compute(
   choice : FixedComputeChoice,
   prepared : PreparedCompute[T],
   capacity : SynchronousComputeCapacity,
-  join_output_ceilings : Array[(Int, Int64)],
+  join_output_ceilings : Array[(Int32, Int64)],
   execute : (T) -> Result[@execution.CompletedOutput, SynchronousComputeFailure],
-  aggregate_output_ceilings? : Array[AggregateOutputCeiling] = [],
-  analytic_envelopes? : Array[AnalyticEnvelope] = [],
+  aggregate_output_ceilings~ : Array[AggregateOutputCeiling] = [],
+  analytic_envelopes~ : Array[AnalyticEnvelope] = [],
 ) -> Result[SynchronousCompute, FixedComputeIssue] {
   guard fixed_compute_choice_payload(choice, prepared) is Some(payload) else {
     return Err(NotSelected)
@@ -88,7 +88,7 @@ pub fn synchronous_compute_capacity(
 ///|
 pub fn synchronous_compute_join_output_ceiling(
   compute : SynchronousCompute,
-  step : Int,
+  step : Int32,
 ) -> Int64? {
   step_ceiling(compute.join_output_ceilings, step)
 }
@@ -96,7 +96,7 @@ pub fn synchronous_compute_join_output_ceiling(
 ///|
 pub fn synchronous_compute_aggregate_output_ceiling(
   compute : SynchronousCompute,
-  step : Int,
+  step : Int32,
   aggregate : String,
   unit : AggregateOutputUnit,
 ) -> Int64? {
@@ -111,7 +111,7 @@ pub fn synchronous_compute_aggregate_output_ceiling(
 ///|
 pub fn synchronous_compute_analytic_envelope(
   compute : SynchronousCompute,
-  step : Int,
+  step : Int32,
 ) -> AnalyticEnvelope? {
   find_analytic_envelope(compute.analytic_envelopes, step)
 }
@@ -126,7 +126,7 @@ pub fn synchronous_compute_available(compute : SynchronousCompute) -> Bool {
 /// asynchronous resource lifetime is permitted by this realization contract.
 pub fn execute_synchronous_compute(
   compute : SynchronousCompute,
-  enter? : () -> Bool = () => true,
+  enter~ : () -> Bool = () => true,
 ) -> Result[@execution.CompletedOutput, SynchronousComputeFailure] {
   if !synchronous_compute_available(compute) {
     return Err(Compute(NotSelected))

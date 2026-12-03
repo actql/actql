@@ -10,9 +10,9 @@ priv struct StoredRunConfiguration {
   policy_cid : String
   run_namespace : String
   source_free_result_policy : (String, String)?
-  host_current : Int?
-  mock_project : Int?
-  local_project : Int?
+  host_current : Int32?
+  mock_project : Int32?
+  local_project : Int32?
   sdk : StoredSDKRunConfiguration?
 }
 
@@ -22,18 +22,18 @@ priv struct StoredRunConfiguration {
 priv struct StoredRun {
   borrow : @buffers.BufferBorrow
   slot : @buffers.BufferSlot
-  input_physical : Int
-  configuration : Int
-  preparation : Int
+  input_physical : Int32
+  configuration : Int32
+  preparation : Int32
   mut invoked : Bool
-  mut restoration : Int?
+  mut restoration : Int32?
   mut physical_start_reserved : Bool
   mut native_source_reserved : Bool
   mut source_free_compute_reserved : Bool
   mut normalization : @local_run.LocalRunNormalization?
   mut outcome : Result[@local_run.LocalRunPlan, @local_run.LocalRunIssue]?
   mut finite_policy : @host.ClientLocalRunPolicyOriginal?
-  mut sdk_submission : Int?
+  mut sdk_submission : Int32?
   mut saved_snapshot : @host.ClientSavedSubmissionSnapshot?
   mut sdk_row_original : StoredSDKRunRowOriginal?
   mut sdk_row_capacity : @resources.CapacityReservation?
@@ -52,7 +52,7 @@ fn required_text(object : @decode.ObjectView, name : String) -> String? {
 }
 
 ///|
-pub fn install_run_configuration(nonce : Int64, input : Int) -> Int {
+pub fn install_run_configuration(nonce : Int64, input : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.copies.get(input) is Some((slot, physical)) else {
     return -2
@@ -127,9 +127,9 @@ pub fn install_run_configuration(nonce : Int64, input : Int) -> Int {
 /// or policy CID supplied by Python can stand in for that existing Owner.
 pub fn install_current_run_configuration(
   nonce : Int64,
-  current : Int,
-  input : Int,
-) -> Int {
+  current : Int32,
+  input : Int32,
+) -> Int32 {
   install_selected_current_run_configuration(nonce, current, input, None)
 }
 
@@ -137,10 +137,10 @@ pub fn install_current_run_configuration(
 /// The SDK caller must already hold the exact chosen protected Model Task.
 fn install_selected_current_run_configuration(
   nonce : Int64,
-  current : Int,
-  input : Int,
-  model : Int?,
-) -> Int {
+  current : Int32,
+  input : Int32,
+  model : Int32?,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.host_currents.get(current) is Some(original) &&
     original.material is Some(material) &&
@@ -254,7 +254,7 @@ fn install_selected_current_run_configuration(
 fn run_configuration_current(
   value : Instance,
   configuration : StoredRunConfiguration,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   match configuration.host_current {
     None => Ok(())
     Some(handle) => {
@@ -276,10 +276,10 @@ fn run_configuration_current(
 /// Submission nor invokes Source, Compute, Model, Effect or durable storage.
 pub fn reserve_run(
   nonce : Int64,
-  configuration : Int,
-  preparation : Int,
-  input : Int,
-) -> Int {
+  configuration : Int32,
+  preparation : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_configurations.get(configuration) is Some(selected_configuration) &&
     value.preparations.get(preparation) is Some(prepared) &&
@@ -341,7 +341,7 @@ pub fn reserve_run(
 ///|
 /// Compilation/readiness is not durable Run acceptance or physical start.
 /// A interrupted invocation cannot silently recompile under the same handle.
-pub fn prepare_run(nonce : Int64, handle : Int) -> Int {
+pub fn prepare_run(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.runs.get(handle) is Some(record) &&
     value.run_configurations.get(record.configuration) is Some(configuration) &&
@@ -449,7 +449,7 @@ pub fn prepare_run(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Restore the original request and codec-retained Run under current installed
 /// authorization. This does not reserve a durable dispatch or start a task.
-pub fn restore_run(nonce : Int64, handle : Int, materials : Int) -> Int {
+pub fn restore_run(nonce : Int64, handle : Int32, materials : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.runs.get(handle) is Some(record) &&
     value.run_configurations.get(record.configuration) is Some(configuration) &&
@@ -611,9 +611,9 @@ pub fn restore_run(nonce : Int64, handle : Int, materials : Int) -> Int {
 /// a first-admission row candidate or treating a prior successful read as current.
 fn sdk_restored_run_snapshot(
   value : Instance,
-  run : Int,
+  run : Int32,
   plan : @local_run.LocalRunPlan,
-) -> Result[@host.ClientSavedSubmissionSnapshot, Int] {
+) -> Result[@host.ClientSavedSubmissionSnapshot, Int32] {
   guard value.runs.get(run) is Some(record) &&
     record.outcome is Some(Ok(held)) &&
     physical_equal(held, plan) &&
@@ -669,7 +669,7 @@ fn sdk_restored_run_snapshot(
 
 ///|
 /// Private readiness codes are not public diagnostic classifications.
-pub fn run_prepared(nonce : Int64, handle : Int) -> Int {
+pub fn run_prepared(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) && value.runs.get(handle) is Some(record) else {
     return -2
   }
@@ -716,7 +716,7 @@ pub fn run_prepared(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_run(nonce : Int64, handle : Int) -> Int {
+pub fn close_run(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) && value.runs.get(handle) is Some(record) else {
     return -2
   }
@@ -757,7 +757,7 @@ pub fn close_run(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_run_configuration(nonce : Int64, handle : Int) -> Int {
+pub fn close_run_configuration(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_configurations.get(handle) is Some(record) else {
     return -2

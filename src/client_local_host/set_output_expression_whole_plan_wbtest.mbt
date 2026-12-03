@@ -2,8 +2,8 @@
 // Same SQL and checked fixture publication; no installed physical grant or Run
 // evidence is supplied by this bounded component diagnostic.
 fn set_output_expression_prepared(
-  text? : String = "WITH chosen AS (SELECT id FROM records WHERE amount >= 20 UNION ALL SELECT id FROM records WHERE amount IS NULL ORDER BY 0 - id LIMIT 2) SELECT id FROM chosen ORDER BY id",
-  format? : @frontend.Format = @frontend.Sql,
+  text~ : String = "WITH chosen AS (SELECT id FROM records WHERE amount >= 20 UNION ALL SELECT id FROM records WHERE amount IS NULL ORDER BY 0 - id LIMIT 2) SELECT id FROM chosen ORDER BY id",
+  format~ : @frontend.Format = @frontend.Sql,
 ) -> @publication_host.PreparedClientProgram raise {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
@@ -95,7 +95,7 @@ test "set output expression Whole Source preparation retains its original graph"
   assert_eq(sequences.length(), 12)
   let first = @strategy.graph_captured_prefix(graph)
   let tail = sequences[first:sequences.length()].to_owned()
-  let max_rows = Int::max(
+  let max_rows = Int32::max(
     @publication_host.prepared_client_values_max_rows(prepared),
     @row_source_host.row_input_acquisition_max_rows(source.acquisition),
   )

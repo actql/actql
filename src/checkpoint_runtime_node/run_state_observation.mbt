@@ -21,9 +21,9 @@ pub fn run_state_observation_prepare(
   wire : String,
   run_id : String,
   revision : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunStateObservation, String] {
   @publication.prepare_run_state_observation(
     wire, run_id, revision, max_bytes, max_nodes, max_depth,
@@ -68,9 +68,9 @@ pub fn run_state_wait_decision(
   wire : String,
   has_since : Bool,
   since : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String {
   match
     @publication.run_wait_ready(

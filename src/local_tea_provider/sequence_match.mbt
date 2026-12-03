@@ -2,7 +2,7 @@
 priv struct SequenceMatchProviderExecution {
   active : @execution.BoundedSequenceMatchExecution
   control : @bounded.Control
-  step : Int
+  step : Int32
   mut progress : Int64
   mut work : Int64
   mut terminal : Bool
@@ -29,7 +29,7 @@ fn sequence_match_provider_issue() -> @connector.FixedComputeIssue {
 ///|
 fn sequence_match_provider_failure(
   issue : @execution.BoundedSequenceMatchIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.Rows(row_issue) =>
@@ -52,7 +52,7 @@ fn sequence_match_provider_delta(current : Int64, prior : Int64) -> Int64? {
 ///|
 fn sequence_match_provider_poll(
   state : SequenceMatchProviderExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if state.terminal || quantum <= 0 {
     return Err(@connector.InvalidLimits)
@@ -135,7 +135,7 @@ fn cleanup_sequence_match_provider(
 pub fn sequence_match_provider(
   limits : @storage.Limits,
   capacity : @execution.ExecutionCapacity,
-  bounded_constructor? : Bool = false,
+  bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
   // One private reference-removal counter and the continuation Some/closure
   // survive until this same execution is reclaimed: 2H/2R/1W = 56 bytes.

@@ -6,8 +6,8 @@ fn declaration_limits() -> DeclarationLimits {
 ///|
 /// A synthetic Resource covering each declaration decision; no real org.
 fn declared_record_describe(
-  name_nillable? : Bool = true,
-  required_time? : Bool = false,
+  name_nillable~ : Bool = true,
+  required_time~ : Bool = false,
 ) -> String {
   let fields = [
     "{\"name\":\"Id\",\"type\":\"id\",\"nillable\":false,\"createable\":false,\"updateable\":false,\"sortable\":true}",
@@ -37,7 +37,7 @@ fn declared_record_describe(
 ///|
 fn declared_observation(
   describe : String,
-  listing_order? : Array[String] = ["Record__c"],
+  listing_order~ : Array[String] = ["Record__c"],
 ) -> (CatalogObservation, CatalogObservationBinding) {
   let entries = listing_order.map(name => {
     "{\"name\":\"" +
@@ -90,8 +90,8 @@ fn declared_observation(
 ///|
 fn declared_for(
   describe : String,
-  listing_order? : Array[String] = ["Record__c"],
-  selection? : Array[String] = ["Record__c"],
+  listing_order~ : Array[String] = ["Record__c"],
+  selection~ : Array[String] = ["Record__c"],
 ) -> StaticDeclaration {
   let (observation, binding) = declared_observation(describe, listing_order~)
   generate_static_declaration(

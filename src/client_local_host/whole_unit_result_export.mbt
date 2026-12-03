@@ -2,7 +2,7 @@
 /// Own the one bridge and finished export borrowed by a Whole Unit's
 /// Artifact and every receiver of that Result. The caller owns the Unit pins.
 struct LocalWholeUnitResultExport {
-  bridge : @execution.ManagedPublicationBridge[Int]
+  bridge : @execution.ManagedPublicationBridge[Int32]
   export_preparation : @execution.CompletedResultRelationExportPreparation
   receipt : @execution.CompletedRelationExportReceipt
   handoff : @strategy.CapturedCompletedUnitResultHandoff
@@ -27,11 +27,11 @@ pub fn prepare_local_whole_unit_result_export(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  unit : Int,
+  unit : Int32,
   results : @strategy.CapturedCompletedUnitResults,
-  index : Int,
-  quantum : Int,
-  max_rounds : Int,
+  index : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue] {
   let current = () => {
@@ -134,7 +134,7 @@ fn local_whole_producer_result_limits(
   limits : @publication_host.PublicationOutputExportLimits,
   port : @results.ResultPort,
   geometry : @execution.ManagedPublicationBridgeLimits,
-  rows : Int,
+  rows : Int32,
 ) -> @publication_host.PublicationOutputExportLimits? {
   let width = @schema.field_count(@results.port_schema(port))
   let terms = @results.port_order_term_count(port)
@@ -172,16 +172,16 @@ fn local_whole_producer_result_limits(
 
 ///|
 fn start_local_whole_unit_result_export(
-  bridge : @execution.ManagedPublicationBridge[Int],
+  bridge : @execution.ManagedPublicationBridge[Int32],
   output : @execution.CompletedOutput,
-  completed : @execution.ManagedCompletedOutput[Int],
+  completed : @execution.ManagedCompletedOutput[Int32],
   results : @strategy.CapturedCompletedUnitResults,
-  index : Int,
+  index : Int32,
   occurrence : @execution.ManagedResultOccurrence,
   limits : @publication_host.PublicationOutputExportLimits,
-  rows : Int,
-  quantum : Int,
-  max_rounds : Int,
+  rows : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
   current : () -> Bool,
 ) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue] {
   let preparation = match
@@ -216,13 +216,13 @@ fn start_local_whole_unit_result_export(
 ///|
 fn finish_local_whole_unit_result_export(
   preparation : @execution.CompletedResultRelationExportPreparation,
-  bridge : @execution.ManagedPublicationBridge[Int],
-  completed : @execution.ManagedCompletedOutput[Int],
+  bridge : @execution.ManagedPublicationBridge[Int32],
+  completed : @execution.ManagedCompletedOutput[Int32],
   results : @strategy.CapturedCompletedUnitResults,
-  index : Int,
-  rows : Int,
-  quantum : Int,
-  max_rounds : Int,
+  index : Int32,
+  rows : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
   current : () -> Bool,
 ) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue] {
   let mut ready = false

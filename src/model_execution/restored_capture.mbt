@@ -34,7 +34,7 @@ fn begin_restored_model_response(
   state : ModelState,
   capture : @publication.ModelCaptureBundleRead,
   prepared : PreparedModelRequest,
-  record_index? : Int = state.progress.slot,
+  record_index~ : Int32 = state.progress.slot,
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
   let record = match
     @publication.model_capture_bundle_record(capture, record_index) {

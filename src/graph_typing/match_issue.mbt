@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum MatchIssueKind {
   Structure(IssueKind)
   Syntax(@syntax.IssueKind)
@@ -8,7 +9,7 @@ pub(all) enum MatchIssueKind {
   ExpectedBoolean
   Value(@value.IssueKind)
   Decode(@decode.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct MatchDiagnostic {
@@ -32,9 +33,19 @@ pub fn match_diagnostic(
         range: None,
       }
     MatchIdentity(@value.Decode(e)) =>
-      { kind: Decode(e.kind), path: e.path.copy(), span: e.span, range: None, }
+      {
+        kind: Decode(e.kind),
+        path: Array::from_fixed_array(e.path),
+        span: e.span,
+        range: None,
+      }
     MatchIdentity(@value.ValueIssue(kind, path~, span~)) =>
-      { kind: Value(kind), path: path.copy(), span, range: None, }
+      {
+        kind: Value(kind),
+        path: Array::from_fixed_array(path),
+        span,
+        range: None,
+      }
     MatchPredicate(e) =>
       match e {
         SyntaxIssue(e) =>

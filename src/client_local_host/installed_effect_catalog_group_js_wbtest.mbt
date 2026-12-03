@@ -22,9 +22,9 @@ fn catalog_group_test_issue(
   owner : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   roots : Array[@publication.CapturedEffectDependencyBody],
-  cold? : Bool = false,
-  copies? : Int = 1,
-  conflict? : String? = None,
+  cold~ : Bool = false,
+  copies~ : Int32 = 1,
+  conflict~ : String? = None,
 ) -> Result[
   (
     @publication.CapturedEffectDependencyInventory,
@@ -46,7 +46,7 @@ fn catalog_group_test_issue(
     )
   }
   let segment = fn(
-    task : ((Int) -> Bool) -> Result[
+    task : ((Int32) -> Bool) -> Result[
       ClientEffectDependencyGroupStep,
       ClientInstalledManagedRunIssue,
     ],
@@ -351,7 +351,7 @@ test "COMMON exhausted original phase Work refuses before Catalog selection and 
     () => !owner.effect_operation_closing,
     _ => {
       let receipt = control.dependency_work.unwrap()
-      let debit = (amount : Int) => {
+      let debit = (amount : Int32) => {
         @resources.spend_preparation_phase_work_continuation64(
           receipt,
           amount.to_int64(),

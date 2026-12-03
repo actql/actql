@@ -286,8 +286,8 @@ test "retained product settings are selected by the original manifest and adopti
   let select = (
     names : Array[String],
     expected : ClientLocalRetainedProductSettings?,
-    model_files : Int,
-    model_bindings : Int,
+    model_files : Int32,
+    model_bindings : Int32,
   ) => {
     let names = names.copy()
     names.sort_by((left, right) => left.lexical_compare(right))

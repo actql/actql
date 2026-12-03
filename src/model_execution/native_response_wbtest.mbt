@@ -17,7 +17,7 @@ fn native_envelope_test(
 fn native_answer_child_fixture(
   original : NativeDecisionRequest,
   wire : String,
-  work : Int,
+  work : Int32,
 ) -> ModelResponseDecode {
   {
     phase: ParseNativeAnswer(

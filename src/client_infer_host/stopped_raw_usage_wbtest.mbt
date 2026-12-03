@@ -4,8 +4,8 @@
 // normal numerical startup acceptance. No caller passes a raw view to this API.
 fn finish_stopped_raw_usage_fixture(
   active : Execution,
-  slot : Int,
-  quantum : Int,
+  slot : Int32,
+  quantum : Int32,
 ) -> Int64 raise {
   let mut last = 0L
   for _ in 0..<10000 {

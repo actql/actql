@@ -2,7 +2,7 @@
 // The retained Model claim selects one Local CSV. Its Source transfer and
 // later Compute belong to the same physical start and adopted Request.
 priv struct StoredPortableModelFileWork {
-  compute_handle : Int
+  compute_handle : Int32
   compute : StoredNativeCompute
   selected : StoredPortableModelFile
   runtime : StoredPortableModelRun
@@ -24,8 +24,8 @@ priv struct StoredPortableModelSourceEvidence {
 ///|
 fn portable_model_file_source_current(
   value : Instance,
-  start : Int,
-) -> Result[(StoredPhysicalStart, StoredPortableModelFileWork), Int] {
+  start : Int32,
+) -> Result[(StoredPhysicalStart, StoredPortableModelFileWork), Int32] {
   guard value.physical_starts.get(start) is Some(custody) &&
     custody.invoked &&
     custody.outcome is Some(Ok(_)) &&
@@ -45,7 +45,7 @@ fn portable_model_file_source_current(
     compute.current_configuration == Some(run.configuration) &&
     value.preparations.get(run.preparation)
     is Some(
-      { project_request: Some({ model_run: Some(runtime), .. }), .. } as preparation
+      { project_request: Some({ model_run: Some(runtime), .. }), .. } as preparation,
     ) &&
     physical_equal(runtime, work.runtime) &&
     runtime.adopted is Some(adopted) &&
@@ -97,12 +97,12 @@ fn portable_model_file_source_current(
 ///|
 fn advance_original_portable_model_file_source(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   record : StoredOriginalMetadata,
-  start : Int,
-  occurrence : Int,
+  start : Int32,
+  occurrence : Int32,
   wire : Bytes,
-) -> Int {
+) -> Int32 {
   if occurrence != 0 {
     return -20
   }
@@ -161,10 +161,10 @@ fn advance_original_portable_model_file_source(
 ///|
 fn seal_original_portable_model_file_source(
   value : Instance,
-  start : Int,
+  start : Int32,
   at : String,
   record : StoredOriginalMetadata,
-) -> Int {
+) -> Int32 {
   let (custody, work) = match portable_model_file_source_current(value, start) {
     Ok(original) => original
     Err(code) => return code
@@ -184,7 +184,7 @@ fn seal_original_portable_model_file_source(
         produced: true,
         output_closed: false,
         ..
-      }
+      },
     ) &&
     child.start == start &&
     child.captured is Some(capture) &&
@@ -319,7 +319,7 @@ fn seal_original_portable_model_file_source(
 }
 
 ///|
-fn retire_portable_model_file_source(custody : StoredPhysicalStart) -> Int {
+fn retire_portable_model_file_source(custody : StoredPhysicalStart) -> Int32 {
   guard custody.model_file is Some(work) else { return 0 }
   if work.source.csv_read is Some(_) {
     return -9

@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientSavedSubmissionViewIssue {
   NotAdmitted
   CustodyLost
   UnrepresentableRevision
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Project the original saved admission after the existing retained-Run
@@ -125,7 +126,7 @@ pub fn client_saved_submission_preparation_failure_body(
   value : ClientSavedSubmissionSnapshot,
   intent : ClientSubmittedIntent,
   problem : (String, String),
-  before_construction? : ((Int, Int, Int) -> Result[
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,

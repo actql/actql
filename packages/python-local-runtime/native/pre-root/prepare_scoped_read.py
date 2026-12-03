@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
@@ -61,6 +62,29 @@ def _read(root: Path, name: str, expected: dict[str, object] | None = None) -> b
         return bytes(data)
     finally:
         os.close(fd)
+
+
+def scoped_runtime_originals(provider: Path = HERE, *,
+                             moonbit: Path | None = None) -> dict[str, dict[str, object]]:
+    """Return the exact MoonBit runtime C roster, optionally checking its original bytes."""
+    manifest = json.loads((provider / 'scoped-read-source.json').read_bytes())
+    originals = {}
+    for item in manifest['inputs']:
+        path = item['path']
+        if item['root'] != 'moonbit' or not path.startswith('lib/runtime/'):
+            continue
+        match = re.fullmatch(r'lib/runtime/([a-zA-Z0-9_-]+\.c)', path)
+        if (match is None or item['output'] != match[1] or match[1] in originals
+                or type(item['bytes']) is not int or not 0 < item['bytes'] <= MAXIMUM
+                or not re.fullmatch(r'[0-9a-f]{64}', item['sha256'])):
+            raise ValueError('Invalid or duplicate MoonBit runtime original')
+        identity = {'bytes': item['bytes'], 'sha256': item['sha256']}
+        if moonbit is not None:
+            _read(moonbit, path, identity)
+        originals[match[1]] = identity
+    if not originals:
+        raise ValueError('No MoonBit runtime originals')
+    return originals
 
 
 def _select_target(manifest: dict[str, object], target: str | None) -> dict[str, object]:

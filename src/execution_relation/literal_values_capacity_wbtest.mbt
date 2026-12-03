@@ -2,7 +2,7 @@
 fn literal_values_capacity_fixture(
   contract : String,
   rows : String,
-  id_nullable? : Bool = false,
+  id_nullable~ : Bool = false,
 ) -> GeneratedSequence raise {
   prepare_generated_sequence(
     registered_relation_contracts(),

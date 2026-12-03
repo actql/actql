@@ -1,8 +1,8 @@
 ///|
 fn publication_intent_fixture(
   plan : LocalRunPlan,
-  max_results? : Int = 2,
-  max_wire_bytes? : Int = 100000,
+  max_results~ : Int32 = 2,
+  max_wire_bytes~ : Int32 = 100000,
 ) -> Result[LocalPublicationIntent, LocalPublicationIntentIssue] {
   prepare_local_publication_intent(
     plan,
@@ -131,7 +131,7 @@ test "Local publication intent cannot be preflighted after pending active or com
   // The normal activation Owner consumes its own current grant. No direct
   // state assignment or replacement Run represents active Compute.
   let current = account(Allow)
-  let inputs : Array[@execution.ManagedCompletedOutput[Int]] = []
+  let inputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
   let operations = start_local_compute_task(
       host,
       compute_start(host),

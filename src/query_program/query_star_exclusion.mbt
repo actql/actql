@@ -12,11 +12,11 @@ priv struct ExpandedStarColumn {
 fn expanded_star_columns(
   projection : @query.Projection,
   visible : Array[(String, String)],
-  ranges? : Array[(@query.NamePart, Array[(String, String)])] = [],
-  authored_aliases? : Array[(String, String)] = [],
-  column_profiles? : Array[ResultColumn]? = None,
-  max_work? : Int = 2147483646,
-  expansions? : Array[ExpandedStarColumn]? = None,
+  ranges~ : Array[(@query.NamePart, Array[(String, String)])] = [],
+  authored_aliases~ : Array[(String, String)] = [],
+  column_profiles~ : Array[ResultColumn]? = None,
+  max_work~ : Int32 = 2147483646,
+  expansions~ : Array[ExpandedStarColumn]? = None,
 ) -> Array[(String, String)] raise Abort {
   let columns = match projection.expression {
     None => visible

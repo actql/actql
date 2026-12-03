@@ -16,11 +16,14 @@ pub fn[E] read_client_local_node_values_settled_owner(
   current : ClientSavedSubmissionSnapshot,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
-  fund_run? : ((ClientRunJournalConstruction) -> Result[
+  fund_run~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  fund_encode? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])? = None,
+  fund_encode~ : ((Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
 ) -> Result[ClientLocalNodeValuesSettledOwner, E] {
   let original = step.pending.first.original
   guard step.physical &&

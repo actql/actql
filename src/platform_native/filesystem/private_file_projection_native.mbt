@@ -8,7 +8,7 @@ type PrivateFileProjection
 extern "C" fn adopt_private_file_projection_ffi(
   root : Root,
   name : Bytes,
-  length : Int,
+  length : Int32,
 ) -> PrivateFileProjection = "actql_native_filesystem_adopt_private_file_projection"
 
 ///|
@@ -22,15 +22,15 @@ extern "C" fn private_file_projection_ready_ffi(
 extern "C" fn export_private_file_projection_ffi(
   projection : PrivateFileProjection,
   output : Bytes,
-  capacity : Int,
-) -> Int = "actql_native_filesystem_export_private_file_projection"
+  capacity : Int32,
+) -> Int32 = "actql_native_filesystem_export_private_file_projection"
 
 ///|
 #borrow(root, original)
 extern "C" fn restore_private_file_projection_ffi(
   root : Root,
   original : Bytes,
-  length : Int,
+  length : Int32,
 ) -> PrivateFileProjection = "actql_native_filesystem_restore_private_file_projection"
 
 ///|

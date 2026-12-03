@@ -1,7 +1,7 @@
 ///|
 test "Graph merge container vocabulary has typed case-insensitive names" {
   for operation in ["union_graphs", "subtract_graphs"] {
-    let call = parse_sga_call(
+    let call = @query_syntax.parse_sga_call(
       operation +
       "(WITH: peer, MERGE: {NODE_PROPERTIES: {p: 'number_sum'}, `Edge_Properties`: {w: 'number_mean'}})",
       query_limits(),
@@ -28,7 +28,7 @@ test "Graph merge rejects duplicate typed vocabulary before lowering" {
       ] {
       let text = operation + "(with: peer, merge: {" + fields + "})"
       assert_true(
-        parse_sga_call(text, query_limits())
+        @query_syntax.parse_sga_call(text, query_limits())
         is Err({ issue: Syntax("Duplicate SGA argument"), .. }),
         msg=text,
       )
@@ -39,7 +39,7 @@ test "Graph merge rejects duplicate typed vocabulary before lowering" {
 ///|
 test "Graph merge preserves authored property names and strategy values" {
   for operation in ["union_graphs", "subtract_graphs"] {
-    let call = parse_sga_call(
+    let call = @query_syntax.parse_sga_call(
       operation +
       "(merge: {node_properties: {Score: 'NUMBER_SUM', score: 'number_sum'}, edge_properties: {Node_Properties: 'e\\u0301\\r'}})",
       query_limits(),

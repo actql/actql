@@ -11,7 +11,7 @@ fn[I] request_check_observation_bytes(
   publication : String,
   input_label_bytes : Int64,
   original_parameters : String?,
-  original_document? : String? = None,
+  original_document~ : String? = None,
 ) -> Int64? {
   let requests = match outcome {
     @checked.NeedsInputs(value) => @checked.input_request_count(value)
@@ -136,7 +136,7 @@ fn request_check_original_pointer_bytes(
 fn request_check_observation_reference(
   value : String,
   prefix : String,
-  digits? : Int = 64,
+  digits~ : Int32 = 64,
 ) -> Bool {
   value.length() == prefix.length() + digits &&
   value.has_prefix(prefix) &&
@@ -163,17 +163,17 @@ pub fn[I] project_request_check_outcome(
   context_ref : String,
   input_kind : String,
   input_revision : String,
-  input_bytes : Int,
+  input_bytes : Int32,
   declarations_revision : String?,
-  declarations_bytes : Int,
+  declarations_bytes : Int32,
   parameters_revision : String?,
-  parameters_bytes : Int,
+  parameters_bytes : Int32,
   correlation_ref : String,
   selector_namespace : @local_preparation.ClientCheckSourceSelectorNamespace?,
-  source_namespace? : @local_preparation.ClientCheckSourceNamespace? = None,
-  original_parameters? : String? = None,
-  original_document? : String? = None,
-  document_format? : @syntax.Format = Json,
+  source_namespace~ : @local_preparation.ClientCheckSourceNamespace? = None,
+  original_parameters~ : String? = None,
+  original_document~ : String? = None,
+  document_format~ : @syntax.Format = Json,
 ) -> Result[String?, ClientRequestPreparationIssue] {
   if terminal is Preparation(ProgramCheck(EffectCompilation(issue))) &&
     owner.program_check is Some(child) &&
@@ -237,11 +237,11 @@ fn[I] project_request_structural_check_observation(
   context_ref : String,
   input_kind : String,
   input_revision : String,
-  input_bytes : Int,
+  input_bytes : Int32,
   declarations_revision : String?,
-  declarations_bytes : Int,
+  declarations_bytes : Int32,
   parameters_revision : String?,
-  parameters_bytes : Int,
+  parameters_bytes : Int32,
   correlation_ref : String,
 ) -> Result[String?, ClientRequestPreparationIssue] {
   let phase = owner.phase
@@ -285,7 +285,7 @@ fn[I] project_request_structural_check_observation(
   // coexist with the original/located/current cursor paths; four copies cover
   // those roles. This reuses that format bound, not a new input/depth policy.
   let path = match issue {
-    Decode(value) => Int::min(value.path.length(), 65).to_int64() + 1L
+    Decode(value) => Int32::min(value.path.length(), 65).to_int64() + 1L
     _ => 66L
   }
   guard request_check_observation_inventory_bytes(
@@ -376,16 +376,16 @@ pub fn[I] project_request_completed_check_outcome(
   context_ref : String,
   input_kind : String,
   input_revision : String,
-  input_bytes : Int,
+  input_bytes : Int32,
   declarations_revision : String?,
-  declarations_bytes : Int,
+  declarations_bytes : Int32,
   parameters_revision : String?,
-  parameters_bytes : Int,
+  parameters_bytes : Int32,
   correlation_ref : String,
   selector_namespace : @local_preparation.ClientCheckSourceSelectorNamespace?,
-  original_parameters? : String? = None,
-  original_document? : String? = None,
-  document_format? : @syntax.Format = Json,
+  original_parameters~ : String? = None,
+  original_document~ : String? = None,
+  document_format~ : @syntax.Format = Json,
 ) -> Result[String?, ClientRequestPreparationIssue] {
   if owner.program_check is Some(child) &&
     child.static_effect_check is Some(selected) &&
@@ -433,16 +433,16 @@ fn[I] project_request_semantic_check_observation(
   context_ref : String,
   input_kind : String,
   input_revision : String,
-  input_bytes : Int,
+  input_bytes : Int32,
   declarations_revision : String?,
-  declarations_bytes : Int,
+  declarations_bytes : Int32,
   parameters_revision : String?,
-  parameters_bytes : Int,
+  parameters_bytes : Int32,
   correlation_ref : String,
   selector_namespace : @local_preparation.ClientCheckSourceSelectorNamespace?,
-  original_parameters? : String? = None,
-  original_document? : String? = None,
-  document_format? : @syntax.Format = Json,
+  original_parameters~ : String? = None,
+  original_document~ : String? = None,
+  document_format~ : @syntax.Format = Json,
 ) -> Result[String?, ClientRequestPreparationIssue] {
   if owner.phase != ProgramCheck {
     return if owner.phase == Selecting { Err(WrongPhase) } else { Ok(None) }
@@ -672,11 +672,11 @@ fn[I] project_request_static_effect_observation(
   context_ref : String,
   input_kind : String,
   input_revision : String,
-  input_bytes : Int,
+  input_bytes : Int32,
   declarations_revision : String?,
-  declarations_bytes : Int,
+  declarations_bytes : Int32,
   parameters_revision : String?,
-  parameters_bytes : Int,
+  parameters_bytes : Int32,
   correlation_ref : String,
 ) -> Result[String?, ClientRequestPreparationIssue] {
   guard owner.phase == ProgramCheck &&

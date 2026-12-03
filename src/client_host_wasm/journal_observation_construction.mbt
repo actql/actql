@@ -9,7 +9,7 @@ fn journal_observation_construction_capacity(wire : String) -> (Int64, Int64)? {
   guard @scalar.admit_utf8_length(wire, 131072) is Ok(bytes) && bytes > 0 else {
     return None
   }
-  let nodes = Int::min(bytes, 8192)
+  let nodes = Int32::min(bytes, 8192)
   guard @publication.run_evidence_admission_construction_inventory(
       bytes, nodes, 64,
     )
@@ -93,7 +93,7 @@ fn journal_observation_construction_capacity(wire : String) -> (Int64, Int64)? {
     Some(span) => {
       // A Unicode code unit costs at most three UTF-8 bytes. Unescaping the
       // selected JSON String cannot increase this actual original extent.
-      guard journal_observation_plan_capacity(Int::min(bytes, 3 * span))
+      guard journal_observation_plan_capacity(Int32::min(bytes, 3 * span))
         is Some(value) else {
         return None
       }
@@ -110,8 +110,8 @@ fn journal_observation_construction_capacity(wire : String) -> (Int64, Int64)? {
 }
 
 ///|
-fn journal_observation_plan_capacity(bytes : Int) -> (Int64, Int64)? {
-  let nodes = Int::min(bytes, 8192)
+fn journal_observation_plan_capacity(bytes : Int32) -> (Int64, Int64)? {
+  let nodes = Int32::min(bytes, 8192)
   guard @publication.run_evidence_admission_construction_inventory(
       bytes, nodes, 64,
     )

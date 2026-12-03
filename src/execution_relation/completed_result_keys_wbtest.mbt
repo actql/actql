@@ -1,7 +1,7 @@
 ///|
 fn result_key_fixture(
   rows : String,
-  nullable? : Bool = false,
+  nullable~ : Bool = false,
 ) -> (CompletedResultRelationExportPreparation, @schema.Field) raise {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"n\":{\"type\":\"number\",\"nullable\":false},\"s\":{\"type\":\"string\",\"nullable\":" +

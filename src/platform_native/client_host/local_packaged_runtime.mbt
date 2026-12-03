@@ -91,7 +91,7 @@ fn[T] local_runtime_result(
 ///|
 fn local_runtime_read_begin(
   runtime : NativeLocalPackagedRuntime,
-  cleanup? : Bool = false,
+  cleanup~ : Bool = false,
 ) -> Result[Unit, NativeLocalPackagedRuntimeIssue] {
   if !cleanup && runtime.closed {
     return Err(Changed)
@@ -181,8 +181,8 @@ fn[T] local_runtime_read_finish(
 ///|
 fn local_runtime_empty(
   original_read : (@arena.InstalledArenaHost, @arena.InstalledArenaOriginalRead)?,
-  original_resources? : @arena.InstalledArenaLocalHostResources? = None,
-  command_preparation? : Bool = false,
+  original_resources~ : @arena.InstalledArenaLocalHostResources? = None,
+  command_preparation~ : Bool = false,
 ) -> NativeLocalPackagedRuntime {
   {
     manifest: None,
@@ -247,8 +247,8 @@ fn local_runtime_read_member(
   bytes : Int64,
   hash : String,
   collect : Bool,
-  expected_mode? : Int? = None,
-  allow_empty? : Bool = false,
+  expected_mode~ : Int32? = None,
+  allow_empty~ : Bool = false,
 ) -> String raise LocalRuntimeStop {
   let original = root.observe_file(name).map_err(issue => Physical(issue))
     |> local_runtime_result
@@ -392,8 +392,8 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   source_sha : String,
   platform : String,
   manifest_sha256 : String,
-  diagnostic_ceiling : Int,
-  command_preparation? : Bool = false,
+  diagnostic_ceiling : Int32,
+  command_preparation~ : Bool = false,
 ) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue] {
   guard original_read is Some((host, original)) else {
     return Err(Refused(OriginalReadUnavailable))
@@ -443,7 +443,7 @@ pub fn open_native_local_packaged_runtime_in_original_host_resources(
   source_sha : String,
   platform : String,
   manifest_sha256 : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue] {
   guard original is Some((host, read, resources)) else {
     return Err(Refused(OriginalReadUnavailable))
@@ -1022,7 +1022,7 @@ pub(all) enum NativeLocalModelHttpIssue {
 /// Only Model preparation should request this optional component.
 pub fn NativeLocalPackagedRuntime::borrow_model_http_library(
   self : NativeLocalPackagedRuntime,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[@http.Library, NativeLocalModelHttpIssue] {
   guard self.command_model_http_member is Some(component) else {
     return Err(Unavailable)

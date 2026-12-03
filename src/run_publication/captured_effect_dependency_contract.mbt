@@ -5,9 +5,9 @@
 pub fn admit_catalog_effect_dependency_body(
   kind : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   if ![
       "source_contract", "source_view_contract", "data_policy", "request_schema",
@@ -68,9 +68,9 @@ pub fn admit_catalog_effect_dependency_body(
 fn admit_checked_policy_effect_dependency(
   value : @json.CanonicalValue,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   let effective = evidence_string(value, "version") ==
     Some("actql-effective-data-policy/0.1")

@@ -25,7 +25,7 @@ fn holder_effect_provider_scope(
   fields : Array[String],
   workspace : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime : String,
   registration : String,
   revision : String,
@@ -40,7 +40,7 @@ fn holder_effect_provider_scope(
     fields[11] == "salesforce:record:create" else {
     return None
   }
-  let attempt : Int = @string.from_str(fields[13]) catch { _ => return None }
+  let attempt : Int32 = @string.from_str(fields[13]) catch { _ => return None }
   if attempt < 0 {
     return None
   }
@@ -95,7 +95,7 @@ fn open_holder_effect_resume_installation(
       stop("Effect Resume installation contains an empty field")
     }
   }
-  let read = (index : Int) => snapshot[index].1
+  let read = (index : Int32) => snapshot[index].1
   let crypto = match entry.load_crypto(required(matches, "crypto-library")) {
     Ok(value) => value
     Err(_) => stop("Effect Resume signature library unavailable")
@@ -328,8 +328,8 @@ fn close_holder_effect_installation_setup(
   library : @http.Library,
   client : @http.Client?,
   database : @sqlite.Database?,
-  failed_client? : @http.NativeHttpClientCreateFailure? = None,
-  failed_database? : @sqlite.NativeSqliteOpenFailure? = None,
+  failed_client~ : @http.NativeHttpClientCreateFailure? = None,
+  failed_database~ : @sqlite.NativeSqliteOpenFailure? = None,
 ) -> Unit {
   let mut client_closed = client is None
   let mut database_closed = database is None
@@ -368,7 +368,7 @@ fn close_holder_effect_installation_setup(
 }
 
 ///|
-fn holder_effect_installation_backoff(current : Int) -> Int {
+fn holder_effect_installation_backoff(current : Int32) -> Int32 {
   if current >= 2500 {
     5000
   } else {

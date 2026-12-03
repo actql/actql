@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectApplyReceiptBindingIssue {
   Receipt(PublicationContractIssue)
   InvalidMember
@@ -6,7 +7,7 @@ pub(all) enum EffectApplyReceiptBindingIssue {
   ForeignRun
   ForeignMember
   RowPartitionMismatch
-} derive(Debug)
+}
 
 ///|
 fn effect_receipt_rows(
@@ -147,11 +148,11 @@ fn effect_apply_receipt_consistent(value : @json.CanonicalValue) -> Bool {
 /// outcome evidence; the Host must admit each terminal row fact separately.
 pub fn admit_effect_apply_receipt_for_member(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectApplyReceiptBindingIssue] {
   let expected_rows = match preview.row_cids.get(member_index) {
     Some(rows) => rows

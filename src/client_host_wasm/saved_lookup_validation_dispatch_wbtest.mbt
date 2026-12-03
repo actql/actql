@@ -2,7 +2,7 @@
 // Exercise the actual exported validation dispatch and existing typed callee.
 // A missing original snapshot must refuse there, never manufacture a Run or
 // validate from scalar metadata. No physical Host or normal admission is used.
-fn saved_lookup_validation_dispatch_case(kind : Int) -> (Int, Int) raise {
+fn saved_lookup_validation_dispatch_case(kind : Int32) -> (Int32, Int32) raise {
   let root = @resources.create_ledger({
     planning_work: 10000,
     attempts: 16,

@@ -18,7 +18,7 @@ test "valid defaults remain bound through query compilation and common checking"
     parameter_declarations: Some(declarations),
   }
   let used = @query.parse_query("SELECT @minimum AS n", syntax_limits()).unwrap()
-  let program = compile(used, context, construction_limits()).unwrap()
+  let program = @query_program.compile(used, context, construction_limits()).unwrap()
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -27,7 +27,7 @@ test "valid defaults remain bound through query compilation and common checking"
   }
   // A default is not a use: the existing complete Program inventory rejects it.
   let unused = @query.parse_query("SELECT 1 AS n", syntax_limits()).unwrap()
-  let program = compile(unused, context, construction_limits()).unwrap()
+  let program = @query_program.compile(unused, context, construction_limits()).unwrap()
   guard @check.check_parsed(program, check_environment(), None, check_limits())
     is Rejected(diagnostic) else {
     fail("An unused declaration must be rejected")
@@ -35,8 +35,8 @@ test "valid defaults remain bound through query compilation and common checking"
   guard @check.diagnostic_cause(diagnostic)
     is @check.LocalConstructionFailure::Source(
       @check.SourceFailure::Identity(
-        References(Usage(UnusedParameter(declaration)))
-      )
+        References(Usage(UnusedParameter(declaration))),
+      ),
     ) else {
     raise @check.diagnostic_cause(diagnostic)
   }

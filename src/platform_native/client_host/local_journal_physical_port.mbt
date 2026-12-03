@@ -6,7 +6,7 @@ priv enum NativeLocalJournalPhysicalIssue {
   PhysicalStampUnavailable(@sqlite.NativeSqliteIssue)
   PhysicalScope(
     NativeLocalAdoptionIssue,
-    @sqlite.NativeSqliteTransactionObservation?
+    @sqlite.NativeSqliteTransactionObservation?,
   )
   PhysicalEntropy(@crypto.NativeSignatureIssue)
   PhysicalClockUnavailable
@@ -200,7 +200,7 @@ fn native_journal_physical_state(
 fn NativeLocalJournalReadQueries::observe_original_sqlite_step(
   self : NativeLocalJournalReadQueries,
   step : @sqlite.NativeSqliteTransactionStep,
-  read_cleanup? : Bool = false,
+  read_cleanup~ : Bool = false,
 ) -> Result[
   @sqlite.NativeSqliteTransactionObservation,
   NativeLocalJournalPhysicalIssue,
@@ -300,7 +300,7 @@ fn native_journal_physical_clock(
 ///|
 fn native_journal_physical_random(
   crypto : @crypto.Library,
-  count : Int,
+  count : Int32,
 ) -> Result[Bytes, NativeLocalJournalPhysicalIssue] {
   crypto.random_bytes(count).map_err(issue => PhysicalEntropy(issue))
 }

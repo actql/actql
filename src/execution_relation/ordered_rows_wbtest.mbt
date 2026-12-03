@@ -2,7 +2,7 @@
 fn ordered_row_budget(
   work : Int64,
   live : Int64,
-  bytes? : Int64 = 1000L,
+  bytes~ : Int64 = 1000L,
 ) -> LogicalBudget {
   logical_budget(
     {

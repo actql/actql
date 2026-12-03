@@ -183,7 +183,7 @@ test "as-of join keeps search and output ceilings independent" {
   let (owner, kernel) = asof_test_kernel("left", "nearest")
   let evaluate = fn(
     search : Int64,
-    output : (Int, Int64),
+    output : (Int32, Int64),
   ) -> Result[Table, RowIssue] {
     evaluate_asof_join_rows(
       kernel,
@@ -286,8 +286,8 @@ fn asof_permutation_kernel(
 
 ///|
 fn asof_permutation_evaluate(
-  order : Array[Int],
-  terminal_tie? : Bool = false,
+  order : Array[Int32],
+  terminal_tie~ : Bool = false,
 ) -> Result[Table, RowIssue] raise {
   let (owner, kernel) = asof_permutation_kernel("backward")
   let left = RowTable({

@@ -1,12 +1,12 @@
 ///|
-fn object_page_wire(items : String, next? : String = "") -> String {
+fn object_page_wire(items : String, next~ : String = "") -> String {
   "{\"kind\":\"storage#objects\",\"items\":" + items + next + "}"
 }
 
 ///|
 fn object_page_read(
   wire : String,
-  maximum? : Int = 2,
+  maximum~ : Int32 = 2,
 ) -> Result[ObjectMetadataPage, ObjectMetadataIssue] {
   admit_object_metadata_page(@utf8.encode(wire), "bucket", "in/", maximum, {
     max_bytes: 8192,

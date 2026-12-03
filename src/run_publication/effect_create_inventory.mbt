@@ -4,11 +4,11 @@
 /// Preview without treating equal payload rows as one operation.
 pub fn derive_effect_create_row_inventory(
   after_wires : Array[String],
-  max_rows : Int,
-  max_total_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[Array[(Int, String)], EffectPreviewIdentityIssue] {
+  max_rows : Int32,
+  max_total_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[Array[(Int32, String)], EffectPreviewIdentityIssue] {
   if max_rows < 0 ||
     max_total_bytes < 1 ||
     max_nodes < 1 ||
@@ -17,7 +17,7 @@ pub fn derive_effect_create_row_inventory(
     return Err(Encoding)
   }
   let mut remaining_bytes = max_total_bytes
-  let contents : Array[(String, Int)] = []
+  let contents : Array[(String, Int32)] = []
   for index, wire in after_wires {
     if wire.length() > remaining_bytes {
       return Err(Encoding)
@@ -69,7 +69,7 @@ pub fn derive_effect_create_row_inventory(
       order
     }
   })
-  let result : Array[(Int, String)] = []
+  let result : Array[(Int32, String)] = []
   let mut previous = ""
   let mut occurrence = 0
   for (content_cid, source_index) in contents {

@@ -18,7 +18,7 @@ test "ORDER aggregate expression matches an independent complete Program" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the independent Group/sort control has closed Values inputs")
   }
-  let generated = compile(
+  let generated = @query_program.compile(
     @query.parse_query(
       "SELECT x FROM t GROUP BY x ORDER BY COUNT(*) + 1, x",
       syntax_limits(),
@@ -49,16 +49,12 @@ test "ORDER aggregate expression reuses only matching argument meanings" {
       ),
       ("SELECT 1 AS marker FROM t ORDER BY COUNT(*) + 1", 1),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
     ).unwrap()
-    assert_eq(
-      semantic(program).split("\"fn\":").length() - 1,
-      calls,
-      msg=source,
-    )
+    assert_eq(semantic(program).split("\"fn\":").count() - 1, calls, msg=source)
     match
       @check.check_parsed(
         program,
@@ -83,7 +79,7 @@ test "ORDER aggregate expression after DISTINCT must use selected values" {
       "SELECT DISTINCT COUNT(*) + 1 AS n FROM t GROUP BY x ORDER BY COUNT(*) + 1",
       "SELECT DISTINCT COUNT(*) AS n FROM t GROUP BY x ORDER BY COUNT(*) + 1",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -101,7 +97,7 @@ test "ORDER aggregate expression after DISTINCT must use selected values" {
     }
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT DISTINCT x FROM t GROUP BY x ORDER BY COUNT(*)",
         syntax_limits(),
@@ -120,7 +116,7 @@ test "ORDER aggregate expression preserves nested and ungrouped refusals" {
       "SELECT x FROM t ORDER BY COUNT(*)", "SELECT x, COUNT(*) AS n FROM t GROUP BY x ORDER BY SUM(n)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -138,7 +134,7 @@ test "ORDER aggregate expression retains CTE and completed Pipe scopes" {
       "WITH summary AS (SELECT x FROM t GROUP BY x ORDER BY COUNT(*) + 1, x LIMIT 1) SELECT x FROM summary",
       "SELECT x FROM t GROUP BY x ORDER BY COUNT(*) + 1, x |> SELECT x + 1 AS next |> ORDER BY next",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -163,8 +159,16 @@ test "ORDER aggregate expression does not mutate shared HAVING syntax" {
     "SELECT x FROM t GROUP BY x HAVING COUNT(*) > 0 ORDER BY COUNT(*) + 1, x",
     syntax_limits(),
   ).unwrap()
-  let first = compile(query, join_order_context(), construction_limits()).unwrap()
-  let repeated = compile(query, join_order_context(), construction_limits()).unwrap()
+  let first = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
+  let repeated = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(first), semantic(repeated))
   guard @query.operation_at(query, 1) is Some(Having(_, calls)) else {
     fail("expected authored HAVING")
@@ -217,7 +221,7 @@ test "ORDER aggregate expression keeps implicit star inputs distinct from privat
     source in [
       "SELECT * FROM t GROUP BY 1, 2 ORDER BY COUNT(*) + 1, y", "SELECT * REPLACE (y AS y) FROM t GROUP BY 1, 2 ORDER BY COUNT(*) + 1, y",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       context,
       construction_limits(),

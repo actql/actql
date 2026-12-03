@@ -59,9 +59,9 @@ pub fn bind_local_input_context(
   environment : @checked.CheckEnvironment,
   aliases : Array[@frontend.PublishedAlias],
   program_id : String,
-  parameter_declarations? : @parameters.Declarations? = None,
-  input_schemas? : Array[(String, @schema.Schema)] = [],
-  source_catalog? : @environment.SourceRequestContracts? = None,
+  parameter_declarations~ : @parameters.Declarations? = None,
+  input_schemas~ : Array[(String, @schema.Schema)] = [],
+  source_catalog~ : @environment.SourceRequestContracts? = None,
 ) -> Result[LocalInputContext, LocalPreparationIssue] {
   let environment_cid = @checked.checking_environment_cid(environment)
   match

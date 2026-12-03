@@ -1,18 +1,19 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramSourcesIssue {
   InvalidLimits
   ForeignStages
   ForeignRequestSlots
   ForeignPreparation
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct ProgramSourceChecks {
   operations : OperationProfileChecks
   references : ProgramReferences
   bindings : SourceBindingRequirements
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -23,7 +24,7 @@ pub fn bind_program_sources(
   operations : OperationProfileChecks,
   references : ProgramReferences,
   bindings : SourceBindingRequirements,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ProgramSourceChecks, ProgramSourcesIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -80,7 +81,7 @@ pub fn program_sources_bindings(
 }
 
 ///|
-pub fn program_sources_work(v : ProgramSourceChecks) -> Int {
+pub fn program_sources_work(v : ProgramSourceChecks) -> Int32 {
   v.work
 }
 
@@ -89,7 +90,7 @@ pub fn program_sources_work(v : ProgramSourceChecks) -> Int {
 /// definition envelopes, execution readiness and issuer admission remain separate.
 pub fn program_sources_stage_semantics(
   v : ProgramSourceChecks,
-  index : Int,
+  index : Int32,
 ) -> @program_refs.StageSemantics? {
   @program_refs.stage_semantics_at(
     @program_refs.parameter_usage(v.references.references),

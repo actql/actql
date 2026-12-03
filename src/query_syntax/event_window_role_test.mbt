@@ -1,6 +1,6 @@
 ///|
 test "P2 window calls separate time FieldRefs from durations enums and Parameters" {
-  let call = parse_sga_call(
+  let call = @query_syntax.parse_sga_call(
     "row_window(time: r.OCCURRED_MS, kind: 'fixed', size: '10ms', step: @p, offset: -2)",
     query_limits(),
   ).unwrap()
@@ -18,7 +18,7 @@ test "P2 window calls separate time FieldRefs from durations enums and Parameter
     ("offset", NumberValue("-2")),
   ])
   assert_eq(
-    parse_sga_call(
+    @query_syntax.parse_sga_call(
       "watermark_events(watermark_ms: -0.5, policy: 'MARK')",
       query_limits(),
     ).unwrap().arguments,
@@ -33,6 +33,9 @@ test "P2 window roles reject field Strings and bare enum reinterpretation" {
       "row_window(time: 'occurred_ms', kind: 'fixed', size: 10)", "row_window(time: occurred_ms, kind: fixed, size: 10)",
       "window_events(kind: 'fixed', size: 10ms)", "watermark_events(watermark_ms: 0, policy: mark)",
     ] {
-    assert_true(parse_sga_call(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_sga_call(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

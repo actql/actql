@@ -28,8 +28,8 @@ test "selected SQLite Library refuses an unprovided original domain" {
     load_current_component_with_custody("/unused", 4096L, 128)
     is Err(
       RefusedBeforeAcquisition(
-        Physical("original SQLite read domain unavailable")
-      )
+        Physical("original SQLite read domain unavailable"),
+      ),
     ),
   )
 }

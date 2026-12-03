@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum PathOutput {
   TraversedNodes
   TraversedPaths
   ShortestPaths
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedPathContract {

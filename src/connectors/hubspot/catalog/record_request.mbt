@@ -1,15 +1,16 @@
 ///|
 /// These are local request preparation bounds, not an adopted physical profile.
 pub(all) struct RecordRequestLimits {
-  max_rows : Int
-  max_properties : Int
-  max_trace_bytes : Int
-  max_body_bytes : Int
-  max_body_nodes : Int
-  max_body_depth : Int
+  max_rows : Int32
+  max_properties : Int32
+  max_trace_bytes : Int32
+  max_body_bytes : Int32
+  max_body_nodes : Int32
+  max_body_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordRequestIssue {
   InvalidLimits
   BudgetExceeded
@@ -25,7 +26,7 @@ pub(all) enum RecordRequestIssue {
   DuplicateTrace
   InvalidMarker
   MarkerConflict
-} derive(Eq, Debug)
+}
 
 ///|
 /// A typed selector observation under the original Catalog, never a grant or
@@ -358,14 +359,14 @@ pub fn record_batch_request_object_type(request : RecordBatchRequest) -> String 
 }
 
 ///|
-pub fn record_batch_request_count(request : RecordBatchRequest) -> Int {
+pub fn record_batch_request_count(request : RecordBatchRequest) -> Int32 {
   request.inputs.length()
 }
 
 ///|
 pub fn record_batch_request_input(
   request : RecordBatchRequest,
-  index : Int,
+  index : Int32,
 ) -> RecordWriteInput? {
   if index < 0 || index >= request.inputs.length() {
     None
@@ -378,7 +379,7 @@ pub fn record_batch_request_input(
 pub fn recheck_record_batch_request(
   request : RecordBatchRequest,
   current : PropertyCatalog,
-  max_properties : Int,
+  max_properties : Int32,
 ) -> Result[Unit, PropertyIssue] {
   recheck_property_catalog(request.catalog, current, max_properties)
 }

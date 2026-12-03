@@ -10,7 +10,7 @@ test "shared captured inputs borrow exact originals after retained preparation w
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity_inventory(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     100L,

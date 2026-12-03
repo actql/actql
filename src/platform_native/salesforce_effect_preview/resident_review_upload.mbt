@@ -4,7 +4,7 @@ pub(all) enum NativeResidentEffectReviewUploadIssue {
   OriginalReview(@resident.ResidentEffectOriginalReviewIssue)
   Report(@client.NativeRemoteClientIssue)
   Http(@http.NativeHttpIssue)
-  HttpStatus(Int)
+  HttpStatus(Int32)
   InvalidResponse
 }
 

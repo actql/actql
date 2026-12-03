@@ -1,7 +1,7 @@
 ///|
 fn native_candidate_fixture(
-  ceiling? : Int = 100,
-  rows? : Int = 2,
+  ceiling~ : Int32 = 100,
+  rows~ : Int32 = 2,
 ) -> (
   @connector.CapabilityRegistry,
   @planning.QueryRequirement,
@@ -37,7 +37,7 @@ fn native_candidate_fixture(
 
 ///|
 fn native_selected_attempt(
-  rows? : Int = 2,
+  rows~ : Int32 = 2,
 ) -> @duckdb_query.DuckDBNativeAttempt raise {
   let (registry, requirement, prepared) = native_candidate_fixture(rows~)
   let candidate = @duckdb_query.duckdb_native_candidate(

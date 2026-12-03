@@ -251,7 +251,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     }) {
     return Err(SavedResolutionUnavailable)
   }
-  let nodes = Int::min(bytes, 4096)
+  let nodes = Int32::min(bytes, 4096)
   match
     self.capture.prepare_model_entry_construction(
       Some(bytes),
@@ -333,8 +333,8 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
 ///|
 fn NativeLocalEffectResumeOriginal::authority_current(
   self : NativeLocalEffectResumeOriginal,
-  dispatch? : NativeClientEffectDispatchClaim? = None,
-  publication? : NativeLocalPublisherBinding? = None,
+  dispatch~ : NativeClientEffectDispatchClaim? = None,
+  publication~ : NativeLocalPublisherBinding? = None,
 ) -> Bool {
   guard !self.retired &&
     !self.host.closed &&
@@ -493,7 +493,7 @@ pub fn NativeLocalEffectResumeOriginal::claim(
 fn NativeLocalEffectResumeOriginal::claim_original_resume(
   self : Self,
   lease_ms : Int64,
-  expected_revision? : Int64? = None,
+  expected_revision~ : Int64? = None,
 ) -> Result[
   NativeClientEffectResumeAction,
   NativeLocalInitialHostAttestationIssue,
@@ -603,8 +603,8 @@ pub fn NativeLocalEffectResumeOriginal::fence(
 pub fn NativeLocalEffectResumeOriginal::dispatch_row(
   self : NativeLocalEffectResumeOriginal,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
   basis : @effect.EffectLedgerBasis,
@@ -702,7 +702,7 @@ fn NativeLocalEffectResumeOriginal::claim_in_original_journal(
   binding : @checkpoint.ResumeBinding,
   lease_ms : Int64,
   operations : NativeClientJournalOperationAccess?,
-  expected_revision? : Int64? = None,
+  expected_revision~ : Int64? = None,
 ) -> Result[NativeClientEffectResumeAction, NativeClientRunJournalIssue] {
   let result = self.host.journal.claim_effect_resume_with_operations(
     self.request,

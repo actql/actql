@@ -243,8 +243,8 @@ fn holder_catalog_file_read(
 fn holder_catalog_file_read_with_ceiling(
   failure : Ref[@bounded_files.NativeBoundedTextFailure?],
   current : () -> Bool,
-  diagnostic_ceiling : Int,
-  read : (Int) -> Result[String, @bounded_files.NativeBoundedTextFailure],
+  diagnostic_ceiling : Int32,
+  read : (Int32) -> Result[String, @bounded_files.NativeBoundedTextFailure],
 ) -> String? {
   if diagnostic_ceiling <= 0 {
     return None

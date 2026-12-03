@@ -1,10 +1,11 @@
 ///|
 /// The four original writers of a single-text-field UPDATE have distinct
 /// wire extents. The rendered request body alone crosses HTTP.
+#derive(Eq, Debug)
 pub(all) struct InstalledUpdateTextWireExtent {
   bytes : Int64
   utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct InstalledUpdateTextWireExtents {
@@ -64,7 +65,7 @@ fn update_quote_inside_body(
 }
 
 ///|
-fn update_member_digits(index : Int) -> Int64 {
+fn update_member_digits(index : Int32) -> Int64 {
   let mut digits = 1L
   let mut remaining = index
   while remaining >= 10 {
@@ -88,9 +89,9 @@ pub fn installed_update_text_wire_extents(
   request_domain : String,
   boundary_cid : String,
   effect_id : String,
-  member_index : Int,
+  member_index : Int32,
   mapping_cid : String,
-  explicit_null? : Bool = false,
+  explicit_null~ : Bool = false,
 ) -> InstalledUpdateTextWireExtents? {
   guard member_index >= 0 &&
     (!explicit_null || text.is_empty()) &&
@@ -188,10 +189,10 @@ pub fn construct_installed_update_text_request(
   text : String,
   request_domain : String,
   boundary_cid : String,
-  max_body_bytes : Int,
-  max_request_bytes : Int,
-  max_request_cid_preimage_bytes : Int,
-  explicit_null? : Bool = false,
+  max_body_bytes : Int32,
+  max_request_bytes : Int32,
+  max_request_cid_preimage_bytes : Int32,
+  explicit_null~ : Bool = false,
 ) -> InstalledUpdateTextRequest? {
   guard identity_field != field &&
     installed_update_text_field(identity_field) &&
@@ -254,12 +255,12 @@ pub fn construct_installed_update_text_request(
 pub fn construct_installed_update_text_recovery(
   boundary_cid : String,
   effect_id : String,
-  member_index : Int,
+  member_index : Int32,
   mapping_cid : String,
   target : String,
   text : String,
-  max_recovery_bytes : Int,
-  explicit_null? : Bool = false,
+  max_recovery_bytes : Int32,
+  explicit_null~ : Bool = false,
 ) -> (String, String)? {
   guard installed_update_text_wire_extents(
       "",
@@ -309,9 +310,9 @@ pub fn installed_update_text_request_bounds(
   field : String,
   request_domain : String,
   boundary_cid : String,
-  target_ascii_units : Int,
-  text_utf16_units : Int,
-) -> (Int, Int, Int)? {
+  target_ascii_units : Int32,
+  text_utf16_units : Int32,
+) -> (Int32, Int32, Int32)? {
   guard target_ascii_units >= 0 &&
     text_utf16_units >= 0 &&
     installed_update_text_wire_extents(
@@ -337,11 +338,11 @@ pub fn installed_update_text_request_bounds(
 /// holder. The text emitter and hash writer complete synchronously in order.
 /// The hash preimage is streamed, so no second full preimage String is live.
 fn installed_update_text_output_capacity(
-  output_bytes : Int,
-  nodes : Int,
-  depth : Int,
-  hash_nodes : Int,
-  hash_depth : Int,
+  output_bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  hash_nodes : Int32,
+  hash_depth : Int32,
   row_request : Bool,
 ) -> @execution.ExecutionCapacity? {
   guard @encode.text_writer_construction_inventory(output_bytes, nodes, depth)
@@ -408,7 +409,7 @@ fn installed_update_text_output_capacity(
 /// Preserve the existing bounded provider response parser, encoding and CID
 /// scratch on its physical child. Common does not interpret provider evidence.
 fn installed_update_text_observation_capacity(
-  bytes : Int,
+  bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @source.json_literal_construction_extent(bytes, bytes, bytes)
     is Some(forest) else {
@@ -442,12 +443,12 @@ fn installed_update_text_observation_capacity(
 /// two physical response roles. The same capture/recovery member retains the
 /// original witness; no provider supplies or composes layout arithmetic.
 pub fn installed_update_text_recipe_profiles(
-  body_bytes : Int,
-  request_bytes : Int,
-  preimage_bytes : Int,
-  recovery_bytes : Int,
-  target_response_bytes : Int,
-  write_response_bytes : Int,
+  body_bytes : Int32,
+  request_bytes : Int32,
+  preimage_bytes : Int32,
+  recovery_bytes : Int32,
+  target_response_bytes : Int32,
+  write_response_bytes : Int32,
 ) -> (
   Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),

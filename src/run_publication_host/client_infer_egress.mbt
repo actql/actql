@@ -2,19 +2,20 @@
 /// Host/Connector observations, not author-supplied permission. This initial
 /// owner combines these with the policy of the checked receiving input.
 /// Provider observations cannot lower the source classification.
+#derive(Eq, Debug)
 pub(all) struct ClientInferEgressObservation {
   classification : @environment.DataClassification
   region : String
   provider_retention : Bool
   training_use : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct ClientInferEgressAdmission {
   owner : PreparedClientProgram
-  task : Int
-  stage : Int
-  step : Int
+  task : Int32
+  stage : Int32
+  step : Int32
   execution : @environment.ModelExecutionContract
   observed : ClientInferEgressObservation
   priv classification : @environment.DataClassification
@@ -46,6 +47,7 @@ struct ClientInferPendingEgress {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientInferEgressIssue {
   ForeignOwner
   MissingObservation
@@ -56,10 +58,10 @@ pub(all) enum ClientInferEgressIssue {
   TrainingDenied
   ChangedObservation
   InputPolicyUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
-fn infer_classification_rank(value : @environment.DataClassification) -> Int {
+fn infer_classification_rank(value : @environment.DataClassification) -> Int32 {
   match value {
     @environment.Public => 0
     @environment.Internal => 1
@@ -72,7 +74,7 @@ fn infer_classification_rank(value : @environment.DataClassification) -> Int {
 ///|
 pub fn admit_prepared_client_infer_egress(
   owner : PreparedClientProgram,
-  step : Int,
+  step : Int32,
   execution : @environment.ModelExecutionContract,
   observe : () -> ClientInferEgressObservation?,
 ) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue] {
@@ -258,7 +260,7 @@ fn check_infer_egress_observation(
 ///|
 fn admit_client_infer_egress_candidate(
   candidate : ClientInferEgressCandidate,
-  dispatch_current? : (() -> Bool)? = None,
+  dispatch_current~ : (() -> Bool)? = None,
 ) -> ClientInferEgressAdmission {
   let { occurrence, execution, observed, classification, current, } = candidate
   {
@@ -300,7 +302,7 @@ pub fn client_infer_pending_egress_matches(
 pub fn client_infer_pending_egress_result_matches(
   pending : ClientInferPendingEgress,
   receiving : ClientInferPlanGraph,
-  import_index : Int,
+  import_index : Int32,
   producer : ClientInferPlanGraph,
 ) -> Bool {
   let occurrence = pending.candidate.occurrence
@@ -321,7 +323,7 @@ pub fn client_infer_pending_egress_result_matches(
 ///|
 pub fn client_infer_pending_egress_result_count(
   pending : ClientInferPendingEgress,
-) -> Int {
+) -> Int32 {
   @checked.checked_infer_model_result_dependency_count(pending.dependency)
 }
 

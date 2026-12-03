@@ -27,11 +27,11 @@ fn client_keyed_plan_metadata_storage(
 fn client_keyed_plan_metadata_storage_original(
   owner : PreparedClientProgram,
   preparation : @lower.BoundPrepared,
-  task : Int,
-  stage : Int,
-  input : Int,
-  join : Int,
-  physical_profile? : Bool = true,
+  task : Int32,
+  stage : Int32,
+  input : Int32,
+  join : Int32,
+  physical_profile~ : Bool = true,
 ) -> @execution.PreparationRepresentationUnits? {
   let program = @strategy.graph_program(owner.graph)
   let mut selected = None
@@ -115,7 +115,7 @@ fn client_keyed_plan_metadata_storage_original(
 pub fn prepared_client_effect_keyed_plan_measurement_storage(
   effect : PreparedClientEffectComputation,
   keyed : ClientKeyedAcquisition,
-  generic? : Bool = false,
+  generic~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
   guard client_keyed_acquisition_matches_effect_program(keyed, effect) &&
     client_keyed_acquisition_coordinates(keyed) is Some((stage, task, join)) &&

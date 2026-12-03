@@ -2,7 +2,7 @@
 priv struct AsOfProviderExecution {
   active : @execution.BoundedAsOfJoinExecution
   control : @bounded.Control
-  step : Int
+  step : Int32
   mut progress : Int64
   mut work : Int64
   mut terminal : Bool
@@ -30,7 +30,7 @@ fn asof_provider_issue() -> @connector.FixedComputeIssue {
 ///|
 fn asof_provider_failure(
   issue : @execution.BoundedAsOfJoinIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.Rows(row_issue) =>
@@ -53,7 +53,7 @@ fn asof_provider_delta(current : Int64, prior : Int64) -> Int64? {
 ///|
 fn asof_provider_poll(
   state : AsOfProviderExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if state.terminal || quantum <= 0 {
     return Err(@connector.InvalidLimits)

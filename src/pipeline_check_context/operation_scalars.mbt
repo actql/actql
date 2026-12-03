@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationScalarIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  MissingBindings(Int)
-  InvalidValue(Int, @pipeline.OperationScalarDemand)
-} derive(Eq, Debug)
+  ForeignOwner(Int32)
+  MissingBindings(Int32)
+  InvalidValue(Int32, @pipeline.OperationScalarDemand)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationScalarValue {
   Integer(Int64)
   Fraction(Double)
@@ -15,11 +17,11 @@ pub(all) enum OperationScalarValue {
   DurationMilliseconds(Int64)
   Milliseconds(Int64)
   Timestamp(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct OperationScalarResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   parameter : @parameter.BoundParameter
   value : OperationScalarValue
@@ -30,12 +32,12 @@ struct ProgramOperationScalars {
   requirements : ProgramOperationRequirements
   orders : ProgramOperationOrders
   entries : Array[OperationScalarResolution]
-  work : Int
+  work : Int32
 }
 
 ///|
 priv struct OperationScalarBudget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -46,7 +48,7 @@ priv suberror OperationScalarStop {
 ///|
 fn scalar_spend(
   b : OperationScalarBudget,
-  n : Int,
+  n : Int32,
 ) -> Unit raise OperationScalarStop {
   if n > b.remaining {
     raise OperationScalarStop(BudgetExceeded)
@@ -115,7 +117,7 @@ fn operation_scalar_number(
 fn operation_scalar_parameter(
   visit : ParameterVisit,
   name : String,
-  i : Int,
+  i : Int32,
   b : OperationScalarBudget,
 ) -> @parameter.BoundParameter raise OperationScalarStop {
   let index = match visit.bound {
@@ -144,8 +146,8 @@ fn operation_scalar_parameter(
 /// their identity projection. All later failures discard the partial result.
 pub fn check_program_operation_scalars(
   orders : ProgramOperationOrders,
-  max_work : Int,
-  max_resolutions : Int,
+  max_work : Int32,
+  max_resolutions : Int32,
 ) -> Result[ProgramOperationScalars, OperationScalarIssue] {
   if max_work < 0 || max_resolutions < 0 {
     return Err(InvalidLimits)
@@ -209,19 +211,19 @@ pub fn operation_scalars_orders(
 }
 
 ///|
-pub fn operation_scalars_count(v : ProgramOperationScalars) -> Int {
+pub fn operation_scalars_count(v : ProgramOperationScalars) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_scalar_at(
   v : ProgramOperationScalars,
-  index : Int,
+  index : Int32,
 ) -> OperationScalarResolution? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_scalars_work(v : ProgramOperationScalars) -> Int {
+pub fn operation_scalars_work(v : ProgramOperationScalars) -> Int32 {
   v.work
 }

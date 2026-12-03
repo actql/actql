@@ -29,17 +29,17 @@ pub fn advance_keyed_row_request(KeyedRowRequestCursor) -> KeyedRowRequestPoll
 
 pub fn advance_keyed_row_response(KeyedRowResponseCursor) -> KeyedRowResponsePoll
 
-pub fn at(Resolved, Int) -> ResolvedInput?
+pub fn at(Resolved, Int32) -> ResolvedInput?
 
-pub fn attach_pipeline_inputs(PipelineInputs, @stage_parameters.CollectedStage, Int) -> Result[PipelineAttachment, PipelineIssue]
+pub fn attach_pipeline_inputs(PipelineInputs, @stage_parameters.CollectedStage, Int32) -> Result[PipelineAttachment, PipelineIssue]
 
 pub fn attached_pipeline_inputs(PipelineAttachment) -> PipelineInputs
 
 pub fn attached_pipeline_stage(PipelineAttachment) -> @stage_parameters.CollectedStage
 
-pub fn bind_keyed_request_parameters(RequestParameters, KeyedRequest, Int) -> Result[ParameterizedKeyedRequest, RequestParameterIssue]
+pub fn bind_keyed_request_parameters(RequestParameters, KeyedRequest, Int32) -> Result[ParameterizedKeyedRequest, RequestParameterIssue]
 
-pub fn bind_request_parameters(RequestParameters, DirectRequest, Int) -> Result[ParameterizedRequest, RequestParameterIssue]
+pub fn bind_request_parameters(RequestParameters, DirectRequest, Int32) -> Result[ParameterizedRequest, RequestParameterIssue]
 
 pub fn cancel_keyed_request_wire(KeyedRequestWireCursor) -> Unit
 
@@ -53,79 +53,79 @@ pub fn catalog_owner(ResolvedInput) -> @check_environment.SourceRequestContracts
 
 pub fn check_direct_request(RequestContext, ResolvedInput, RequestLimits) -> Result[DirectRequest, RequestIssue]
 
-pub fn check_keyed_facts(CheckedKeyedJoins, @check_environment.LookupCapacities, Int) -> Result[CheckedKeyedFacts, KeyedFactsIssue]
+pub fn check_keyed_facts(CheckedKeyedJoins, @check_environment.LookupCapacities, Int32) -> Result[CheckedKeyedFacts, KeyedFactsIssue]
 
-pub fn check_keyed_joins(PipelineRequests, Int) -> Result[CheckedKeyedJoins, KeyedJoinIssue]
+pub fn check_keyed_joins(PipelineRequests, Int32) -> Result[CheckedKeyedJoins, KeyedJoinIssue]
 
 pub fn check_keyed_request(RequestContext, ResolvedInput, RequestLimits) -> Result[KeyedRequest, RequestIssue]
 
-pub fn check_keyed_row_bounds(CheckedKeyedFacts, Array[@capacity_program_step.TargetRows], Int) -> Result[KeyedRowBounds, KeyedRowsIssue]
+pub fn check_keyed_row_bounds(CheckedKeyedFacts, Array[@capacity_program_step.TargetRows], Int32) -> Result[KeyedRowBounds, KeyedRowsIssue]
 
-pub fn check_keyed_row_estimates(CheckedKeyedFacts, Array[@capacity_program_step.TargetRows?], Int) -> Result[KeyedRowBounds, KeyedRowsIssue]
+pub fn check_keyed_row_estimates(CheckedKeyedFacts, Array[@capacity_program_step.TargetRows?], Int32) -> Result[KeyedRowBounds, KeyedRowsIssue]
 
-pub fn check_lookup_bounds(KeyedRowBounds, @check_environment.LookupExecution, Int) -> Result[LookupBounds, LookupBoundsIssue]
+pub fn check_lookup_bounds(KeyedRowBounds, @check_environment.LookupExecution, Int32) -> Result[LookupBounds, LookupBoundsIssue]
 
 pub fn check_pipeline_requests(PipelineUses, RequestParameters, RequestLimits) -> Result[PipelineRequests, AcquisitionIssue]
 
-pub fn check_request_form(RequestContext, ResolvedInput, Int) -> Result[RequestFormCheck, RequestFormIssue]
+pub fn check_request_form(RequestContext, ResolvedInput, Int32) -> Result[RequestFormCheck, RequestFormIssue]
 
 pub fn checkpoint_reference(ModeCheckpoint) -> @check_environment.CatalogReference
 
 pub fn checkpoint_value_contract(ModeCheckpoint) -> @check_environment.ProtocolValueContract
 
-pub fn collect_pipeline_uses(PipelineAttachment, @stage_results.Checked, Int) -> Result[PipelineUses, UseIssue]
+pub fn collect_pipeline_uses(PipelineAttachment, @stage_results.Checked, Int32) -> Result[PipelineUses, UseIssue]
 
 pub fn completion_rule(ResolvedInput) -> String?
 
-pub fn count(Resolved) -> Int
+pub fn count(Resolved) -> Int32
 
 pub fn declaration(ResolvedInput) -> @sourceview_input.Declaration
 
-pub fn derive_query_acquisition(PipelineRequests, Int, Int) -> Result[QueryAcquisition, QueryAcquisitionIssue]
+pub fn derive_query_acquisition(PipelineRequests, Int32, Int32) -> Result[QueryAcquisition, QueryAcquisitionIssue]
 
-pub fn derive_query_acquisition_shape(PipelineRequests, Int, Int) -> Result[QueryAcquisition, QueryAcquisitionIssue]
+pub fn derive_query_acquisition_shape(PipelineRequests, Int32, Int32) -> Result[QueryAcquisition, QueryAcquisitionIssue]
 
-pub fn derive_query_acquisition_with_query_time(PipelineRequests, Int, Int, @run_publication.QueryEvaluationTime) -> Result[QueryAcquisition, QueryAcquisitionIssue]
+pub fn derive_query_acquisition_with_query_time(PipelineRequests, Int32, Int32, @run_publication.QueryEvaluationTime) -> Result[QueryAcquisition, QueryAcquisitionIssue]
 
-pub fn derive_source_acquisition(PipelineRequests, Int, Int) -> Result[SourceAcquisition, SourceAcquisitionIssue]
+pub fn derive_source_acquisition(PipelineRequests, Int32, Int32) -> Result[SourceAcquisition, SourceAcquisitionIssue]
 
-pub fn direct_request_bindings(ParameterizedRequest, Int, Int) -> Result[RequestBindings, RequestBindingsIssue]
+pub fn direct_request_bindings(ParameterizedRequest, Int32, Int32) -> Result[RequestBindings, RequestBindingsIssue]
 
 pub fn input_owner(ResolvedInput) -> @sourceview_input.Inputs
 
 pub fn inputs(Resolved) -> @sourceview_input.Inputs
 
-pub fn keyed_facts_at(CheckedKeyedFacts, Int) -> KeyedSourceFacts?
+pub fn keyed_facts_at(CheckedKeyedFacts, Int32) -> KeyedSourceFacts?
 
-pub fn keyed_facts_count(CheckedKeyedFacts) -> Int
+pub fn keyed_facts_count(CheckedKeyedFacts) -> Int32
 
 pub fn keyed_facts_joins(CheckedKeyedFacts) -> CheckedKeyedJoins
 
 pub fn keyed_facts_owner(CheckedKeyedFacts) -> @check_environment.LookupCapacities
 
-pub fn keyed_facts_work(CheckedKeyedFacts) -> Int
+pub fn keyed_facts_work(CheckedKeyedFacts) -> Int32
 
-pub fn keyed_join_at(CheckedKeyedJoins, Int) -> KeyedJoin?
+pub fn keyed_join_at(CheckedKeyedJoins, Int32) -> KeyedJoin?
 
-pub fn keyed_join_count(CheckedKeyedJoins) -> Int
+pub fn keyed_join_count(CheckedKeyedJoins) -> Int32
 
-pub fn keyed_join_input(KeyedJoin) -> Int
+pub fn keyed_join_input(KeyedJoin) -> Int32
 
 pub fn keyed_join_left(KeyedJoin) -> @pipeline_typing.Target
 
 pub fn keyed_join_operation(KeyedJoin) -> @relation_join_shape.CheckedJoin
 
-pub fn keyed_join_pair_role(KeyedJoin, Int) -> Int?
+pub fn keyed_join_pair_role(KeyedJoin, Int32) -> Int32?
 
 pub fn keyed_join_request(KeyedJoin) -> ParameterizedKeyedRequest
 
-pub fn keyed_join_role_at(KeyedJoin, Int) -> (@check_environment.CorrelationPair, @relation_join_shape.KeyPair)?
+pub fn keyed_join_role_at(KeyedJoin, Int32) -> (@check_environment.CorrelationPair, @relation_join_shape.KeyPair)?
 
-pub fn keyed_join_step(KeyedJoin) -> Int
+pub fn keyed_join_step(KeyedJoin) -> Int32
 
 pub fn keyed_joins_requests(CheckedKeyedJoins) -> PipelineRequests
 
-pub fn keyed_joins_work(CheckedKeyedJoins) -> Int
+pub fn keyed_joins_work(CheckedKeyedJoins) -> Int32
 
 pub fn keyed_mode_checkpoint(KeyedMode) -> ModeCheckpoint?
 
@@ -135,27 +135,27 @@ pub fn keyed_mode_input(KeyedMode) -> ResolvedInput
 
 pub fn keyed_mode_obligations(KeyedMode) -> Array[ModeObligation]
 
-pub fn keyed_mode_work(KeyedMode) -> Int
+pub fn keyed_mode_work(KeyedMode) -> Int32
 
-pub fn keyed_request_bindings(ParameterizedKeyedRequest, Int, Int) -> Result[RequestBindings, RequestBindingsIssue]
+pub fn keyed_request_bindings(ParameterizedKeyedRequest, Int32, Int32) -> Result[RequestBindings, RequestBindingsIssue]
 
 pub fn keyed_request_context(KeyedRequest) -> RequestContext
 
 pub fn keyed_request_correlation(KeyedRequest) -> @check_environment.SourceCorrelation
 
-pub fn keyed_request_field_at(KeyedRequest, Int) -> RequestField?
+pub fn keyed_request_field_at(KeyedRequest, Int32) -> RequestField?
 
-pub fn keyed_request_field_count(KeyedRequest) -> Int
+pub fn keyed_request_field_count(KeyedRequest) -> Int32
 
 pub fn keyed_request_input(KeyedRequest) -> ResolvedInput
 
-pub fn keyed_request_usage(KeyedRequest) -> (Int, Int, Int, Int)
+pub fn keyed_request_usage(KeyedRequest) -> (Int32, Int32, Int32, Int32)
 
 pub fn keyed_request_wire_next_inventory(KeyedRequestWireCursor) -> KeyedRequestWireInventory?
 
 pub fn keyed_request_wire_owner(KeyedRequestWireCursor) -> KeyedRowRequest
 
-pub fn keyed_request_wire_progress(KeyedRequestWireCursor) -> (Int64, Int, Int, Int)
+pub fn keyed_request_wire_progress(KeyedRequestWireCursor) -> (Int64, Int32, Int32, Int32)
 
 pub fn keyed_request_wire_start_inventory() -> KeyedRequestWireInventory
 
@@ -165,23 +165,23 @@ pub fn keyed_row_request_owner(KeyedRowRequest) -> ParameterizedKeyedRequest
 
 pub fn keyed_row_request_retained_inventory(KeyedRowRequest) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn keyed_row_request_usage(KeyedRowRequest) -> (Int, Int, Int)
+pub fn keyed_row_request_usage(KeyedRowRequest) -> (Int32, Int32, Int32)
 
-pub fn keyed_row_request_wire(KeyedRowRequest, Int, Int, Int) -> Result[String, RequestWireIssue]
+pub fn keyed_row_request_wire(KeyedRowRequest, Int32, Int32, Int32) -> Result[String, RequestWireIssue]
 
-pub fn keyed_row_request_work(KeyedRowRequestCursor) -> Int
+pub fn keyed_row_request_work(KeyedRowRequestCursor) -> Int32
 
-pub fn keyed_row_response_work(KeyedRowResponseCursor) -> Int
+pub fn keyed_row_response_work(KeyedRowResponseCursor) -> Int32
 
-pub fn keyed_rows_at(KeyedRowBounds, Int) -> @capacity_program_step.TargetRows?
+pub fn keyed_rows_at(KeyedRowBounds, Int32) -> @capacity_program_step.TargetRows?
 
-pub fn keyed_rows_count(KeyedRowBounds) -> Int
+pub fn keyed_rows_count(KeyedRowBounds) -> Int32
 
 pub fn keyed_rows_facts(KeyedRowBounds) -> CheckedKeyedFacts
 
-pub fn keyed_rows_requirement_at(KeyedRowBounds, Int) -> KeyedRowRequirement?
+pub fn keyed_rows_requirement_at(KeyedRowBounds, Int32) -> KeyedRowRequirement?
 
-pub fn keyed_rows_work(KeyedRowBounds) -> Int
+pub fn keyed_rows_work(KeyedRowBounds) -> Int32
 
 pub fn keyed_source_capacity(KeyedSourceFacts) -> @check_environment.LookupCapacity
 
@@ -189,19 +189,19 @@ pub fn keyed_source_facts(KeyedSourceFacts) -> @check_environment.SourceLookupFa
 
 pub fn keyed_source_join(KeyedSourceFacts) -> KeyedJoin
 
-pub fn lookup_bounds_at(LookupBounds, Int) -> LookupCounts?
+pub fn lookup_bounds_at(LookupBounds, Int32) -> LookupCounts?
 
-pub fn lookup_bounds_count(LookupBounds) -> Int
+pub fn lookup_bounds_count(LookupBounds) -> Int32
 
 pub fn lookup_bounds_policy(LookupBounds) -> @check_environment.LookupExecution
 
 pub fn lookup_bounds_rows(LookupBounds) -> KeyedRowBounds
 
-pub fn lookup_bounds_work(LookupBounds) -> Int
+pub fn lookup_bounds_work(LookupBounds) -> Int32
 
 pub fn lookup_requirement_admission(LookupRequirement) -> LookupAdmission
 
-pub fn lookup_requirement_at(LookupBounds, Int) -> LookupRequirement?
+pub fn lookup_requirement_at(LookupBounds, Int32) -> LookupRequirement?
 
 pub fn lookup_requirement_estimate(LookupRequirement) -> LookupCounts?
 
@@ -219,99 +219,99 @@ pub fn mode_origin(DirectMode) -> ModeOrigin
 
 pub fn mode_source(DirectMode) -> @decode_core.Cursor
 
-pub fn mode_work(DirectMode) -> Int
+pub fn mode_work(DirectMode) -> Int32
 
-pub fn observe_prepare_pipeline_inputs(Resolved, Int) -> (Result[PipelineInputs, PipelineIssue], Int)
+pub fn observe_prepare_pipeline_inputs(Resolved, Int32) -> (Result[PipelineInputs, PipelineIssue], Int32)
 
 pub fn observe_resolution_construction_geometry(@sourceview_input.Inputs, @check_environment.SourceRequestContracts, Limits) -> ResolutionConstructionGeometry
 
-pub fn observe_resolve(@sourceview_input.Inputs, @check_environment.SourceRequestContracts, Limits) -> (Result[Resolved, Issue], Int)
+pub fn observe_resolve(@sourceview_input.Inputs, @check_environment.SourceRequestContracts, Limits) -> (Result[Resolved, Issue], Int32)
 
 pub fn parameterized_keyed_request(ParameterizedKeyedRequest) -> KeyedRequest
 
-pub fn parameterized_keyed_request_field_at(ParameterizedKeyedRequest, Int) -> ParameterizedRequestField?
+pub fn parameterized_keyed_request_field_at(ParameterizedKeyedRequest, Int32) -> ParameterizedRequestField?
 
-pub fn parameterized_keyed_request_field_count(ParameterizedKeyedRequest) -> Int
+pub fn parameterized_keyed_request_field_count(ParameterizedKeyedRequest) -> Int32
 
-pub fn parameterized_keyed_request_host_binding_count(ParameterizedKeyedRequest) -> Int
+pub fn parameterized_keyed_request_host_binding_count(ParameterizedKeyedRequest) -> Int32
 
 pub fn parameterized_keyed_request_parameters(ParameterizedKeyedRequest) -> RequestParameters
 
-pub fn parameterized_keyed_request_work(ParameterizedKeyedRequest) -> Int
+pub fn parameterized_keyed_request_work(ParameterizedKeyedRequest) -> Int32
 
-pub fn parameterized_keyed_static_request_document(ParameterizedKeyedRequest, Int, Int, Int) -> Result[@encode_core.EncodedDocument, RequestWireIssue]
+pub fn parameterized_keyed_static_request_document(ParameterizedKeyedRequest, Int32, Int32, Int32) -> Result[@encode_core.EncodedDocument, RequestWireIssue]
 
-pub fn parameterized_keyed_static_request_wire(ParameterizedKeyedRequest, Int, Int, Int) -> Result[String, RequestWireIssue]
+pub fn parameterized_keyed_static_request_wire(ParameterizedKeyedRequest, Int32, Int32, Int32) -> Result[String, RequestWireIssue]
 
 pub fn parameterized_request(ParameterizedRequest) -> DirectRequest
 
-pub fn parameterized_request_canonical_document(ParameterizedRequest, Int, Int, Int) -> Result[@encode_core.EncodedDocument, RequestWireIssue]
+pub fn parameterized_request_canonical_document(ParameterizedRequest, Int32, Int32, Int32) -> Result[@encode_core.EncodedDocument, RequestWireIssue]
 
-pub fn parameterized_request_canonical_geometry(ParameterizedRequest, Int, Int, Int) -> Result[@encode_core.EncodingConstructionGeometry, RequestWireIssue]
+pub fn parameterized_request_canonical_geometry(ParameterizedRequest, Int32, Int32, Int32) -> Result[@encode_core.EncodingConstructionGeometry, RequestWireIssue]
 
-pub fn parameterized_request_document(ParameterizedRequest, Int, Int, Int) -> Result[@encode_core.EncodedDocument, RequestWireIssue]
+pub fn parameterized_request_document(ParameterizedRequest, Int32, Int32, Int32) -> Result[@encode_core.EncodedDocument, RequestWireIssue]
 
-pub fn parameterized_request_field_at(ParameterizedRequest, Int) -> ParameterizedRequestField?
+pub fn parameterized_request_field_at(ParameterizedRequest, Int32) -> ParameterizedRequestField?
 
-pub fn parameterized_request_field_count(ParameterizedRequest) -> Int
+pub fn parameterized_request_field_count(ParameterizedRequest) -> Int32
 
-pub fn parameterized_request_host_binding_count(ParameterizedRequest) -> Int
+pub fn parameterized_request_host_binding_count(ParameterizedRequest) -> Int32
 
 pub fn parameterized_request_parameters(ParameterizedRequest) -> RequestParameters
 
-pub fn parameterized_request_wire(ParameterizedRequest, Int, Int, Int) -> Result[String, RequestWireIssue]
+pub fn parameterized_request_wire(ParameterizedRequest, Int32, Int32, Int32) -> Result[String, RequestWireIssue]
 
-pub fn parameterized_request_work(ParameterizedRequest) -> Int
+pub fn parameterized_request_work(ParameterizedRequest) -> Int32
 
-pub fn pipeline_attachment_work(PipelineAttachment) -> Int
+pub fn pipeline_attachment_work(PipelineAttachment) -> Int32
 
 pub fn pipeline_catalog_references(PipelineInputs) -> @check_environment.CatalogReferences
 
 pub fn pipeline_environment(PipelineInputs) -> @check_environment.WireEnvironment
 
-pub fn pipeline_input_at(PipelineInputs, Int, Int) -> (String, @pipeline_typing.InputContract)?
+pub fn pipeline_input_at(PipelineInputs, Int32, Int32) -> (String, @pipeline_typing.InputContract)?
 
-pub fn pipeline_input_count(PipelineInputs, Int) -> Int?
+pub fn pipeline_input_count(PipelineInputs, Int32) -> Int32?
 
-pub fn pipeline_input_source(PipelineInputs, Int, Int) -> ResolvedInput?
+pub fn pipeline_input_source(PipelineInputs, Int32, Int32) -> ResolvedInput?
 
-pub fn pipeline_inputs_work(PipelineInputs) -> Int
+pub fn pipeline_inputs_work(PipelineInputs) -> Int32
 
-pub fn pipeline_preparation_construction(Resolved, Int) -> PipelinePreparationConstruction?
+pub fn pipeline_preparation_construction(Resolved, Int32) -> PipelinePreparationConstruction?
 
 pub fn pipeline_preparation_observation_control_extent() -> @decode_shape.CollectionConstructionExtent
 
 pub fn pipeline_preparation_quotation_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn pipeline_preparation_work_bound(Resolved, Int) -> Int
+pub fn pipeline_preparation_work_bound(Resolved, Int32) -> Int32
 
-pub fn pipeline_request_at(PipelineRequests, Int) -> AcquisitionRequest?
+pub fn pipeline_request_at(PipelineRequests, Int32) -> AcquisitionRequest?
 
-pub fn pipeline_requests_count(PipelineRequests) -> Int
+pub fn pipeline_requests_count(PipelineRequests) -> Int32
 
 pub fn pipeline_requests_parameters(PipelineRequests) -> RequestParameters
 
-pub fn pipeline_requests_usage(PipelineRequests) -> (Int, Int, Int, Int)
+pub fn pipeline_requests_usage(PipelineRequests) -> (Int32, Int32, Int32, Int32)
 
 pub fn pipeline_requests_uses(PipelineRequests) -> PipelineUses
 
 pub fn pipeline_resolution(PipelineInputs) -> Resolved
 
-pub fn pipeline_use_at(PipelineUses, Int, Int) -> SourceUse?
+pub fn pipeline_use_at(PipelineUses, Int32, Int32) -> SourceUse?
 
-pub fn pipeline_use_count(PipelineUses, Int) -> Int?
+pub fn pipeline_use_count(PipelineUses, Int32) -> Int32?
 
 pub fn pipeline_uses_attachment(PipelineUses) -> PipelineAttachment
 
 pub fn pipeline_uses_results(PipelineUses) -> @stage_results.Checked
 
-pub fn pipeline_uses_work(PipelineUses) -> Int
+pub fn pipeline_uses_work(PipelineUses) -> Int32
 
-pub fn prepare_pipeline_inputs(Resolved, Int) -> Result[PipelineInputs, PipelineIssue]
+pub fn prepare_pipeline_inputs(Resolved, Int32) -> Result[PipelineInputs, PipelineIssue]
 
-pub fn prepare_request_parameters(RequestContext, @parameter_binding.BoundValues, Int) -> Result[RequestParameters, RequestParameterIssue]
+pub fn prepare_request_parameters(RequestContext, @parameter_binding.BoundValues, Int32) -> Result[RequestParameters, RequestParameterIssue]
 
-pub fn prepare_requests(Resolved, @source_request_slots.Slots, Int) -> Result[RequestContext, RequestIssue]
+pub fn prepare_requests(Resolved, @source_request_slots.Slots, Int32) -> Result[RequestContext, RequestIssue]
 
 pub fn query_acquisition_capture(QueryAcquisition) -> @pipeline_typing.Target
 
@@ -319,7 +319,7 @@ pub fn query_acquisition_contract_cid() -> String
 
 pub fn query_acquisition_filter(QueryAcquisition) -> @relation_typing.CheckedOperation
 
-pub fn query_acquisition_filter_index(QueryAcquisition) -> Int
+pub fn query_acquisition_filter_index(QueryAcquisition) -> Int32
 
 pub fn query_acquisition_input(QueryAcquisition) -> @pipeline_typing.Target
 
@@ -331,25 +331,25 @@ pub fn query_acquisition_query_time(QueryAcquisition) -> @run_publication.QueryE
 
 pub fn query_acquisition_query_time_required(QueryAcquisition) -> Bool
 
-pub fn query_acquisition_requirement_at(QueryAcquisition, Int) -> QueryAcquisitionRequirement?
+pub fn query_acquisition_requirement_at(QueryAcquisition, Int32) -> QueryAcquisitionRequirement?
 
-pub fn query_acquisition_requirement_count(QueryAcquisition) -> Int
+pub fn query_acquisition_requirement_count(QueryAcquisition) -> Int32
 
 pub fn query_acquisition_select(QueryAcquisition) -> @relation_typing.CheckedOperation
 
-pub fn query_acquisition_source_index(QueryAcquisition) -> Int
+pub fn query_acquisition_source_index(QueryAcquisition) -> Int32
 
-pub fn query_acquisition_work(QueryAcquisition) -> Int
+pub fn query_acquisition_work(QueryAcquisition) -> Int32
 
-pub fn request_binding_at(RequestBindings, Int) -> ParameterizedRequestField?
+pub fn request_binding_at(RequestBindings, Int32) -> ParameterizedRequestField?
 
-pub fn request_binding_index(RequestBindings, Int) -> Int?
+pub fn request_binding_index(RequestBindings, Int32) -> Int32?
 
-pub fn request_bindings_count(RequestBindings) -> Int
+pub fn request_bindings_count(RequestBindings) -> Int32
 
 pub fn request_bindings_request(RequestBindings) -> BindingRequest
 
-pub fn request_bindings_work(RequestBindings) -> Int
+pub fn request_bindings_work(RequestBindings) -> Int32
 
 pub fn request_context(DirectRequest) -> RequestContext
 
@@ -357,11 +357,11 @@ pub fn request_context_slots(RequestContext) -> @source_request_slots.Slots
 
 pub fn request_context_source(RequestContext) -> Resolved
 
-pub fn request_context_work(RequestContext) -> Int
+pub fn request_context_work(RequestContext) -> Int32
 
-pub fn request_field_at(DirectRequest, Int) -> RequestField?
+pub fn request_field_at(DirectRequest, Int32) -> RequestField?
 
-pub fn request_field_count(DirectRequest) -> Int
+pub fn request_field_count(DirectRequest) -> Int32
 
 pub fn request_form(RequestFormCheck) -> RequestForm
 
@@ -369,7 +369,7 @@ pub fn request_form_context(RequestFormCheck) -> RequestContext
 
 pub fn request_form_input(RequestFormCheck) -> ResolvedInput
 
-pub fn request_form_work(RequestFormCheck) -> Int
+pub fn request_form_work(RequestFormCheck) -> Int32
 
 pub fn request_input(DirectRequest) -> ResolvedInput
 
@@ -377,9 +377,9 @@ pub fn request_parameter_context(RequestParameters) -> RequestContext
 
 pub fn request_parameter_values(RequestParameters) -> @parameter_binding.BoundValues
 
-pub fn request_parameter_work(RequestParameters) -> Int
+pub fn request_parameter_work(RequestParameters) -> Int32
 
-pub fn request_usage(DirectRequest) -> (Int, Int, Int, Int)
+pub fn request_usage(DirectRequest) -> (Int32, Int32, Int32, Int32)
 
 pub fn resolution_construction_geometry_extent() -> @decode_shape.CollectionConstructionExtent
 
@@ -393,15 +393,15 @@ pub fn resolution_construction_quotation_extent() -> @decode_shape.CollectionCon
 
 pub fn resolution_observation_control_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn resolution_work_bound(@sourceview_input.Inputs, Int) -> Int
+pub fn resolution_work_bound(@sourceview_input.Inputs, Int32) -> Int32
 
 pub fn resolve(@sourceview_input.Inputs, @check_environment.SourceRequestContracts, Limits) -> Result[Resolved, Issue]
 
-pub fn select_direct_mode(ResolvedInput, Int) -> Result[DirectMode, ModeIssue]
+pub fn select_direct_mode(ResolvedInput, Int32) -> Result[DirectMode, ModeIssue]
 
-pub fn select_keyed_mode(ResolvedInput, Int) -> Result[KeyedMode, ModeIssue]
+pub fn select_keyed_mode(ResolvedInput, Int32) -> Result[KeyedMode, ModeIssue]
 
-pub fn select_source_acquisition_route(PipelineRequests, Int, Int) -> Result[SourceAcquisitionRoute, SourceAcquisitionRouteIssue]
+pub fn select_source_acquisition_route(PipelineRequests, Int32, Int32) -> Result[SourceAcquisitionRoute, SourceAcquisitionRouteIssue]
 
 pub fn selected_cid(ResolvedInput) -> String
 
@@ -409,9 +409,9 @@ pub fn selected_contract(ResolvedInput) -> @check_environment.SourceViewRequestC
 
 pub fn selected_name(ResolvedInput) -> String
 
-pub fn selected_reference_at(ResolvedInput, Int) -> @check_environment.CatalogReference?
+pub fn selected_reference_at(ResolvedInput, Int32) -> @check_environment.CatalogReference?
 
-pub fn selected_reference_count(ResolvedInput) -> Int
+pub fn selected_reference_count(ResolvedInput) -> Int32
 
 pub fn selection(ResolvedInput) -> Selection
 
@@ -425,13 +425,13 @@ pub fn source_acquisition_pipeline(SourceAcquisition) -> @pipeline_typing.Checke
 
 pub fn source_acquisition_request(SourceAcquisition) -> ParameterizedRequest
 
-pub fn source_acquisition_route(SourceAcquisition, Int) -> Result[SourceAcquisitionRoute, QueryAcquisitionIssue]
+pub fn source_acquisition_route(SourceAcquisition, Int32) -> Result[SourceAcquisitionRoute, QueryAcquisitionIssue]
 
-pub fn source_acquisition_source_index(SourceAcquisition) -> Int
+pub fn source_acquisition_source_index(SourceAcquisition) -> Int32
 
-pub fn source_acquisition_work(SourceAcquisition) -> Int
+pub fn source_acquisition_work(SourceAcquisition) -> Int32
 
-pub fn start_keyed_request_wire(KeyedRowRequest, Int, Int, Int) -> Result[KeyedRequestWireCursor, RequestWireIssue]
+pub fn start_keyed_request_wire(KeyedRowRequest, Int32, Int32, Int32) -> Result[KeyedRequestWireCursor, RequestWireIssue]
 
 pub fn start_keyed_row_request(ParameterizedKeyedRequest, Array[@value_admission.Value], RequestLimits) -> Result[KeyedRowRequestCursor, KeyedRowRequestIssue]
 
@@ -439,7 +439,7 @@ pub fn start_keyed_row_response(KeyedRowRequest, Array[@value_admission.Value], 
 
 pub fn unresolved_selector_declaration(Issue, @sourceview_input.Inputs, @check_environment.SourceRequestContracts) -> @sourceview_input.Declaration?
 
-pub fn work(Resolved) -> Int
+pub fn work(Resolved) -> Int32
 
 // Errors
 
@@ -448,12 +448,12 @@ pub enum AcquisitionIssue {
   InvalidLimits
   ForeignRequests
   WorkLimit
-  PartialCorrelation(Int)
-  MissingKeyedConsumer(Int)
-  InvalidKeyedConsumer(Int, SourceUse)
-  Mode(Int, ModeIssue)
-  Request(Int, RequestIssue)
-  Binding(Int, RequestParameterIssue)
+  PartialCorrelation(Int32)
+  MissingKeyedConsumer(Int32)
+  InvalidKeyedConsumer(Int32, SourceUse)
+  Mode(Int32, ModeIssue)
+  Request(Int32, RequestIssue)
+  Binding(Int32, RequestParameterIssue)
 }
 
 pub enum AcquisitionRequest {
@@ -480,6 +480,7 @@ pub(all) struct Issue {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   WorkLimit
@@ -489,16 +490,17 @@ pub(all) enum IssueKind {
   DuplicateSelector(String)
   Unresolved
   Ambiguous(Array[String])
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum KeyedFactsIssue {
   InvalidLimits
   ForeignFacts
   WorkLimit
-  MissingFacts(Int)
-  MissingCapacity(Int)
-  IncompleteResponse(Int)
-} derive(Eq, @debug.Debug)
+  MissingFacts(Int32)
+  MissingCapacity(Int32)
+  IncompleteResponse(Int32)
+}
 
 type KeyedJoin
 
@@ -507,15 +509,16 @@ pub struct KeyedJoinIssue {
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum KeyedJoinIssueKind {
   InvalidLimits
   WorkLimit
   InconsistentConsumer
-  FullJoin(Int)
-  RightJoin(Int)
-  UnknownResponseField(Int, String)
-  MissingResponseField(Int, String)
-} derive(Eq, @debug.Debug)
+  FullJoin(Int32)
+  RightJoin(Int32)
+  UnknownResponseField(Int32, String)
+  MissingResponseField(Int32, String)
+}
 
 type KeyedMode
 
@@ -523,19 +526,20 @@ type KeyedRequest
 
 type KeyedRequestWireCursor
 
+#derive(Eq, @debug.Debug)
 pub(all) struct KeyedRequestWireInventory {
   generation : Int64
-  fragment_bytes : Int
+  fragment_bytes : Int32
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub enum KeyedRequestWirePoll {
   WireContinue
   WireFragment(String)
-  WireComplete(Int, Int, Int)
+  WireComplete(Int32, Int32, Int32)
   WireFailed(RequestWireIssue)
 }
 
@@ -545,15 +549,16 @@ type KeyedRowRequest
 
 type KeyedRowRequestCursor
 
+#derive(Eq, @debug.Debug)
 pub(all) enum KeyedRowRequestIssue {
   InvalidLimits
   WorkLimit
   PairLimit
   CorrelationArity
-  InvalidCorrelation(Int)
+  InvalidCorrelation(Int32)
   UnboundHostBinding
   Closed
-} derive(Eq, @debug.Debug)
+}
 
 pub enum KeyedRowRequestPoll {
   KeyedRowRequestContinue
@@ -568,15 +573,16 @@ pub enum KeyedRowRequirement {
 
 type KeyedRowResponseCursor
 
+#derive(Eq, @debug.Debug)
 pub(all) enum KeyedRowResponseIssue {
   InvalidLimits
   CorrelationArity
   WorkLimit
-  InvalidCorrelation(Int)
-  CorrelationMismatch(Int)
+  InvalidCorrelation(Int32)
+  CorrelationMismatch(Int32)
   Equality(@value_admission.CompleteEqualityIssue)
   Closed
-} derive(Eq, @debug.Debug)
+}
 
 pub enum KeyedRowResponsePoll {
   KeyedRowResponseContinue
@@ -584,21 +590,22 @@ pub enum KeyedRowResponsePoll {
   KeyedRowResponseFailed(KeyedRowResponseIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum KeyedRowsIssue {
   InvalidLimits
   CountMismatch
-  WorkLimit(Int)
-  ForeignPipeline(Int)
-  WrongTarget(Int)
-  NonPositiveBound(Int)
-} derive(Eq, @debug.Debug)
+  WorkLimit(Int32)
+  ForeignPipeline(Int32)
+  WrongTarget(Int32)
+  NonPositiveBound(Int32)
+}
 
 type KeyedSourceFacts
 
 pub(all) struct Limits {
-  max_work : Int
-  max_inputs : Int
-  max_views : Int
+  max_work : Int32
+  max_inputs : Int32
+  max_views : Int32
 }
 
 pub enum LookupAdmission {
@@ -608,15 +615,17 @@ pub enum LookupAdmission {
 
 type LookupBounds
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LookupBoundsIssue {
   InvalidLimits
   ForeignEnvironment
   WorkLimit
-  MissingPolicy(Int)
-  UnrepresentableBound(Int)
-  DecodedResponseLimit(Int)
-} derive(Eq, @debug.Debug)
+  MissingPolicy(Int32)
+  UnrepresentableBound(Int32)
+  DecodedResponseLimit(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct LookupCounts {
   input_rows : Int64
   distinct_keys : Int64
@@ -628,7 +637,7 @@ pub struct LookupCounts {
   rows_per_key : Int64
   response_rows : Int64
   decoded_response_bytes : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub struct LookupRequirement {
   join : KeyedJoin
@@ -643,6 +652,7 @@ pub(all) struct ModeIssue {
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ModeIssueKind {
   InvalidLimits
   WorkLimit
@@ -650,18 +660,20 @@ pub(all) enum ModeIssueKind {
   UnsupportedWatch
   AuthoredKeyedScan
   UnboundedKeyedMode
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ModeObligation {
   RuntimeModeSupport
   BoundedChangesRange
   SourceStateRequirement
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ModeOrigin {
   AuthoredMode
   ContractDefault
-} derive(Eq, @debug.Debug)
+}
 
 type ParameterizedKeyedRequest
 
@@ -682,17 +694,19 @@ type PipelineAttachment
 
 type PipelineInputs
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PipelineIssue {
   InvalidLimits
   WorkLimit
   ForeignStage
   ForeignInput(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PipelinePreparationConstruction {
   returned : @decode_shape.CollectionConstructionExtent
   temporary : @decode_shape.CollectionConstructionExtent
-} derive(Eq, @debug.Debug)
+}
 
 type PipelineRequests
 
@@ -700,13 +714,15 @@ type PipelineUses
 
 type QueryAcquisition
 
+#derive(Eq, @debug.Debug)
 pub(all) enum QueryAcquisitionIssue {
   InvalidLimits
   WorkLimit
   UnsupportedShape
   UnboundRequest
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum QueryAcquisitionRequirement {
   SourceAuthorityAndPolicy
   WholeScanAdmission
@@ -716,15 +732,16 @@ pub(all) enum QueryAcquisitionRequirement {
   PhysicalLimits
   CompleteSourceCoverage
   ImmutableProcessCapture
-} derive(Eq, @debug.Debug)
+}
 
 type RequestBindings
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RequestBindingsIssue {
   InvalidLimits
   WorkLimit
   BindingLimit
-} derive(Eq, @debug.Debug)
+}
 
 type RequestContext
 
@@ -734,25 +751,28 @@ pub struct RequestField {
   value : RequestValue
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RequestForm {
   DirectForm
   KeyedTemplate
-} derive(Eq, @debug.Debug)
+}
 
 type RequestFormCheck
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RequestFormIssue {
   InvalidLimits
   ForeignRequests
   WorkLimit
   PartialCorrelation
-} derive(Eq, @debug.Debug)
+}
 
 pub struct RequestIssue {
   kind : RequestIssueKind
   source : @decode_core.Cursor?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RequestIssueKind {
   InvalidLimits
   ForeignSource
@@ -767,21 +787,22 @@ pub(all) enum RequestIssueKind {
   IncompatibleBinding(String)
   InvalidFileListSelector
   Literal(@value_admission.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct RequestLimits {
-  max_work : Int
-  max_pairs : Int
+  max_work : Int32
+  max_pairs : Int32
   values : @value_admission.Limits
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RequestParameterIssue {
   InvalidLimits
   ForeignDeclarations
   ForeignRequest
   WorkLimit
   MissingParameter(String)
-} derive(Eq, @debug.Debug)
+}
 
 type RequestParameters
 
@@ -791,53 +812,58 @@ pub enum RequestValue {
   BindingValue(@binding_declarations.Declaration)
 }
 
+#derive(@debug.Debug)
 pub(all) enum RequestWireIssue {
   UnboundHostBinding
   Encoding(@encode_core.EncodeFailure)
-} derive(@debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ResolutionConstructionGeometry {
-  inputs : Int
-  views : Int
-  inherited_work : Int
-  candidate_inputs : Int
-  candidate_views : Int
-  max_view_fields : Int
-  max_declaration_fields : Int
+  inputs : Int32
+  views : Int32
+  inherited_work : Int32
+  candidate_inputs : Int32
+  candidate_views : Int32
+  max_view_fields : Int32
+  max_declaration_fields : Int32
   identity_utf16 : Int64
-  max_identity_utf16 : Int
-  max_connector_utf16 : Int
-  max_view_utf16 : Int
+  max_identity_utf16 : Int32
+  max_connector_utf16 : Int32
+  max_view_utf16 : Int32
   reference_utf16 : Int64
-  max_reference_utf16 : Int
+  max_reference_utf16 : Int32
   inspection_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ResolutionConstructionInventory {
   returned : @decode_shape.CollectionConstructionExtent
   temporary : @decode_shape.CollectionConstructionExtent
   returned_utf16_units : Int64
   temporary_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type Resolved
 
 type ResolvedInput
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Selection {
   Explicit
   SoleView
-} derive(Eq, @debug.Debug)
+}
 
 type SourceAcquisition
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceAcquisitionIssue {
   InvalidLimits
   WorkLimit
   UnsupportedMode
   UnboundRequest
   MissingInput
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum SourceAcquisitionRoute {
   QueryRoute(QueryAcquisition)
@@ -849,17 +875,19 @@ pub(all) enum SourceAcquisitionRouteIssue {
   SourceInput(SourceAcquisitionIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceUse {
-  StepInput(Int, @pipeline_typing.InputRole)
-  JoinRight(Int)
-  ResultInput(Int)
-} derive(Eq, @debug.Debug)
+  StepInput(Int32, @pipeline_typing.InputRole)
+  JoinRight(Int32)
+  ResultInput(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum UseIssue {
   InvalidLimits
   WorkLimit
   ForeignResults
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

@@ -20,17 +20,18 @@ pub fn finish_weighted_mean(Mean) -> Result[Double, Issue]
 
 pub fn pairwise_mean(Double, Double) -> Result[Double, Issue]
 
-pub fn prepare_weight_sum(Int) -> Result[WeightSum, Issue]
+pub fn prepare_weight_sum(Int32) -> Result[WeightSum, Issue]
 
-pub fn prepare_weighted_mean(Int) -> Result[Mean, Issue]
+pub fn prepare_weighted_mean(Int32) -> Result[Mean, Issue]
 
-pub fn support_at_least(Array[Double], Array[Double], Double, Int) -> Result[Bool, Issue]
+pub fn support_at_least(Array[Double], Array[Double], Double, Int32) -> Result[Bool, Issue]
 
-pub fn weighted_mean(Array[(Double, Double)], Int) -> Result[Double, Issue]
+pub fn weighted_mean(Array[(Double, Double)], Int32) -> Result[Double, Issue]
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   NonFinite
   NegativeWeight
@@ -38,7 +39,7 @@ pub(all) enum Issue {
   BitLimit
   Overflow
   Closed
-} derive(Eq, @debug.Debug)
+}
 
 type Mean
 

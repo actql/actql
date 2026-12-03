@@ -6,8 +6,8 @@ pub fn capture_supplied_source_input(
   contracts : RegisteredRelationContracts,
   sequence : @lower.PreparedSequence,
   read : SuppliedRelationRead,
-  max_fields : Int,
-  max_name_bytes : Int,
+  max_fields : Int32,
+  max_name_bytes : Int32,
 ) -> Result[CompletedOutput, TrustedOutputIssue] {
   if max_fields < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)
@@ -92,8 +92,8 @@ pub fn completed_source_input_matches_read(
 /// execution-success claim for the input's enclosing Stage.
 pub fn bind_completed_source_input_operation(
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  edge : Int,
+  consumer_step : Int32,
+  edge : Int32,
   output : CompletedOutput,
   read : SuppliedRelationRead,
 ) -> Result[BoundProducerInput, ProducerBindingIssue] {
@@ -131,12 +131,12 @@ pub fn bind_completed_source_input_operation(
 pub fn prepare_completed_source_input_relation_export(
   output : CompletedOutput,
   read : SuppliedRelationRead,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   payload_wire : RowWireLimits,
   logical_wire : RowWireLimits,
   schema_limits : RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CompletedOutputExport, CompletedExportIssue] {
   if !completed_source_input_matches_read(output, read) {
     return Err(Unavailable)
@@ -159,8 +159,8 @@ pub fn prepare_completed_source_input_relation_export(
 pub fn capture_generated_supplied_source_input(
   generated : GeneratedSequence,
   read : SuppliedRelationRead,
-  max_fields : Int,
-  max_name_bytes : Int,
+  max_fields : Int32,
+  max_name_bytes : Int32,
 ) -> Result[CompletedOutput, TrustedOutputIssue] {
   capture_supplied_source_input(
     generated.contracts,

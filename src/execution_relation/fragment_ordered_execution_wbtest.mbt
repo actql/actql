@@ -2,7 +2,7 @@
 fn ordered_sequence_fragment_context(
   sequence : @lower.PreparedSequence,
   work : Int64,
-  limits? : LogicalLimits? = None,
+  limits~ : LogicalLimits? = None,
 ) -> FragmentRuntimeContext raise {
   let context = execution_for(sequence, work, limits~).contexts[0]
   let pipeline = @lower.prepare_fragment_pipeline(sequence, 1, {

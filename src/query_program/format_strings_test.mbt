@@ -5,7 +5,7 @@ test "SQL FORMAT checks the original and dynamic text template" {
       "SELECT FORMAT('%s', 'a') AS result", "WITH t AS (SELECT '%-4.2s/%%/%s' AS pattern, 'x🙂y' AS s) SELECT FORMAT(pattern, s, 'ok') AS result FROM t",
       "SELECT FORMAT('%s', NULL) AS result",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -24,7 +24,7 @@ test "SQL FORMAT checks the original and dynamic text template" {
 test "SQL FORMAT does not silently convert numeric arguments to String" {
   let text = "SELECT FORMAT('%s', 1) AS result"
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

@@ -60,8 +60,8 @@ fn InstalledArenaHost::load_crypto_component_original(
   record : InstalledArenaCryptoComponent,
   path : String,
   heap_bytes : Int64,
-  diagnostic_ceiling : Int,
-  command_member? : @filesystem.NativeObservedComponentMember? = None,
+  diagnostic_ceiling : Int32,
+  command_member~ : @filesystem.NativeObservedComponentMember? = None,
 ) -> InstalledArenaCryptoIssue? {
   record.attempted = true
   let mut primary : InstalledArenaCryptoIssue? = None
@@ -96,7 +96,7 @@ pub fn InstalledArenaHost::prepare_crypto_component(
   domain : InstalledArenaDomain,
   path : String,
   heap_bytes : Int64,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[InstalledArenaCryptoAcquisition, InstalledArenaCryptoIssue] {
   match self.require_domain_read_current(domain) {
     Err(issue) => return Err(Domain(issue))

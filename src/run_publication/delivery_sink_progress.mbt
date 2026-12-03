@@ -3,6 +3,7 @@
 /// retained Result is not evidence that a sink accepted them. Environment
 /// adapters offer one bounded chunk, perform the physical write, and then
 /// report the exact confirmed prefix through this state machine.
+#derive(Eq, Debug)
 pub(all) enum DeliverySinkProgressIssue {
   DeliverySinkInvalidLimit
   DeliverySinkClosed
@@ -12,19 +13,20 @@ pub(all) enum DeliverySinkProgressIssue {
   DeliverySinkLimitExceeded
   DeliverySinkSourceIncomplete
   DeliverySinkHashFailure
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DeliverySinkSummary {
   confirmed_bytes : Int64
   delivered_sha256 : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum DeliverySinkFailureObservation {
   NoOffer
   OfferNotInvoked
-  InvokedOfferFailed(Int, Int?)
+  InvokedOfferFailed(Int32, Int32?)
 }
 
 ///|
@@ -136,7 +138,7 @@ pub fn DeliverySinkProgress::observe_empty_output(
 /// becomes terminal, so the unconfirmed suffix can never be reused as success.
 pub fn DeliverySinkProgress::fail_chunk(
   self : DeliverySinkProgress,
-  confirmed_prefix_bytes : Int,
+  confirmed_prefix_bytes : Int32,
 ) -> Result[Int64, DeliverySinkProgressIssue] {
   if self.closed || self.failed {
     return Err(DeliverySinkClosed)
@@ -183,7 +185,7 @@ pub fn DeliverySinkProgress::fail(
 pub fn DeliverySinkProgress::observe_failure(
   self : DeliverySinkProgress,
   observation : DeliverySinkFailureObservation,
-) -> Result[(Int64, Int?), DeliverySinkProgressIssue] {
+) -> Result[(Int64, Int32?), DeliverySinkProgressIssue] {
   match observation {
     NoOffer => self.fail().map(confirmed => (confirmed, None))
     OfferNotInvoked => self.fail_chunk(0).map(confirmed => (confirmed, None))
@@ -207,7 +209,7 @@ pub fn DeliverySinkProgress::observe_failure(
 /// Those outstanding bytes are not a sink confirmation.
 pub fn DeliverySinkProgress::stop_unaccepted_offer(
   self : DeliverySinkProgress,
-) -> Result[(Int64, Int?), DeliverySinkProgressIssue] {
+) -> Result[(Int64, Int32?), DeliverySinkProgressIssue] {
   if self.has_outstanding {
     let maximum = self.outstanding.length()
     self.fail_chunk(0).map(confirmed => (confirmed, Some(maximum)))

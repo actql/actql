@@ -8,7 +8,7 @@ struct ModelAttemptTrace {
   mut output_tokens : Int64?
   mut category : String
   mut failure : String?
-  mut work : Int
+  mut work : Int32
   mut response_cid : String?
   mut output_cid : String?
   mut response_issuer : String?
@@ -148,7 +148,7 @@ fn emit_optional_usage(
 ///|
 fn saved_failure_report(
   state : ModelState,
-  slot : Int,
+  slot : Int32,
   trace : ModelAttemptTrace,
 ) -> @publication.ModelCaptureObservation? {
   // Adopting a failure moves the execution cursor past the slot. Use the
@@ -228,7 +228,7 @@ fn emit_saved_failure_report(
 ///|
 /// Enumerate retained physical attempt traces only after confirmed stop.
 /// Reclaimed executions cannot be mistaken for an empty evidence inventory.
-pub fn stopped_model_attempt_count(execution : ModelExecution) -> Int? {
+pub fn stopped_model_attempt_count(execution : ModelExecution) -> Int32? {
   if !@bounded.session_stopped(execution.session) || execution.state.reclaimed {
     return None
   }
@@ -240,7 +240,7 @@ pub fn stopped_model_attempt_count(execution : ModelExecution) -> Int? {
 /// duration observations remain NULL, never fictitious zero measurements.
 pub fn model_execution_attempt_evidence(
   execution : ModelExecution,
-  slot : Int,
+  slot : Int32,
 ) -> Result[ModelAttemptEvidence, ModelExecutionIssue] {
   guard (
       @bounded.session_stopped(execution.session) ||
@@ -417,8 +417,8 @@ pub fn model_attempt_authority(
 ///|
 pub fn stopped_model_attempt_slot(
   execution : ModelExecution,
-  index : Int,
-) -> Int? {
+  index : Int32,
+) -> Int32? {
   if !@bounded.session_stopped(execution.session) || execution.state.reclaimed {
     None
   } else {

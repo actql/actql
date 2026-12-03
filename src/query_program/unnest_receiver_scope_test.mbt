@@ -28,7 +28,7 @@ test "UNNEST receiver collision public sources retain ordinary checking" {
       "FROM UNNEST(@items) element WITH OFFSET position |> SET position = position + 10 |> SELECT element AS original, element.element AS field_value, position |> ORDER BY position",
       "FROM UNNEST(@items) element WITH OFFSET position |> SET element = 100 |> SELECT * |> ORDER BY position",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..fixture_context(),
@@ -57,7 +57,7 @@ test "UNNEST receiver collision public sources retain ordinary checking" {
 
 ///|
 test "UNNEST receiver collision does not revive a projected range" {
-  let result = compile(
+  let result = @query_program.compile(
     @query.parse_query(
       "FROM UNNEST(@items) element |> SELECT id |> WHERE element IS NOT NULL",
       syntax_limits(),
@@ -104,7 +104,7 @@ test "UNNEST range receiver wins over its same-named exposed field" {
       "SELECT `ELEMENT` AS original, `ELEMENT`.`ELEMENT` AS field_value, position FROM UNNEST(@items) `element` WITH OFFSET position ORDER BY position",
       "FROM UNNEST(@items) element WITH OFFSET position |> SELECT element AS original, element.element AS field_value, position |> ORDER BY position",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..fixture_context(),

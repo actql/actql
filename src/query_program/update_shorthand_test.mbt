@@ -1,6 +1,6 @@
 ///|
 fn update_shorthand_program(name : String) -> @program.Program {
-  compile(
+  @query_program.compile(
     @query.parse_query(
       "FROM pair |> RESULT updates |> EFFECT " +
       name +
@@ -54,7 +54,7 @@ test "anonymous UPDATE has the independently specified stable Program-local name
 
 ///|
 test "the anonymous UPDATE name does not collide across separate Result and Effect namespaces" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM pair |> RESULT aql_update_effect |> EFFECT UPDATE TARGET 'connector://c/T' MAPPING m FROM RESULT aql_update_effect ID x SET (Name = y)",
       syntax_limits(),

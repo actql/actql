@@ -1,4 +1,56 @@
 ///|
+/// The saved row words are borrowed until the existing readmission copy point.
+pub trait ClientInferRetainedRows {
+  fn infer_retained_row_count(Self) -> Int32
+  fn infer_retained_row_at(Self, Int32) -> String
+  fn copy_infer_retained_rows(Self) -> Array[String]
+}
+
+///|
+pub impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_count(
+  self,
+) {
+  self.length()
+}
+
+///|
+pub impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_at(
+  self,
+  index,
+) {
+  self[index]
+}
+
+///|
+pub impl ClientInferRetainedRows for Array[String] with fn copy_infer_retained_rows(
+  self,
+) {
+  self.copy()
+}
+
+///|
+pub impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_count(
+  self,
+) {
+  self.length()
+}
+
+///|
+pub impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_at(
+  self,
+  index,
+) {
+  self[index]
+}
+
+///|
+pub impl ClientInferRetainedRows for FixedArray[String] with fn copy_infer_retained_rows(
+  self,
+) {
+  Array::from_fixed_array(self)
+}
+
+///|
 /// A bounded view of the exact pre-INFER completion. Exported bytes describe
 /// the completed occurrence but do not prove durable Store custody.
 pub struct ClientInferRetainedInputExport {
@@ -128,8 +180,8 @@ pub fn export_client_infer_retained_input(
 fn export_client_infer_retained_input_owned(
   input : @execution.CompletedOutput,
   binding : String,
-  max_rows : Int,
-  facts? : @execution.RetainedReadmissionFacts? = None,
+  max_rows : Int32,
+  facts~ : @execution.RetainedReadmissionFacts? = None,
 ) -> Result[ClientInferRetainedInputExport, ClientInferRetainedInputIssue] {
   if binding.is_empty() || binding.length() > 262144 {
     return Err(BindingMismatch)
@@ -245,6 +297,17 @@ pub fn client_infer_retained_input_export_rows(
 }
 
 ///|
+pub fn client_infer_retained_input_export_rows_fixed(
+  value : ClientInferRetainedInputExport,
+) -> FixedArray[String] {
+  let rows = FixedArray::make(value.rows.length(), "")
+  for index, row in value.rows {
+    rows[index] = row
+  }
+  rows
+}
+
+///|
 /// Additional receiving-proof transport overlaps the original Content output.
 /// Use the export owner's exact fixed limits, and retain the row text plus
 /// binding/descriptor until the existing Model input custody finishes cleanup.
@@ -336,16 +399,16 @@ fn client_content_completion_binding(
 /// Readmission consumes exact stored bytes under a Host-authenticated original
 /// Run/scope/input binding. The trusted callback must keep that Store custody
 /// available; it is not supplied by a Program or by a provider response.
-fn restore_client_infer_retained_input(
+fn[R : ClientInferRetainedRows] restore_client_infer_retained_input(
   sequence : @execution.GeneratedSequence,
-  infer_step : Int,
+  infer_step : Int32,
   expected_binding : String,
   saved_binding : String,
   descriptor_wire : String,
-  supplied_rows : Array[String],
+  supplied_rows : R,
   custody_available : () -> Bool,
   reference_issuer? : @admitted.ReferenceIssuer,
-  original_read? : ClientInferOriginalInputRead? = None,
+  original_read~ : ClientInferOriginalInputRead? = None,
 ) -> Result[ClientInferRetainedInput, ClientInferRetainedInputIssue] {
   let owner = @execution.generated_sequence_owner(sequence)
   guard @lower.node_at(@lower.bound_preparation(owner), infer_step)
@@ -371,18 +434,18 @@ fn restore_client_infer_retained_input(
 /// One receiving retention owner for both Model input and its Content producer.
 /// The caller selects metadata only; original completion and byte custody must
 /// still be authenticated before the exact stored rows are readmitted.
-fn restore_client_retained_completion(
+fn[R : ClientInferRetainedRows] restore_client_retained_completion(
   preparation : @execution.CompletionPreparation,
-  output_step : Int,
+  output_step : Int32,
   expected_binding : String,
   saved_binding : String,
   descriptor_wire : String,
-  supplied_rows : Array[String],
+  supplied_rows : R,
   custody_available : () -> Bool,
   reference_issuer? : @admitted.ReferenceIssuer,
-  value_work_limit? : Int? = None,
-  report_work? : (Int64) -> Unit = fn(_) { () },
-  original_read? : ClientInferOriginalInputRead? = None,
+  value_work_limit~ : Int32? = None,
+  report_work~ : (Int64) -> Unit = fn(_) { () },
+  original_read~ : ClientInferOriginalInputRead? = None,
 ) -> Result[ClientInferRetainedInput, ClientInferRetainedInputIssue] {
   if original_read is Some(original) {
     // The fixed descriptor codec is paid before its first JSON/tree decoder.
@@ -416,8 +479,8 @@ fn restore_client_retained_completion(
   if expected_binding.is_empty() ||
     expected_binding.length() > 262144 ||
     expected_binding != saved_binding ||
-    (original_read is None && supplied_rows.length() > 100) ||
-    descriptor.rows != supplied_rows.length() ||
+    (original_read is None && supplied_rows.infer_retained_row_count() > 100) ||
+    descriptor.rows != supplied_rows.infer_retained_row_count() ||
     descriptor.output_step != output_step {
     return Err(BindingMismatch)
   }
@@ -428,7 +491,7 @@ fn restore_client_retained_completion(
     @execution.prepare_retained_readmission_facts(
       preparation,
       descriptor,
-      supplied_rows.length(),
+      supplied_rows.infer_retained_row_count(),
       { producer_inputs: None, schema_columns: None, name_bytes: Some(10000), },
     ) {
     Ok(value) => value
@@ -441,14 +504,15 @@ fn restore_client_retained_completion(
       if limit < 0 {
         return Err(InvalidDescriptor)
       }
-      { ..values, max_work: Int::min(values.max_work, limit), }
+      { ..values, max_work: Int32::min(values.max_work, limit), }
     }
   }
   let max_rows = match original_read {
     None => 100
     Some(original) => {
       let mut text = 0L
-      for row in supplied_rows {
+      for index in 0..<supplied_rows.infer_retained_row_count() {
+        let row = supplied_rows.infer_retained_row_at(index)
         text += row.length().to_int64()
       }
       guard text <= 2147483647L &&
@@ -472,23 +536,23 @@ fn restore_client_retained_completion(
     // geometry before their existing content-identity refusal.
     {
       ..source_capture_decode(),
-      max_bytes: Int::min(
+      max_bytes: Int32::min(
         source_capture_decode().max_bytes,
-        Int::max(1, descriptor.bytes),
+        Int32::max(1, descriptor.bytes),
       ),
-      max_nodes: Int::min(
+      max_nodes: Int32::min(
         source_capture_decode().max_nodes,
-        Int::max(1, descriptor.nodes),
+        Int32::max(1, descriptor.nodes),
       ),
-      max_text_bytes: Int::min(
+      max_text_bytes: Int32::min(
         source_capture_decode().max_text_bytes,
-        Int::max(1, descriptor.bytes),
+        Int32::max(1, descriptor.bytes),
       ),
     }
   } else {
     source_capture_decode()
   }
-  let rows = supplied_rows.copy()
+  let rows = supplied_rows.copy_infer_retained_rows()
   let reader = match
     @execution.prepare_retained_content_read(
       preparation,
@@ -614,8 +678,8 @@ fn close_client_infer_retained_input(value : ClientInferRetainedInput) -> Bool {
 /// prefix. No Local execution, Source open, or model invocation occurs here.
 pub fn start_client_restored_infer_input(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   expected_binding : String,
@@ -625,13 +689,50 @@ pub fn start_client_restored_infer_input(
   custody_available : () -> Bool,
   execution : @execution.SequenceExecutionLimits,
   mapping : @execution.InferPreparationLimits,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
+  reference_issuer? : @admitted.ReferenceIssuer,
+) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
+  start_client_restored_infer_input_rows(
+    prepared,
+    task,
+    step,
+    installed_contracts,
+    values_body,
+    expected_binding,
+    saved_binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    execution,
+    mapping,
+    fragment_body~,
+    ordered_body~,
+    reference_issuer?,
+  )
+}
+
+///|
+pub fn[R : ClientInferRetainedRows] start_client_restored_infer_input_rows(
+  prepared : @publication_host.PreparedClientProgram,
+  task : Int32,
+  step : Int32,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  expected_binding : String,
+  saved_binding : String,
+  descriptor_wire : String,
+  rows : R,
+  custody_available : () -> Bool,
+  execution : @execution.SequenceExecutionLimits,
+  mapping : @execution.InferPreparationLimits,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
   reference_issuer? : @admitted.ReferenceIssuer,
 ) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   if execution.max_work < 0 ||
     mapping.max_work < 0 ||
-    rows.length() > execution.rows.max_rows {
+    rows.infer_retained_row_count() > execution.rows.max_rows {
     return Err(InvalidLimits)
   }
   guard prepare_client_infer_prefix(
@@ -673,14 +774,43 @@ pub fn start_client_restored_composed_infer_input(
   execution : @execution.SequenceExecutionLimits,
   mapping : @execution.InferPreparationLimits,
   reference_issuer? : @admitted.ReferenceIssuer,
-  original_read? : ClientInferOriginalInputRead? = None,
+  original_read~ : ClientInferOriginalInputRead? = None,
+) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
+  start_client_restored_composed_infer_input_rows(
+    occurrence,
+    sequence,
+    expected_binding,
+    saved_binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    execution,
+    mapping,
+    reference_issuer?,
+    original_read~,
+  )
+}
+
+///|
+pub fn[R : ClientInferRetainedRows] start_client_restored_composed_infer_input_rows(
+  occurrence : @publication_host.ClientInferOccurrence,
+  sequence : @execution.GeneratedSequence,
+  expected_binding : String,
+  saved_binding : String,
+  descriptor_wire : String,
+  rows : R,
+  custody_available : () -> Bool,
+  execution : @execution.SequenceExecutionLimits,
+  mapping : @execution.InferPreparationLimits,
+  reference_issuer? : @admitted.ReferenceIssuer,
+  original_read~ : ClientInferOriginalInputRead? = None,
 ) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
   if execution.max_work < 0 ||
     mapping.max_work < 0 ||
-    rows.length() > execution.rows.max_rows ||
+    rows.infer_retained_row_count() > execution.rows.max_rows ||
     !physical_equal(
       @publication_host.client_infer_occurrence_preparation(occurrence),
       @execution.generated_sequence_owner(sequence),
@@ -709,17 +839,17 @@ pub fn start_client_restored_composed_infer_input(
 }
 
 ///|
-fn start_client_restored_infer_input_sequence(
+fn[R : ClientInferRetainedRows] start_client_restored_infer_input_sequence(
   sequence : @execution.GeneratedSequence,
-  step : Int,
+  step : Int32,
   expected_binding : String,
   saved_binding : String,
   descriptor_wire : String,
-  rows : Array[String],
+  rows : R,
   custody_available : () -> Bool,
   limits : @execution.InferPreparationLimits,
   reference_issuer? : @admitted.ReferenceIssuer,
-  original_read? : ClientInferOriginalInputRead? = None,
+  original_read~ : ClientInferOriginalInputRead? = None,
 ) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   let owner = @execution.generated_sequence_owner(sequence)
   guard @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
@@ -815,12 +945,53 @@ pub fn start_client_restored_serialized_infer_input(
   custody_available : () -> Bool,
   execution : @execution.SequenceExecutionLimits,
   mapping : @execution.InferPreparationLimits,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
+) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
+  start_client_restored_serialized_infer_input_rows(
+    prepared,
+    run,
+    definition,
+    plan,
+    occurrence,
+    generation,
+    installed_contracts,
+    values_body,
+    expected_binding,
+    saved_binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    execution,
+    mapping,
+    fragment_body~,
+    ordered_body~,
+  )
+}
+
+///|
+pub fn[R : ClientInferRetainedRows] start_client_restored_serialized_infer_input_rows(
+  prepared : @publication_host.PreparedClientProgram,
+  run : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : @publication_host.ClientInferPlanGraph,
+  occurrence : @publication_host.ClientInferOccurrence,
+  generation : @publication.BoundContentGeneration,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  expected_binding : String,
+  saved_binding : String,
+  descriptor_wire : String,
+  rows : R,
+  custody_available : () -> Bool,
+  execution : @execution.SequenceExecutionLimits,
+  mapping : @execution.InferPreparationLimits,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   if execution.max_work < 0 ||
     mapping.max_work < 0 ||
-    rows.length() > execution.rows.max_rows ||
+    rows.infer_retained_row_count() > execution.rows.max_rows ||
     !@publication_host.client_serialization_recovery_matches_infer(
       run, definition, plan, occurrence, generation,
     ) {

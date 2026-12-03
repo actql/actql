@@ -32,7 +32,7 @@ pub fn start_client_model_current_state_document_read(
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
   source : @decode.Cursor,
-  max_work : Int,
+  max_work : Int32,
   owned_tree_limits : @decode.Limits,
 ) -> Result[
   @resources.OriginalCurrentStateDocumentRead,

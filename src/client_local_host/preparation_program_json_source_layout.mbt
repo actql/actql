@@ -144,21 +144,21 @@ fn program_json_source_index_quote(
 ) -> (Int64, Int64)? {
   // Zero is a valid refusal path. A one-slot constructor envelope covers its
   // original failure controls without changing any original parser limit.
-  let nodes = Int::max(
+  let nodes = Int32::max(
     1,
-    Int::min(geometry.node_upper, limits.source.max_nodes),
+    Int32::min(geometry.node_upper, limits.source.max_nodes),
   )
-  let depth = Int::max(
+  let depth = Int32::max(
     1,
-    Int::min(geometry.depth_upper, limits.source.max_depth),
+    Int32::min(geometry.depth_upper, limits.source.max_depth),
   )
   guard @source.json_source_geometry_construction_extent(geometry, nodes, depth)
     is Some(source) &&
     @decode.admission_construction_inventory(
       nodes,
-      Int::min(geometry.fields, nodes),
-      Int::min(geometry.objects, nodes),
-      Int::min(geometry.arrays, nodes),
+      Int32::min(geometry.fields, nodes),
+      Int32::min(geometry.objects, nodes),
+      Int32::min(geometry.arrays, nodes),
       depth,
     )
     is Some(index) else {
@@ -218,10 +218,10 @@ fn program_json_retained_index_units(
 // neither can substitute a parsed owner or another semantic interpretation.
 fn program_index_retained_units(
   indexed : @syntax.ParsedProgramInput,
-  fields : Int,
-  strings : Int,
-  objects : Int,
-  arrays : Int,
+  fields : Int32,
+  strings : Int32,
+  objects : Int32,
+  arrays : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let root = @syntax.program_input_cursor(indexed)
   let actual = @decode.admission_usage(root)

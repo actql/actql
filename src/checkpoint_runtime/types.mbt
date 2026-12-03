@@ -1,10 +1,11 @@
 ///|
 /// Bounds applied to every canonical artifact this package parses or emits.
+#derive(Eq, Debug)
 pub(all) struct WireLimits {
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-} derive(Eq, Debug)
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
 
 ///|
 /// Sealed decision subject of `actql-execution-checkpoint/0.1`.
@@ -13,18 +14,21 @@ pub(all) struct WireLimits {
 /// `RunUnit` always continues with `resume_unit` and binds the Run, its unit
 /// and the immutable Run Definition CID (the top-level `run_id` and
 /// `run_definition_cid` members of the wire).
+#derive(Eq, Debug)
 pub(all) enum CheckpointSubject {
   PrepareAttempt(prepare_attempt_id~ : String)
   RunUnit(run_id~ : String, unit_id~ : String, run_definition_cid~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CheckpointPhase {
   Preflight
   Commit
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CheckpointKind {
   RunScope
   ReadAccess
@@ -32,20 +36,22 @@ pub(all) enum CheckpointKind {
   CostScope
   ModelInvocation
   EffectSet
-} derive(Eq, Debug)
+}
 
 ///|
 /// Requirement claims are carried as data in the sealed Checkpoint. Which list
 /// a Host requires is decided before issuance; this package only enforces the
 /// closed per-kind lists accepted by the pinned schema.
+#derive(Eq, Debug)
 pub(all) enum CheckpointRequirement {
   EffectScopeApproved
   InvocationScopeApproved
   PartialApplicationAccepted
-} derive(Eq, Debug)
+}
 
 ///|
 /// Body of an execution Checkpoint before its self CID is computed.
+#derive(Eq, Debug)
 pub(all) struct CheckpointRequest {
   checkpoint_id : String
   continuation_state_cid : String
@@ -59,25 +65,28 @@ pub(all) struct CheckpointRequest {
   human_summary : String
   created_at : String
   expires_at : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Canonical Checkpoint artifact with its verified self CID. Only this package
 /// constructs it, from a request or from an admitted stored wire.
+#derive(Eq, Debug)
 pub struct SealedCheckpoint {
   checkpoint : CheckpointRequest
   checkpoint_cid : String
   wire : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Proof that the exact sealed wire was read back from committed durable
 /// storage. Only a persisted Checkpoint can be projected as waiting.
+#derive(Eq, Debug)
 pub struct PersistedCheckpoint {
   artifact : SealedCheckpoint
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CheckpointIssue {
   InvalidLimits
   InvalidWire
@@ -91,13 +100,14 @@ pub(all) enum CheckpointIssue {
   IdentityMismatch
   PersistedWireMismatch
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResolutionDecision {
   Approved
   Rejected
-} derive(Eq, Debug)
+}
 
 ///|
 /// Result of the Host authorization port. The Host adapter authenticates the
@@ -109,6 +119,7 @@ pub(all) enum ResolutionDecision {
 /// verified. It must be the unsigned Resolution CID text
 /// (`resolution_proof_preimage`), so a port that verified any other bytes is
 /// rejected.
+#derive(Eq, Debug)
 pub(all) struct HostAuthentication {
   key_id : String
   reviewer_id : String
@@ -116,14 +127,15 @@ pub(all) struct HostAuthentication {
   authority_context_cid : String
   policy_cid : String
   proof_preimage : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// One reviewer authority the Host permits to answer a specific Checkpoint.
+#derive(Eq, Debug)
 pub(all) struct ReviewerAuthority {
   key_id : String
   reviewer_id : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Admitted Resolution before the Host attests the verified wrapper.
@@ -141,6 +153,7 @@ pub struct AdmittedResolution {
 
 ///|
 /// Canonical `actql-verified-checkpoint-resolution/0.1` record.
+#derive(Eq, Debug)
 pub struct VerifiedResolution {
   checkpoint_cid : String
   resolution_id : String
@@ -150,7 +163,7 @@ pub struct VerifiedResolution {
   verified_at : String
   wire : String
   resume_intent_id : String?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Permission a committed approved verified Resolution grants a resumed
@@ -158,6 +171,7 @@ pub struct VerifiedResolution {
 /// establishes, and, for a run-scope style approval, the instant from which
 /// it no longer authorizes new work. An Effect Set attestation carries no
 /// expiry of its own (`expires_at` is `None`).
+#derive(Eq, Debug)
 pub struct ResumedApproval {
   checkpoint_cid : String
   resolution_cid : String
@@ -165,7 +179,7 @@ pub struct ResumedApproval {
   reviewer_id : String
   claims : Array[String]
   expires_at : String?
-} derive(Eq, Debug)
+}
 
 ///|
 /// An immediate delegated answer admitted against the Checkpoint body the Host
@@ -182,6 +196,7 @@ pub struct ImmediateAdmittedResolution {
 /// persisted, the Run does not enter `waiting_checkpoint`, and there is no
 /// resume intent. Its type is distinct from `VerifiedResolution`, so it
 /// cannot be committed by `decide_resolution_commit`.
+#derive(Eq, Debug)
 pub struct ImmediateResolution {
   checkpoint_cid : String
   resolution_id : String
@@ -190,10 +205,11 @@ pub struct ImmediateResolution {
   verified_resolution_cid : String
   verified_at : String
   wire : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// What committing a verified Resolution does to the Checkpoint's subject.
+#derive(Eq, Debug)
 pub(all) enum ResolutionEffect {
   /// A Run-unit Checkpoint: `waiting_checkpoint` moves to this status.
   MoveRun(@publication.RunOutcomeStatus)
@@ -203,9 +219,10 @@ pub(all) enum ResolutionEffect {
   /// A rejected preparation Checkpoint: the attempt ends and no Run is
   /// created.
   EndPreparation
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResolutionIssue {
   ResolutionInvalidLimits
   ResolutionInvalidWire
@@ -224,57 +241,64 @@ pub(all) enum ResolutionIssue {
   AuthorityNotPermitted
   InvalidAttestation
   ResolutionEncoding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Durable closure state of one Checkpoint as read inside the store
 /// transaction that decides a Resolution or expiry.
+#derive(Eq, Debug)
 pub(all) enum CheckpointClosure {
   Open
   Resolved(String)
   Expired
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResolutionCommitAction {
   CommitResolution
   DuplicateResolution
   ConflictingResolution
   CheckpointExpired
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResumeIntentState {
   ResumePending
   ResumeClaimed
   ResumeCompleted
-} derive(Eq, Debug)
+}
 
 ///|
 /// Stored resume intent fields read inside the store transaction.
 /// `generation` is the fencing token; 0 means never claimed.
+#derive(Eq, Debug)
 pub(all) struct ResumeIntentView {
   state : ResumeIntentState
   generation : Int64
   claimant : String
   lease_expires_ms : Int64
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ResumeClaim {
   claimant : String
   generation : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Authorization-context and environment-binding identities that must be
 /// unchanged before a delayed continuation is dispatched.
+#derive(Eq, Debug)
 pub(all) struct ResumeBinding {
   authorization_context_cid : String
   environment_binding_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResumeClaimAction {
   /// Take the intent with this new fencing generation and lease expiry.
   ClaimIntent(Int64, Int64)
@@ -288,35 +312,39 @@ pub(all) enum ResumeClaimAction {
   /// A fenced observation lease for a refused Effect Set. It grants no
   /// dispatch or publication authority and can only settle its old outcomes.
   ClaimSettlement(Int64, Int64)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResumeFenceAction {
   /// The caller is the current, unexpired claimant.
   FenceCurrent
   /// Superseded, expired, unknown, or already completed: no mutation.
   FenceStale
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResumeIssue {
   InvalidClaimant
   InvalidLease
   InvalidClock
   InvalidBinding
   InvalidIntent
-} derive(Eq, Debug)
+}
 
 ///|
 /// Admitted `actql-run-state/0.1` projection fields needed by the journal.
+#derive(Eq, Debug)
 pub struct RunStateView {
   run_id : String
   status : @publication.RunOutcomeStatus
   checkpoint_cid : String?
   wire : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunStateWireIssue {
   RunStateInvalidWire
   RunStateInvalidField(String)
@@ -324,4 +352,4 @@ pub(all) enum RunStateWireIssue {
   RunStateMissingField(String)
   RunStateRelation(@publication.RunStateIssue)
   RunStateEncoding
-} derive(Eq, Debug)
+}

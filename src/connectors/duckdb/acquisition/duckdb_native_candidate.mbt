@@ -1,6 +1,7 @@
 ///|
 /// Two-receipt work scopes. Validation and query transfers are distinct, even
 /// when the two row sets happen to be equal. Retention is not a receipt discount.
+#derive(Eq, Debug)
 pub(all) enum DuckDBNativeWork {
   SessionAndCatalog
   ValidationScan
@@ -13,10 +14,10 @@ pub(all) enum DuckDBNativeWork {
   ObservationCapture
   Retention
   Cleanup
-} derive(Eq, Debug)
+}
 
 ///|
-pub fn duckdb_native_work_at(index : Int) -> DuckDBNativeWork? {
+pub fn duckdb_native_work_at(index : Int32) -> DuckDBNativeWork? {
   match index {
     0 => Some(SessionAndCatalog)
     1 => Some(ValidationScan)
@@ -54,7 +55,7 @@ pub fn duckdb_native_candidate(
   prepared : DuckDBQueryPreparation,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[
   @planning.PreparedAcquisition[
     @planning.QueryRequirement,

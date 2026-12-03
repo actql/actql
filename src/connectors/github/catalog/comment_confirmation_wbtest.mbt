@@ -6,24 +6,24 @@ fn confirmation_repository() -> GraphqlRepository {
 ///|
 fn confirmation_reply(
   content : String,
-  node_id? : String = "IC_original",
-  id? : Int = 7,
-  subject? : String = "I_original",
-  repository? : String = "R_original",
-  kind? : String = "IssueComment",
+  node_id~ : String = "IC_original",
+  id~ : Int32 = 7,
+  subject~ : String = "I_original",
+  repository~ : String = "R_original",
+  kind~ : String = "IssueComment",
 ) -> String {
   (
     {
       "data": {
         "node": {
-          "__typename": kind.to_json(),
-          "id": node_id.to_json(),
-          "databaseId": id.to_json(),
-          "body": content.to_json(),
-          "issue": { "__typename": "Issue", "id": subject.to_json() },
+          "__typename": Json(kind),
+          "id": Json(node_id),
+          "databaseId": Json(id),
+          "body": Json(content),
+          "issue": { "__typename": "Issue", "id": Json(subject) },
           "repository": {
             "__typename": "Repository",
-            "id": repository.to_json(),
+            "id": Json(repository),
             "databaseId": 13,
             "nameWithOwner": "o/r",
           },
@@ -36,7 +36,7 @@ fn confirmation_reply(
 fn confirm_comment(
   reply : String,
   logical : String,
-  tag? : String = "sha256:" + "a".repeat(64),
+  tag~ : String = "sha256:" + "a".repeat(64),
 ) -> Result[Unit, GraphqlResponseIssue] {
   project_comment_confirmation_response(
     @utf8.encode(reply),

@@ -9,7 +9,7 @@ test "uncompleted preparation chooses its output without a second reservation or
     execution_bytes: 2000L,
   }).unwrap()
   let input = [1]
-  let prefix : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let prefix : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     500L,
@@ -20,7 +20,7 @@ test "uncompleted preparation chooses its output without a second reservation or
   spend_preparation_phase_work(work, 3).unwrap()
   assert_eq(finish_preparation_phase_work(work).unwrap(), 3)
   let original_usage = ledger_usage(ledger)
-  let next : PreparationCapacity[Array[Int], Array[String]] = continue_preparation_capacity(
+  let next : PreparationCapacity[Array[Int32], Array[String]] = continue_preparation_capacity(
     prefix, input,
   ).unwrap()
   assert_true(physical_equal(next.ledger, ledger))
@@ -34,7 +34,7 @@ test "uncompleted preparation chooses its output without a second reservation or
   )
   assert_eq(retire_preparation_capacity(prefix), Err(AlreadyTransferred))
   let duplicate : Result[
-    PreparationCapacity[Array[Int], Bool],
+    PreparationCapacity[Array[Int32], Bool],
     PreparationCapacityIssue,
   ] = continue_preparation_capacity(next, input)
   assert_true(duplicate is Err(AlreadyTransferred))
@@ -42,7 +42,7 @@ test "uncompleted preparation chooses its output without a second reservation or
   reserve_working_preparation_phase(next, input, 700L, 800L).unwrap()
   reconcile_working_preparation_phase(next, input, 500L, 600L).unwrap()
   let duplicate_after_resize : Result[
-    PreparationCapacity[Array[Int], Bool],
+    PreparationCapacity[Array[Int32], Bool],
     PreparationCapacityIssue,
   ] = continue_preparation_capacity(next, input)
   assert_true(duplicate_after_resize is Err(AlreadyTransferred))
@@ -78,7 +78,7 @@ test "preparation output continuation refuses foreign input, live work and an al
     execution_bytes: 2000L,
   }).unwrap()
   let input = [1]
-  let prefix : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let prefix : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     500L,
@@ -86,26 +86,26 @@ test "preparation output continuation refuses foreign input, live work and an al
     max_borrowers=1,
   ).unwrap()
   let foreign : Result[
-    PreparationCapacity[Array[Int], Bool],
+    PreparationCapacity[Array[Int32], Bool],
     PreparationCapacityIssue,
   ] = continue_preparation_capacity(prefix, [1])
   assert_true(foreign is Err(ForeignOriginal))
   let work = begin_preparation_phase_work(prefix, input, HeaderInspection, 10).unwrap()
   let active : Result[
-    PreparationCapacity[Array[Int], Bool],
+    PreparationCapacity[Array[Int32], Bool],
     PreparationCapacityIssue,
   ] = continue_preparation_capacity(prefix, input)
   assert_true(active is Err(WorkActive))
   finish_preparation_phase_work(work).unwrap() |> ignore
   complete_preparation_capacity(prefix, input, (), 100L, 0L).unwrap()
   let completed : Result[
-    PreparationCapacity[Array[Int], Bool],
+    PreparationCapacity[Array[Int32], Bool],
     PreparationCapacityIssue,
   ] = continue_preparation_capacity(prefix, input)
   assert_true(completed is Err(WorkActive))
   let holder = borrow_preparation_body(prefix).unwrap()
   let borrowed : Result[
-    PreparationCapacity[Array[Int], Bool],
+    PreparationCapacity[Array[Int32], Bool],
     PreparationCapacityIssue,
   ] = continue_preparation_capacity(prefix, input)
   assert_true(borrowed is Err(WorkActive))
@@ -125,7 +125,7 @@ test "preparation output continuation fences currentness reentry before consumin
     execution_bytes: 2000L,
   }).unwrap()
   let input = [1]
-  let prefix : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let prefix : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     500L,
@@ -141,7 +141,7 @@ test "preparation output continuation fences currentness reentry before consumin
       if armed.val {
         armed.val = false
         let nested : Result[
-          PreparationCapacity[Array[Int], Bool],
+          PreparationCapacity[Array[Int32], Bool],
           PreparationCapacityIssue,
         ] = continue_preparation_capacity(prefix, input)
         if nested is Err(WorkActive) {
@@ -166,7 +166,7 @@ test "preparation output continuation fences currentness reentry before consumin
     stopping: false,
     unavailable: false,
   })
-  let next : PreparationCapacity[Array[Int], Array[String]] = continue_preparation_capacity(
+  let next : PreparationCapacity[Array[Int32], Array[String]] = continue_preparation_capacity(
     prefix, input,
   ).unwrap()
   assert_eq(observed.val, 2)
@@ -187,7 +187,7 @@ test "preparation output continuation preserves the same pending debit when orig
     execution_bytes: 2000L,
   }).unwrap()
   let input = [1]
-  let prefix : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let prefix : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     500L,
@@ -212,7 +212,7 @@ test "preparation output continuation preserves the same pending debit when orig
     unavailable: false,
   })
   let refused : Result[
-    PreparationCapacity[Array[Int], Array[String]],
+    PreparationCapacity[Array[Int32], Array[String]],
     PreparationCapacityIssue,
   ] = continue_preparation_capacity(prefix, input)
   assert_true(refused is Err(Resource(ChildFundingUnavailable)))
@@ -240,7 +240,7 @@ test "stopping refuses output selection without losing original cleanup" {
     execution_bytes: 2000L,
   }).unwrap()
   let input = [1]
-  let prefix : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let prefix : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     500L,
@@ -265,7 +265,7 @@ test "stopping refuses output selection without losing original cleanup" {
     unavailable: false,
   })
   let refused : Result[
-    PreparationCapacity[Array[Int], Bool],
+    PreparationCapacity[Array[Int32], Bool],
     PreparationCapacityIssue,
   ] = continue_preparation_capacity(prefix, input)
   assert_true(refused is Err(Resource(ClosedReservation)))
@@ -286,7 +286,7 @@ test "output continuation invokes original current once before its callback-free
     execution_bytes: 2000L,
   }).unwrap()
   let input = [1]
-  let prefix : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let prefix : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     500L,
@@ -314,7 +314,7 @@ test "output continuation invokes original current once before its callback-free
     stopping: false,
     unavailable: false,
   })
-  let next : PreparationCapacity[Array[Int], Bool] = continue_preparation_capacity(
+  let next : PreparationCapacity[Array[Int32], Bool] = continue_preparation_capacity(
     prefix, input,
   ).unwrap()
   assert_eq(calls.val, 1)
@@ -337,7 +337,7 @@ test "public preparation continuation refuses census closure during its original
   let bootstrap = reserve_capacity(ledger, 100L, 1L).unwrap()
   begin_original_ledger_inventory(ledger, bootstrap, 1, 0, 0).unwrap() |> ignore
   let input = [1]
-  let owner : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     500L,
@@ -372,7 +372,7 @@ test "public preparation continuation refuses census closure during its original
   })
   let before = ledger_usage(ledger)
   let selected : Result[
-    PreparationCapacity[Array[Int], Bool],
+    PreparationCapacity[Array[Int32], Bool],
     PreparationCapacityIssue,
   ] = continue_preparation_capacity(owner, input)
   assert_true(closed.val)

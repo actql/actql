@@ -63,7 +63,7 @@ pub fn native_host_attempt(
 #export_name("nativeHostSql")
 pub fn native_host_sql(
   run : NativeNodeRun,
-  kind : Int,
+  kind : Int32,
 ) -> String raise NodeHostFailure {
   let scan = @acquisition_host.native_host_scan(run.host)
   match kind {
@@ -78,7 +78,7 @@ pub fn native_host_sql(
 #export_name("nativeHostParameter")
 pub fn native_host_parameter(
   run : NativeNodeRun,
-  index : Int,
+  index : Int32,
 ) -> String raise NodeHostFailure {
   let scan = @acquisition_host.native_host_scan(run.host)
   let parameter = if index == 2 {
@@ -127,7 +127,7 @@ fn transport_fields(
 #export_name("nativeHostMetadata")
 pub fn native_host_metadata(
   run : NativeNodeRun,
-  rows : Int,
+  rows : Int32,
   fields : String,
   data : String,
 ) -> Unit raise NodeHostFailure {
@@ -169,7 +169,7 @@ pub fn native_host_begin(
 #export_name("nativeHostAccept")
 pub fn native_host_accept(
   run : NativeNodeRun,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Unit raise NodeHostFailure {
   match
@@ -296,7 +296,7 @@ pub fn native_host_document(
 #export_name("nativeHostReceiptDocument")
 pub fn native_host_receipt_document(
   observation : @duckdb_query.DuckDBNativeObservation,
-  index : Int,
+  index : Int32,
 ) -> String raise NodeHostFailure {
   guard @duckdb_query.duckdb_native_observation_receipt_at(observation, index)
     is Some((document, _)) else {
@@ -309,7 +309,7 @@ pub fn native_host_receipt_document(
 #export_name("nativeHostRecordDocument")
 pub fn native_host_record_document(
   observation : @duckdb_query.DuckDBNativeObservation,
-  index : Int,
+  index : Int32,
 ) -> String raise NodeHostFailure {
   guard @duckdb_query.duckdb_native_observation_record_at(observation, index)
     is Some((document, _)) else {
@@ -324,7 +324,7 @@ pub fn native_host_record_document(
 #export_name("nativeHostMeasurementUsage")
 pub fn native_host_measurement_usage(
   observation : @duckdb_query.DuckDBNativeObservation,
-) -> Array[Int] {
+) -> FixedArray[Int32] {
   let (work, bytes, nodes) = @duckdb_query.duckdb_native_observation_measurement_usage(
     observation,
   )
@@ -336,7 +336,7 @@ pub fn native_host_measurement_usage(
 #export_name("nativeHostComparisonUsage")
 pub fn native_host_comparison_usage(
   observation : @duckdb_query.DuckDBNativeObservation,
-) -> Array[String] {
+) -> FixedArray[String] {
   let usage = @duckdb_query.duckdb_native_observation_demand_usage(observation)
   [
     usage.rows.to_string(),

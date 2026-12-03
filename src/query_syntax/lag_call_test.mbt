@@ -1,6 +1,6 @@
 ///|
 test "P2 Lag named call retains field output and scalar roles" {
-  let call = parse_sga_call(
+  let call = @query_syntax.parse_sga_call(
     "lag(partition_by: [r.bucket, r.bucket], order_by: [{r.amount: 'desc'}, {field: id, DIR: 'asc', NULLS: 'last'}], field: r.amount, output: `SELECT`, offset: @p)",
     query_limits(),
   ).unwrap()
@@ -29,6 +29,9 @@ test "P2 Lag rejects retired String references and bare reserved output names" {
       "lag(partition_by: [], order_by: [{id: 'asc'}], field: amount, output: SELECT)",
       "lag(partition_by: [], order_by: [{id: 'asc'}], field: amount, output: NULL)",
     ] {
-    assert_true(parse_sga_call(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_sga_call(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

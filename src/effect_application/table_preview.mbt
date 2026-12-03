@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TablePreviewIssue {
   InvalidMember
   NotWholeOperation
@@ -9,7 +10,7 @@ pub(all) enum TablePreviewIssue {
   ForeignState
   ForeignScope
   ForeignKey
-} derive(Eq, Debug)
+}
 
 ///|
 /// A Table member uses one existing Effect item slot for the complete operation,
@@ -19,7 +20,7 @@ pub(all) enum TablePreviewIssue {
 pub fn check_table_operation_preview(
   operation : TableOperation,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scope : LogicalRequestScope,
 ) -> Result[Unit, TablePreviewIssue] {
   if @publication.effect_preview_member_kind(preview, member_index) !=

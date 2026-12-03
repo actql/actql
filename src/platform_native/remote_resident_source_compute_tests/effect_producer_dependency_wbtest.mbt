@@ -6,8 +6,8 @@
 fn producer_dependency_observation(
   materials : @host.ClientEffectRunMaterials,
   source : @host.ClientEffectAcquiredEvidence,
-  started_at? : String = "2026-10-09T01:00:00.000Z",
-  completed_at? : String = "2026-10-09T01:00:01.000Z",
+  started_at~ : String = "2026-10-09T01:00:00.000Z",
+  completed_at~ : String = "2026-10-09T01:00:01.000Z",
 ) -> (@publication.RunEvidenceValue, @publication.PublicationContract) {
   let template = @host.client_effect_compilation_template(materials.compilation)
   let observed = @host.client_effect_acquired_observation(source)

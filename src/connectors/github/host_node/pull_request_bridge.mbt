@@ -2,10 +2,9 @@
 // original Credential membership, accounting and cleanup stay at the Site.
 
 ///|
-#export_name("githubPullRequestsRequestJson")
 pub fn github_pull_requests_request_json(
   node_id : String,
-  first : Int,
+  first : Int32,
   has_after : Bool,
   after : String,
   state : String,
@@ -22,7 +21,7 @@ pub fn github_pull_requests_request_json(
       },
       { state, labels, },
     ) {
-    Ok(body) => { "body": body.to_json() }
+    Ok(body) => { "body": Json(body) }
     Err(issue) => {
       let name = match issue {
         InvalidNodeId => "InvalidNodeId"
@@ -32,7 +31,7 @@ pub fn github_pull_requests_request_json(
         InvalidLabel => "InvalidLabel"
         InvalidSince => "InvalidSince"
       }
-      { "refused": name.to_json() }
+      { "refused": Json(name) }
     }
   }
   value.stringify()
@@ -42,11 +41,11 @@ pub fn github_pull_requests_request_json(
 #export_name("githubPullRequestPageReadBegin")
 pub fn github_pull_request_page_read_begin(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_pages : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_pages : Int32,
   expected_node_id : String,
   expected_database_id : Double,
   expected_name_with_owner : String,
@@ -65,7 +64,7 @@ pub fn github_pull_request_page_read_begin(
 #export_name("githubPullRequestPageReadNextRequestJson")
 pub fn github_pull_request_page_read_next_request_json(
   read : @catalog.PullRequestPageRead,
-  first : Int,
+  first : Int32,
 ) -> Result[String, @catalog.GraphqlResponseIssue] {
   @catalog.pull_request_page_read_next_request(read, first).map(request => {
     ({ "body": optional_text(request) } : Json).stringify()
@@ -86,26 +85,26 @@ fn pull_request_row_json(row : @catalog.PullRequestRow) -> Json {
   let common = row.common
   let native = row.native
   {
-    "number": common.number.to_string().to_json(),
-    "node_id": common.node_id.to_json(),
-    "title": common.title.to_json(),
-    "state": common.state.to_json(),
+    "number": Json(common.number.to_string()),
+    "node_id": Json(common.node_id),
+    "title": Json(common.title),
+    "state": Json(common.state),
     "state_reason": optional_text(common.state_reason),
     "body": optional_text(common.body),
     "author": optional_text(common.author),
-    "assignees": common.assignees.to_json(),
-    "labels": common.labels.to_json(),
-    "url": common.url.to_json(),
-    "comments": common.comments.to_string().to_json(),
+    "assignees": Json(common.assignees),
+    "labels": Json(common.labels),
+    "url": Json(common.url),
+    "comments": Json(common.comments.to_string()),
     "milestone": optional_text(common.milestone),
-    "created_at": common.created_at.to_json(),
-    "updated_at": common.updated_at.to_json(),
+    "created_at": Json(common.created_at),
+    "updated_at": Json(common.updated_at),
     "closed_at": optional_text(common.closed_at),
-    "base": native.base.to_json(),
-    "head": native.head.to_json(),
-    "draft": native.draft.to_json(),
+    "base": Json(native.base),
+    "head": Json(native.head),
+    "draft": Json(native.draft),
     "mergeable": match native.mergeable {
-      Some(value) => value.to_json()
+      Some(value) => Json(value)
       None => Json::null()
     },
     "merged_at": optional_text(native.merged_at),
@@ -122,8 +121,8 @@ pub fn github_pull_request_page_read_finish_json(
   @catalog.pull_request_page_read_finish(read).map(page => {
     (
       {
-        "rows": page.rows.map(pull_request_row_json).to_json(),
-        "hasNextPage": page.has_next_page.to_json(),
+        "rows": Json(page.rows.map(pull_request_row_json)),
+        "hasNextPage": Json(page.has_next_page),
         "endCursor": optional_text(page.end_cursor),
         "repository": graphql_repository_json(page.repository),
       } : Json).stringify()
@@ -136,4 +135,25 @@ pub fn github_pull_request_page_read_close(
   read : @catalog.PullRequestPageRead,
 ) -> Unit {
   @catalog.pull_request_page_read_close(read)
+}
+
+///|
+#export_name("githubPullRequestsRequestJson")
+pub fn github_pull_requests_request_json__js(
+  js_arg_0 : String,
+  js_arg_1 : Int32,
+  js_arg_2 : Bool,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : FixedArray[String],
+) -> String {
+  let js_boundary_export_result = github_pull_requests_request_json(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
+  js_boundary_export_result
 }

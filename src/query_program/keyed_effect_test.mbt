@@ -1,22 +1,28 @@
 ///|
-fn keyed_record_publication(mode : String) -> UpdateTargetPublication {
+fn keyed_record_publication(
+  mode : String,
+) -> @query_program.UpdateTargetPublication {
   let environment = keyed_record_environment(mode)
   let mappings = @environment.check_mapping_contract_shapes(
     @check.checking_environment_wire(environment),
     { max_bytes: 30000, max_nodes: 4000, max_depth: 100, max_members: 100, },
     1000,
   ).unwrap()
-  bind_update_target_publication(mappings, [update_target_alias()], 1000).unwrap()
+  @query_program.bind_update_target_publication(
+    mappings,
+    [update_target_alias()],
+    1000,
+  ).unwrap()
 }
 
 ///|
 fn keyed_record_program(
   text : String,
-  mode? : String = "all",
+  mode~ : String = "all",
 ) -> @program.Program raise {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   match
-    compile(
+    @query_program.compile(
       query,
       short_command_context(),
       construction_limits(),
@@ -81,7 +87,7 @@ test "keyed operation selection uses complete original Mapping rules rather than
     ] {
     let publication = keyed_record_publication(mode)
     assert_eq(
-      resolve_update_target_binding(
+      @query_program.resolve_update_target_binding(
         publication,
         update_target_alias().name,
         None,
@@ -89,7 +95,7 @@ test "keyed operation selection uses complete original Mapping rules rather than
       ).unwrap_err(),
       UnresolvedMapping,
     )
-    let selected = resolve_keyed_effect_target_binding(
+    let selected = @query_program.resolve_keyed_effect_target_binding(
       publication,
       kind,
       update_target_alias().name,
@@ -97,20 +103,20 @@ test "keyed operation selection uses complete original Mapping rules rather than
       1000,
     ).unwrap()
     assert_eq(
-      resolved_update_target(selected),
+      @query_program.resolved_update_target(selected),
       ("connector://crm/account", "mapping:crm.account.v1"),
     )
-    let concrete = resolve_concrete_keyed_effect_target_binding(
+    let concrete = @query_program.resolve_concrete_keyed_effect_target_binding(
       publication, kind, "connector://crm/account", "mapping:crm.account.v1", 1000,
     ).unwrap()
     assert_eq(
-      resolved_update_target_identity(selected),
-      resolved_update_target_identity(concrete),
+      @query_program.resolved_update_target_identity(selected),
+      @query_program.resolved_update_target_identity(concrete),
     )
   }
   for kind in [@query.KeyedEffectKind::Upsert, Delete] {
     assert_eq(
-      resolve_keyed_effect_target_binding(
+      @query_program.resolve_keyed_effect_target_binding(
         keyed_record_publication("update-only"),
         kind,
         update_target_alias().name,
@@ -120,7 +126,7 @@ test "keyed operation selection uses complete original Mapping rules rather than
       UnresolvedMapping,
     )
     assert_eq(
-      resolve_keyed_effect_target_binding(
+      @query_program.resolve_keyed_effect_target_binding(
         keyed_record_publication("all"),
         kind,
         update_target_alias().name,
@@ -136,7 +142,7 @@ test "keyed operation selection uses complete original Mapping rules rather than
 test "keyed Mapping ambiguity keeps differently permissioned candidates and exact explicit selection" {
   let publication = keyed_record_publication("ambiguous")
   assert_eq(
-    resolve_keyed_effect_target_binding(
+    @query_program.resolve_keyed_effect_target_binding(
       publication,
       Upsert,
       update_target_alias().name,
@@ -146,17 +152,17 @@ test "keyed Mapping ambiguity keeps differently permissioned candidates and exac
     AmbiguousMapping,
   )
   for mapping in ["mapping:crm.account.v1", "mapping:crm.account.other.v1"] {
-    let selected = resolve_keyed_effect_target_binding(
+    let selected = @query_program.resolve_keyed_effect_target_binding(
       publication,
       Upsert,
       update_target_alias().name,
       Some({ value: mapping, quoted: true, }),
       1000,
     ).unwrap()
-    assert_eq(resolved_update_target(selected).1, mapping)
+    assert_eq(@query_program.resolved_update_target(selected).1, mapping)
   }
   assert_eq(
-    resolve_keyed_effect_target_binding(
+    @query_program.resolve_keyed_effect_target_binding(
       keyed_record_publication("foreign"),
       Delete,
       update_target_alias().name,
@@ -255,11 +261,15 @@ test "keyed static selection precedes expression lowering and never infers an in
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, short_command_context(), construction_limits())
+    @query_program.compile(
+      query,
+      short_command_context(),
+      construction_limits(),
+    )
     is Err(UpdateTargetBinding(UnresolvedTarget)),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       short_command_context(),
       construction_limits(),
@@ -272,7 +282,7 @@ test "keyed static selection precedes expression lowering and never infers an in
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       duplicate,
       short_command_context(),
       construction_limits(),

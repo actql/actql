@@ -3,7 +3,7 @@ test "checked sort selection reads every layout with identical output and budget
   let owner = sort_seed(",{\"sort\":[{\"id\":\"asc\"}]}")
   let captured = capture_values(owner, 0, max_rows=3, run_limits().input_values).unwrap()
   let kernel = row_kernel(owner, 1)
-  let mut baseline : (Int, Int)? = None
+  let mut baseline : (Int32, Int32)? = None
   for candidate in [RowLayout, ValueColumns, TypedColumns] {
     let input = layout_relation(captured, candidate)
     let control = { remaining: 100000, max_frames: 100, }
@@ -69,7 +69,7 @@ test "checked dedupe and distinct selection preserve payload without row materia
   )
   let captured = capture_values(owner, 0, max_rows=4, run_limits().input_values).unwrap()
   let kernel = row_kernel(owner, 1)
-  let mut baseline : (Int, Int)? = None
+  let mut baseline : (Int32, Int32)? = None
   for candidate in [RowLayout, ValueColumns, TypedColumns] {
     let input = layout_relation(captured, candidate)
     let control = { remaining: 100000, max_frames: 100, }

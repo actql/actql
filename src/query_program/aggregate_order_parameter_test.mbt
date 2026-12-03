@@ -67,7 +67,7 @@ test "aggregate parameter ORDER lowers the original scalar and object receiver" 
       "SELECT STRING_AGG(name, '|' ORDER BY @key DESC NULLS LAST, id) AS names FROM objects",
       "FROM objects |> AGGREGATE STRING_AGG(name, '|' ORDER BY (@`KEY`) DESC NULLS LAST, id) AS names",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..aggregate_property_order_context(),
@@ -88,7 +88,7 @@ test "aggregate parameter ORDER lowers the original scalar and object receiver" 
       "SELECT STRING_AGG(name, '|' ORDER BY @cfg.rank DESC NULLS LAST, id) AS names FROM objects",
       "FROM objects |> AGGREGATE STRING_AGG(name, '|' ORDER BY ((@`CFG`)).`rank` DESC NULLS LAST, id) AS names",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..aggregate_property_order_context(),
@@ -115,7 +115,7 @@ test "aggregate parameter order leaves invalid bindings and members to the commo
     ", id) AS names FROM objects"
   }
   for key in ["@absent", "@cfg.missing", "@key.rank", "@cfg"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source(key), syntax_limits()).unwrap(),
       context,
       construction_limits(),
@@ -133,7 +133,7 @@ test "aggregate parameter order leaves invalid bindings and members to the commo
       msg=key,
     )
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(source("@key"), syntax_limits()).unwrap(),
     context,
     construction_limits(),
@@ -177,7 +177,7 @@ test "aggregate parameter order preserves DISTINCT scope and numeric ordinal ref
       "SELECT STRING_AGG(name, '|' ORDER BY 1) AS names FROM objects", "SELECT STRING_AGG(name, '|' ORDER BY @key + 1) AS names FROM objects",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         context,
         construction_limits(),
@@ -191,7 +191,7 @@ test "aggregate parameter order preserves DISTINCT scope and numeric ordinal ref
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       {
         ..context,
@@ -206,7 +206,10 @@ test "aggregate parameter order preserves DISTINCT scope and numeric ordinal ref
     is Err(InvalidContext),
   )
   assert_true(
-    compile(query, context, { ..construction_limits(), max_expression_work: 1, })
+    @query_program.compile(query, context, {
+      ..construction_limits(),
+      max_expression_work: 1,
+    })
     is Err(Expression({ issue: WorkLimit, .. })),
   )
 }
@@ -241,7 +244,7 @@ test "aggregate parameter order preserves DISTINCT argument identity across para
       "SELECT STRING_AGG(DISTINCT @label, '|' ORDER BY @LABEL) AS names FROM objects",
       "FROM objects |> AGGREGATE STRING_AGG(DISTINCT @`LABEL`, '|' ORDER BY (@label)) AS names",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..aggregate_property_order_context(),

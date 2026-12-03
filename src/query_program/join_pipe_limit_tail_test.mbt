@@ -69,7 +69,7 @@ test "JOIN Pipe consecutive LIMIT preserves each independent take" {
       "SELECT t.x AS id, t.y AS amount FROM t JOIN r ON t.x = r.k MAX_OUTPUT_ROWS 10 ORDER BY id LIMIT 1 OFFSET 1 |> LIMIT 1",
     ] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -94,7 +94,7 @@ test "JOIN Pipe WHERE and projection consume the already limited output" {
     is Checked(_),
   )
   let actual = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         join_pipe_limit_tail_source() + " |> WHERE id = 2 |> SELECT id",
         syntax_limits(),
@@ -113,7 +113,7 @@ test "JOIN Pipe WHERE and projection consume the already limited output" {
 ///|
 test "JOIN Pipe limited output does not restore SELECT input ranges" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         join_pipe_limit_tail_source() + " |> WHERE t.x = 2 |> SELECT id",
         syntax_limits(),
@@ -133,7 +133,7 @@ test "JOIN Pipe pure continuation works through the public script lowerer" {
       join_pipe_limit_tail_source() + " |> WHERE id = 2 |> SELECT id",
       "SELECT t.x AS id, t.y AS amount FROM t JOIN r ON t.x = r.k MAX_OUTPUT_ROWS 10 |> ORDER BY id |> LIMIT 1 OFFSET 1 |> LIMIT 1",
     ] {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

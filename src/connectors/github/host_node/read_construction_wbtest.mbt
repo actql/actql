@@ -99,14 +99,21 @@ test "GitHub Source backs initial requests then grows only actual native respons
 
 ///|
 test "GitHub Source quotes outer cursor history and bounded failure aliases" {
+  let response_bytes = 512
   let quote = github_source_read_prefix_construction_capacity(
-    4000000, 400000, 32, 100, 10, 100, 512, 16384, 10,
+    4000000, 400000, 32, 100, 10, 100, response_bytes, 16384, 10,
   ).unwrap()
   // The previous exact 10-response quote already includes both map headers
   // and the cursor keys. Add the native 1H1R wrapper and two escape entries:
   // 24 + 2 * (4H11R13W), or 536 bytes on both axes.
   assert_eq(@execution.execution_capacity_retained_bytes(quote), 26235072L)
-  assert_eq(@execution.execution_capacity_execution_bytes(quote), 66270324L)
+  // Only the current response's indexed nodes own a path-depth word. The
+  // response byte count bounds those nodes and the shared tariff is 8B/word.
+  let indexed_depth_bytes = 8L * response_bytes.to_int64()
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(quote),
+    66270324L + indexed_depth_bytes,
+  )
 }
 
 ///|

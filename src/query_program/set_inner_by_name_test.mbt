@@ -30,7 +30,11 @@ test "INNER BY NAME root CTE and Pipe preserve common names and ON spelling" {
       "WITH chosen AS (SELECT id, amount FROM orders INNER UNION ALL BY NAME SELECT id, 20 AS extra FROM orders) SELECT id FROM chosen ORDER BY id",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let actual = compile(query, values_context(), construction_limits()).unwrap()
+    let actual = @query_program.compile(
+      query,
+      values_context(),
+      construction_limits(),
+    ).unwrap()
     match
       @check.check_parsed(actual, check_environment(), None, check_limits()) {
       Checked(_) => ()
@@ -43,7 +47,7 @@ test "INNER BY NAME root CTE and Pipe preserve common names and ON spelling" {
 ///|
 test "SQL INNER chain omits globally absent columns before comparing set types" {
   let sql = "SELECT 1 AS x, 2 AS ignored INNER UNION ALL BY NAME SELECT 3 AS x, 'text' AS ignored INNER UNION ALL BY NAME SELECT 4 AS x"
-  let root = compile(
+  let root = @query_program.compile(
     @query.parse_query(sql, syntax_limits()).unwrap(),
     values_context(),
     construction_limits(),
@@ -74,7 +78,7 @@ test "INNER BY NAME rejects empty common names and missing listed columns" {
       "SELECT id, amount FROM orders INNER UNION ALL BY NAME ON (id, ID) SELECT id, amount FROM orders",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),

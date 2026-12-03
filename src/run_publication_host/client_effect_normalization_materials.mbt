@@ -26,8 +26,8 @@ pub fn issue_prepared_client_effect_normalization_materials(
   allowed : ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   original : ClientEffectNormalization,
-  request? : ClientRequestIdentity? = None,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
+  request~ : ClientRequestIdentity? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[
   ClientEffectIssuedNormalizationMaterials,
   ClientEffectRunMaterialsIssue,

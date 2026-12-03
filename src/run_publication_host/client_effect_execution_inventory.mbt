@@ -57,7 +57,7 @@ pub fn prepare_client_effect_publication_inventory(
 /// This neither issues a payload nor permits publication before Effect settles.
 pub fn issue_client_effect_result_schema(
   value : ClientEffectCompilation,
-  result : Int,
+  result : Int32,
   limits : @execution.RelationSchemaIdentityLimits,
 ) -> Result[@execution.RelationSchemaIdentity, ClientTaskOutputSchemaIssue] {
   issue_prepared_client_result_schema(value.compiled.owner, result, limits)
@@ -67,8 +67,8 @@ pub fn issue_client_effect_result_schema(
 /// Catalog evidence is not a Source read grant and cannot authorize an Effect.
 pub fn client_effect_source_evidence_facts(
   value : ClientEffectCompilation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> @planning.QuerySourceEvidenceFacts? {
   prepared_client_source_evidence_facts(
     value.compiled.owner,

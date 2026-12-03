@@ -22,9 +22,9 @@ pub fn prepare_client_retained_input_cleanup(
   consumer_evidence : @remote.RemoteExecutionEvidence,
   consumer_subject : @remote.RemoteManagedOutputSubject,
   consumer_measurement : @remote.RemoteManagedOutputMeasurement,
-  max_binding_bytes : Int,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_binding_bytes : Int32,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue] {
   if @remote.verify_remote_completed_cleanup_observation(

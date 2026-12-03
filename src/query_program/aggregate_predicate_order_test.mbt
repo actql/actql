@@ -11,7 +11,7 @@ test "aggregate predicate order retains an independently checked complete Progra
     _ => fail("the independent Boolean order Program must be closed")
   }
   let actual = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY payload.score IS NULL NULLS LAST, id) AS names FROM objects",
         syntax_limits(),
@@ -83,7 +83,7 @@ test "aggregate Boolean keys preserve scope and per-call filters" {
     "SELECT STRING_AGG(IF(id / (id - id) = 0, name, name), '|' WHERE FALSE ORDER BY payload.score IS NULL, id) AS names FROM objects",
   )
   assert_true(semantic(masked).contains("\"filter\":{\"literal\":false}"))
-  assert_eq(semantic(masked).split("\"derive\":").length(), 2)
+  assert_eq(semantic(masked).split("\"derive\":").count(), 2)
 }
 
 ///|
@@ -93,7 +93,7 @@ test "aggregate Boolean keys keep demanded failures and DISTINCT restrictions" {
       "id / 0 > 1", "(id + 1) IS NULL", "NOT (CAST(name AS FLOAT64) > 0)", "IF(FALSE, id / 0, id) = 1",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT STRING_AGG(name, '|' WHERE FALSE ORDER BY " +
           key +
@@ -108,7 +108,7 @@ test "aggregate Boolean keys keep demanded failures and DISTINCT restrictions" {
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(DISTINCT name, '|' ORDER BY payload.score IS NULL, id) AS names FROM objects",
         syntax_limits(),
@@ -119,7 +119,7 @@ test "aggregate Boolean keys keep demanded failures and DISTINCT restrictions" {
     is Err(UnsupportedAggregate),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM objects AS old |> AS `current` |> AGGREGATE STRING_AGG(name, '|' ORDER BY old.payload.score IS NULL, id) AS names",
         syntax_limits(),
@@ -130,7 +130,7 @@ test "aggregate Boolean keys keep demanded failures and DISTINCT restrictions" {
     is Err(Expression({ issue: @expression.UnknownReference, .. })),
   )
   for key in ["id AND TRUE", "payload.missing IS NULL"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT STRING_AGG(name, '|' ORDER BY " +
         key +

@@ -37,7 +37,7 @@ fn result_artifact_provenance(
 /// bounds are not physical funding; the caller retains its actual input loan.
 pub fn result_artifact_provenance_count(
   artifact : PublicationContract,
-) -> Result[Int, DeliveryIssuanceIssue] {
+) -> Result[Int32, DeliveryIssuanceIssue] {
   result_artifact_provenance(artifact).map(value => @json.array_count(value))
 }
 
@@ -47,7 +47,7 @@ pub fn result_artifact_provenance_count(
 /// a substituted body, empty dependency, or completion/authorization result.
 pub fn result_artifact_provenance_at(
   artifact : PublicationContract,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Result[String, DeliveryIssuanceIssue] {
   let provenance = match result_artifact_provenance(artifact) {
     Ok(value) => value

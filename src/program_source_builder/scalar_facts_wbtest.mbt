@@ -1,5 +1,9 @@
 ///|
-fn scalar_fact_builder(input : Int, per_text : Int, total : Int) -> Builder {
+fn scalar_fact_builder(
+  input : Int32,
+  per_text : Int32,
+  total : Int32,
+) -> Builder {
   create(@origin.document("", input).unwrap(), {
     source: { max_input_bytes: input, max_nodes: 20, max_depth: 4, },
     tree: {
@@ -18,10 +22,10 @@ fn scalar_fact_builder(input : Int, per_text : Int, total : Int) -> Builder {
 fn previous_normalized_scalar(
   builder : Builder,
   text : String,
-  remaining : Int,
+  remaining : Int32,
   identifier : Bool,
-  admit : (String, Int) -> Result[Int, @scalar.Utf8AdmissionIssue],
-) -> (String, Int) raise Failure {
+  admit : (String, Int32) -> Result[Int32, @scalar.Utf8AdmissionIssue],
+) -> (String, Int32) raise Failure {
   let allowance = builder.limits.tree.max_string_bytes.min(remaining)
   match admit(text, builder.limits.source.max_input_bytes.max(allowance)) {
     Err(@scalar.MalformedUtf16(_)) => raise Failure(InvalidScalar)
@@ -46,11 +50,11 @@ fn previous_normalized_scalar(
 fn scalar_fact_result(
   builder : Builder,
   text : String,
-  remaining : Int,
+  remaining : Int32,
   identifier : Bool,
   previous : Bool,
-  admit : (String, Int) -> Result[Int, @scalar.Utf8AdmissionIssue],
-) -> Result[(String, Int), Issue] {
+  admit : (String, Int32) -> Result[Int32, @scalar.Utf8AdmissionIssue],
+) -> Result[(String, Int32), Issue] {
   Ok(
     if previous {
       previous_normalized_scalar(builder, text, remaining, identifier, admit)

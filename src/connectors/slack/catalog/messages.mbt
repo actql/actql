@@ -1,15 +1,16 @@
 ///|
 pub(all) struct SlackMessagePageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_cursor_bytes : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_cursor_bytes : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SlackMessagePageIssue {
   InvalidLimits
   BudgetExceeded
@@ -22,7 +23,7 @@ pub(all) enum SlackMessagePageIssue {
   HistoryUnavailable
   ForeignRepliesRequest
   InconsistentThread
-} derive(Eq, Debug)
+}
 
 ///|
 // One original bounded vendor page, not a complete history/thread selection,
@@ -126,7 +127,7 @@ fn message_integer(
   bytes : Bytes,
   cell : @decode.Cursor,
   name : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@admitted.Value, SlackMessagePageIssue] {
   // The same existing Catalog helper reads the retained numeric-token span;
   // the JSON parser's Number placeholder never supplies an exact count.
@@ -140,7 +141,7 @@ fn message_integer(
 ///|
 fn message_users(
   cell : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@admitted.Value, SlackMessagePageIssue] {
   guard @decode.array_length(cell) is Some(count) else {
     return Err(InvalidCell("reactions.users"))
@@ -162,7 +163,7 @@ fn message_users(
 fn message_reactions(
   bytes : Bytes,
   cell : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@admitted.Value, SlackMessagePageIssue] {
   guard @decode.array_length(cell) is Some(count) else {
     return Err(InvalidCell("reactions"))
@@ -206,7 +207,7 @@ fn message_reactions(
 ///|
 fn message_files(
   cell : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@admitted.Value, SlackMessagePageIssue] {
   guard @decode.array_length(cell) is Some(count) else {
     return Err(InvalidCell("files"))
@@ -230,7 +231,7 @@ fn message_files(
 ///|
 fn message_runtime_text(
   text : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@admitted.Value, SlackMessagePageIssue] {
   match @admitted.text_value(text, max_bytes) {
     Some(value) => Ok(value)
@@ -245,8 +246,8 @@ fn message_runtime_cell(
   name : String,
   channel : String,
   ts : String,
-  max_bytes : Int,
-  max_text_bytes : Int,
+  max_bytes : Int32,
+  max_text_bytes : Int32,
   original_history : SlackMessageHistoryRequest?,
 ) -> Result[@admitted.Value, SlackMessagePageIssue] {
   match name {
@@ -549,7 +550,7 @@ pub fn slack_message_page_ids(page : SlackMessagePage) -> Array[String] {
 }
 
 ///|
-pub fn slack_message_page_row_count(page : SlackMessagePage) -> Int {
+pub fn slack_message_page_row_count(page : SlackMessagePage) -> Int32 {
   page.rows.length()
 }
 
@@ -557,9 +558,26 @@ pub fn slack_message_page_row_count(page : SlackMessagePage) -> Int {
 pub fn slack_message_page_rows_wire(
   page : SlackMessagePage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, SlackMessagePageIssue] {
+  slack_message_page_rows_wire_view(
+    page,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn slack_message_page_rows_wire_view(
+  page : SlackMessagePage,
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SlackMessagePageIssue] {
   message_rows_wire(page.rows, names, max_bytes, max_nodes, max_depth)
 }
@@ -567,16 +585,16 @@ pub fn slack_message_page_rows_wire(
 ///|
 fn message_rows_wire(
   rows : Array[Array[@admitted.CheckedValue]],
-  names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SlackMessagePageIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let columns = slack_message_column_names()
-  let selected : Array[(String, Int)] = []
+  let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
       return Err(InvalidSelection(name))
@@ -622,9 +640,9 @@ pub fn slack_message_facts_wire() -> String {
 
 ///|
 pub fn slack_message_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SlackMessagePageIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

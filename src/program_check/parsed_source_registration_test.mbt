@@ -1,9 +1,9 @@
 ///|
 fn registration_registry_fixture(
-  route : Int,
-  generated? : Bool = false,
-  slots? : Int? = None,
-) -> (@program_check.ParsedCheckRegistry, @syntax.Program, @stages.Source) {
+  route : Int32,
+  generated~ : Bool = false,
+  slots~ : Int32? = None,
+) -> (@program_check.ParsedCheckRegistry, @syntax.Program, @stages.Source) raise {
   let (text, program, environment, evidence, limits) = public_input_fixture(
     generated~,
   )
@@ -47,7 +47,7 @@ fn registration_registry_fixture(
         } else {
           limits.compilation.artifacts.depth
         },
-      }).unwrap(),
+      }),
     )
   }
   let input = @program_check.prepare_parsed_check_input(
@@ -57,7 +57,7 @@ fn registration_registry_fixture(
     evidence,
     limits,
     source_catalog=catalog,
-  ).unwrap()
+  )
   let prelude = @program_check.observe_parsed_check_prelude(input).0.unwrap()
   let input = @program_check.prepare_parsed_catalog_input(prelude).unwrap()
   let original = @program_check.observe_parsed_check_registry(input).0.unwrap()
@@ -113,7 +113,7 @@ test "retained Context entrance feeds the original registered-source checker wit
   )
   let original = @program_check.begin_parsed_source_registration(
     registry, source,
-  ).unwrap()
+  )
   let read = @program_check.parsed_source_registration_read(original)
   complete_original_registration(read)
   let geometry = @program_check.observe_parsed_source_context_input_geometry(
@@ -125,10 +125,10 @@ test "retained Context entrance feeds the original registered-source checker wit
       geometry,
     ),
   )
-  let context = @program_check.prepare_parsed_source_context_input(original).unwrap()
+  let context = @program_check.prepare_parsed_source_context_input(original)
   assert_true(
     physical_equal(
-      @program_check.prepare_parsed_source_context_input(original).unwrap(),
+      @program_check.prepare_parsed_source_context_input(original),
       context,
     ),
   )
@@ -139,7 +139,7 @@ test "retained Context entrance feeds the original registered-source checker wit
   assert_true(entry_work > 0)
   assert_eq(@context.source_registration_phase(read), RegistrationTransferred)
   let checked = public_checked(
-    @program_check.finish_parsed_source_registration(original).unwrap(),
+    @program_check.finish_parsed_source_registration(original),
   )
   assert_true(
     physical_equal(@program_check.checked_source_program(checked), program),
@@ -159,11 +159,15 @@ test "retained Context entrance feeds the original registered-source checker wit
   )
   assert_eq(@context.sourceview_context_input_work(context), entry_work)
   assert_true(
-    @program_check.finish_parsed_source_registration(original)
+    (Ok(@program_check.finish_parsed_source_registration(original)) catch {
+      issue => Err(issue)
+    })
     is Err(Unavailable),
   )
   assert_true(
-    @program_check.prepare_parsed_source_context_input(original)
+    (Ok(@program_check.prepare_parsed_source_context_input(original)) catch {
+      issue => Err(issue)
+    })
     is Err(Unavailable),
   )
 }
@@ -178,7 +182,7 @@ test "retained Source registration reaches the original checker with Local and g
       )
       let prepared = @program_check.begin_parsed_source_registration(
         registry, source,
-      ).unwrap()
+      )
       let read = @program_check.parsed_source_registration_read(prepared)
       assert_true(
         physical_equal(
@@ -191,7 +195,9 @@ test "retained Source registration reaches the original checker with Local and g
         is Err(AlreadyConsumed),
       )
       assert_true(
-        @program_check.begin_parsed_source_registration(registry, source)
+        (Ok(@program_check.begin_parsed_source_registration(registry, source)) catch {
+          issue => Err(issue)
+        })
         is Err(RegistryUnavailable),
       )
       complete_original_registration(read)
@@ -202,7 +208,7 @@ test "retained Source registration reaches the original checker with Local and g
         @context.source_registration_collected_inputs(read) is Some(_),
       )
       let checked = public_checked(
-        @program_check.finish_parsed_source_registration(prepared).unwrap(),
+        @program_check.finish_parsed_source_registration(prepared),
       )
       assert_true(
         physical_equal(@program_check.checked_source_program(checked), program),
@@ -227,7 +233,9 @@ test "retained Source registration reaches the original checker with Local and g
       )
       assert_eq(@context.source_registration_collection_work(read), spent)
       assert_true(
-        @program_check.finish_parsed_source_registration(prepared)
+        (Ok(@program_check.finish_parsed_source_registration(prepared)) catch {
+          issue => Err(issue)
+        })
         is Err(Unavailable),
       )
     }
@@ -239,19 +247,27 @@ test "pending Source registration and original cancellation cannot fall back to 
   let (registry, _, source) = registration_registry_fixture(0)
   let prepared = @program_check.begin_parsed_source_registration(
     registry, source,
-  ).unwrap()
+  )
   let read = @program_check.parsed_source_registration_read(prepared)
   assert_true(
-    @program_check.finish_parsed_source_registration(prepared) is Err(Pending),
+    (Ok(@program_check.finish_parsed_source_registration(prepared)) catch {
+      issue => Err(issue)
+    })
+    is Err(Pending),
   )
   assert_eq(@context.advance_source_registration(read), RegistrationSelect)
   let spent = @context.source_registration_collection_work(read)
   assert_true(
-    @program_check.finish_parsed_source_registration(prepared) is Err(Pending),
+    (Ok(@program_check.finish_parsed_source_registration(prepared)) catch {
+      issue => Err(issue)
+    })
+    is Err(Pending),
   )
   @context.clear_source_registration(read)
   assert_true(
-    @program_check.finish_parsed_source_registration(prepared)
+    (Ok(@program_check.finish_parsed_source_registration(prepared)) catch {
+      issue => Err(issue)
+    })
     is Err(Unavailable),
   )
   assert_true(
@@ -267,7 +283,7 @@ test "externally transferred original registration cannot be replaced or replaye
   let (registry, _, source) = registration_registry_fixture(1)
   let prepared = @program_check.begin_parsed_source_registration(
     registry, source,
-  ).unwrap()
+  )
   let read = @program_check.parsed_source_registration_read(prepared)
   complete_original_registration(read)
   let original = @context.take_source_registration_result(read)
@@ -275,7 +291,9 @@ test "externally transferred original registration cannot be replaced or replaye
     .unwrap()
   assert_true(@sourceviews.pipeline_inputs_work(original.0) > 0)
   assert_true(
-    @program_check.finish_parsed_source_registration(prepared)
+    (Ok(@program_check.finish_parsed_source_registration(prepared)) catch {
+      issue => Err(issue)
+    })
     is Err(Unavailable),
   )
   assert_true(
@@ -291,11 +309,11 @@ test "original selected Source slot refusal remains a checker rejection rather t
   let (registry, _, source) = registration_registry_fixture(0, slots=Some(0))
   let prepared = @program_check.begin_parsed_source_registration(
     registry, source,
-  ).unwrap()
+  )
   let read = @program_check.parsed_source_registration_read(prepared)
   complete_original_registration(read)
   assert_eq(@context.source_registration_phase(read), RegistrationFailed)
-  guard @program_check.finish_parsed_source_registration(prepared).unwrap()
+  guard @program_check.finish_parsed_source_registration(prepared)
     is Rejected(diagnostic) else {
     fail("original registration refusal was not retained")
   }
@@ -305,7 +323,9 @@ test "original selected Source slot refusal remains a checker rejection rather t
   )
   assert_eq(@context.source_registration_phase(read), RegistrationTransferred)
   assert_true(
-    @program_check.finish_parsed_source_registration(prepared)
+    (Ok(@program_check.finish_parsed_source_registration(prepared)) catch {
+      issue => Err(issue)
+    })
     is Err(Unavailable),
   )
 }

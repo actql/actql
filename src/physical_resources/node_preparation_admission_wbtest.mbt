@@ -19,7 +19,7 @@ test "node preparation adoption preserves the one imported child and debit" {
   let body = [2]
   let initial = prepare_node_preparation_original(child, input, () => Ok(()))
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -63,7 +63,7 @@ test "node preparation adoption rejects foreign input body and sibling ledger" {
     () => Ok(()),
   )
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -108,7 +108,7 @@ test "node preparation adoption refuses touched stop report and bootstrap custod
   let child = preparation_adoption_child()
   let initial = prepare_node_preparation_original(child, input, () => Ok(()))
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -143,7 +143,7 @@ test "node preparation adoption refuses touched stop report and bootstrap custod
 
 ///|
 test "node preparation adoption currentness reentry cannot acquire a second cleanup owner" {
-  let slot : Array[NodePreparationAdmission[Array[Int]]?] = [None]
+  let slot : Array[NodePreparationAdmission[Array[Int32]]?] = [None]
   let armed = [false]
   let observed = [0]
   let calls = [0]
@@ -176,7 +176,7 @@ test "node preparation adoption currentness reentry cannot acquire a second clea
   let initial = prepare_node_preparation_original(child, input, () => Ok(()))
   slot[0] = Some(initial)
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -210,7 +210,7 @@ test "node preparation adoption keeps an operation reader charged after admissio
     () => Ok(()),
   )
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -251,7 +251,7 @@ test "node preparation adoption isolation identifies only its original remaining
     () => Ok(()),
   )
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -304,7 +304,7 @@ test "preparation census uses the first reservation through same-child adoption 
   let body = [2]
   let initial = prepare_node_preparation_original(child, input, () => Ok(()))
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity_inventory(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     50L,
@@ -367,7 +367,7 @@ test "first preparation census rejects foreign input and late reservation withou
     check_node_preparation_input(initial, [1]) is Err(ForeignOriginal),
   )
   assert_eq(ledger.next_capacity_serial, Some(-1))
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -375,7 +375,7 @@ test "first preparation census rejects foreign input and late reservation withou
     max_borrowers=1,
   ).unwrap()
   let late : Result[
-    PreparationCapacity[Array[Int], Array[Int]],
+    PreparationCapacity[Array[Int32], Array[Int32]],
     PreparationCapacityIssue,
   ] = reserve_preparation_capacity_inventory(
     ledger,
@@ -404,7 +404,7 @@ test "invalid first preparation census allocates no separate bootstrap or replac
   )
   let ledger = start_node_preparation_admission(initial).unwrap()
   let invalid : Result[
-    PreparationCapacity[Array[Int], Unit],
+    PreparationCapacity[Array[Int32], Unit],
     PreparationCapacityIssue,
   ] = reserve_preparation_capacity_inventory(
     ledger,
@@ -419,7 +419,7 @@ test "invalid first preparation census allocates no separate bootstrap or replac
   assert_true(ledger.original_inventory is None)
   assert_eq(ledger.next_capacity_serial, Some(-1))
   assert_eq(ledger_usage(ledger).live_reservations, 0)
-  let capacity : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity_inventory(
+  let capacity : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     40L,
@@ -436,7 +436,7 @@ test "invalid first preparation census allocates no separate bootstrap or replac
 
 ///|
 test "preparation adoption rechecks original census closing after its final current callback" {
-  let active : Ref[PreparationCapacity[Array[Int], Array[Int]]?] = Ref(None)
+  let active : Ref[PreparationCapacity[Array[Int32], Array[Int32]]?] = Ref(None)
   let held : Ref[Ledger?] = Ref(None)
   let closed = Ref(false)
   let child = prepare_imported_child_port(
@@ -463,7 +463,7 @@ test "preparation adoption rechecks original census closing after its final curr
   let initial = prepare_node_preparation_original(child, input, () => Ok(()))
   let ledger = start_node_preparation_admission(initial).unwrap()
   held.val = Some(ledger)
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity_inventory(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     50L,
@@ -489,7 +489,7 @@ test "preparation adoption rechecks original census closing after its final curr
 ///|
 fn zero_byte_preparation_isolation_fixture(
   census : Bool,
-) -> (NodeManagedRunAdmission[Array[Int]], Ledger, PreparationRetirement) {
+) -> (NodeManagedRunAdmission[Array[Int32]], Ledger, PreparationRetirement) {
   let input = [1]
   let body = [2]
   let initial = prepare_node_preparation_original(
@@ -498,7 +498,7 @@ fn zero_byte_preparation_isolation_fixture(
     () => Ok(()),
   )
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = if census {
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = if census {
     let capacity = reserve_preparation_capacity_inventory(
       ledger,
       input,
@@ -600,7 +600,7 @@ test "node preparation adopted body carries publication without recovering its i
     () => Ok(()),
   )
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -649,7 +649,7 @@ test "local preparation never impersonates a preselected Run domain before or af
     is Err(Unavailable),
   )
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -719,7 +719,7 @@ test "local preparation limits reuse immutable original DATA without a current c
   // A legacy Run purpose cannot stand in for the selected input supplier,
   // even with the same receipt and equal callback limits. Cleanup still owns
   // its original unpublished child; no admission or current call is made.
-  let foreign : NodePreparationAdmission[Array[Int]] = {
+  let foreign : NodePreparationAdmission[Array[Int32]] = {
     admission: Some(
       prepare_node_managed_run_original(child, input, () => Ok(())),
     ),

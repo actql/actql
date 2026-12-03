@@ -15,7 +15,7 @@ test "diagnostic readers preserve offset units and absent versus root paths" {
             issue: InvalidUnicodeEscape,
             source_path: "same-label",
             location: position,
-            path,
+            path: path.map(segments => FixedArray::from_array(segments)),
           }),
         ),
       }

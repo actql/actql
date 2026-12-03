@@ -1,7 +1,7 @@
 ///|
 fn native_control_fixture(
-  current? : () -> Unit = () => (),
-  selected_environment? : @checked.CheckEnvironment? = None,
+  current~ : () -> Unit = () => (),
+  selected_environment~ : @checked.CheckEnvironment? = None,
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientRequestIdentity,

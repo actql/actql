@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum GuardBindingIssue {
   InvalidLimits
   WorkLimit
-  BindingMismatch(Int)
-} derive(Eq, Debug)
+  BindingMismatch(Int32)
+}
 
 ///|
 /// Local proof bindings agree with one already bound guard context.
@@ -11,15 +12,15 @@ pub(all) enum GuardBindingIssue {
 struct GuardApplications {
   applications : Applications
   guards : @pipeline.BoundAuthorGuards
-  local_count : Int
-  work : Int
+  local_count : Int32
+  work : Int32
 }
 
 ///|
 pub fn check_guard_bindings(
   applications : Applications,
   guards : @pipeline.BoundAuthorGuards,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[GuardApplications, GuardBindingIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -69,11 +70,11 @@ pub fn guard_application_context(
 }
 
 ///|
-pub fn guard_application_count(v : GuardApplications) -> Int {
+pub fn guard_application_count(v : GuardApplications) -> Int32 {
   v.local_count
 }
 
 ///|
-pub fn guard_application_work(v : GuardApplications) -> Int {
+pub fn guard_application_work(v : GuardApplications) -> Int32 {
   v.work
 }

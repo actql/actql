@@ -43,9 +43,9 @@ test "platform parser prices the public shallow settings envelope from the same 
   assert_eq(geometry.depth_upper, 3)
   // Use the actual preflight bounds consumed by the platform parser. The
   // scalar node cap is not substituted for that original shallow geometry.
-  let bytes = Int::max(1, geometry.input_bytes)
-  let nodes = Int::max(1, Int::min(limits.max_nodes, geometry.node_upper))
-  let depth = Int::max(1, Int::min(limits.max_depth, geometry.depth_upper))
+  let bytes = Int32::max(1, geometry.input_bytes)
+  let nodes = Int32::max(1, Int32::min(limits.max_nodes, geometry.node_upper))
+  let depth = Int32::max(1, Int32::min(limits.max_depth, geometry.depth_upper))
   let literal = @source.json_literal_construction_extent(bytes, nodes, depth).unwrap()
   let expected = @execution.preparation_representation_cost({
     record_headers: literal.record_headers + 1L,

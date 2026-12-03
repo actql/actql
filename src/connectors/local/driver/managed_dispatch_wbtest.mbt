@@ -22,7 +22,7 @@ test "managed row transfer charges exact UTF-8 bytes" {
 test "managed input readiness preserves mixed port positions" {
   // Already accessible ordinary input, supplied input, managed bridge and
   // retained ordinary import keep the original physical input positions.
-  let reads : Array[Int?] = [Some(17), None, None, None]
+  let reads : Array[Int32?] = [Some(17), None, None, None]
   let pending = Ref(2)
   assert_true(install_local_managed_input_read(reads, pending, 3, 41))
   assert_eq(pending.val, 1)
@@ -34,7 +34,7 @@ test "managed input readiness preserves mixed port positions" {
 
 ///|
 test "managed input readiness rejects repeated and foreign installation" {
-  let reads : Array[Int?] = [None, None]
+  let reads : Array[Int32?] = [None, None]
   let pending = Ref(2)
   assert_false(install_local_managed_input_read(reads, pending, -1, 9))
   assert_false(install_local_managed_input_read(reads, pending, 2, 9))
@@ -51,8 +51,8 @@ test "managed input readiness rejects repeated and foreign installation" {
 
 ///|
 test "managed input readiness admits zero required imports without writes" {
-  let empty : Array[Int?] = []
-  let supplied : Array[Int?] = [None, None]
+  let empty : Array[Int32?] = []
+  let supplied : Array[Int32?] = [None, None]
   let pending = Ref(0)
   assert_false(install_local_managed_input_read(empty, pending, 0, 7))
   assert_false(install_local_managed_input_read(supplied, pending, 0, 7))
@@ -62,7 +62,7 @@ test "managed input readiness admits zero required imports without writes" {
 
 ///|
 test "managed input readiness keeps the last unfinished import blocking" {
-  let reads : Array[Int?] = Array::make(4096, None)
+  let reads : Array[Int32?] = Array::make(4096, None)
   let pending = Ref(4096)
   for index in 0..<4095 {
     assert_true(install_local_managed_input_read(reads, pending, index, index))

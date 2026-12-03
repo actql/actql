@@ -12,7 +12,7 @@ priv struct StoredSDKRunRowOriginal {
 // Charge the retained row/text/tuple and the existing bounded parser/encoder
 // scratch before constructing the result. These are the decoder's selected
 // limits, not new admission limits or a new Ledger/profile.
-fn sdk_row_original_capacity(bytes : Int) -> (Int64, Int64)? {
+fn sdk_row_original_capacity(bytes : Int32) -> (Int64, Int64)? {
   if bytes < 1 || bytes > 131072 {
     return None
   }
@@ -50,7 +50,7 @@ fn sdk_row_original_capacity(bytes : Int) -> (Int64, Int64)? {
 }
 
 ///|
-fn dispose_sdk_run_row_original(value : Instance, record : StoredRun) -> Int {
+fn dispose_sdk_run_row_original(value : Instance, record : StoredRun) -> Int32 {
   record.sdk_row_original = None
   match record.sdk_row_capacity {
     None => 0
@@ -68,9 +68,9 @@ fn dispose_sdk_run_row_original(value : Instance, record : StoredRun) -> Int {
 ///|
 fn sdk_run_row_original(
   value : Instance,
-  run : Int,
+  run : Int32,
   row : @host.ClientJournalPhysicalRow,
-) -> Result[@host.ClientRunJournalEncoding, Int] {
+) -> Result[@host.ClientRunJournalEncoding, Int32] {
   guard value.runs.get(run) is Some(record) && record.outcome is Some(Ok(plan)) else {
     return Err(-2)
   }
@@ -90,7 +90,7 @@ fn sdk_run_row_original_with_identity(
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
   row : @host.ClientJournalPhysicalRow,
-) -> Result[@host.ClientRunJournalEncoding, Int] {
+) -> Result[@host.ClientRunJournalEncoding, Int32] {
   if row.key != @host.client_request_scope_cid(request) {
     // Every foreign inventory row keeps the original complete validator.
     return submission_run_row_original_with_identity(row, None)
@@ -174,9 +174,9 @@ fn sdk_run_row_original_with_identity(
 ///|
 fn sdk_run_row_inspection(
   value : Instance,
-  run : Int,
+  run : Int32,
   row : @host.ClientJournalPhysicalRow,
-) -> Result[@host.ClientRunJournalInspection, Int] {
+) -> Result[@host.ClientRunJournalInspection, Int32] {
   sdk_run_row_original(value, run, row).map(record => {
     request: record.request,
     definition: record.definition,
@@ -189,7 +189,7 @@ fn sdk_run_row_inspection(
 ///|
 fn sdk_run_row_codec_original(
   value : Instance,
-  run : Int,
+  run : Int32,
 ) -> @host.ClientRunJournalRowOriginal? {
   value.runs
   .get(run)

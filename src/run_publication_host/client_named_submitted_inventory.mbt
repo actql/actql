@@ -3,7 +3,7 @@
 /// marker and retained keys. The caller supplies one fenced physical Read.
 pub(all) struct ClientSubmittedNameInventory {
   index : String
-  issued : Int
+  issued : Int32
   issued_revision : Int64
   original : ClientJournalPhysicalRow?
 }
@@ -15,7 +15,7 @@ pub(all) struct ClientSubmittedNameInventory {
 /// A selected control lends the exact funded body of that same observation.
 pub fn[E] inspect_client_submitted_name_inventory_with_retained(
   name : ClientSubmittedNameKey,
-  max_records : Int,
+  max_records : Int32,
   control : (String?) -> Result[
     (String, Int64, () -> Result[ClientJournalPhysicalRow?, E])?,
     E,
@@ -84,7 +84,7 @@ pub fn[E] inspect_client_submitted_name_inventory_with_retained(
 ///|
 fn[E] inspect_client_submitted_name_rows(
   name : ClientSubmittedNameKey,
-  issued : Int,
+  issued : Int32,
   revision : Int64,
   first : () -> Result[(String, Int64)?, E],
   scan_name : (String) -> Result[(String, Int64)?, E],

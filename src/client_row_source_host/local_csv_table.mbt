@@ -63,9 +63,9 @@ pub fn LocalCsvTable::page_transport(
 pub fn LocalCsvTable::observed_extent_transport(
   self : LocalCsvTable,
   declared : LocalCsvPageTransport,
-  declared_page_bytes : Int,
+  declared_page_bytes : Int32,
   observed_bytes : Int64,
-) -> (LocalCsvPageTransport, Int)? {
+) -> (LocalCsvPageTransport, Int32)? {
   let width = self.column_names.length().to_int64()
   if width < 1L ||
     observed_bytes < 0L ||
@@ -110,12 +110,13 @@ pub fn LocalCsvTable::observed_extent_transport(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalCsvTableIssue {
   InvalidLocalCsvResource
   InvalidLocalCsvPath
   InvalidLocalCsvColumns
   InvalidLocalCsvKey
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn local_csv_table_issue_code(issue : LocalCsvTableIssue) -> String {
@@ -130,8 +131,8 @@ pub fn local_csv_table_issue_code(issue : LocalCsvTableIssue) -> String {
 ///|
 fn local_csv_path_matches_limits(
   path : String,
-  max_path_bytes : Int,
-  max_depth : Int,
+  max_path_bytes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   if max_depth < 0 || @scalar.admit_utf8_length(path, max_path_bytes) is Err(_) {
     return false
@@ -163,7 +164,7 @@ fn local_csv_path_matches_limits(
 
 ///|
 /// A Local source declaration reserves two view slots for files and contents.
-pub fn local_file_max_csv_views() -> Int {
+pub fn local_file_max_csv_views() -> Int32 {
   declaration_limits.max_views - 2
 }
 
@@ -189,8 +190,8 @@ pub fn local_csv_table_is_selected(table : @decode.Cursor) -> Bool {
 pub fn prepare_local_csv_table(
   resource : String,
   table : @decode.Cursor,
-  max_path_bytes : Int,
-  max_depth : Int,
+  max_path_bytes : Int32,
+  max_depth : Int32,
 ) -> Result[LocalCsvTable?, LocalCsvTableIssue] {
   guard local_csv_table_is_selected(table) else { return Ok(None) }
   guard !resource.is_empty() &&

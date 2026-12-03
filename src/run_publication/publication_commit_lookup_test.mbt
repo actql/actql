@@ -5,17 +5,17 @@ test "stored lookup references retain original request and actual earlier attemp
   commit_read_complete(owner, 64) |> ignore
   let view = owner.finish_view().unwrap()
   let (attempt, index) = observed_commit_test_pair(fixture)
-  let reference = publication_contract_identity(index)
+  let reference = @run_publication.publication_contract_identity(index)
   assert_eq(
     owner.view_inspected_index_dependencies(view, reference, index).unwrap(),
     (
-      publication_contract_identity(fixture.originals[5]),
-      publication_contract_identity(attempt),
+      @run_publication.publication_contract_identity(fixture.originals[5]),
+      @run_publication.publication_contract_identity(attempt),
     ),
   )
   assert_true(
-    publication_contract_identity(attempt) !=
-    publication_contract_identity(fixture.originals[6]),
+    @run_publication.publication_contract_identity(attempt) !=
+    @run_publication.publication_contract_identity(fixture.originals[6]),
   )
   // A lookup projection has not started or completed the full-chain child.
   assert_true(owner.finish_observed_commit(view) is Err(CommitEncoding))
@@ -40,24 +40,24 @@ test "stored lookup refuses reference identity scope and original request collis
   for
     (before, after) in [
       (
-        project_public_index_read(index).unwrap().namespace_id,
+        @run_publication.project_public_index_read(index).unwrap().namespace_id,
         "another-namespace",
       ),
       (
-        project_public_index_read(index).unwrap().authority_scope_cid,
+        @run_publication.project_public_index_read(index).unwrap().authority_scope_cid,
         ordering_test_cid("f"),
       ),
       (
-        project_public_index_read(index).unwrap().run_definition_cid,
+        @run_publication.project_public_index_read(index).unwrap().run_definition_cid,
         ordering_test_cid("f"),
       ),
       (
-        project_public_index_read(index).unwrap().publication_request_cid,
+        @run_publication.project_public_index_read(index).unwrap().publication_request_cid,
         ordering_test_cid("f"),
       ),
     ] {
     assert_true(body.contains(before))
-    let wrong = seal_publication_contract(
+    let wrong = @run_publication.seal_publication_contract(
       "public_index_entry",
       body.replace(old=before, new=after),
       65536,
@@ -67,7 +67,7 @@ test "stored lookup refuses reference identity scope and original request collis
     assert_true(
       owner.view_inspected_index_dependencies(
         view,
-        publication_contract_identity(wrong),
+        @run_publication.publication_contract_identity(wrong),
         wrong,
       )
       is Err(CommitReferenceMismatch("stored_index.scope")),
@@ -87,7 +87,7 @@ test "stored lookup refuses foreign released cancelled and incomplete original v
   commit_read_complete(other, 64) |> ignore
   let foreign = other.finish_view().unwrap()
   let (_, index) = observed_commit_test_pair(fixture)
-  let reference = publication_contract_identity(index)
+  let reference = @run_publication.publication_contract_identity(index)
   assert_true(
     owner.view_inspected_index_dependencies(foreign, reference, index)
     is Err(CommitEncoding),
@@ -112,10 +112,10 @@ test "stored lookup cannot promote a dangling chain to observed completion" {
   commit_read_complete(owner, 64) |> ignore
   let view = owner.finish_view().unwrap()
   let (attempt, index) = observed_commit_test_pair(fixture)
-  let wrong = seal_publication_contract(
+  let wrong = @run_publication.seal_publication_contract(
     "public_index_entry",
     observed_commit_test_body(index).replace(
-      old=publication_contract_identity(attempt),
+      old=@run_publication.publication_contract_identity(attempt),
       new=ordering_test_cid("f"),
     ),
     65536,
@@ -126,12 +126,12 @@ test "stored lookup cannot promote a dangling chain to observed completion" {
     owner
     .view_inspected_index_dependencies(
       view,
-      publication_contract_identity(wrong),
+      @run_publication.publication_contract_identity(wrong),
       wrong,
     )
     .unwrap(),
     (
-      publication_contract_identity(fixture.originals[5]),
+      @run_publication.publication_contract_identity(fixture.originals[5]),
       ordering_test_cid("f"),
     ),
   )

@@ -3,14 +3,19 @@ fn stage_bound_context(
   result : @results.CheckedResults,
   pipeline : @pipeline.CheckedPipeline,
   values : @parameter.BoundValues,
-) -> BoundParameters {
-  let context = check(result, [Some(values)], [capacity(pipeline)], policy(), {
-    max_steps: 10,
-    max_results: 10,
-    max_work: 10000,
-    max_text_bytes: 10000,
-  }).unwrap()
-  check_parameter_bindings(context, max_work=20000, max_text_bytes=20000).unwrap()
+) -> @pipeline_check_context.BoundParameters {
+  let context = @pipeline_check_context.check(
+    result,
+    [Some(values)],
+    [capacity(pipeline)],
+    policy(),
+    { max_steps: 10, max_results: 10, max_work: 10000, max_text_bytes: 10000, },
+  ).unwrap()
+  @pipeline_check_context.check_parameter_bindings(
+    context,
+    max_work=20000,
+    max_text_bytes=20000,
+  ).unwrap()
 }
 
 ///|
@@ -105,7 +110,7 @@ test "all stage contexts share source Results bindings policy and cumulative wor
       values,
     ),
   ]
-  let attached = attach_stage_contexts(
+  let attached = @pipeline_check_context.attach_stage_contexts(
     bound,
     results,
     contexts,
@@ -113,32 +118,56 @@ test "all stage contexts share source Results bindings policy and cumulative wor
     max_work=100000,
     max_text_bytes=100000,
   ).unwrap()
-  assert_true(physical_equal(stage_operations(attached), bound))
+  assert_true(
+    physical_equal(@pipeline_check_context.stage_operations(attached), bound),
+  )
   let reference_values = reference_values_for(operations, values)
-  let joined = attach_program_references(
+  let joined = @pipeline_check_context.attach_program_references(
     attached,
     reference_values,
     max_work=10000000,
   ).unwrap()
-  assert_true(physical_equal(program_reference_stages(joined), attached))
   assert_true(
-    physical_equal(program_reference_values(joined), reference_values),
+    physical_equal(
+      @pipeline_check_context.program_reference_stages(joined),
+      attached,
+    ),
   )
-  let exact = program_reference_work(joined)
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.program_reference_values(joined),
+      reference_values,
+    ),
+  )
+  let exact = @pipeline_check_context.program_reference_work(joined)
   assert_eq(
     exact,
-    stage_usage(attached).0 + @program_refs.parameter_work(reference_values) + 2,
+    @pipeline_check_context.stage_usage(attached).0 +
+    @program_refs.parameter_work(reference_values) +
+    2,
   )
   assert_true(
-    attach_program_references(attached, reference_values, max_work=exact)
+    @pipeline_check_context.attach_program_references(
+      attached,
+      reference_values,
+      max_work=exact,
+    )
     is Ok(_),
   )
   assert_true(
-    attach_program_references(attached, reference_values, max_work=exact - 1)
+    @pipeline_check_context.attach_program_references(
+      attached,
+      reference_values,
+      max_work=exact - 1,
+    )
     is Err(WorkLimit),
   )
   assert_true(
-    attach_program_references(attached, reference_values, max_work=-1)
+    @pipeline_check_context.attach_program_references(
+      attached,
+      reference_values,
+      max_work=-1,
+    )
     is Err(InvalidLimits),
   )
   let replaced = reference_operations(source, [
@@ -146,7 +175,7 @@ test "all stage contexts share source Results bindings policy and cumulative wor
     reference_pipeline(source, 1),
   ])
   assert_true(
-    attach_program_references(
+    @pipeline_check_context.attach_program_references(
       attached,
       reference_values_for(replaced, values),
       max_work=10000000,
@@ -172,20 +201,25 @@ test "all stage contexts share source Results bindings policy and cumulative wor
     reference_pipeline(other_source, 1),
   ])
   assert_true(
-    attach_program_references(
+    @pipeline_check_context.attach_program_references(
       attached,
       reference_values_for(foreign_operations, other_values),
       max_work=10000000,
     )
     is Err(ForeignSource),
   )
-  assert_true(physical_equal(stage_results(attached), results))
-  assert_eq(@policy.cid(stage_policy(attached)), @policy.cid(policy()))
-  let (work, text) = stage_usage(attached)
+  assert_true(
+    physical_equal(@pipeline_check_context.stage_results(attached), results),
+  )
+  assert_eq(
+    @policy.cid(@pipeline_check_context.stage_policy(attached)),
+    @policy.cid(policy()),
+  )
+  let (work, text) = @pipeline_check_context.stage_usage(attached)
   let prior = @stages.bindings_usage(bound)
   let ru = @stage_results.usage(results)
-  let (w0, t0) = parameter_usage(contexts[0])
-  let (w1, t1) = parameter_usage(contexts[1])
+  let (w0, t0) = @pipeline_check_context.parameter_usage(contexts[0])
+  let (w1, t1) = @pipeline_check_context.parameter_usage(contexts[1])
   assert_eq(
     work,
     prior.work +
@@ -197,7 +231,7 @@ test "all stage contexts share source Results bindings policy and cumulative wor
   )
   assert_eq(text, prior.direct_text_bytes + ru.text_bytes + t0 + t1)
   assert_true(
-    attach_stage_contexts(
+    @pipeline_check_context.attach_stage_contexts(
       bound,
       results,
       contexts,
@@ -208,7 +242,7 @@ test "all stage contexts share source Results bindings policy and cumulative wor
     is Ok(_),
   )
   assert_true(
-    attach_stage_contexts(
+    @pipeline_check_context.attach_stage_contexts(
       bound,
       results,
       contexts,
@@ -219,7 +253,7 @@ test "all stage contexts share source Results bindings policy and cumulative wor
     is Err(BudgetExceeded(1)),
   )
   assert_true(
-    attach_stage_contexts(
+    @pipeline_check_context.attach_stage_contexts(
       bound,
       results,
       contexts,
@@ -230,7 +264,7 @@ test "all stage contexts share source Results bindings policy and cumulative wor
     is Err(BudgetExceeded(1)),
   )
   assert_true(
-    attach_stage_contexts(
+    @pipeline_check_context.attach_stage_contexts(
       bound,
       results,
       [contexts[0]],
@@ -241,7 +275,7 @@ test "all stage contexts share source Results bindings policy and cumulative wor
     is Err(StageCount),
   )
   assert_true(
-    attach_stage_contexts(
+    @pipeline_check_context.attach_stage_contexts(
       bound,
       results,
       [contexts[1], contexts[0]],
@@ -265,7 +299,7 @@ test "all stage contexts share source Results bindings policy and cumulative wor
     other,
   )
   assert_true(
-    attach_program_references(
+    @pipeline_check_context.attach_program_references(
       attached,
       reference_values_for(operations, other),
       max_work=10000000,
@@ -273,7 +307,7 @@ test "all stage contexts share source Results bindings policy and cumulative wor
     is Err(ForeignValues),
   )
   assert_true(
-    attach_stage_contexts(
+    @pipeline_check_context.attach_stage_contexts(
       bound,
       results,
       [contexts[0], other_context],
@@ -285,7 +319,12 @@ test "all stage contexts share source Results bindings policy and cumulative wor
   )
   let second = contexts[1]
   contexts.clear()
-  assert_true(physical_equal(stage_context_at(attached, 1).unwrap(), second))
-  assert_true(stage_context_at(attached, -1) is None)
-  assert_true(stage_context_at(attached, 2) is None)
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.stage_context_at(attached, 1).unwrap(),
+      second,
+    ),
+  )
+  assert_true(@pipeline_check_context.stage_context_at(attached, -1) is None)
+  assert_true(@pipeline_check_context.stage_context_at(attached, 2) is None)
 }

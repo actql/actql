@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientInteractivePlanIssue {
   ForeignCompilation
   InvalidReadLimits
@@ -8,7 +9,7 @@ pub(all) enum ClientInteractivePlanIssue {
   Encoding
   Evidence(@publication.RunEvidenceValueIssue)
   Contract(@publication.PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Read only the exact compiler-issued Values owner. Shape/CID admission
@@ -18,10 +19,10 @@ pub(all) enum ClientInteractivePlanIssue {
 pub fn client_values_static_plan_view(
   prepared : PreparedClientProgram,
   compiled : ClientValuesCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  inspect_installed? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  inspect_installed~ : Bool = false,
 ) -> Result[String, ClientInteractivePlanIssue] {
   if !physical_equal(compiled.owner, prepared) {
     return Err(ForeignCompilation)
@@ -42,10 +43,10 @@ pub fn client_values_static_plan_view(
 pub fn client_task_static_plan_view(
   prepared : PreparedClientProgram,
   compiled : ClientTaskCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  inspect_installed? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  inspect_installed~ : Bool = false,
 ) -> Result[String, ClientInteractivePlanIssue] {
   if !physical_equal(compiled.owner, prepared) {
     return Err(ForeignCompilation)
@@ -61,7 +62,7 @@ pub fn client_task_static_plan_view(
 }
 
 ///|
-fn interactive_quote(value : String, max_bytes : Int) -> String raise {
+fn interactive_quote(value : String, max_bytes : Int32) -> String raise {
   let writer = @encode.writer(max_bytes, 1, 1)
   @encode.string_value(writer, value)
   @encode.finish(writer)
@@ -71,9 +72,9 @@ fn interactive_quote(value : String, max_bytes : Int) -> String raise {
 fn interactive_key(
   name : String,
   body : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientInteractivePlanIssue] {
   @publication.seal_run_evidence_value(
     name, body, max_bytes, max_nodes, max_depth,
@@ -85,12 +86,12 @@ fn interactive_port(
   plan_cid : String,
   step_id : String,
   role : String,
-  ordinal : Int,
+  ordinal : Int32,
   carrier : @carrier.Carrier,
   source : String?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, String), ClientInteractivePlanIssue] {
   guard client_task_carrier_contract(carrier, max_bytes, max_nodes, max_depth)
     is Some((kind, contract)) else {
@@ -144,7 +145,7 @@ fn interactive_port(
 }
 
 ///|
-fn interactive_stage_input(stage : Int, input : Int) -> String {
+fn interactive_stage_input(stage : Int32, input : Int32) -> String {
   "{\"kind\":\"stage_input\",\"stage_ordinal\":" +
   stage.to_string() +
   ",\"input_port_ordinal\":" +
@@ -156,10 +157,10 @@ fn interactive_stage_input(stage : Int, input : Int) -> String {
 // Only the bounded original capture uses this geometry to decline metadata.
 // These are the actual UTF-8 fragments the issuer would join, including separators.
 fn spend_interactive_map_fragment(
-  budget : Int,
+  budget : Int32,
   wire : String,
   follows_fragment : Bool,
-) -> Result[Int, ClientInteractivePlanIssue] {
+) -> Result[Int32, ClientInteractivePlanIssue] {
   let separator = if follows_fragment { 1 } else { 0 }
   if budget < separator {
     return Err(ConstructionRefused)
@@ -175,14 +176,14 @@ fn spend_interactive_map_fragment(
 fn issue_client_static_plan_view(
   prepared : PreparedClientProgram,
   plan : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   inspect_installed : Bool,
-  retained_original? : Ref[@publication.RunEvidenceValue?]? = None,
-  bounded_capture? : Bool = false,
-  debug_entry? : Bool = false,
-  entry_breakpoint_profile? : Bool = false,
+  retained_original~ : Ref[@publication.RunEvidenceValue?]? = None,
+  bounded_capture~ : Bool = false,
+  debug_entry~ : Bool = false,
+  entry_breakpoint_profile~ : Bool = false,
 ) -> Result[String, ClientInteractivePlanIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidReadLimits)

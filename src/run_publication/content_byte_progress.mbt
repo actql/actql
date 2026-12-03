@@ -4,26 +4,26 @@
 /// durable Store I/O and issuance after verified completion.
 struct ContentByteEncoder {
   profile : ContentSerializationProfile
-  max_rows : Int
-  max_bytes : Int
-  max_value_nodes : Int
-  max_value_depth : Int
-  max_frames : Int
+  max_rows : Int32
+  max_bytes : Int32
+  max_value_nodes : Int32
+  max_value_depth : Int32
+  max_frames : Int32
   hash : @sha.Hasher
-  mut rows : Int
-  mut bytes : Int
-  mut phase : Int
-  mut column : Int
-  mut printed : Int
-  mut header_position : Int
+  mut rows : Int32
+  mut bytes : Int32
+  mut phase : Int32
+  mut column : Int32
+  mut printed : Int32
+  mut header_position : Int32
   mut header_quoted : Bool
-  mut next_phase : Int
+  mut next_phase : Int32
   mut cell : @admitted.CheckedValue?
-  mut cells : ((Int) -> @admitted.CheckedValue?)?
-  mut runtime_cells : ((Int) -> ContentInputCell)?
+  mut cells : ((Int32) -> @admitted.CheckedValue?)?
+  mut runtime_cells : ((Int32) -> ContentInputCell)?
   mut input_available : (() -> Bool)?
   mut source_available : (() -> Bool)?
-  mut expected_rows : Int?
+  mut expected_rows : Int32?
   mut recheck : @admitted.RecheckCursor?
   mut equality : @contract.TypeEquality?
   mut text : CsvQuotedText?
@@ -46,28 +46,29 @@ pub(all) enum ContentInputCell {
 
 ///|
 pub enum ContentBytePoll {
-  ContentBytesContinue(String, work~ : Int)
-  ContentBytesReady(String, work~ : Int)
-  ContentBytesFailed(ContentSerializationIssue, work~ : Int)
+  ContentBytesContinue(String, work~ : Int32)
+  ContentBytesReady(String, work~ : Int32)
+  ContentBytesFailed(ContentSerializationIssue, work~ : Int32)
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ContentByteCompletion {
   name : String
   media_type : String
-  size_bytes : Int
-  row_count : Int
+  size_bytes : Int32
+  row_count : Int32
   content_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn start_content_byte_encoder(
   profile : ContentSerializationProfile,
-  max_rows~ : Int,
-  max_bytes~ : Int,
-  max_value_nodes~ : Int,
-  max_value_depth~ : Int,
-  max_frames~ : Int,
+  max_rows~ : Int32,
+  max_bytes~ : Int32,
+  max_value_nodes~ : Int32,
+  max_value_depth~ : Int32,
+  max_frames~ : Int32,
 ) -> Result[ContentByteEncoder, ContentSerializationIssue] {
   if max_rows < 0 ||
     max_bytes < 0 ||
@@ -165,7 +166,7 @@ fn fail_content_bytes(
 /// This binds completion, not order realization, reservations or byte custody.
 pub fn bind_content_byte_input(
   owner : ContentByteEncoder,
-  rows : Int,
+  rows : Int32,
   available : () -> Bool,
 ) -> Result[Unit, ContentSerializationIssue] {
   if owner.phase != 0 || owner.expected_rows is Some(_) {
@@ -183,7 +184,7 @@ pub fn bind_content_byte_input(
 }
 
 ///|
-pub fn content_byte_completed_rows(owner : ContentByteEncoder) -> Int {
+pub fn content_byte_completed_rows(owner : ContentByteEncoder) -> Int32 {
   owner.rows
 }
 
@@ -192,7 +193,7 @@ pub fn content_byte_completed_rows(owner : ContentByteEncoder) -> Int {
 /// The getter must borrow the existing admitted Relation input until Ready.
 pub fn start_content_byte_row(
   owner : ContentByteEncoder,
-  cells : (Int) -> @admitted.CheckedValue?,
+  cells : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[Unit, ContentSerializationIssue] {
   if owner.phase >= 90 {
     return Err(owner.error.unwrap_or(ContentClosed))
@@ -224,7 +225,7 @@ pub fn start_content_byte_row(
 /// Ready or confirmed cleanup; this cursor cannot issue or publish a reference.
 pub fn start_content_runtime_row(
   owner : ContentByteEncoder,
-  cells : (Int) -> ContentInputCell,
+  cells : (Int32) -> ContentInputCell,
   available : () -> Bool,
 ) -> Result[Unit, ContentSerializationIssue] {
   if !available() {
@@ -249,7 +250,9 @@ pub fn content_byte_profile_matches(
 ///|
 /// Plan-bound generation ceilings, not actual output quantities or a Store
 /// reservation. Physical adapters must still admit their original resources.
-pub fn content_byte_generation_limits(owner : ContentByteEncoder) -> (Int, Int) {
+pub fn content_byte_generation_limits(
+  owner : ContentByteEncoder,
+) -> (Int32, Int32) {
   (owner.max_rows, owner.max_bytes)
 }
 
@@ -280,7 +283,7 @@ fn begin_content_text(
   owner : ContentByteEncoder,
   text : String,
   quoted~ : Bool,
-  next_phase : Int,
+  next_phase : Int32,
 ) -> Unit {
   match start_csv_text(text, owner.max_bytes - owner.bytes, quoted~) {
     Ok(cursor) => {
@@ -347,7 +350,7 @@ fn begin_content_csv_value(owner : ContentByteEncoder) -> Unit {
 /// field order, row boundaries or the summed logical work.
 pub fn advance_content_bytes(
   owner : ContentByteEncoder,
-  quantum : Int,
+  quantum : Int32,
 ) -> ContentBytePoll {
   if quantum < 1 || quantum > 64 {
     fail_content_bytes(owner, ContentInvalidLimits)
@@ -454,7 +457,7 @@ pub fn advance_content_bytes(
                   field.contract,
                   {
                     max_nodes: owner.max_value_nodes,
-                    max_depth: Int::min(
+                    max_depth: Int32::min(
                       owner.max_value_depth,
                       owner.max_frames - 1,
                     ),
@@ -473,7 +476,7 @@ pub fn advance_content_bytes(
                   field.contract,
                   {
                     max_nodes: owner.max_value_nodes,
-                    max_depth: Int::min(
+                    max_depth: Int32::min(
                       owner.max_value_depth,
                       owner.max_frames - 1,
                     ),

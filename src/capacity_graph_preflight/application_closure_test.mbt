@@ -30,10 +30,10 @@ fn empty_guard_closure(
 ///|
 fn empty_capacity(
   p : @pipeline.CheckedPipeline,
-  other_policy? : Bool = false,
-  producers? : Array[@program.Applications] = [],
-  producer_graphs? : Array[@input.GraphInputs] = [],
-  max_work? : Int = 100,
+  other_policy~ : Bool = false,
+  producers~ : Array[@program.Applications] = [],
+  producer_graphs~ : Array[@input.GraphInputs] = [],
+  max_work~ : Int32 = 100,
 ) -> @capacity_graph_preflight.ApplicationCoverage {
   let mixed = @wire.check_mixed_claims([], [], {
     max_entities: 0,
@@ -141,7 +141,7 @@ test "capacity closure rejects a substitute producer collection with the same pi
 ///|
 fn forwarding_pipeline(
   inputs : Array[(String, @pipeline.InputContract)],
-  budget? : Int = 100,
+  budget~ : Int32 = 100,
 ) -> @pipeline.CheckedPipeline {
   @pipeline.check_with_evidence(
     closure_cursor("[]"),

@@ -213,7 +213,7 @@ fn client_run_retained_request_wire_construction() -> @execution.PreparationRepr
 ///|
 pub fn client_run_journal_decode_construction(
   stage : ClientRunJournalConstruction,
-  require_retained_identity? : Bool = false,
+  require_retained_identity~ : Bool = false,
 ) -> (Int64, Int64)? {
   let (bytes, text, nodes, depth, parsing) = match stage {
     RunJournalParse(bytes) => (bytes, 0L, 32, 4, true)

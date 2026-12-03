@@ -39,7 +39,7 @@ pub fn prepare_client_effect_retained_task_dispatch(
   allowed : ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   selected : ClientValuesSiteSelection,
   input : ClientRetainedTaskInput,

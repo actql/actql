@@ -4,7 +4,7 @@
 pub struct ModelContentInput {
   request : ModelRequest
   role : String
-  item : Int
+  item : Int32
   reference : @admitted.ReferenceValue
   dependency : @environment.ModelDependency
   media_type : String
@@ -15,6 +15,7 @@ pub struct ModelContentInput {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelContentIssue {
   Request
   Role
@@ -30,7 +31,7 @@ pub(all) enum ModelContentIssue {
   ChunkLimit
   ContentIdentity
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Incremental exact-byte validation; the existing physical cursor retains
@@ -92,7 +93,7 @@ pub fn model_content_input(
   provider : AdmittedModelProvider,
   request : ModelRequest,
   role : String,
-  item : Int,
+  item : Int32,
 ) -> Result[ModelContentInput?, ModelContentIssue] {
   if !physical_equal(
       @environment.model_execution_task(provider.execution),
@@ -252,7 +253,7 @@ pub fn start_model_content_byte_check(
 pub fn update_model_content_bytes(
   check : ModelContentByteCheck,
   bytes : Bytes,
-) -> Result[Int, ModelContentIssue] {
+) -> Result[Int32, ModelContentIssue] {
   if check.closed {
     return Err(Closed)
   }
@@ -335,7 +336,7 @@ fn model_content_admissions_match(
 ) -> Result[Unit, ModelContentIssue] {
   let ordinal = Ref(0)
   let charged_bytes = Ref(0L)
-  let check = (value : @admitted.Value, role : String, item : Int) => {
+  let check = (value : @admitted.Value, role : String, item : Int32) => {
     if value is @admitted.Null {
       return Ok(())
     }

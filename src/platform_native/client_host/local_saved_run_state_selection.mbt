@@ -45,7 +45,7 @@ fn saved_run_selection_current(
   principal : String,
   connection : String,
   scope : String,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Bool {
   if capture is Some(original) {
     return original.authority_scope_cid_in_original_read(principal, connection)
@@ -90,8 +90,8 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_by_id_with_operations(
   connection : String,
   run_id : String,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientSavedRunStateSelection, NativeClientSavedRunStateIssue] {
   let selected = match
     self.select_original_run_id(
@@ -145,7 +145,7 @@ fn NativeClientRunJournal::select_saved_state_run_id_locked(
   authority : NativeClientEpochAuthority,
   scope : String,
   run_id : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[
   (
     NativeClientSubmissionReference,

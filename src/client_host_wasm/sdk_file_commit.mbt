@@ -15,7 +15,7 @@ fn same_sdk_file_binding(
 fn sdk_file_original_payload_binding(
   value : Instance,
   publication : StoredPublication,
-  ordinal : Int,
+  ordinal : Int32,
   expected : String,
 ) -> @publication.PublicationContract? {
   let mut selected = None
@@ -67,7 +67,7 @@ fn prepare_sdk_file_commit_candidate(
   account : @authorization.AdmittedAccountConfiguration,
 ) -> Result[
   (@publication.PublicationContract, @publication.PublicationCommitPreparation),
-  Int,
+  Int32,
 ] {
   guard file.original.prepared is Some(preflight) &&
     file.manifest is Some(manifest) &&

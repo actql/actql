@@ -1,7 +1,7 @@
 ///|
 fn named_test_setup(
   name : String,
-  max_records? : Int = 8,
+  max_records~ : Int32 = 8,
 ) -> (
   @sqlite.Database,
   NativeClientRunJournal,
@@ -764,7 +764,7 @@ test "Native legacy issued-only name extension cannot initialize or replace miss
 fn NativeClientRunJournal::inspect_submitted_name_startup(
   self : NativeClientRunJournal,
   authority : NativeClientEpochAuthority,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   match
     read_client_journal_value(
@@ -801,7 +801,7 @@ fn NativeClientRunJournal::inspect_submitted_name_startup(
 fn NativeClientRunJournal::audit_submitted_names(
   self : NativeClientRunJournal,
   authority : NativeClientEpochAuthority,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !physical_equal(self.database, authority.database) {
     return Err(InvalidSubmission)

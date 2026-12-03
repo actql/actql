@@ -6,7 +6,7 @@ extern "C" fn runtime_namespace_replace(root : @local_filesystem.Root) -> Bool =
 #borrow(root)
 extern "C" fn runtime_namespace_mode(
   root : @local_filesystem.Root,
-  mode : Int,
+  mode : Int32,
 ) -> Bool = "actql_native_filesystem_test_private_mode"
 
 ///|

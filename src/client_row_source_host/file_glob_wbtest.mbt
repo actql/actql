@@ -2,8 +2,8 @@
 fn listing_glob_fixture(
   pattern : String,
   path : String,
-  quantum : Int,
-) -> (Bool, Int) raise {
+  quantum : Int32,
+) -> (Bool, Int32) raise {
   let glob = compile_listing_glob(pattern, 4096).unwrap()
   let cursor = begin_listing_glob(glob, path, 4096L).unwrap()
   let mut work = 0

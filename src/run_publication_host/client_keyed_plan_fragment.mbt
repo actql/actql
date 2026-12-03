@@ -4,14 +4,14 @@
 priv struct ClientKeyedPlanFragmentInputs {
   program : PreparedClientProgram
   preparation : @lower.BoundPrepared
-  task : Int
+  task : Int32
   acquisition : ClientKeyedAcquisition
   left : ClientTaskPipelineInput
   joined : ClientTaskPipelineInput
-  left_sources : Array[Int]
+  left_sources : Array[Int32]
   left_target : @pipeline.Target
-  join_step : Int
-  final_step : Int
+  join_step : Int32
+  final_step : Int32
   left_node_id : String
   joined_node_id : String
 }
@@ -55,8 +55,8 @@ fn client_keyed_plan_program_matches(
 // an unused input of its own left producer (and therefore a cyclic Plan edge).
 fn client_keyed_prefix_sources(
   input : ClientTaskPipelineInput,
-  max_nodes : Int,
-) -> Result[Array[Int], ClientTaskFragmentIssue] {
+  max_nodes : Int32,
+) -> Result[Array[Int32], ClientTaskFragmentIssue] {
   let prepared = @lower.bound_preparation(input.owner)
   let pipeline = @lower.pipeline(prepared)
   let count = @pipeline.input_count(pipeline)
@@ -104,7 +104,7 @@ fn prepare_client_keyed_plan_fragment_inputs(
   occurrence : ClientInferOccurrence,
   acquisition : ClientKeyedAcquisition,
   sequence_limits : @lower.SequenceLimits,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Result[ClientKeyedPlanFragmentInputs, ClientInferPlanGraphIssue] {
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
     client_keyed_plan_acquisition_matches(acquisition, occurrence) &&
@@ -127,11 +127,11 @@ fn prepare_client_keyed_plan_fragment_inputs(
 fn prepare_client_keyed_plan_fragment_inputs_original(
   program : PreparedClientProgram,
   preparation : @lower.BoundPrepared,
-  task : Int,
-  final_step : Int,
+  task : Int32,
+  final_step : Int32,
   acquisition : ClientKeyedAcquisition,
   sequence_limits : @lower.SequenceLimits,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Result[ClientKeyedPlanFragmentInputs, ClientInferPlanGraphIssue] {
   guard client_keyed_plan_program_matches(acquisition, program) &&
     physical_equal(acquisition.owner, preparation) &&
@@ -227,9 +227,9 @@ fn prepare_client_keyed_plan_fragment_inputs_original(
 // the issuer runs; a tuple of byte counts is not a capacity token.
 fn measure_client_keyed_plan_fragments(
   original : ClientKeyedPlanFragmentInputs,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (ClientTaskFragmentConstruction, ClientTaskFragmentConstruction),
   ClientInferPlanGraphIssue,
@@ -269,9 +269,9 @@ fn measure_client_keyed_plan_fragments(
 ///|
 fn issue_client_keyed_plan_fragments(
   original : ClientKeyedPlanFragmentInputs,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (ClientTaskFragmentNode, ClientTaskFragmentNode),
   ClientInferPlanGraphIssue,

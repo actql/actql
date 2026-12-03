@@ -4,8 +4,8 @@
 /// admission and Run resource capacities retain their independent enforcement.
 fn client_closed_owner_rows(
   owners : Array[@lower.BoundPrepared],
-  max_work : Int,
-) -> Int? {
+  max_work : Int32,
+) -> Int32? {
   if owners.is_empty() || owners.length() > max_work {
     return None
   }
@@ -20,7 +20,7 @@ fn client_closed_owner_rows(
       return None
     }
     remaining -= used
-    maximum = Int::max(maximum, rows)
+    maximum = Int32::max(maximum, rows)
   }
-  Some(Int::max(1, maximum))
+  Some(Int32::max(1, maximum))
 }

@@ -1,24 +1,26 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Transition {
   at_ms : Int64
-  offset_seconds : Int
-} derive(Eq, Debug)
+  offset_seconds : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimit
   TransitionLimit
   InvalidCoverage
-  InvalidOffset(Int)
-  InvalidTransition(Int)
-  RedundantTransition(Int)
-} derive(Eq, Debug)
+  InvalidOffset(Int32)
+  InvalidTransition(Int32)
+  RedundantTransition(Int32)
+}
 
 ///|
 struct Table {
   start_ms : Int64
   end_ms : Int64
-  initial_offset_seconds : Int
+  initial_offset_seconds : Int32
   transitions : Array[Transition]
 }
 
@@ -28,9 +30,9 @@ struct Table {
 pub fn admit(
   start_ms : Int64,
   end_ms : Int64,
-  initial_offset_seconds : Int,
+  initial_offset_seconds : Int32,
   transitions : Array[Transition],
-  max_transitions~ : Int,
+  max_transitions~ : Int32,
 ) -> Result[Table, Issue] {
   if max_transitions < 0 {
     return Err(InvalidLimit)
@@ -77,17 +79,17 @@ pub fn coverage(v : Table) -> (Int64, Int64) {
 }
 
 ///|
-pub fn initial_offset(v : Table) -> Int {
+pub fn initial_offset(v : Table) -> Int32 {
   v.initial_offset_seconds
 }
 
 ///|
-pub fn transition_count(v : Table) -> Int {
+pub fn transition_count(v : Table) -> Int32 {
   v.transitions.length()
 }
 
 ///|
-pub fn transition_at(v : Table, index : Int) -> Transition? {
+pub fn transition_at(v : Table, index : Int32) -> Transition? {
   if index < 0 || index >= v.transitions.length() {
     None
   } else {
@@ -97,7 +99,7 @@ pub fn transition_at(v : Table, index : Int) -> Transition? {
 
 ///|
 /// Does not extrapolate beyond the declared coverage. O(log transition count).
-pub fn offset_at(v : Table, utc_ms : Int64) -> Int? {
+pub fn offset_at(v : Table, utc_ms : Int64) -> Int32? {
   if utc_ms < v.start_ms || utc_ms >= v.end_ms {
     return None
   }

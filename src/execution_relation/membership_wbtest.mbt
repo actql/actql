@@ -4,7 +4,7 @@ fn membership_bound(
   list_type : String,
   left : String,
   list : String,
-  op? : String = "in",
+  op~ : String = "in",
 ) -> @lower.BoundPrepared {
   let declarations = @parameter.read_declarations(
     Some(input_cursor("{\"x\":" + left_type + ",\"xs\":" + list_type + "}")),
@@ -57,7 +57,7 @@ fn membership_lowered(
   list_type : String,
   left : String,
   list : String,
-  op? : String = "in",
+  op~ : String = "in",
 ) -> @lower.Expression {
   let owner = membership_bound(left_type, list_type, left, list, op~)
   @lower.lower_expression(owner, 1, 0, {

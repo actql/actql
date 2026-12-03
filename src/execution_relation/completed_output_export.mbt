@@ -10,22 +10,22 @@ struct CompletedOutputExport {
   writer : @encode.Writer
   logical_writer : @encode.Writer?
   budget : ValueBudget
-  mut column_rows : Array[Int]
-  mut column_bytes : Array[Int]
-  mut column_nodes : Array[Int]
-  mut column_max_value_bytes : Array[Int]
-  mut column_null_rows : Array[Int]
-  mut column_admitted_depths : Array[Int]
-  measurement_max_bytes : Int
-  measurement_max_nodes : Int
-  measurement_max_depth : Int
-  max_batch_bytes : Int
-  mut drained_bytes : Int
+  mut column_rows : Array[Int32]
+  mut column_bytes : Array[Int32]
+  mut column_nodes : Array[Int32]
+  mut column_max_value_bytes : Array[Int32]
+  mut column_null_rows : Array[Int32]
+  mut column_admitted_depths : Array[Int32]
+  measurement_max_bytes : Int32
+  measurement_max_nodes : Int32
+  measurement_max_depth : Int32
+  max_batch_bytes : Int32
+  mut drained_bytes : Int32
   // 0 is unread, 1 preserves row consumers, 2 is physical publication only.
-  mut batch_mode : Int
-  mut row : Int
+  mut batch_mode : Int32
+  mut row : Int32
   mut reading : Bool
-  mut poll_steps : Int
+  mut poll_steps : Int32
   mut pending_row : CompletedExportRowProgress?
   mut references : CompletedExportReferences?
 }
@@ -35,17 +35,17 @@ struct CompletedOutputExport {
 /// and stable ordering complete before the canonical row stream is exposed.
 struct CompletedResultRelationExportPreparation {
   rows : CompletedResultRowsPreparation
-  max_rows : Int
+  max_rows : Int32
   values : ValueLimits
   payload_wire : RowWireLimits
   logical_wire : RowWireLimits
   schema_limits : RelationSchemaIdentityLimits
-  max_batch_bytes : Int
+  max_batch_bytes : Int32
   mut metadata : CompletedOutputExportPreparation?
   mut stream : CompletedOutputExport?
   mut closed : Bool
   mut advancing : Bool
-  mut poll_work : Int
+  mut poll_work : Int32
 }
 
 ///|
@@ -74,16 +74,31 @@ struct CompletedRelationExportReceipt {
 /// identifies a completed Relation. This is reusable measurement data, not an
 /// issuer capability or physical-retention evidence.
 pub(all) struct CompletedRelationExportMeasurement {
-  row_count : Int
-  admission_nodes : Int
-  admission_text_bytes : Int
-  admission_work : Int
-  column_rows : Array[Int]
-  column_bytes : Array[Int]
-  column_nodes : Array[Int]
-  column_max_value_bytes : Array[Int]
-  column_null_rows : Array[Int]
-  column_admitted_depths : Array[Int]
+  row_count : Int32
+  admission_nodes : Int32
+  admission_text_bytes : Int32
+  admission_work : Int32
+  column_rows : Array[Int32]
+  column_bytes : Array[Int32]
+  column_nodes : Array[Int32]
+  column_max_value_bytes : Array[Int32]
+  column_null_rows : Array[Int32]
+  column_admitted_depths : Array[Int32]
+}
+
+///|
+/// An independent measurement snapshot with fixed-size column data for host boundaries.
+pub(all) struct CompletedRelationExportFixedMeasurement {
+  row_count : Int32
+  admission_nodes : Int32
+  admission_text_bytes : Int32
+  admission_work : Int32
+  column_rows : FixedArray[Int32]
+  column_bytes : FixedArray[Int32]
+  column_nodes : FixedArray[Int32]
+  column_max_value_bytes : FixedArray[Int32]
+  column_null_rows : FixedArray[Int32]
+  column_admitted_depths : FixedArray[Int32]
 }
 
 ///|
@@ -104,10 +119,10 @@ pub(all) enum CompletedExportIssue {
 ///|
 pub fn prepare_completed_output_export(
   source : CompletedOutput,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CompletedOutputExport, CompletedExportIssue] {
   prepare_completed_export(
     source,
@@ -126,12 +141,12 @@ pub fn prepare_completed_output_export(
 /// returning only the physical ordered-row batches to the environment adapter.
 pub fn prepare_completed_relation_export(
   source : CompletedOutput,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   payload_wire : RowWireLimits,
   logical_wire : RowWireLimits,
   schema_limits : RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CompletedOutputExport, CompletedExportIssue] {
   prepare_completed_export(
     source,
@@ -153,12 +168,12 @@ pub fn prepare_completed_result_relation_export(
   source : CompletedOutput,
   occurrence : ManagedResultOccurrence,
   result_view : CompletedResultViewLimits,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   payload_wire : RowWireLimits,
   logical_wire : RowWireLimits,
   schema_limits : RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CompletedOutputExport, CompletedExportIssue] {
   prepare_completed_export(
     source,
@@ -177,12 +192,12 @@ pub fn start_completed_result_relation_export(
   source : CompletedOutput,
   occurrence : ManagedResultOccurrence,
   result_view : CompletedResultViewLimits,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   payload_wire : RowWireLimits,
   logical_wire : RowWireLimits,
   schema_limits : RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CompletedResultRelationExportPreparation, CompletedExportIssue] {
   let rows = match
     start_completed_result_rows(source, occurrence, result_view) {
@@ -231,15 +246,15 @@ pub fn cancel_completed_result_relation_export(
 /// order. The original borrow is checked again before the funded step.
 pub fn advance_completed_result_relation_export(
   value : CompletedResultRelationExportPreparation,
-  quantum : Int,
-  before_metadata? : ((ExecutionCapacity) -> Bool)? = None,
-) -> Result[(Bool, Int), CompletedExportIssue] {
+  quantum : Int32,
+  before_metadata~ : ((ExecutionCapacity) -> Bool)? = None,
+) -> Result[(Bool, Int32), CompletedExportIssue] {
   if value.closed || value.advancing || quantum <= 0 {
     return Err(Closed)
   }
   value.poll_work = 0
   value.advancing = true
-  let result = (fn() -> Result[(Bool, Int), CompletedExportIssue] {
+  let result = (fn() -> Result[(Bool, Int32), CompletedExportIssue] {
     if !completed_output_available(value.rows.source) || value.closed {
       return Err(ResultView(Unavailable))
     }
@@ -351,8 +366,8 @@ pub fn advance_completed_result_relation_export(
 /// work or releases the borrowed producer. Reentrant/closed entry performs none.
 pub fn advance_completed_result_relation_export_progress(
   value : CompletedResultRelationExportPreparation,
-  quantum : Int,
-) -> (Bool, Int, CompletedExportIssue?) {
+  quantum : Int32,
+) -> (Bool, Int32, CompletedExportIssue?) {
   if value.closed || value.advancing || quantum <= 0 {
     return (false, 0, Some(Closed))
   }
@@ -423,12 +438,12 @@ pub fn completed_result_export_preparation_matches_owner(
 fn prepare_completed_export(
   source : CompletedOutput,
   result_view : (ManagedResultOccurrence, CompletedResultViewLimits)?,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
   logical_wire : RowWireLimits?,
   schema_limits : RelationSchemaIdentityLimits?,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CompletedOutputExport, CompletedExportIssue] {
   start_completed_export(
     source, result_view, max_rows, values, wire, logical_wire, schema_limits, max_batch_bytes,
@@ -442,12 +457,12 @@ fn prepare_completed_export(
 fn start_completed_export(
   source : CompletedOutput,
   result_view : (ManagedResultOccurrence, CompletedResultViewLimits)?,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
   logical_wire : RowWireLimits?,
   schema_limits : RelationSchemaIdentityLimits?,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CompletedOutputExportPreparation, CompletedExportIssue] {
   if !completed_output_available(source) {
     return Err(Unavailable)
@@ -481,12 +496,12 @@ fn start_completed_export(
 fn prepare_completed_export_rows(
   source : CompletedOutput,
   rows : CompletedExportRows,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
   logical_wire : RowWireLimits?,
   schema_limits : RelationSchemaIdentityLimits?,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CompletedOutputExport, CompletedExportIssue] {
   guard completed_export_preparation_workspace_slots(wire.max_columns)
     is Some(slots) else {
@@ -508,7 +523,7 @@ pub fn replay_completed_relation_export(
   receipt : CompletedRelationExportReceipt,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CompletedOutputExport, CompletedExportIssue] {
   guard receipt.rows.source is Some(source) else { return Err(Closed) }
   if !physical_equal(value.export_identity, receipt.rows.export_identity) ||
@@ -560,7 +575,7 @@ pub fn cancel_completed_output_export(value : CompletedOutputExport) -> Unit {
 /// of storage, success, or a complete identity.
 pub fn next_completed_output_export(
   value : CompletedOutputExport,
-  batch? : Bool = false,
+  batch~ : Bool = false,
 ) -> Result[String?, CompletedExportIssue] {
   next_completed_output_export_with_growth(value, batch, None)
 }
@@ -569,8 +584,8 @@ pub fn next_completed_output_export(
 fn next_completed_output_export_with_growth(
   value : CompletedOutputExport,
   batch : Bool,
-  before_batch_growth : ((Int) -> Result[Bool, CompletedExportIssue])?,
-  before_row_start? : (() -> Result[Bool, CompletedExportIssue])? = None,
+  before_batch_growth : ((Int32) -> Result[Bool, CompletedExportIssue])?,
+  before_row_start~ : (() -> Result[Bool, CompletedExportIssue])? = None,
 ) -> Result[String?, CompletedExportIssue] {
   guard completed_output_export_workspace_slots(value.budget.limits, {
       max_columns: 0,
@@ -613,13 +628,13 @@ fn next_completed_output_export_with_growth(
 /// batch bytes, row nodes and enclosing-array-adjusted depth before decoding.
 pub fn next_completed_output_export_canonical_row(
   value : CompletedOutputExport,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
-  before_decode? : ((Int, Int, Int) -> Bool)? = None,
-  before_emit? : ((ExecutionCapacity) -> Bool)? = None,
-  before_measure? : ((ExecutionCapacity) -> Bool)? = None,
-) -> Result[(Int, String, @identity.CanonicalValue)?, CompletedExportIssue] {
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
+  before_decode~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_emit~ : ((ExecutionCapacity) -> Bool)? = None,
+  before_measure~ : ((ExecutionCapacity) -> Bool)? = None,
+) -> Result[(Int32, String, @identity.CanonicalValue)?, CompletedExportIssue] {
   if max_nodes < 1 || max_depth < 1 || max_utf16_units < 0 {
     return Err(CanonicalRow)
   }
@@ -744,9 +759,9 @@ pub fn next_completed_output_export_canonical_row(
 pub fn completed_relation_export_snapshot(
   value : CompletedOutputExport,
   receipt : CompletedRelationExportReceipt,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, Array[String]), CompletedExportIssue] {
   guard receipt.rows.source is Some(source) else { return Err(Closed) }
   // A snapshot must borrow the exact finished export view that issued this
@@ -805,7 +820,7 @@ pub fn finish_completed_output_export(
 ///|
 pub fn finish_completed_relation_export(
   value : CompletedOutputExport,
-  before_finish? : ((ExecutionCapacity) -> Bool)? = None,
+  before_finish~ : ((ExecutionCapacity) -> Bool)? = None,
 ) -> Result[(CompletedRelationExportReceipt, String), CompletedExportIssue] {
   if value.reading {
     return Err(Closed)
@@ -868,6 +883,14 @@ pub fn completed_relation_export_field_names(
 }
 
 ///|
+/// Borrow the field names from the immutable receipt without copying them.
+pub fn completed_relation_export_field_names_view(
+  value : CompletedRelationExportReceipt,
+) -> ArrayView[String] {
+  value.fields[:]
+}
+
+///|
 /// Read a single row from the exact finished export. The owner pays the
 /// measuring writer and traversal before entry, then admits the measured
 /// row construction before text allocation. A refusal leaves the original
@@ -875,11 +898,11 @@ pub fn completed_relation_export_field_names(
 pub fn read_completed_relation_export_canonical_row(
   stream : CompletedOutputExport,
   receipt : CompletedRelationExportReceipt,
-  index : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  admit : (Int, Int, Int) -> Bool,
+  index : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  admit : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@identity.CanonicalValue, CompletedExportIssue] {
   if stream.reading {
     return Err(Closed)
@@ -938,7 +961,7 @@ pub fn read_completed_relation_export_canonical_row(
 ///|
 fn emit_completed_relation_export_row(
   value : CompletedOutputExport,
-  row : Int,
+  row : Int32,
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_ordered_object(writer)
@@ -959,7 +982,7 @@ fn emit_completed_relation_export_row(
 pub fn completed_relation_export_snapshot_extent(
   stream : CompletedOutputExport,
   receipt : CompletedRelationExportReceipt,
-) -> Result[(Int, Int, Int, Int), CompletedExportIssue] {
+) -> Result[(Int32, Int32, Int32, Int32), CompletedExportIssue] {
   if !physical_equal(stream.export_identity, receipt.rows.export_identity) {
     return Err(ForeignMaterial)
   }
@@ -1033,9 +1056,32 @@ pub fn completed_relation_export_measurement(
 }
 
 ///|
+pub fn completed_relation_export_fixed_measurement(
+  value : CompletedRelationExportReceipt,
+) -> CompletedRelationExportFixedMeasurement {
+  let measurement = value.measurement
+  {
+    row_count: measurement.row_count,
+    admission_nodes: measurement.admission_nodes,
+    admission_text_bytes: measurement.admission_text_bytes,
+    admission_work: measurement.admission_work,
+    column_rows: FixedArray::from_array(measurement.column_rows[:]),
+    column_bytes: FixedArray::from_array(measurement.column_bytes[:]),
+    column_nodes: FixedArray::from_array(measurement.column_nodes[:]),
+    column_max_value_bytes: FixedArray::from_array(
+      measurement.column_max_value_bytes[:],
+    ),
+    column_null_rows: FixedArray::from_array(measurement.column_null_rows[:]),
+    column_admitted_depths: FixedArray::from_array(
+      measurement.column_admitted_depths[:],
+    ),
+  }
+}
+
+///|
 fn finish_completed_export_stream(
   value : CompletedOutputExport,
-  before_finish? : ((ExecutionCapacity) -> Bool)? = None,
+  before_finish~ : ((ExecutionCapacity) -> Bool)? = None,
 ) -> Result[
   (CompletedOutputExportReceipt, String, LogicalRelationIdentity?),
   CompletedExportIssue,
@@ -1211,7 +1257,7 @@ pub fn cancel_completed_export_receipt(
 /// with the owner that already took it from the receipt.
 pub fn cancel_completed_relation_export_receipt(
   receipt : CompletedRelationExportReceipt,
-  discard_reference_inventory? : Bool = false,
+  discard_reference_inventory~ : Bool = false,
 ) -> Unit {
   cancel_completed_export_receipt(receipt.rows)
   if discard_reference_inventory {
@@ -1326,7 +1372,7 @@ pub fn completed_relation_export_original_source(
 /// borrows no mutable arrays and allocates no per-column projection to quote.
 pub fn completed_relation_export_scalar_geometry(
   value : CompletedRelationExportReceipt,
-) -> (Int, Int, Int, Int, Int) {
+) -> (Int32, Int32, Int32, Int32, Int32) {
   let (_, bytes, nodes, _) = output_stream_identity(value.rows.content)
   (
     value.measurement.row_count,

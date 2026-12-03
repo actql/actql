@@ -22,7 +22,7 @@ struct PreparedInferInputs {
   parameters : @parameter.BoundValues?
   inputs : Array[Expression]
   item_guard : Int64?
-  usage : (Int, Int, Int, Int)
+  usage : (Int32, Int32, Int32, Int32)
 }
 
 ///|
@@ -32,7 +32,7 @@ pub fn prepare_infer_inputs(
   owner : @infer.CheckedInfer,
   parameters : @parameter.BoundValues?,
   limits : ExpressionLimits,
-  expression_profiles? : ExpressionProfileAdmission = {
+  expression_profiles~ : ExpressionProfileAdmission = {
     text_time: false,
     veca: false,
   },
@@ -181,20 +181,22 @@ pub fn infer_input_item_guard(value : PreparedInferInputs) -> Int64? {
 }
 
 ///|
-pub fn infer_input_count(value : PreparedInferInputs) -> Int {
+pub fn infer_input_count(value : PreparedInferInputs) -> Int32 {
   value.inputs.length()
 }
 
 ///|
 pub fn infer_input_expression_at(
   value : PreparedInferInputs,
-  index : Int,
+  index : Int32,
 ) -> Expression? {
   value.inputs.get(index)
 }
 
 ///|
-pub fn infer_inputs_usage(value : PreparedInferInputs) -> (Int, Int, Int, Int) {
+pub fn infer_inputs_usage(
+  value : PreparedInferInputs,
+) -> (Int32, Int32, Int32, Int32) {
   value.usage
 }
 
@@ -213,7 +215,7 @@ pub fn node_infer_input_target(node : PreparedNode) -> @pipeline.Target? {
 /// authorize a model call.
 pub fn infer_output_binding(
   owner : BoundPrepared,
-  step : Int,
+  step : Int32,
   infer : @infer.CheckedInfer,
   input : @pipeline.Target,
 ) -> String? {

@@ -8,10 +8,13 @@ pub fn client_read_node_values_sdk_delivery_attempt(
   principal : String,
   purpose : String,
   attempt_id : String,
-  max_results : Int,
+  max_results : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-) -> Result[String, @client_local_run.LocalSDKReadDeliveryObservationIssue[Int]] {
+) -> Result[
+  String,
+  @client_local_run.LocalSDKReadDeliveryObservationIssue[Int32],
+] {
   @client_local_run.read_local_node_values_sdk_delivery_attempt(
     saved,
     owner,

@@ -10,8 +10,8 @@ priv struct RecoveredClientEffectCommandContentOriginal {
   preview : @publication.EffectPreviewIdentity
   generation : @publication.BoundContentGeneration
   reference : @values.ReferenceValue
-  member_index : Int
-  row : Int
+  member_index : Int32
+  row : Int32
   input_name : String
 }
 
@@ -33,17 +33,17 @@ pub fn readmit_client_effect_command_content(
   invocation : @publication.PublicationContract,
   source : @publication.CapturedEffectSourceArtifact,
   store_authority_cid : String,
-  generation_index : Int,
-  member_index : Int,
-  row : Int,
+  generation_index : Int32,
+  member_index : Int32,
+  row : Int32,
   input_name : String,
   candidate : @publication.StoredGeneratedContentReference,
   content : @values.CheckedValue,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   RecoveredClientEffectCommandContent,
   ClientEffectCommandContentIssue,
@@ -216,8 +216,8 @@ pub fn recovered_client_effect_command_content_matches(
   definition : @publication.PublicationContract,
   captured : @publication.PublicationContract,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row : Int,
+  member_index : Int32,
+  row : Int32,
   input_name : String,
 ) -> Bool {
   guard value.original is Some(original) else { return false }

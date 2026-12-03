@@ -51,7 +51,7 @@ test "measured original Request facts keep full CID admission and cannot bless c
   let history = original.unwrap()
   let cid = "sha256:" + @sha.text_hex(wire).unwrap()
   let observed = Ref((0, 0))
-  let before = (bytes : Int, nodes : Int, _depth : Int) => {
+  let before = (bytes : Int32, nodes : Int32, _depth : Int32) => {
     observed.val = (bytes, nodes)
     true
   }

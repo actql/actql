@@ -144,7 +144,7 @@ test "Effect-free original policy closure is unchanged by a public Result alias"
 ///|
 test "checked policy body construction yields exact original dimensions before output and preserves refusal" {
   let prepared = multi_source_prepared(multi_source_program)
-  let observed : Array[(Int, Int, Int)] = []
+  let observed : Array[(Int32, Int32, Int32)] = []
   let bodies = prepared_client_publication_policy_bodies(
     prepared,
     65536,

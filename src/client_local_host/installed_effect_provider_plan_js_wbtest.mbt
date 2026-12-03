@@ -267,7 +267,7 @@ test "provider Source handoff attaches the same original planned read once befor
 ///|
 fn effect_native_source_plan_fixture(
   base : ClientInstalledEffectManagedPlan,
-  inputs? : Array[ClientInstalledEffectSourceInput]? = None,
+  inputs~ : Array[ClientInstalledEffectSourceInput]? = None,
 ) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue] {
   let loader = publication_test_loader(publication_test_url())
   let native = prepare_installed_effect_duckdb_source_input(

@@ -15,7 +15,7 @@ pub fn[E] prepare_local_sdk_delivery_deletion_write(
   run_definition_cid : String,
   original_key : String,
   step : LocalSDKDeliveryDeletionWrite,
-  read : (@host.ClientJournalPhysicalKey, Int) -> Result[
+  read : (@host.ClientJournalPhysicalKey, Int32) -> Result[
     @host.ClientJournalPhysicalRow?,
     E,
   ],

@@ -53,7 +53,7 @@ fn sdk_accepted_file_read_selection_capacity(
 fn issue_sdk_accepted_file_read_selection(
   configuration : StoredRunConfiguration,
   sdk : StoredSDKRunConfiguration,
-) -> Result[@publication.LocalSDKResultReadSelection, Int] {
+) -> Result[@publication.LocalSDKResultReadSelection, Int32] {
   guard sdk_mock_file_read_selection_needed(configuration, sdk) ||
     sdk_local_model_file_read_selection_needed(configuration, sdk) else {
     return Err(-32)

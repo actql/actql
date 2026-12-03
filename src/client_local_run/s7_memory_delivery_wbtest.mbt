@@ -155,8 +155,8 @@ fn s7_memory_verify_delivery(
   expected_fields : Array[String],
   unordered : Bool,
   sdk_scope : S7MemorySDKDeliverySource,
-  lose_terminal_ack? : Bool = false,
-  emit_wire? : Bool = false,
+  lose_terminal_ack~ : Bool = false,
+  emit_wire~ : Bool = false,
 ) -> (@memory_test.MemoryJournal, String, Bytes) raise {
   let port = @memory_test.funded_memory_port()
   let before = @memory_test.memory_write_counts(memory)
@@ -520,8 +520,8 @@ fn s7_memory_sdk_lookup_reply(
   scope : S7MemorySDKSavedScope,
   attempt_id : String,
   receipt_cid : String,
-  reject_replay? : Bool = false,
-  emit_wire? : Bool = false,
+  reject_replay~ : Bool = false,
+  emit_wire~ : Bool = false,
 ) -> String raise {
   let port = @memory_test.funded_memory_port()
   let before = @memory_test.memory_write_counts(memory)
@@ -641,7 +641,7 @@ fn s7_memory_sdk_lookup_reply(
 ///|
 fn s7_cancel_census(
   memory : @memory_test.MemoryJournal,
-) -> Result[(Int, Int64), String] {
+) -> Result[(Int32, Int64), String] {
   @host.inspect_client_cancellation_journal_inventory(
     1024,
     (name, key) => {

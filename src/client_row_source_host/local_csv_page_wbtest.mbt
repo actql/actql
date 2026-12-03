@@ -1,10 +1,10 @@
 ///|
 fn fixture_local_csv_page(
   data : String,
-  max_bytes? : Int = 256,
-  max_field_bytes? : Int = 40,
-  max_rows? : Int = 3,
-  max_page_bytes? : Int = 1024,
+  max_bytes~ : Int32 = 256,
+  max_field_bytes~ : Int32 = 40,
+  max_rows~ : Int32 = 3,
+  max_page_bytes~ : Int32 = 1024,
 ) -> Result[String, LocalCsvPageIssue] {
   encode_local_csv_page(
     @utf8.encode(data),

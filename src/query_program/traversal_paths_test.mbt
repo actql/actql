@@ -35,7 +35,7 @@ test "Graph traversal path independent Program passes the ordinary checker" {
 ///|
 test "Graph traversal path source retains an independent complete Program" {
   let actual = match
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(traversal_paths_source(), syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -56,7 +56,7 @@ test "Graph traversal path WITH preserves declared arguments and current column 
     ") FROM visited |> WHERE hop_count >= 0 |> SELECT edge_ids, node_ids, hop_count |> ORDER BY hop_count"
   let program = compile_with_set(source)
   let body = semantic(program)
-  assert_eq(body.split("\"traverse\":").length(), 2)
+  assert_eq(body.split("\"traverse\":").count(), 2)
   assert_true(body.contains("\"max_output_rows\":10"))
   assert_true(
     body.contains("\"fields\":[\"edge_ids\",\"node_ids\",\"hop_count\"]"),
@@ -83,7 +83,7 @@ test "Graph traversal path fields cannot be confused with node emission fields" 
       old="SELECT start_id, end_id, hop_count, node_ids, edge_ids",
       new="SELECT " + field,
     )
-    let result = compile_query_script(
+    let result = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -91,8 +91,8 @@ test "Graph traversal path fields cannot be confused with node emission fields" 
     guard result
       is Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) else {
       fail("path output must reject node-only field: " + field)
     }
@@ -108,7 +108,7 @@ test "Graph traversal path emission remains explicit and static" {
   for value in ["'invented'", "@emission"] {
     let source = traversal_paths_source().replace(old="'paths'", new=value)
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -119,7 +119,7 @@ test "Graph traversal path emission remains explicit and static" {
   }
   let omitted = traversal_paths_source().replace(old=", emit: 'paths'", new="")
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(omitted, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

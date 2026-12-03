@@ -4,7 +4,7 @@
 fn initialize_local_read_evidence(
   database : @sqlite.Database,
   adoption : Bytes,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
+  bootstrap~ : NativeClientJournalBootstrapAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for table in ["client_local_read_custody", "client_local_read_evidence"] {
     match
@@ -46,7 +46,7 @@ fn initialize_local_read_evidence(
 fn local_read_evidence_packet(
   original : @host.ClientRequestIdentity,
   bodies : NativeLocalReadAdmissionOriginals,
-  request_wire? : String? = None,
+  request_wire~ : String? = None,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   let request = match request_wire {
     Some(wire) => wire
@@ -73,7 +73,7 @@ fn local_read_evidence_packet(
 fn local_read_evidence_object(
   bytes : Bytes,
   names : Array[String],
-  limit : Int,
+  limit : Int32,
 ) -> Result[@decode.ObjectView, NativeClientRunJournalIssue] {
   let source = match
     @source.parse_json_bytes_preserving(bytes, {
@@ -104,8 +104,8 @@ fn NativeLocalHostConnection::validate_read_evidence(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
   row : @sqlite.NativeJournalEntry,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[String, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   guard row.revision == 0L else { return Err(CustodyLost) }
@@ -511,8 +511,8 @@ fn NativeLocalHostConnection::validate_read_evidence(
 fn local_read_evidence_issuance_count(
   body : Bytes,
   revision : Int64,
-  max_records : Int,
-) -> Result[Int, NativeClientRunJournalIssue] {
+  max_records : Int32,
+) -> Result[Int32, NativeClientRunJournalIssue] {
   local_journal_related_issuance_count(body, revision, max_records)
 }
 
@@ -520,10 +520,13 @@ fn local_read_evidence_issuance_count(
 fn NativeLocalHostConnection::read_evidence_custody(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
-  max_inspect_rows? : Int64? = None,
-) -> Result[(Int, Int64, Map[String, (Int, Int)]), NativeClientRunJournalIssue] {
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  max_inspect_rows~ : Int64? = None,
+) -> Result[
+  (Int32, Int64, Map[String, (Int32, Int32)]),
+  NativeClientRunJournalIssue,
+] {
   let reads = operations.map(value => value.reads)
   guard scan_client_journal_value(
       self.database,
@@ -564,7 +567,7 @@ fn NativeLocalHostConnection::read_evidence_custody(
   if max_inspect_rows is Some(limit) && (limit < 0L || count.to_int64() > limit) {
     return Err(CapacityExceeded)
   }
-  let runs : Map[String, (Int, Int)] = Map([])
+  let runs : Map[String, (Int32, Int32)] = Map([])
   let mut cursor = ""
   let mut observed = 0
   // This is a complete evidence-namespace inventory attempt, even if empty.
@@ -677,7 +680,7 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
   original : @host.ClientRequestIdentity,
   facts : @result_access.NativeResultReadFacts,
   actual_policy_cid : String,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   @result_access.NativeResultReadAdmission,
   NativeLocalReadBindingIssue,
@@ -918,7 +921,7 @@ fn local_read_egress_fields(
 fn NativeLocalHostConnection::require_retained_read_evidence_target(
   original : NativeLocalHostConnection,
   request : @host.ClientRequestIdentity,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   match original.read_evidence_issuance(reads~) {
@@ -943,8 +946,8 @@ fn NativeLocalHostConnection::require_retained_read_evidence_target(
 ///|
 fn NativeLocalHostConnection::read_evidence_issuance(
   original : NativeLocalHostConnection,
-  reads? : NativeClientJournalReadAccess? = None,
-) -> Result[(Int, Int64), NativeClientRunJournalIssue] {
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[(Int32, Int64), NativeClientRunJournalIssue] {
   match
     read_client_journal_value(
       original.database,

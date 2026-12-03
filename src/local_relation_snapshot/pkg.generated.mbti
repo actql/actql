@@ -45,7 +45,7 @@ pub fn member_reference_observation_retained_extent() -> @decode_shape.Collectio
 
 pub fn observe_member_reference_read_construction(@check_environment.Member) -> (@local_source_ref.ReferenceReadConstructionInventory?, Int64)
 
-pub fn observe_read_member(@check_environment.Member, Limits) -> (Result[EnvironmentSnapshot, MembershipIssue], (Int, Int, Int)?)
+pub fn observe_read_member(@check_environment.Member, Limits) -> (Result[EnvironmentSnapshot, MembershipIssue], (Int32, Int32, Int32)?)
 
 pub fn read(Bytes, String, Limits) -> Result[Snapshot, Issue]
 
@@ -53,26 +53,28 @@ pub fn read_member(@check_environment.Member, Limits) -> Result[EnvironmentSnaps
 
 pub fn schema(Snapshot) -> @relation_schema.Schema
 
-pub fn score_at(Snapshot, Int) -> (String, ScoreDeclaration)?
+pub fn score_at(Snapshot, Int32) -> (String, ScoreDeclaration)?
 
-pub fn score_count(Snapshot) -> Int
+pub fn score_count(Snapshot) -> Int32
 
 pub fn score_source(Snapshot) -> @decode_core.Cursor?
 
 pub fn source_reference(Snapshot) -> @local_source_ref.Reference
 
-pub fn usage(Snapshot) -> (Int, Int)
+pub fn usage(Snapshot) -> (Int32, Int32)
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Completeness {
   Complete
   Partial
-} derive(Eq, @debug.Debug)
+}
 
 type EnvironmentSnapshot
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -80,12 +82,12 @@ pub(all) enum Issue {
   IdentityMismatch
   NonCanonicalBytes
   TypeContract(@value_contract.AdmissionError)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 pub struct Materialization {
@@ -94,11 +96,12 @@ pub struct Materialization {
   integration_binding_cid : String?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MemberReadConstructionInventory {
   peak : @check_environment.RegistryConstructionExtent
   retained : @check_environment.RegistryConstructionExtent
   inspection_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub enum MembershipIssue {
   WrongSection

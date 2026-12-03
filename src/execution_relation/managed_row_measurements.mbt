@@ -4,19 +4,19 @@
 /// one byte. This avoids one heap object per cell on JS while retaining the
 /// exact same facts on every target.
 priv struct ManagedRowMeasurements {
-  max_cells : Int
+  max_cells : Int32
   mut cells : FixedArray[Byte]
-  mut count : Int
+  mut count : Int32
 }
 
 ///|
-const MANAGED_ROW_MEASUREMENT_BYTES_PER_CELL : Int = 9
+const MANAGED_ROW_MEASUREMENT_BYTES_PER_CELL : Int32 = 9
 
 ///|
 const MANAGED_ROW_MEASUREMENT_HEADER_BYTES : Int64 = 512L
 
 ///|
-fn new_managed_row_measurements(max_cells : Int) -> ManagedRowMeasurements? {
+fn new_managed_row_measurements(max_cells : Int32) -> ManagedRowMeasurements? {
   if max_cells < 0 ||
     max_cells > 2147483647 / MANAGED_ROW_MEASUREMENT_BYTES_PER_CELL {
     return None
@@ -35,7 +35,7 @@ fn new_managed_row_measurements(max_cells : Int) -> ManagedRowMeasurements? {
 /// Exact retained allocation bound for the packed payload plus a conservative
 /// fixed owner allowance. Selection arrays and preparation scratch are
 /// separate.
-pub fn managed_row_measurement_capacity_bytes(max_cells : Int) -> Int64? {
+pub fn managed_row_measurement_capacity_bytes(max_cells : Int32) -> Int64? {
   if max_cells < 0 ||
     max_cells > 2147483647 / MANAGED_ROW_MEASUREMENT_BYTES_PER_CELL {
     return None
@@ -49,8 +49,8 @@ pub fn managed_row_measurement_capacity_bytes(max_cells : Int) -> Int64? {
 ///|
 fn managed_row_measurement_set(
   index : ManagedRowMeasurements,
-  position : Int,
-  value : (Int, Int, Bool),
+  position : Int32,
+  value : (Int32, Int32, Bool),
 ) -> Bool {
   if position < 0 || position >= index.max_cells || value.0 < 0 || value.1 < 0 {
     return false
@@ -65,8 +65,8 @@ fn managed_row_measurement_set(
 ///|
 fn managed_row_measurement_write_int(
   cells : FixedArray[Byte],
-  offset : Int,
-  value : Int,
+  offset : Int32,
+  value : Int32,
 ) -> Unit {
   cells[offset] = (value & 0xff).to_byte()
   cells[offset + 1] = ((value >> 8) & 0xff).to_byte()
@@ -77,8 +77,8 @@ fn managed_row_measurement_write_int(
 ///|
 fn managed_row_measurement_read_int(
   cells : FixedArray[Byte],
-  offset : Int,
-) -> Int {
+  offset : Int32,
+) -> Int32 {
   cells[offset].to_int() |
   (cells[offset + 1].to_int() << 8) |
   (cells[offset + 2].to_int() << 16) |
@@ -88,7 +88,7 @@ fn managed_row_measurement_read_int(
 ///|
 fn managed_row_measurement_push(
   index : ManagedRowMeasurements,
-  value : (Int, Int, Bool),
+  value : (Int32, Int32, Bool),
 ) -> Bool {
   if !managed_row_measurement_set(index, index.count, value) {
     return false
@@ -100,8 +100,8 @@ fn managed_row_measurement_push(
 ///|
 fn managed_row_measurement_get(
   index : ManagedRowMeasurements,
-  position : Int,
-) -> (Int, Int, Bool)? {
+  position : Int32,
+) -> (Int32, Int32, Bool)? {
   if position < 0 || position >= index.count {
     return None
   }
@@ -124,7 +124,7 @@ fn discard_managed_row_measurements(index : ManagedRowMeasurements) -> Unit {
 ///|
 pub fn enable_managed_row_measurements(
   stream : ManagedOutputValues,
-  max_cells : Int,
+  max_cells : Int32,
 ) -> Result[Unit, ManagedOutputValueIssue] {
   if !stream.open ||
     stream.reading ||
@@ -155,7 +155,7 @@ pub fn enable_managed_row_measurements(
 ///|
 pub fn managed_output_measurement_index_cells(
   receipt : ManagedOutputValueReceipt,
-) -> Int? {
+) -> Int32? {
   receipt.row_measurements.map(index => index.count)
 }
 
@@ -190,8 +190,8 @@ pub(all) enum ManagedSelectionMeasureIssue {
 /// Only index metadata is read; no cell decode/admission/encoding occurs.
 pub fn[T] managed_view_selection_measurements(
   plan : ManagedViewPlan[T],
-  selected_rows : Array[Int],
-  max_work : Int,
+  selected_rows : Array[Int32],
+  max_work : Int32,
 ) -> Result[Array[ManagedColumnMeasurement?], ManagedSelectionMeasureIssue] {
   managed_occurrence_measurements(plan, Indices(selected_rows), max_work)
 }
@@ -200,7 +200,7 @@ pub fn[T] managed_view_selection_measurements(
 fn[T] managed_occurrence_measurements(
   plan : ManagedViewPlan[T],
   selected_rows : ManagedOccurrences,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Array[ManagedColumnMeasurement?], ManagedSelectionMeasureIssue] {
   let cursor = match
     begin_managed_occurrence_selection(

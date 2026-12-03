@@ -10,7 +10,7 @@ pub enum ParameterIssue {
 struct ParameterUses {
   body : Body
   index : @references.Index
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -19,7 +19,7 @@ priv suberror ParameterStop {
 }
 
 ///|
-fn parameter_spend(b : Budget, n : Int) -> Unit raise ParameterStop {
+fn parameter_spend(b : Budget, n : Int32) -> Unit raise ParameterStop {
   if n > b.remaining {
     raise ParameterStop(WorkLimit)
   }
@@ -216,7 +216,7 @@ pub fn collect_parameter_uses(
         {
           max_slots: limits.max_slots,
           max_references: limits.max_references,
-          max_pointer_units: Int::min(
+          max_pointer_units: Int32::min(
             b.remaining,
             limits.max_pointer_units - old_pointers,
           ),
@@ -243,6 +243,6 @@ pub fn parameter_index(uses : ParameterUses) -> @references.Index {
 }
 
 ///|
-pub fn parameter_work(uses : ParameterUses) -> Int {
+pub fn parameter_work(uses : ParameterUses) -> Int32 {
   uses.work
 }

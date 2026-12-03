@@ -6,7 +6,7 @@
 // capacity. No logical row/value/work or match limit is changed here.
 fn bounded_sequence_match_constructor_nodes(
   generated : GeneratedSequence,
-) -> Int? {
+) -> Int32? {
   guard generated_sequence_step_count(generated) == 1 &&
     generated_sequence_step_index_at(generated, 0) is Some(step) &&
     generated_sequence_step_at(generated, 0)
@@ -69,7 +69,7 @@ pub fn generated_bounded_sequence_match_capacity(
   generated : GeneratedSequence,
   limits : SequenceExecutionLimits,
   measurement : FixedInputGuardMeasureLimits,
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
 ) -> ExecutionCapacity? {
   guard max_workspace_slots >= 0 &&
     limits.max_frames >= 0 &&
@@ -82,7 +82,7 @@ pub fn generated_bounded_sequence_match_capacity(
   // The record policy bounds matcher arrays, partial positions, comparison
   // cursors and predicate input slots. Predicate execution receives only the
   // REMAINING slots; its workspace cannot overlap a second full slot ceiling.
-  let workspace = Int::max(limits.rows.operation_entries, max_workspace_slots)
+  let workspace = Int32::max(limits.rows.operation_entries, max_workspace_slots)
   let selected = {
     ..limits,
     rows: { ..limits.rows, operation_entries: workspace, },

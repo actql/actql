@@ -7,7 +7,7 @@ fn selection_reference_wire(identity : String) -> String {
 fn selection_row(
   identity : String,
   path : String,
-  version? : String = "v1",
+  version~ : String = "v1",
 ) -> String {
   "{\"resource\":" +
   selection_reference_wire(identity) +
@@ -23,9 +23,9 @@ fn selection_row(
 ///|
 fn selection_read_fixture(
   selection : RowFileSelection,
-  max_work? : Int = 100000,
-  reports? : RowListingReports? = None,
-  metadata_retention? : RowListingRetention? = None,
+  max_work~ : Int32 = 100000,
+  reports~ : RowListingReports? = None,
+  metadata_retention~ : RowListingRetention? = None,
 ) -> RowSourceRead {
   let resource = @contract.read_checked(
     row_presence_cursor(
@@ -156,8 +156,8 @@ fn selection_accept(
   rows : String,
   token : String?,
   next : String?,
-  quantum : Int,
-) -> Result[Int, RowSourceIssue] {
+  quantum : Int32,
+) -> Result[Int32, RowSourceIssue] {
   match begin_row_listing_request(read, token, read.pages) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -191,7 +191,7 @@ fn selection_accept(
 
 ///|
 test "common listing selection continues nonmatching pages and deduplicates issued Resources" {
-  let mut expected_work : Int? = None
+  let mut expected_work : Int32? = None
   for quantum in [1, 7, 10000] {
     let read = selection_read_fixture(
       GlobFiles(compile_listing_glob("**/*.csv", 100).unwrap()),

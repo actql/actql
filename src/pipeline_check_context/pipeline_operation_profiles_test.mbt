@@ -1,9 +1,9 @@
 ///|
 fn unbound_profile_pipeline(
   parameter : Bool,
-  expression? : String? = None,
-  suffix? : String = "",
-  value_cell? : Bool = false,
+  expression~ : String? = None,
+  suffix~ : String = "",
+  value_cell~ : Bool = false,
 ) -> @pipeline.CheckedPipeline raise {
   let declarations = @parameter.read_declarations(
     Some(cursor("{\"x\":{\"type\":\"number\"}}")),
@@ -46,44 +46,64 @@ fn unbound_profile_pipeline(
 
 ///|
 test "unbound Values derive and select require every actual RelA profile" {
-  let declared : PureOperationProfiles = {
+  let declared : @pipeline_check_context.PureOperationProfiles = {
     rela: true,
     sga: false,
     tea: false,
     calendar: false,
     text_rank: false,
   }
-  let expressions : ExpressionProfiles = { text_time: false, veca: false, }
+  let expressions : @pipeline_check_context.ExpressionProfiles = {
+    text_time: false,
+    veca: false,
+  }
   for parameter in [false, true] {
     let pipeline = unbound_profile_pipeline(parameter)
-    let checked = check_pipeline_operation_profiles(
+    let checked = @pipeline_check_context.check_pipeline_operation_profiles(
       pipeline, declared, expressions, 100,
     ).unwrap()
     assert_true(
-      physical_equal(pipeline_operation_profiles_pipeline(checked), pipeline),
+      physical_equal(
+        @pipeline_check_context.pipeline_operation_profiles_pipeline(checked),
+        pipeline,
+      ),
     )
-    assert_eq(pipeline_operation_profiles_count(checked), 3)
-    assert_eq(pipeline_operation_profiles_work(checked), 7)
     assert_eq(
-      pipeline_operation_profiles_work(
-        check_pipeline_operation_profiles(pipeline, declared, expressions, 7).unwrap(),
+      @pipeline_check_context.pipeline_operation_profiles_count(checked),
+      3,
+    )
+    assert_eq(
+      @pipeline_check_context.pipeline_operation_profiles_work(checked),
+      7,
+    )
+    assert_eq(
+      @pipeline_check_context.pipeline_operation_profiles_work(
+        @pipeline_check_context.check_pipeline_operation_profiles(
+          pipeline, declared, expressions, 7,
+        ).unwrap(),
       ),
       7,
     )
     assert_true(
-      check_pipeline_operation_profiles(pipeline, declared, expressions, 6)
+      @pipeline_check_context.check_pipeline_operation_profiles(
+        pipeline, declared, expressions, 6,
+      )
       is Err(BudgetExceeded),
     )
     assert_true(
-      check_pipeline_operation_profiles(pipeline, declared, expressions, 0)
+      @pipeline_check_context.check_pipeline_operation_profiles(
+        pipeline, declared, expressions, 0,
+      )
       is Err(BudgetExceeded),
     )
     assert_true(
-      check_pipeline_operation_profiles(pipeline, declared, expressions, -1)
+      @pipeline_check_context.check_pipeline_operation_profiles(
+        pipeline, declared, expressions, -1,
+      )
       is Err(InvalidLimits),
     )
     assert_true(
-      check_pipeline_operation_profiles(
+      @pipeline_check_context.check_pipeline_operation_profiles(
         pipeline,
         { ..declared, rela: false, },
         expressions,

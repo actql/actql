@@ -21,8 +21,8 @@ test "adopted PublicationProof spends one original wide receipt without dispatch
     calls.val += 1
     original_current(nonce)
   }
-  let escaped : Ref[((Int) -> Result[Unit, LedgerIssue])?] = Ref(None)
-  let answer : Result[Int, NodeManagedRunOperationIssue[Unit]] = with_prepared_run_operation_control_publication_work(
+  let escaped : Ref[((Int32) -> Result[Unit, LedgerIssue])?] = Ref(None)
+  let answer : Result[Int32, NodeManagedRunOperationIssue[Unit]] = with_prepared_run_operation_control_publication_work(
     admission,
     body,
     ledger,
@@ -99,7 +99,7 @@ test "only exact Run PublicationProof can span numeric resize without revival or
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     100L,

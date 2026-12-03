@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectApplyPreflightIssue {
   Plan(CapturedEffectPlanInventoryIssue)
   Binding(CapturedEffectCurrentBindingIssue)
@@ -7,7 +8,7 @@ pub(all) enum CapturedEffectApplyPreflightIssue {
   Risk(CapturedEffectRiskIssue)
   Keys(CapturedEffectApplyKeyIssue)
   Footprint(@effect.EffectFootprintIssue)
-} derive(Debug)
+}
 
 ///|
 /// Classify only the retained failed check's typed cause. This performs no
@@ -54,10 +55,10 @@ pub fn check_captured_effect_apply_preflight(
   decision : String,
   request_scope : @effect.LogicalRequestScope,
   keys : Array[Array[@effect.EffectDispatchKey]],
-  max_members : Int,
-  max_rows : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_targets : Int32,
+  max_work : Int32,
   recovery_guards? : @effect.RecoveredEffectTargetGuards,
 ) -> Result[Unit, CapturedEffectApplyPreflightIssue] {
   match
@@ -124,12 +125,12 @@ pub fn check_effect_preview_apply_semantics(
   decision : String,
   request_scope : @effect.LogicalRequestScope,
   keys : Array[Array[@effect.EffectDispatchKey]],
-  max_members : Int,
-  max_rows : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_targets : Int32,
+  max_work : Int32,
   recovery_guards? : @effect.RecoveredEffectTargetGuards,
-  selected_member? : Int,
+  selected_member? : Int32,
 ) -> Result[Unit, CapturedEffectApplyPreflightIssue] {
   match
     check_effect_preview_current_bindings(

@@ -23,10 +23,10 @@ fn client_policy_original_text(
 /// collector lends only the already checked body geometry and graph counts.
 pub(all) struct ClientRunPolicyCollectionFunding {
   before_collection : () -> Bool
-  before_measure : (Int, Int) -> Bool
-  before_emit : (Int, Int, Int) -> Bool
-  before_admit : (Int, Int, Int) -> Bool
-  before_validate : (Int, Int) -> Bool
+  before_measure : (Int32, Int32) -> Bool
+  before_emit : (Int32, Int32, Int32) -> Bool
+  before_admit : (Int32, Int32, Int32) -> Bool
+  before_validate : (Int32, Int32) -> Bool
   current : () -> Bool
 }
 
@@ -34,11 +34,11 @@ pub(all) struct ClientRunPolicyCollectionFunding {
 /// Existing Policy constructors selected by the first Task row owner.
 pub(all) enum ClientTaskPolicyConstructionStage {
   Collection
-  Measure(Int, Int)
-  Emit(Int, Int, Int)
-  Admit(Int, Int, Int)
-  Validate(Int, Int)
-  DecodePacket(Int)
+  Measure(Int32, Int32)
+  Emit(Int32, Int32, Int32)
+  Admit(Int32, Int32, Int32)
+  Validate(Int32, Int32)
+  DecodePacket(Int32)
 }
 
 ///|
@@ -56,7 +56,7 @@ pub fn client_task_policy_construction_capacity(
         bytes <= 65536 &&
         @decode.preserving_json_admission_construction_inventory(
           bytes,
-          Int::min(bytes, 512),
+          Int32::min(bytes, 512),
           8,
         )
         is Some(packet) else {
@@ -274,7 +274,7 @@ fn capture_run_policy_collection(
       | @publication.EntryLimit
       | @publication.ByteLimit
       | @publication.ReferenceLimit
-      | @publication.DepthLimit
+      | @publication.DepthLimit,
     ) => Err(BudgetExceeded)
     Err(_) => Err(ForeignBody)
   }
@@ -286,8 +286,8 @@ fn capture_run_policy_collection(
 pub fn issue_client_run_policy_originals(
   prepared : PreparedClientProgram,
   compiled? : ClientCompiledRun,
-  before_packet? : ((Int64, Int64) -> Bool)? = None,
-  collection_funding? : ClientRunPolicyCollectionFunding? = None,
+  before_packet~ : ((Int64, Int64) -> Bool)? = None,
+  collection_funding~ : ClientRunPolicyCollectionFunding? = None,
 ) -> Result[String, ClientRunPolicyOriginalsIssue] {
   issue_client_run_policy_originals_with_root(
     prepared, compiled, before_packet, collection_funding,
@@ -361,7 +361,7 @@ pub fn issue_client_effect_run_policy_originals(
 // and its temporary writer by the exact quoted geometry of the selected wires.
 fn client_policy_originals_packet_geometry(
   bodies : Array[(String, String, String)],
-) -> Result[(Int, Int64, Int), ClientRunPolicyOriginalsIssue] {
+) -> Result[(Int32, Int64, Int32), ClientRunPolicyOriginalsIssue] {
   // The caller has checked 1..64 bodies. The quoted extent includes the
   // surrounding quotes, so these literals count only keys and punctuation.
   let fixed = "{\"bodies\":[],\"root_policy_cid\":}".length().to_int64()
@@ -431,8 +431,8 @@ fn client_policy_originals_packet_capacity(
 // original Host/journal authenticity are separate from this pure encoding.
 fn encode_client_run_policy_originals(
   bodies : Array[(String, String, String)],
-  before_packet? : ((Int64, Int64) -> Bool)? = None,
-  before_wire? : ((Int, Int, Int) -> Bool)? = None,
+  before_packet~ : ((Int64, Int64) -> Bool)? = None,
+  before_wire~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientRunPolicyOriginalsIssue] {
   guard bodies.length() > 0 && bodies.length() <= 64 else {
     return Err(CapacityExceeded)
@@ -484,7 +484,7 @@ fn encode_client_run_policy_originals(
 ///|
 pub fn read_client_run_policy_originals(
   wire : String,
-  fund? : ((ClientTaskPolicyConstructionStage) -> Bool)? = None,
+  fund~ : ((ClientTaskPolicyConstructionStage) -> Bool)? = None,
 ) -> Result[
   Array[@publication.CapturedEffectDependencyBody],
   ClientRunPolicyOriginalsIssue,
@@ -537,7 +537,7 @@ pub fn read_client_run_policy_originals(
       guard @scalar.admit_utf8_length(body, 65536) is Ok(bytes) && bytes > 0 else {
         return Err(CustodyLost)
       }
-      if !quote(Admit(bytes, Int::min(bytes, 8192), Int::min(bytes, 64))) {
+      if !quote(Admit(bytes, Int32::min(bytes, 8192), Int32::min(bytes, 64))) {
         return Err(CapacityExceeded)
       }
     }

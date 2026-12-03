@@ -103,7 +103,7 @@ test "Relation Pool member encoding has independent work workspace and stop boun
                   (
                     @schema.Unqualified("embedding"),
                     { value: @admitted.Vector(vector), .. },
-                  )
+                  ),
                 ) else {
                 fail("Pool output vector missing")
               }
@@ -116,7 +116,7 @@ test "Relation Pool member encoding has independent work workspace and stop boun
                   (
                     @schema.Unqualified("group"),
                     { value: @admitted.Number(1.0), .. },
-                  )
+                  ),
                 ),
               )
               assert_true(
@@ -125,7 +125,7 @@ test "Relation Pool member encoding has independent work workspace and stop boun
                   (
                     @schema.Unqualified("member_count"),
                     { value: @admitted.Number(1.0), .. },
-                  )
+                  ),
                 ),
               )
               assert_true(@records.discard_completed(output))

@@ -27,7 +27,7 @@ fn emit_original_mock_effect_target_changes(
 // writer envelope. The retained Row and its source values are still borrowed.
 fn mock_effect_target_changes_workspace(
   limits : @row_host.RowPageLimits,
-  bytes : Int,
+  bytes : Int32,
 ) -> Int64? {
   let slots = 8 + limits.max_nodes + 2 * limits.max_depth
   guard @encode.text_writer_construction_inventory(
@@ -57,7 +57,7 @@ fn validate_original_mock_effect_target_changes(
   target : @row_host.RelationTargetDocument,
   row : @row_host.RelationTargetRow,
   version : String,
-) -> Result[@encode.EncodedDocument, Int] {
+) -> Result[@encode.EncodedDocument, Int32] {
   guard selected.preparation is Some(prepared) &&
     targets.workspace is Some(workspace) else {
     return Err(-32)

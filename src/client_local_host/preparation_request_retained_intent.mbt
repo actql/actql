@@ -149,9 +149,8 @@ pub fn[I] check_request_owned_submitted_intent(
   // Program and Source select the same observed default inventory. The Source
   // entrance selects it once below, after retaining its original document.
   let program_limits = if kind == "program" {
-    match request_default_program_preparation_limits(owner, input) {
-      Err(issue) => return Err(Request(issue))
-      Ok(value) => value
+    request_default_program_preparation_limits(owner, input) catch {
+      issue => return Err(Request(issue))
     }
   } else {
     @publication_host.client_standard_program_preparation_limits()
@@ -168,33 +167,41 @@ pub fn[I] check_request_owned_submitted_intent(
     program: program_limits,
   }
   let prepared = if kind == "program" {
-    prepare_request_native_computation_check(
-      owner,
-      input,
-      selected,
-      reader,
-      environment,
-      publication,
-      [],
-      program_limits,
-      effect_limits,
-      supplied~,
-    )
+    Ok(
+      prepare_request_native_computation_check(
+        owner,
+        input,
+        selected,
+        reader,
+        environment,
+        publication,
+        [],
+        program_limits,
+        effect_limits,
+        supplied~,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
   } else if kind == "aql" {
-    prepare_request_default_source_computation_check(
-      owner,
-      input,
-      selected,
-      reader,
-      environment,
-      publication,
-      [],
-      program_limits.values_max_rows,
-      effect_limits,
-      supplied~,
-      // The installed caller retains its original result convention.
-      public_primary~,
-    )
+    Ok(
+      prepare_request_default_source_computation_check(
+        owner,
+        input,
+        selected,
+        reader,
+        environment,
+        publication,
+        [],
+        program_limits.values_max_rows,
+        effect_limits,
+        supplied~,
+        // The installed caller retains its original result convention.
+        public_primary~,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
   } else {
     return Err(InvalidInput)
   }

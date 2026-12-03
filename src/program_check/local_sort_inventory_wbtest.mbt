@@ -5,9 +5,9 @@
 fn audit_local_completion_free_sort(
   operation : @relation.CheckedOperation,
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
-  available : Int,
-) -> Result[Int, LocalSortAuditIssue] {
+  step : Int32,
+  available : Int32,
+) -> Result[Int32, LocalSortAuditIssue] {
   audit_local_sort(operation, pipeline, step, available, None)
 }
 
@@ -17,7 +17,7 @@ fn local_sort_audit_fixture(
 ) -> (
   CheckedProgram,
   @pipeline.CheckedPipeline,
-  Int,
+  Int32,
   @relation.CheckedOperation,
 ) raise {
   let owner = checked_direct_program_fixture(top_k_step=body)

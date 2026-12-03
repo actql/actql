@@ -6,9 +6,9 @@
 pub fn issue_prepared_client_effect_run_materials(
   allowed : ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
-  request? : ClientRequestIdentity? = None,
-  normalization? : ClientEffectNormalization? = None,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
+  request~ : ClientRequestIdentity? = None,
+  normalization~ : ClientEffectNormalization? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   let prepared = client_effect_compilation_owner(allowed.compilation)
   if prepared.source_intent is Some(_) && request is None {
@@ -86,7 +86,7 @@ fn encode_prepared_client_effect_materials(
   definition : @publication.PublicationContract,
   request_wire : String?,
   normalization_wire : String?,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   let prepared = client_effect_compilation_owner(allowed.compilation)
   let (program, parameters, environment) = match
@@ -141,7 +141,7 @@ fn encode_prepared_client_effect_materials(
 /// authoring inputs or reads a current alias publication.
 fn client_effect_original_input_wires(
   prepared : PreparedClientEffectComputation,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[(String, String?, String), ClientEffectRunMaterialsIssue] {
   if before_body is Some(fund) {
     return client_effect_funded_original_input_wires(prepared, fund)

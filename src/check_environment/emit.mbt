@@ -1,8 +1,8 @@
 ///|
 priv enum Frame {
   Visit(@decode.Cursor)
-  ArrayNext(@decode.Cursor, Int, Int)
-  ObjectNext(@decode.Cursor, Int, Int, String?, Bool)
+  ArrayNext(@decode.Cursor, Int32, Int32)
+  ObjectNext(@decode.Cursor, Int32, Int32, String?, Bool)
 }
 
 ///|

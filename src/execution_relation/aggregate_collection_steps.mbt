@@ -1,7 +1,7 @@
 ///|
 /// Units already decided by an atomic charge, paid one per advance.
 priv struct PendingUnits {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -21,7 +21,7 @@ fn pay_pending_unit(
 }
 
 ///|
-fn utf8_units(text : String) -> Result[Int, RowIssue] {
+fn utf8_units(text : String) -> Result[Int32, RowIssue] {
   match @scalar.admit_utf8_length(text, 2147483647) {
     Ok(bytes) => Ok(bytes)
     Err(_) => Err(RowLimit)
@@ -34,13 +34,13 @@ fn utf8_units(text : String) -> Result[Int, RowIssue] {
 /// position per advance, as `ordered_aggregate_values` does.
 priv struct AggregateOrderedValues[T] {
   members : AggregateRangeRows[T]
-  column : Int
+  column : Int32
   control : ControlBudget
   workspace : RowWorkspace
   order : StableOrderExecution[AggregateRangeRows[T]]
   values : Array[Value]
-  mut ordered : Array[Int]?
-  mut position : Int
+  mut ordered : Array[Int32]?
+  mut position : Int32
   mut closed : Bool
 }
 
@@ -48,7 +48,7 @@ priv struct AggregateOrderedValues[T] {
 fn[T : IndexedRows] start_aggregate_ordered_values(
   members : AggregateRangeRows[T],
   order : Array[ColumnOrder],
-  column : Int,
+  column : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
 ) -> AggregateOrderedValues[T] {
@@ -133,11 +133,11 @@ priv struct AggregateDistinct {
   output : Array[Value]
   pending : PendingUnits
   comparison : BoundedCompleteValueComparison
-  mut index : Int
-  mut phase : Int
+  mut index : Int32
+  mut phase : Int32
   mut cid : String
   mut bucket : Array[Value]
-  mut candidate : Int
+  mut candidate : Int32
   mut closed : Bool
 }
 
@@ -296,10 +296,10 @@ priv struct AggregateArray {
   workspace : RowWorkspace
   mut builder : @admitted.ArrayBuilder?
   mut text : RawTextAdmission?
-  mut reserved : Int
+  mut reserved : Int32
   pending : PendingUnits
-  mut phase : Int
-  mut index : Int
+  mut phase : Int32
+  mut index : Int32
   mut closed : Bool
 }
 
@@ -478,13 +478,13 @@ priv struct AggregateString {
   mut pending : Int64
   mut bytes : Int64
   mut units : Int64
-  mut allocated : Int
-  mut offset : Int
-  mut emitted : Int
+  mut allocated : Int32
+  mut offset : Int32
+  mut emitted : Int32
   mut separator : Bool
   mut total : Int64
-  mut index : Int
-  mut phase : Int
+  mut index : Int32
+  mut phase : Int32
   mut closed : Bool
 }
 
@@ -632,12 +632,12 @@ fn advance_aggregate_string_impl(
       if s.units > 1073741823L {
         return Err(RowLimit)
       }
-      let allocated = Int::max(1, s.units.to_int())
+      let allocated = Int32::max(1, s.units.to_int())
       if !reserve_slots(s.workspace, allocated) {
         return Err(RowLimit)
       }
       s.allocated = allocated
-      s.builder = Some(StringBuilder(size_hint=s.units.to_int() * 2))
+      s.builder = Some(StringBuilder(capacity=s.units.to_int() * 2))
       s.index = 0
       s.offset = 0
       s.separator = false

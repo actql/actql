@@ -6,7 +6,7 @@
 fn queue_completed_output_holder(
   journal : @journal.Journal,
   delegation : @resident.ResidentSiteDelegation,
-  generation : Int,
+  generation : Int32,
   queue : @resident.ResidentAcceptedQueue,
   request : @remote.DispatchRequest,
 ) -> Bool {

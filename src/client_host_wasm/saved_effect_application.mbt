@@ -1,9 +1,9 @@
 ///|
-const SAVED_EFFECT_APPLICATION_KIND : Int = 21
+const SAVED_EFFECT_APPLICATION_KIND : Int32 = 21
 
 ///|
 priv struct StoredSavedEffectApplication {
-  parent : Int
+  parent : Int32
   capacity : @resources.CapacityReservation
   original : @host.ClientEffectSavedApplication
   files : Array[StoredSavedEffectFileRow]
@@ -15,7 +15,7 @@ fn prepare_saved_effect_application(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   guard saved_effect_decision_parent(value, record, SAVED_EFFECT_RESUME_KIND)
@@ -73,7 +73,7 @@ fn prepare_saved_effect_application(
   let retained = Ref(initial)
   let peak = Ref(initial)
   let refused = Ref(false)
-  let fund = (bytes : Int, nodes : Int, _) => {
+  let fund = (bytes : Int32, nodes : Int32, _) => {
     guard bytes >= 0 &&
       nodes >= 0 &&
       @host.client_protocol_metadata_construction_bytes(bytes, nodes.to_int64())
@@ -113,7 +113,7 @@ fn prepare_saved_effect_application(
   }
   let remaining_work = Ref(maximum_work)
   let work_refused = Ref(false)
-  let work = (units : Int) => {
+  let work = (units : Int32) => {
     let amount = units.to_int64()
     if amount < 0L || amount > remaining_work.val {
       work_refused.val = true
@@ -184,7 +184,7 @@ fn validate_saved_effect_application(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard record.append_plan is EffectApplication(application) &&
     value.submissions.get(application.parent) is Some(claim) &&
     claim.append_plan is EffectResumeClaim(parent) &&

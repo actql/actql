@@ -3,8 +3,8 @@
 /// canonical output construction, admission and publication. None denotes the
 /// synthetic empty global group; it never authorizes reading an input row.
 priv struct CountedGroup {
-  representative : Int?
-  counts : Array[Int]
+  representative : Int32?
+  counts : Array[Int32]
 }
 
 ///|
@@ -14,11 +14,11 @@ priv struct CountedGroup {
 fn[T : IndexedRows] count_groups(
   input : T,
   order : Array[ColumnOrder],
-  columns : Array[Int?],
-  max_groups : Int,
+  columns : Array[Int32?],
+  max_groups : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
-  count_if_columns? : Array[Bool] = [],
+  count_if_columns~ : Array[Bool] = [],
 ) -> Result[Array[CountedGroup], OrderingIssue] {
   if max_groups < 0 ||
     (
@@ -47,7 +47,7 @@ fn[T : IndexedRows] count_groups(
       Err(e) => return Err(e)
     }
     let groups : Array[CountedGroup] = []
-    let add = fn(row : Int?) -> Bool {
+    let add = fn(row : Int32?) -> Bool {
       if groups.length() >= max_groups ||
         !spend_control(control, 1) ||
         !spend_control(control, columns.length()) ||

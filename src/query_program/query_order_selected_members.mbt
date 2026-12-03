@@ -10,7 +10,7 @@ fn append_distinct_order_member_expression(
   aliases : Array[(String, String)],
   resolve : (Array[@query.NamePart]) -> String?,
   active_fields : Array[String],
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   let paths = selected_expressions.filter(pair => {
     active_fields.contains(pair.1) &&

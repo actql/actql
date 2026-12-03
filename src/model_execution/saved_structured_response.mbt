@@ -156,7 +156,7 @@ fn saved_sdk_report_metadata_selected(
 fn valid_saved_sdk_metadata_scalar(name : String, value : String) -> Bool {
   !name.is_empty() &&
   name.length() <= 64 &&
-  name.iter().all(c => c is ('a'..='z' | '0'..='9' | '_')) &&
+  name.iter().all(c => c is ('a'..<='z' | '0'..<='9' | '_')) &&
   !value.is_empty() &&
   value.length() <= 256
 }
@@ -179,7 +179,7 @@ pub fn admit_saved_sdk_report_metadata(
     fields[name] = Json::string(value)
     let metadata = @canonical.from_json(
       Json::object(fields),
-      Int::min(2, limits.metadata_nodes),
+      Int32::min(2, limits.metadata_nodes),
       limits.metadata_depth,
       name.length() + value.length(),
     )

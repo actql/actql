@@ -6,7 +6,7 @@ const CLIENT_REQUEST_CANCELLATION_VERSION : String = "actql-local-request-cancel
 
 ///|
 // The exact version, two SHA-256 CIDs, the prepare-attempt row digest, and separators.
-const CLIENT_REQUEST_CANCELLATION_BODY_BYTES : Int = 245
+const CLIENT_REQUEST_CANCELLATION_BODY_BYTES : Int32 = 245
 
 ///|
 /// The already accepted Submission, selected by the existing prepare owner
@@ -107,7 +107,7 @@ pub fn[E] read_client_request_cancellation_target(
     Unit,
     ClientJournalDecodingIssue,
   ],
-  fund_original : (Int) -> Bool,
+  fund_original : (Int32) -> Bool,
   authenticate : (ClientSubmissionReferenceRecord) -> Bool,
   current : () -> Bool,
 ) -> Result[

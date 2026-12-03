@@ -3,7 +3,7 @@
 /// Keys are checked graph producer positions, never content CIDs or table names.
 struct DuckDBResidentStore {
   environment : @strategy.ResidentEnvironment
-  imports : Map[Int, @duckdb.ResidentImport]
+  imports : Map[Int32, @duckdb.ResidentImport]
 }
 
 ///|

@@ -14,8 +14,8 @@ fn inventory_fixture_cid(digit : String) -> String {
 
 ///|
 fn inventory_fixture(
-  count : Int,
-  provenance_count? : Int = 1,
+  count : Int32,
+  provenance_count~ : Int32 = 1,
 ) -> InventoryFixture {
   let policy = inventory_fixture_cid("e")
   let retention = seal_publication_contract(
@@ -115,7 +115,7 @@ fn inventory_fixture(
 ///|
 fn inventory_fixture_start(
   fixture : InventoryFixture,
-  workspace : Int,
+  workspace : Int32,
 ) -> ResultEvidencePreparation {
   start_result_evidence_preparation(
     fixture.definitions,

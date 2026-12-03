@@ -19,10 +19,10 @@ pub fn admit_retained_effectful_computation(
   computation_receipt : PublicationContract,
   captured_run : PublicationContract,
   preview : EffectPreviewIdentity,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepared? : PreparedCapturedEffectRun? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared~ : PreparedCapturedEffectRun? = None,
 ) -> Result[RetainedEffectfulComputation, RunEvidenceChainIssue] {
   if prepared is Some(original) &&
     !physical_equal(captured_run, original.captured) {
@@ -70,7 +70,7 @@ pub fn admit_retained_effectful_computation(
 ///|
 pub fn retained_effectful_computation_result_count(
   value : RetainedEffectfulComputation,
-) -> Int {
+) -> Int32 {
   value.snapshots.length()
 }
 
@@ -79,7 +79,7 @@ pub fn retained_effectful_computation_result_count(
 /// field/row array copy is performed. Immutable rows stay with this original.
 pub fn retained_effectful_computation_result_at(
   value : RetainedEffectfulComputation,
-  index : Int,
+  index : Int32,
 ) -> CapturedResultSnapshot? {
   match value.snapshots.get(index) {
     Some(value) => value
@@ -122,9 +122,9 @@ fn retained_effectful_computation_matches(
   receipt : PublicationContract,
   captured_run : PublicationContract,
   preview : EffectPreviewIdentity,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   let i = value.inputs
   publication_contract_data_equal(i.run_definition, run_definition) &&
@@ -158,7 +158,7 @@ pub fn validate_retained_effectful_publication_materials(
   manifest : PublicationContract,
   final_receipt : PublicationContract,
   captured_run : PublicationContract,
-  limits? : (Int, Int, Int)? = None,
+  limits~ : (Int32, Int32, Int32)? = None,
 ) -> Result[Unit, PublicationCommitIssue] {
   if limits is Some((bytes, nodes, depth)) {
     for
@@ -210,10 +210,10 @@ pub fn prepare_retained_effectful_publication_commit_check(
   request : PublicationContract,
   attempt : PublicationContract,
   index : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> Result[PublicationCommitPreparation, EffectfulPublicationCommitIssue] {
   // The existing observed-state protocol projects a successfully completed
   // Run. Rejected/unknown Effect outcomes must keep their original disposition.

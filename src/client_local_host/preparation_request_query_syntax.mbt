@@ -4,7 +4,7 @@ priv struct ClientRequestQuerySyntax {
   document : String
   format : @frontend.Format
   source_path : String
-  lexical_work : Int?
+  lexical_work : Int32?
   quote : (Int64, Int64)
   // Reuse the existing outcome slot for the original success or failure.
   mut query : Result[@query_syntax.Query, ClientRequestQuerySyntaxIssue]?
@@ -29,7 +29,7 @@ pub(all) suberror ClientRequestQuerySyntaxIssue {
 // measurement. Catalog/Context/lowering and external backing are separate.
 fn request_query_syntax_data_bytes(
   document : String,
-  lexical_work? : Int? = None,
+  lexical_work~ : Int32? = None,
 ) -> Int64? {
   let units = document.length().to_int64() + 1L
   guard @execution.preparation_representation_cost({
@@ -67,16 +67,16 @@ fn request_query_syntax_data_bytes(
 pub fn[I] prepared_request_query_syntax(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[@query_syntax.Query, ClientRequestQuerySyntaxIssue] {
+) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Request(ForeignOriginal))
+    raise Request(ForeignOriginal)
   }
   guard owner.phase == QuerySyntaxParsed &&
     owner.query_syntax is Some(selected) &&
     selected.query is Some(Ok(query)) else {
-    return Err(Request(WrongPhase))
+    raise Request(WrongPhase)
   }
-  Ok(query)
+  query
 }
 
 ///|
@@ -85,15 +85,15 @@ pub fn[I] prepared_request_query_syntax(
 pub fn[I] request_query_syntax_work(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[(Int64, Bool), ClientRequestQuerySyntaxIssue] {
+) -> (Int64, Bool) raise ClientRequestQuerySyntaxIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Request(ForeignOriginal))
+    raise Request(ForeignOriginal)
   }
   guard (owner.phase == QuerySyntaxParsed || owner.phase == QuerySyntaxFailed) &&
     owner.query_syntax is Some(selected) else {
-    return Err(Request(WrongPhase))
+    raise Request(WrongPhase)
   }
-  Ok((selected.known_work, selected.counters_complete))
+  (selected.known_work, selected.counters_complete)
 }
 
 ///|
@@ -105,47 +105,47 @@ pub fn[I] parse_request_query_syntax(
   input : I,
   document : String,
   format : @frontend.Format,
-  source_path? : String = "<source>",
-  lexical_work? : Int? = None,
-) -> Result[@query_syntax.Query, ClientRequestQuerySyntaxIssue] {
+  source_path~ : String = "<source>",
+  lexical_work~ : Int32? = None,
+) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue {
   if !request_intent_input_ready(owner) ||
     (owner.phase != Open && owner.phase != QuerySyntaxQuoted) {
-    return Err(Request(WrongPhase))
+    raise Request(WrongPhase)
   }
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Request(ForeignOriginal))
+    raise Request(ForeignOriginal)
   }
   let source = if owner.source_input is Some(_) {
     guard request_source_input_original(owner) is Some(source) else {
-      return Err(Request(ForeignOriginal))
+      raise Request(ForeignOriginal)
     }
     let parts = match @publication_host.client_source_input_parts(source) {
-      Err(issue) => return Err(Request(SourceInput(Source(issue))))
+      Err(issue) => raise Request(SourceInput(Source(issue)))
       Ok(parts) => parts
     }
     if parts.0 != document || parts.1 != format {
-      return Err(Request(ForeignOriginal))
+      raise Request(ForeignOriginal)
     }
     Some(source)
   } else {
     None
   }
   if format != @frontend.Sql && format != @frontend.Text {
-    return Err(Frontend(@frontend.InvalidFormat))
+    raise Frontend(@frontend.InvalidFormat)
   }
   if owner.phase == Open {
     guard request_query_syntax_data_bytes(document, lexical_work~)
       is Some(bytes) else {
-      return Err(Overflow)
+      raise Overflow
     }
     let (r, e) = match
       @resources.preparation_capacity_working_extents(owner.capacity, input) {
-      Err(issue) => return Err(Request(Capacity(issue)))
+      Err(issue) => raise Request(Capacity(issue))
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
       @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-      return Err(Overflow)
+      raise Overflow
     }
     owner.query_syntax = Some({
       document,
@@ -165,7 +165,7 @@ pub fn[I] parse_request_query_syntax(
     selected.format == format &&
     selected.source_path == source_path &&
     selected.lexical_work == lexical_work else {
-    return Err(Request(ForeignOriginal))
+    raise Request(ForeignOriginal)
   }
   owner.phase = Selecting
   match
@@ -177,7 +177,7 @@ pub fn[I] parse_request_query_syntax(
     ) {
     Err(issue) => {
       owner.phase = QuerySyntaxQuoted
-      return Err(Request(Capacity(issue)))
+      raise Request(Capacity(issue))
     }
     Ok(_) => ()
   }
@@ -214,7 +214,7 @@ pub fn[I] parse_request_query_syntax(
     ) {
     Err(issue) => {
       owner.phase = QuerySyntaxFailed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -243,15 +243,13 @@ pub fn[I] parse_request_query_syntax(
           let closed = @resources.finish_preparation_phase_work64(work)
           owner.phase = QuerySyntaxFailed
           match closed {
-            Err(failure) => return Err(Work(failure))
+            Err(failure) => raise Work(failure)
             Ok(_) => {
-              let result = Err(
-                ClientRequestQuerySyntaxIssue::Request(
-                  SourceInput(Source(issue)),
-                ),
+              let failure = ClientRequestQuerySyntaxIssue::Request(
+                SourceInput(Source(issue)),
               )
-              selected.query = Some(result)
-              return result
+              selected.query = Some(Err(failure))
+              raise failure
             }
           }
         }
@@ -264,27 +262,30 @@ pub fn[I] parse_request_query_syntax(
   let closed = @resources.finish_preparation_phase_work64(work)
   owner.phase = QuerySyntaxFailed
   match charged {
-    Err(issue) => return Err(Work(issue))
+    Err(issue) => raise Work(issue)
     Ok(_) => ()
   }
   match closed {
-    Err(issue) => return Err(Work(issue))
+    Err(issue) => raise Work(issue)
     Ok(_) => ()
   }
   let result = outcome.map_err(issue => {
     ClientRequestQuerySyntaxIssue::Frontend(issue)
   })
   selected.query = Some(result)
-  if result is Ok(_) {
-    owner.phase = QuerySyntaxParsed
+  match result {
+    Ok(query) => {
+      owner.phase = QuerySyntaxParsed
+      query
+    }
+    Err(issue) => raise issue
   }
-  result
 }
 
 ///|
 // Same raw lexical unit as Scanner.advance and first-spelling normalization.
 // No traversal or Resource grant; keep the original signed-Int headroom.
-fn request_source_lexical_work(document : String) -> Int? {
+fn request_source_lexical_work(document : String) -> Int32? {
   let units = document.length().to_int64()
   if units > 1073741823L {
     None

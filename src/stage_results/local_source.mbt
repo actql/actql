@@ -8,7 +8,7 @@ struct PreparedLocalSource {
   operations : @parameters.BoundOperations
   results : Checked
   usage : LocalProgramUsage
-  context_prefix : (Int, Int)
+  context_prefix : (Int32, Int32)
 }
 
 ///|
@@ -33,11 +33,11 @@ pub enum LocalSourceIssue {
 pub fn prepare_local_source(
   program : @syntax.Program,
   supplied : @decode.Cursor?,
-  max_parameters~ : Int,
+  max_parameters~ : Int32,
   limits : LocalProgramLimits,
-  environment? : @environment.WireEnvironment? = None,
-  calendar_profile? : @calendar_profile.Profile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  environment~ : @environment.WireEnvironment? = None,
+  calendar_profile~ : @calendar_profile.Profile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> Result[PreparedLocalSource, LocalSourceIssue] {
   if max_parameters < 0 ||
     limits.max_stages < 0 ||
@@ -120,10 +120,10 @@ fn finish_local_source(
   wiring : ResultWiring,
   used : LocalProgramUsage,
   values : @binding.BoundValues,
-  decl_nodes : Int,
-  decl_text : Int,
-  bind_nodes : Int,
-  bind_text : Int,
+  decl_nodes : Int32,
+  decl_text : Int32,
+  bind_nodes : Int32,
+  bind_text : Int32,
   limits : LocalProgramLimits,
 ) -> Result[PreparedLocalSource, LocalSourceIssue] {
   let source = wiring.source
@@ -264,7 +264,7 @@ pub fn local_source_usage(v : PreparedLocalSource) -> LocalProgramUsage {
 ///|
 /// Preparation work/text not already retained by operation collections, Result
 /// wiring and reconciled Local input branches. Parsing precedes this accounting.
-pub fn local_source_context_prefix(v : PreparedLocalSource) -> (Int, Int) {
+pub fn local_source_context_prefix(v : PreparedLocalSource) -> (Int32, Int32) {
   v.context_prefix
 }
 

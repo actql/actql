@@ -14,7 +14,7 @@ priv enum WindowTimeReadIssue {
 }
 
 ///|
-fn window_time_row_issue(issue : WindowTimeReadIssue, row : Int) -> RowIssue {
+fn window_time_row_issue(issue : WindowTimeReadIssue, row : Int32) -> RowIssue {
   match issue {
     InvalidWindowTime => WindowTime(row)
     WindowTimeResourceLimit => RowLimit
@@ -96,7 +96,7 @@ fn window_time_coordinate(
 fn[T : RelationRows] evaluate_window_rows(
   window : @lower.PreparedWindow,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -138,7 +138,7 @@ fn[T : RelationRows] evaluate_window_rows(
   }
   let mut time_column = -1
   let time_name = @schema.reference_name(@lower.window_time(window))
-  let ordinals : Map[String, Int] = Map([])
+  let ordinals : Map[String, Int32] = Map([])
   for i = 0; i < width; i = i + 1 {
     if ordinals.contains(names[i]) {
       return Err(InvalidRows)

@@ -551,7 +551,7 @@ fn recover_prepared_file_effect_bindings(
 fn NativeLocalEffectResumeOriginal::claim_for_recovered_file_publication(
   self : Self,
   publisher : NativeLocalPublisherBinding,
-  expected_revision? : Int64? = None,
+  expected_revision~ : Int64? = None,
 ) -> Result[Unit, NativeLocalSavedEffectPublicationIssue] {
   let claimed = publisher.with_original_journal_read((host, _) => {
     if !physical_equal(host, self.host) {

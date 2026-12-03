@@ -32,7 +32,7 @@ test "Graph subtraction resolves quoted WITH peers without turning values into n
   assert_true(body.contains("\"with\":\"aql_with_graph_2\""))
   assert_true(body.contains("\"subtract_graphs\":"))
   assert_true(body.contains("\"node_properties\":{\"p\":\"exact_equal\"}"))
-  assert_eq(body.split("\"graph\":").length(), 2)
+  assert_eq(body.split("\"graph\":").count(), 2)
 }
 
 ///|
@@ -47,7 +47,7 @@ test "Graph subtraction enforces binary peers and retained Graph scope" {
       graph_union_prefix() + suffix,
       syntax_limits(),
     ).unwrap()
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       query,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -64,7 +64,7 @@ test "Graph subtraction enforces binary peers and retained Graph scope" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         query,
         { ..fixture_context(), inputs: [], },
         construction_limits(),

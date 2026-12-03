@@ -5,7 +5,7 @@ priv struct CapacityCountBindings {
   values : @parameter.BoundValues
   mut parameters : @step_bounds.CountParameters?
   pipelines : Map[
-    Int,
+    Int32,
     Array[(@pipeline.CheckedPipeline, @step_bounds.CountBindings)],
   ]
 }
@@ -23,9 +23,9 @@ fn capacity_count_bindings(
 fn capacity_count_binding(
   session : CapacityCountBindings,
   pipeline : @pipeline.CheckedPipeline,
-  max_work : Int,
-  max_text_bytes : Int,
-) -> Result[(@step_bounds.CountBindings?, Int, Int), @step_bounds.Issue] {
+  max_work : Int32,
+  max_text_bytes : Int32,
+) -> Result[(@step_bounds.CountBindings?, Int32, Int32), @step_bounds.Issue] {
   if max_work < 0 || max_text_bytes < 0 {
     return Err(@step_bounds.InvalidBindingLimits)
   }

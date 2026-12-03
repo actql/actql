@@ -46,9 +46,9 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   continuation_wire : String,
   resume_binding : @checkpoint.ResumeBinding,
   connection : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   retained_metadata : Int64,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {

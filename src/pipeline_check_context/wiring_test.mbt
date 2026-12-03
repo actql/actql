@@ -1,6 +1,6 @@
 ///|
 fn wired_fixture() -> (
-  StageContexts,
+  @pipeline_check_context.StageContexts,
   @stage_results.ResultWiring,
   @stage_results.ResultWiring,
   Array[@local_inputs.Attached],
@@ -12,19 +12,19 @@ fn wired_fixture() -> (
 ///|
 fn wired_inputs_fixture(
   use_snapshots : Bool,
-  capacity_policy? : @policy.Policy = policy(),
-  profile? : String = "{}",
-  expression? : String = "$n",
-  steps? : String? = None,
-  second_steps? : String? = None,
-  accepted? : Bool = false,
-  parameters? : String = "{\"n\":{\"type\":\"number\",\"default\":1}}",
-  supplied? : @decode.Cursor? = None,
-  remote? : Array[@sourceviews.PipelineInputs]? = None,
-  repeat_remote? : Bool = false,
-  uninterpreted_facts? : Bool = false,
+  capacity_policy~ : @policy.Policy = policy(),
+  profile~ : String = "{}",
+  expression~ : String = "$n",
+  steps~ : String? = None,
+  second_steps~ : String? = None,
+  accepted~ : Bool = false,
+  parameters~ : String = "{\"n\":{\"type\":\"number\",\"default\":1}}",
+  supplied~ : @decode.Cursor? = None,
+  remote~ : Array[@sourceviews.PipelineInputs]? = None,
+  repeat_remote~ : Bool = false,
+  uninterpreted_facts~ : Bool = false,
 ) -> (
-  StageContexts,
+  @pipeline_check_context.StageContexts,
   @stage_results.ResultWiring,
   @stage_results.ResultWiring,
   Array[@local_inputs.Attached],
@@ -72,14 +72,8 @@ fn wired_inputs_fixture(
       new="\"steps\":" +
         second_steps.unwrap_or(steps.unwrap_or("[{\"derive\":{\"x\":\"$n\"}}]")),
     )
-    .replace(
-      old="\"x\":\"$n\"",
-      new="\"x\":" + expression.to_json().stringify(),
-    )
-    .replace(
-      old="\"x\":\"$n\"",
-      new="\"x\":" + expression.to_json().stringify(),
-    ),
+    .replace(old="\"x\":\"$n\"", new="\"x\":" + Json(expression).stringify())
+    .replace(old="\"x\":\"$n\"", new="\"x\":" + Json(expression).stringify()),
     {
       source: { max_input_bytes: 10000, max_nodes: 1000, max_depth: 100, },
       tree: {
@@ -112,7 +106,7 @@ fn wired_inputs_fixture(
   }
   let registrations = if use_snapshots && remote is Some(_) {
     Some(
-      prepare_source_registrations(
+      @pipeline_check_context.prepare_source_registrations(
         source,
         sourceview_catalog(environment),
         local_limits,
@@ -326,7 +320,7 @@ fn wired_inputs_fixture(
       )
       bindings.push(Some(values))
     }
-    let context = check_resolved_orders(
+    let context = @pipeline_check_context.check_resolved_orders(
       orders,
       bindings,
       applications,
@@ -335,7 +329,11 @@ fn wired_inputs_fixture(
       max_text_bytes=50000,
     ).unwrap()
     contexts.push(
-      check_parameter_bindings(context, max_work=100000, max_text_bytes=100000).unwrap(),
+      @pipeline_check_context.check_parameter_bindings(
+        context,
+        max_work=100000,
+        max_text_bytes=100000,
+      ).unwrap(),
     )
   }
   let operations = @stages.collect_operations(
@@ -369,7 +367,7 @@ fn wired_inputs_fixture(
     max_nodes: 10000,
     max_text_bytes: 100000,
   }).unwrap()
-  let stages = attach_stage_contexts(
+  let stages = @pipeline_check_context.attach_stage_contexts(
     bound,
     checked,
     contexts,
@@ -396,14 +394,21 @@ fn wired_inputs_fixture(
 ///|
 test "Result imports and root exports attach to exact staged publication owners" {
   let (stages, wiring, alternative, _) = wired_fixture()
-  let attached = attach_result_wiring(
+  let attached = @pipeline_check_context.attach_result_wiring(
     stages,
     wiring,
     max_work=1000000,
     max_text_bytes=1000000,
   ).unwrap()
-  assert_true(physical_equal(wired_stage_contexts(attached), stages))
-  assert_true(physical_equal(result_wiring(attached), wiring))
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.wired_stage_contexts(attached),
+      stages,
+    ),
+  )
+  assert_true(
+    physical_equal(@pipeline_check_context.result_wiring(attached), wiring),
+  )
   let imported = @stage_results.import_at(
     @stage_results.attached_imports(
       @stage_results.wiring_imports_at(wiring, 1).unwrap(),
@@ -423,45 +428,79 @@ test "Result imports and root exports attach to exact staged publication owners"
       @stage_results.wiring_stage_at(wiring, 1).unwrap(),
     ),
   )
-  let (sw, st) = stage_usage(stages)
+  let (sw, st) = @pipeline_check_context.stage_usage(stages)
   let (ww, wt) = @stage_results.wiring_usage(wiring)
   let mut shared_work = 0
   let mut shared_text = 0
   for i in 0..<2 {
     let (w, t) = @results.checked_orders_usage(
-      checked_orders(parameter_context(stage_context_at(stages, i).unwrap())),
+      @pipeline_check_context.checked_orders(
+        @pipeline_check_context.parameter_context(
+          @pipeline_check_context.stage_context_at(stages, i).unwrap(),
+        ),
+      ),
     )
     shared_work += w
     shared_text += t
   }
-  let (work, text) = wired_usage(attached)
+  let (work, text) = @pipeline_check_context.wired_usage(attached)
   assert_eq((work, text), (sw + ww - shared_work + 2, st + wt - shared_text))
   assert_true(
-    attach_result_wiring(stages, wiring, max_work=work, max_text_bytes=text)
+    @pipeline_check_context.attach_result_wiring(
+      stages,
+      wiring,
+      max_work=work,
+      max_text_bytes=text,
+    )
     is Ok(_),
   )
   assert_true(
-    attach_result_wiring(stages, wiring, max_work=work - 1, max_text_bytes=text)
+    @pipeline_check_context.attach_result_wiring(
+      stages,
+      wiring,
+      max_work=work - 1,
+      max_text_bytes=text,
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    attach_result_wiring(stages, wiring, max_work=work, max_text_bytes=text - 1)
+    @pipeline_check_context.attach_result_wiring(
+      stages,
+      wiring,
+      max_work=work,
+      max_text_bytes=text - 1,
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    attach_result_wiring(stages, wiring, max_work=0, max_text_bytes=text)
+    @pipeline_check_context.attach_result_wiring(
+      stages,
+      wiring,
+      max_work=0,
+      max_text_bytes=text,
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    attach_result_wiring(stages, wiring, max_work=-1, max_text_bytes=text)
+    @pipeline_check_context.attach_result_wiring(
+      stages,
+      wiring,
+      max_work=-1,
+      max_text_bytes=text,
+    )
     is Err(InvalidLimits),
   )
   assert_true(
-    attach_result_wiring(stages, wiring, max_work=work, max_text_bytes=-1)
+    @pipeline_check_context.attach_result_wiring(
+      stages,
+      wiring,
+      max_work=work,
+      max_text_bytes=-1,
+    )
     is Err(InvalidLimits),
   )
   assert_true(
-    attach_result_wiring(
+    @pipeline_check_context.attach_result_wiring(
       stages,
       alternative,
       max_work=1000000,
@@ -471,7 +510,7 @@ test "Result imports and root exports attach to exact staged publication owners"
   )
   let (_, foreign, _, _) = wired_fixture()
   assert_true(
-    attach_result_wiring(
+    @pipeline_check_context.attach_result_wiring(
       stages,
       foreign,
       max_work=1000000,

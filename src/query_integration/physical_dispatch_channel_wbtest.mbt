@@ -29,7 +29,7 @@ test "typed dispatch slots require exact channel driver ticket and consume only 
   let channel : @host_driver.DispatchChannel[String] = @host_driver.open_dispatch_channel(
     driver, registry, registration,
   ).unwrap()
-  let other : @host_driver.DispatchChannel[Int] = @host_driver.open_dispatch_channel(
+  let other : @host_driver.DispatchChannel[Int32] = @host_driver.open_dispatch_channel(
     driver, registry, registration,
   ).unwrap()
   let request = @host_driver.prepare_dispatch_inputs(
@@ -91,12 +91,12 @@ test "dispatch staging rejects wrong checked owner selected registration and tas
   let registry = search_registry()
   let revision = channel_test_selection(run, registry)
   let driver = @host_driver.open_dispatch_driver(run)
-  let channel : @host_driver.DispatchChannel[Int] = @host_driver.open_dispatch_channel(
+  let channel : @host_driver.DispatchChannel[Int32] = @host_driver.open_dispatch_channel(
     driver,
     registry,
     @strategy.strategy_registration(revision, 1).unwrap(),
   ).unwrap()
-  let wrong : @host_driver.DispatchChannel[Int] = @host_driver.open_dispatch_channel(
+  let wrong : @host_driver.DispatchChannel[Int32] = @host_driver.open_dispatch_channel(
     driver,
     registry,
     @connector.capability_registration_at(registry, 1).unwrap(),
@@ -143,7 +143,7 @@ test "closing the installation or stopping the driver prevents typed payload rec
     let registry = search_registry()
     let revision = channel_test_selection(run, registry)
     let driver = @host_driver.open_dispatch_driver(run)
-    let channel : @host_driver.DispatchChannel[Int] = @host_driver.open_dispatch_channel(
+    let channel : @host_driver.DispatchChannel[Int32] = @host_driver.open_dispatch_channel(
       driver,
       registry,
       @strategy.strategy_registration(revision, 1).unwrap(),

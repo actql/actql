@@ -4,7 +4,7 @@
 // Local still checks its exact Row capture against these nominal tokens.
 pub fn original_ledger_captured_preparation_available(
   identity : OriginalLedgerIdentity,
-  prefix? : Reservation? = None,
+  prefix~ : Reservation? = None,
 ) -> Bool {
   guard original_ledger_preparation_available(identity) &&
     identity.ledger.original_inventory is Some(value) &&
@@ -39,8 +39,8 @@ pub fn original_keyed_child_preparation_available(
   identity : OriginalLedgerIdentity,
   ledger : Ledger,
   assembly : Reservation,
-  accepted_children : Int,
-  prefix? : Reservation? = None,
+  accepted_children : Int32,
+  prefix~ : Reservation? = None,
 ) -> Bool {
   let assembly_index = if prefix is Some(_) { 2 } else { 1 }
   guard physical_equal(identity.ledger, ledger) &&
@@ -124,7 +124,7 @@ pub fn original_keyed_prefix_dependents_retired(
 pub fn original_ledger_captured_inputs_preparation_available(
   identity : OriginalLedgerIdentity,
   originals : Array[(Reservation, Holding)],
-  prefix? : Reservation? = None,
+  prefix~ : Reservation? = None,
 ) -> Bool {
   guard original_ledger_preparation_available(identity) else { return false }
   match prefix {
@@ -147,8 +147,8 @@ pub fn original_keyed_inputs_child_preparation_available(
   ledger : Ledger,
   originals : Array[(Reservation, Holding)],
   assembly : Reservation,
-  accepted_children : Int,
-  prefix? : Reservation? = None,
+  accepted_children : Int32,
+  prefix~ : Reservation? = None,
 ) -> Bool {
   guard originals.length() <= 2147483645 else { return false }
   let count = originals.length()

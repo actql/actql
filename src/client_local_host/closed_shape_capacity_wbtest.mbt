@@ -43,7 +43,7 @@ test "closed checked Values derive envelopes while retaining explicit Host row p
     let prepared = result.unwrap()
     assert_eq(
       @publication_host.prepared_client_values_max_rows(prepared),
-      Int::max(
+      Int32::max(
         @publication_host.client_standard_values_sequence_limits().max_rows,
         rows,
       ),
@@ -70,7 +70,7 @@ test "closed checked Values derive envelopes while retaining explicit Host row p
     )
     assert_eq(plan.imports.wire.max_columns, width)
     assert_eq(plan.metadata.schema.max_fields, width)
-    assert_eq(plan.execution.rows.max_rows, Int::max(1, rows))
+    assert_eq(plan.execution.rows.max_rows, Int32::max(1, rows))
     if rows == 0 {
       let demand = plan.scalar_demand.unwrap()
       assert_eq(demand.rows, 1)

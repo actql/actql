@@ -13,7 +13,7 @@ extern "C" fn register_local_host_resource_roots_ffi(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaLocalHostResources,
-      Int,
+      Int32,
     ) -> @control.InstalledArenaLocalHostResourcesReply,
   ],
   host : FuncRef[
@@ -31,11 +31,11 @@ extern "C" fn register_local_host_resource_roots_ffi(
   original : FuncRef[
     (@control.InstalledArenaLocalHostResourcesReply) -> @control.InstalledArenaLocalHostResources?,
   ],
-  operation : FuncRef[(@control.InstalledArenaLocalHostResourcesReply) -> Int],
-  origin : FuncRef[(@control.InstalledArenaLocalHostResourcesReply) -> Int],
-  family : FuncRef[(@control.InstalledArenaLocalHostResourcesReply) -> Int],
+  operation : FuncRef[(@control.InstalledArenaLocalHostResourcesReply) -> Int32],
+  origin : FuncRef[(@control.InstalledArenaLocalHostResourcesReply) -> Int32],
+  family : FuncRef[(@control.InstalledArenaLocalHostResourcesReply) -> Int32],
   closed : FuncRef[(@control.InstalledArenaLocalHostResourcesReply) -> Bool],
-  capacity : FuncRef[(@control.InstalledArenaHost, Int) -> Int64],
+  capacity : FuncRef[(@control.InstalledArenaHost, Int32) -> Int64],
   claim_read : FuncRef[
     (
       @control.InstalledArenaHost,

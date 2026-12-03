@@ -3,15 +3,15 @@
 pub fn notion_project_query_page(
   source : @catalog.NotionDataSourceCatalog,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_data_sources : Int,
-  max_properties : Int,
-  max_identity_bytes : Int,
-  max_name_bytes : Int,
-  max_rows : Int,
-  max_cursor_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_data_sources : Int32,
+  max_properties : Int32,
+  max_identity_bytes : Int32,
+  max_name_bytes : Int32,
+  max_rows : Int32,
+  max_cursor_bytes : Int32,
 ) -> Result[@catalog.OriginalNotionQueryPage, @catalog.NotionQueryIssue] {
   @catalog.project_notion_query_page(source, bytes, {
     metadata: {
@@ -41,9 +41,9 @@ pub fn notion_query_page_matches_source(
 #export_name("notionQueryPageMetadataJson")
 pub fn notion_query_page_metadata_json(
   page : @catalog.OriginalNotionQueryPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.NotionQueryIssue] {
   @catalog.notion_query_page_metadata_wire(
     page, max_bytes, max_nodes, max_depth,
@@ -54,9 +54,9 @@ pub fn notion_query_page_metadata_json(
 #export_name("notionQueryPropertyValueJson")
 pub fn notion_query_property_value_json(
   page : @catalog.OriginalNotionQueryPage,
-  row : Int,
-  property : Int,
-  max_bytes : Int,
+  row : Int32,
+  property : Int32,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.NotionQueryIssue] {
   guard @catalog.notion_query_page_row_at(page, row) is Some(row) &&
     @catalog.notion_query_row_property_at(row, property) is Some(value) else {
@@ -69,7 +69,7 @@ pub fn notion_query_property_value_json(
 #export_name("notionQueryPageOriginalJson")
 pub fn notion_query_page_original_json(
   page : @catalog.OriginalNotionQueryPage,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.NotionQueryIssue] {
   @catalog.notion_query_page_original_json(page, max_bytes)
 }

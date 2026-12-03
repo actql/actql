@@ -38,7 +38,7 @@ fn interval_provider_delta(current : Int64, prior : Int64) -> Int64? {
 ///|
 fn interval_provider_poll(
   state : IntervalProviderExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if state.terminal || quantum <= 0 {
     return Err(@connector.InvalidLimits)
@@ -117,7 +117,7 @@ fn cleanup_interval_provider(
 pub fn interval_join_provider(
   limits : @storage.Limits,
   capacity : @execution.ExecutionCapacity,
-  bounded_constructor? : Bool = false,
+  bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
   let workspace_slots = limits.max_workspace_slots
   @local.managed_provider(

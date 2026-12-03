@@ -30,26 +30,28 @@ export const stableFocusedFiles = Object.freeze([
 // the fixed family still uses no provider/database/environment fixture.
 // C6ff updates only seven exact dependency CIDs in the four in-memory
 // registered bodies; the complete helper code and remaining body fields match.
+// The 1.0.0-rc1 migration updates the reviewed fixtures' Int32 spelling,
+// default parameter labels and formatting without changing their boundaries.
 // These pins are source classification, NOT
 // cached test/proof results. Unknown fixture revisions fall back to full.
 export const focusedFixtureObjects = Object.freeze({
-  'src/query_integration/duckdb_compute_attempt_wbtest.mbt': '79903f4dc9e38d9ef0ac69e338860087cf44f354',
-  'src/query_integration/duckdb_fixed_import_wbtest.mbt': 'e396c6f46e00da6ccdf4e3dbe5ea99c0549650ba',
+  'src/query_integration/duckdb_compute_attempt_wbtest.mbt': '45a1e1c9460d92ade5b31a4d6573de7b22a04a78',
+  'src/query_integration/duckdb_fixed_import_wbtest.mbt': '9273b15655385af233b7fe8f3eec33677668ab96',
   'src/query_integration/duckdb_native_query_wbtest.mbt': 'b32cbe013055b19be26c3db899181a95c0ea487e',
-  'src/query_integration/engine_fixtures_wbtest.mbt': 'bd46554cf744ceefac430def17b0838852962721',
+  'src/query_integration/engine_fixtures_wbtest.mbt': '1e78886d09eddd47ecbddc552ace3ed6297fdf8d',
   'src/query_integration/managed_zero_input_request_wbtest.mbt': 'd34b2433e06929baa87f38d47c195b0432ab198b',
   'src/query_integration/moon.pkg': 'e5156b15c5ea6af60d0d82fff438053d77a8677b',
   'src/query_integration/pinned_engine_contracts_wbtest.mbt': '27e525b45fc98f161dc47263cd1dacd7ffa73355',
   'src/query_integration/query_capture_wbtest.mbt': '4075ab85106806651f9f625575506310d1ce0586',
-  'src/query_integration/query_catalog_fixture_wbtest.mbt': 'cbbc97ea6f6bbb4ae75b98a2ac16f153b9fb0655',
+  'src/query_integration/query_catalog_fixture_wbtest.mbt': '0f696e9357640fbcd03a2a6f95106c14baeac30c',
   'src/query_integration/query_evidence_bodies_wbtest.mbt': 'bbf3f36d6aec372b3df536a5233d839f08bdc81f',
-  'src/query_integration/query_guards_wbtest.mbt': '6043c24abc394d9eccd159415a1c736f942fcb3d',
-  'src/query_integration/query_issuer_wbtest.mbt': '06f7dad70324dd01879c13f9ff234ec56eb0fec5',
+  'src/query_integration/query_guards_wbtest.mbt': 'c992de9d26f2063ca889dee98fe4c856f436b7a7',
+  'src/query_integration/query_issuer_wbtest.mbt': '556be0502b1643899d5bfa9839c4327f9ba1cad5',
   'src/query_integration/query_material_wbtest.mbt': '06b9f70be63a31efcaf50a1c80303c155cd62a85',
-  'src/query_integration/query_program_catalog_wbtest.mbt': '651d6c5020e701eb2a8917a1f3d121920fd273c1',
-  'src/query_integration/query_program_wbtest.mbt': '97e1554dcffce1a57b831ff429684361f2e70377',
+  'src/query_integration/query_program_catalog_wbtest.mbt': 'c7dcbdb96c858b8350aa07ecdce22ded33986c2a',
+  'src/query_integration/query_program_wbtest.mbt': 'ff3dee242156c116bcbe6ed4061f0297af031ded',
   'src/query_integration/query_retention_wbtest.mbt': '928c05e1908af98b98adcdc684f6b127aa712220',
-  'src/query_integration/query_sequence_wbtest.mbt': 'f8e7e2779818da423351d2cc57bdbf6b7aff7168',
+  'src/query_integration/query_sequence_wbtest.mbt': '04baf4053015fa3ddae4835b100e667c42207db4',
   'src/query_integration/query_strategy_wbtest.mbt': 'd39877a0082a262cd989e86e81d938feb0fab731',
 });
 const allowedAliases = new Set(['connector', 'cost', 'duckdb', 'duckdb_compute',

@@ -160,8 +160,8 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
   connection : String,
   id : String,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeLocalCheckpointSelection?, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if id.is_empty() || id.length() > 65536 {

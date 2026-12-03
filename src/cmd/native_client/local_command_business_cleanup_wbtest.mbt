@@ -187,7 +187,7 @@ extern "C" fn InitialCryptoBacking::current(
 #borrow(original)
 extern "C" fn InitialCryptoBacking::descriptor(
   original : InitialCryptoBacking,
-) -> Int = "actql_initial_crypto_backing_descriptor"
+) -> Int32 = "actql_initial_crypto_backing_descriptor"
 
 ///|
 #borrow(original)

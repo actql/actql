@@ -1,10 +1,10 @@
 ///|
 pub(all) enum ParameterIssue {
   InvalidLimits
-  WorkLimit(Int)
-  Collection(Int, @parameter_slots.Issue)
-  MissingBindings(Int)
-  Binding(Int, @references.BindingIssue)
+  WorkLimit(Int32)
+  Collection(Int32, @parameter_slots.Issue)
+  MissingBindings(Int32)
+  Binding(Int32, @references.BindingIssue)
 }
 
 ///|
@@ -17,8 +17,8 @@ pub struct ParameterVisit {
 struct BoundParameters {
   context : PipelineContext
   visits : Array[ParameterVisit]
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -27,8 +27,8 @@ struct BoundParameters {
 /// Source paths are local pipeline coordinates, not staged Program identities.
 pub fn check_parameter_bindings(
   context : PipelineContext,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[BoundParameters, ParameterIssue] {
   if max_work < 0 || max_text_bytes < 0 {
     return Err(InvalidLimits)
@@ -93,16 +93,19 @@ pub fn parameter_context(v : BoundParameters) -> PipelineContext {
 }
 
 ///|
-pub fn parameter_visit_count(v : BoundParameters) -> Int {
+pub fn parameter_visit_count(v : BoundParameters) -> Int32 {
   v.visits.length()
 }
 
 ///|
-pub fn parameter_visit_at(v : BoundParameters, index : Int) -> ParameterVisit? {
+pub fn parameter_visit_at(
+  v : BoundParameters,
+  index : Int32,
+) -> ParameterVisit? {
   v.visits.get(index)
 }
 
 ///|
-pub fn parameter_usage(v : BoundParameters) -> (Int, Int) {
+pub fn parameter_usage(v : BoundParameters) -> (Int32, Int32) {
   (v.work, v.text)
 }

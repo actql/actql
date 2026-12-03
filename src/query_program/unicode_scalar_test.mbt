@@ -10,7 +10,7 @@ test "Unicode scalar source free Programs match independently authored machine t
       ("CHR(NULL)", "{\"chr\":{\"literal\":null}}"),
     ] {
     let expected = split_literal_control(body)
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query("SELECT " + call + " AS value", syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

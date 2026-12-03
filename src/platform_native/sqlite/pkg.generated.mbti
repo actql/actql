@@ -8,11 +8,11 @@ import {
 // Values
 pub fn command_domain_necessary_bytes(Int64, Int64) -> Int64?
 
-pub fn load_current_component_with_custody(String, Int64, Int, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[Library, NativeSqliteLibraryLoadError]
+pub fn load_current_component_with_custody(String, Int64, Int32, command_member? : @filesystem.NativeObservedComponentMember?) -> Result[Library, NativeSqliteLibraryLoadError]
 
-pub fn load_library(String, diagnostic_ceiling? : Int?) -> Result[Library, NativeSqliteIssue]
+pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeSqliteIssue]
 
-pub fn publication_construction_block_bound(Int, Int, Int) -> Int64
+pub fn publication_construction_block_bound(Int32, Int32, Int32) -> Int64
 
 // Errors
 
@@ -26,10 +26,10 @@ pub fn Database::capacity_usage(Self, String) -> Result[NativeCapacityUsage, Nat
 pub fn Database::claim_ordinal(Self, String, String, Int64) -> Result[Int64, NativeSqliteIssue]
 pub fn Database::claim_ordinal_action(Self, String, String, Int64) -> Result[NativeOrdinalClaim, NativeSqliteIssue]
 pub fn Database::claim_ordinal_action_in_transaction(Self, String, String, Int64) -> Result[NativeOrdinalClaim, NativeSqliteIssue]
-pub fn Database::client_read_evidence_schema(Self) -> Result[Int, NativeSqliteIssue]
+pub fn Database::client_read_evidence_schema(Self) -> Result[Int32, NativeSqliteIssue]
 pub fn Database::client_read_evidence_usage(Self, String, Int64, Int64) -> Result[(Int64, Int64), NativeSqliteIssue]
 pub fn Database::client_run_definition_key(Self, String) -> Result[String?, NativeSqliteIssue]
-pub fn Database::client_run_definition_schema(Self) -> Result[Int, NativeSqliteIssue]
+pub fn Database::client_run_definition_schema(Self) -> Result[Int32, NativeSqliteIssue]
 pub fn Database::close(Self) -> Unit
 pub fn Database::close_checked(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::commit(Self) -> Result[Unit, NativeSqliteIssue]
@@ -38,7 +38,7 @@ pub fn Database::compare_exchange(Self, String, String, Int64, Bytes) -> Result[
 pub fn Database::compare_exchange_with_body_extent(Self, String, String, Int64, Bytes, Int64) -> Result[Int64, NativeSqliteIssue]
 pub fn Database::current_component_matches_heap(Self, Int64) -> Bool
 pub fn Database::database_usage(Self) -> Result[NativeDatabaseUsage, NativeSqliteIssue]
-pub fn Database::diagnostic_ceiling(Self) -> Int?
+pub fn Database::diagnostic_ceiling(Self) -> Int32?
 pub fn Database::fence_transactions(Self) -> Unit
 pub fn Database::grow_key_capacity_in_transaction(Self, String, String, NativeCapacityUsage, Int64, Int64, Int64, Int64) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::initialize_local_journal_catalog(Self) -> Result[Unit, NativeSqliteIssue]
@@ -85,7 +85,7 @@ pub fn Database::transaction_step(Self, NativeSqliteTransactionStep) -> Result[U
 
 type Library
 pub fn Library::close_checked(Self) -> Result[Unit, NativeSqliteIssue]
-pub fn Library::diagnostic_ceiling(Self) -> Int?
+pub fn Library::diagnostic_ceiling(Self) -> Int32?
 pub fn Library::initialize_owned_database(Self, String, @filesystem.NativeFileOwnership, Int64) -> Result[Database, NativeSqliteIssue]
 pub fn Library::initialize_owned_database_with_custody(Self, String, @filesystem.NativeFileOwnership, Int64) -> Result[Database, NativeSqliteOpenFailure]
 pub fn Library::initialize_owned_journal_database_with_custody(Self, String, @filesystem.NativeFileOwnership, Int64) -> Result[Database, NativeSqliteOpenFailure]
@@ -172,11 +172,12 @@ pub(all) enum NativeOrdinalClaim {
   Retained(Int64)
 }
 
+#derive(Eq)
 pub(all) enum NativeSqliteCommitOutcome {
   CommitConfirmed
   CommitNotApplied
   CommitUnknown
-} derive(Eq)
+}
 
 pub(all) enum NativeSqliteIssue {
   UnsupportedTarget
@@ -191,8 +192,8 @@ pub(all) enum NativeSqliteIssue {
   BodyTooLarge
   CapacityExceeded
   Physical(String)
-  OperationRoutingBefore(Int)
-  OperationRoutingAfter(NativeSqliteIssue?, Int)
+  OperationRoutingBefore(Int32)
+  OperationRoutingAfter(NativeSqliteIssue?, Int32)
 }
 
 pub struct NativeSqliteJournalCommitFailure {
@@ -215,10 +216,11 @@ pub fn NativeSqliteOpenFailure::borrow_original_database_cleanup(Self, NativeSto
 pub fn NativeSqliteOpenFailure::issue(Self) -> NativeSqliteIssue
 pub fn NativeSqliteOpenFailure::retry_cleanup(Self) -> Result[Unit, NativeSqliteIssue]
 
+#derive(Eq)
 pub(all) struct NativeSqliteResultCode {
-  primary : Int
-  extended : Int
-} derive(Eq)
+  primary : Int32
+  extended : Int32
+}
 
 pub struct NativeSqliteTransactionFailure {
   step : NativeSqliteTransactionStep
@@ -231,24 +233,27 @@ pub struct NativeSqliteTransactionObservation {
   state : Result[NativeSqliteTransactionState, NativeSqliteIssue]?
 }
 
+#derive(Eq)
 pub(all) enum NativeSqliteTransactionReply {
   SqlNotIssued
   SqlRejected(NativeSqliteResultCode)
   SqlReplyLost
   SqlConfirmed
-} derive(Eq)
+}
 
+#derive(Eq)
 pub(all) enum NativeSqliteTransactionState {
   NoActiveSqliteTransaction
   ActiveSqliteTransaction
-} derive(Eq)
+}
 
+#derive(Eq)
 pub(all) enum NativeSqliteTransactionStep {
   BeginDeferred
   BeginImmediate
   Commit
   Rollback
-} derive(Eq)
+}
 
 pub struct NativeSqliteTransactionStopFailure {
   rollback : Result[Unit, NativeSqliteTransactionFailure]?
@@ -257,7 +262,7 @@ pub struct NativeSqliteTransactionStopFailure {
 
 type NativeStoreOperationOriginal
 pub fn NativeStoreOperationOriginal::activate(Self) -> Result[Unit, NativeSqliteIssue]
-pub fn NativeStoreOperationOriginal::cleanup_code(Self) -> Int
+pub fn NativeStoreOperationOriginal::cleanup_code(Self) -> Int32
 pub fn NativeStoreOperationOriginal::close_checked(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::enter_cleanup(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::enter_cleanup_work(Self) -> Result[Unit, NativeSqliteIssue]
@@ -268,11 +273,11 @@ pub fn NativeStoreOperationOriginal::inspection_read_current(Self, Library, clea
 pub fn NativeStoreOperationOriginal::leave_inspection_sql(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::leave_store(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::pending_scope(Self) -> Result[Bool, NativeSqliteIssue]
-pub fn NativeStoreOperationOriginal::prepare_delivery_window(Self, Int) -> Result[Unit, NativeSqliteIssue]
-pub fn NativeStoreOperationOriginal::prepare_delivery_workspace(Self, Int, Int, Int, Int) -> Result[Unit, NativeSqliteIssue]
+pub fn NativeStoreOperationOriginal::prepare_delivery_window(Self, Int32) -> Result[Unit, NativeSqliteIssue]
+pub fn NativeStoreOperationOriginal::prepare_delivery_workspace(Self, Int32, Int32, Int32, Int32) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::prepare_publication_construction(Self, Int64, Int64, Int64, Bool) -> Result[Unit, NativeSqliteIssue]
 pub fn NativeStoreOperationOriginal::prepare_publication_scaffold(Self, index? : Bool) -> Result[Unit, NativeSqliteIssue]
-pub fn NativeStoreOperationOriginal::primary_code(Self) -> Int
+pub fn NativeStoreOperationOriginal::primary_code(Self) -> Int32
 
 // Type aliases
 

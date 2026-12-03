@@ -2,12 +2,13 @@
 // It is not absence, a write grant, an apply outcome or a physical cleanup ACK.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectTargetReadIssue {
   InvalidName
   InvalidResponse
   CapacityExceeded
   Metadata(ObjectMetadataIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Current target metadata GET, not a versioned Content request. The resulting
@@ -41,7 +42,7 @@ pub fn object_mutation_metadata_path(
 ///|
 pub fn object_mutation_metadata_max_bytes(
   binding : ObjectMutationBinding,
-) -> Int {
+) -> Int32 {
   binding.limits.metadata.max_bytes
 }
 
@@ -51,7 +52,7 @@ pub fn object_mutation_metadata_max_bytes(
 pub fn admit_object_mutation_target_observation(
   binding : ObjectMutationBinding,
   name : String,
-  status : Int,
+  status : Int32,
   body : Bytes,
   headers : Array[(String, String)],
 ) -> Result[ObjectMetadata, ObjectTargetReadIssue] {

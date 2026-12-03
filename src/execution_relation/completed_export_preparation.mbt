@@ -13,25 +13,27 @@ struct CompletedOutputExportPreparation {
   schema_limits : RelationSchemaIdentityLimits?
   mut schema_cursor : RelationSchemaIdentityPreparation?
   mut schema_identity : RelationSchemaIdentity?
-  max_batch_bytes : Int
+  max_batch_bytes : Int32
   mut order : RowWireOrder?
   mut names : Array[String]
-  mut column_rows : Array[Int]
-  mut column_bytes : Array[Int]
-  mut column_nodes : Array[Int]
-  mut column_max_value_bytes : Array[Int]
-  mut column_null_rows : Array[Int]
-  mut column_admitted_depths : Array[Int]
-  mut column : Int
-  mut phase : Int
+  mut column_rows : Array[Int32]
+  mut column_bytes : Array[Int32]
+  mut column_nodes : Array[Int32]
+  mut column_max_value_bytes : Array[Int32]
+  mut column_null_rows : Array[Int32]
+  mut column_admitted_depths : Array[Int32]
+  mut column : Int32
+  mut phase : Int32
   mut stream : CompletedOutputExport?
   mut closed : Bool
   mut advancing : Bool
-  mut poll_work : Int
+  mut poll_work : Int32
 }
 
 ///|
-pub fn completed_export_preparation_workspace_slots(max_columns : Int) -> Int? {
+pub fn completed_export_preparation_workspace_slots(
+  max_columns : Int32,
+) -> Int32? {
   if max_columns < 0 {
     None
   } else {
@@ -42,11 +44,11 @@ pub fn completed_export_preparation_workspace_slots(max_columns : Int) -> Int? {
 ///|
 pub fn start_completed_output_export(
   source : CompletedOutput,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
-  max_workspace_entries : Int,
+  max_batch_bytes : Int32,
+  max_workspace_entries : Int32,
 ) -> Result[CompletedOutputExportPreparation, CompletedExportIssue] {
   if !completed_output_available(source) {
     return Err(Unavailable)
@@ -84,13 +86,13 @@ pub fn start_completed_output_export(
 fn start_completed_export_rows_metadata(
   source : CompletedOutput,
   rows : CompletedExportRows,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
   logical_wire : RowWireLimits?,
   schema_limits : RelationSchemaIdentityLimits?,
-  max_batch_bytes : Int,
-  max_workspace_entries : Int,
+  max_batch_bytes : Int32,
+  max_workspace_entries : Int32,
 ) -> Result[CompletedOutputExportPreparation, CompletedExportIssue] {
   if max_rows < 0 || IndexedRows::row_count(rows) > max_rows {
     return Err(Admission(CaptureLimit))
@@ -263,8 +265,8 @@ fn complete_export_metadata(
 ///|
 pub fn advance_completed_output_export_preparation(
   value : CompletedOutputExportPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CompletedExportIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CompletedExportIssue] {
   advance_completed_export_metadata_owned(value, quantum, None)
 }
 
@@ -274,16 +276,16 @@ pub fn advance_completed_output_export_preparation(
 // the next metadata transition.
 fn advance_completed_export_metadata_owned(
   value : CompletedOutputExportPreparation,
-  quantum : Int,
+  quantum : Int32,
   observed_source : CompletedOutput?,
-  before_metadata? : ((ExecutionCapacity) -> Bool)? = None,
-) -> Result[(Bool, Int), CompletedExportIssue] {
+  before_metadata~ : ((ExecutionCapacity) -> Bool)? = None,
+) -> Result[(Bool, Int32), CompletedExportIssue] {
   if value.closed || value.advancing || quantum <= 0 {
     return Err(Closed)
   }
   value.poll_work = 0
   value.advancing = true
-  let result = (fn() -> Result[(Bool, Int), CompletedExportIssue] {
+  let result = (fn() -> Result[(Bool, Int32), CompletedExportIssue] {
     guard value.source is Some(source) else { return Err(Closed) }
     let available = match observed_source {
       Some(original) => physical_equal(source, original)

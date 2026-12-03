@@ -45,7 +45,7 @@ let local_dedupe_expected_empty_journal : String =
 fn local_dedupe_checked_document(
   rows : String,
   by : String,
-  after? : String = "",
+  after~ : String = "",
 ) -> PreparedClientProgram raise {
   local_group_original_document(
     "{\"version\":\"actql/0.1\",\"id\":\"local.dedupe-domain\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"id\":{\"type\":\"int64\",\"nullable\":true},\"rank\":{\"type\":\"number\",\"nullable\":false},\"payload\":{\"type\":\"string\",\"nullable\":false}},\"rows\":" +

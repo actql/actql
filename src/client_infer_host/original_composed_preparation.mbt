@@ -33,9 +33,9 @@ pub fn start_original_composed(
   read_execution_bytes : Int64,
   model_retained_bytes : Int64,
   model_execution_bytes : Int64,
-  sources? : @publication_host.ClientInferComposedSources? = None,
-  input_body_read? : @publication_host.ClientModelReadPreparation? = None,
-  prior_input_work? : Int64 = 0L,
+  sources~ : @publication_host.ClientInferComposedSources? = None,
+  input_body_read~ : @publication_host.ClientModelReadPreparation? = None,
+  prior_input_work~ : Int64 = 0L,
 ) -> Result[Execution, Issue] {
   if !original_composed_source_matches(occurrence, sources) {
     return Err(OriginalCapacity(@publication_host.ForeignInput))
@@ -103,8 +103,8 @@ pub fn start_scoped_portable_chat_composed(
   model_retained_bytes : Int64,
   model_execution_bytes : Int64,
   retain_read : (@publication_host.ClientModelReadPreparation) -> Unit,
-  sources? : @publication_host.ClientInferComposedSources? = None,
-  prior_input_work? : Int64 = 0L,
+  sources~ : @publication_host.ClientInferComposedSources? = None,
+  prior_input_work~ : Int64 = 0L,
 ) -> Result[Execution, Issue] {
   guard physical_equal(plan.occurrence, occurrence) &&
     original_composed_source_matches(occurrence, sources) &&
@@ -167,7 +167,52 @@ pub fn start_original_restored_composed(
   model_retained_bytes : Int64,
   model_execution_bytes : Int64,
   reference_issuer? : @admitted.ReferenceIssuer,
-  input_body_read? : @publication_host.ClientModelReadPreparation? = None,
+  input_body_read~ : @publication_host.ClientModelReadPreparation? = None,
+) -> Result[Execution, Issue] {
+  start_original_restored_composed_rows(
+    occurrence,
+    plan,
+    prefix,
+    provider,
+    binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    saved_scope,
+    limits,
+    compiled,
+    definition,
+    consumer,
+    read_retained_bytes,
+    read_execution_bytes,
+    model_retained_bytes,
+    model_execution_bytes,
+    reference_issuer?,
+    input_body_read~,
+  )
+}
+
+///|
+pub fn[R : @input.ClientInferRetainedRows] start_original_restored_composed_rows(
+  occurrence : @publication_host.ClientInferOccurrence,
+  plan : @publication_host.ClientInferPlanGraph,
+  prefix : @relation.GeneratedSequence,
+  provider : @model.ModelProvider,
+  binding : String,
+  descriptor_wire : String,
+  rows : R,
+  custody_available : () -> Bool,
+  saved_scope : @publication_host.ClientInferSavedCallScope,
+  limits : Limits,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  consumer : @publication_host.ClientModelReadConsumer,
+  read_retained_bytes : Int64,
+  read_execution_bytes : Int64,
+  model_retained_bytes : Int64,
+  model_execution_bytes : Int64,
+  reference_issuer? : @admitted.ReferenceIssuer,
+  input_body_read~ : @publication_host.ClientModelReadPreparation? = None,
 ) -> Result[Execution, Issue] {
   if !@publication_host.client_infer_saved_call_scope_matches_run(
       saved_scope, compiled, definition,
@@ -205,7 +250,7 @@ pub fn start_original_restored_composed(
       Ref((body.retained, body.execution)),
     )
   })
-  let started = start_restored_composed_input(
+  let started = start_restored_composed_input_rows(
     occurrence,
     plan,
     prefix,

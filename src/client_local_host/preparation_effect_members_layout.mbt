@@ -3,7 +3,7 @@
 // selectors, descriptor/member wrappers, routing and Plan demand vectors before
 // the original Effect construction borrow exposes that inventory to Node.
 // Names/contracts/recipes are borrowed from their existing owners, not copied.
-fn installed_effect_member_selection_layout(members : Int) -> (Int64, Int64)? {
+fn installed_effect_member_selection_layout(members : Int32) -> (Int64, Int64)? {
   if members < 0 {
     return None
   }

@@ -1,5 +1,9 @@
 supported_targets = "+js+wasm+native"
 
+import {
+  "actql/array-backing-probe/map_capacity",
+} for "wbtest"
+
 options(
   "native-stub": [ "layout_stub.c" ],
   targets: {

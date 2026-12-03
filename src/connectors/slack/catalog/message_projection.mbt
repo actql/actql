@@ -1,8 +1,8 @@
 ///|
 pub(all) struct SlackMessageProjectionLimits {
-  max_rows : Int
-  max_occurrences : Int
-  max_work : Int
+  max_rows : Int32
+  max_occurrences : Int32
+  max_work : Int32
   comparison : @admitted.Limits
 }
 
@@ -22,17 +22,17 @@ pub struct SlackMessageProjection {
 ///|
 priv struct SlackMessageProjectionWork {
   limits : SlackMessageProjectionLimits
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
 priv struct SlackMessageOccurrence {
   page : SlackMessagePage
-  index : Int
+  index : Int32
 }
 
 ///|
-fn projection_spend(work : SlackMessageProjectionWork, amount : Int) -> Bool {
+fn projection_spend(work : SlackMessageProjectionWork, amount : Int32) -> Bool {
   if amount < 0 || amount > work.remaining {
     return false
   }
@@ -206,6 +206,15 @@ pub fn coalesce_slack_message_originals(
   replies : Array[SlackMessageReplies],
   limits : SlackMessageProjectionLimits,
 ) -> Result[SlackMessageProjection, SlackMessagePageIssue] {
+  coalesce_slack_message_originals_view(history, replies[:], limits)
+}
+
+///|
+pub fn coalesce_slack_message_originals_view(
+  history : SlackMessageHistory,
+  replies : ArrayView[SlackMessageReplies],
+  limits : SlackMessageProjectionLimits,
+) -> Result[SlackMessageProjection, SlackMessagePageIssue] {
   if limits.max_rows <= 0 ||
     limits.max_occurrences <= 0 ||
     limits.max_work <= 0 ||
@@ -330,13 +339,13 @@ pub fn coalesce_slack_message_originals(
       }
     }
   }
-  Ok({ _history: history, _replies: replies.copy(), rows, })
+  Ok({ _history: history, _replies: replies.to_owned(), rows, })
 }
 
 ///|
 pub fn slack_message_projection_row_count(
   projection : SlackMessageProjection,
-) -> Int {
+) -> Int32 {
   projection.rows.length()
 }
 
@@ -344,9 +353,26 @@ pub fn slack_message_projection_row_count(
 pub fn slack_message_projection_rows_wire(
   projection : SlackMessageProjection,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, SlackMessagePageIssue] {
+  slack_message_projection_rows_wire_view(
+    projection,
+    names[:],
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn slack_message_projection_rows_wire_view(
+  projection : SlackMessageProjection,
+  names : ArrayView[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SlackMessagePageIssue] {
   message_rows_wire(projection.rows, names, max_bytes, max_nodes, max_depth)
 }

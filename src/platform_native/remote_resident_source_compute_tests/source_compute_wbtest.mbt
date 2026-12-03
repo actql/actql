@@ -36,7 +36,7 @@ fn resident_compute_prerequisites() -> (String, String)? {
 
 ///|
 fn resident_compute_prepared(
-  document? : String = resident_compute_document,
+  document~ : String = resident_compute_document,
 ) -> @host.PreparedClientProgram {
   let environment = @host.admit_client_check_environment(
     resident_effect_source_environment,
@@ -57,7 +57,7 @@ fn resident_compute_prepared(
 fn resident_compute_configuration(
   library : @duckdb.Library,
   path : String,
-  import_rows? : Int = 10,
+  import_rows~ : Int32 = 10,
 ) -> @resident.ResidentSourceComputeConfiguration {
   let values : @execution.ValueLimits = {
     max_nodes: 10000,

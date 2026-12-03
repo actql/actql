@@ -4,19 +4,19 @@
 /// continuations too. Immutable nested payload sizes use separate logical
 /// budgets; this is not a heap meter.
 priv struct RowWorkspace {
-  limit : Int
+  limit : Int32
   growth : WorkspaceGrowth?
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
 }
 
 ///|
-fn row_workspace(limit : Int) -> RowWorkspace {
+fn row_workspace(limit : Int32) -> RowWorkspace {
   { limit, growth: None, live: if limit < 0 { -1 } else { 0 }, peak: 0, }
 }
 
 ///|
-fn checked_row_slots_add(left : Int, right : Int) -> Int? {
+fn checked_row_slots_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -25,7 +25,7 @@ fn checked_row_slots_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn reserve_slots(w : RowWorkspace, count : Int) -> Bool {
+fn reserve_slots(w : RowWorkspace, count : Int32) -> Bool {
   if w.live < 0 || count < 0 || count > w.limit - w.live {
     return false
   }
@@ -36,7 +36,7 @@ fn reserve_slots(w : RowWorkspace, count : Int) -> Bool {
     }
   }
   w.live += count
-  w.peak = Int::max(w.peak, w.live)
+  w.peak = Int32::max(w.peak, w.live)
   true
 }
 
@@ -44,7 +44,7 @@ fn reserve_slots(w : RowWorkspace, count : Int) -> Bool {
 /// Reserve an outer container and all fixed-width inner entries before either
 /// allocation. This keeps rejected matrix dimensions from allocating first and
 /// failing the logical workspace check afterward.
-fn reserve_matrix_slots(w : RowWorkspace, outer : Int, inner : Int) -> Bool {
+fn reserve_matrix_slots(w : RowWorkspace, outer : Int32, inner : Int32) -> Bool {
   if outer < 0 || inner < 0 || outer > w.limit - w.live {
     return false
   }
@@ -56,7 +56,7 @@ fn reserve_matrix_slots(w : RowWorkspace, outer : Int, inner : Int) -> Bool {
 }
 
 ///|
-fn release_slots(w : RowWorkspace, count : Int) -> Unit {
+fn release_slots(w : RowWorkspace, count : Int32) -> Unit {
   if w.live < 0 || count < 0 || count > w.live {
     w.live = -1
     return
@@ -75,12 +75,12 @@ fn workspace_healthy(w : RowWorkspace) -> Bool {
 ///|
 priv struct SlotScope {
   workspace : RowWorkspace
-  baseline : Int
+  baseline : Int32
   mut open : Bool
 }
 
 ///|
-fn begin_slot_scope(workspace : RowWorkspace, count : Int) -> SlotScope? {
+fn begin_slot_scope(workspace : RowWorkspace, count : Int32) -> SlotScope? {
   if !reserve_slots(workspace, count) {
     None
   } else {
@@ -89,7 +89,7 @@ fn begin_slot_scope(workspace : RowWorkspace, count : Int) -> SlotScope? {
 }
 
 ///|
-fn SlotScope::close(self : SlotScope, keep? : Int = 0) -> Bool {
+fn SlotScope::close(self : SlotScope, keep~ : Int32 = 0) -> Bool {
   if !self.open || keep < 0 || self.workspace.live < 0 {
     self.workspace.live = -1
     return false
@@ -164,7 +164,7 @@ fn[T] with_scoped_slots(
 fn charge_row(
   workspace : RowWorkspace,
   control : ControlBudget,
-  width : Int,
+  width : Int32,
 ) -> SlotScope? {
   if width < 0 || width == 2147483647 {
     return None
@@ -184,7 +184,7 @@ fn resolve_column(
   names : Array[String],
   field : @schema.FieldName,
   control : ControlBudget,
-) -> Result[Int, RowIssue] {
+) -> Result[Int32, RowIssue] {
   let reference = @schema.reference_name(field)
   for index, name in names {
     if !spend_control(control, 1) ||

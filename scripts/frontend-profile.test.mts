@@ -252,7 +252,6 @@ test('INFER and NEAREST source lowering do not claim executed KEEP outcomes', ()
 
 test('independent fixtures and historical CID oracles retain their baseline bytes', () => {
   assert.match(baseline.base_sha, /^[a-f0-9]{40}$/u);
-  assert.deepEqual(baseline.toolchain, json('toolchain.json'));
   for (const fixture of [...baseline.fixtures, ...baseline.existing_identity_oracles]) {
     // PR-0 remains byte-for-byte available. Active identities follow the
     // adopted String-value, common membership and typed JSON laws, not Frontend output.

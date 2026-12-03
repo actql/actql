@@ -2,9 +2,9 @@
 test "stored publication first validation work is separate from original confirmation" {
   let fixture = commit_read_fixture()
   let rows = stored_publication_test_rows(fixture)
-  let counts : Array[Int] = []
+  let counts : Array[Int32] = []
   let sizes = fixture.originals.map(contract => {
-    @utf8.encode(publication_contract_json(contract)).length()
+    @utf8.encode(@run_publication.publication_contract_json(contract)).length()
   })
   for quantum in [1, 256] {
     let mut reads = 0
@@ -31,8 +31,10 @@ test "stored publication first validation work is separate from original confirm
     let view = owner.finish_view().unwrap()
     for index in 0..<14 {
       assert_eq(
-        publication_contract_json(owner.view_contract(view, index).unwrap()),
-        publication_contract_json(fixture.originals[index]),
+        @run_publication.publication_contract_json(
+          owner.view_contract(view, index).unwrap(),
+        ),
+        @run_publication.publication_contract_json(fixture.originals[index]),
       )
     }
     owner
@@ -65,8 +67,8 @@ test "stored publication computation work uses the same admitted cold contracts"
   }).unwrap()
   let whole_work = commit_read_complete(owner, 1)
   let view = owner.finish_view().unwrap()
-  let original = (index : Int) => owner.view_contract(view, index).unwrap()
-  let computation = start_effect_free_run_evidence_check(
+  let original = (index : Int32) => owner.view_contract(view, index).unwrap()
+  let computation = @run_publication.start_effect_free_run_evidence_check(
     original(0),
     original(1),
     [original(8)],
@@ -123,8 +125,10 @@ test "stored publication advances both immutable checks before asking for curren
   }
   assert_eq(reads.val, 14)
   assert_eq(
-    publication_contract_identity(owner.finish_observed_commit(view).unwrap()),
-    publication_contract_identity(fixture.originals[7]),
+    @run_publication.publication_contract_identity(
+      owner.finish_observed_commit(view).unwrap(),
+    ),
+    @run_publication.publication_contract_identity(fixture.originals[7]),
   )
   owner.release_observed_commit(view).unwrap()
   owner.release_view(view).unwrap()

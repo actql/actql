@@ -1,6 +1,6 @@
 ///|
 fn managed_row_measurements_from_cells(
-  cells : Array[(Int, Int, Bool)],
+  cells : Array[(Int32, Int32, Bool)],
 ) -> ManagedRowMeasurements? {
   guard new_managed_row_measurements(cells.length()) is Some(index) else {
     return None

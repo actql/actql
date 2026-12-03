@@ -1,46 +1,50 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Mode {
   Parse
   Format
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Component {
   Token(String)
   Literal(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
-  max_pattern_bytes : Int
-  max_components : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
-} derive(Eq, Debug)
+  max_pattern_bytes : Int32
+  max_components : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
   EmptyPattern
-  InvalidComponent(Int)
+  InvalidComponent(Int32)
   DuplicateToken(String)
   MissingDate
   InvalidTimeDependencies
-} derive(Eq, Debug)
+}
 
 ///|
 struct Pattern {
   mode : Mode
   components : Array[Component]
   cid : String
-  width : Int
-  ast_bytes : Int
-  ast_nodes : Int
+  width : Int32
+  ast_bytes : Int32
+  ast_nodes : Int32
 }
 
 ///|
-fn token_at(pattern : String, offset : Int) -> String? {
+fn token_at(pattern : String, offset : Int32) -> String? {
   for token in ["yyyy", "SSS", "MM", "dd", "HH", "mm", "ss"] {
     if token.length() > pattern.length() - offset {
       continue
@@ -60,7 +64,7 @@ fn token_at(pattern : String, offset : Int) -> String? {
 }
 
 ///|
-fn literal_at(pattern : String, offset : Int) -> String? {
+fn literal_at(pattern : String, offset : Int32) -> String? {
   match pattern[offset].to_int() {
     0x2D => Some("-")
     0x2F => Some("/")
@@ -211,25 +215,25 @@ pub fn cid(v : Pattern) -> String {
 }
 
 ///|
-pub fn component_count(v : Pattern) -> Int {
+pub fn component_count(v : Pattern) -> Int32 {
   v.components.length()
 }
 
 ///|
-pub fn component_at(v : Pattern, index : Int) -> Component? {
+pub fn component_at(v : Pattern, index : Int32) -> Component? {
   v.components.get(index)
 }
 
 ///|
 /// Exact ASCII value width: required parse input or non-null format output.
 /// This is not proof that a particular input is a valid calendar value.
-pub fn value_width(v : Pattern) -> Int {
+pub fn value_width(v : Pattern) -> Int32 {
   v.width
 }
 
 ///|
 /// Admitted pattern bytes, component count, full AST bytes and full AST nodes.
-pub fn usage(v : Pattern) -> (Int, Int, Int, Int) {
+pub fn usage(v : Pattern) -> (Int32, Int32, Int32, Int32) {
   (v.width, v.components.length(), v.ast_bytes, v.ast_nodes)
 }
 

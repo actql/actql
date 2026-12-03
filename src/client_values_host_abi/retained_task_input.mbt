@@ -9,10 +9,10 @@ pub struct ClientValuesHostRetainedTaskInput {
   receipt_cid : String
   destination_use_id : String
   current : @host.ClientRetainedInputCurrent
-  max_chunks : Int
-  max_manifest_bytes : Int
+  max_chunks : Int32
+  max_manifest_bytes : Int32
   max_referenced_bytes : Int64
-  max_binding_bytes : Int
+  max_binding_bytes : Int32
 }
 
 ///|
@@ -67,10 +67,10 @@ pub fn client_values_host_prepare_retained_task_input(
   authority : () -> String,
   now_unix_ms : () -> Int64,
   authorized : (String, String) -> Bool,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[
   ClientValuesHostRetainedTaskInput,
   @host.ClientRetainedTaskInputIssue,
@@ -168,7 +168,6 @@ pub fn client_values_host_validate_retained_task_input(
 
 ///|
 /// Historical binding wire is not authorization or a borrow/start claim.
-#export_name("clientValuesHostRetainedTaskInputFacts")
 pub fn client_values_host_retained_task_input_facts(
   value : ClientValuesHostRetainedTaskInput,
 ) -> Array[String] {
@@ -186,11 +185,11 @@ pub fn client_values_host_prepare_retained_task_dispatch(
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   request : @host.ClientRequestIdentity,
-  task : Int,
-  task_attempt : Int,
+  task : Int32,
+  task_attempt : Int32,
   dispatch_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -248,11 +247,11 @@ pub fn client_values_host_prepare_retained_task_dispatch_with_source(
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   request : @host.ClientRequestIdentity,
-  task : Int,
-  task_attempt : Int,
+  task : Int32,
+  task_attempt : Int32,
   dispatch_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -302,4 +301,15 @@ pub fn client_values_host_prepare_retained_task_dispatch_with_source(
     Ok(_) => Ok(dispatch)
     Err(issue) => Err(@host.Input(issue))
   }
+}
+
+///|
+#export_name("clientValuesHostRetainedTaskInputFacts")
+pub fn client_values_host_retained_task_input_facts__js(
+  js_arg_0 : ClientValuesHostRetainedTaskInput,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_values_host_retained_task_input_facts(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
 }

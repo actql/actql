@@ -16,8 +16,8 @@ fn business_window_payload(
   host : @initial_arena.InstalledArenaHost,
   domain : @initial_arena.InstalledArenaDomain,
   execution : @initial_arena.InstalledArenaRetainedExecution,
-  parent : @local_values.ClientRequestPreparation[Ref[Int]],
-  input : Ref[Int],
+  parent : @local_values.ClientRequestPreparation[Ref[Int32]],
+  input : Ref[Int32],
 ) -> Unit raise {
   host
   .enter_domain_retained_execution(execution)

@@ -1,10 +1,11 @@
 ///|
 /// Structural object errors keep field names separate from path rendering.
+#derive(Eq, Debug)
 pub(all) enum ObjectKeyIssue {
   MissingKey(String)
   UnknownKey(String)
   DuplicateKey(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Collect unknown positions in source order, retaining repeated unknown keys.
@@ -13,8 +14,8 @@ pub(all) enum ObjectKeyIssue {
 pub fn unknown_key_indices(
   keys : Array[String],
   allowed : Array[String],
-) -> Array[Int] {
-  let result : Array[Int] = []
+) -> Array[Int32] {
+  let result : Array[Int32] = []
   if allowed.length() <= 8 {
     for index, key in keys {
       if !allowed.contains(key) {
@@ -88,9 +89,9 @@ pub fn check_object_keys(
 
 ///|
 fn object_keys_use_linear_scan(
-  keys : Int,
-  required : Int,
-  allowed : Int,
+  keys : Int32,
+  required : Int32,
+  allowed : Int32,
 ) -> Bool {
   keys <= 8 && required <= 8 && allowed <= 8
 }
@@ -99,18 +100,19 @@ fn object_keys_use_linear_scan(
 /// Constructor DATA for the same selected key-check path, not a key verdict.
 /// Pairs and map entries borrow the supplied original names. All maps are
 /// counted together, including partially built maps on refusal.
+#derive(Eq, Debug)
 pub(all) struct ObjectKeyConstructionCounts {
-  maps : Int
+  maps : Int32
   map_entries : Int64
-  pair_arrays : Int
+  pair_arrays : Int32
   pairs : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn object_key_construction_counts(
-  keys : Int,
-  required : Int,
-  allowed : Int,
+  keys : Int32,
+  required : Int32,
+  allowed : Int32,
 ) -> ObjectKeyConstructionCounts? {
   if keys < 0 || required < 0 || allowed < 0 {
     return None

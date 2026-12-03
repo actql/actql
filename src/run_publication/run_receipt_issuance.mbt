@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunReceiptIssuanceIssue {
   ReceiptIssuanceWrongContract(String)
   ReceiptIssuanceReferenceMismatch(String)
@@ -8,7 +9,7 @@ pub(all) enum RunReceiptIssuanceIssue {
   ReceiptIssuanceEncoding
   ReceiptIssuanceContract(PublicationContractIssue)
   ReceiptIssuanceChain(RunPublicationChainIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ReceiptBinding {
@@ -18,7 +19,7 @@ priv struct ReceiptBinding {
 
 ///|
 fn receipt_sorted_cids(
-  values : Array[String],
+  values : ArrayView[String],
   field : String,
 ) -> Result[Array[String], RunReceiptIssuanceIssue] {
   let output : Array[String] = []
@@ -37,8 +38,8 @@ fn receipt_sorted_cids(
 
 ///|
 fn receipt_bindings(
-  names : Array[String],
-  digests : Array[String],
+  names : ArrayView[String],
+  digests : ArrayView[String],
 ) -> Result[Array[ReceiptBinding], RunReceiptIssuanceIssue] {
   if names.length() != digests.length() {
     return Err(ReceiptIssuanceInventoryMismatch("bindings"))
@@ -63,7 +64,7 @@ fn receipt_bindings(
 
 ///|
 fn receipt_source_identities(
-  sources : Array[RunEvidenceValue],
+  sources : ArrayView[RunEvidenceValue],
 ) -> Result[Array[String], RunReceiptIssuanceIssue] {
   let output : Array[String] = []
   for source in sources {
@@ -80,7 +81,7 @@ fn receipt_source_identities(
 
 ///|
 fn receipt_model_identities(
-  models : Array[RunEvidenceValue],
+  models : ArrayView[RunEvidenceValue],
 ) -> Result[Array[String], RunReceiptIssuanceIssue] {
   let output : Array[String] = []
   for model in models {
@@ -98,7 +99,7 @@ fn receipt_model_identities(
 
 ///|
 fn receipt_derivation_identities(
-  artifacts : Array[PublicationContract],
+  artifacts : ArrayView[PublicationContract],
 ) -> Result[Array[String], RunReceiptIssuanceIssue] {
   let output : Array[String] = []
   for artifact in artifacts {
@@ -130,6 +131,18 @@ fn emit_receipt_string_array(
 }
 
 ///|
+pub(all) struct EffectFreeRunReceiptViews {
+  definitions : ArrayView[PublicationContract]
+  artifacts : ArrayView[PublicationContract]
+  binding_names : ArrayView[String]
+  binding_digests : ArrayView[String]
+  source_evidence : ArrayView[RunEvidenceValue]
+  model_evidence : ArrayView[RunEvidenceValue]
+  barrier_attempt_receipt_cids : ArrayView[String]
+  content_generations : ArrayView[BoundContentGeneration]
+}
+
+///|
 /// Issue the one final Effect-free Run Receipt from admitted Run evidence and
 /// the complete Result Manifest. The issuer derives embedded inventories and
 /// evidence references instead of accepting a caller-authored Receipt body.
@@ -147,11 +160,77 @@ pub fn issue_effect_free_run_receipt(
   source_evidence : Array[RunEvidenceValue],
   model_evidence : Array[RunEvidenceValue],
   barrier_attempt_receipt_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  content_generations? : Array[BoundContentGeneration] = [],
-  funding? : ((Int64) -> Bool, (Int, Int, Int) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  content_generations~ : Array[BoundContentGeneration] = [],
+  funding~ : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)? = None,
+) -> Result[PublicationContract, RunReceiptIssuanceIssue] {
+  issue_effect_free_run_receipt_selected(
+    admission,
+    run_definition,
+    invocation,
+    observation,
+    manifest,
+    normalization_journal,
+    () => {
+      definitions: definitions[:],
+      artifacts: artifacts[:],
+      binding_names: binding_names[:],
+      binding_digests: binding_digests[:],
+      source_evidence: source_evidence[:],
+      model_evidence: model_evidence[:],
+      barrier_attempt_receipt_cids: barrier_attempt_receipt_cids[:],
+      content_generations: content_generations[:],
+    },
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    funding,
+  )
+}
+
+///|
+pub fn issue_effect_free_run_receipt_from_views(
+  admission : RunPublicationAdmission,
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  observation : RunEvidenceValue,
+  manifest : PublicationContract,
+  normalization_journal : RunEvidenceValue,
+  views : EffectFreeRunReceiptViews,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PublicationContract, RunReceiptIssuanceIssue] {
+  issue_effect_free_run_receipt_selected(
+    admission,
+    run_definition,
+    invocation,
+    observation,
+    manifest,
+    normalization_journal,
+    () => views,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    None,
+  )
+}
+
+///|
+fn issue_effect_free_run_receipt_selected(
+  admission : RunPublicationAdmission,
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  observation : RunEvidenceValue,
+  manifest : PublicationContract,
+  normalization_journal : RunEvidenceValue,
+  current_views : () -> EffectFreeRunReceiptViews,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  funding : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)?,
 ) -> Result[PublicationContract, RunReceiptIssuanceIssue] {
   if run_definition.name != "run_definition" ||
     invocation.name != "run_invocation" ||
@@ -174,8 +253,19 @@ pub fn issue_effect_free_run_receipt(
     is Some(aoa_logical_cid) else {
     return Err(ReceiptIssuanceReferenceMismatch("compiled_plan"))
   }
-  if funding is Some((before_inventory, _)) {
-    let slots = () => {
+  let initial = current_views()
+  let selected = if funding is Some((before_inventory, _)) {
+    let slots = (views : EffectFreeRunReceiptViews) => {
+      let {
+        definitions,
+        artifacts,
+        binding_names,
+        binding_digests,
+        source_evidence,
+        model_evidence,
+        barrier_attempt_receipt_cids,
+        content_generations,
+      } = views
       let mut size = definitions.length().to_int64() +
         artifacts.length().to_int64() +
         binding_names.length().to_int64() +
@@ -198,16 +288,30 @@ pub fn issue_effect_free_run_receipt(
       }
       size
     }
-    let size = slots()
+    let size = slots(initial)
     if !before_inventory(size) {
       return Err(ReceiptIssuanceEncoding)
     }
-    if slots() != size {
+    let funded = current_views()
+    if slots(funded) != size {
       return Err(ReceiptIssuanceInventoryMismatch("funded_inputs"))
     }
+    funded
+  } else {
+    initial
   }
+  let {
+    definitions,
+    artifacts,
+    binding_names,
+    binding_digests,
+    source_evidence,
+    model_evidence,
+    barrier_attempt_receipt_cids,
+    content_generations,
+  } = selected
   match
-    validate_run_publication_chain(
+    validate_run_publication_chain_from_views(
       run_definition, invocation, definitions, artifacts, manifest, max_wire_bytes,
       max_nodes, max_depth,
     ) {
@@ -257,10 +361,14 @@ pub fn issue_effect_free_run_receipt(
   }
   // Once funded, the selected evidence vector belongs to this issuer through
   // validation and both emissions. A later hook cannot replace its entries.
-  let source_evidence = if funding is Some(_) {
-    source_evidence.copy()
+  let owned_sources = if funding is Some(_) {
+    Some(source_evidence.to_owned())
   } else {
-    source_evidence
+    None
+  }
+  let source_evidence = match owned_sources {
+    Some(values) => values[:]
+    None => source_evidence
   }
   let source_cids = match receipt_source_identities(source_evidence) {
     Ok(value) => value
@@ -381,8 +489,8 @@ fn emit_receipt_optional_value(
 fn emit_effect_free_run_receipt_body(
   aoa_ir_version : String,
   aoa_logical_cid : String,
-  derivation_count : Int,
-  derivation_at : (Int) -> String,
+  derivation_count : Int32,
+  derivation_at : (Int32) -> String,
   barriers : Array[String],
   bindings : Array[ReceiptBinding],
   check_environment_cid : String,
@@ -403,7 +511,7 @@ fn emit_effect_free_run_receipt_body(
   manifest_value : @json.CanonicalValue?,
   manifest_cid : String,
   authorization_value : @json.CanonicalValue,
-  source_evidence : Array[RunEvidenceValue],
+  source_evidence : ArrayView[RunEvidenceValue],
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)

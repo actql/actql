@@ -98,9 +98,9 @@ pub fn verify_client_whole_model_egress_original(
 ///|
 fn client_whole_model_import_relations(
   imports : Array[ClientScopeResultImportObservation],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   fund_body : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[
   Array[(@publication.PublicationContract, @publication.PublicationContract)],
@@ -137,10 +137,10 @@ fn client_whole_model_import_relations(
 pub fn prepare_client_whole_local_unit_publication(
   invocation : ClientWholeLocalUnitInvocation,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  fund_controls : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  fund_controls : (Int32) -> Bool,
   fund_body : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[ClientWholeLocalUnitPublication, ClientEffectAcquiredEvidenceIssue] {
   let owner = invocation.owner
@@ -312,10 +312,10 @@ pub fn prepare_client_whole_local_unit_publication(
 fn client_whole_local_result_policy_cid(
   value : ClientWholeLocalUnitPublication,
   port : @results.ResultPort,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, Bool), ClientEffectLocalResultArtifactIssue] {
   let original = value.invocation.owner
   let program = @strategy.graph_program(
@@ -455,12 +455,12 @@ fn client_whole_local_model_result_policy(
 /// The corresponding completed Result, Source evidence and Run remain held.
 pub fn issue_client_whole_local_result_artifact(
   value : ClientWholeLocalUnitPublication,
-  index : Int,
+  index : Int32,
   handoff : @strategy.CapturedCompletedUnitResultHandoff,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   fund_controls : () -> Bool,
   fund_body : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[

@@ -15,7 +15,7 @@ fn original_keyed_left_prefix_provider(
   @execution.GeneratedSequence,
   @local.ManagedProvider,
   @execution.ExecutionCapacity,
-  Int,
+  Int32,
 )? {
   guard @publication_host.client_keyed_acquisition_matches_program(
       keyed, prepared,
@@ -105,9 +105,9 @@ pub fn start_client_original_keyed_left_prefix(
   ordered_body : String?,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
-  workspace? : @execution.ExecutionCapacity? = None,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  workspace~ : @execution.ExecutionCapacity? = None,
 ) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue] {
   start_client_original_keyed_left_prefix_owned(
     scope, compiled, definition, plan, prepared, keyed, capture, installed_contracts,
@@ -133,8 +133,8 @@ fn start_client_original_keyed_left_prefix_owned(
   ordered_body : String?,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   workspace : @execution.ExecutionCapacity?,
 ) -> Result[
   (

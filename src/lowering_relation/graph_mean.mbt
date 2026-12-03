@@ -5,9 +5,10 @@ struct PreparedGraphMean {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphMeanIssue {
   InvalidGraphMeanWiring
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_graph_mean_node(

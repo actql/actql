@@ -1,15 +1,17 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Predecessor {
   Initial
   Accepted(String)
   Completed(String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ImportPort {
   Result(producer~ : String, result~ : String)
   Receipt(producer~ : String, effect~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Stage {
@@ -184,7 +186,7 @@ fn metadata(view : @wire.ObjectView) -> Unit raise Abort {
 /// Inspect normalized, owned source. This is not a semantic checker.
 fn decode(
   root : @wire.Cursor,
-  max_stages : Int,
+  max_stages : Int32,
   source_usage : @source.ParseUsage,
 ) -> Program raise Abort {
   let value = decode_envelope(root, max_stages, source_usage, prefix=false)
@@ -201,7 +203,7 @@ fn decode(
 ///|
 fn decode_prefix(
   root : @wire.Cursor,
-  max_stages : Int,
+  max_stages : Int32,
   source_usage : @source.ParseUsage,
 ) -> Prefix raise Abort {
   let value = decode_envelope(root, max_stages, source_usage, prefix=true)
@@ -216,7 +218,7 @@ fn decode_prefix(
 ///|
 fn decode_envelope(
   root : @wire.Cursor,
-  max_stages : Int,
+  max_stages : Int32,
   source_usage : @source.ParseUsage,
   prefix~ : Bool,
 ) -> Envelope raise Abort {
@@ -260,7 +262,7 @@ fn decode_envelope(
   for node in nodes {
     let stage = object(node, stage_closed_field_names)
     let stage_id = name(required(stage, "id"))
-    preparation.max_label_utf16 = Int::max(
+    preparation.max_label_utf16 = Int32::max(
       preparation.max_label_utf16,
       stage_id.length(),
     )
@@ -437,17 +439,17 @@ pub fn stages(program : Program) -> Array[Stage] {
 
 ///|
 /// Read the source Stage count without allocating a copy.
-pub fn stage_count(program : Program) -> Int {
+pub fn stage_count(program : Program) -> Int32 {
   program.stages.length()
 }
 
 ///|
-pub fn stage_table_input_count(stage : Stage) -> Int {
+pub fn stage_table_input_count(stage : Stage) -> Int32 {
   stage.table_inputs.length()
 }
 
 ///|
-pub fn stage_table_input_at(stage : Stage, index : Int) -> String? {
+pub fn stage_table_input_at(stage : Stage, index : Int32) -> String? {
   stage.table_inputs.get(index)
 }
 
@@ -457,12 +459,12 @@ pub fn imports(stage : Stage) -> Array[(String, ImportPort)] {
 }
 
 ///|
-pub fn import_count(stage : Stage) -> Int {
+pub fn import_count(stage : Stage) -> Int32 {
   stage.imports.length()
 }
 
 ///|
-pub fn import_at(stage : Stage, index : Int) -> (String, ImportPort)? {
+pub fn import_at(stage : Stage, index : Int32) -> (String, ImportPort)? {
   stage.imports.get(index)
 }
 
@@ -472,12 +474,12 @@ pub fn exports(program : Program) -> Array[(String, String, String)] {
 }
 
 ///|
-pub fn export_count(program : Program) -> Int {
+pub fn export_count(program : Program) -> Int32 {
   program.exports.length()
 }
 
 ///|
-pub fn export_at(program : Program, index : Int) -> (String, String, String)? {
+pub fn export_at(program : Program, index : Int32) -> (String, String, String)? {
   program.exports.get(index)
 }
 
@@ -489,12 +491,12 @@ pub fn stage_body(stage : Stage) -> @wire.Cursor {
 ///|
 /// Same structurally admitted declaration table, not semantic or resource
 /// admission. Names and source cursors stay in their original Stage lifetime.
-pub fn stage_input_declaration_count(stage : Stage) -> Int {
+pub fn stage_input_declaration_count(stage : Stage) -> Int32 {
   stage.original_input_names.length()
 }
 
 ///|
-pub fn stage_input_declaration_name_at(stage : Stage, index : Int) -> String? {
+pub fn stage_input_declaration_name_at(stage : Stage, index : Int32) -> String? {
   stage.original_input_names.get(index)
 }
 
@@ -544,6 +546,6 @@ let stage_closed_field_names : Array[String] = [
 ///|
 /// The actual closed Stage contract's field count, not an acceptance override
 /// or caller policy. Admitted original Stage bodies cannot exceed this count.
-pub fn stage_closed_field_count() -> Int {
+pub fn stage_closed_field_count() -> Int32 {
   stage_closed_field_names.length()
 }

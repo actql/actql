@@ -47,7 +47,7 @@ fn register_used_provider(
 fn fixture_task_sequences(
   graph : @strategy.CheckedDAG,
   generated : Array[@execution.GeneratedSequence],
-  first_task? : Int = 1,
+  first_task~ : Int32 = 1,
 ) -> Array[@execution.GeneratedSequence] {
   Array::makei(generated.length(), index => {
     let task = index + first_task
@@ -73,8 +73,8 @@ pub fn strategy_fixture_source_free_retained_subset(
   registry_json : String,
   values_json : String,
   fragment_json : String,
-  execution_work : Int,
-  operation_entries : Int,
+  execution_work : Int32,
+  operation_entries : Int32,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   let run = @publication_host.open_prepared_source_free_client_run(prepared, {
     planning_work: 100000,
@@ -99,8 +99,8 @@ pub fn strategy_fixture_captured_retained_subset(
   registry_json : String,
   values_json : String,
   fragment_json : String,
-  execution_work : Int,
-  operation_entries : Int,
+  execution_work : Int32,
+  operation_entries : Int32,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   let run = @publication_host.open_prepared_captured_client_run(
     prepared,
@@ -126,9 +126,9 @@ fn fixture_retained_client_subset(
   registry_json : String,
   values_json : String,
   fragment_json : String,
-  execution_work : Int,
-  operation_entries : Int,
-  first_task : Int,
+  execution_work : Int32,
+  operation_entries : Int32,
+  first_task : Int32,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   let graph = @strategy.captured_dag_graph(run)
   let generated = Array::makei(@strategy.graph_task_count(graph) - first_task, index => {
@@ -162,8 +162,8 @@ fn fixture_retained_client_subset(
 #export_name("strategyFixtureConfiguredTaskStepCount")
 pub fn strategy_fixture_configured_task_step_count(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
-) -> Int? {
+  task : Int32,
+) -> Int32? {
   let graph = @strategy.captured_dag_graph(
     @physical_host.dispatch_driver_run(@builtin.configured_host_driver(setup)),
   )
@@ -188,7 +188,7 @@ pub fn strategy_fixture_configured_task_step_count(
 #export_name("strategyFixtureModuleSubset")
 pub fn strategy_fixture_module_subset(
   f : StrategyFixture,
-  mode : Int,
+  mode : Int32,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   let generated = Array::makei(@strategy.graph_task_count(f.graph) - 1, i => {
     fixture_generated_with_ordered(
@@ -220,8 +220,8 @@ pub fn strategy_fixture_retained_local_subset(
 #export_name("strategyFixtureRetainedLocalLimits")
 pub fn strategy_fixture_retained_local_limits(
   f : StrategyFixture,
-  execution_work : Int,
-  operation_entries : Int,
+  execution_work : Int32,
+  operation_entries : Int32,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   let generated = Array::makei(@strategy.graph_task_count(f.graph) - 1, i => {
     fixture_generated_with_ordered(
@@ -256,9 +256,9 @@ pub fn strategy_fixture_retained_row_limit(
   is @local_driver.Preparation(
     @local_connector.Materializing(
       @local_connector.Candidate(
-        @connector.Execution(@execution.Rows(_, @execution.RowLimit))
-      )
-    )
+        @connector.Execution(@execution.Rows(_, @execution.RowLimit)),
+      ),
+    ),
   )
 }
 
@@ -272,8 +272,8 @@ pub fn strategy_fixture_retained_control_work_limit(
   issue
   is @local_driver.Preparation(
     @local_connector.Materializing(
-      @local_connector.Candidate(@connector.ControlWorkLimit)
-    )
+      @local_connector.Candidate(@connector.ControlWorkLimit),
+    ),
   )
 }
 
@@ -288,9 +288,9 @@ pub fn strategy_fixture_retained_nest_item_limit(
   is @local_driver.Preparation(
     @local_connector.Materializing(
       @local_connector.Candidate(
-        @connector.Execution(@execution.Rows(_, @execution.NestItemLimit(_)))
-      )
-    )
+        @connector.Execution(@execution.Rows(_, @execution.NestItemLimit(_))),
+      ),
+    ),
   )
 }
 
@@ -302,8 +302,8 @@ pub fn strategy_fixture_retained_input_limit(
   issue
   is @local_driver.Preparation(
     @local_connector.Materializing(
-      @local_connector.Candidate(@connector.Execution(@execution.InputLimit))
-    )
+      @local_connector.Candidate(@connector.Execution(@execution.InputLimit)),
+    ),
   )
 }
 
@@ -338,17 +338,17 @@ pub fn strategy_fixture_retained_captured_filter_arithmetic(
 ///|
 fn retained_filter_arithmetic_at(
   issue : @local_driver.LocalDispatchIssue,
-  expected_step : Int,
+  expected_step : Int32,
 ) -> Bool {
   guard issue
     is @local_driver.Preparation(
       @local_connector.Materializing(
         @local_connector.Candidate(
           @connector.Execution(
-            @execution.Rows(step, @execution.Evaluation(0, 0, evaluation))
-          )
-        )
-      )
+            @execution.Rows(step, @execution.Evaluation(0, 0, evaluation)),
+          ),
+        ),
+      ),
     ) &&
     step == expected_step &&
     evaluation.kind is @execution.Scalar(@execution.ArithmeticFailure) else {
@@ -371,8 +371,8 @@ pub fn strategy_fixture_retained_events_asof_arithmetic(
   guard issue
     is @local_driver.Configuration(
       @connector.Execution(
-        @execution.Rows(2, @execution.Evaluation(0, 0, evaluation))
-      )
+        @execution.Rows(2, @execution.Evaluation(0, 0, evaluation)),
+      ),
     ) &&
     evaluation.kind is @execution.Scalar(@execution.ArithmeticFailure) else {
     return false
@@ -390,13 +390,13 @@ pub fn strategy_fixture_retained_events_asof_arithmetic(
 #export_name("strategyFixtureManagedFilterArithmetic")
 pub fn strategy_fixture_managed_filter_arithmetic(
   issue : @local_driver.LocalDispatchIssue,
-  expected_step : Int,
+  expected_step : Int32,
 ) -> Bool {
   guard issue
     is @local_driver.Configuration(
       @connector.Execution(
-        @execution.Rows(step, @execution.Evaluation(0, 0, evaluation))
-      )
+        @execution.Rows(step, @execution.Evaluation(0, 0, evaluation)),
+      ),
     ) &&
     step == expected_step &&
     evaluation.kind is @execution.Scalar(@execution.ArithmeticFailure) else {
@@ -415,8 +415,8 @@ pub fn strategy_fixture_managed_filter_arithmetic(
 #export_name("strategyFixtureTaskStepCount")
 pub fn strategy_fixture_task_step_count(
   f : StrategyFixture,
-  task : Int,
-) -> Int? {
+  task : Int32,
+) -> Int32? {
   @strategy.graph_task_owner(f.graph, task).map(owner => {
     match @strategy.graph_task_selected_step(f.graph, task) {
       Some(_) => 1
@@ -438,7 +438,7 @@ pub fn strategy_fixture_task_step_count(
 fn strategy_fixture_sga_subset_with_retention(
   f : StrategyFixture,
   retained_output : Bool,
-  max_graph_nodes? : Int = 100,
+  max_graph_nodes~ : Int32 = 100,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   let generated = Array::makei(@strategy.graph_task_count(f.graph) - 1, i => {
     fixture_generated_with_ordered(
@@ -534,7 +534,7 @@ pub fn strategy_fixture_sga_retained_subset(
 #export_name("strategyFixtureSgaRetainedNodeLimit")
 pub fn strategy_fixture_sga_retained_node_limit(
   f : StrategyFixture,
-  max_graph_nodes : Int,
+  max_graph_nodes : Int32,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   strategy_fixture_sga_subset_with_retention(f, true, max_graph_nodes~)
 }
@@ -558,8 +558,8 @@ pub fn strategy_fixture_sga_consumer_filter_arithmetic(
   guard issue
     is @local_driver.Configuration(
       @connector.Execution(
-        @execution.Rows(0, @execution.Evaluation(0, 0, evaluation))
-      )
+        @execution.Rows(0, @execution.Evaluation(0, 0, evaluation)),
+      ),
     ) &&
     evaluation.kind is @execution.Scalar(@execution.ArithmeticFailure) else {
     return false
@@ -580,8 +580,8 @@ pub fn strategy_fixture_veca_consumer_filter_arithmetic(
   guard issue
     is @local_driver.Configuration(
       @connector.Execution(
-        @execution.Rows(0, @execution.Evaluation(0, 0, evaluation))
-      )
+        @execution.Rows(0, @execution.Evaluation(0, 0, evaluation)),
+      ),
     ) &&
     evaluation.kind is @execution.Scalar(@execution.ArithmeticFailure) else {
     return false

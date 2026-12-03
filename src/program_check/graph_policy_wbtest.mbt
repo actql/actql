@@ -15,7 +15,7 @@ fn publication_property_steps(split : Bool, node_match : Bool) -> String {
 fn checked_property_publication(
   split : Bool,
   node_match : Bool,
-  resources? : Bool = true,
+  resources~ : Bool = true,
 ) -> CheckedProgram raise {
   let prefix =
     #|{"values":{"schema":{"id":{"type":"number","nullable":false},"extra":{"type":"number","nullable":false}},"rows":[{"id":1,"extra":2},{"id":2,"extra":1}]},"as":"seed"},{"derive":{"value":"id"},"as":"derived"}

@@ -81,7 +81,7 @@ pub fn check_model_raw_response_binding(
   policy : BoundModelRawCapturePolicy,
   response : RunEvidenceValue,
   scope : BoundModelInvocationScope,
-  ordinal : Int,
+  ordinal : Int32,
   attempt : RunEvidenceValue,
   authority : RunEvidenceValue,
 ) -> Result[Unit, RunEvidenceValueIssue] {
@@ -148,7 +148,7 @@ pub fn bind_model_raw_response(
   policy : BoundModelRawCapturePolicy,
   response : RunEvidenceValue,
   scope : BoundModelInvocationScope,
-  ordinal : Int,
+  ordinal : Int32,
   attempt : RunEvidenceValue,
   authority : RunEvidenceValue,
 ) -> Result[BoundModelRawResponse, RunEvidenceValueIssue] {
@@ -177,7 +177,7 @@ pub fn bind_model_raw_response(
 /// The content CID and count are not authenticated physical bytes by themselves.
 pub fn model_raw_response_store_binding(
   value : BoundModelRawResponse,
-) -> (String, String, String, String, Int) {
+) -> (String, String, String, String, Int32) {
   let count = match @json.object_field(value.response.value, "byte_count") {
     Some(@json.Number(count)) => count.to_int()
     _ => abort("admitted raw descriptor byte count")
@@ -228,7 +228,7 @@ pub fn model_raw_response_profile_cid(value : BoundModelRawResponse) -> String {
 /// EOF and an HTTP status are not endpoint or answer completion evidence.
 pub fn model_raw_response_transport_facts(
   value : BoundModelRawResponse,
-) -> (Int, Bool, String) {
+) -> (Int32, Bool, String) {
   let status = match @json.object_field(value.response.value, "http_status") {
     Some(@json.Number(status)) => status.to_int()
     _ => abort("admitted raw descriptor HTTP status")
@@ -247,12 +247,12 @@ pub fn model_raw_response_transport_facts(
 pub fn issue_model_raw_response(
   policy : BoundModelRawCapturePolicy,
   scope : BoundModelInvocationScope,
-  ordinal : Int,
+  ordinal : Int32,
   attempt : RunEvidenceValue,
   authority : RunEvidenceValue,
   content_cid : String,
-  byte_count : Int,
-  http_status : Int,
+  byte_count : Int32,
+  http_status : Int32,
   transport_eof : Bool,
   observed_at : String,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
@@ -321,7 +321,7 @@ pub fn issue_model_raw_response(
 pub fn model_raw_response_store_plaintext(
   descriptor : String,
   content_cid : String,
-  byte_count : Int,
+  byte_count : Int32,
   bytes : Bytes,
 ) -> String? {
   if bytes.length() != byte_count || "sha256:" + @sha.hex(bytes) != content_cid {
@@ -337,7 +337,7 @@ pub fn model_raw_response_store_plaintext(
 pub fn read_model_raw_response_store_plaintext(
   original : BoundModelRawResponse,
   plaintext : Bytes,
-  plaintext_limit : Int,
+  plaintext_limit : Int32,
 ) -> Bytes? {
   guard plaintext_limit > 0 &&
     plaintext_limit <= 1048576 &&

@@ -7,10 +7,11 @@ struct ClientSourceFreeProjectBindings {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectBindingsIssue {
   InvalidBindings
   BindingsUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 // The caller already retains this exact input under its finite intake owner.
@@ -74,7 +75,7 @@ fn project_bindings_empty_object(
 pub fn admit_client_source_free_project_bindings(
   connectors : String?,
   model_tasks : String?,
-  model_registry? : ClientProjectModelRegistry? = None,
+  model_registry~ : ClientProjectModelRegistry? = None,
 ) -> Result[ClientSourceFreeProjectBindings, ClientProjectBindingsIssue] {
   if connectors is Some(wire) {
     let object = match

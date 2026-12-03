@@ -1,6 +1,6 @@
 ///|
 pub struct AssertionConsumptionLink {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   results : @results.CheckedResults
 }
@@ -10,9 +10,9 @@ pub struct AssertionConsumptionLink {
 // All input occurrences count, including right operands and shared branches.
 fn assertion_consumption_links(
   requirements : ProgramOperationRequirements,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
-  (Array[AssertionConsumptionLink], Int),
+  (Array[AssertionConsumptionLink], Int32),
   OperationResolutionIndexIssue,
 ] {
   let stages = requirements.stages
@@ -29,7 +29,7 @@ fn assertion_consumption_links(
     guard charge() else { return Err(BudgetExceeded) }
     let results = context.context.results
     let pipeline = @results.pipeline(results)
-    let reachable : Map[Int, Bool] = Map([])
+    let reachable : Map[Int32, Bool] = Map([])
     let pending : Array[@pipeline.Target] = []
     for i in 0..<@results.count(results) {
       guard charge() else { return Err(BudgetExceeded) }

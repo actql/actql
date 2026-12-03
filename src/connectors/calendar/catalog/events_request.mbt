@@ -73,9 +73,9 @@ pub fn prepare_calendar_events_request(
 /// The complete object contract used by a SourceView's existing request_schema
 /// reference, not the response row's column-schema map or a new publication.
 pub fn calendar_events_request_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CalendarEventsIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

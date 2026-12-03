@@ -7,13 +7,14 @@ struct CapturedLocalEffectSourceEvidence {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapturedLocalEffectSourceIssue {
   InvalidLocalContract(String)
   InvalidLocalReference(String)
   InvalidLocalResultEvidence
   InvalidPhysicalSource
   InvalidEncoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn exact_local_object(
@@ -21,9 +22,9 @@ fn exact_local_object(
   version : String,
   identity_field : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard object_fields(value) is Ok(entries) &&
     entries.length() == fields.length() &&
@@ -46,9 +47,9 @@ fn admitted_nested_local_contract(
   value : @json.CanonicalValue,
   field : String,
   name : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> PublicationContract? {
   guard @json.object_field(value, field) is Some(nested) &&
     canonical_value_wire(nested, max_wire_bytes, max_nodes, max_depth)
@@ -67,9 +68,9 @@ fn admitted_nested_local_contract(
 /// text or Artifact shape never changes an ordinary Result into a Table input.
 fn captured_local_definition_source(
   definition : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> EffectPreviewRelationSource? {
   let (version, name_field, table) = match
     evidence_string(definition, "version") {
@@ -102,9 +103,9 @@ fn captured_local_definition_source(
 /// may have no public Results, but an empty private map is not an extension.
 fn captured_local_manifest_valid(
   manifest : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   let fields = [
     "version", "unit_definition_cid", "local_invocation_cid", "results", "self_cid",
@@ -149,9 +150,9 @@ fn captured_local_manifest_valid(
 fn validate_captured_local_effect_source_value(
   value : @json.CanonicalValue,
   physical : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, CapturedLocalEffectSourceIssue] {
   guard object_fields(value) is Ok(fields) && fields.length() == 7 else {
     return Err(InvalidLocalContract("inventory"))
@@ -262,12 +263,12 @@ fn validate_captured_local_effect_source_value(
 /// neither changes the physical holding identity or grants Store access.
 fn captured_local_effect_source_matches_preview(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   physical : PublicationContract,
   local_value : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   if validate_captured_local_effect_source_value(
       local_value, physical, max_wire_bytes, max_nodes, max_depth,
@@ -286,7 +287,7 @@ fn captured_local_effect_source_matches_preview(
 // callers needing admission use the original validating wrapper above.
 fn captured_local_effect_source_preview_facts_match(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   physical : PublicationContract,
   local_value : @json.CanonicalValue,
 ) -> Bool {
@@ -310,14 +311,14 @@ fn captured_local_effect_source_preview_facts_match(
 ///|
 pub fn captured_effect_source_matches_preview(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   source : CapturedEffectSourceArtifact,
   local_evidence : CapturedLocalEffectSourceEvidence,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   if local_evidence.effect_id != source.effect_id ||
     !captured_local_effect_source_matches_preview(
@@ -354,14 +355,14 @@ pub fn captured_effect_source_matches_preview(
 /// Store holding; this admission is not custody, permission or a fresh send.
 pub fn admit_captured_effect_source_from_capture(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   artifact : PublicationContract,
   captured : PublicationContract,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectSourceArtifact, CapturedRunIssuanceIssue] {
   guard captured.name == "captured_run" &&
     invocation.name == "run_invocation" &&
@@ -391,15 +392,15 @@ pub fn admit_captured_effect_source_from_capture(
 // enter here. Keep every selected member/Artifact/binding check unchanged.
 fn captured_effect_source_from_checked_context(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   artifact : PublicationContract,
   captured : PublicationContract,
   context : @json.CanonicalValue,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectSourceArtifact, CapturedRunIssuanceIssue] {
   guard effect_preview_member_effect_id(preview, member_index)
     is Some(effect_id) &&
@@ -445,11 +446,11 @@ fn captured_effect_source_context_matches(
   captured : PublicationContract,
   preview : EffectPreviewIdentity,
   invocation : PublicationContract,
-  member_index : Int,
+  member_index : Int32,
   store_authority_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard source.context_binding is Some(binding) else { return false }
   physical_equal(binding.captured, captured) &&
@@ -471,14 +472,14 @@ fn captured_effect_source_context_matches(
 /// This immutable view never restores Compute or grants physical Store custody.
 pub fn captured_effect_source_result_from_capture(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   source : CapturedEffectSourceArtifact,
   captured : PublicationContract,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, CapturedRunIssuanceIssue] {
   guard effect_preview_member_relation_source(preview, member_index)
     is Some(Result(_)) else {
@@ -497,7 +498,7 @@ pub fn captured_effect_source_result_from_capture(
 /// constructor before entry; this function grants no Resource or Store access.
 pub fn captured_effect_source_result_from_original_capture(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   source : CapturedEffectSourceArtifact,
   captured : PublicationContract,
@@ -520,14 +521,14 @@ pub fn captured_effect_source_result_from_original_capture(
 /// This projection is not an ordinary Result and does not restore live custody.
 pub fn captured_effect_source_table_input_from_capture(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   source : CapturedEffectSourceArtifact,
   captured : PublicationContract,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, CapturedRunIssuanceIssue] {
   guard effect_preview_member_relation_source(preview, member_index)
     is Some(TableInput(_)) else {
@@ -542,14 +543,14 @@ pub fn captured_effect_source_table_input_from_capture(
 ///|
 fn captured_effect_source_relation_artifact_from_capture(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : PublicationContract,
   source : CapturedEffectSourceArtifact,
   captured : PublicationContract,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, CapturedRunIssuanceIssue] {
   let matches = if captured_effect_source_context_matches(
       source, captured, preview, invocation, member_index, store_authority_cid, max_wire_bytes,
@@ -599,9 +600,9 @@ pub fn admit_captured_local_effect_source(
   derivation : PublicationContract,
   ordering : PublicationContract,
   retention : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedLocalEffectSourceEvidence, CapturedLocalEffectSourceIssue] {
   let definition = match
     parse_contract_wire(definition_wire, max_wire_bytes, max_nodes, max_depth) {
@@ -664,9 +665,9 @@ pub fn admit_captured_local_effect_source(
 ///|
 pub fn captured_local_effect_source_json(
   evidence : CapturedLocalEffectSourceEvidence,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String? {
   canonical_value_wire(evidence.value, max_wire_bytes, max_nodes, max_depth)
 }
@@ -676,18 +677,18 @@ pub fn captured_local_effect_source_json(
 /// The awaiting Capture owns this complete tree until it transfers or closes.
 pub fn captured_local_effect_source_representation_extent(
   evidence : CapturedLocalEffectSourceEvidence,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> @json.CanonicalRepresentationExtent? {
-  match
+  Some(
     @json.representation_extent(
       evidence.value,
       max_nodes,
       max_depth,
       max_utf16_units,
-    ) {
-    Ok(extent) => Some(extent)
-    Err(_) => None
+    ),
+  ) catch {
+    _ => None
   }
 }

@@ -1,13 +1,14 @@
 ///|
 /// Actual original registrations and policy ancestry, not semantic limits or
 /// a recheck of Source, Catalog, declaration types or downstream column widths.
+#derive(Eq, Debug)
 pub(all) struct SourceViewContextInputGeometry {
-  stages : Int
+  stages : Int32
   registrations : Int64
-  policy_fields : Int
-  policy_path_depth : Int
+  policy_fields : Int32
+  policy_path_depth : Int32
   inspection_work : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn source_registration_context_input_inspection_bound(
@@ -65,10 +66,11 @@ pub fn sourceview_context_input_geometry_retained_extent() -> @shape.CollectionC
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SourceViewContextInputConstructionInventory {
   peak : @shape.CollectionConstructionExtent
   retained : @shape.CollectionConstructionExtent
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original Context entrance only. Pipeline typing, Parameter binding,

@@ -50,8 +50,8 @@ test "Graph union WITH and chained row entry retain producer names" {
   )
   check_graph_union_source(program)
   let body = semantic(program)
-  assert_eq(body.split("\"graph\":").length(), 2)
-  assert_eq(body.split("\"union_graphs\":").length(), 3)
+  assert_eq(body.split("\"graph\":").count(), 2)
+  assert_eq(body.split("\"union_graphs\":").count(), 3)
   assert_true(body.contains("\"with\":[\"aql_sga_3\",\"aql_with_graph_2\"]"))
   assert_true(body.contains("\"node_properties\":{\"p\":\"number_mean\"}"))
 }
@@ -77,7 +77,7 @@ test "Graph union rejects value names forward references and lost Graph scopes" 
       graph_union_prefix() + suffix,
       syntax_limits(),
     ).unwrap()
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       query,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -94,7 +94,7 @@ test "Graph union rejects value names forward references and lost Graph scopes" 
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         query,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -145,7 +145,7 @@ test "complete public edge union source has one query and passes ordinary checke
 ///|
 fn expect_with_graph_static_refusal(
   text : String,
-  expected? : @pipeline.IssueKind? = None,
+  expected~ : @pipeline.IssueKind? = None,
 ) -> Unit raise {
   match classified_graph_source(text) {
     Err(BindingPreparation(LocalProgram(Pipeline(_, issue)))) =>

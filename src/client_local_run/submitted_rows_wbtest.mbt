@@ -20,9 +20,9 @@ fn submitted_rows_preparation(
 ///|
 fn submitted_rows_plan(
   value : @input.LocalSubmittedPreparation,
-  created_at? : String = "2026-10-12T00:00:00.000Z",
-  valid_until? : String = "2099-01-01T00:00:00.000Z",
-  run_id? : String = "original-submitted-run",
+  created_at~ : String = "2026-10-12T00:00:00.000Z",
+  valid_until~ : String = "2099-01-01T00:00:00.000Z",
+  run_id~ : String = "original-submitted-run",
 ) -> LocalRunPlan {
   let input = @input.local_submitted_preparation_input(value)
   let current = account(Allow)
@@ -56,9 +56,9 @@ fn submitted_rows_prepare(
   plan : LocalRunPlan,
   value : @input.LocalSubmittedPreparation,
   before : Bytes,
-  current? : @authorization.AdmittedAccountConfiguration = account(Allow),
-  now? : Double = 1000.0,
-  local_policy_original? : @host.ClientLocalRunPolicyOriginal? = None,
+  current~ : @authorization.AdmittedAccountConfiguration = account(Allow),
+  now~ : Double = 1000.0,
+  local_policy_original~ : @host.ClientLocalRunPolicyOriginal? = None,
 ) -> Result[LocalSubmittedRunRows, LocalSubmittedRunRowsIssue] {
   let input = @input.local_submitted_preparation_input(value)
   prepare_local_submitted_run_rows(
@@ -80,7 +80,7 @@ fn submitted_rows_prepare(
 ///|
 fn submitted_rows_finite_policy(
   plan : LocalRunPlan,
-  adoption? : String = "sha256:" + "a".repeat(64),
+  adoption~ : String = "sha256:" + "a".repeat(64),
 ) -> @host.ClientLocalRunPolicyOriginal {
   // Actual dependency bodies, while physical adoption and read authority are
   // intentionally not asserted by this pure Owner fixture.

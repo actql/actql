@@ -279,7 +279,7 @@ test "Model binding after original preparation retains its recorded reservation 
     ledger, bootstrap, 2, 0, 0,
   ).unwrap()
   let input = [1]
-  let capacity : @resources.PreparationCapacity[Array[Int], Array[Int]] = @resources.reserve_preparation_capacity(
+  let capacity : @resources.PreparationCapacity[Array[Int32], Array[Int32]] = @resources.reserve_preparation_capacity(
     ledger,
     input,
     20L,

@@ -58,17 +58,18 @@ fn validate_scope_sources(value : @json.CanonicalValue) -> Bool {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AcquisitionRelationIssue {
   WrongEvidence
   WrongScope
   WrongRetention
-  KeySetRole(Int, String)
-  KeySetArity(Int)
-  KeySetContract(Int, Int)
-  KeySetOrder(Int, Int, @admitted.KeyOrderIssue)
+  KeySetRole(Int32, String)
+  KeySetArity(Int32)
+  KeySetContract(Int32, Int32)
+  KeySetOrder(Int32, Int32, @admitted.KeyOrderIssue)
   Encoding
   Contract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Seal the already checked single non-keyed SourceView request scope. This
@@ -77,9 +78,9 @@ pub(all) enum AcquisitionRelationIssue {
 pub fn issue_single_source_acquisition_scope(
   source_contract_cid : String,
   request_values_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   issue_source_request_acquisition_scope(
     source_contract_cid,
@@ -98,9 +99,9 @@ pub fn issue_keyed_source_acquisition_scope(
   source_contract_cid : String,
   request_values_cid : String,
   key_set : PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if key_set.name != "request_key_set" ||
     contract_string(key_set, "source_view_contract_cid") !=
@@ -122,9 +123,9 @@ fn issue_source_request_acquisition_scope(
   source_contract_cid : String,
   request_values_cid : String,
   key_set_cid : String?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     _ => return Err(Encoding)
@@ -155,10 +156,10 @@ pub fn issue_derived_input_relation(
   evidence : ResultOrderingEvidence,
   scope : PublicationContract,
   retention : PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if scope.name != "acquisition_scope" ||
     contract_string(evidence.derivation, "scope_cid") != Some(scope.identity) {
@@ -205,11 +206,11 @@ pub fn issue_computed_input_relation(
   evidence : ResultOrderingEvidence,
   scope : PublicationContract,
   retention : PublicationContract,
-  row_count : Int,
+  row_count : Int32,
   completeness : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if scope.name != "acquisition_scope" ||
     contract_string(evidence.derivation, "scope_cid") != Some(scope.identity) {
@@ -252,10 +253,10 @@ fn seal_input_relation(
   completeness : String,
   provenance_kind : String,
   provenance : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if before_body is Some(back) {
     let measure = @encode.construction_measuring_writer(
@@ -322,11 +323,11 @@ pub fn issue_captured_source_input_relation(
   input : RunEvidenceValue,
   source : RunEvidenceValue,
   request_values_cid : String,
-  row_count : Int,
+  row_count : Int32,
   retention : PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (PublicationContract, PublicationContract, PublicationContract),
   AcquisitionRelationIssue,

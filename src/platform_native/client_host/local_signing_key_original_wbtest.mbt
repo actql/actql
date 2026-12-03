@@ -26,7 +26,7 @@ let signing_original_public_b : String =
 fn signing_original_configuration(
   private_file : String,
   public_key : String,
-  reviewer? : Bool = false,
+  reviewer~ : Bool = false,
 ) -> String {
   let wire = local_signing_account_key_wire
     .replace_all(old="host-attestation.pem", new=private_file)
@@ -87,8 +87,8 @@ fn signing_original_adoption_diagnostic(
 ///|
 fn signing_original_host(
   name : String,
-  existing? : Bool = false,
-  parent_path? : String? = None,
+  existing~ : Bool = false,
+  parent_path~ : String? = None,
 ) -> (NativeLocalHostConnection, String) {
   let key_file = name + ".signing.json"
   let private_file = name + ".descriptor"
@@ -142,7 +142,7 @@ fn signing_original_binding(
 // The custody census verifies exact existing reservations through the caller's
 // transaction. Preserve the same observation without allowing a new reservation
 // or weakening the SQLite transaction precondition in production.
-fn signing_original_custody(host : NativeLocalHostConnection) -> (Int, Int64) {
+fn signing_original_custody(host : NativeLocalHostConnection) -> (Int32, Int64) {
   host.journal
   .transaction(() => host.installation_custody().map_err(_ => CustodyLost))
   .unwrap()

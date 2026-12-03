@@ -26,6 +26,7 @@ pub fn emit(Policy, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailur
 // Types and methods
 type Ceiling
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -35,12 +36,12 @@ pub(all) enum Issue {
   UnsupportedVersion
   InvalidCeiling(String)
   NoncanonicalArtifact
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 type Policy

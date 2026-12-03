@@ -41,7 +41,7 @@ test "Pipe RENAME can introduce ambiguous current names without rebinding ranges
       "FROM pair AS old |> RENAME x AS y |> SELECT old.x AS original, old.y AS retained",
       "FROM pair AS `old` |> RENAME `X` AS `Y` |> SELECT `OLD`.`X` AS original, `OLD`.`Y` AS retained",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -59,7 +59,7 @@ test "Pipe RENAME preserves unrelated duplicate JOIN names until projection" {
     @check.check_parsed(expected, check_environment(), None, check_limits())
     is Checked(_),
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM t AS l |> RIGHT JOIN t AS r USING (x) MAX_OUTPUT_ROWS 10 |> RENAME x AS key |> SELECT key, l.y AS left_y, r.y AS right_y",
       syntax_limits(),
@@ -74,7 +74,7 @@ test "Pipe RENAME preserves unrelated duplicate JOIN names until projection" {
 test "Pipe RENAME refuses an ambiguous target even when a later SELECT hides it" {
   for target in ["x", "X", "`x`", "`X`"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "FROM t AS l |> RIGHT JOIN t AS r ON l.x = r.x MAX_OUTPUT_ROWS 10 |> RENAME " +
           target +
@@ -93,7 +93,7 @@ test "Pipe RENAME refuses an ambiguous target even when a later SELECT hides it"
 ///|
 test "Pipe RENAME cannot publish duplicate output names or rename missing targets" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query("FROM pair |> RENAME x AS y", syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -101,7 +101,7 @@ test "Pipe RENAME cannot publish duplicate output names or rename missing target
     is Err(DuplicateOutput),
   )
   for names in ["missing AS z", "x AS z, X AS other"] {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(
         "FROM pair |> RENAME " + names + " |> SELECT y",
         syntax_limits(),
@@ -120,7 +120,7 @@ test "Pipe RENAME cannot publish duplicate output names or rename missing target
 ///|
 test "Pipe RENAME INNER JOIN script routing uses the shared current-row scope" {
   let source = "FROM t AS l |> JOIN (SELECT 2 AS x) AS r ON l.x = r.x MAX_OUTPUT_ROWS 10 |> RENAME y AS current |> SELECT current, l.x AS original, r.x AS matched |> ORDER BY original"
-  let result = compile_query_script(
+  let result = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),

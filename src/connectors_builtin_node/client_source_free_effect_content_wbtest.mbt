@@ -31,14 +31,14 @@ fn source_free_content_effect_fixture() -> @publication_host.PreparedClientEffec
               Source(
                 SourceView(
                   @context.SourceViewContextIssue::Context(
-                    @context.LocalContextIssue::Policy(issue)
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
+                    @context.LocalContextIssue::Policy(issue),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     ) => fail("source-free Content capacity: " + @debug.to_string(issue))
     SourceEffect(
       EffectRejected(
@@ -49,18 +49,18 @@ fn source_free_content_effect_fixture() -> @publication_host.PreparedClientEffec
                 SourceView(
                   @context.SourceViewContextIssue::Program(
                     @context.SourceViewProgramIssue::Program(
-                      @effect_results.LocalProgramIssue::Pipeline(_, issue)
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
+                      @effect_results.LocalProgramIssue::Pipeline(_, issue),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     ) => fail("source-free Content pipeline: " + @debug.to_string(issue.kind))
     SourceEffect(
-      EffectRejected(Preparation(Candidate(Computation(Source(issue)))))
+      EffectRejected(Preparation(Candidate(Computation(Source(issue))))),
     ) => raise issue
     SourceEffect(EffectRejected(Preparation(Candidate(Computation(issue))))) =>
       raise issue
@@ -69,14 +69,14 @@ fn source_free_content_effect_fixture() -> @publication_host.PreparedClientEffec
     SourcePure(
       Rejected(
         SourcePreparation(
-          Frontend(QueryLowering(BindingPreparationSource(_, _)))
-        )
-      )
+          Frontend(QueryLowering(BindingPreparationSource(_, _))),
+        ),
+      ),
     ) => fail("source-free Content binding preparation with source")
     SourcePure(
       Rejected(
-        SourcePreparation(Frontend(QueryLowering(BindingPreparation(_))))
-      )
+        SourcePreparation(Frontend(QueryLowering(BindingPreparation(_)))),
+      ),
     ) => fail("source-free Content binding preparation")
     SourcePure(value) =>
       fail(
@@ -110,15 +110,15 @@ test "source-free Content Effect preparation still refuses a metadata-only capac
                 SourceView(
                   @context.SourceViewContextIssue::Context(
                     @context.LocalContextIssue::Policy(
-                      @check_environment.CapacityIssue::MissingCapacity
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
+                      @check_environment.CapacityIssue::MissingCapacity,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     ),
   )
 }

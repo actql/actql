@@ -1,11 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceReadModeKind {
   SnapshotMode
   ChangesMode
   WatchMode
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceReadModeIssueKind {
   InvalidLimits
   WorkLimit
@@ -13,7 +15,7 @@ pub(all) enum SourceReadModeIssueKind {
   UndeclaredDefault
   InvalidBoundedness(SourceReadModeKind)
   MissingCheckpoint(SourceReadModeKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct SourceReadModeIssue {
@@ -39,8 +41,8 @@ struct SourceViewModes {
 struct SourceReadModes {
   shapes : SourceViewShapes
   views : Array[SourceViewModes]
-  by_view : Map[Int, SourceViewModes]
-  work : Int
+  by_view : Map[Int32, SourceViewModes]
+  work : Int32
 }
 
 ///|
@@ -50,7 +52,7 @@ priv suberror ReadModeStop {
 
 ///|
 priv struct ReadModeBudget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -64,7 +66,7 @@ fn[T] mode_fail(
 ///|
 fn mode_charge(
   b : ReadModeBudget,
-  n : Int,
+  n : Int32,
   c : @decode.Cursor,
 ) -> Unit raise ReadModeStop {
   if n > b.remaining {
@@ -134,7 +136,7 @@ fn check_read_mode_body(
 /// unbounded changes may be advertised without being executable in this profile.
 pub fn check_source_read_modes(
   shapes : SourceViewShapes,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[SourceReadModes, SourceReadModeIssue] {
   if max_work < 0 {
     return Err({ kind: InvalidLimits, source: None, })
@@ -145,8 +147,8 @@ pub fn check_source_read_modes(
 ///|
 pub fn observe_source_read_modes(
   shapes : SourceViewShapes,
-  max_work : Int,
-) -> (Result[SourceReadModes, SourceReadModeIssue], Int) {
+  max_work : Int32,
+) -> (Result[SourceReadModes, SourceReadModeIssue], Int32) {
   if max_work < 0 {
     return (Err({ kind: InvalidLimits, source: None, }), 0)
   }
@@ -158,11 +160,11 @@ pub fn observe_source_read_modes(
 ///|
 fn read_source_modes(
   shapes : SourceViewShapes,
-  max_work : Int,
+  max_work : Int32,
   budget : ReadModeBudget,
 ) -> Result[SourceReadModes, SourceReadModeIssue] {
   let views = []
-  let by_view : Map[Int, SourceViewModes] = Map([])
+  let by_view : Map[Int32, SourceViewModes] = Map([])
   try {
     for item in shapes.views {
       let root = member_body(item)
@@ -188,12 +190,12 @@ pub fn read_mode_shapes(v : SourceReadModes) -> SourceViewShapes {
 }
 
 ///|
-pub fn read_mode_usage(v : SourceReadModes) -> (Int, Int) {
+pub fn read_mode_usage(v : SourceReadModes) -> (Int32, Int32) {
   (v.work, v.views.length())
 }
 
 ///|
-pub fn read_mode_view_at(v : SourceReadModes, i : Int) -> SourceViewModes? {
+pub fn read_mode_view_at(v : SourceReadModes, i : Int32) -> SourceViewModes? {
   v.views.get(i)
 }
 
@@ -215,12 +217,12 @@ pub fn read_mode_member(v : SourceViewModes) -> Member {
 }
 
 ///|
-pub fn read_mode_at(v : SourceViewModes, i : Int) -> SourceReadMode? {
+pub fn read_mode_at(v : SourceViewModes, i : Int32) -> SourceReadMode? {
   v.modes.get(i)
 }
 
 ///|
-pub fn read_mode_count(v : SourceViewModes) -> Int {
+pub fn read_mode_count(v : SourceViewModes) -> Int32 {
   v.modes.length()
 }
 

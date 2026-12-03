@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum Issue {
   InvalidLimits
   ResourceLimit(Resource)
@@ -8,31 +9,32 @@ pub(all) enum Issue {
   Json(@source.ParseIssue)
   Construction(@builder.Issue)
   Admission(@syntax.SyntaxError)
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) struct Diagnostic {
   issue : Issue
   span : @span.Span?
-} derive(Debug)
+}
 
 ///|
 priv suberror Abort {
-  Abort(Issue, Int)
+  Abort(Issue, Int32)
 }
 
 ///|
 pub(all) struct Limits {
   frontend : FrontendLimits
   construction : @builder.Limits
-  max_stages : Int
+  max_stages : Int32
 }
 
 ///|
 struct Parsed {
   program : @syntax.Program
   source : @builder.Source
-  usage : Array[Int]
+  usage : Array[Int32]
 }
 
 ///|
@@ -49,7 +51,7 @@ pub fn source(parsed : Parsed) -> @builder.Source {
 pub fn parse_fixture_bytes(
   bytes : Bytes,
   limits : Limits,
-  source_path? : String = "<aql>",
+  source_path~ : String = "<aql>",
 ) -> Result[Parsed, Diagnostic] {
   if bytes.length() > limits.construction.source.max_input_bytes {
     return Err({ issue: OriginalSource(@origin.InputLimit), span: None, })
@@ -66,8 +68,8 @@ priv struct Parser {
   builder : @builder.Builder
   limits : Limits
   mut lookahead : Token?
-  mut remaining_json_nodes : Int
-  mut syntax_depth : Int
+  mut remaining_json_nodes : Int32
+  mut syntax_depth : Int32
 }
 
 ///|
@@ -115,7 +117,7 @@ fn Parser::keyword(self : Parser, expected : String) -> Token raise {
 }
 
 ///|
-fn Parser::symbol(self : Parser, expected : Int) -> Token raise {
+fn Parser::symbol(self : Parser, expected : Int32) -> Token raise {
   let t = self.take()
   if t.value != Symbol(expected) {
     raise Abort(Expected(expected.unsafe_to_char().to_string()), t.start)
@@ -151,9 +153,9 @@ fn Parser::name(self : Parser) -> (String, Token) raise {
 ///|
 fn Parser::origin(
   self : Parser,
-  start : Int,
-  end : Int,
-  generated? : Bool = true,
+  start : Int32,
+  end : Int32,
+  generated~ : Bool = true,
 ) -> @origin.Origin raise Abort {
   match
     @origin.range(
@@ -171,8 +173,8 @@ fn Parser::origin(
 fn Parser::node(
   self : Parser,
   value : @builder.Value,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
 ) -> @builder.Node raise {
   self.scanner.budget.charge(LoweringWork, 1, start)
   match @builder.add(self.builder, value, self.origin(start, end)) {
@@ -195,7 +197,7 @@ fn Parser::field(
 ///|
 fn Parser::named_json(
   self : Parser,
-  object_required? : Bool = true,
+  object_required~ : Bool = true,
 ) -> @builder.Field raise {
   let (name, token) = self.name()
   ignore(self.symbol(0x3d))
@@ -431,7 +433,7 @@ fn Parser::document(self : Parser) -> @builder.Node raise {
 pub fn parse_fixture(
   text : String,
   limits : Limits,
-  source_path? : String = "<aql>",
+  source_path~ : String = "<aql>",
 ) -> Result[Parsed, Diagnostic] {
   let limits_budget = match budget(limits.frontend) {
     Some(b) if limits.max_stages >= 0 => b

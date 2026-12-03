@@ -19,11 +19,8 @@ let sequence_demand_scalar_delta_bytes : Int64 = @execution.preparation_represen
 pub fn[I, P] compile_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
   limits : @publication_host.ClientProgramPreparationLimits,
-  execution_profile? : @publication_host.ClientExecutionProfile = Normal,
-) -> Result[
-  @publication_host.PreparedClientProgram,
-  ClientProgramCheckPreparationIssue,
-] {
+  execution_profile~ : @publication_host.ClientExecutionProfile = Normal,
+) -> @publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue {
   guard owner.effect_limits is None &&
     !owner.busy &&
     (
@@ -35,23 +32,26 @@ pub fn[I, P] compile_program_check_preparation(
     owner.input is Some(input) &&
     owner.check_outcome is Some(@checked.Checked(checked)) &&
     owner.check_data is Some(data) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   // Same original installed configuration on a declined-grow retry. An equal
   // replacement cannot alter the attempted compiler or its typed precedence.
   if owner.compilation_limits is Some(original) &&
     !physical_equal(original, limits) {
-    return Err(ChangedInputs)
+    raise ChangedInputs
   }
   if owner.phase != SemanticCheckComplete &&
     (
       (execution_profile == Normal && owner.phase != CompilationQuoted) ||
       (execution_profile == Debug && owner.phase == CompilationQuoted)
     ) {
-    return Err(ChangedInputs)
+    raise ChangedInputs
   }
   owner.busy = true
-  let result = if execution_profile == Debug {
+  errdefer {
+    owner.busy = false
+  }
+  let prepared = if execution_profile == Debug {
     compile_debug_program_check_preparation_owned(
       owner, input, checked, data, limits,
     )
@@ -59,7 +59,7 @@ pub fn[I, P] compile_program_check_preparation(
     compile_program_check_preparation_owned(owner, input, checked, data, limits)
   }
   owner.busy = false
-  result
+  prepared
 }
 
 ///|
@@ -69,15 +69,8 @@ fn[I, P] compile_program_check_preparation_owned(
   checked : @checked.CheckedProgram,
   data : @checked.ParsedCheckDataEstimate,
   limits : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  @publication_host.PreparedClientProgram,
-  ClientProgramCheckPreparationIssue,
-] {
-  let work = match
-    begin_program_compilation_work(owner, input, checked, data, limits) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
+) -> @publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue {
+  let work = begin_program_compilation_work(owner, input, checked, data, limits)
   let calls = Ref(0L)
   let (result, known) = @publication_host.observe_prepare_checked_effect_free_client_program(
     checked,
@@ -95,26 +88,26 @@ fn[I, P] compile_program_check_preparation_owned(
   match @resources.finish_preparation_phase_work64(work) {
     Err(issue) => {
       owner.phase = CompilationFailed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
   match charged {
     Err(issue) => {
       owner.phase = CompilationFailed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
   match result {
     Err(issue) => {
       owner.phase = CompilationFailed
-      Err(Compilation(issue))
+      raise Compilation(issue)
     }
     Ok(prepared) => {
       owner.compiled_program = Some(prepared)
       owner.phase = CompilationComplete
-      Ok(prepared)
+      prepared
     }
   }
 }
@@ -126,15 +119,10 @@ fn[I, P] compile_debug_program_check_preparation_owned(
   checked : @checked.CheckedProgram,
   data : @checked.ParsedCheckDataEstimate,
   limits : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  @publication_host.PreparedClientProgram,
-  ClientProgramCheckPreparationIssue,
-] {
-  let (work, graph_work) = match
-    begin_debug_program_compilation_work(owner, input, checked, data, limits) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
+) -> @publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue {
+  let (work, graph_work) = begin_debug_program_compilation_work(
+    owner, input, checked, data, limits,
+  )
   let calls = Ref(0L)
   let (result, known) = @publication_host.observe_prepare_checked_effect_free_client_program(
     checked,
@@ -155,26 +143,26 @@ fn[I, P] compile_debug_program_check_preparation_owned(
   match @resources.finish_preparation_phase_work_continuation64(work) {
     Err(issue) => {
       owner.phase = CompilationFailed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.topology_work = None
   }
   match charged {
     Err(issue) => {
       owner.phase = CompilationFailed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
   match result {
     Err(issue) => {
       owner.phase = CompilationFailed
-      Err(Compilation(issue))
+      raise Compilation(issue)
     }
     Ok(prepared) => {
       owner.compiled_program = Some(prepared)
       owner.phase = CompilationComplete
-      Ok(prepared)
+      prepared
     }
   }
 }
@@ -186,14 +174,8 @@ fn[I, P] begin_program_compilation_work(
   checked : @checked.CheckedProgram,
   data : @checked.ParsedCheckDataEstimate,
   limits : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  @resources.PreparationPhaseWork64,
-  ClientProgramCheckPreparationIssue,
-] {
-  match reserve_program_compilation_quote(owner, input, checked, data, limits) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+) -> @resources.PreparationPhaseWork64 raise ClientProgramCheckPreparationIssue {
+  reserve_program_compilation_quote(owner, input, checked, data, limits)
   // Bounded by the SAME original lowering limits in every Stage. Binding and
   // graph retain their existing separate finite limits; their unavailable
   // consumed-work observation is not invented from a configured maximum.
@@ -210,11 +192,11 @@ fn[I, P] begin_program_compilation_work(
       @resources.LowerAndGraph,
       maximum,
     ) {
-    Err(issue) => return Err(Work(issue))
+    Err(issue) => raise Work(issue)
     Ok(value) => value
   }
   owner.work = Some(work)
-  Ok(work)
+  work
 }
 
 ///|
@@ -224,10 +206,10 @@ fn[I, P] reserve_program_compilation_quote(
   checked : @checked.CheckedProgram,
   data : @checked.ParsedCheckDataEstimate,
   limits : @publication_host.ClientProgramPreparationLimits,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SemanticCheckComplete {
     guard program_check_data_extent_cost(data) is Some(bytes) else {
-      return Err(Overflow)
+      raise Overflow
     }
     // Full-step and checked-text scalars on the existing per-pipeline demand
     // and aggregate may coexist. Fund their four words here before either
@@ -236,7 +218,7 @@ fn[I, P] reserve_program_compilation_quote(
         bytes, sequence_demand_scalar_delta_bytes, 1L,
       )
       is Some(bytes) else {
-      return Err(Overflow)
+      raise Overflow
     }
     // The same checked occurrence inventory bounds retained selection records.
     // Their seven Strings are borrowed; price records, the array and its holder
@@ -249,16 +231,16 @@ fn[I, P] reserve_program_compilation_quote(
     guard program_effect_selection_extent_cost(occurrences) is Some(selection) &&
       @execution.checked_preparation_add_product(bytes, selection, 1L)
       is Some(bytes) else {
-      return Err(Overflow)
+      raise Overflow
     }
     let (r, e) = match
       @resources.preparation_capacity_working_extents(owner.capacity, input) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
       @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-      return Err(Overflow)
+      raise Overflow
     }
     owner.compilation_limits = Some(limits)
     owner.compilation_quote = Some((r, e))
@@ -267,10 +249,9 @@ fn[I, P] reserve_program_compilation_quote(
   let (r, e) = owner.compilation_quote.unwrap()
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r, e) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
-  Ok(())
 }
 
 ///|
@@ -283,40 +264,34 @@ fn[I, P] begin_debug_program_compilation_work(
   checked : @checked.CheckedProgram,
   data : @checked.ParsedCheckDataEstimate,
   limits : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  (@resources.PreparationPhaseWorkContinuation64, Int),
-  ClientProgramCheckPreparationIssue,
-] {
+) -> (@resources.PreparationPhaseWorkContinuation64, Int32) raise ClientProgramCheckPreparationIssue {
   if limits.max_graph_work < 0 || limits.max_tasks < 0 {
-    return Err(Compilation(Graph(InvalidLimits)))
+    raise Compilation(Graph(InvalidLimits))
   }
   if owner.phase is DebugCompilationQuoted(remaining) {
-    guard owner.topology_work is Some(work) else { return Err(WrongPhase) }
+    guard owner.topology_work is Some(work) else { raise WrongPhase }
     let (r, e) = owner.compilation_quote.unwrap()
     match
       @resources.reserve_working_preparation_phase(owner.capacity, input, r, e) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(_) => ()
     }
     match @resources.resume_preparation_phase_work_continuation64(work) {
-      Err(issue) => return Err(Work(issue))
-      Ok(_) => return Ok((work, remaining))
+      Err(issue) => raise Work(issue)
+      Ok(_) => return (work, remaining)
     }
   }
   if owner.topology_work is Some(_) {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
-  match reserve_program_compilation_quote(owner, input, checked, data, limits) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  reserve_program_compilation_quote(owner, input, checked, data, limits)
   owner.phase = DebugCompilationInspecting
   let (r, e) = owner.compilation_quote.unwrap()
   let controls = @publication_host.client_debug_graph_quotation_control_bytes()
   // Inline arithmetic precedes new observer objects. Refusal retains the old
   // quote and selected scalar phase, not an unbacked replacement packet.
   if r > 9223372036854775807L - controls || e > 9223372036854775807L - controls {
-    return Err(Overflow)
+    raise Overflow
   }
   match
     @resources.reserve_working_preparation_phase(
@@ -325,12 +300,12 @@ fn[I, P] begin_debug_program_compilation_work(
       r + controls,
       e + controls,
     ) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   owner.compilation_quote = Some((r + controls, e + controls))
   let maximum = @checked.unit_count(checked).to_int64() *
-    Int::max(0, limits.lowering.max_work).to_int64() +
+    Int32::max(0, limits.lowering.max_work).to_int64() +
     limits.max_graph_work.to_int64()
   let work = match
     @resources.begin_preparation_phase_work_continuation64(
@@ -341,7 +316,7 @@ fn[I, P] begin_debug_program_compilation_work(
     ) {
     Err(issue) => {
       owner.phase = CompilationFailed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -359,37 +334,31 @@ fn[I, P] begin_debug_program_compilation_work(
     @resources.spend_preparation_phase_work_continuation64(work, observed.val) {
     Err(issue) => {
       owner.phase = CompilationFailed
-      match finish_debug_compilation_observation(owner, work) {
-        Err(cleanup) => return Err(cleanup)
-        Ok(_) => return Err(Work(issue))
-      }
+      finish_debug_compilation_observation(owner, work)
+      raise Work(issue)
     }
     Ok(_) => ()
   }
   let (bytes, remaining) = match measured {
     Err(issue) => {
       owner.phase = CompilationFailed
-      match finish_debug_compilation_observation(owner, work) {
-        Err(cleanup) => return Err(cleanup)
-        Ok(_) => return Err(Compilation(issue))
-      }
+      finish_debug_compilation_observation(owner, work)
+      raise Compilation(issue)
     }
     Ok(value) => value
   }
   let (r, e) = owner.compilation_quote.unwrap()
   if r > 9223372036854775807L - bytes || e > 9223372036854775807L - bytes {
     owner.phase = CompilationFailed
-    match finish_debug_compilation_observation(owner, work) {
-      Err(cleanup) => return Err(cleanup)
-      Ok(_) => return Err(Overflow)
-    }
+    finish_debug_compilation_observation(owner, work)
+    raise Overflow
   }
   // The observer has returned. Only its SAME pending work token may cross
   // this capacity grow; neither a new phase nor a callback Boolean can do so.
   match @resources.return_preparation_phase_work_continuation64(work) {
     Err(issue) => {
       owner.phase = CompilationFailed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
@@ -402,12 +371,12 @@ fn[I, P] begin_debug_program_compilation_work(
       r + bytes,
       e + bytes,
     ) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   match @resources.resume_preparation_phase_work_continuation64(work) {
-    Err(issue) => Err(Work(issue))
-    Ok(_) => Ok((work, remaining))
+    Err(issue) => raise Work(issue)
+    Ok(_) => (work, remaining)
   }
 }
 
@@ -415,21 +384,18 @@ fn[I, P] begin_debug_program_compilation_work(
 fn[I, P] finish_debug_compilation_observation(
   owner : ClientProgramCheckPreparation[I, P],
   work : @resources.PreparationPhaseWorkContinuation64,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   match @resources.finish_preparation_phase_work_continuation64(work) {
     Err(issue) => {
       owner.phase = CompilationFailed
-      Err(Work(issue))
+      raise Work(issue)
     }
-    Ok(_) => {
-      owner.topology_work = None
-      Ok(())
-    }
+    Ok(_) => owner.topology_work = None
   }
 }
 
 ///|
-fn program_effect_selection_extent_cost(occurrences : Int) -> Int64? {
+fn program_effect_selection_extent_cost(occurrences : Int32) -> Int64? {
   if occurrences < 0 {
     return None
   }
@@ -474,15 +440,12 @@ fn[T] same_effect_publication(left : T?, right : T?) -> Bool {
 /// body. Declined grows retain all original publication selections and limits.
 pub fn[I, P] compile_effect_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
-  update_targets? : @update_targets.UpdateTargetPublication? = None,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
-  command_targets? : @update_targets.CommandTargetPublication? = None,
-  source_input? : @publication_host.ClientSourceInput? = None,
-  execution_profile? : @publication_host.ClientExecutionProfile = Normal,
-) -> Result[
-  @publication_host.PreparedClientEffectComputation,
-  ClientProgramCheckPreparationIssue,
-] {
+  update_targets~ : @update_targets.UpdateTargetPublication? = None,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
+  command_targets~ : @update_targets.CommandTargetPublication? = None,
+  source_input~ : @publication_host.ClientSourceInput? = None,
+  execution_profile~ : @publication_host.ClientExecutionProfile = Normal,
+) -> @publication_host.PreparedClientEffectComputation raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (
       owner.phase == SemanticCheckComplete ||
@@ -494,7 +457,7 @@ pub fn[I, P] compile_effect_program_check_preparation(
     owner.effect_candidate is Some(candidate) &&
     owner.effect_limits is Some(limits) &&
     owner.check_data is Some(data) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.effect_targets is Some((update, store, command, source, profile)) {
     if !same_effect_publication(update, update_targets) ||
@@ -502,7 +465,7 @@ pub fn[I, P] compile_effect_program_check_preparation(
       !same_effect_publication(command, command_targets) ||
       !same_effect_publication(source, source_input) ||
       profile != execution_profile {
-      return Err(ChangedInputs)
+      raise ChangedInputs
     }
   } else {
     owner.effect_targets = Some(
@@ -512,12 +475,15 @@ pub fn[I, P] compile_effect_program_check_preparation(
     )
   }
   owner.busy = true
-  let result = compile_effect_program_check_preparation_owned(
+  errdefer {
+    owner.busy = false
+  }
+  let prepared = compile_effect_program_check_preparation_owned(
     owner, input, candidate, data, limits, update_targets, store_targets, command_targets,
     source_input, execution_profile,
   )
   owner.busy = false
-  result
+  prepared
 }
 
 ///|
@@ -532,100 +498,94 @@ fn[I, P] compile_effect_program_check_preparation_owned(
   command_targets : @update_targets.CommandTargetPublication?,
   source_input : @publication_host.ClientSourceInput?,
   execution_profile : @publication_host.ClientExecutionProfile,
-) -> Result[
-  @publication_host.PreparedClientEffectComputation,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @publication_host.PreparedClientEffectComputation raise ClientProgramCheckPreparationIssue {
   let checked = @checked.effect_computation_checked_program(candidate)
   let observed = if execution_profile == Debug {
-    let (work, remaining) = match
-      begin_debug_program_compilation_work(
-        owner,
-        input,
-        checked,
-        data,
-        limits.program,
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(value) => value
-    }
-    let compiled = observe_effect_program_compilation(
-      candidate,
-      limits,
-      update_targets,
-      store_targets,
-      command_targets,
-      source_input,
-      submitted_program=owner.submitted_program,
-      debug_graph_work=Some(remaining),
+    let (work, remaining) = begin_debug_program_compilation_work(
+      owner,
+      input,
+      checked,
+      data,
+      limits.program,
     )
+    let compiled = Ok(
+      observe_effect_program_compilation(
+        candidate,
+        limits,
+        update_targets,
+        store_targets,
+        command_targets,
+        source_input,
+        submitted_program=owner.submitted_program,
+        debug_graph_work=Some(remaining),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     let known = effect_compilation_lowering_work(compiled)
     owner.compilation_known_work += known
     let charged = @resources.spend_preparation_phase_work_continuation64(
       work, known,
     )
-    match finish_debug_compilation_observation(owner, work) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    finish_debug_compilation_observation(owner, work)
     if charged is Err(issue) {
       owner.phase = CompilationFailed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     compiled
   } else {
-    let work = match
-      begin_program_compilation_work(
-        owner,
-        input,
-        checked,
-        data,
-        limits.program,
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(value) => value
-    }
-    let compiled = observe_effect_program_compilation(
-      candidate,
-      limits,
-      update_targets,
-      store_targets,
-      command_targets,
-      source_input,
-      submitted_program=owner.submitted_program,
+    let work = begin_program_compilation_work(
+      owner,
+      input,
+      checked,
+      data,
+      limits.program,
     )
+    let compiled = Ok(
+      observe_effect_program_compilation(
+        candidate,
+        limits,
+        update_targets,
+        store_targets,
+        command_targets,
+        source_input,
+        submitted_program=owner.submitted_program,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     let known = effect_compilation_lowering_work(compiled)
     owner.compilation_known_work = known
     let charged = @resources.spend_preparation_phase_work64(work, known)
     match @resources.finish_preparation_phase_work64(work) {
       Err(issue) => {
         owner.phase = CompilationFailed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => owner.work = None
     }
     if charged is Err(issue) {
       owner.phase = CompilationFailed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     compiled
   }
   let result = match observed {
     Err(issue) => {
       owner.phase = CompilationFailed
-      return Err(issue)
+      raise issue
     }
     Ok((result, _)) => result
   }
   match result {
     Err(issue) => {
       owner.phase = CompilationFailed
-      Err(EffectCompilation(issue))
+      raise EffectCompilation(issue)
     }
     Ok(prepared) => {
       owner.compiled_effect = Some(prepared)
       owner.phase = CompilationComplete
-      Ok(prepared)
+      prepared
     }
   }
 }
@@ -658,41 +618,40 @@ fn observe_effect_program_compilation(
   store_targets : @update_targets.StoreTargetPublication?,
   command_targets : @update_targets.CommandTargetPublication?,
   source_input : @publication_host.ClientSourceInput?,
-  submitted_program? : @publication_host.ClientSubmittedIntent? = None,
-  debug_graph_work? : Int? = None,
-) -> Result[
-  (
-    Result[
-      @publication_host.PreparedClientEffectComputation,
-      @publication_host.ClientEffectComputationIssue,
-    ],
-    Int64,
-  ),
-  ClientProgramCheckPreparationIssue,
-] {
+  submitted_program~ : @publication_host.ClientSubmittedIntent? = None,
+  debug_graph_work~ : Int32? = None,
+) -> (
+  Result[
+    @publication_host.PreparedClientEffectComputation,
+    @publication_host.ClientEffectComputationIssue,
+  ],
+  Int64,
+) raise ClientProgramCheckPreparationIssue {
   match source_input {
     None =>
-      Ok(
-        @publication_host.observe_prepare_checked_client_effect_computation(
-          candidate,
-          limits,
-          update_targets~,
-          store_targets~,
-          command_targets~,
-          submitted_program~,
-          debug_graph_work~,
-        ),
-      )
-    Some(source) =>
-      @publication_host.observe_prepare_checked_client_source_effect_computation(
-        source,
+      @publication_host.observe_prepare_checked_client_effect_computation(
         candidate,
         limits,
         update_targets~,
         store_targets~,
         command_targets~,
+        submitted_program~,
         debug_graph_work~,
-      ).map_err(issue => ClientProgramCheckPreparationIssue::SourceInput(issue))
+      )
+    Some(source) =>
+      match
+        @publication_host.observe_prepare_checked_client_source_effect_computation(
+          source,
+          candidate,
+          limits,
+          update_targets~,
+          store_targets~,
+          command_targets~,
+          debug_graph_work~,
+        ) {
+        Ok(observed) => observed
+        Err(issue) => raise SourceInput(issue)
+      }
   }
 }
 
@@ -701,16 +660,13 @@ fn observe_effect_program_compilation(
 /// The known count covers completed lowering passes only, not complete work.
 pub fn[I, P] take_program_compilation_preparation(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  (@publication_host.PreparedClientProgram, Int64),
-  ClientProgramCheckPreparationIssue,
-] {
+) -> (@publication_host.PreparedClientProgram, Int64) raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     owner.phase == CompilationComplete &&
     owner.compiled_program is Some(prepared) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let known = owner.compilation_known_work
   transfer_program_check_input(owner)
-  Ok((prepared, known))
+  (prepared, known)
 }

@@ -6,14 +6,14 @@
 struct DispatchHost[C, E] {
   owner : DispatchHostOwner
   implementations : @connector.CapabilityImplementations[
-    (C, Int, @strategy.StrategyRevision, @connector.FixedComputeRequest) -> Result[
+    (C, Int32, @strategy.StrategyRevision, @connector.FixedComputeRequest) -> Result[
       DispatchWork,
       E,
     ],
   ]
   capacity : @connector.FixedComputeCapacity
-  max_entries : Int
-  max_name_bytes : Int
+  max_entries : Int32
+  max_name_bytes : Int32
 }
 
 ///|
@@ -32,14 +32,14 @@ struct PreparedTaskDispatch {
 pub fn[C, E] open_dispatch_host(
   driver : DispatchDriver,
   implementations : @connector.CapabilityImplementations[
-    (C, Int, @strategy.StrategyRevision, @connector.FixedComputeRequest) -> Result[
+    (C, Int32, @strategy.StrategyRevision, @connector.FixedComputeRequest) -> Result[
       DispatchWork,
       E,
     ],
   ],
   capacity : @connector.FixedComputeCapacity,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[DispatchHost[C, E], DispatchIssue] {
   if max_entries < 0 ||
     max_name_bytes < 0 ||
@@ -111,7 +111,7 @@ pub fn[C, E, T] take_installed_task(
 }
 
 ///|
-pub fn prepared_task_index(task : PreparedTaskDispatch) -> Int {
+pub fn prepared_task_index(task : PreparedTaskDispatch) -> Int32 {
   task.ticket.task
 }
 

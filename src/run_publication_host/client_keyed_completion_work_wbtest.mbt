@@ -25,7 +25,7 @@ fn keyed_completion_content() -> String {
 }
 
 ///|
-fn exercise_generic_keyed_dependency_collection(count : Int) -> Unit raise {
+fn exercise_generic_keyed_dependency_collection(count : Int32) -> Unit raise {
   let resources = Array::makei(count, index => {
     let cid = "sha256:" +
       @sha.text_hex("component-file:" + index.to_string()).unwrap()

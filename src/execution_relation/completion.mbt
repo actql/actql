@@ -8,7 +8,7 @@ struct CompletedSequence {
   result_identity : Ref[Unit]
   // A readmitted fact may supply a producer, not complete a pending task.
   readmitted : Bool
-  serialization_output : Int?
+  serialization_output : Int32?
   contracts : RegisteredRelationContracts
   sequence : @lower.PreparedSequence
   store : CompletedStore
@@ -185,7 +185,7 @@ pub fn completed_output_matches_captured_inputs(
 /// may have fewer receiving ports than its enclosing authored Stage.
 pub fn anchor_completed_output_operation_inputs(
   output : CompletedOutput,
-  step : Int,
+  step : Int32,
   inputs : Array[ProducerRead],
 ) -> CompletedOutput? {
   let original = output.completion
@@ -220,7 +220,7 @@ pub fn anchor_completed_output_operation_inputs(
 /// enclosing Stage input position; neither can be inferred from equal rows.
 pub fn anchor_completed_output_fixed_inputs(
   output : CompletedOutput,
-  selected_step : Int?,
+  selected_step : Int32?,
   inputs : Array[FixedRelationRead],
 ) -> CompletedOutput? {
   let original = output.completion
@@ -275,7 +275,7 @@ pub fn anchor_completed_output_fixed_inputs(
 /// It does require the exact selected input occurrence and receiving port.
 pub fn completed_output_matches_fixed_inputs(
   output : CompletedOutput,
-  selected_step : Int?,
+  selected_step : Int32?,
   inputs : Array[FixedRelationRead],
 ) -> Bool {
   let completion = output.completion
@@ -383,7 +383,7 @@ pub fn completed_output(
 }
 
 ///|
-pub fn completed_row_count(output : CompletedOutput) -> Int {
+pub fn completed_row_count(output : CompletedOutput) -> Int32 {
   match output.table {
     Some(table) => IndexedRows::row_count(table)
     None => output.representation.unwrap().receipt.rows
@@ -494,7 +494,7 @@ pub fn completed_output_matches_inputs(
 /// Verify the receiving-port proof of one selected checked operation.
 pub fn completed_output_matches_operation_inputs(
   output : CompletedOutput,
-  step : Int,
+  step : Int32,
   inputs : Array[ProducerRead],
 ) -> Bool {
   let completion = output.completion
@@ -517,7 +517,7 @@ pub fn completed_output_matches_operation_inputs(
 }
 
 ///|
-pub fn completed_column_count(output : CompletedOutput) -> Int {
+pub fn completed_column_count(output : CompletedOutput) -> Int32 {
   match output.table {
     Some(table) => IndexedRows::column_count(table)
     None => @schema.field_count(output.representation.unwrap().receipt.schema)
@@ -525,7 +525,10 @@ pub fn completed_column_count(output : CompletedOutput) -> Int {
 }
 
 ///|
-pub fn completed_column_name(output : CompletedOutput, column : Int) -> String? {
+pub fn completed_column_name(
+  output : CompletedOutput,
+  column : Int32,
+) -> String? {
   match output.table {
     Some(table) => RelationRows::field_names(table).get(column)
     None =>
@@ -541,8 +544,8 @@ pub fn completed_column_name(output : CompletedOutput, column : Int) -> String? 
 /// exposes the retained table or permits alteration of producer evidence.
 pub fn completed_cell(
   output : CompletedOutput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   guard output.table is Some(table) else { return None }
   // A recovered table's backing may remain after its receiving permit ends.
@@ -568,8 +571,8 @@ pub fn completed_cell(
 /// completion. It does not refine the checked schema for later expressions.
 pub fn completed_presence_cell(
   output : CompletedOutput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[RelationCell, RelationPresenceIssue] {
   if !completed_output_available(output) {
     return Err(Unavailable)

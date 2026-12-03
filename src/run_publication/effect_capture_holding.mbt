@@ -19,9 +19,9 @@ pub fn prepare_effect_capture_holding_binding(
   captured : PublicationContract,
   preview : EffectPreviewIdentity,
   store_authority : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectCaptureHoldingBinding, RunEvidenceChainIssue] {
   guard effect_computation_record_holding_cid(run, store_authority)
     is Some(holding) else {

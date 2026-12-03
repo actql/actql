@@ -38,9 +38,9 @@ pub fn prepare_effect_computation_candidate(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : CheckLimits,
-  max_members : Int,
-  max_header_work : Int,
-  source_catalog? : PreparedSourceCatalog? = None,
+  max_members : Int32,
+  max_header_work : Int32,
+  source_catalog~ : PreparedSourceCatalog? = None,
 ) -> Result[EffectComputationCandidate, EffectComputationIssue] {
   let original = match
     prepare_effect_computation_input(
@@ -77,10 +77,10 @@ pub fn prepare_effect_computation_input(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : CheckLimits,
-  max_members : Int,
-  max_header_work : Int,
-  source_catalog? : PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  max_members : Int32,
+  max_header_work : Int32,
+  source_catalog~ : PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> Result[ParsedCheckInput, EffectComputationIssue] {
   prepare_effect_computation_input_owned(
     program,
@@ -102,11 +102,11 @@ pub fn observe_prepare_effect_computation_input(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : CheckLimits,
-  max_members : Int,
-  max_header_work : Int,
-  source_catalog? : PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
-) -> (Result[ParsedCheckInput, EffectComputationIssue], Int) {
+  max_members : Int32,
+  max_header_work : Int32,
+  source_catalog~ : PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
+) -> (Result[ParsedCheckInput, EffectComputationIssue], Int32) {
   let work = Ref(0)
   let result = prepare_effect_computation_input_owned(
     program,
@@ -130,11 +130,11 @@ fn prepare_effect_computation_input_owned(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : CheckLimits,
-  max_members : Int,
-  max_header_work : Int,
-  source_catalog? : PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
-  work_out? : Ref[Int]? = None,
+  max_members : Int32,
+  max_header_work : Int32,
+  source_catalog~ : PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
+  work_out~ : Ref[Int32]? = None,
 ) -> Result[ParsedCheckInput, EffectComputationIssue] {
   if !compile_limits_valid(limits.compilation) ||
     max_members < 0 ||
@@ -149,7 +149,7 @@ fn prepare_effect_computation_input_owned(
     @syntax.collect_effect_headers(
       program,
       max_members,
-      Int::min(max_header_work, limits.compilation.work),
+      Int32::min(max_header_work, limits.compilation.work),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Headers(issue))
@@ -193,7 +193,7 @@ fn prepare_effect_computation_input_owned(
 /// no ordinary CheckedProgram is upgraded into an Effect closure by identity.
 pub fn finish_parsed_effect_check_registry(
   prepared : ParsedCheckRegistry,
-  calls_out? : Ref[Int64]? = None,
+  calls_out~ : Ref[Int64]? = None,
 ) -> Result[EffectComputationCandidate, EffectComputationIssue] {
   if !prepared.available {
     return Err(Phase(AlreadyConsumed))
@@ -230,11 +230,11 @@ pub fn effect_computation_supplied(
 /// Observe only the original remaining Budget; rejected prefixes remain partial.
 pub fn observe_finish_parsed_effect_check_registry(
   prepared : ParsedCheckRegistry,
-  calls_out? : Ref[Int64]? = None,
-) -> (Result[EffectComputationCandidate, EffectComputationIssue], Int, Bool) {
+  calls_out~ : Ref[Int64]? = None,
+) -> (Result[EffectComputationCandidate, EffectComputationIssue], Int32, Bool) {
   let before = environment_start_budget(prepared.start).work
   let result = finish_parsed_effect_check_registry(prepared, calls_out~)
-  let known = Int::max(
+  let known = Int32::max(
     0,
     before - environment_start_budget(prepared.start).work,
   )
@@ -276,7 +276,7 @@ pub fn effect_computation_catalog_references(
 pub fn check_effect_computation_mappings(
   candidate : EffectComputationCandidate,
   limits : @environment.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[@environment.MappingContractShapes, @environment.MappingShapeIssue] {
   let selected = checked_selected_policy(candidate.checked)
   let reconciled = @context.policy_context(selected)

@@ -11,7 +11,6 @@ import {
   "actql/actql/canonical_value" @canonical,
   "actql/actql/decode_core" @decode,
   "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/json",
 }
 
 import {
@@ -21,4 +20,5 @@ import {
   "actql/actql/run_publication_host" @publication_host,
   "actql/actql/canonical_json" @identity,
   "actql/actql/sha256" @sha,
+  "moonbitlang/core/json",
 } for "wbtest"

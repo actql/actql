@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeExecutorSlotIssue {
   UnsupportedTarget
   InvalidConfiguration
@@ -15,15 +16,16 @@ pub(all) enum NativeExecutorSlotIssue {
   WaitFailed
   Closed
   LockFailed
-} derive(Eq, Debug)
+}
 
 ///|
 /// How a started holder process ended.
+#derive(Eq, Debug)
 pub(all) enum NativeExecutorSlotExit {
-  Exited(Int)
-  Signaled(Int)
-} derive(Eq, Debug)
+  Exited(Int32)
+  Signaled(Int32)
+}
 
 ///|
 /// The descriptor number a holder process receives the slot lock on.
-pub const NATIVE_EXECUTOR_SLOT_INHERITED_FD : Int = 3
+pub const NATIVE_EXECUTOR_SLOT_INHERITED_FD : Int32 = 3

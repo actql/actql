@@ -26,12 +26,12 @@ pub(all) suberror SalesforceCatalogBridgeIssue {
 #export_name("salesforceProjectListing")
 pub fn salesforce_project_listing(
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_resources : Int,
-  max_selected : Int,
-  max_name_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_resources : Int32,
+  max_selected : Int32,
+  max_name_units : Int32,
 ) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue {
   match
     @catalog.project_resource_listing(bytes, {
@@ -51,15 +51,14 @@ pub fn salesforce_project_listing(
 /// The listing with only the named resources selected for description; a
 /// targeted selection is always marked truncated unless it is the whole
 /// visible listing.
-#export_name("salesforceProjectListingFor")
 pub fn salesforce_project_listing_for(
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_resources : Int,
-  max_selected : Int,
-  max_name_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_resources : Int32,
+  max_selected : Int32,
+  max_name_units : Int32,
   names : Array[String],
 ) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue {
   match
@@ -100,11 +99,11 @@ pub fn salesforce_catalog_describe(
   sync : @catalog.CatalogSync,
   name : String,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_fields : Int,
-  max_name_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+  max_name_units : Int32,
 ) -> Bool raise SalesforceCatalogBridgeIssue {
   match
     @catalog.catalog_sync_describe(sync, name, bytes, {
@@ -125,7 +124,7 @@ pub fn salesforce_catalog_describe(
 pub fn salesforce_catalog_unavailable(
   sync : @catalog.CatalogSync,
   name : String,
-  reason : Int,
+  reason : Int32,
 ) -> Bool raise SalesforceCatalogBridgeIssue {
   let failure = match reason {
     0 => @catalog.DescribeFailure::PermissionDenied
@@ -145,7 +144,6 @@ pub fn salesforce_catalog_unavailable(
 
 ///|
 /// A describe-only sync of exactly these named Resources.
-#export_name("salesforceCatalogBeginNamed")
 pub fn salesforce_catalog_begin_named(
   names : Array[String],
 ) -> @catalog.CatalogSync raise SalesforceCatalogBridgeIssue {
@@ -182,7 +180,7 @@ pub fn salesforce_catalog_finish(
 pub fn salesforce_catalog_resource_state(
   sync : @catalog.CatalogSync,
   name : String,
-) -> Int {
+) -> Int32 {
   match @catalog.catalog_sync_outcome(sync, name) {
     Some(@catalog.ResourceDescribeOutcome::Pending) => 0
     Some(Described(_)) => 1
@@ -201,7 +199,6 @@ pub fn salesforce_catalog_resource_state(
 }
 
 ///|
-#export_name("salesforceCatalogResourceNames")
 pub fn salesforce_catalog_resource_names(
   listing : @catalog.ResourceListing,
 ) -> Array[String] {
@@ -215,10 +212,10 @@ pub fn salesforce_catalog_resource_names(
 ///|
 #export_name("salesforceCatalogHttpFailure")
 pub fn salesforce_catalog_http_failure(
-  status : Int,
+  status : Int32,
   body : Bytes,
-  max_body_bytes : Int,
-) -> Int {
+  max_body_bytes : Int32,
+) -> Int32 {
   match @catalog.catalog_http_failure(status, body, max_body_bytes) {
     PermissionDenied => 0
     RateLimited => 1
@@ -231,7 +228,6 @@ pub fn salesforce_catalog_http_failure(
 }
 
 ///|
-#export_name("salesforcePrepareCatalogObservation")
 pub fn salesforce_prepare_catalog_observation(
   sync : @catalog.CatalogSync,
   namespace_id : String,
@@ -240,7 +236,7 @@ pub fn salesforce_prepare_catalog_observation(
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -250,7 +246,7 @@ pub fn salesforce_prepare_catalog_observation(
   list_use_cid : String,
   describe_use_cids : Array[String?],
   describe_response_sha256 : Array[String?],
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue {
   let binding : @catalog.CatalogObservationBinding = {
     namespace_id,
@@ -279,19 +275,18 @@ pub fn salesforce_prepare_catalog_observation(
 ///|
 /// Restore only the exact retained metadata observation. Current authority
 /// and a fresh Catalog recheck remain separate before any Effect dispatch.
-#export_name("salesforceRecoverCatalogObservation")
 pub fn salesforce_recover_catalog_observation(
   expected_body : String,
   listing_bytes : Bytes,
   describe_bytes : Array[Bytes?],
-  outcomes : Array[Int],
+  outcomes : Array[Int32],
   namespace_id : String,
   principal : String,
   environment : String,
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -301,18 +296,18 @@ pub fn salesforce_recover_catalog_observation(
   list_use_cid : String,
   describe_use_cids : Array[String?],
   describe_response_sha256 : Array[String?],
-  max_list_bytes : Int,
-  max_list_nodes : Int,
-  max_list_depth : Int,
-  max_resources : Int,
-  max_selected : Int,
-  max_list_name_units : Int,
-  max_describe_bytes : Int,
-  max_describe_nodes : Int,
-  max_describe_depth : Int,
-  max_fields : Int,
-  max_describe_name_units : Int,
-  max_observation_bytes : Int,
+  max_list_bytes : Int32,
+  max_list_nodes : Int32,
+  max_list_depth : Int32,
+  max_resources : Int32,
+  max_selected : Int32,
+  max_list_name_units : Int32,
+  max_describe_bytes : Int32,
+  max_describe_nodes : Int32,
+  max_describe_depth : Int32,
+  max_fields : Int32,
+  max_describe_name_units : Int32,
+  max_observation_bytes : Int32,
 ) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue {
   let binding : @catalog.CatalogObservationBinding = {
     namespace_id,
@@ -387,7 +382,7 @@ pub fn salesforce_catalog_observation_matches_binding(
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -430,7 +425,7 @@ pub fn salesforce_catalog_resource_summary_json(
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -438,7 +433,7 @@ pub fn salesforce_catalog_resource_summary_json(
   dispatch_request_cid : String,
   sync_occurrence : String,
   resource_name : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> String raise SalesforceCatalogBridgeIssue {
   let binding : @catalog.CatalogObservationBinding = {
     namespace_id,
@@ -476,7 +471,7 @@ pub fn salesforce_catalog_observed_resource_state(
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -484,7 +479,7 @@ pub fn salesforce_catalog_observed_resource_state(
   dispatch_request_cid : String,
   sync_occurrence : String,
   name : String,
-) -> Int raise SalesforceCatalogBridgeIssue {
+) -> Int32 raise SalesforceCatalogBridgeIssue {
   let binding : @catalog.CatalogObservationBinding = {
     namespace_id,
     principal,
@@ -521,7 +516,6 @@ pub fn salesforce_catalog_observed_resource_state(
 }
 
 ///|
-#export_name("salesforceCatalogFirstUnconfirmedField")
 pub fn salesforce_catalog_first_unconfirmed_field(
   observation : @catalog.CatalogObservation,
   namespace_id : String,
@@ -530,7 +524,7 @@ pub fn salesforce_catalog_first_unconfirmed_field(
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -571,7 +565,6 @@ pub fn salesforce_catalog_response_sha256(bytes : Bytes) -> String {
 }
 
 ///|
-#export_name("salesforcePrepareReadProjection")
 pub fn salesforce_prepare_read_projection(
   observation : @catalog.CatalogObservation,
   namespace_id : String,
@@ -580,7 +573,7 @@ pub fn salesforce_prepare_read_projection(
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -589,7 +582,7 @@ pub fn salesforce_prepare_read_projection(
   sync_occurrence : String,
   resource_name : String,
   field_names : Array[String],
-  max_soql_bytes : Int,
+  max_soql_bytes : Int32,
 ) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue {
   let current : @catalog.CatalogObservationBinding = {
     namespace_id,
@@ -657,7 +650,7 @@ pub fn salesforce_read_projection_ordered_by_id(
 #export_name("salesforceReadProjectionWithRowLimit")
 pub fn salesforce_read_projection_with_row_limit(
   plan : @catalog.ReadProjection,
-  limit : Int,
+  limit : Int32,
 ) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue {
   match @catalog.with_row_limit(plan, limit) {
     Some(value) => value
@@ -672,8 +665,8 @@ pub fn salesforce_read_projection_with_row_limit(
 #export_name("salesforceQueryPageRowsJson")
 pub fn salesforce_query_page_rows_json(
   page : @catalog.QueryPage,
-  max_bytes : Int,
-  max_nodes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
 ) -> String raise SalesforceCatalogBridgeIssue {
   let names = @catalog.query_page_field_names(page)
   try {
@@ -725,7 +718,7 @@ pub fn salesforce_read_projection_scope_matches(
   principal : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -743,12 +736,12 @@ pub fn salesforce_read_projection_scope_matches(
 pub fn salesforce_begin_query_read(
   plan : @catalog.ReadProjection,
   api_version : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_locator_units : Int,
-  max_pages : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_locator_units : Int32,
+  max_pages : Int32,
   max_total_rows : Int64,
 ) -> @catalog.QueryRead raise SalesforceCatalogBridgeIssue {
   match
@@ -833,7 +826,7 @@ pub fn salesforce_query_read_complete(read : @catalog.QueryRead) -> Bool {
 
 ///|
 #export_name("salesforceQueryReadPageCount")
-pub fn salesforce_query_read_page_count(read : @catalog.QueryRead) -> Int {
+pub fn salesforce_query_read_page_count(read : @catalog.QueryRead) -> Int32 {
   @catalog.query_read_page_count(read)
 }
 
@@ -845,7 +838,7 @@ pub fn salesforce_query_read_row_count(read : @catalog.QueryRead) -> Int64 {
 
 ///|
 #export_name("salesforceQueryPageRowCount")
-pub fn salesforce_query_page_row_count(page : @catalog.QueryPage) -> Int {
+pub fn salesforce_query_page_row_count(page : @catalog.QueryPage) -> Int32 {
   @catalog.query_page_row_count(page)
 }
 
@@ -862,12 +855,12 @@ pub fn salesforce_query_page_response_sha256(
 pub fn salesforce_prepare_managed_query(
   plan : @catalog.ReadProjection,
   api_version : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_locator_units : Int,
-  max_pages : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_locator_units : Int32,
+  max_pages : Int32,
   max_total_rows : Int64,
   values : @execution.ManagedOutputValues,
 ) -> @salesforce_host.ManagedQuery raise SalesforceCatalogBridgeIssue {
@@ -947,19 +940,18 @@ pub fn salesforce_managed_query_finish(
 ///|
 /// Reproject a retained describe-only observation of named Resources. The
 /// result stays incomplete and must reproduce `expected_body` exactly.
-#export_name("salesforceRecoverNamedCatalogObservation")
 pub fn salesforce_recover_named_catalog_observation(
   expected_body : String,
   names : Array[String],
   describe_bytes : Array[Bytes?],
-  outcomes : Array[Int],
+  outcomes : Array[Int32],
   namespace_id : String,
   principal : String,
   environment : String,
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -968,12 +960,12 @@ pub fn salesforce_recover_named_catalog_observation(
   sync_occurrence : String,
   describe_use_cids : Array[String?],
   describe_response_sha256 : Array[String?],
-  max_describe_bytes : Int,
-  max_describe_nodes : Int,
-  max_describe_depth : Int,
-  max_fields : Int,
-  max_describe_name_units : Int,
-  max_observation_bytes : Int,
+  max_describe_bytes : Int32,
+  max_describe_nodes : Int32,
+  max_describe_depth : Int32,
+  max_fields : Int32,
+  max_describe_name_units : Int32,
+  max_observation_bytes : Int32,
 ) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue {
   let binding : @catalog.CatalogObservationBinding = {
     namespace_id,
@@ -1014,9 +1006,325 @@ pub fn salesforce_recover_named_catalog_observation(
 }
 
 ///|
-#export_name("salesforceObservationConstructionDimensions")
 pub fn salesforce_observation_construction_dimensions(
   observation : @catalog.CatalogObservation,
-) -> Array[Int] {
+) -> Array[Int32] {
   @catalog.catalog_observation_construction_dimensions(observation)
+}
+
+///|
+#export_name("salesforceProjectListingFor")
+pub fn salesforce_project_listing_for__js(
+  js_arg_0 : Bytes,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : FixedArray[String],
+) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_project_listing_for(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    Array::from_fixed_array(js_arg_7),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("salesforceCatalogBeginNamed")
+pub fn salesforce_catalog_begin_named__js(
+  js_arg_0 : FixedArray[String],
+) -> @catalog.CatalogSync raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_catalog_begin_named(
+    Array::from_fixed_array(js_arg_0),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("salesforceCatalogResourceNames")
+pub fn salesforce_catalog_resource_names__js(
+  js_arg_0 : @catalog.ResourceListing,
+) -> FixedArray[String] {
+  let js_boundary_export_result = salesforce_catalog_resource_names(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("salesforcePrepareCatalogObservation")
+pub fn salesforce_prepare_catalog_observation__js(
+  js_arg_0 : @catalog.CatalogSync,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : Int32,
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : String,
+  js_arg_11 : String,
+  js_arg_12 : String,
+  js_arg_13 : String,
+  js_arg_14 : String,
+  js_arg_15 : FixedArray[String?],
+  js_arg_16 : FixedArray[String?],
+  js_arg_17 : Int32,
+) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_prepare_catalog_observation(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    Array::from_fixed_array(js_arg_15),
+    Array::from_fixed_array(js_arg_16),
+    js_arg_17,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("salesforceRecoverCatalogObservation")
+pub fn salesforce_recover_catalog_observation__js(
+  js_arg_0 : String,
+  js_arg_1 : Bytes,
+  js_arg_2 : FixedArray[Bytes?],
+  js_arg_3 : FixedArray[Int32],
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : String,
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : Int32,
+  js_arg_11 : String,
+  js_arg_12 : String,
+  js_arg_13 : String,
+  js_arg_14 : String,
+  js_arg_15 : String,
+  js_arg_16 : String,
+  js_arg_17 : String,
+  js_arg_18 : FixedArray[String?],
+  js_arg_19 : FixedArray[String?],
+  js_arg_20 : Int32,
+  js_arg_21 : Int32,
+  js_arg_22 : Int32,
+  js_arg_23 : Int32,
+  js_arg_24 : Int32,
+  js_arg_25 : Int32,
+  js_arg_26 : Int32,
+  js_arg_27 : Int32,
+  js_arg_28 : Int32,
+  js_arg_29 : Int32,
+  js_arg_30 : Int32,
+  js_arg_31 : Int32,
+) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_recover_catalog_observation(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+    Array::from_fixed_array(js_arg_18),
+    Array::from_fixed_array(js_arg_19),
+    js_arg_20,
+    js_arg_21,
+    js_arg_22,
+    js_arg_23,
+    js_arg_24,
+    js_arg_25,
+    js_arg_26,
+    js_arg_27,
+    js_arg_28,
+    js_arg_29,
+    js_arg_30,
+    js_arg_31,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("salesforceCatalogFirstUnconfirmedField")
+pub fn salesforce_catalog_first_unconfirmed_field__js(
+  js_arg_0 : @catalog.CatalogObservation,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : Int32,
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : String,
+  js_arg_11 : String,
+  js_arg_12 : String,
+  js_arg_13 : String,
+  js_arg_14 : String,
+  js_arg_15 : FixedArray[String],
+) -> String? raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_catalog_first_unconfirmed_field(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    Array::from_fixed_array(js_arg_15),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("salesforcePrepareReadProjection")
+pub fn salesforce_prepare_read_projection__js(
+  js_arg_0 : @catalog.CatalogObservation,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : Int32,
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : String,
+  js_arg_11 : String,
+  js_arg_12 : String,
+  js_arg_13 : String,
+  js_arg_14 : String,
+  js_arg_15 : FixedArray[String],
+  js_arg_16 : Int32,
+) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_prepare_read_projection(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    Array::from_fixed_array(js_arg_15),
+    js_arg_16,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("salesforceRecoverNamedCatalogObservation")
+pub fn salesforce_recover_named_catalog_observation__js(
+  js_arg_0 : String,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : FixedArray[Bytes?],
+  js_arg_3 : FixedArray[Int32],
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : String,
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : Int32,
+  js_arg_11 : String,
+  js_arg_12 : String,
+  js_arg_13 : String,
+  js_arg_14 : String,
+  js_arg_15 : String,
+  js_arg_16 : String,
+  js_arg_17 : FixedArray[String?],
+  js_arg_18 : FixedArray[String?],
+  js_arg_19 : Int32,
+  js_arg_20 : Int32,
+  js_arg_21 : Int32,
+  js_arg_22 : Int32,
+  js_arg_23 : Int32,
+  js_arg_24 : Int32,
+) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_recover_named_catalog_observation(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    Array::from_fixed_array(js_arg_17),
+    Array::from_fixed_array(js_arg_18),
+    js_arg_19,
+    js_arg_20,
+    js_arg_21,
+    js_arg_22,
+    js_arg_23,
+    js_arg_24,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("salesforceObservationConstructionDimensions")
+pub fn salesforce_observation_construction_dimensions__js(
+  js_arg_0 : @catalog.CatalogObservation,
+) -> FixedArray[Int32] {
+  let js_boundary_export_result = salesforce_observation_construction_dimensions(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
 }

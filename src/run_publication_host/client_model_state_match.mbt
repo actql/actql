@@ -11,7 +11,7 @@ pub fn client_model_read_state_block_matches(
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
   document : @resources.OriginalStateDocument,
-  position : Int,
+  position : Int32,
 ) -> Result[Bool, @resources.OriginalReadIssue] {
   if !client_model_read_origin_matches(value, compiled, definition, plan) {
     return Err(@resources.ForeignOrigin)

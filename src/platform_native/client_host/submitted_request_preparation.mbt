@@ -4,7 +4,7 @@
 pub enum NativeClientSubmittedRequestBody {
   Program(@resources.PreparationBodyBorrow[@host.PreparedClientProgram])
   Effect(
-    @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation]
+    @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
   )
 }
 
@@ -103,8 +103,8 @@ pub fn[I] prepare_native_client_submitted_request_input(
   intent : @host.ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  verify_request_value_policy? : ((String) -> String?)? = None,
-  before_program_borrow? : (() -> Result[
+  verify_request_value_policy~ : ((String) -> String?)? = None,
+  before_program_borrow~ : (() -> Result[
     Unit,
     NativeClientSubmittedPreparationIssue,
   ])? = None,
@@ -124,12 +124,10 @@ pub fn[I] prepare_native_client_submitted_request_input(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let kind = match
-    @local.finish_request_checked_computation(
-      owner, input, environment, publication,
-    ) {
-    Err(issue) => return Err(Request(issue))
-    Ok(value) => value
+  let kind = @local.finish_request_checked_computation(
+    owner, input, environment, publication,
+  ) catch {
+    issue => return Err(Request(issue))
   }
   // Common already compiled and continued to the selected body capacity.
   // Do not check, compile or continue it a second time at this Native handoff.
@@ -166,10 +164,10 @@ pub fn[I] prepare_native_client_submitted_request_input(
         Ok(value) => value
       }
       let original = @resources.preparation_body_borrow_value(borrow).unwrap()
-      let lowered_effect_query = @local.prepared_request_query_lowering(
-          owner, input,
-        )
-        is Ok((lowered, _, _)) &&
+      let lowering = Ok(@local.prepared_request_query_lowering(owner, input)) catch {
+        issue => Err(issue)
+      }
+      let lowered_effect_query = lowering is Ok((lowered, _, _)) &&
         lowered.program is Some(program) &&
         physical_equal(
           program,
@@ -199,7 +197,7 @@ pub fn[I] check_native_client_submitted_request_input(
   intent : @host.ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  verify_request_value_policy? : ((String) -> String?)? = None,
+  verify_request_value_policy~ : ((String) -> String?)? = None,
 ) -> Result[Unit, NativeClientSubmittedPreparationIssue] {
   let program_limits = match
     @local.check_request_retained_submitted_intent(
@@ -220,39 +218,29 @@ pub fn[I] check_native_client_submitted_request_input(
     // Retain the same funded subject inventory through every Host callback.
     // An explicit decline still consumes its own original index. Core's
     // binder observes reentry/currentness before admitting that exact answer.
-    let count = match
-      @local.prepare_request_computation_policy_subjects(
-        owner,
-        input,
-        environment,
-        program_limits.checking.compilation,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Request(issue))
+    let count = @local.prepare_request_computation_policy_subjects(
+      owner,
+      input,
+      environment,
+      program_limits.checking.compilation,
+    ) catch {
+      issue => return Err(Request(issue))
     }
     for index in 0..<count {
-      let subject = match
-        @local.request_computation_policy_subject(
-          owner, input, environment, index,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Request(issue))
+      let subject = @local.request_computation_policy_subject(
+        owner, input, environment, index,
+      ) catch {
+        issue => return Err(Request(issue))
       }
       let policy = verify(subject)
-      match
-        @local.bind_request_computation_policy_subject(
-          owner, input, environment, index, policy,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(Request(issue))
+      @local.bind_request_computation_policy_subject(
+        owner, input, environment, index, policy,
+      ) catch {
+        issue => return Err(Request(issue))
       }
     }
-    match
-      @local.finish_request_computation_policy_subjects(
-        owner, input, environment,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(Request(issue))
+    @local.finish_request_computation_policy_subjects(owner, input, environment) catch {
+      issue => return Err(Request(issue))
     }
   }
   Ok(())

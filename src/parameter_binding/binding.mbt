@@ -14,7 +14,7 @@ pub fn read_declarations(
 pub fn observe_declarations(
   root : @decode.Cursor?,
   limits : DeclarationLimits,
-) -> (Result[Declarations, Issue], Int, Int) {
+) -> (Result[Declarations, Issue], Int32, Int32) {
   // Ordinary synchronous callers drive the same reader to completion.
   let (preflight, nodes, text) = preflight_declaration_read(root, limits)
   let result = match preflight {
@@ -28,7 +28,7 @@ pub fn observe_declarations(
 fn finish_declaration_read_owned(
   root : @decode.Cursor?,
   limits : DeclarationLimits,
-  usage : (Int, Int),
+  usage : (Int32, Int32),
 ) -> Result[Declarations, Issue] {
   // Ordinary and funded consumers drive the SAME original semantic reader.
   // This local holder does not escape a synchronous ordinary read.

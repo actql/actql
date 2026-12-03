@@ -2,9 +2,9 @@
 priv enum OpenAIProjectionPhase {
   Schema(@encode.Writer, @contract.CheckedEmission)
   InputStart(String)
-  InputRole(String, @encode.Writer, Int)
-  InputKey(String, @encode.Writer, Int, @encode.OrderedKeyEmitCursor)
-  InputValue(String, @encode.Writer, Int, @admitted.WireEmitCursor)
+  InputRole(String, @encode.Writer, Int32)
+  InputKey(String, @encode.Writer, Int32, @encode.OrderedKeyEmitCursor)
+  InputValue(String, @encode.Writer, Int32, @admitted.WireEmitCursor)
   Ready((String, String, String, String, String, String, String))
   Failed(OpenAIChatProjectionIssue)
   Retired
@@ -16,12 +16,12 @@ priv enum OpenAIProjectionPhase {
 struct OpenAIChatProjection {
   mut request : ModelRequest?
   mut instructions : String?
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_frames : Int
-  max_work : Int
-  mut work : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_frames : Int32
+  max_work : Int32
+  mut work : Int32
   mut phase : OpenAIProjectionPhase
 }
 
@@ -29,11 +29,11 @@ struct OpenAIChatProjection {
 pub fn start_openai_chat_projection(
   provider : AdmittedModelProvider,
   request : ModelRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_frames : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_frames : Int32,
+  max_work : Int32,
 ) -> Result[OpenAIChatProjection, OpenAIChatProjectionIssue] {
   let task = @environment.model_execution_task(provider.execution)
   if !physical_equal(task, request.task) ||
@@ -124,7 +124,7 @@ fn openai_projection_fail(
 }
 
 ///|
-pub fn openai_chat_projection_work(cursor : OpenAIChatProjection) -> Int {
+pub fn openai_chat_projection_work(cursor : OpenAIChatProjection) -> Int32 {
   cursor.work
 }
 

@@ -2,7 +2,7 @@
 test "Effect resume delivery preserves original report Resolution and claim" {
   let (report, auth, reviewers, verified_wire, fixed) = effect_resume_fixture()
   let resolution = @checkpoint.admit_attested_effect_resolution(
-      remote_effect_checkpoint_report_checkpoint(report),
+      @remote_site_protocol.remote_effect_checkpoint_report_checkpoint(report),
       verified_wire,
       auth,
       reviewers,
@@ -12,23 +12,35 @@ test "Effect resume delivery preserves original report Resolution and claim" {
     claimant: "original-coordinator",
     generation: 1L,
   }
-  let prepared = prepare_remote_effect_resume_delivery(
+  let prepared = @remote_site_protocol.prepare_remote_effect_resume_delivery(
     report,
     resolution,
     claim,
     review_limits(),
   ).unwrap()
-  assert_eq(remote_effect_resume_delivery_json(prepared), fixed)
-  let admitted = admit_remote_effect_resume_delivery_json(
+  assert_eq(
+    @remote_site_protocol.remote_effect_resume_delivery_json(prepared),
+    fixed,
+  )
+  let admitted = @remote_site_protocol.admit_remote_effect_resume_delivery_json(
     fixed,
     report,
     auth,
     reviewers,
     review_limits(),
   ).unwrap()
-  assert_eq(remote_effect_resume_delivery_resolution(admitted), resolution)
-  assert_eq(remote_effect_resume_delivery_claim(admitted), claim)
-  assert_eq(remote_effect_resume_delivery_json(admitted), fixed)
+  assert_eq(
+    @remote_site_protocol.remote_effect_resume_delivery_resolution(admitted),
+    resolution,
+  )
+  assert_eq(
+    @remote_site_protocol.remote_effect_resume_delivery_claim(admitted),
+    claim,
+  )
+  assert_eq(
+    @remote_site_protocol.remote_effect_resume_delivery_json(admitted),
+    fixed,
+  )
 }
 
 ///|
@@ -43,7 +55,7 @@ test "Effect resume delivery rejects substituted identities and alternate wire" 
       new="\"" + field + "\":\"foreign-",
     )
     assert_true(
-      admit_remote_effect_resume_delivery_json(
+      @remote_site_protocol.admit_remote_effect_resume_delivery_json(
         wire,
         report,
         auth,
@@ -76,7 +88,7 @@ test "Effect resume delivery rejects substituted identities and alternate wire" 
       ),
     ] {
     assert_true(
-      admit_remote_effect_resume_delivery_json(
+      @remote_site_protocol.admit_remote_effect_resume_delivery_json(
         wire,
         report,
         auth,
@@ -87,7 +99,7 @@ test "Effect resume delivery rejects substituted identities and alternate wire" 
     )
   }
   assert_true(
-    admit_remote_effect_resume_delivery_json(
+    @remote_site_protocol.admit_remote_effect_resume_delivery_json(
       fixed,
       report,
       { ..auth, reviewer_id: "another-reviewer", },
@@ -97,7 +109,7 @@ test "Effect resume delivery rejects substituted identities and alternate wire" 
     is Err(InvalidDispatch),
   )
   assert_true(
-    admit_remote_effect_resume_delivery_json(
+    @remote_site_protocol.admit_remote_effect_resume_delivery_json(
       fixed,
       report,
       auth,
@@ -112,7 +124,7 @@ test "Effect resume delivery rejects substituted identities and alternate wire" 
 test "Effect resume delivery rejects invalid claim and bounded body" {
   let (report, auth, reviewers, verified_wire, fixed) = effect_resume_fixture()
   let resolution = @checkpoint.admit_attested_effect_resolution(
-      remote_effect_checkpoint_report_checkpoint(report),
+      @remote_site_protocol.remote_effect_checkpoint_report_checkpoint(report),
       verified_wire,
       auth,
       reviewers,
@@ -126,7 +138,7 @@ test "Effect resume delivery rejects invalid claim and bounded body" {
   ]
   for claim in invalid {
     assert_true(
-      prepare_remote_effect_resume_delivery(
+      @remote_site_protocol.prepare_remote_effect_resume_delivery(
         report,
         resolution,
         claim,
@@ -137,7 +149,7 @@ test "Effect resume delivery rejects invalid claim and bounded body" {
   }
   let bounded = { ..review_limits(), max_wire_bytes: 1, }
   assert_true(
-    admit_remote_effect_resume_delivery_json(
+    @remote_site_protocol.admit_remote_effect_resume_delivery_json(
       fixed, report, auth, reviewers, bounded,
     )
     is Err(InvalidDispatch),

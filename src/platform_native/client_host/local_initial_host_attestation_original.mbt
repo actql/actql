@@ -5,8 +5,8 @@ fn NativeLocalHostConnection::check_initial_host_attestation_grant_original_lock
   self : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
   expected_run : String,
-  capture? : NativeLocalJournalCapture? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard original.grant is SigningGrant(grant) &&
     original.initial_issue is Some(_) else {
@@ -36,8 +36,8 @@ fn NativeLocalHostConnection::check_initial_host_attestation_grant_original_lock
 fn NativeLocalHostConnection::check_initial_host_attestation_grant_after_submission_locked(
   self : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
-  capture? : NativeLocalJournalCapture? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard original.grant is SigningGrant(grant) &&
     original.initial_issue is Some(_) else {
@@ -213,7 +213,7 @@ fn local_initial_host_prepared_body(
 fn local_initial_host_prepared_locked(
   host : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   if !host.journal.transaction_active || host.journal.fenced {
     return Err(Fenced)

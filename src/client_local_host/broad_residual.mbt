@@ -9,7 +9,7 @@ struct ClientBroadResidual {
 ///|
 pub fn prepare_client_broad_residual(
   run : @duckdb_host.BroadHostRun,
-  max_name_bytes : Int,
+  max_name_bytes : Int32,
 ) -> Result[ClientBroadResidual, ClientQueryResidualIssue] {
   let (query, receipt, live, guards, limits) = match
     @duckdb_host.prepare_broad_host_residual_input(run) {

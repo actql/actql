@@ -7,14 +7,14 @@ struct NativeScan {
   sql : String
   input_schema : @schema.Schema
   output_schema : @schema.Schema
-  predicate_column : Int
+  predicate_column : Int32
 }
 
 ///|
 pub fn prepare_native_scan(
   query : NativeQuery,
-  max_columns : Int,
-  max_sql_bytes : Int,
+  max_columns : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[NativeScan, NativeQueryIssue] {
   if max_columns < 0 || max_sql_bytes < 0 {
     return Err(InvalidLimits)
@@ -57,8 +57,8 @@ fn compile_scan_sql(
   schema : @schema.Schema,
   database_schema : String,
   table : String,
-  max_columns : Int,
-  max_sql_bytes : Int,
+  max_columns : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[String, NativeQueryIssue] {
   if max_columns < 0 || max_sql_bytes < 0 {
     return Err(InvalidLimits)
@@ -113,7 +113,7 @@ pub fn native_scan_metadata_sql(_scan : NativeScan) -> String {
 ///|
 pub fn native_scan_metadata_parameter(
   scan : NativeScan,
-  index : Int,
+  index : Int32,
 ) -> PhysicalParameter? {
   let value = match index {
     0 => scan.query.database_schema
@@ -129,7 +129,7 @@ pub fn prepare_scan_validation_receiver(
   scan : NativeScan,
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> Result[PhysicalResult, PhysicalResultIssue] {
   prepare_physical_result(scan.input_schema, fields, limits, max_metadata_work)
 }
@@ -139,7 +139,7 @@ pub fn prepare_scan_output_receiver(
   scan : NativeScan,
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> Result[PhysicalResult, PhysicalResultIssue] {
   prepare_physical_result(scan.output_schema, fields, limits, max_metadata_work)
 }

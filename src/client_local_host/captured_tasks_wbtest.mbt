@@ -42,10 +42,10 @@ fn captured_tasks_requirements(
 
 ///|
 fn captured_tasks_fixture(
-  original? : @publication_host.PreparedClientProgram? = None,
-  copied_source? : Bool = false,
-  foreign_ledger? : Bool = false,
-  simultaneous? : Bool = false,
+  original~ : @publication_host.PreparedClientProgram? = None,
+  copied_source~ : Bool = false,
+  foreign_ledger~ : Bool = false,
+  simultaneous~ : Bool = false,
 ) -> CapturedTasksFixture raise {
   let prepared = original.unwrap_or_else(captured_tasks_prepared)
   let requirements = captured_tasks_requirements(prepared).unwrap()

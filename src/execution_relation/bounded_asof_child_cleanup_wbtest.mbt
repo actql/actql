@@ -1,7 +1,7 @@
 ///|
 fn check_bounded_asof_child_cleanup(
   output_sort : Bool,
-  fail_budget? : Bool = false,
+  fail_budget~ : Bool = false,
 ) -> Unit raise {
   let prefix = "x".repeat(400)
   // Equal clocks make OutputSort compare real source identities too.

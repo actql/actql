@@ -5,7 +5,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
   self : Self,
   run : @local_values.ClientInstalledManagedRun,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
+  max_bytes : Int32,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
 ) -> Unit raise ClientStop {
   guard self.proposals is None &&
@@ -391,9 +391,9 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
       construction
       .prepare_body_result(
         native_mock_effect_dependency_body_capacity(
-          Int::max(1, bytes),
-          Int::max(1, nodes),
-          Int::max(1, depth),
+          Int32::max(1, bytes),
+          Int32::max(1, nodes),
+          Int32::max(1, depth),
         ),
       )
       .native_effect_proposal_with_cause(report)
@@ -513,8 +513,8 @@ fn prepare_direct_mock_effect_result_import(
   held : LocalNativeMockEffectProposals,
   prepared : @run_host.PreparedClientEffectComputation,
   imported : @strategy.CapturedEffectResultImport,
-  unit : Int,
-  max_work : Int,
+  unit : Int32,
+  max_work : Int32,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
 ) -> @run_host.ClientEffectImportedEvidence raise ClientStop {
   guard held.construction is Some(construction) &&

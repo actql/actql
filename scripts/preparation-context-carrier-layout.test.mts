@@ -5,10 +5,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 type Site = {path: string; sites: number; payload_slots_upper: number;
-  live_multiplier: number; max_slots: number};
-const inventory: {rows: Site[]; sites: number; payload_slots_upper: number}=JSON.parse(readFileSync(path.join(root,'scripts/fixtures/closed-values-context-carrier-sites.json'),'utf8'));
+  source_payload_slots: number; live_multiplier: number; max_slots: number};
+const inventory: {rows: Site[]; sites: number; payload_slots_upper: number;
+  source_payload_slots: number}=JSON.parse(readFileSync(path.join(root,'scripts/fixtures/closed-values-context-carrier-sites.json'),'utf8'));
 function carrierArities(source: string){
- source=source.replace(/\/\/[^\n]*|"(?:\\.|[^"\\])*"/g,'');
+ source=source.replace(/\/\/[^\n]*|"(?:\\.|[^"\\])*"/g,'').replace(/,\s*\)/gu,')');
  const stack: number[]=[],arities: number[]=[];
  for(const char of source){
   if(char==='(')stack.push(1);
@@ -18,18 +19,38 @@ function carrierArities(source: string){
  assert.equal(stack.length,0);
  return arities;
 }
+function assertCarrierShape(source: string, row: Pick<Site, 'path' | 'sites' | 'source_payload_slots'>) {
+ const arities = carrierArities(source);
+ assert.equal(arities.length, row.sites, row.path);
+ assert.equal(arities.reduce((sum, arity) => sum + arity, 0), row.source_payload_slots, row.path);
+}
 test('fixed acyclic scaffold carrier source inventory remains matched',()=>{
- let total=0,slots=0;
- for(const row of inventory.rows){
-  const arities=carrierArities(readFileSync(path.join(root,row.path),'utf8'));
-  assert.equal(arities.length,row.sites,row.path);
-  assert.equal(arities.reduce((a,b)=>a+b,0),row.payload_slots_upper,row.path);
-  total+=row.sites*row.live_multiplier;slots+=row.payload_slots_upper*row.live_multiplier;
+ let weightedSites = 0;
+ let fundedSlots = 0;
+ let sourceSlots = 0;
+ for (const row of inventory.rows) {
+  assertCarrierShape(readFileSync(path.join(root, row.path), 'utf8'), row);
+  // Keep the reviewed funding upper while checking the exact syntax with
+  // optional trailing commas ignored.
+  assert(row.source_payload_slots <= row.payload_slots_upper, row.path);
+  weightedSites += row.sites * row.live_multiplier;
+  fundedSlots += row.payload_slots_upper * row.live_multiplier;
+  sourceSlots += row.source_payload_slots * row.live_multiplier;
  }
  const helper=readFileSync(path.join(root,'src/program_check/closed_values_local_owner_layout.mbt'),'utf8');
- assert.ok(helper.includes(`let sites = ${total}L`));
- assert.ok(helper.includes(`let payload_slots = ${slots}L`));
- assert.equal(total,inventory.sites);assert.equal(slots,inventory.payload_slots_upper);
+ assert.ok(helper.includes(`let sites = ${weightedSites}L`));
+ assert.ok(helper.includes(`let payload_slots = ${fundedSlots}L`));
+ assert.equal(weightedSites, inventory.sites);
+ assert.equal(fundedSlots, inventory.payload_slots_upper);
+ assert.equal(sourceSlots, inventory.source_payload_slots);
+});
+
+test('a trailing comma preserves carrier arity and an extra argument is refused', () => {
+ const row = {path: 'two-argument carrier', sites: 1, source_payload_slots: 2};
+ assertCarrierShape('carry(left, right)', row);
+ assertCarrierShape('carry(left, right,\n)', row);
+ assert.throws(() => assertCarrierShape('carry(left, right, extra,)', row),
+   {code: 'ERR_ASSERTION', actual: 3, expected: 2});
 });
 
 test('exact Timestamp comparison adds one conservative site and two payload slots',()=>{

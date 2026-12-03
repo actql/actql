@@ -1,5 +1,5 @@
 ///|
-fn client_journal_read_stamp_word(word : Double) -> UInt? {
+fn client_journal_read_stamp_word(word : Double) -> UInt32? {
   guard word >= 0.0 && word <= 4294967295.0 else { return None }
   let integer = word.to_uint()
   if integer.to_double() == word {

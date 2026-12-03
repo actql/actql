@@ -4,11 +4,12 @@
 pub(all) struct ModelMockAnswerLimits {
   document : @environment.Limits
   values : @admitted.Limits
-  max_entries : Int
-  max_work : Int
+  max_entries : Int32
+  max_work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelMockAnswerIssue {
   InvalidLimits
   BodyLimit
@@ -19,7 +20,7 @@ pub(all) enum ModelMockAnswerIssue {
   OutputValue
   ForeignOriginal
   Retired
-} derive(Eq, Debug)
+}
 
 ///|
 /// No public constructor, Provider selector or canonical identity is issued.
@@ -31,17 +32,17 @@ struct ModelMockAnswers {
   mut document : @decode.Cursor?
   mut fallback : @admitted.CheckedValue?
   entries : Array[(String, @admitted.CheckedValue)]
-  work : Int
-  nodes : Int
-  text : Int
+  work : Int32
+  nodes : Int32
+  text : Int32
 }
 
 ///|
 priv struct MockAnswerBudget {
-  mut remaining : Int
-  mut nodes : Int
-  mut text : Int
-  depth : Int
+  mut remaining : Int32
+  mut nodes : Int32
+  mut text : Int32
+  depth : Int32
 }
 
 ///|
@@ -52,7 +53,7 @@ priv suberror MockAnswerStop {
 ///|
 fn mock_answer_charge(
   b : MockAnswerBudget,
-  amount : Int,
+  amount : Int32,
 ) -> Unit raise MockAnswerStop {
   if amount < 0 || amount > b.remaining {
     raise MockAnswerStop(WorkLimit)
@@ -64,7 +65,7 @@ fn mock_answer_charge(
 fn mock_answer_object(
   cursor : @decode.Cursor,
   names : Array[String],
-  max_members : Int,
+  max_members : Int32,
   b : MockAnswerBudget,
 ) -> @decode.ObjectView raise MockAnswerStop {
   guard @decode.object_length(cursor) is Some(count) else {
@@ -277,7 +278,7 @@ pub fn model_mock_answer_default(
 pub fn model_mock_answer_count(
   original : ModelMockAnswers,
   task : @environment.PublicModelTaskDeclaration,
-) -> Result[Int, ModelMockAnswerIssue] {
+) -> Result[Int32, ModelMockAnswerIssue] {
   original.require_original(task).map(_ => original.entries.length())
 }
 
@@ -285,13 +286,15 @@ pub fn model_mock_answer_count(
 pub fn model_mock_answer_at(
   original : ModelMockAnswers,
   task : @environment.PublicModelTaskDeclaration,
-  index : Int,
+  index : Int32,
 ) -> Result[(String, @admitted.CheckedValue)?, ModelMockAnswerIssue] {
   original.require_original(task).map(_ => original.entries.get(index))
 }
 
 ///|
-pub fn model_mock_answer_usage(original : ModelMockAnswers) -> (Int, Int, Int) {
+pub fn model_mock_answer_usage(
+  original : ModelMockAnswers,
+) -> (Int32, Int32, Int32) {
   (original.work, original.nodes, original.text)
 }
 

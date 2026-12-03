@@ -37,10 +37,10 @@ test "selection encoder matches independent identity corpus original preimage" {
 
 ///|
 fn target_selection_fixture(
-  published? : Bool = true,
-  target_alias? : String = "account",
-  owner_cid? : String = "sha256:" + "9".repeat(64),
-  normalized? : Bool = false,
+  published~ : Bool = true,
+  target_alias~ : String = "account",
+  owner_cid~ : String = "sha256:" + "9".repeat(64),
+  normalized~ : Bool = false,
 ) -> (
   PreparedClientEffectComputation,
   ClientEffectAllowedRun,

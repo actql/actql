@@ -123,7 +123,7 @@ fn join_requires_group_scope(query : @query.Query) -> Bool {
         | Drop(_)
         | Rename(_)
         | Distinct
-        | Nearest(_)
+        | Nearest(_),
       ) {
       return true
     }
@@ -209,7 +209,7 @@ fn validate_join_using_names(part : @query.JoinPart) -> Unit raise Abort {
 // arithmetic, signs, casts and property evaluation remain unsupported keys.
 fn join_key_reference(
   expression : @query.Expression,
-  index : Int,
+  index : Int32,
 ) -> Array[@query.NamePart]? {
   let mut current = index
   while @query.expression_node(expression, current).unwrap().kind
@@ -435,23 +435,23 @@ fn compile_join_chain_steps(
   limits : Limits,
   reserved : Array[String],
   retained : Array[RetainedResult]?,
-  initial_scope? : JoinChainScope? = None,
-  right_scopes? : Array[JoinChainScope?] = [],
-  preserved_scope? : Array[JoinChainScope]? = None,
-  parameter_declarations? : @parameters.Declarations? = None,
-  prefix_steps? : Array[@builder.Node] = [],
-  prefix_context? : Context? = None,
-  nearest_inputs? : Array[Input] = [],
-  nearest_vectors? : Array[(String, @carrier.Vectors)] = [],
-  positional_set_output? : Bool = false,
-  output_columns? : Array[Array[ResultColumn]]? = None,
-  checked_infer_prefix? : ((
+  initial_scope~ : JoinChainScope? = None,
+  right_scopes~ : Array[JoinChainScope?] = [],
+  preserved_scope~ : Array[JoinChainScope]? = None,
+  parameter_declarations~ : @parameters.Declarations? = None,
+  prefix_steps~ : Array[@builder.Node] = [],
+  prefix_context~ : Context? = None,
+  nearest_inputs~ : Array[Input] = [],
+  nearest_vectors~ : Array[(String, @carrier.Vectors)] = [],
+  positional_set_output~ : Bool = false,
+  output_columns~ : Array[Array[ResultColumn]]? = None,
+  checked_infer_prefix~ : ((
     Array[@builder.Node],
     String,
     InferInputLabels,
     Array[(String, String)],
   ) -> InferPrefixProjection raise Abort)? = None,
-  checked_nearest_prefix? : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
+  checked_nearest_prefix~ : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
 ) -> (Array[@builder.Node], Array[String], String) raise Abort {
   if inputs.length() != @query.join_part_count(query) + 1 ||
     (

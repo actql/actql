@@ -4,7 +4,7 @@
 // durable Debug admission or whole-process backing for the new hook metadata.
 fn boundary_test_start(
   host : LocalComputeHost,
-) -> @managed.LocalManagedDispatchOperations[Int] {
+) -> @managed.LocalManagedDispatchOperations[Int32] {
   let current = account(Allow)
   start_local_compute_task(
     host,
@@ -21,7 +21,7 @@ fn boundary_test_start(
 
 ///|
 fn boundary_test_finish(
-  operations : @managed.LocalManagedDispatchOperations[Int],
+  operations : @managed.LocalManagedDispatchOperations[Int32],
   available : Ref[Bool],
 ) -> Unit raise {
   let mut finished = false
@@ -53,10 +53,10 @@ fn boundary_test_finish(
 ///|
 fn boundary_test_close(
   host : LocalComputeHost,
-  operations : @managed.LocalManagedDispatchOperations[Int],
+  operations : @managed.LocalManagedDispatchOperations[Int32],
   available : Ref[Bool],
-  settle_stopped? : Bool = false,
-  boundary_reads? : Array[@strategy.CapturedTaskBoundary] = [],
+  settle_stopped~ : Bool = false,
+  boundary_reads~ : Array[@strategy.CapturedTaskBoundary] = [],
 ) -> Unit raise {
   let run = local_compute_run(host)
   available.val = false

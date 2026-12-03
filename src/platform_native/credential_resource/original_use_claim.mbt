@@ -10,8 +10,8 @@ fn claim_original_owned_credential_use(
   trusted_now_ms : Int64,
   revoked : Bool,
   scope : NativeOwnedCredentialScope,
-  max_uses : Int,
-  caller_transaction? : Bool = false,
+  max_uses : Int32,
+  caller_transaction~ : Bool = false,
 ) -> Result[NativeOwnedCredentialUse, NativeCredentialResourceIssue] {
   let grant_cid = owned_credential_grant_cid(grant)
   let claimed = if caller_transaction {

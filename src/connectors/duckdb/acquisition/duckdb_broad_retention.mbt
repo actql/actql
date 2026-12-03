@@ -55,7 +55,7 @@ pub fn duckdb_broad_retention_matches(
 ///|
 pub fn duckdb_broad_retention_usage(
   retained : DuckDBBroadRetention,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (
     retained.measured.received_bytes,
     retained.measured.retained_bytes,

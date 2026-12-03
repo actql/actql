@@ -2,8 +2,8 @@
 // Physical paths live only in Site preparation. The Program fixture retains
 // the logical crm/main/r Source and its independently authored filter/select.
 fn resident_native_source_setup(
-  nullable? : Bool = false,
-  evidence_members? : Bool = false,
+  nullable~ : Bool = false,
+  evidence_members~ : Bool = false,
 ) -> (
   @strategy.CheckedDAG,
   @acquisition_host.NativeHostConfiguration,

@@ -3,24 +3,24 @@
 /// They provide values, never claimed measurements or admission evidence.
 /// No Resource/current/permission operation is available through this view.
 pub(all) struct JsonDataReader[T] {
-  kind : (T) -> Int
+  kind : (T) -> Int32
   boolean : (T) -> Bool
   number_text : (T) -> String
   text : (T) -> String
   keys : (T) -> FixedArray[String]
-  length : (T) -> Int
+  length : (T) -> Int32
   field : (T, String) -> T
 }
 
 ///|
 priv enum NativeJsonFrame[T] {
-  NativeArray(T, Int, Array[Node])
+  NativeArray(T, Int32, Array[Node])
   NativeObject(
     T,
     FixedArray[String],
     Array[Field],
     @shape.KeyAdmission,
-    Ref[(String, Span)?]
+    Ref[(String, Span)?],
   )
 }
 
@@ -82,10 +82,10 @@ pub fn[T] admit_captured_json(
   input : T,
   reader : JsonDataReader[T],
   limits : ParseLimits,
-  program_keys? : Bool = false,
-  normalize_keys? : Bool = false,
-  source_path? : String = "<snapshot>",
-  max_key_units_out? : Ref[Int]? = None,
+  program_keys~ : Bool = false,
+  normalize_keys~ : Bool = false,
+  source_path~ : String = "<snapshot>",
+  max_key_units_out~ : Ref[Int32]? = None,
 ) -> Result[ParsedSource, ParseError] {
   if max_key_units_out is Some(observed) {
     observed.val = 0
@@ -112,7 +112,12 @@ pub fn[T] admit_captured_json(
   let mut key_offset = 0L
   let mut key_column = 1L
   fn failure(issue : ParseIssue) -> Result[ParsedSource, ParseError] {
-    Err({ issue, source_path, location: Unavailable, path: Some(path.copy()), })
+    Err({
+      issue,
+      source_path,
+      location: Unavailable,
+      path: Some(FixedArray::from_array(path)),
+    })
   }
   while true {
     if completed is None {
@@ -125,7 +130,7 @@ pub fn[T] admit_captured_json(
         if frames.length() >= limits.max_depth {
           return failure(DepthLimit)
         }
-        deepest = Int::max(deepest, frames.length() + 1)
+        deepest = Int32::max(deepest, frames.length() + 1)
       }
       let value : Value = match kind {
         0 => {
@@ -264,7 +269,7 @@ pub fn[T] admit_captured_json(
         } else {
           let raw = keys[fields.length()]
           if max_key_units_out is Some(observed) {
-            observed.val = Int::max(observed.val, raw.length())
+            observed.val = Int32::max(observed.val, raw.length())
           }
           guard native_json_string_shape(raw) is Some((size, columns)) else {
             return failure(InvalidUnicodeEscape)

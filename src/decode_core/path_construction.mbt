@@ -27,7 +27,7 @@ pub fn cursor_path_construction_extent(
 ///|
 /// Exact original ancestry without constructing path variants or arrays.
 /// Work counts actual parent-record visits, not validation or processCPU.
-pub fn observe_cursor_path_depth(cursor : Cursor) -> (Int, Int64) {
+pub fn observe_cursor_path_depth(cursor : Cursor) -> (Int32, Int64) {
   let mut index = cursor.index
   let mut depth = 0
   let mut work = 0L

@@ -19,7 +19,7 @@ struct NativeRunStateCandidate {
 /// Original selected service limits only, never currentness or a Read grant.
 pub fn NativePreparedCapturedRunPublication::run_state_construction_limits(
   self : NativePreparedCapturedRunPublication,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (self.service.max_wire_bytes, self.service.max_nodes, self.service.max_depth)
 }
 
@@ -94,9 +94,9 @@ pub fn NativeRunStateCandidate::projection_materials(
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
     String,
-    Int,
-    Int,
-    Int,
+    Int32,
+    Int32,
+    Int32,
   ),
   NativeRunStateCandidateIssue,
 ] {
@@ -263,9 +263,9 @@ pub fn NativeRunStateCandidate::require_original_store_current(
 ///|
 fn advance_native_state_validation(
   preparation : @publication.PublicationCommitPreparation,
-  quantum : Int,
-  max_rounds : Int,
-  owner? : @local.ClientProgramValidation? = None,
+  quantum : Int32,
+  max_rounds : Int32,
+  owner~ : @local.ClientProgramValidation? = None,
 ) -> Result[Unit, NativeRunStateCandidateIssue] {
   for _ in 0..<max_rounds {
     let progress = match owner {
@@ -293,10 +293,10 @@ fn advance_native_state_validation(
 fn advance_native_observed_state_validation(
   preparation : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
-  quantum : Int,
-  max_rounds : Int,
-  owner? : @local.ClientProgramValidation? = None,
-  read_fence? : (() -> Result[Unit, NativeRunStateCandidateIssue])? = None,
+  quantum : Int32,
+  max_rounds : Int32,
+  owner~ : @local.ClientProgramValidation? = None,
+  read_fence~ : (() -> Result[Unit, NativeRunStateCandidateIssue])? = None,
 ) -> Result[Unit, NativeRunStateCandidateIssue] {
   for _ in 0..<max_rounds {
     if read_fence is Some(fence) {
@@ -395,9 +395,9 @@ fn NativePreparedCapturedRunPublication::run_state_observation_inputs(
 pub fn NativePreparedCapturedRunPublication::prepare_run_state_candidate(
   self : NativePreparedCapturedRunPublication,
   observed_at : String,
-  max_workspace : Int,
-  quantum : Int,
-  max_rounds : Int,
+  max_workspace : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
 ) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue] {
   if max_workspace < 1 || quantum < 1 || max_rounds < 1 {
     return Err(InvalidLimits)
@@ -502,9 +502,9 @@ pub fn NativePreparedCapturedRunPublication::prepare_run_state_candidate(
 pub fn[T, E] NativePreparedCapturedRunPublication::with_run_state_candidate_in_read(
   self : NativePreparedCapturedRunPublication,
   observed_at : String,
-  max_workspace : Int,
-  quantum : Int,
-  max_rounds : Int,
+  max_workspace : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
   fund_read : (@local.ClientProgramValidationReadDemand) -> Result[
     Unit,
     @local.ClientProgramValidationIssue,
@@ -608,9 +608,9 @@ fn NativePreparedCapturedRunPublication::candidate_from_validated_metadata(
   stored_attempt : @publication.PublicationContract,
   index : @publication.PublicationContract,
   observed_at : String,
-  quantum : Int,
-  max_rounds : Int,
-  read_fence? : (() -> Result[Unit, NativeRunStateCandidateIssue])? = None,
+  quantum : Int32,
+  max_rounds : Int32,
+  read_fence~ : (() -> Result[Unit, NativeRunStateCandidateIssue])? = None,
 ) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue] {
   if read_fence is Some(fence) {
     match fence() {
@@ -689,8 +689,8 @@ fn NativePreparedCapturedRunPublication::finish_observed_run_state(
   stored_attempt : @publication.PublicationContract,
   index : @publication.PublicationContract,
   observed_at : String,
-  owner? : @local.ClientProgramValidation? = None,
-  read_fence? : (() -> Result[Unit, NativeRunStateCandidateIssue])? = None,
+  owner~ : @local.ClientProgramValidation? = None,
+  read_fence~ : (() -> Result[Unit, NativeRunStateCandidateIssue])? = None,
 ) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue] {
   match validation.finish_observed_commit(view) {
     Ok(_) => ()

@@ -11,8 +11,8 @@ priv struct NativeLocalSavedAccountOriginal {
 #borrow(destination)
 extern "C" fn native_effective_account_name(
   destination : Bytes,
-  capacity : Int,
-) -> Int = "actql_native_client_effective_account_name"
+  capacity : Int32,
+) -> Int32 = "actql_native_client_effective_account_name"
 
 ///|
 fn open_native_local_saved_account(

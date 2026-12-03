@@ -35,11 +35,11 @@ fn request_effect_bridge_fixture() -> (
     environment,
     publication,
     None,
-  ).unwrap()
+  ).0.unwrap()
   assert_eq(
     client_program_finish_request_computation(
       parent, receipt, environment, publication,
-    ).unwrap(),
+    ).0.unwrap(),
     "effectful",
   )
   let holder = client_program_borrow_request_effect_plan_input(
@@ -104,7 +104,7 @@ test "checked static Effect Explanation bridge reads the original Request and it
       10000,
       [],
       false,
-    )
+    ).0
     is Err(Projection(Preparation(ForeignOriginal))),
   )
   {
@@ -117,7 +117,7 @@ test "checked static Effect Explanation bridge reads the original Request and it
       10000,
       [],
       true,
-    ).unwrap()
+    ).0.unwrap()
     let parse = (name, wire) => {
       @publication.parse_interactive_run_control_shape(
         name, wire, 65536, 8192, 64,

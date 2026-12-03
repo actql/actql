@@ -2,7 +2,7 @@
 fn metered_managed_scratch_stream(
   output : AdmittedOutput,
   growth : WorkspaceGrowth,
-  count : Int,
+  count : Int32,
 ) -> ManagedOutputValues raise {
   let stream = prepare_managed_output_values(
     output.owner,
@@ -144,7 +144,7 @@ test "managed packed scratch facts refuse capacity before allocation and retain 
 test "nested schema scratch keeps one actual reservation and mandatory first refusal" {
   let owner = managed_nested_reference_owner()
   let output = prepare_admitted_output(owner, Step(0), 1, stream_value_limits()).unwrap()
-  let pending_extents : Array[Int] = []
+  let pending_extents : Array[Int32] = []
   assert_eq(
     managed_schema_reference_free(
       output.buffer.schema,

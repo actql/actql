@@ -6,7 +6,7 @@
 // path, Source, credential or opaque original is formatted or inspected.
 fn command_read_domain_cause(
   issue : @initial_bootstrap.NativeBackedExecutionIssue,
-  read_kind? : Bool = false,
+  read_kind~ : Bool = false,
 ) -> String {
   match issue {
     Bootstrap(cause) =>
@@ -130,7 +130,7 @@ fn command_read_domain_cause(
 fn command_read_domain_resource_cause(
   issue : @initial_resources.LedgerIssue,
   bootstrap : Bool,
-  read_kind? : Bool = false,
+  read_kind~ : Bool = false,
 ) -> String {
   match issue {
     InvalidLimits =>

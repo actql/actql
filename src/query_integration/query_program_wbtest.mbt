@@ -3,8 +3,8 @@
 // main test constructor. This fixture assembles source identity through public
 // components; it does not invoke the final CheckedProgram entry.
 fn query_program_fixture(
-  id? : String = "p",
-  supplied? : String = "{\"minimum\":1}",
+  id~ : String = "p",
+  supplied~ : String = "{\"minimum\":1}",
 ) -> (@context.ProgramSourceIdentity, @query.QuerySequence) raise {
   let text = "{\"version\":\"actql/0.1\",\"id\":\"" +
     id +

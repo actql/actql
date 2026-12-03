@@ -1,9 +1,12 @@
 ///|
 #borrow(path)
-extern "C" fn worker_resource_fixture_open(path : Bytes, flags : Int) -> Int = "open"
+extern "C" fn worker_resource_fixture_open(
+  path : Bytes,
+  flags : Int32,
+) -> Int32 = "open"
 
 ///|
-extern "C" fn worker_resource_fixture_close(fd : Int) -> Int = "close"
+extern "C" fn worker_resource_fixture_close(fd : Int32) -> Int32 = "close"
 
 ///|
 extern "C" fn worker_resource_fixture_page() -> Int64 = "actql_bootstrap_page_bytes"
@@ -18,7 +21,7 @@ fn worker_resource_fixture(
   @arena.InstalledArenaWorkerSelection,
   @arena.InstalledArenaBackingBorrow,
   @arena.InstalledArenaDomain,
-  Int,
+  Int32,
 ) raise {
   let host = worker_provisioning_test_host(label, true)
   let bytes = 64L * worker_resource_fixture_page()
@@ -79,7 +82,7 @@ fn worker_resource_fixture_retire(
   arena : @arena.InstalledArenaHost,
   scope : @arena.InstalledArenaBackingBorrow,
   domain : @arena.InstalledArenaDomain,
-  fd : Int,
+  fd : Int32,
 ) -> Unit raise {
   arena.return_backing_borrow(scope).unwrap()
   // This test has no launched worker or external borrower. Actual scope has

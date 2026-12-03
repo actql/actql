@@ -80,7 +80,7 @@ pub fn client_effect_compilation_infer_original(
 pub fn client_effect_compilation_result_transformation(
   value : ClientEffectCompilation,
   owner : PreparedClientEffectComputation,
-  result : Int,
+  result : Int32,
 ) -> Result[ClientResultTransformation?, ClientEffectCompilationAdmissionIssue] {
   if !physical_equal(value.owner, owner) ||
     @strategy.graph_result_occurrence(value.compiled.owner.graph, result)
@@ -108,15 +108,15 @@ pub fn issue_prepared_client_effect_compilation(
   owner : PreparedClientEffectComputation,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  infer? : ClientInferPlanGraph? = None,
-  infers? : Array[ClientInferPlanGraph] = [],
-  normalization? : ClientEffectNormalization? = None,
-  source_free_policy? : @publication.CapturedEffectDependencyBody? = None,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  infer~ : ClientInferPlanGraph? = None,
+  infers~ : Array[ClientInferPlanGraph] = [],
+  normalization~ : ClientEffectNormalization? = None,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   match normalization {
     Some(original) =>
@@ -158,8 +158,8 @@ pub fn issue_first_local_effect_compilation(
   owner : PreparedClientEffectComputation,
   manifests : ClientCompilationManifests,
   infers : Array[ClientInferPlanGraph],
-  allow_file_mutation? : Bool = false,
-  before_compilation? : ((ClientEffectNormalization) -> Bool)? = None,
+  allow_file_mutation~ : Bool = false,
+  before_compilation~ : ((ClientEffectNormalization) -> Bool)? = None,
 ) -> Result[
   (ClientEffectCompilation, ClientEffectNormalization),
   ClientFirstLocalEffectCompilationIssue,
@@ -212,15 +212,15 @@ fn issue_client_effect_compilation_internal(
   owner : PreparedClientEffectComputation,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   normalization_profile : ClientEffectNormalizationInventory?,
-  infer? : ClientInferPlanGraph? = None,
-  infers? : Array[ClientInferPlanGraph] = [],
-  source_free_policy? : @publication.CapturedEffectDependencyBody? = None,
+  infer~ : ClientInferPlanGraph? = None,
+  infers~ : Array[ClientInferPlanGraph] = [],
+  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   if (infer is Some(_) && !infers.is_empty()) ||
     (source_free_policy is Some(_) && (infer is Some(_) || !infers.is_empty())) {
@@ -386,7 +386,7 @@ fn issue_client_effect_compilation_internal(
       client_effect_normalization_inventory_profile(inventory),
     )
   }
-  let roots : Array[(String, Int)] = []
+  let roots : Array[(String, Int32)] = []
   let plan_cids : Array[(String, String)] = []
   let names : Array[String] = []
   let rules = @stage_results.effect_static_candidate_mapping_rules(
@@ -573,13 +573,13 @@ pub fn admit_prepared_client_effect_compilation(
   compiled_plan_wire : String,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  infer? : ClientInferPlanGraph? = None,
-  source_free_policy? : @publication.CapturedEffectDependencyBody? = None,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  infer~ : ClientInferPlanGraph? = None,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationAdmissionIssue] {
   let issued = match
     issue_prepared_client_effect_compilation(
@@ -728,9 +728,9 @@ pub fn client_effect_allowed_infer_run_with_policy_body(
   value : ClientEffectAllowedRun,
   policy_cid : String?,
   policy_wire : String?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientCompiledRun, ClientCompiledRunIssue] {
   let compilation = value.compilation
   guard client_effect_compilation_infer_originals(compilation) is Some(_) else {
@@ -815,9 +815,9 @@ fn client_effect_allowed_component_run(
 pub fn admit_source_free_result_policy_body(
   cid : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.CapturedEffectDependencyBody, ClientCompiledRunIssue] {
   if wire !=
     "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}" {
@@ -1054,16 +1054,16 @@ fn client_effect_compilation_original_view(
 ///|
 fn client_effect_compilation_original_roots(
   owner : PreparedClientEffectComputation,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Result[
-  (Array[(String, Int)], Array[(String, @stage_results.EffectPlanTerminal)]),
+  (Array[(String, Int32)], Array[(String, @stage_results.EffectPlanTerminal)]),
   ClientEffectCompilationIssue,
 ] {
   let graph = @strategy.checked_effect_computation_graph(owner.graph)
   let units = @checked.unit_count(@strategy.graph_program(graph))
   let headers = @checked.effect_program_static_headers(owner.candidate)
   let count = @syntax.effect_header_count(headers)
-  let roots : Array[(String, Int)] = []
+  let roots : Array[(String, Int32)] = []
   let terminals : Array[(String, @stage_results.EffectPlanTerminal)] = []
   let names : Array[String] = []
   let rules = @stage_results.effect_static_candidate_mapping_rules(

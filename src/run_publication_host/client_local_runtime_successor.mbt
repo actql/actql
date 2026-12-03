@@ -8,11 +8,12 @@ struct ClientLocalRuntimeSuccessorMetadata {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalRuntimeSuccessorIssue {
   InvalidOriginal
   CapacityExceeded
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn local_runtime_successor_keys() -> Array[String] {

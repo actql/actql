@@ -1,12 +1,12 @@
 ///|
 fn exact_unresolved_relation(
-  result : Result[@program.Program, Issue],
+  result : Result[@program.Program, @query_program.Issue],
   expected : Array[(String, Bool)],
 ) -> Bool {
   guard result is Err(issue) && issue is UnresolvedRelation(_) else {
     return false
   }
-  let path = unresolved_relation_reference(issue).unwrap()
+  let path = @query_program.unresolved_relation_reference(issue).unwrap()
   if path.length() != expected.length() {
     return false
   }
@@ -43,12 +43,13 @@ test "unresolved relation witnesses retain the exact selected semantic path" {
       ),
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let issue = match compile(query, fixture_context(), construction_limits()) {
+    let issue = match
+      @query_program.compile(query, fixture_context(), construction_limits()) {
       Err(issue) => issue
       Ok(_) => fail("a missing input must not compile: " + text)
     }
     assert_true(issue is UnresolvedRelation(_), msg=text)
-    let path = unresolved_relation_reference(issue).unwrap()
+    let path = @query_program.unresolved_relation_reference(issue).unwrap()
     assert_eq(path.length(), expected.length(), msg=text)
     for index in 0..<expected.length() {
       assert_eq(path[index].value, expected[index].0, msg=text)
@@ -56,7 +57,7 @@ test "unresolved relation witnesses retain the exact selected semantic path" {
     }
     path.clear()
     assert_eq(
-      unresolved_relation_reference(issue).unwrap().length(),
+      @query_program.unresolved_relation_reference(issue).unwrap().length(),
       expected.length(),
       msg="a returned path must not mutate the retained witness",
     )
@@ -65,14 +66,14 @@ test "unresolved relation witnesses retain the exact selected semantic path" {
 
 ///|
 test "unrelated lowering issues do not invent a named relation witness" {
-  let issues : Array[Issue] = [
+  let issues : Array[@query_program.Issue] = [
     UnknownRelation,
     AmbiguousRelation,
     UnknownColumn,
     InvalidContext,
   ]
   for issue in issues {
-    assert_true(unresolved_relation_reference(issue) is None)
+    assert_true(@query_program.unresolved_relation_reference(issue) is None)
   }
   let unused = @query.parse_query(
     "WITH chosen AS (SELECT id FROM orders) SELECT id FROM missing",
@@ -80,7 +81,7 @@ test "unrelated lowering issues do not invent a named relation witness" {
   ).unwrap()
   assert_true(
     exact_unresolved_relation(
-      compile(unused, fixture_context(), construction_limits()),
+      @query_program.compile(unused, fixture_context(), construction_limits()),
       [("missing", false)],
     ),
     msg="valid unused WITH does not hide the missing outer relation",
@@ -101,25 +102,37 @@ test "namespace membership reuses exact quoted relation resolution" {
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     let issue = match
-      compile(query, { ..context, inputs: [], }, construction_limits()) {
+      @query_program.compile(
+        query,
+        { ..context, inputs: [], },
+        construction_limits(),
+      ) {
       Err(issue) => issue
       Ok(_) => fail("the empty context must retain the unresolved reference")
     }
     assert_eq(
-      unresolved_relation_namespace_presence(issue, context),
+      @query_program.unresolved_relation_namespace_presence(issue, context),
       Some(expected),
     )
-    let path = unresolved_relation_reference(issue).unwrap()
+    let path = @query_program.unresolved_relation_reference(issue).unwrap()
     path.clear()
     assert_eq(
-      unresolved_relation_namespace_presence(issue, context),
+      @query_program.unresolved_relation_namespace_presence(issue, context),
       Some(expected),
     )
   }
   assert_true(
-    unresolved_relation_namespace_presence(UnknownRelation, context) is None,
+    @query_program.unresolved_relation_namespace_presence(
+      UnknownRelation,
+      context,
+    )
+    is None,
   )
   assert_true(
-    unresolved_relation_namespace_presence(UnknownColumn, context) is None,
+    @query_program.unresolved_relation_namespace_presence(
+      UnknownColumn,
+      context,
+    )
+    is None,
   )
 }

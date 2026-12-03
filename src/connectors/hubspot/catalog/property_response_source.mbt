@@ -83,7 +83,7 @@ pub fn property_response_source_geometry(
 ///|
 pub fn property_response_source_geometry_data(
   prepared : Result[PropertyResponseSource, PropertyIssue],
-) -> Array[Int] {
+) -> Array[Int32] {
   guard property_response_source_geometry(prepared) is Some(g) else {
     return []
   }

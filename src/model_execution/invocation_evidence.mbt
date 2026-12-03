@@ -346,7 +346,7 @@ fn accept_model_slot(
 /// Persisted custody and policy/usage admission are separate requirements.
 pub fn model_execution_invocation_evidence(
   execution : ModelExecution,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.RunEvidenceValue? {
   if (
       !execution.state.accepted &&

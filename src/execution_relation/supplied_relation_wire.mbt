@@ -4,7 +4,7 @@
 /// a producer completion nor a new acquisition observation.
 pub fn supplied_relation_read_row_wire(
   read : SuppliedRelationRead,
-  row : Int,
+  row : Int32,
   limits : RowWireLimits,
 ) -> Result[String, RowWireIssue] {
   if !supplied_relation_read_available(read) ||

@@ -22,12 +22,12 @@ fn source_extent_members(bodies : Array[String]) -> Array[Json] raise {
 ///|
 fn source_extent_environment(
   malformed : Bool,
-  count? : Int = 65,
+  count~ : Int32 = 65,
 ) -> (String, String) raise {
   let views : Array[Json] = []
   for index in 0..<count {
     views.push({
-      "resource": ("records_" + index.to_string()).to_json(),
+      "resource": Json("records_" + index.to_string()),
       "resource_kind": "record",
       "fields": [{ "name": "id", "type": "number", "nullable": false }],
     })
@@ -46,22 +46,22 @@ fn source_extent_environment(
     abort("environment fixture")
   }
   body.remove("evidence_bundle_cid")
-  body["schema_snapshots"] = source_extent_members(schemas).to_json()
-  body["connector_capabilities"] = source_extent_members(capabilities).to_json()
+  body["schema_snapshots"] = Json(source_extent_members(schemas))
+  body["connector_capabilities"] = Json(source_extent_members(capabilities))
   let source_views = source_extent_members(declaration.view_bodies)
   if malformed {
     // The unselected final member still belongs to the complete original.
     source_views[source_views.length() - 1] = []
   }
-  body["source_views"] = source_views.to_json()
-  body["contract_registry"] = source_extent_members(declaration.contracts).to_json()
-  body["connector_catalogs"] = [@json.parse(declaration.catalog)].to_json()
+  body["source_views"] = Json(source_views)
+  body["contract_registry"] = Json(source_extent_members(declaration.contracts))
+  body["connector_catalogs"] = Json([@json.parse(declaration.catalog)])
   body["connector_manifest"] = {
     "version": "actql-connectors/0.1",
     "connectors": [@json.parse(declaration.manifest_entry)],
   }
   let (_, cid) = source_extent_json(Json::object(body))
-  body["evidence_bundle_cid"] = cid.to_json()
+  body["evidence_bundle_cid"] = Json(cid)
   let (wire, _) = source_extent_json(Json::object(body))
   (wire, cid)
 }

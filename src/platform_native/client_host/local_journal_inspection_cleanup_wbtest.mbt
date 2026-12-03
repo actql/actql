@@ -25,7 +25,7 @@ test "Journal refusal keeps its original inspection DB and lock until cleanup ac
     @journal.InitializationCleanupPending(
       Some(@journal.StateCollision),
       _,
-      original
+      original,
     ) => original
     _ => abort("original inspection cleanup was not retained")
   }
@@ -65,10 +65,10 @@ test "Journal refusal keeps its original inspection DB and lock until cleanup ac
         @journal.InitializationCleanupPending(
           Some(@journal.StateCollision),
           _,
-          original
+          original,
         ),
-        None
-      )
+        None,
+      ),
     ) &&
     physical_equal(original, inspection),
   )

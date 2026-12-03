@@ -5,8 +5,8 @@ struct NativeInnerJoin {
   owner : @lower.BoundPrepared
   profile : @lower.PreparedInnerJoin
   sql : String
-  left_input : Int
-  right_input : Int
+  left_input : Int32
+  right_input : Int32
   tables : Array[String]
   output_limit : Int64?
 }
@@ -15,8 +15,8 @@ struct NativeInnerJoin {
 fn join_column(
   schema : @schema.Schema,
   field : @schema.FieldName,
-  work : Ref[Int],
-) -> Int? {
+  work : Ref[Int32],
+) -> Int32? {
   for index in 0..<@schema.field_count(schema) {
     if work.val <= 0 {
       return None
@@ -33,7 +33,7 @@ fn join_column(
 fn join_sql_column(
   sql : SqlText,
   left : Bool,
-  column : Int,
+  column : Int32,
 ) -> Unit raise SqlFailure {
   sql_text(sql, if left { "l." } else { "r." })
   sql_identifier(sql, "c" + column.to_string())
@@ -43,9 +43,9 @@ fn join_sql_column(
 fn join_sql_key(
   sql : SqlText,
   left : Bool,
-  column : Int,
+  column : Int32,
   kind : String,
-  scale : Int,
+  scale : Int32,
 ) -> Unit raise SqlFailure {
   if kind == "VARCHAR" {
     // Byte equality, independent of connection collation or normalization.
@@ -244,7 +244,7 @@ pub fn native_inner_join_profile(
 }
 
 ///|
-pub fn native_inner_join_input(query : NativeInnerJoin, left : Bool) -> Int {
+pub fn native_inner_join_input(query : NativeInnerJoin, left : Bool) -> Int32 {
   if left {
     query.left_input
   } else {

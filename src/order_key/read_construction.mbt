@@ -12,7 +12,7 @@ pub fn read_retained_construction_extent() -> @shape.CollectionConstructionExten
 /// admission, capacity policy or byte tariff is introduced here. The caller
 /// backs the passed original Cursor and this quantity frame before entry.
 pub fn read_construction_extent(
-  fields : Int,
+  fields : Int32,
   root_path_depth : Int64,
 ) -> @shape.CollectionConstructionExtent? {
   if fields < 0 ||

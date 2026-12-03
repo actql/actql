@@ -1,5 +1,5 @@
 ///|
-const CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES : Int = 4096
+const CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES : Int32 = 4096
 
 ///|
 /// The original public token's shape and identity, not HMAC authentication.

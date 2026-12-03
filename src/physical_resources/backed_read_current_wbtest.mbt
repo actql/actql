@@ -19,7 +19,7 @@ test "backed read current-only repeated checks preserve the same borrow and acco
   assert_eq(ledger.next_capacity_serial, serial)
   assert_true(physical_equal(read_use.borrow.unwrap(), borrow))
   assert_eq(shared_allocation_usage(allocation).readers, 3)
-  let copied : BackedExecutionReadUse[Ref[Int], Ref[Int]] = { ..read_use, }
+  let copied : BackedExecutionReadUse[Ref[Int32], Ref[Int32]] = { ..read_use, }
   assert_eq(
     require_backed_execution_read_use_current(
       region, provider, child, ticket, copied,
@@ -50,7 +50,7 @@ test "backed read current-only retains the same Resource park refusal" {
   let capacity = reserve_shared_capacity(ledger, 80L).unwrap()
   let allocation = allocate_shared_capacity(capacity, 80L).unwrap()
   let provider = Ref(1)
-  let region : BackedExecutionRegion[Ref[Int], Ref[Int]] = issue_backed_execution_region(
+  let region : BackedExecutionRegion[Ref[Int32], Ref[Int32]] = issue_backed_execution_region(
     capacity, allocation, provider,
   ).unwrap()
   let child = Ref(2)

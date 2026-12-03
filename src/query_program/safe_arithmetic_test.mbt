@@ -40,7 +40,7 @@ test "SAFE arithmetic SQL preserves complete independent Programs" {
       ),
     ] {
     let expected = safe_arithmetic_literal_control(expression)
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query("SELECT " + text + " AS value", syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -63,7 +63,7 @@ test "SAFE arithmetic wrong domains fail static checking before execution" {
     ] {
     for operand in ["TRUE", "'2'", "'😀'", "CAST('1.25' AS DECIMAL(8,3))"] {
       let args = if name == "SAFE_NEGATE" { operand } else { "1, " + operand }
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT " + name + "(" + args + ") AS value",
           syntax_limits(),

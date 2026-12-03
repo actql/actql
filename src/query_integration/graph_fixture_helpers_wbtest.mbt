@@ -1,6 +1,6 @@
 ///|
 // Current keyed Graph fixtures only. Retired tuple fixtures are retained in Git.
-fn local_carrier_graph_program(variant? : String = "current_filter") -> String {
+fn local_carrier_graph_program(variant~ : String = "current_filter") -> String {
   current_graph_relation_program(variant)
 }
 
@@ -100,8 +100,8 @@ fn finish_match_edges(
 ///|
 fn finish_traverse(
   execution : @local_sga.TraverseExecution,
-  quantum? : Int = 1,
-  spent_work? : Ref[Int64]? = None,
+  quantum~ : Int32 = 1,
+  spent_work~ : Ref[Int64]? = None,
 ) -> Result[@execution.CompletedOutput, @local_sga.TraverseIssue] {
   while true {
     let poll = match @local_sga.advance_traverse(execution, quantum) {

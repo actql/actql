@@ -24,7 +24,7 @@ test "source-free fallback planning has no invented root statistics and stays la
     100,
   ).unwrap()
   let registration = @connector.capability_registration_at(registry, 0).unwrap()
-  let observed : Array[(Int, Int64?, Int64?)] = []
+  let observed : Array[(Int32, Int64?, Int64?)] = []
   let entries = @connector.install_capability_implementations(
     registry,
     [

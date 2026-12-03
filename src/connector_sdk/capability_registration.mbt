@@ -14,9 +14,9 @@ pub(all) enum CapabilityRegistrationIssue {
   InvalidLimits
   EntryLimit
   NameLimit
-  EmptyName(Int)
-  NoCapabilities(Int)
-  DuplicateName(Int)
+  EmptyName(Int32)
+  NoCapabilities(Int32)
+  DuplicateName(Int32)
 }
 
 ///|
@@ -33,7 +33,7 @@ priv struct CapabilityRegistryOwner {
 ///|
 struct CapabilityRegistration {
   owner : CapabilityRegistryOwner
-  position : Int
+  position : Int32
   description : CapabilityDescription
 }
 
@@ -43,8 +43,8 @@ struct CapabilityRegistration {
 /// costs; it is not a canonical Plan, value, or acquisition identity.
 pub fn prepare_capability_registry(
   descriptions : Array[CapabilityDescription],
-  max_entries : Int,
-  max_name_units : Int,
+  max_entries : Int32,
+  max_name_units : Int32,
 ) -> Result[CapabilityRegistry, CapabilityRegistrationIssue] {
   if max_entries < 0 || max_name_units < 0 {
     return Err(InvalidLimits)
@@ -84,7 +84,7 @@ pub fn prepare_capability_registry(
 ///|
 pub fn capability_registration_at(
   registry : CapabilityRegistry,
-  index : Int,
+  index : Int32,
 ) -> CapabilityRegistration? {
   if registry.owner.live {
     registry.entries.get(index)

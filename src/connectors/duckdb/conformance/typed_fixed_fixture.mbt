@@ -35,7 +35,7 @@ fn typed_fixed_fixture(
   values_json : String,
   fragment_json : String,
   keyed_count : Bool,
-  inner_join? : Bool = false,
+  inner_join~ : Bool = false,
 ) -> OwnedFixedFixture {
   try {
     let checked = @pipeline.check(cursor(source), [], None, None, {

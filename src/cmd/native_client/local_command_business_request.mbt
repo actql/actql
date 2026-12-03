@@ -198,23 +198,19 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
             })
         },
         before_program_borrow=Some(() => {
-          match
-            @local_values.prepare_request_program_normalization(parent, input) {
-            Err(issue) => Err(@local_host.RequestNormalization(issue))
-            Ok(original) => {
-              normalization = Some(original)
-              match
-                @local_values.prepare_request_program_authoring_context(
-                  parent, input,
-                ) {
-                Err(issue) => Err(@local_host.RequestAuthoring(issue))
-                Ok(evidence) => {
-                  authoring = Some(evidence)
-                  Ok(())
-                }
-              }
-            }
+          let original = @local_values.prepare_request_program_normalization(
+            parent, input,
+          ) catch {
+            issue => return Err(@local_host.RequestNormalization(issue))
           }
+          normalization = Some(original)
+          let evidence = @local_values.prepare_request_program_authoring_context(
+            parent, input,
+          ) catch {
+            issue => return Err(@local_host.RequestAuthoring(issue))
+          }
+          authoring = Some(evidence)
+          Ok(())
         }),
       ) {
       Err(issue) => local_stop_submitted_preparation(issue)
@@ -242,10 +238,9 @@ fn LocalCommandBusinessPreparation::request_compilation(
     stop("LocalBusinessOriginalUnavailable")
   }
   self.original.with_business_request(self.capture, () => {
-    let limits = @local_values.request_program_compilation_limits(parent, input).unwrap_or_else(() => {
-        stop("LocalCompilerLimitsUnavailable")
-      },
-    )
+    let limits = @local_values.request_program_compilation_limits(parent, input) catch {
+      _ => stop("LocalCompilerLimitsUnavailable")
+    }
     if local_terminal_serialization_occurrence(prepared) is Some((task, step)) {
       guard business.request_body
         is Some(@local_host.Program(original_body) as holder) &&
@@ -283,55 +278,50 @@ fn LocalCommandBusinessPreparation::request_compilation(
       )
       let rows = local_serialization_host_ceiling(policy, "max_artifact_rows")
       let bytes = local_serialization_host_ceiling(policy, "max_artifact_bytes")
-      let graph = match
-        @local_values.prepare_request_serialization_graph(
-          parent,
-          input,
-          task,
-          step,
-          installed.result_policy_cid,
-          installed.result_policy_wire,
-          rows,
-          bytes,
-          true,
-          self.installed_contracts,
-          manifests=native_request_manifests,
-          compilation_limits=limits,
-        ) {
-        Ok(value) => value
-        Err(issue) => {
+      let graph = @local_values.prepare_request_serialization_graph(
+        parent,
+        input,
+        task,
+        step,
+        installed.result_policy_cid,
+        installed.result_policy_wire,
+        rows,
+        bytes,
+        true,
+        self.installed_contracts,
+        manifests=native_request_manifests,
+        compilation_limits=limits,
+      ) catch {
+        issue => {
           local_compilation_failure_tags(issue, native_timing_amount)
           stop("LocalSerializationGraphNotReady")
         }
       }
-      return match
-        @local_values.prepare_request_serialization_compilation(
-          parent,
-          input,
-          graph,
-          self.installed_contracts,
-          manifests=native_request_manifests,
-          compilation_limits=limits,
-        ) {
-        Ok(value) => @run_host.Tasks(value)
-        Err(issue) => {
+      let compilation = @local_values.prepare_request_serialization_compilation(
+        parent,
+        input,
+        graph,
+        self.installed_contracts,
+        manifests=native_request_manifests,
+        compilation_limits=limits,
+      ) catch {
+        issue => {
           local_compilation_failure_tags(issue, native_timing_amount)
           stop("LocalCompilationNotReady")
         }
       }
+      return @run_host.Tasks(compilation)
     }
-    match
-      @local_values.prepare_request_program_compilation(
-        parent,
-        input,
-        self.installed_contracts,
-        manifests=native_request_manifests,
-        compilation_limits=limits,
-        retained_output=false,
-        provider_factory=native_request_provider_factory,
-      ) {
-      Ok(value) => value
-      Err(issue) => {
+    @local_values.prepare_request_program_compilation(
+      parent,
+      input,
+      self.installed_contracts,
+      manifests=native_request_manifests,
+      compilation_limits=limits,
+      retained_output=false,
+      provider_factory=native_request_provider_factory,
+    ) catch {
+      issue => {
         local_compilation_failure_tags(issue, native_timing_amount)
         stop("LocalCompilationNotReady")
       }
@@ -343,7 +333,7 @@ fn LocalCommandBusinessPreparation::request_compilation(
 fn local_serialization_host_ceiling(
   policy : @capacity_policy.Policy,
   field : String,
-) -> Int raise ClientStop {
+) -> Int32 raise ClientStop {
   guard @capacity_policy.ceiling(policy, field) is Some(original) else {
     stop("LocalSerializationLimitUnavailable")
   }
@@ -440,7 +430,9 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
       None => {
         let limits = @local_values.request_program_compilation_limits(
           parent, input,
-        ).unwrap_or_else(() => stop("LocalCompilerLimitsUnavailable"))
+        ) catch {
+          _ => stop("LocalCompilerLimitsUnavailable")
+        }
         @local_values.prepare_request_program_module_body(
           parent,
           input,
@@ -450,7 +442,9 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           retained_output=false,
           provider_factory=native_request_provider_factory,
           runtime_compilation_limits=Some(limits),
-        ).unwrap_or_else(() => stop("LocalModulePreparationUnavailable"))
+        ) catch {
+          _ => stop("LocalModulePreparationUnavailable")
+        }
         @local_values.begin_request_program_managed_run(parent, request).unwrap_or_else(() => {
             stop("LocalRequestRunUnavailable")
           },
@@ -556,21 +550,21 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   }
   self.original.with_business_request(self.capture, () => {
     let models = if http is Some((occurrence, execution, installation)) {
-      let graph = match
-        @local_values.prepare_request_model_graph(
-          parent,
-          input,
-          occurrence,
-          execution.execution_contract(),
-          self.installed_contracts,
-          manifests=native_request_manifests,
-          compilation_limits=@run_host.client_standard_pure_compilation_limits(),
-          caller_material=Some(
-            native_mock_effect_model_selection_storage(1, mock_work=false),
-          ),
-        ) {
-        Ok(value) => value
-        Err(issue) => {
+      let caller_material = native_mock_effect_model_selection_storage(
+        1,
+        mock_work=false,
+      )
+      let graph = @local_values.prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution.execution_contract(),
+        self.installed_contracts,
+        manifests=native_request_manifests,
+        compilation_limits=@run_host.client_standard_pure_compilation_limits(),
+        caller_material=Some(caller_material),
+      ) catch {
+        issue => {
           self.original.retain_primary(CommandBusinessModelGraph(issue))
           stop("LocalOriginalModelGraphUnavailable")
         }
@@ -598,8 +592,8 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
             self.environment,
             self.installed_contracts,
           ) {
-          Ok(value) => value
-          Err(issue) => {
+          ModelsPrepared(value) => value
+          ModelPlanDeclined(issue) => {
             self.original.retain_primary(CommandBusinessModelGraph(issue))
             stop("LocalOriginalModelGraphUnavailable")
           }
@@ -725,10 +719,9 @@ fn[I] prepare_local_native_whole_file_request_module(
     // the legacy whole-Run maximum remains an estimate, not startup admission.
     runtime_admission=true,
   ).unwrap_or_else(() => stop("LocalSourcePlanUnavailable"))
-  let limits = @local_values.request_program_compilation_limits(parent, input).unwrap_or_else(() => {
-      stop("LocalCompilerLimitsUnavailable")
-    },
-  )
+  let limits = @local_values.request_program_compilation_limits(parent, input) catch {
+    _ => stop("LocalCompilerLimitsUnavailable")
+  }
   @local_values.prepare_request_capture_module_body(
     parent,
     input,
@@ -736,6 +729,8 @@ fn[I] prepare_local_native_whole_file_request_module(
     manifests=native_request_manifests,
     compilation_limits=limits,
     provider_factory=native_request_provider_factory,
-  ).unwrap_or_else(() => stop("LocalModulePreparationUnavailable"))
+  ) catch {
+    _ => stop("LocalModulePreparationUnavailable")
+  }
   capacity
 }

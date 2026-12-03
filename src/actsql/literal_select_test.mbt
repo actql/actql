@@ -1,5 +1,5 @@
 ///|
-fn limits() -> LiteralSelectLimits {
+fn limits() -> @actsql.LiteralSelectLimits {
   { max_source_bytes: 256, max_columns: 8, max_program_bytes: 4096, }
 }
 
@@ -19,7 +19,7 @@ fn syntax_limits() -> @stage.Limits {
 
 ///|
 test "literal SELECT emits the independently expected Program document" {
-  let compiled = compile_literal_select(
+  let compiled = @actsql.compile_literal_select(
     "SELECT 1 AS id, -2 AS debt;",
     "literal-query-1",
     limits(),
@@ -40,23 +40,23 @@ test "literal SELECT emits the independently expected Program document" {
 ///|
 test "literal SELECT rejects unsupported SQL and duplicate aliases" {
   assert_eq(
-    compile_literal_select("SELECT 1 AS id FROM t", "query", limits()),
+    @actsql.compile_literal_select("SELECT 1 AS id FROM t", "query", limits()),
     Err(UnsupportedSyntax(15)),
   )
   assert_eq(
-    compile_literal_select("SELECT x AS id", "query", limits()),
+    @actsql.compile_literal_select("SELECT x AS id", "query", limits()),
     Err(UnsupportedSyntax(7)),
   )
   assert_eq(
-    compile_literal_select("SELECT 1 AS id, 2 AS ID", "query", limits()),
+    @actsql.compile_literal_select("SELECT 1 AS id, 2 AS ID", "query", limits()),
     Err(DuplicateColumn(21)),
   )
   assert_eq(
-    compile_literal_select("SELECT 2147483648 AS n", "query", limits()),
+    @actsql.compile_literal_select("SELECT 2147483648 AS n", "query", limits()),
     Err(InvalidInteger(7)),
   )
   assert_eq(
-    compile_literal_select("SELECT 1 AS id", "query", {
+    @actsql.compile_literal_select("SELECT 1 AS id", "query", {
       max_source_bytes: 256,
       max_columns: 8,
       max_program_bytes: 32,

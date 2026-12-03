@@ -15,9 +15,9 @@ fn relation_construction_collection_units(
 // The preserving metadata parser and normalizing schema parser are distinct
 // original operations. This inventory neither parses nor admits their input.
 fn relation_construction_decoded_construction(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   normalize_keys : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
@@ -49,9 +49,9 @@ fn relation_construction_decoded_construction(
 
 ///|
 fn relation_construction_writer_units(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
@@ -92,9 +92,9 @@ fn relation_construction_json_forest(
 // same admitted schema. Sum object/array endpoint inventories so neither
 // mutually exclusive shape is mistakenly used as a bound for the other.
 fn relation_construction_contract_units(
-  nodes : Int,
-  text_units : Int,
-  depth : Int,
+  nodes : Int32,
+  text_units : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let parts = []
   for objects in [0, nodes] {
@@ -134,14 +134,14 @@ fn relation_construction_contract_units(
 /// initializer lifetime, including failure prefixes. Host JSON/Environment
 /// construction and provider metadata/schema emission are separate components.
 pub fn single_relation_declaration_construction_inventory(
-  schema_bytes : Int,
-  schema_nodes : Int,
-  field_count : Int,
-  facts_bytes : Int,
-  facts_nodes : Int,
-  resource_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  schema_bytes : Int32,
+  schema_nodes : Int32,
+  field_count : Int32,
+  facts_bytes : Int32,
+  facts_nodes : Int32,
+  resource_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   limits : RowDeclarationLimits,
 ) -> @execution.PreparationRepresentationUnits? {
   if schema_bytes < 0 ||

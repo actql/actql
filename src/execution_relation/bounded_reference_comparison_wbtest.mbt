@@ -18,7 +18,7 @@ fn step_reference_pair(
   control : ControlBudget,
   left : Value,
   right : Value,
-) -> Result[Int?, OrderingIssue] {
+) -> Result[Int32?, OrderingIssue] {
   bounded_row_comparison_step_with(
     cursor,
     [{ column: 0, descending: false, nulls_first: false, }],
@@ -83,7 +83,7 @@ test "bounded reference comparison refuses a one-short CID work budget" {
   )
   let cursor = reference_pair_cursor()
   let control : ControlBudget = { remaining: 142, max_frames: 1, }
-  let mut result : Result[Int?, OrderingIssue] = Ok(None)
+  let mut result : Result[Int32?, OrderingIssue] = Ok(None)
   for _ in 0..<200 {
     if result is Ok(None) {
       result = step_reference_pair(cursor, control, value, value)
@@ -134,7 +134,7 @@ test "bounded reference comparison retains independent resource and content doma
   )
   let cursor = reference_pair_cursor()
   let control : ControlBudget = { remaining: 143, max_frames: 1, }
-  let mut result : Result[Int?, OrderingIssue] = Ok(None)
+  let mut result : Result[Int32?, OrderingIssue] = Ok(None)
   for _ in 0..<200 {
     if result is Ok(None) {
       result = step_reference_pair(cursor, control, resource, content)

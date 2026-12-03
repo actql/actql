@@ -16,7 +16,7 @@ pub fn check_resident_retained_input_delegation(
   delegation : ResidentRetainedInputDelegation,
   producer : @remote.DispatchRequest,
   request : @transfer.RemoteTransferRequest,
-  site_generation : Int,
+  site_generation : Int32,
 ) -> Result[Unit, ResidentDispatchRefusal] {
   match
     check_resident_dispatch_delegation(

@@ -104,7 +104,7 @@ pub fn[E] read_client_retained_run_journal(
 pub fn[E] prepare_client_run_journal_append(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -113,17 +113,17 @@ pub fn[E] prepare_client_run_journal_append(
   ],
   confirm_cancellation : () -> Result[Unit, E],
   custody_lost : E,
-  local_policy_original? : ClientLocalRunPolicyOriginal? = None,
-  run_observation_originals? : ClientRunObservationOriginals? = None,
-  task_materials_cid? : String? = None,
-  publication_policy_originals? : String? = None,
-  definition_presence? : ((String) -> Result[Bool?, E])? = None,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
-  validate_cancellation_run? : ((ClientJournalPhysicalRow) -> Result[
+  local_policy_original~ : ClientLocalRunPolicyOriginal? = None,
+  run_observation_originals~ : ClientRunObservationOriginals? = None,
+  task_materials_cid~ : String? = None,
+  publication_policy_originals~ : String? = None,
+  definition_presence~ : ((String) -> Result[Bool?, E])? = None,
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
+  validate_cancellation_run~ : ((ClientJournalPhysicalRow) -> Result[
     ClientCancellationRunJournalInspection,
     E,
   ])? = None,
-  inventory_original? : (() -> Result[ClientRunJournalInventoryOriginal, E])? = None,
+  inventory_original~ : (() -> Result[ClientRunJournalInventoryOriginal, E])? = None,
 ) -> Result[ClientRunJournalAppendPlan, ClientRunJournalAppendIssue[E]] {
   match
     read_client_retained_run_journal(request, read, validate_run, custody_lost) {
@@ -167,7 +167,7 @@ pub fn[E] prepare_client_run_journal_append(
 pub fn[E] prepare_indexed_client_run_journal_append(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  max_records : Int,
+  max_records : Int32,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
     ClientRunJournalInspection,
@@ -500,7 +500,7 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
   materials : ClientCapturedTaskRunMaterials,
   local_policy_original : ClientLocalRunPolicyOriginal,
   now : Double,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read_locator : (ClientJournalPhysicalBodyTarget) -> Result[
@@ -519,11 +519,11 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
   fund_task_indexes : (Int64) -> Result[Unit, E],
   fund_task_read : (Int64) -> Result[Unit, E],
   fund_rows : (Int64, Int64) -> Result[Unit, E],
-  definition_presence? : ((String) -> Result[Bool?, E])? = None,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
-  observation_plan? : ClientRunObservationPlan? = None,
-  before_observation_write? : ((Int64, Int64) -> Result[Int, E])? = None,
-  indexed_store? : Bool = false,
+  definition_presence~ : ((String) -> Result[Bool?, E])? = None,
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
+  observation_plan~ : ClientRunObservationPlan? = None,
+  before_observation_write~ : ((Int64, Int64) -> Result[Int32, E])? = None,
+  indexed_store~ : Bool = false,
 ) -> Result[ClientCapturedTaskFirstRunRows, ClientRunJournalAppendIssue[E]] {
   let { request, compiled, definition, wire, } = materials
   let record = snapshot.record
@@ -724,7 +724,7 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
 pub fn[E] check_client_captured_task_first_run_rows_current(
   candidate : ClientCapturedTaskFirstRunRows,
   materials : ClientCapturedTaskRunMaterials,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read_locator : (ClientJournalPhysicalBodyTarget) -> Result[
@@ -739,9 +739,9 @@ pub fn[E] check_client_captured_task_first_run_rows_current(
   custody_lost : E,
   fund_task_indexes : (Int64) -> Result[Unit, E],
   fund_task_read : (Int64) -> Result[Unit, E],
-  definition_presence? : ((String) -> Result[Bool?, E])? = None,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
-  indexed_store? : Bool = false,
+  definition_presence~ : ((String) -> Result[Bool?, E])? = None,
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
+  indexed_store~ : Bool = false,
 ) -> Result[Unit, ClientRunJournalAppendIssue[E]] {
   guard physical_equal(candidate.task_materials.plan, materials) &&
     candidate.run.key == client_request_scope_cid(materials.request) else {
@@ -908,7 +908,7 @@ pub fn client_first_captured_task_saved_admission_wire(
 // First admission and its write fence share the complete predecessor check.
 fn[E] observe_client_first_run_append_issuance(
   definition : @publication.PublicationContract,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -917,17 +917,17 @@ fn[E] observe_client_first_run_append_issuance(
   ],
   confirm_cancellation : () -> Result[Unit, E],
   custody_lost : E,
-  fund_task_indexes? : ((Int64) -> Result[Unit, E])? = None,
-  fund_task_read? : ((Int64) -> Result[Unit, E])? = None,
-  definition_presence? : ((String) -> Result[Bool?, E])? = None,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
-  validate_cancellation_run? : ((ClientJournalPhysicalRow) -> Result[
+  fund_task_indexes~ : ((Int64) -> Result[Unit, E])? = None,
+  fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
+  definition_presence~ : ((String) -> Result[Bool?, E])? = None,
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
+  validate_cancellation_run~ : ((ClientJournalPhysicalRow) -> Result[
     ClientCancellationRunJournalInspection,
     E,
   ])? = None,
-  inventory_original? : (() -> Result[ClientRunJournalInventoryOriginal, E])? = None,
-  indexed_store? : Bool = false,
-) -> Result[(Int, Int64), ClientRunJournalAppendIssue[E]] {
+  inventory_original~ : (() -> Result[ClientRunJournalInventoryOriginal, E])? = None,
+  indexed_store~ : Bool = false,
+) -> Result[(Int32, Int64), ClientRunJournalAppendIssue[E]] {
   if indexed_store {
     match
       journal_issuance_anchor(
@@ -1024,7 +1024,7 @@ fn[E] observe_client_first_run_append_issuance(
 fn[E] project_client_run_journal_append(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -1038,24 +1038,24 @@ fn[E] project_client_run_journal_append(
   task_materials_cid : String?,
   publication_policy_originals : String?,
   effect_material_originals : String?,
-  fund_task_indexes? : ((Int64) -> Result[Unit, E])? = None,
-  fund_task_read? : ((Int64) -> Result[Unit, E])? = None,
-  definition_presence? : ((String) -> Result[Bool?, E])? = None,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
-  validate_cancellation_run? : ((ClientJournalPhysicalRow) -> Result[
+  fund_task_indexes~ : ((Int64) -> Result[Unit, E])? = None,
+  fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
+  definition_presence~ : ((String) -> Result[Bool?, E])? = None,
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
+  validate_cancellation_run~ : ((ClientJournalPhysicalRow) -> Result[
     ClientCancellationRunJournalInspection,
     E,
   ])? = None,
-  before_observation_write? : ((Int64, Int64) -> Result[
-    Int,
+  before_observation_write~ : ((Int64, Int64) -> Result[
+    Int32,
     ClientRunJournalAppendIssue[E],
   ])? = None,
-  before_row_encoding? : ((String?, String?) -> Result[
+  before_row_encoding~ : ((String?, String?) -> Result[
     Unit,
     ClientRunJournalAppendIssue[E],
   ])? = None,
-  inventory_original? : (() -> Result[ClientRunJournalInventoryOriginal, E])? = None,
-  indexed_store? : Bool = false,
+  inventory_original~ : (() -> Result[ClientRunJournalInventoryOriginal, E])? = None,
+  indexed_store~ : Bool = false,
 ) -> Result[ClientRunJournalAppend, ClientRunJournalAppendIssue[E]] {
   let issuance = match
     observe_client_first_run_append_issuance(
@@ -1095,7 +1095,7 @@ fn[E] project_client_run_journal_append(
 fn[E] encode_client_run_journal_append(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  issuance : (Int, Int64),
+  issuance : (Int32, Int64),
   local_policy_original : ClientLocalRunPolicyOriginal?,
   run_observation_originals : ClientRunObservationOriginals?,
   task_materials_cid : String?,
@@ -1105,8 +1105,8 @@ fn[E] encode_client_run_journal_append(
     Unit,
     ClientRunJournalAppendIssue[E],
   ])?,
-  before_observation_write? : ((Int64, Int64) -> Result[
-    Int,
+  before_observation_write~ : ((Int64, Int64) -> Result[
+    Int32,
     ClientRunJournalAppendIssue[E],
   ])? = None,
 ) -> Result[ClientRunJournalAppend, ClientRunJournalAppendIssue[E]] {
@@ -1142,7 +1142,7 @@ fn[E] encode_client_run_journal_append(
 fn[E] encode_client_run_journal_append_with_policy(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  issuance : (Int, Int64),
+  issuance : (Int32, Int64),
   policy : String?,
   run_observation_originals : ClientRunObservationOriginals?,
   task_materials_cid : String?,
@@ -1152,12 +1152,12 @@ fn[E] encode_client_run_journal_append_with_policy(
     Unit,
     ClientRunJournalAppendIssue[E],
   ])?,
-  before_observation_write? : ((Int64, Int64) -> Result[
-    Int,
+  before_observation_write~ : ((Int64, Int64) -> Result[
+    Int32,
     ClientRunJournalAppendIssue[E],
   ])? = None,
-  publication_binding? : String? = None,
-  before_construction? : ((Int, Int, Int) -> Result[
+  publication_binding~ : String? = None,
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,
@@ -1222,14 +1222,14 @@ fn[E] encode_client_run_journal_append_with_policy(
 pub fn prepare_client_run_journal_initial_append(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  issuance : (Int, Int64),
-  local_run_policy_originals? : String? = None,
-  run_observation_originals? : String? = None,
-  task_materials_cid? : String? = None,
-  publication_policy_originals? : String? = None,
-  effect_material_originals? : String? = None,
-  publication_binding? : String? = None,
-  before_construction? : ((Int, Int, Int) -> Result[
+  issuance : (Int32, Int64),
+  local_run_policy_originals~ : String? = None,
+  run_observation_originals~ : String? = None,
+  task_materials_cid~ : String? = None,
+  publication_policy_originals~ : String? = None,
+  effect_material_originals~ : String? = None,
+  publication_binding~ : String? = None,
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,

@@ -12,26 +12,26 @@ priv enum GmailHeaderDateIssue {
 priv struct GmailDateText {
   text : String
   // A comment is CFWS, but is not the FWS required before a numeric zone.
-  fws : Map[Int, Bool]
+  fws : Map[Int32, Bool]
 }
 
 ///|
 priv struct GmailDateScan {
   original : GmailDateText
-  mut index : Int
+  mut index : Int32
 }
 
 ///|
 fn gmail_date_text(
   text : String,
-  max_units : Int,
-  max_comment_depth : Int,
+  max_units : Int32,
+  max_comment_depth : Int32,
 ) -> Result[GmailDateText, GmailHeaderDateIssue] {
   if max_units < 0 || max_comment_depth < 0 || text.length() > max_units {
     return Err(BudgetExceeded)
   }
   let output = StringBuilder()
-  let fws : Map[Int, Bool] = Map([])
+  let fws : Map[Int32, Bool] = Map([])
   let mut units = 0
   let mut index = 0
   let mut depth = 0
@@ -135,7 +135,11 @@ fn gmail_date_word(scan : GmailDateScan) -> String {
 }
 
 ///|
-fn gmail_date_number(text : String, start : Int, end : Int) -> (Int, Int) {
+fn gmail_date_number(
+  text : String,
+  start : Int32,
+  end : Int32,
+) -> (Int32, Int32) {
   let mut value = 0
   let mut mod400 = 0
   for index in start..<end {
@@ -155,9 +159,9 @@ fn gmail_date_number(text : String, start : Int, end : Int) -> (Int, Int) {
 ///|
 fn gmail_date_digits(
   scan : GmailDateScan,
-  minimum : Int,
-  maximum : Int,
-) -> (Int, Int, Int)? {
+  minimum : Int32,
+  maximum : Int32,
+) -> (Int32, Int32, Int32)? {
   let start = scan.index
   while scan.index < scan.original.text.length() &&
         scan.original.text[scan.index] >= '0' &&
@@ -184,7 +188,7 @@ fn gmail_date_expect(scan : GmailDateScan, c : Char) -> Bool {
 }
 
 ///|
-fn gmail_date_pad(value : Int, width : Int) -> String {
+fn gmail_date_pad(value : Int32, width : Int32) -> String {
   let text = value.to_string()
   "0".repeat(width - text.length()) + text
 }
@@ -194,15 +198,15 @@ fn gmail_date_pad(value : Int, width : Int) -> String {
 // widens authored Timestamp spelling nor samples or changes an authority clock.
 fn gmail_header_date(
   text : String,
-  max_units : Int,
-  max_comment_depth : Int,
+  max_units : Int32,
+  max_comment_depth : Int32,
 ) -> Result[String, GmailHeaderDateIssue] {
   let original = match gmail_date_text(text, max_units, max_comment_depth) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let scan = { original, index: 0, }
-  let mut weekday : Int? = None
+  let mut weekday : Int32? = None
   if scan.index < original.text.length() &&
     (
       (original.text[0] >= 'A' && original.text[0] <= 'Z') ||

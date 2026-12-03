@@ -78,7 +78,7 @@ test "fixed steps remain explicit validated options with binding obligations" {
 ///|
 fn records(
   time : @contract.Contract?,
-  open? : Bool = false,
+  open~ : Bool = false,
 ) -> @carrier.Knowledge {
   @carrier.rows(
     [

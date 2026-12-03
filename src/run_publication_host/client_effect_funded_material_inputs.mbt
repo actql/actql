@@ -6,27 +6,27 @@
 // This is constructor DATA, not a selected allowance or permission to emit.
 fn client_effect_material_source_geometry(
   cursor : @decode.Cursor,
-  input_bytes : Int,
-) -> (Int, Int, Int)? {
+  input_bytes : Int32,
+) -> (Int32, Int32, Int32)? {
   let usage = @decode.admission_usage(cursor)
   let span = @decode.cursor_span(cursor)
-  let original_bytes = Int::max(input_bytes, span.end_byte - span.start_byte)
-  let units = Int::max(0, original_bytes).to_int64() +
+  let original_bytes = Int32::max(input_bytes, span.end_byte - span.start_byte)
+  let units = Int32::max(0, original_bytes).to_int64() +
     usage.total_string_bytes.to_int64() +
     32L * usage.nodes.to_int64()
   guard @execution.checked_preparation_add_product(2L, units, 6L) is Some(bytes) &&
     bytes < 2147483647L else {
     return None
   }
-  Some((bytes.to_int(), usage.nodes, Int::max(1, usage.depth)))
+  Some((bytes.to_int(), usage.nodes, Int32::max(1, usage.depth)))
 }
 
 ///|
 fn client_effect_funded_material_input(
   purpose : String,
-  geometry : (Int, Int, Int),
+  geometry : (Int32, Int32, Int32),
   emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
-  before_body : (String, Int, Int, Int) -> Bool,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   if !before_body(purpose, geometry.0, geometry.1, geometry.2) {
     return Err(Input(MaterialsConstructionRefused(purpose)))
@@ -46,7 +46,7 @@ fn client_effect_funded_material_input(
 // supplied value, source or identity is reconstructed from current defaults.
 fn client_effect_funded_original_input_wires(
   prepared : PreparedClientEffectComputation,
-  before_body : (String, Int, Int, Int) -> Bool,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[(String, String?, String), ClientEffectRunMaterialsIssue] {
   client_funded_original_input_wires(
     prepared.source,
@@ -63,7 +63,7 @@ fn client_funded_original_input_wires(
   source : @syntax.Program,
   supplied : @decode.Cursor?,
   environment : @environment.WireEnvironment,
-  before_body : (String, Int, Int, Int) -> Bool,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[(String, String?, String), ClientEffectRunMaterialsIssue] {
   guard client_effect_material_source_geometry(
       @syntax.program_body(source),
@@ -120,9 +120,9 @@ fn client_funded_original_input_wires(
 fn client_effect_material_read_funded(
   purpose : String,
   wire : String,
-  nodes : Int,
-  depth : Int,
-  before_body : ((String, Int, Int, Int) -> Bool)?,
+  nodes : Int32,
+  depth : Int32,
+  before_body : ((String, Int32, Int32, Int32) -> Bool)?,
 ) -> Bool {
   match before_body {
     None => true
@@ -130,7 +130,7 @@ fn client_effect_material_read_funded(
       match @scalar.admit_utf8_length(wire, 2147483646) {
         Err(_) => false
         Ok(bytes) =>
-          fund(purpose, bytes, Int::min(nodes, Int::max(1, bytes)), depth)
+          fund(purpose, bytes, Int32::min(nodes, Int32::max(1, bytes)), depth)
       }
   }
 }

@@ -14,23 +14,23 @@ priv struct EffectContextInputs {
 
 ///|
 priv enum EffectContextPhase {
-  CollectIds(Int)
+  CollectIds(Int32)
   SortIds(@sort.Sort)
   Root
-  Field(Int)
+  Field(Int32)
   Key(@json.CanonicalMaterial)
   Value(@json.CanonicalMaterial)
   Text(@json.CanonicalMaterial)
-  SectionStart(Int)
-  SectionNext(Int, Int)
-  SectionValue(Int, Int)
-  ArrayStart(Int, Int)
-  ArrayNext(Int, Int, Int)
-  DependencyEntry(Int)
-  DependencyField(Int, Int)
-  DependencyValue(Int, Int)
-  ContentField(Int, Int)
-  ContentValue(Int, Int)
+  SectionStart(Int32)
+  SectionNext(Int32, Int32)
+  SectionValue(Int32, Int32)
+  ArrayStart(Int32, Int32)
+  ArrayNext(Int32, Int32, Int32)
+  DependencyEntry(Int32)
+  DependencyField(Int32, Int32)
+  DependencyValue(Int32, Int32)
+  ContentField(Int32, Int32)
+  ContentValue(Int32, Int32)
   Hash(@json.CanonicalEmit)
   Done
 }
@@ -40,10 +40,10 @@ priv enum EffectContextPhase {
 /// remains with its original owner; cancellation retires only this child.
 priv struct EffectContextPreparation {
   mut inputs : EffectContextInputs?
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_workspace : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_workspace : Int32
   ids : Array[Array[String]]
   mut sorted : @sort.Sort?
   mut material : @json.CanonicalMaterial?
@@ -51,8 +51,8 @@ priv struct EffectContextPreparation {
   mut value : @json.CanonicalValue?
   mut phase : EffectContextPhase
   mut continuation : EffectContextPhase?
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
 }
 
@@ -67,11 +67,11 @@ fn start_effect_context_preparation(
   models : Array[RunEvidenceValue],
   preview : EffectPreviewIdentity?,
   plans : Array[(String, @json.CanonicalValue)],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
-  content_generations? : Array[BoundContentGeneration] = [],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
+  content_generations~ : Array[BoundContentGeneration] = [],
 ) -> Result[EffectContextPreparation, CapturedRunIssuanceIssue] {
   if max_workspace < 12 {
     return Err(CaptureIssuanceEncoding)
@@ -112,13 +112,13 @@ fn start_effect_context_preparation(
 ///|
 fn EffectContextPreparation::reserve(
   self : EffectContextPreparation,
-  count : Int,
+  count : Int32,
 ) -> Unit raise @encode.EncodeFailure {
   if count < 0 || count > self.max_workspace - self.live {
     raise @encode.OutputLimit
   }
   self.live += count
-  self.peak = Int::max(self.peak, self.live)
+  self.peak = Int32::max(self.peak, self.live)
 }
 
 ///|
@@ -161,7 +161,7 @@ fn EffectContextPreparation::text(
 }
 
 ///|
-fn effect_context_field(index : Int) -> String {
+fn effect_context_field(index : Int32) -> String {
   match index {
     0 => "authoring_context"
     1 => "effect_dependency_inventory"
@@ -454,8 +454,8 @@ fn EffectContextPreparation::step(
 ///|
 fn EffectContextPreparation::advance(
   self : EffectContextPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CapturedRunIssuanceIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CapturedRunIssuanceIssue] {
   if self.closed || quantum < 1 {
     return Err(CaptureIssuanceEncoding)
   }

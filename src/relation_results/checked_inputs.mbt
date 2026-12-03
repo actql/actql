@@ -2,7 +2,7 @@
 // Shared by strict publication ports and check-only dependency projections.
 fn check_result_projection(
   results : CheckedResults,
-  index : Int,
+  index : Int32,
   limits : PortLimits,
 ) -> Result[(@relation.CheckedOperation, Usage), PortIssue] {
   let definition = results.definitions[index]
@@ -130,7 +130,7 @@ pub fn checked_inputs_usage(value : CheckedResultInputs) -> Usage {
 ///|
 pub fn checked_input_at(
   value : CheckedResultInputs,
-  index : Int,
+  index : Int32,
 ) -> @pipeline.ProducedInput? {
   value.inputs.get(index).map(@pipeline.prepared_publication_input)
 }
@@ -149,7 +149,7 @@ pub fn lookup_checked_input(
 /// The conditional policy plan, never a Result port or execution certificate.
 pub fn checked_input_publication(
   value : CheckedResultInputs,
-  index : Int,
+  index : Int32,
 ) -> @pipeline.ResultPublication? {
   value.inputs.get(index).bind(@pipeline.prepared_publication_order)
 }
@@ -158,7 +158,7 @@ pub fn checked_input_publication(
 /// Exact unresolved publication source retained by the common order owner.
 pub fn checked_input_order_pending(
   value : CheckedResultInputs,
-  index : Int,
+  index : Int32,
 ) -> @decode.Cursor? {
   value.inputs.get(index).bind(@pipeline.prepared_publication_pending)
 }

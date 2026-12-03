@@ -12,10 +12,10 @@ pub(all) struct SequenceFragmentLimits {
 
 ///|
 pub(all) enum SequenceFragmentIssue {
-  MissingContract(Int)
-  Roots(Int, @lower.RootIssue)
-  Request(Int, @lower.FragmentRequestIssue)
-  Runtime(Int, RuntimeFragmentIssue)
+  MissingContract(Int32)
+  Roots(Int32, @lower.RootIssue)
+  Request(Int32, @lower.FragmentRequestIssue)
+  Runtime(Int32, RuntimeFragmentIssue)
 }
 
 ///|

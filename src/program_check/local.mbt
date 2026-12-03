@@ -20,21 +20,21 @@ fn construct_local_after_declarations(
   operation_profiles : @context.PureOperationProfiles,
   limits : SourceLimits,
   budget : IdentityBudget,
-  declaration_work : Int,
-  numeric_profile? : @numeric.Profile? = None,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  text_rank? : @environment.SelectedTextRankProfile? = None,
-  conversion_out? : Array[ProofConversion]? = None,
-  references_out? : Array[@environment.CatalogReferences]? = None,
-  capacity_inputs? : @context.ProgramCapacityInputs? = None,
-  graph? : Bool = false,
-  model_tasks? : @environment.ModelTasks? = None,
-  request_value_policies? : Array[HostRequestValuePolicyEvidence] = [],
-  source_catalog? : PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
-  environment_start? : EnvironmentAdmissionStart? = None,
-  source_context? : @context.SourceViewContextInput? = None,
-  collected_inputs_out? : Ref[@source_inputs.Inputs?]? = None,
+  declaration_work : Int32,
+  numeric_profile~ : @numeric.Profile? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  text_rank~ : @environment.SelectedTextRankProfile? = None,
+  conversion_out~ : Array[ProofConversion]? = None,
+  references_out~ : Array[@environment.CatalogReferences]? = None,
+  capacity_inputs~ : @context.ProgramCapacityInputs? = None,
+  graph~ : Bool = false,
+  model_tasks~ : @environment.ModelTasks? = None,
+  request_value_policies~ : Array[HostRequestValuePolicyEvidence] = [],
+  source_catalog~ : PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
+  environment_start~ : EnvironmentAdmissionStart? = None,
+  source_context~ : @context.SourceViewContextInput? = None,
+  collected_inputs_out~ : Ref[@source_inputs.Inputs?]? = None,
 ) -> (
   @context.ProgramSourceIdentity,
   @context.StageRequirementClosure,
@@ -176,7 +176,7 @@ fn construct_local_after_declarations(
 ///|
 priv struct SourceEnvironment {
   wire : @environment.WireEnvironment
-  locations : Array[Array[(Int, Int)]]?
+  locations : Array[Array[(Int32, Int32)]]?
 }
 
 ///|
@@ -191,46 +191,52 @@ fn source_limits_after_catalog(
     ..limits,
     topology: {
       ..limits.topology,
-      max_work: Int::min(limits.topology.max_work, work_limit),
+      max_work: Int32::min(limits.topology.max_work, work_limit),
     },
     context: {
       ..limits.context,
       stages: {
         ..limits.context.stages,
-        max_work: Int::min(limits.context.stages.max_work, work_limit),
+        max_work: Int32::min(limits.context.stages.max_work, work_limit),
       },
     },
     requests: {
       ..limits.requests,
-      max_work: Int::min(limits.requests.max_work, work_limit),
+      max_work: Int32::min(limits.requests.max_work, work_limit),
     },
-    checks: { ..limits.checks, work: Int::min(limits.checks.work, work_limit), },
+    checks: {
+      ..limits.checks,
+      work: Int32::min(limits.checks.work, work_limit),
+    },
     identity: {
       ..limits.identity,
       body: {
         ..limits.identity.body,
-        max_work: Int::min(limits.identity.body.max_work, work_limit),
+        max_work: Int32::min(limits.identity.body.max_work, work_limit),
       },
       uses: {
         ..limits.identity.uses,
-        max_work: Int::min(limits.identity.uses.max_work, work_limit),
+        max_work: Int32::min(limits.identity.uses.max_work, work_limit),
       },
       references: {
         ..limits.identity.references,
-        max_work: Int::min(limits.identity.references.max_work, work_limit),
+        max_work: Int32::min(limits.identity.references.max_work, work_limit),
       },
       identity: {
         ..limits.identity.identity,
-        max_work: Int::min(limits.identity.identity.max_work, work_limit),
-        max_hash_bytes: Int::min(
+        max_work: Int32::min(limits.identity.identity.max_work, work_limit),
+        max_hash_bytes: Int32::min(
           limits.identity.identity.max_hash_bytes,
           admission.bytes,
         ),
-        max_hash_nodes: Int::min(
+        max_hash_nodes: Int32::min(
           limits.identity.identity.max_hash_nodes,
           admission.nodes,
         ),
-        max_depth: Int::min(limits.identity.identity.max_depth, admission.depth),
+        max_depth: Int32::min(
+          limits.identity.identity.max_depth,
+          admission.depth,
+        ),
       },
     },
   }

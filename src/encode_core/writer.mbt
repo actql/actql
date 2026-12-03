@@ -1,13 +1,14 @@
 ///|
 /// Stateful bounded JSON emission. A failed operation closes the writer.
 /// Errors are typed; partial output is never available through finalization.
+#derive(Eq, Debug)
 pub(all) suberror EncodeFailure {
   InvalidStructure
   InvalidUnicode
   InvalidNumber
   OutputLimit
   ClosedWriter
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum Frame {
@@ -15,8 +16,8 @@ priv enum Frame {
   ArrayItems(Bool)
   ObjectKey(Bool, Map[String, Unit])
   ObjectValue(Map[String, Unit])
-  OrderedObjectKey(String?, Int)
-  OrderedObjectValue(String, Int)
+  OrderedObjectKey(String?, Int32)
+  OrderedObjectValue(String, Int32)
 }
 
 ///|
@@ -27,25 +28,25 @@ priv enum OutputSink {
   // Only the closed managed dependency measurer uses this sink. Its keys
   // must already be in canonical order; the existing ordered lane verifies
   // uniqueness without an input-sized key Map. It retains no output text.
-  WorkGeometryOutput(ConstructionGeometryState, (Int) -> Bool, Bool)
-  WorkTextOutput(StringBuilder, (Int) -> Bool)
+  WorkGeometryOutput(ConstructionGeometryState, (Int32) -> Bool, Bool)
+  WorkTextOutput(StringBuilder, (Int32) -> Bool)
   HashOutput(@sha256.Hasher)
-  WorkHashOutput(@sha256.Hasher, (Int) -> Bool)
+  WorkHashOutput(@sha256.Hasher, (Int32) -> Bool)
   BufferedHashOutput(BufferedHash)
   BufferedTextOutput(BufferedText)
   CompareOutput(ComparedText)
-  WorkCompareOutput(ComparedText, (Int) -> Bool)
+  WorkCompareOutput(ComparedText, (Int32) -> Bool)
 }
 
 ///|
 priv struct ComparedText {
   mut expected : String
-  mut offset : Int
+  mut offset : Int32
   mut equal : Bool
 }
 
 ///|
-fn compare_unit(output : ComparedText, unit : Int) -> Unit {
+fn compare_unit(output : ComparedText, unit : Int32) -> Unit {
   if output.offset >= output.expected.length() ||
     output.expected[output.offset].to_int() != unit {
     output.equal = false
@@ -57,8 +58,8 @@ fn compare_unit(output : ComparedText, unit : Int) -> Unit {
 fn compare_range(
   output : ComparedText,
   text : String,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
 ) -> Unit {
   for index in start..<end {
     compare_unit(output, text[index].to_int())
@@ -70,9 +71,9 @@ fn compare_range(
 /// Mismatch does not short-circuit structural, Unicode or resource checks.
 pub fn comparing_writer(
   expected : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Writer raise EncodeFailure {
   create_writer(
     max_bytes,
@@ -88,28 +89,28 @@ pub fn comparing_writer(
 priv struct BufferedHash {
   hash : @sha256.Hasher
   text : StringBuilder
-  limit : Int
-  mut bytes : Int
+  limit : Int32
+  mut bytes : Int32
 }
 
 ///|
 // Exact bounded comparison fragments need text and usage, not a digest.
 priv struct BufferedText {
   mut text : StringBuilder
-  limit : Int
-  mut bytes : Int
+  limit : Int32
+  mut bytes : Int32
 }
 
 ///|
 struct Writer {
   mut output : OutputSink
   mut frames : Array[Frame]
-  max_bytes : Int
-  max_nodes : Int
-  mut peak_depth : Int
-  mut remaining_bytes : Int
-  mut remaining_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  mut peak_depth : Int32
+  mut remaining_bytes : Int32
+  mut remaining_nodes : Int32
+  max_depth : Int32
   mut root_written : Bool
   mut string_active : Bool
   mut closed : Bool
@@ -119,9 +120,9 @@ struct Writer {
 /// Caller-provided UTF-8 byte, value-node and open-container depth limits.
 /// Scalar roots have depth zero; object keys are not separate value nodes.
 pub fn writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Writer raise EncodeFailure {
   create_writer(max_bytes, max_nodes, max_depth, TextOutput(StringBuilder()))
 }
@@ -129,18 +130,18 @@ pub fn writer(
 ///|
 /// Same admission, escaping and budget rules; no output text is retained.
 pub fn measuring_writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Writer raise EncodeFailure {
   create_writer(max_bytes, max_nodes, max_depth, MeasureOutput)
 }
 
 ///|
 fn create_writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   output : OutputSink,
 ) -> Writer raise EncodeFailure {
   if max_bytes < 0 || max_nodes < 1 || max_depth < 0 {
@@ -164,9 +165,9 @@ fn create_writer(
 ///|
 /// Hash the same bounded UTF-8 stream without retaining serialized output.
 pub fn hashing_writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Writer raise EncodeFailure {
   create_writer(max_bytes, max_nodes, max_depth, HashOutput(@sha256.hasher()))
 }
@@ -177,10 +178,10 @@ pub fn hashing_writer(
 /// No callback, file handle or platform-specific dependency enters this writer.
 /// A batch overflow closes the writer, just like an aggregate output overflow.
 pub fn buffered_hashing_writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_buffer_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_buffer_bytes : Int32,
 ) -> Writer raise EncodeFailure {
   if max_buffer_bytes < 0 {
     raise OutputLimit
@@ -202,10 +203,10 @@ pub fn buffered_hashing_writer(
 /// Bounded provisional text with the same cumulative structural limits as the
 /// hashing sink. No digest is constructed or available from this writer.
 pub fn buffered_writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_buffer_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_buffer_bytes : Int32,
 ) -> Writer raise EncodeFailure {
   if max_buffer_bytes < 0 {
     raise OutputLimit
@@ -239,7 +240,9 @@ pub fn drain_buffered_output(w : Writer) -> String raise EncodeFailure {
 
 ///|
 /// Complete a drained bounded text writer without manufacturing a digest.
-pub fn finish_buffered_usage(w : Writer) -> (Int, Int, Int) raise EncodeFailure {
+pub fn finish_buffered_usage(
+  w : Writer,
+) -> (Int32, Int32, Int32) raise EncodeFailure {
   active(w)
   guard w.output is BufferedTextOutput(buffer) else {
     fail(w, InvalidStructure)
@@ -300,7 +303,7 @@ pub fn cancel_writer(w : Writer) -> Unit {
 }
 
 ///|
-fn reserve_buffer(w : Writer, bytes : Int) -> Unit raise EncodeFailure {
+fn reserve_buffer(w : Writer, bytes : Int32) -> Unit raise EncodeFailure {
   if w.output is BufferedHashOutput(buffer) {
     if bytes > buffer.limit - buffer.bytes {
       fail(w, OutputLimit)
@@ -318,7 +321,7 @@ fn reserve_buffer(w : Writer, bytes : Int) -> Unit raise EncodeFailure {
 fn hash_byte(
   w : Writer,
   h : @sha256.Hasher,
-  byte : Int,
+  byte : Int32,
 ) -> Unit raise EncodeFailure {
   if w.output is WorkHashOutput(_, _) {
     construction_work_step(w, 1)
@@ -335,8 +338,8 @@ fn hash_ascii_range(
   w : Writer,
   h : @sha256.Hasher,
   text : String,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
 ) -> Unit raise EncodeFailure {
   if w.output is WorkHashOutput(_, _) {
     construction_work_step(w, end - start)
@@ -352,7 +355,7 @@ fn hash_ascii_range(
 fn hash_scalar(
   w : Writer,
   h : @sha256.Hasher,
-  scalar : Int,
+  scalar : Int32,
 ) -> Unit raise EncodeFailure {
   if scalar < 128 {
     hash_byte(w, h, scalar)
@@ -418,10 +421,10 @@ fn ascii(w : Writer, text : String) -> Unit raise EncodeFailure {
 fn quoted_contents(
   w : Writer,
   text : String,
-  start : Int,
-  end : Int,
-  prefix? : String = "",
-) -> Int raise EncodeFailure {
+  start : Int32,
+  end : Int32,
+  prefix~ : String = "",
+) -> Int32 raise EncodeFailure {
   let mut i = start
   while i < end {
     let source = if i < prefix.length() { prefix } else { text }
@@ -433,12 +436,12 @@ fn quoted_contents(
       // allowance, preserving limit failure before a later invalid surrogate.
       let capacity = match w.output {
         BufferedHashOutput(buffer) =>
-          Int::min(w.remaining_bytes, buffer.limit - buffer.bytes)
+          Int32::min(w.remaining_bytes, buffer.limit - buffer.bytes)
         BufferedTextOutput(buffer) =>
-          Int::min(w.remaining_bytes, buffer.limit - buffer.bytes)
+          Int32::min(w.remaining_bytes, buffer.limit - buffer.bytes)
         _ => w.remaining_bytes
       }
-      let bound = Int::min(256, capacity)
+      let bound = Int32::min(256, capacity)
       let start = i
       let source_end = offset + source.length()
       while i < end && i < source_end && i - start <= bound {
@@ -529,12 +532,20 @@ fn quoted_contents(
 fn quoted(
   w : Writer,
   text : String,
-  key? : Bool = false,
+  key~ : Bool = false,
 ) -> Unit raise EncodeFailure {
   ascii(w, "\"")
   quoted_contents(w, text, 0, text.length()) |> ignore
   ascii(w, "\"")
   observe_construction_text(w, text.length(), value=!key)
+}
+
+///|
+fn ascii_span_view(text : String, start : Int32, end : Int32) -> StringView {
+  guard start >= 0 && start <= end && end <= text.length() else {
+    abort("Invalid index for View")
+  }
+  text.unsafe_view(start~, end~)
 }
 
 ///|
@@ -545,8 +556,8 @@ fn quoted(
 fn ascii_span(
   w : Writer,
   text : String,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
 ) -> Unit raise EncodeFailure {
   let size = end - start
   if size > w.remaining_bytes {
@@ -559,14 +570,14 @@ fn ascii_span(
     CompareOutput(output) | WorkCompareOutput(output, _) =>
       compare_range(output, text, start, end)
     TextOutput(output) | WorkTextOutput(output, _) =>
-      output.write_view(text.view(start_offset=start, end_offset=end))
+      output.write_view(ascii_span_view(text, start, end))
     BufferedTextOutput(buffer) =>
-      buffer.text.write_view(text.view(start_offset=start, end_offset=end))
+      buffer.text.write_view(ascii_span_view(text, start, end))
     HashOutput(hash) | WorkHashOutput(hash, _) =>
       hash_ascii_range(w, hash, text, start, end)
     BufferedHashOutput(buffer) => {
       hash_ascii_range(w, buffer.hash, text, start, end)
-      buffer.text.write_view(text.view(start_offset=start, end_offset=end))
+      buffer.text.write_view(ascii_span_view(text, start, end))
     }
   }
 }
@@ -689,7 +700,7 @@ struct StringEmitCursor {
   writer : Writer
   prefix : String
   text : String
-  mut position : Int
+  mut position : Int32
   mut done : Bool
 }
 
@@ -739,7 +750,7 @@ pub fn advance_string_value(
     fail(w, InvalidStructure)
   }
   let length = cursor.prefix.length() + cursor.text.length()
-  let end = cursor.position + Int::min(64, length - cursor.position)
+  let end = cursor.position + Int32::min(64, length - cursor.position)
   cursor.position = quoted_contents(
     w,
     cursor.text,
@@ -818,8 +829,8 @@ struct OrderedKeyEmitCursor {
   writer : Writer
   text : String
   previous : String?
-  mut position : Int
-  mut phase : Int
+  mut position : Int32
+  mut phase : Int32
   mut done : Bool
 }
 
@@ -914,7 +925,7 @@ pub fn advance_ordered_key(
     }
     2 => {
       let end = cursor.position +
-        Int::min(64, cursor.text.length() - cursor.position)
+        Int32::min(64, cursor.text.length() - cursor.position)
       cursor.position = quoted_contents(w, cursor.text, cursor.position, end)
       if cursor.position == cursor.text.length() {
         ascii(w, "\":")
@@ -1048,7 +1059,7 @@ pub fn finish(w : Writer) -> String raise EncodeFailure {
 /// value-node, and peak-depth usage from that same traversal.
 pub fn finish_text_usage(
   w : Writer,
-) -> (String, Int, Int, Int) raise EncodeFailure {
+) -> (String, Int32, Int32, Int32) raise EncodeFailure {
   active(w)
   construction_work_step(w, 1)
   construction_work_step(w, w.max_bytes - w.remaining_bytes)
@@ -1068,7 +1079,7 @@ pub fn finish_text_usage(
 ///|
 /// Close a complete measured value and return its exact UTF-8 byte length.
 /// A measurement cannot be promoted to EncodedDocument or read as text.
-pub fn finish_measurement(w : Writer) -> Int raise EncodeFailure {
+pub fn finish_measurement(w : Writer) -> Int32 raise EncodeFailure {
   finish_measurement_usage(w).0
 }
 
@@ -1077,7 +1088,7 @@ pub fn finish_measurement(w : Writer) -> Int raise EncodeFailure {
 /// open-container depth). No text is retained or second traversal performed.
 pub fn finish_measurement_usage(
   w : Writer,
-) -> (Int, Int, Int) raise EncodeFailure {
+) -> (Int32, Int32, Int32) raise EncodeFailure {
   active(w)
   guard w.output is MeasureOutput ||
     w.output is GeometryOutput(_) ||
@@ -1097,7 +1108,7 @@ pub fn finish_measurement_usage(
 /// encoding checks have been applied even when an earlier unit mismatched.
 pub fn finish_comparison_usage(
   w : Writer,
-) -> (Bool, Int, Int, Int) raise EncodeFailure {
+) -> (Bool, Int32, Int32, Int32) raise EncodeFailure {
   active(w)
   construction_work_step(w, 1)
   let output = match w.output {
@@ -1119,7 +1130,7 @@ pub fn finish_comparison_usage(
 /// Current successful output usage without closing the writer. A caller may
 /// compare snapshots around one complete value; an open container's prefix is
 /// included in both snapshots. No digest or provisional text is exposed.
-pub fn writer_progress(w : Writer) -> (Int, Int, Int) raise EncodeFailure {
+pub fn writer_progress(w : Writer) -> (Int32, Int32, Int32) raise EncodeFailure {
   active(w)
   (
     w.max_bytes - w.remaining_bytes,
@@ -1146,7 +1157,9 @@ pub fn finish_hash(w : Writer) -> String raise EncodeFailure {
 ///|
 /// Complete the hash sink once, returning (hex digest, UTF-8 bytes, value nodes).
 /// Counts cover the same successfully emitted stream, not a second traversal.
-pub fn finish_hash_usage(w : Writer) -> (String, Int, Int) raise EncodeFailure {
+pub fn finish_hash_usage(
+  w : Writer,
+) -> (String, Int32, Int32) raise EncodeFailure {
   let (hash, bytes, nodes, _) = finish_hash_metrics(w)
   (hash, bytes, nodes)
 }
@@ -1157,7 +1170,7 @@ pub fn finish_hash_usage(w : Writer) -> (String, Int, Int) raise EncodeFailure {
 /// without rescanning the immutable value or assuming the original ceiling.
 pub fn finish_hash_metrics(
   w : Writer,
-) -> (String, Int, Int, Int) raise EncodeFailure {
+) -> (String, Int32, Int32, Int32) raise EncodeFailure {
   active(w)
   let h = match w.output {
     HashOutput(h) => h

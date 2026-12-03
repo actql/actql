@@ -43,8 +43,8 @@ fn receipt_original_nominal_check(
 ///|
 fn receipt_original_nominal_work(
   inputs : ComputationEvidenceInputs,
-  quantum : Int,
-) -> (Result[Unit, RunEvidenceChainIssue], Int) {
+  quantum : Int32,
+) -> (Result[Unit, RunEvidenceChainIssue], Int32) {
   let check = receipt_original_nominal_check(inputs)
   let mut work = 0
   for _ in 0..<1000 {

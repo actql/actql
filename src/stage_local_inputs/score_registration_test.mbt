@@ -1,7 +1,7 @@
 ///|
 test "score registration retains candidate keys and exact stored owners" {
   let source = parsed()
-  let prepared = prepare(source, 0, caps()).unwrap()
+  let prepared = @stage_local_inputs.prepare(source, 0, caps()).unwrap()
   let index = @refs.prepare(source, { max_work: 10000, max_text_bytes: 10000, }).unwrap()
   let snapshot = snapshot_in_stage(
     "s",
@@ -12,35 +12,42 @@ test "score registration retains candidate keys and exact stored owners" {
     ),
   )
   let (environment, members) = environment_for([snapshot])
-  let inputs = reconcile_environment(
+  let inputs = @stage_local_inputs.reconcile_environment(
     prepared,
     index,
     environment,
     members,
     caps(),
   ).unwrap()
-  let (_, first) = environment_input_at(inputs, 0).unwrap()
-  let (_, again) = environment_input_at(inputs, 0).unwrap()
+  let (_, first) = @stage_local_inputs.environment_input_at(inputs, 0).unwrap()
+  let (_, again) = @stage_local_inputs.environment_input_at(inputs, 0).unwrap()
   guard first is @pipeline.RelationEvidenceInput(a) &&
     again is @pipeline.RelationEvidenceInput(b) else {
     fail("combined score and key evidence")
   }
   assert_true(physical_equal(a, b))
-  assert_true(environment_score_snapshot_at(inputs, 1) is None)
-  assert_true(environment_score_snapshot_at(inputs, -1) is None)
-  let retained = environment_score_snapshot_at(inputs, 0).unwrap()
+  assert_true(
+    @stage_local_inputs.environment_score_snapshot_at(inputs, 1) is None,
+  )
+  assert_true(
+    @stage_local_inputs.environment_score_snapshot_at(inputs, -1) is None,
+  )
+  let retained = @stage_local_inputs.environment_score_snapshot_at(inputs, 0).unwrap()
   assert_eq(@snapshot.cid(retained), @snapshot.cid(snapshot))
   let stage = checked(source, [
-    environment_input_at(inputs, 0).unwrap(),
-    environment_input_at(inputs, 1).unwrap(),
+    @stage_local_inputs.environment_input_at(inputs, 0).unwrap(),
+    @stage_local_inputs.environment_input_at(inputs, 1).unwrap(),
   ])
-  assert_true(attach_reconciled(inputs, stage, max_work=100000) is Ok(_))
+  assert_true(
+    @stage_local_inputs.attach_reconciled(inputs, stage, max_work=100000)
+    is Ok(_),
+  )
   let pipeline = @collection.pipeline(@stages.collection(stage))
   assert_true(@pipeline.input_key(pipeline, 0) is Some(_))
   let ranked = @pipeline.ranking_evidence(pipeline, @pipeline.Input(0)).unwrap()
   let score = @evidence.ranking_score_at(ranked, Unqualified("id")).unwrap()
   assert_eq(@evidence.declared_score_contract(score).domain, "d")
-  let foreign = reconcile_environment(
+  let foreign = @stage_local_inputs.reconcile_environment(
     prepared,
     index,
     environment,
@@ -48,9 +55,10 @@ test "score registration retains candidate keys and exact stored owners" {
     caps(),
   ).unwrap()
   assert_true(
-    attach_reconciled(foreign, stage, max_work=100000) is Err(ForeignInput("a")),
+    @stage_local_inputs.attach_reconciled(foreign, stage, max_work=100000)
+    is Err(ForeignInput("a")),
   )
-  let used = environment_usage(inputs)
+  let used = @stage_local_inputs.environment_usage(inputs)
   let exact = {
     ..caps(),
     max_work: used.work,
@@ -58,7 +66,10 @@ test "score registration retains candidate keys and exact stored owners" {
     max_text_bytes: used.text_bytes,
   }
   assert_true(
-    reconcile_environment(prepared, index, environment, members, exact) is Ok(_),
+    @stage_local_inputs.reconcile_environment(
+      prepared, index, environment, members, exact,
+    )
+    is Ok(_),
   )
   for
     limit in [
@@ -66,7 +77,7 @@ test "score registration retains candidate keys and exact stored owners" {
       { ..exact, max_nodes: exact.max_nodes - 1, },
       { ..exact, max_text_bytes: exact.max_text_bytes - 1, },
     ] {
-    let result = reconcile_environment(
+    let result = @stage_local_inputs.reconcile_environment(
       prepared, index, environment, members, limit,
     )
     assert_true(

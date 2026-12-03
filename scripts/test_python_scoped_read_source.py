@@ -46,7 +46,7 @@ class CurrentProviderClosureTests(unittest.TestCase):
             'lib/libmoonbitrun.o': {'bytes': 188920, 'sha256':
                 'd9db2413e755c00ab374901211a03a9551222fe779022bc3648235747ed2bd96'},
             'lib/libbacktrace.a': {'bytes': 281872, 'sha256':
-                'a0ed98ead4be023f2840063c0e1c016fe581895c936759e68fd6e0e23dfaf9b7'},
+                '345dbd0cfcedb8c168e08e17fde41fb4ad03d94c3a359e823a38ccdc0f0a66eb'},
         }
         selected = PREPARE._select_target(manifest, 'aarch64-apple-darwin')
         for path, pin in expected.items():

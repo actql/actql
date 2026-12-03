@@ -19,8 +19,8 @@ fn parsed() -> @stage.Program {
 }
 
 ///|
-fn prepared(program : @stage.Program) -> Source {
-  prepare(program, {
+fn prepared(program : @stage.Program) -> @stage_parameters.Source {
+  @stage_parameters.prepare(program, {
     max_parameters: 10,
     max_nodes: 1000,
     max_depth: 100,
@@ -41,13 +41,13 @@ fn caps() -> @collection.Limits {
 
 ///|
 fn checked(
-  s : Source,
-  index : Int,
+  s : @stage_parameters.Source,
+  index : Int32,
   d : @parameter.Declarations?,
-  omit_from? : Bool = false,
+  omit_from~ : Bool = false,
 ) -> @pipeline.CheckedPipeline {
   let object = @decode.open_object(
-    @stage.stage_body(stage_at(s, index).unwrap()),
+    @stage.stage_body(@stage_parameters.stage_at(s, index).unwrap()),
   ).unwrap()
   let schema = @schema.from_fields([], max_fields=0, max_name_bytes=0).unwrap()
   @pipeline.check(
@@ -74,34 +74,55 @@ fn checked(
 test "stage collection binds declarations and exact source slots" {
   let p = parsed()
   let s = prepared(p)
-  let a = checked(s, 0, Some(declarations(s)))
-  let b = checked(s, 1, Some(declarations(s)))
-  let result = collect(s, 0, a, caps()).unwrap()
-  assert_true(physical_equal(program(source(result)), p))
-  assert_eq(stage_index(result), 0)
-  assert_eq(stage_count(s), 2)
-  let refs = @collection.index(collection(result))
+  let a = checked(s, 0, Some(@stage_parameters.declarations(s)))
+  let b = checked(s, 1, Some(@stage_parameters.declarations(s)))
+  let result = @stage_parameters.collect(s, 0, a, caps()).unwrap()
+  assert_true(
+    physical_equal(
+      @stage_parameters.program(@stage_parameters.source(result)),
+      p,
+    ),
+  )
+  assert_eq(@stage_parameters.stage_index(result), 0)
+  assert_eq(@stage_parameters.stage_count(s), 2)
+  let refs = @collection.index(@stage_parameters.collection(result))
   assert_eq(@references.reference_count(refs), 1)
   assert_eq(@references.reference_at(refs, 0).unwrap().path, "/steps/0/take")
-  assert_true(collect(s, 0, b, caps()) is Err(ForeignSteps))
-  assert_true(collect(s, -1, a, caps()) is Err(InvalidStage))
-  assert_true(collect(s, 2, a, caps()) is Err(InvalidStage))
+  assert_true(@stage_parameters.collect(s, 0, b, caps()) is Err(ForeignSteps))
+  assert_true(@stage_parameters.collect(s, -1, a, caps()) is Err(InvalidStage))
+  assert_true(@stage_parameters.collect(s, 2, a, caps()) is Err(InvalidStage))
   assert_true(
-    collect(s, 0, checked(s, 0, Some(declarations(s)), omit_from=true), caps())
+    @stage_parameters.collect(
+      s,
+      0,
+      checked(s, 0, Some(@stage_parameters.declarations(s)), omit_from=true),
+      caps(),
+    )
     is Err(ForeignInitialFrom),
   )
   let other = prepared(parsed())
   assert_true(
-    collect(s, 0, checked(s, 0, Some(declarations(other))), caps())
+    @stage_parameters.collect(
+      s,
+      0,
+      checked(s, 0, Some(@stage_parameters.declarations(other))),
+      caps(),
+    )
     is Err(ForeignDeclarations),
   )
   // Even the right declaration owner cannot legitimize a separately parsed body.
   assert_true(
-    collect(s, 0, checked(other, 0, Some(declarations(s))), caps())
+    @stage_parameters.collect(
+      s,
+      0,
+      checked(other, 0, Some(@stage_parameters.declarations(s))),
+      caps(),
+    )
     is Err(ForeignSteps),
   )
   assert_true(
-    collect(s, 0, a, { ..caps(), max_references: 0, }) is Err(Collection(_)),
+    @stage_parameters.collect(s, 0, a, { ..caps(), max_references: 0, })
+    is Err(Collection(_)),
   )
 }
 
@@ -122,8 +143,10 @@ test "absent Program parameters still use an explicit shared empty owner" {
     format=Json,
   ).unwrap()
   let s = prepared(p)
-  assert_eq(@parameter.declaration_count(declarations(s)), 0)
-  let view = @decode.open_object(@stage.stage_body(stage_at(s, 0).unwrap())).unwrap()
+  assert_eq(@parameter.declaration_count(@stage_parameters.declarations(s)), 0)
+  let view = @decode.open_object(
+    @stage.stage_body(@stage_parameters.stage_at(s, 0).unwrap()),
+  ).unwrap()
   let steps = @decode.required(view, "steps").unwrap()
   let lim : @pipeline.Limits = {
     max_steps: 0,
@@ -133,14 +156,26 @@ test "absent Program parameters still use an explicit shared empty owner" {
     max_text_bytes: 100,
     max_tokens: 0,
   }
-  let a = @pipeline.check(steps, [], Some(declarations(s)), None, lim).unwrap()
-  let result = collect(s, 0, a, caps()).unwrap()
+  let a = @pipeline.check(
+    steps,
+    [],
+    Some(@stage_parameters.declarations(s)),
+    None,
+    lim,
+  ).unwrap()
+  let result = @stage_parameters.collect(s, 0, a, caps()).unwrap()
   assert_eq(
-    @references.reference_count(@collection.index(collection(result))),
+    @references.reference_count(
+      @collection.index(@stage_parameters.collection(result)),
+    ),
     0,
   )
   let b = @pipeline.check(steps, [], None, None, lim).unwrap()
-  assert_true(collect(s, 0, b, caps()) is Err(ForeignDeclarations))
+  assert_true(
+    @stage_parameters.collect(s, 0, b, caps()) is Err(ForeignDeclarations),
+  )
   let other = prepared(p)
-  assert_true(collect(other, 0, a, caps()) is Err(ForeignDeclarations))
+  assert_true(
+    @stage_parameters.collect(other, 0, a, caps()) is Err(ForeignDeclarations),
+  )
 }

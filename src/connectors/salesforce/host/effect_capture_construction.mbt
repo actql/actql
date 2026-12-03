@@ -5,9 +5,9 @@
 fn sf_effect_catalog_recovery_capacity(
   list : @catalog.ListLimits,
   describe : @catalog.DescribeLimits,
-  raw_bytes : Int,
-  observation_bytes : Int,
-  binding_units : Int,
+  raw_bytes : Int32,
+  observation_bytes : Int32,
+  binding_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   if list.max_bytes < 1 ||
     list.max_nodes < 1 ||
@@ -52,22 +52,22 @@ fn sf_effect_catalog_recovery_capacity(
     })
     is Some(carriers) &&
     sf_initialization_decoded_construction(
-      Int::min(raw_bytes, list.max_bytes),
-      Int::min(raw_bytes, list.max_nodes),
+      Int32::min(raw_bytes, list.max_bytes),
+      Int32::min(raw_bytes, list.max_nodes),
       list.max_depth,
       true,
     )
     is Some(list_parse) &&
     sf_read_describe_parse_inventory({
       ..describe,
-      max_bytes: Int::min(raw_bytes, describe.max_bytes),
-      max_nodes: Int::min(raw_bytes, describe.max_nodes),
+      max_bytes: Int32::min(raw_bytes, describe.max_bytes),
+      max_nodes: Int32::min(raw_bytes, describe.max_nodes),
     })
     is Some(describe_parse) &&
     @encode.text_writer_construction_inventory(
       observation_bytes,
-      Int::min(raw_bytes, list.max_nodes),
-      Int::max(list.max_depth, 4),
+      Int32::min(raw_bytes, list.max_nodes),
+      Int32::max(list.max_depth, 4),
     )
     is Some(writer) &&
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) &&
@@ -119,12 +119,12 @@ pub fn effect_construction_profile(
   target : @catalog.TargetObservationLimits,
   response : @catalog.WriteCollectionResponseLimits,
   describe : @catalog.DescribeLimits,
-  observation_bytes : Int,
-  binding_units : Int,
-  fields : Int,
-  field_name_units : Int,
-  api_units : Int,
-  resource_units : Int,
+  observation_bytes : Int32,
+  binding_units : Int32,
+  fields : Int32,
+  field_name_units : Int32,
+  api_units : Int32,
+  resource_units : Int32,
 ) -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
@@ -173,7 +173,7 @@ pub fn effect_construction_profile(
       Some({
         max_input_bytes: request_output.to_int(),
         max_nodes: body.max_nodes + 4,
-        max_depth: Int::max(body.max_depth, 1),
+        max_depth: Int32::max(body.max_depth, 1),
       }),
     ),
     (
@@ -182,7 +182,7 @@ pub fn effect_construction_profile(
       Some({
         max_input_bytes: target_output.to_int(),
         max_nodes: target.max_nodes + 4,
-        max_depth: Int::max(target.max_depth, 1),
+        max_depth: Int32::max(target.max_depth, 1),
       }),
     ),
     (
@@ -219,18 +219,18 @@ pub fn effect_capture_construction_profile(
   preview : @source.ParseLimits,
   list : @catalog.ListLimits,
   describe : @catalog.DescribeLimits,
-  observation_bytes : Int,
-  raw_bytes : Int,
-  recovery_bytes : Int,
-  binding_units : Int,
-  fields : Int,
-  field_name_units : Int,
-  api_units : Int,
-  resource_units : Int,
-  recovery_input_bytes? : Int = -1,
-  recovery_source_nodes? : Int? = None,
-  recovery_preflight? : Bool = false,
-  named_source_geometry? : @source.JsonSourceGeometry? = None,
+  observation_bytes : Int32,
+  raw_bytes : Int32,
+  recovery_bytes : Int32,
+  binding_units : Int32,
+  fields : Int32,
+  field_name_units : Int32,
+  api_units : Int32,
+  resource_units : Int32,
+  recovery_input_bytes~ : Int32 = -1,
+  recovery_source_nodes~ : Int32? = None,
+  recovery_preflight~ : Bool = false,
+  named_source_geometry~ : @source.JsonSourceGeometry? = None,
 ) -> Array[@execution.ExecutionCapacity]? {
   if recovery_input_bytes < -1 {
     return None
@@ -247,21 +247,21 @@ pub fn effect_capture_construction_profile(
   } else {
     recovery_bytes
   }
-  let recovery_bytes = Int::min(recovery_bytes, actual)
-  let raw_bytes = Int::min(raw_bytes, actual)
+  let recovery_bytes = Int32::min(recovery_bytes, actual)
+  let raw_bytes = Int32::min(raw_bytes, actual)
   // In recovery, observationJson is an inner String of the already-owned
   // saved wire. Its decoded spelling cannot exceed that wire's encoded bytes.
   // Preserve the configured codec limit; only this constructor uses the bound.
   let observation_bytes = if recovery_input_bytes > 0 {
-    Int::min(observation_bytes, actual)
+    Int32::min(observation_bytes, actual)
   } else {
     observation_bytes
   }
   let preview = if recovery_input_bytes > 0 {
     {
       ..preview,
-      max_input_bytes: Int::min(preview.max_input_bytes, actual),
-      max_nodes: Int::min(preview.max_nodes, actual),
+      max_input_bytes: Int32::min(preview.max_input_bytes, actual),
+      max_nodes: Int32::min(preview.max_nodes, actual),
     }
   } else {
     preview
@@ -357,7 +357,7 @@ pub fn effect_capture_construction_profile(
           {
             ..describe,
             max_bytes: geometry.input_bytes,
-            max_nodes: Int::min(describe.max_nodes, geometry.input_bytes),
+            max_nodes: Int32::min(describe.max_nodes, geometry.input_bytes),
           },
           observation_bytes,
           binding_units,
@@ -531,11 +531,11 @@ pub fn effect_metadata_input_construction_profile(
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
   describe : @catalog.DescribeLimits,
-  observation_bytes : Int,
-  binding_units : Int,
-  resource_units : Int,
-  response_bytes : Int,
-  source_geometry? : @source.JsonSourceGeometry? = None,
+  observation_bytes : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
+  response_bytes : Int32,
+  source_geometry~ : @source.JsonSourceGeometry? = None,
 ) -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
@@ -543,12 +543,12 @@ pub fn effect_metadata_input_construction_profile(
     return None
   }
   guard original is Some(entries) && entries.length() == 4 else { return None }
-  let bytes = Int::max(1, response_bytes)
+  let bytes = Int32::max(1, response_bytes)
   guard named_describe_construction_capacity(
       {
         ..describe,
         max_bytes: bytes,
-        max_nodes: Int::min(describe.max_nodes, bytes),
+        max_nodes: Int32::min(describe.max_nodes, bytes),
       },
       observation_bytes,
       binding_units,
@@ -588,8 +588,8 @@ pub fn effect_target_input_construction_profile(
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
   target : @catalog.TargetObservationLimits,
-  fields : Int,
-  response_bytes : Int,
+  fields : Int32,
+  response_bytes : Int32,
 ) -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
@@ -601,8 +601,8 @@ pub fn effect_target_input_construction_profile(
     entries[1].2 is Some(output) else {
     return None
   }
-  let bytes = Int::max(1, response_bytes)
-  let nodes = Int::min(target.max_nodes, bytes)
+  let bytes = Int32::max(1, response_bytes)
+  let nodes = Int32::min(target.max_nodes, bytes)
   guard effect_target_construction_capacity(
       { ..target, max_bytes: bytes, max_nodes: nodes, },
       fields,
@@ -621,7 +621,7 @@ pub fn effect_target_input_construction_profile(
     Some({
       ..output,
       max_input_bytes: output_bytes.to_int(),
-      max_nodes: Int::min(output.max_nodes, nodes + 4),
+      max_nodes: Int32::min(output.max_nodes, nodes + 4),
     }),
   )
   Some(selected)

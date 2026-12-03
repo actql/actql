@@ -3,9 +3,9 @@
 /// physical originals, Credential and RowRun controls separately. No provider
 /// opaque value or authority is accepted by this quantity projection.
 pub fn source_read_construction_capacity(
-  limits : Array[Int],
-  target_units : Int,
-  received : Array[Int],
+  limits : Array[Int32],
+  target_units : Int32,
+  received : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
   source_read_capacity_with_geometry(limits, target_units, received, None)
 }
@@ -15,10 +15,10 @@ pub fn source_read_construction_capacity(
 /// values never cross provider/Common runtimes. Empty means original full
 /// fallback, including a deferred preparation failure, not permission.
 pub fn source_read_observed_construction_capacity(
-  limits : Array[Int],
-  target_units : Int,
-  received : Array[Int],
-  data : Array[Int],
+  limits : Array[Int32],
+  target_units : Int32,
+  received : Array[Int32],
+  data : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
   let geometry = match
     property_response_geometry_data(
@@ -79,9 +79,9 @@ fn property_response_staging_capacity() -> @execution.ExecutionCapacity? {
 
 ///|
 fn source_read_capacity_with_geometry(
-  limits : Array[Int],
-  target_units : Int,
-  received : Array[Int],
+  limits : Array[Int32],
+  target_units : Int32,
+  received : Array[Int32],
   geometry : @source.JsonSourceGeometry?,
 ) -> @execution.ExecutionCapacity? {
   // response/nodes/depth/properties/name/pages/rows/requests/pageRows/columns/
@@ -107,7 +107,7 @@ fn source_read_capacity_with_geometry(
   // No Set entry or future body-array element exists at installation. Before
   // decoding one charged body, its full extent bounds every possible new id
   // and cursor; keep every prior/failed prefix until original retirement.
-  let possible_pages = Int::max(0, received.length() - 2).to_int64()
+  let possible_pages = Int32::max(0, received.length() - 2).to_int64()
   let pages = Int64::min(limits[5].to_int64(), possible_pages)
   let rows = Int64::min(
     limits[6].to_int64(),
@@ -182,10 +182,10 @@ fn source_read_capacity_with_geometry(
       metadata_capacity = combined
       continue
     }
-    let n = Int::min(bytes, limits[1])
+    let n = Int32::min(bytes, limits[1])
     // Empty/malformed bodies still retain their constructor controls. Bounds
     // cover both the normalizing Catalog and preserving Account/page paths.
-    let b = Int::max(1, bytes)
+    let b = Int32::max(1, bytes)
     // project_object_page builds selected/seen and every derived contract
     // BEFORE entering the normalizing parser. max_value_nodes limits later
     // cells, not these per-column originals. Keep this full closed contract
@@ -207,8 +207,8 @@ fn source_read_capacity_with_geometry(
       is Some(selection) &&
       initialization_decoded_construction(
         b,
-        Int::max(1, n),
-        Int::min(Int::max(1, n), limits[2]),
+        Int32::max(1, n),
+        Int32::min(Int32::max(1, n), limits[2]),
         true,
       )
       is Some(parsed) &&
@@ -280,16 +280,16 @@ fn source_read_capacity_with_geometry(
 // initialization. This path only rechecks the original: no ObjectSchemaWire,
 // row ValueNode forest, row-wire writer or Host row JSON.parse is constructed.
 fn source_property_recheck_construction_capacity(
-  limits : Array[Int],
-  bytes : Int,
+  limits : Array[Int32],
+  bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   source_property_recheck_capacity_with_geometry(limits, bytes, None)
 }
 
 ///|
 fn source_property_recheck_capacity_with_geometry(
-  limits : Array[Int],
-  bytes : Int,
+  limits : Array[Int32],
+  bytes : Int32,
   geometry : @source.JsonSourceGeometry?,
 ) -> @execution.ExecutionCapacity? {
   property_observation_construction_capacity(
@@ -313,7 +313,7 @@ fn source_property_recheck_capacity_with_geometry(
 // earlier/failed prefix is removed, and the complete parser phase still fits.
 fn source_normalization_phase_capacity(
   parsed : @execution.PreparationRepresentationUnits,
-  key_units : Int,
+  key_units : Int32,
   fixed : @execution.PreparationRepresentationUnits,
   later : Array[@execution.PreparationRepresentationUnits],
 ) -> @execution.ExecutionCapacity? {
@@ -357,16 +357,16 @@ fn source_normalization_phase_capacity(
 ///|
 fn property_response_observed_construction(
   geometry : @source.JsonSourceGeometry,
-  n : Int,
-  depth : Int,
+  n : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_source_geometry_construction_extent(geometry, n, depth)
     is Some(parsed) &&
     @decode.admission_construction_inventory(
       n,
-      Int::min(geometry.fields, n),
-      Int::min(geometry.objects, n),
-      Int::min(geometry.arrays, n),
+      Int32::min(geometry.fields, n),
+      Int32::min(geometry.objects, n),
+      Int32::min(geometry.arrays, n),
       depth,
     )
     is Some(index) else {
@@ -396,8 +396,8 @@ fn property_response_observed_construction(
 ///|
 // Same twelve sizing scalars, never a Catalog/permission/parser transfer.
 fn property_response_geometry_data(
-  data : Array[Int],
-  expected_bytes : Int,
+  data : Array[Int32],
+  expected_bytes : Int32,
 ) -> @source.JsonSourceGeometry?? {
   if data.is_empty() {
     Some(None)
@@ -439,8 +439,8 @@ fn property_response_geometry_data(
 // Shared Catalog projection/recheck role. Schema/Contract emission and Host
 // schema JSON parsing are different constructors and do not run here.
 fn property_observation_construction_capacity(
-  bytes : Int,
-  object_units : Int,
+  bytes : Int32,
+  object_units : Int32,
   limits : PropertyLimits,
   geometry : @source.JsonSourceGeometry?,
 ) -> @execution.ExecutionCapacity? {
@@ -454,16 +454,16 @@ fn property_observation_construction_capacity(
     limits.max_name_units < 1 {
     return None
   }
-  let b = Int::max(1, bytes)
-  let n = Int::min(
-    geometry.map(g => Int::max(1, g.node_upper)).unwrap_or(b),
+  let b = Int32::max(1, bytes)
+  let n = Int32::min(
+    geometry.map(g => Int32::max(1, g.node_upper)).unwrap_or(b),
     limits.max_nodes,
   )
-  let depth = Int::max(
+  let depth = Int32::max(
     1,
-    Int::min(
+    Int32::min(
       geometry.map(g => g.depth_upper).unwrap_or(n),
-      Int::min(n, limits.max_depth),
+      Int32::min(n, limits.max_depth),
     ),
   )
   // Full grammar/admission still accounts for every JSON node below. Only
@@ -473,10 +473,12 @@ fn property_observation_construction_capacity(
   // including unknown objects and the root, so a malformed next object/value
   // keeps its original failure prefix covered. No Catalog fact is inferred.
   let projection_nodes = geometry
-    .map(g => Int::min(n, Int::max(1, g.objects)))
+    .map(g => Int32::min(n, Int32::max(1, g.objects)))
     .unwrap_or(n)
-  let projection_fields = geometry.map(g => Int::min(n, g.fields)).unwrap_or(n)
-  let f = Int::min(projection_nodes, limits.max_properties)
+  let projection_fields = geometry
+    .map(g => Int32::min(n, g.fields))
+    .unwrap_or(n)
+  let f = Int32::min(projection_nodes, limits.max_properties)
   let parsed = match geometry {
     None => initialization_decoded_construction(b, n, depth, true)
     Some(g) => property_response_observed_construction(g, n, depth)

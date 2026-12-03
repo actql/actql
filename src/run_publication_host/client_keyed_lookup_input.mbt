@@ -5,8 +5,8 @@
 // its physical owner. The later protocol issuer must validate that original.
 priv struct ClientKeyedResponseHistory {
   request : ClientKeyedRequest
-  wire_bytes : Int
-  wire_nodes : Int
+  wire_bytes : Int32
+  wire_nodes : Int32
   mut _retained_capture : @row_host.RowKeyedSourceCapture?
   mut _retained_activation : ClientKeyedNativeActivation?
   mut _retained_native_page : ClientKeyedNativePageState?
@@ -21,8 +21,8 @@ struct ClientKeyedLookupInput {
   left : ClientKeyedLeftRead
   ledger : @resources.Ledger
   reservation : @resources.Reservation
-  max_bytes : Int
-  max_work : Int
+  max_bytes : Int32
+  max_work : Int32
   mut retained_bytes : Int64
   mut execution_bytes : Int64
   mut growing : Bool
@@ -39,10 +39,10 @@ struct ClientKeyedLookupInput {
   mut native_completion : ClientKeyedNativeCompletion?
   mut native_left_work : Int64
   mut identity_work : Int64
-  rows : Int
+  rows : Int32
   mut input : @execution.AdmittedInput?
-  mut key_order : Array[Int]
-  mut selected_key_position : Int
+  mut key_order : Array[Int32]
+  mut selected_key_position : Int32
   mut known : Array[
     (String, @execution.SuppliedRelationRead?, ClientKeyedResponseHistory?),
   ]
@@ -50,25 +50,25 @@ struct ClientKeyedLookupInput {
   mut native_static_request : @encode.EncodedDocument?
   mut native_transport : @publication.PublicationContract?
   mut native_batch_plan : @publication.PublicationContract?
-  mut planned_requests : Array[(ClientKeyedRequest, Int)]?
-  mut planned_order : Array[Int]?
-  mut planned_dispatch_order : Array[Int]?
-  mut pending_slot : Int
-  mut accepted : Int
-  mut completed_responses : Int
-  mut work : Int
+  mut planned_requests : Array[(ClientKeyedRequest, Int32)]?
+  mut planned_order : Array[Int32]?
+  mut planned_dispatch_order : Array[Int32]?
+  mut pending_slot : Int32
+  mut accepted : Int32
+  mut completed_responses : Int32
+  mut work : Int32
   mut retired_row_work : Int64
   mut copying : @execution.AdmittedOutputRowCursor?
   mut preparation : ClientKeyedRequestPreparation?
-  mut preparation_work : Int
+  mut preparation_work : Int32
   mut pending_key : String?
   mut pending_read : @execution.SuppliedRelationRead?
   mut pending_history : ClientKeyedResponseHistory?
   mut selected_request : ClientKeyedRequest?
   mut selected_key : String?
-  mut selected_wire_bytes : Int
-  mut selected_wire_nodes : Int
-  mut selected_index : Int?
+  mut selected_wire_bytes : Int32
+  mut selected_wire_nodes : Int32
+  mut selected_index : Int32?
   mut completed : @execution.CapturedRows?
   mut read : @execution.SuppliedRelationRead?
   mut holding : @resources.Holding?
@@ -80,8 +80,8 @@ struct ClientKeyedLookupInput {
 ///|
 fn keyed_lookup_layout_capacity(
   rows : Int64,
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> (Int64, Int64)? {
   if rows < 0L || rows > 2147483647L || max_bytes < 1 || max_work < 1 {
     return None
@@ -119,8 +119,8 @@ fn keyed_lookup_layout_capacity(
 /// initial empty assembly, and no whole-key response allowance is reserved.
 pub fn client_keyed_lookup_capacity(
   acquisition : ClientKeyedAcquisition,
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> (Int64?, Int64?, Int64, Int64)? {
   guard keyed_lookup_layout_capacity(0L, max_bytes, max_work)
     is Some((retained, execution)) else {
@@ -144,8 +144,8 @@ pub fn client_keyed_lookup_capacity(
 pub fn start_client_keyed_lookup_input(
   left : ClientKeyedLeftRead,
   ledger : @resources.Ledger,
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue] {
   start_client_keyed_lookup_input_owned(left, ledger, max_bytes, max_work, None)
 }
@@ -157,11 +157,11 @@ pub fn start_client_keyed_lookup_input(
 fn start_client_keyed_lookup_input_owned(
   left : ClientKeyedLeftRead,
   ledger : @resources.Ledger,
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
   original : @resources.OriginalLedgerIdentity?,
-  prefix? : @resources.Reservation? = None,
-  max_nodes? : Int = max_work,
+  prefix~ : @resources.Reservation? = None,
+  max_nodes~ : Int32 = max_work,
 ) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue] {
   if max_bytes < 1 ||
     max_work < 1 ||
@@ -359,7 +359,7 @@ fn keyed_lookup_request_wire(
 fn keyed_lookup_grow_wire(
   state : ClientKeyedLookupInput,
   next : @acquisition.KeyedRequestWireInventory,
-  accumulated : Int,
+  accumulated : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   if state.closed || state.growing || state.left.lookup_issue is Some(_) {
     return Err(Assembly("wire_unavailable"))
@@ -410,7 +410,7 @@ fn keyed_lookup_grow_execution(
 ///|
 fn charge_keyed_lookup_input_work(
   state : ClientKeyedLookupInput,
-  units : Int,
+  units : Int32,
 ) -> Bool {
   guard state.input is Some(input) &&
     @execution.charge_admitted_input_external_work(input, units) else {
@@ -430,7 +430,7 @@ fn charge_keyed_lookup_input_work(
 pub fn charge_client_keyed_lookup_verification(
   state : ClientKeyedLookupInput,
   request : ClientKeyedRequest,
-  bytes : Int,
+  bytes : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   guard !state.closed &&
     state.completed is None &&
@@ -457,7 +457,7 @@ pub fn charge_client_keyed_lookup_verification(
 /// shared allowance, not a fresh per-key budget. Failed poll work is retained.
 pub fn start_client_keyed_lookup_request(
   state : ClientKeyedLookupInput,
-  row : Int,
+  row : Int32,
 ) -> Result[ClientKeyedRequestPreparation, ClientKeyedRequestIssue] {
   if state.closed ||
     state.copying is Some(_) ||
@@ -593,7 +593,7 @@ fn keyed_lookup_input_request(
 pub fn find_client_keyed_lookup_response(
   state : ClientKeyedLookupInput,
   request : ClientKeyedRequest,
-) -> Result[Int, ClientKeyedRequestIssue] {
+) -> Result[Int32, ClientKeyedRequestIssue] {
   let wire = match keyed_lookup_input_request(state, request) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -617,7 +617,7 @@ pub fn find_client_keyed_lookup_response(
 pub fn reuse_client_keyed_lookup_response(
   state : ClientKeyedLookupInput,
   request : ClientKeyedRequest,
-  index : Int,
+  index : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   let wire = match keyed_lookup_input_request(state, request) {
     Ok(value) => value
@@ -647,7 +647,7 @@ pub fn begin_client_keyed_lookup_response(
   state : ClientKeyedLookupInput,
   request : ClientKeyedRequest,
   read : @execution.SuppliedRelationRead,
-  capture? : @row_host.RowKeyedSourceCapture? = None,
+  capture~ : @row_host.RowKeyedSourceCapture? = None,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   let index = match find_client_keyed_lookup_response(state, request) {
     Ok(value) => value
@@ -849,7 +849,7 @@ pub fn begin_client_keyed_lookup_response(
 ///|
 pub fn advance_client_keyed_lookup_input(
   state : ClientKeyedLookupInput,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, ClientKeyedRequestIssue] {
   if state.closed ||
     quantum <= 0 ||
@@ -953,7 +953,7 @@ pub fn finish_client_keyed_lookup_input(
         response_input,
       ).unwrap(),
     )
-    let nodes = Int::max(@execution.admitted_input_work(input), columns)
+    let nodes = Int32::max(@execution.admitted_input_work(input), columns)
     guard @encode.hash_writer_construction_inventory(nodes, 100) is Some(hash) &&
       @execution.preparation_representation_cost({
         record_headers: hash.record_headers,
@@ -1230,7 +1230,7 @@ pub fn stop_client_keyed_lookup_input(state : ClientKeyedLookupInput) -> Unit {
 /// and keeps their failed/pending cleanup handles. No borrowed source is erased.
 pub fn cleanup_client_keyed_lookup_input(
   state : ClientKeyedLookupInput,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, ClientKeyedRequestIssue] {
   stop_client_keyed_lookup_input(state)
   if quantum <= 0 || state.growing || state.identifying {

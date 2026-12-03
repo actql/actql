@@ -1,11 +1,12 @@
 ///|
 pub(all) struct Limits {
-  max_work : Int
-  max_inputs : Int
-  max_views : Int
+  max_work : Int32
+  max_inputs : Int32
+  max_views : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   WorkLimit
@@ -15,7 +16,7 @@ pub(all) enum IssueKind {
   DuplicateSelector(String)
   Unresolved
   Ambiguous(Array[String])
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct Issue {
@@ -25,10 +26,11 @@ pub(all) struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Selection {
   Explicit
   SoleView
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Owner {
@@ -55,12 +57,12 @@ struct ResolvedInput {
 struct Resolved {
   owner : Owner
   entries : Array[ResolvedInput]
-  work : Int
+  work : Int32
 }
 
 ///|
 priv struct Budget {
-  mut work : Int
+  mut work : Int32
 }
 
 ///|
@@ -95,7 +97,7 @@ fn[T] fail(kind : IssueKind, source : @decode.Cursor?) -> T raise Stop {
 }
 
 ///|
-fn charge(b : Budget, n : Int, source : @decode.Cursor?) -> Unit raise Stop {
+fn charge(b : Budget, n : Int32, source : @decode.Cursor?) -> Unit raise Stop {
   if n > b.work {
     fail(WorkLimit, source)
   }
@@ -190,7 +192,7 @@ pub fn observe_resolve(
   inputs : @inputs.Inputs,
   catalog : @environment.SourceRequestContracts,
   limits : Limits,
-) -> (Result[Resolved, Issue], Int) {
+) -> (Result[Resolved, Issue], Int32) {
   let spent = Ref(0)
   let result = resolve_owned(inputs, catalog, limits, work_out=Some(spent))
   (result, spent.val)
@@ -206,7 +208,7 @@ fn resolve_owned(
   inputs : @inputs.Inputs,
   catalog : @environment.SourceRequestContracts,
   limits : Limits,
-  work_out? : Ref[Int]? = None,
+  work_out~ : Ref[Int32]? = None,
 ) -> Result[Resolved, Issue] {
   if resolution_limits_invalid(limits) {
     return Err({ kind: InvalidLimits, source: None, unresolved_selector: None, })
@@ -327,7 +329,7 @@ fn resolution_limits_invalid(limits : Limits) -> Bool {
 ///|
 // Same original inherited-prefix convention used by construction and metadata.
 // This is the maximum NEW work, never another debit of completed collection.
-fn resolution_work_after_prefix(inherited : Int, maximum : Int) -> Int {
+fn resolution_work_after_prefix(inherited : Int32, maximum : Int32) -> Int32 {
   if inherited > maximum {
     0
   } else {
@@ -336,7 +338,7 @@ fn resolution_work_after_prefix(inherited : Int, maximum : Int) -> Int {
 }
 
 ///|
-pub fn resolution_work_bound(inputs : @inputs.Inputs, maximum : Int) -> Int {
+pub fn resolution_work_bound(inputs : @inputs.Inputs, maximum : Int32) -> Int32 {
   if maximum < 0 {
     0
   } else {
@@ -355,17 +357,17 @@ pub fn catalog(v : Resolved) -> @environment.SourceRequestContracts {
 }
 
 ///|
-pub fn work(v : Resolved) -> Int {
+pub fn work(v : Resolved) -> Int32 {
   v.work
 }
 
 ///|
-pub fn count(v : Resolved) -> Int {
+pub fn count(v : Resolved) -> Int32 {
   v.entries.length()
 }
 
 ///|
-pub fn at(v : Resolved, i : Int) -> ResolvedInput? {
+pub fn at(v : Resolved, i : Int32) -> ResolvedInput? {
   v.entries.get(i)
 }
 

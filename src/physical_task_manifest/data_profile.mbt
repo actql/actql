@@ -2,16 +2,16 @@
 /// Explicit application ceilings, not language defaults or provider estimates.
 /// Source scan rows and intermediate Compute rows are intentionally distinct.
 pub(all) struct DataProfile {
-  source_rows : Int
-  task_rows : Int
-  columns : Int
-  value_bytes : Int
-  wire_bytes : Int
-  value_nodes : Int
-  text_bytes : Int
-  work : Int
-  entries : Int
-  batch_bytes : Int
+  source_rows : Int32
+  task_rows : Int32
+  columns : Int32
+  value_bytes : Int32
+  wire_bytes : Int32
+  value_nodes : Int32
+  text_bytes : Int32
+  work : Int32
+  entries : Int32
+  batch_bytes : Int32
 }
 
 ///|

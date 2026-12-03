@@ -6,10 +6,10 @@ fn read_holder_lifetime_input() -> @slot.NativeHolderInput {
 }
 
 ///|
-extern "C" fn wait_holder_cleanup_signal_ffi() -> Int = "actql_executor_slot_wait_cleanup_signal"
+extern "C" fn wait_holder_cleanup_signal_ffi() -> Int32 = "actql_executor_slot_wait_cleanup_signal"
 
 ///|
-extern "C" fn park_holder_cleanup_unconfirmed_ffi() -> Int = "actql_executor_slot_park_cleanup_unconfirmed"
+extern "C" fn park_holder_cleanup_unconfirmed_ffi() -> Int32 = "actql_executor_slot_park_cleanup_unconfirmed"
 
 ///|
 fn wait_holder_cleanup_lifetime_signal() -> Unit {
@@ -18,7 +18,7 @@ fn wait_holder_cleanup_lifetime_signal() -> Unit {
 
 ///|
 fn wait_holder_cleanup_lifetime_signal_with_report(
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Unit {
   if wait_holder_cleanup_signal_ffi() != 0 {
     // A failed mask/wait does not discard custody or start an immediate retry
@@ -34,7 +34,7 @@ priv struct HolderCleanupCustody {
   environment : SiteEnvironment
   slot : @slot.NativeExecutorSlot
   original_failure : String
-  step : Ref[Int]
+  step : Ref[Int32]
   mut slot_close_unknown : Bool
 }
 

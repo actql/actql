@@ -218,7 +218,7 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
 fn local_quick_query_result(
   original : String,
   format : String,
-  output? : String? = None,
+  output~ : String? = None,
 ) -> (@argparse.Matches, String) raise ClientStop {
   let root = @decode.open_object(local_input_cursor(original)).unwrap_or_else(() => {
     stop("LocalQuerySavedStateUnavailable")

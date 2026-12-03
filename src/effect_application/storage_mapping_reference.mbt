@@ -15,9 +15,9 @@ struct StorageMappingReference {
 pub fn admit_storage_mapping_reference(
   kind : @carrier.Kind,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[StorageMappingReference, TableContractIssue] {
   let (value, cid) = match
     table_sealed_value(

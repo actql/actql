@@ -28,7 +28,7 @@ fn hubspot_effect_capacity(
 /// The shared collection owner covers buckets/growth; the original control
 /// owner separately retains its current/call and failed-prefix responsibilities.
 pub fn effect_catalog_recheck_construction_capacity(
-  max_properties : Int,
+  max_properties : Int32,
 ) -> @execution.ExecutionCapacity? {
   if max_properties < 1 {
     return None
@@ -64,10 +64,10 @@ pub fn effect_catalog_recheck_construction_capacity(
 /// by this quote. Closed arrays include both initial/maximum quantity vectors,
 /// 9 member operations, 15 row operations and 19 Credential selections.
 pub fn effect_installation_construction_capacity(
-  mappings : Int,
-  fields : Int,
-  resources : Int,
-  text_units : Int,
+  mappings : Int32,
+  fields : Int32,
+  resources : Int32,
+  text_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   if mappings < 1 || fields < mappings || resources < mappings || text_units < 1 {
     return None
@@ -163,9 +163,9 @@ pub fn effect_request_construction_capacity(
   body : WriteBodyLimits,
   request : RecordRequestLimits,
   read : RecordReadLimits,
-  fields : Int,
-  field_units : Int,
-  binding_units : Int,
+  fields : Int32,
+  field_units : Int32,
+  binding_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   if !hubspot_effect_body_limits_valid(body) ||
     request.max_rows < 1 ||
@@ -197,13 +197,13 @@ pub fn effect_request_construction_capacity(
   // Original value, selector and marked string-property decoders execute
   // sequentially. A complete maximum decoder covers their failure prefixes;
   // the retained body documents above coexist with that private decoder.
-  let parse_bytes = Int::max(body.max_input_bytes, request.max_body_bytes)
-  let parse_nodes = Int::min(
+  let parse_bytes = Int32::max(body.max_input_bytes, request.max_body_bytes)
+  let parse_nodes = Int32::min(
     parse_bytes,
-    Int::max(body.max_nodes, request.max_body_nodes),
+    Int32::max(body.max_nodes, request.max_body_nodes),
   )
-  let parse_depth = Int::max(body.max_depth, request.max_body_depth)
-  let values = Int::min(parse_bytes, body.max_value_nodes).to_int64()
+  let parse_depth = Int32::max(body.max_depth, request.max_body_depth)
+  let values = Int32::min(parse_bytes, body.max_value_nodes).to_int64()
   guard initialization_decoded_construction(
       parse_bytes, parse_nodes, parse_depth, false,
     )
@@ -306,9 +306,9 @@ pub fn effect_finalization_construction_capacity(
   body : WriteBodyLimits,
   request : RecordRequestLimits,
   read : RecordReadLimits,
-  fields : Int,
-  field_units : Int,
-  binding_units : Int,
+  fields : Int32,
+  field_units : Int32,
+  binding_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard effect_request_construction_capacity(
       body, request, read, fields, field_units, binding_units,
@@ -349,9 +349,9 @@ pub fn effect_finalization_construction_capacity(
 pub fn effect_target_construction_capacity(
   limits : ObjectPageLimits,
   output : @source.ParseLimits,
-  fields : Int,
-  field_units : Int,
-  binding_units : Int,
+  fields : Int32,
+  field_units : Int32,
+  binding_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   if !object_page_limits_valid(limits) ||
     limits.max_rows != 1 ||
@@ -365,8 +365,8 @@ pub fn effect_target_construction_capacity(
     return None
   }
   let bytes = limits.max_bytes
-  let nodes = Int::min(bytes, limits.max_nodes)
-  let values = Int::min(bytes, limits.max_value_nodes).to_int64()
+  let nodes = Int32::min(bytes, limits.max_nodes)
+  let values = Int32::min(bytes, limits.max_value_nodes).to_int64()
   let f = fields.to_int64()
   let output_bytes = Int64::min(
     output.max_input_bytes.to_int64(),
@@ -386,7 +386,7 @@ pub fn effect_target_construction_capacity(
     initialization_writer_units(
       output_bytes.to_int(),
       output_nodes.to_int(),
-      Int::min(output.max_depth, 6),
+      Int32::min(output.max_depth, 6),
     )
     is Some(writer) &&
     @shape.collection_construction_extent({
@@ -446,14 +446,14 @@ pub fn effect_target_construction_capacity(
 /// malformed or non-success response retains its failed original prefix; this
 /// quote neither classifies it nor settles a claim.
 pub fn effect_response_construction_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if bytes < 1 || nodes < 1 || depth < 1 {
     return None
   }
-  let n = Int::min(bytes, nodes)
+  let n = Int32::min(bytes, nodes)
   guard initialization_decoded_construction(bytes, n, depth, false)
     is Some(parsed) &&
     @shape.collection_construction_extent({
@@ -497,11 +497,11 @@ pub fn effect_response_construction_capacity(
 /// Reuse the complete existing initialization peak, but do not retain that
 /// parser/sort/schema-export scratch after a successful Account observation.
 pub fn effect_account_construction_capacity(
-  body_bytes : Int,
-  portal_units : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  body_bytes : Int32,
+  portal_units : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard account_initialization_construction_capacity(
       body_bytes, 0, portal_units, max_bytes, max_nodes, max_depth,
@@ -537,8 +537,8 @@ pub fn effect_account_construction_capacity(
 /// as Source rechecks; received-body geometry bounds native output objects
 /// and parser workspace.
 pub fn effect_metadata_construction_capacity(
-  body_bytes : Int,
-  object_units : Int,
+  body_bytes : Int32,
+  object_units : Int32,
   limits : PropertyLimits,
 ) -> @execution.ExecutionCapacity? {
   effect_metadata_capacity_with_geometry(body_bytes, object_units, limits, None)
@@ -548,10 +548,10 @@ pub fn effect_metadata_construction_capacity(
 /// The same provider-owned preflight supplies sizing DATA only. Opaque Source
 /// cursors remain in that provider and transfer once after original growth.
 pub fn effect_metadata_observed_construction_capacity(
-  body_bytes : Int,
-  object_units : Int,
+  body_bytes : Int32,
+  object_units : Int32,
   limits : PropertyLimits,
-  data : Array[Int],
+  data : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
   guard property_response_geometry_data(data, body_bytes) is Some(geometry) else {
     return None
@@ -563,8 +563,8 @@ pub fn effect_metadata_observed_construction_capacity(
 
 ///|
 fn effect_metadata_capacity_with_geometry(
-  body_bytes : Int,
-  object_units : Int,
+  body_bytes : Int32,
+  object_units : Int32,
   limits : PropertyLimits,
   geometry : @source.JsonSourceGeometry?,
 ) -> @execution.ExecutionCapacity? {

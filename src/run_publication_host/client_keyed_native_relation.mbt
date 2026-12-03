@@ -13,9 +13,9 @@ fn build_native_keyed_lookup_relation_evidence(
   receipt : @publication.PublicationContract,
   recorded_at : String,
   issuer : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeCompletion, ClientKeyedRequestIssue] {
   guard lookup.identity_receipt is Some(output) &&
     lookup.native_left_receipt is Some(input) &&

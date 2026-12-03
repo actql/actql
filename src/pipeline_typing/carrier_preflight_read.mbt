@@ -44,15 +44,15 @@ priv struct CarrierPreflightRead {
   mut edge : @carrier.GraphEdgeDefinition?
   mut rows : @carrier.Knowledge?
   mut contract : ContractPreflightRead?
-  mut nodes : Int
-  mut edges : Int
-  mut element_index : Int
-  mut keys : Int
-  mut key_index : Int
-  mut labels : Int
-  mut label_index : Int
-  mut fields : Int
-  mut field_index : Int
+  mut nodes : Int32
+  mut edges : Int32
+  mut element_index : Int32
+  mut keys : Int32
+  mut key_index : Int32
+  mut labels : Int32
+  mut label_index : Int32
+  mut fields : Int32
+  mut field_index : Int32
 }
 
 ///|

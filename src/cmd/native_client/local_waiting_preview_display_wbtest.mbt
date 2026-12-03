@@ -2,7 +2,7 @@
 fn waiting_preview_fixture_display(
   state : String,
   preview : String,
-  maximum? : Int = 65536,
+  maximum~ : Int32 = 65536,
 ) -> String? {
   try {
     let source = @source.parse_json_bytes_preserving(@utf8.encode(preview), {

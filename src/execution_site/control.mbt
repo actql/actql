@@ -4,10 +4,10 @@
 /// report only observed stop and reclamation facts.
 struct ExecutionSite {
   key : String
-  generation : Int
+  generation : Int32
   runtime_revision : String
-  max_concurrent_operations : Int
-  max_concurrent_transfers : Int
+  max_concurrent_operations : Int32
+  max_concurrent_transfers : Int32
   max_retained_bytes : Int64
   max_execution_bytes : Int64
   mut reserved_retention_bytes : Int64
@@ -16,10 +16,10 @@ struct ExecutionSite {
   mut peak_retained_bytes : Int64
   mut accepting : Bool
   mut revoked : Bool
-  mut active_operations : Int
-  mut active_transfers : Int
-  mut holdings : Int
-  mut cleanup_responsibilities : Int
+  mut active_operations : Int32
+  mut active_transfers : Int32
+  mut holdings : Int32
+  mut cleanup_responsibilities : Int32
 }
 
 ///|
@@ -66,10 +66,10 @@ struct SiteHoldingRestoration {
 ///|
 pub fn create_site(
   key : String,
-  generation : Int,
+  generation : Int32,
   runtime_revision : String,
-  max_concurrent_operations : Int,
-  max_concurrent_transfers : Int,
+  max_concurrent_operations : Int32,
+  max_concurrent_transfers : Int32,
   max_retained_bytes : Int64,
   max_execution_bytes : Int64,
 ) -> ExecutionSite? {
@@ -114,7 +114,7 @@ pub fn site_revoked(site : ExecutionSite) -> Bool {
 }
 
 ///|
-pub fn site_generation(site : ExecutionSite) -> Int {
+pub fn site_generation(site : ExecutionSite) -> Int32 {
   site.generation
 }
 
@@ -143,7 +143,7 @@ pub fn site_capacity_supports(
 ///|
 pub fn site_binding_current(
   site : ExecutionSite,
-  generation : Int,
+  generation : Int32,
   runtime_revision : String,
 ) -> Bool {
   site_available(site) &&
@@ -417,36 +417,45 @@ pub fn revoke_site(site : ExecutionSite) -> Unit {
 
 ///|
 pub fn site_status(site : ExecutionSite) -> Array[Int64] {
-  [
-    if site_available(site) {
-      1L
-    } else {
-      0L
-    },
-    if site.revoked {
-      1L
-    } else {
-      0L
-    },
-    site.active_operations.to_int64(),
-    site.active_transfers.to_int64(),
-    site.holdings.to_int64(),
-    site.cleanup_responsibilities.to_int64(),
-    site.held_bytes,
-    site.reserved_retention_bytes,
-    site.reserved_execution_bytes,
-    site.peak_retained_bytes,
-    if !site.accepting &&
-      site.active_operations == 0 &&
-      site.active_transfers == 0 &&
-      site.holdings == 0 &&
-      site.cleanup_responsibilities == 0 &&
-      site.held_bytes == 0L &&
-      site.reserved_retention_bytes == 0L &&
-      site.reserved_execution_bytes == 0L {
-      1L
-    } else {
-      0L
-    },
-  ]
+  project_site_status(site, Array::makei)
+}
+
+///|
+pub fn site_status_fixed(site : ExecutionSite) -> FixedArray[Int64] {
+  project_site_status(site, FixedArray::makei)
+}
+
+///|
+fn[Status] project_site_status(
+  site : ExecutionSite,
+  collect : (Int32, (Int32) -> Int64) -> Status,
+) -> Status {
+  collect(11, index => {
+    match index {
+      0 => if site_available(site) { 1L } else { 0L }
+      1 => if site.revoked { 1L } else { 0L }
+      2 => site.active_operations.to_int64()
+      3 => site.active_transfers.to_int64()
+      4 => site.holdings.to_int64()
+      5 => site.cleanup_responsibilities.to_int64()
+      6 => site.held_bytes
+      7 => site.reserved_retention_bytes
+      8 => site.reserved_execution_bytes
+      9 => site.peak_retained_bytes
+      10 =>
+        if !site.accepting &&
+          site.active_operations == 0 &&
+          site.active_transfers == 0 &&
+          site.holdings == 0 &&
+          site.cleanup_responsibilities == 0 &&
+          site.held_bytes == 0L &&
+          site.reserved_retention_bytes == 0L &&
+          site.reserved_execution_bytes == 0L {
+          1L
+        } else {
+          0L
+        }
+      _ => panic()
+    }
+  })
 }

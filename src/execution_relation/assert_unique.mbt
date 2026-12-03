@@ -4,7 +4,7 @@
 fn[T : RelationRows] validate_unique_rows(
   input : T,
   keys : Array[@schema.FieldName],
-  ordinals : Map[String, Int],
+  ordinals : Map[String, Int32],
   control : ControlBudget,
   workspace : RowWorkspace,
 ) -> Result[Unit, RowIssue] {

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum SnapshotAppendPhase {
   OpenSnapshotRecord
   FindSnapshotDefinition
@@ -17,7 +18,7 @@ priv enum SnapshotAppendPhase {
   ProjectSnapshotIdentity
   CommitSnapshotRecord
   SnapshotAppendFinished
-} derive(Eq)
+}
 
 ///|
 priv enum SnapshotValueRole {
@@ -29,6 +30,7 @@ priv enum SnapshotValueRole {
 }
 
 ///|
+#derive(Eq)
 priv enum SnapshotEncodingRole {
   ReceivedIdentityToken
   ReceivedSourceToken
@@ -37,14 +39,15 @@ priv enum SnapshotEncodingRole {
   ProjectedSourceToken
   ProjectedTargetToken
   SnapshotPayload
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 priv enum SnapshotProjectionRole {
   ProjectRecordIdentity
   ProjectSourceIdentity
   ProjectTargetIdentity
-} derive(Eq)
+}
 
 ///|
 /// A resumable operation of the existing private Builder. The caller retains
@@ -59,9 +62,9 @@ struct GraphSnapshotAppend {
   mut issuer : @value.ReferenceIssuer?
   mut phase : SnapshotAppendPhase
   mut definition_name : String
-  mut definition_index : Int
+  mut definition_index : Int32
   mut definition : @carrier.GraphNodeDefinition?
-  mut index : Int
+  mut index : Int32
   mut keys : Array[@value.CheckedValue]
   mut properties : Array[@value.CheckedValue]
   mut identity : @value.CheckedValue?
@@ -70,8 +73,8 @@ struct GraphSnapshotAppend {
   mut token : String
   mut source_token : String
   mut target_token : String
-  mut source_index : Int
-  mut target_index : Int
+  mut source_index : Int32
+  mut target_index : Int32
   mut value_role : SnapshotValueRole
   mut admission : @value.TypedAdmission?
   mut admission_work_limited : Bool
@@ -86,18 +89,18 @@ struct GraphSnapshotAppend {
   mut encoding : ValueEncoding?
   mut projection_role : SnapshotProjectionRole
   mut projection : ElementIdentityPreparation?
-  mut construction_work : Int
-  mut bytes : Int
-  mut key_bytes : Int
-  mut payload_bytes : Int
+  mut construction_work : Int32
+  mut bytes : Int32
+  mut key_bytes : Int32
+  mut payload_bytes : Int32
   mut payload : String
 }
 
 ///|
 pub enum GraphSnapshotAppendPoll {
-  GraphSnapshotAppendContinue(work~ : Int)
-  GraphSnapshotAppendComplete(work~ : Int)
-  GraphSnapshotAppendFailed(Issue, work~ : Int)
+  GraphSnapshotAppendContinue(work~ : Int32)
+  GraphSnapshotAppendComplete(work~ : Int32)
+  GraphSnapshotAppendFailed(Issue, work~ : Int32)
 }
 
 ///|
@@ -110,7 +113,7 @@ pub enum GraphSnapshotAppendPoll {
 pub fn graph_snapshot_append_workspace_slots(
   graph : @carrier.Graph,
   limits : Limits,
-) -> Int? {
+) -> Int32? {
   if !valid_limits(limits) {
     return None
   }
@@ -166,7 +169,7 @@ pub fn start_graph_snapshot_append(
   builder : Builder,
   input : @decode.Cursor,
   edge~ : Bool,
-  reference_issuer? : @value.ReferenceIssuer? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
 ) -> Result[GraphSnapshotAppend, Issue] {
   new_property_append(builder, Some(input), edge~, reference_issuer~)
 }
@@ -176,13 +179,13 @@ fn new_property_append(
   builder : Builder,
   input : @decode.Cursor?,
   edge~ : Bool,
-  reference_issuer? : @value.ReferenceIssuer? = None,
-  runtime_record? : Bool = false,
-  runtime_keys? : Array[@value.CheckedValue] = [],
-  runtime_properties? : Array[@value.CheckedValue] = [],
-  runtime_identity? : @value.CheckedValue? = None,
-  runtime_source? : @value.CheckedValue? = None,
-  runtime_target? : @value.CheckedValue? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
+  runtime_record~ : Bool = false,
+  runtime_keys~ : Array[@value.CheckedValue] = [],
+  runtime_properties~ : Array[@value.CheckedValue] = [],
+  runtime_identity~ : @value.CheckedValue? = None,
+  runtime_source~ : @value.CheckedValue? = None,
+  runtime_target~ : @value.CheckedValue? = None,
 ) -> Result[GraphSnapshotAppend, Issue] {
   if !builder.open || !builder.owns_private {
     return Err(Closed)
@@ -238,13 +241,13 @@ fn new_property_append(
 /// against the already retained nodes. No reference evidence is reconstructed.
 pub fn start_record_append(
   builder : Builder,
-  definition_index : Int,
+  definition_index : Int32,
   identity : @value.CheckedValue,
   keys : Array[@value.CheckedValue],
   properties : Array[@value.CheckedValue],
   edge~ : Bool,
-  source? : @value.CheckedValue? = None,
-  target? : @value.CheckedValue? = None,
+  source~ : @value.CheckedValue? = None,
+  target~ : @value.CheckedValue? = None,
 ) -> Result[GraphSnapshotAppend, Issue] {
   let profile = @carrier.graph_definition(builder.graph)
   let definition = if edge {
@@ -302,7 +305,7 @@ fn start_runtime_record_value(
     value.value,
     contract,
     {
-      max_nodes: Int::min(state.builder.limits.max_value_nodes, remaining),
+      max_nodes: Int32::min(state.builder.limits.max_value_nodes, remaining),
       max_depth: state.builder.limits.max_value_depth,
       max_text_bytes: state.builder.limits.max_value_bytes,
     },
@@ -326,7 +329,7 @@ fn start_snapshot_value(
   let builder = state.builder
   let remaining = builder.limits.max_work - builder.work
   let limits : @value.Limits = {
-    max_nodes: Int::min(builder.limits.max_value_nodes, remaining),
+    max_nodes: Int32::min(builder.limits.max_value_nodes, remaining),
     max_depth: builder.limits.max_value_depth,
     max_text_bytes: builder.limits.max_value_bytes,
   }
@@ -371,8 +374,8 @@ fn start_snapshot_encoding(
   state : GraphSnapshotAppend,
   role : SnapshotEncodingRole,
   values : Array[@value.CheckedValue],
-  bytes : Int,
-  work : Int,
+  bytes : Int32,
+  work : Int32,
 ) -> Unit {
   state.encoding = Some(
     start_value_encoding(
@@ -436,7 +439,7 @@ fn start_snapshot_projection(
 fn snapshot_append_failed(
   state : GraphSnapshotAppend,
   issue : Issue,
-  work : Int,
+  work : Int32,
 ) -> GraphSnapshotAppendPoll {
   state.builder.open = false
   state.phase = SnapshotAppendFinished
@@ -448,7 +451,7 @@ fn snapshot_append_failed(
 ///|
 pub fn advance_graph_snapshot_append(
   state : GraphSnapshotAppend,
-  quantum : Int,
+  quantum : Int32,
 ) -> GraphSnapshotAppendPoll {
   if quantum < 1 {
     return GraphSnapshotAppendFailed(InvalidLimits, work=0)

@@ -26,11 +26,11 @@ pub struct WatermarkExecutionCheck {
 ///|
 fn watermark_execution_check(
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   requirements : ProgramOperationRequirements,
   states : Array[OperationResolutionState],
-  max_work : Int,
-) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int) {
+  max_work : Int32,
+) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int32) {
   guard site.requirement is @pipeline.RelationRequirement(pending) &&
     (
       pending.kind is @relation.ValidateReshapeRows ||
@@ -94,7 +94,7 @@ fn watermark_execution_check(
 fn watermark_threshold(
   threshold : @relation.WatermarkSource,
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   requirements : ProgramOperationRequirements,
   states : Array[OperationResolutionState],
   budget : OperationScalarBudget,

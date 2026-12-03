@@ -3,8 +3,8 @@
 // logical-owner components, not VM acquisition or physical-parent ACK evidence.
 fn logical_cleanup_ledger(
   callback : () -> Unit,
-  initial_payload? : Int64 = 20000L,
-  acquired_payload? : Int64 = 0L,
+  initial_payload~ : Int64 = 20000L,
+  acquired_payload~ : Int64 = 0L,
 ) -> (@resources.Ledger, @resources.ImportedChildLedger) {
   let parent = @resources.create_ledger({
     planning_work: 1000,
@@ -24,7 +24,7 @@ fn logical_cleanup_ledger(
   ).unwrap()
   let control = @resources.allocate_shared_capacity(capacity, 512L).unwrap()
   let provider = Ref(1)
-  let region : @resources.BackedExecutionRegion[Ref[Int], Ref[Int]] = @resources.issue_backed_execution_region(
+  let region : @resources.BackedExecutionRegion[Ref[Int32], Ref[Int32]] = @resources.issue_backed_execution_region(
     capacity, allocation, provider,
   ).unwrap()
   let child = Ref(2)
@@ -140,7 +140,7 @@ test "declined logical return disposes higher context before autonomous original
   assert_true(
     returned.val
     is Some(
-      Err(Boundary(@strategy.Resource(@resources.ChildFundingUnavailable)))
+      Err(Boundary(@strategy.Resource(@resources.ChildFundingUnavailable))),
     ),
   )
   assert_eq(
@@ -303,13 +303,13 @@ test "pending logical cleanup retries keep exact token and leave sibling origina
   assert_true(
     first.val
     is Some(
-      Err(Boundary(@strategy.Resource(@resources.ChildFundingUnavailable)))
+      Err(Boundary(@strategy.Resource(@resources.ChildFundingUnavailable))),
     ),
   )
   assert_true(
     retry.val
     is Some(
-      Err(Boundary(@strategy.Resource(@resources.ChildFundingUnavailable)))
+      Err(Boundary(@strategy.Resource(@resources.ChildFundingUnavailable))),
     ),
   )
   assert_true(value.original is None)

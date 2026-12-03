@@ -9,43 +9,43 @@ import {
 }
 
 // Values
-pub fn admit_effect_collection_batch(@run_publication.EffectPreviewIdentity, Int, Int, String, @logical_request_scope.LogicalRequestScope, Array[String], Array[LogicalItemLocator], Array[EffectDispatchKey], Int, Int) -> Result[Unit, EffectCollectionBatchIssue]
+pub fn admit_effect_collection_batch(@run_publication.EffectPreviewIdentity, Int32, Int32, String, @logical_request_scope.LogicalRequestScope, Array[String], Array[LogicalItemLocator], Array[EffectDispatchKey], Int32, Int32) -> Result[Unit, EffectCollectionBatchIssue]
 
-pub fn admit_effect_ledger_entry(String, Int, Int, Int) -> Result[EffectLedgerEntry, EffectLedgerIssue]
+pub fn admit_effect_ledger_entry(String, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectLedgerIssue]
 
-pub fn admit_effect_preview_apply_identity(String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[EffectDispatchKey]], Int, Int, Int) -> Result[@run_publication.EffectPreviewIdentity, EffectPreviewApplyIdentityIssue]
+pub fn admit_effect_preview_apply_identity(String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[EffectDispatchKey]], Int32, Int32, Int32) -> Result[@run_publication.EffectPreviewIdentity, EffectPreviewApplyIdentityIssue]
 
-pub fn admit_effect_risk_acceptance_body(String, Int, Int, Int) -> Result[EffectRiskAcceptanceBody, EffectRiskAcceptanceIssue]
+pub fn admit_effect_risk_acceptance_body(String, Int32, Int32, Int32) -> Result[EffectRiskAcceptanceBody, EffectRiskAcceptanceIssue]
 
-pub fn admit_effect_single_row(@run_publication.EffectPreviewIdentity, Int, Int, String, @logical_request_scope.LogicalRequestScope, String, LogicalItemLocator, EffectDispatchKey) -> Result[Unit, EffectCollectionBatchIssue]
+pub fn admit_effect_single_row(@run_publication.EffectPreviewIdentity, Int32, Int32, String, @logical_request_scope.LogicalRequestScope, String, LogicalItemLocator, EffectDispatchKey) -> Result[Unit, EffectCollectionBatchIssue]
 
-pub fn admit_storage_mapping_reference(@carrier_contract.Kind, String, Int, Int, Int) -> Result[StorageMappingReference, TableContractIssue]
+pub fn admit_storage_mapping_reference(@carrier_contract.Kind, String, Int32, Int32, Int32) -> Result[StorageMappingReference, TableContractIssue]
 
-pub fn admit_table_operation(String, Int, Int, Int) -> Result[TableOperation, TableContractIssue]
+pub fn admit_table_operation(String, Int32, Int32, Int32) -> Result[TableOperation, TableContractIssue]
 
-pub fn admit_table_receipt(TableOperation, String, Int, Int, Int) -> Result[TableReceipt, TableContractIssue]
+pub fn admit_table_receipt(TableOperation, String, Int32, Int32, Int32) -> Result[TableReceipt, TableContractIssue]
 
 pub fn check_admitted_effect_preview_apply_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Array[Array[EffectDispatchKey]]) -> Result[Unit, EffectPreviewApplyIdentityIssue]
 
-pub fn check_admitted_effect_preview_footprint_conflicts(@run_publication.EffectPreviewIdentity, Int, Int, Int) -> Result[Unit, EffectFootprintIssue]
+pub fn check_admitted_effect_preview_footprint_conflicts(@run_publication.EffectPreviewIdentity, Int32, Int32, Int32) -> Result[Unit, EffectFootprintIssue]
 
-pub fn check_effect_member_receipt_row_partition_evidence(@run_publication.EffectPreviewIdentity, Int, Array[@logical_request_scope.LogicalRequestScope], Array[LogicalItemLocator], Array[EffectDispatchKey], Array[EffectLedgerBasis], Array[EffectLedgerEntry?], Array[Bool], Array[@run_publication.PublicationContract?], String, Int, Int, Int, Int) -> Result[Unit, EffectMemberReceiptEvidenceIssue]
+pub fn check_effect_member_receipt_row_partition_evidence(@run_publication.EffectPreviewIdentity, Int32, Array[@logical_request_scope.LogicalRequestScope], Array[LogicalItemLocator], Array[EffectDispatchKey], Array[EffectLedgerBasis], Array[EffectLedgerEntry?], Array[Bool], Array[@run_publication.PublicationContract?], String, Int32, Int32, Int32, Int32) -> Result[Unit, EffectMemberReceiptEvidenceIssue]
 
-pub fn check_effect_preview_apply_capabilities(@run_publication.EffectPreviewIdentity, Array[EffectApplyCapabilityObservation], Int, Int) -> Result[Unit, EffectApplyCapabilityIssue]
+pub fn check_effect_preview_apply_capabilities(@run_publication.EffectPreviewIdentity, Array[EffectApplyCapabilityObservation], Int32, Int32) -> Result[Unit, EffectApplyCapabilityIssue]
 
-pub fn check_effect_preview_footprint_conflicts(String, Array[String], Array[Int], Array[String], Int, Int, Int, Int, Int, Int) -> Result[Unit, EffectPreviewFootprintIssue]
+pub fn check_effect_preview_footprint_conflicts(String, Array[String], Array[Int32], Array[String], Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Unit, EffectPreviewFootprintIssue]
 
-pub fn check_effect_preview_target_guards(@run_publication.EffectPreviewIdentity, Array[EffectTargetVersionObservation], Int, Int) -> Result[Unit, EffectPreviewTargetGuardIssue]
+pub fn check_effect_preview_target_guards(@run_publication.EffectPreviewIdentity, Array[EffectTargetVersionObservation], Int32, Int32) -> Result[Unit, EffectPreviewTargetGuardIssue]
 
 pub fn check_effect_risk_acceptance_body(@run_publication.EffectPreviewIdentity, EffectRiskAcceptanceBody, String, String, String, String, String, String, String, String, Bool) -> Result[Unit, EffectRiskAcceptanceIssue]
 
-pub fn check_effect_set_footprint_conflicts(Array[EffectMemberFootprint], Int, Int, Int) -> Result[Unit, EffectFootprintIssue]
+pub fn check_effect_set_footprint_conflicts(Array[EffectMemberFootprint], Int32, Int32, Int32) -> Result[Unit, EffectFootprintIssue]
 
-pub fn check_effect_set_footprint_conflicts_from_codes(Array[String], Array[Int], Array[String], Array[String], Array[String], Array[String], Array[Array[String]], Int, Int, Int) -> Result[Unit, EffectFootprintIssue]
+pub fn check_effect_set_footprint_conflicts_from_codes(Array[String], Array[Int32], Array[String], Array[String], Array[String], Array[String], Array[Array[String]], Int32, Int32, Int32) -> Result[Unit, EffectFootprintIssue]
 
-pub fn check_recovered_effect_target_guards(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, RecoveredEffectTargetGuards, Array[EffectTargetVersionObservation], Int, Int, selected_member? : Int) -> Result[Unit, EffectPreviewTargetGuardIssue]
+pub fn check_recovered_effect_target_guards(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, RecoveredEffectTargetGuards, Array[EffectTargetVersionObservation], Int32, Int32, selected_member? : Int32) -> Result[Unit, EffectPreviewTargetGuardIssue]
 
-pub fn check_table_operation_preview(TableOperation, @run_publication.EffectPreviewIdentity, Int, @logical_request_scope.LogicalRequestScope) -> Result[Unit, TablePreviewIssue]
+pub fn check_table_operation_preview(TableOperation, @run_publication.EffectPreviewIdentity, Int32, @logical_request_scope.LogicalRequestScope) -> Result[Unit, TablePreviewIssue]
 
 pub fn effect_apply_capability_idempotency_mode(EffectApplyCapabilityObservation) -> String
 
@@ -61,7 +61,7 @@ pub fn effect_command_dispatch_correlation_workspace_units() -> Int64
 
 pub fn effect_dispatch_key_cid(EffectDispatchKey) -> String
 
-pub fn effect_dispatch_key_codec_limits() -> (Int, Int, Int)
+pub fn effect_dispatch_key_codec_limits() -> (Int32, Int32, Int32)
 
 pub fn effect_dispatch_key_correlation_wire(EffectDispatchKey) -> String
 
@@ -69,7 +69,7 @@ pub fn effect_dispatch_key_preview_cid(EffectDispatchKey) -> String
 
 pub fn effect_dispatch_key_scope_cid(EffectDispatchKey) -> String
 
-pub fn effect_ledger_claim_facts_status(EffectLedgerBasis, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, String, String, Int, Int, Int) -> Int
+pub fn effect_ledger_claim_facts_status(EffectLedgerBasis, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, String, String, Int32, Int32, Int32) -> Int32
 
 pub fn effect_ledger_entry_admits_dispatch(EffectLedgerEntry, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String) -> Bool
 
@@ -83,11 +83,11 @@ pub fn effect_ledger_entry_matches_basis(EffectLedgerEntry, EffectLedgerBasis) -
 
 pub fn effect_ledger_entry_scope_cid(EffectLedgerEntry) -> String
 
-pub fn effect_ledger_entry_state_code(EffectLedgerEntry) -> Int
+pub fn effect_ledger_entry_state_code(EffectLedgerEntry) -> Int32
 
 pub fn effect_ledger_entry_wire(EffectLedgerEntry) -> String
 
-pub fn effect_member_receipt_encoding_limits(Int) -> (Int, Int, Int)?
+pub fn effect_member_receipt_encoding_limits(Int32) -> (Int32, Int32, Int32)?
 
 pub fn effect_recovered_claim_basis(EffectRecoveredClaim) -> EffectLedgerBasis
 
@@ -105,43 +105,43 @@ pub fn effect_recovery_binding_locator_cid(EffectRecoveryBinding) -> String
 
 pub fn effect_risk_acceptance_unsigned_payload_cid(EffectRiskAcceptanceBody) -> String
 
-pub fn effect_row_action_code(EffectRowAction) -> Int
+pub fn effect_row_action_code(EffectRowAction) -> Int32
 
 pub fn effect_row_recovery_action(LogicalItemLocator, String, EffectDispatchKey, String, EffectRowRecord?, Bool) -> EffectRowAction
 
-pub fn effect_row_recovery_action_from_entry(LogicalItemLocator, String, EffectDispatchKey, String, EffectLedgerEntry?, Bool) -> Int
+pub fn effect_row_recovery_action_from_entry(LogicalItemLocator, String, EffectDispatchKey, String, EffectLedgerEntry?, Bool) -> Int32
 
-pub fn effect_row_recovery_action_from_store(LogicalItemLocator, String, EffectDispatchKey, String, String, String, String, String, Int, Bool) -> Int
+pub fn effect_row_recovery_action_from_store(LogicalItemLocator, String, EffectDispatchKey, String, String, String, String, String, Int32, Bool) -> Int32
 
-pub fn effect_set_frontier(Array[EffectMemberProgress], Int, Int, Int) -> Result[EffectSetFrontier, EffectSetProgressIssue]
+pub fn effect_set_frontier(Array[EffectMemberProgress], Int32, Int32, Int32) -> Result[EffectSetFrontier, EffectSetProgressIssue]
 
-pub fn effect_set_frontier_from_codes(Array[String], Array[Int], Array[Array[Int]], Int, Int, Int) -> Result[EffectSetFrontier, EffectSetProgressIssue]
+pub fn effect_set_frontier_from_codes(Array[String], Array[Int32], Array[Array[Int32]], Int32, Int32, Int32) -> Result[EffectSetFrontier, EffectSetProgressIssue]
 
-pub fn effect_set_frontier_from_preview_ledger_entries(@run_publication.EffectPreviewIdentity, Array[Array[@logical_request_scope.LogicalRequestScope]], Array[Array[LogicalItemLocator]], Array[Array[EffectDispatchKey]], Array[Array[EffectLedgerBasis]], Array[Array[EffectLedgerEntry?]], Array[Array[Bool]], Int, Int, Int) -> Result[EffectSetFrontier, EffectSetProgressIssue]
+pub fn effect_set_frontier_from_preview_ledger_entries(@run_publication.EffectPreviewIdentity, Array[Array[@logical_request_scope.LogicalRequestScope]], Array[Array[LogicalItemLocator]], Array[Array[EffectDispatchKey]], Array[Array[EffectLedgerBasis]], Array[Array[EffectLedgerEntry?]], Array[Array[Bool]], Int32, Int32, Int32) -> Result[EffectSetFrontier, EffectSetProgressIssue]
 
-pub fn effect_set_frontier_outcome_code(EffectSetFrontier) -> Int
+pub fn effect_set_frontier_outcome_code(EffectSetFrontier) -> Int32
 
-pub fn effect_set_frontier_ready_count(EffectSetFrontier) -> Int
+pub fn effect_set_frontier_ready_count(EffectSetFrontier) -> Int32
 
-pub fn effect_set_frontier_ready_member(EffectSetFrontier, Int) -> Int
+pub fn effect_set_frontier_ready_member(EffectSetFrontier, Int32) -> Int32
 
-pub fn effect_set_frontier_ready_row(EffectSetFrontier, Int) -> Int
+pub fn effect_set_frontier_ready_row(EffectSetFrontier, Int32) -> Int32
 
-pub fn issue_effect_member_receipt_from_recovered_rows(@run_publication.EffectPreviewIdentity, Int, Array[EffectLedgerEntry?], Array[@run_publication.PublicationContract?], Int, Int, Int) -> Result[@run_publication.PublicationContract, EffectMemberReceiptEvidenceIssue]
+pub fn issue_effect_member_receipt_from_recovered_rows(@run_publication.EffectPreviewIdentity, Int32, Array[EffectLedgerEntry?], Array[@run_publication.PublicationContract?], Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, EffectMemberReceiptEvidenceIssue]
 
-pub fn issue_effect_member_receipt_from_row_partition(@run_publication.EffectPreviewIdentity, Int, Array[@logical_request_scope.LogicalRequestScope], Array[LogicalItemLocator], Array[EffectDispatchKey], Array[EffectLedgerBasis], Array[EffectLedgerEntry?], Array[Bool], Array[@run_publication.PublicationContract?], Int, Int, Int, Int) -> Result[@run_publication.PublicationContract, EffectMemberReceiptEvidenceIssue]
+pub fn issue_effect_member_receipt_from_row_partition(@run_publication.EffectPreviewIdentity, Int32, Array[@logical_request_scope.LogicalRequestScope], Array[LogicalItemLocator], Array[EffectDispatchKey], Array[EffectLedgerBasis], Array[EffectLedgerEntry?], Array[Bool], Array[@run_publication.PublicationContract?], Int32, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, EffectMemberReceiptEvidenceIssue]
 
-pub fn issue_effect_row_receipt_terminal_entry(@run_publication.EffectPreviewIdentity, Int, Int, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, String, Bytes, Int, String, Int, Int, Int, Int) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]
+pub fn issue_effect_row_receipt_terminal_entry(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, String, Bytes, Int32, String, Int32, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]
 
-pub fn issue_effect_row_receipt_terminal_entry_from_file(@run_publication.EffectPreviewIdentity, Int, Int, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, @run_publication.EffectFileOperationReceipt, String, Int, Int, Int) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]
+pub fn issue_effect_row_receipt_terminal_entry_from_file(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, @run_publication.EffectFileOperationReceipt, String, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]
 
-pub fn issue_effect_row_receipt_terminal_entry_from_local(@run_publication.EffectPreviewIdentity, Int, Int, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, @run_publication.EffectLocalOperationReceipt, String, Int, Int, Int) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]
+pub fn issue_effect_row_receipt_terminal_entry_from_local(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, @run_publication.EffectLocalOperationReceipt, String, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]
 
-pub fn issue_effect_row_receipt_terminal_entry_from_response(@run_publication.EffectPreviewIdentity, Int, Int, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, @run_publication.EffectSavedResponseEvidence, String, Int, Int, Int) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]
+pub fn issue_effect_row_receipt_terminal_entry_from_response(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, @run_publication.EffectSavedResponseEvidence, String, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]
 
-pub fn issue_next_effect_ledger_entry(EffectLedgerEntry, String, String?, Int, Int, Int) -> Result[EffectLedgerEntry, EffectLedgerIssue]
+pub fn issue_next_effect_ledger_entry(EffectLedgerEntry, String, String?, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectLedgerIssue]
 
-pub fn issue_prepared_effect_ledger_entry(EffectLedgerBasis, Int, Int, Int) -> Result[EffectLedgerEntry, EffectLedgerIssue]
+pub fn issue_prepared_effect_ledger_entry(EffectLedgerBasis, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectLedgerIssue]
 
 pub fn logical_item_locator_cid(LogicalItemLocator) -> String
 
@@ -149,35 +149,35 @@ pub fn logical_request_scope_authority(@logical_request_scope.LogicalRequestScop
 
 pub fn logical_request_scope_cid(@logical_request_scope.LogicalRequestScope) -> String
 
-pub fn prepare_effect_apply_capability_from_codes(String, Int, Int, Int, Bool, Bool, Int, Int) -> Result[EffectApplyCapabilityObservation, EffectApplyCapabilityIssue]
+pub fn prepare_effect_apply_capability_from_codes(String, Int32, Int32, Int32, Bool, Bool, Int32, Int32) -> Result[EffectApplyCapabilityObservation, EffectApplyCapabilityIssue]
 
 pub fn prepare_effect_apply_capability_observation(String, EffectApplyRoute, EffectMutationAtomicity, EffectFailureGranularity, Bool, Bool, EffectIdempotencySupport, EffectUnknownReconciliation) -> Result[EffectApplyCapabilityObservation, EffectApplyCapabilityIssue]
 
-pub fn prepare_effect_apply_key(@logical_request_scope.LogicalRequestScope, String, String, String, Int) -> Result[EffectApplyKey, EffectIdentityIssue]
+pub fn prepare_effect_apply_key(@logical_request_scope.LogicalRequestScope, String, String, String, Int32) -> Result[EffectApplyKey, EffectIdentityIssue]
 
-pub fn prepare_effect_dispatch_key(@logical_request_scope.LogicalRequestScope, String, String, Int, Int, Int) -> Result[EffectDispatchKey, EffectIdentityIssue]
+pub fn prepare_effect_dispatch_key(@logical_request_scope.LogicalRequestScope, String, String, Int32, Int32, Int32) -> Result[EffectDispatchKey, EffectIdentityIssue]
 
 pub fn prepare_effect_ledger_basis(@logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, String, String, String, String, String, String, String) -> Result[EffectLedgerBasis, EffectLedgerIssue]
 
-pub fn prepare_effect_preview_row_dispatch_key(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Int, Int, Int, Int, Int) -> Result[EffectDispatchKey, EffectIdentityIssue]
+pub fn prepare_effect_preview_row_dispatch_key(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Int32, Int32, Int32, Int32, Int32) -> Result[EffectDispatchKey, EffectIdentityIssue]
 
-pub fn prepare_effect_recovery_bindings(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, String, String, Int, Int) -> Result[Array[Array[EffectRecoveryBinding]], EffectRecoveredClaimIssue]
+pub fn prepare_effect_recovery_bindings(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, String, String, Int32, Int32) -> Result[Array[Array[EffectRecoveryBinding]], EffectRecoveredClaimIssue]
 
-pub fn prepare_effect_recovery_bindings_from_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, String, String, Array[Array[EffectDispatchKey]], Int, Int) -> Result[Array[Array[EffectRecoveryBinding]], EffectRecoveredClaimIssue]
+pub fn prepare_effect_recovery_bindings_from_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, String, String, Array[Array[EffectDispatchKey]], Int32, Int32) -> Result[Array[Array[EffectRecoveryBinding]], EffectRecoveredClaimIssue]
 
-pub fn prepare_logical_item_locator(@logical_request_scope.LogicalRequestScope, String, String, String, String, Int, Int, Int, Int) -> Result[LogicalItemLocator, EffectIdentityIssue]
+pub fn prepare_logical_item_locator(@logical_request_scope.LogicalRequestScope, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[LogicalItemLocator, EffectIdentityIssue]
 
-pub fn prepare_logical_request_scope(String, String, Int) -> Result[@logical_request_scope.LogicalRequestScope, EffectIdentityIssue]
+pub fn prepare_logical_request_scope(String, String, Int32) -> Result[@logical_request_scope.LogicalRequestScope, EffectIdentityIssue]
 
-pub fn project_table_commit_outcome(TableOperation, String, Int, Int64, Int, Int, Int) -> Result[String, TableCommitIssue]
+pub fn project_table_commit_outcome(TableOperation, String, Int32, Int64, Int32, Int32, Int32) -> Result[String, TableCommitIssue]
 
-pub fn recover_effect_claims_from_heads(Array[Array[EffectRecoveryBinding]], Array[Array[EffectLedgerEntry?]], Int) -> Result[Array[Array[EffectRecoveredClaim]], EffectRecoveredClaimIssue]
+pub fn recover_effect_claims_from_heads(Array[Array[EffectRecoveryBinding]], Array[Array[EffectLedgerEntry?]], Int32) -> Result[Array[Array[EffectRecoveredClaim]], EffectRecoveredClaimIssue]
 
-pub fn recover_effect_preview_apply_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Int, Int, Int, Int, Int, Int) -> Result[Array[Array[EffectDispatchKey]], EffectPreviewRecoveryKeysIssue]
+pub fn recover_effect_preview_apply_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Array[Array[EffectDispatchKey]], EffectPreviewRecoveryKeysIssue]
 
-pub fn recover_effect_target_guards(@run_publication.EffectPreviewIdentity, Array[Array[@logical_request_scope.LogicalRequestScope]], Array[Array[LogicalItemLocator]], Array[Array[EffectDispatchKey]], Array[Array[EffectLedgerBasis]], Array[Array[EffectLedgerEntry?]], Array[Array[Bool]], Int, Int, Int, selected_member? : Int) -> Result[RecoveredEffectTargetGuards, EffectSetProgressIssue]
+pub fn recover_effect_target_guards(@run_publication.EffectPreviewIdentity, Array[Array[@logical_request_scope.LogicalRequestScope]], Array[Array[LogicalItemLocator]], Array[Array[EffectDispatchKey]], Array[Array[EffectLedgerBasis]], Array[Array[EffectLedgerEntry?]], Array[Array[Bool]], Int32, Int32, Int32, selected_member? : Int32) -> Result[RecoveredEffectTargetGuards, EffectSetProgressIssue]
 
-pub fn retained_effect_application_row_basis(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, EffectDispatchKey, String, String, String, String, Int, Int, String, String, Int) -> Result[(LogicalItemLocator, EffectDispatchKey, EffectLedgerBasis), Unit]
+pub fn retained_effect_application_row_basis(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, EffectDispatchKey, String, String, String, String, Int32, Int32, String, String, Int32) -> Result[(LogicalItemLocator, EffectDispatchKey, EffectLedgerBasis), Unit]
 
 pub fn storage_mapping_reference_cid(StorageMappingReference) -> String
 
@@ -196,16 +196,17 @@ pub fn table_operation_matches_input(TableOperation, @logical_request_scope.Logi
 // Errors
 
 // Types and methods
+#derive(@debug.Debug)
 pub(all) enum EffectApplyCapabilityIssue {
   InvalidEvidence
   InvalidCode
   InvalidLimits
   InventoryMismatch
   CapacityExceeded
-  ForeignEvidence(Int)
-  UnsupportedPolicy(Int)
-  UnknownWithoutReconciliation(Int)
-} derive(@debug.Debug)
+  ForeignEvidence(Int32)
+  UnsupportedPolicy(Int32)
+  UnknownWithoutReconciliation(Int32)
+}
 
 pub struct EffectApplyCapabilityObservation {
   evidence_cid : String
@@ -226,11 +227,13 @@ pub struct EffectApplyKey {
   cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectApplyRoute {
   SingleSerial
   CollectionContinue
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectCollectionBatchIssue {
   InvalidLimits
   InvalidMember
@@ -238,10 +241,10 @@ pub(all) enum EffectCollectionBatchIssue {
   ForeignPolicy
   InvalidSlice
   CapacityExceeded
-  ForeignRow(Int)
-  ForeignKey(Int)
-  ForeignLocator(Int)
-} derive(Eq, @debug.Debug)
+  ForeignRow(Int32)
+  ForeignKey(Int32)
+  ForeignLocator(Int32)
+}
 
 pub struct EffectDispatchKey {
   logical_request_scope_cid : String
@@ -250,12 +253,14 @@ pub struct EffectDispatchKey {
   cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectFailureGranularity {
   PerItemFailure
   WholeRequestFailure
   UnknownFailureGranularity
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectFootprintIssue {
   InvalidLimits
   InvalidMember
@@ -263,20 +268,23 @@ pub(all) enum EffectFootprintIssue {
   CapacityExceeded
   UnprovenIndependence
   OverlappingTarget
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectFootprintKind {
   ExactTargets
   Collection
   Opaque
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectIdempotencySupport {
   NativeIdempotency
   EmulatedIdempotency
   UnavailableIdempotency
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectIdentityIssue {
   InvalidAuthorityScope
   InvalidPreview
@@ -289,13 +297,15 @@ pub(all) enum EffectIdentityIssue {
   InvalidLimits
   CapacityExceeded
   Encoding
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectItemFailurePolicy {
   HaltMember
   ContinueMember
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectItemProgress {
   ItemUnattempted
   ItemSending
@@ -303,7 +313,7 @@ pub(all) enum EffectItemProgress {
   ItemAccepted
   ItemFailed
   ItemUnknown
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectLedgerBasis {
   logical_request_scope_cid : String
@@ -342,6 +352,7 @@ pub struct EffectLedgerEntry {
   retention_contract_cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectLedgerIssue {
   InvalidLimits
   InvalidWire
@@ -349,7 +360,7 @@ pub(all) enum EffectLedgerIssue {
   InvalidIdentity
   InvalidTransition
   Encoding
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct EffectMemberFootprint {
   effect_id : String
@@ -367,32 +378,36 @@ pub(all) struct EffectMemberProgress {
   rows : Array[EffectItemProgress]
 }
 
+#derive(@debug.Debug)
 pub(all) enum EffectMemberReceiptEvidenceIssue {
   InvalidInventory
-  ActivePhysicalOwner(Int)
-  ForeignLedgerHead(Int)
-  MissingTerminalReceipt(Int)
-  ForeignTerminalReceipt(Int)
-  RowPartitionMismatch(Int)
+  ActivePhysicalOwner(Int32)
+  ForeignLedgerHead(Int32)
+  MissingTerminalReceipt(Int32)
+  ForeignTerminalReceipt(Int32)
+  RowPartitionMismatch(Int32)
   MemberReceipt(@run_publication.EffectApplyReceiptBindingIssue)
   Receipt(@run_publication.PublicationContractIssue)
   Encoding
-} derive(@debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectMutationAtomicity {
   PerItem
   ProviderBatchAtomic
   UnknownAtomicity
-} derive(Eq, @debug.Debug)
+}
 
+#derive(@debug.Debug)
 pub(all) enum EffectPreviewApplyIdentityIssue {
   Preview(@run_publication.EffectPreviewIdentityIssue)
   KeyInventoryMismatch
-  ForeignKeyScope(Int, Int)
-  ForeignKeyPreview(Int, Int)
-  RowKeyMismatch(Int, Int)
-} derive(@debug.Debug)
+  ForeignKeyScope(Int32, Int32)
+  ForeignKeyPreview(Int32, Int32)
+  RowKeyMismatch(Int32, Int32)
+}
 
+#derive(@debug.Debug)
 pub(all) enum EffectPreviewFootprintIssue {
   PreviewShape(@run_publication.PublicationContractIssue)
   InvalidPreviewFootprint
@@ -400,26 +415,28 @@ pub(all) enum EffectPreviewFootprintIssue {
   FailurePolicyMismatch
   EffectIdentityMismatch
   Conflict(EffectFootprintIssue)
-} derive(@debug.Debug)
+}
 
+#derive(@debug.Debug)
 pub(all) enum EffectPreviewRecoveryKeysIssue {
   InvalidLimits
   CapacityExceeded
-  MissingRow(Int, Int)
-  Dispatch(Int, Int, EffectIdentityIssue)
+  MissingRow(Int32, Int32)
+  Dispatch(Int32, Int32, EffectIdentityIssue)
   Mismatch(EffectPreviewApplyIdentityIssue)
-} derive(@debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectPreviewTargetGuardIssue {
   InvalidLimits
   CapacityExceeded
-  InvalidObservation(Int)
-  DuplicateObservation(Int)
-  MissingObservation(Int, Int)
-  StalePreview(Int, Int)
+  InvalidObservation(Int32)
+  DuplicateObservation(Int32)
+  MissingObservation(Int32, Int32)
+  StalePreview(Int32, Int32)
   ForeignObservation
   ForeignRecoveryEvidence
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EffectRecoveredClaim {
   binding : EffectRecoveryBinding
@@ -428,12 +445,13 @@ pub struct EffectRecoveredClaim {
   canonical_request_cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectRecoveredClaimIssue {
   InvalidLimits
-  ForeignPreviewRow(Int, Int)
-  MissingHead(Int, Int)
-  ForeignHead(Int, Int)
-} derive(Eq, @debug.Debug)
+  ForeignPreviewRow(Int32, Int32)
+  MissingHead(Int32, Int32)
+  ForeignHead(Int32, Int32)
+}
 
 pub struct EffectRecoveryBinding {
   scope : @logical_request_scope.LogicalRequestScope
@@ -457,6 +475,7 @@ pub struct EffectRiskAcceptanceBody {
   partial_application_accepted : Bool
 }
 
+#derive(@debug.Debug)
 pub(all) enum EffectRiskAcceptanceIssue {
   InvalidLimits
   InvalidWire
@@ -474,8 +493,9 @@ pub(all) enum EffectRiskAcceptanceIssue {
   ForeignAuthentication
   MissingScopeAcceptance
   MissingPartialAcceptance
-} derive(@debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectRowAction {
   PersistPrepared
   ClaimPrepared
@@ -487,13 +507,14 @@ pub(all) enum EffectRowAction {
   ReturnFailed
   RequestConflict
   InvalidRecord
-} derive(Eq, @debug.Debug)
+}
 
+#derive(@debug.Debug)
 pub(all) enum EffectRowReceiptCommitIssue {
   ForeignClaim
   ForeignReceipt
   InvalidTransition
-} derive(@debug.Debug)
+}
 
 pub(all) struct EffectRowRecord {
   logical_item_locator_cid : String
@@ -503,6 +524,7 @@ pub(all) struct EffectRowRecord {
   state : EffectRowState
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectRowState {
   Prepared
   Dispatching
@@ -510,39 +532,43 @@ pub(all) enum EffectRowState {
   Accepted
   Failed
   Unknown
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct EffectSetFrontier {
-  ready : Array[(Int, Int)]
+  ready : Array[(Int32, Int32)]
   outcome : EffectSetOutcome
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectSetOutcome {
   SetRunning
   SetSucceeded
   SetFailed
   SetNeedsReconciliation
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectSetProgressIssue {
   InvalidLimits
   InvalidMember
   CapacityExceeded
   InvalidHistory
-  ForeignLedgerEntry(Int, Int)
-  ForeignPreviewRow(Int, Int)
-} derive(Eq, @debug.Debug)
+  ForeignLedgerEntry(Int32, Int32)
+  ForeignPreviewRow(Int32, Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EffectTargetVersionObservation {
   row_preview_cid : String
   version_cid : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EffectUnknownReconciliation {
   ExactReconciliation
   ManualReconciliation
   NoReconciliation
-} derive(Eq, @debug.Debug)
+}
 
 pub struct LogicalItemLocator {
   logical_request_scope_cid : String
@@ -557,6 +583,7 @@ type RecoveredEffectTargetGuards
 
 type StorageMappingReference
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TableCommitIssue {
   InvalidLimits
   InvalidResponse
@@ -564,8 +591,9 @@ pub(all) enum TableCommitIssue {
   Receipt(TableContractIssue)
   ForeignRowCount
   Encoding
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TableContractIssue {
   InvalidLimits
   InvalidWire
@@ -573,7 +601,7 @@ pub(all) enum TableContractIssue {
   InvalidIdentity
   ForeignOperation
   Encoding
-} derive(Eq, @debug.Debug)
+}
 
 pub struct TableOperation {
   wire : String
@@ -592,6 +620,7 @@ pub struct TableOperation {
   data_policy_cid : String
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TablePreviewIssue {
   InvalidMember
   NotWholeOperation
@@ -602,7 +631,7 @@ pub(all) enum TablePreviewIssue {
   ForeignState
   ForeignScope
   ForeignKey
-} derive(Eq, @debug.Debug)
+}
 
 pub struct TableReceipt {
   wire : String

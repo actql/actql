@@ -1,8 +1,8 @@
 ///|
 fn mapping_tuple_charge(
-  work : Ref[Int],
-  max_work : Int,
-  amount : Int,
+  work : Ref[Int32],
+  max_work : Int32,
+  amount : Int32,
 ) -> Unit raise MappingShapeStop {
   if amount > max_work - work.val {
     raise MappingShapeStop(WorkLimit)
@@ -14,9 +14,9 @@ fn mapping_tuple_charge(
 fn mapping_tuple_fields(
   identity : @decode.Cursor,
   schema : @row.Schema,
-  index : Int,
-  work : Ref[Int],
-  max_work : Int,
+  index : Int32,
+  work : Ref[Int32],
+  max_work : Int32,
 ) -> Array[String] raise MappingShapeStop {
   guard @decode.closed_object(identity, ["kind", "fields"]) is Ok(object) &&
     mapping_shape_text(object, "kind", index) == "tuple" else {
@@ -72,10 +72,10 @@ fn mapping_tuple_published_key(
   target : String,
   schema : @row.Schema,
   fields : Array[String],
-  index : Int,
+  index : Int32,
   limits : Limits,
-  work : Ref[Int],
-  max_work : Int,
+  work : Ref[Int32],
+  max_work : Int32,
 ) -> Unit raise MappingShapeStop {
   guard carriers is Some(original) else {
     raise MappingShapeStop(InvalidMapping(index))

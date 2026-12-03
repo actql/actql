@@ -2,7 +2,7 @@
 fn reference_values_for(
   operations : @stages.CollectedOperations,
   values : @parameter.BoundValues,
-  request_slots? : @request_slots.Slots? = None,
+  request_slots~ : @request_slots.Slots? = None,
 ) -> @program_refs.ParameterValues {
   let source = @stages.operations_source(operations)
   let requests = match request_slots {
@@ -62,7 +62,7 @@ fn reference_values_for(
 ///|
 fn reference_pipeline(
   source : @stages.Source,
-  i : Int,
+  i : Int32,
 ) -> @pipeline.CheckedPipeline {
   let body = @decode.open_object(
     @syntax.stage_body(@stages.stage_at(source, i).unwrap()),

@@ -37,7 +37,7 @@ fn native_client_effect_fixture_run(
   preparation : NativeClientSubmittedPreparation,
   reference : NativeClientSubmissionReference,
   run_id : String,
-  scope? : String = "sha256:" + "a".repeat(64),
+  scope~ : String = "sha256:" + "a".repeat(64),
 ) -> (
   @host.ClientRequestIdentity,
   @host.ClientEffectAllowedRun,
@@ -85,7 +85,7 @@ fn native_client_effect_fixture_run(
 fn native_client_effect_fixture_input(
   reference : NativeClientSubmissionReference,
   run_id : String,
-  document? : String = native_client_effect_fixture_document,
+  document~ : String = native_client_effect_fixture_document,
 ) -> (
   @host.ClientSubmittedIntent,
   NativeClientSubmittedPreparation,

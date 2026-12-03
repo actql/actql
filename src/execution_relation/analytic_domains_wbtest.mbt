@@ -78,7 +78,7 @@ fn run_analytic_domain(
 
 ///|
 fn analytic_domain_row(
-  id : Int,
+  id : Int32,
   key : Value,
   ordered : Value,
   value : Value,
@@ -87,7 +87,7 @@ fn analytic_domain_row(
 }
 
 ///|
-fn analytic_domain_column(table : Table, name : String) -> Int {
+fn analytic_domain_column(table : Table, name : String) -> Int32 {
   for index, actual in table.names {
     if actual == name {
       return index

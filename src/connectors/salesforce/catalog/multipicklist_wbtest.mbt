@@ -35,7 +35,7 @@ fn choices_write() -> WriteProjection {
 fn choices_page(
   plan : ReadProjection,
   value : String,
-  limits? : QueryPageLimits = query_test_limits(),
+  limits~ : QueryPageLimits = query_test_limits(),
 ) -> Result[QueryPage, QueryPageIssue] {
   project_query_page(
     @utf8.encode(

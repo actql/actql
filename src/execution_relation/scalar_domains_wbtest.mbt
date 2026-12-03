@@ -15,7 +15,7 @@ fn admitted_scalar(contract : String, wire : String) -> Value {
 }
 
 ///|
-fn decimal_value(wire : String, scale : Int) -> Value {
+fn decimal_value(wire : String, scale : Int32) -> Value {
   admitted_scalar(
     "{\"type\":\"decimal\",\"nullable\":false,\"precision\":38,\"scale\":" +
     scale.to_string() +

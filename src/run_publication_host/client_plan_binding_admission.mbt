@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 struct ClientPublicationBindingFields {
   binding_cid : String
   effective_max : Int64
@@ -10,15 +11,16 @@ struct ClientPublicationBindingFields {
   unit_definition_cid : String
   unit : String
   version : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationBindingAdmissionIssue {
   MissingPublication
   InvalidBinding
   MismatchedBinding
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn binding_text(object : @decode.ObjectView, key : String) -> String? {
@@ -47,9 +49,9 @@ fn binding_integer(object : @decode.ObjectView, key : String) -> Int64? {
 ///|
 fn parse_client_publication_binding(
   body : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> ClientPublicationBindingFields? {
   if max_wire_bytes < 0 || body.length() > max_wire_bytes {
     return None
@@ -129,13 +131,13 @@ fn parse_client_publication_binding(
 /// This checks one binding, not completeness of the whole Plan's limit set.
 pub fn admit_prepared_client_publication_binding(
   value : PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
   scope : ClientPublicationLimitScope,
   body : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientPublicationBindingAdmissionIssue] {
   let (_, expected_fields) = match
     emit_client_publication_binding_material(
@@ -160,6 +162,7 @@ pub fn admit_prepared_client_publication_binding(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientPublicationBindingSetIssue {
   InvalidLimit
   BudgetExceeded
@@ -169,7 +172,7 @@ pub(all) enum ClientPublicationBindingSetIssue {
   UnexpectedBinding
   DuplicateBinding
   MissingBinding
-} derive(Eq, Debug)
+}
 
 ///|
 /// Check the complete Result publication binding set against every checked
@@ -178,10 +181,10 @@ pub(all) enum ClientPublicationBindingSetIssue {
 pub fn admit_prepared_client_publication_binding_set(
   value : PreparedClientProgram,
   bodies : Array[String],
-  max_bindings : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bindings : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientPublicationBindingSetIssue] {
   if max_bindings <= 0 ||
     max_wire_bytes <= 0 ||

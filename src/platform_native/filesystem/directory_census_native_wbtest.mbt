@@ -1,6 +1,6 @@
 ///|
 #borrow(root)
-extern "C" fn test_fail_census_close(root : Root, failures : Int) -> Unit = "actql_native_filesystem_test_fail_census_close"
+extern "C" fn test_fail_census_close(root : Root, failures : Int32) -> Unit = "actql_native_filesystem_test_fail_census_close"
 
 ///|
 fn census_fixture_path(name : String) -> String raise {

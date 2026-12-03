@@ -1,6 +1,6 @@
 ///|
-fn compare_lookup_key_orders(a : Array[String], b : Array[String]) -> Int {
-  for index in 0..<Int::min(a.length(), b.length()) {
+fn compare_lookup_key_orders(a : Array[String], b : Array[String]) -> Int32 {
+  for index in 0..<Int32::min(a.length(), b.length()) {
     let compared = @canonical.compare_utf16(a[index], b[index])
     if compared != 0 {
       return compared
@@ -32,9 +32,9 @@ pub fn issue_lookup_request_key_set(
   request_schema_cid : String,
   roles : Array[(String, @contract.Contract)],
   tuples : Array[Array[@admitted.CheckedValue]],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   build_lookup_request_key_set(
     source_view_contract_cid, request_schema_cid, roles, tuples, max_bytes, max_nodes,
@@ -52,10 +52,10 @@ pub fn issue_lookup_request_key_set_with_order(
   request_schema_cid : String,
   roles : Array[(String, @contract.Contract)],
   tuples : Array[Array[@admitted.CheckedValue]],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(PublicationContract, Array[Int]), AcquisitionRelationIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(PublicationContract, Array[Int32]), AcquisitionRelationIssue] {
   build_lookup_request_key_set(
     source_view_contract_cid, request_schema_cid, roles, tuples, max_bytes, max_nodes,
     max_depth, true,
@@ -68,11 +68,11 @@ fn build_lookup_request_key_set(
   request_schema_cid : String,
   roles : Array[(String, @contract.Contract)],
   tuples : Array[Array[@admitted.CheckedValue]],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   retain_order : Bool,
-) -> Result[(PublicationContract, Array[Int]), AcquisitionRelationIssue] {
+) -> Result[(PublicationContract, Array[Int32]), AcquisitionRelationIssue] {
   if roles.is_empty() ||
     roles.length() > max_nodes ||
     tuples.length() > max_nodes {
@@ -187,9 +187,9 @@ fn build_lookup_request_key_set(
 /// numeric ordering. This does not restore references from their CID cells.
 fn lookup_key_set_order_valid(
   value : @json.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard canonical_value_wire(value, max_bytes, max_nodes, max_depth)
     is Some(wire) &&

@@ -41,8 +41,8 @@ pub fn prepare_client_retained_input_edge(
   compilation : ClientTaskCompilation,
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
-  consumer_task : Int,
-  input_index : Int,
+  consumer_task : Int32,
+  input_index : Int32,
 ) -> Result[ClientRetainedInputEdge, ClientRetainedInputIssue] {
   let run = match
     bind_client_task_run(prepared, compilation, admission, definition) {
@@ -63,8 +63,8 @@ pub fn prepare_client_retained_input_edge(
 fn resolve_client_retained_input_edge(
   prepared : PreparedClientProgram,
   run_definition_cid : String,
-  consumer_task : Int,
-  input_index : Int,
+  consumer_task : Int32,
+  input_index : Int32,
 ) -> Result[ClientRetainedInputEdge, ClientRetainedInputIssue] {
   let graph = prepared_client_graph(prepared)
   if consumer_task < 0 ||
@@ -90,7 +90,7 @@ fn resolve_client_retained_input_edge(
   if producer_task < 0 || producer_task >= consumer_task {
     return Err(MissingEdge)
   }
-  let fragment = fn(task : Int) {
+  let fragment = fn(task : Int32) {
     issue_prepared_client_task_fragment(
       prepared,
       task,

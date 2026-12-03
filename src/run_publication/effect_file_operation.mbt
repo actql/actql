@@ -20,7 +20,7 @@ pub struct EffectFileOperation {
 /// establish a replacement ACK; this pure constructor cannot do so.
 struct EffectFileReplacementEvidence {
   physical_sha256 : String
-  byte_count : Int
+  byte_count : Int32
   device : String
   inode : String
 }
@@ -42,9 +42,9 @@ pub fn effect_file_target_cid(
   name : String,
   resource : String,
   row_identity_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, EffectRowOutcomeIssue] {
   if !valid_contract_cid(installation_cid) ||
     directory.is_empty() ||
@@ -111,7 +111,7 @@ pub fn effect_file_create_storage_key(
   installation_cid : String,
   effect_identity_cid : String,
   content_cid : String,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[String, EffectRowOutcomeIssue] {
   guard valid_contract_cid(run_definition_cid) &&
     valid_contract_cid(installation_cid) &&
@@ -143,8 +143,8 @@ pub fn effect_file_create_storage_key(
 /// The caller must separately own the original current claim to send a write.
 pub fn effect_file_create_storage_key_from_preview(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  ordered_row_index : Int,
+  member_index : Int32,
+  ordered_row_index : Int32,
   run_definition_cid : String,
   installation_cid : String,
 ) -> Result[String, EffectRowOutcomeIssue] {
@@ -179,8 +179,8 @@ pub fn effect_file_create_storage_key_from_preview(
 ///|
 pub fn prepare_effect_file_operation(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   installation_cid : String,
   target_cid : String,
   canonical_request_cid : String,
@@ -280,7 +280,7 @@ pub fn admit_effect_file_replacement_evidence(
   device : String,
   inode : String,
   generation_size : Int64,
-  max_replacement_bytes : Int,
+  max_replacement_bytes : Int32,
 ) -> Result[EffectFileReplacementEvidence, EffectRowOutcomeIssue] {
   if max_replacement_bytes < 1 ||
     replacement.length() > max_replacement_bytes ||
@@ -300,9 +300,9 @@ pub fn admit_effect_file_replacement_evidence(
 ///|
 fn file_operation_outcome(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@json.CanonicalValue, EffectRowOutcomeIssue] {
   let value = match
     parse_effect_outcome_shape(wire, max_wire_bytes, max_nodes, max_depth) {
@@ -325,9 +325,9 @@ pub fn prepare_effect_file_operation_receipt(
   operation : EffectFileOperation,
   evidence : EffectFileReplacementEvidence,
   typed_outcome_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectFileOperationReceipt, EffectRowOutcomeIssue] {
   let outcome = match
     file_operation_outcome(
@@ -397,9 +397,9 @@ pub fn admit_effect_file_operation_receipt(
   operation : EffectFileOperation,
   evidence : EffectFileReplacementEvidence,
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectFileOperationReceipt, EffectRowOutcomeIssue] {
   let contract = match
     admit_publication_contract(
@@ -446,13 +446,13 @@ pub fn effect_file_operation_receipt_cid(
 ///|
 pub fn issue_effect_row_outcome_receipt_from_file(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   response : EffectFileOperationReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowOutcomeIssue] {
   let operation = response.operation
   let expected = match
@@ -517,14 +517,14 @@ pub fn issue_effect_row_outcome_receipt_from_file(
 ///|
 pub fn admit_effect_row_outcome_receipt_from_file(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   response : EffectFileOperationReceipt,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowOutcomeIssue] {
   let candidate = match
     admit_publication_contract(
@@ -554,10 +554,10 @@ pub fn admit_effect_row_outcome_receipt_from_file(
 pub fn admit_saved_effect_file_operation_receipt(
   wire : String,
   replacement : Bytes,
-  max_replacement_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_replacement_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectFileOperationReceipt, EffectRowOutcomeIssue] {
   let contract = match
     admit_publication_contract(
@@ -651,9 +651,9 @@ pub fn confirm_saved_effect_file_outcome(
   response : EffectFileOperationReceipt,
   wire : String,
   identity : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard @json.object_field(response.contract.value, "typed_outcome")
     is Some(outcome) else {

@@ -1,6 +1,6 @@
 ///|
 fn interrupted_saved_export(
-  publication : Int,
+  publication : Int32,
   slot : @buffers.BufferSlot,
 ) -> StoredPublicationCommitExport {
   {

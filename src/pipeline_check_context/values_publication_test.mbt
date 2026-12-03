@@ -1,5 +1,7 @@
 ///|
-fn values_publication_index(rows : String) -> ProgramOperationResolutionIndex {
+fn values_publication_index(
+  rows : String,
+) -> @pipeline_check_context.ProgramOperationResolutionIndex {
   let queries = cells_fixture(
     "{\"type\":\"number\",\"nullable\":false}", "{\"type\":\"number\",\"default\":1}",
     rows,
@@ -9,18 +11,20 @@ fn values_publication_index(rows : String) -> ProgramOperationResolutionIndex {
 
 ///|
 fn values_publication_queries_index(
-  queries : ProgramOperationQueries,
-) -> ProgramOperationResolutionIndex {
-  let requirements = operation_orders_requirements(
-    operation_scalars_orders(
-      operation_frames_scalars(
-        operation_fills_frames(
-          operation_ranges_fills(operation_queries_ranges(queries)),
+  queries : @pipeline_check_context.ProgramOperationQueries,
+) -> @pipeline_check_context.ProgramOperationResolutionIndex {
+  let requirements = @pipeline_check_context.operation_orders_requirements(
+    @pipeline_check_context.operation_scalars_orders(
+      @pipeline_check_context.operation_frames_scalars(
+        @pipeline_check_context.operation_fills_frames(
+          @pipeline_check_context.operation_ranges_fills(
+            @pipeline_check_context.operation_queries_ranges(queries),
+          ),
         ),
       ),
     ),
   )
-  index_program_operation_resolutions(
+  @pipeline_check_context.index_program_operation_resolutions(
     resolution_profiles(requirements),
     10000000,
     1000,
@@ -28,7 +32,7 @@ fn values_publication_queries_index(
 }
 
 ///|
-fn values_publication_limits() -> ValuesPublicationLimits {
+fn values_publication_limits() -> @pipeline_check_context.ValuesPublicationLimits {
   {
     max_work: 10000000,
     max_values: 3,
@@ -48,12 +52,12 @@ fn values_publication_limits() -> ValuesPublicationLimits {
 // Independent wire inventory: no product emitter, reservation counter or CID
 // computation supplies the expected accounting. All identities have fixed width.
 fn expected_values_metadata(
-  rows : Int,
-  wire_bytes : Int,
+  rows : Int32,
+  wire_bytes : Int32,
   recursive : Bool,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   let cid = "sha256:" + "a".repeat(64)
-  fn proof(law : String, unit : String, value : Int) -> String {
+  fn proof(law : String, unit : String, value : Int32) -> String {
     "{\"inputs\":[],\"law_id\":\"" +
     law +
     "\",\"semantic_ref\":\"checked-step:0\",\"unit\":\"" +
@@ -62,7 +66,7 @@ fn expected_values_metadata(
     value.to_string() +
     ",\"version\":\"actql-bound-proof/0.1\"}"
   }
-  fn witness(law : String, unit : String, value : Int) -> String {
+  fn witness(law : String, unit : String, value : Int32) -> String {
     "{\"dependencies\":[\"" +
     cid +
     "\"],\"derivation\":{\"op\":\"source\"},\"law_id\":\"" +
@@ -77,7 +81,12 @@ fn expected_values_metadata(
     cid +
     "\"}"
   }
-  fn host(field : String, law : String, unit : String, value : Int) -> String {
+  fn host(
+    field : String,
+    law : String,
+    unit : String,
+    value : Int32,
+  ) -> String {
     "{\"dependencies\":[\"" +
     cid +
     "\"],\"derivation\":{\"op\":\"source\"},\"law_id\":\"" +
@@ -98,7 +107,7 @@ fn expected_values_metadata(
     candidates : String,
     suffix : String,
     unit : String,
-    value : Int,
+    value : Int32,
   ) -> String {
     "{\"author_guard_binding\":\"absent\",\"breach\":\"fail\",\"candidates\":[" +
     candidates +
@@ -173,7 +182,9 @@ test "values metadata uses an independent complete artifact inventory and shared
       },
     )
     let limits = values_publication_limits()
-    let resolved = resolve_program_values_resources(index, limits).unwrap()
+    let resolved = @pipeline_check_context.resolve_program_values_resources(
+      index, limits,
+    ).unwrap()
     let (one_bytes, one_nodes) = expected_values_metadata(
       if empty {
         0
@@ -189,8 +200,13 @@ test "values metadata uses an independent complete artifact inventory and shared
     )
     // The fixture contains three separately prepared occurrences, including imports.
     let expected = (one_bytes * 3, one_nodes * 3)
-    assert_eq(operation_resolution_values_metadata_usage(resolved), expected)
-    let (payload_bytes, payload_nodes) = operation_resolution_values_usage(
+    assert_eq(
+      @pipeline_check_context.operation_resolution_values_metadata_usage(
+        resolved,
+      ),
+      expected,
+    )
+    let (payload_bytes, payload_nodes) = @pipeline_check_context.operation_resolution_values_usage(
       resolved,
     )
     let total : @wire.Limits = {
@@ -199,7 +215,11 @@ test "values metadata uses an independent complete artifact inventory and shared
       max_depth: 20,
     }
     assert_true(
-      resolve_program_values_resources(index, limits, total_limits=Some(total))
+      @pipeline_check_context.resolve_program_values_resources(
+        index,
+        limits,
+        total_limits=Some(total),
+      )
       is Ok(_),
     )
     for
@@ -209,19 +229,28 @@ test "values metadata uses an independent complete artifact inventory and shared
         { ..total, max_bytes: one_bytes + payload_bytes, },
       ] {
       assert_true(
-        resolve_program_values_resources(
+        @pipeline_check_context.resolve_program_values_resources(
           index,
           limits,
           total_limits=Some(short),
         )
         is Err(_),
       )
-      assert_eq(operation_resolution_values_metadata_usage(index), (0, 0))
+      assert_eq(
+        @pipeline_check_context.operation_resolution_values_metadata_usage(
+          index,
+        ),
+        (0, 0),
+      )
     }
     // Aggregate work includes artifact nodes, independently of payload usage.
     assert_eq(
-      operation_resolution_work(resolved) - operation_resolution_work(index),
-      operation_resolution_count(index) + 3 + payload_nodes + expected.1,
+      @pipeline_check_context.operation_resolution_work(resolved) -
+      @pipeline_check_context.operation_resolution_work(index),
+      @pipeline_check_context.operation_resolution_count(index) +
+      3 +
+      payload_nodes +
+      expected.1,
     )
   }
 }
@@ -229,53 +258,74 @@ test "values metadata uses an independent complete artifact inventory and shared
 ///|
 test "values resources close exact operation requirements as future execution checks" {
   let index = values_publication_index("[{\"x\":{\"$param\":\"n\"}}]")
-  let before = operation_resolution_unresolved_count(index)
+  let before = @pipeline_check_context.operation_resolution_unresolved_count(
+    index,
+  )
   let limits = values_publication_limits()
-  let resolved = resolve_program_values_resources(index, limits).unwrap()
+  let resolved = @pipeline_check_context.resolve_program_values_resources(
+    index, limits,
+  ).unwrap()
   assert_true(
     physical_equal(
-      operation_resolution_requirements(index),
-      operation_resolution_requirements(resolved),
+      @pipeline_check_context.operation_resolution_requirements(index),
+      @pipeline_check_context.operation_resolution_requirements(resolved),
     ),
   )
-  assert_eq(operation_resolution_unresolved_count(resolved), before - 3)
-  assert_eq(operation_resolution_unresolved_count(index), before)
-  let closed = close_program_operations(resolved, 10000000, 1000).unwrap()
+  assert_eq(
+    @pipeline_check_context.operation_resolution_unresolved_count(resolved),
+    before - 3,
+  )
+  assert_eq(
+    @pipeline_check_context.operation_resolution_unresolved_count(index),
+    before,
+  )
+  let closed = @pipeline_check_context.close_program_operations(
+    resolved, 10000000, 1000,
+  ).unwrap()
   let mut found = 0
-  for i in 0..<operation_closure_count(closed) {
-    if operation_closure_at(closed, i)
+  for i in 0..<@pipeline_check_context.operation_closure_count(closed) {
+    if @pipeline_check_context.operation_closure_at(closed, i)
       is Some(ExecutionCheck(ValuesPublication(check))) {
       found += 1
       assert_true(
         physical_equal(
           check.site,
-          operation_requirements_at(operation_resolution_requirements(index), i).unwrap(),
+          @pipeline_check_context.operation_requirements_at(
+            @pipeline_check_context.operation_resolution_requirements(index),
+            i,
+          ).unwrap(),
         ),
       )
       assert_true(
         physical_equal(
-          values_wire_bound_site(check.recursive.rows.wire.bound).unwrap(),
+          @pipeline_check_context.values_wire_bound_site(
+            check.recursive.rows.wire.bound,
+          ).unwrap(),
           check.site,
         ),
       )
       assert_true(check.recursive_limit is None)
       assert_eq(
-        operation_execution_phase(ValuesPublication(check)),
+        @pipeline_check_context.operation_execution_phase(
+          ValuesPublication(check),
+        ),
         BeforeOperationOutput,
       )
       assert_eq(
-        operation_execution_failure(ValuesPublication(check)),
+        @pipeline_check_context.operation_execution_failure(
+          ValuesPublication(check),
+        ),
         RejectOperationOutput,
       )
     }
   }
   assert_eq(found, 3)
-  let (payload_bytes, payload_nodes) = operation_resolution_values_usage(
+  let (payload_bytes, payload_nodes) = @pipeline_check_context.operation_resolution_values_usage(
     resolved,
   )
   assert_eq(payload_bytes, 27)
   assert_true(
-    resolve_program_values_resources(index, {
+    @pipeline_check_context.resolve_program_values_resources(index, {
       ..limits,
       max_payload_bytes: payload_bytes,
       max_payload_nodes: payload_nodes,
@@ -283,23 +333,23 @@ test "values resources close exact operation requirements as future execution ch
     is Ok(_),
   )
   assert_true(
-    resolve_program_values_resources(index, {
+    @pipeline_check_context.resolve_program_values_resources(index, {
       ..limits,
       max_payload_nodes: payload_nodes - 1,
     })
     is Err(_),
   )
   assert_true(
-    resolve_program_values_resources(index, {
+    @pipeline_check_context.resolve_program_values_resources(index, {
       ..limits,
-      max_work: operation_resolution_work(resolved),
+      max_work: @pipeline_check_context.operation_resolution_work(resolved),
     })
     is Ok(_),
   )
   assert_true(
-    resolve_program_values_resources(index, {
+    @pipeline_check_context.resolve_program_values_resources(index, {
       ..limits,
-      max_work: operation_resolution_work(resolved) - 1,
+      max_work: @pipeline_check_context.operation_resolution_work(resolved) - 1,
     })
     is Err(_),
   )
@@ -311,20 +361,35 @@ test "values resources close exact operation requirements as future execution ch
       { ..limits, max_depth: 1, },
       { ..limits, max_values: -1, },
     ] {
-    assert_true(resolve_program_values_resources(index, short) is Err(_))
-    assert_eq(operation_resolution_unresolved_count(index), before)
+    assert_true(
+      @pipeline_check_context.resolve_program_values_resources(index, short)
+      is Err(_),
+    )
+    assert_eq(
+      @pipeline_check_context.operation_resolution_unresolved_count(index),
+      before,
+    )
   }
-  assert_true(resolve_program_values_resources(index, limits) is Ok(_))
+  assert_true(
+    @pipeline_check_context.resolve_program_values_resources(index, limits)
+    is Ok(_),
+  )
 }
 
 ///|
 test "statically excessive values rows cannot be deferred as successful resource closure" {
   let index = values_publication_index("[{\"x\":1},{\"x\":1}]")
   assert_true(
-    resolve_program_values_resources(index, values_publication_limits())
+    @pipeline_check_context.resolve_program_values_resources(
+      index,
+      values_publication_limits(),
+    )
     is Err(RowsExceeded(0)),
   )
-  assert_true(operation_resolution_at(index, 0) is Some(Unresolved))
+  assert_true(
+    @pipeline_check_context.operation_resolution_at(index, 0)
+    is Some(Unresolved),
+  )
 }
 
 ///|
@@ -334,18 +399,20 @@ test "recursive values execution checks expose selected fields and canonical sco
     "{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"default\":[1,2]}", "[{\"x\":{\"$param\":\"n\"}}]",
     5, 1,
   )
-  let cells = values_wire_bound_cells(rows.wire.bound).unwrap()
-  let index = values_publication_queries_index(operation_cells_queries(cells))
-  let resolved = resolve_program_values_resources(
+  let cells = @pipeline_check_context.values_wire_bound_cells(rows.wire.bound).unwrap()
+  let index = values_publication_queries_index(
+    @pipeline_check_context.operation_cells_queries(cells),
+  )
+  let resolved = @pipeline_check_context.resolve_program_values_resources(
     index,
     values_publication_limits(),
   ).unwrap()
   let (bytes, nodes) = expected_values_metadata(1, 13, true)
   assert_eq(
-    operation_resolution_values_metadata_usage(resolved),
+    @pipeline_check_context.operation_resolution_values_metadata_usage(resolved),
     (3 * bytes, 3 * nodes),
   )
-  let (payload_bytes, payload_nodes) = operation_resolution_values_usage(
+  let (payload_bytes, payload_nodes) = @pipeline_check_context.operation_resolution_values_usage(
     resolved,
   )
   let total : @wire.Limits = {
@@ -354,7 +421,7 @@ test "recursive values execution checks expose selected fields and canonical sco
     max_depth: 20,
   }
   assert_true(
-    resolve_program_values_resources(
+    @pipeline_check_context.resolve_program_values_resources(
       index,
       values_publication_limits(),
       total_limits=Some(total),
@@ -362,7 +429,7 @@ test "recursive values execution checks expose selected fields and canonical sco
     is Ok(_),
   )
   assert_true(
-    resolve_program_values_resources(
+    @pipeline_check_context.resolve_program_values_resources(
       index,
       values_publication_limits(),
       total_limits=Some({ ..total, max_bytes: total.max_bytes - 1, }),
@@ -370,17 +437,19 @@ test "recursive values execution checks expose selected fields and canonical sco
     is Err(_),
   )
   assert_true(
-    resolve_program_values_resources(
+    @pipeline_check_context.resolve_program_values_resources(
       index,
       values_publication_limits(),
       total_limits=Some({ ..total, max_nodes: total.max_nodes - 1, }),
     )
     is Err(_),
   )
-  let closed = close_program_operations(resolved, 10000000, 1000).unwrap()
+  let closed = @pipeline_check_context.close_program_operations(
+    resolved, 10000000, 1000,
+  ).unwrap()
   let mut found = 0
-  for i in 0..<operation_closure_count(closed) {
-    if operation_closure_at(closed, i)
+  for i in 0..<@pipeline_check_context.operation_closure_count(closed) {
+    if @pipeline_check_context.operation_closure_at(closed, i)
       is Some(ExecutionCheck(ValuesPublication(check))) {
       found += 1
       let limit = check.recursive_limit.unwrap()
@@ -390,9 +459,18 @@ test "recursive values execution checks expose selected fields and canonical sco
       )
       assert_eq(check.recursive.bytes, 5)
       assert_eq(check.recursive.type_depth, 1)
-      assert_eq(values_recursive_field_at(check.recursive, 0), Some(0))
-      assert_eq(values_recursive_field_at(check.recursive, -1), None)
-      assert_eq(values_recursive_field_at(check.recursive, 1), None)
+      assert_eq(
+        @pipeline_check_context.values_recursive_field_at(check.recursive, 0),
+        Some(0),
+      )
+      assert_eq(
+        @pipeline_check_context.values_recursive_field_at(check.recursive, -1),
+        None,
+      )
+      assert_eq(
+        @pipeline_check_context.values_recursive_field_at(check.recursive, 1),
+        None,
+      )
       assert_eq(@wire.limit_subject(limit), "values:checked-step:0:recursive")
       assert_eq(@derivation.minimum_value(@wire.limit_minimum(limit)), 5L)
       assert_eq(@wire.limit_enforcement(limit), @wire.EngineAtomic)

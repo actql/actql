@@ -1,12 +1,12 @@
 ///|
-const SAVED_EFFECT_FILE_PUBLISHED_KIND : Int = 30
+const SAVED_EFFECT_FILE_PUBLISHED_KIND : Int32 = 30
 
 ///|
-const SAVED_EFFECT_FILE_PUBLISHED_HEADER : Int = 237
+const SAVED_EFFECT_FILE_PUBLISHED_HEADER : Int32 = 237
 
 ///|
 priv struct StoredSavedEffectFilePublished {
-  parent : Int
+  parent : Int32
   capacity : @resources.CapacityReservation
   rows : Array[@host.ClientEffectFileJournalWrite]
   index_key : String
@@ -18,7 +18,7 @@ fn produce_saved_effect_file_published(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   guard record.borrow is Ok(borrow) &&
@@ -147,7 +147,7 @@ fn observe_saved_effect_file_published(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   guard record.append_plan is EffectFilePublished(published) &&
     configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) else {

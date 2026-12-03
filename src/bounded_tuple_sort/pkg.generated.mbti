@@ -6,29 +6,30 @@ import {
 }
 
 // Values
-pub fn advance(Sort, Int) -> Result[Poll, Issue]
+pub fn advance(Sort, Int32) -> Result[Poll, Issue]
 
 pub fn cleanup(Sort) -> Bool
 
-pub fn count(Sort) -> Int
+pub fn count(Sort) -> Int32
 
-pub fn index_at(Sort, Int) -> Int?
+pub fn index_at(Sort, Int32) -> Int32?
 
-pub fn key_component_at(Sort, Int, Int) -> String?
+pub fn key_component_at(Sort, Int32, Int32) -> String?
 
-pub fn prepare(Array[Array[String]], Int) -> Result[Sort, Issue]
+pub fn prepare(Array[Array[String]], Int32) -> Result[Sort, Issue]
 
-pub fn prepare_deferred(Array[Array[String]], Int) -> Result[Sort, Issue]
+pub fn prepare_deferred(Array[Array[String]], Int32) -> Result[Sort, Issue]
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   InvalidKey
   WorkspaceLimit
   Terminal
-} derive(Eq, @debug.Debug)
+}
 
 pub enum Poll {
   Continue(progress~ : Int64, work~ : Int64)

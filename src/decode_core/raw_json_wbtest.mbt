@@ -27,15 +27,15 @@ test "raw physical JSON admission preserves text and exact budgets" {
   let array = required(object, "x").unwrap()
   assert_eq(text(element_at(array, 0).unwrap()), Ok("e\u0301\r\n"))
   assert_true(is_null(element_at(array, 1).unwrap()))
-  for
-    (changed, expected_path) in [
-      ({ ..limits, max_nodes: 3, }, [@source.Key("x")]),
-      ({ ..limits, max_depth: 1, }, [@source.Key("x")]),
-      (
-        { ..limits, max_total_string_bytes: 5, },
-        [@source.Key("x"), @source.Index(0)],
-      ),
-    ] {
+  let cases : Array[(Limits, FixedArray[PathSegment])] = [
+    ({ ..limits, max_nodes: 3, }, [@source.Key("x")]),
+    ({ ..limits, max_depth: 1, }, [@source.Key("x")]),
+    (
+      { ..limits, max_total_string_bytes: 5, },
+      [@source.Key("x"), @source.Index(0)],
+    ),
+  ]
+  for (changed, expected_path) in cases {
     guard admit_raw_json(value, span, changed) is Err(issue) else {
       fail("expected raw JSON budget rejection")
     }

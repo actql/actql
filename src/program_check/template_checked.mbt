@@ -4,14 +4,14 @@ pub enum TemplateConstructionIssue {
   Capacity(@environment.CapacityIssue)
   Semantics(@references.ProgramSemanticsIssue)
   Definition(@encode.EncodeFailure)
-  Orders(Int, @context.Issue)
-  Profiles(Int, @context.PipelineOperationProfilesIssue)
-  Values(Int, Int, @context.ValuesPublicationIssue)
-  Pipeline(Int, @context.PipelineAuthoringIssue)
-  Context(Int, @context.PipelineAuthoringContextIssue)
-  Publication(Int, @context.AuthoringPublicationIssue)
+  Orders(Int32, @context.Issue)
+  Profiles(Int32, @context.PipelineOperationProfilesIssue)
+  Values(Int32, Int32, @context.ValuesPublicationIssue)
+  Pipeline(Int32, @context.PipelineAuthoringIssue)
+  Context(Int32, @context.PipelineAuthoringContextIssue)
+  Publication(Int32, @context.AuthoringPublicationIssue)
   Contracts(@context.AuthoringCoreContractIssue)
-  ConsumerDeclaration(Int, Int)
+  ConsumerDeclaration(Int32, Int32)
 }
 
 ///|
@@ -26,9 +26,9 @@ struct TemplateCheckedProgram {
   contracts : @context.AuthoringCoreContracts
   inputs : Array[InputRequest]
   conditions : Array[TemplateParameterCondition]
-  work : Int
-  bytes : Int
-  nodes : Int
+  work : Int32
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -37,7 +37,7 @@ priv suberror TemplateStop {
 }
 
 ///|
-fn template_charge(b : IdentityBudget, work : Int) -> Unit raise TemplateStop {
+fn template_charge(b : IdentityBudget, work : Int32) -> Unit raise TemplateStop {
   if work < 0 || work > b.work {
     raise TemplateStop(BudgetExceeded)
   }
@@ -47,8 +47,8 @@ fn template_charge(b : IdentityBudget, work : Int) -> Unit raise TemplateStop {
 ///|
 fn template_artifacts(
   b : IdentityBudget,
-  bytes : Int,
-  nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
 ) -> Unit raise TemplateStop {
   if bytes < 0 || nodes < 0 || bytes > b.bytes || nodes > b.nodes {
     raise TemplateStop(BudgetExceeded)
@@ -429,19 +429,21 @@ pub fn template_checked_capacity(
 }
 
 ///|
-pub fn template_checked_input_count(v : TemplateCheckedProgram) -> Int {
+pub fn template_checked_input_count(v : TemplateCheckedProgram) -> Int32 {
   v.inputs.length()
 }
 
 ///|
 pub fn template_checked_input_at(
   v : TemplateCheckedProgram,
-  index : Int,
+  index : Int32,
 ) -> InputRequest? {
   v.inputs.get(index)
 }
 
 ///|
-pub fn template_checked_usage(v : TemplateCheckedProgram) -> (Int, Int, Int) {
+pub fn template_checked_usage(
+  v : TemplateCheckedProgram,
+) -> (Int32, Int32, Int32) {
   (v.work, v.bytes, v.nodes)
 }

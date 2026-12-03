@@ -11,11 +11,11 @@ fn upload_request_limits() -> ObjectUploadLimits {
 
 ///|
 fn upload_request_binding(
-  prefix? : String = "in/",
-  permissions? : Array[String] = [
+  prefix~ : String = "in/",
+  permissions~ : Array[String] = [
     "storage.objects.create", "storage.objects.delete", "storage.objects.get",
   ],
-  limits? : ObjectUploadLimits = upload_request_limits(),
+  limits~ : ObjectUploadLimits = upload_request_limits(),
 ) -> ObjectUploadBinding {
   let collection = prepare_object_collection_binding(
     "project",
@@ -42,7 +42,7 @@ test "GCS upload exact names preserve legal controls without changing the collec
     let before = admit_object_upload_observation(binding, name, 404, b"{}").unwrap()
     let request = upload_request(binding, before).unwrap()
     let projection = object_upload_projection_json(binding, request, 8192).unwrap()
-    assert_true(projection.contains(name.to_json().stringify()))
+    assert_true(projection.contains(Json(name).stringify()))
   }
   for name in ["in/a\rb", "in/a\nb", "outside/a", "in", ""] {
     assert_true(
@@ -111,8 +111,8 @@ test "GCS upload metadata path is exact scoped DATA before any target I/O" {
 ///|
 fn upload_existing(
   binding : ObjectUploadBinding,
-  generation? : String = "9007199254740993",
-  metageneration? : String = "2",
+  generation~ : String = "9007199254740993",
+  metageneration~ : String = "2",
 ) -> ObjectUploadObservation {
   admit_object_upload_observation(
     binding,
@@ -137,7 +137,7 @@ fn upload_binary() -> Bytes {
 fn upload_request(
   binding : ObjectUploadBinding,
   before : ObjectUploadObservation,
-  overwrite? : Bool? = None,
+  overwrite~ : Bool? = None,
 ) -> Result[ObjectUploadRequest, ObjectUploadIssue] {
   prepare_object_multipart_upload(
     binding,
@@ -435,7 +435,7 @@ test "GCS multipart uses the existing canonical media descriptor without normali
   assert_true(
     object_upload_body_for(binding, request)
     .unwrap()
-    .find(@utf8.encode("Content-Type: " + media + "\r\n").view())
+    .find(@utf8.encode("Content-Type: " + media + "\r\n").exact_view())
     is Some(_),
   )
 }

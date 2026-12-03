@@ -15,10 +15,12 @@ test "event output envelopes follow the Carrier and retain the selected policy" 
         capacity_policy=selected,
       ),
     )
-    let index = index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
+    let index = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 1000,
+    ).unwrap()
     let mut found = 0
-    for i in 0..<operation_resolution_count(index) {
-      guard operation_resolution_at(index, i)
+    for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
+      guard @pipeline_check_context.operation_resolution_at(index, i)
         is Some(Execution(EventEnvelope(check))) else {
         continue
       }
@@ -37,7 +39,10 @@ test "event output envelopes follow the Carrier and retain the selected policy" 
       assert_true(
         physical_equal(
           check.site,
-          operation_requirements_at(operation_resolution_requirements(index), i).unwrap(),
+          @pipeline_check_context.operation_requirements_at(
+            @pipeline_check_context.operation_resolution_requirements(index),
+            i,
+          ).unwrap(),
         ),
       )
       assert_true(
@@ -48,11 +53,13 @@ test "event output envelopes follow the Carrier and retain the selected policy" 
       )
       assert_eq(check.input, @pipeline.Step(check.site.step - 1))
       assert_eq(
-        operation_execution_phase(EventEnvelope(check)),
+        @pipeline_check_context.operation_execution_phase(EventEnvelope(check)),
         BeforeOperationOutput,
       )
       assert_eq(
-        operation_execution_failure(EventEnvelope(check)),
+        @pipeline_check_context.operation_execution_failure(
+          EventEnvelope(check),
+        ),
         RejectOperationOutput,
       )
     }
@@ -66,12 +73,19 @@ test "event output envelopes follow the Carrier and retain the selected policy" 
         3
       },
     )
-    let work = operation_resolution_work(index)
+    let work = @pipeline_check_context.operation_resolution_work(index)
     assert_true(
-      index_program_operation_resolutions(profiles, work, 1000) is Ok(_),
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles, work, 1000,
+      )
+      is Ok(_),
     )
     assert_true(
-      index_program_operation_resolutions(profiles, work - 1, 1000)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work - 1,
+        1000,
+      )
       is Err(BudgetExceeded),
     )
   }

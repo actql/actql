@@ -20,13 +20,13 @@ priv enum GraphReadPhase {
 
 ///|
 priv struct GraphRowBinding {
-  input : Int
-  definition : Int
+  input : Int32
+  definition : Int32
   edge : Bool
-  keys : Array[Int]
-  source : Array[Int]
-  target : Array[Int]
-  properties : Array[Int]
+  keys : Array[Int32]
+  source : Array[Int32]
+  target : Array[Int32]
+  properties : Array[Int32]
 }
 
 ///|
@@ -35,21 +35,21 @@ priv struct GraphState {
   bindings : Array[GraphRowBinding]
   value_limits : @value.Limits
   mut output : @graph.OutputBuilder?
-  mut element : Int
-  mut row : Int
-  mut column : Int
+  mut element : Int32
+  mut row : Int32
+  mut column : Int32
   mut phase : GraphReadPhase
   mut keys : Array[@value.CheckedValue]
   mut source : Array[@value.CheckedValue]
   mut target : Array[@value.CheckedValue]
   mut properties : Array[@value.CheckedValue]
-  mut control_work_remaining : Int?
+  mut control_work_remaining : Int32?
 }
 
 ///|
 fn graph_construction_step(
   state : GraphConstructionState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@graph.Completed, GraphBridgeIssue] {
   match state {
@@ -80,7 +80,7 @@ fn cleanup_graph_construction_state(state : GraphConstructionState) -> Bool {
 ///|
 fn graph_step(
   state : GraphState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@graph.Completed, GraphBridgeIssue] {
   let mut used = 0
@@ -220,7 +220,7 @@ fn graph_step(
 ///|
 fn bounded_graph_step(
   state : GraphState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@graph.Completed, GraphBridgeIssue] {
   if @bounded.stop_requested(reader) is Some(reason) {
@@ -232,7 +232,7 @@ fn bounded_graph_step(
       if remaining < 1 {
         return @bounded.Failed(GraphControlWorkLimit, 0, 0)
       }
-      Int::min(quantum, remaining)
+      Int32::min(quantum, remaining)
     }
   }
   let result = graph_step(state, bounded_quantum, reader)
@@ -254,13 +254,13 @@ fn bounded_graph_step(
 pub fn start_rows_to_graph(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   inputs : Array[@execution.ProducerRead],
   limits : @graph_storage.Limits,
   storage_bytes : Int64,
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[RowsToGraphExecution, GraphBridgeIssue] {
   if control_work_limit is Some(limit) && limit < 0 {
     return Err(GraphControlWorkLimit)
@@ -325,7 +325,7 @@ pub fn start_rows_to_graph(
       return Err(GraphWorkspaceLimit)
     }
     remaining -= 7
-    row_slots = Int::max(row_slots, columns)
+    row_slots = Int32::max(row_slots, columns)
     bindings.push({
       input: @lower.graph_binding_input(element),
       definition: if index < n {

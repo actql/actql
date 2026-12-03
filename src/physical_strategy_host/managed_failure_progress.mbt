@@ -2,6 +2,7 @@
 /// Common progression actions for a failed managed execution. Environment
 /// adapters perform the named physical operation and report the resulting
 /// observations; they do not choose settlement or release ordering.
+#derive(Eq, Debug)
 pub(all) enum ManagedFailureRuntimeAction {
   FailureCloseAdditional
   FailureCloseOperations
@@ -9,7 +10,7 @@ pub(all) enum ManagedFailureRuntimeAction {
   FailureSettleOperations
   FailureRefreshCleanup
   FailureFinished
-} derive(Eq, Debug)
+}
 
 ///|
 /// Portable progress for one failed managed execution. Environment adapters
@@ -155,7 +156,7 @@ pub fn prepare_managed_failure_step(
 /// persistent execution state or wire protocol.
 pub fn managed_failure_runtime_action_code(
   action : ManagedFailureRuntimeAction,
-) -> Int {
+) -> Int32 {
   match action {
     FailureCloseAdditional => 0
     FailureCloseOperations => 1

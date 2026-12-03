@@ -8,8 +8,8 @@ fn nullable_bounded_order(
   left : CheckedValue,
   right : CheckedValue,
   author : Bool,
-  quantum : Int,
-) -> Result[(Int, Int), KeyOrderIssue] {
+  quantum : Int32,
+) -> Result[(Int32, Int32), KeyOrderIssue] {
   let active = match
     (if author {
       start_bounded_author_order_comparison(left, right)
@@ -62,8 +62,8 @@ test "bounded nullable order preserves domain and null placement" {
 fn bounded_key_order(
   left : CheckedValue,
   right : CheckedValue,
-  quantum : Int,
-) -> Result[(Int, Int), KeyOrderIssue] {
+  quantum : Int32,
+) -> Result[(Int32, Int32), KeyOrderIssue] {
   let active = match start_bounded_key_comparison(left, right) {
     Ok(value) => value
     Err(issue) => return Err(issue)

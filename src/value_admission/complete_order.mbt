@@ -1,20 +1,21 @@
 ///|
 priv enum CompleteOrderFrame {
   OrderRead(Value)
-  OrderArray(FrozenArray[Value], Int)
-  OrderObject(FrozenArray[(String, Value)], Int)
-  OrderVector(FrozenArray[Double], Int)
+  OrderArray(FrozenArray[Value], Int32)
+  OrderObject(FrozenArray[(String, Value)], Int32)
+  OrderVector(FrozenArray[Double], Int32)
   OrderText(@encode.StringEmitCursor, Bool)
   OrderEndEntry
   OrderEndAggregate
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CompleteOrderIssue {
   InvalidCompleteOrderLimits
   CompleteOrderLimit
   CompleteOrderReferenceUnavailable
-} derive(Eq, Debug)
+}
 
 ///|
 fn begin_order_value(
@@ -37,9 +38,9 @@ struct CompleteOrder {
 
 ///|
 pub enum CompleteOrderPoll {
-  OrderContinue(work~ : Int)
-  OrderComplete(String, bytes~ : Int, work~ : Int)
-  OrderFailed(CompleteOrderIssue, work~ : Int)
+  OrderContinue(work~ : Int32)
+  OrderComplete(String, bytes~ : Int32, work~ : Int32)
+  OrderFailed(CompleteOrderIssue, work~ : Int32)
 }
 
 ///|
@@ -50,7 +51,7 @@ pub enum CompleteOrderPoll {
 pub fn start_complete_order(
   checked : CheckedValue,
   limits : Limits,
-  max_output_bytes? : Int? = None,
+  max_output_bytes~ : Int32? = None,
 ) -> Result[CompleteOrder, CompleteOrderIssue] {
   if limits.max_nodes < 0 ||
     limits.max_depth < 0 ||
@@ -72,7 +73,7 @@ pub fn start_complete_order(
     return Err(InvalidCompleteOrderLimits)
   }
   let derived_order_bytes = structural_bytes + limits.max_text_bytes * 6
-  let max_order_bytes = Int::min(
+  let max_order_bytes = Int32::min(
     derived_order_bytes,
     max_output_bytes.unwrap_or(derived_order_bytes),
   )
@@ -119,7 +120,7 @@ pub fn cancel_complete_order(value : CompleteOrder) -> Unit {
 ///|
 pub fn advance_complete_order(
   value : CompleteOrder,
-  quantum : Int,
+  quantum : Int32,
 ) -> CompleteOrderPoll {
   if quantum < 1 || value.terminal {
     return OrderFailed(InvalidCompleteOrderLimits, work=0)

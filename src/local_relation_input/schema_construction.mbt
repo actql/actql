@@ -4,8 +4,8 @@
 /// a policy ceiling. The semantic reader still performs every original check.
 pub fn schema_agreement_construction_inventory(
   declaration : ReadConstructionGeometry,
-  schema_nodes : Int,
-  schema_fields : Int,
+  schema_nodes : Int32,
+  schema_fields : Int32,
 ) -> ReadConstructionInventory? {
   let g = declaration.body
   if schema_nodes < 0 ||

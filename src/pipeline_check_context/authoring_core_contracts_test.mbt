@@ -1,10 +1,10 @@
 ///|
 fn authoring_contract_fixture(
-  second_stage? : Bool = false,
+  second_stage~ : Bool = false,
 ) -> (
-  SourceViewDeclarationPreparation,
+  @pipeline_check_context.SourceViewDeclarationPreparation,
   @program_refs.ProgramSemantics,
-  Array[AuthoringPublicationChecks],
+  Array[@pipeline_check_context.AuthoringPublicationChecks],
 ) raise {
   let stage =
     #|{"id":"first","inputs":{},"steps":[{"values":{"schema":{"seed":{"type":"boolean","nullable":false}},"rows":[{"seed":true}]},"as":"seed"},{"derive":{"n":"$x"}},{"select":["n"],"as":"output"}],"results":{"out":{"from":"output","fields":["n"]}}}
@@ -55,7 +55,7 @@ fn authoring_contract_fixture(
     is Ok(NeedsBindings(_)),
   )
   let identity_limits = source_preparation_limits()
-  let source = prepare_sourceview_declarations(
+  let source = @pipeline_check_context.prepare_sourceview_declarations(
     stages,
     sourceview_catalog(prepared_environment_fixture(capacity_profile(false))),
     {
@@ -85,7 +85,7 @@ fn authoring_contract_fixture(
     },
   ).unwrap()
   let semantics = @program_refs.prepare_program_semantics(
-    sourceview_declaration_usage(source),
+    @pipeline_check_context.sourceview_declaration_usage(source),
     {
       max_work: 1000000,
       max_stages: 2,
@@ -97,7 +97,7 @@ fn authoring_contract_fixture(
   let publications = []
   for index in 0..<@stages.stage_count(stages) {
     let stage_ports = @stage_results.wiring_stage_at(
-      sourceview_declaration_wiring(source),
+      @pipeline_check_context.sourceview_declaration_wiring(source),
       index,
     ).unwrap()
     let ports = @stage_results.stage_port_publications(stage_ports)
@@ -106,13 +106,13 @@ fn authoring_contract_fixture(
     )
     let profiles = authoring_profile_proof(pipeline)
     let capacity = authoring_capacity()
-    let resource = resolve_authoring_values_resources(
+    let resource = @pipeline_check_context.resolve_authoring_values_resources(
       profiles,
       0,
       capacity,
       values_publication_limits(),
     ).unwrap()
-    let authoring = close_pipeline_authoring(
+    let authoring = @pipeline_check_context.close_pipeline_authoring(
       profiles,
       capacity,
       [resource],
@@ -120,12 +120,12 @@ fn authoring_contract_fixture(
       100,
       100,
     ).unwrap()
-    let orders = prepare_pipeline_orders(
+    let orders = @pipeline_check_context.prepare_pipeline_orders(
       @results.ports_orders(ports),
       max_work=1000000,
       max_text_bytes=1000000,
     ).unwrap()
-    let context = prepare_pipeline_authoring_context(
+    let context = @pipeline_check_context.prepare_pipeline_authoring_context(
       authoring,
       orders,
       {
@@ -138,7 +138,9 @@ fn authoring_contract_fixture(
       { max_bytes: 1000000, max_nodes: 100000, max_depth: 100, },
     ).unwrap()
     publications.push(
-      prepare_authoring_publications(context, ports, 1000000, 100).unwrap(),
+      @pipeline_check_context.prepare_authoring_publications(
+        context, ports, 1000000, 100,
+      ).unwrap(),
     )
   }
   (source, semantics, publications)
@@ -147,27 +149,40 @@ fn authoring_contract_fixture(
 ///|
 test "authoring contracts retain exact semantics and close the existing interpretation dependency graph without values" {
   let (source, semantics, publications) = authoring_contract_fixture()
-  let limits : CoreContractLimits = {
+  let limits : @pipeline_check_context.CoreContractLimits = {
     max_work: 1000000,
     max_roots: 100,
     max_bodies: 100,
     max_edges: 100,
   }
-  let checked = collect_authoring_core_contracts(
+  let checked = @pipeline_check_context.collect_authoring_core_contracts(
     source, semantics, publications, limits,
   ).unwrap()
-  assert_true(physical_equal(authoring_core_contract_source(checked), source))
   assert_true(
-    physical_equal(authoring_core_contract_semantics(checked), semantics),
+    physical_equal(
+      @pipeline_check_context.authoring_core_contract_source(checked),
+      source,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.authoring_core_contract_semantics(checked),
+      semantics,
+    ),
   )
   let publication = publications[0]
   assert_true(
     physical_equal(
-      authoring_core_contract_publication_at(checked, 0).unwrap(),
+      @pipeline_check_context.authoring_core_contract_publication_at(checked, 0).unwrap(),
       publication,
     ),
   )
-  let roots : Array[(CoreContractSite, CoreContractBody)] = [
+  let roots : Array[
+    (
+      @pipeline_check_context.CoreContractSite,
+      @pipeline_check_context.CoreContractBody,
+    ),
+  ] = [
     (StageEnvironmentRules(0), CatalogGrammarBody(@environment.EnvironmentBody)),
     (StageSourceGrammar(0), ProgramSourceGrammar),
     (StageCanonicalIdentityRules(0), CanonicalIdentityRules),
@@ -207,15 +222,25 @@ test "authoring contracts retain exact semantics and close the existing interpre
   // Independent inventory: Values adds transfer/wire/execution/count and both
   // adopted RelA laws. Derive and Select each add transfer/relation-count and
   // both RelA laws. These fourteen follow the nine Stage/publication roots.
-  assert_eq(authoring_core_contract_root_count(checked), 23)
+  assert_eq(
+    @pipeline_check_context.authoring_core_contract_root_count(checked),
+    23,
+  )
   for index in 0..<roots.length() {
-    let actual = authoring_core_contract_root_at(checked, index).unwrap()
+    let actual = @pipeline_check_context.authoring_core_contract_root_at(
+      checked, index,
+    ).unwrap()
     assert_eq(actual.site, roots[index].0)
     assert_eq(actual.body, roots[index].1)
   }
-  let seen : Array[CoreContractBody] = []
-  for index in 0..<authoring_core_contract_body_count(checked) {
-    let body = authoring_core_contract_body_at(checked, index).unwrap()
+  let seen : Array[@pipeline_check_context.CoreContractBody] = []
+  for
+    index in 0..<@pipeline_check_context.authoring_core_contract_body_count(
+      checked,
+    ) {
+    let body = @pipeline_check_context.authoring_core_contract_body_at(
+      checked, index,
+    ).unwrap()
     assert_false(seen.contains(body))
     seen.push(body)
   }
@@ -226,15 +251,19 @@ test "authoring contracts retain exact semantics and close the existing interpre
   )
   assert_true(seen.contains(ExpressionBody(Inherited(Base))))
   assert_false(seen.contains(LocalSnapshotRules))
-  let (work, edges) = authoring_core_contract_usage(checked)
-  let exact : CoreContractLimits = {
+  let (work, edges) = @pipeline_check_context.authoring_core_contract_usage(
+    checked,
+  )
+  let exact : @pipeline_check_context.CoreContractLimits = {
     max_work: work,
     max_roots: 23,
     max_bodies: seen.length(),
     max_edges: edges,
   }
   assert_true(
-    collect_authoring_core_contracts(source, semantics, publications, exact)
+    @pipeline_check_context.collect_authoring_core_contracts(
+      source, semantics, publications, exact,
+    )
     is Ok(_),
   )
   for
@@ -245,59 +274,74 @@ test "authoring contracts retain exact semantics and close the existing interpre
       { ..exact, max_edges: edges - 1, },
     ] {
     assert_true(
-      collect_authoring_core_contracts(source, semantics, publications, limited)
+      @pipeline_check_context.collect_authoring_core_contracts(
+        source, semantics, publications, limited,
+      )
       is Err(BudgetExceeded),
     )
   }
   publications.clear()
   assert_true(
     physical_equal(
-      authoring_core_contract_publication_at(checked, 0).unwrap(),
+      @pipeline_check_context.authoring_core_contract_publication_at(checked, 0).unwrap(),
       publication,
     ),
   )
-  assert_true(authoring_core_contract_root_at(checked, -1) is None)
-  assert_true(authoring_core_contract_body_at(checked, -1) is None)
+  assert_true(
+    @pipeline_check_context.authoring_core_contract_root_at(checked, -1) is None,
+  )
+  assert_true(
+    @pipeline_check_context.authoring_core_contract_body_at(checked, -1) is None,
+  )
 }
 
 ///|
 test "authoring contracts refuse foreign owners missing stages and implicit incoming gates" {
   let (source, semantics, publications) = authoring_contract_fixture()
   let (_, foreign_semantics, foreign_publications) = authoring_contract_fixture()
-  let limits : CoreContractLimits = {
+  let limits : @pipeline_check_context.CoreContractLimits = {
     max_work: 1000000,
     max_roots: 100,
     max_bodies: 100,
     max_edges: 100,
   }
   assert_true(
-    collect_authoring_core_contracts(
+    @pipeline_check_context.collect_authoring_core_contracts(
       source, foreign_semantics, publications, limits,
     )
     is Err(ForeignSemantics),
   )
   assert_true(
-    collect_authoring_core_contracts(
+    @pipeline_check_context.collect_authoring_core_contracts(
       source, semantics, foreign_publications, limits,
     )
     is Err(ForeignPublication(0)),
   )
   assert_true(
-    collect_authoring_core_contracts(source, semantics, [], limits)
+    @pipeline_check_context.collect_authoring_core_contracts(
+      source,
+      semantics,
+      [],
+      limits,
+    )
     is Err(StageInventory),
   )
   assert_true(
-    collect_authoring_core_contracts(source, semantics, publications, {
-      ..limits,
-      max_work: 0,
-    })
+    @pipeline_check_context.collect_authoring_core_contracts(
+      source,
+      semantics,
+      publications,
+      { ..limits, max_work: 0, },
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    collect_authoring_core_contracts(source, semantics, publications, {
-      ..limits,
-      max_work: -1,
-    })
+    @pipeline_check_context.collect_authoring_core_contracts(
+      source,
+      semantics,
+      publications,
+      { ..limits, max_work: -1, },
+    )
     is Err(InvalidLimits),
   )
   let (source, semantics, publications) = authoring_contract_fixture(
@@ -306,7 +350,9 @@ test "authoring contracts refuse foreign owners missing stages and implicit inco
   // Neither Stage has an external pipeline input; the second Stage still has
   // an implicit success gate. Empty input counts cannot erase that obligation.
   assert_true(
-    collect_authoring_core_contracts(source, semantics, publications, limits)
+    @pipeline_check_context.collect_authoring_core_contracts(
+      source, semantics, publications, limits,
+    )
     is Err(UnsupportedIncoming(1)),
   )
 }

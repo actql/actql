@@ -31,7 +31,11 @@ test "quoted QUALIFY window calls match an independent hidden-analytic Program" 
         fail(source + ": " + message)
       Err(_) => fail("unexpected lexical/expression limit: " + source)
     }
-    let actual = compile(parsed, join_order_context(), construction_limits()).unwrap()
+    let actual = @query_program.compile(
+      parsed,
+      join_order_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(semantic(actual), semantic(expected))
     match
       @check.check_parsed(actual, check_environment(), None, check_limits()) {
@@ -54,15 +58,15 @@ test "ranking analytic arguments retain the invalid-input cause and authored ran
         ("SELECT " + call + " OVER (ORDER BY y) AS n FROM t", 7),
         ("SELECT x FROM t QUALIFY " + call + " OVER (ORDER BY y) <= 1", 24),
       ] {
-      guard compile(
+      guard @query_program.compile(
           @query.parse_query(source, syntax_limits()).unwrap(),
           join_order_context(),
           construction_limits(),
         )
         is Err(
           Expression(
-            { issue: @expression.InvalidArguments, origin: Some(origin), }
-          )
+            { issue: @expression.InvalidArguments, origin: Some(origin), },
+          ),
         ) else {
         fail("known ranking arity must retain its input violation: " + source)
       }
@@ -82,7 +86,7 @@ test "quoted and unquoted QUALIFY navigation retain their exact default operand"
     let source = "SELECT x FROM t QUALIFY " +
       name +
       "(x, 1, 2) OVER (ORDER BY y) IS NOT NULL"
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

@@ -2,17 +2,17 @@
 pub enum SourceProducerIssue {
   InvalidLimits
   StageCountMismatch
-  JoinCountMismatch(Int)
-  MissingEstimate(Int, Int)
+  JoinCountMismatch(Int32)
+  MissingEstimate(Int32, Int32)
   BudgetExceeded
-  Membership(Int, Int, @capacity.TargetMembershipIssue)
+  Membership(Int32, Int32, @capacity.TargetMembershipIssue)
 }
 
 ///|
 struct SourceProducerContext {
   capacity : SourceCapacityContext
   memberships : Array[Array[@capacity.TargetMembership?]]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -20,8 +20,8 @@ struct SourceProducerContext {
 /// Locations only select candidates; no caller-supplied closure is accepted.
 pub fn bind_source_producers(
   capacity : SourceCapacityContext,
-  locations : Array[Array[(Int, Int)]],
-  max_work : Int,
+  locations : Array[Array[(Int32, Int32)]],
+  max_work : Int32,
 ) -> Result[SourceProducerContext, SourceProducerIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -75,15 +75,15 @@ pub fn source_producer_capacity(
 }
 
 ///|
-pub fn source_producer_work(v : SourceProducerContext) -> Int {
+pub fn source_producer_work(v : SourceProducerContext) -> Int32 {
   v.work
 }
 
 ///|
 pub fn source_producer_at(
   v : SourceProducerContext,
-  stage : Int,
-  join : Int,
+  stage : Int32,
+  join : Int32,
 ) -> @capacity.TargetMembership? {
   v.memberships
   .get(stage)

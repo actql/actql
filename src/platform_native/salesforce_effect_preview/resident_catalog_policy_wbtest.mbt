@@ -3,7 +3,7 @@
 /// checked Mapping Owners, not physical Provider reads or public approval.
 fn catalog_policy_test_observation(
   binding : @catalog.CatalogObservationBinding,
-  count_type? : String = "int",
+  count_type~ : String = "int",
 ) -> @catalog.CatalogObservation {
   let response : @resource.NativeCredentialResponse = {
     use_cid: "sha256:" + "d".repeat(64),
@@ -66,7 +66,7 @@ fn catalog_policy_test_mapping(
 /// expected result vector or a substitute for an issued Run/material custody.
 fn catalog_policy_test_checked_shape(
   mapping : @catalog.ExecutionMapping,
-  body? : String? = None,
+  body~ : String? = None,
 ) -> @environment.MappingContractShape {
   let declaration = mapping.declaration
   let contracts = declaration.contracts.copy()

@@ -68,7 +68,7 @@ pub fn prepare_numeric_dispatch_module(
 ///|
 pub fn prepare_numeric_dispatch(
   installed : NumericDispatchModule,
-  task : Int,
+  task : Int32,
   revision : @strategy.StrategyRevision,
   request : @connector.FixedComputeRequest,
 ) -> Result[@host.DispatchWork, @strategy.RunIssue] {
@@ -135,9 +135,9 @@ pub fn prepare_numeric_dispatch(
 /// content identity is fabricated; actual input binding remains a later step.
 pub fn estimate_numeric_dispatch_offer(
   installed : NumericDispatchModule,
-  task : Int,
+  task : Int32,
   milliseconds : Int64?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[@strategy.TaskOffer?, @strategy.RunIssue] {
   if max_work < 1 {
     return Err(numeric_dispatch_issue(Limit))

@@ -79,7 +79,7 @@ fn finish_session(execution : SessionExecution) -> @records.Completed {
 ///|
 fn session_text_field(
   storage : @storage.Storage,
-  record : Int,
+  record : Int32,
   name : String,
 ) -> String {
   let width = @storage.record_field_count(storage, record).unwrap()
@@ -97,7 +97,7 @@ fn session_text_field(
 fn session_execution(
   producer : @lower.BoundPrepared,
   owner : @lower.BoundPrepared,
-  value_limit : Int,
+  value_limit : Int32,
   control : @bounded.Control,
 ) -> (SessionExecution, @records.Completed) {
   let source_output = @records.prepare_output(

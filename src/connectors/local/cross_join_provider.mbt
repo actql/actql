@@ -1,7 +1,7 @@
 ///|
 fn bounded_cross_join_issue(
   issue : @execution.BoundedCrossJoinIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.ControlWorkLimit => @connector.ControlWorkLimit

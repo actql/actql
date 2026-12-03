@@ -8,7 +8,7 @@ fn[I] request_policy_subject_prelude_bytes(
   child : ClientProgramCheckPreparation[I, Unit],
   original : @checked.CheckedProgram,
   limits : @checked.CompileLimits,
-) -> (Int64, Int)? {
+) -> (Int64, Int32)? {
   if limits.work < 0 || limits.artifacts.nodes < 1 || limits.artifacts.depth < 0 {
     return None
   }
@@ -39,7 +39,7 @@ pub fn request_policy_subject_prelude_inventory(
   original : @checked.CheckedProgram,
   supplied : @decode.Cursor?,
   limits : @checked.CompileLimits,
-) -> (@execution.PreparationRepresentationUnits, Int)? {
+) -> (@execution.PreparationRepresentationUnits, Int32)? {
   if limits.work < 0 || limits.artifacts.nodes < 1 || limits.artifacts.depth < 0 {
     return None
   }
@@ -50,7 +50,7 @@ pub fn request_policy_subject_prelude_inventory(
   if supplied is Some(parameters) {
     let supplied = @decode.admission_usage(parameters)
     nodes += supplied.nodes.to_int64()
-    depth = Int::max(depth, supplied.depth)
+    depth = Int32::max(depth, supplied.depth)
   }
   let count = @checked.source_execution_count(original)
   let mut fields = 0L
@@ -64,7 +64,7 @@ pub fn request_policy_subject_prelude_inventory(
         return None
       }
       fields = total
-      largest = Int::max(largest, n)
+      largest = Int32::max(largest, n)
     }
   }
   // A static field may repeat any one original bound value. The complete
@@ -169,7 +169,7 @@ pub fn request_policy_subject_output_inventory(
     @source.json_construction_extent(
       bytes.to_int(),
       nodes.to_int(),
-      Int::max(1, depth),
+      Int32::max(1, depth),
       normalize_keys=false,
     )
     is Some(parsed) &&
@@ -195,7 +195,7 @@ pub fn[I] prepare_request_computation_policy_subjects(
   input : I,
   environment : @checked.CheckEnvironment,
   limits : @checked.CompileLimits,
-) -> Result[Int, ClientRequestTerminalIssue] {
+) -> Int32 raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(own) &&
     physical_equal(own, input) &&
@@ -206,28 +206,32 @@ pub fn[I] prepare_request_computation_policy_subjects(
     physical_equal(arguments.environment, environment) &&
     child.policy_subjects is None &&
     child.policy_subject_work is None else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let original = match child.effect_candidate {
     Some(effect) => @checked.effect_computation_checked_program(effect)
     None => {
       guard child.check_outcome is Some(@checked.Checked(program)) else {
-        return Err(Preparation(WrongPhase))
+        raise Preparation(WrongPhase)
       }
       program
     }
   }
   guard request_policy_subject_prelude_bytes(owner, child, original, limits)
     is Some((bytes, inspection)) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   owner.phase = Selecting
   child.busy = true
-  preparation_module_call(
+  let result : Result[Int32, ClientRequestTerminalIssue] = preparation_module_call(
     () => {
-      prepare_request_policy_subjects_owned(
-        owner, input, child, original, bytes, inspection, limits,
-      )
+      Ok(
+        prepare_request_policy_subjects_owned(
+          owner, input, child, original, bytes, inspection, limits,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
     },
     () => {
       child.busy = false
@@ -237,6 +241,10 @@ pub fn[I] prepare_request_computation_policy_subjects(
       }
     },
   )
+  match result {
+    Ok(count) => count
+    Err(issue) => raise issue
+  }
 }
 
 ///|
@@ -246,15 +254,12 @@ fn[I] prepare_request_policy_subjects_owned(
   child : ClientProgramCheckPreparation[I, Unit],
   original : @checked.CheckedProgram,
   prelude_bytes : Int64,
-  inspection : Int,
+  inspection : Int32,
   limits : @checked.CompileLimits,
-) -> Result[Int, ClientRequestTerminalIssue] {
-  match grow_request_policy_subjects(owner, input, child, prelude_bytes) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+) -> Int32 raise ClientRequestTerminalIssue {
+  grow_request_policy_subjects(owner, input, child, prelude_bytes)
   guard request_policy_subject_work_limit(inspection, limits) is Some(maximum) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   let work = match
     @resources.begin_preparation_phase_work_continuation64(
@@ -263,7 +268,7 @@ fn[I] prepare_request_policy_subjects_owned(
       @resources.RequestPolicySubjectPreparation,
       maximum,
     ) {
-    Err(issue) => return Err(Preparation(ProgramCheck(Work(issue))))
+    Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
     Ok(work) => work
   }
   child.policy_subject_work = Some(work)
@@ -272,11 +277,11 @@ fn[I] prepare_request_policy_subjects_owned(
       work,
       inspection.to_int64(),
     ) {
-    Err(issue) => return Err(Preparation(ProgramCheck(Work(issue))))
+    Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
     Ok(_) => ()
   }
   let subjects = @checked.begin_request_policy_subjects(original, limits) catch {
-    issue => return Err(Preparation(ProgramCheck(RequestPolicySubjects(issue))))
+    issue => raise Preparation(ProgramCheck(RequestPolicySubjects(issue)))
   }
   child.policy_subjects = Some(subjects)
   child.policy_subject_evidence = Some([])
@@ -286,29 +291,23 @@ fn[I] prepare_request_policy_subjects_owned(
   } catch {
     issue => Err(Preparation(ProgramCheck(RequestPolicySubjects(issue))))
   }
-  match charge_request_policy_subjects(child, 0L) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  charge_request_policy_subjects(child, 0L)
   match result {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(_) => ()
   }
   guard request_policy_subject_output_bytes(subjects) is Some(bytes) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   // Return the original constructor before resize/current can reenter, while
   // retaining its SAME work maximum and every completed immutable fact.
   match @resources.return_preparation_phase_work_continuation64(work) {
-    Err(issue) => return Err(Preparation(ProgramCheck(Work(issue))))
+    Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
     Ok(_) => ()
   }
-  match grow_request_policy_subjects(owner, input, child, bytes) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  grow_request_policy_subjects(owner, input, child, bytes)
   match @resources.resume_preparation_phase_work_continuation64(work) {
-    Err(issue) => return Err(Preparation(ProgramCheck(Work(issue))))
+    Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
     Ok(_) => ()
   }
   let before = @checked.request_policy_subjects_spent_work(subjects)
@@ -318,20 +317,17 @@ fn[I] prepare_request_policy_subjects_owned(
   } catch {
     issue => Err(Preparation(ProgramCheck(RequestPolicySubjects(issue))))
   }
-  match charge_request_policy_subjects(child, before) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  charge_request_policy_subjects(child, before)
   match result {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(_) => ()
   }
   match @resources.return_preparation_phase_work_continuation64(work) {
-    Err(issue) => return Err(Preparation(ProgramCheck(Work(issue))))
+    Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
     Ok(_) => ()
   }
   owner.phase = ProgramCheck
-  Ok(@checked.request_policy_subject_count(subjects))
+  @checked.request_policy_subject_count(subjects)
 }
 
 ///|
@@ -340,19 +336,19 @@ fn[I] grow_request_policy_subjects(
   input : I,
   child : ClientProgramCheckPreparation[I, Unit],
   bytes : Int64,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
     @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r, e) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
   guard owner.phase == Selecting &&
@@ -361,24 +357,27 @@ fn[I] grow_request_policy_subjects(
     owner.program_check is Some(selected) &&
     physical_equal(selected, child) &&
     child.busy else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  Ok(())
 }
 
 ///|
 fn[I] charge_request_policy_subjects(
   child : ClientProgramCheckPreparation[I, Unit],
   before : Int64,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   let delta = @checked.request_policy_subjects_spent_work(
       child.policy_subjects.unwrap(),
     ) -
     before
-  @resources.spend_preparation_phase_work_continuation64(
-    child.policy_subject_work.unwrap(),
-    delta,
-  ).map_err(issue => Preparation(ProgramCheck(Work(issue))))
+  match
+    @resources.spend_preparation_phase_work_continuation64(
+      child.policy_subject_work.unwrap(),
+      delta,
+    ) {
+    Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
+    Ok(_) => ()
+  }
 }
 
 ///|
@@ -388,8 +387,8 @@ pub fn[I] request_computation_policy_subject(
   owner : ClientRequestPreparation[I],
   input : I,
   environment : @checked.CheckEnvironment,
-  index : Int,
-) -> Result[String, ClientRequestTerminalIssue] {
+  index : Int32,
+) -> String raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(own) &&
     physical_equal(own, input) &&
@@ -400,10 +399,10 @@ pub fn[I] request_computation_policy_subject(
     physical_equal(arguments.environment, environment) &&
     child.policy_subjects is Some(subjects) &&
     child.policy_subject_work is Some(_) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  Ok(@checked.request_policy_subject_wire(subjects, index)) catch {
-    issue => Err(Preparation(ProgramCheck(RequestPolicySubjects(issue))))
+  @checked.request_policy_subject_wire(subjects, index) catch {
+    issue => raise Preparation(ProgramCheck(RequestPolicySubjects(issue)))
   }
 }
 
@@ -414,9 +413,9 @@ pub fn[I] bind_request_computation_policy_subject(
   owner : ClientRequestPreparation[I],
   input : I,
   environment : @checked.CheckEnvironment,
-  index : Int,
+  index : Int32,
   policy_cid : String?,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(own) &&
     physical_equal(own, input) &&
@@ -428,11 +427,11 @@ pub fn[I] bind_request_computation_policy_subject(
     child.policy_subjects is Some(subjects) &&
     child.policy_subject_work is Some(work) &&
     child.policy_subject_evidence is Some(evidence) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   child.busy = true
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[Unit, ClientRequestTerminalIssue] = preparation_module_call(
     () => {
       match
         @resources.check_working_preparation_capacity_current(
@@ -469,9 +468,8 @@ pub fn[I] bind_request_computation_policy_subject(
       ) catch {
         issue => Err(Preparation(ProgramCheck(RequestPolicySubjects(issue))))
       }
-      match charge_request_policy_subjects(child, before) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      charge_request_policy_subjects(child, before) catch {
+        issue => return Err(issue)
       }
       match result {
         Err(issue) => return Err(issue)
@@ -493,6 +491,10 @@ pub fn[I] bind_request_computation_policy_subject(
       }
     },
   )
+  match result {
+    Ok(_) => ()
+    Err(issue) => raise issue
+  }
 }
 
 ///|
@@ -502,7 +504,7 @@ pub fn[I] finish_request_computation_policy_subjects(
   owner : ClientRequestPreparation[I],
   input : I,
   environment : @checked.CheckEnvironment,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(own) &&
     physical_equal(own, input) &&
@@ -515,19 +517,28 @@ pub fn[I] finish_request_computation_policy_subjects(
     child.policy_subject_work is Some(work) &&
     child.policy_subject_evidence is Some(evidence) &&
     @checked.request_policy_subject_bindings_complete(subjects) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   match @resources.finish_preparation_phase_work_continuation64(work) {
-    Err(issue) => return Err(Preparation(ProgramCheck(Work(issue))))
+    Err(issue) => raise Preparation(ProgramCheck(Work(issue)))
     Ok(_) => child.policy_subject_work = None
   }
-  let result = supplement_request_computation_policies(
-    owner, input, environment, evidence,
-  ).map(_ => ())
+  let result = Ok(
+    ignore(
+      supplement_request_computation_policies(
+        owner, input, environment, evidence,
+      ),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   @checked.retire_request_policy_subjects(subjects)
   child.policy_subjects = None
   child.policy_subject_evidence = None
-  result
+  match result {
+    Ok(_) => ()
+    Err(issue) => raise issue
+  }
 }
 
 ///|
@@ -535,7 +546,7 @@ pub fn[I] finish_request_computation_policy_subjects(
 /// and each original binder's logical envelope. This is DATA for the SAME
 /// parent work receipt, never another quota, refill or execution authority.
 pub fn request_policy_subject_work_limit(
-  inspection : Int,
+  inspection : Int32,
   limits : @checked.CompileLimits,
 ) -> Int64? {
   if inspection < 0 || limits.work < 0 {

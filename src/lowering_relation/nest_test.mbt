@@ -79,7 +79,7 @@ fn repeated_nest_pipeline(second : Bool) -> @pipeline.CheckedPipeline {
 ///|
 fn canonical_node_and_identifier_totals(
   sequence : @lowering_relation.PreparedSequence,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   let mut nodes = 0
   let mut bytes = 0
   for step in 0..<@lowering_relation.sequence_count(sequence) {

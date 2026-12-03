@@ -7,9 +7,10 @@ struct ClientProjectCatalog {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectCatalogIssue {
   InvalidCatalog
-} derive(Eq, Debug)
+}
 
 ///|
 /// Parse the explicit catalog locator's document without opening a resource,
@@ -58,13 +59,16 @@ pub fn ClientProjectCatalog::original_wire(self : Self) -> String {
 }
 
 ///|
-pub fn ClientProjectCatalog::count(self : Self) -> Int {
+pub fn ClientProjectCatalog::count(self : Self) -> Int32 {
   self.entries.length()
 }
 
 ///|
 /// An absent index never selects another connection or invents a declaration.
-pub fn ClientProjectCatalog::at(self : Self, index : Int) -> (String, String)? {
+pub fn ClientProjectCatalog::at(
+  self : Self,
+  index : Int32,
+) -> (String, String)? {
   self.entries.get(index)
 }
 
@@ -74,7 +78,7 @@ pub fn ClientProjectCatalog::at(self : Self, index : Int) -> (String, String)? {
 pub fn ClientProjectCatalog::mock_source_at(
   self : Self,
   connections : ClientProjectConnections,
-  index : Int,
+  index : Int32,
 ) -> (String, String, String)? {
   guard self.entries.get(index) is Some((name, entry)) else { return None }
   for candidate in connections.entries {

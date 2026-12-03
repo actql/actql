@@ -2,7 +2,7 @@
 fn graph_diff_expected_row(
   base : String,
   target : String,
-  removal? : Bool = false,
+  removal~ : Bool = false,
 ) -> String {
   // Canonical order is authored independently of the output encoder. Typed
   // JSON wraps only the Delta column, never the enclosing Relation row.
@@ -29,8 +29,8 @@ fn graph_diff_expected_row(
 
 ///|
 fn graph_diff_provider_fixture(
-  removal? : Bool = false,
-  empty? : Bool = false,
+  removal~ : Bool = false,
+  empty~ : Bool = false,
 ) -> (
   @lower.BoundPrepared,
   @carrier_runtime.ProducerView,

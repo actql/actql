@@ -1,5 +1,5 @@
 ///|
-fn nearest_context() -> Context {
+fn nearest_context() -> @query_program.Context {
   let seeds = [
     (
       "queries",
@@ -35,8 +35,10 @@ fn nearest_context() -> Context {
 }
 
 ///|
-fn nearest_program(suffix : String) -> Result[@program.Program, Issue] {
-  compile(
+fn nearest_program(
+  suffix : String,
+) -> Result[@program.Program, @query_program.Issue] {
+  @query_program.compile(
     @query.parse_query(
       "FROM queries AS q |> NEAREST candidates AS c QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 2 " +
       suffix,
@@ -127,7 +129,8 @@ test "NEAREST key roles cannot repeat a slot or refer to the opposite input" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile(query, nearest_context(), construction_limits()) is Err(_),
+      @query_program.compile(query, nearest_context(), construction_limits())
+      is Err(_),
     )
   }
   let collision = @query.parse_query(
@@ -135,7 +138,7 @@ test "NEAREST key roles cannot repeat a slot or refer to the opposite input" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(collision, nearest_context(), construction_limits())
+    @query_program.compile(collision, nearest_context(), construction_limits())
     is Err(AmbiguousRelation),
   )
 }
@@ -175,7 +178,11 @@ test "NEAREST checker retains column order and nullable KEEP on an empty query" 
     "FROM queries AS q |> NEAREST candidates AS c QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 2 KEEP (q.note, c.label) AS neighbor",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, { ..base, inputs, }, construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    { ..base, inputs, },
+    construction_limits(),
+  ).unwrap()
   let checked = match
     @check.check_parsed(
       program,
@@ -242,7 +249,11 @@ test "NEAREST explicit composite query keys retain the original singleton candid
     "FROM queries AS q |> NEAREST candidates AS c QUERY KEY (q.tenant, q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 2 KEEP (q.note, c.label) AS neighbor",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, { ..base, inputs, }, construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    { ..base, inputs, },
+    construction_limits(),
+  ).unwrap()
   assert_true(semantic(program).contains("\"id\":[\"tenant\",\"request_id\"]"))
   assert_true(semantic(program).contains("\"id\":\"item_id\""))
   match
@@ -275,7 +286,7 @@ test "NEAREST reuses one source producer without filtering the candidate corpus"
     construction_limits().source.tree,
   ).unwrap()
   let input = { ..context.inputs[0], source: Captured(source), }
-  let program = compile(
+  let program = @query_program.compile(
     query,
     { ..context, inputs: [input], captured_stage: Some("captured"), },
     construction_limits(),
@@ -307,13 +318,13 @@ test "NEAREST resolves quoted names and enforces construction limits" {
     syntax_limits(),
   ).unwrap()
   let context = nearest_context()
-  let program = compile(query, context, construction_limits()).unwrap()
+  let program = @query_program.compile(query, context, construction_limits()).unwrap()
   assert_eq(
     semantic(program),
     semantic(nearest_program("KEEP (q.note, c.label) AS neighbor").unwrap()),
   )
   assert_true(
-    compile(query, context, {
+    @query_program.compile(query, context, {
       ..construction_limits(),
       source: { ..construction_limits().source, max_output_bytes: 100, },
     })
@@ -321,6 +332,7 @@ test "NEAREST resolves quoted names and enforces construction limits" {
   )
   let missing = { ..context, inputs: [context.inputs[0]], }
   assert_true(
-    compile(query, missing, construction_limits()) is Err(UnknownRelation),
+    @query_program.compile(query, missing, construction_limits())
+    is Err(UnknownRelation),
   )
 }

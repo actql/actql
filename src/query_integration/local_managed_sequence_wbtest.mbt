@@ -2,8 +2,8 @@
 fn sequence_capacity_material(
   environment : @environment.WireEnvironment,
   input_proof : @wire.ProgramProofClaim,
-  stage? : String = "matched",
-  step? : Int = 0,
+  stage~ : String = "matched",
+  step~ : Int32 = 0,
 ) -> @context.StageCapacityInput raise {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {

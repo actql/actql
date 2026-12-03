@@ -124,15 +124,15 @@ fn nonmodel_eligible_original_work(
 // retained-execution diagnostics. This is not a normal installed profile.
 fn nonmodel_physical_entry_case(
   claimed : Bool,
-  retained_frame? : Bool = false,
-  constructing? : Bool = false,
-  whole_read_frame? : Bool = false,
-  windowed? : Bool = false,
-  prepared_body? : Bool = false,
-  prepared_refusal? : Bool = false,
-  prepared_backing_growth? : Bool = false,
-  publication? : Bool = false,
-  publication_window? : Int = 0,
+  retained_frame~ : Bool = false,
+  constructing~ : Bool = false,
+  whole_read_frame~ : Bool = false,
+  windowed~ : Bool = false,
+  prepared_body~ : Bool = false,
+  prepared_refusal~ : Bool = false,
+  prepared_backing_growth~ : Bool = false,
+  publication~ : Bool = false,
+  publication_window~ : Int32 = 0,
 ) -> Unit raise {
   let root = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
   let sqlite_path = @env.get_env_var("ACTQL_TEST_SQLITE_COMPONENT").unwrap()
@@ -313,7 +313,7 @@ fn nonmodel_physical_entry_case(
     host.prepare_domain_read(business_domain).unwrap()
   }
   let input = Ref(71)
-  let mut initial : @resources.BackedPreparationAdmission[Ref[Int]]? = None
+  let mut initial : @resources.BackedPreparationAdmission[Ref[Int32]]? = None
   let execution = if prepared_body {
     match
       host
@@ -419,8 +419,8 @@ fn nonmodel_unclaimed_original_work(
   read : InstalledArenaOriginalRead,
   execution : InstalledArenaRetainedExecution,
   control_bytes : Int64,
-  retained_frame? : Bool = false,
-  whole_read_frame? : Bool = false,
+  retained_frame~ : Bool = false,
+  whole_read_frame~ : Bool = false,
 ) -> Bool raise {
   host.enter_local_host_phase(pair, HostRead).unwrap()
   if whole_read_frame {
@@ -769,16 +769,16 @@ fn nonmodel_prepared_original_work(
   pair : InstalledArenaLocalHostResources,
   read : InstalledArenaOriginalRead,
   execution : InstalledArenaRetainedExecution,
-  initial : @resources.BackedPreparationAdmission[Ref[Int]],
-  input : Ref[Int],
-  refuse? : Bool = false,
-  backing_growth? : Bool = false,
+  initial : @resources.BackedPreparationAdmission[Ref[Int32]],
+  input : Ref[Int32],
+  refuse~ : Bool = false,
+  backing_growth~ : Bool = false,
 ) -> Bool raise {
   let ledger = @resources.start_backed_preparation_admission(initial, input).unwrap()
   let page = domain_page_bytes()
   let preparation_bytes = if backing_growth { page } else { 16384L }
   let body_bytes = if backing_growth { page } else { 4096L }
-  let capacity : @resources.PreparationCapacity[Ref[Int], Ref[Int]] = @resources.reserve_preparation_capacity_inventory(
+  let capacity : @resources.PreparationCapacity[Ref[Int32], Ref[Int32]] = @resources.reserve_preparation_capacity_inventory(
     ledger,
     input,
     preparation_bytes,
@@ -969,9 +969,9 @@ fn nonmodel_publication_window_original_work(
   pair : InstalledArenaLocalHostResources,
   read : InstalledArenaOriginalRead,
   execution : InstalledArenaRetainedExecution,
-  initial : @resources.BackedPreparationAdmission[Ref[Int]],
-  input : Ref[Int],
-  mode : Int,
+  initial : @resources.BackedPreparationAdmission[Ref[Int32]],
+  input : Ref[Int32],
+  mode : Int32,
 ) -> Bool raise {
   let page = domain_page_bytes()
   let ledger = @resources.start_backed_preparation_admission(initial, input).retained_execution_value(
@@ -979,7 +979,7 @@ fn nonmodel_publication_window_original_work(
   )
   // All Request/body/census controls are constructed in the original outer
   // control lifetime. Only the fixed Work below is constructed in Journal Read.
-  let capacity : @resources.PreparationCapacity[Ref[Int], Ref[Int]] = @resources.reserve_preparation_capacity_inventory(
+  let capacity : @resources.PreparationCapacity[Ref[Int32], Ref[Int32]] = @resources.reserve_preparation_capacity_inventory(
     ledger,
     input,
     page,

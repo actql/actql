@@ -19,7 +19,7 @@ struct OriginalResourcePark[T] {
   mut previous : FundedReadPhase[T]?
   // One prepaid codec operation, not a capacity/send or journal grant. This
   // reference is resident in normal parks too and belongs in their inventory.
-  mut state_write_work : Int?
+  mut state_write_work : Int32?
   // One outstanding invalidation intent; not a committed journal receipt.
   // Its resident None and any live bidirectional borrow must be funded.
   mut invalidation : OriginalResourceInvalidationRequest[T]?

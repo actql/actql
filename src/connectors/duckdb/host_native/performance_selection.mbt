@@ -81,7 +81,7 @@ fn prepare_native_performance_selection(
   }
   let reused = configuration.profile is Some(profile) && profile.attempted
   let mut reason = "profile-not-configured"
-  let mut proposed : Int? = None
+  let mut proposed : Int32? = None
   let mut references : Array[@strategy.OperationalTimeReference] = []
   if configuration.profile is Some(profile) {
     match load_native_performance_profile(profile) {

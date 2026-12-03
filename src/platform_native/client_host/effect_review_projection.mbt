@@ -14,7 +14,7 @@ pub fn NativeClientEffectSourceWork::review_checkpoint(
   self : NativeClientEffectSourceWork,
   retention : @resident.ResidentEffectReviewRetention,
   authorize_evidence_read : () -> Bool,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[
   (@checkpoint.SealedCheckpoint, String),
   NativeClientEffectReviewProjectionIssue,

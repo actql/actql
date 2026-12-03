@@ -9,10 +9,11 @@ struct ManagedTableInputOccurrence {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedTableInputOccurrenceIssue {
   ForeignOwner
   MissingInput
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn bind_managed_table_input_occurrence(
@@ -71,17 +72,17 @@ struct CompletedTableInputRelationExportPreparation {
   table : CompletedTable
   schema : @schema.Schema
   view_limits : CompletedResultViewLimits
-  max_rows : Int
+  max_rows : Int32
   values : ValueLimits
   payload_wire : RowWireLimits
   logical_wire : RowWireLimits
   schema_limits : RelationSchemaIdentityLimits
-  max_batch_bytes : Int
-  columns : Array[Int]
+  max_batch_bytes : Int32
+  columns : Array[Int32]
   names : Array[String]
-  mut field : Int
-  mut column : Int
-  mut mapping_work : Int
+  mut field : Int32
+  mut column : Int32
+  mut mapping_work : Int32
   mut stream : CompletedOutputExport?
   mut closed : Bool
 }
@@ -94,12 +95,12 @@ pub fn start_completed_table_input_relation_export(
   source : CompletedOutput,
   occurrence : ManagedTableInputOccurrence,
   view_limits : CompletedResultViewLimits,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   payload_wire : RowWireLimits,
   logical_wire : RowWireLimits,
   schema_limits : RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CompletedTableInputRelationExportPreparation, CompletedExportIssue] {
   if view_limits.max_fields < 0 ||
     view_limits.max_mapping_work < 0 ||
@@ -188,8 +189,8 @@ pub fn cancel_completed_table_input_relation_export(
 /// export setup. Quantum changes cannot change projection or logical work.
 pub fn advance_completed_table_input_relation_export(
   value : CompletedTableInputRelationExportPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CompletedExportIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CompletedExportIssue] {
   if quantum <= 0 {
     return Err(ResultView(InvalidLimits))
   }
@@ -296,6 +297,6 @@ pub fn completed_table_input_export_preparation_matches_receipt(
 /// Exported cell admission remains the completed Relation receipt's accounting.
 pub fn completed_table_input_export_preparation_work(
   value : CompletedTableInputRelationExportPreparation,
-) -> Int {
+) -> Int32 {
   value.view_limits.max_mapping_work - value.mapping_work
 }

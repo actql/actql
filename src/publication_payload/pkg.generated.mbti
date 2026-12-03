@@ -38,7 +38,7 @@ pub fn durable_publication_payload_record_request(DurablePublicationPayloadRecor
 
 pub fn durable_publication_payload_record_request_identity(DurablePublicationPayloadRecord) -> String
 
-pub fn durable_publication_payload_record_revision(DurablePublicationPayloadRecord) -> Int
+pub fn durable_publication_payload_record_revision(DurablePublicationPayloadRecord) -> Int32
 
 pub fn durable_publication_payload_record_state(DurablePublicationPayloadRecord) -> PublicationPayloadState
 
@@ -116,11 +116,11 @@ pub fn publication_payload_record_ownership(PublicationPayloadRecord) -> Publica
 
 pub fn publication_payload_record_request(PublicationPayloadRecord) -> PublicationPayloadRequest
 
-pub fn publication_payload_record_revision(PublicationPayloadRecord) -> Int
+pub fn publication_payload_record_revision(PublicationPayloadRecord) -> Int32
 
 pub fn publication_payload_record_state(PublicationPayloadRecord) -> PublicationPayloadState
 
-pub let publication_payload_record_transport_bytes : Int
+pub let publication_payload_record_transport_bytes : Int32
 
 pub fn publication_payload_request_attempt(PublicationPayloadRequest) -> String
 
@@ -148,7 +148,7 @@ pub fn publication_payload_staging_name(PublicationPayloadRequest) -> String
 
 pub fn publication_payload_transition_durable_json(PublicationPayloadTransition) -> Result[String, PublicationPayloadIssue]
 
-pub fn publication_payload_transition_expected_revision(PublicationPayloadTransition) -> Int
+pub fn publication_payload_transition_expected_revision(PublicationPayloadTransition) -> Int32
 
 pub fn publication_payload_transition_material_identity(PublicationPayloadTransition) -> String
 
@@ -171,29 +171,33 @@ type PublicationPayloadAllocationObservation
 
 type PublicationPayloadAllocationWrite
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PublicationPayloadGeneration {
   device : UInt64
   inode : UInt64
   size : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(@debug.Debug)
 pub(all) enum PublicationPayloadIssue {
   InvalidRequest
   InvalidRecord
   InvalidTransition
   IdentityMismatch
   StateCollision
-} derive(@debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PublicationPayloadOwnership {
   device : UInt64
   inode : UInt64
-} derive(Eq, @debug.Debug)
+}
 
 type PublicationPayloadRecord
 
 type PublicationPayloadRequest
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PublicationPayloadState {
   Intent
   Reserved
@@ -201,7 +205,7 @@ pub(all) enum PublicationPayloadState {
   Sealed
   Reclaiming
   Reclaimed
-} derive(Eq, @debug.Debug)
+}
 
 type PublicationPayloadTransition
 

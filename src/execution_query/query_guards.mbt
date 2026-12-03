@@ -2,10 +2,10 @@
 /// Physical measurement limits, separate from the acquisition's logical guards
 /// and the evaluator's existing logical work/live-root budgets.
 pub(all) struct QueryGuardMeasureLimits {
-  max_work : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -19,8 +19,8 @@ pub(all) enum QueryGuardIssue {
   InvalidLimits
   ForeignReceipt
   MeasurementWork
-  Measurement(QueryGuardPhase, Int, Int, @encode.EncodeFailure)
-  ValueBytes(QueryGuardPhase, Int, Int)
+  Measurement(QueryGuardPhase, Int32, Int32, @encode.EncodeFailure)
+  ValueBytes(QueryGuardPhase, Int32, Int32)
   InvalidLayout
   Execution(QuerySequenceIssue)
   OutputRows
@@ -43,10 +43,13 @@ pub fn execute_query_receipt_guarded(
   prepared : QuerySequence,
   receipt : QueryReceipt,
   execution : @execution.SequenceExecutionLimits,
-  max_output_rows~ : Int,
-  max_value_bytes~ : Int,
+  max_output_rows~ : Int32,
+  max_value_bytes~ : Int32,
   physical : QueryGuardMeasureLimits,
-) -> Result[(@execution.CompletedSequence, (Int, Int, Int)), QueryGuardIssue] {
+) -> Result[
+  (@execution.CompletedSequence, (Int32, Int32, Int32)),
+  QueryGuardIssue,
+] {
   if max_output_rows < 0 ||
     max_value_bytes < 0 ||
     physical.max_work < 0 ||

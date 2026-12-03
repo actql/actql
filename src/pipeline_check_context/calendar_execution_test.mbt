@@ -3,23 +3,31 @@ test "Calendar execution retains selected artifacts and exact producer occurrenc
   for bound in [false, true] {
     let lexical = calendar_program(program_calendar_host(), bound~)
     let selected = program_calendar_artifact(lexical)
-    let calendar = check_program_operation_calendar(
+    let calendar = @pipeline_check_context.check_program_operation_calendar(
       lexical,
       Some(selected),
       10000000,
       6,
     ).unwrap()
-    let profiles = link_program_operation_profiles(calendar, 10000000, 100).unwrap()
-    let index = index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
-    let requirements = operation_resolution_requirements(index)
+    let profiles = @pipeline_check_context.link_program_operation_profiles(
+      calendar, 10000000, 100,
+    ).unwrap()
+    let index = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 1000,
+    ).unwrap()
+    let requirements = @pipeline_check_context.operation_resolution_requirements(
+      index,
+    )
     let mut executions = 0
-    for i in 0..<operation_resolution_count(index) {
-      guard operation_resolution_at(index, i)
+    for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
+      guard @pipeline_check_context.operation_resolution_at(index, i)
         is Some(Execution(CalendarExecution(check))) else {
         continue
       }
       executions += 1
-      let site = operation_requirements_at(requirements, i).unwrap()
+      let site = @pipeline_check_context.operation_requirements_at(
+        requirements, i,
+      ).unwrap()
       assert_true(physical_equal(check.site, site))
       assert_true(physical_equal(check.selection.selected, selected))
       assert_true(physical_equal(check.operation, check.selection.operation))
@@ -45,7 +53,10 @@ test "Calendar execution retains selected artifacts and exact producer occurrenc
         assert_true(range.end_parameter is Some(_))
         assert_true(physical_equal(range.site.pipeline, site.pipeline))
         assert_eq(range.site.producer_visit, site.producer_visit)
-        guard operation_resolution_at(index, range.requirement_index)
+        guard @pipeline_check_context.operation_resolution_at(
+            index,
+            range.requirement_index,
+          )
           is Some(Resolved(Range(original))) else {
           fail("missing original range")
         }
@@ -53,7 +64,9 @@ test "Calendar execution retains selected artifacts and exact producer occurrenc
       } else {
         assert_true(check.range is None)
       }
-      let phase = operation_execution_phase(CalendarExecution(check))
+      let phase = @pipeline_check_context.operation_execution_phase(
+        CalendarExecution(check),
+      )
       assert_eq(
         phase,
         if check.rule == AdmitCalendarValues && site.step == 1 {
@@ -63,23 +76,36 @@ test "Calendar execution retains selected artifacts and exact producer occurrenc
         },
       )
       assert_eq(
-        operation_execution_failure(CalendarExecution(check)),
+        @pipeline_check_context.operation_execution_failure(
+          CalendarExecution(check),
+        ),
         RejectOperationOutput,
       )
     }
     assert_eq(executions, 18)
     check_operation_closure(index)
-    let work = operation_resolution_work(index)
-    let count = operation_resolution_count(index)
+    let work = @pipeline_check_context.operation_resolution_work(index)
+    let count = @pipeline_check_context.operation_resolution_count(index)
     assert_true(
-      index_program_operation_resolutions(profiles, work, count) is Ok(_),
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles, work, count,
+      )
+      is Ok(_),
     )
     assert_true(
-      index_program_operation_resolutions(profiles, work - 1, count)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work - 1,
+        count,
+      )
       is Err(BudgetExceeded),
     )
     assert_true(
-      index_program_operation_resolutions(profiles, work, count - 1)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work,
+        count - 1,
+      )
       is Err(BudgetExceeded),
     )
   }

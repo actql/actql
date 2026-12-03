@@ -32,15 +32,15 @@ fn source() -> String {
 
 ///|
 fn limits(
-  bytes? : Int = 1000000,
-  nodes? : Int = 100000,
-  depth? : Int = 20000,
-  stage_count? : Int = 10000,
-  tree_nodes? : Int = 100000,
-  tree_depth? : Int = 20000,
-  string_bytes? : Int = 1000000,
-  total_bytes? : Int = 1000000,
-) -> Limits {
+  bytes~ : Int32 = 1000000,
+  nodes~ : Int32 = 100000,
+  depth~ : Int32 = 20000,
+  stage_count~ : Int32 = 10000,
+  tree_nodes~ : Int32 = 100000,
+  tree_depth~ : Int32 = 20000,
+  string_bytes~ : Int32 = 1000000,
+  total_bytes~ : Int32 = 1000000,
+) -> @stage_syntax.Limits {
   {
     source: { max_input_bytes: bytes, max_nodes: nodes, max_depth: depth, },
     tree: {
@@ -54,8 +54,12 @@ fn limits(
 }
 
 ///|
-fn parsed(text : String, format? : Format = Auto) -> Program raise {
-  match parse(text, limits(), format~, source_path="program.aql") {
+fn parsed(
+  text : String,
+  format~ : @stage_syntax.Format = Auto,
+) -> @stage_syntax.Program raise {
+  match
+    @stage_syntax.parse(text, limits(), format~, source_path="program.aql") {
     Ok(value) => value
     Err(error) => {
       debug_inspect(error, content="no error")
@@ -65,8 +69,12 @@ fn parsed(text : String, format? : Format = Auto) -> Program raise {
 }
 
 ///|
-fn rejected(text : String, format? : Format = Auto) -> SyntaxError raise {
-  match parse(text, limits(), format~, source_path="program.aql") {
+fn rejected(
+  text : String,
+  format~ : @stage_syntax.Format = Auto,
+) -> @stage_syntax.SyntaxError raise {
+  match
+    @stage_syntax.parse(text, limits(), format~, source_path="program.aql") {
     Err(error) => error
     Ok(_) => fail("expected rejection")
   }
@@ -86,12 +94,12 @@ test "Effect-only Programs are structural roots but not executable authorization
       kind +
       "\":{}}}}],\"results\":{}}"
     let p = parsed(body, format=Json)
-    assert_eq(exports(p), [])
-    assert_eq(result_names(stages(p)[0]), [])
-    assert_eq(effect_names(stages(p)[0]), ["e"])
+    assert_eq(@stage_syntax.exports(p), [])
+    assert_eq(@stage_syntax.result_names(@stage_syntax.stages(p)[0]), [])
+    assert_eq(@stage_syntax.effect_names(@stage_syntax.stages(p)[0]), ["e"])
     // A syntactically declared Effect with an invalid body still fails the
     // existing header admission; declaration alone grants no execution.
-    assert_true(collect_effect_headers(p, 1, 100) is Err(_))
+    assert_true(@stage_syntax.collect_effect_headers(p, 1, 100) is Err(_))
   }
   let no_roots = "{\"version\":\"actql/0.1\",\"id\":\"p\",\"stages\":[{\"id\":\"s\",\"inputs\":{},\"steps\":[],\"results\":{},\"effects\":{}}],\"results\":{}}"
   assert_true(
@@ -103,25 +111,25 @@ test "Effect-only Programs are structural roots but not executable authorization
 test "stage connections preserve ordered control and named data ports" {
   let p = parsed(source())
   assert_eq(p.id, "example")
-  let all = stages(p)
+  let all = @stage_syntax.stages(p)
   assert_eq(all.length(), 3)
   assert_eq(all[0].predecessor, Initial)
   assert_eq(all[1].predecessor, Accepted("parent"))
   assert_eq(all[2].predecessor, Completed("child"))
-  assert_eq(imports(all[1]), [
+  assert_eq(@stage_syntax.imports(all[1]), [
     ("parents", Receipt(producer="parent", effect="create")),
     ("data", Result(producer="parent", result="rows")),
   ])
-  assert_eq(imports(all[2]).length(), 0)
-  assert_eq(exports(p), [("final", "notify", "messages")])
+  assert_eq(@stage_syntax.imports(all[2]).length(), 0)
+  assert_eq(@stage_syntax.exports(p), [("final", "notify", "messages")])
   let defaults = parsed(source().replace(old="  after: accepted\n", new=""))
-  assert_eq(stages(defaults)[1].predecessor, Completed("parent"))
-  assert_eq(stages(parsed(source(), format=Yaml))[2].id, "notify")
+  assert_eq(@stage_syntax.stages(defaults)[1].predecessor, Completed("parent"))
+  assert_eq(@stage_syntax.stages(parsed(source(), format=Yaml))[2].id, "notify")
 }
 
 ///|
 test "stage topology rejects invalid predecessor and port references" {
-  let cases : Array[(String, String, StructuralIssue)] = [
+  let cases : Array[(String, String, @stage_syntax.StructuralIssue)] = [
     ("- id: parent", "- id: parent\n  after: completed", InitialAfter),
     ("- id: child", "- id: parent", DuplicateStage("parent")),
     ("stage: parent, effect", "stage: child, effect", UnknownProducer("child")),
@@ -186,7 +194,7 @@ test "root and stage envelopes require closed fields and nonempty declarations" 
     }
     assert_eq(issue.kind, expected)
   }
-  let semantic : Array[(String, String, StructuralIssue)] = [
+  let semantic : Array[(String, String, @stage_syntax.StructuralIssue)] = [
     ("actql/0.1", "actql/9.0", WrongVersion),
     ("\"id\":\"p\"", "\"id\":\"\"", EmptyName),
     ("\"id\":\"s\"", "\"id\":\"\"", EmptyName),
@@ -269,7 +277,7 @@ test "source and admission budgets remain independent with exact boundaries" {
   let text = minimal()
   // 15 value nodes, deepest container at depth 5; keys are not nodes.
   assert_true(
-    parse(
+    @stage_syntax.parse(
       text,
       limits(
         bytes=text.length(),
@@ -288,7 +296,7 @@ test "source and admission budgets remain independent with exact boundaries" {
       (limits(nodes=14), @source.NodeLimit),
       (limits(depth=4), @source.DepthLimit),
     ] {
-    guard parse(text, budget) is Err(Parse(error)) else {
+    guard @stage_syntax.parse(text, budget) is Err(Parse(error)) else {
       fail("expected source limit")
     }
     assert_eq(error.issue, expected)
@@ -300,16 +308,18 @@ test "source and admission budgets remain independent with exact boundaries" {
       limits(string_bytes=4),
       limits(total_bytes=1),
     ] {
-    guard parse(text, budget) is Err(Decode(issue)) else {
+    guard @stage_syntax.parse(text, budget) is Err(Decode(issue)) else {
       fail("expected admission limit")
     }
     assert_eq(issue.kind, @wire.BudgetExceeded)
   }
   assert_true(
-    parse(text, limits(stage_count=0)) is Err(Structure(StageLimit, ..)),
+    @stage_syntax.parse(text, limits(stage_count=0))
+    is Err(Structure(StageLimit, ..)),
   )
   assert_true(
-    parse(source(), limits(stage_count=2)) is Err(Structure(StageLimit, ..)),
+    @stage_syntax.parse(source(), limits(stage_count=2))
+    is Err(Structure(StageLimit, ..)),
   )
   for
     budget in [
@@ -322,11 +332,11 @@ test "source and admission budgets remain independent with exact boundaries" {
       limits(total_bytes=-1),
       limits(stage_count=-1),
     ] {
-    assert_true(parse("@bad", budget) is Err(InvalidLimits))
+    assert_true(@stage_syntax.parse("@bad", budget) is Err(InvalidLimits))
   }
   // YAML fallback still applies its own source caps and reports terminal limits.
   assert_true(
-    parse(source(), limits(nodes=1))
+    @stage_syntax.parse(source(), limits(nodes=1))
     is Err(Parse({ issue: @source.NodeLimit, .. })),
   )
 }
@@ -334,9 +344,9 @@ test "source and admission budgets remain independent with exact boundaries" {
 ///|
 test "byte input and explicit formats preserve normalization and source spans" {
   let text = source().replace(old="id: example", new="id: e\u0301")
-  for format in [Format::Auto, Format::Yaml] {
+  for format in [@stage_syntax.Format::Auto, @stage_syntax.Format::Yaml] {
     let a = parsed(text, format~)
-    let b = parse_bytes(
+    let b = @stage_syntax.parse_bytes(
       @utf8.encode(text),
       limits(),
       format~,
@@ -344,16 +354,16 @@ test "byte input and explicit formats preserve normalization and source spans" {
     ).unwrap()
     assert_eq(a.id, "é")
     assert_eq(b.id, a.id)
-    assert_eq(exports(a), exports(b))
+    assert_eq(@stage_syntax.exports(a), @stage_syntax.exports(b))
     assert_eq(
-      @wire.cursor_span(program_body(a)),
-      @wire.cursor_span(program_body(b)),
+      @wire.cursor_span(@stage_syntax.program_body(a)),
+      @wire.cursor_span(@stage_syntax.program_body(b)),
     )
   }
   let malformed = String::from_array([(0xd800).unsafe_to_char()])
   assert_true(rejected(malformed) is Parse({ issue: @source.InvalidUtf16, .. }))
   assert_true(
-    parse_bytes(b"\xff", limits())
+    @stage_syntax.parse_bytes(b"\xff", limits())
     is Err(Parse({ issue: @source.InvalidUtf8, .. })),
   )
   let e = rejected(
@@ -378,23 +388,23 @@ test "byte input and explicit formats preserve normalization and source spans" {
 ///|
 test "program bodies and accessor arrays are isolated owned views" {
   let p = parsed(source())
-  let all = stages(p)
+  let all = @stage_syntax.stages(p)
   let child = all[1]
   all.clear()
-  imports(child).clear()
-  result_names(child).clear()
-  effect_names(stages(p)[0]).clear()
-  exports(p).clear()
-  assert_eq(stages(p).length(), 3)
-  assert_eq(imports(child).length(), 2)
-  assert_eq(result_names(child), ["children"])
-  assert_eq(effect_names(stages(p)[0]), ["create"])
-  assert_eq(exports(p), [("final", "notify", "messages")])
-  let root = @wire.open_object(program_body(p)).unwrap()
+  @stage_syntax.imports(child).clear()
+  @stage_syntax.result_names(child).clear()
+  @stage_syntax.effect_names(@stage_syntax.stages(p)[0]).clear()
+  @stage_syntax.exports(p).clear()
+  assert_eq(@stage_syntax.stages(p).length(), 3)
+  assert_eq(@stage_syntax.imports(child).length(), 2)
+  assert_eq(@stage_syntax.result_names(child), ["children"])
+  assert_eq(@stage_syntax.effect_names(@stage_syntax.stages(p)[0]), ["create"])
+  assert_eq(@stage_syntax.exports(p), [("final", "notify", "messages")])
+  let root = @wire.open_object(@stage_syntax.program_body(p)).unwrap()
   let body = @wire.elements(@wire.required(root, "stages").unwrap()).unwrap()
   body.clear()
-  assert_eq(stages(p).length(), 3)
-  let view = @wire.open_object(stage_body(child)).unwrap()
+  assert_eq(@stage_syntax.stages(p).length(), 3)
+  let view = @wire.open_object(@stage_syntax.stage_body(child)).unwrap()
   assert_eq(@wire.text(@wire.required(view, "id").unwrap()).unwrap(), "child")
 }
 
@@ -407,8 +417,8 @@ test "local bodies remain explicitly unchecked syntax without fabricated executi
       new="\"id\":\"p\",\"params\":{\"x\":{\"type\":\"not_a_type\"}}",
     )
   let p = parsed(text)
-  let stage = stages(p)[0]
-  let view = @wire.open_object(stage_body(stage)).unwrap()
+  let stage = @stage_syntax.stages(p)[0]
+  let view = @wire.open_object(@stage_syntax.stage_body(stage)).unwrap()
   assert_eq(
     @wire.elements(@wire.required(view, "steps").unwrap()).unwrap().length(),
     1,
@@ -417,7 +427,7 @@ test "local bodies remain explicitly unchecked syntax without fabricated executi
     old="\"r\":{}",
     new="\"r\":" + "[".repeat(1000) + "true" + "]".repeat(1000),
   )
-  assert_true(parse(deep, limits()) is Ok(_))
+  assert_true(@stage_syntax.parse(deep, limits()) is Ok(_))
 }
 
 ///|
@@ -426,9 +436,9 @@ test "normalized stage names connect consistently and collide before execution" 
     .replace(old="id: parent", new="id: e\u0301")
     .replace(old="stage: parent", new="stage: é")
     .replace(old="stage: parent", new="stage: é")
-  assert_eq(stages(parsed(text))[0].id, "é")
+  assert_eq(@stage_syntax.stages(parsed(text))[0].id, "é")
   assert_eq(
-    imports(stages(parsed(text))[1])[0].1,
+    @stage_syntax.imports(@stage_syntax.stages(parsed(text))[1])[0].1,
     Receipt(producer="é", effect="create"),
   )
   assert_true(
@@ -452,17 +462,22 @@ test "automatic YAML selection supports Core values inside deferred bodies" {
     rejected(text, format=Json) is Parse({ issue: @source.InvalidNumber, .. }),
   )
   let p = parsed(text)
-  let root = @wire.open_object(stage_body(stages(p)[0])).unwrap()
+  let root = @wire.open_object(
+    @stage_syntax.stage_body(@stage_syntax.stages(p)[0]),
+  ).unwrap()
   let results = @wire.open_object(@wire.required(root, "results").unwrap()).unwrap()
   let body = @wire.open_object(@wire.required(results, "r").unwrap()).unwrap()
   assert_eq(
     @wire.finite_number(@wire.required(body, "n").unwrap()).unwrap(),
     1.0,
   )
-  assert_eq(parse_bytes(@utf8.encode(text), limits()).unwrap().id, p.id)
+  assert_eq(
+    @stage_syntax.parse_bytes(@utf8.encode(text), limits()).unwrap().id,
+    p.id,
+  )
   // A complete JSON parse must never retry after a stricter owned-tree budget.
   assert_true(
-    parse(minimal(), limits(tree_nodes=0))
+    @stage_syntax.parse(minimal(), limits(tree_nodes=0))
     is Err(Decode({ kind: @wire.BudgetExceeded, .. })),
   )
 }
@@ -481,11 +496,12 @@ test "wide stage chains preserve immediate predecessors without recursion" {
   let text = "{\"version\":\"actql/0.1\",\"id\":\"p\",\"stages\":[" +
     chunks.join(",") +
     "],\"results\":{\"out\":{\"from\":{\"stage\":\"s999\",\"result\":\"r\"}}}}"
-  let p = parse(text, limits(stage_count=count)).unwrap()
-  assert_eq(stages(p).length(), count)
-  assert_eq(stages(p)[999].predecessor, Completed("s998"))
+  let p = @stage_syntax.parse(text, limits(stage_count=count)).unwrap()
+  assert_eq(@stage_syntax.stages(p).length(), count)
+  assert_eq(@stage_syntax.stages(p)[999].predecessor, Completed("s998"))
   assert_true(
-    parse(text, limits(stage_count=count - 1)) is Err(Structure(StageLimit, ..)),
+    @stage_syntax.parse(text, limits(stage_count=count - 1))
+    is Err(Structure(StageLimit, ..)),
   )
 }
 
@@ -496,8 +512,10 @@ test "short-form local inputs remain available to the domain checker" {
     new="\"inputs\":{\"rows\":\"relation\",\"g\":\"graph\",\"e\":\"events\",\"v\":\"vectors\"},\"from\":\"rows\"",
   )
   let p = parsed(text)
-  assert_eq(imports(stages(p)[0]), [])
-  let stage = @wire.open_object(stage_body(stages(p)[0])).unwrap()
+  assert_eq(@stage_syntax.imports(@stage_syntax.stages(p)[0]), [])
+  let stage = @wire.open_object(
+    @stage_syntax.stage_body(@stage_syntax.stages(p)[0]),
+  ).unwrap()
   let inputs = @wire.open_object(@wire.required(stage, "inputs").unwrap()).unwrap()
   assert_eq(
     @wire.text(@wire.required(inputs, "rows").unwrap()).unwrap(),
@@ -553,21 +571,21 @@ test "wide declaration maps reuse lookup indexes without changing order" {
     "},\"steps\":[],\"results\":{\"done\":{}}}],\"results\":{" +
     exposed.join(",") +
     "}}"
-  let p = parse(
+  let p = @stage_syntax.parse(
     text,
     limits(bytes=10000000, nodes=300000, tree_nodes=300000, total_bytes=5000000),
   ).unwrap()
-  let all = stages(p)
-  assert_eq(result_names(all[0]).length(), count)
-  assert_eq(effect_names(all[0]).length(), count)
-  let imported = imports(all[1])
+  let all = @stage_syntax.stages(p)
+  assert_eq(@stage_syntax.result_names(all[0]).length(), count)
+  assert_eq(@stage_syntax.effect_names(all[0]).length(), count)
+  let imported = @stage_syntax.imports(all[1])
   assert_eq(imported.length(), count * 2)
   assert_eq(imported[0], ("p0", Result(producer="producer", result="r0")))
   assert_eq(
     imported[count * 2 - 1],
     ("q7999", Receipt(producer="producer", effect="e7999")),
   )
-  let exported = exports(p)
+  let exported = @stage_syntax.exports(p)
   assert_eq(exported.length(), count)
   assert_eq(exported[0], ("x0", "producer", "r0"))
   assert_eq(exported[count - 1], ("x7999", "producer", "r7999"))
@@ -586,9 +604,14 @@ test "import annotations preserve arbitrary JSON without changing port connectio
     )
   let before = parsed(source())
   let after = parsed(text)
-  assert_eq(imports(stages(before)[1]), imports(stages(after)[1]))
-  assert_eq(exports(before), exports(after))
-  let stage = @wire.open_object(stage_body(stages(after)[1])).unwrap()
+  assert_eq(
+    @stage_syntax.imports(@stage_syntax.stages(before)[1]),
+    @stage_syntax.imports(@stage_syntax.stages(after)[1]),
+  )
+  assert_eq(@stage_syntax.exports(before), @stage_syntax.exports(after))
+  let stage = @wire.open_object(
+    @stage_syntax.stage_body(@stage_syntax.stages(after)[1]),
+  ).unwrap()
   let inputs = @wire.open_object(@wire.required(stage, "inputs").unwrap()).unwrap()
   let input = @wire.open_object(@wire.required(inputs, "parents").unwrap()).unwrap()
   let meta = @wire.open_object(@wire.required(input, "meta").unwrap()).unwrap()
@@ -603,7 +626,7 @@ test "import annotations preserve arbitrary JSON without changing port connectio
         suffix +
         "}",
     )
-    assert_true(parse(invalid, limits()) is Err(_))
+    assert_true(@stage_syntax.parse(invalid, limits()) is Err(_))
   }
   for value in ["true", "null", "[]", "{}"] {
     let invalid = source().replace(

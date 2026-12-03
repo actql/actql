@@ -4,7 +4,7 @@
 // Source capture, public Reviewer current gate, Host attestation or CLI approval.
 fn initial_candidate_fixture(
   name : String,
-  tight? : Bool = false,
+  tight~ : Bool = false,
 ) -> (
   NativeLocalInitialReviewerSigningKey,
   NativeLocalGrantOriginal,

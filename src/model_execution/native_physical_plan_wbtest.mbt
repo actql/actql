@@ -41,7 +41,7 @@ fn native_plan_original() -> (
   AdmittedModelProvider,
   ModelRequest,
   NativeDecisionRequest,
-  () -> Int,
+  () -> Int32,
 ) raise {
   let (fixture, request, calls) = native_decision_projection_fixture("null")
   let provider = admit_model_provider(

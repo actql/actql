@@ -2,8 +2,8 @@
 // Non-wire specialization of already checked AoA expressions, not a parser or
 // replacement type checker. The bounded shape is deliberately non-recursive.
 priv enum ExtBatchAddress {
-  Input(Int)
-  Slot(Int)
+  Input(Int32)
+  Slot(Int32)
   Constant(Value)
 }
 
@@ -58,7 +58,7 @@ fn ext_choose_batch(
 fn ext_batch_leaf(
   expr : @lower.Expression,
   names : Array[String],
-  slot : Int,
+  slot : Int32,
 ) -> ExtBatchLeaf? {
   // Reject array-bearing views before the accessor can copy their children.
   if @lower.expression_view_entries(expr) != 0 {
@@ -104,7 +104,7 @@ fn ext_batch_leaf(
 fn ext_batch_simple(
   expr : @lower.Expression,
   names : Array[String],
-  slot : Int,
+  slot : Int32,
 ) -> ExtBatchSimple? {
   if @lower.expression_view_entries(expr) != 0 {
     return None
@@ -127,7 +127,7 @@ fn ext_batch_simple(
 fn ext_batch_expr(
   expr : @lower.Expression,
   names : Array[String],
-  slot : Int,
+  slot : Int32,
 ) -> ExtBatchExpr? {
   if @lower.expression_view_entries(expr) != 0 {
     return None
@@ -246,9 +246,9 @@ priv struct ExtBatchScalar {
 ///|
 priv struct ExtBatchRead {
   input : LayoutRelation
-  row : Int
+  row : Int32
   slots : Array[LayoutColumn]
-  lane : Int
+  lane : Int32
 }
 
 ///|

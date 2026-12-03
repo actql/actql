@@ -11,7 +11,7 @@ pub fn client_prepare_node_run_state_storage_update(
   settled : ClientNodeValuesPhysicalClaim?,
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_decode : ClientNodeJournalDecodeFunding?,
-  fund_encode : ((Int, Int, Int) -> Bool)?,
+  fund_encode : ((Int32, Int32, Int32) -> Bool)?,
 ) -> Result[
   (@publication_host.ClientRunStateStorageUpdate, String?)?,
   @publication_host.ClientSavedRunStateUpdateIssue,
@@ -90,7 +90,7 @@ pub fn client_prepare_node_run_state_storage_update(
 #export_name("clientRestoreJournalSavedRunState")
 pub fn client_restore_journal_saved_run_state(
   saved : @publication_host.ClientLocalSavedRunOriginal,
-) -> Result[String?, Int] {
+) -> Result[String?, Int32] {
   let restored : Result[
     @publication_host.ClientSavedRunState?,
     @publication_host.ClientSavedRunStateRestoreIssue[Unit],
@@ -115,7 +115,7 @@ pub fn client_observe_node_unpublished_run_state(
   live : Bool,
   settled : Bool,
   failed : Bool,
-) -> Result[String, Int] {
+) -> Result[String, Int32] {
   let (_, record) = saved.run()
   guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
     return Err(2)
@@ -211,15 +211,15 @@ pub fn client_observe_node_values_run_availability(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   at : String,
-  max_results : Int,
+  max_results : Int32,
   read : ClientNodeSubmissionPhysicalRead,
-  fund_policy : (Array[Double]) -> Bool,
+  fund_policy : (FixedArray[Double]) -> Bool,
   trusted_clock : (String) -> Bool,
-  generation_current : (String, String, Array[Double]) -> Bool,
+  generation_current : (String, String, FixedArray[Double]) -> Bool,
   current : () -> Bool,
 ) -> Result[
   (String, @publication.PublicationContract),
-  @client_local_run.LocalSDKReadPayloadCodecIssue[Int],
+  @client_local_run.LocalSDKReadPayloadCodecIssue[Int32],
 ] {
   guard current() else { return Err(@client_local_run.Observation(1)) }
   let observed = @client_local_run.observe_local_node_values_run_availability(
@@ -238,24 +238,52 @@ pub fn client_observe_node_values_run_availability(
     },
     stage => {
       match @publication_host.client_task_policy_construction_capacity(stage) {
-        Some((retained, working)) =>
-          fund_policy(client_node_delivery_words([retained, working]))
+        Some((retained, working)) => {
+          let retained = @publication_host.client_journal_physical_split_word64(
+            retained.reinterpret_as_uint64(),
+          )
+          let working = @publication_host.client_journal_physical_split_word64(
+            working.reinterpret_as_uint64(),
+          )
+          fund_policy([
+            retained.low.to_double(),
+            retained.high.to_double(),
+            working.low.to_double(),
+            working.high.to_double(),
+          ])
+        }
         None => false
       }
     },
     trusted_clock,
     (directory_name, directory, name, file) => {
-      generation_current(
-        directory_name,
-        name,
-        client_node_delivery_words([
-          directory.device.reinterpret_as_int64(),
-          directory.inode.reinterpret_as_int64(),
-          file.device.reinterpret_as_int64(),
-          file.inode.reinterpret_as_int64(),
-          file.size,
-        ]),
+      let directory_device = @publication_host.client_journal_physical_split_word64(
+        directory.device,
       )
+      let directory_inode = @publication_host.client_journal_physical_split_word64(
+        directory.inode,
+      )
+      let file_device = @publication_host.client_journal_physical_split_word64(
+        file.device,
+      )
+      let file_inode = @publication_host.client_journal_physical_split_word64(
+        file.inode,
+      )
+      let size = @publication_host.client_journal_physical_split_word64(
+        file.size.reinterpret_as_uint64(),
+      )
+      generation_current(directory_name, name, [
+        directory_device.low.to_double(),
+        directory_device.high.to_double(),
+        directory_inode.low.to_double(),
+        directory_inode.high.to_double(),
+        file_device.low.to_double(),
+        file_device.high.to_double(),
+        file_inode.low.to_double(),
+        file_inode.high.to_double(),
+        size.low.to_double(),
+        size.high.to_double(),
+      ])
     },
   )
   if !current() {

@@ -7,12 +7,12 @@ fn context_test_body() -> String {
 
 ///|
 fn context_test_start(
-  snapshots? : Array[CapturedResultSnapshot] = [],
-  bytes? : Int = 10000,
-  nodes? : Int = 1000,
-  depth? : Int = 16,
-  workspace? : Int = 10000,
-  dependencies? : CapturedEffectDependencyInventory? = None,
+  snapshots~ : Array[CapturedResultSnapshot] = [],
+  bytes~ : Int32 = 10000,
+  nodes~ : Int32 = 1000,
+  depth~ : Int32 = 16,
+  workspace~ : Int32 = 10000,
+  dependencies~ : CapturedEffectDependencyInventory? = None,
 ) -> EffectContextPreparation {
   let authoring : RunEvidenceValue = {
     name: "authoring_context",
@@ -41,8 +41,8 @@ fn context_test_start(
 ///|
 fn context_test_finish(
   preparation : EffectContextPreparation,
-  quantum : Int,
-) -> Result[(@json.CanonicalValue, Int), CapturedRunIssuanceIssue] raise {
+  quantum : Int32,
+) -> Result[(@json.CanonicalValue, Int32), CapturedRunIssuanceIssue] raise {
   let mut total = 0
   for _ in 0..<100000 {
     match preparation.advance(quantum) {

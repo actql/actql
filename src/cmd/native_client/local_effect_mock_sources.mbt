@@ -309,7 +309,7 @@ priv enum LocalNativeMockEffectSourceIssue {
 priv enum LocalNativeMockEffectSourceOriginal {
   WholeEffectInput(
     @sourceviews.SourceAcquisition,
-    @row_host.RowInputAcquisition
+    @row_host.RowInputAcquisition,
   )
   QueryEffectInput(@row_host.RowAcquisition)
 }
@@ -322,7 +322,7 @@ fn LocalNativeMockEffectPlan::prepare_mock_effect_source_capture(
   run : @local_values.ClientInstalledManagedRun,
   arena : @initial_arena.InstalledArenaHost,
   execution : @initial_arena.InstalledArenaRetainedExecution,
-  index : Int,
+  index : Int32,
 ) -> Result[
   @row_file.NativeRelationFileCapture,
   LocalNativeMockEffectSourceIssue,

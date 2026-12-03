@@ -3,9 +3,9 @@
 /// typed existing-owner values, not a plan parsed by this connection. Current
 /// credential authorization is supplied independently for each physical read.
 pub(all) struct NativeResidentEffectReviewPolicy {
-  stage : Int
+  stage : Int32
   effect_id : String
-  result_index : Int
+  result_index : Int32
   mapping : @catalog.ExecutionMapping
   projection : @catalog.WriteProjection
   catalog : @catalog.CatalogObservation
@@ -22,13 +22,13 @@ pub(all) struct NativeResidentEffectReviewPolicy {
   body_limits : @catalog.WriteBodyLimits
   request_limits : @catalog.WriteRequestLimits
   observation_limits : @catalog.TargetObservationLimits
-  max_rows : Int
-  max_fields : Int
+  max_rows : Int32
+  max_fields : Int32
   // Whole evidence validation has its own caller-owned budget, independent
   // of the result-row export workspace.
-  max_capture_workspace_entries : Int
-  max_work : Int
-  max_utf16_units : Int
+  max_capture_workspace_entries : Int32
+  max_work : Int32
+  max_utf16_units : Int32
 }
 
 ///|
@@ -76,7 +76,7 @@ struct NativeResidentEffectReview {
   producer : @resident.ResidentEffectProducerCapture
   receiver : @host.ClientEffectLocalResultArtifact
   imported : @host.ClientEffectImportedEvidence
-  root_index : Int
+  root_index : Int32
   result : @resident.ResidentEffectResultCapture
   // Only the context-taking entry point owns these extra pins and the public
   // Result export. The older entry point continues to borrow caller custody.
@@ -142,7 +142,7 @@ pub fn prepare_native_resident_effect_review(
   producer : @resident.ResidentEffectProducerCapture,
   receiver : @host.ClientEffectLocalResultArtifact,
   imported : @host.ClientEffectImportedEvidence,
-  root_index : Int,
+  root_index : Int32,
   result : @resident.ResidentEffectResultCapture,
   invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
@@ -366,7 +366,7 @@ pub fn prepare_native_resident_effect_review(
 /// retried here; its exact credential owners remain available for inspection.
 pub fn NativeResidentEffectReview::observe(
   self : NativeResidentEffectReview,
-  access : (Int, @catalog.SingleWriteRequest) -> Result[
+  access : (Int32, @catalog.SingleWriteRequest) -> Result[
     NativeSalesforceTargetAccess,
     NativeSalesforcePreviewIssue,
   ],
@@ -506,8 +506,8 @@ pub fn NativeResidentEffectReview::target_uses(
 /// facts. This performs no Provider I/O, Source acquisition, Compute or write.
 pub fn NativeResidentEffectReview::complete(
   self : NativeResidentEffectReview,
-  phase_observe? : (String) -> Unit = _ => (),
-  capture_progress? : (@resident.ResidentEffectRunCapturePhase, Int64, Int64) -> Unit = (
+  phase_observe~ : (String) -> Unit = _ => (),
+  capture_progress~ : (@resident.ResidentEffectRunCapturePhase, Int64, Int64) -> Unit = (
     _,
     _,
     _,
@@ -781,7 +781,7 @@ pub fn NativeResidentEffectReview::persist_and_retain_report(
   created_at : String,
   expires_at : String,
   limits : @checkpoint.WireLimits,
-  computation_capacity? : @resident.ResidentEffectComputationCapacity? = None,
+  computation_capacity~ : @resident.ResidentEffectComputationCapacity? = None,
 ) -> Result[
   @remote.RemoteEffectCheckpointReport,
   NativeResidentEffectReviewIssue,
@@ -813,7 +813,7 @@ pub fn NativeResidentEffectReview::persist_and_retain_report(
 pub fn NativeResidentEffectReview::review_projection(
   self : NativeResidentEffectReview,
   authorize_evidence_read : () -> Bool,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[
   (@remote.RemoteEffectCheckpointReport, String),
   NativeResidentEffectReviewIssue,
@@ -877,9 +877,9 @@ pub fn NativeResidentEffectReview::retry_cleanup(
     // Checkpoint budgets may exceed the common Ledger contract's ceilings.
     // Narrow this read's budget; never relax the Ledger Owner's admission.
     let ledger_limits : @checkpoint.WireLimits = {
-      max_wire_bytes: Int::min(limits.max_wire_bytes, 1000000),
-      max_nodes: Int::min(limits.max_nodes, 1000),
-      max_depth: Int::min(limits.max_depth, 32),
+      max_wire_bytes: Int32::min(limits.max_wire_bytes, 1000000),
+      max_nodes: Int32::min(limits.max_nodes, 1000),
+      max_depth: Int32::min(limits.max_depth, 32),
     }
     match self.restore_row_custody(ledger_limits) {
       Ok(_) => ()

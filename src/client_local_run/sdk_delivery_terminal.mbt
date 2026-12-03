@@ -17,11 +17,12 @@ priv enum SDKTerminalStoragePhase {
 }
 
 ///|
+#derive(Eq)
 priv enum SDKDeliveryTerminalDisposition {
   Succeeded
   Failed
   Cancelled
-} derive(Eq)
+}
 
 ///|
 pub(all) enum LocalSDKDeliveryTerminalIssue[E] {
@@ -52,10 +53,10 @@ pub fn[E] LocalSDKPayloadEncoding::prepare_terminal_for_source(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
-  cancelled? : Bool = false,
+  cancelled~ : Bool = false,
 ) -> Result[LocalSDKDeliveryTerminal, LocalSDKDeliveryTerminalIssue[E]] {
   match
     validate_local_sdk_payload_encoding_source_current(
@@ -279,7 +280,7 @@ pub fn[E] LocalSDKDeliveryTerminal::storage_read(
 /// The new contracts require absence. An unconfirmed head needs its full body.
 pub fn[E] LocalSDKTerminalStorageRead::targets(
   self : Self[E],
-) -> Array[(String, String, Int)] {
+) -> Array[(String, String, Int32)] {
   let proposal = self.terminal.proposal
   let targets = proposal
     .contract_keys()
@@ -299,7 +300,7 @@ pub fn[E] LocalSDKTerminalStorageRead::targets(
 ///|
 pub fn[E] LocalSDKTerminalStorageRead::is_head_position(
   self : Self[E],
-  position : Int,
+  position : Int32,
 ) -> Bool {
   !self.head_confirmed &&
   position == self.terminal.proposal.contract_keys().length()
@@ -446,7 +447,7 @@ fn LocalSDKDeliveryTerminal::staged_successor_rows(
 /// original terminal write transaction owns the physical rows it returns.
 pub fn LocalSDKDeliveryTerminal::staged_successor_targets(
   self : LocalSDKDeliveryTerminal,
-) -> Array[(String, String, Int)] {
+) -> Array[(String, String, Int32)] {
   self
   .staged_successor_rows()
   .map(row => {
@@ -481,7 +482,7 @@ pub fn[E] LocalSDKDeliveryTerminal::validate_applied_for_source(
   result_name : String,
   format : String,
   attempt_id : String,
-  max_results : Int,
+  max_results : Int32,
   staged : Array[@host.ClientJournalPhysicalStagedMutation],
   current : () -> Result[Unit, E],
 ) -> Result[LocalSDKTerminalApplied, LocalSDKDeliveryTerminalIssue[E]] {
@@ -588,7 +589,7 @@ pub fn[E] LocalSDKDeliveryTerminal::observe_for_source(
   result_name : String,
   format : String,
   attempt_id : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {
@@ -634,10 +635,10 @@ pub fn[E] LocalSDKPayloadEncoding::prepare_terminal_from_store(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
-  cancelled? : Bool = false,
+  cancelled~ : Bool = false,
 ) -> Result[LocalSDKDeliveryTerminal, LocalSDKDeliveryTerminalIssue[E]] {
   self.prepare_terminal_for_source(
     live_sdk_read_source(preflight, selection~),
@@ -672,7 +673,7 @@ pub fn[E] LocalSDKDeliveryTerminal::observe_from_store(
   result_name : String,
   format : String,
   attempt_id : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {

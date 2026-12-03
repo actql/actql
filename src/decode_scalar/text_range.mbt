@@ -1,14 +1,18 @@
 ///|
 /// Copy exactly one finite UTF-8 byte range. A range can start or end within
 /// a scalar. The caller owns the original text and funds the requested copy.
-pub fn copy_utf8_byte_range(text : String, offset : Int, size : Int) -> Bytes? {
+pub fn copy_utf8_byte_range(
+  text : String,
+  offset : Int32,
+  size : Int32,
+) -> Bytes? {
   if offset < 0 || size <= 0 || offset > 2147483647 - size {
     return None
   }
   let end = offset + size
   let result : Array[Byte] = Array(capacity=size)
   let position = Ref(0)
-  let write = (byte : Int) => {
+  let write = (byte : Int32) => {
     if position.val < end {
       if position.val >= offset {
         result.push(byte.to_byte())

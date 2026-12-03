@@ -58,8 +58,8 @@ pub fn NativeLocalSavedEffectApprovalOriginal::effect_preview_wire(
 /// The caller retains this body's original Read backing while using the alias.
 pub fn NativeLocalSavedEffectApprovalOriginal::ordered_row_original(
   self : Self,
-  member_index : Int,
-  row_ordinal : Int,
+  member_index : Int32,
+  row_ordinal : Int32,
 ) -> @canonical.CanonicalValue? {
   guard @publication.effect_preview_ordered_row_identity(
       self.preview,
@@ -89,9 +89,9 @@ pub fn native_local_effect_file_request_wire(
   value : @canonical.CanonicalValue?,
   before : @canonical.CanonicalValue,
   version : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, Unit] {
   try {
     let writer = @encode.writer(max_bytes, max_nodes, max_depth)
@@ -142,9 +142,9 @@ pub fn native_local_effect_file_insert_request_wire(
   mapping : String,
   identity : String,
   value : @canonical.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   ordered_target~ : @canonical.CanonicalValue?,
 ) -> Result[String, Unit] {
   guard ordered_target is None || ordered_target is Some(@canonical.Array(_)) else {
@@ -263,8 +263,8 @@ pub fn native_local_effect_file_create_preview_row(
 /// execution ordinal or recompute an already checked key.
 pub fn NativeLocalSavedEffectApprovalOriginal::ordered_row_key(
   self : Self,
-  member_index : Int,
-  row_ordinal : Int,
+  member_index : Int32,
+  row_ordinal : Int32,
 ) -> @effect.EffectDispatchKey? {
   retained_effect_ordered_row_key(
     self.preview,
@@ -285,8 +285,8 @@ pub fn NativeLocalSavedEffectApprovalOriginal::request_scope(
 fn retained_effect_ordered_row_key(
   preview : @publication.EffectPreviewIdentity,
   row_keys : Array[Array[@effect.EffectDispatchKey]],
-  member_index : Int,
-  row_ordinal : Int,
+  member_index : Int32,
+  row_ordinal : Int32,
 ) -> @effect.EffectDispatchKey? {
   guard @publication.effect_preview_ordered_row_identity(
       preview, member_index, row_ordinal,
@@ -307,8 +307,8 @@ fn retained_effect_ordered_row_key(
 /// The existing original Read backs these constructors before they run.
 pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read(
   self : NativeLocalEffectResumeOriginal,
-  member_index : Int,
-  row_ordinal : Int,
+  member_index : Int32,
+  row_ordinal : Int32,
   canonical_request_cid : String,
   retention_contract_cid : String,
 ) -> Result[
@@ -368,9 +368,9 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read
     is Some(effect_id) else {
     return Err(HostAttestationUnavailable)
   }
-  let name_units = Int::max(
+  let name_units = Int32::max(
     program.id.length(),
-    Int::max(node.length(), effect_id.length()),
+    Int32::max(node.length(), effect_id.length()),
   )
   let name_bytes = name_units.to_int64() * 3L
   let (item_bytes, item_nodes, item_depth) = @effect.effect_dispatch_key_codec_limits()
@@ -432,11 +432,11 @@ fn retained_effect_application_row_basis(
   node_id : String,
   unit_definition_cid : String,
   invocation_cid : String,
-  member_index : Int,
-  row_ordinal : Int,
+  member_index : Int32,
+  row_ordinal : Int32,
   canonical_request_cid : String,
   retention_contract_cid : String,
-  max_name_bytes : Int,
+  max_name_bytes : Int32,
 ) -> Result[
   (
     @effect.LogicalItemLocator,
@@ -517,12 +517,12 @@ fn retained_effect_application_row_basis(
 /// simultaneous String/control backing. These counts grant no IO or budget.
 pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_original_read(
   self : NativeLocalEffectResumeOriginal,
-  member_index : Int,
-  row_ordinal : Int,
+  member_index : Int32,
+  row_ordinal : Int32,
   binding : String,
   mapping : String,
   retained_request_units : Int64,
-  retained_requests : Int,
+  retained_requests : Int32,
   request_limits : @checkpoint.WireLimits,
   ordered_key~ : Bool,
 ) -> Result[
@@ -853,8 +853,8 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_orig
 /// no caller CID stands in for a missing contract or physical Store holding.
 pub fn NativeLocalEffectResumeOriginal::prepare_application_file_row_in_original_read(
   self : Self,
-  member_index : Int,
-  row_ordinal : Int,
+  member_index : Int32,
+  row_ordinal : Int32,
   canonical_request_cid : String,
 ) -> Result[
   (
@@ -892,8 +892,8 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_row_in_original
 pub fn NativeLocalEffectResumeOriginal::record_file_row_receipt_in_original_read(
   self : Self,
   dispatch : NativeClientEffectDispatchClaim,
-  member_index : Int,
-  row_ordinal : Int,
+  member_index : Int32,
+  row_ordinal : Int32,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
   installation_cid : String,
@@ -901,7 +901,7 @@ pub fn NativeLocalEffectResumeOriginal::record_file_row_receipt_in_original_read
   canonical_request_cid : String,
   ack : @row_file.NativeRelationFileReplacementAck,
   outcome_wire : String,
-  max_response_bytes : Int,
+  max_response_bytes : Int32,
 ) -> Result[
   (@publication.PublicationContract, @effect.EffectLedgerEntry),
   NativeLocalInitialHostAttestationIssue,
@@ -1051,7 +1051,7 @@ pub fn NativeLocalSavedEffectApprovalOriginal::result_publication_originals(
 /// Same already admitted schema occurrence; no parse, encoder or issuer runs.
 pub fn NativeLocalSavedEffectApprovalOriginal::result_schema_original(
   self : Self,
-  index : Int,
+  index : Int32,
 ) -> @publication.CapturedEffectDependencyBody? {
   self.schema_originals.get(index)
 }
@@ -1157,15 +1157,15 @@ fn NativeLocalEffectResumeOriginal::record_file_receipt_in_original_journal(
   self : Self,
   dispatch : NativeClientEffectDispatchClaim,
   original : NativeLocalSavedEffectApprovalOriginal,
-  member_index : Int,
-  row_ordinal : Int,
+  member_index : Int32,
+  row_ordinal : Int32,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
   operation : @publication.EffectFileOperation,
   ack : @row_file.NativeRelationFileReplacementAck,
   canonical_request_cid : String,
   outcome_wire : String,
-  max_response_bytes : Int,
+  max_response_bytes : Int32,
   operations : NativeClientJournalOperationAccess?,
 ) -> Result[
   (@publication.PublicationContract, @effect.EffectLedgerEntry),

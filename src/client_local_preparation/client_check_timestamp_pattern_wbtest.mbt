@@ -14,7 +14,7 @@ fn timestamp_pattern_check_environment() -> @checked.CheckEnvironment {
 ///|
 fn timestamp_pattern_check_report(
   sql : String,
-  policy? : Bool = true,
+  policy~ : Bool = true,
 ) -> String {
   let original = if policy {
     timestamp_pattern_check_environment()

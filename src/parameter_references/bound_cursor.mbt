@@ -5,8 +5,8 @@
 pub fn bound_value_for_cursor(
   bound : BoundIndex,
   cursor : @decode.Cursor,
-  max_work : Int,
-) -> Result[(@parameter.BoundParameter?, Int), BindingIssue] {
+  max_work : Int32,
+) -> Result[(@parameter.BoundParameter?, Int32), BindingIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }

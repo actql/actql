@@ -31,7 +31,7 @@ extern "C" fn acquire_ffi(
 ///|
 #borrow(recipe)
 extern "C" fn acquire_fd_ffi(
-  fd : Int,
+  fd : Int32,
   bytes : Int64,
   generation : Int64,
   recipe : Bytes,
@@ -39,7 +39,7 @@ extern "C" fn acquire_fd_ffi(
 
 ///|
 #borrow(backing)
-extern "C" fn status_ffi(backing : Backing) -> Int = "actql_bootstrap_status"
+extern "C" fn status_ffi(backing : Backing) -> Int32 = "actql_bootstrap_status"
 
 ///|
 #borrow(backing)
@@ -55,7 +55,7 @@ extern "C" fn claim_ffi(
   backing : Backing,
   generation : Int64,
   recipe : Bytes,
-) -> Int = "actql_bootstrap_claim"
+) -> Int32 = "actql_bootstrap_claim"
 
 ///|
 #borrow(backing)
@@ -70,34 +70,35 @@ extern "C" fn allocate_in_process_domain_ffi(
 
 ///|
 #borrow(extent)
-extern "C" fn extent_status_ffi(extent : Extent) -> Int = "actql_bootstrap_extent_status"
+extern "C" fn extent_status_ffi(extent : Extent) -> Int32 = "actql_bootstrap_extent_status"
 
 ///|
 #borrow(backing, extent)
-extern "C" fn retire_ffi(backing : Backing, extent : Extent) -> Int = "actql_bootstrap_retire"
+extern "C" fn retire_ffi(backing : Backing, extent : Extent) -> Int32 = "actql_bootstrap_retire"
 
 ///|
 #borrow(backing)
-extern "C" fn close_ffi(backing : Backing) -> Int = "actql_bootstrap_close"
+extern "C" fn close_ffi(backing : Backing) -> Int32 = "actql_bootstrap_close"
 
 ///|
 #borrow(backing)
-extern "C" fn enter_scope_ffi(backing : Backing) -> Int = "actql_bootstrap_enter_scope"
+extern "C" fn enter_scope_ffi(backing : Backing) -> Int32 = "actql_bootstrap_enter_scope"
 
 ///|
 #borrow(backing)
-extern "C" fn leave_scope_ffi(backing : Backing) -> Int = "actql_bootstrap_leave_scope"
+extern "C" fn leave_scope_ffi(backing : Backing) -> Int32 = "actql_bootstrap_leave_scope"
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeBootstrapIssue {
   Unavailable
   ForeignOriginal
   AlreadyConsumed
   Closing
   ReadersPending
-  Physical(Int)
+  Physical(Int32)
   Resource(@resources.LedgerIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Trusted installation entry, not an SDK profile or an authority issuer.
@@ -128,8 +129,8 @@ pub fn[T] prepare_installed_arena_supplier(
   bytes : Int64,
   limits : @resources.LedgerLimits,
   control_envelope_bytes : Int64,
-  journal_shared_wal_bytes? : Int64 = 0L,
-  publication_shared_wal_bytes? : Int64 = 0L,
+  journal_shared_wal_bytes~ : Int64 = 0L,
+  publication_shared_wal_bytes~ : Int64 = 0L,
 ) -> Result[NativeInstalledArenaSupplier[T], NativeBootstrapIssue] {
   if source.length() != 40 ||
     recipe.length() != 32 ||
@@ -205,7 +206,7 @@ pub fn[T] NativeInstalledArenaSupplier::acquire(
 pub fn[T] NativeInstalledArenaSupplier::acquire_fd(
   self : NativeInstalledArenaSupplier[T],
   original : T,
-  fd : Int,
+  fd : Int32,
 ) -> Result[NativeBootstrapAcquisition[T], NativeBootstrapIssue] {
   if fd < 0 {
     return Err(Unavailable)
@@ -217,7 +218,7 @@ pub fn[T] NativeInstalledArenaSupplier::acquire_fd(
 fn[T] NativeInstalledArenaSupplier::acquire_original(
   self : NativeInstalledArenaSupplier[T],
   original : T,
-  fd : Int?,
+  fd : Int32?,
 ) -> Result[NativeBootstrapAcquisition[T], NativeBootstrapIssue] {
   if !physical_equal(original, self.original) {
     return Err(ForeignOriginal)

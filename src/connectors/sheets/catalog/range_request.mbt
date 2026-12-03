@@ -27,12 +27,12 @@ pub struct RangeRequest {
 ///|
 /// The existing saved range-entry rejection bound. Constructor quotation
 /// borrows this same guard; it is not a Run allowance or caller setting.
-pub fn range_saved_recovery_wire_byte_limit() -> Int {
+pub fn range_saved_recovery_wire_byte_limit() -> Int32 {
   100000
 }
 
 ///|
-fn range_integer(value : Json?) -> Int? {
+fn range_integer(value : Json?) -> Int32? {
   match value {
     Some(Number(value, ..)) if value >= 0 &&
       value <= 2147483647.0 &&
@@ -90,13 +90,13 @@ fn range_columns(value : Json) -> Array[Column]? {
 fn range_columns_json(columns : Array[Column]) -> Json {
   Json::array(
     columns.map(column => {
-      "name": column.name.to_json(),
+      "name": Json(column.name),
       "type": match column.cell_type {
-        Text => "string".to_json()
-        Number => "number".to_json()
-        Boolean => "boolean".to_json()
+        Text => Json("string")
+        Number => Json("number")
+        Boolean => Json("boolean")
       },
-      "nullable": column.nullable.to_json(),
+      "nullable": Json(column.nullable),
     }),
   )
 }
@@ -167,14 +167,14 @@ pub fn admit_range_binding(
 /// Immutable constructor metadata from this SAME admitted binding. These are
 /// representation inputs, not a new target admission or physical authority.
 pub(all) struct RangeConstructionMetadata {
-  columns : Int
-  rows : Int
+  columns : Int32
+  rows : Int32
   name_units : Int64
   schema_bytes : Int64
   identity_units : Int64
-  origin_units : Int
-  spreadsheet_units : Int
-  target_units : Int
+  origin_units : Int32
+  spreadsheet_units : Int32
+  target_units : Int32
   range : GridRange
   limits : Limits
 }
@@ -320,14 +320,14 @@ pub fn range_request_json(
   }
   range_canonical(
     {
-      "origin": binding.origin.to_json(),
-      "path": request.path.to_json(),
-      "spreadsheetId": binding.spreadsheet_id.to_json(),
-      "sheetId": binding.range.sheet_id.to_json(),
-      "acknowledgedRows": (binding.range.end_row - binding.range.start_row).to_json(),
+      "origin": Json(binding.origin),
+      "path": Json(request.path),
+      "spreadsheetId": Json(binding.spreadsheet_id),
+      "sheetId": Json(binding.range.sheet_id),
+      "acknowledgedRows": Json(binding.range.end_row - binding.range.start_row),
       "value": request.value,
       "target": binding.target,
-      "requestCid": request.cid.to_json(),
+      "requestCid": Json(request.cid),
     },
     binding.limits,
   )
@@ -367,14 +367,14 @@ fn range_recovery_value(
   }
   Ok({
     "version": "actql-sheets-range-recovery/0.1",
-    "bindingCid": binding.binding_cid.to_json(),
-    "commandCid": binding.command_cid.to_json(),
-    "origin": binding.origin.to_json(),
-    "spreadsheetId": binding.spreadsheet_id.to_json(),
+    "bindingCid": Json(binding.binding_cid),
+    "commandCid": Json(binding.command_cid),
+    "origin": Json(binding.origin),
+    "spreadsheetId": Json(binding.spreadsheet_id),
     "range": range_json_value(binding.range),
     "columns": range_columns_json(binding.columns),
     "target": target,
-    "effectId": effect_id.to_json(),
+    "effectId": Json(effect_id),
   })
 }
 
@@ -398,8 +398,8 @@ pub fn range_recovery_entry(
   range_canonical(
     {
       "kind": "sheets-range-request",
-      "wire": wire.to_json(),
-      "observationCid": cid.to_json(),
+      "wire": Json(wire),
+      "observationCid": Json(cid),
     },
     binding.limits,
   )
@@ -423,16 +423,16 @@ pub fn recover_range_requests(
   for index, effect in effects {
     guard effect is Object(effect_fields) &&
       effect_fields.get("effect_id") is Some(String(effect_id)) &&
-      effect_fields.get("effect_kind") == Some("command".to_json()) &&
+      effect_fields.get("effect_kind") == Some(Json("command")) &&
       effect_fields.get("resolved_command_contract_cid") ==
-      Some(binding.command_cid.to_json()) &&
+      Some(Json(binding.command_cid)) &&
       effect_fields.get("changes") is Some(Array(changes)) else {
       return Err(range_failure("SheetsRangeRecoveryMismatch"))
     }
     let entries = saved.filter(entry => {
       guard entry is Object(entry) else { return false }
       range_integer(entry.get("memberIndex")) == Some(index) &&
-      entry.get("kind") == Some("sheets-range-request".to_json())
+      entry.get("kind") == Some(Json("sheets-range-request"))
     })
     guard entries.length() == 1 &&
       entries[0] is Object(entry) &&

@@ -48,7 +48,6 @@ pub fn client_program_prepare_installed_mock_model_source_free_with_contracts(
 }
 
 ///|
-#export_name("clientProgramInstalledMockModelCapturePlanPrepare")
 pub fn client_program_installed_mock_model_capture_plan_prepare(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -105,4 +104,40 @@ pub fn client_program_prepare_installed_managed_source_free_with_contracts(
     retained_output~,
     provider_factory=installed_client_family_providers,
   )
+}
+
+///|
+#export_name("clientProgramInstalledMockModelCapturePlanPrepare")
+pub fn client_program_installed_mock_model_capture_plan_prepare__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : @publication_host.ClientRequestIdentity,
+  js_arg_2 : @publication_host.ClientTaskCompilation,
+  js_arg_3 : FixedArray[@client_local_host.ClientInstalledCaptureCapacity],
+  js_arg_4 : FixedArray[Int64],
+  js_arg_5 : FixedArray[Int64],
+  js_arg_6 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_7 : String,
+  js_arg_8 : String?,
+  js_arg_9 : String?,
+  js_arg_10 : Bool,
+  js_arg_11 : @publication_host.ClientQueryTimePreparation?,
+) -> Result[
+  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_mock_model_capture_plan_prepare(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+  )
+  js_boundary_export_result
 }

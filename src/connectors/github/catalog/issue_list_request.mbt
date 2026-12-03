@@ -1,9 +1,10 @@
 ///|
 /// Refuse the first locator before the Site asks for read authority.
+#derive(Eq, Debug)
 pub(all) enum IssueListStartIssue {
   InvalidRepository
   InvalidPageSize
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original plain owner/repository names are in the same domain as
@@ -11,7 +12,7 @@ pub(all) enum IssueListStartIssue {
 pub fn issue_list_start(
   owner : String,
   repository : String,
-  page_size : Int,
+  page_size : Int32,
 ) -> Result[NextPage, IssueListStartIssue] {
   if page_size < 1 || page_size > 100 {
     return Err(InvalidPageSize)

@@ -1,10 +1,11 @@
 ///|
 /// Physical operation results only, not another Run or journal state machine.
+#derive(Eq)
 pub(all) enum NativeLocalJournalCaptureOperation {
   OpenCapturedJournal
   ObserveCapturedJournal
   CloseCapturedJournal
-} derive(Eq)
+}
 
 ///|
 priv enum NativeLocalJournalCaptureOpening {
@@ -58,7 +59,7 @@ struct NativeLocalJournalCapture {
   mut initial_publication : NativeLocalInitialPublication?
   crypto : @crypto.Library
   ttl_ms : Double
-  max_records : Int
+  max_records : Int32
   max_snapshot_bytes : Int64
   max_retained_intent_bytes : Int64
   mut opening : NativeLocalJournalCaptureOpening
@@ -84,9 +85,9 @@ pub fn prepare_native_local_journal_capture(
   library : @sqlite.Library,
   crypto : @crypto.Library,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> NativeLocalJournalCapture {
   {
     session,
@@ -294,7 +295,7 @@ pub fn NativeLocalJournalCapture::descriptor_cleanup_acknowledged(
 /// No transport code renders, replaces or authorizes from its diagnostic.
 pub fn NativeLocalJournalCapture::original_issue_family(
   self : NativeLocalJournalCapture,
-) -> Int {
+) -> Int32 {
   match self.opening {
     JournalNotAttempted | JournalAcquired(_) => 0
     JournalOpenUnconfirmed => 2
@@ -312,7 +313,7 @@ pub fn NativeLocalJournalCaptureReply::original_capture(
 ///|
 pub fn NativeLocalJournalCaptureReply::operation_tag(
   self : NativeLocalJournalCaptureReply,
-) -> Int {
+) -> Int32 {
   match self.operation {
     OpenCapturedJournal => 1
     ObserveCapturedJournal => 2
@@ -323,7 +324,7 @@ pub fn NativeLocalJournalCaptureReply::operation_tag(
 ///|
 pub fn NativeLocalJournalCaptureReply::issue_family(
   self : NativeLocalJournalCaptureReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(JournalNotOpened) => 1

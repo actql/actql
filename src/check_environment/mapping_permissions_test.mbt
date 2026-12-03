@@ -1,34 +1,55 @@
 ///|
-fn mapping_permission_fixture(preimage : String) -> MappingContractShape {
-  let shapes = check_mapping_contract_shapes(
+fn mapping_permission_fixture(
+  preimage : String,
+) -> @check_environment.MappingContractShape {
+  let shapes = @check_environment.check_mapping_contract_shapes(
     mapping_shape_fixture(mapping_shape_seal(preimage)),
     mapping_shape_limits(),
     100,
   ).unwrap()
-  mapping_shape_at(shapes, 0).unwrap()
+  @check_environment.mapping_shape_at(shapes, 0).unwrap()
 }
 
 ///|
 test "Mapping permission rule matches kind selector and exact field set" {
   let shape = mapping_permission_fixture(mapping_shape_preimage())
-  let selected = select_mapping_permissions(
+  let selected = @check_environment.select_mapping_permissions(
     shape,
     "create",
     "none",
     ["Name"],
     10,
   ).unwrap()
-  assert_true(physical_equal(mapping_permission_shape(selected), shape))
-  assert_eq(mapping_permission_rule(selected), ("create", "none", ["Name"]))
-  assert_eq(mapping_permission_names(selected), ["scope:create"])
-  assert_eq(mapping_permission_required_names(selected), [])
-  assert_eq(mapping_permission_work(selected), 5)
+  assert_true(
+    physical_equal(@check_environment.mapping_permission_shape(selected), shape),
+  )
   assert_eq(
-    select_mapping_permissions(shape, "update", "id", ["Name"], 10).unwrap_err(),
+    @check_environment.mapping_permission_rule(selected),
+    ("create", "none", ["Name"]),
+  )
+  assert_eq(@check_environment.mapping_permission_names(selected), [
+    "scope:create",
+  ])
+  assert_eq(@check_environment.mapping_permission_required_names(selected), [])
+  assert_eq(@check_environment.mapping_permission_work(selected), 5)
+  assert_eq(
+    @check_environment.select_mapping_permissions(
+      shape,
+      "update",
+      "id",
+      ["Name"],
+      10,
+    ).unwrap_err(),
     NoMatchingRule,
   )
   assert_eq(
-    select_mapping_permissions(shape, "create", "none", [], 10).unwrap_err(),
+    @check_environment.select_mapping_permissions(
+      shape,
+      "create",
+      "none",
+      [],
+      10,
+    ).unwrap_err(),
     NoMatchingRule,
   )
 }
@@ -45,20 +66,34 @@ test "Mapping permission rule compares write fields as a complete set" {
       new="\"write_fields\":[\"Name\",\"Id\"]",
     )
   let shape = mapping_permission_fixture(preimage)
-  let selected = select_mapping_permissions(
+  let selected = @check_environment.select_mapping_permissions(
     shape,
     "create",
     "none",
     ["Id", "Name"],
     20,
   ).unwrap()
-  assert_eq(mapping_permission_names(selected), ["scope:create"])
+  assert_eq(@check_environment.mapping_permission_names(selected), [
+    "scope:create",
+  ])
   assert_eq(
-    select_mapping_permissions(shape, "create", "none", ["Name"], 20).unwrap_err(),
+    @check_environment.select_mapping_permissions(
+      shape,
+      "create",
+      "none",
+      ["Name"],
+      20,
+    ).unwrap_err(),
     NoMatchingRule,
   )
   assert_eq(
-    select_mapping_permissions(shape, "create", "none", ["Id", "Id"], 20).unwrap_err(),
+    @check_environment.select_mapping_permissions(
+      shape,
+      "create",
+      "none",
+      ["Id", "Id"],
+      20,
+    ).unwrap_err(),
     InvalidRequest,
   )
 }
@@ -71,7 +106,13 @@ test "Mapping permission admission rejects ambiguous and malformed rules" {
   )
   let duplicate_shape = mapping_permission_fixture(duplicate)
   assert_eq(
-    select_mapping_permissions(duplicate_shape, "create", "none", ["Name"], 20).unwrap_err(),
+    @check_environment.select_mapping_permissions(
+      duplicate_shape,
+      "create",
+      "none",
+      ["Name"],
+      20,
+    ).unwrap_err(),
     AmbiguousRules,
   )
   let malformed = mapping_shape_preimage().replace(
@@ -80,7 +121,13 @@ test "Mapping permission admission rejects ambiguous and malformed rules" {
   )
   let malformed_shape = mapping_permission_fixture(malformed)
   assert_eq(
-    select_mapping_permissions(malformed_shape, "create", "none", ["Name"], 20).unwrap_err(),
+    @check_environment.select_mapping_permissions(
+      malformed_shape,
+      "create",
+      "none",
+      ["Name"],
+      20,
+    ).unwrap_err(),
     InvalidRule(0),
   )
 }
@@ -90,12 +137,25 @@ test "Mapping permission selection charges before bounded traversal" {
   let shape = mapping_permission_fixture(mapping_shape_preimage())
   for budget in 0..<5 {
     assert_eq(
-      select_mapping_permissions(shape, "create", "none", ["Name"], budget).unwrap_err(),
+      @check_environment.select_mapping_permissions(
+        shape,
+        "create",
+        "none",
+        ["Name"],
+        budget,
+      ).unwrap_err(),
       WorkLimit,
     )
   }
   assert_eq(
-    select_mapping_permissions(shape, "create", "none", ["Name"], 5) is Ok(_),
+    @check_environment.select_mapping_permissions(
+      shape,
+      "create",
+      "none",
+      ["Name"],
+      5,
+    )
+    is Ok(_),
     true,
   )
 }
@@ -104,15 +164,15 @@ test "Mapping permission selection charges before bounded traversal" {
 test "structural Mapping operation availability does not select SET fields" {
   let shape = mapping_permission_fixture(mapping_shape_preimage())
   assert_eq(
-    mapping_supports_operation(shape, "create", "none", 4).unwrap(),
+    @check_environment.mapping_supports_operation(shape, "create", "none", 4).unwrap(),
     (true, 4),
   )
   assert_eq(
-    mapping_supports_operation(shape, "update", "id", 4).unwrap(),
+    @check_environment.mapping_supports_operation(shape, "update", "id", 4).unwrap(),
     (false, 4),
   )
   assert_eq(
-    mapping_supports_operation(shape, "create", "none", 3).unwrap_err(),
+    @check_environment.mapping_supports_operation(shape, "create", "none", 3).unwrap_err(),
     WorkLimit,
   )
   let malformed = mapping_permission_fixture(
@@ -122,7 +182,9 @@ test "structural Mapping operation availability does not select SET fields" {
     ),
   )
   assert_eq(
-    mapping_supports_operation(malformed, "update", "id", 100).unwrap_err(),
+    @check_environment.mapping_supports_operation(
+      malformed, "update", "id", 100,
+    ).unwrap_err(),
     InvalidRule(0),
   )
 }

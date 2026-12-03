@@ -10,8 +10,8 @@ pub(all) struct ClientLocalReadPurposeData {
   purpose : String
   sink : ClientLocalReadSinkData
   policy : ClientLocalReadPolicyData
-  max_bytes : Int
-  max_uses : Int
+  max_bytes : Int32
+  max_uses : Int32
   expiry : ClientLocalReadExpiryData
 }
 
@@ -33,11 +33,12 @@ pub(all) enum ClientLocalReadPolicyData {
 ///|
 /// An original destination choice only. Material still requires the actual
 /// same-Host receiver and funded workspace before any read or allocation.
+#derive(Eq, Debug)
 pub(all) enum ClientLocalReadSinkData {
   Stdout
   Material
   File
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum ClientLocalReadExpiryData {
@@ -55,13 +56,14 @@ pub(all) struct ClientLocalReadRunRolesData {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalReadDataIssue {
   InvalidOriginal
   InvalidLimits
   UnsupportedSink
   UnsupportedFormat
   InvalidPolicyReference
-} derive(Eq, Debug)
+}
 
 ///|
 priv suberror LocalReadDataStop {
@@ -90,7 +92,7 @@ fn local_read_data_field(
 fn local_read_data_text(
   object : @decode.ObjectView,
   key : String,
-  maximum : Int,
+  maximum : Int32,
 ) -> String raise LocalReadDataStop {
   let value = local_read_data_decoded(
     @decode.text(local_read_data_field(object, key)),
@@ -105,8 +107,8 @@ fn local_read_data_text(
 fn local_read_data_list(
   object : @decode.ObjectView,
   key : String,
-  count : Int,
-  width : Int,
+  count : Int32,
+  width : Int32,
 ) -> Array[String] raise LocalReadDataStop {
   let elements = local_read_data_decoded(
     @decode.elements(local_read_data_field(object, key)),
@@ -135,7 +137,7 @@ fn local_read_data_quantity(
   object : @decode.ObjectView,
   key : String,
   maximum : Int64,
-) -> Int raise LocalReadDataStop {
+) -> Int32 raise LocalReadDataStop {
   let value = local_read_data_decoded(
     @decode.safe_integer(local_read_data_field(object, key)),
   )

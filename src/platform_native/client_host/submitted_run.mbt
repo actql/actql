@@ -39,8 +39,8 @@ pub fn native_client_submitted_run_admission_revision(
 fn NativeClientRunJournal::validate_submitted_run_admission(
   self : NativeClientRunJournal,
   record : NativeClientSubmittedIntentRecord,
-  reads? : NativeClientJournalReadAccess? = None,
-  runs? : Map[String, NativeClientRunRecord]? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
+  runs~ : Map[String, NativeClientRunRecord]? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard record.run_admission is Some(admission) else { return Ok(()) }
   let reference = record.reference.original
@@ -131,7 +131,7 @@ fn NativeClientRunJournal::accept_submitted_run_with_operations(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   match
     self.authorize_submitted_run(
@@ -263,7 +263,7 @@ fn NativeClientRunJournal::authorize_submitted_run(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -300,13 +300,13 @@ fn NativeClientRunJournal::accept_original_submitted_run(
   definition : @publication.PublicationContract,
   authority_scope_cid : String,
   current_authorization : Bool,
-  effect_material_originals? : String? = None,
-  publication_policy_originals? : String? = None,
-  local_run_policy_original? : @host.ClientLocalRunPolicyOriginal? = None,
-  run_observation_originals? : @host.ClientRunObservationOriginals? = None,
-  run_plan_original? : NativeClientCapturedRunPlan? = None,
-  current_fence? : (() -> Bool)? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  effect_material_originals~ : String? = None,
+  publication_policy_originals~ : String? = None,
+  local_run_policy_original~ : @host.ClientLocalRunPolicyOriginal? = None,
+  run_observation_originals~ : @host.ClientRunObservationOriginals? = None,
+  run_plan_original~ : NativeClientCapturedRunPlan? = None,
+  current_fence~ : (() -> Bool)? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if publication_policy_originals is Some(wire) {

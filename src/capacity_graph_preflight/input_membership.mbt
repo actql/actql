@@ -1,15 +1,15 @@
 ///|
 priv struct InputMembership {
-  owners : Map[(Int, Int, Int), Int]
-  work : Int
+  owners : Map[(Int32, Int32, Int32), Int32]
+  work : Int32
 }
 
 ///|
 fn checked_input_owner(
   applications : Array[ApplicationCoverage],
-  visit : Int,
-  claim : Int,
-  dependency : Int,
+  visit : Int32,
+  claim : Int32,
+  dependency : Int32,
 ) -> GraphInputs? {
   applications
   .get(visit)
@@ -29,15 +29,15 @@ fn checked_input_owner(
 // rather than a second local check over equal-looking names or claims.
 fn check_input_membership(
   applications : Array[ApplicationCoverage],
-  proofs : Map[(Int, Int), Int],
-  registrations : Array[(Int, Int, Int, Int)],
-  max_work : Int,
+  proofs : Map[(Int32, Int32), Int32],
+  registrations : Array[(Int32, Int32, Int32, Int32)],
+  max_work : Int32,
 ) -> Result[InputMembership, ApplicationClosureIssue] {
   if registrations.length() > max_work {
     return Err(ProofWorkLimit)
   }
   let mut work = registrations.length()
-  let owners : Map[(Int, Int, Int), Int] = Map([])
+  let owners : Map[(Int32, Int32, Int32), Int32] = Map([])
   for (visit, claim, dependency, producer) in registrations {
     let key = (visit, claim, dependency)
     guard checked_input_owner(applications, visit, claim, dependency)

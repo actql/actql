@@ -48,11 +48,11 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
         [],
         @publication_host.client_standard_program_preparation_limits(),
         @publication_host.client_standard_effect_computation_limits(),
-      ).unwrap(),
+      ),
       Pure,
     )
     let prepared = parent.compiled_program.unwrap()
-    let compilation_limits = request_program_compilation_limits(parent, input).unwrap()
+    let compilation_limits = request_program_compilation_limits(parent, input)
     let holder = borrow_request_content_plan_input(parent, input).unwrap()
     guard @publication_host.prepared_client_serialization_occurrences(prepared)
       is [(task, step)] else {
@@ -71,7 +71,7 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       contracts,
       manifests~,
       compilation_limits~,
-    ).unwrap()
+    )
     let compilation = prepare_request_serialization_compilation(
       parent,
       input,
@@ -79,7 +79,7 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       contracts,
       manifests~,
       compilation_limits~,
-    ).unwrap()
+    )
     let authority = "sha256:" + "a".repeat(64)
     let compiled = @publication_host.issue_client_task_compiled_run(
       prepared,

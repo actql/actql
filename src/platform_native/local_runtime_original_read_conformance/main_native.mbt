@@ -2,7 +2,7 @@
 extern "C" fn page_bytes() -> Int64 = "actql_bootstrap_page_bytes"
 
 ///|
-fn require(count : Ref[Int], condition : Bool, phase : String) -> Unit {
+fn require(count : Ref[Int32], condition : Bool, phase : String) -> Unit {
   if !condition {
     abort("runtime original-read conformance failed: " + phase)
   }
@@ -22,7 +22,7 @@ fn capture_and_close_roots(
   assets_slot : Ref[@host.ClientLocalProductAssets?],
   path : String,
   manifest_hash : String,
-  count : Ref[Int],
+  count : Ref[Int32],
 ) -> Unit {
   let runtime = @local.open_native_local_packaged_runtime_in_original_read(
     Some((host, original)),

@@ -52,7 +52,10 @@ test "native delivery fills selected chunks across original rows and confirms ex
     while true {
       // Larger requests cannot enlarge the original selected input window.
       let chunk = stream.next(256).unwrap()
-      assert_eq(chunk.bytes.length(), Int::min(64, expected.length() - offset))
+      assert_eq(
+        chunk.bytes.length(),
+        Int32::min(64, expected.length() - offset),
+      )
       assert_eq(
         chunk.bytes,
         expected[offset:offset + chunk.bytes.length()].to_owned(),

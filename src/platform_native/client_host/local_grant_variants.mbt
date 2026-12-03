@@ -84,7 +84,7 @@ fn local_original_grant_json(
 ///|
 fn local_original_grant_limits(
   grant : NativeLocalOriginalGrant,
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   match grant {
     ResumeGrant(value) => @credential.local_credential_grant_limits(value)
     PreparationGrant(value) =>

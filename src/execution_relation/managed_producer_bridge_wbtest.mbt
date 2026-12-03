@@ -167,7 +167,7 @@ fn managed_reference_wire() -> String {
 fn managed_reference_output(
   owner : @lower.BoundPrepared,
   live : Ref[Bool],
-) -> ManagedCompletedOutput[Int] raise {
+) -> ManagedCompletedOutput[Int32] raise {
   let schema = @pipeline.schema_at(
     @lower.pipeline(@lower.bound_preparation(owner)),
     Step(0),
@@ -190,7 +190,7 @@ fn managed_checked_output(
   owner : @lower.BoundPrepared,
   checked : @admitted.CheckedValue,
   live : Ref[Bool],
-) -> ManagedCompletedOutput[Int] raise {
+) -> ManagedCompletedOutput[Int32] raise {
   let preparation = prepare_completion(
     registered_relation_contracts(),
     prepared_sequence(owner),

@@ -22,8 +22,8 @@ fn parse_admitted(
   source_path : String,
   limits : ParseLimits,
   yaml : Bool,
-  normalize_text? : Bool = true,
-  effect_literal_keys? : Bool = false,
+  normalize_text~ : Bool = true,
+  effect_literal_keys~ : Bool = false,
 ) -> Result[ParsedSource, ParseError] {
   let parser = Parser::make(
     source,
@@ -58,7 +58,7 @@ fn parse_text_input(
   limits : ParseLimits,
   source_path : String,
   yaml : Bool,
-  effect_literal_keys? : Bool = false,
+  effect_literal_keys~ : Bool = false,
 ) -> Result[ParsedSource, ParseError] {
   if !valid_limits(limits) {
     return Err(input_error(InvalidLimits, source_path, Unavailable))
@@ -80,8 +80,8 @@ fn parse_bytes_input(
   limits : ParseLimits,
   source_path : String,
   yaml : Bool,
-  normalize_text? : Bool = true,
-  effect_literal_keys? : Bool = false,
+  normalize_text~ : Bool = true,
+  effect_literal_keys~ : Bool = false,
 ) -> Result[ParsedSource, ParseError] {
   if !valid_limits(limits) {
     return Err(input_error(InvalidLimits, source_path, Unavailable))
@@ -115,7 +115,7 @@ fn parse_bytes_input(
 pub fn parse_json(
   source : String,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[Node, ParseError] {
   parse_text_input(source, limits, source_path, false).map(parsed => parsed.node)
 }
@@ -125,7 +125,7 @@ pub fn parse_json(
 pub fn parse_json_bytes(
   source : Bytes,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[Node, ParseError] {
   parse_bytes_input(source, limits, source_path, false).map(parsed => {
     parsed.node
@@ -139,7 +139,7 @@ pub fn parse_json_bytes(
 pub fn parse_json_bytes_preserving(
   source : Bytes,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[Node, ParseError] {
   parse_bytes_input(source, limits, source_path, false, normalize_text=false).map(parsed => {
       parsed.node
@@ -153,7 +153,7 @@ pub fn parse_json_bytes_preserving(
 pub fn parse_yaml(
   source : String,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[Node, ParseError] {
   parse_text_input(source, limits, source_path, true).map(parsed => parsed.node)
 }
@@ -162,7 +162,7 @@ pub fn parse_yaml(
 pub fn parse_yaml_bytes(
   source : Bytes,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[Node, ParseError] {
   parse_bytes_input(source, limits, source_path, true).map(parsed => parsed.node)
 }
@@ -174,7 +174,7 @@ pub fn parse_yaml_bytes(
 pub fn parse_yaml_bytes_preserving(
   source : Bytes,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[Node, ParseError] {
   parse_bytes_input(source, limits, source_path, true, normalize_text=false).map(parsed => {
       parsed.node
@@ -186,7 +186,7 @@ pub fn parse_yaml_bytes_preserving(
 pub fn parse_json_measured(
   source : String,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[ParsedSource, ParseError] {
   parse_text_input(source, limits, source_path, false)
 }
@@ -195,7 +195,7 @@ pub fn parse_json_measured(
 pub fn parse_yaml_measured(
   source : String,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[ParsedSource, ParseError] {
   parse_text_input(source, limits, source_path, true)
 }
@@ -204,7 +204,7 @@ pub fn parse_yaml_measured(
 pub fn parse_json_bytes_measured(
   source : Bytes,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[ParsedSource, ParseError] {
   parse_bytes_input(source, limits, source_path, false)
 }
@@ -213,7 +213,7 @@ pub fn parse_json_bytes_measured(
 pub fn parse_yaml_bytes_measured(
   source : Bytes,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[ParsedSource, ParseError] {
   parse_bytes_input(source, limits, source_path, true)
 }
@@ -225,7 +225,7 @@ pub fn parse_yaml_bytes_measured(
 pub fn parse_program_json_measured(
   source : String,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[ParsedSource, ParseError] {
   parse_text_input(source, limits, source_path, false, effect_literal_keys=true)
 }
@@ -235,7 +235,7 @@ pub fn parse_program_json_measured(
 pub fn parse_program_yaml_measured(
   source : String,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[ParsedSource, ParseError] {
   parse_text_input(source, limits, source_path, true, effect_literal_keys=true)
 }
@@ -245,7 +245,7 @@ pub fn parse_program_yaml_measured(
 pub fn parse_program_json_bytes_measured(
   source : Bytes,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[ParsedSource, ParseError] {
   parse_bytes_input(
     source,
@@ -261,7 +261,7 @@ pub fn parse_program_json_bytes_measured(
 pub fn parse_program_yaml_bytes_measured(
   source : Bytes,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[ParsedSource, ParseError] {
   parse_bytes_input(source, limits, source_path, true, effect_literal_keys=true)
 }

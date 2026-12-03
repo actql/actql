@@ -3,7 +3,7 @@
 /// including two reads from the same predecessor in a self join.
 struct PreparedJoinKernel {
   owner : BoundPrepared
-  step : Int
+  step : Int32
   profile : PreparedInnerJoin
   output_limit : Int64?
 }
@@ -11,9 +11,9 @@ struct PreparedJoinKernel {
 ///|
 pub fn prepare_join_kernel(
   owner : BoundPrepared,
-  step : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  step : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[PreparedJoinKernel, InnerJoinIssue] {
   guard owner.prepared.nodes.get(step) is Some(node) &&
     node.payload is InnerJoin(checked) &&
@@ -50,7 +50,7 @@ pub fn join_kernel_owner(kernel : PreparedJoinKernel) -> BoundPrepared {
 }
 
 ///|
-pub fn join_kernel_step(kernel : PreparedJoinKernel) -> Int {
+pub fn join_kernel_step(kernel : PreparedJoinKernel) -> Int32 {
   kernel.step
 }
 

@@ -7,7 +7,7 @@ fn QueryParser::from_postfix_source(
   relation : Array[NamePart],
   input_alias : NamePart?,
   bindings : Array[QueryBinding],
-  implicit_source_alias? : Bool = false,
+  implicit_source_alias~ : Bool = false,
 ) -> (Array[NamePart], NamePart?, Array[QueryBinding], Bool) raise QueryAbort {
   if !self.has("UNPIVOT") {
     return self.from_pivot_source(

@@ -1,56 +1,57 @@
 ///|
 // Original checked Row Source and Local Task owners. The byte-only pressure
 // reproduces a fixed ordinary Host prefix, not an execution/permission grant.
+#derive(Eq)
 priv enum ManagedImportDataCase {
   Complete
   RefuseImport
   CancelImport
   RefuseCapture
-} derive(Eq)
+}
 
 ///|
 fn managed_import_data_chain(
   mode : ManagedImportDataCase,
-  source_wire? : String = "[{\"id\":2,\"amount\":10},{\"id\":1,\"amount\":20}]",
-  source_rows? : Int = 2,
-  source_current? : (@resources.Ledger) -> Bool = _ => true,
-  check_capture_workspace? : Bool = false,
-  refusal_after_workspace? : Bool = false,
-  two_input_task? : Int? = Some(2),
-  parameter_declarations? : String? = None,
-  parameter_values? : String? = None,
-  format? : @frontend.Format = @frontend.Text,
-  numeric_profile_cid? : String? = None,
-  query? : String = "WITH paired AS (WITH seed AS (FROM records |> SELECT amount, id) SELECT l.id AS amount, l.amount AS id FROM seed AS l JOIN seed AS r ON l.id = r.id ORDER BY amount + 1) FROM paired |> RESULT copied_rows",
-  expected_tasks? : Int? = Some(8),
-  result_name? : String = "copied_rows",
-  expected_rows? : Array[String] = [
+  source_wire~ : String = "[{\"id\":2,\"amount\":10},{\"id\":1,\"amount\":20}]",
+  source_rows~ : Int32 = 2,
+  source_current~ : (@resources.Ledger) -> Bool = _ => true,
+  check_capture_workspace~ : Bool = false,
+  refusal_after_workspace~ : Bool = false,
+  two_input_task~ : Int32? = Some(2),
+  parameter_declarations~ : String? = None,
+  parameter_values~ : String? = None,
+  format~ : @frontend.Format = @frontend.Text,
+  numeric_profile_cid~ : String? = None,
+  query~ : String = "WITH paired AS (WITH seed AS (FROM records |> SELECT amount, id) SELECT l.id AS amount, l.amount AS id FROM seed AS l JOIN seed AS r ON l.id = r.id ORDER BY amount + 1) FROM paired |> RESULT copied_rows",
+  expected_tasks~ : Int32? = Some(8),
+  result_name~ : String = "copied_rows",
+  expected_rows~ : Array[String] = [
     "{\"amount\":1,\"id\":20}", "{\"amount\":2,\"id\":10}",
   ],
-  prior_execution? : Int64 = 261216696L,
-  host_preparation_execution? : Int64? = None,
-  expected_policy? : String? = Some(
+  prior_execution~ : Int64 = 261216696L,
+  host_preparation_execution~ : Int64? = None,
+  expected_policy~ : String? = Some(
     "sha256:0ab54a0637544a1b96c511cd698af0b3356ccbf0f3da626cfbbbd5fe17a2a589",
   ),
-  ledger_factory? : (
+  ledger_factory~ : (
     @publication_host.PreparedClientProgram,
     @resources.LedgerLimits,
   ) -> @resources.Ledger = (_, limits) => {
     @resources.create_ledger(limits).unwrap()
   },
-  before_append? : (
-    Int,
-    Int,
-    Int,
+  before_append~ : (
+    Int32,
+    Int32,
+    Int32,
     String,
-    @local_driver.LocalManagedDispatchOperations[Int],
+    @local_driver.LocalManagedDispatchOperations[Int32],
   ) -> Unit = (_, _, _, _, _) => (),
-  append_observation? : () -> Bool = () => true,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  append_observation~ : () -> Bool = () => true,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
-  expect_budget_refusal? : Bool = false,
-  input_control_task? : Int = 1,
+  expect_budget_refusal~ : Bool = false,
+  input_control_task~ : Int32 = 1,
 ) -> Unit raise {
   let prepared = before_limit_standard_prepared(
     query,
@@ -394,8 +395,8 @@ fn managed_import_data_chain(
               ExecutionLimit,
               needed,
               available,
-              ceiling
-            )
+              ceiling,
+            ),
           ) else {
           fail(
             "the original import must refuse funding before malformed row decode",
@@ -518,7 +519,7 @@ fn managed_import_data_chain(
     assert_true(
       failure
       is Some(
-        @local_driver.Execution(@strategy.Physical(@resources.ExecutionLimit))
+        @local_driver.Execution(@strategy.Physical(@resources.ExecutionLimit)),
       ),
     )
   } else {
@@ -1172,7 +1173,7 @@ test "pivot original binding cancellation cannot publish later input" {
 ///|
 fn set_join_original_operands_data_chain(
   mode : ManagedImportDataCase,
-  distinct? : Bool = false,
+  distinct~ : Bool = false,
 ) -> Unit raise {
   managed_import_data_chain(
     mode,

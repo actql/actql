@@ -9,12 +9,12 @@ fn append_rollup_groups(
   input_from : String,
   names : Array[String],
   reserved : Array[String],
-  ends : Array[Int],
-  introductions : Array[Int],
+  ends : Array[Int32],
+  introductions : Array[Int32],
   key_names : Array[String],
   by : Array[@builder.Node],
   aggregates : Array[(String, @builder.Node)],
-  work : Int,
+  work : Int32,
 ) -> Unit raise Abort {
   // Each prefix visits the retained keys and aggregate entries once. Use
   // division to refuse oversized expansion before constructing its arrays.

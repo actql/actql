@@ -45,7 +45,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_computation(
           payload_wire: wire,
           logical_wire: limits.identity.logical_wire,
           schema: limits.identity.schema,
-          max_batch_bytes: Int::min(wire.max_bytes, 16384),
+          max_batch_bytes: Int32::min(wire.max_bytes, 16384),
         }
       }
       None => {
@@ -76,9 +76,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_computation(
 fn LocalNativeMockEffectPlan::build_mock_effect_computation(
   state : Self,
   limits : @run_host.PublicationOutputExportLimits,
-  max_bytes : Int,
+  max_bytes : Int32,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
-  managed_run? : @local_values.ClientInstalledManagedRun? = None,
+  managed_run~ : @local_values.ClientInstalledManagedRun? = None,
 ) -> Unit raise ClientStop {
   let values_publication = state.direct_sources.bind(value => {
     value._retained_values_publication
@@ -621,12 +621,12 @@ fn native_mock_effect_measured_capture(
   held : LocalNativeMockEffectComputation,
   inventory : @publication.CapturedEffectDependencyInventory,
   geometry : @encode.EncodingConstructionGeometry,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
 ) -> @publication.CapturedRunIssuancePreparation raise ClientStop {
   let identity = @strategy.captured_effect_preview_ledger_identity(
@@ -739,7 +739,7 @@ fn native_mock_effect_measured_capture(
 fn LocalNativeMockEffectProposals::original_public_result_export(
   self : Self,
   materials : @run_host.ClientEffectRunMaterials,
-  index : Int,
+  index : Int32,
 ) -> (
   @strategy.CapturedEffectLocalResultExport,
   @execution.CompletedOutputExport,
@@ -787,11 +787,11 @@ fn LocalNativeMockEffectPlan::issue_direct_mock_effect_capture(
   preview : LocalNativeMockEffectPreview,
   inventory : @publication.CapturedEffectDependencyInventory,
   held : LocalNativeMockEffectComputation,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
 ) -> Unit raise ClientStop {
   let prepared = state._retained_prepared
@@ -916,9 +916,9 @@ fn LocalNativeMockEffectPlan::issue_direct_mock_effect_capture(
 // These plans return the wire only. The installed capture constructor quotes
 // the later parsed plans alongside the original Capture and dependency tree.
 fn native_mock_effect_plan_wire_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) &&
@@ -947,8 +947,8 @@ fn native_mock_effect_plan_wire_capacity(
 // The measured Artifact subtrees are already admitted. Only the root and
 // names use unordered keys, with one growing vector and the two pairing maps.
 fn native_mock_effect_public_manifest_inventory(
-  count : Int,
-  depth : Int,
+  count : Int32,
+  depth : Int32,
 ) -> Int64? {
   if count > 2147483643 {
     return None
@@ -981,12 +981,12 @@ fn native_mock_effect_public_manifest_inventory(
 
 ///|
 fn native_mock_effect_public_manifest_capacity(
-  count : Int,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  max_bytes : Int,
-  max_nodes : Int,
+  count : Int32,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
   inventory : Int64,
 ) -> @execution.ExecutionCapacity? {
   // The self-CID key adds one String node and under 100 ASCII bytes.
@@ -1000,7 +1000,7 @@ fn native_mock_effect_public_manifest_capacity(
   guard native_mock_effect_canonical_body_capacity(
       sealed_bytes,
       skeleton_nodes,
-      Int::min(2, depth),
+      Int32::min(2, depth),
     )
     is Some(skeleton) &&
     @encode.text_writer_live_key_inventory(sealed_bytes, 0, depth)
@@ -1050,7 +1050,7 @@ fn native_mock_effect_public_manifest_capacity(
 // Exact evidence vectors from the original inputs and one measuring writer.
 // The receipt emitter opens only its root and small binding/evidence records
 // as unordered objects; borrowed canonical subtrees use ordered frames.
-fn native_mock_effect_receipt_inventory(slots : Int64, depth : Int) -> Int64? {
+fn native_mock_effect_receipt_inventory(slots : Int64, depth : Int32) -> Int64? {
   let levels = depth.to_int64()
   guard @shape.collection_construction_extent({
       // Receipt and root validation carriers, evidence vectors/copies and
@@ -1087,11 +1087,11 @@ fn native_mock_effect_receipt_inventory(slots : Int64, depth : Int) -> Int64? {
 
 ///|
 fn native_mock_effect_receipt_body_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  max_bytes : Int,
-  max_nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
   inventory : Int64,
 ) -> @execution.ExecutionCapacity? {
   // The existing run_receipt seal adds one fixed self-CID field. Unlike the

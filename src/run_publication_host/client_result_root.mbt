@@ -58,11 +58,11 @@ pub fn client_direct_result_root_row_contract_cid(
 /// inherited row order. Other Results need their own checked AoA operation.
 pub fn issue_prepared_client_direct_values_result_root(
   value : PreparedClientProgram,
-  result : Int,
+  result : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientDirectResultRoot, ClientDirectResultRootIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -95,11 +95,11 @@ pub fn issue_prepared_client_direct_values_result_root(
 /// projection or ordering operation.
 pub fn issue_prepared_client_direct_task_result_root(
   value : PreparedClientProgram,
-  result : Int,
+  result : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientDirectResultRoot, ClientDirectResultRootIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -129,13 +129,13 @@ pub fn issue_prepared_client_direct_task_result_root(
 ///|
 fn issue_prepared_client_direct_result_root_for_output(
   value : PreparedClientProgram,
-  result : Int,
+  result : Int32,
   output_node_id : String,
   output_port : String,
   output_contract_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientDirectResultRoot, ClientDirectResultRootIssue] {
   let graph = value.graph
   guard @strategy.graph_result_task(graph, result) is Some(task) &&
@@ -209,12 +209,12 @@ fn issue_prepared_client_direct_result_root_for_output(
 ///|
 pub fn admit_prepared_client_direct_values_result_root(
   value : PreparedClientProgram,
-  result : Int,
+  result : Int32,
   saved_wire : String,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientDirectResultRoot, ClientDirectResultRootAdmissionIssue] {
   let issued = match
     issue_prepared_client_direct_values_result_root(

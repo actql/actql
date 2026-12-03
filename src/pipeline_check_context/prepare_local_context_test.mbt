@@ -1,5 +1,5 @@
 ///|
-fn local_context_limits() -> LocalContextLimits {
+fn local_context_limits() -> @pipeline_check_context.LocalContextLimits {
   {
     stages: {
       max_work: 10000000,
@@ -24,44 +24,52 @@ test "Local context preparation selects the retained Environment and shares ever
   )
   let materials = capacity_materials_fixture(prepared).0
   let caps = local_context_limits()
-  let checked = prepare_local_context(prepared, materials, caps).unwrap()
+  let checked = @pipeline_check_context.prepare_local_context(
+    prepared, materials, caps,
+  ).unwrap()
   assert_true(
     physical_equal(
-      @environment.capacity_environment(selected_capacity(checked)),
+      @environment.capacity_environment(
+        @pipeline_check_context.selected_capacity(checked),
+      ),
       env,
     ),
   )
-  let context = policy_context(checked)
+  let context = @pipeline_check_context.policy_context(checked)
   assert_true(
     physical_equal(
-      result_wiring(reconciled_wiring(context)),
+      @pipeline_check_context.result_wiring(
+        @pipeline_check_context.reconciled_wiring(context),
+      ),
       @stage_results.local_source_wiring(prepared),
     ),
   )
-  let stages = wired_stage_contexts(reconciled_wiring(context))
-  assert_true(stage_context_at(stages, 2) is Some(_))
-  assert_true(stage_context_at(stages, 3) is None)
-  let used = selected_policy_usage(checked)
-  let capacity = selected_capacity(checked)
-  let direct_stages = prepare_local_stage_contexts(
+  let stages = @pipeline_check_context.wired_stage_contexts(
+    @pipeline_check_context.reconciled_wiring(context),
+  )
+  assert_true(@pipeline_check_context.stage_context_at(stages, 2) is Some(_))
+  assert_true(@pipeline_check_context.stage_context_at(stages, 3) is None)
+  let used = @pipeline_check_context.selected_policy_usage(checked)
+  let capacity = @pipeline_check_context.selected_capacity(checked)
+  let direct_stages = @pipeline_check_context.prepare_local_stage_contexts(
     prepared,
     materials,
     @environment.capacity_policy(capacity),
     caps.stages,
   ).unwrap()
-  let direct_wiring = attach_result_wiring(
+  let direct_wiring = @pipeline_check_context.attach_result_wiring(
     direct_stages,
     @stage_results.local_source_wiring(prepared),
     max_work=caps.stages.max_work,
     max_text_bytes=caps.stages.max_text_bytes,
   ).unwrap()
-  let direct_inputs = attach_prepared_local_inputs(
+  let direct_inputs = @pipeline_check_context.attach_prepared_local_inputs(
     direct_wiring,
     max_work=caps.stages.max_work,
     max_text_bytes=caps.stages.max_text_bytes,
     max_local_input_nodes=caps.max_local_input_nodes,
   ).unwrap()
-  let direct = bind_capacity_policy(
+  let direct = @pipeline_check_context.bind_capacity_policy(
     direct_inputs,
     capacity,
     max_work=caps.stages.max_work,
@@ -71,71 +79,82 @@ test "Local context preparation selects the retained Environment and shares ever
   let prefix = @stage_results.local_source_context_prefix(prepared)
   assert_true(prefix.0 > 0)
   assert_true(prefix.1 > 0)
-  assert_eq(used.work, selected_policy_usage(direct).work + prefix.0)
+  assert_eq(
+    used.work,
+    @pipeline_check_context.selected_policy_usage(direct).work + prefix.0,
+  )
   assert_eq(
     used.text_bytes,
-    selected_policy_usage(direct).text_bytes + prefix.1,
+    @pipeline_check_context.selected_policy_usage(direct).text_bytes + prefix.1,
   )
   // The old joins alone fit these caps; source preparation must still be billed.
   assert_true(
-    prepare_local_context(prepared, materials, {
-      ..caps,
-      stages: { ..caps.stages, max_work: selected_policy_usage(direct).work, },
-    })
-    is Err(_),
-  )
-  assert_true(
-    prepare_local_context(prepared, materials, {
+    @pipeline_check_context.prepare_local_context(prepared, materials, {
       ..caps,
       stages: {
         ..caps.stages,
-        max_text_bytes: selected_policy_usage(direct).text_bytes,
+        max_work: @pipeline_check_context.selected_policy_usage(direct).work,
       },
     })
     is Err(_),
   )
-  let exact : LocalContextLimits = {
+  assert_true(
+    @pipeline_check_context.prepare_local_context(prepared, materials, {
+      ..caps,
+      stages: {
+        ..caps.stages,
+        max_text_bytes: @pipeline_check_context.selected_policy_usage(direct).text_bytes,
+      },
+    })
+    is Err(_),
+  )
+  let exact : @pipeline_check_context.LocalContextLimits = {
     ..caps,
     stages: {
       ..caps.stages,
       max_work: used.work,
       max_text_bytes: used.text_bytes,
     },
-    max_policy_bytes: @environment.capacity_usage(selected_capacity(checked)).0,
+    max_policy_bytes: @environment.capacity_usage(
+      @pipeline_check_context.selected_capacity(checked),
+    ).0,
     max_policy_nodes: used.policy_nodes,
     max_local_input_nodes: used.local_input_nodes,
   }
-  assert_true(prepare_local_context(prepared, materials, exact) is Ok(_))
   assert_true(
-    prepare_local_context(prepared, materials, {
+    @pipeline_check_context.prepare_local_context(prepared, materials, exact)
+    is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.prepare_local_context(prepared, materials, {
       ..exact,
       stages: { ..exact.stages, max_work: used.work - 1, },
     })
     is Err(_),
   )
   assert_true(
-    prepare_local_context(prepared, materials, {
+    @pipeline_check_context.prepare_local_context(prepared, materials, {
       ..exact,
       stages: { ..exact.stages, max_text_bytes: used.text_bytes - 1, },
     })
     is Err(_),
   )
   assert_true(
-    prepare_local_context(prepared, materials, {
+    @pipeline_check_context.prepare_local_context(prepared, materials, {
       ..exact,
       max_policy_nodes: used.policy_nodes - 1,
     })
     is Err(_),
   )
   assert_true(
-    prepare_local_context(prepared, materials, {
+    @pipeline_check_context.prepare_local_context(prepared, materials, {
       ..exact,
       max_policy_bytes: exact.max_policy_bytes - 1,
     })
     is Err(Policy(BudgetExceeded)),
   )
   assert_true(
-    prepare_local_context(prepared, materials, {
+    @pipeline_check_context.prepare_local_context(prepared, materials, {
       ..exact,
       max_policy_depth: -1,
     })
@@ -147,7 +166,7 @@ test "Local context preparation selects the retained Environment and shares ever
 test "Local context preparation does not invent an Environment or a capacity component" {
   let bare = prepared_local_source_fixture()
   assert_true(
-    prepare_local_context(
+    @pipeline_check_context.prepare_local_context(
       bare,
       capacity_materials_fixture(bare).0,
       local_context_limits(),
@@ -157,7 +176,7 @@ test "Local context preparation does not invent an Environment or a capacity com
   let env = prepared_environment_fixture("{}")
   let prepared = prepared_local_source_fixture(environment=Some(env))
   assert_true(
-    prepare_local_context(
+    @pipeline_check_context.prepare_local_context(
       prepared,
       capacity_materials_fixture(prepared).0,
       local_context_limits(),

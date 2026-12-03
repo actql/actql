@@ -16,6 +16,7 @@ struct PreparedGraphDiagnostic {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphDiagnosticKind {
   BoundsDiagnostic
   IncomingDegreeDiagnostic
@@ -23,7 +24,7 @@ pub(all) enum GraphDiagnosticKind {
   TotalDegreeDiagnostic
   WeakComponentsDiagnostic
   StrongComponentsDiagnostic
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn graph_diagnostic_kind(
@@ -71,22 +72,26 @@ pub fn graph_diagnostic_output_schema(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphDiagnosticIssue {
   InvalidGraphDiagnosticLimits
   InvalidGraphDiagnosticWiring
   GraphDiagnosticPreparationLimit
   MissingGraphDiagnosticParameter(String)
   InvalidGraphDiagnosticParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_graph_diagnostic_node(
   owner : BoundPrepared,
   node : PreparedNode,
-  max_bindings~ : Int,
-  max_name_bytes~ : Int,
-  max_work~ : Int,
-) -> Result[(PreparedGraphDiagnostic, Int, Int, Int), GraphDiagnosticIssue] {
+  max_bindings~ : Int32,
+  max_name_bytes~ : Int32,
+  max_work~ : Int32,
+) -> Result[
+  (PreparedGraphDiagnostic, Int32, Int32, Int32),
+  GraphDiagnosticIssue,
+] {
   if max_bindings < 0 || max_name_bytes < 0 || max_work < 0 {
     return Err(InvalidGraphDiagnosticLimits)
   }

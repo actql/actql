@@ -1,6 +1,6 @@
 ///|
 fn restored_runtime_bundles(
-  name? : String = "original",
+  name~ : String = "original",
 ) -> @bundle.NativeRuntimeBundleStore {
   let parent = @env.get_env_var("ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT").unwrap()
   @filesystem.open_root(parent).unwrap().create_directory(name).unwrap()
@@ -66,7 +66,7 @@ fn restored_runtime(
   site : @site.ExecutionSite,
   name : String,
   budget : @remote.RemoteDispatchBudget,
-  executions : Ref[Int],
+  executions : Ref[Int32],
 ) -> @runtime.NativeRemoteRuntime {
   let cid = "sha256:" + "a".repeat(64)
   let active = bundles
@@ -139,7 +139,7 @@ test "native restored runtime owns capacity cleanup and exact retry without exec
       unused,
     )
     is @runtime.CompletedRuntimeRefused(
-      @runtime.Protocol(@remote.DispatchIdentityMismatch)
+      @runtime.Protocol(@remote.DispatchIdentityMismatch),
     ),
   )
   let cid = "sha256:" + "a".repeat(64)
@@ -261,7 +261,7 @@ test "native restored runtime owns capacity cleanup and exact retry without exec
       }
     })
     is @runtime.CompletedRuntimePending(
-      @runtime.CompletedMaterialUnavailable("output-restore-content")
+      @runtime.CompletedMaterialUnavailable("output-restore-content"),
     ),
   )
   assert_eq(
@@ -392,7 +392,7 @@ test "native restored runtime owns capacity cleanup and exact retry without exec
       }
     })
     is @runtime.CompletedRuntimePending(
-      @runtime.CleanupPending("restoration-transition")
+      @runtime.CleanupPending("restoration-transition"),
     ),
   )
   assert_true(strict_refused.val)

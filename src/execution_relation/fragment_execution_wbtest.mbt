@@ -1,7 +1,7 @@
 ///|
 fn sequence_fragment_context(
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   rows : Int64,
 ) -> FragmentRuntimeContext raise {
   let pipeline = @lower.prepare_fragment_pipeline(sequence, step, {

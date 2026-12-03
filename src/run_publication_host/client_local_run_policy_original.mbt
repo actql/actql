@@ -261,7 +261,7 @@ pub fn admit_client_local_run_policy_original(
   definition : @publication.PublicationContract,
   host_adoption_cid : String,
   read_selection_cid : String,
-  admit_alternate_read_selection? : ((String) -> Bool)? = None,
+  admit_alternate_read_selection~ : ((String) -> Bool)? = None,
 ) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue] {
   let fields = match
     client_local_original_record_fields(body, local_run_policy_original_keys()) {

@@ -5,18 +5,21 @@ pub type Limits = @alignment.Limits
 pub type Usage = @alignment.Usage
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   Except
   Intersect
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Duplicates {
   Distinct
   All
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +27,7 @@ pub(all) enum IssueKind {
   InvalidName(String)
   InvalidDuplicates
   Schema(@alignment.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -35,6 +38,7 @@ pub struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   ValidateInputRows
   CompareCompleteTypedRows
@@ -42,7 +46,7 @@ pub(all) enum Obligation {
   BoundOutputByLeftInput
   ResolveComparisonResources
   ResolveIdentityAndCompleteness
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedSet {
@@ -223,13 +227,13 @@ pub fn pending_validations(_value : CheckedSet) -> Array[Obligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn pending_validation_count(_value : CheckedSet) -> Int {
+pub fn pending_validation_count(_value : CheckedSet) -> Int32 {
   6
 }
 
 ///|
 /// O(1); invalid indices return None. Retains authored obligation order.
-pub fn pending_validation_at(_value : CheckedSet, index : Int) -> Obligation? {
+pub fn pending_validation_at(_value : CheckedSet, index : Int32) -> Obligation? {
   match index {
     0 => Some(ValidateInputRows)
     1 => Some(CompareCompleteTypedRows)

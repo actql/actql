@@ -16,8 +16,8 @@ test "restored Source custody binds the same completed producer without reopenin
 ///|
 #cfg(target="js")
 fn composed_shared_source_custody(
-  restored? : Bool = false,
-  initial_identity_policy? : Bool = false,
+  restored~ : Bool = false,
+  initial_identity_policy~ : Bool = false,
 ) -> Unit raise {
   original_composed_keyed_consumer(
     whole=true,
@@ -32,8 +32,8 @@ fn composed_shared_source_custody(
           @publication_host.client_standard_effect_computation_limits(),
         ),
       )
-      finish_effect_program_check_preparation(child).unwrap() |> ignore
-      let prepared = compile_effect_program_check_preparation(child).unwrap()
+      finish_effect_program_check_preparation(child) |> ignore
+      let prepared = compile_effect_program_check_preparation(child)
       assert_true(
         physical_equal(
           continue_request_effect_preparation(parent, input).unwrap(),

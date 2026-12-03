@@ -73,8 +73,8 @@ fn begin_installed_effect_publication_invocation(
   compilation : @publication_host.ClientEffectCompilation,
   publication_admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
-  source_slots : Int,
-  model_transition? : Bool = false,
+  source_slots : Int32,
+  model_transition~ : Bool = false,
 ) -> Result[ClientEffectOperationControls, ClientClosedValuesPreparationIssue] {
   guard owner.original is Some(original) &&
     physical_equal(original, owner) &&
@@ -244,9 +244,9 @@ pub fn issue_installed_effect_captured_invocation(
   policy : String,
   started : String,
   completed : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,
@@ -310,9 +310,9 @@ pub fn issue_installed_effect_multi_captured_invocation(
   policy : String,
   started : String,
   completed : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,
@@ -383,9 +383,9 @@ pub fn issue_installed_effect_direct_sources_invocation(
   policy : String,
   started : String,
   completed : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectDirectSourcesPublication,
   ClientClosedValuesPreparationIssue,
@@ -512,9 +512,9 @@ pub fn issue_installed_effect_content_invocation(
   definition : @publication.PublicationContract,
   compiled : @publication_host.ClientCompiledRun,
   generation : @publication_host.ClientSerializationGeneration,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,

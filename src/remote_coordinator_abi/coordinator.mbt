@@ -17,10 +17,10 @@ pub fn coordinator_prepare_dispatch(
   coordinator_authority : String,
   run_definition_cid : String,
   task_key : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -68,8 +68,8 @@ pub fn coordinator_admit_dispatch_json(
 #export_name("coordinatorDispatchRoute")
 pub fn coordinator_dispatch_route(
   request : @remote.DispatchRequest,
-) -> Array[String] {
-  @remote.dispatch_request_journal_key(request)
+) -> FixedArray[String] {
+  FixedArray::from_array(@remote.dispatch_request_journal_key(request))
 }
 
 ///|
@@ -79,7 +79,7 @@ pub fn coordinator_dispatch_route(
 pub fn coordinator_poll_dispatch_json(
   request : @remote.DispatchRequest,
   input_binding_body : String,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[String, @remote.DispatchIssue] {
   let binding = match
     @remote.prepare_remote_input_binding(input_binding_body, max_binding_bytes) {
@@ -96,7 +96,7 @@ pub fn coordinator_poll_dispatch_json(
 pub fn coordinator_poll_dispatch_materials_json(
   request : @remote.DispatchRequest,
   input_binding_body : String,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
   run_materials : String,
 ) -> Result[String, @remote.DispatchIssue] {
   let binding = match
@@ -154,7 +154,7 @@ pub fn coordinator_redelivery_eligible(
   not_seen_body : String,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
 ) -> Result[Bool, @remote.DispatchIssue] {
@@ -171,7 +171,7 @@ pub fn coordinator_initial_delivery_eligible(
   request : @remote.DispatchRequest,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
   outcome_persisted_before_every_send : Bool,
@@ -241,7 +241,7 @@ pub fn coordinator_restore_durable(
 #export_name("coordinatorDurableRevision")
 pub fn coordinator_durable_revision(
   durable : @remote.DurableCoordinatorDispatchRecord,
-) -> Int {
+) -> Int32 {
   @remote.durable_coordinator_dispatch_record_revision(durable)
 }
 
@@ -264,18 +264,18 @@ pub fn coordinator_durable_request(
 ///|
 /// Project only the complete output triple admitted in the durable common
 /// Coordinator record. This is physical evidence, not Result publication or
-/// a read capability.
+/// a read capability. An empty projection represents absent evidence.
 #export_name("coordinatorAcceptedSiteOutput")
 pub fn coordinator_accepted_site_output(
   durable : @remote.DurableCoordinatorDispatchRecord,
-) -> Result[Array[String]?, @remote.DispatchIssue] {
+) -> Result[FixedArray[String], @remote.DispatchIssue] {
   match
     (
       @remote.durable_coordinator_dispatch_record_evidence(durable),
       @remote.durable_coordinator_dispatch_record_subject(durable),
       @remote.durable_coordinator_dispatch_record_measurement(durable),
     ) {
-    (None, None, None) => Ok(None)
+    (None, None, None) => Ok([])
     (Some(evidence), Some(subject), Some(measurement)) => {
       let request = @remote.durable_coordinator_dispatch_record_request(durable)
       if !@remote.remote_managed_output_subject_matches_evidence(
@@ -286,14 +286,20 @@ pub fn coordinator_accepted_site_output(
         ) {
         return Err(@remote.InvalidJournal)
       }
-      let fields = [
-        @remote.remote_execution_evidence_cid(evidence),
-        @remote.remote_managed_output_measurement_cid(measurement),
-      ]
-      for field in @remote.remote_managed_output_subject_projection(subject) {
-        fields.push(field)
-      }
-      Ok(Some(fields))
+      let evidence_cid = @remote.remote_execution_evidence_cid(evidence)
+      let measurement_cid = @remote.remote_managed_output_measurement_cid(
+        measurement,
+      )
+      let fields = @remote.remote_managed_output_subject_projection(subject)
+      Ok(
+        FixedArray::makei(fields.length() + 2, index => {
+          match index {
+            0 => evidence_cid
+            1 => measurement_cid
+            _ => fields[index - 2]
+          }
+        }),
+      )
     }
     _ => Err(@remote.InvalidJournal)
   }
@@ -310,16 +316,21 @@ pub fn coordinator_prepare_unknown(
 }
 
 ///|
+/// An empty projection represents an absent observation.
 #export_name("coordinatorAcceptedSourceObservation")
 pub fn coordinator_accepted_source_observation(
   durable : @remote.DurableCoordinatorDispatchRecord,
-) -> Array[String]? {
-  @remote.durable_coordinator_dispatch_record_source_observation(durable).map(value => {
-    let (task, source, input, started, completed) = @remote.remote_source_observation_projection(
-      value,
-    )
-    [task.to_string(), source, input, started, completed]
-  })
+) -> FixedArray[String] {
+  match
+    @remote.durable_coordinator_dispatch_record_source_observation(durable) {
+    None => []
+    Some(value) => {
+      let (task, source, input, started, completed) = @remote.remote_source_observation_projection(
+        value,
+      )
+      [task.to_string(), source, input, started, completed]
+    }
+  }
 }
 
 ///|
@@ -354,7 +365,7 @@ pub fn coordinator_prepare_response_observation(
 #export_name("coordinatorTransitionExpectedRevision")
 pub fn coordinator_transition_expected_revision(
   transition : @remote.CoordinatorDispatchTransition,
-) -> Int {
+) -> Int32 {
   @remote.coordinator_dispatch_transition_expected_revision(transition)
 }
 
@@ -413,8 +424,10 @@ pub fn coordinator_commit_transition(
 #export_name("coordinatorRecordStateCodes")
 pub fn coordinator_record_state_codes(
   record : @remote.CoordinatorDispatchIntentRecord,
-) -> Array[String] {
-  @remote.coordinator_dispatch_record_state_codes(record)
+) -> FixedArray[String] {
+  FixedArray::from_array(
+    @remote.coordinator_dispatch_record_state_codes(record),
+  )
 }
 
 ///|

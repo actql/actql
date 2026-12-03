@@ -3,9 +3,9 @@
 /// or admitting these values never authorizes a hold or mutates a physical Store.
 #export_name("coordinatorBundleDistributionPrepare")
 pub fn coordinator_bundle_distribution_prepare(
-  members : Array[String],
+  members : FixedArray[String],
 ) -> Result[@bundle.RemoteBundleDistribution, @bundle.RemoteBundleIssue] {
-  @bundle.prepare_bundle_distribution(members)
+  @bundle.prepare_bundle_distribution_view(members.exact_view())
 }
 
 ///|
@@ -28,8 +28,8 @@ pub fn coordinator_bundle_distribution_json(
 #export_name("coordinatorBundleDistributionProjection")
 pub fn coordinator_bundle_distribution_projection(
   value : @bundle.RemoteBundleDistribution,
-) -> Array[String] {
-  @bundle.bundle_distribution_projection(value)
+) -> FixedArray[String] {
+  @bundle.bundle_distribution_projection_fixed(value)
 }
 
 ///|
@@ -61,7 +61,7 @@ pub fn coordinator_bundle_hold_scope_prepare(
   set_revision_cid : String,
   runtime_bundle_cid : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   attempt_id : String,
 ) -> Result[@bundle.RemoteBundleHoldScope, @bundle.RemoteBundleIssue] {
   @bundle.prepare_bundle_hold_scope(
@@ -90,8 +90,8 @@ pub fn coordinator_bundle_hold_scope_json(
 #export_name("coordinatorBundleHoldScopeProjection")
 pub fn coordinator_bundle_hold_scope_projection(
   value : @bundle.RemoteBundleHoldScope,
-) -> Array[String] {
-  @bundle.bundle_hold_scope_projection(value)
+) -> FixedArray[String] {
+  @bundle.bundle_hold_scope_projection_fixed(value)
 }
 
 ///|
@@ -124,8 +124,8 @@ pub fn coordinator_bundle_hold_binding_json(
 #export_name("coordinatorBundleHoldBindingProjection")
 pub fn coordinator_bundle_hold_binding_projection(
   value : @bundle.RemoteBundleHoldBinding,
-) -> Array[String] {
-  @bundle.bundle_hold_binding_projection(value)
+) -> FixedArray[String] {
+  @bundle.bundle_hold_binding_projection_fixed(value)
 }
 
 ///|
@@ -202,7 +202,7 @@ pub fn coordinator_bundle_custody_request_scope(
 #export_name("coordinatorBundleCustodyRequestBindings")
 pub fn coordinator_bundle_custody_request_bindings(
   value : @bundle.RemoteBundleCustodyRequest,
-) -> Array[@bundle.RemoteBundleHoldBinding] {
+) -> FixedArray[@bundle.RemoteBundleHoldBinding] {
   match @bundle.bundle_custody_request_binding(value) {
     Some(binding) => [binding]
     None => []

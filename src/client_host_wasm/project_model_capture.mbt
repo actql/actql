@@ -121,7 +121,7 @@ fn register_portable_model_capture(
   admission : @host.ClientInferDispatchAdmission,
   scope : @publication.BoundModelInvocationScope,
   at : String,
-) -> Result[@host.ClientModelRawCaptureRegistration, Int] {
+) -> Result[@host.ClientModelRawCaptureRegistration, Int32] {
   guard selected_task.capture_capacity is None &&
     configuration.sdk is Some(sdk) &&
     configuration.host_current is Some(current_handle) &&
@@ -177,7 +177,7 @@ fn build_portable_model_capture(
   admission : @host.ClientInferDispatchAdmission,
   scope : @publication.BoundModelInvocationScope,
   at : String,
-) -> Result[@host.ClientModelRawCaptureRegistration, Int] {
+) -> Result[@host.ClientModelRawCaptureRegistration, Int32] {
   let dependencies = match
     sdk_selected_original(
       value, current, "retention.json", portable_model_retention_dependency_bytes,

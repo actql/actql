@@ -1,5 +1,5 @@
 ///|
-fn implicit_property_context() -> Context {
+fn implicit_property_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       (
@@ -56,7 +56,7 @@ test "implicit property projection SQL matches the independent Program" {
     path in [
       "payload.score", "objects.payload.score", "`objects`.`payload`.`score`",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT " + path + ", id FROM objects",
         syntax_limits(),
@@ -70,7 +70,7 @@ test "implicit property projection SQL matches the independent Program" {
 
 ///|
 test "implicit property projection Pipe matches the independent Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM objects |> SELECT payload.score, id",
       syntax_limits(),
@@ -83,7 +83,7 @@ test "implicit property projection Pipe matches the independent Program" {
 
 ///|
 test "implicit property projection preserves authored output spelling" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT `ID`, payload.score AS value FROM objects",
       syntax_limits(),
@@ -100,7 +100,7 @@ test "implicit property projection preserves authored output spelling" {
     text in [
       "SELECT id FROM objects", "FROM objects |> AS `current` |> SELECT current.payload.score, id",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       implicit_property_context(),
       construction_limits(),
@@ -118,7 +118,7 @@ test "implicit property projection preserves authored output spelling" {
 ///|
 test "implicit property projection preserves missing and ambiguous receiver diagnostics" {
   match
-    compile(
+    @query_program.compile(
       @query.parse_query("SELECT missing.score FROM objects", syntax_limits()).unwrap(),
       implicit_property_context(),
       construction_limits(),
@@ -139,7 +139,7 @@ test "implicit property projection preserves missing and ambiguous receiver diag
     construction_limits().source.tree,
   ).unwrap()
   match
-    compile(
+    @query_program.compile(
       @query.parse_query("SELECT payload.score FROM objects", syntax_limits()).unwrap(),
       {
         ..context,
@@ -164,7 +164,7 @@ test "implicit property projection preserves missing and ambiguous receiver diag
 ///|
 test "implicit property projection retains duplicate output and common property type checks" {
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT payload.score, objects.payload.score FROM objects",
         syntax_limits(),
@@ -179,7 +179,7 @@ test "implicit property projection retains duplicate output and common property 
     text in [
       "SELECT payload.missing FROM objects", "SELECT id.score FROM objects",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       implicit_property_context(),
       construction_limits(),

@@ -6,9 +6,9 @@ fn client_local_closed_item_bound(
   graph : @strategy.CheckedDAG,
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  work : Ref[Int],
-  depth : Int,
-) -> Int? {
+  work : Ref[Int32],
+  depth : Int32,
+) -> Int32? {
   if work.val < 1 || depth < 0 {
     return None
   }
@@ -75,8 +75,8 @@ fn client_local_closed_item_bound(
 fn client_local_closed_carrier_bound(
   sequences : Array[@execution.GeneratedSequence],
   graph : @strategy.CheckedDAG,
-  work : Ref[Int],
-) -> Int? {
+  work : Ref[Int32],
+) -> Int32? {
   if sequences.length() != @strategy.graph_task_count(graph) {
     return None
   }
@@ -102,7 +102,7 @@ fn client_local_closed_carrier_bound(
         return None
       }
       carrier = carrier || @lower.node_relation_schema(node) is None
-      maximum = Int::max(maximum, count)
+      maximum = Int32::max(maximum, count)
     }
   }
   if carrier {

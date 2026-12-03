@@ -1,6 +1,6 @@
 ///|
 fn original_utf8_truncate_expression(
-  expression? : String = "utf8_truncate(text, 6)",
+  expression~ : String = "utf8_truncate(text, 6)",
 ) -> @lower.Expression {
   let request = original_string_fragment_request(expression~)
   @lower.root_at(

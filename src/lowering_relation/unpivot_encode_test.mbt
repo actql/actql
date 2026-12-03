@@ -87,8 +87,8 @@ test "unpivot lowers repeated columns and overlapping kept fields exactly" {
       is Err(
         @lowering_relation.KernelFailure(
           0,
-          @lowering_relation.KernelBudgetExceeded
-        )
+          @lowering_relation.KernelBudgetExceeded,
+        ),
       ),
     )
   }

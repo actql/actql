@@ -60,7 +60,7 @@ fn core_application_select_acquisition(
   query_json : String,
   evidence_json : String,
   two_receipt_json : String,
-  priority : Array[Int],
+  priority : Array[Int32],
 ) -> ApplicationAcquisitionSelection raise {
   guard app.data is Some(_) else {
     fail("acquisition comparison requires an explicit data profile")

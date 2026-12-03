@@ -27,13 +27,13 @@ priv struct WatermarkState {
   late_contract : @contract.Contract
   decision_contract : @contract.Contract
   mut phase : WatermarkPhase
-  mut record : Int
-  mut field : Int
-  mut name_offset : Int
+  mut record : Int32
+  mut field : Int32
+  mut name_offset : Int32
   mut fields : Array[(@schema.FieldName, @value.CheckedValue)]
   mut time : @value.CheckedValue?
   mut append : @records.RecordAppend?
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -45,7 +45,7 @@ fn watermark_source_available(source : WatermarkSource) -> Bool {
 }
 
 ///|
-fn watermark_source_record_count(source : WatermarkSource) -> Int? {
+fn watermark_source_record_count(source : WatermarkSource) -> Int32? {
   match source {
     Stored(_, storage) => Some(@storage.record_count(storage))
     Viewed(view) => @lifecycle.producer_view_record_count(view)
@@ -53,7 +53,10 @@ fn watermark_source_record_count(source : WatermarkSource) -> Int? {
 }
 
 ///|
-fn watermark_source_field_count(source : WatermarkSource, record : Int) -> Int? {
+fn watermark_source_field_count(
+  source : WatermarkSource,
+  record : Int32,
+) -> Int32? {
   match source {
     Stored(_, storage) => @storage.record_field_count(storage, record)
     Viewed(view) =>
@@ -67,8 +70,8 @@ fn watermark_source_field_count(source : WatermarkSource, record : Int) -> Int? 
 ///|
 fn watermark_source_field(
   source : WatermarkSource,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> (@schema.FieldName, @value.CheckedValue)? {
   match source {
     Stored(_, storage) => @storage.record_field_at(storage, record, field)
@@ -87,7 +90,7 @@ struct WatermarkExecution {
   state : WatermarkState
   session : @bounded.Session[WatermarkState, @records.Completed, WatermarkIssue]
   mut token : @bounded.Token?
-  max_noninterruptible_value_nodes : Int
+  max_noninterruptible_value_nodes : Int32
 }
 
 ///|
@@ -99,17 +102,18 @@ pub enum WatermarkPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WatermarkIssue {
   InvalidKernel
   InvalidLimits
   InputUnavailable
-  InvalidRecord(Int)
-  InvalidTime(Int)
+  InvalidRecord(Int32)
+  InvalidTime(Int32)
   WorkspaceLimit
   ControlWorkLimit
   Output(@records.Issue)
   Execution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn output_contract(
@@ -242,7 +246,7 @@ fn commit_record(state : WatermarkState) -> Result[Unit, WatermarkIssue] {
 ///|
 fn watermark_step(
   state : WatermarkState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@records.Completed, WatermarkIssue] {
   let mut used = 0
@@ -350,7 +354,7 @@ fn cleanup_state(state : WatermarkState) -> Bool {
 fn start_watermark_source(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   source : WatermarkSource,
   input_carrier : @carrier.Carrier,
   output_carrier : @carrier.Carrier,
@@ -359,7 +363,7 @@ fn start_watermark_source(
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[WatermarkExecution, WatermarkIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard input_carrier is @carrier.EventValue(events) else {
@@ -427,12 +431,12 @@ fn start_watermark_source(
 pub fn start_watermark(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[WatermarkExecution, WatermarkIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step) is Some(@lower.EventStep(event)) &&
@@ -466,12 +470,12 @@ pub fn start_watermark(
 pub fn start_watermark_view(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[WatermarkExecution, WatermarkIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step) is Some(@lower.EventStep(event)) &&
@@ -511,14 +515,14 @@ pub fn start_watermark_view(
 ///|
 pub fn watermark_max_noninterruptible_value_nodes(
   value : WatermarkExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
 pub fn advance_watermark(
   value : WatermarkExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[WatermarkPoll, WatermarkIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

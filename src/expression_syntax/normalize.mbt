@@ -181,7 +181,7 @@ fn finish(
             {
               value: @map.String("ns" | "us" | "ms" | "s" | "m" | "h" | "d"),
               ..
-            }
+            },
           )) {
           invalid(cursor, origin, InvalidArguments)
         }
@@ -206,10 +206,10 @@ fn finish(
               | "minute"
               | "second"
               | "millisecond"
-              | "microsecond"
+              | "microsecond",
             ),
             ..
-          }
+          },
         )) {
         invalid(cursor, origin, InvalidArguments)
       }
@@ -247,10 +247,10 @@ fn finish(
                 | "half_up"
                 | "toward_zero"
                 | "floor"
-                | "ceiling"
+                | "ceiling",
               ),
               ..
-            }
+            },
           )) {
           invalid(cursor, origin, InvalidArguments)
         }

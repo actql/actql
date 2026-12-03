@@ -5,13 +5,13 @@ fn native_demand_physical() -> @execution.FixedInputGuardMeasureLimits {
 
 ///|
 fn demand_receiving(
-  supplied? : String = "{\"minimum\":1}",
-  filter? : String = "id > $minimum",
-  ceiling? : Int = 100,
-  input_rows? : Int = 3,
-  input? : String = "[\"4008000000000000\",\"3ff0000000000000\",\"4000000000000000\"]",
-  output_rows? : Int = 2,
-  output? : String = "[\"4008000000000000\",\"4000000000000000\"]",
+  supplied~ : String = "{\"minimum\":1}",
+  filter~ : String = "id > $minimum",
+  ceiling~ : Int32 = 100,
+  input_rows~ : Int32 = 3,
+  input~ : String = "[\"4008000000000000\",\"3ff0000000000000\",\"4000000000000000\"]",
+  output_rows~ : Int32 = 2,
+  output~ : String = "[\"4008000000000000\",\"4000000000000000\"]",
 ) -> @duckdb.NativeReceiving {
   let (_, owner) = query_sequence_fixture(
     filter~,

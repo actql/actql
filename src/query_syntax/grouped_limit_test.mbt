@@ -5,11 +5,17 @@ test "grouped LIMIT and OFFSET retain distinct integer and Parameter roles" {
       "SELECT id FROM orders ORDER BY id LIMIT ((@count)) OFFSET (@skip)", "FROM orders |> ORDER BY id |> LIMIT (@count) OFFSET ((@skip))",
       "SELECT id FROM orders UNION ALL SELECT id FROM orders ORDER BY id LIMIT ((@count)) OFFSET (@skip)",
     ] {
-    let query = parse_query(text, query_limits()).unwrap()
-    let last = if set_part_count(query) == 0 {
-      operation_at(query, operation_count(query) - 1)
+    let query = @query_syntax.parse_query(text, query_limits()).unwrap()
+    let last = if @query_syntax.set_part_count(query) == 0 {
+      @query_syntax.operation_at(
+        query,
+        @query_syntax.operation_count(query) - 1,
+      )
     } else {
-      final_operation_at(query, final_operation_count(query) - 1)
+      @query_syntax.final_operation_at(
+        query,
+        @query_syntax.final_operation_count(query) - 1,
+      )
     }
     assert_true(
       last is Some(Limit(BoundParameter("count"), BoundParameter("skip"))),
@@ -20,20 +26,29 @@ test "grouped LIMIT and OFFSET retain distinct integer and Parameter roles" {
       ("LIMIT ((2)) OFFSET (0)", 2L, 0L),
       ("LIMIT (9007199254740991)", 9007199254740991L, 0L),
     ] {
-    let query = parse_query("SELECT id FROM orders " + text, query_limits()).unwrap()
-    guard operation_at(query, operation_count(query) - 1)
+    let query = @query_syntax.parse_query(
+      "SELECT id FROM orders " + text,
+      query_limits(),
+    ).unwrap()
+    guard @query_syntax.operation_at(
+        query,
+        @query_syntax.operation_count(query) - 1,
+      )
       is Some(Limit(Integer(count), Integer(offset))) else {
       fail("Grouped literals must retain ordinary integer slots")
     }
     assert_eq(count, expected_count)
     assert_eq(offset, expected_offset)
   }
-  let quoted = parse_query(
+  let quoted = @query_syntax.parse_query(
     "SELECT id FROM orders LIMIT (@`COUNT`) OFFSET ((1))",
     query_limits(),
   ).unwrap()
   assert_true(
-    operation_at(quoted, operation_count(quoted) - 1)
+    @query_syntax.operation_at(
+      quoted,
+      @query_syntax.operation_count(quoted) - 1,
+    )
     is Some(Limit(BoundParameter("COUNT"), Integer(1L))),
   )
 }
@@ -46,19 +61,25 @@ test "grouped LIMIT does not fold expressions or weaken the integer domain" {
     ] {
     for clause in ["LIMIT " + operand, "LIMIT 1 OFFSET " + operand] {
       assert_true(
-        parse_query("SELECT id FROM orders " + clause, query_limits())
+        @query_syntax.parse_query(
+          "SELECT id FROM orders " + clause,
+          query_limits(),
+        )
         is Err({ issue: Syntax("Expected integer literal or parameter"), .. }),
         msg=clause,
       )
     }
   }
   assert_true(
-    parse_query("SELECT id FROM orders LIMIT (0)", query_limits())
+    @query_syntax.parse_query("SELECT id FROM orders LIMIT (0)", query_limits())
     is Err({ issue: Syntax("Expected positive integer literal"), .. }),
   )
   for operand in ["(1.5)", "(9007199254740992)"] {
     assert_true(
-      parse_query("SELECT id FROM orders LIMIT " + operand, query_limits())
+      @query_syntax.parse_query(
+        "SELECT id FROM orders LIMIT " + operand,
+        query_limits(),
+      )
       is Err({ issue: Syntax("Integer literal exceeds safe range"), .. }),
     )
   }
@@ -68,14 +89,14 @@ test "grouped LIMIT does not fold expressions or weaken the integer domain" {
 test "grouped LIMIT uses existing expression depth and node budgets" {
   let limits = query_limits()
   assert_true(
-    parse_query("SELECT id FROM orders LIMIT (((2)))", {
+    @query_syntax.parse_query("SELECT id FROM orders LIMIT (((2)))", {
       ..limits,
       expression: { ..limits.expression, max_depth: 3, },
     })
     is Err({ issue: Syntax("Expression depth limit"), .. }),
   )
   assert_true(
-    parse_query("SELECT id FROM orders LIMIT ((2))", {
+    @query_syntax.parse_query("SELECT id FROM orders LIMIT ((2))", {
       ..limits,
       expression: { ..limits.expression, max_nodes: 3, },
     })

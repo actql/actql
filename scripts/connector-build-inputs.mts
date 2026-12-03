@@ -161,7 +161,17 @@ export function packageMetadata(path: string) {
   let target;
   let targets: ReturnType<typeof readPackageCompilerInputOptions>['targets'] = null, nativeStubs: string[] | null = null, optionsSeen = false;
   while (!input.done()) {
-    const directive = input.take('word');
+    const jsWhitebox = input.peek('#');
+    if (jsWhitebox) {
+      input.take('symbol', '#');
+      input.take('word', 'cfg');
+      input.take('symbol', '(');
+      input.take('word', 'target');
+      input.take('symbol', '=');
+      input.take('string', 'js');
+      input.take('symbol', ')');
+    }
+    const directive = input.take('word', jsWhitebox ? 'import' : undefined);
     if (directive === 'supported_targets') {
       if (target !== undefined) throw new Error('Duplicate package target metadata');
       input.take('symbol', '=');
@@ -175,9 +185,10 @@ export function packageMetadata(path: string) {
         if (!input.peek('}')) input.take('symbol', ',');
       }
       input.take('symbol', '}');
-      if (input.peek('for')) {
+      if (jsWhitebox || input.peek('for')) {
         input.take('word', 'for');
-        if (!['test', 'wbtest'].includes(input.take('string'))) throw new Error('Unsupported package import scope');
+        const scope = input.take('string');
+        if (scope !== 'wbtest' && (jsWhitebox || scope !== 'test')) throw new Error('Unsupported package import scope');
       } else productionImports.push(...imports.slice(first));
     } else if (directive === 'options') {
       if (optionsSeen) throw new Error('UnknownManifestOptions: duplicate options');

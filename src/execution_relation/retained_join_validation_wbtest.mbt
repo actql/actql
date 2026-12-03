@@ -1,7 +1,7 @@
 ///|
 fn retained_join_validation_fixture(
   options : String,
-  source_owner? : @lower.BoundPrepared = capture_fixture(),
+  source_owner~ : @lower.BoundPrepared = capture_fixture(),
 ) -> (
   @lower.BoundPrepared,
   @lower.PreparedInnerJoin,

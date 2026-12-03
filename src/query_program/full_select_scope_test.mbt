@@ -35,7 +35,7 @@ test "FULL explicit CTE projection matches an independent complete Program" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the independent unified WITH FULL Program must be checked")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "WITH keyed AS (FROM t |> ASSERT UNIQUE BY (x)) SELECT l.x AS x, l.y AS y, r.x AS k FROM keyed AS l FULL JOIN keyed AS r ON l.x = r.x MAX_OUTPUT_ROWS 10 ORDER BY k NULLS LAST",
       syntax_limits(),
@@ -60,7 +60,7 @@ test "FULL explicit SELECT preserves keyed WITH inputs and ordered fields" {
       "FROM lefts AS t |> FULL JOIN rights AS r ON t.x = r.k MAX_OUTPUT_ROWS 10 |> SELECT t.x, t.y, r.k |> ORDER BY k NULLS LAST",
       "SELECT DISTINCT t.x, t.y, r.k FROM lefts AS t FULL JOIN rights AS r ON t.x = r.k MAX_OUTPUT_ROWS 10 ORDER BY k NULLS LAST",
     ] {
-    let generated = compile_query_script(
+    let generated = @query_program.compile_query_script(
       @query.parse_query_script(prefix + body, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -84,7 +84,7 @@ test "FULL explicit SELECT preserves keyed WITH inputs and ordered fields" {
 ///|
 test "unkeyed FULL explicit SELECT reaches the common identity refusal" {
   for distinct in ["", "DISTINCT "] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(
         "SELECT " +
         distinct +

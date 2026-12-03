@@ -3,8 +3,8 @@ fn bounded_watermark_fixture(
   rows : String,
   threshold : String,
   policy : String,
-  max_work? : Int = 100000,
-  max_entries? : Int = 1000,
+  max_work~ : Int32 = 100000,
+  max_entries~ : Int32 = 1000,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, ProducerRead) raise {
   let source_owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"time\":{\"type\":\"number\",\"nullable\":false}},\"rows\":" +
@@ -137,8 +137,8 @@ test "bounded watermark preserves fixed and prefix decisions" {
 fn bounded_watermark_reaches_terminal(
   threshold : String,
   policy : String,
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> Bool raise {
   let (_, active, read) = bounded_watermark_fixture(
     "[{\"id\":1,\"time\":100},{\"id\":2,\"time\":80}," +

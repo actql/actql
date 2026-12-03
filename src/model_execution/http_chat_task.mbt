@@ -38,7 +38,7 @@ fn portable_model_http_profile_construction(
   @relation.PreparationRepresentationUnits,
   @relation.PreparationRepresentationUnits,
 )? {
-  let nodes = Int::min(body.length(), limits.max_nodes)
+  let nodes = Int32::min(body.length(), limits.max_nodes)
   guard portable_model_http_configuration_construction_extent(
       body.length(),
       limits.max_bytes,

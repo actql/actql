@@ -2,19 +2,19 @@
 #export_name("notionReadDatabaseDeclarations")
 pub fn notion_read_database_declarations(
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_data_sources : Int,
-  max_properties : Int,
-  max_identity_bytes : Int,
-  max_name_bytes : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
-  contract_text_bytes : Int,
-  max_columns : Int,
-  max_work : Int,
-  max_databases : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_data_sources : Int32,
+  max_properties : Int32,
+  max_identity_bytes : Int32,
+  max_name_bytes : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  contract_text_bytes : Int32,
+  max_columns : Int32,
+  max_work : Int32,
+  max_databases : Int32,
 ) -> Result[
   @catalog.NotionDatabaseReadDeclarations,
   @catalog.NotionReadContractIssue,
@@ -47,7 +47,7 @@ pub fn notion_read_database_declarations(
 #export_name("notionDatabaseReadDeclarationsCount")
 pub fn notion_database_read_declarations_count(
   declarations : @catalog.NotionDatabaseReadDeclarations,
-) -> Result[Int, @catalog.NotionReadContractIssue] {
+) -> Result[Int32, @catalog.NotionReadContractIssue] {
   match @catalog.notion_database_read_declarations_count(declarations) {
     Some(value) => Ok(value)
     None => Err(@catalog.ForeignOriginal)
@@ -58,7 +58,7 @@ pub fn notion_database_read_declarations_count(
 #export_name("notionDatabaseReadDeclarationsAliasAt")
 pub fn notion_database_read_declarations_alias_at(
   declarations : @catalog.NotionDatabaseReadDeclarations,
-  index : Int,
+  index : Int32,
 ) -> Result[String, @catalog.NotionReadContractIssue] {
   if @catalog.notion_database_read_declarations_count(declarations) is None {
     return Err(@catalog.ForeignOriginal)
@@ -74,7 +74,7 @@ pub fn notion_database_read_declarations_alias_at(
 #export_name("notionDatabaseReadDeclarationsAt")
 pub fn notion_database_read_declarations_at(
   declarations : @catalog.NotionDatabaseReadDeclarations,
-  index : Int,
+  index : Int32,
 ) -> Result[
   @catalog.NotionDatabaseReadDeclaration,
   @catalog.NotionReadContractIssue,
@@ -92,7 +92,7 @@ pub fn notion_database_read_declarations_at(
 #export_name("notionDatabaseReadDeclarationsMatches")
 pub fn notion_database_read_declarations_matches(
   declarations : @catalog.NotionDatabaseReadDeclarations,
-  index : Int,
+  index : Int32,
   declaration : @catalog.NotionDatabaseReadDeclaration,
 ) -> Bool {
   @catalog.notion_database_read_declarations_matches(

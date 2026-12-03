@@ -22,10 +22,10 @@ pub(all) enum RetainedContentReadIssue {
 pub fn prepare_retained_content_read(
   preparation : CompletionPreparation,
   expected : RetainedCompletionDescriptor,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[RetainedContentRead, RetainedContentReadIssue] {
   let owner = completion_preparation_owner(preparation)
   let prepared = @lower.bound_preparation(owner)

@@ -4,9 +4,9 @@
 /// the existing common tariff once before construction/growth. Keys only index
 /// original tokens; live holding counts and scalar issuance order are DATA.
 pub fn preparation_inventory_initial_control_slots(
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> (Int64, Int64, Int64)? {
   if max_reservations < 0 ||
     max_holdings < 0 ||
@@ -59,8 +59,8 @@ pub fn[I, P] reserve_preparation_capacity_inventory(
   input : I,
   retained_peak : Int64,
   execution_peak : Int64,
-  max_borrowers~ : Int,
-  recovered? : LedgerContinuationState? = None,
+  max_borrowers~ : Int32,
+  recovered~ : LedgerContinuationState? = None,
 ) -> Result[PreparationCapacity[I, P], PreparationCapacityIssue] {
   if max_borrowers < 1 || retained_peak <= 0L || execution_peak < 0L {
     return Err(InvalidExtent)

@@ -245,7 +245,7 @@ pub fn NativeClientMockModelWork::observe_step_in_original_read(
 fn NativeClientMockModelWork::observe_model_step_in_original_read(
   self : Self,
   physical~ : Bool,
-  under_advance? : Bool = false,
+  under_advance~ : Bool = false,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     if self.closing ||
@@ -321,12 +321,12 @@ pub fn NativeClientMockModelWork::open(
   read_execution_bytes : Int64,
   model_retained_bytes : Int64,
   model_execution_bytes : Int64,
-  sources? : @host.ClientInferComposedSources? = None,
-  input_body_read? : @host.ClientModelReadPreparation? = None,
-  inputs? : Array[@compute_local.ManagedProviderInput] = [],
-  prior_input_work? : Int64 = 0L,
-  compiled_prefix? : Bool = false,
-  compiled_suffix? : @execution.GeneratedSequence? = None,
+  sources~ : @host.ClientInferComposedSources? = None,
+  input_body_read~ : @host.ClientModelReadPreparation? = None,
+  inputs~ : Array[@compute_local.ManagedProviderInput] = [],
+  prior_input_work~ : Int64 = 0L,
+  compiled_prefix~ : Bool = false,
+  compiled_suffix~ : @execution.GeneratedSequence? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     if self.open_attempted ||

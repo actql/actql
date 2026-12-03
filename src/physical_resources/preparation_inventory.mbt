@@ -36,7 +36,7 @@ fn record_original_non_preparation_token(
 }
 
 ///|
-fn record_original_prefix_work(ledger : Ledger, work : Int) -> Unit {
+fn record_original_prefix_work(ledger : Ledger, work : Int32) -> Unit {
   if work > 0 &&
     ledger.original_inventory is Some(value) &&
     value.binding == PreparationBound {
@@ -50,7 +50,7 @@ fn record_original_prefix_work(ledger : Ledger, work : Int) -> Unit {
 // preparation-input attempts. No settled or foreign token can refill it.
 fn original_prefix_attempt_count_is(
   value : LedgerOriginalInventory,
-  count : Int,
+  count : Int32,
 ) -> Bool {
   let base = if original_inventory_preparation_owned(value) {
     value.preparation_attempt_base
@@ -117,9 +117,9 @@ fn[I, P] preparation_capacity_inventory_open(
 pub fn[I, P] begin_preparation_capacity_inventory(
   owner : PreparationCapacity[I, P],
   input : I,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[OriginalLedgerIdentity, OriginalReadIssue] {
   guard owner.input is Some(original) && physical_equal(original, input) else {
     return Err(ForeignOrigin)
@@ -153,9 +153,9 @@ pub fn[I, P] grow_preparation_capacity_inventory(
   input : I,
   retained_peak : Int64,
   execution_peak : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[Unit, PreparationCapacityIssue] {
   guard owner.input is Some(original) && physical_equal(original, input) else {
     return Err(ForeignOriginal)

@@ -25,8 +25,8 @@ fn account_original_read_source(
 fn account_original_read_capture_case(
   fixture : JournalMetadataOriginalReadFixture,
   input : NativeLocalExistingAdoptionInput,
-  operation : (NativeLocalAdoptionCapture) -> Int raise,
-) -> Int raise {
+  operation : (NativeLocalAdoptionCapture) -> Int32 raise,
+) -> Int32 raise {
   let capture = prepare_native_local_initial_adoption_capture_in_current_read_context(
     input,
     epoch_test_crypto(),

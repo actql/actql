@@ -220,7 +220,7 @@ fn reserve_references(
 fn rewrite_target(
   node : @source.Node,
   aliases : Map[String, String],
-  changed : Map[Int, Bool],
+  changed : Map[Int32, Bool],
 ) -> @source.Node {
   match node.value {
     String(s) =>
@@ -258,9 +258,9 @@ fn rewrite_target(
 fn rewrite_path(
   node : @source.Node,
   path : Array[String],
-  index : Int,
+  index : Int32,
   aliases : Map[String, String],
-  changed : Map[Int, Bool],
+  changed : Map[Int32, Bool],
 ) -> @source.Node {
   if index == path.length() {
     return rewrite_target(node, aliases, changed)
@@ -290,7 +290,7 @@ fn rewrite_path(
 fn require_named_reference(
   node : @source.Node,
   aliases : Map[String, String],
-  body_start : Int,
+  body_start : Int32,
 ) -> Unit raise Abort {
   match node.value {
     String(name) =>
@@ -318,10 +318,10 @@ fn resolve_body(
   op : String?,
   aliases : Map[String, String],
   budget : Budget,
-  strict_refs? : Bool = false,
+  strict_refs~ : Bool = false,
 ) -> JsonBody raise {
   budget.charge(LoweringWork, body.nodes, body.start)
-  let changed : Map[Int, Bool] = Map([])
+  let changed : Map[Int32, Bool] = Map([])
   let mut node = body.node
   for path in body_reference_paths(node, op) {
     for _ in 0..<4 {

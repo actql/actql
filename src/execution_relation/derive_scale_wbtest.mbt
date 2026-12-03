@@ -1,5 +1,5 @@
 ///|
-fn derive_scale(count : Int, ordered : Bool) -> Unit raise {
+fn derive_scale(count : Int32, ordered : Bool) -> Unit raise {
   let operation = if ordered {
     ",{\"derive\":[{\"saved\":\"a\"},{\"a\":\"a + 1\"},{\"next\":\"saved + a\"}]}"
   } else {

@@ -1,25 +1,25 @@
 ///|
 priv struct StoredSDKFileNamedResult {
-  parent : Int
-  start : Int
+  parent : Int32
+  start : Int32
   work : StoredSDKFileCaptureWork
   mut preparation : @local_host.LocalWholeNamedResultPreparation?
   mut capacity : (@resources.Ledger, @resources.CapacityReservation)?
   mut retained : Int64
   mut initial_execution : Int64
   mut execution : Int64
-  mut quote_failure : Int?
+  mut quote_failure : Int32?
   mut retiring : Bool
 }
 
 ///|
 fn reserve_sdk_file_named_result(
   value : Instance,
-  start : Int,
+  start : Int32,
   managed : StoredSDKFileManaged,
-  result : Int,
+  result : Int32,
   current : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !managed.closing &&
     managed.capture_work is Some(work) &&
     !work.closing &&
@@ -89,7 +89,7 @@ fn sdk_file_result_original(
   file : StoredSDKFileNamedResult,
 ) -> Result[
   (@local_host.ClientInstalledManagedRun, WholeFileJournalOriginal),
-  Int,
+  Int32,
 ] {
   if value.closing || value.runtime_closing || file.work.closing {
     return Err(-5)
@@ -104,7 +104,7 @@ fn sdk_file_result_original(
         produced: true,
         origin: FilePublicationPreflight(preflight),
         ..
-      }
+      },
     ) &&
     preflight.start == file.start &&
     physical_equal(preflight.work, file.work) &&
@@ -133,7 +133,7 @@ fn sdk_file_result_original(
 fn check_sdk_file_result_current(
   value : Instance,
   file : StoredSDKFileNamedResult,
-) -> Int {
+) -> Int32 {
   match sdk_file_result_original(value, file) {
     Err(code) => code
     Ok(_) => 0
@@ -144,7 +144,7 @@ fn check_sdk_file_result_current(
 fn sdk_file_result_failure(
   record : StoredResultExport,
   issue : StoredResultExportIssue,
-) -> Int {
+) -> Int32 {
   if record.issue is None {
     record.issue = Some(issue)
   }
@@ -203,7 +203,7 @@ fn start_sdk_file_result_export(
   value : Instance,
   record : StoredResultExport,
   file : StoredSDKFileNamedResult,
-) -> Int {
+) -> Int32 {
   if value.closing || record.closing {
     return -5
   }
@@ -306,8 +306,8 @@ fn advance_sdk_file_result_export(
   value : Instance,
   record : StoredResultExport,
   file : StoredSDKFileNamedResult,
-  quantum : Int,
-) -> Int {
+  quantum : Int32,
+) -> Int32 {
   if value.closing || record.closing || record.stream is Some(_) {
     return -5
   }
@@ -353,7 +353,7 @@ fn finish_sdk_file_result_export(
   value : Instance,
   record : StoredResultExport,
   file : StoredSDKFileNamedResult,
-) -> Int {
+) -> Int32 {
   if value.closing || record.closing {
     return -5
   }
@@ -396,7 +396,7 @@ fn check_sdk_file_result_definition(
   record : StoredResultExport,
   file : StoredSDKFileNamedResult,
   stream : @host.PublicationOutputExport,
-) -> Int {
+) -> Int32 {
   guard value.publication_preflights.get(file.parent)
     is Some(
       {
@@ -404,7 +404,7 @@ fn check_sdk_file_result_definition(
         closing: false,
         produced: true,
         ..
-      }
+      },
     ) &&
     physical_equal(preflight.work, file.work) &&
     preflight.prepared is Some(prepared) &&
@@ -425,7 +425,7 @@ fn check_sdk_file_result_definition(
 fn retire_sdk_file_result_export(
   record : StoredResultExport,
   file : StoredSDKFileNamedResult,
-) -> Int {
+) -> Int32 {
   record.stream = None
   if file.preparation is Some(preparation) {
     preparation.close()

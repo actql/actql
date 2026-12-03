@@ -4,7 +4,7 @@
 /// operation edges and supplied inputs never become inferred Result ports.
 pub fn graph_result_input_port(
   graph : CheckedDAG,
-  edge_index : Int,
+  edge_index : Int32,
 ) -> Result[@ports.ResultPort?, GraphIssue] {
   guard graph_data_at(graph, edge_index) is Some(edge) else {
     return Err(ForeignPort(-1, edge_index))

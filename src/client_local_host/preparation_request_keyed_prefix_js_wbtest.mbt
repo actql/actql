@@ -19,11 +19,11 @@ priv struct RequestKeyedPrefixFixture {
 
 ///|
 fn request_keyed_prefix_fixture(
-  current? : () -> Bool = () => true,
-  available? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
+  available~ : () -> Bool = () => true,
 ) -> RequestKeyedPrefixFixture raise {
   let original = request_keyed_constructor_fixture(current~)
-  let selected = request_keyed_constructor(original).unwrap()
+  let selected = request_keyed_constructor(original)
   prepare_request_keyed_serialization_compilation(
     original.parent,
     original.input,
@@ -31,7 +31,7 @@ fn request_keyed_prefix_fixture(
     original.graph,
     manifests=original.manifests,
     compilation_limits=original.compilation_limits,
-  ).unwrap()
+  )
   |> ignore
   complete_request_content_preparation(
     original.parent,

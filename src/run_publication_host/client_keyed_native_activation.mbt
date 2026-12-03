@@ -27,8 +27,8 @@ pub struct ClientKeyedNativeActivation {
   semantic_request : @publication.PublicationContract
   slot : @publication.PublicationContract
   activation : @publication.PublicationContract
-  batch_index : Int
-  batch_count : Int
+  batch_index : Int32
+  batch_count : Int32
   deadline_epoch_ms : Int64
   issuer_id : String
   reserved_wire_bytes : Int64
@@ -40,9 +40,9 @@ pub struct ClientKeyedNativeActivation {
 fn native_lookup_seal(
   kind : String,
   body : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, ClientKeyedRequestIssue] {
   @publication.seal_publication_contract(
     kind, body, max_bytes, max_nodes, max_depth,
@@ -62,9 +62,9 @@ pub fn prepare_client_keyed_native_activation(
   issuer_id : String,
   recorded_at : String,
   now_ms : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeActivation, ClientKeyedRequestIssue] {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 || issuer_id.is_empty() {
     return Err(Assembly("native_activation_limits"))

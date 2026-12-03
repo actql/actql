@@ -21,10 +21,10 @@ fn validation_custody_retire(
   value : ClientProgramPublication,
   ledger : @resources.Ledger,
   capacity : @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     @publication_host.PreparedClientProgram,
   ],
-  initial : @resources.NodePreparationAdmission[Array[Int]],
+  initial : @resources.NodePreparationAdmission[Array[Int32]],
 ) -> Unit raise {
   assert_false(@resources.retire_preparation_capacity(capacity).unwrap())
   clear_program_publication(value)
@@ -160,7 +160,7 @@ test "retained validation failed growth can clear slot without releasing sibling
 // The actual adopted B owner has a real current callback; its issuer is still
 // deliberately unadvanced. These are Read/custody lifecycle checks, never a
 // semantically valid publication or Native physical Read/Store acknowledgement.
-fn validation_read_fence_lifecycle(mode : Int) -> Unit raise {
+fn validation_read_fence_lifecycle(mode : Int32) -> Unit raise {
   let read = @resources.create_ledger({
     planning_work: 0,
     attempts: 0,

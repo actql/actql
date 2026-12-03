@@ -119,8 +119,8 @@ test "CLI supported SELECT text reaches the original Local Values Owner without 
 
 ///|
 fn publication_row_policy_prepared(
-  artifact_rows : Int,
-  relation_rows? : Int = 1000,
+  artifact_rows : Int32,
+  relation_rows~ : Int32 = 1000,
 ) -> @publication_host.PreparedClientProgram raise {
   let assets = @publication_host.client_local_product_assets()
   guard @json.parse(assets.environment) is Object(body) &&
@@ -133,7 +133,7 @@ fn publication_row_policy_prepared(
   capacity["max_relation_output_rows"] = Json::number(relation_rows.to_double())
   let evidence = @identity.from_json(Json::object(body), 10000, 100, 100000)
   let cid = @identity.cid_value(evidence, 100000, 10000, 100)
-  body["evidence_bundle_cid"] = cid.to_json()
+  body["evidence_bundle_cid"] = Json(cid)
   let wire = @identity.stringify_value(
     @identity.from_json(Json::object(body), 10000, 100, 100000),
     100000,
@@ -206,9 +206,9 @@ test "checked artifact row policy refuses the complete UNION before publication 
         is Err(
           @client_local_host.Export(
             @publication_host.Output(
-              @execution.Admission(@execution.CaptureLimit)
-            )
-          )
+              @execution.Admission(@execution.CaptureLimit),
+            ),
+          ),
         ),
       )
     } else {

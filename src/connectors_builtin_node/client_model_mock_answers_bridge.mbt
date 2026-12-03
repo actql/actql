@@ -6,15 +6,15 @@ pub fn client_program_read_mock_answers(
   task : @check_environment.PublicModelTaskDeclaration,
   wire : String,
   format : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  value_nodes : Int,
-  value_depth : Int,
-  value_text_bytes : Int,
-  max_entries : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  value_nodes : Int32,
+  value_depth : Int32,
+  value_text_bytes : Int32,
+  max_entries : Int32,
+  max_work : Int32,
 ) -> Result[@model.ModelMockAnswers, @model.ModelMockAnswerIssue] {
   @model.read_model_mock_answer_document(task, wire, format, {
     document: { max_bytes, max_nodes, max_depth, max_members, },
@@ -33,7 +33,7 @@ pub fn client_program_read_mock_answers(
 pub fn client_program_mock_answer_count(
   original : @model.ModelMockAnswers,
   task : @check_environment.PublicModelTaskDeclaration,
-) -> Result[Int, @model.ModelMockAnswerIssue] {
+) -> Result[Int32, @model.ModelMockAnswerIssue] {
   @model.model_mock_answer_count(original, task)
 }
 
@@ -51,7 +51,7 @@ pub fn client_program_mock_answer_default(
 pub fn client_program_mock_answer_at(
   original : @model.ModelMockAnswers,
   task : @check_environment.PublicModelTaskDeclaration,
-  index : Int,
+  index : Int32,
 ) -> Result[(String, @admitted.CheckedValue)?, @model.ModelMockAnswerIssue] {
   @model.model_mock_answer_at(original, task, index)
 }

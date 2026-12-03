@@ -11,9 +11,9 @@ fn invocation_fixture_policy_cid() -> String {
 ///|
 fn invocation_fixture_compiled(
   active : Execution,
-  alternate_plan? : Bool = false,
-  run_id? : String = "infer-run",
-  prepare_expires_at? : String = "2099-01-01T00:00:00.000Z",
+  alternate_plan~ : Bool = false,
+  run_id~ : String = "infer-run",
+  prepare_expires_at~ : String = "2099-01-01T00:00:00.000Z",
 ) -> (@publication_host.ClientCompiledRun, @publication.PublicationContract) {
   let manifests = @publication_host.admit_client_compilation_manifests(
     @environment.compiler_grammar_manifest_wire(),
@@ -65,7 +65,7 @@ fn invocation_fixture_observation(
   active : Execution,
   compiled : @publication_host.ClientCompiledRun,
   records : Array[@publication.RunEvidenceValue],
-  changed? : String = "",
+  changed~ : String = "",
 ) -> @publication.RunEvidenceValue raise {
   let template = @publication_host.client_compiled_run_template(compiled)
   let artifact = @publication_host.client_infer_call_scope_artifact(
@@ -430,9 +430,9 @@ test "Infer invocation binding checks actual input policy and observation refere
       is Err(
         Evidence(
           @publication.RunEvidenceReferenceMismatch(
-            "invocation.observation_set_cid"
-          )
-        )
+            "invocation.observation_set_cid",
+          ),
+        ),
       ),
     )
     assert_eq(active.output_uses, 0)

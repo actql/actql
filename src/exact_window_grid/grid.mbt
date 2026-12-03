@@ -16,7 +16,10 @@ pub fn from_timestamp_milliseconds(value : Int64) -> Coordinate {
 /// Exact rational milliseconds from an already admitted UTC Value projection.
 /// Nanoseconds are bounded before forming the BigInt numerator. This does not
 /// admit a Value, acquire memory or issue an operational clock.
-pub fn from_timestamp_parts(seconds : Int64, nanoseconds : Int) -> Coordinate? {
+pub fn from_timestamp_parts(
+  seconds : Int64,
+  nanoseconds : Int32,
+) -> Coordinate? {
   if nanoseconds < 0 || nanoseconds >= 1000000000 {
     return None
   }
@@ -66,7 +69,7 @@ pub fn from_finite_number(number : Double) -> Coordinate? {
 }
 
 ///|
-pub fn compare_coordinates(left : Coordinate, right : Coordinate) -> Int {
+pub fn compare_coordinates(left : Coordinate, right : Coordinate) -> Int32 {
   (left.coefficient * right.denominator).compare(
     right.coefficient * left.denominator,
   )
@@ -103,7 +106,7 @@ pub fn latest_start(
 }
 
 ///|
-pub fn compare(time : Coordinate, boundary : @bigint.BigInt) -> Int {
+pub fn compare(time : Coordinate, boundary : @bigint.BigInt) -> Int32 {
   time.coefficient.compare(boundary * time.denominator)
 }
 

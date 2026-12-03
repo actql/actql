@@ -3,7 +3,7 @@
 // borrowed binding chain as installed multi-Source UPDATE computation. This
 // qualifies the constructor, not provider authentication or public approval.
 fn borrowed_text_join_fixture(
-  count : Int,
+  count : Int32,
 ) -> (
   @execution.GeneratedSequence,
   Array[@execution.ProducerRead],

@@ -21,11 +21,11 @@ fn advance_effect_checkpoint_replay(
   client : @http.Client,
   url : String,
   delegation : @resident.ResidentSiteDelegation,
-  generation : Int,
+  generation : Int32,
   cursor : Ref[String],
   next : Ref[UInt64],
   now : UInt64,
-  backoff_ms : Int,
+  backoff_ms : Int32,
   checkpoint : (String) -> Unit,
 ) -> EffectCheckpointReplay {
   if backoff_ms < 1 {
@@ -106,7 +106,7 @@ fn replay_effect_checkpoint_reports(
   client : @http.Client,
   url : String,
   next : Ref[UInt64],
-  backoff_ms : Int,
+  backoff_ms : Int32,
   cursor : Ref[String],
   delegation : @resident.ResidentSiteDelegation,
   checkpoint : (String) -> Unit,

@@ -2,10 +2,11 @@
 pub(all) struct Limits {
   construction : @builder.Limits
   expression : @expression.Limits
-  max_work : Int
+  max_work : Int32
 }
 
 ///|
+#derive(Debug)
 pub(all) enum Issue {
   InvalidLimits
   WorkLimit
@@ -16,7 +17,7 @@ pub(all) enum Issue {
   Construction(@builder.Issue)
   Admission(@expression.Issue)
   UnsupportedCast
-} derive(Debug)
+}
 
 ///|
 pub(all) struct Diagnostic {
@@ -29,7 +30,7 @@ pub(all) struct Diagnostic {
 /// turn a Graph element into an untyped runtime value.
 pub(all) enum MacroValue {
   Field(String)
-  Integer(Int)
+  Integer(Int32)
 }
 
 ///|
@@ -213,7 +214,7 @@ pub fn numeric_literal(text : String) -> Result[Double, Issue] {
 ///|
 fn scalar_call(
   path : Array[@query.NamePart],
-) -> (String, String, Int, Int) raise Abort {
+) -> (String, String, Int32, Int32) raise Abort {
   // The syntax owner has decoded quoted name parts. Quotation does not change
   // the installed function namespace, overloads or case-insensitive lookup.
   if path.length() == 2 &&
@@ -351,7 +352,7 @@ fn scalar_call(
 pub fn same_scalar_function(
   left : Array[@query.NamePart],
   right : Array[@query.NamePart],
-  arity? : Int? = None,
+  arity~ : Int32? = None,
 ) -> Bool {
   try {
     let a = scalar_call(left)
@@ -409,8 +410,8 @@ pub fn append(
   ast : @query.Expression,
   resolve : (Array[@query.NamePart]) -> String?,
   builder : @builder.Builder,
-  max_work : Int,
-  resolve_parameter? : ((String) -> Result[String, Issue])? = None,
+  max_work : Int32,
+  resolve_parameter~ : ((String) -> Result[String, Issue])? = None,
 ) -> Result[@builder.Node, Diagnostic] {
   append_with_macros(
     ast,
@@ -429,11 +430,11 @@ pub fn append_with_properties(
   ast : @query.Expression,
   resolve : (Array[@query.NamePart]) -> String?,
   builder : @builder.Builder,
-  max_work : Int,
-  resolve_parameter? : ((String) -> Result[String, Issue])? = None,
-  resolve_row? : ((Array[@query.NamePart]) -> Array[(String, String)]?)? = None,
-  resolve_row_with_work? : ((Array[@query.NamePart], Int) -> Result[
-    (Array[(String, String)], Int)?,
+  max_work : Int32,
+  resolve_parameter~ : ((String) -> Result[String, Issue])? = None,
+  resolve_row~ : ((Array[@query.NamePart]) -> Array[(String, String)]?)? = None,
+  resolve_row_with_work~ : ((Array[@query.NamePart], Int32) -> Result[
+    (Array[(String, String)], Int32)?,
     Issue,
   ])? = None,
 ) -> Result[@builder.Node, Diagnostic] {
@@ -459,10 +460,10 @@ pub fn append_with_macros(
   resolve : (Array[@query.NamePart]) -> String?,
   resolve_macro : (Array[@query.NamePart], Array[@query.NamePart]) -> MacroValue?,
   builder : @builder.Builder,
-  max_work : Int,
-  resolve_properties? : Bool = false,
-  resolve_parameter? : ((String) -> Result[String, Issue])? = None,
-  resolve_row? : ((Array[@query.NamePart]) -> Array[(String, String)]?)? = None,
+  max_work : Int32,
+  resolve_properties~ : Bool = false,
+  resolve_parameter~ : ((String) -> Result[String, Issue])? = None,
+  resolve_row~ : ((Array[@query.NamePart]) -> Array[(String, String)]?)? = None,
 ) -> Result[@builder.Node, Diagnostic] {
   append_resolved(
     ast,
@@ -483,12 +484,12 @@ fn append_resolved(
   resolve : (Array[@query.NamePart]) -> String?,
   resolve_macro : (Array[@query.NamePart], Array[@query.NamePart]) -> MacroValue?,
   builder : @builder.Builder,
-  max_work : Int,
+  max_work : Int32,
   resolve_properties : Bool,
   resolve_parameter : ((String) -> Result[String, Issue])?,
   resolve_row : ((Array[@query.NamePart]) -> Array[(String, String)]?)?,
-  resolve_row_with_work : ((Array[@query.NamePart], Int) -> Result[
-    (Array[(String, String)], Int)?,
+  resolve_row_with_work : ((Array[@query.NamePart], Int32) -> Result[
+    (Array[(String, String)], Int32)?,
     Issue,
   ])?,
 ) -> Result[@builder.Node, Diagnostic] {
@@ -500,12 +501,12 @@ fn append_resolved(
     return Err({ issue: WorkLimit, origin: None, })
   }
   let macro_children : Array[MacroValue?] = Array::make(count, None)
-  let macro_calls : Array[Int?] = Array::make(count, None)
+  let macro_calls : Array[Int32?] = Array::make(count, None)
   // Classify grouped references once in postorder. Grouping preserves a
   // binding's role; other expressions never become macro arguments. This
   // avoids rescanning a nested argument for every enclosing call.
-  let references : Array[Int?] = Array::make(count, None)
-  let interval_roots : Array[Int?] = Array::make(count, None)
+  let references : Array[Int32?] = Array::make(count, None)
+  let interval_roots : Array[Int32?] = Array::make(count, None)
   let allowed_intervals = Array::make(count, false)
   for i in 0..<count {
     let node = @query.expression_node(ast, i).unwrap()
@@ -1378,7 +1379,7 @@ pub fn lower(
   ast : @query.Expression,
   resolve : (Array[@query.NamePart]) -> String?,
   limits : Limits,
-  resolve_parameter? : ((String) -> Result[String, Issue])? = None,
+  resolve_parameter~ : ((String) -> Result[String, Issue])? = None,
 ) -> Result[Lowered, Diagnostic] {
   let builder = match
     @builder.create(@query.expression_document(ast), limits.construction) {

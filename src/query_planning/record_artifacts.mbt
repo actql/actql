@@ -7,8 +7,8 @@ struct QueryRecordArtifacts {
   payload : QueryRecordPayload
   documents : Array[@encode.EncodedDocument]
   cids : Array[String]
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -83,7 +83,7 @@ pub fn build_query_record_artifacts(
 ///|
 pub fn query_record_artifact_at(
   value : QueryRecordArtifacts,
-  index : Int,
+  index : Int32,
 ) -> (@encode.EncodedDocument, String)? {
   guard value.documents.get(index) is Some(document) &&
     value.cids.get(index) is Some(cid) else {
@@ -93,7 +93,9 @@ pub fn query_record_artifact_at(
 }
 
 ///|
-pub fn query_record_artifact_usage(value : QueryRecordArtifacts) -> (Int, Int) {
+pub fn query_record_artifact_usage(
+  value : QueryRecordArtifacts,
+) -> (Int32, Int32) {
   (value.bytes, value.nodes)
 }
 
@@ -103,7 +105,7 @@ pub fn query_record_artifact_usage(value : QueryRecordArtifacts) -> (Int, Int) {
 pub fn build_query_observation_artifact(
   value : QueryRecordArtifacts,
   limits : QueryEvidenceLimits,
-) -> Result[(@encode.EncodedDocument, String, Int, Int), QueryArtifactIssue] {
+) -> Result[(@encode.EncodedDocument, String, Int32, Int32), QueryArtifactIssue] {
   if limits.max_bytes < 0 || limits.max_nodes < 0 || limits.max_depth < 0 {
     return Err(InvalidLimits)
   }

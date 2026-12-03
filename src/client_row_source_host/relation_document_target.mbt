@@ -7,9 +7,9 @@ pub struct RelationDocument {
   priv root : @decode.Cursor
   priv limits : RowPageLimits
   priv usage : @decode.AdmissionUsage
-  priv work : Ref[Int]
-  priv mut projection_attempts : Int
-  priv mut projections : Int
+  priv work : Ref[Int32]
+  priv mut projection_attempts : Int32
+  priv mut projections : Int32
   priv mut projected_rows : Int64
   priv mut projected_cells : Int64
 }
@@ -26,30 +26,31 @@ struct RelationDocumentPreparedContract {
   contract : @contract.Contract
   schema : @schema.Schema
   columns : Array[String]
-  identity_index : Int
+  identity_index : Int32
 }
 
 ///|
 /// Prepared ordered key metadata for the original declared relation.
 struct RelationDocumentPreparedKey {
   original : RelationDocumentPreparedContract
-  positions : Array[Int]
+  positions : Array[Int32]
 }
 
 ///|
 /// Bounded cumulative observations, not a capacity quotation or retirement
 /// receipt. Construction must be funded before receiving the original bytes.
+#derive(Eq, Debug)
 pub(all) struct RelationDocumentUsage {
-  raw_bytes : Int
-  raw_nodes : Int
-  raw_depth : Int
-  raw_text_bytes : Int
-  projection_attempts : Int
-  projections : Int
+  raw_bytes : Int32
+  raw_nodes : Int32
+  raw_depth : Int32
+  raw_text_bytes : Int32
+  projection_attempts : Int32
+  projections : Int32
   projected_rows : Int64
   projected_cells : Int64
-  remaining_work : Int
-} derive(Eq, Debug)
+  remaining_work : Int32
+}
 
 ///|
 /// Owned, schema-admitted relation DATA from a JSON document. This supplies no
@@ -62,8 +63,8 @@ pub struct RelationTargetDocument {
   priv bytes : Bytes
   priv schema : @schema.Schema
   priv columns : Array[String]
-  priv identity_index : Int
-  priv ordered_positions : Array[Int]?
+  priv identity_index : Int32
+  priv ordered_positions : Array[Int32]?
   priv writable_fields : Array[String]
   priv row_array : @decode.Cursor
   priv rows : Array[Array[@admitted.CheckedValue]]
@@ -75,14 +76,14 @@ pub struct RelationTargetDocument {
 /// The same physical file projection and its original ordered key layout.
 struct RelationOrderedTargetDocument {
   document : RelationTargetDocument
-  positions : Array[Int]
+  positions : Array[Int32]
 }
 
 ///|
 /// A checked tuple tied to one original prepared layout. It retains typed
 /// DATA for comparison and canonical emission, without any read authority.
 struct RelationTargetKey {
-  positions : Array[Int]
+  positions : Array[Int32]
   checked : Array[@admitted.CheckedValue]
 }
 
@@ -90,7 +91,7 @@ struct RelationTargetKey {
 pub struct RelationTargetRow {
   priv mut original : RelationTargetRow?
   priv document : RelationTargetDocument
-  priv index : Int
+  priv index : Int32
   priv before_wire : String
   priv version_cid : String
 }
@@ -102,8 +103,8 @@ priv suberror RelationDocumentStop {
 
 ///|
 fn relation_document_work(
-  work : Ref[Int],
-  amount : Int,
+  work : Ref[Int32],
+  amount : Int32,
 ) -> Unit raise RelationDocumentStop {
   if amount < 0 || amount > work.val {
     raise RelationDocumentStop(InvalidPage)
@@ -163,7 +164,7 @@ fn relation_document_integer(
       raise RelationDocumentStop(InvalidPage)
     }
   }
-  let cursor = @decode.admit_raw_json(text.to_json(), span, {
+  let cursor = @decode.admit_raw_json(Json(text), span, {
     max_nodes: limits.max_nodes,
     max_depth: limits.max_depth,
     max_string_bytes: limits.max_text_bytes,
@@ -184,7 +185,7 @@ fn relation_document_value(
   cursor : @decode.Cursor,
   bytes : Bytes,
   limits : @admitted.Limits,
-  work : Ref[Int],
+  work : Ref[Int32],
 ) -> @admitted.CheckedValue raise RelationDocumentStop {
   relation_document_work(work, limits.max_nodes)
   let checked = if @decode.is_null(cursor) {
@@ -260,7 +261,7 @@ fn relation_target_row_original(row : RelationTargetRow) -> Bool {
 ///|
 fn RelationTargetDocument::row_cursor(
   self : RelationTargetDocument,
-  index : Int,
+  index : Int32,
 ) -> @decode.Cursor {
   @decode.element_at(self.row_array, index).unwrap()
 }
@@ -315,7 +316,7 @@ pub fn discard_relation_target_row_original(row : RelationTargetRow) -> Bool {
 pub fn admit_relation_document(
   bytes : Bytes,
   limits : RowPageLimits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[RelationDocument, RowSourceIssue] {
   if limits.max_bytes < 1 ||
     limits.max_nodes < 1 ||
@@ -373,7 +374,7 @@ pub fn project_relation_target_document(
   key_path : Array[String]?,
   primary_identity : String,
   writable_fields : Array[String],
-  prepared_contract? : RelationDocumentPreparedContract? = None,
+  prepared_contract~ : RelationDocumentPreparedContract? = None,
 ) -> Result[RelationTargetDocument, RowSourceIssue] {
   project_relation_target_document_selected(
     backing,
@@ -449,7 +450,7 @@ fn project_relation_target_document_selected(
   primary_identity : String,
   writable_fields : Array[String],
   prepared_contract : RelationDocumentPreparedContract?,
-  ordered_positions : Array[Int]?,
+  ordered_positions : Array[Int32]?,
 ) -> Result[RelationTargetDocument, RowSourceIssue] {
   if !relation_document_original(backing) {
     return Err(ForeignSource)
@@ -633,11 +634,11 @@ fn project_relation_target_document_selected(
 
 ///|
 fn relation_target_identity_matches_path(
-  identity_index : Int,
-  ordered_positions : Array[Int]?,
+  identity_index : Int32,
+  ordered_positions : Array[Int32]?,
   columns : Array[String],
   keys : Array[@decode.Cursor],
-  work : Ref[Int],
+  work : Ref[Int32],
 ) -> Bool raise RelationDocumentStop {
   match ordered_positions {
     None =>
@@ -663,7 +664,7 @@ fn relation_target_identity_matches_path(
 fn relation_target_key_cell_matches(
   left : @admitted.CheckedValue,
   right : @admitted.CheckedValue,
-  work : Ref[Int],
+  work : Ref[Int32],
 ) -> Bool raise RelationDocumentStop {
   relation_document_work(work, 1)
   if (left.value, right.value) is (@admitted.Text(a), @admitted.Text(b)) {
@@ -678,11 +679,11 @@ fn relation_target_key_cell_matches(
 
 ///|
 fn relation_target_rows_share_identity(
-  identity_index : Int,
-  ordered_positions : Array[Int]?,
+  identity_index : Int32,
+  ordered_positions : Array[Int32]?,
   left : Array[@admitted.CheckedValue],
   right : Array[@admitted.CheckedValue],
-  work : Ref[Int],
+  work : Ref[Int32],
 ) -> Bool raise RelationDocumentStop {
   match ordered_positions {
     None => {
@@ -721,7 +722,7 @@ pub fn admit_relation_target_document(
   writable_fields : Array[String],
   bytes : Bytes,
   limits : RowPageLimits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[RelationTargetDocument, RowSourceIssue] {
   admit_relation_document(bytes, limits, max_work).bind(backing => {
     project_relation_target_document(
@@ -753,7 +754,7 @@ pub fn relation_document_usage(
 ///|
 fn emit_relation_target_row(
   document : RelationTargetDocument,
-  index : Int,
+  index : Int32,
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
@@ -769,7 +770,7 @@ pub fn observe_relation_target(
   document : RelationTargetDocument,
   declaration : RowDeclaration,
   identity : String,
-  before_document? : Ref[@encode.EncodedDocument?]? = None,
+  before_document~ : Ref[@encode.EncodedDocument?]? = None,
 ) -> Result[RelationTargetRow, RowSourceIssue] {
   if !relation_target_original(document) ||
     !physical_equal(declaration, document.declaration) ||
@@ -996,7 +997,7 @@ fn find_relation_target_index_with_key(
   original : RelationOrderedTargetDocument,
   declaration : RowDeclaration,
   key : RelationTargetKey,
-) -> Result[Int?, RowSourceIssue] {
+) -> Result[Int32?, RowSourceIssue] {
   let { document, positions, } = original
   if !relation_target_original(document) ||
     !physical_equal(declaration, document.declaration) ||
@@ -1039,8 +1040,8 @@ pub fn relation_ordered_target_document(
 ///|
 fn relation_target_observation(
   document : RelationTargetDocument,
-  index : Int,
-  before_document? : Ref[@encode.EncodedDocument?]? = None,
+  index : Int32,
+  before_document~ : Ref[@encode.EncodedDocument?]? = None,
 ) -> Result[RelationTargetRow, RowSourceIssue] {
   try {
     let limits = document.limits
@@ -1216,7 +1217,7 @@ pub fn prepare_relation_target_insert_with_key(
 ///|
 fn prepare_relation_target_insert_row(
   document : RelationTargetDocument,
-  path_depth : Int,
+  path_depth : Int32,
   identity : String,
   tuple : RelationTargetKey?,
   mapped_wire : String,
@@ -1371,8 +1372,8 @@ fn prepare_relation_target_insert_row(
 
 ///|
 priv struct RelationTargetUpdateLayout {
-  size : Int
-  replacements : Array[(Int, Int, Bytes)]
+  size : Int32
+  replacements : Array[(Int32, Int32, Bytes)]
 }
 
 ///|
@@ -1381,7 +1382,7 @@ fn plan_relation_target_update(
   row : RelationTargetRow,
   expected_version : String,
   value_wire : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[RelationTargetUpdateLayout, RowSourceIssue] {
   if !relation_target_row_original(row) ||
     !physical_equal(document, row.document) ||
@@ -1482,7 +1483,7 @@ pub fn check_relation_target_update(
   row : RelationTargetRow,
   expected_version : String,
   value_wire : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, RowSourceIssue] {
   plan_relation_target_update(
     document, row, expected_version, value_wire, max_work,
@@ -1498,7 +1499,7 @@ pub fn prepare_relation_target_update(
   row : RelationTargetRow,
   expected_version : String,
   value_wire : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Bytes, RowSourceIssue] {
   let plan = match
     plan_relation_target_update(
@@ -1538,7 +1539,7 @@ pub fn prepare_relation_target_delete(
   document : RelationTargetDocument,
   row : RelationTargetRow,
   expected_version : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Bytes, RowSourceIssue] {
   if !relation_target_row_original(row) ||
     !physical_equal(document, row.document) ||
@@ -1598,10 +1599,10 @@ pub fn prepare_relation_target_delete(
 ///|
 fn relation_target_separator(
   bytes : Bytes,
-  start : Int,
-  end : Int,
-  work : Ref[Int],
-) -> Int raise RelationDocumentStop {
+  start : Int32,
+  end : Int32,
+  work : Ref[Int32],
+) -> Int32 raise RelationDocumentStop {
   relation_document_work(work, end - start)
   for index in start..<end {
     if bytes[index] == b',' {
@@ -1620,8 +1621,8 @@ pub fn accept_charged_relation_document(
   charge : RowPageCharge,
   acquisition : RowAcquisition,
   document : RelationTargetDocument,
-  max_work : Int,
-) -> Result[Int, RowHostIssue] {
+  max_work : Int32,
+) -> Result[Int32, RowHostIssue] {
   accept_charged_relation_document_original(
     run,
     charge,
@@ -1639,8 +1640,8 @@ pub fn accept_charged_relation_input_document(
   charge : RowPageCharge,
   acquisition : RowInputAcquisition,
   document : RelationTargetDocument,
-  max_work : Int,
-) -> Result[Int, RowHostIssue] {
+  max_work : Int32,
+) -> Result[Int32, RowHostIssue] {
   accept_charged_relation_document_original(
     run,
     charge,
@@ -1662,8 +1663,8 @@ fn accept_charged_relation_document_original(
   charge : RowPageCharge,
   original : RelationDocumentAcquisition,
   document : RelationTargetDocument,
-  max_work : Int,
-) -> Result[Int, RowHostIssue] {
+  max_work : Int32,
+) -> Result[Int32, RowHostIssue] {
   guard !run.closed && run.attempt.state is Reading(read) else {
     return Err(InvalidState)
   }
@@ -1796,7 +1797,7 @@ pub fn relation_target_text_bytes(
 }
 
 ///|
-pub fn relation_target_row_count(document : RelationTargetDocument) -> Int? {
+pub fn relation_target_row_count(document : RelationTargetDocument) -> Int32? {
   if relation_target_original(document) {
     Some(document.rows.length())
   } else {
@@ -1807,7 +1808,7 @@ pub fn relation_target_row_count(document : RelationTargetDocument) -> Int? {
 ///|
 pub fn relation_target_row_identity(
   document : RelationTargetDocument,
-  index : Int,
+  index : Int32,
 ) -> String? {
   if !relation_target_original(document) {
     return None

@@ -5,7 +5,7 @@ struct ClientNodeSubmissionPreparing {
   attempt : ClientJournalPhysicalMutation?
   preparing : ClientNodePreparingRows?
   reference : ClientSubmissionReferenceRecord
-  max_records : Int
+  max_records : Int32
 }
 
 ///|
@@ -48,7 +48,7 @@ pub fn client_node_submission_preparing_points() -> (
 
 ///|
 pub fn client_node_submission_preparing_point_bounds(
-  max_records : Int,
+  max_records : Int32,
 ) -> (Int64, Int64, Int64)? {
   if max_records < 1 {
     return None
@@ -75,7 +75,7 @@ pub fn[E] prepare_client_node_submission_preparing(
   authority : ClientJournalPhysicalRow,
   issued : ClientJournalPhysicalRow,
   usage : ClientJournalPhysicalRow,
-  max_records : Int,
+  max_records : Int32,
   max_retained_intent_bytes : Int64,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   fund_submission : (ClientSubmittedJournalConstruction) -> Result[
@@ -86,12 +86,12 @@ pub fn[E] prepare_client_node_submission_preparing(
     Unit,
     ClientJournalDecodingIssue,
   ],
-  fund_construction : (Int, Int, Int) -> Result[
+  fund_construction : (Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ],
   custody_lost : E,
-  initial_problem? : ClientNodeSubmissionInitialProblem? = None,
+  initial_problem~ : ClientNodeSubmissionInitialProblem? = None,
 ) -> Result[
   ClientNodeSubmissionPreparingDecision,
   ClientSubmittedJournalAppendIssue[E],

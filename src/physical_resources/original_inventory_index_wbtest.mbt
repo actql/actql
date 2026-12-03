@@ -137,7 +137,7 @@ test "indexed originals unlink only their original delegation and preserve consu
 ///|
 test "original serial keys have fixed full-range hashes and preserve distinct signed keys" {
   let serials = [-2147483648, -2, -1, 0, 1, 2147483647]
-  let values : Map[OriginalTokenSerial, Int] = Map([])
+  let values : Map[OriginalTokenSerial, Int32] = Map([])
   for index, serial in serials {
     let key = OriginalTokenSerial(serial)
     // Independent fixed vectors: the inventory hash is this exact scalar,

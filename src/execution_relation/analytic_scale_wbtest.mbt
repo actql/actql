@@ -1,5 +1,8 @@
 ///|
-fn analytic_scale_sample(count : Int, aggregate : Bool) -> (Int, Int) raise {
+fn analytic_scale_sample(
+  count : Int32,
+  aggregate : Bool,
+) -> (Int32, Int32) raise {
   let functions = if aggregate {
     "{\"n\":{\"fn\":\"count\",\"field\":\"amount\"}}"
   } else {
@@ -147,11 +150,11 @@ test "analytic frame demand uses one interval pass per source" {
 
 ///|
 fn analytic_numeric_scale_sample(
-  count : Int,
+  count : Int32,
   frame : String,
-  workspace_limit : Int,
-  expression? : Bool = false,
-) -> (Result[Unit, RowIssue], Int, Int, Int) raise {
+  workspace_limit : Int32,
+  expression~ : Bool = false,
+) -> (Result[Unit, RowIssue], Int32, Int32, Int32) raise {
   let argument = if expression {
     "\"expr\":\"amount + 1\""
   } else {

@@ -97,10 +97,10 @@ fn prepare_program_numeric_slot_identities(
   let count = @context.operation_closure_count(closure)
   identity_charge(remaining, count)
   let occurrences = Array::make(count, None)
-  let by_source : Map[(Int, Int, String), GroupNumericSlot] = Map([])
+  let by_source : Map[(Int32, Int32, String), GroupNumericSlot] = Map([])
   guard units.get(0) is Some(first) else { raise ForeignOwner }
   let root = @pipeline.source(first.pipeline)
-  let seen : Map[(Int, Int, String), Bool] = Map([])
+  let seen : Map[(Int32, Int32, String), Bool] = Map([])
   for index in 0..<@context.operation_closure_count(closure) {
     identity_charge(remaining, 1)
     guard @context.operation_closure_at(closure, index)
@@ -175,16 +175,16 @@ fn prepare_program_numeric_slot_identities(
 ///|
 pub fn unit_group_numeric_slot_count(
   program : CheckedProgram,
-  stage : Int,
-) -> Int? {
+  stage : Int32,
+) -> Int32? {
   program.numeric_slots.units.get(stage).map(v => v.length())
 }
 
 ///|
 pub fn unit_group_numeric_slot_at(
   program : CheckedProgram,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> GroupNumericSlot? {
   program.numeric_slots.units.get(stage).bind(v => v.get(index))
 }
@@ -194,7 +194,7 @@ pub fn unit_group_numeric_slot_at(
 /// closure, including an imported visit. Non-numeric and invalid indices return None.
 pub fn numeric_slot_for_requirement(
   program : CheckedProgram,
-  index : Int,
+  index : Int32,
 ) -> GroupNumericSlot? {
   program.numeric_slots.occurrences.get(index).bind(v => v)
 }

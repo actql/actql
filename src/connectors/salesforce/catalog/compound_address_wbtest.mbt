@@ -1,6 +1,6 @@
 ///|
 /// Original standard/custom Describe associations, including configured codes.
-fn address_describe(custom? : Bool = false, codes? : Bool = false) -> String {
+fn address_describe(custom~ : Bool = false, codes~ : Bool = false) -> String {
   let parent = if custom { "Address__c" } else { "BillingAddress" }
   let fields = [
     "{\"name\":\"Id\",\"type\":\"id\",\"nillable\":false}",
@@ -106,8 +106,8 @@ test "compound Address preserves original Unicode text decimal lexemes and expli
 
 ///|
 fn address_test_plan(
-  custom? : Bool = false,
-  codes? : Bool = false,
+  custom~ : Bool = false,
+  codes~ : Bool = false,
 ) -> ReadProjection {
   let (observation, binding) = declared_observation(
     address_describe(custom~, codes~),
@@ -125,8 +125,8 @@ fn address_test_plan(
 fn address_test_cell(
   plan : ReadProjection,
   cell : String,
-  custom? : Bool = false,
-  limits? : QueryPageLimits = query_test_limits(),
+  custom~ : Bool = false,
+  limits~ : QueryPageLimits = query_test_limits(),
 ) -> Result[QueryPage, QueryPageIssue] {
   let parent = if custom { "Address__c" } else { "BillingAddress" }
   project_query_page(

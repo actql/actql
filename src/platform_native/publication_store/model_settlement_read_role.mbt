@@ -7,5 +7,5 @@ pub(all) enum ModelSettlementReadRole {
   Capture
   RawDescriptor
   Invocation
-  CaptureBundle(Int)
+  CaptureBundle(Int32)
 }

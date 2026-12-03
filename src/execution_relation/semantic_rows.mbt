@@ -6,7 +6,7 @@ fn compare_complete_value(
   left : Value,
   right : Value,
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   if !spend_control(control, 1) {
     return Err(Limit)
   }
@@ -18,7 +18,7 @@ fn compare_complete_value(
       compare_complete_scalar(Boolean(a), Boolean(b), control)
     (Text(a), Text(b)) => compare_complete_scalar(Text(a), Text(b), control)
     (Captured(a), Captured(b)) => compare_admitted_value(a, b, control)
-    _ => Ok(Int::compare(value_rank(left), value_rank(right)))
+    _ => Ok(Int32::compare(value_rank(left), value_rank(right)))
   }
 }
 
@@ -28,8 +28,8 @@ fn compare_complete_value(
 fn bounded_text_charge_step(
   control : ControlBudget,
   value : String,
-  index : Int,
-) -> Result[Int, OrderingIssue] {
+  index : Int32,
+) -> Result[Int32, OrderingIssue] {
   if index >= value.length() {
     return Ok(index)
   }
@@ -63,9 +63,9 @@ fn bounded_text_charge_step(
 /// Keep a multi-byte scalar inside the same logical charge while exposing
 /// one charged byte per bounded advance.
 priv struct BoundedTextCharge {
-  mut offset : Int
-  mut next : Int
-  mut remaining : Int
+  mut offset : Int32
+  mut next : Int32
+  mut remaining : Int32
 }
 
 ///|
@@ -129,8 +129,8 @@ fn advance_bounded_text_charge(
 fn bounded_utf16_comparison_step(
   left : String,
   right : String,
-  offset : Int,
-) -> (Int?, Int) {
+  offset : Int32,
+) -> (Int32?, Int32) {
   if offset < left.length() && offset < right.length() {
     let a = left[offset]
     let b = right[offset]
@@ -139,13 +139,13 @@ fn bounded_utf16_comparison_step(
     }
     return (Some(if a < b { -1 } else { 1 }), offset)
   }
-  (Some(Int::compare(left.length(), right.length())), offset)
+  (Some(Int32::compare(left.length(), right.length())), offset)
 }
 
 ///|
 priv struct BoundedCompleteValueComparison {
-  mut phase : Int
-  mut offset : Int
+  mut phase : Int32
+  mut offset : Int32
   charge : BoundedTextCharge
 }
 
@@ -163,7 +163,7 @@ fn bounded_complete_value_comparison_step(
   left : Value,
   right : Value,
   control : ControlBudget,
-) -> Result[Int?, OrderingIssue] {
+) -> Result[Int32?, OrderingIssue] {
   guard left is Text(a) && right is Text(b) else {
     if cursor.phase != -1 {
       return Err(InvalidInput)
@@ -225,7 +225,7 @@ fn compare_complete_scalar(
   left : Value,
   right : Value,
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   match charge_comparison_pair(control, left, right) {
     Ok(_) => ()
     Err(ComparisonChargeLimit) => return Err(Limit)
@@ -238,7 +238,7 @@ fn compare_complete_scalar(
 }
 
 ///|
-fn value_rank(value : Value) -> Int {
+fn value_rank(value : Value) -> Int32 {
   match value {
     Null => 0
     Boolean(_) => 1
@@ -249,7 +249,7 @@ fn value_rank(value : Value) -> Int {
 }
 
 ///|
-fn admitted_rank(value : @admitted.Value) -> Int {
+fn admitted_rank(value : @admitted.Value) -> Int32 {
   match value {
     @admitted.Null => 0
     @admitted.Boolean(_) => 1
@@ -273,7 +273,7 @@ fn compare_admitted_value(
   left : @admitted.Value,
   right : @admitted.Value,
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   if !spend_control(control, 1) {
     return Err(Limit)
   }
@@ -332,7 +332,7 @@ fn compare_admitted_value(
         control,
       )
     }
-    _ => Ok(Int::compare(admitted_rank(left), admitted_rank(right)))
+    _ => Ok(Int32::compare(admitted_rank(left), admitted_rank(right)))
   }
 }
 
@@ -341,7 +341,7 @@ fn compare_complete_text(
   left : String,
   right : String,
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   if !spend_control_text(control, left) || !spend_control_text(control, right) {
     return Err(Limit)
   }
@@ -353,10 +353,10 @@ fn compare_admitted_arrays(
   left : @admitted.FrozenArray[@admitted.Value],
   right : @admitted.FrozenArray[@admitted.Value],
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   let left_count = @admitted.element_count(left)
   let right_count = @admitted.element_count(right)
-  for index in 0..<Int::min(left_count, right_count) {
+  for index in 0..<Int32::min(left_count, right_count) {
     let comparison = match
       compare_admitted_value(
         @admitted.element_at(left, index).unwrap(),
@@ -370,7 +370,7 @@ fn compare_admitted_arrays(
       return Ok(comparison)
     }
   }
-  Ok(Int::compare(left_count, right_count))
+  Ok(Int32::compare(left_count, right_count))
 }
 
 ///|
@@ -378,10 +378,10 @@ fn compare_admitted_objects(
   left : @admitted.FrozenArray[(String, @admitted.Value)],
   right : @admitted.FrozenArray[(String, @admitted.Value)],
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   let left_count = @admitted.element_count(left)
   let right_count = @admitted.element_count(right)
-  for index in 0..<Int::min(left_count, right_count) {
+  for index in 0..<Int32::min(left_count, right_count) {
     let (left_name, left_value) = @admitted.element_at(left, index).unwrap()
     let (right_name, right_value) = @admitted.element_at(right, index).unwrap()
     if !spend_control_text(control, left_name) ||
@@ -401,7 +401,7 @@ fn compare_admitted_objects(
       return Ok(value_order)
     }
   }
-  Ok(Int::compare(left_count, right_count))
+  Ok(Int32::compare(left_count, right_count))
 }
 
 ///|
@@ -409,10 +409,10 @@ fn compare_admitted_vectors(
   left : @admitted.FrozenArray[Double],
   right : @admitted.FrozenArray[Double],
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   let left_count = @admitted.element_count(left)
   let right_count = @admitted.element_count(right)
-  let compared = Int::min(left_count, right_count)
+  let compared = Int32::min(left_count, right_count)
   // Numeric scalar comparison has constant operand cost, so the vector
   // primitive owns the dimension-dependent charge before it starts walking
   // either vector.
@@ -433,17 +433,17 @@ fn compare_admitted_vectors(
       return Ok(comparison)
     }
   }
-  Ok(Int::compare(left_count, right_count))
+  Ok(Int32::compare(left_count, right_count))
 }
 
 ///|
 fn[T : IndexedRows] compare_complete_row_indices(
   input : T,
-  left : Int,
-  right : Int,
-  columns : Array[Int],
+  left : Int32,
+  right : Int32,
+  columns : Array[Int32],
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   for column in columns {
     let left_present = input.cell_present(left, column)
     let right_present = input.cell_present(right, column)
@@ -475,13 +475,13 @@ fn[T : IndexedRows] compare_complete_row_indices(
 ///|
 fn[L : IndexedRows, R : IndexedRows] compare_complete_rows(
   left : L,
-  left_row : Int,
-  left_columns : Array[Int],
+  left_row : Int32,
+  left_columns : Array[Int32],
   right : R,
-  right_row : Int,
-  right_columns : Array[Int],
+  right_row : Int32,
+  right_columns : Array[Int32],
   control : ControlBudget,
-) -> Result[Int, OrderingIssue] {
+) -> Result[Int32, OrderingIssue] {
   if left_columns.length() != right_columns.length() {
     return Err(InvalidInput)
   }
@@ -505,10 +505,10 @@ fn[L : IndexedRows, R : IndexedRows] compare_complete_rows(
 ///|
 fn[T : IndexedRows] stable_complete_order_indices(
   input : T,
-  columns : Array[Int],
+  columns : Array[Int32],
   control : ControlBudget,
   workspace : RowWorkspace,
-) -> Result[Array[Int], OrderingIssue] {
+) -> Result[Array[Int32], OrderingIssue] {
   if control.remaining < 0 ||
     workspace.live < 0 ||
     workspace.live > workspace.limit {
@@ -543,8 +543,8 @@ fn[T : IndexedRows] stable_complete_order_indices(
   while width < count {
     let mut start = 0
     while start < count {
-      let middle = start + Int::min(width, count - start)
-      let end = middle + Int::min(width, count - middle)
+      let middle = start + Int32::min(width, count - start)
+      let end = middle + Int32::min(width, count - middle)
       let mut left = start
       let mut right = middle
       for output = start; output < end; output = output + 1 {

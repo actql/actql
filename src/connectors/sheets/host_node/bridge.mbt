@@ -5,27 +5,19 @@
 fn issue_json(issue : @catalog.Issue) -> Json {
   match issue {
     CellError(row~, column~) =>
-      { "kind": "CellError", "row": row.to_json(), "column": column.to_json() }
+      { "kind": "CellError", "row": Json(row), "column": Json(column) }
     MissingEffectiveValue(row~, column~) =>
       {
         "kind": "MissingEffectiveValue",
-        "row": row.to_json(),
-        "column": column.to_json(),
+        "row": Json(row),
+        "column": Json(column),
       }
     RequiredCell(row~, column~) =>
-      {
-        "kind": "RequiredCell",
-        "row": row.to_json(),
-        "column": column.to_json(),
-      }
+      { "kind": "RequiredCell", "row": Json(row), "column": Json(column) }
     InvalidCell(row~, column~) =>
-      {
-        "kind": "InvalidCell",
-        "row": row.to_json(),
-        "column": column.to_json(),
-      }
+      { "kind": "InvalidCell", "row": Json(row), "column": Json(column) }
     UnrepresentableWrite(column) =>
-      { "kind": "UnrepresentableWrite", "column": column.to_json() }
+      { "kind": "UnrepresentableWrite", "column": Json(column) }
     InvalidLimits => { "kind": "InvalidLimits" }
     BudgetExceeded => { "kind": "BudgetExceeded" }
     InvalidRange => { "kind": "InvalidRange" }
@@ -102,15 +94,15 @@ fn columns_of(
 #export_name("sheetsGridRequestJson")
 pub fn sheets_grid_request_json(
   columns : String,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) else {
@@ -122,7 +114,7 @@ pub fn sheets_grid_request_json(
       columns,
       limits,
     ) {
-    Ok(body) => { "body": body.to_json() }
+    Ok(body) => { "body": Json(body) }
     Err(issue) => { "refused": issue_json(issue) }
   }
   result.stringify()
@@ -134,15 +126,15 @@ pub fn sheets_grid_page_json(
   body : Bytes,
   spreadsheet_id : String,
   columns : String,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) else {
@@ -160,7 +152,7 @@ pub fn sheets_grid_page_json(
       {
         "page": {
           "rows": Json::array(@catalog.page_rows(page)),
-          "excludedBlankRows": @catalog.excluded_blank_rows(page).to_json(),
+          "excludedBlankRows": Json(@catalog.excluded_blank_rows(page)),
         },
       }
     Err(issue) => { "refused": issue_json(issue) }
@@ -173,11 +165,11 @@ pub fn sheets_grid_page_json(
 pub fn sheets_append_request_json(
   columns : String,
   row : String,
-  sheet_id : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  sheet_id : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) &&
@@ -208,9 +200,9 @@ pub fn sheets_append_request_json(
     }
     let scalar : Json = match value.value {
       @source.Null => Json::null()
-      @source.String(text) => text.to_json()
-      @source.Number(number) => number.to_json()
-      @source.Bool(boolean) => boolean.to_json()
+      @source.String(text) => Json(text)
+      @source.Number(number) => Json(number)
+      @source.Bool(boolean) => Json(boolean)
       _ =>
         return (
           { "refused": issue_json(UnrepresentableWrite(column.name)) } : Json).stringify()
@@ -219,7 +211,7 @@ pub fn sheets_append_request_json(
   }
   let result : Json = match
     @catalog.append_request(sheet_id, columns, values, limits) {
-    Ok(body) => { "body": body.to_json() }
+    Ok(body) => { "body": Json(body) }
     Err(issue) => { "refused": issue_json(issue) }
   }
   result.stringify()
@@ -228,13 +220,13 @@ pub fn sheets_append_request_json(
 ///|
 #export_name("sheetsAppendOutcomeJson")
 pub fn sheets_append_outcome_json(
-  status : Int,
+  status : Int32,
   body : Bytes,
   spreadsheet_id : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let result : Json = match
     @catalog.classify_append(status, body, spreadsheet_id, {
@@ -254,15 +246,15 @@ pub fn sheets_append_outcome_json(
 pub fn sheets_update_request_json(
   columns : String,
   rows : String,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) &&
@@ -284,9 +276,9 @@ pub fn sheets_update_request_json(
       }
       let scalar : Json = match @decode.view(value) {
         NullValue => Json::null()
-        TextValue(text) => text.to_json()
-        NumberValue(number) => number.to_json()
-        BoolValue(boolean) => boolean.to_json()
+        TextValue(text) => Json(text)
+        NumberValue(number) => Json(number)
+        BoolValue(boolean) => Json(boolean)
         _ =>
           return (
             { "refused": issue_json(UnrepresentableWrite(column.name)) } : Json).stringify()
@@ -302,7 +294,7 @@ pub fn sheets_update_request_json(
       values,
       limits,
     ) {
-    Ok(body) => { "body": body.to_json() }
+    Ok(body) => { "body": Json(body) }
     Err(issue) => { "refused": issue_json(issue) }
   }
   result.stringify()
@@ -314,16 +306,16 @@ pub fn sheets_target_json(
   body : Bytes,
   spreadsheet_id : String,
   columns : String,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
-  append_sheet_id : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
+  append_sheet_id : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) else {

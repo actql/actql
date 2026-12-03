@@ -1,6 +1,6 @@
 ///|
 fn assert_compilation_geometry_covers(
-  bound : (Int, Int, Int),
+  bound : (Int32, Int32, Int32),
   value : @canonical.CanonicalValue,
 ) -> Unit raise {
   let writer = @encode.measuring_writer(1000000, 100000, 100)
@@ -160,7 +160,7 @@ fn assert_compilation_shape_covers(
   original : @canonical.CanonicalValue,
 ) -> Unit raise {
   guard shape is Some(shape) else { fail("Missing same-role codec geometry") }
-  let extent = @canonical.representation_extent(original, 100000, 100, 1000000).unwrap()
+  let extent = @canonical.representation_extent(original, 100000, 100, 1000000)
   let pending = [original]
   let mut fields = 0L
   let mut largest = 0
@@ -169,7 +169,7 @@ fn assert_compilation_shape_covers(
       @canonical.Object(_) => {
         let members = @canonical.object_fields(value).unwrap()
         fields += members.length().to_int64()
-        largest = Int::max(largest, members.length())
+        largest = Int32::max(largest, members.length())
         for (_, child) in members {
           pending.push(child)
         }

@@ -104,7 +104,7 @@ test "bound sequence limits retain tighter equal and looser authored occurrences
       )
       assert_eq(
         @capacity_sequence_limit.effective_maximum(result, scope),
-        Int::min(authored, host).to_int64(),
+        Int32::min(authored, host).to_int64(),
       )
       let index = @capacity_sequence_limit.guard_index(result, scope).unwrap()
       let occurrence = @pipeline.author_guard_at(guards, index).unwrap()

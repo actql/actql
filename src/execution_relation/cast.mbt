@@ -43,7 +43,7 @@ fn cast_number_lexeme(text : String, exponent~ : Bool) -> Bool {
 }
 
 ///|
-fn cast_text_decimal(text : String, precision : Int, scale : Int) -> Value? {
+fn cast_text_decimal(text : String, precision : Int32, scale : Int32) -> Value? {
   if !cast_number_lexeme(text, exponent=false) {
     return None
   }
@@ -93,8 +93,8 @@ fn cast_text_decimal(text : String, precision : Int, scale : Int) -> Value? {
 ///|
 fn cast_decimal_scale(
   value : @admitted.DecimalValue,
-  precision : Int,
-  scale : Int,
+  precision : Int32,
+  scale : Int32,
 ) -> Value? {
   if value.coefficient == "0" {
     return @admitted.decimal_from_coefficient("0", precision, scale).map(
@@ -126,10 +126,10 @@ fn cast_decimal_scale(
 }
 
 ///|
-let scalar_cast_work : Int = 64
+let scalar_cast_work : Int32 = 64
 
 ///|
-let scalar_cast_text_growth_bytes : Int = 64
+let scalar_cast_text_growth_bytes : Int32 = 64
 
 ///|
 /// Conversion is demanded inside the existing expression frame. Preflight
@@ -140,9 +140,9 @@ fn cast_expression_value(
   child : @lower.Expression,
   value : Value,
   budget : ControlBudget,
-  decimal_failure_null? : Bool = false,
-  number_failure_null? : Bool = false,
-  timestamp_failure_null? : Bool = false,
+  decimal_failure_null~ : Bool = false,
+  number_failure_null~ : Bool = false,
+  timestamp_failure_null~ : Bool = false,
 ) -> Result[Value, EvalIssue] {
   if decimal_failure_null &&
     !(@lower.expression_contract(expression).nullable &&
@@ -213,7 +213,7 @@ fn cast_expression_value(
                   issue: @source.NumberOutOfRange
                   | @source.NumberPrecisionLoss,
                   ..
-                }
+                },
               ) => None
               Err(issue) if number_failure_null =>
                 return Err({ kind: NumberConversion(issue.issue), expression, })

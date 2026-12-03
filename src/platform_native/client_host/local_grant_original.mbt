@@ -16,7 +16,7 @@ priv struct NativeLocalGrantOriginal {
 fn initialize_local_grant_originals(
   database : @sqlite.Database,
   adoption : Bytes,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
+  bootstrap~ : NativeClientJournalBootstrapAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for
     table in [
@@ -272,9 +272,12 @@ fn read_local_grant_original(
 fn NativeLocalHostConnection::local_grant_custody(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
-) -> Result[(Int, Int64, Map[String, (Int, Int)]), NativeClientRunJournalIssue] {
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+) -> Result[
+  (Int32, Int64, Map[String, (Int32, Int32)]),
+  NativeClientRunJournalIssue,
+] {
   let reads = operations.map(value => value.reads)
   guard scan_client_journal_value(
       self.database,
@@ -312,7 +315,7 @@ fn NativeLocalHostConnection::local_grant_custody(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let runs : Map[String, (Int, Int)] = Map([])
+  let runs : Map[String, (Int32, Int32)] = Map([])
   let mut cursor = ""
   let mut observed = 0
   let mut signing_results = 0
@@ -684,8 +687,8 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original(
 fn NativeLocalCredentialIssuerBinding::lookup_grant_original(
   self : NativeLocalCredentialIssuerBinding,
   reference : NativeLocalGrantOriginal,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeLocalGrantOriginal?, NativeClientRunJournalIssue] {
   if reference.grant is SigningGrant(_) {
     return Err(AuthorizationDenied)
@@ -732,8 +735,8 @@ fn NativeLocalHostConnection::lookup_local_grant_original_locked(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
   reference : NativeLocalGrantOriginal,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeLocalGrantOriginal?, NativeClientRunJournalIssue] {
   let request = reference.request
   let reads = operations.map(value => value.reads)
@@ -787,7 +790,7 @@ fn NativeLocalCredentialIssuerBinding::append_grant_original_locked(
   self : NativeLocalCredentialIssuerBinding,
   original : NativeLocalGrantOriginal,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
-  target? : NativeLocalPreparationOriginalTarget? = None,
+  target~ : NativeLocalPreparationOriginalTarget? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if original.grant is SigningGrant(_) {
     return Err(AuthorizationDenied)
@@ -802,7 +805,7 @@ fn NativeLocalCredentialIssuerBinding::append_owned_grant_original_locked(
   self : NativeLocalCredentialIssuerBinding,
   original : NativeLocalGrantOriginal,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
-  target? : NativeLocalPreparationOriginalTarget? = None,
+  target~ : NativeLocalPreparationOriginalTarget? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   append_local_owned_grant_original_locked(
     self.host,

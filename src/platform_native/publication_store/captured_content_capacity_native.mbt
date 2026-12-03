@@ -15,8 +15,8 @@
 /// allocator/RSS measurement or funding of the original SQLite operation.
 pub fn Store::captured_content_custody_construction_inventory(
   self : Store,
-  chunk_bytes : Int,
-  candidate? : @publication.CapturedContentReference? = None,
+  chunk_bytes : Int32,
+  candidate~ : @publication.CapturedContentReference? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   let wire = match candidate {
     None => None
@@ -32,7 +32,7 @@ pub fn Store::captured_content_custody_construction_inventory(
 /// existing generation backing.
 pub fn Store::generated_content_custody_construction_inventory(
   self : Store,
-  chunk_bytes : Int,
+  chunk_bytes : Int32,
   original : @publication.GeneratedContentReference,
 ) -> @execution.PreparationRepresentationUnits? {
   let (authority, _, _, _) = @publication.generated_content_reference_storage(
@@ -50,7 +50,7 @@ pub fn Store::generated_content_custody_construction_inventory(
 /// The same Native readback inventory, derived from the exact saved candidate.
 pub fn Store::saved_generated_content_custody_construction_inventory(
   self : Store,
-  chunk_bytes : Int,
+  chunk_bytes : Int32,
   original : @publication.StoredGeneratedContentReference,
 ) -> @execution.PreparationRepresentationUnits? {
   let (_, authority, _, _, _) = @publication.stored_generated_content_reference_storage(
@@ -69,7 +69,7 @@ pub fn Store::saved_generated_content_custody_construction_inventory(
 /// Source backing; this quotes no disk grant or execution permission.
 pub fn Store::lookup_raw_custody_construction_inventory(
   self : Store,
-  chunk_bytes : Int,
+  chunk_bytes : Int32,
   original : @publication.PublicationContract,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @publication.lookup_raw_response_content(original) is Some(_) else {
@@ -84,9 +84,9 @@ pub fn Store::lookup_raw_custody_construction_inventory(
 ///|
 fn Store::captured_payload_construction_inventory(
   self : Store,
-  chunk_bytes : Int,
+  chunk_bytes : Int32,
   wire : String?,
-  retiring? : Bool = false,
+  retiring~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
   if self.closed || self.retiring {
     return None
@@ -129,9 +129,9 @@ fn Store::captured_payload_construction_inventory(
 // not another Store policy limit; raw database readback keeps its full bound.
 fn captured_content_record_bound(
   wire : String,
-  maximum : Int,
-  retiring? : Bool = false,
-) -> Int? {
+  maximum : Int32,
+  retiring~ : Bool = false,
+) -> Int32? {
   if maximum <= 0 {
     return None
   }
@@ -171,7 +171,7 @@ pub fn CapturedContentCustody::retained_inventory(
     self.generation is Some(_) &&
     @shape.map_retained_extent(
       1L,
-      self.store.active_writers.capacity().to_int64(),
+      @map_capacity.map_bucket_capacity(self.store.active_writers).to_int64(),
       self.store.active_writers.length().to_int64(),
     )
     is Some(registration) else {

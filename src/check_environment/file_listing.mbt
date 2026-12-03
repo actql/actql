@@ -113,7 +113,7 @@ fn file_listing_allowed_fields() -> Array[String] {
 
 ///|
 // The two existing file profiles share this closed capability record shape.
-fn file_version_capability_fields() -> Int {
+fn file_version_capability_fields() -> Int32 {
   2
 }
 

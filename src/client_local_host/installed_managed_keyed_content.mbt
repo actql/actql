@@ -11,15 +11,15 @@ struct ClientInstalledManagedKeyedPreparation {
   limits : @resources.LedgerLimits
   direct : ClientInstalledCaptureCapacity
   installed_contracts : ClientInstalledSequenceContracts
-  max_requests : Int
-  direct_stage : Int
-  direct_input : Int
+  max_requests : Int32
+  direct_stage : Int32
+  direct_input : Int32
   direct_transfer_bytes : Int64
   direct_execution_bytes : Int64
   fragment_selected : Bool
   ordered_selected : Bool
-  serialization_task : Int
-  serialization_step : Int
+  serialization_task : Int32
+  serialization_step : Int32
   prefix : ClientInstalledKeyedPrefixPreparation?
 }
 
@@ -43,14 +43,14 @@ pub fn prepare_installed_managed_keyed_content(
   row_limits : @row_source_host.RowKeyedLimits,
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   prefix_retained_bytes : Int64,
   prefix_execution_bytes : Int64,
 ) -> Result[
@@ -89,14 +89,14 @@ fn prepare_installed_managed_keyed_content_owned(
   row_limits : @row_source_host.RowKeyedLimits,
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   prefix_retained_bytes : Int64,
   prefix_execution_bytes : Int64,
   prefix : ClientInstalledKeyedPrefixPreparation?,
@@ -211,15 +211,14 @@ fn installed_managed_keyed_content_limits(
 pub fn installed_managed_keyed_content_requirements(
   value : ClientInstalledManagedKeyedPreparation,
 ) -> Array[Int64] {
-  let limits = value.limits
-  [
-    limits.planning_work.to_int64(),
-    limits.attempts.to_int64(),
-    limits.holdings.to_int64(),
-    limits.transfer_bytes,
-    limits.retained_bytes,
-    limits.execution_bytes,
-  ]
+  installed_effect_requirements(value.limits)
+}
+
+///|
+pub fn installed_managed_keyed_content_requirements_fixed(
+  value : ClientInstalledManagedKeyedPreparation,
+) -> FixedArray[Int64] {
+  installed_effect_requirements_fixed(value.limits)
 }
 
 ///|
@@ -268,7 +267,7 @@ struct ClientInstalledKeyedSourceRead {
 fn installed_keyed_source_request_available(
   value : ClientInstalledManagedRun,
   request : @publication_host.ClientKeyedRequest,
-  max_requests : Int,
+  max_requests : Int32,
 ) -> Result[Unit, ClientInstalledSourceReadIssue] {
   if value.keyed_reads.length() >= max_requests {
     return Err(ManagedRun(InsufficientCapacity))
@@ -647,9 +646,9 @@ pub fn retire_installed_keyed_source_read(
 
 ///|
 pub fn installed_keyed_row_limits(
-  max_page_bytes : Int,
-  max_text_bytes : Int,
-  max_work : Int,
+  max_page_bytes : Int32,
+  max_text_bytes : Int32,
+  max_work : Int32,
 ) -> @row_source_host.RowKeyedLimits {
   {
     page: {

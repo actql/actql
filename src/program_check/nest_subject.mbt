@@ -1,11 +1,12 @@
 ///|
 /// Distinct measurement sites in the canonical nest expansion.
+#derive(Eq)
 pub(all) enum NestResourceScope {
   ChildItems
   EmptyItems
   GroupedBytes
   AttachedBytes
-} derive(Eq)
+}
 
 ///|
 /// An authored nest occurrence, not an internal generated group occurrence.
@@ -19,7 +20,7 @@ pub struct NestResourceSource {
 fn unit_nest_resource_source(
   unit : BuiltUnit,
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
 ) -> NestResourceSource? {
   guard unit_operation_source(unit, pipeline, step) is Some(operation) &&
     @pipeline.step_at(pipeline, step) is Some(checked) &&
@@ -36,8 +37,8 @@ fn unit_nest_resource_source(
 ///|
 pub fn unit_nest_resource_source_at(
   program : CheckedProgram,
-  stage : Int,
-  step : Int,
+  stage : Int32,
+  step : Int32,
 ) -> NestResourceSource? {
   program.units
   .get(stage)
@@ -48,7 +49,7 @@ pub fn unit_nest_resource_source_at(
 pub fn nest_resource_subject(
   source : NestResourceSource,
   scope : NestResourceScope,
-  max_work : Int,
+  max_work : Int32,
 ) -> String raise UnitBuildFailure {
   let budget = IdentityBudget::{ work: max_work, bytes: 0, nodes: 0, depth: 0, }
   nest_resource_subject_with_budget(source, scope, budget)

@@ -1,7 +1,7 @@
 ///|
 fn template_fixture(
-  unused? : Bool = false,
-  expression? : String = "id + $n",
+  unused~ : Bool = false,
+  expression~ : String = "id + $n",
 ) -> (
   @syntax.Program,
   @program_check.CheckEnvironment,
@@ -47,7 +47,7 @@ test "template declaration preparation retains unbound whole Program reference a
   )
   let prepared = @program_check.prepare_template_declarations(
     program, environment, limits,
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       @program_check.template_declarations_program(prepared),
@@ -105,20 +105,32 @@ test "template declaration preparation retains unbound whole Program reference a
   assert_true(bytes >= 0 && nodes >= 0)
   let exact = { ..limits, compilation: { ..limits.compilation, work, }, }
   assert_true(
-    @program_check.prepare_template_declarations(program, environment, exact)
+    (Ok(
+      @program_check.prepare_template_declarations(program, environment, exact),
+    ) catch {
+      issue => Err(issue)
+    })
     is Ok(_),
   )
   assert_true(
-    @program_check.prepare_template_declarations(program, environment, {
-      ..exact,
-      compilation: { ..exact.compilation, work: work - 1, },
+    (Ok(
+      @program_check.prepare_template_declarations(program, environment, {
+        ..exact,
+        compilation: { ..exact.compilation, work: work - 1, },
+      }),
+    ) catch {
+      issue => Err(issue)
     })
     is Err(_),
   )
   assert_true(
-    @program_check.prepare_template_declarations(program, environment, {
-      ..limits,
-      compilation: { ..limits.compilation, work: 0, },
+    (Ok(
+      @program_check.prepare_template_declarations(program, environment, {
+        ..limits,
+        compilation: { ..limits.compilation, work: 0, },
+      }),
+    ) catch {
+      issue => Err(issue)
     })
     is Err(_),
   )
@@ -131,9 +143,11 @@ test "template declaration preparation finds unused declarations without executi
     @program_check.check_parsed(program, environment, None, limits)
     is NeedsInputs(_),
   )
-  guard @program_check.prepare_template_declarations(
-      program, environment, limits,
-    )
+  guard (Ok(
+      @program_check.prepare_template_declarations(program, environment, limits),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Source(Identity(References(Usage(UnusedParameter(declaration)))))) else {
     fail("Expected the original unused declaration owner before value binding")
   }
@@ -155,12 +169,20 @@ test "template declaration preparation does not skip later invalid expressions b
     expression="id + missing",
   )
   assert_true(
-    @program_check.prepare_template_declarations(program, environment, limits)
+    (Ok(
+      @program_check.prepare_template_declarations(program, environment, limits),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Source(SourceView(Program(Program(Pipeline(0, _)))))),
   )
   let (program, environment, limits) = template_fixture(expression="id + true")
   assert_true(
-    @program_check.prepare_template_declarations(program, environment, limits)
+    (Ok(
+      @program_check.prepare_template_declarations(program, environment, limits),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Source(SourceView(Program(Program(Pipeline(0, _)))))),
   )
 }

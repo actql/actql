@@ -1,15 +1,15 @@
 ///|
 fn contract_capacity_start(
-  calls : Ref[Int],
-  attempts : Int,
+  calls : Ref[Int32],
+  attempts : Int32,
   wire_bytes : Int64,
-  limits? : Limits = standard_limits(),
-  asynchronous? : Bool = false,
-  rows? : String = "[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"hello\"}]",
-  strict? : Bool = false,
-  token_reservation? : Int64 = 128L,
-  duration_ms? : Int64 = 1000L,
-  environment_wire? : String = infer_fixture_environment,
+  limits~ : Limits = standard_limits(),
+  asynchronous~ : Bool = false,
+  rows~ : String = "[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"hello\"}]",
+  strict~ : Bool = false,
+  token_reservation~ : Int64 = 128L,
+  duration_ms~ : Int64 = 1000L,
+  environment_wire~ : String = infer_fixture_environment,
 ) -> Execution {
   let source = infer_fixture_program.replace(
     old="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"}]",

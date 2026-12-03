@@ -2,38 +2,43 @@
 /// The selected physical route is distinct from the authored row policy.
 /// A collection route cannot implement ordered halt by relying on a batch
 /// response, even if that response preserves its input order.
+#derive(Debug, Eq)
 pub(all) enum EffectApplyRoute {
   SingleSerial
   CollectionContinue
-} derive(Debug, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum EffectMutationAtomicity {
   PerItem
   ProviderBatchAtomic
   UnknownAtomicity
-} derive(Debug, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum EffectFailureGranularity {
   PerItemFailure
   WholeRequestFailure
   UnknownFailureGranularity
-} derive(Debug, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum EffectUnknownReconciliation {
   ExactReconciliation
   ManualReconciliation
   NoReconciliation
-} derive(Debug, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum EffectIdempotencySupport {
   NativeIdempotency
   EmulatedIdempotency
   UnavailableIdempotency
-} derive(Debug, Eq)
+}
 
 ///|
 pub struct EffectApplyCapabilityObservation {
@@ -48,16 +53,17 @@ pub struct EffectApplyCapabilityObservation {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum EffectApplyCapabilityIssue {
   InvalidEvidence
   InvalidCode
   InvalidLimits
   InventoryMismatch
   CapacityExceeded
-  ForeignEvidence(Int)
-  UnsupportedPolicy(Int)
-  UnknownWithoutReconciliation(Int)
-} derive(Debug)
+  ForeignEvidence(Int32)
+  UnsupportedPolicy(Int32)
+  UnknownWithoutReconciliation(Int32)
+}
 
 ///|
 /// The caller must obtain this observation from the currently registered
@@ -93,13 +99,13 @@ pub fn prepare_effect_apply_capability_observation(
 /// supplied evidence; the registered Site boundary must do that first.
 pub fn prepare_effect_apply_capability_from_codes(
   evidence_cid : String,
-  route_code : Int,
-  atomicity_code : Int,
-  failure_code : Int,
+  route_code : Int32,
+  atomicity_code : Int32,
+  failure_code : Int32,
   row_error_identity : Bool,
   request_order_preserved : Bool,
-  idempotency_code : Int,
-  reconciliation_code : Int,
+  idempotency_code : Int32,
+  reconciliation_code : Int32,
 ) -> Result[EffectApplyCapabilityObservation, EffectApplyCapabilityIssue] {
   let route = match route_code {
     0 => SingleSerial
@@ -165,8 +171,8 @@ pub fn effect_apply_capability_reconciliation_mode(
 pub fn check_effect_preview_apply_capabilities(
   preview : @publication.EffectPreviewIdentity,
   observations : Array[EffectApplyCapabilityObservation],
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[Unit, EffectApplyCapabilityIssue] {
   let count = @publication.effect_preview_member_count(preview)
   if max_members < 1 || max_members > 1000 || max_work < 1 {

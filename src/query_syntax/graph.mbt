@@ -8,11 +8,12 @@ pub(all) struct GraphQuery {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphPathMode {
   Walk
   Trail
   Acyclic
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum GraphConstraint {
@@ -25,8 +26,8 @@ pub(all) struct GraphNodePattern {
   variable : NamePart?
   label : NamePart?
   constraint : GraphConstraint?
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -38,8 +39,8 @@ pub(all) struct GraphEdgePattern {
   quantified : Bool
   min_hops : Int64
   max_hops : Int64
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -48,14 +49,14 @@ pub(all) struct GraphPattern {
   mode : GraphPathMode
   nodes : Array[GraphNodePattern]
   edges : Array[GraphEdgePattern]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
 fn QueryParser::graph_symbol(
   self : QueryParser,
-  value : Int,
+  value : Int32,
 ) -> Unit raise QueryAbort {
   let token = self.advance()
   if token.value != Symbol(value) {

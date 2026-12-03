@@ -39,7 +39,7 @@ fn program_structure_inspection_units() -> @execution.PreparationRepresentationU
 ///|
 fn program_structure_base_inventories(
   inventory : @syntax.ProgramConstructorInventory,
-  source_depth : Int,
+  source_depth : Int32,
 ) -> ProgramStructureInventories? {
   guard @syntax.program_constructor_container_extent(inventory)
     is Some(containers) &&
@@ -87,7 +87,7 @@ fn program_structure_base_inventories(
 /// This recipe does not narrow Source/parameter/step bodies to Values facts.
 fn program_structure_generic_inventories(
   inventory : @syntax.ProgramConstructorInventory,
-  source_depth : Int,
+  source_depth : Int32,
 ) -> ProgramStructureInventories? {
   guard program_structure_base_inventories(inventory, source_depth)
     is Some(base) &&

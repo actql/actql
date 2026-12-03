@@ -1,8 +1,8 @@
 ///|
 fn bounded_json_pick_fixture(
   row : String,
-  max_work? : Int = 1000,
-  max_entries? : Int = 100,
+  max_work~ : Int32 = 1000,
+  max_entries~ : Int32 = 100,
 ) -> (@bounded.Control, BoundedBindingRowsExecution) raise {
   let payload = json_pick_contract("{\"type\":\"number\",\"nullable\":false}")
   let schema = @schema.from_fields(
@@ -46,8 +46,8 @@ fn bounded_json_pick_fixture(
 
 ///|
 fn bounded_json_pick_completed_fixture(
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> (BoundedBindingRowsExecution, CompletedOutput) raise {
   let source_owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"payload\":{\"type\":\"object\",\"nullable\":true,\"fields\":{\"leaf\":{\"type\":\"number\",\"nullable\":false}}}},\"rows\":[{\"payload\":{\"leaf\":3}}]},\"as\":\"seed\"}]",

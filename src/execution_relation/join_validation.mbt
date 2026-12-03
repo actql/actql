@@ -5,7 +5,7 @@ fn[L : IndexedRows, R : IndexedRows] validate_join_obligations(
   profile : @lower.PreparedInnerJoin,
   left : L,
   right : R,
-  keys : Array[(Int, Int)],
+  keys : Array[(Int32, Int32)],
   orders : Array[Array[ColumnOrder]],
   control : ControlBudget,
   workspace : RowWorkspace,
@@ -33,9 +33,9 @@ fn[L : IndexedRows, R : IndexedRows] validate_join_obligations(
 
 ///|
 pub(all) struct FixedJoinValidationLimits {
-  max_rows : Int
-  max_work : Int
-  max_entries : Int
+  max_rows : Int32
+  max_work : Int32
+  max_entries : Int32
 }
 
 ///|
@@ -45,15 +45,15 @@ struct FixedJoinValidation {
   owner : @lower.BoundPrepared
   profile : @lower.PreparedInnerJoin
   inputs : Array[ProducerRead]
-  work : Int
-  peak : Int
+  work : Int32
+  peak : Int32
 }
 
 ///|
 priv struct FixedJoinValidationLayout {
-  left : Int
-  right : Int
-  keys : Array[(Int, Int)]
+  left : Int32
+  right : Int32
+  keys : Array[(Int32, Int32)]
   orders : Array[Array[ColumnOrder]]
   control : ControlBudget
   workspace : RowWorkspace
@@ -101,7 +101,7 @@ fn prepare_fixed_join_validation_layout(
       return Err(RowLimit)
     }
   }
-  let resolve = fn(input : ProducerRead, field : @schema.FieldName) -> Int? {
+  let resolve = fn(input : ProducerRead, field : @schema.FieldName) -> Int32? {
     let name = @schema.reference_name(field)
     for column in 0..<@schema.field_count(input.schema) {
       let candidate = @schema.field_at(input.schema, column).unwrap().name
@@ -241,6 +241,6 @@ pub fn fixed_join_validation_matches(
 /// Physical preflight work and peak scratch slots; not a language budget credit.
 pub fn fixed_join_validation_usage(
   validation : FixedJoinValidation,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (validation.work, validation.peak)
 }

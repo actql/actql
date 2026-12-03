@@ -1,8 +1,8 @@
 ///|
 /// Canonical row-wire budgets, not allocator bytes, transport frames or RSS.
 pub(all) struct QueryRetentionLimits {
-  received_wire_bytes : Int
-  retained_wire_bytes : Int
+  received_wire_bytes : Int32
+  retained_wire_bytes : Int32
   measurement : @execution.RowWireLimits
 }
 
@@ -19,9 +19,9 @@ pub(all) enum QueryRetentionIssue {
 pub struct MeasuredQueryRows {
   scan : @execution.RowWireIdentity
   output : @execution.RowWireIdentity
-  received_bytes : Int
-  retained_bytes : Int
-  measured_nodes : Int
+  received_bytes : Int32
+  retained_bytes : Int32
+  measured_nodes : Int32
 }
 
 ///|

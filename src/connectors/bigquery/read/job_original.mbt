@@ -1,20 +1,21 @@
 ///|
 pub(all) struct JobRecordLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_job_bytes : Int
-  max_material_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_job_bytes : Int32
+  max_material_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum JobRecordIssue {
   InvalidLimits
   Limit
   InvalidRecord
   Closed
   NotOriginalSubmit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Closed DATA only. It cannot restore a JobRead, original Run or permission.

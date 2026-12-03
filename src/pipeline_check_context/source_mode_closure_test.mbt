@@ -1,23 +1,32 @@
 ///|
 test "source mode support binds the selected keyed request and aggregate budget" {
   let index = join_resolution_fixture()
-  let identity = expression_closure_identity(
-    operation_requirements_expressions(operation_resolution_requirements(index)),
+  let identity = @pipeline_check_context.expression_closure_identity(
+    @pipeline_check_context.operation_requirements_expressions(
+      @pipeline_check_context.operation_resolution_requirements(index),
+    ),
   )
-  let limits : IncomingLimits = {
+  let limits : @pipeline_check_context.IncomingLimits = {
     max_work: 10000000,
     max_name_units: 10000,
     max_requirements: 1000,
   }
-  let owner = link_resolved_program_incoming(
+  let owner = @pipeline_check_context.link_resolved_program_incoming(
     index,
-    collect_program_incoming(identity, limits).unwrap(),
+    @pipeline_check_context.collect_program_incoming(identity, limits).unwrap(),
     limits,
   ).unwrap()
-  let closed = close_program_source_modes(owner, 10000000, 1).unwrap()
-  assert_true(physical_equal(source_mode_closure_owner(closed), owner))
-  assert_eq(source_mode_closure_count(closed), 1)
-  let check = source_mode_closure_at(closed, 0).unwrap()
+  let closed = @pipeline_check_context.close_program_source_modes(
+    owner, 10000000, 1,
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.source_mode_closure_owner(closed),
+      owner,
+    ),
+  )
+  assert_eq(@pipeline_check_context.source_mode_closure_count(closed), 1)
+  let check = @pipeline_check_context.source_mode_closure_at(closed, 0).unwrap()
   assert_eq((check.stage, check.input), (0, 0))
   guard check.request is @sourceviews.Keyed(mode, request) else {
     fail("must retain keyed request, not replace it with a direct scan")
@@ -34,23 +43,38 @@ test "source mode support binds the selected keyed request and aggregate budget"
       ),
     ),
   )
-  assert_true(source_mode_closure_at(closed, 1) is None)
-  let work = source_mode_closure_work(closed)
-  assert_true(close_program_source_modes(owner, work, 1) is Ok(_))
+  assert_true(@pipeline_check_context.source_mode_closure_at(closed, 1) is None)
+  let work = @pipeline_check_context.source_mode_closure_work(closed)
   assert_true(
-    close_program_source_modes(owner, work - 1, 1) is Err(BudgetExceeded),
+    @pipeline_check_context.close_program_source_modes(owner, work, 1) is Ok(_),
   )
-  assert_true(close_program_source_modes(owner, work, 0) is Err(BudgetExceeded))
-  assert_true(close_program_source_modes(owner, -1, 1) is Err(InvalidLimits))
+  assert_true(
+    @pipeline_check_context.close_program_source_modes(owner, work - 1, 1)
+    is Err(BudgetExceeded),
+  )
+  assert_true(
+    @pipeline_check_context.close_program_source_modes(owner, work, 0)
+    is Err(BudgetExceeded),
+  )
+  assert_true(
+    @pipeline_check_context.close_program_source_modes(owner, -1, 1)
+    is Err(InvalidLimits),
+  )
 }
 
 ///|
 test "Local-only staged closure has no fabricated acquisition check" {
   let owner = staged_closure_fixture()
-  let closed = close_program_source_modes(owner, 10000000, 0).unwrap()
-  assert_eq(source_mode_closure_count(closed), 0)
+  let closed = @pipeline_check_context.close_program_source_modes(
+    owner, 10000000, 0,
+  ).unwrap()
+  assert_eq(@pipeline_check_context.source_mode_closure_count(closed), 0)
   assert_true(
-    close_program_source_modes(owner, source_mode_closure_work(closed), 0)
+    @pipeline_check_context.close_program_source_modes(
+      owner,
+      @pipeline_check_context.source_mode_closure_work(closed),
+      0,
+    )
     is Ok(_),
   )
 }

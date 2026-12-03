@@ -1,7 +1,7 @@
 ///|
 // Static authored constructor inputs from the existing declared-project keyed
 // graph fixture. No rows, answers, live installation, Run or Ledger is loaded.
-extern "js" fn deferred_keyed_model_input(index : Int) -> String =
+extern "js" fn deferred_keyed_model_input(index : Int32) -> String =
   #|(index) => { const fs = process.getBuiltinModule('node:fs'); const data = JSON.parse(fs.readFileSync(process.cwd() + '/src/connectors_builtin_node/fixtures/readme-deferred-keyed-input.json', 'utf8')); return [data.environmentWire, data.publicationWire, data.source, data.task, JSON.parse(data.environmentWire).evidence_bundle_cid][index]; }
 
 ///|
@@ -10,7 +10,11 @@ extern "js" fn deferred_keyed_model_input(index : Int) -> String =
 extern "js" fn deferred_keyed_missing_edge(
   graph : @strategy.CheckedDAG,
 ) -> @strategy.CheckedDAG =
-  #|(graph) => ({...graph, data: graph.data.slice(1)})
+  #|(graph) => {
+  #|  const {buf, len} = graph.data;
+  #|  const remaining = buf.slice(1, len);
+  #|  return {...graph, data: new graph.data.constructor(remaining, remaining.length)};
+  #|}
 
 ///|
 extern "js" fn deferred_keyed_foreign_program(
@@ -331,7 +335,7 @@ test "Static explanation Source rows retain the exact consuming ports of one Eff
 extern "js" fn static_explanation_stage_transfers_match(
   plan_wire : String,
   context_wire : String,
-  imports : FixedArray[Int],
+  imports : FixedArray[Int32],
 ) -> Bool =
   #|(planWire, contextWire, imports) => {
   #|  const steps = JSON.parse(planWire).computation.plan_view.logical_map.steps;
@@ -361,7 +365,7 @@ test "Static explanation retains original Result transfers into the README joins
   let graph = @strategy.checked_effect_computation_graph(
     @publication_host.prepared_client_effect_computation_graph(owner),
   )
-  let imports : Array[Int] = []
+  let imports : Array[Int32] = []
   for i in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, i).unwrap()
     let prior = @strategy.graph_task_unit_index(graph, edge.producer).unwrap()
@@ -758,9 +762,8 @@ test "Portable narrative renders the original deal-review Facts and Context in b
 
 ///|
 // Inspect the original exported Array representation without a conversion.
-#warnings("-deprecated")
 extern "js" fn direct_source_coordinates_js_arrays(
-  coordinates : Array[Array[Int]],
+  coordinates : FixedArray[FixedArray[Int32]],
 ) -> Bool =
   #|(coordinates) => Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every((row, slot) => Array.isArray(row) && row.length === 4 && row[2] === slot && row.every(Number.isSafeInteger))
 
@@ -769,5 +772,6 @@ test "Effect Direct source coordinate bridge emits real JavaScript arrays" {
   let (prepared, _, _) = deferred_keyed_model_fixture()
   let coordinates = client_program_effect_direct_source_coordinates(prepared).unwrap()
   assert_true(direct_source_coordinates_js_arrays(coordinates))
-  assert_eq(coordinates, [[0, 0, 0, 0], [1, 0, 1, 1]])
+  let expected : FixedArray[FixedArray[Int32]] = [[0, 0, 0, 0], [1, 0, 1, 1]]
+  assert_eq(coordinates, expected)
 }

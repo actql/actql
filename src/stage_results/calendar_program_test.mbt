@@ -19,17 +19,18 @@ test "Calendar profile survives Stage preparation and imported producer ownershi
     #|{"version":"actql/0.1","id":"calendar","stages":[{"id":"first","inputs":{},"steps":[{"calendar_series":{"start":"2000-01-01T00:00:00.000Z","end":"2000-01-02T00:00:00.000Z","unit":"day","timezone":"UTC"},"as":"grid"}],"results":{"out":{"from":"grid","fields":["start","end"]}}},{"id":"second","inputs":{"rows":{"result":{"stage":"first","result":"out"}}},"steps":[{"calendar_bucket":{"time":"start","into":"bucket","unit":"month","timezone":"UTC"},"as":"buckets"}],"results":{"out":{"from":"buckets","fields":["start","bucket"]}}}],"results":{"out":{"from":{"stage":"second","result":"out"}}}}
   let source = local_program_parse(text)
   assert_true(
-    prepare_local_program(source, local_program_limits()) is Err(Pipeline(0, _)),
+    @stage_results.prepare_local_program(source, local_program_limits())
+    is Err(Pipeline(0, _)),
   )
-  let (wiring, used) = prepare_local_program(
+  let (wiring, used) = @stage_results.prepare_local_program(
     source,
     local_program_limits(),
     calendar_profile=Some(profile),
   ).unwrap()
   for stage in 0..<2 {
-    let owner = wiring_stage_at(wiring, stage).unwrap()
+    let owner = @stage_results.wiring_stage_at(wiring, stage).unwrap()
     let pipeline = @collection.pipeline(
-      @parameters.collection(stage_port_source(owner)),
+      @parameters.collection(@stage_results.stage_port_source(owner)),
     )
     guard @pipeline.step_at(pipeline, 0).unwrap().operation
       is @pipeline.Calendar(operation) else {
@@ -37,20 +38,22 @@ test "Calendar profile survives Stage preparation and imported producer ownershi
     }
     assert_true(physical_equal(@calendar.profile(operation), profile))
     if stage == 1 {
-      let imported = import_at(
-        attached_imports(wiring_imports_at(wiring, stage).unwrap()),
+      let imported = @stage_results.import_at(
+        @stage_results.attached_imports(
+          @stage_results.wiring_imports_at(wiring, stage).unwrap(),
+        ),
         0,
       ).unwrap()
       assert_true(
         physical_equal(
-          input_stage(imported),
-          wiring_stage_at(wiring, 0).unwrap(),
+          @stage_results.input_stage(imported),
+          @stage_results.wiring_stage_at(wiring, 0).unwrap(),
         ),
       )
       assert_true(
         physical_equal(
           @pipeline.input_producer(pipeline, 0).unwrap(),
-          input_producer(imported),
+          @stage_results.input_producer(imported),
         ),
       )
     }
@@ -66,11 +69,15 @@ test "Calendar profile survives Stage preparation and imported producer ownershi
     max_stages: 2,
   }
   assert_true(
-    prepare_local_program(source, exact, calendar_profile=Some(profile))
+    @stage_results.prepare_local_program(
+      source,
+      exact,
+      calendar_profile=Some(profile),
+    )
     is Ok(_),
   )
   assert_true(
-    prepare_local_program(
+    @stage_results.prepare_local_program(
       source,
       { ..exact, max_work: exact.max_work - 1, },
       calendar_profile=Some(profile),

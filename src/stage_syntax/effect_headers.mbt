@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectHeaderIssueKind {
   InvalidLimits
   BudgetExceeded
@@ -8,7 +9,7 @@ pub(all) enum EffectHeaderIssueKind {
   InvalidSourceResult
   InvalidFailurePolicy
   InvalidMaxItems
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectHeaderIssue {
@@ -30,7 +31,7 @@ pub fn effect_header_issue_source(issue : EffectHeaderIssue) -> @wire.Cursor {
 
 ///|
 pub struct EffectHeader {
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
   kind : String
   source_result : String?
@@ -44,7 +45,7 @@ pub struct EffectHeader {
 }
 
 ///|
-pub fn effect_header_stage(value : EffectHeader) -> Int {
+pub fn effect_header_stage(value : EffectHeader) -> Int32 {
   value.stage_index
 }
 
@@ -195,16 +196,16 @@ fn header_table_write(
 pub struct EffectHeaders {
   owner : Program
   members : Array[EffectHeader]
-  work : Int
+  work : Int32
 }
 
 ///|
-pub fn effect_header_count(value : EffectHeaders) -> Int {
+pub fn effect_header_count(value : EffectHeaders) -> Int32 {
   value.members.length()
 }
 
 ///|
-pub fn effect_header_at(value : EffectHeaders, index : Int) -> EffectHeader? {
+pub fn effect_header_at(value : EffectHeaders, index : Int32) -> EffectHeader? {
   value.members.get(index)
 }
 
@@ -214,7 +215,7 @@ pub fn effect_headers_owner(value : EffectHeaders) -> Program {
 }
 
 ///|
-pub fn effect_headers_work(value : EffectHeaders) -> Int {
+pub fn effect_headers_work(value : EffectHeaders) -> Int32 {
   value.work
 }
 
@@ -225,7 +226,7 @@ priv suberror EffectHeaderStop {
 
 ///|
 priv struct HeaderBudget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -239,7 +240,7 @@ fn[T] header_fail(
 ///|
 fn header_spend(
   budget : HeaderBudget,
-  count : Int,
+  count : Int32,
   source : @wire.Cursor,
 ) -> Unit raise EffectHeaderStop {
   if count > budget.remaining {
@@ -290,7 +291,7 @@ fn header_from(
   stage : Stage,
   required : Bool,
   source : @wire.Cursor,
-  allow_table_input? : Bool = false,
+  allow_table_input~ : Bool = false,
 ) -> String? raise EffectHeaderStop {
   match @wire.lookup(body, "from") {
     None =>
@@ -492,7 +493,7 @@ fn header_selector(
 
 ///|
 fn header_member(
-  stage_index : Int,
+  stage_index : Int32,
   stage : Stage,
   effect_id : String,
   declaration : @wire.Cursor,
@@ -723,8 +724,8 @@ fn header_member(
 /// constant-sized header checks over a separately admitted source tree.
 pub fn collect_effect_headers(
   program : Program,
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[EffectHeaders, EffectHeaderIssue] {
   if max_members < 0 || max_work < 0 {
     return Err({ kind: InvalidLimits, source: program.body, })

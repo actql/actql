@@ -39,7 +39,7 @@ test('repository Git metadata preserves command failure and argument exceptions'
 });
 function fixture() {
   const names = ['a', 'b', 'c', 'unrelated', 'b/nested'];
-  const graph = {version:2, status:'success', error:null, logs:[] as string[], root:names.map((_, i) => i),
+  const graph = {version:3, target:'js', status:'success', error:null, logs:[] as string[], root:names.map((_, i) => i),
     nodes:names.map(rel => ({module:'actql/actql', version:'0.0.1', rel,
       source:{kind:'local', path:repository}})), edges:[
       {from:1, to:0, alias:'a', kinds:['source']},
@@ -80,7 +80,8 @@ test('compiler graph normalization is relocation independent and preserves every
 
 test('partial, foreign, duplicate, diagnostic and future compiler graphs cannot narrow tests', () => {
   const mutations: ((value: ReturnType<typeof fixture>['graph']) => unknown)[] = [
-    g => g.version++, g => g.root.pop(), g => g.root.push(g.root[0]),
+    g => g.version++, g => g.version--, g => g.target = 'native',
+    g => g.root.pop(), g => g.root.push(g.root[0]),
     g => g.nodes[0].source.path = '/foreign', g => g.nodes[1].rel = g.nodes[0].rel,
     g => g.logs.push('warning'), g => g.edges[0].to = 1000,
     g => g.edges[0].kinds = ['unknown-target']];
@@ -88,6 +89,32 @@ test('partial, foreign, duplicate, diagnostic and future compiler graphs cannot 
     const {graph, tree} = fixture(); mutate(graph);
     assert.throws(() => normalizeMoonGraph(graph, tree, repository));
   }
+});
+
+test('schema 3 selection includes Native-only importers of a portable change', () => {
+  const {graph, tree} = fixture();
+  const source = 'src/a/code.mbt';
+  const visited: string[] = [];
+  const plan = readMoonTestPlan([source], other, {repository,
+    git(args) {
+      if (args[0] === 'rev-parse') return hash;
+      if (args[0] === 'ls-tree') return tree.map(entry => `${entry.mode} blob ${entry.object}\t${entry.path}\0`).join('');
+      if (args.includes('--name-only')) return `${source}\0`;
+      if (args.includes('--raw')) return `:100644 100644 ${other} ${hash} M\0${source}\0`;
+      return '';
+    },
+    execute: ((command: string, args: string[]) => {
+      assert.equal(command, 'moon');
+      const target = args.at(-1)!;
+      visited.push(target);
+      const edges = target === 'native'
+        ? [...graph.edges, {from:3, to:0, alias:'nativeDependency', kinds:['source']}]
+        : graph.edges;
+      return JSON.stringify({...graph, target, edges});
+    }) as typeof execFileSync,
+  });
+  assert.deepEqual(visited, ['js', 'wasm', 'native']);
+  assert.deepEqual(plan.packages, ['src/a', 'src/b', 'src/c', 'src/unrelated']);
 });
 
 test('missing/aliased sources, unknown packages and path escapes cannot become an execution plan', () => {

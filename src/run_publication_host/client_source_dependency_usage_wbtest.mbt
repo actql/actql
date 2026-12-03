@@ -1,6 +1,6 @@
 ///|
 // Independent JSON tree observer: keys are not encoder value nodes.
-fn source_dependency_json_nodes(value : Json) -> Int {
+fn source_dependency_json_nodes(value : Json) -> Int32 {
   match value {
     Array(values) => {
       let mut total = 1

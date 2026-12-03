@@ -18,14 +18,14 @@ pub fn RunStateObservation::control_revision_and_stop(
 /// still validated and revisioned by prepare_run_state_observation.
 pub fn run_state_wire_with_control(
   state_wire : String,
-  control_revision : Int,
+  control_revision : Int32,
   cancellation_requested : Bool,
   physically_unstarted : Bool,
   pre_dispatch_failure_confirmed : Bool,
   physical_close_confirmed : Bool,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateObservationIssue] {
   guard parse_contract_wire(
       state_wire,

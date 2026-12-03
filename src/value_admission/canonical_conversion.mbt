@@ -1,24 +1,24 @@
 ///|
 priv enum CanonicalConversionFrame {
-  Visit(@identity.CanonicalValue, Int, @contract.Contract?)
+  Visit(@identity.CanonicalValue, Int32, @contract.Contract?)
   ArrayNext(
     @identity.FrozenArray[@identity.CanonicalValue],
     ArrayBuilder,
-    Int,
-    Int,
-    @contract.Contract?
+    Int32,
+    Int32,
+    @contract.Contract?,
   )
   ObjectNext(
     @identity.FrozenArray[(String, @identity.CanonicalValue)],
     ObjectBuilder,
-    Int,
-    Int,
-    @contract.Fields?
+    Int32,
+    Int32,
+    @contract.Fields?,
   )
   VectorNext(
     @identity.FrozenArray[@identity.CanonicalValue],
     VectorBuilder,
-    Int
+    Int32,
   )
   ArrayAppend(ArrayBuilder)
   ObjectAppend(ObjectBuilder, String)
@@ -31,8 +31,8 @@ priv enum CanonicalConversionFrame {
 struct CanonicalConversion {
   pending : Array[CanonicalConversionFrame]
   limits : Limits
-  mut nodes : Int
-  mut text_bytes : Int
+  mut nodes : Int32
+  mut text_bytes : Int32
   mut value : Value?
   mut failed : Bool
   mut cancelled : Bool
@@ -50,8 +50,8 @@ pub enum CanonicalConversionPoll {
 pub fn start_canonical_conversion(
   value : @identity.CanonicalValue,
   limits : Limits,
-  contract? : @contract.Contract? = None,
-  wire? : Bool = false,
+  contract~ : @contract.Contract? = None,
+  wire~ : Bool = false,
 ) -> CanonicalConversion? {
   if limits.max_nodes < 1 || limits.max_depth < 0 || limits.max_text_bytes < 0 {
     return None

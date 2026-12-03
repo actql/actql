@@ -2,8 +2,8 @@
 fn set_test_sequence(
   operation : String,
   duplicates : String,
-  left? : String = "[{\"k\":1,\"payload\":[1]},{\"k\":1,\"payload\":[1]},{\"k\":2,\"payload\":[2]},{\"k\":null,\"payload\":[]}]",
-  right? : String = "[{\"payload\":[1],\"k\":1},{\"payload\":[3],\"k\":3}]",
+  left~ : String = "[{\"k\":1,\"payload\":[1]},{\"k\":1,\"payload\":[1]},{\"k\":2,\"payload\":[2]},{\"k\":null,\"payload\":[]}]",
+  right~ : String = "[{\"payload\":[1],\"k\":1},{\"payload\":[3],\"k\":3}]",
 ) -> GeneratedSequence raise {
   let schema = "{\"k\":{\"type\":\"number\",\"nullable\":true},\"payload\":{\"type\":\"array\",\"nullable\":false,\"items\":{\"type\":\"number\",\"nullable\":false}}}"
   let owner = bound_pipeline(

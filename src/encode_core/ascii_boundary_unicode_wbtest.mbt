@@ -1,5 +1,8 @@
 ///|
-fn ascii_boundary_writer(sink : Int, bytes : Int) -> Writer raise EncodeFailure {
+fn ascii_boundary_writer(
+  sink : Int32,
+  bytes : Int32,
+) -> Writer raise EncodeFailure {
   match sink {
     0 => writer(bytes, 4, 2)
     1 => measuring_writer(bytes, 4, 2)

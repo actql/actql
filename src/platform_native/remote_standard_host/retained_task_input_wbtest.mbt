@@ -73,8 +73,8 @@ fn retained_transfer_edge() -> @publication_host.ClientRetainedInputEdge {
 ///|
 fn retained_transfer_fixture(
   committed : Bool,
-  edge? : @publication_host.ClientRetainedInputEdge? = None,
-  release? : Ref[(() -> Unit)?]? = None,
+  edge~ : @publication_host.ClientRetainedInputEdge? = None,
+  release~ : Ref[(() -> Unit)?]? = None,
 ) -> (
   @publication_host.ClientRetainedInputProducer,
   @transfer.RemoteTransferRecord,
@@ -684,7 +684,7 @@ test "owned retained input issues only its exact checked consumer dispatch" {
     grant_cid: standard_transfer_input_cid("5"),
   }
   let issue = fn(
-    task : Int,
+    task : Int32,
     selected : @publication_host.ClientValuesSiteSelection,
     current : @publication_host.ClientRetainedInputCurrent,
   ) {

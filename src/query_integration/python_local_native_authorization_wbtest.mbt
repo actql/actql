@@ -24,7 +24,7 @@ fn python_native_account(
 ///|
 fn python_native_plan(
   run_id : String,
-  declarations? : Bool = true,
+  declarations~ : Bool = true,
 ) -> (
   @local_run.LocalRunPlan,
   @local_run.LocalRunPhysicalStart,

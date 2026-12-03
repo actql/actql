@@ -17,7 +17,7 @@ test "acquired task output refuses an equal capture outside its original Run hol
         let row = b"{\"id\":3}"
         let mut offset = 0
         while offset < row.length() {
-          let count = Int::min(max_bytes, row.length() - offset)
+          let count = Int32::min(max_bytes, row.length() - offset)
           match
             emit(
               0,

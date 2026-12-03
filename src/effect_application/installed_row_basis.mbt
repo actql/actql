@@ -10,11 +10,11 @@ pub fn retained_effect_application_row_basis(
   node_id : String,
   unit_definition_cid : String,
   invocation_cid : String,
-  member_index : Int,
-  row_ordinal : Int,
+  member_index : Int32,
+  row_ordinal : Int32,
   canonical_request_cid : String,
   retention_contract_cid : String,
-  max_name_bytes : Int,
+  max_name_bytes : Int32,
 ) -> Result[(LogicalItemLocator, EffectDispatchKey, EffectLedgerBasis), Unit] {
   guard @publication.effect_preview_member_effect_id(preview, member_index)
     is Some(effect_id) &&

@@ -1,24 +1,25 @@
 ///|
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   IncompleteGraph
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// The sole admitted Graph schema uses definition-scoped typed keys.
 struct CheckedContract {
   graph : @carrier.Graph
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -35,11 +36,11 @@ pub fn cid(c : CheckedContract) -> String {
 }
 
 ///|
-pub fn bytes(c : CheckedContract) -> Int {
+pub fn bytes(c : CheckedContract) -> Int32 {
   c.bytes
 }
 
 ///|
-pub fn nodes(c : CheckedContract) -> Int {
+pub fn nodes(c : CheckedContract) -> Int32 {
   c.nodes
 }

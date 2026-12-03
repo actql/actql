@@ -4,9 +4,9 @@ pub(all) struct DuckDBComputeLimits {
   demand : @execution.FixedInputGuardMeasureLimits
   physical : @duckdb.PhysicalResultLimits
   retention : @execution.ValueLimits
-  metadata_work : Int
-  completion_entries : Int
-  completion_name_bytes : Int
+  metadata_work : Int32
+  completion_entries : Int32
+  completion_name_bytes : Int32
 }
 
 ///|
@@ -46,7 +46,7 @@ struct DuckDBComputeAttempt {
   mut measured : @execution.FixedProducerMeasuredOutput?
   mut demand : @duckdb.FixedComputeDemand?
   mut completed : Bool
-  mut completed_measurement_usage : (Int, Int, Int)?
+  mut completed_measurement_usage : (Int32, Int32, Int32)?
   mut completed_demand_usage : @duckdb.FixedComputeDemandUsage?
   // Sealed only after the trusted completion port accepts the exact rows.
   // Retention belongs to this Compute, not to its input's future availability.
@@ -70,7 +70,7 @@ pub fn start_duckdb_compute_attempt(
   generated : @execution.CompletionPreparation,
   limits : DuckDBComputeLimits,
   transport_matches : (DuckDBComputeAttempt) -> Bool,
-  retained_required? : Bool = false,
+  retained_required~ : Bool = false,
   stream_transport? : @duckdb.TransportColumnLimits,
 ) -> Result[DuckDBComputeAttempt, DuckDBComputeIssue] {
   if stream_transport is Some(bound) &&
@@ -201,7 +201,7 @@ pub fn duckdb_compute_attempt_plan(
 /// reports the actual fixed path; it does not relabel scans as evidence reuse.
 pub fn duckdb_compute_measurement_usage(
   value : DuckDBComputeAttempt,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   if value.completed_measurement_usage is Some(usage) {
     return Some(usage)
   }
@@ -270,7 +270,7 @@ pub fn begin_duckdb_compute_result(
 ///|
 pub fn receive_duckdb_compute_chunk(
   value : DuckDBComputeAttempt,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, DuckDBComputeIssue] {
   guard value.live &&

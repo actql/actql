@@ -4,16 +4,16 @@
 struct ProgramIncomingGates {
   owner : ProgramIncomingLinks
   stages : Array[Array[PreparedIncomingGate]]
-  work : Int
-  bytes : Int
-  nodes : Int
+  work : Int32
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
 pub enum ProgramIncomingGatesIssue {
   InvalidLimits
   BudgetExceeded
-  Gate(Int, IncomingGateIssue)
+  Gate(Int32, IncomingGateIssue)
 }
 
 ///|
@@ -76,28 +76,28 @@ pub fn program_incoming_gates_owner(
 ///|
 pub fn program_incoming_gates_usage(
   v : ProgramIncomingGates,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (v.work, v.bytes, v.nodes)
 }
 
 ///|
-pub fn program_incoming_gates_stage_count(v : ProgramIncomingGates) -> Int {
+pub fn program_incoming_gates_stage_count(v : ProgramIncomingGates) -> Int32 {
   v.stages.length()
 }
 
 ///|
 pub fn program_incoming_gates_count(
   v : ProgramIncomingGates,
-  stage : Int,
-) -> Int? {
+  stage : Int32,
+) -> Int32? {
   v.stages.get(stage).map(gates => gates.length())
 }
 
 ///|
 pub fn program_incoming_gates_at(
   v : ProgramIncomingGates,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> PreparedIncomingGate? {
   match v.stages.get(stage) {
     None => None

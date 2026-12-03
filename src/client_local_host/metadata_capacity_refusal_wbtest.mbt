@@ -1,7 +1,7 @@
 ///|
 fn metadata_capacity_prepared(
   query : String,
-  max_rows : Int,
+  max_rows : Int32,
 ) -> @publication_host.PreparedClientProgram raise {
   let assets = @publication_host.client_local_product_assets()
   guard @json.parse(assets.environment) is Object(fields) &&
@@ -32,9 +32,9 @@ fn metadata_capacity_prepared(
 
 ///|
 fn metadata_capacity_array_prepared(
-  max_rows : Int,
-  items? : Int64? = None,
-  outer? : Bool = false,
+  max_rows : Int32,
+  items~ : Int64? = None,
+  outer~ : Bool = false,
 ) -> @publication_host.PreparedClientProgram raise {
   let assets = @publication_host.client_local_product_assets()
   guard @json.parse(assets.environment) is Object(fields) &&

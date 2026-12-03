@@ -43,8 +43,8 @@ let task_completion_fixture_program : String =
 
 ///|
 fn task_completion_fixture_graph(
-  program? : String = task_completion_fixture_program,
-  stages? : Int = 1,
+  program~ : String = task_completion_fixture_program,
+  stages~ : Int32 = 1,
 ) -> @graph.CheckedDAG raise {
   let wire =
     #|{"command_contracts":[],"connector_capabilities":[],"connector_catalogs":[],"contract_registry":[],"evidence_bundle_cid":"sha256:aa727ea3fb169143aa8b774d7ee16679166cdae133c990a128921eaad0c3d904","host_policy_profile":{"capacity":{"max_aggregate_array_items":1000,"max_artifact_bytes":1000,"max_artifact_rows":1000,"max_effect_items":1000,"max_graph_input_edges":1000,"max_graph_input_nodes":1000,"max_graph_output_rows":1000,"max_graph_paths":1000,"max_infer_items":1000,"max_model_input_tokens_per_item":1000,"max_model_request_bytes_per_item":1000,"max_model_total_duration_ms":1000,"max_nested_value_bytes":1000,"max_nested_value_depth":1000,"max_relation_output_rows":1000,"max_temporal_matches_per_key":1000,"max_temporal_output_rows":1000,"version":"actql-capacity-host-policy/0.1"}},"mapping_contracts":[],"model_task_contracts":[],"schema_snapshots":[],"source_views":[],"version":"actql-check-environment/0.1"}
@@ -147,7 +147,7 @@ fn task_completion_fixture_output(
 fn task_completion_fixture_sequence(
   load : TaskCompletionFixtureRequire,
   graph : @graph.CheckedDAG,
-  task : Int,
+  task : Int32,
   inputs : Array[@execution.ProducerRead],
   targets : Array[@pipeline.Target],
 ) -> @execution.CompletedSequence raise {
@@ -753,7 +753,7 @@ test "paused dependency rejects the different raw Input of its computed producer
   // kind. The read visits only future independently stoppable coordinates.
   let read_work = 1 + 4 + 3 * 4 + 3 + 3
   let generation = captured_dag_generation(run)
-  let targets : Array[(Int, Int)] = []
+  let targets : Array[(Int32, Int32)] = []
   let visit = (next, target) => {
     targets.push((next, target))
     true
@@ -932,7 +932,7 @@ test "paused dependency rejects the different raw Input of its computed producer
     captured_paused_next_sample_input(run, hooks, 4, generation, 0, 1)
     is Err(InputWorkLimit),
   )
-  let observed : Array[(Int, Int, Int, Int, Int, Int)] = []
+  let observed : Array[(Int32, Int32, Int32, Int32, Int32, Int32)] = []
   let before_batch = @resources.ledger_usage(ledger)
   let funded = Ref(true)
   let collect_input = (ordinal, edge : @graph.DataEdge, start, made, attempt) => {
@@ -1219,7 +1219,7 @@ test "paused dependency rejects the different raw Input of its computed producer
     workspace_slots: 2048,
     workspace_bytes: 131072L,
   }
-  let saved_attempts : Array[(Int, Int, Int)] = []
+  let saved_attempts : Array[(Int32, Int32, Int32)] = []
   let bodies : Array[String] = []
   let escaped : Ref[(() -> Bool)?] = Ref(None)
   let before_read = @resources.ledger_usage(receiving)

@@ -13,9 +13,10 @@ struct ClientProjectConfiguration {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientProjectConfigurationIssue {
   InvalidConfiguration
-} derive(Eq, Debug)
+}
 
 ///|
 fn project_configuration_text(value : @decode.Cursor) -> String? {
@@ -176,14 +177,14 @@ pub fn ClientProjectConfiguration::mock_data_file(self : Self) -> String? {
 }
 
 ///|
-pub fn ClientProjectConfiguration::mock_answer_count(self : Self) -> Int {
+pub fn ClientProjectConfiguration::mock_answer_count(self : Self) -> Int32 {
   self.mock_answers.length()
 }
 
 ///|
 pub fn ClientProjectConfiguration::mock_answer_at(
   self : Self,
-  index : Int,
+  index : Int32,
 ) -> (String, String)? {
   if index < 0 || index >= self.mock_answers.length() {
     None

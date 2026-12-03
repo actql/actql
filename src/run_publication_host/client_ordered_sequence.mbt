@@ -39,16 +39,16 @@ fn client_compiler_ordered_contract(
 /// no executable-looking incomplete ordered node is emitted by the lowerer.
 priv struct ClientSequenceEmission {
   sequence : @lower.PreparedSequence
-  first : Int
-  end : Int
-  ordered : Array[(Int, @execution.OrderedParams)]
+  first : Int32
+  end : Int32
+  ordered : Array[(Int32, @execution.OrderedParams)]
 }
 
 ///|
 fn prepare_client_sequence_steps(
   sequence : @lower.PreparedSequence,
-  first : Int,
-  end : Int,
+  first : Int32,
+  end : Int32,
   physical : @execution.RegistryLimits,
 ) -> ClientSequenceEmission raise @encode.EncodeFailure {
   prepare_client_sequence_steps_owned(sequence, first, end, physical, None)
@@ -57,11 +57,11 @@ fn prepare_client_sequence_steps(
 ///|
 fn prepare_client_sequence_steps_owned(
   sequence : @lower.PreparedSequence,
-  first : Int,
-  end : Int,
+  first : Int32,
+  end : Int32,
   physical : @execution.RegistryLimits,
   compiler_contracts : ClientCompilerContracts?,
-  admit? : (@execution.RegistryLimits) -> @execution.RegisteredOrderedContract? = client_compiler_ordered_contract,
+  admit~ : (@execution.RegistryLimits) -> @execution.RegisteredOrderedContract? = client_compiler_ordered_contract,
 ) -> ClientSequenceEmission raise @encode.EncodeFailure {
   if first < 0 || end < first || end > @lower.sequence_count(sequence) {
     raise @encode.InvalidStructure
@@ -117,8 +117,8 @@ fn emit_prepared_client_sequence_steps(
 ///|
 fn emit_prepared_client_sequence_range(
   input : ClientSequenceEmission,
-  first : Int,
-  end : Int,
+  first : Int32,
+  end : Int32,
   out : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   if first < input.first || end < first || end > input.end {
@@ -143,11 +143,11 @@ fn emit_prepared_client_sequence_range(
 ///|
 fn emit_client_sequence_steps(
   sequence : @lower.PreparedSequence,
-  first : Int,
-  end : Int,
+  first : Int32,
+  end : Int32,
   physical : @execution.RegistryLimits,
   out : @encode.Writer,
-  compiler_contracts? : ClientCompilerContracts? = None,
+  compiler_contracts~ : ClientCompilerContracts? = None,
 ) -> Unit raise @encode.EncodeFailure {
   emit_prepared_client_sequence_steps(
     prepare_client_sequence_steps_owned(
