@@ -284,7 +284,7 @@ test('aggregate requires focused success and legitimate explicit skips, bound to
 test('full success checkpoint accepts focused-only job skipped but requires every full family', async () => {
   const fullJobs = fullCheckpointJobs(gateJobs.filter(name => name !== 'focused-tests'));
   assert(!fullJobs.includes('focused-tests'));
-  for (const name of ['core (js)', 'core (wasm)', ...nativeCoreCiPartitions.map(partition => `core (native ${partition})`), 'host', 'client', 'native',
+  for (const name of ['core (js)', 'core (wasm)', ...nativeCoreCiPartitions.map(partition => `core (native ${partition})`), 'host (runtime)', 'host (connectors)', 'client', 'native',
     'proof-checks', 'pipeline-differential', 'native-macos', 'workers', 'duckdb-node']) assert(fullJobs.includes(name));
   const run = {id: 101, run_attempt: 1, workflow_id: 7, path: '.github/workflows/ci.yml',
     event: 'push', head_branch: 'main', repository: {id: 12, full_name: 'actql/actql'},

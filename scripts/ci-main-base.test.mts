@@ -68,7 +68,7 @@ const clientMatrices = {
 };
 const matrixJobs = (family: string, versions: readonly string[]) => versions.map(node => `${family} (${node})`);
 const fullWorkflowJobs = ['check', 'select-targets', 'preflight', 'lint',
-  'core (js)', 'core (wasm)', 'core (native ordinary)', 'core (native scoped)', 'host', 'client', 'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-mock', 'native-cli-linux-local-installed', 'native',
+  'core (js)', 'core (wasm)', 'core (native ordinary)', 'core (native scoped)', 'host (runtime)', 'host (connectors)', 'client', 'native-cli-installed', 'native-cli-linux-local', 'native-cli-linux-local-mock', 'native-cli-linux-local-installed', 'native',
   'spec', 'proof-checks', 'pipeline-differential', 'native-macos', 'python-wheels',
   'native-separated-network (direct)', 'native-separated-network (store)', 'workers', 'connector-addition', 'duckdb-node',
   ...Object.entries(clientMatrices).flatMap(([family, versions]) => matrixJobs(family, versions))];
