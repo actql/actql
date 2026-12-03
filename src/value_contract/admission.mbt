@@ -34,18 +34,16 @@ fn required(
 }
 
 ///|
-// Recover the key's own span only on failure; successful field scans stay linear.
+// The field cursor is already admitted. Keep its path and use the key's span.
 fn field_invalid(
-  map : @decode.Cursor,
-  names : Array[String],
-  name : String,
+  child : @decode.Cursor,
   issue : ContractIssue,
+  path : Array[@source.PathSegment],
 ) -> Unit raise Abort {
-  match @decode.closed_object(map, names.filter(n => n != name)) {
-    Err(location) =>
-      raise Abort(ContractIssue(issue, path=location.path, span=location.span))
-    Ok(_) => invalid(map, issue)
-  }
+  let span = @decode.cursor_key_span(child).unwrap_or(
+    @decode.cursor_span(child),
+  )
+  raise Abort(ContractIssue(issue, path~, span~))
 }
 
 ///|
@@ -298,15 +296,19 @@ fn decode(
             for name in names {
               let child = required(children, name)
               charge_text(name, child, budget) catch {
-                Abort(ContractIssue(issue, ..)) =>
-                  field_invalid(f, names, name, issue)
+                Abort(ContractIssue(issue, path~, ..)) =>
+                  field_invalid(child, issue, path)
                 error => raise error
               }
               if !nonblank(name) ||
                 name.contains(".") ||
                 name == "__cid" ||
                 name.has_prefix("__actql_") {
-                field_invalid(f, names, name, InvalidFieldName(name))
+                field_invalid(
+                  child,
+                  InvalidFieldName(name),
+                  @decode.cursor_path(child),
+                )
               }
             }
             work.push(BuildObject(nullable, names, name_budget - budget.text))

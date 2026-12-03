@@ -233,15 +233,19 @@ fn parameter_decode(
             for name in names {
               let child = required(children, name)
               charge_text(name, child, budget) catch {
-                Abort(ContractIssue(issue, ..)) =>
-                  field_invalid(f, names, name, issue)
+                Abort(ContractIssue(issue, path~, ..)) =>
+                  field_invalid(child, issue, path)
                 error => raise error
               }
               if !nonblank(name) ||
                 name.contains(".") ||
                 name == "__cid" ||
                 name.has_prefix("__actql_") {
-                field_invalid(f, names, name, InvalidFieldName(name))
+                field_invalid(
+                  child,
+                  InvalidFieldName(name),
+                  @decode.cursor_path(child),
+                )
               }
             }
             budget.scheduled += names.length()

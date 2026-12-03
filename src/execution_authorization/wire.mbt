@@ -4,7 +4,7 @@ priv suberror WireStop {
 }
 
 ///|
-fn wire_path(path : Array[@source.PathSegment]) -> String {
+fn wire_path(path : FixedArray[@source.PathSegment]) -> String {
   let builder = StringBuilder()
   builder.write_string("$")
   for segment in path {
@@ -34,7 +34,10 @@ fn[T] wire_decoded(value : Result[T, @decode.Issue]) -> T raise WireStop {
 
 ///|
 fn wire_shape(cursor : @decode.Cursor) -> WireStop {
-  WireStop({ kind: InvalidShape, path: wire_path(@decode.cursor_path(cursor)), })
+  WireStop({
+    kind: InvalidShape,
+    path: wire_path(@decode.cursor_issue_path(cursor)),
+  })
 }
 
 ///|
