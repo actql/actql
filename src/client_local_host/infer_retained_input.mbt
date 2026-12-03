@@ -7,14 +7,14 @@ pub trait ClientInferRetainedRows {
 }
 
 ///|
-impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_count(
+pub impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_count(
   self,
 ) {
   self.length()
 }
 
 ///|
-impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_at(
+pub impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_at(
   self,
   index,
 ) {
@@ -22,21 +22,21 @@ impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_at(
 }
 
 ///|
-impl ClientInferRetainedRows for Array[String] with fn copy_infer_retained_rows(
+pub impl ClientInferRetainedRows for Array[String] with fn copy_infer_retained_rows(
   self,
 ) {
   self.copy()
 }
 
 ///|
-impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_count(
+pub impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_count(
   self,
 ) {
   self.length()
 }
 
 ///|
-impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_at(
+pub impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_at(
   self,
   index,
 ) {
@@ -44,7 +44,7 @@ impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_a
 }
 
 ///|
-impl ClientInferRetainedRows for FixedArray[String] with fn copy_infer_retained_rows(
+pub impl ClientInferRetainedRows for FixedArray[String] with fn copy_infer_retained_rows(
   self,
 ) {
   Array::from_fixed_array(self)
