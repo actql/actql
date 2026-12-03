@@ -3,13 +3,20 @@
 /// environment adapter supplies one already bounded canonical row at a time;
 /// it never decides field order, scalar spelling, or CSV quoting.
 struct ResultDeliverySerializer {
-  format : String
+  format : DeliverySerializationFormat
   schema : @json.CanonicalValue
   fields : Array[String]
   max_wire_bytes : Int32
   max_nodes : Int32
   max_depth : Int32
   mut state : DeliverySerializationState
+}
+
+///|
+priv enum DeliverySerializationFormat {
+  JsonDocument
+  JsonLines
+  Csv
 }
 
 ///|
@@ -240,8 +247,11 @@ pub fn prepare_result_delivery_serializer_from_view(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ResultDeliverySerializer, DeliverySerializationIssue] {
-  if !["json", "jsonl", "csv"].contains(format) {
-    return Err(DeliverySerializationUnsupportedFormat(format))
+  let format = match format {
+    "json" => JsonDocument
+    "jsonl" => JsonLines
+    "csv" => Csv
+    _ => return Err(DeliverySerializationUnsupportedFormat(format))
   }
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(DeliverySerializationInvalidLimits)
@@ -292,9 +302,9 @@ fn begin_delivery_text(
   }
   serializer.state = FirstDeliveryRow
   let text = match serializer.format {
-    "json" => "["
-    "jsonl" => ""
-    _ => {
+    JsonDocument => "["
+    JsonLines => ""
+    Csv => {
       let output = StringBuilder()
       for index, field in serializer.fields {
         if index > 0 {
@@ -434,23 +444,20 @@ fn next_delivery_text(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let output = if serializer.format == "csv" {
-    match csv_delivery_row(serializer, row) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-  } else {
-    let text = match ordered_json_delivery_row(serializer, row) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    match serializer.format {
-      "json" => separator + text
-      _ => text + "\n"
-    }
+  let output = match serializer.format {
+    Csv => csv_delivery_row(serializer, row)
+    JsonDocument =>
+      ordered_json_delivery_row(serializer, row).map(text => separator + text)
+    JsonLines =>
+      ordered_json_delivery_row(serializer, row).map(text => text + "\n")
   }
-  serializer.state = AdditionalDeliveryRow
-  Ok(output)
+  match output {
+    Ok(text) => {
+      serializer.state = AdditionalDeliveryRow
+      Ok(text)
+    }
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|
@@ -462,7 +469,10 @@ pub fn finish_result_delivery(
       serializer.state = DeliveryFinished
     BeforeDelivery | DeliveryFinished => return Err(DeliverySerializationClosed)
   }
-  Ok(if serializer.format == "json" { "]" } else { "" })
+  match serializer.format {
+    JsonDocument => Ok("]")
+    JsonLines | Csv => Ok("")
+  }
 }
 
 ///|

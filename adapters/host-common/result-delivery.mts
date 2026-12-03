@@ -708,6 +708,14 @@ export async function deliverPublishedResult(
           await readRows(row => write(asBytes(control.nextResultDeliveryRow(serializer, row))));
         } else {
           let staged: Uint8Array[] = [], stagedBytes = 0, rowUnits = 0;
+          const retain = (admitted: AdmittedRow, needed: number) => {
+            if (!Number.isSafeInteger(admitted?.units) || admitted.units < needed ||
+                !Number.isSafeInteger(admitted.window) || admitted.window < 1 ||
+                admitted.window > window!) fail('InvalidResultDeliveryWorkspace');
+            rowUnits = admitted.units;
+            window = admitted.window;
+            return rowUnits;
+          };
           const flush = async () => {
             if (stagedBytes === 0) return;
             let bytes = staged[0]!;
@@ -729,21 +737,13 @@ export async function deliverPublishedResult(
               signal?.throwIfAborted();
               if (row.length > rowUnits) {
                 await flush();
-                const admitted = workspace.row(row.length);
-                if (!Number.isSafeInteger(admitted?.units) || admitted.units < row.length ||
-                    !Number.isSafeInteger(admitted.window) || admitted.window < 1 ||
-                    admitted.window > window!) fail('InvalidResultDeliveryWorkspace');
-                rowUnits = admitted.units; window = admitted.window;
+                retain(workspace.row(row.length), row.length);
               }
               // Equal-length rows may have different node geometry. Fund the
               // SAME complete raw row before the existing JSON/canonical parse.
               // The complete-row phase retains the current staged window;
               // only the flushed physical-frame phase may shrink that window.
-              const admitted = await workspace.row(row);
-              if (!Number.isSafeInteger(admitted?.units) || admitted.units < row.length ||
-                  !Number.isSafeInteger(admitted.window) || admitted.window < 1 ||
-                  admitted.window > window!) fail('InvalidResultDeliveryWorkspace');
-              rowUnits = admitted.units; window = admitted.window;
+              retain(await workspace.row(row), row.length);
               const bytes = asBytes(control.nextResultDeliveryRow(serializer, row));
               if (bytes.byteLength > window!) {
                 await flush();
@@ -754,12 +754,7 @@ export async function deliverPublishedResult(
               }
             }, async needed => {
               await flush();
-              const admitted = workspace.row(needed);
-              if (!Number.isSafeInteger(admitted?.units) || admitted.units < needed ||
-                  !Number.isSafeInteger(admitted.window) || admitted.window < 1 ||
-                  admitted.window > window!) fail('InvalidResultDeliveryWorkspace');
-              rowUnits = admitted.units; window = admitted.window;
-              return admitted.units;
+              return retain(workspace.row(needed), needed);
             });
             await flush();
           } finally { staged = []; stagedBytes = 0; }

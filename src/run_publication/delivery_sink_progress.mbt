@@ -122,7 +122,8 @@ pub fn DeliverySinkProgress::confirm_chunk(
   .bind(pair => {
     let (bytes, next) = pair
     @sha.update(self.hash, bytes) catch {
-      _ => return Err(DeliverySinkHashFailure)
+      @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
+        return Err(DeliverySinkHashFailure)
     }
     self.confirmed_bytes += bytes.length().to_int64()
     self.state = next
@@ -159,7 +160,8 @@ pub fn DeliverySinkProgress::fail_chunk(
     }
     if confirmed_prefix_bytes > 0 {
       @sha.update(self.hash, bytes[0:confirmed_prefix_bytes].to_owned()) catch {
-        _ => return Err(DeliverySinkHashFailure)
+        @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
+          return Err(DeliverySinkHashFailure)
       }
       self.confirmed_bytes += confirmed_prefix_bytes.to_int64()
     }
@@ -227,7 +229,8 @@ pub fn DeliverySinkProgress::confirm_finished(
     FinishedSink(digest) => digest
     ReadyForFinish => {
       let digest = @sha.finish_hex(self.hash) catch {
-        _ => return Err(DeliverySinkHashFailure)
+        @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
+          return Err(DeliverySinkHashFailure)
       }
       let digest = "sha256:" + digest
       self.state = FinishedSink(digest)

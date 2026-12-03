@@ -356,7 +356,7 @@ fn[E] observe_sdk_delivery_rows(
     Ok(Some(_)) => return Err(ChangedOriginal)
   }
   let usage_wire = @utf8.decode(usage.body) catch {
-    _ => return Err(ChangedOriginal)
+    @utf8.Malformed(_) => return Err(ChangedOriginal)
   }
   let claimed = match
     @publication.prepare_delivery_grant_usage_claim(
@@ -400,7 +400,8 @@ fn local_sdk_payload_frame(
     Err(issue) => return Err(Frames(issue))
   }
   @sha.update(value.source_hash, chunk) catch {
-    _ => return Err(HashFailure)
+    @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
+      return Err(HashFailure)
   }
   Ok(rows)
 }
@@ -443,7 +444,8 @@ fn local_sdk_payload_encode(
       Err(issue) => return Err(Frames(issue))
     }
     let digest = @sha.finish_hex(value.source_hash) catch {
-      _ => return Err(HashFailure)
+      @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
+        return Err(HashFailure)
     }
     if summary.bytes.to_int64() != value.materials.read.byte_count ||
       summary.rows.to_int64() != value.materials.read.row_count ||

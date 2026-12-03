@@ -347,7 +347,7 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
         decisions: await runNativeFileCreateMockScenarios({root, launcherTimings: 'required', run: runScenarioCommand}),
       }));
       fileNamedResults = await observe('file-named-results', () => runNativeFileNamedResults({
-        root, launcherTimings: 'required', run: runScenarioCommand,
+        root, launcherTimings: 'required', run: runScenarioCommand, pairedRead: true,
       }));
       orderedFileMock = await observe('ordered-file-mutation-scenarios', async () => ({
         caseSha256: createHash('sha256').update(await readFile(new URL(

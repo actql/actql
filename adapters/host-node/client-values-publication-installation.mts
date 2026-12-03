@@ -930,7 +930,6 @@ export function bindNodeValuesPublicationInstallation(
         return undefined;
       };
       const observe = (operation: PayloadCurrent): undefined => {
-        current();
         if (installation.observePayloadCurrent(ref, delivery, payload, authorizedCurrent, fund, operation).kind
             !== 'found') throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
         io.finishReadFunding();
