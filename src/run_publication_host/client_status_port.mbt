@@ -76,13 +76,13 @@ pub(all) struct ClientStatusObservation[Evidence] {
 }
 
 ///|
-pub(all) struct ClientStatusObservationPort[Selection, Original, Evidence, Cause] {
-  authorize : async (Selection) -> Result[Unit, ClientStatusIssue[Cause]]
-  observe : async (Selection, Original, Int64) -> Result[
+pub(all) struct ClientStatusObservationPort[Original, Evidence, Cause] {
+  authorize : async () -> Result[Unit, ClientStatusIssue[Cause]]
+  observe : async (Original, Int64) -> Result[
     ClientStatusObservation[Evidence],
     ClientStatusIssue[Cause],
   ]
-  current : (Selection, Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
+  current : (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
   release : async (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
 }
 

@@ -170,19 +170,18 @@ async fn StatusContractFixture::status(
     },
   }
   let observer : ClientStatusObservationPort[
-    Unit,
     ClientSavedSubmissionSnapshot,
     Unit,
     String,
   ] = {
-    authorize: _ => {
+    authorize: () => {
       if self.authorized {
         Ok(())
       } else {
         Err(StatusAccessDenied)
       }
     },
-    observe: (_, _, _) => {
+    observe: (_, _) => {
       @async.sleep(1)
       during_observation()
       let at = "2026-10-21T00:00:02.000Z"
@@ -203,14 +202,13 @@ async fn StatusContractFixture::status(
       ).unwrap()
       Ok({ value, manifest: Some(self.manifest), evidence: (), })
     },
-    current: (_, _) => Ok(()),
+    current: _ => Ok(()),
     release: _ => {
       self.releases += 1
       Ok(())
     },
   }
   client_status_saved_run(
-    (),
     journal,
     observer,
     { read: _ => Ok(1792540802000L), },
@@ -368,9 +366,9 @@ async test "status exhausts eight stale observations without issuing a write" {
       Err(StatusJournalFailure("unexpected attempt lookup"))
     },
   }
-  let observer : ClientStatusObservationPort[Unit, Unit, Unit, String] = {
-    authorize: _ => Ok(()),
-    observe: (_, _, _) => {
+  let observer : ClientStatusObservationPort[Unit, Unit, String] = {
+    authorize: () => Ok(()),
+    observe: (_, _) => {
       @async.sleep(1)
       observations.val += 1
       if observations.val % 2 == 0 {
@@ -379,7 +377,7 @@ async test "status exhausts eight stale observations without issuing a write" {
         Ok({ value: "", manifest: None, evidence: (), })
       }
     },
-    current: (_, _) => Err(StatusObservationChanged),
+    current: _ => Err(StatusObservationChanged),
     release: _ => {
       releases.val += 1
       Ok(())
@@ -400,7 +398,6 @@ async test "status exhausts eight stale observations without issuing a write" {
     },
   }
   let result = run_client_status_operation(
-    (),
     journal,
     observer,
     { read: _ => Ok(0L), },

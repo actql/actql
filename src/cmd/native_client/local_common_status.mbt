@@ -320,15 +320,14 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     read_attempt: (_, _) => Ok(false),
   }
   let observer : @run_host.ClientStatusObservationPort[
-    LocalCommonStatusSelection,
     @run_host.ClientSavedSubmissionSnapshot,
     @local_host.NativeClientStatusEvidence,
     @local_host.NativeClientStatusCause,
   ] = {
     // Selection already authorized the original. Each physical read rechecks
     // its capture, including the read after observation or COMMIT.
-    authorize: _ => Ok(()),
-    observe: (selected, _, sample) => {
+    authorize: () => Ok(()),
+    observe: (_, sample) => {
       self.status_read_scope((host, capture) => {
         let result = try {
           if by_reference {
@@ -392,7 +391,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
       })
     },
     // read_original already checked the Store in the same returned Read.
-    current: (_, _) => Ok(()),
+    current: _ => Ok(()),
     // The command's existing cleanup owns the installed AQLP Store and its
     // descriptors. These observations hold no transaction or payload reader.
     release: _ => Ok(()),
@@ -415,7 +414,6 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     },
   }
   let completed = @run_host.client_status_saved_run(
-    selected,
     journal,
     observer,
     clock,

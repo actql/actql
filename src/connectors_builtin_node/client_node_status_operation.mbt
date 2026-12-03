@@ -174,22 +174,21 @@ pub fn client_node_status_run(
       read_attempt: (attempt, confirm) => read_attempt(attempt, confirm),
     }
     let observer : @publication_host.ClientStatusObservationPort[
-      Unit,
       @publication_host.ClientSavedSubmissionSnapshot,
       ClientNodeStatusHandle,
       ClientNodeStatusHandle,
     ] = {
-      authorize: _ => {
+      authorize: () => {
         authorize().wait() catch {
           _ => Err(@publication_host.StatusAccessDenied)
         }
       },
-      observe: (_, original, at) => {
+      observe: (original, at) => {
         observe(original, at).wait() catch {
           _ => Err(@publication_host.StatusOriginalUnavailable)
         }
       },
-      current: (_, evidence) => current(evidence),
+      current,
       release: evidence => {
         release(evidence).wait() catch {
           _ => Err(@publication_host.StatusOriginalUnavailable)
@@ -202,7 +201,6 @@ pub fn client_node_status_run(
       },
     }
     let result = @publication_host.client_status_saved_run(
-      (),
       journal,
       observer,
       clock,
@@ -343,22 +341,21 @@ pub fn client_node_request_status_run(
       read_attempt: (_, _) => Ok(false),
     }
     let observer : @publication_host.ClientStatusObservationPort[
-      Unit,
       ClientNodeRequestStatusOriginal,
       ClientNodeStatusHandle,
       ClientNodeStatusHandle,
     ] = {
-      authorize: _ => {
+      authorize: () => {
         authorize().wait() catch {
           _ => Err(@publication_host.StatusAccessDenied)
         }
       },
-      observe: (_, original, at) => {
+      observe: (original, at) => {
         observe(original.frame, at).wait() catch {
           _ => Err(@publication_host.StatusOriginalUnavailable)
         }
       },
-      current: (_, evidence) => current(evidence),
+      current,
       release: _ => Ok(()),
     }
     let clock : @publication_host.ClientStatusClock[ClientNodeStatusHandle] = {
@@ -367,7 +364,6 @@ pub fn client_node_request_status_run(
       },
     }
     let result = @publication_host.client_status_request_run(
-      (),
       journal,
       observer,
       clock,

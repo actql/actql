@@ -18,8 +18,7 @@ priv struct ClientStatusRequestUpdate[Frame] {
 /// Observe the original request Journal layout. The Common observation codec
 /// selects its public revision. The adapter compares the original complete
 /// row, allowing only these two status columns to change on acknowledgement.
-pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_run(
-  selection : Selection,
+pub async fn[Frame, Evidence, Attempt, Cause] client_status_request_run(
   journal : ClientStatusJournalPort[
     ClientStatusRequestOriginal[Frame],
     Evidence,
@@ -28,7 +27,6 @@ pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_r
     Cause,
   ],
   observer : ClientStatusObservationPort[
-    Selection,
     ClientStatusRequestOriginal[Frame],
     Evidence,
     Cause,
@@ -100,9 +98,7 @@ pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_r
   }
   match
     @async.handle_cancellation(() => {
-      run_client_status_operation(
-        selection, journal, observer, clock, storage, false, 7,
-      )
+      run_client_status_operation(journal, observer, clock, storage, false, 7)
     }) {
     Some(result) => result
     None => Err(StatusCancelled)
