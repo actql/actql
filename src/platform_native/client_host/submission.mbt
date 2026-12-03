@@ -692,6 +692,43 @@ fn NativeClientRunJournal::lookup_submitted_intent_with_operations(
   now : Double,
   operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientSubmittedIntentLookup, NativeClientRunJournalIssue] {
+  self.with_submitted_intent_lookup(
+    authority,
+    reference,
+    authority_scope_cid,
+    current_authorization,
+    now,
+    (reads, _) => {
+      self
+      .retained_submission(reference, reads~)
+      .map(record => {
+        match record {
+          Some(value) => Submitted(value)
+          None => UnresolvedSubmissionHistory
+        }
+      })
+    },
+    operations~,
+  )
+}
+
+///|
+// Authenticate lookup once. A closed operation already owns SQL access; its
+// selector owns the admission anchor. Otherwise the selector runs in the
+// checked lookup transaction, after the issuance anchor has been verified.
+fn[T] NativeClientRunJournal::with_submitted_intent_lookup(
+  self : NativeClientRunJournal,
+  authority : NativeClientEpochAuthority,
+  reference : NativeClientSubmissionReference,
+  authority_scope_cid : String,
+  current_authorization : Bool,
+  now : Double,
+  select : (NativeClientJournalReadAccess?, Bool) -> Result[
+    T,
+    NativeClientRunJournalIssue,
+  ],
+  operations~ : NativeClientJournalOperationAccess? = None,
+) -> Result[T, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -725,14 +762,7 @@ fn NativeClientRunJournal::lookup_submitted_intent_with_operations(
         return Err(issue)
       }
     }
-    return self
-      .retained_submission(reference, reads~)
-      .map(record => {
-        match record {
-          Some(value) => Submitted(value)
-          None => UnresolvedSubmissionHistory
-        }
-      })
+    return select(reads, false)
   }
   self.transaction_with_reads(
     () => {
@@ -757,14 +787,7 @@ fn NativeClientRunJournal::lookup_submitted_intent_with_operations(
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
-      self
-      .retained_submission(reference, reads~)
-      .map(record => {
-        match record {
-          Some(value) => Submitted(value)
-          None => UnresolvedSubmissionHistory
-        }
-      })
+      select(reads, true)
     },
     reads~,
   )

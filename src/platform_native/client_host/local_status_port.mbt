@@ -94,65 +94,79 @@ pub fn NativeLocalJournalCapture::read_status_original_in_original_read(
     if original.scope != authority.scope {
       return Ok(Err(@host.StatusForeignOriginal))
     }
-    match
-      host.journal.lookup_submitted_intent_with_operations(
-        host.epoch,
-        original.reference,
-        authority.scope,
-        authority.current_for(host.journal, original.request),
-        now,
-        operations=Some(operations),
-      ) {
-      Ok(Submitted(value)) if value.run_admission is Some(_) => ()
-      Ok(_) => return Ok(Err(@host.StatusOriginalUnavailable))
-      Err(issue) => return Ok(Err(native_status_journal_issue(issue)))
-    }
-    let reads = Some(operations.reads)
-    let selected_run : Ref[NativeClientRunRecord?] = Ref(None)
-    let selected = host.journal.transaction_with_reads(
-      () => {
-        if !authority.current_for(host.journal, original.request) {
-          return Err(AuthorizationDenied)
+    let selected = host.journal.with_submitted_intent_lookup(
+      host.epoch,
+      original.reference,
+      authority.scope,
+      authority.current_for(host.journal, original.request),
+      now,
+      (reads, in_transaction) => {
+        let read = fn() -> Result[
+          @host.ClientSavedSubmissionSnapshot?,
+          NativeClientRunJournalIssue,
+        ] {
+          if !authority.current_for(host.journal, original.request) {
+            return Err(AuthorizationDenied)
+          }
+          if !in_transaction {
+            match
+              client_journal_issuance_anchor(
+                host.database,
+                "client_submitted_intent_custody",
+                host.journal.max_records,
+                reads~,
+              ) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
+            }
+          }
+          if host.journal.operation_active {
+            native_timing_count(39)
+          }
+          let selected_run : Ref[NativeClientRunRecord?] = Ref(None)
+          let snapshot = match
+            host.journal.read_saved_submission_snapshot(
+              original.reference,
+              reads,
+              selected_run,
+            ) {
+            Ok(Some(value)) => value
+            Ok(None) => return Ok(None)
+            Err(issue) => return Err(issue)
+          }
+          guard @host.client_saved_submission_record(snapshot).run_admission
+            is Some(_) else {
+            return Ok(None)
+          }
+          guard selected_run.val is Some(run) &&
+            @host.client_request_identity_relation(
+              run.request,
+              original.request,
+            )
+            is @host.SameRequest &&
+            @publication.publication_contract_identity(run.definition) ==
+            @publication.publication_contract_identity(original.definition) else {
+            return Err(ForeignRun)
+          }
+          if !authority.current_for(host.journal, original.request) {
+            return Err(AuthorizationDenied)
+          }
+          Ok(Some(snapshot))
         }
-        match
-          client_journal_issuance_anchor(
-            host.database,
-            "client_submitted_intent_custody",
-            host.journal.max_records,
-            reads~,
-          ) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
+        if in_transaction {
+          read()
+        } else {
+          host.journal.transaction_with_reads(read, reads~)
         }
-        let snapshot = match
-          host.journal.read_saved_submission_snapshot(
-            original.reference,
-            reads,
-            selected_run,
-          ) {
-          Ok(Some(value)) => value
-          Ok(None) => return Err(CustodyLost)
-          Err(issue) => return Err(issue)
-        }
-        guard selected_run.val is Some(run) &&
-          @host.client_request_identity_relation(run.request, original.request)
-          is @host.SameRequest &&
-          @publication.publication_contract_identity(run.definition) ==
-          @publication.publication_contract_identity(original.definition) else {
-          return Err(ForeignRun)
-        }
-        if !authority.current_for(host.journal, original.request) {
-          return Err(AuthorizationDenied)
-        }
-        Ok(snapshot)
       },
-      reads~,
+      operations=Some(operations),
     )
     match selected {
       Err(issue) if issue.requires_transaction_reconciliation() =>
         Err(Journal(issue))
       Err(issue) => Ok(Err(native_status_journal_issue(issue)))
-      Ok(snapshot) =>
+      Ok(None) => Ok(Err(@host.StatusOriginalUnavailable))
+      Ok(Some(snapshot)) =>
         Ok(
           Ok(
             (
