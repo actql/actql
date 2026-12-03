@@ -11,7 +11,7 @@ const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {issueInstalledUnpublishedRunState, issueInstalledRunControlObservation} from '../host-common/run-state-observation.mjs';
+import {issueInstalledUnpublishedRunState} from '../host-common/run-state-observation.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {configureInferEvidence} from './infer-evaluation-evidence.mjs';
 
@@ -35,15 +35,10 @@ function accept(journal) {
   return journal.acceptDefinition(identity, {namespaceId:'namespace-a', runDefinition:definition(),
     lookupExpiresAt:'2099-01-01T00:00:00.000Z'}, moon, control).ref;
 }
-function state(frame, observedAt = at) {
-  return {...issueInstalledUnpublishedRunState(moon, {runId:'observed-run', observedAt,
+function state(observedAt = at) {
+  return issueInstalledUnpublishedRunState(moon, {runId:'observed-run', observedAt,
     resultNames:['answer'], dispatchReserved:false, preDispatchFailureConfirmed:false,
-    cancelledBeforeStart:false, observedTerminalOutcome:'none', executionUnknown:false}),
-  control:issueInstalledRunControlObservation(moon, {revision:frame.revision,
-    cancellationRequested:frame.cancellationRequested,
-    physicallyUnstarted:frame.physicalStartReserved === false,
-    preDispatchFailureConfirmed:frame.preDispatchFailureConfirmed,
-    physicalCloseConfirmed:frame.physicalCloseConfirmed})};
+    cancelledBeforeStart:false, observedTerminalOutcome:'none', executionUnknown:false});
 }
 async function fixture(t) {
   const path = await mkdtemp(join(tmpdir(), 'actql-a-state-revision-'));
@@ -55,7 +50,7 @@ async function fixture(t) {
 const frame = (journal, ref) => journal.lookupRunDefinition(ref, moon, control);
 const publish = (journal, ref, at) => {
   const original = frame(journal, ref);
-  return JSON.parse(journal.publishRunState(original, state(original, at), moon, control));
+  return JSON.parse(journal.publishRunState(original, state(at), moon, control));
 };
 
 test('accepted original Run definition is returned without a second raw admission', async t => {
@@ -291,7 +286,7 @@ test('state revision persists independently of control and unchanged rereads acr
   assert.equal(cancelled.control.revision, 1);
   assert.equal(cancelled.revision, 1);
   const current = frame(journal, ref);
-  const forgedControl = {...state(current), control:{revision:0,
+  const forgedControl = {...state(), control:{revision:0,
     cancellation_requested:false, physical_stop:'confirmed'}};
   assert.deepEqual(JSON.parse(journal.publishRunState(current, forgedControl, moon, control)), cancelled,
     'Control facts come only from the admitted same original journal row');
@@ -319,7 +314,7 @@ test('unchanged state observation reuses its admitted row without a write transa
     if (/^(BEGIN|COMMIT|ROLLBACK)/u.test(sql)) transactions.push(sql);
     return exec.call(this, sql);
   });
-  const observed = JSON.parse(journal.publishRunState(original, state(original), moon, originalControl));
+  const observed = JSON.parse(journal.publishRunState(original, state(), moon, originalControl));
   assert.equal(observed.revision, 0);
   assert.equal(admissions, before, 'the exact unchanged row keeps its typed definition');
   assert.deepEqual(transactions, [], 'an unchanged read has no durable mutation');
@@ -328,7 +323,7 @@ test('unchanged state observation reuses its admitted row without a write transa
 test('state projection reentry cannot reuse a row changed during its callback', async t => {
   const {journal, ref} = await fixture(t);
   publish(journal, ref);
-  const original = frame(journal, ref), previous = state(original);
+  const original = frame(journal, ref), previous = state();
   let changed = false;
   const reentrant = {...previous, get updated_at() {
     if (!changed) {
@@ -345,7 +340,7 @@ test('state projection reentry cannot reuse a row changed during its callback', 
 
 test('state revision rejects copied foreign stale and changed complete original row frames', async t => {
   const {path, journal, ref} = await fixture(t);
-  const original = frame(journal, ref), initial = state(original);
+  const original = frame(journal, ref), initial = state();
   assert.throws(() => journal.publishRunState({...original}, initial, moon, control),
     {code:'ForeignRunStateObservation'});
   assert.throws(() => journal.publishRunState(original, initial, moon, {...control}),
@@ -361,14 +356,14 @@ test('state revision rejects copied foreign stale and changed complete original 
     {code:'RunStateObservationChanged'});
   const beforeCancel = frame(journal, ref);
   other.requestCancellation(ref, {currentAuthorization:true, publicationCommitted:false}, moon, control);
-  assert.throws(() => journal.publishRunState(beforeCancel, state(beforeCancel), moon, control),
+  assert.throws(() => journal.publishRunState(beforeCancel, state(), moon, control),
     {code:'RunStateObservationChanged'});
   const current = frame(journal, ref);
   const writer = new DatabaseSync(join(path, 'client-requests.sqlite3'));
   t.after(() => writer.close());
   // A same-counter mutation must not bypass the complete original-row fence.
   writer.prepare('UPDATE client_requests SET lookup_expires_at = ?').run('2099-02-01T00:00:00.000Z');
-  assert.throws(() => journal.publishRunState(current, state(current), moon, control),
+  assert.throws(() => journal.publishRunState(current, state(), moon, control),
     {code:'RunStateObservationChanged'});
 });
 
@@ -388,7 +383,7 @@ test('state revision retains Unknown on COMMIT loss before or after durability',
       }
       return exec.call(this, sql);
     });
-    assert.throws(() => journal.publishRunState(original, state(original), moon, control), error => {
+    assert.throws(() => journal.publishRunState(original, state(), moon, control), error => {
       assert.equal(error.code, 'ClientRunStateObservationUnknown');
       assert.equal(error.outcome, 'unknown');
       assert.equal(error.cause.message, 'STATE_COMMIT_REPLY_LOST');
