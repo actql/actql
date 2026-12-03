@@ -114,9 +114,8 @@ test('cancel fixture publishes its state through the same original Journal frame
     },
   };
   const observe = new Function('assert', 'journal', 'moon', 'publicationControl',
-    'issueInstalledUnpublishedRunState', 'issueInstalledRunControlObservation',
-    'return function ' + text.slice(fn.start, fn.end))(assert, journal, moon, control, () => state,
-    () => assert.fail('The fixture must not repeat the Journal control issuer'));
+    'issueInstalledUnpublishedRunState',
+    'return function ' + text.slice(fn.start, fn.end))(assert, journal, moon, control, () => state);
   const actual = observe({ref: facts.ref});
   assert.equal(publishes, 1); assert.equal(actual.revision, 19);
   assert.deepEqual(actual.control, cancellation); assert.equal(Object.isFrozen(actual), true);

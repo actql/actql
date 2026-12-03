@@ -287,7 +287,6 @@ test('original failed retirement publishes only after cleanup and fences callbac
         clientRequestIntentCid: unused, clientRequestProgramCid: unused, clientRequestParametersCid: unused,
         clientRequestInputCid: unused,
         clientProgramProjectRunState: unused,
-        clientRunControlObservation: unused,
         clientProgramIssueControlledUnpublishedRunState: () => ({
           $tag: 1, _0: JSON.stringify({status: 'failed',
             terminal_error: {code: 'ACTQL_E_UNPUBLISHED_RUN', message: 'Run ended before publication'}}),

@@ -31,11 +31,6 @@ type ControlInput = Readonly<{
   revision: number; cancellationRequested: boolean; physicallyUnstarted: boolean;
   preDispatchFailureConfirmed: boolean; physicalCloseConfirmed: boolean;
 }>;
-type ControlRuntime = {
-  clientRunControlObservation(revision: number, cancellationRequested: boolean, physicallyUnstarted: boolean,
-    preDispatchFailureConfirmed: boolean, physicalCloseConfirmed: boolean): SynchronousRuntimeData;
-};
-
 export function installedRunWaitDecision(moon: WaitRuntime, state: unknown, since: number | null) {
   return moon.clientProgramRunWaitDecision(JSON.stringify(state), since !== null,
     since === null ? 0n : BigInt(since));
@@ -74,24 +69,4 @@ export function issueInstalledUnpublishedRunState(moon: UnpublishedStateRuntime,
       runId, observedAt, resultNames, dispatchReserved,
       preDispatchFailureConfirmed, cancelledBeforeStart,
       observedTerminalOutcome, executionUnknown)) as string);
-}
-
-export function issueInstalledRunControlObservation(moon: ControlRuntime, {
-  revision, cancellationRequested, physicallyUnstarted,
-  preDispatchFailureConfirmed, physicalCloseConfirmed,
-}: ControlInput): unknown {
-  try {
-    return JSON.parse(checked(moon.clientRunControlObservation(
-      revision, cancellationRequested, physicallyUnstarted,
-      preDispatchFailureConfirmed, physicalCloseConfirmed)) as string);
-  } catch (cause) {
-    // Keep the installed Host's existing failure identity while exposing the
-    // common issuer's typed reason to internal cleanup and diagnostics.
-    const failure = new Error('InvalidRunControl', {cause}) as Error & {
-      operation: 'issue_run_control_observation'; primaryFailure: unknown;
-    };
-    failure.operation = 'issue_run_control_observation';
-    failure.primaryFailure = (cause as {cause?: unknown} | undefined)?.cause ?? cause;
-    throw failure;
-  }
 }

@@ -771,25 +771,6 @@ pub fn client_program_issue_controlled_unpublished_run_state(
 }
 
 ///|
-#export_name("clientRunControlObservation")
-pub fn client_run_control_observation(
-  revision : Int32,
-  cancellation_requested : Bool,
-  physically_unstarted : Bool,
-  pre_dispatch_failure_confirmed : Bool,
-  physical_close_confirmed : Bool,
-) -> String raise ClientProgramRunStateIssue {
-  match
-    @publication.issue_run_control_observation_wire(
-      revision, cancellation_requested, physically_unstarted, pre_dispatch_failure_confirmed,
-      physical_close_confirmed,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise Projection(issue)
-  }
-}
-
-///|
 #export_name("clientProgramIssueValuesCompiledRun")
 pub fn client_program_issue_values_compiled_run(
   prepared : @publication_host.PreparedClientProgram,

@@ -305,29 +305,9 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_node_local_publication_store_matches_run(@run_publication_host.ClientLocalPublicationStoreOriginal, ClientNodeLocalJournalInstallation, @run_publication.PublicationContract, String, String, String, FixedArray[Double]) -> Bool
 
-pub fn client_node_request_status_read(ClientNodeStatusHandle, String, Int64, String?) -> Result[@run_publication_host.ClientStatusJournalRead[@run_publication_host.ClientStatusRequestOriginal[ClientNodeStatusHandle]], @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]
+pub fn client_node_request_status_run(NodeRequestStatusSource) -> @js_async.Promise[ClientNodeStatusHandle]
 
-pub fn client_node_request_status_run(() -> @js_async.Promise[Result[Unit, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]], () -> Result[@run_publication_host.ClientStatusJournalRead[@run_publication_host.ClientStatusRequestOriginal[ClientNodeStatusHandle]], @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]], (ClientNodeStatusHandle, Int64) -> @js_async.Promise[Result[@run_publication_host.ClientStatusObservation[ClientNodeStatusHandle], @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]], (ClientNodeStatusHandle) -> Result[Unit, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]], (ClientNodeStatusHandle, ClientNodeStatusHandle, Int64, String) -> Result[@run_publication_host.ClientStatusCommitObservation[ClientNodeStatusHandle, ClientNodeStatusHandle], @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]], (ClientNodeStatusHandle, ClientNodeStatusHandle, Bool, Int64, String) -> Result[Bool, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]], (Bool) -> Result[Int64, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]], (Bool, String, ClientNodeStatusHandle) -> ClientNodeStatusHandle) -> @js_async.Promise[ClientNodeStatusHandle]
-
-pub fn client_node_status_clock(Int64) -> Result[Int64, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]
-
-pub fn client_node_status_commit(Bool, @run_publication_host.ClientJournalOriginalDataStamp?, Bool, ClientNodeStatusHandle, ClientNodeStatusHandle) -> Result[@run_publication_host.ClientStatusCommitObservation[ClientNodeStatusHandle, ClientNodeStatusHandle], @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]
-
-pub fn client_node_status_match(Bool) -> Result[Bool, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]
-
-pub fn client_node_status_observation(String, @run_publication.PublicationContract?, ClientNodeStatusHandle) -> Result[@run_publication_host.ClientStatusObservation[ClientNodeStatusHandle], @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]
-
-pub fn client_node_status_problem(String, ClientNodeStatusHandle) -> Result[Unit, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]
-
-pub fn client_node_status_read(@run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientJournalOriginalDataStamp?) -> Result[@run_publication_host.ClientStatusJournalRead[@run_publication_host.ClientSavedSubmissionSnapshot], @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]
-
-pub fn client_node_status_run(() -> @js_async.Promise[Result[Unit, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]], () -> Result[@run_publication_host.ClientStatusJournalRead[@run_publication_host.ClientSavedSubmissionSnapshot], @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]], (@run_publication_host.ClientSavedSubmissionSnapshot, Int64) -> @js_async.Promise[Result[@run_publication_host.ClientStatusObservation[ClientNodeStatusHandle], @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]], (ClientNodeStatusHandle) -> Result[Unit, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]], (ClientNodeStatusHandle) -> @js_async.Promise[Result[Unit, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]], (@run_publication_host.ClientJournalPhysicalWritePlan, ClientNodeStatusHandle) -> Result[@run_publication_host.ClientStatusCommitObservation[ClientNodeStatusHandle, ClientNodeStatusHandle], @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]], (ClientNodeStatusHandle, (@run_publication_host.ClientStatusJournalRead[@run_publication_host.ClientSavedSubmissionSnapshot]) -> Bool) -> Result[Bool, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]], (Bool) -> Result[Int64, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]], (Double, Double, Double, Double) -> Bool, Bool, (Bool, String, ClientNodeStatusHandle) -> ClientNodeStatusHandle) -> @js_async.Promise[ClientNodeStatusHandle]
-
-pub fn client_node_status_same_stamp(@run_publication_host.ClientJournalOriginalDataStamp, @run_publication_host.ClientJournalOriginalDataStamp) -> Bool
-
-pub fn client_node_status_stage(@run_publication_host.ClientJournalPhysicalWritePlan, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
-
-pub fn client_node_status_unit() -> Result[Unit, @run_publication_host.ClientStatusIssue[ClientNodeStatusHandle]]
+pub fn client_node_status_run(NodeSavedStatusSource, Bool) -> @js_async.Promise[ClientNodeStatusHandle]
 
 pub fn client_node_values_ready_admission_wire(@run_publication_host.ClientSavedSubmissionSnapshot) -> Result[String, String]
 
@@ -6041,8 +6021,6 @@ pub fn client_run_cancellation_action(@run_publication.PublicationContract, Stri
 
 pub fn client_run_cancellation_confirmed(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
 
-pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
-
 pub fn client_run_physical_start_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 
 pub fn client_run_physical_start_with_cancellation_action(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool, Bool, Bool) -> Int32
@@ -8258,6 +8236,10 @@ type JsClientInferOccurrences
 type JsClientSerializationOccurrences
 
 type NativeJsonValue
+
+type NodeRequestStatusSource
+
+type NodeSavedStatusSource
 
 type OriginalCredentialAuthenticationMaterial
 
