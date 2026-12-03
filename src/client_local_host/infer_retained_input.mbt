@@ -7,32 +7,46 @@ pub trait ClientInferRetainedRows {
 }
 
 ///|
-impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_count(self) {
+impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_count(
+  self,
+) {
   self.length()
 }
 
 ///|
-impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_at(self, index) {
+impl ClientInferRetainedRows for Array[String] with fn infer_retained_row_at(
+  self,
+  index,
+) {
   self[index]
 }
 
 ///|
-impl ClientInferRetainedRows for Array[String] with fn copy_infer_retained_rows(self) {
+impl ClientInferRetainedRows for Array[String] with fn copy_infer_retained_rows(
+  self,
+) {
   self.copy()
 }
 
 ///|
-impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_count(self) {
+impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_count(
+  self,
+) {
   self.length()
 }
 
 ///|
-impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_at(self, index) {
+impl ClientInferRetainedRows for FixedArray[String] with fn infer_retained_row_at(
+  self,
+  index,
+) {
   self[index]
 }
 
 ///|
-impl ClientInferRetainedRows for FixedArray[String] with fn copy_infer_retained_rows(self) {
+impl ClientInferRetainedRows for FixedArray[String] with fn copy_infer_retained_rows(
+  self,
+) {
   Array::from_fixed_array(self)
 }
 
@@ -680,8 +694,21 @@ pub fn start_client_restored_infer_input(
   reference_issuer? : @admitted.ReferenceIssuer,
 ) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   start_client_restored_infer_input_rows(
-    prepared, task, step, installed_contracts, values_body, expected_binding, saved_binding, descriptor_wire, rows, custody_available,
-    execution, mapping, fragment_body~, ordered_body~, reference_issuer?,
+    prepared,
+    task,
+    step,
+    installed_contracts,
+    values_body,
+    expected_binding,
+    saved_binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    execution,
+    mapping,
+    fragment_body~,
+    ordered_body~,
+    reference_issuer?,
   )
 }
 
@@ -750,8 +777,17 @@ pub fn start_client_restored_composed_infer_input(
   original_read~ : ClientInferOriginalInputRead? = None,
 ) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   start_client_restored_composed_infer_input_rows(
-    occurrence, sequence, expected_binding, saved_binding, descriptor_wire, rows, custody_available,
-    execution, mapping, reference_issuer?, original_read~,
+    occurrence,
+    sequence,
+    expected_binding,
+    saved_binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    execution,
+    mapping,
+    reference_issuer?,
+    original_read~,
   )
 }
 
@@ -913,8 +949,23 @@ pub fn start_client_restored_serialized_infer_input(
   ordered_body~ : String? = None,
 ) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
   start_client_restored_serialized_infer_input_rows(
-    prepared, run, definition, plan, occurrence, generation, installed_contracts, values_body, expected_binding, saved_binding, descriptor_wire, rows, custody_available,
-    execution, mapping, fragment_body~, ordered_body~,
+    prepared,
+    run,
+    definition,
+    plan,
+    occurrence,
+    generation,
+    installed_contracts,
+    values_body,
+    expected_binding,
+    saved_binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    execution,
+    mapping,
+    fragment_body~,
+    ordered_body~,
   )
 }
 

@@ -342,10 +342,24 @@ fn prepare_program_commit_validation_funded(
   ])?,
 ) -> Result[ClientProgramValidation, ClientProgramValidationIssue] {
   prepare_program_commit_validation_observing(
-    capture, run_definition, invocation, definitions, artifacts, derivations,
-    orderings, retentions, bindings, manifest, receipt, captured_run, request,
-    attempt, index_entry, read_funding,
-    Array::length, prepare_array_program_commit_validation_plan,
+    capture,
+    run_definition,
+    invocation,
+    definitions,
+    artifacts,
+    derivations,
+    orderings,
+    retentions,
+    bindings,
+    manifest,
+    receipt,
+    captured_run,
+    request,
+    attempt,
+    index_entry,
+    read_funding,
+    Array::length,
+    prepare_array_program_commit_validation_plan,
   )
 }
 
@@ -370,10 +384,24 @@ pub fn prepare_program_commit_validation_from_fixed_arrays(
   index_entry : @publication.PublicationContract,
 ) -> Result[ClientProgramValidation, ClientProgramValidationIssue] {
   prepare_program_commit_validation_observing(
-    capture, run_definition, invocation, definitions, artifacts, derivations,
-    orderings, retentions, bindings, manifest, receipt, captured_run, request,
-    attempt, index_entry, None,
-    FixedArray::length, prepare_fixed_program_commit_validation_plan,
+    capture,
+    run_definition,
+    invocation,
+    definitions,
+    artifacts,
+    derivations,
+    orderings,
+    retentions,
+    bindings,
+    manifest,
+    receipt,
+    captured_run,
+    request,
+    attempt,
+    index_entry,
+    None,
+    FixedArray::length,
+    prepare_fixed_program_commit_validation_plan,
   )
 }
 
@@ -396,9 +424,21 @@ fn prepare_array_program_commit_validation_plan(
   issuer : @publication.CapturedRunIssuancePreparation,
 ) -> @publication.PublicationValidationPlan? {
   @publication.prepare_original_effect_free_commit_validation(
-    run_definition, invocation, definitions, artifacts, derivations, orderings,
-    retentions, bindings, manifest, receipt, captured_run, request, attempt,
-    index_entry, retained=Some(issuer),
+    run_definition,
+    invocation,
+    definitions,
+    artifacts,
+    derivations,
+    orderings,
+    retentions,
+    bindings,
+    manifest,
+    receipt,
+    captured_run,
+    request,
+    attempt,
+    index_entry,
+    retained=Some(issuer),
   )
 }
 
@@ -421,9 +461,21 @@ fn prepare_fixed_program_commit_validation_plan(
   issuer : @publication.CapturedRunIssuancePreparation,
 ) -> @publication.PublicationValidationPlan? {
   @publication.prepare_fixed_original_effect_free_commit_validation(
-    run_definition, invocation, definitions, artifacts, derivations, orderings,
-    retentions, bindings, manifest, receipt, captured_run, request, attempt,
-    index_entry, retained=Some(issuer),
+    run_definition,
+    invocation,
+    definitions,
+    artifacts,
+    derivations,
+    orderings,
+    retentions,
+    bindings,
+    manifest,
+    receipt,
+    captured_run,
+    request,
+    attempt,
+    index_entry,
+    retained=Some(issuer),
   )
 }
 
@@ -452,7 +504,12 @@ fn[R] prepare_program_commit_validation_observing(
   prepare_plan : (
     @publication.PublicationContract,
     @publication.PublicationContract,
-    R, R, R, R, R, R,
+    R,
+    R,
+    R,
+    R,
+    R,
+    R,
     @publication.PublicationContract,
     @publication.PublicationContract,
     @publication.PublicationContract,
@@ -491,20 +548,8 @@ fn[R] prepare_program_commit_validation_observing(
     return validation_failure(value, Owner(ForeignOriginal))
   }
   guard prepare_plan(
-      run_definition,
-      invocation,
-      definitions,
-      artifacts,
-      derivations,
-      orderings,
-      retentions,
-      bindings,
-      manifest,
-      receipt,
-      captured_run,
-      request,
-      attempt,
-      index_entry,
+      run_definition, invocation, definitions, artifacts, derivations, orderings,
+      retentions, bindings, manifest, receipt, captured_run, request, attempt, index_entry,
       issuer,
     )
     is Some(plan) else {

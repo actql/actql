@@ -170,8 +170,25 @@ pub fn start_original_restored_composed(
   input_body_read~ : @publication_host.ClientModelReadPreparation? = None,
 ) -> Result[Execution, Issue] {
   start_original_restored_composed_rows(
-    occurrence, plan, prefix, provider, binding, descriptor_wire, rows, custody_available,
-    saved_scope, limits, compiled, definition, consumer, read_retained_bytes, read_execution_bytes, model_retained_bytes, model_execution_bytes, reference_issuer?, input_body_read~,
+    occurrence,
+    plan,
+    prefix,
+    provider,
+    binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    saved_scope,
+    limits,
+    compiled,
+    definition,
+    consumer,
+    read_retained_bytes,
+    read_execution_bytes,
+    model_retained_bytes,
+    model_execution_bytes,
+    reference_issuer?,
+    input_body_read~,
   )
 }
 

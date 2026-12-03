@@ -93,8 +93,22 @@ pub fn start_restored_generated_input(
   ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
   start_restored_generated_input_rows(
-    prepared, run, definition, generation, plan, sequence_contracts, values, provider, expected_binding, saved_binding, descriptor_wire, rows, custody_available,
-    limits, fragment_body~, ordered_body~,
+    prepared,
+    run,
+    definition,
+    generation,
+    plan,
+    sequence_contracts,
+    values,
+    provider,
+    expected_binding,
+    saved_binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    limits,
+    fragment_body~,
+    ordered_body~,
   )
 }
 
@@ -337,8 +351,23 @@ pub fn start_restored_input(
   reference_issuer? : @admitted.ReferenceIssuer,
 ) -> Result[Execution, Issue] {
   start_restored_input_rows(
-    prepared, step, sequence_contracts, values, provider, plan, expected_binding, saved_binding, descriptor_wire, rows, custody_available,
-    limits, acquired_input~, saved_scope~, fragment_body~, ordered_body~, reference_issuer?,
+    prepared,
+    step,
+    sequence_contracts,
+    values,
+    provider,
+    plan,
+    expected_binding,
+    saved_binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    limits,
+    acquired_input~,
+    saved_scope~,
+    fragment_body~,
+    ordered_body~,
+    reference_issuer?,
   )
 }
 
@@ -445,8 +474,21 @@ pub fn start_restored_composed_input(
   original_read~ : @input.ClientInferOriginalInputRead? = None,
 ) -> Result[Execution, Issue] {
   start_restored_composed_input_rows(
-    occurrence, plan, prefix, provider, expected_binding, saved_binding, descriptor_wire, rows, custody_available,
-    limits, sources~, saved_scope~, reference_issuer?, root~, original_read~,
+    occurrence,
+    plan,
+    prefix,
+    provider,
+    expected_binding,
+    saved_binding,
+    descriptor_wire,
+    rows,
+    custody_available,
+    limits,
+    sources~,
+    saved_scope~,
+    reference_issuer?,
+    root~,
+    original_read~,
   )
 }
 

@@ -25,8 +25,7 @@ pub fn prepare_client_retained_content_output(
   available : () -> Bool,
 ) -> Result[ClientRetainedContentOutput, ClientInferRetainedInputIssue] {
   prepare_client_retained_content_output_rows(
-    generation, run, definition, store_cid, binding, descriptor_wire,
-    rows, available,
+    generation, run, definition, store_cid, binding, descriptor_wire, rows, available,
   )
 }
 

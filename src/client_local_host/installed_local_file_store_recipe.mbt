@@ -165,19 +165,27 @@ fn local_file_store_constructor_fixed_array(
 pub fn installed_local_file_store_initial_constructor_capacities() -> Array[
   @execution.ExecutionCapacity,
 ] {
-  installed_local_file_store_initial_constructor_capacities_into(local_file_store_constructor_array)
+  installed_local_file_store_initial_constructor_capacities_into(
+    local_file_store_constructor_array,
+  )
 }
 
 ///|
 pub fn installed_local_file_store_initial_constructor_capacities_fixed() -> FixedArray[
   @execution.ExecutionCapacity,
 ] {
-  installed_local_file_store_initial_constructor_capacities_into(local_file_store_constructor_fixed_array)
+  installed_local_file_store_initial_constructor_capacities_into(
+    local_file_store_constructor_fixed_array,
+  )
 }
 
 ///|
 fn[A] installed_local_file_store_initial_constructor_capacities_into(
-  project : (@execution.ExecutionCapacity, @execution.ExecutionCapacity, @execution.ExecutionCapacity) -> A,
+  project : (
+    @execution.ExecutionCapacity,
+    @execution.ExecutionCapacity,
+    @execution.ExecutionCapacity,
+  ) -> A,
 ) -> A {
   let fixed = @execution.preparation_representation_cost({
     // Proposal Array plus its two installing-code member task callbacks.
@@ -234,7 +242,10 @@ pub fn installed_local_file_store_observed_constructor_capacities(
   request_nodes : Int32,
   recovery_bytes : Int32,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
-  installed_local_file_store_observed_constructor_capacities_into(body_bytes, body_nodes, body_depth, request_bytes, request_nodes, recovery_bytes, local_file_store_constructor_array)
+  installed_local_file_store_observed_constructor_capacities_into(
+    body_bytes, body_nodes, body_depth, request_bytes, request_nodes, recovery_bytes,
+    local_file_store_constructor_array,
+  )
 }
 
 ///|
@@ -245,8 +256,14 @@ pub fn installed_local_file_store_observed_constructor_capacities_fixed(
   request_bytes : Int32,
   request_nodes : Int32,
   recovery_bytes : Int32,
-) -> Result[FixedArray[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
-  installed_local_file_store_observed_constructor_capacities_into(body_bytes, body_nodes, body_depth, request_bytes, request_nodes, recovery_bytes, local_file_store_constructor_fixed_array)
+) -> Result[
+  FixedArray[@execution.ExecutionCapacity],
+  ClientInstalledManagedRunIssue,
+] {
+  installed_local_file_store_observed_constructor_capacities_into(
+    body_bytes, body_nodes, body_depth, request_bytes, request_nodes, recovery_bytes,
+    local_file_store_constructor_fixed_array,
+  )
 }
 
 ///|
@@ -257,7 +274,11 @@ fn[A] installed_local_file_store_observed_constructor_capacities_into(
   request_bytes : Int32,
   request_nodes : Int32,
   recovery_bytes : Int32,
-  project : (@execution.ExecutionCapacity, @execution.ExecutionCapacity, @execution.ExecutionCapacity) -> A,
+  project : (
+    @execution.ExecutionCapacity,
+    @execution.ExecutionCapacity,
+    @execution.ExecutionCapacity,
+  ) -> A,
 ) -> Result[A, ClientInstalledManagedRunIssue] {
   if recovery_bytes < 1 {
     return Err(Unsupported)
@@ -346,7 +367,9 @@ pub fn installed_local_file_store_observed_recovery_capacities(
   nodes : Int32,
   depth : Int32,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
-  installed_local_file_store_observed_recovery_capacities_into(bytes, nodes, depth, local_file_store_recovery_array)
+  installed_local_file_store_observed_recovery_capacities_into(
+    bytes, nodes, depth, local_file_store_recovery_array,
+  )
 }
 
 ///|
@@ -354,8 +377,13 @@ pub fn installed_local_file_store_observed_recovery_capacities_fixed(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
-) -> Result[FixedArray[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
-  installed_local_file_store_observed_recovery_capacities_into(bytes, nodes, depth, local_file_store_recovery_fixed_array)
+) -> Result[
+  FixedArray[@execution.ExecutionCapacity],
+  ClientInstalledManagedRunIssue,
+] {
+  installed_local_file_store_observed_recovery_capacities_into(
+    bytes, nodes, depth, local_file_store_recovery_fixed_array,
+  )
 }
 
 ///|

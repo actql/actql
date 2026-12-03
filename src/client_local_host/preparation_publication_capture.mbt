@@ -53,9 +53,20 @@ pub fn prepare_program_capture(
   models : Array[@publication.RunEvidenceValue],
 ) -> Result[ClientProgramCapture, ClientClosedValuesPreparationIssue] {
   prepare_program_capture_observing(
-    value, definition, invocation, definitions, artifacts, manifest, receipt,
-    snapshots, authoring, models,
-    Array::length, Array::length, Array::at, Array::length,
+    value,
+    definition,
+    invocation,
+    definitions,
+    artifacts,
+    manifest,
+    receipt,
+    snapshots,
+    authoring,
+    models,
+    Array::length,
+    Array::length,
+    Array::at,
+    Array::length,
     prepare_program_capture_array_plan,
   )
 }
@@ -76,9 +87,20 @@ pub fn prepare_program_capture_from_fixed_arrays(
   models : FixedArray[@publication.RunEvidenceValue],
 ) -> Result[ClientProgramCapture, ClientClosedValuesPreparationIssue] {
   prepare_program_capture_observing(
-    value, definition, invocation, definitions, artifacts, manifest, receipt,
-    snapshots, authoring, models,
-    FixedArray::length, FixedArray::length, FixedArray::at, FixedArray::length,
+    value,
+    definition,
+    invocation,
+    definitions,
+    artifacts,
+    manifest,
+    receipt,
+    snapshots,
+    authoring,
+    models,
+    FixedArray::length,
+    FixedArray::length,
+    FixedArray::at,
+    FixedArray::length,
     @publication.prepare_original_effect_free_capture_plan_from_fixed_arrays,
   )
 }
@@ -148,7 +170,10 @@ fn[D, S, M] prepare_program_capture_observing(
     return Err(WrongPhase)
   }
   for index in 0..<expected {
-    if !physical_equal(snapshot_at(snapshots, index), value.completed_snapshots[index]) {
+    if !physical_equal(
+        snapshot_at(snapshots, index),
+        value.completed_snapshots[index],
+      ) {
       return Err(ForeignOriginal)
     }
   }
@@ -185,7 +210,10 @@ fn[D, S, M] prepare_program_capture_observing(
     return Err(WrongPhase)
   }
   for index in 0..<expected {
-    if !physical_equal(snapshot_at(snapshots, index), value.completed_snapshots[index]) {
+    if !physical_equal(
+        snapshot_at(snapshots, index),
+        value.completed_snapshots[index],
+      ) {
       return Err(ForeignOriginal)
     }
   }

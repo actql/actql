@@ -23,10 +23,12 @@ fn[A] prepared_installed_managed_keyed_prefix_requirements_into(
   project : (Int64, Int64) -> A,
 ) -> Result[A, ClientInstalledManagedRunIssue] {
   guard selected.prefix is Some(prefix) else { return Err(Unsupported) }
-  Ok(project(
-    @execution.execution_capacity_retained_bytes(prefix.capacity),
-    @execution.execution_capacity_execution_bytes(prefix.capacity),
-  ))
+  Ok(
+    project(
+      @execution.execution_capacity_retained_bytes(prefix.capacity),
+      @execution.execution_capacity_execution_bytes(prefix.capacity),
+    ),
+  )
 }
 
 ///|
