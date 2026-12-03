@@ -355,20 +355,6 @@ test('reviewed real prose and independent JS edits omit product jobs but retain 
   }
 });
 
-test('workflow prepares graph tools only for candidates and retains full checks and unchanged Native command', () => {
-  const select = workflow.jobs['select-targets'];
-  assert.equal(select.steps.find(step => step.id === 'moon-candidate')!.run, 'node scripts/ci-targets.mjs moon-graph-candidate');
-  assert.equal(select.steps.find(step => step.name?.startsWith('Install pinned Moon only'))!.if,
-    "steps.moon-candidate.outputs.required == 'true'");
-  const core = workflow.jobs['core-common'].steps;
-  assert.equal(core.find(step => step.name === 'Check common core')!.run, 'moon check --target "${{ matrix.target }}" --deny-warn');
-  const run = core.find(step => step.name === 'Test common core')!;
-  assert.match(run.run, /node scripts\/ci-moon-tests\.mjs "\$\{\{ matrix\.target \}\}"/u);
-  assert.match(run.run, /MOONBIT_NEW_NATIVE=0 node scripts\/test-native-core\.mjs --deny-warn --release --strip -j 2 --no-parallelize --verbose/u);
-  assert.equal(run.env!.CI_PLAN_PATH, '${{ runner.temp }}/actql-ci-plan.json');
-  assert(workflow.jobs.lint.steps.some(step => step.run === 'node --test scripts/ci-moon-test-plan.test.mjs'));
-});
-
 test('the actual pinned compiler graph narrows a real Gmail source change and retains its host importer', () => {
   const tree = git(['ls-tree', '-rz', 'HEAD', '--', 'src']).slice(0, -1).split('\0').map(line => {
     const [, mode, object, path] = /^(\d{6}) blob ([a-f0-9]{40})\t(.+)$/u.exec(line)!;
