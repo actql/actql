@@ -284,10 +284,10 @@ pub fn ${name}_dispatch(
   if (c.managed_dispatch) {
     const managedResult = `${type(c.managed_dispatch_result!)}[Int]${c.managed_dispatch_optional === true ? '?' : ''}`;
     const borrowOutputs = c.managed_dispatch_output_view === true;
+    const exportName = `#export_name("strategyModule_${name}_ManagedDispatch")\n`;
     bridge += `
 ///|
-#export_name("strategyModule_${name}_ManagedDispatch")
-pub fn ${name}_managed_dispatch(
+${borrowOutputs ? exportName : ''}pub fn ${name}_managed_dispatch(
   setup : ${host},
   completed : ${borrowOutputs ? 'FixedArray' : 'Array'}[@execution.ManagedCompletedOutput[Int]],
   output_file_bytes : Int64,
@@ -311,6 +311,18 @@ pub fn ${name}_managed_dispatch(
   }
 }
 `;
+    if (!borrowOutputs) {
+      bridge += `
+///|
+${exportName}pub fn ${name}_managed_dispatch__js(
+  setup : ${host},
+  completed : FixedArray[@execution.ManagedCompletedOutput[Int]],
+  output_file_bytes : Int64,
+) -> ${managedResult} raise NodeHostFailure {
+  ${name}_managed_dispatch(setup, Array::from_fixed_array(completed), output_file_bytes)
+}
+`;
+    }
     if (c.managed_duration) {
       bridge += `
 ///|
