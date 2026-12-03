@@ -6,6 +6,8 @@ pub(all) enum ClientStatusIssue[Cause] {
   StatusOriginalUnavailable
   StatusForeignOriginal
   StatusObservationChanged
+  // The entry exhausted its pre-write observation attempts.
+  StatusObservationUnstable
   StatusStateFailure(ClientSavedRunStateUpdateIssue)
   StatusJournalFailure(Cause)
   StatusObservationFailure(Cause)
