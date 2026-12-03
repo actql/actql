@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors/hubspot/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {runtimeIsBoxedSome, runtimeIsBoxedNone, runtimeField, runtimeUnboxedReferenceOption}
-  from '../../../host-common/compiler-binding.generated.mjs';
+import {runtimeUnboxedReferenceOption} from '../../../host-common/compiler-binding.generated.mjs';
 import {recordWriteFixture} from './hubspot-record-write.fixture.mjs';
 import type {HubSpotRecordWriteFailure} from '../site/hubspot-record-write.mjs';
 
@@ -18,12 +17,11 @@ const metadata = {results: [
 const bounds = [4096, 1000, 20, 10, 100, 1000, 4096, 10000, 4096, 1000, 20] as const;
 const value = '{"amount":"9007199254740993.0100000000"}';
 const requestId = 'original-captured-request';
-// These are qualified against the actual compiled exports. The optional
-// marker Array is boxed; the two optional String projections are unboxed.
+// The compiled marker and String projections are unboxed reference Options.
 function markerFields(request: unknown) {
-  const value = moon.hubspotRecordBatchMarkerFields(request);
-  assert.ok(runtimeIsBoxedSome(value));
-  return runtimeField(value, 0);
+  const fields = moon.hubspotRecordBatchMarkerFields(request);
+  assert.ok(Array.isArray(fields));
+  return fields;
 }
 const originalValue = (request: unknown, index: number) => runtimeUnboxedReferenceOption(
   moon.hubspotRecordBatchInputValueJson(request, index));
@@ -37,7 +35,7 @@ async function fixture(t: Parameters<typeof recordWriteFixture>[0],
       const unmarked = checked(moon.hubspotPrepareRecordBatch(catalog,
         {create: 0, update: 1, upsert: 2}[kind], {create: '', update: 'id', upsert: 'external_key'}[kind],
         [input], 100, 100, 100, 4096, 1000, 20));
-      assert.ok(runtimeIsBoxedNone(moon.hubspotRecordBatchMarkerFields(unmarked)));
+      assert.equal(moon.hubspotRecordBatchMarkerFields(unmarked), undefined);
       const marker = checked(moon.hubspotPrepareRecordRequestMarker(catalog,
         'actql_request_id', requestId, ...bounds));
       return checked(moon.hubspotPrepareMarkedRecordBatch(catalog,
