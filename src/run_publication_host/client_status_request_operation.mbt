@@ -90,7 +90,11 @@ pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_r
         return Err(StatusOriginalUnavailable)
       }
       same_frame(update.frame, successor.frame, Some(update.change)).bind(same => {
-        if same { Ok(update.wire) } else { Err(StatusOriginalUnavailable) }
+        if same {
+          Ok(update.wire)
+        } else {
+          Err(StatusOriginalUnavailable)
+        }
       })
     },
   }
