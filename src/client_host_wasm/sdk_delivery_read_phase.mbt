@@ -139,7 +139,10 @@ fn transfer_journal_physical_body_batch(
     required == received.to_int64() else {
     return Err(-41)
   }
-  let rows : Array[Result[@host.ClientJournalPhysicalRow?, Int32]] = []
+  let rows : FixedArray[Result[@host.ClientJournalPhysicalRow?, Int32]] = FixedArray::make(
+    count,
+    Ok(None),
+  )
   let mut offset = control
   for ordinal in 0..<count {
     let (_, key, cap) = keys[ordinal]
@@ -157,9 +160,15 @@ fn transfer_journal_physical_body_batch(
         return Err(-41)
       }
       match code {
-        0 => rows.push(Ok(None))
+        0 => ()
         2 | 3 if ordinal == count - 1 =>
-          rows.push(Err(if code == 3 { oversized_code(ordinal) } else { -41 }))
+          rows[ordinal] = Err(
+            if code == 3 {
+              oversized_code(ordinal)
+            } else {
+              -41
+            },
+          )
         _ => return Err(-41)
       }
     } else {
@@ -176,8 +185,8 @@ fn transfer_journal_physical_body_batch(
         return Err(-41)
       }
       let key = @utf8.decode(key) catch { _ => return Err(-41) }
-      rows.push(
-        Ok(Some({ key, revision, body: response[body_offset:end].to_owned(), })),
+      rows[ordinal] = Ok(
+        Some({ key, revision, body: response[body_offset:end].to_owned(), }),
       )
       offset = end
     }
@@ -196,7 +205,7 @@ fn read_sdk_delivery_body_bundle(
   request_bytes : Int32,
   oversized_code : (Int32) -> Int32,
   mode~ : JournalBodyRead = ExactRead,
-) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int32]], Int32] {
+) -> Result[FixedArray[Result[@host.ClientJournalPhysicalRow?, Int32]], Int32] {
   match
     read_journal_physical_body_batch(
       physical,
@@ -240,7 +249,7 @@ fn read_saved_publication_point(
 fn read_saved_publication_group(
   physical : Int32,
   keys : Array[String],
-) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int32]], Int32] {
+) -> Result[FixedArray[Result[@host.ClientJournalPhysicalRow?, Int32]], Int32] {
   @local_run.read_local_sdk_saved_publication_window(keys, batch => {
     let mut request_bytes = 0
     for target in batch.targets {
@@ -376,7 +385,7 @@ fn saved_first_payload_rows_in_write(
   payload : StoredPayloadRecord,
   predecessor : InstalledJournalRead?,
   expected : Array[(String, String, Int32)],
-) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int32]]?, Int32] {
+) -> Result[FixedArray[Result[@host.ClientJournalPhysicalRow?, Int32]]?, Int32] {
   guard predecessor is Some((reader, stamp, returned)) &&
     payload.saved_points is Some((payload_point, allocation_point)) &&
     expected

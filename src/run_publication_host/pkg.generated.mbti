@@ -434,7 +434,7 @@ pub fn check_client_infer_saved_observation_scope(ClientInferCallScope, @run_pub
 
 pub fn[Owner, Route, Configuration, ResultValue, E] check_client_journal_current(Owner, Route, (Owner, Route) -> Result[Unit, E], (Owner, Route) -> Result[Unit, E], (Owner, Route) -> Result[Configuration, E], (Owner, Route, Configuration) -> Result[ResultValue, E]) -> Result[ResultValue, E]
 
-pub fn[Store, Config, E] check_client_journal_retained_configuration(((Store, Array[ClientJournalPhysicalExactRow]) -> Result[Bool, E])?, Store, Config, Bytes?, Int32, Int32, (Config, Int32) -> (String, Bytes), (Store, Int32) -> Result[Unit, E], E) -> Result[Unit, E]
+pub fn[Store, Config, E] check_client_journal_retained_configuration(((Store, FixedArray[ClientJournalPhysicalExactRow]) -> Result[Bool, E])?, Store, Config, Bytes?, Int32, Int32, (Config, Int32) -> (String, Bytes), (Store, Int32) -> Result[Unit, E], E) -> Result[Unit, E]
 
 pub fn check_client_model_original_checked_origin(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, @run_publication.ModelOriginalResourceDocument, ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?) -> Result[Unit, ClientModelOriginalOriginIssue]
 
@@ -5417,13 +5417,13 @@ pub fn ClientJournalOriginalDataStamp::same_original_data(Self, Self) -> Bool
 pub fn ClientJournalOriginalDataStamp::same_physical_database(Self, Self) -> Bool
 
 pub(all) struct ClientJournalPhysicalBodyBatch {
-  exact : Array[ClientJournalPhysicalExactRow]
-  targets : Array[ClientJournalPhysicalBodyTarget]
+  exact : FixedArray[ClientJournalPhysicalExactRow]
+  targets : FixedArray[ClientJournalPhysicalBodyTarget]
   max_response_bytes : Int64
 }
 
 pub(all) enum ClientJournalPhysicalBodyBatchResult[E] {
-  BodyRows(Array[Result[ClientJournalPhysicalRow?, E]])
+  BodyRows(FixedArray[Result[ClientJournalPhysicalRow?, E]])
   ResponseTooSmall(Int64)
   ExactRowsChanged
   BodyWindowUnfunded
@@ -5500,7 +5500,7 @@ pub(all) struct ClientJournalPhysicalPort[Store, E] {
   observe_header : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalHeader?, E]
   read_exact_body : (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader) -> Result[ClientJournalPhysicalRow, E]
   read_body_batch : ((Store, ClientJournalPhysicalBodyBatch) -> Result[ClientJournalPhysicalBodyBatchResult[E], E])?
-  match_exact_rows : ((Store, Array[ClientJournalPhysicalExactRow]) -> Result[Bool, E])?
+  match_exact_rows : ((Store, FixedArray[ClientJournalPhysicalExactRow]) -> Result[Bool, E])?
   insert : (Store, ClientJournalPhysicalKey, Bytes) -> Result[Int64, E]
   compare_exchange : (Store, ClientJournalPhysicalKey, Int64, Bytes) -> Result[Int64, E]
   remove_exact : (Store, ClientJournalPhysicalKey, Int64, Bytes) -> Result[Unit, E]

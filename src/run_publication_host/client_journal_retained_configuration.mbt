@@ -4,7 +4,7 @@
 /// Every group is funded before building its guard array. File bodies are
 /// already owned by the selected configuration and are borrowed for comparison.
 pub fn[Store, Config, E] check_client_journal_retained_configuration(
-  match_exact_rows : ((Store, Array[ClientJournalPhysicalExactRow]) -> Result[
+  match_exact_rows : ((Store, FixedArray[ClientJournalPhysicalExactRow]) -> Result[
     Bool,
     E,
   ])?,
@@ -32,8 +32,8 @@ pub fn[Store, Config, E] check_client_journal_retained_configuration(
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
-    let guards = Array(capacity=positions)
-    for position in start..<(start + positions) {
+    let guards = FixedArray::makei(positions, index => {
+      let position = start + index
       let (key, body) = match manifest {
         Some(original) if position == 0 =>
           (CLIENT_LOCAL_SETTINGS_MANIFEST_KEY, original)
@@ -42,11 +42,11 @@ pub fn[Store, Config, E] check_client_journal_retained_configuration(
           (CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX + name, body)
         }
       }
-      guards.push({
+      {
         namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE,
         row: { key, revision: 0L, body, },
-      })
-    }
+      }
+    })
     match compare(store, guards) {
       Err(issue) => return Err(issue)
       Ok(false) => return Err(refused)

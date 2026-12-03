@@ -307,13 +307,16 @@ fn native_journal_physical_random(
 
 ///|
 fn native_batch_guards(
-  exact : Array[@host.ClientJournalPhysicalExactRow],
+  exact : FixedArray[@host.ClientJournalPhysicalExactRow],
 ) -> Array[@sqlite.NativeJournalBatchGuard] {
-  exact.map(item => {
-    namespace_name: item.namespace_name,
-    key: item.row.key,
-    revision: item.row.revision,
-    body: item.row.body,
+  Array::makei(exact.length(), index => {
+    let item = exact[index]
+    {
+      namespace_name: item.namespace_name,
+      key: item.row.key,
+      revision: item.row.revision,
+      body: item.row.body,
+    }
   })
 }
 
@@ -326,11 +329,17 @@ fn NativeLocalJournalReadQueries::physical_body_batch(
   NativeLocalJournalPhysicalIssue,
 ] {
   let (base_bytes, slot_bytes) = @host.client_journal_physical_body_response_layout()
-  let targets : Array[@sqlite.NativeJournalBatchTarget] = batch.targets.map(item => {
-    namespace_name: item.key.namespace_name,
-    key: item.key.key,
-    max_body_bytes: item.max_body_bytes,
-  })
+  let targets : Array[@sqlite.NativeJournalBatchTarget] = Array::makei(
+    batch.targets.length(),
+    index => {
+      let item = batch.targets[index]
+      {
+        namespace_name: item.key.namespace_name,
+        key: item.key.key,
+        max_body_bytes: item.max_body_bytes,
+      }
+    },
+  )
   self
   .physical_sql(() => {
     self.database.read_original_journal_batch(
@@ -346,31 +355,23 @@ fn NativeLocalJournalReadQueries::physical_body_batch(
       @sqlite.NativeJournalBatchResponseTooSmall(required) =>
         @host.ResponseTooSmall(required)
       @sqlite.NativeJournalBatchExactRowsChanged => @host.ExactRowsChanged
-      @sqlite.NativeJournalBatchRows(rows) => {
-        let prefix : Array[
-          Result[
-            @host.ClientJournalPhysicalRow?,
-            NativeLocalJournalPhysicalIssue,
-          ],
-        ] = []
-        for i, row in rows {
-          prefix.push(
-            row
+      @sqlite.NativeJournalBatchRows(rows) =>
+        @host.BodyRows(
+          FixedArray::makei(rows.length(), index => {
+            rows[index]
             .map(value => {
               value.map(original => {
                 let selected : @host.ClientJournalPhysicalRow = {
-                  key: targets[i].key,
+                  key: targets[index].key,
                   revision: original.revision,
                   body: original.body,
                 }
                 selected
               })
             })
-            .map_err(issue => PhysicalSqlite(issue)),
-          )
-        }
-        @host.BodyRows(prefix)
-      }
+            .map_err(issue => PhysicalSqlite(issue))
+          }),
+        )
     }
   })
 }
@@ -378,7 +379,7 @@ fn NativeLocalJournalReadQueries::physical_body_batch(
 ///|
 fn NativeLocalJournalReadQueries::physical_match_exact_rows(
   self : NativeLocalJournalReadQueries,
-  guards : Array[@host.ClientJournalPhysicalExactRow],
+  guards : FixedArray[@host.ClientJournalPhysicalExactRow],
 ) -> Result[Bool, NativeLocalJournalPhysicalIssue] {
   let (base_bytes, slot_bytes) = @host.client_journal_physical_body_response_layout()
   self

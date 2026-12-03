@@ -280,7 +280,7 @@ fn read_saved_lookup_rows(
   physical : Int32,
   targets : Array[(String, String, Int32)],
   oversized_code : (Int32) -> Int32,
-) -> Result[Array[SavedLookupRow], Int32] {
+) -> Result[FixedArray[SavedLookupRow], Int32] {
   guard @local_run.local_sdk_ordered_body_window(targets)
     is Some((keys, request, maximum)) else {
     return Err(-4)
@@ -306,7 +306,7 @@ fn saved_lookup_task_rows(
   physical : Int32,
   check : () -> Result[Unit, Int32],
 ) -> (String, Int32) -> SavedLookupRow {
-  let saved : Ref[(String, Array[SavedLookupRow])?] = Ref(None)
+  let saved : Ref[(String, FixedArray[SavedLookupRow])?] = Ref(None)
   (run, ordinal) => {
     match check() {
       Err(code) => return Err(code)

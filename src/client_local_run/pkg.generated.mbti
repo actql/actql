@@ -207,9 +207,9 @@ pub fn local_saved_submission_revisions(LocalSavedSubmissionObservation, LocalSu
 
 pub fn local_saved_submission_snapshot(LocalSavedSubmissionObservation, LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[@run_publication_host.ClientSavedSubmissionSnapshot, LocalSubmittedRunRowsIssue]
 
-pub fn[E] local_sdk_ordered_body_reader(Array[@run_publication_host.ClientJournalPhysicalBodyTarget], () -> Result[Array[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], E], E, leading? : (String, (String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E])?) -> (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]
+pub fn[E] local_sdk_ordered_body_reader(FixedArray[@run_publication_host.ClientJournalPhysicalBodyTarget], () -> Result[FixedArray[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], E], E, leading? : (String, (String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E])?) -> (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]
 
-pub fn local_sdk_ordered_body_window(Array[(String, String, Int32)]) -> (Array[@run_publication_host.ClientJournalPhysicalBodyTarget], Int32, Int32)?
+pub fn local_sdk_ordered_body_window(Array[(String, String, Int32)]) -> (FixedArray[@run_publication_host.ClientJournalPhysicalBodyTarget], Int32, Int32)?
 
 pub fn local_sdk_read_delivery_attempt_key(LocalSDKReadDeliveryPreparation) -> String
 
@@ -355,9 +355,9 @@ pub fn[E] read_local_first_saved_submission(LocalSubmittedRunRows, LocalRunPlan,
 
 pub fn[E] read_local_node_values_sdk_delivery_attempt(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, String, Int32, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]]
 
-pub fn[E] read_local_sdk_saved_points(Array[@run_publication_host.ClientJournalPhysicalBodyTarget], Int64, Int64, (@run_publication_host.ClientJournalPhysicalBodyBatch) -> Result[@run_publication_host.ClientJournalPhysicalBodyBatchResult[E], E]) -> Result[Array[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], LocalSavedReadWindowIssue[E]]
+pub fn[E] read_local_sdk_saved_points(FixedArray[@run_publication_host.ClientJournalPhysicalBodyTarget], Int64, Int64, (@run_publication_host.ClientJournalPhysicalBodyBatch) -> Result[@run_publication_host.ClientJournalPhysicalBodyBatchResult[E], E]) -> Result[FixedArray[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], LocalSavedReadWindowIssue[E]]
 
-pub fn[E] read_local_sdk_saved_publication_window(Array[String], (@run_publication_host.ClientJournalPhysicalBodyBatch) -> Result[@run_publication_host.ClientJournalPhysicalBodyBatchResult[E], E]) -> Result[Array[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], LocalSavedReadWindowIssue[E]]
+pub fn[E] read_local_sdk_saved_publication_window(Array[String], (@run_publication_host.ClientJournalPhysicalBodyBatch) -> Result[@run_publication_host.ClientJournalPhysicalBodyBatchResult[E], E]) -> Result[FixedArray[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], LocalSavedReadWindowIssue[E]]
 
 pub fn reserve_local_sdk_first_delivery_workspace(@physical_resources.Ledger) -> Result[@physical_resources.SharedCapacity, @physical_resources.LedgerIssue]
 

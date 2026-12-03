@@ -65,8 +65,8 @@ pub(all) struct ClientJournalPhysicalWritePlan {
 /// Guards, if present, compare complete original bytes and revision before
 /// any target body is returned. The byte cap includes the response envelope.
 pub(all) struct ClientJournalPhysicalBodyBatch {
-  exact : Array[ClientJournalPhysicalExactRow]
-  targets : Array[ClientJournalPhysicalBodyTarget]
+  exact : FixedArray[ClientJournalPhysicalExactRow]
+  targets : FixedArray[ClientJournalPhysicalBodyTarget]
   max_response_bytes : Int64
 }
 
@@ -77,7 +77,7 @@ pub(all) struct ClientJournalPhysicalBodyBatch {
 /// An outer failure has no certified ordered observation. On a short
 /// response or changed guard, only the separately funded control returns.
 pub(all) enum ClientJournalPhysicalBodyBatchResult[E] {
-  BodyRows(Array[Result[ClientJournalPhysicalRow?, E]])
+  BodyRows(FixedArray[Result[ClientJournalPhysicalRow?, E]])
   ResponseTooSmall(Int64)
   ExactRowsChanged
   BodyWindowUnfunded
@@ -226,7 +226,7 @@ pub(all) struct ClientJournalPhysicalPort[Store, E] {
     ClientJournalPhysicalBodyBatchResult[E],
     E,
   ])?
-  match_exact_rows : ((Store, Array[ClientJournalPhysicalExactRow]) -> Result[
+  match_exact_rows : ((Store, FixedArray[ClientJournalPhysicalExactRow]) -> Result[
     Bool,
     E,
   ])?
