@@ -23,7 +23,7 @@ pub fn external_read_request_json(page : Int) -> String {
   if page < 0 || page > 1 {
     return refused()
   }
-  ({ "path": ("/records?page=" + page.to_string()).to_json() } : Json).stringify()
+  ({ "path": @json.to_json("/records?page=" + page.to_string()) } : Json).stringify()
 }
 
 ///|
@@ -59,12 +59,12 @@ pub fn external_read_page_json(body : Bytes, page : Int) -> String {
     guard field(fields, "amount") is Some(Number(amount)) else {
       return refused()
     }
-    rows.push({ "id": id.to_json(), "amount": amount.to_json() })
+    rows.push({ "id": @json.to_json(id), "amount": @json.to_json(amount) })
   }
   let next : Json = match field(root, "next") {
     Some(Null) => Json::null()
-    Some(Number(value)) if page == 0 && value == 1.0 => (1).to_json()
+    Some(Number(value)) if page == 0 && value == 1.0 => @json.to_json(1)
     _ => return refused()
   }
-  ({ "rows": rows.to_json(), "next": next } : Json).stringify()
+  ({ "rows": @json.to_json(rows), "next": next } : Json).stringify()
 }

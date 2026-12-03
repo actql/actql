@@ -21,8 +21,8 @@ pub fn external_effect_request_json(key : String, note : String) -> String {
     note.length() > external_effect_note_units {
     return ({ "refused": "InvalidExternalEffectRequest" } : Json).stringify()
   }
-  let body : Json = { "key": key.to_json(), "note": note.to_json() }
-  ({ "body": body.stringify().to_json() } : Json).stringify()
+  let body : Json = { "key": @json.to_json(key), "note": @json.to_json(note) }
+  ({ "body": @json.to_json(body.stringify()) } : Json).stringify()
 }
 
 ///|
@@ -65,7 +65,7 @@ pub fn external_effect_observation_json(
 fn external_effect_success(id : String) -> Json {
   {
     "kind": "typed-success-response",
-    "outcome": { "state": "applied", "result": { "id": id.to_json() } },
+    "outcome": { "state": "applied", "result": { "id": @json.to_json(id) } },
   }
 }
 
