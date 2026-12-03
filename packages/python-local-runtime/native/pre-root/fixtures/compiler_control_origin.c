@@ -24,6 +24,13 @@ static void *foreign_thread(void *unused) {
     return NULL;
 }
 
+static void *initialize_on_entry_thread(void *unused) {
+    (void)unused;
+    assert(actql_control_runtime_initialize_into(published) == ACTQL_CONTROL_OK);
+    assert(actql_control_runtime_current(*published) == ACTQL_CONTROL_OK);
+    return NULL;
+}
+
 int actql_original_control_initialize(int argc, char **argv) {
     assert(argc == 1 && argv != NULL && argv[0] != NULL && argv[1] == NULL);
     assert(strcmp(argv[0], "actql-private-compiler-control") == 0);
@@ -47,7 +54,8 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     mode = argv[1];
     assert(strcmp(mode, "success") == 0 || strcmp(mode, "failed") == 0 ||
-           strcmp(mode, "reentrant") == 0 || strcmp(mode, "preinitialized") == 0);
+           strcmp(mode, "reentrant") == 0 || strcmp(mode, "preinitialized") == 0 ||
+           strcmp(mode, "owner-exited") == 0);
     actql_control_runtime_origin *original = NULL;
     published = &original;
     assert(actql_control_runtime_initialize_into(NULL) == ACTQL_CONTROL_INVALID_SLOT);
@@ -56,6 +64,21 @@ int main(int argc, char **argv) {
     assert(occupied == (actql_control_runtime_origin *)1 && calls == 0);
     assert(actql_control_runtime_current(NULL) == ACTQL_CONTROL_UNAVAILABLE);
     assert(actql_control_runtime_current(occupied) == ACTQL_CONTROL_UNAVAILABLE);
+    if (strcmp(mode, "owner-exited") == 0) {
+        pthread_t owner;
+        assert(pthread_create(&owner, NULL, initialize_on_entry_thread, NULL) == 0);
+        assert(pthread_join(owner, NULL) == 0);
+        assert(original != NULL && calls == 1);
+        assert(actql_control_runtime_current(original) == ACTQL_CONTROL_UNAVAILABLE);
+        /* A new thread must stay foreign even when the OS reuses a pthread_t. */
+        pthread_t replacement;
+        assert(pthread_create(&replacement, NULL, foreign_thread, NULL) == 0);
+        assert(pthread_join(replacement, NULL) == 0);
+        assert(calls == 1);
+        puts("{\"case\":\"owner-exited\",\"passed\":true,\"initializer_calls\":1,"
+             "\"original_slot_retained\":true,\"actual_Core\":false,\"process_retirement_ACK\":false}");
+        return 0;
+    }
     if (strcmp(mode, "preinitialized") == 0) {
         for (int state = -1; state <= 1; state += 2) {
             roots_state = state;
