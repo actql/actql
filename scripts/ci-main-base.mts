@@ -75,6 +75,7 @@ export function fullCheckpointJobs(gateJobs: readonly string[]) {
     .flatMap(name => name === 'core' ? ['core (js)', 'core (wasm)',
       ...nativeCoreCiPartitions.map(partition => `core (native ${partition})`)] : name === 'native-separated-network'
       ? ['native-separated-network (direct)', 'native-separated-network (store)']
+      : name === 'host' ? ['host (runtime)', 'host (connectors)']
       : name === 'client-readme-packed'
         ? ['client-readme-packed (22.22.0)', 'client-readme-packed (24)'] : name === 'client-direct-model'
           ? ['client-direct-model (22.22.0)', 'client-direct-model (24.21.0)'] : [name])];
