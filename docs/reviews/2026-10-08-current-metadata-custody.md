@@ -121,7 +121,7 @@ connection; it is not the evidence for this fresh acceptance.
 
 ## Original archive and residual obligations
 
-[2026-10-08-current-metadata-custody-81e2da476.json.gz](evidence/2026-10-08-current-metadata-custody-81e2da476.json.gz) preserves 54
+2026-10-08-current-metadata-custody-81e2da476.json.gz preserves 54
 original UTF-8 members, 4,778,784 decoded bytes, raw SHA-256
 `fd8c3ba858d652a1d11910b21c06d991abd01fe0e130a0aa6d9d2c05c62889df`;
 1,470,566 compressed bytes, gzip SHA-256

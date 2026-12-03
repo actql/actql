@@ -164,8 +164,8 @@ attribution are unknown. These descriptive results establish no stable benefit,
 ETA, p90, general workload improvement or capture overhead against off mode.
 No further samples were collected to seek a favorable result.
 
-Evidence: [summary](evidence/2026-10-09-normal-native-host-848d8435d.json)
-and [originals/commands](evidence/2026-10-09-normal-native-host-848d8435d.tar.gz).
+Evidence: summary
+and originals/commands.
 Earlier failed originals and the pre-existing inverse results remain separate.
 #1027 requires the connection fixes in #1031; review the integrated stack.
 Subsequent documentation/evidence-only commits do not relabel this executed

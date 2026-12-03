@@ -112,7 +112,7 @@ and does not impersonate Actions. Initial refusals ran no command. The accepted
 mutation step and its initially failed post-restoration consumer remain in the
 same unmodified guard output; the later scoped consumer has its own receipt.
 
-[Local original archive](evidence/2026-10-08-current-chain-mutations-235de1675.json.gz)
+Local original archive
 contains raw reports/logs, original survivor and missing-site errors, guard
 results, source identities and final JS artifact digests. JS artifact bytes are
 retained locally and are not bundled into this text archive.

@@ -65,7 +65,7 @@ bytes, SHA-256 `2666087972d6145da8d8ba3eea2d1a3ac520842ab7758c6c3e77f9cc9061ce85
 No tracked/ignored history manifest was generated and no history was rewritten.
 The later publication changes only this review and its immutable text archive.
 
-[Actual retained-history originals](evidence/2026-10-08-nest-inherited-history-a34fd425e.json.gz)
+Actual retained-history originals
 preserve the unmodified guard summary, complete stdout and outer command log.
 Raw JSON: 3,148,709 bytes, SHA-256
 `ecd944a41814e5cca3774d284350fbc3748f17ebe1e39cfc4b3a4263fee099b1`.
@@ -79,7 +79,7 @@ from this correction.
 
 ## Preserved originals
 
-[Compressed original evidence](evidence/2026-10-08-nest-inherited-inputs-df27c6297.json.gz)
+Compressed original evidence
 contains the before-main refusal, unmodified Node/JS logs and guard/focused
 receipts, historical Git-byte comparisons, full current source identity and
 built JS artifact digests. Binary bytes remain in the local build; this is a

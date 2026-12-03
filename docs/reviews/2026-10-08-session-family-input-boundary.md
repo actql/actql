@@ -150,7 +150,7 @@ the deferred Actions acceptance with these local diagnostics.
 
 ## Original evidence
 
-[Compressed originals](evidence/2026-10-08-session-family-inputs-4fe695eff.json.gz)
+Compressed originals
 contain unchanged logs, guard/nonzero receipts, both clean final attempts,
 per-action input scope, exact changed source bytes/modes digests and selected
 Node/Lean executable digests. Executable digests are identification, not a
@@ -161,7 +161,7 @@ Raw JSON: 609,975 bytes, SHA-256
 Gzip: 60,896 bytes, SHA-256
 `d13f993728c7672e56caf7e31eaf29780b9fd88a6198a01729d0fe6ad6a416fa`.
 
-[Integration originals](evidence/2026-10-08-session-family-integration-c555e59da.json.gz)
+Integration originals
 preserve the 5/5 output and guard/nonzero receipts, along with the byte-identical
 17-file correspondence. Raw JSON: 32,511 bytes, SHA-256
 `e39fbf8fcf30fd5c746a7fe147306c9619f5809e6b2a283985c8abec3357946e`.

@@ -142,7 +142,7 @@ this revision's evidence.
 
 ## Preserved originals
 
-[Compressed local original evidence](evidence/2026-10-08-chain-stop-accounting-9ef6fc36c.json.gz)
+Compressed local original evidence
 contains the unmodified clean JS report, guard summaries/output, Lean and target
 logs, working-source diagnostics and original failures, lock refusals and the
 read-only mutation-site observation. Test binary bytes remain in the guarded

@@ -158,8 +158,8 @@ cache/load do not establish causal confidence, population performance or a
 normal-default improvement. Off-mode incremental overhead, ETA and p90 remain
 unknown. The declared controls intentionally prefer position 0 offline.
 
-[Structured evidence](evidence/2026-10-08-native-empirical-selection-b51af198e.json)
-and [original archive](evidence/2026-10-08-native-empirical-selection-b51af198e.tar.gz)
+Structured evidence
+and original archive
 retain commands, actual build witnesses, all original records/raw/capture bytes,
 Source DB, templates, successful and failed guard receipts and prior source
 campaigns. Archive SHA-256:

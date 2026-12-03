@@ -128,7 +128,7 @@ The readback consumer preserves the failed whole-attempt status separately from
 complete raw output, verifies the exact four observed cases, the 35 independently
 successful Node case names, all three compiled witnesses and the history source.
 The immutable archive is
-[`evidence/2026-10-08-events-observed-coverage-4fb646ece.tar.gz`](evidence/2026-10-08-events-observed-coverage-4fb646ece.tar.gz):
+`evidence/2026-10-08-events-observed-coverage-4fb646ece.tar.gz`:
 63 members, 496,070 bytes, SHA-256
 `4f79cd4cfe92225832b3c8ebb2737eeaf00f944e6fdebc1225f7110ca02a33a3`.
 Every member was decoded and compared byte-for-byte with the original. The archive
