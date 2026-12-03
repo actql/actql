@@ -95,6 +95,7 @@ async fn StatusContractFixture::status(
   commit : StatusContractCommit,
   during_observation~ : () -> Unit = () => (),
   before_commit_reply~ : async () -> Unit = () => (),
+  read_only~ : Bool = false,
 ) -> Result[String, ClientStatusIssue[String]] {
   let read = () => { original: self.original(), stamp: None, }
   let journal : ClientStatusJournalPort[
@@ -214,6 +215,7 @@ async fn StatusContractFixture::status(
     observer,
     { read: _ => Ok(1792540802000L), },
     (_, _) => true,
+    read_only~,
     project_control=true,
   )
 }
@@ -238,7 +240,11 @@ fn status_contract_assert(
 async test "status keeps revisions for a reread and writes one new availability observation" {
   let fixture = status_contract_fixture()
   let prior = fixture.original()
-  let stable = fixture.status(false, CommitReturned).unwrap()
+  let stable = fixture.status(false, CommitReturned, read_only=true).unwrap()
+  assert_true(
+    fixture.status(true, CommitReturned, read_only=true)
+    is Err(StatusObservationChanged),
+  )
   status_contract_assert(stable, 7L, false)
   assert_eq(fixture.writes, 0)
   assert_eq(fixture.original().submission.body, prior.submission.body)
@@ -254,7 +260,7 @@ async test "status keeps revisions for a reread and writes one new availability 
   assert_eq(saved.run.unwrap().revision, 3L)
   assert_eq(saved.run.unwrap().body, prior.run.unwrap().body)
   assert_eq(fixture.status(true, CommitReturned).unwrap(), changed)
-  assert_eq((fixture.writes, fixture.readbacks, fixture.releases), (1, 0, 3))
+  assert_eq((fixture.writes, fixture.readbacks, fixture.releases), (1, 0, 4))
 }
 
 ///|
