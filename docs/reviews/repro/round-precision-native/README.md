@@ -27,7 +27,7 @@ For position zero, it extracts the complete `finite()` helper and exact
 ranges are lines 44–50 and 86–107 in scalar source SHA-256
 `de001ca4b3054ada591c6b951e19225d0e0b007d003519396393b379fafcdba7`.
 Byte offsets, extracted-body hashes, whole-source hashes, and the ScalarIssue
-type extraction are recorded in [`round-precision-native-release.json`](../../evidence/round-precision-native-release.json).
+type extraction are recorded in `round-precision-native-release.json`.
 
 Only Value/operator type plumbing, a minimal package configuration, and direct
 binary delegation are stubbed. The unused Captured payload is an Int placeholder;
@@ -53,7 +53,7 @@ and after execution, and were rechecked when collecting the report.
 The executed white-box program hash is
 `7b37e8ae981e9fb02d80a719400c41f42595b7f34845192edb5525f74c954c6e`.
 Its generated C was 3,044,415 bytes. Binary, C, compiler, toolchain, wrapper and
-receipt hashes are recorded in [`round-precision-native-release.json`](../../evidence/round-precision-native-release.json); binaries and raw logs are not
+receipt hashes are recorded in `round-precision-native-release.json`; binaries and raw logs are not
 part of this review package.
 
 One expected isolated-package warning reports unused `DECIMAL_ROUNDING_SLOTS`,

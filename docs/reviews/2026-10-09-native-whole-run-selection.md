@@ -19,8 +19,8 @@ a causal or repeatable ranking benefit.
   of compiled source/module/toolchain inputs with the measured revision. An
   actual release build at the measured revision also passed incrementally.
   The later change is the consumer's explicit failed-release/retry validation.
-- [Handoff record](evidence/2026-10-09-native-whole-run-ef9079b83.json) and
-  [original archive](evidence/2026-10-09-native-whole-run-ef9079b83.tar.gz).
+- Handoff record and
+  original archive.
   Archive: 4,154,923 bytes,
   `sha256:c4e5573ace884940c1980b0c111b49b37110a78ab659120ccd73fd578f7e8fef`.
 

@@ -76,7 +76,7 @@ separate actual read-only history result is successful under `run-CjSR9M` (600-s
 The declaration-only repair does not alter any executed Session source,
 model, recipe or artifact; the earlier execution retains its original SHA.
 
-[Immutable local records](evidence/2026-10-08-session-model-execution-2e3837416.json.gz)
+Immutable local records
 contain 26 original text members, including both actual guard results,
 model/test logs, source-bound report, controlled before/after fixtures and actual
 read-only history output. Raw bytes: 4171313, SHA-256

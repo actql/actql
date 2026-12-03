@@ -22,7 +22,7 @@ they are not a physical Moon/compiler campaign.
 
 ## Limited local measurement
 
-The [raw paired record](evidence/2026-10-06-pipeline-workspace-profile.json) uses
+The raw paired record uses
 baseline `25f132c9da9c9e2bc1690097b6add335d300986b` and candidate
 `78ce1df54c1473dd0021f39edda9bd1da81503f7`. Both actual implementations inspected
 the same 4,695-file candidate filesystem in one Node 22.23.2 process on macOS

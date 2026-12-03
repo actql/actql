@@ -119,8 +119,8 @@ Subsequent publication adds documentation and preserved evidence only, without
 rewriting this execution revision. Binary digest:
 `sha256:e5eb40c2f4d9a2e4b247fdb699503f92a2090cef04df668010507730a1df6a04`.
 Node 22.23.2, pinned MoonBit 0.10.12+1634b282e; actual environment, toolchain,
-library and input identities are in the [summary](evidence/2026-10-08-local-native-profile-fa1d9c73e.json).
-The [original archive](evidence/2026-10-08-local-native-profile-fa1d9c73e.tar.gz) contains the experiment, source
+library and input identities are in the summary.
+The original archive contains the experiment, source
 database, all 18 original observations, prepared invocation inputs, 12 metadata
 captures, six actual stdout/stderr pairs, build witness and guarded logs/receipts.
 Archive: 654,659 bytes, 250 regular files,

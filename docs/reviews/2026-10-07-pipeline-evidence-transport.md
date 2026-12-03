@@ -193,7 +193,7 @@ fresh production, and this connection still does not authorize pipeline reuse.
 
 Implementation: `10008d8007bca70cfb0225dc83ee71bfbdc4833c`.
 Declaration and tested clean source: `7bc3c7ae06aa7e982e5996d61ba00da10dfb6d4e`.
-[Preserved summaries and stdout](evidence/2026-10-07-pipeline-transport-local-acceptance.json)
+Preserved summaries and stdout
 bind each compressed and uncompressed artifact independently.
 
 At the clean tested source, the existing bounded/nonzero Node wrapper ran the
@@ -221,7 +221,7 @@ relabelled as results of the following required-check connection.
 
 Implementation: `5cf1516c39804a25a553d39b25f3a1a15e334e31`.
 Declaration and tested clean source: `3e76c4458d3ec35e50b8bc10673c01b8ed2b605e`.
-[Preserved raw summaries, stdout and foundation](evidence/2026-10-07-pipeline-required-consumer-local-acceptance.json)
+Preserved raw summaries, stdout and foundation
 bind each artifact's compressed and original bytes, command and executed source.
 
 The bounded/nonzero archive test ran the actual pinned Lean once to construct

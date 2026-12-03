@@ -150,7 +150,7 @@ identities. At `b34f6e5445b731584729a1f8c09ec8c2404ccde6`, the real isolated
 image lacked all four installed core build metadata files, all thirteen mutations
 failed at their intended executed assertions, original bytes were restored, and
 the shared scientific consumer accepted the result. Its immutable original is
-[evidence/2026-10-06-local-isolated-session-b34f6e544.json.gz](evidence/2026-10-06-local-isolated-session-b34f6e544.json.gz);
+evidence/2026-10-06-local-isolated-session-b34f6e544.json.gz;
 the uncompressed SHA-256 is
 `9a2e83e9be1396bedc7410fa11b48a8e8942c39f80098f7baa4b238969454c04`.
 Later fixed-revision records remain separate originals; publication or integration
