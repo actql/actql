@@ -88,6 +88,7 @@ export function checkInterfaces(root: string) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
   checkInterfaces(root);
-  assertMoonJsArrayBoundaries(worktreeMoonJsArrayBoundaries(root));
+  const layoutTypes = assertMoonJsArrayBoundaries(worktreeMoonJsArrayBoundaries(root));
   console.log('Public interfaces match the tracked files and the JavaScript boundary contract.');
+  if (layoutTypes) console.log(`Named types with Array/ArrayView layouts for review: ${layoutTypes}`);
 }

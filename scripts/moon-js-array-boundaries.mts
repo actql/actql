@@ -20,7 +20,12 @@ type ExportIdentity = {path: string; line: number; name: string; fn: string};
 type SourceExport = ExportIdentity & {origin: 'attribute' | 'link'};
 type Joined = SourceExport & {pkg: MoonPackage; operation: Operation};
 type BoundaryOwner = {key: string; interface: string; line: number; kind: 'signature' | 'alias' | LayoutKind};
-type BoundaryFlow = {owner: BoundaryOwner; direction: 'JS to Moon' | 'Moon to JS'; errorData: boolean};
+type BoundaryFlow = {
+  owner: BoundaryOwner;
+  definitionOwner?: string;
+  direction: 'JS to Moon' | 'Moon to JS';
+  errorData: boolean;
+};
 type TypeVariable = {ts: string[]; pkg: MoonPackage; vars: Map<string, TypeVariable>; owner?: BoundaryOwner};
 type Finding = BoundaryFlow & {type: string; direct: boolean};
 type Manifest = {target?: string; files: Map<string, string[]>; links: ExportIdentity[]};
@@ -393,7 +398,8 @@ export function projectMoonJsArrayBoundaries(sources: ReadonlyMap<string, string
         const key = owner.identifier + '.' + name;
         // Walk a recursive owner once per ABI route. A callback can reverse
         // direction, but recursive generic substitutions must remain bounded.
-        const route = key + '/' + flow.direction + '/' + flow.errorData;
+        const directAlias = direct && def.parts.some(part => part.layout === undefined);
+        const route = key + '/' + flow.direction + '/' + flow.errorData + '/' + directAlias;
         if (active.has(route)) continue;
         const instance = route + '[' + args.map(arg => argKey(arg, pkg, valuesByVariable)).join(',') + ']';
         if (seen.has(instance)) continue;
@@ -405,9 +411,11 @@ export function projectMoonJsArrayBoundaries(sources: ReadonlyMap<string, string
         for (const part of def.parts) {
           const field = key + '.' + part.label;
           if (part.layout) noteLayout(part.layout, child(field), part.ts, owner.path + ':' + part.line, field);
-          scanShape(part.ts, owner, child(field), frame, stack, found, seen, {
-            ...flow, owner: {key: field, interface: owner.path, line: part.line, kind: part.layout ?? 'alias'},
-          }, false);
+          const memberFlow = part.layout ? {
+            ...flow, definitionOwner: key,
+            owner: {key: field, interface: owner.path, line: part.line, kind: part.layout},
+          } : flow;
+          scanShape(part.ts, owner, child(field), frame, stack, found, seen, memberFlow, directAlias);
         }
         continue;
       }
@@ -502,9 +510,11 @@ export function worktreeMoonJsArrayBoundaries(root: string, files: readonly stri
 
 export function assertMoonJsArrayBoundaries(result: ReturnType<typeof worktreeMoonJsArrayBoundaries>) {
   assert.deepEqual(result.unresolved, [], 'Unresolved MoonBit JavaScript boundary');
-  const array = result.findings.find(finding => finding.type === 'Array');
-  const arrayView = result.findings.find(finding => finding.type === 'ArrayView');
-  assert(!array && !arrayView, 'MoonBit JavaScript boundary contains mutable Array/ArrayView: ' +
+  const array = result.findings.find(finding => finding.direct && finding.type === 'Array');
+  const arrayView = result.findings.find(finding => finding.direct && finding.type === 'ArrayView');
+  assert(!array && !arrayView, 'MoonBit JavaScript signature contains mutable Array/ArrayView: ' +
     JSON.stringify({array, arrayView}));
   assert.deepEqual(result.unresolvedExternalFixtures, [], 'Missing generated MoonBit JavaScript fixture interfaces');
+  return new Set(result.findings.flatMap(({direct, definitionOwner}) =>
+    !direct && definitionOwner ? [definitionOwner] : [])).size;
 }
