@@ -1,0 +1,11 @@
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/raw_fd" @fd,
+  "moonbitlang/core/async/runtime_internal" @host,
+  "moonbitlang/core/async/signal",
+  "moonbitlang/core/async/types",
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "native"
