@@ -38,8 +38,8 @@ int actql_control_runtime_initialize_into(actql_control_runtime_origin **slot) {
     origin.process = getpid();
     runtime_entry_thread = true;
     *slot = &origin;
-    char name[] = "actql-private-compiler-control";
-    char *arguments[] = {name, NULL};
+    static char name[] = "actql-private-compiler-control"; /* MoonBit retains argv. */
+    static char *arguments[] = {name, NULL};
     int result = actql_original_control_initialize(1, arguments);
     int ready = result == 0 && actql_control_runtime_roots_state() == 1;
     atomic_store_explicit(&phase, ready ? 2 : 3, memory_order_release);

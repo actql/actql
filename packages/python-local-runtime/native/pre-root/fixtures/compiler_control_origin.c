@@ -12,6 +12,7 @@ static actql_control_runtime_origin **published;
 static int calls;
 static const char *mode;
 static int roots_state;
+static char **retained_arguments;
 
 int actql_control_runtime_roots_state(void) { return roots_state; }
 
@@ -34,6 +35,7 @@ static void *initialize_on_entry_thread(void *unused) {
 int actql_original_control_initialize(int argc, char **argv) {
     assert(argc == 1 && argv != NULL && argv[0] != NULL && argv[1] == NULL);
     assert(strcmp(argv[0], "actql-private-compiler-control") == 0);
+    retained_arguments = argv;
     /* The original out-slot is published before any initializer side effect. */
     assert(published != NULL && *published != NULL);
     calls++;
@@ -102,6 +104,8 @@ int main(int argc, char **argv) {
         assert(actql_control_runtime_current(original) == ACTQL_CONTROL_UNAVAILABLE);
     } else {
         assert(result == ACTQL_CONTROL_OK);
+        assert(retained_arguments[1] == NULL);
+        assert(strcmp(retained_arguments[0], "actql-private-compiler-control") == 0);
         assert(actql_control_runtime_current(original) == ACTQL_CONTROL_OK);
         pthread_t thread;
         assert(pthread_create(&thread, NULL, foreign_thread, NULL) == 0);
