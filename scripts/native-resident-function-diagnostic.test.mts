@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync, execFileSync, type SpawnSyncOptions} from 'node:child_process';
 import {once} from 'node:events';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -20,6 +21,7 @@ const readWorkflow = (): {jobs: Record<string, {steps: Step[]}>} => parse(
   readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 
 const source = readFileSync(new URL('./test-native-resident-site.mjs', import.meta.url), 'utf8');
+const digest = (source: string) => createHash('sha256').update(source).digest('hex');
 const wrapper = fileURLToPath(new URL('./fixtures/native-resident-function-debugger.py', import.meta.url));
 const python = execFileSync('python3', ['-c', 'import sys;print(sys.executable)'], {encoding: 'utf8'}).trim();
 
@@ -64,9 +66,10 @@ async function fakeDebuggerReady(f: Awaited<ReturnType<typeof fixture>>) {
   assert.fail('fake debugger did not install its signal handler');
 }
 
-test('diagnostic changes only the hash-fenced original control parent, leaving installer/environment/arguments intact', () => {
-  const updated = rewriteResidentControlSpawn(source,
-    {python: '/usr/bin/python3', wrapper: '/diagnostic/wrapper.py', report: '/private/report.json'});
+test('diagnostic preserves the selected control parent and replaces only its launch', () => {
+  const original = {python: '/usr/bin/python3', wrapper: '/diagnostic/wrapper.py',
+    report: '/private/report.json', sourceSha: digest(source)};
+  const updated = rewriteResidentControlSpawn(source, original);
   const anchor = "const child = spawn(executable, ['run', ...configured,";
   const [before, after] = source.split(anchor);
   assert.equal(updated, before + 'const child = spawn("/usr/bin/python3", ' +
@@ -74,16 +77,15 @@ test('diagnostic changes only the hash-fenced original control parent, leaving i
   assert.match(updated, /const siteProcessEnvironment = Object\.freeze\(\{\s*PATH: '\/usr\/bin:\/bin', LANG: 'C'\s*\}\);/u);
   assert(!updated.includes('LD_PRELOAD'));
   assert.equal(javascript(updated, {ecmaVersion: 'latest', sourceType: 'module'}).type, 'Program');
-  assert.throws(() => Reflect.apply(rewriteResidentControlSpawn, undefined, [source + '\n', {}]), /Source hash differs/u);
+  assert.throws(() => rewriteResidentControlSpawn(source + '\n', original), /Source hash differs/u);
 });
 
 test('diagnostic refuses missing or duplicate original spawn anchors without a fallback', () => {
   const anchor = "const child = spawn(executable, ['run', ...configured,";
   for (const changed of [source.replace(anchor, 'const child = foreignControl('), source + '\n' + anchor]) {
-    // The full Source fence runs first. These changed originals cannot borrow
-    // the reviewed pin merely because other diagnostic fields are present.
     assert.throws(() => rewriteResidentControlSpawn(changed,
-      {python: '/usr/bin/python3', wrapper: '/test/wrapper.py', report: '/test/report.json'}), /Source hash differs/u);
+      {python: '/usr/bin/python3', wrapper: '/test/wrapper.py', report: '/test/report.json',
+        sourceSha: digest(changed)}), /Native diagnostic spawn differs/u);
   }
 });
 
