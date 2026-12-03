@@ -44,11 +44,14 @@ fn LocalCommandPreparationOriginal::select_common_status(
   self.status_read_scope((_, capture) => {
     try {
       let authority = match
-        capture.admit_status_authority(settings.principal, settings.connection) {
+        capture.admit_run_read_in_original_read(
+          settings.principal,
+          settings.connection,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      let scope = authority.status_scope()
+      let scope = authority.run_read_scope()
       let target = match optional(child, "run-id") {
         Some(id) => {
           if id.is_empty() ||
@@ -205,7 +208,7 @@ fn LocalCommandPreparationOriginal::current_selected_status(
 ) -> Bool {
   self
   .status_read_scope((_, capture) => {
-    Ok(authority.belongs_to_status_capture(capture))
+    Ok(authority.belongs_to_original_run_read(capture))
   })
   .unwrap_or(false)
 }
@@ -242,24 +245,31 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
   ] = {
     read_original: () => {
       self.status_read_scope((_, capture) => {
-        capture
-        .read_status_original_in_original_read(
-          selected.authority,
-          selected.original,
-          @env.now().to_double(),
-        )
-        .bind(snapshot => {
-          match observed.val {
-            None => Ok(snapshot)
-            Some(evidence) => check_store(evidence).map(_ => snapshot)
-          }
-        })
+        let original = match
+          capture.read_saved_submission_original_in_original_read(
+            selected.authority,
+            selected.original,
+            @env.now().to_double(),
+          ) {
+          Ok(Ok(Some(snapshot))) => snapshot
+          Ok(Ok(None)) => return Err(@run_host.StatusOriginalUnavailable)
+          Ok(Err(issue)) =>
+            return Err(@local_host.native_status_journal_issue(issue))
+          Err(issue) =>
+            return Err(
+              @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue)),
+            )
+        }
+        if observed.val is Some(evidence) && check_store(evidence) is Err(issue) {
+          return Err(issue)
+        }
+        Ok({ original, stamp: None, })
       })
     },
     compare_exchange: (plan, evidence) => {
       let committed = Ref(None)
       let returned = self.status_read_scope((_, capture) => {
-        guard selected.authority.belongs_to_status_capture(capture) else {
+        guard selected.authority.belongs_to_original_run_read(capture) else {
           return Err(@run_host.StatusForeignOriginal)
         }
         capture

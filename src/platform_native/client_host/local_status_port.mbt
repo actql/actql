@@ -66,7 +66,7 @@ pub fn native_status_journal_issue(
 ///|
 /// Derive this status operation's RunRead decision from the already entered
 /// original Read. Later Reads revalidate the same capture and adopted inputs.
-pub fn NativeLocalJournalCapture::admit_status_authority(
+pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(
   self : Self,
   principal : String,
   connection : String,
@@ -115,12 +115,12 @@ pub fn NativeLocalJournalCapture::admit_status_authority(
 }
 
 ///|
-pub fn NativeLocalPolicyAuthority::status_scope(self : Self) -> String {
+pub fn NativeLocalPolicyAuthority::run_read_scope(self : Self) -> String {
   self.scope
 }
 
 ///|
-pub fn NativeLocalPolicyAuthority::belongs_to_status_capture(
+pub fn NativeLocalPolicyAuthority::belongs_to_original_run_read(
   self : Self,
   capture : NativeLocalJournalCapture,
 ) -> Bool {
@@ -146,7 +146,7 @@ pub fn NativeLocalJournalCapture::select_status_original_in_original_read(
   Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue],
   NativeLocalAdoptionIssue,
 ] {
-  guard authority.belongs_to_status_capture(self) else {
+  guard authority.belongs_to_original_run_read(self) else {
     return Err(CustodyLost)
   }
   self.with_original_journal_queries((host, queries) => {
@@ -195,7 +195,7 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
   Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue],
   NativeLocalAdoptionIssue,
 ] {
-  guard authority.belongs_to_status_capture(self) &&
+  guard authority.belongs_to_original_run_read(self) &&
     original.scope == authority.scope else {
     return Err(CustodyLost)
   }
@@ -211,105 +211,6 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
       ),
     )
   })
-}
-
-///|
-/// Read the admitted Submission and its exact Run through the current captured
-/// Journal. Only the value returned after the physical scope can enter Common.
-pub fn NativeLocalJournalCapture::read_status_original_in_original_read(
-  self : NativeLocalJournalCapture,
-  authority : NativeLocalPolicyAuthority,
-  original : NativeClientOriginalRunSelection,
-  now : Double,
-) -> Result[
-  @host.ClientStatusJournalRead[@host.ClientSavedSubmissionSnapshot],
-  @host.ClientStatusIssue[NativeClientStatusCause],
-] {
-  guard authority.belongs_to_status_capture(self) &&
-    original.scope == authority.scope else {
-    return Err(@host.StatusForeignOriginal)
-  }
-  self
-  .with_original_journal_queries((host, queries) => {
-    let operations = queries.operation_access()
-    let selected = host.journal.with_submitted_intent_lookup(
-      host.epoch,
-      original.reference,
-      authority.scope,
-      true,
-      now,
-      (reads, in_transaction) => {
-        let read = fn() -> Result[
-          @host.ClientSavedSubmissionSnapshot?,
-          NativeClientRunJournalIssue,
-        ] {
-          if !in_transaction {
-            match
-              client_journal_issuance_anchor(
-                host.database,
-                "client_submitted_intent_custody",
-                host.journal.max_records,
-                reads~,
-              ) {
-              Ok(_) => ()
-              Err(issue) => return Err(issue)
-            }
-          }
-          if host.journal.operation_active {
-            native_timing_count(39)
-          }
-          let selected_run : Ref[NativeClientRunRecord?] = Ref(None)
-          let snapshot = match
-            host.journal.read_saved_submission_snapshot(
-              original.reference,
-              reads,
-              selected_run,
-            ) {
-            Ok(Some(value)) => value
-            Ok(None) => return Ok(None)
-            Err(issue) => return Err(issue)
-          }
-          guard @host.client_saved_submission_record(snapshot).run_admission
-            is Some(_) else {
-            return Ok(None)
-          }
-          guard selected_run.val is Some(run) &&
-            @host.client_request_identity_relation(
-              run.request,
-              original.request,
-            )
-            is @host.SameRequest &&
-            @publication.publication_contract_identity(run.definition) ==
-            @publication.publication_contract_identity(original.definition) else {
-            return Err(ForeignRun)
-          }
-          Ok(Some(snapshot))
-        }
-        if in_transaction {
-          read()
-        } else {
-          host.journal.transaction_with_reads(read, reads~)
-        }
-      },
-      operations=Some(operations),
-    )
-    match selected {
-      Err(issue) if issue.requires_transaction_reconciliation() =>
-        Err(Journal(issue))
-      Err(issue) => Ok(Err(native_status_journal_issue(issue)))
-      Ok(None) => Ok(Err(@host.StatusOriginalUnavailable))
-      Ok(Some(snapshot)) =>
-        Ok(
-          Ok(
-            (
-              { original: snapshot, stamp: None, } :
-              @host.ClientStatusJournalRead[@host.ClientSavedSubmissionSnapshot]),
-          ),
-        )
-    }
-  })
-  .map_err(issue => @host.StatusJournalFailure(StatusAdoption(issue)))
-  .bind(value => value)
 }
 
 ///|
@@ -330,7 +231,7 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
   guard @values.epoch_milliseconds_timestamp(sample) is Some(at) else {
     return Err(@host.StatusClockFailure(StatusSavedState(Unavailable)))
   }
-  guard authority.belongs_to_status_capture(self) &&
+  guard authority.belongs_to_original_run_read(self) &&
     original.scope == authority.scope else {
     return Err(@host.StatusForeignOriginal)
   }
