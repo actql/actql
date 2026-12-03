@@ -257,16 +257,13 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
       })
     },
     compare_exchange: (plan, evidence) => {
-      let issued : Ref[
-        @run_host.ClientStatusCommitObservation[
-          Unit,
-          @local_host.NativeClientStatusCause,
-        ]?,
-      ] = Ref(None)
-      let result = self.status_read_scope((_, capture) => {
-        let write = capture.write_status_original_in_original_read(
-          selected.authority,
-          selected.original,
+      let committed = Ref(None)
+      let returned = self.status_read_scope((_, capture) => {
+        guard selected.authority.belongs_to_status_capture(capture) else {
+          return Err(@run_host.StatusForeignOriginal)
+        }
+        capture
+        .write_journal_plan_in_original_read(
           plan,
           () => {
             match store.val {
@@ -275,21 +272,40 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
               None => Err(@local_host.CustodyLost)
             }
           },
+          result => committed.val = Some(result),
         )
-        if write is Ok(report) {
-          issued.val = Some(report)
-        }
-        write
+        .map_err(issue => {
+          match issue {
+            @local_host.Journal(original) if !original.requires_transaction_reconciliation() =>
+              @local_host.native_status_journal_issue(original)
+            _ =>
+              @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue))
+          }
+        })
       })
-      match (result, issued.val) {
-        (Err(StatusJournalFailure(cause)), Some(report)) =>
-          Ok({
-            ..report,
-            reply: @run_host.ScopeUnavailable,
-            cause: Some(report.cause.unwrap_or(cause)),
-          })
-        _ => result
+      let cause = match (committed.val, returned) {
+        (Some(Err(issue)), _) =>
+          Some(@local_host.StatusSavedState(@local_host.Journal(issue)))
+        (Some(Ok(_)), Err(StatusJournalFailure(cause))) => Some(cause)
+        (Some(Ok(_)), Ok(_)) => None
+        (_, Err(issue)) => return Err(issue)
+        (None, Ok(_)) => return Err(@run_host.StatusOriginalUnavailable)
       }
+      Ok({
+        reply: if cause is None {
+          @run_host.ReturnedSuccess
+        } else {
+          @run_host.ScopeUnavailable
+        },
+        state: if cause is None {
+          Some(@run_host.NoActiveTransaction)
+        } else {
+          None
+        },
+        stamp: None,
+        attempt: None,
+        cause,
+      })
     },
     read_attempt: (_, _) => Ok(false),
   }

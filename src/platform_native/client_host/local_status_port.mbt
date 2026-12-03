@@ -53,7 +53,7 @@ pub fn native_status_retained_observation(
 }
 
 ///|
-fn native_status_journal_issue(
+pub fn native_status_journal_issue(
   issue : NativeClientRunJournalIssue,
 ) -> @host.ClientStatusIssue[NativeClientStatusCause] {
   match issue {
@@ -365,96 +365,4 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
     None => (prior.wire(), None, None)
   }
   Ok({ value: wire, manifest, evidence: { prior, binding, }, })
-}
-
-///|
-/// Native keeps the original transaction fence on a lost COMMIT. This Write
-/// owns only exact guards and the existing Submitted state CAS.
-pub fn NativeLocalJournalCapture::write_status_original_in_original_read(
-  self : NativeLocalJournalCapture,
-  authority : NativeLocalPolicyAuthority,
-  original : NativeClientOriginalRunSelection,
-  plan : @host.ClientJournalPhysicalWritePlan,
-  current_store : () -> Result[Unit, NativeClientRunJournalIssue],
-) -> Result[
-  @host.ClientStatusCommitObservation[Unit, NativeClientStatusCause],
-  @host.ClientStatusIssue[NativeClientStatusCause],
-] {
-  guard authority.belongs_to_status_capture(self) &&
-    original.scope == authority.scope else {
-    return Err(@host.StatusForeignOriginal)
-  }
-  let committed = Ref(false)
-  let result : Result[
-    Result[
-      @host.ClientStatusCommitObservation[Unit, NativeClientStatusCause],
-      @host.ClientStatusIssue[NativeClientStatusCause],
-    ],
-    NativeLocalAdoptionIssue,
-  ] = self.with_original_journal_queries((host, queries) => {
-    let reads = Some(queries.access())
-    let updated = host.journal.transaction_with_reads(
-      () => {
-        if current_store() is Err(issue) {
-          return Err(issue)
-        }
-        guard plan.mutations is [mutation] &&
-          mutation.target.namespace_name == "client_submitted_intents" &&
-          mutation.target.key == original.reference.request_id &&
-          mutation.expected_revision is Some(_) else {
-          return Err(CustodyLost)
-        }
-        queries.stage_journal_write_plan(plan).bind(_ => current_store())
-      },
-      reads~,
-    )
-    match updated {
-      Ok(_) => {
-        committed.val = true
-        Ok(
-          Ok({
-            reply: @host.ReturnedSuccess,
-            state: Some(@host.NoActiveTransaction),
-            stamp: None,
-            attempt: None,
-            cause: None,
-          }),
-        )
-      }
-      Err(
-        JournalStepFailed(
-          SqlStep(@sqlite.Commit, _)
-          | ScopeStep(@sqlite.Commit, _, _),
-          _,
-        ) as issue,
-      ) => {
-        // Keep the old physical fence and cause; Native has no same-attempt witness.
-        committed.val = true
-        Ok(
-          Ok({
-            reply: @host.ScopeUnavailable,
-            state: None,
-            stamp: None,
-            attempt: None,
-            cause: Some(StatusSavedState(Journal(issue))),
-          }),
-        )
-      }
-      Err(issue) if issue.requires_transaction_reconciliation() =>
-        Err(Journal(issue))
-      Err(issue) => Ok(Err(native_status_journal_issue(issue)))
-    }
-  })
-  match result {
-    Ok(value) => value
-    Err(issue) if committed.val =>
-      Ok({
-        reply: @host.ScopeUnavailable,
-        state: None,
-        stamp: None,
-        attempt: None,
-        cause: Some(StatusAdoption(issue)),
-      })
-    Err(issue) => Err(@host.StatusJournalFailure(StatusAdoption(issue)))
-  }
 }

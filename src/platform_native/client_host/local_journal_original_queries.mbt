@@ -744,6 +744,41 @@ fn NativeLocalJournalReadQueries::stage_journal_write_plan(
 }
 
 ///|
+/// Run the Common plan in the existing Journal transaction. Record the
+/// original COMMIT result before returning the enclosing Read.
+pub fn NativeLocalJournalCapture::write_journal_plan_in_original_read(
+  self : Self,
+  plan : @host.ClientJournalPhysicalWritePlan,
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+  observe_commit : (Result[Unit, NativeClientRunJournalIssue]) -> Unit,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.with_original_journal_queries((host, queries) => {
+    let result = host.journal.transaction_with_reads(
+      () => {
+        current()
+        .bind(_ => queries.stage_journal_write_plan(plan))
+        .bind(_ => current())
+      },
+      reads=Some(queries.access()),
+    )
+    match result {
+      Ok(_)
+      | Err(
+        JournalStepFailed(
+          SqlStep(@sqlite.Commit, _)
+          | ScopeStep(@sqlite.Commit, _, _),
+          _,
+        ),
+      ) => {
+        observe_commit(result)
+        Ok(())
+      }
+      Err(issue) => Err(Journal(issue))
+    }
+  })
+}
+
+///|
 // Use this inside the existing retained-row Read. SQLite and the original host
 // route retain one separate observation per step. A failed physical return
 // keeps the original retained transaction and cleanup responsibility.
