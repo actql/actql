@@ -129,7 +129,7 @@ test('Closed Values topology retains empty original parameters and strict ancest
 test('CheckedProgram artifact policy scalars remain in the same initial Check packet', async () => {
   const source = await readFile(path.join(root, 'src/program_check/check.mbt'), 'utf8');
   for (const name of ['artifact_bytes', 'artifact_nodes', 'artifact_depth'])
-    assert.match(source, new RegExp(`^  ${name} : Int$`, 'm'));
+    assert.match(source, new RegExp(`^  ${name} : Int32$`, 'm'));
   const layout = await readFile(path.join(root, 'src/client_local_host/preparation_program_check_layout.mbt'), 'utf8');
   const driver = layout.match(/let program_check_driver_controls[^=]*= \{([\s\S]*?)^\}/m)?.[1];
   assert(driver);
