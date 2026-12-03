@@ -9,11 +9,9 @@ type WaitRuntime = {
   clientProgramRunWaitDecision(wire: string, hasSince: boolean, since: bigint): string;
 };
 type StateObservationRuntime = {
-  clientProgramPrepareRunStateObservation(wire: string, runId: string, revision: bigint): SynchronousRuntimeData;
-  clientProgramRunStateObservationKey(observation: unknown): string;
-  clientProgramRunStateObservationRevision(observation: unknown, hasPrior: boolean,
-    prior: string, revision: bigint): SynchronousRuntimeData;
-  clientProgramRunStateObservationWire(observation: unknown, revision: bigint): SynchronousRuntimeData;
+  clientProgramProjectRunState(wire: string, runId: string, revision: bigint, hasPrior: boolean, prior: string,
+    controlRevision: number, cancellationRequested: boolean, physicallyUnstarted: boolean,
+    preDispatchFailureConfirmed: boolean, physicalCloseConfirmed: boolean): SynchronousRuntimeData;
 };
 type KeyRuntime = {
   clientProgramRunObservationKey(outcome: string, revision: bigint, hasCleanupPending: boolean,
@@ -46,15 +44,14 @@ export function installedRunWaitDecision(moon: WaitRuntime, state: unknown, sinc
 // The actual request-journal owner supplies the already admitted Run id and
 // counter from its original row. No JS canonical identity or state machine.
 export function prepareInstalledRunStateObservation(moon: StateObservationRuntime, {
-  state, runId, revision, priorKey,
-}: Readonly<{state: unknown; runId: string; revision: number; priorKey: string | null}>) {
-  const observation = checked(moon.clientProgramPrepareRunStateObservation(
-    JSON.stringify(state), runId, BigInt(revision)));
-  const key = moon.clientProgramRunStateObservationKey(observation);
-  const next = checked(moon.clientProgramRunStateObservationRevision(
-    observation, priorKey !== null, priorKey ?? '', BigInt(revision))) as bigint;
-  const wire = checked(moon.clientProgramRunStateObservationWire(observation, next)) as string;
-  return Object.freeze({key, revision: Number(next), wire});
+  state, runId, revision, priorKey, control,
+}: Readonly<{state: unknown; runId: string; revision: number; priorKey: string | null; control: ControlInput}>) {
+  const projection = checked(moon.clientProgramProjectRunState(JSON.stringify(state), runId, BigInt(revision),
+    priorKey !== null, priorKey ?? '', control.revision, control.cancellationRequested, control.physicallyUnstarted,
+    control.preDispatchFailureConfirmed, control.physicalCloseConfirmed)) as Readonly<{
+      key: string; revision: bigint; wire: string;
+    }>;
+  return Object.freeze({...projection, revision: Number(projection.revision)});
 }
 
 export function issueInstalledRunObservationKey(moon: KeyRuntime, {

@@ -100,6 +100,7 @@ pub fn prepare_run_state_observation(
   max_nodes : Int32,
   max_depth : Int32,
   control~ : RunControlFacts? = None,
+  retained_failure_message~ : ((@json.CanonicalValue) -> String?)? = None,
 ) -> Result[RunStateObservation, RunStateObservationIssue] {
   if !valid_observation_revision(current_revision) {
     return Err(InvalidRevision)
@@ -134,7 +135,25 @@ pub fn prepare_run_state_observation(
         guard facts.value() is Ok(projected) else {
           return Err(InvalidObservation)
         }
-        @json.object_set_field(candidate, "control", projected).unwrap()
+        let candidate = @json.object_set_field(candidate, "control", projected).unwrap()
+        if retained_failure_message is Some(retain) &&
+          contract_string_from_value(candidate, "status") == Some("failed") &&
+          @json.object_field(candidate, "terminal_error") is Some(error) &&
+          contract_string_from_value(error, "code") ==
+          Some("ACTQL_E_UNPUBLISHED_RUN") &&
+          retain(projected) is Some(message) {
+          let text = @json.from_json(
+            Json::string(message),
+            1,
+            1,
+            max_bytes,
+            data_keys=true,
+          )
+          let terminal = @json.object_set_field(error, "message", text).unwrap()
+          @json.object_set_field(candidate, "terminal_error", terminal).unwrap()
+        } else {
+          candidate
+        }
       }
     }
     let complete = @encode.measuring_writer(max_bytes, max_nodes, max_depth)

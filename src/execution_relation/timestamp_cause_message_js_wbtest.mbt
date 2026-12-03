@@ -8,7 +8,7 @@ extern "js" fn imported_timestamp_cause_message(
   #|(cause, rejected, describe) => {
   #| const require=process.getBuiltinModule('module').createRequire(process.cwd()+'/package.json');
   #| const {runtimeCore}=require('./adapters/host-common/runtime-core.mjs');
-  #| const {publicBudgetFailureMessage,retainedBudgetFailureMessage}=require('./adapters/host-node/client-dispatch-diagnostic.mjs');
+  #| const {publicBudgetFailureMessage}=require('./adapters/host-node/client-dispatch-diagnostic.mjs');
   #| if(cause!=='evaluation.timestamp_canonical_required') return false;
   #| let reads=0;
   #| const moon={strategyRemoteManagedOutputEvidenceKind:()=> 'unused',strategyModule_local_ManagedFailureExplanation(code){
@@ -32,24 +32,12 @@ extern "js" fn imported_timestamp_cause_message(
   #| const bare=publicBudgetFailureMessage(error);
   #| if(publicBudgetFailureMessage(error,()=> 'x'.repeat(1000))!==bare ||
   #|   publicBudgetFailureMessage(error,()=>{throw Error('foreign renderer');})!==bare) return false;
-  #| const stop={physical_stop:'confirmed',revision:3};
-  #| const state={run_id:'catalog-component',status:'failed',result_available:false,next_action:{kind:'none'},
-  #|   terminal_error:{code:'ACTQL_E_UNPUBLISHED_RUN',message},control:stop};
-  #| const key=JSON.stringify(state);
-  #| if(retainedBudgetFailureMessage(key,state,'catalog-component',stop,control.executionFailureExplanation)!==message ||
-  #|   retainedBudgetFailureMessage(key,state,'foreign',stop,control.executionFailureExplanation)!==undefined ||
-  #|   retainedBudgetFailureMessage(key,state,'catalog-component',{...stop,physical_stop:'unknown'},control.executionFailureExplanation)!==undefined ||
-  #|   retainedBudgetFailureMessage(key,state,'catalog-component',stop)!==undefined) return false;
-  #| const tampered={...state,terminal_error:{...state.terminal_error,message:message.replace('Expected','Unexpected')}};
-  #| if(retainedBudgetFailureMessage(JSON.stringify(tampered),tampered,'catalog-component',stop,control.executionFailureExplanation)!==undefined) return false;
-  #| const old={...state,terminal_error:{...state.terminal_error,message:bare}};
-  #| return retainedBudgetFailureMessage(JSON.stringify(old),old,'catalog-component',stop,control.executionFailureExplanation)===bare &&
-  #|   control.executionFailureExplanation('evaluation.invalid_operand')===undefined;
+  #| return control.executionFailureExplanation('evaluation.invalid_operand')===undefined;
   #| }
 
 ///|
 #cfg(target="js")
-test "original canonical CAST cause reaches Common catalogue and imported public cold message projection" {
+test "original canonical CAST cause reaches Common catalogue and imported public message projection" {
   for rejected in ["2026-01-02T03:04:05Z", "2026-01-02 03:04:05+00"] {
     let original = lowered("\"CAST('" + rejected + "' AS TIMESTAMP)\"")
     guard evaluate_expression(original, {}, [], {

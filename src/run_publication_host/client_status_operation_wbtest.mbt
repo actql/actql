@@ -408,3 +408,74 @@ async test "status exhausts eight stale observations without issuing a write" {
   assert_eq((observations.val, reads.val, releases.val), (8, 12, 4))
   assert_true(result is Err(StatusObservationUnstable))
 }
+
+///|
+test "the request projection retains only known terminal diagnostics for the same Run and control" {
+  let run_id = "original-run"
+  let wire = @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    "2026-10-12T00:00:01.000Z",
+    ["main"],
+    true,
+    false,
+    65536,
+    8192,
+    64,
+    observed_terminal_outcome=Some(@publication.Failed),
+  ).unwrap()
+  let control : @publication.RunControlFacts = {
+    revision: 3,
+    cancellation_requested: false,
+    physically_unstarted: false,
+    pre_dispatch_failure_confirmed: false,
+    physical_close_confirmed: true,
+  }
+  let project = (wire, prior, control) => {
+    prepare_client_request_state_projection(
+      wire,
+      run_id,
+      0L,
+      prior,
+      Some(control),
+      65536,
+      8192,
+    ).unwrap()
+  }
+  let original = project(wire, None, control)
+  let failure = "Execution failed: phase=local_managed_advance; task=2; cause=capture.capture_limit. Original execution failure; resource quantities were not retained."
+  let explained = "Execution failed: phase=local_managed_advance; task=2; step=3; cause=evaluation.timestamp_canonical_required. Original execution failure; resource quantities were not retained. " +
+    @execution.row_failure_diagnostic_explanation(
+      "evaluation.timestamp_canonical_required",
+    ).unwrap()
+  let memory = "Budget exceeded: phase=local_managed_advance; dimension=retained_bytes; requested_delta=101; remaining=100; policy=100; unit=logical_bytes; setting=installation.requestMemory.retainedBytes. Logical quota, not process RSS."
+  let work = "Budget exceeded: phase=local_managed_advance; dimension=control_work; requested_delta=>=2; remaining=1; policy=5; unit=work_units; setting=installation.sourceFreeMaxWork. Runtime work, not Program parsing/checking. A lower bound does not give the complete UTF8 demand."
+  let logical = "Budget exceeded: phase=local_managed_advance; task=2; step=3; dimension=logical_work; requested_delta=unavailable; remaining=unavailable; policy=9223372036854775807; unit=work_units; setting=unavailable. Runtime logical work; requested and remaining quantities were not retained."
+  let row_limit = "SERIALIZE row limit exceeded (serialize.row_limit). Reduce input rows or increase SERIALIZE OPTIONS max_rows."
+  let key = message => {
+    original.key.replace(old="Run ended before publication", new=message)
+  }
+  for message in [failure, explained, memory, work, logical, row_limit] {
+    let prior = key(message)
+    let retained = project(wire, Some(prior), control)
+    assert_eq((retained.key, retained.revision), (prior, 0L))
+  }
+  for
+    prior in [
+      key(failure + " unverified explanation"),
+      key(failure.replace(old="task=2", new="task=2147483648")),
+      key(memory.replace(old="retainedBytes", new="executionBytes")),
+      key(logical.replace(old="9223372036854775807", new="9223372036854775808")),
+      key(explained).replace(old=run_id, new="foreign-run"),
+      key(explained).replace(old="\"confirmed\"", new="\"unknown\""),
+      key(explained).replace(
+        old="\"cancellation_requested\":false",
+        new="\"cancellation_requested\":true",
+      ),
+    ] {
+    let changed = project(wire, Some(prior), control)
+    assert_eq((changed.key, changed.revision), (original.key, 1L))
+  }
+  let changed = project(wire, Some(key(explained)), { ..control, revision: 4, })
+  assert_eq(changed.revision, 1L)
+  assert_false(changed.key.contains(explained))
+}

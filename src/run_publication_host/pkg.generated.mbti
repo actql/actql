@@ -3174,6 +3174,8 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(ClientRequestCancella
 
 pub fn prepare_client_request_identity(PreparedClientProgram, String, String, String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
+pub fn prepare_client_request_state_projection(String, String, Int64, String?, @run_publication.RunControlFacts?, Int32, Int32) -> Result[ClientRequestStateProjection, @run_publication.RunStateObservationIssue]
+
 pub fn prepare_client_result_transformation(PreparedClientProgram, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
 
 pub fn prepare_client_retained_input_cleanup(@remote_site_protocol.RemoteInputBinding, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, Int32, Int32, Int32, Int64) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue]
@@ -7045,6 +7047,12 @@ pub(all) enum ClientRequestIdentityRelation {
   DifferentRequest
   SameRequest
   ChangedIntent
+}
+
+pub(all) struct ClientRequestStateProjection {
+  key : String
+  revision : Int64
+  wire : String
 }
 
 type ClientRequestedEffectStop

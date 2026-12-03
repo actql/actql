@@ -2422,8 +2422,6 @@ pub fn client_program_prepare_request_source_computation(@client_local_host.Clie
 
 pub fn client_program_prepare_request_submitted_intent(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, NativeJsonValue) -> Result[String, @client_local_host.ClientRequestPreparationIssue]
 
-pub fn client_program_prepare_run_state_observation(String, String, Int64) -> @run_publication.RunStateObservation raise ClientProgramRunObservationIssue
-
 pub fn client_program_prepare_salesforce_declared_row_acquisition(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @query_planning.QueryRequirement, String, String) -> Result[@client_row_source_host.RowAcquisition, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
 pub fn client_program_prepare_salesforce_row_acquisition(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @query_planning.QueryRequirement, @actql/actql/connectors/salesforce/catalog.CatalogObservation, String, String, Int32) -> Result[(@actql/actql/connectors/salesforce/catalog.ReadProjection, @client_row_source_host.RowAcquisition), @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
@@ -2471,6 +2469,8 @@ pub fn client_program_project_model_task_selection_retained_capacity() -> @execu
 pub fn client_program_project_public_model_task_environment(String, String, Array[@check_environment.NormalizedPublicModelTask], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[(String, String, Int32), @check_environment.ModelTaskIssue]
 
 pub fn client_program_project_public_model_task_environment__js(String, String, FixedArray[@check_environment.NormalizedPublicModelTask], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[(String, String, Int32), @check_environment.ModelTaskIssue]
+
+pub fn client_program_project_run_state(String, String, Int64, Bool, String, Int32, Bool, Bool, Bool, Bool) -> @run_publication_host.ClientRequestStateProjection raise ClientProgramRunObservationIssue
 
 pub fn client_program_public_model_task_environment_construction_capacity(Int32, Int32, Int32, Int32, Int32, Array[@check_environment.NormalizedPublicModelTask]) -> @execution_relation.ExecutionCapacity?
 
@@ -3035,12 +3035,6 @@ pub fn client_program_row_source_typed_json_page_row_count(@client_row_source_ho
 pub fn client_program_row_source_update_mapping_construction_capacity(@client_row_source_host.RowDeclaration, String, String, String) -> Result[@execution_relation.ExecutionCapacity, @physical_resources.PreparationCapacityIssue]
 
 pub fn client_program_run_observation_key(String, Int64, Bool, Bool, Bool, Bool) -> String?
-
-pub fn client_program_run_state_observation_key(@run_publication.RunStateObservation) -> String
-
-pub fn client_program_run_state_observation_revision(@run_publication.RunStateObservation, Bool, String, Int64) -> Int64 raise ClientProgramRunObservationIssue
-
-pub fn client_program_run_state_observation_wire(@run_publication.RunStateObservation, Int64) -> String raise ClientProgramRunObservationIssue
 
 pub fn client_program_run_wait_decision(String, Bool, Int64) -> String
 

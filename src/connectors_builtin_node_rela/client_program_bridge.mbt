@@ -639,60 +639,41 @@ pub(all) suberror ClientProgramRunObservationIssue {
 }
 
 ///|
-/// Join the original journal counter to an owner-produced state. This opaque
-/// projection is DATA and cannot resume a Run or acknowledge physical cleanup.
-#export_name("clientProgramPrepareRunStateObservation")
-pub fn client_program_prepare_run_state_observation(
+/// Project dispatch settlement from its original Run row in one call.
+#export_name("clientProgramProjectRunState")
+pub fn client_program_project_run_state(
   wire : String,
   run_id : String,
   revision : Int64,
-) -> @publication.RunStateObservation raise ClientProgramRunObservationIssue {
-  match
-    @publication.prepare_run_state_observation(
-      wire, run_id, revision, 100000, 10000, 64,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise Observation(issue)
-  }
-}
-
-///|
-#export_name("clientProgramRunStateObservationKey")
-pub fn client_program_run_state_observation_key(
-  observation : @publication.RunStateObservation,
-) -> String {
-  observation.key()
-}
-
-///|
-#export_name("clientProgramRunStateObservationRevision")
-pub fn client_program_run_state_observation_revision(
-  observation : @publication.RunStateObservation,
   has_prior : Bool,
   prior : String,
-  revision : Int64,
-) -> Int64 raise ClientProgramRunObservationIssue {
+  control_revision : Int32,
+  cancellation_requested : Bool,
+  physically_unstarted : Bool,
+  pre_dispatch_failure_confirmed : Bool,
+  physical_close_confirmed : Bool,
+) -> @publication_host.ClientRequestStateProjection raise ClientProgramRunObservationIssue {
+  let control : @publication.RunControlFacts = {
+    revision: control_revision,
+    cancellation_requested,
+    physically_unstarted,
+    pre_dispatch_failure_confirmed,
+    physical_close_confirmed,
+  }
   match
-    observation.next_revision(
+    @publication_host.prepare_client_request_state_projection(
+      wire,
+      run_id,
+      revision,
       if has_prior {
         Some(prior)
       } else {
         None
       },
-      revision,
+      Some(control),
+      100000,
+      10000,
     ) {
-    Ok(value) => value
-    Err(issue) => raise Observation(issue)
-  }
-}
-
-///|
-#export_name("clientProgramRunStateObservationWire")
-pub fn client_program_run_state_observation_wire(
-  observation : @publication.RunStateObservation,
-  revision : Int64,
-) -> String raise ClientProgramRunObservationIssue {
-  match observation.wire(revision) {
     Ok(value) => value
     Err(issue) => raise Observation(issue)
   }

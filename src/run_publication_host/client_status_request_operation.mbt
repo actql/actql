@@ -16,6 +16,46 @@ priv struct ClientStatusRequestUpdate[Frame] {
 }
 
 ///|
+pub(all) struct ClientRequestStateProjection {
+  key : String
+  revision : Int64
+  wire : String
+}
+
+///|
+/// Project the same original request row for status and dispatch settlement.
+pub fn prepare_client_request_state_projection(
+  wire : String,
+  run_id : String,
+  revision : Int64,
+  prior : String?,
+  control : @publication.RunControlFacts?,
+  max_bytes : Int32,
+  max_nodes : Int32,
+) -> Result[ClientRequestStateProjection, @publication.RunStateObservationIssue] {
+  @publication.prepare_run_state_observation(
+    wire,
+    run_id,
+    revision,
+    max_bytes,
+    max_nodes,
+    64,
+    control~,
+    retained_failure_message=prior.map(key => {
+      control => client_retained_budget_failure_message(key, run_id, control)
+    }),
+  ).bind(observation => {
+    observation
+    .next_revision(prior, revision)
+    .bind(next => {
+      observation
+      .wire(next)
+      .map(wire => { key: observation.key(), revision: next, wire, })
+    })
+  })
+}
+
+///|
 /// Observe the original request Journal layout. The Common observation codec
 /// selects its public revision. The adapter compares the original complete
 /// row, allowing only these two status columns to change on acknowledgement.
@@ -52,30 +92,20 @@ pub async fn[Frame, Evidence, Attempt, Cause] client_status_request_run(
         Ok(true) => ()
       }
       let previous = current.original
-      let candidate = @publication.prepare_run_state_observation(
-          observed.value,
-          previous.run_id,
-          previous.revision,
-          65536,
-          8192,
-          64,
-          control=previous.control,
-        )
-        .bind(observation => {
-          observation
-          .next_revision(previous.key, previous.revision)
-          .bind(revision => {
-            observation
-            .wire(revision)
-            .map(wire => (observation.key(), revision, wire))
-          })
-        })
-        .map_err(issue => StatusStateFailure(Observation(issue)))
+      let candidate = prepare_client_request_state_projection(
+        observed.value,
+        previous.run_id,
+        previous.revision,
+        previous.key,
+        previous.control,
+        65536,
+        8192,
+      ).map_err(issue => StatusStateFailure(Observation(issue)))
       match candidate {
         Err(issue) => Err(issue)
-        Ok((key, _, wire)) if previous.key == Some(key) =>
+        Ok({ key, wire, .. }) if previous.key == Some(key) =>
           Ok(RetainStatus(wire))
-        Ok((key, revision, wire)) => {
+        Ok({ key, revision, wire, }) => {
           let change : ClientStatusRequestStateWrite = { revision, key, }
           let write = (previous.frame, change)
           Ok(WriteStatus({ write, wire, }, write))
