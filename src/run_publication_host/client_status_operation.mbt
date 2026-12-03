@@ -76,11 +76,7 @@ async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] complete
       }
       @async.protect_from_cancel(() => {
         let committed = match
-          (journal.compare_exchange)(selection, {
-            read: current,
-            evidence: observed.evidence,
-            change,
-          }) {
+          (journal.compare_exchange)(selection, change, observed.evidence) {
           Err(StatusObservationChanged) => return RetryStatus
           Err(issue) => return CompletedStatus(Err(issue))
           Ok(committed) => committed

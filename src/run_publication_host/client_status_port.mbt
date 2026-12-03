@@ -24,15 +24,6 @@ pub(all) struct ClientStatusJournalRead[Original] {
 }
 
 ///|
-/// Common selects the change from this original. The physical Write checks the
-/// exact original and the observation's currentness inside that Write scope.
-pub(all) struct ClientStatusWritePlan[Original, Evidence, Change] {
-  read : ClientStatusJournalRead[Original]
-  evidence : Evidence
-  change : Change
-}
-
-///|
 /// A new observation counter and key in the existing Request Journal row.
 pub(all) struct ClientStatusRequestStateWrite {
   revision : Int64
@@ -68,10 +59,7 @@ pub(all) struct ClientStatusJournalPort[Selection, Original, Evidence, Change, A
     ClientStatusJournalRead[Original],
     ClientStatusIssue[Cause],
   ]
-  compare_exchange : async (
-    Selection,
-    ClientStatusWritePlan[Original, Evidence, Change],
-  ) -> Result[
+  compare_exchange : async (Selection, Change, Evidence) -> Result[
     ClientStatusCommitObservation[Attempt, Cause],
     ClientStatusIssue[Cause],
   ]

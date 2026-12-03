@@ -10,8 +10,7 @@ pub(all) struct ClientStatusRequestOriginal[Frame] {
 
 ///|
 priv struct ClientStatusRequestUpdate[Frame] {
-  frame : Frame
-  change : ClientStatusRequestStateWrite
+  write : (Frame, ClientStatusRequestStateWrite)
   wire : String
 }
 
@@ -25,7 +24,7 @@ pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_r
     Selection,
     ClientStatusRequestOriginal[Frame],
     Evidence,
-    ClientStatusRequestStateWrite,
+    (Frame, ClientStatusRequestStateWrite),
     Attempt,
     Cause,
   ],
@@ -45,7 +44,7 @@ pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_r
     ClientStatusRequestOriginal[Frame],
     Evidence,
     ClientStatusRequestUpdate[Frame],
-    ClientStatusRequestStateWrite,
+    (Frame, ClientStatusRequestStateWrite),
     Cause,
   ] = {
     prepare: (before, current, observed) => {
@@ -79,17 +78,19 @@ pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_r
           Ok(RetainStatus(wire))
         Ok((key, revision, wire)) => {
           let change : ClientStatusRequestStateWrite = { revision, key, }
-          Ok(WriteStatus({ frame: previous.frame, change, wire, }, change))
+          let write = (previous.frame, change)
+          Ok(WriteStatus({ write, wire, }, write))
         }
       }
     },
     confirm: (update, read, _) => {
       let successor = read.original
-      if successor.key != Some(update.change.key) ||
-        successor.revision != update.change.revision {
+      let (frame, change) = update.write
+      if successor.key != Some(change.key) ||
+        successor.revision != change.revision {
         return Err(StatusOriginalUnavailable)
       }
-      same_frame(update.frame, successor.frame, Some(update.change)).bind(same => {
+      same_frame(frame, successor.frame, Some(change)).bind(same => {
         if same {
           Ok(update.wire)
         } else {

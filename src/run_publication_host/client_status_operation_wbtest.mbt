@@ -110,9 +110,9 @@ async fn StatusContractFixture::status(
       self.reads += 1
       Ok(read())
     },
-    compare_exchange: (_, plan) => {
+    compare_exchange: (_, plan, _) => {
       self.writes += 1
-      for guard_row in plan.change.guards {
+      for guard_row in plan.guards {
         guard inventory_read(
             self.rows,
             guard_row.namespace_name,
@@ -124,7 +124,7 @@ async fn StatusContractFixture::status(
           return Err(StatusObservationChanged)
         }
       }
-      guard plan.change.mutations is [mutation] &&
+      guard plan.mutations is [mutation] &&
         mutation.target.namespace_name == "client_submitted_intents" else {
         return Err(StatusJournalFailure("unexpected mutation"))
       }
@@ -365,7 +365,7 @@ async test "status exhausts eight stale observations without issuing a write" {
       reads.val += 1
       Ok({ original: (), stamp: None, })
     },
-    compare_exchange: (_, _) => Err(StatusJournalFailure("unexpected write")),
+    compare_exchange: (_, _, _) => Err(StatusJournalFailure("unexpected write")),
     read_attempt: (_, _) => {
       Err(StatusJournalFailure("unexpected attempt lookup"))
     },

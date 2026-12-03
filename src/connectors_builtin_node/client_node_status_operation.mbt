@@ -18,11 +18,7 @@ type ClientNodeStatusObservation = @publication_host.ClientStatusObservation[
 ]
 
 ///|
-type ClientNodeStatusWrite = @publication_host.ClientStatusWritePlan[
-  @publication_host.ClientSavedSubmissionSnapshot,
-  ClientNodeStatusHandle,
-  @publication_host.ClientJournalPhysicalWritePlan,
-]
+type ClientNodeStatusWrite = @publication_host.ClientJournalPhysicalWritePlan
 
 ///|
 type ClientNodeStatusCommit = @publication_host.ClientStatusCommitObservation[
@@ -70,7 +66,7 @@ pub fn client_node_status_stage(
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
   mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
 ) -> Bool {
-  client_visit_node_journal_write_plan(plan.change, guard_row, mutation)
+  client_visit_node_journal_write_plan(plan, guard_row, mutation)
 }
 
 ///|
@@ -193,7 +189,7 @@ pub fn client_node_status_run(
       ClientNodeStatusHandle,
     ] = {
       read_original: _ => read_original(),
-      compare_exchange: (_, plan) => publish(plan, plan.evidence),
+      compare_exchange: (_, plan, evidence) => publish(plan, evidence),
       read_attempt: (attempt, confirm) => read_attempt(attempt, confirm),
     }
     let observer : @publication_host.ClientStatusObservationPort[
@@ -355,18 +351,14 @@ pub fn client_node_request_status_run(
       Unit,
       ClientNodeRequestStatusOriginal,
       ClientNodeStatusHandle,
-      @publication_host.ClientStatusRequestStateWrite,
+      (ClientNodeStatusHandle, @publication_host.ClientStatusRequestStateWrite),
       ClientNodeStatusHandle,
       ClientNodeStatusHandle,
     ] = {
       read_original: _ => read_original(),
-      compare_exchange: (_, plan) => {
-        publish(
-          plan.read.original.frame,
-          plan.evidence,
-          plan.change.revision,
-          plan.change.key,
-        )
+      compare_exchange: (_, write, evidence) => {
+        let (frame, change) = write
+        publish(frame, evidence, change.revision, change.key)
       },
       read_attempt: (_, _) => Ok(@publication_host.StatusAttemptUnproven),
     }

@@ -257,7 +257,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
         })
       })
     },
-    compare_exchange: (selected, plan) => {
+    compare_exchange: (selected, plan, evidence) => {
       let issued : Ref[
         @run_host.ClientStatusCommitObservation[
           Unit,
@@ -268,11 +268,11 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
         let write = capture.write_status_original_in_original_read(
           selected.authority,
           selected.original,
-          plan.change,
+          plan,
           () => {
             match store.val {
               Some(actual) =>
-                plan.evidence.check_store(actual, selected.namespace_id)
+                evidence.check_store(actual, selected.namespace_id)
               None => Err(@local_host.CustodyLost)
             }
           },
