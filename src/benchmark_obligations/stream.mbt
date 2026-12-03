@@ -94,7 +94,6 @@ pub fn obligation_budget(
 }
 
 ///|
-
 pub fn obligation_begin(
   names : Array[String],
   kinds : Array[Int32],
@@ -403,7 +402,31 @@ pub fn obligation_finish(
 
 ///|
 #export_name("obligationBegin")
-pub fn obligation_begin__js(js_arg_0 : FixedArray[String], js_arg_1 : FixedArray[Int32], js_arg_2 : FixedArray[Bool], js_arg_3 : @duckdb.PhysicalResultLimits, js_arg_4 : @execution.RowWireLimits, js_arg_5 : @duckdb.TransportColumnLimits, js_arg_6 : GuardBudget, js_arg_7 : Bool, js_arg_8 : Bool, js_arg_9 : Bool, js_arg_10 : Int32) -> ObligationStream raise ObligationFailure {
-  let js_boundary_export_result = obligation_begin(Array::from_fixed_array(js_arg_0), Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10)
+pub fn obligation_begin__js(
+  js_arg_0 : FixedArray[String],
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : FixedArray[Bool],
+  js_arg_3 : @duckdb.PhysicalResultLimits,
+  js_arg_4 : @execution.RowWireLimits,
+  js_arg_5 : @duckdb.TransportColumnLimits,
+  js_arg_6 : GuardBudget,
+  js_arg_7 : Bool,
+  js_arg_8 : Bool,
+  js_arg_9 : Bool,
+  js_arg_10 : Int32,
+) -> ObligationStream raise ObligationFailure {
+  let js_boundary_export_result = obligation_begin(
+    Array::from_fixed_array(js_arg_0),
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
   js_boundary_export_result
 }

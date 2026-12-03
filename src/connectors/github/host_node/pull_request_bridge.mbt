@@ -2,7 +2,6 @@
 // original Credential membership, accounting and cleanup stay at the Site.
 
 ///|
-
 pub fn github_pull_requests_request_json(
   node_id : String,
   first : Int32,
@@ -140,7 +139,21 @@ pub fn github_pull_request_page_read_close(
 
 ///|
 #export_name("githubPullRequestsRequestJson")
-pub fn github_pull_requests_request_json__js(js_arg_0 : String, js_arg_1 : Int32, js_arg_2 : Bool, js_arg_3 : String, js_arg_4 : String, js_arg_5 : FixedArray[String]) -> String {
-  let js_boundary_export_result = github_pull_requests_request_json(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5))
+pub fn github_pull_requests_request_json__js(
+  js_arg_0 : String,
+  js_arg_1 : Int32,
+  js_arg_2 : Bool,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : FixedArray[String],
+) -> String {
+  let js_boundary_export_result = github_pull_requests_request_json(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
   js_boundary_export_result
 }

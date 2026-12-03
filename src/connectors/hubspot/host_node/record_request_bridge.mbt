@@ -53,7 +53,6 @@ pub fn hubspot_targeted_record_write_input(
 }
 
 ///|
-
 pub fn hubspot_prepare_record_batch(
   catalog : @catalog.PropertyCatalog,
   kind : Int32,
@@ -130,7 +129,29 @@ pub fn hubspot_recheck_record_batch(
 
 ///|
 #export_name("hubspotPrepareRecordBatch")
-pub fn hubspot_prepare_record_batch__js(js_arg_0 : @catalog.PropertyCatalog, js_arg_1 : Int32, js_arg_2 : String, js_arg_3 : FixedArray[@catalog.RecordWriteInput], js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32) -> Result[@catalog.RecordBatchRequest, @catalog.RecordRequestIssue] {
-  let js_boundary_export_result = hubspot_prepare_record_batch(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+pub fn hubspot_prepare_record_batch__js(
+  js_arg_0 : @catalog.PropertyCatalog,
+  js_arg_1 : Int32,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[@catalog.RecordWriteInput],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> Result[@catalog.RecordBatchRequest, @catalog.RecordRequestIssue] {
+  let js_boundary_export_result = hubspot_prepare_record_batch(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
   js_boundary_export_result
 }

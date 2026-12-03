@@ -105,7 +105,6 @@ pub fn sheets_clear_outcome_json(
 }
 
 ///|
-
 pub fn sheets_clear_recovery_entry_json(
   binding : @catalog.ClearRangeBinding,
   effect_id : String,
@@ -115,7 +114,6 @@ pub fn sheets_clear_recovery_entry_json(
 }
 
 ///|
-
 pub fn sheets_clear_recover(
   binding : @catalog.ClearRangeBinding,
   effects : String,
@@ -135,20 +133,48 @@ pub fn sheets_clear_recover(
 
 ///|
 #export_name("sheetsClearRecoveryEntryJson")
-pub fn sheets_clear_recovery_entry_json__js(js_arg_0 : @catalog.ClearRangeBinding, js_arg_1 : String, js_arg_2 : FixedArray[@catalog.ClearRangeRequest]) -> Result[String, @catalog.RangeFailure] {
-  let js_boundary_export_result = sheets_clear_recovery_entry_json(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2))
+pub fn sheets_clear_recovery_entry_json__js(
+  js_arg_0 : @catalog.ClearRangeBinding,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[@catalog.ClearRangeRequest],
+) -> Result[String, @catalog.RangeFailure] {
+  let js_boundary_export_result = sheets_clear_recovery_entry_json(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("sheetsClearRecover")
-pub fn sheets_clear_recover__js(js_arg_0 : @catalog.ClearRangeBinding, js_arg_1 : String, js_arg_2 : String, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32) -> Result[FixedArray[FixedArray[@catalog.ClearRangeRequest]], @catalog.RangeFailure] {
-  let js_boundary_export_result = sheets_clear_recover(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6)
+pub fn sheets_clear_recover__js(
+  js_arg_0 : @catalog.ClearRangeBinding,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[
+  FixedArray[FixedArray[@catalog.ClearRangeRequest]],
+  @catalog.RangeFailure,
+] {
+  let js_boundary_export_result = sheets_clear_recover(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok({
-      let js_boundary_collection_2 = js_boundary_success_0
-      FixedArray::makei(js_boundary_collection_2.length(), js_boundary_index_3 => FixedArray::from_array(js_boundary_collection_2[js_boundary_index_3][:]))
-    })
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let js_boundary_collection_2 = js_boundary_success_0
+          FixedArray::makei(js_boundary_collection_2.length(), js_boundary_index_3 => {
+            FixedArray::from_array(
+              js_boundary_collection_2[js_boundary_index_3][:],
+            )
+          })
+        },
+      )
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }

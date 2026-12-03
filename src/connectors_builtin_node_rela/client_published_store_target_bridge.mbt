@@ -35,7 +35,6 @@ fn client_store_command_resource_identity(
 ///|
 /// Bounded DATA selection from the already checked original pair. This is not
 /// an installation, Reference issuer, permission or replacement pair.
-#export_name("clientProgramEffectStoreCommandSelection")
 pub fn client_program_effect_store_command_selection(
   pair : @check_environment.StoreCommandBinding,
 ) -> Result[Array[String], @admitted.ReferenceIssue] {
@@ -202,4 +201,19 @@ pub fn client_program_effect_proposal_begin_with_target_and_key(
     published_target=Some(target),
     input_key=Some(input_key),
   )
+}
+
+///|
+#export_name("clientProgramEffectStoreCommandSelection")
+pub fn client_program_effect_store_command_selection__js(
+  js_arg_0 : @check_environment.StoreCommandBinding,
+) -> Result[FixedArray[String], @admitted.ReferenceIssue] {
+  let js_boundary_export_result = client_program_effect_store_command_selection(
+    js_arg_0,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
 }

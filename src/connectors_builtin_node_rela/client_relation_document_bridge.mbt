@@ -22,7 +22,6 @@ pub fn client_program_relation_admit_document(
 }
 
 ///|
-#export_name("clientProgramRelationProjectTargetDocument")
 pub fn client_program_relation_project_target_document(
   original : @client_row_source_host.RelationDocument,
   declaration : @client_row_source_host.RowDeclaration,
@@ -76,7 +75,6 @@ pub fn client_program_relation_file_key_metadata_capacity(
 
 ///|
 /// Return the opaque optional layout for the existing projection bridge.
-#export_name("clientProgramRelationPrepareFileKey")
 pub fn client_program_relation_prepare_file_key(
   declaration : @client_row_source_host.RowDeclaration,
   resource : String,
@@ -100,7 +98,7 @@ pub fn client_program_relation_prepare_file_key(
 ///|
 // Cumulative observation DATA: bytes/nodes/depth/text, attempts/projections,
 // rows/cells and remaining work. This is not a pre-I/O capacity quotation.
-#export_name("clientProgramRelationDocumentUsage")
+
 pub fn client_program_relation_document_usage(
   original : @client_row_source_host.RelationDocument,
 ) -> Array[Int64]? {
@@ -122,7 +120,7 @@ pub fn client_program_relation_document_usage(
 ///|
 // Shared relation-document DATA codec. Installation, grants, physical backing,
 // conditional writes and cleanup stay with the existing Host owners.
-#export_name("clientProgramRelationAdmitTargetDocument")
+
 pub fn client_program_relation_admit_target_document(
   declaration : @client_row_source_host.RowDeclaration,
   resource : String,
@@ -169,7 +167,6 @@ pub fn client_program_relation_observe_target(
 }
 
 ///|
-#export_name("clientProgramRelationFindOrderedTarget")
 pub fn client_program_relation_find_ordered_target(
   document : @client_row_source_host.RelationTargetDocument,
   declaration : @client_row_source_host.RowDeclaration,
@@ -272,7 +269,6 @@ pub fn client_program_relation_prepare_insert_contract(
 }
 
 ///|
-#export_name("clientProgramRelationPrepareTargetInsert")
 pub fn client_program_relation_prepare_target_insert(
   original : @client_row_source_host.RelationDocument,
   prepared : @client_row_source_host.RelationDocumentPreparedContract,
@@ -292,7 +288,6 @@ pub fn client_program_relation_prepare_target_insert(
 }
 
 ///|
-#export_name("clientProgramRelationPrepareOrderedTargetInsert")
 pub fn client_program_relation_prepare_ordered_target_insert(
   original : @client_row_source_host.RelationDocument,
   prepared : @client_row_source_host.RelationDocumentPreparedKey?,
@@ -433,4 +428,171 @@ pub fn client_program_relation_target_row_identity(
   index : Int32,
 ) -> String? {
   @client_row_source_host.relation_target_row_identity(document, index)
+}
+
+///|
+#export_name("clientProgramRelationProjectTargetDocument")
+pub fn client_program_relation_project_target_document__js(
+  js_arg_0 : @client_row_source_host.RelationDocument,
+  js_arg_1 : @client_row_source_host.RowDeclaration,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : FixedArray[String],
+  js_arg_5 : String?,
+  js_arg_6 : @client_row_source_host.RelationDocumentPreparedKey?,
+  js_arg_7 : FixedArray[String],
+) -> Result[
+  @client_row_source_host.RelationTargetDocument,
+  @client_row_source_host.RowSourceIssue,
+] {
+  let js_boundary_export_result = client_program_relation_project_target_document(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    js_arg_5,
+    js_arg_6,
+    Array::from_fixed_array(js_arg_7),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRelationPrepareFileKey")
+pub fn client_program_relation_prepare_file_key__js(
+  js_arg_0 : @client_row_source_host.RowDeclaration,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[
+  @client_row_source_host.RelationDocumentPreparedKey?,
+  @client_row_source_host.RowMappingIssue,
+] {
+  let js_boundary_export_result = client_program_relation_prepare_file_key(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRelationDocumentUsage")
+pub fn client_program_relation_document_usage__js(
+  js_arg_0 : @client_row_source_host.RelationDocument,
+) -> FixedArray[Int64]? {
+  let js_boundary_export_result = client_program_relation_document_usage(
+    js_arg_0,
+  )
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("clientProgramRelationAdmitTargetDocument")
+pub fn client_program_relation_admit_target_document__js(
+  js_arg_0 : @client_row_source_host.RowDeclaration,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : String,
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : Bytes,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+) -> Result[
+  @client_row_source_host.RelationTargetDocument,
+  @client_row_source_host.RowSourceIssue,
+] {
+  let js_boundary_export_result = client_program_relation_admit_target_document(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRelationFindOrderedTarget")
+pub fn client_program_relation_find_ordered_target__js(
+  js_arg_0 : @client_row_source_host.RelationTargetDocument,
+  js_arg_1 : @client_row_source_host.RowDeclaration,
+  js_arg_2 : String,
+) -> Result[
+  FixedArray[@client_row_source_host.RelationTargetRow],
+  @client_row_source_host.RowSourceIssue,
+] {
+  let js_boundary_export_result = client_program_relation_find_ordered_target(
+    js_arg_0, js_arg_1, js_arg_2,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramRelationPrepareTargetInsert")
+pub fn client_program_relation_prepare_target_insert__js(
+  js_arg_0 : @client_row_source_host.RelationDocument,
+  js_arg_1 : @client_row_source_host.RelationDocumentPreparedContract,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : String,
+  js_arg_5 : String,
+) -> Result[Bytes, @client_row_source_host.RowSourceIssue] {
+  let js_boundary_export_result = client_program_relation_prepare_target_insert(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRelationPrepareOrderedTargetInsert")
+pub fn client_program_relation_prepare_ordered_target_insert__js(
+  js_arg_0 : @client_row_source_host.RelationDocument,
+  js_arg_1 : @client_row_source_host.RelationDocumentPreparedKey?,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : String,
+  js_arg_5 : String,
+) -> Result[Bytes, @client_row_source_host.RowSourceIssue] {
+  let js_boundary_export_result = client_program_relation_prepare_ordered_target_insert(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+  )
+  js_boundary_export_result
 }

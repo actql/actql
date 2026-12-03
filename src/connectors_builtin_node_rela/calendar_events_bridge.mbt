@@ -126,7 +126,6 @@ pub fn client_calendar_events_column_names() -> FixedArray[String] {
 }
 
 ///|
-#export_name("calendarEventsRowsWire")
 pub fn client_calendar_events_rows_wire(
   page : @calendar_catalog.CalendarEventsPage,
   names : Array[String],
@@ -166,4 +165,23 @@ pub fn client_calendar_events_schema_wire(
 #export_name("calendarEventsFactsWire")
 pub fn client_calendar_events_facts_wire() -> String {
   @calendar_catalog.calendar_events_facts_wire()
+}
+
+///|
+#export_name("calendarEventsRowsWire")
+pub fn client_calendar_events_rows_wire__js(
+  js_arg_0 : @calendar_catalog.CalendarEventsPage,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> Result[String, @calendar_catalog.CalendarEventsIssue] {
+  let js_boundary_export_result = client_calendar_events_rows_wire(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+  )
+  js_boundary_export_result
 }

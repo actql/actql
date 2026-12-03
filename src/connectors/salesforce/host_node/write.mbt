@@ -1,5 +1,4 @@
 ///|
-
 pub fn salesforce_prepare_write_projection(
   observation : @catalog.CatalogObservation,
   namespace_id : String,
@@ -312,7 +311,6 @@ pub fn salesforce_single_write_request_boundary_cid(
 ///|
 /// One bounded MoonBit-owned footprint for the requests of one Effect member.
 /// This is a conflict fact, not an apply permission.
-
 pub fn salesforce_single_write_member_footprint(
   requests : Array[@catalog.SingleWriteRequest],
   max_rows : Int32,
@@ -507,7 +505,6 @@ pub fn salesforce_prepare_observed_preview_row(
 }
 
 ///|
-
 pub fn salesforce_observed_preview_row_fields(
   value : @catalog.TargetPreviewRow,
 ) -> Array[String] {
@@ -597,7 +594,6 @@ pub fn salesforce_project_single_write_rejection(
 }
 
 ///|
-
 pub fn salesforce_single_write_success_projection(
   response : @catalog.WriteSingleResponse,
 ) -> Array[String] raise SalesforceCatalogBridgeIssue {
@@ -664,7 +660,6 @@ pub fn salesforce_project_single_effect_outcome(
 }
 
 ///|
-
 pub fn salesforce_prepare_continue_write_collection(
   row_preview_cids : Array[String],
   bodies : Array[@catalog.WriteBody],
@@ -1135,38 +1130,132 @@ pub fn salesforce_write_effect_outcome_response_sha256(
 
 ///|
 #export_name("salesforcePrepareWriteProjection")
-pub fn salesforce_prepare_write_projection__js(js_arg_0 : @catalog.CatalogObservation, js_arg_1 : String, js_arg_2 : String, js_arg_3 : String, js_arg_4 : String, js_arg_5 : String, js_arg_6 : String, js_arg_7 : Int32, js_arg_8 : String, js_arg_9 : String, js_arg_10 : String, js_arg_11 : String, js_arg_12 : String, js_arg_13 : String, js_arg_14 : String, js_arg_15 : Int32, js_arg_16 : String, js_arg_17 : FixedArray[String], js_arg_18 : Int32) -> @catalog.WriteProjection raise SalesforceCatalogBridgeIssue {
-  let js_boundary_export_result = salesforce_prepare_write_projection(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16, Array::from_fixed_array(js_arg_17), js_arg_18)
+pub fn salesforce_prepare_write_projection__js(
+  js_arg_0 : @catalog.CatalogObservation,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : Int32,
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : String,
+  js_arg_11 : String,
+  js_arg_12 : String,
+  js_arg_13 : String,
+  js_arg_14 : String,
+  js_arg_15 : Int32,
+  js_arg_16 : String,
+  js_arg_17 : FixedArray[String],
+  js_arg_18 : Int32,
+) -> @catalog.WriteProjection raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_prepare_write_projection(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    Array::from_fixed_array(js_arg_17),
+    js_arg_18,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("salesforceSingleWriteMemberFootprint")
-pub fn salesforce_single_write_member_footprint__js(js_arg_0 : FixedArray[@catalog.SingleWriteRequest], js_arg_1 : Int32, js_arg_2 : Int32) -> (String, String, String, String, String, FixedArray[String]) raise SalesforceCatalogBridgeIssue {
-  let js_boundary_export_result = salesforce_single_write_member_footprint(Array::from_fixed_array(js_arg_0), js_arg_1, js_arg_2)
-  {
-    let (js_boundary_field_0, js_boundary_field_1, js_boundary_field_2, js_boundary_field_3, js_boundary_field_4, js_boundary_field_5) = js_boundary_export_result
-    (js_boundary_field_0, js_boundary_field_1, js_boundary_field_2, js_boundary_field_3, js_boundary_field_4, FixedArray::from_array(js_boundary_field_5[:]))
-  }
+pub fn salesforce_single_write_member_footprint__js(
+  js_arg_0 : FixedArray[@catalog.SingleWriteRequest],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+) -> (String, String, String, String, String, FixedArray[String]) raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_single_write_member_footprint(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+  )
+  let (
+    js_boundary_field_0,
+    js_boundary_field_1,
+    js_boundary_field_2,
+    js_boundary_field_3,
+    js_boundary_field_4,
+    js_boundary_field_5,
+  ) = js_boundary_export_result
+  (
+    js_boundary_field_0,
+    js_boundary_field_1,
+    js_boundary_field_2,
+    js_boundary_field_3,
+    js_boundary_field_4,
+    FixedArray::from_array(js_boundary_field_5[:]),
+  )
 }
 
 ///|
 #export_name("salesforceObservedPreviewRowFields")
-pub fn salesforce_observed_preview_row_fields__js(js_arg_0 : @catalog.TargetPreviewRow) -> FixedArray[String] {
-  let js_boundary_export_result = salesforce_observed_preview_row_fields(js_arg_0)
+pub fn salesforce_observed_preview_row_fields__js(
+  js_arg_0 : @catalog.TargetPreviewRow,
+) -> FixedArray[String] {
+  let js_boundary_export_result = salesforce_observed_preview_row_fields(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("salesforceSingleWriteSuccessProjection")
-pub fn salesforce_single_write_success_projection__js(js_arg_0 : @catalog.WriteSingleResponse) -> FixedArray[String] raise SalesforceCatalogBridgeIssue {
-  let js_boundary_export_result = salesforce_single_write_success_projection(js_arg_0)
+pub fn salesforce_single_write_success_projection__js(
+  js_arg_0 : @catalog.WriteSingleResponse,
+) -> FixedArray[String] raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_single_write_success_projection(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("salesforcePrepareContinueWriteCollection")
-pub fn salesforce_prepare_continue_write_collection__js(js_arg_0 : FixedArray[String], js_arg_1 : FixedArray[@catalog.WriteBody], js_arg_2 : FixedArray[Int32], js_arg_3 : FixedArray[String], js_arg_4 : FixedArray[Int32], js_arg_5 : String, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32) -> @catalog.WriteCollectionRequest raise SalesforceCatalogBridgeIssue {
-  let js_boundary_export_result = salesforce_prepare_continue_write_collection(Array::from_fixed_array(js_arg_0), Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11)
+pub fn salesforce_prepare_continue_write_collection__js(
+  js_arg_0 : FixedArray[String],
+  js_arg_1 : FixedArray[@catalog.WriteBody],
+  js_arg_2 : FixedArray[Int32],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : FixedArray[Int32],
+  js_arg_5 : String,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+) -> @catalog.WriteCollectionRequest raise SalesforceCatalogBridgeIssue {
+  let js_boundary_export_result = salesforce_prepare_continue_write_collection(
+    Array::from_fixed_array(js_arg_0),
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+  )
   js_boundary_export_result
 }

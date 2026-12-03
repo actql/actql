@@ -5,7 +5,6 @@
 // accepted. These private tags select constructors, never operations/permits.
 
 ///|
-#export_name("clientProgramHubSpotEffectConstructorCapacity")
 pub fn client_program_hubspot_effect_constructor_capacity(
   kind : Int32,
   input : Array[Int32],
@@ -158,7 +157,6 @@ pub fn client_program_hubspot_effect_constructor_capacity(
 }
 
 ///|
-#export_name("clientProgramHubSpotEffectRecipeCapacities")
 pub fn client_program_hubspot_effect_recipe_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -230,4 +228,53 @@ pub fn client_program_hubspot_effect_recipe_capacities(
       Some(host_input_bytes)
     },
   )
+}
+
+///|
+#export_name("clientProgramHubSpotEffectConstructorCapacity")
+pub fn client_program_hubspot_effect_constructor_capacity__js(
+  js_arg_0 : Int32,
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : FixedArray[Int32],
+  js_arg_3 : FixedArray[Int32],
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_hubspot_effect_constructor_capacity(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramHubSpotEffectRecipeCapacities")
+pub fn client_program_hubspot_effect_recipe_capacities__js(
+  js_arg_0 : FixedArray[
+    (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  ],
+  js_arg_1 : @execution.ExecutionCapacity?,
+  js_arg_2 : FixedArray[Int32],
+  js_arg_3 : Int64,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[
+  FixedArray[@execution.ExecutionCapacity],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_hubspot_effect_recipe_capacities(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
 }

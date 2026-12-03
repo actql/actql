@@ -66,7 +66,6 @@ pub fn managed_computed_finish(
 }
 
 ///|
-
 pub fn managed_computed_usage(value : ManagedNodeComputed) -> Array[Int32] {
   let (rows, cells, nodes, bytes) = @duckdb.managed_computed_physical_usage(
     value.receiver,
@@ -76,7 +75,9 @@ pub fn managed_computed_usage(value : ManagedNodeComputed) -> Array[Int32] {
 
 ///|
 #export_name("managedComputedUsage")
-pub fn managed_computed_usage__js(js_arg_0 : ManagedNodeComputed) -> FixedArray[Int32] {
+pub fn managed_computed_usage__js(
+  js_arg_0 : ManagedNodeComputed,
+) -> FixedArray[Int32] {
   let js_boundary_export_result = managed_computed_usage(js_arg_0)
   FixedArray::from_array(js_boundary_export_result[:])
 }

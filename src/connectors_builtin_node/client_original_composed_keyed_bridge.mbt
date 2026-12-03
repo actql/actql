@@ -13,7 +13,6 @@ pub fn client_program_effect_composed_model_keyed_acquisition(
 }
 
 ///|
-
 pub fn client_program_start_original_composed_keyed_prefix(
   scope : @publication_host.ClientModelReadScope,
   compiled : @publication_host.ClientCompiledRun,
@@ -41,7 +40,6 @@ pub fn client_program_start_original_composed_keyed_prefix(
 }
 
 ///|
-
 pub fn client_program_start_installed_original_composed_keyed_prefix(
   owner : @client_local_host.ClientInstalledManagedRun,
   scope : @publication_host.ClientModelReadScope,
@@ -114,7 +112,6 @@ pub fn client_program_original_composed_keyed_prefix_advance(
 }
 
 ///|
-
 pub fn client_program_installed_effect_managed_keyed_host_open(
   owner : @client_local_host.ClientInstalledManagedRun,
   bound : @publication_host.PreparedClientEffectRun,
@@ -135,7 +132,6 @@ pub fn client_program_installed_effect_managed_keyed_host_open(
 }
 
 ///|
-
 pub fn client_program_composed_keyed_file_locator_start(
   lookup : @publication_host.ClientKeyedLookupInput,
   request : @publication_host.ClientKeyedRequest,
@@ -151,7 +147,6 @@ pub fn client_program_composed_keyed_file_locator_start(
 }
 
 ///|
-
 pub fn client_program_installed_effect_managed_deferred_keyed_host_open(
   owner : @client_local_host.ClientInstalledManagedRun,
   bound : @publication_host.PreparedClientEffectRun,
@@ -171,7 +166,6 @@ pub fn client_program_installed_effect_managed_deferred_keyed_host_open(
 }
 
 ///|
-
 pub fn client_program_start_installed_original_composed_keyed_host_prefix(
   owner : @client_local_host.ClientInstalledManagedRun,
   scope : @publication_host.ClientModelReadScope,
@@ -215,7 +209,6 @@ pub fn client_program_installed_effect_managed_keyed_host_bind(
 }
 
 ///|
-
 pub fn client_program_installed_original_composed_keyed_host_input_left(
   owner : @client_local_host.ClientInstalledManagedRun,
   scope : @publication_host.ClientModelReadScope,
@@ -245,49 +238,166 @@ pub fn client_program_installed_original_composed_keyed_host_input_left(
 
 ///|
 #export_name("clientProgramStartOriginalComposedKeyedPrefix")
-pub fn client_program_start_original_composed_keyed_prefix__js(js_arg_0 : @publication_host.ClientModelReadScope, js_arg_1 : @publication_host.ClientCompiledRun, js_arg_2 : @publication.PublicationContract, js_arg_3 : @publication_host.ClientInferPlanGraph, js_arg_4 : @publication_host.ClientKeyedAcquisition, js_arg_5 : FixedArray[@client_row_source_host.RowSourceCapture], js_arg_6 : @execution.GeneratedSequence) -> Result[@client_local_host.ClientOriginalComposedKeyedPrefix, @client_local_host.ClientSerializationPrefixIssue] {
-  let js_boundary_export_result = client_program_start_original_composed_keyed_prefix(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5), js_arg_6)
+pub fn client_program_start_original_composed_keyed_prefix__js(
+  js_arg_0 : @publication_host.ClientModelReadScope,
+  js_arg_1 : @publication_host.ClientCompiledRun,
+  js_arg_2 : @publication.PublicationContract,
+  js_arg_3 : @publication_host.ClientInferPlanGraph,
+  js_arg_4 : @publication_host.ClientKeyedAcquisition,
+  js_arg_5 : FixedArray[@client_row_source_host.RowSourceCapture],
+  js_arg_6 : @execution.GeneratedSequence,
+) -> Result[
+  @client_local_host.ClientOriginalComposedKeyedPrefix,
+  @client_local_host.ClientSerializationPrefixIssue,
+] {
+  let js_boundary_export_result = client_program_start_original_composed_keyed_prefix(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramStartInstalledOriginalComposedKeyedPrefix")
-pub fn client_program_start_installed_original_composed_keyed_prefix__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.ClientModelReadScope, js_arg_2 : @publication_host.ClientCompiledRun, js_arg_3 : @publication.PublicationContract, js_arg_4 : @publication_host.ClientInferPlanGraph, js_arg_5 : @publication_host.ClientKeyedAcquisition, js_arg_6 : FixedArray[@client_row_source_host.RowSourceCapture]) -> Result[@client_local_host.ClientOriginalComposedKeyedPrefix, @client_local_host.ClientSerializationPrefixIssue] {
-  let js_boundary_export_result = client_program_start_installed_original_composed_keyed_prefix(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6))
+pub fn client_program_start_installed_original_composed_keyed_prefix__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.ClientModelReadScope,
+  js_arg_2 : @publication_host.ClientCompiledRun,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : @publication_host.ClientInferPlanGraph,
+  js_arg_5 : @publication_host.ClientKeyedAcquisition,
+  js_arg_6 : FixedArray[@client_row_source_host.RowSourceCapture],
+) -> Result[
+  @client_local_host.ClientOriginalComposedKeyedPrefix,
+  @client_local_host.ClientSerializationPrefixIssue,
+] {
+  let js_boundary_export_result = client_program_start_installed_original_composed_keyed_prefix(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramInstalledEffectManagedKeyedHostOpen")
-pub fn client_program_installed_effect_managed_keyed_host_open__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientEffectRun, js_arg_2 : FixedArray[@query.CapturedInputSource], js_arg_3 : @publication_host.ClientKeyedLookupInput) -> Result[ClientLocalEffectHost?, @client_local_host.ClientInstalledManagedRunIssue] {
-  let js_boundary_export_result = client_program_installed_effect_managed_keyed_host_open(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3)
+pub fn client_program_installed_effect_managed_keyed_host_open__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientEffectRun,
+  js_arg_2 : FixedArray[@query.CapturedInputSource],
+  js_arg_3 : @publication_host.ClientKeyedLookupInput,
+) -> Result[
+  ClientLocalEffectHost?,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_effect_managed_keyed_host_open(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramComposedKeyedFileLocatorStart")
-pub fn client_program_composed_keyed_file_locator_start__js(js_arg_0 : @publication_host.ClientKeyedLookupInput, js_arg_1 : @publication_host.ClientKeyedRequest, js_arg_2 : FixedArray[@query.CapturedInputSource], js_arg_3 : FixedArray[@execution.SuppliedRelationRead?]) -> Result[@publication_host.ClientKeyedFileLocator, @publication_host.ClientKeyedRequestIssue] {
-  let js_boundary_export_result = client_program_composed_keyed_file_locator_start(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3))
+pub fn client_program_composed_keyed_file_locator_start__js(
+  js_arg_0 : @publication_host.ClientKeyedLookupInput,
+  js_arg_1 : @publication_host.ClientKeyedRequest,
+  js_arg_2 : FixedArray[@query.CapturedInputSource],
+  js_arg_3 : FixedArray[@execution.SuppliedRelationRead?],
+) -> Result[
+  @publication_host.ClientKeyedFileLocator,
+  @publication_host.ClientKeyedRequestIssue,
+] {
+  let js_boundary_export_result = client_program_composed_keyed_file_locator_start(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramInstalledEffectManagedDeferredKeyedHostOpen")
-pub fn client_program_installed_effect_managed_deferred_keyed_host_open__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientEffectRun, js_arg_2 : FixedArray[@query.CapturedInputSource]) -> Result[ClientLocalEffectHost?, @client_local_host.ClientInstalledManagedRunIssue] {
-  let js_boundary_export_result = client_program_installed_effect_managed_deferred_keyed_host_open(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2))
+pub fn client_program_installed_effect_managed_deferred_keyed_host_open__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientEffectRun,
+  js_arg_2 : FixedArray[@query.CapturedInputSource],
+) -> Result[
+  ClientLocalEffectHost?,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_effect_managed_deferred_keyed_host_open(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramStartInstalledOriginalComposedKeyedHostPrefix")
-pub fn client_program_start_installed_original_composed_keyed_host_prefix__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.ClientModelReadScope, js_arg_2 : @publication_host.ClientCompiledRun, js_arg_3 : @publication.PublicationContract, js_arg_4 : @publication_host.ClientInferPlanGraph, js_arg_5 : @publication_host.ClientKeyedAcquisition, js_arg_6 : FixedArray[@client_row_source_host.RowCapturedInput], js_arg_7 : ClientLocalEffectHost) -> Result[@client_local_host.ClientOriginalComposedKeyedPrefix, @client_local_host.ClientSerializationPrefixIssue] {
-  let js_boundary_export_result = client_program_start_installed_original_composed_keyed_host_prefix(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), js_arg_7)
+pub fn client_program_start_installed_original_composed_keyed_host_prefix__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.ClientModelReadScope,
+  js_arg_2 : @publication_host.ClientCompiledRun,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : @publication_host.ClientInferPlanGraph,
+  js_arg_5 : @publication_host.ClientKeyedAcquisition,
+  js_arg_6 : FixedArray[@client_row_source_host.RowCapturedInput],
+  js_arg_7 : ClientLocalEffectHost,
+) -> Result[
+  @client_local_host.ClientOriginalComposedKeyedPrefix,
+  @client_local_host.ClientSerializationPrefixIssue,
+] {
+  let js_boundary_export_result = client_program_start_installed_original_composed_keyed_host_prefix(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    js_arg_7,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramInstalledOriginalComposedKeyedHostInputLeft")
-pub fn client_program_installed_original_composed_keyed_host_input_left__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.ClientModelReadScope, js_arg_2 : @publication_host.ClientCompiledRun, js_arg_3 : @publication.PublicationContract, js_arg_4 : @publication_host.ClientInferPlanGraph, js_arg_5 : @publication_host.ClientKeyedAcquisition, js_arg_6 : FixedArray[@client_row_source_host.RowCapturedInput], js_arg_7 : ClientLocalEffectHost) -> Result[@publication_host.ClientKeyedLeftRead?, @publication_host.ClientKeyedRequestIssue] {
-  let js_boundary_export_result = client_program_installed_original_composed_keyed_host_input_left(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), js_arg_7)
+pub fn client_program_installed_original_composed_keyed_host_input_left__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.ClientModelReadScope,
+  js_arg_2 : @publication_host.ClientCompiledRun,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : @publication_host.ClientInferPlanGraph,
+  js_arg_5 : @publication_host.ClientKeyedAcquisition,
+  js_arg_6 : FixedArray[@client_row_source_host.RowCapturedInput],
+  js_arg_7 : ClientLocalEffectHost,
+) -> Result[
+  @publication_host.ClientKeyedLeftRead?,
+  @publication_host.ClientKeyedRequestIssue,
+] {
+  let js_boundary_export_result = client_program_installed_original_composed_keyed_host_input_left(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    js_arg_7,
+  )
   js_boundary_export_result
 }

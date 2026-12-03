@@ -1,5 +1,4 @@
 ///|
-
 pub fn client_values_host_effect_review_projection_binding_facts(
   review : @publication.RunEvidenceValue,
 ) -> Array[String] {
@@ -17,7 +16,11 @@ pub fn client_values_host_effect_review_projection_binding_facts(
 
 ///|
 #export_name("clientValuesHostEffectReviewProjectionBindingFacts")
-pub fn client_values_host_effect_review_projection_binding_facts__js(js_arg_0 : @publication.RunEvidenceValue) -> FixedArray[String] {
-  let js_boundary_export_result = client_values_host_effect_review_projection_binding_facts(js_arg_0)
+pub fn client_values_host_effect_review_projection_binding_facts__js(
+  js_arg_0 : @publication.RunEvidenceValue,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_values_host_effect_review_projection_binding_facts(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }

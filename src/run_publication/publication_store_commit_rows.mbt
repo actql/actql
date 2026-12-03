@@ -17,7 +17,13 @@ pub fn PublicationCommitPreparation::prepare_store_commit_rows(
   max_depth : Int32,
 ) -> Result[PublicationCommitStoreRows, PublicationCommitIssue] {
   self.prepare_store_commit_rows_observing(
-    view, schemas, max_wire_bytes, max_nodes, max_depth, Array::length, Array::at,
+    view,
+    schemas,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    Array::length,
+    Array::at,
   )
 }
 
@@ -32,7 +38,12 @@ pub fn PublicationCommitPreparation::prepare_store_commit_rows_from_fixed_schema
   max_depth : Int32,
 ) -> Result[PublicationCommitStoreRows, PublicationCommitIssue] {
   self.prepare_store_commit_rows_observing(
-    view, schemas, max_wire_bytes, max_nodes, max_depth, FixedArray::length,
+    view,
+    schemas,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    FixedArray::length,
     FixedArray::at,
   )
 }

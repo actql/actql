@@ -1,5 +1,4 @@
 ///|
-
 pub fn client_values_host_effect_task_keys(
   compilation : @host.ClientEffectCompilation,
 ) -> Result[Array[String], @host.ClientTaskFragmentIssue] {
@@ -7,7 +6,6 @@ pub fn client_values_host_effect_task_keys(
 }
 
 ///|
-
 pub fn client_values_host_effect_result_names(
   compilation : @host.ClientEffectCompilation,
 ) -> Array[String] {
@@ -15,7 +13,6 @@ pub fn client_values_host_effect_result_names(
 }
 
 ///|
-
 pub fn client_values_host_effect_result_definitions(
   compilation : @host.ClientEffectCompilation,
 ) -> Result[Array[String], @publication.PublicationInventoryIssue] {
@@ -53,7 +50,6 @@ pub fn client_values_host_effect_result_definitions(
 }
 
 ///|
-
 pub fn client_values_host_effect_result_schema(
   compilation : @host.ClientEffectCompilation,
   result : Int32,
@@ -79,7 +75,6 @@ pub fn client_values_host_effect_result_schema(
 }
 
 ///|
-
 pub fn client_values_host_effect_source_evidence_facts(
   compilation : @host.ClientEffectCompilation,
   stage : Int32,
@@ -92,47 +87,72 @@ pub fn client_values_host_effect_source_evidence_facts(
 
 ///|
 #export_name("clientValuesHostEffectTaskKeys")
-pub fn client_values_host_effect_task_keys__js(js_arg_0 : @host.ClientEffectCompilation) -> Result[FixedArray[String], @host.ClientTaskFragmentIssue] {
+pub fn client_values_host_effect_task_keys__js(
+  js_arg_0 : @host.ClientEffectCompilation,
+) -> Result[FixedArray[String], @host.ClientTaskFragmentIssue] {
   let js_boundary_export_result = client_values_host_effect_task_keys(js_arg_0)
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }
 
 ///|
 #export_name("clientValuesHostEffectResultNames")
-pub fn client_values_host_effect_result_names__js(js_arg_0 : @host.ClientEffectCompilation) -> FixedArray[String] {
-  let js_boundary_export_result = client_values_host_effect_result_names(js_arg_0)
+pub fn client_values_host_effect_result_names__js(
+  js_arg_0 : @host.ClientEffectCompilation,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_values_host_effect_result_names(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("clientValuesHostEffectResultDefinitions")
-pub fn client_values_host_effect_result_definitions__js(js_arg_0 : @host.ClientEffectCompilation) -> Result[FixedArray[String], @publication.PublicationInventoryIssue] {
-  let js_boundary_export_result = client_values_host_effect_result_definitions(js_arg_0)
+pub fn client_values_host_effect_result_definitions__js(
+  js_arg_0 : @host.ClientEffectCompilation,
+) -> Result[FixedArray[String], @publication.PublicationInventoryIssue] {
+  let js_boundary_export_result = client_values_host_effect_result_definitions(
+    js_arg_0,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }
 
 ///|
 #export_name("clientValuesHostEffectResultSchema")
-pub fn client_values_host_effect_result_schema__js(js_arg_0 : @host.ClientEffectCompilation, js_arg_1 : Int32) -> Result[FixedArray[String], @host.ClientTaskOutputSchemaIssue] {
-  let js_boundary_export_result = client_values_host_effect_result_schema(js_arg_0, js_arg_1)
+pub fn client_values_host_effect_result_schema__js(
+  js_arg_0 : @host.ClientEffectCompilation,
+  js_arg_1 : Int32,
+) -> Result[FixedArray[String], @host.ClientTaskOutputSchemaIssue] {
+  let js_boundary_export_result = client_values_host_effect_result_schema(
+    js_arg_0, js_arg_1,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }
 
 ///|
 #export_name("clientValuesHostEffectSourceEvidenceFacts")
-pub fn client_values_host_effect_source_evidence_facts__js(js_arg_0 : @host.ClientEffectCompilation, js_arg_1 : Int32, js_arg_2 : Int32) -> FixedArray[String]? {
-  let js_boundary_export_result = client_values_host_effect_source_evidence_facts(js_arg_0, js_arg_1, js_arg_2)
+pub fn client_values_host_effect_source_evidence_facts__js(
+  js_arg_0 : @host.ClientEffectCompilation,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+) -> FixedArray[String]? {
+  let js_boundary_export_result = client_values_host_effect_source_evidence_facts(
+    js_arg_0, js_arg_1, js_arg_2,
+  )
   match js_boundary_export_result {
-    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
     None => None
   }
 }

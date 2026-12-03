@@ -2,7 +2,6 @@
 // the existing installed Source/Effect, credential and Store own physical work.
 
 ///|
-
 pub fn gcs_object_restore_mutation_value(
   binding : @catalog.ObjectMutationBinding,
   name : String,
@@ -130,7 +129,6 @@ pub fn gcs_object_metadata_max_bytes(
 }
 
 ///|
-
 pub fn gcs_object_target_observation(
   binding : @catalog.ObjectMutationBinding,
   name : String,
@@ -251,7 +249,6 @@ pub fn gcs_object_listing_prefix(
 }
 
 ///|
-
 pub fn gcs_object_mutation_binding(
   kind : String,
   bucket : String,
@@ -421,21 +418,83 @@ pub fn gcs_object_recheck(
 
 ///|
 #export_name("gcsObjectRestoreMutationValue")
-pub fn gcs_object_restore_mutation_value__js(js_arg_0 : @catalog.ObjectMutationBinding, js_arg_1 : String, js_arg_2 : Int32, js_arg_3 : FixedArray[(String, String)], js_arg_4 : Bytes, js_arg_5 : String, js_arg_6 : Bytes, js_arg_7 : String, js_arg_8 : String) -> Result[@catalog.ObjectMutationRequest, GcsFailure] {
-  let js_boundary_export_result = gcs_object_restore_mutation_value(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8)
+pub fn gcs_object_restore_mutation_value__js(
+  js_arg_0 : @catalog.ObjectMutationBinding,
+  js_arg_1 : String,
+  js_arg_2 : Int32,
+  js_arg_3 : FixedArray[(String, String)],
+  js_arg_4 : Bytes,
+  js_arg_5 : String,
+  js_arg_6 : Bytes,
+  js_arg_7 : String,
+  js_arg_8 : String,
+) -> Result[@catalog.ObjectMutationRequest, GcsFailure] {
+  let js_boundary_export_result = gcs_object_restore_mutation_value(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("gcsObjectTargetObservation")
-pub fn gcs_object_target_observation__js(js_arg_0 : @catalog.ObjectMutationBinding, js_arg_1 : String, js_arg_2 : Int32, js_arg_3 : Bytes, js_arg_4 : FixedArray[(String, String)]) -> Result[@catalog.ObjectMetadata, GcsFailure] {
-  let js_boundary_export_result = gcs_object_target_observation(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4))
+pub fn gcs_object_target_observation__js(
+  js_arg_0 : @catalog.ObjectMutationBinding,
+  js_arg_1 : String,
+  js_arg_2 : Int32,
+  js_arg_3 : Bytes,
+  js_arg_4 : FixedArray[(String, String)],
+) -> Result[@catalog.ObjectMetadata, GcsFailure] {
+  let js_boundary_export_result = gcs_object_target_observation(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("gcsObjectMutationBinding")
-pub fn gcs_object_mutation_binding__js(js_arg_0 : String, js_arg_1 : String, js_arg_2 : String, js_arg_3 : String, js_arg_4 : String, js_arg_5 : String, js_arg_6 : FixedArray[String], js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : Int32, js_arg_13 : Int32) -> Result[@catalog.ObjectMutationBinding, GcsFailure] {
-  let js_boundary_export_result = gcs_object_mutation_binding(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13)
+pub fn gcs_object_mutation_binding__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : FixedArray[String],
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+) -> Result[@catalog.ObjectMutationBinding, GcsFailure] {
+  let js_boundary_export_result = gcs_object_mutation_binding(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+  )
   js_boundary_export_result
 }

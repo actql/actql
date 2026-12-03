@@ -40,7 +40,6 @@ pub fn client_effect_keyed_original_source_evidence_facts(
   owner : PreparedClientEffectComputation,
   request : ClientRequestIdentity,
 ) -> Result[Array[String], ClientEffectCommandContentIssue] {
-
   client_effect_keyed_original_source_evidence_facts_into(
     original, owner, request, @planning.query_source_evidence_fact_values,
   )
@@ -52,7 +51,6 @@ pub fn client_effect_keyed_original_source_evidence_facts_fixed(
   owner : PreparedClientEffectComputation,
   request : ClientRequestIdentity,
 ) -> Result[FixedArray[String], ClientEffectCommandContentIssue] {
-
   client_effect_keyed_original_source_evidence_facts_into(
     original, owner, request, @planning.query_source_evidence_fact_values_fixed,
   )

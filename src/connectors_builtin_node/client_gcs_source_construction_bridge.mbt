@@ -42,7 +42,6 @@ pub fn client_program_gcs_collection_mapping_construction_capacity(
 }
 
 ///|
-
 pub fn client_program_gcs_source_facts_construction_capacity(
   view_count : Int32,
   scope_cid : String,
@@ -58,7 +57,21 @@ pub fn client_program_gcs_source_facts_construction_capacity(
 
 ///|
 #export_name("clientProgramGcsSourceFactsConstructionCapacity")
-pub fn client_program_gcs_source_facts_construction_capacity__js(js_arg_0 : Int32, js_arg_1 : String, js_arg_2 : String, js_arg_3 : String, js_arg_4 : String, js_arg_5 : FixedArray[Int64]) -> @execution.ExecutionCapacity? {
-  let js_boundary_export_result = client_program_gcs_source_facts_construction_capacity(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5))
+pub fn client_program_gcs_source_facts_construction_capacity__js(
+  js_arg_0 : Int32,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : FixedArray[Int64],
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_gcs_source_facts_construction_capacity(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
   js_boundary_export_result
 }

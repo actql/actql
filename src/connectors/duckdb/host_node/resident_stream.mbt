@@ -12,7 +12,6 @@ pub fn resident_import_material(
 }
 
 ///|
-
 pub fn resident_import_scalar_names(
   table : @duckdb_driver.DuckDBResidentTable,
 ) -> Array[String]? {
@@ -106,10 +105,13 @@ pub fn resident_import_stream_cancel(
 
 ///|
 #export_name("residentImportScalarNames")
-pub fn resident_import_scalar_names__js(js_arg_0 : @duckdb_driver.DuckDBResidentTable) -> FixedArray[String]? {
+pub fn resident_import_scalar_names__js(
+  js_arg_0 : @duckdb_driver.DuckDBResidentTable,
+) -> FixedArray[String]? {
   let js_boundary_export_result = resident_import_scalar_names(js_arg_0)
   match js_boundary_export_result {
-    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
     None => None
   }
 }

@@ -46,7 +46,6 @@ pub fn client_values_host_admit_retained_input_intent(
 
 ///|
 /// Historical wire is not authority to send it or start a consumer.
-
 pub fn client_values_host_retained_input_intent_facts(
   intent : @remote.RemoteRetainedInputIntent,
 ) -> Array[String] {
@@ -148,7 +147,6 @@ pub fn client_values_host_validate_retained_input_plan(
 
 ///|
 /// Immutable evidence only. No payload reader, holding or borrow is issued.
-
 pub fn client_values_host_retained_input_plan_facts(
   value : ClientValuesHostRetainedInputPlan,
 ) -> Result[Array[String], @host.ClientRetainedTaskInputIssue] {
@@ -206,7 +204,6 @@ pub fn client_values_host_admit_retained_input_result(
 }
 
 ///|
-
 pub fn client_values_host_retained_input_result_facts(
   value : @remote.RemoteRetainedInputResult,
 ) -> Result[Array[String], @host.ClientRetainedTaskInputIssue] {
@@ -235,27 +232,41 @@ pub fn client_values_host_retained_input_result_facts(
 
 ///|
 #export_name("clientValuesHostRetainedInputIntentFacts")
-pub fn client_values_host_retained_input_intent_facts__js(js_arg_0 : @remote.RemoteRetainedInputIntent) -> FixedArray[String] {
-  let js_boundary_export_result = client_values_host_retained_input_intent_facts(js_arg_0)
+pub fn client_values_host_retained_input_intent_facts__js(
+  js_arg_0 : @remote.RemoteRetainedInputIntent,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_values_host_retained_input_intent_facts(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("clientValuesHostRetainedInputPlanFacts")
-pub fn client_values_host_retained_input_plan_facts__js(js_arg_0 : ClientValuesHostRetainedInputPlan) -> Result[FixedArray[String], @host.ClientRetainedTaskInputIssue] {
-  let js_boundary_export_result = client_values_host_retained_input_plan_facts(js_arg_0)
+pub fn client_values_host_retained_input_plan_facts__js(
+  js_arg_0 : ClientValuesHostRetainedInputPlan,
+) -> Result[FixedArray[String], @host.ClientRetainedTaskInputIssue] {
+  let js_boundary_export_result = client_values_host_retained_input_plan_facts(
+    js_arg_0,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }
 
 ///|
 #export_name("clientValuesHostRetainedInputResultFacts")
-pub fn client_values_host_retained_input_result_facts__js(js_arg_0 : @remote.RemoteRetainedInputResult) -> Result[FixedArray[String], @host.ClientRetainedTaskInputIssue] {
-  let js_boundary_export_result = client_values_host_retained_input_result_facts(js_arg_0)
+pub fn client_values_host_retained_input_result_facts__js(
+  js_arg_0 : @remote.RemoteRetainedInputResult,
+) -> Result[FixedArray[String], @host.ClientRetainedTaskInputIssue] {
+  let js_boundary_export_result = client_values_host_retained_input_result_facts(
+    js_arg_0,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }

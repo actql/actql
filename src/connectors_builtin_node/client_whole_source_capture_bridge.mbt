@@ -111,7 +111,6 @@ pub fn client_program_selected_source_input_ref(
 ///|
 /// Identity DATA from the exact Program/Parameters/source occurrence. No Query
 /// contract or provider snapshot is issued for an ordinary Source input.
-
 pub fn client_program_whole_source_input_identity(
   prepared : @publication_host.PreparedClientProgram,
   original : @acquisition.SourceAcquisition,
@@ -260,7 +259,6 @@ pub fn client_program_whole_source_facts(
 }
 
 ///|
-
 pub fn client_program_whole_source_target(
   acquisition : @client_row_source_host.RowInputAcquisition,
 ) -> Array[String] {
@@ -378,7 +376,6 @@ pub fn client_program_installed_managed_whole_source_read(
 }
 
 ///|
-
 pub fn client_program_prepared_installed_whole_source_requirements(
   plan : @client_local_host.ClientInstalledManagedCapturePlan,
 ) -> Array[Int64] {
@@ -388,7 +385,6 @@ pub fn client_program_prepared_installed_whole_source_requirements(
 ///|
 /// Open Compute from the same adopted Plan and its original live captures.
 /// The existing Run retains the DAG before any later configuration failure.
-
 pub fn client_program_open_installed_managed_capture_host(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -549,7 +545,6 @@ pub fn client_program_effect_direct_source_coordinates(
 }
 
 ///|
-
 pub fn client_program_effect_whole_source_input_identity(
   prepared : @publication_host.PreparedClientEffectComputation,
   original : @acquisition.SourceAcquisition,
@@ -619,7 +614,6 @@ pub fn client_program_issue_installed_whole_effect_source_unit(
 }
 
 ///|
-
 pub fn client_program_issue_installed_effect_direct_sources_invocation(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -807,7 +801,6 @@ pub fn client_program_installed_row_input_policy(
 }
 
 ///|
-
 pub fn client_program_export_whole_source_capture(
   source : @query.CapturedInputSource,
   capacity : @client_local_host.ClientInstalledWholeSourceCapacity,
@@ -822,7 +815,6 @@ pub fn client_program_export_whole_source_capture(
 }
 
 ///|
-
 pub fn client_program_restore_whole_source_capture(
   capacity : @client_local_host.ClientInstalledWholeSourceCapacity,
   expected_binding : String,
@@ -894,7 +886,6 @@ pub fn client_program_restored_whole_source_capture_input(
 }
 
 ///|
-
 pub fn client_program_admit_composed_infer_whole_sources(
   occurrence : @publication_host.ClientInferOccurrence,
   captures : Array[@query.CapturedInputSource],
@@ -944,7 +935,6 @@ pub fn client_program_admit_composed_infer_whole_sources(
 }
 
 ///|
-
 pub fn client_program_start_installed_original_composed_keyed_input_prefix(
   owner : @client_local_host.ClientInstalledManagedRun,
   scope : @publication_host.ClientModelReadScope,
@@ -1184,7 +1174,6 @@ pub fn client_program_duckdb_whole_source_connector(
 }
 
 ///|
-
 pub fn client_program_prepare_installed_managed_whole_sources_plan(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -1219,7 +1208,6 @@ pub fn client_program_prepare_installed_managed_whole_sources_plan(
 ///|
 /// The caller forwards the SAME opaque Option from the existing pre-module
 /// invocation getter. Core checks all originals; no JS tuple is constructed.
-
 pub fn client_program_prepare_installed_managed_whole_sources_plan_at_query_time(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -1304,7 +1292,6 @@ pub fn client_program_installed_managed_whole_source_read_at(
 }
 
 ///|
-
 pub fn client_program_installed_managed_whole_sources_ledger(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -1322,7 +1309,6 @@ pub fn client_program_installed_managed_whole_sources_ledger(
 }
 
 ///|
-
 pub fn client_program_issue_whole_sources_publication_invocation(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -1351,7 +1337,6 @@ pub fn client_program_issue_whole_sources_publication_invocation(
 }
 
 ///|
-
 pub fn client_program_prepare_request_model_whole_inputs_component_capture_module(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -1442,117 +1427,428 @@ pub fn client_program_identify_whole_captured_effect_source_relation(
 
 ///|
 #export_name("clientProgramWholeSourceInputIdentity")
-pub fn client_program_whole_source_input_identity__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : @acquisition.SourceAcquisition) -> FixedArray[String]? {
-  let js_boundary_export_result = client_program_whole_source_input_identity(js_arg_0, js_arg_1)
+pub fn client_program_whole_source_input_identity__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : @acquisition.SourceAcquisition,
+) -> FixedArray[String]? {
+  let js_boundary_export_result = client_program_whole_source_input_identity(
+    js_arg_0, js_arg_1,
+  )
   match js_boundary_export_result {
-    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
     None => None
   }
 }
 
 ///|
 #export_name("clientProgramWholeSourceTarget")
-pub fn client_program_whole_source_target__js(js_arg_0 : @client_row_source_host.RowInputAcquisition) -> FixedArray[String] {
+pub fn client_program_whole_source_target__js(
+  js_arg_0 : @client_row_source_host.RowInputAcquisition,
+) -> FixedArray[String] {
   let js_boundary_export_result = client_program_whole_source_target(js_arg_0)
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("clientProgramPreparedInstalledWholeSourceRequirements")
-pub fn client_program_prepared_installed_whole_source_requirements__js(js_arg_0 : @client_local_host.ClientInstalledManagedCapturePlan) -> FixedArray[Int64] {
-  let js_boundary_export_result = client_program_prepared_installed_whole_source_requirements(js_arg_0)
+pub fn client_program_prepared_installed_whole_source_requirements__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedCapturePlan,
+) -> FixedArray[Int64] {
+  let js_boundary_export_result = client_program_prepared_installed_whole_source_requirements(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("clientProgramOpenInstalledManagedCaptureHost")
-pub fn client_program_open_installed_managed_capture_host__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientProgram, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : FixedArray[@query.CapturedInputSource]) -> ClientNodeReply[@builtin.ConfiguredComputeHost[@strategy.RunIssue], @client_local_host.ClientInstalledCaptureHostIssue] {
-  let js_boundary_export_result = client_program_open_installed_managed_capture_host(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3))
+pub fn client_program_open_installed_managed_capture_host__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientProgram,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : FixedArray[@query.CapturedInputSource],
+) -> ClientNodeReply[
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @client_local_host.ClientInstalledCaptureHostIssue,
+] {
+  let js_boundary_export_result = client_program_open_installed_managed_capture_host(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramEffectWholeSourceInputIdentity")
-pub fn client_program_effect_whole_source_input_identity__js(js_arg_0 : @publication_host.PreparedClientEffectComputation, js_arg_1 : @acquisition.SourceAcquisition) -> FixedArray[String]? {
-  let js_boundary_export_result = client_program_effect_whole_source_input_identity(js_arg_0, js_arg_1)
+pub fn client_program_effect_whole_source_input_identity__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+  js_arg_1 : @acquisition.SourceAcquisition,
+) -> FixedArray[String]? {
+  let js_boundary_export_result = client_program_effect_whole_source_input_identity(
+    js_arg_0, js_arg_1,
+  )
   match js_boundary_export_result {
-    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
     None => None
   }
 }
 
 ///|
 #export_name("clientProgramIssueInstalledEffectDirectSourcesInvocation")
-pub fn client_program_issue_installed_effect_direct_sources_invocation__js(js_arg_0 : @client_local_host.ClientInstalledEffectManagedPlan, js_arg_1 : @publication_host.PreparedClientEffectComputation, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @publication_host.ClientEffectCompilation, js_arg_4 : @publication.RunPublicationAdmission, js_arg_5 : @publication.PublicationContract, js_arg_6 : FixedArray[@query.CapturedInputSource], js_arg_7 : FixedArray[@query.CapturedSourceRelationIdentity], js_arg_8 : FixedArray[@publication.RunEvidenceValue], js_arg_9 : FixedArray[@publication.RunEvidenceValue], js_arg_10 : String, js_arg_11 : String, js_arg_12 : String, js_arg_13 : String, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32) -> Result[(@publication.RunEvidenceValue, @publication.PublicationContract), @publication.RunEvidenceValueIssue] {
-  let js_boundary_export_result = client_program_issue_installed_effect_direct_sources_invocation(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), Array::from_fixed_array(js_arg_8), Array::from_fixed_array(js_arg_9), js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16)
+pub fn client_program_issue_installed_effect_direct_sources_invocation__js(
+  js_arg_0 : @client_local_host.ClientInstalledEffectManagedPlan,
+  js_arg_1 : @publication_host.PreparedClientEffectComputation,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @publication_host.ClientEffectCompilation,
+  js_arg_4 : @publication.RunPublicationAdmission,
+  js_arg_5 : @publication.PublicationContract,
+  js_arg_6 : FixedArray[@query.CapturedInputSource],
+  js_arg_7 : FixedArray[@query.CapturedSourceRelationIdentity],
+  js_arg_8 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_9 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_10 : String,
+  js_arg_11 : String,
+  js_arg_12 : String,
+  js_arg_13 : String,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.PublicationContract),
+  @publication.RunEvidenceValueIssue,
+] {
+  let js_boundary_export_result = client_program_issue_installed_effect_direct_sources_invocation(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    Array::from_fixed_array(js_arg_9),
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramExportWholeSourceCapture")
-pub fn client_program_export_whole_source_capture__js(js_arg_0 : @query.CapturedInputSource, js_arg_1 : @client_local_host.ClientInstalledWholeSourceCapacity, js_arg_2 : String) -> Result[(FixedArray[String], String, String, FixedArray[String]), @client_local_host.ClientSourceCaptureIssue] {
-  let js_boundary_export_result = client_program_export_whole_source_capture(js_arg_0, js_arg_1, js_arg_2)
+pub fn client_program_export_whole_source_capture__js(
+  js_arg_0 : @query.CapturedInputSource,
+  js_arg_1 : @client_local_host.ClientInstalledWholeSourceCapacity,
+  js_arg_2 : String,
+) -> Result[
+  (FixedArray[String], String, String, FixedArray[String]),
+  @client_local_host.ClientSourceCaptureIssue,
+] {
+  let js_boundary_export_result = client_program_export_whole_source_capture(
+    js_arg_0, js_arg_1, js_arg_2,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok({
-      let (js_boundary_field_2, js_boundary_field_3, js_boundary_field_4, js_boundary_field_5) = js_boundary_success_0
-      (FixedArray::from_array(js_boundary_field_2[:]), js_boundary_field_3, js_boundary_field_4, FixedArray::from_array(js_boundary_field_5[:]))
-    })
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let (
+            js_boundary_field_2,
+            js_boundary_field_3,
+            js_boundary_field_4,
+            js_boundary_field_5,
+          ) = js_boundary_success_0
+          (
+            FixedArray::from_array(js_boundary_field_2[:]),
+            js_boundary_field_3,
+            js_boundary_field_4,
+            FixedArray::from_array(js_boundary_field_5[:]),
+          )
+        },
+      )
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }
 
 ///|
 #export_name("clientProgramRestoreWholeSourceCapture")
-pub fn client_program_restore_whole_source_capture__js(js_arg_0 : @client_local_host.ClientInstalledWholeSourceCapacity, js_arg_1 : String, js_arg_2 : String, js_arg_3 : FixedArray[String], js_arg_4 : String, js_arg_5 : String, js_arg_6 : FixedArray[String], js_arg_7 : @resources.Ledger, js_arg_8 : () -> Bool, js_arg_9 : @admitted.ReferenceIssuer?) -> Result[@client_local_host.ClientAccountedSourceCapture, @client_local_host.ClientSourceCaptureIssue] {
-  let js_boundary_export_result = client_program_restore_whole_source_capture(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), js_arg_7, js_arg_8, js_arg_9)
+pub fn client_program_restore_whole_source_capture__js(
+  js_arg_0 : @client_local_host.ClientInstalledWholeSourceCapacity,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : FixedArray[String],
+  js_arg_7 : @resources.Ledger,
+  js_arg_8 : () -> Bool,
+  js_arg_9 : @admitted.ReferenceIssuer?,
+) -> Result[
+  @client_local_host.ClientAccountedSourceCapture,
+  @client_local_host.ClientSourceCaptureIssue,
+] {
+  let js_boundary_export_result = client_program_restore_whole_source_capture(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramAdmitComposedInferWholeSources")
-pub fn client_program_admit_composed_infer_whole_sources__js(js_arg_0 : @publication_host.ClientInferOccurrence, js_arg_1 : FixedArray[@query.CapturedInputSource], js_arg_2 : FixedArray[@query.CapturedSourceRelationIdentity], js_arg_3 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity], js_arg_4 : FixedArray[@publication.RunEvidenceValue], js_arg_5 : FixedArray[@publication.RunEvidenceValue], js_arg_6 : String, js_arg_7 : String, js_arg_8 : String, js_arg_9 : @publication_host.ClientKeyedLookupObservation?) -> Result[@publication_host.ClientInferComposedSources, @publication_host.ClientInferCallScopeIssue] {
-  let js_boundary_export_result = client_program_admit_composed_infer_whole_sources(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+pub fn client_program_admit_composed_infer_whole_sources__js(
+  js_arg_0 : @publication_host.ClientInferOccurrence,
+  js_arg_1 : FixedArray[@query.CapturedInputSource],
+  js_arg_2 : FixedArray[@query.CapturedSourceRelationIdentity],
+  js_arg_3 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity],
+  js_arg_4 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_5 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_6 : String,
+  js_arg_7 : String,
+  js_arg_8 : String,
+  js_arg_9 : @publication_host.ClientKeyedLookupObservation?,
+) -> Result[
+  @publication_host.ClientInferComposedSources,
+  @publication_host.ClientInferCallScopeIssue,
+] {
+  let js_boundary_export_result = client_program_admit_composed_infer_whole_sources(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramStartInstalledOriginalComposedKeyedInputPrefix")
-pub fn client_program_start_installed_original_composed_keyed_input_prefix__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.ClientModelReadScope, js_arg_2 : @publication_host.ClientCompiledRun, js_arg_3 : @publication.PublicationContract, js_arg_4 : @publication_host.ClientInferPlanGraph, js_arg_5 : @publication_host.ClientKeyedAcquisition, js_arg_6 : FixedArray[@client_row_source_host.RowCapturedInput]) -> Result[@client_local_host.ClientOriginalComposedKeyedPrefix, @client_local_host.ClientSerializationPrefixIssue] {
-  let js_boundary_export_result = client_program_start_installed_original_composed_keyed_input_prefix(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6))
+pub fn client_program_start_installed_original_composed_keyed_input_prefix__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.ClientModelReadScope,
+  js_arg_2 : @publication_host.ClientCompiledRun,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : @publication_host.ClientInferPlanGraph,
+  js_arg_5 : @publication_host.ClientKeyedAcquisition,
+  js_arg_6 : FixedArray[@client_row_source_host.RowCapturedInput],
+) -> Result[
+  @client_local_host.ClientOriginalComposedKeyedPrefix,
+  @client_local_host.ClientSerializationPrefixIssue,
+] {
+  let js_boundary_export_result = client_program_start_installed_original_composed_keyed_input_prefix(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramPrepareInstalledManagedWholeSourcesPlan")
-pub fn client_program_prepare_installed_managed_whole_sources_plan__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : @publication_host.ClientRequestIdentity, js_arg_2 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity], js_arg_3 : FixedArray[Int64], js_arg_4 : FixedArray[Int64], js_arg_5 : @client_local_host.ClientInstalledSequenceContracts, js_arg_6 : String, js_arg_7 : String?, js_arg_8 : String?, js_arg_9 : Bool) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue] {
-  let js_boundary_export_result = client_program_prepare_installed_managed_whole_sources_plan(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+pub fn client_program_prepare_installed_managed_whole_sources_plan__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : @publication_host.ClientRequestIdentity,
+  js_arg_2 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity],
+  js_arg_3 : FixedArray[Int64],
+  js_arg_4 : FixedArray[Int64],
+  js_arg_5 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_6 : String,
+  js_arg_7 : String?,
+  js_arg_8 : String?,
+  js_arg_9 : Bool,
+) -> Result[
+  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_installed_managed_whole_sources_plan(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramPrepareInstalledManagedWholeSourcesPlanAtQueryTime")
-pub fn client_program_prepare_installed_managed_whole_sources_plan_at_query_time__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : @publication_host.ClientRequestIdentity, js_arg_2 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity], js_arg_3 : FixedArray[Int64], js_arg_4 : FixedArray[Int64], js_arg_5 : @client_local_host.ClientInstalledSequenceContracts, js_arg_6 : String, js_arg_7 : String?, js_arg_8 : String?, js_arg_9 : Bool, js_arg_10 : (@publication_host.ClientQueryTimePreparation, @publication_host.ClientRequestIdentity, @publication_host.ClientCompiledRun, @publication.PublicationContract)?) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue] {
-  let js_boundary_export_result = client_program_prepare_installed_managed_whole_sources_plan_at_query_time(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10)
+pub fn client_program_prepare_installed_managed_whole_sources_plan_at_query_time__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : @publication_host.ClientRequestIdentity,
+  js_arg_2 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity],
+  js_arg_3 : FixedArray[Int64],
+  js_arg_4 : FixedArray[Int64],
+  js_arg_5 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_6 : String,
+  js_arg_7 : String?,
+  js_arg_8 : String?,
+  js_arg_9 : Bool,
+  js_arg_10 : (
+    @publication_host.ClientQueryTimePreparation,
+    @publication_host.ClientRequestIdentity,
+    @publication_host.ClientCompiledRun,
+    @publication.PublicationContract,
+  )?,
+) -> Result[
+  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_installed_managed_whole_sources_plan_at_query_time(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramInstalledManagedWholeSourcesLedger")
-pub fn client_program_installed_managed_whole_sources_ledger__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientProgram, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity], js_arg_4 : FixedArray[Int64], js_arg_5 : FixedArray[Int64]) -> Result[@resources.Ledger, @client_local_host.ClientInstalledManagedRunIssue] {
-  let js_boundary_export_result = client_program_installed_managed_whole_sources_ledger(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5))
+pub fn client_program_installed_managed_whole_sources_ledger__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientProgram,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity],
+  js_arg_4 : FixedArray[Int64],
+  js_arg_5 : FixedArray[Int64],
+) -> Result[
+  @resources.Ledger,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_managed_whole_sources_ledger(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramIssueWholeSourcesPublicationInvocation")
-pub fn client_program_issue_whole_sources_publication_invocation__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientProgram, js_arg_2 : @publication_host.ClientCompiledRun, js_arg_3 : @publication.PublicationContract, js_arg_4 : FixedArray[@client_row_source_host.RowSourceCapture], js_arg_5 : FixedArray[@query.CapturedSourceRelationIdentity], js_arg_6 : FixedArray[@publication.RunEvidenceValue], js_arg_7 : FixedArray[@publication.RunEvidenceValue], js_arg_8 : String, js_arg_9 : String, js_arg_10 : String, js_arg_11 : String, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32) -> Result[(@publication.RunEvidenceValue, @publication.PublicationContract), @client_local_host.ClientClosedValuesPreparationIssue] {
-  let js_boundary_export_result = client_program_issue_whole_sources_publication_invocation(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14)
+pub fn client_program_issue_whole_sources_publication_invocation__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientProgram,
+  js_arg_2 : @publication_host.ClientCompiledRun,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : FixedArray[@client_row_source_host.RowSourceCapture],
+  js_arg_5 : FixedArray[@query.CapturedSourceRelationIdentity],
+  js_arg_6 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_7 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : String,
+  js_arg_11 : String,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.PublicationContract),
+  @client_local_host.ClientClosedValuesPreparationIssue,
+] {
+  let js_boundary_export_result = client_program_issue_whole_sources_publication_invocation(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramPrepareRequestModelWholeInputsComponentCaptureModule")
-pub fn client_program_prepare_request_model_whole_inputs_component_capture_module__js(js_arg_0 : @client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], js_arg_1 : ClientLocalPreparationInputOriginal, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @publication_host.ClientCompiledRun, js_arg_4 : @publication.PublicationContract, js_arg_5 : @publication_host.ClientTaskCompilation, js_arg_6 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity], js_arg_7 : String, js_arg_8 : String, js_arg_9 : FixedArray[Int64], js_arg_10 : FixedArray[Int64], js_arg_11 : @client_local_host.ClientInstalledSequenceContracts, js_arg_12 : Bool, js_arg_13 : @publication_host.ClientQueryTimePreparation?, js_arg_14 : (@execution.ExecutionCapacity, @execution.GeneratedSequence, (@infer_host.Execution) -> Result[Unit, @infer_host.Issue]) -> @local.ManagedProvider) -> ClientNodeReply[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientRequestProgramPlanIssue] {
-  let js_boundary_export_result = client_program_prepare_request_model_whole_inputs_component_capture_module(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, Array::from_fixed_array(js_arg_6), js_arg_7, js_arg_8, Array::from_fixed_array(js_arg_9), Array::from_fixed_array(js_arg_10), js_arg_11, js_arg_12, js_arg_13, js_arg_14)
+pub fn client_program_prepare_request_model_whole_inputs_component_capture_module__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @publication_host.ClientCompiledRun,
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : @publication_host.ClientTaskCompilation,
+  js_arg_6 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity],
+  js_arg_7 : String,
+  js_arg_8 : String,
+  js_arg_9 : FixedArray[Int64],
+  js_arg_10 : FixedArray[Int64],
+  js_arg_11 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_12 : Bool,
+  js_arg_13 : @publication_host.ClientQueryTimePreparation?,
+  js_arg_14 : (
+    @execution.ExecutionCapacity,
+    @execution.GeneratedSequence,
+    (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
+  ) -> @local.ManagedProvider,
+) -> ClientNodeReply[
+  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientRequestProgramPlanIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_model_whole_inputs_component_capture_module(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    js_arg_7,
+    js_arg_8,
+    Array::from_fixed_array(js_arg_9),
+    Array::from_fixed_array(js_arg_10),
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+  )
   js_boundary_export_result
 }

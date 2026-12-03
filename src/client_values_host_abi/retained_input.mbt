@@ -17,7 +17,6 @@ pub fn client_values_host_retained_input_edge(
 }
 
 ///|
-
 pub fn client_values_host_retained_input_edge_facts(
   edge : @host.ClientRetainedInputEdge,
 ) -> Array[String] {
@@ -60,7 +59,6 @@ fn client_host_current_retained_coordinator(
 /// The callback reads an atomic current snapshot from the trusted Coordinator
 /// owner. Saved material never supplies its own current observation. Every
 /// availability check re-admits that owner snapshot and its accepted history.
-
 pub fn client_values_host_retained_input_producer(
   edge : @host.ClientRetainedInputEdge,
   read_current : () -> Array[String],
@@ -97,7 +95,6 @@ pub fn client_values_host_retained_input_producer_available(
 
 ///|
 /// Canonical evidence projection is not material access or execution authority.
-
 pub fn client_values_host_retained_input_producer_facts(
   producer : @host.ClientRetainedInputProducer,
 ) -> Result[Array[String], @remote.DispatchIssue] {
@@ -128,31 +125,46 @@ pub fn client_values_host_retained_input_producer_facts(
 
 ///|
 #export_name("clientValuesHostRetainedInputEdgeFacts")
-pub fn client_values_host_retained_input_edge_facts__js(js_arg_0 : @host.ClientRetainedInputEdge) -> FixedArray[String] {
-  let js_boundary_export_result = client_values_host_retained_input_edge_facts(js_arg_0)
+pub fn client_values_host_retained_input_edge_facts__js(
+  js_arg_0 : @host.ClientRetainedInputEdge,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_values_host_retained_input_edge_facts(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("clientValuesHostRetainedInputProducer")
-pub fn client_values_host_retained_input_producer__js(js_arg_0 : @host.ClientRetainedInputEdge, js_arg_1 : () -> FixedArray[String]) -> Result[@host.ClientRetainedInputProducer, @host.ClientRetainedInputIssue] {
-  let js_boundary_export_result = client_values_host_retained_input_producer(js_arg_0, {
-    let js_boundary_callback_0 = js_arg_1
-    let js_boundary_callback_wrapper_1 = fn () -> Array[String] {
-      let js_boundary_returned_2 = js_boundary_callback_0()
-      Array::from_fixed_array(js_boundary_returned_2)
-    }
-    js_boundary_callback_wrapper_1
-  })
+pub fn client_values_host_retained_input_producer__js(
+  js_arg_0 : @host.ClientRetainedInputEdge,
+  js_arg_1 : () -> FixedArray[String],
+) -> Result[@host.ClientRetainedInputProducer, @host.ClientRetainedInputIssue] {
+  let js_boundary_export_result = client_values_host_retained_input_producer(
+    js_arg_0,
+    {
+      let js_boundary_callback_0 = js_arg_1
+      let js_boundary_callback_wrapper_1 = fn() -> Array[String] {
+        let js_boundary_returned_2 = js_boundary_callback_0()
+        Array::from_fixed_array(js_boundary_returned_2)
+      }
+      js_boundary_callback_wrapper_1
+    },
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientValuesHostRetainedInputProducerFacts")
-pub fn client_values_host_retained_input_producer_facts__js(js_arg_0 : @host.ClientRetainedInputProducer) -> Result[FixedArray[String], @remote.DispatchIssue] {
-  let js_boundary_export_result = client_values_host_retained_input_producer_facts(js_arg_0)
+pub fn client_values_host_retained_input_producer_facts__js(
+  js_arg_0 : @host.ClientRetainedInputProducer,
+) -> Result[FixedArray[String], @remote.DispatchIssue] {
+  let js_boundary_export_result = client_values_host_retained_input_producer_facts(
+    js_arg_0,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }

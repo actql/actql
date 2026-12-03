@@ -298,7 +298,6 @@ fn client_effect_notion_property_write_current(
 }
 
 ///|
-#export_name("clientProgramEffectNotionWritesJson")
 pub fn client_program_effect_notion_writes_json(
   row : @strategy.CapturedEffectCheckedProposalRow,
   source : @notion_catalog.NotionDataSourceCatalog,
@@ -349,4 +348,21 @@ pub fn client_program_installed_effect_member_receipt_construction(
     Some(value) => value
     None => raise InvalidCommand
   }
+}
+
+///|
+#export_name("clientProgramEffectNotionWritesJson")
+pub fn client_program_effect_notion_writes_json__js(
+  js_arg_0 : @strategy.CapturedEffectCheckedProposalRow,
+  js_arg_1 : @notion_catalog.NotionDataSourceCatalog,
+  js_arg_2 : FixedArray[ClientEffectNotionPropertyWrite],
+  js_arg_3 : @notion_catalog.NotionPropertyWriteLimits,
+) -> Result[String, ClientEffectNotionPropertyIssue] {
+  let js_boundary_export_result = client_program_effect_notion_writes_json(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+  )
+  js_boundary_export_result
 }

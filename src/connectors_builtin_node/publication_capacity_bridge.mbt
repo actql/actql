@@ -45,7 +45,6 @@ pub fn strategy_ordinary_publication_manifest_byte_bound(
 }
 
 ///|
-
 pub fn strategy_ordinary_publication_receipt_byte_bound(
   admission : @publication.RunPublicationAdmission,
   request : @publication.PublicationContract,
@@ -69,7 +68,35 @@ pub fn strategy_ordinary_publication_receipt_byte_bound(
 
 ///|
 #export_name("strategyOrdinaryPublicationReceiptByteBound")
-pub fn strategy_ordinary_publication_receipt_byte_bound__js(js_arg_0 : @publication.RunPublicationAdmission, js_arg_1 : @publication.PublicationContract, js_arg_2 : @publication.PublicationContract, js_arg_3 : @publication.RunEvidenceValue, js_arg_4 : @publication.RunEvidenceValue, js_arg_5 : FixedArray[String], js_arg_6 : FixedArray[String], js_arg_7 : FixedArray[@publication.RunEvidenceValue], js_arg_8 : FixedArray[@publication.RunEvidenceValue], js_arg_9 : FixedArray[String], js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : Int32) -> Int32 {
-  let js_boundary_export_result = strategy_ordinary_publication_receipt_byte_bound(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), Array::from_fixed_array(js_arg_8), Array::from_fixed_array(js_arg_9), js_arg_10, js_arg_11, js_arg_12)
+pub fn strategy_ordinary_publication_receipt_byte_bound__js(
+  js_arg_0 : @publication.RunPublicationAdmission,
+  js_arg_1 : @publication.PublicationContract,
+  js_arg_2 : @publication.PublicationContract,
+  js_arg_3 : @publication.RunEvidenceValue,
+  js_arg_4 : @publication.RunEvidenceValue,
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : FixedArray[String],
+  js_arg_7 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_8 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_9 : FixedArray[String],
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+) -> Int32 {
+  let js_boundary_export_result = strategy_ordinary_publication_receipt_byte_bound(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    Array::from_fixed_array(js_arg_9),
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+  )
   js_boundary_export_result
 }

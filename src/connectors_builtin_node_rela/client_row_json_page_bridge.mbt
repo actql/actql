@@ -2,7 +2,6 @@
 
 ///|
 /// Project the closed CSV page from the already funded Local Source bytes.
-#export_name("clientProgramLocalCsvPage")
 pub fn client_program_local_csv_page(
   bytes : Bytes,
   column_names : Array[String],
@@ -149,7 +148,6 @@ pub fn client_program_row_source_cursor_issue_code(
 }
 
 ///|
-#export_name("clientProgramRowSourceProjectJsonPage")
 pub fn client_program_row_source_project_json_page(
   bytes : Bytes,
   items_path : Array[String],
@@ -203,7 +201,6 @@ pub fn client_program_row_source_json_page_next_cursor(
 }
 
 ///|
-#export_name("clientProgramRowSourceProjectTypedJsonPage")
 pub fn client_program_row_source_project_typed_json_page(
   bytes : Bytes,
   items_path : Array[String],
@@ -321,7 +318,6 @@ pub fn client_program_row_source_get_read_author_limits(
 }
 
 ///|
-#export_name("clientProgramRowSourceAdmitGetRead")
 pub fn client_program_row_source_admit_get_read(
   wire : Bytes,
   cursor_present : Bool,
@@ -378,7 +374,6 @@ pub fn client_program_row_source_get_read_page(
 }
 
 ///|
-#export_name("clientProgramRowSourceGetPageFrame")
 pub fn client_program_row_source_get_page_frame(
   page : @client_row_source_host.RowSourceGetPageRequest,
 ) -> Result[
@@ -389,7 +384,6 @@ pub fn client_program_row_source_get_page_frame(
 }
 
 ///|
-#export_name("clientProgramRowSourceGetReadCapacity")
 pub fn client_program_row_source_get_read_capacity(
   limits : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
@@ -435,7 +429,6 @@ pub fn client_program_row_source_get_read_metadata(
 }
 
 ///|
-#export_name("clientProgramRowSourceGetRequestCapacity")
 pub fn client_program_row_source_get_request_capacity(
   transport : @execution.ExecutionCapacity,
   pages : Array[@execution.ExecutionCapacity?],
@@ -448,4 +441,185 @@ pub fn client_program_row_source_get_request_capacity(
   @client_row_source_host.row_source_get_request_construction_capacity(
     transport, selected,
   )
+}
+
+///|
+#export_name("clientProgramLocalCsvPage")
+pub fn client_program_local_csv_page__js(
+  js_arg_0 : Bytes,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : FixedArray[Bool],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+) -> Result[String, String] {
+  let js_boundary_export_result = client_program_local_csv_page(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRowSourceProjectJsonPage")
+pub fn client_program_row_source_project_json_page__js(
+  js_arg_0 : Bytes,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : Bool,
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+) -> Result[
+  @client_row_source_host.RowSourceJsonPage,
+  @client_row_source_host.RowSourceJsonPageIssue,
+] {
+  let js_boundary_export_result = client_program_row_source_project_json_page(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRowSourceProjectTypedJsonPage")
+pub fn client_program_row_source_project_typed_json_page__js(
+  js_arg_0 : Bytes,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : Bool,
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+) -> Result[
+  @client_row_source_host.RowSourceProjectedJsonPage,
+  @client_row_source_host.RowSourceJsonPageIssue,
+] {
+  let js_boundary_export_result = client_program_row_source_project_typed_json_page(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRowSourceAdmitGetRead")
+pub fn client_program_row_source_admit_get_read__js(
+  js_arg_0 : Bytes,
+  js_arg_1 : Bool,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[Int32],
+) -> Result[
+  @client_row_source_host.RowSourceGetRead,
+  @client_row_source_host.RowSourceGetReadIssue,
+] {
+  let js_boundary_export_result = client_program_row_source_admit_get_read(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRowSourceGetPageFrame")
+pub fn client_program_row_source_get_page_frame__js(
+  js_arg_0 : @client_row_source_host.RowSourceGetPageRequest,
+) -> Result[
+  (
+    String,
+    String,
+    FixedArray[FixedArray[String]],
+    FixedArray[FixedArray[String]],
+  ),
+  @client_row_source_host.RowSourceGetReadIssue,
+] {
+  let js_boundary_export_result = client_program_row_source_get_page_frame(
+    js_arg_0,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let (
+            js_boundary_field_2,
+            js_boundary_field_3,
+            js_boundary_field_4,
+            js_boundary_field_5,
+          ) = js_boundary_success_0
+          (
+            js_boundary_field_2,
+            js_boundary_field_3,
+            {
+              let js_boundary_collection_6 = js_boundary_field_4
+              FixedArray::makei(js_boundary_collection_6.length(), js_boundary_index_7 => {
+                FixedArray::from_array(
+                  js_boundary_collection_6[js_boundary_index_7][:],
+                )
+              })
+            },
+            {
+              let js_boundary_collection_8 = js_boundary_field_5
+              FixedArray::makei(js_boundary_collection_8.length(), js_boundary_index_9 => {
+                FixedArray::from_array(
+                  js_boundary_collection_8[js_boundary_index_9][:],
+                )
+              })
+            },
+          )
+        },
+      )
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramRowSourceGetReadCapacity")
+pub fn client_program_row_source_get_read_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_row_source_get_read_capacity(
+    Array::from_fixed_array(js_arg_0),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRowSourceGetRequestCapacity")
+pub fn client_program_row_source_get_request_capacity__js(
+  js_arg_0 : @execution.ExecutionCapacity,
+  js_arg_1 : FixedArray[@execution.ExecutionCapacity?],
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_row_source_get_request_capacity(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
 }

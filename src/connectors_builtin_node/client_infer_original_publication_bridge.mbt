@@ -52,7 +52,6 @@ pub fn client_program_release_original_infer_publication_capacity(
 }
 
 ///|
-
 pub fn client_program_start_original_infer_observation_issuance(
   active : @infer_host.Execution,
   capacity : @model.OriginalModelPublicationCapacity,
@@ -70,7 +69,6 @@ pub fn client_program_start_original_infer_observation_issuance(
 }
 
 ///|
-
 pub fn client_program_start_complete_original_infer_observation_issuance(
   active : Array[@infer_host.Execution],
   capacity : @model.OriginalModelPublicationCapacity,
@@ -257,14 +255,42 @@ pub fn client_program_original_infer_usage_item_attempt(
 
 ///|
 #export_name("clientProgramStartOriginalInferObservationIssuance")
-pub fn client_program_start_original_infer_observation_issuance__js(js_arg_0 : @infer_host.Execution, js_arg_1 : @model.OriginalModelPublicationCapacity, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : FixedArray[@publication_host.ClientSerializationGeneration]) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
-  let js_boundary_export_result = client_program_start_original_infer_observation_issuance(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5))
+pub fn client_program_start_original_infer_observation_issuance__js(
+  js_arg_0 : @infer_host.Execution,
+  js_arg_1 : @model.OriginalModelPublicationCapacity,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : FixedArray[@publication_host.ClientSerializationGeneration],
+) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
+  let js_boundary_export_result = client_program_start_original_infer_observation_issuance(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramStartCompleteOriginalInferObservationIssuance")
-pub fn client_program_start_complete_original_infer_observation_issuance__js(js_arg_0 : FixedArray[@infer_host.Execution], js_arg_1 : @model.OriginalModelPublicationCapacity, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : FixedArray[@publication_host.ClientSerializationGeneration]) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
-  let js_boundary_export_result = client_program_start_complete_original_infer_observation_issuance(Array::from_fixed_array(js_arg_0), js_arg_1, js_arg_2, js_arg_3, js_arg_4, Array::from_fixed_array(js_arg_5))
+pub fn client_program_start_complete_original_infer_observation_issuance__js(
+  js_arg_0 : FixedArray[@infer_host.Execution],
+  js_arg_1 : @model.OriginalModelPublicationCapacity,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : FixedArray[@publication_host.ClientSerializationGeneration],
+) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
+  let js_boundary_export_result = client_program_start_complete_original_infer_observation_issuance(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
   js_boundary_export_result
 }

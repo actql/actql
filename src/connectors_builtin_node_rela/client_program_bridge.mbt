@@ -729,7 +729,6 @@ pub fn client_program_run_wait_decision(
 /// The installed Host reports an uncommitted Run through the portable
 /// validator. Only a durable confirmed failure before physical dispatch may
 /// make this projection terminal; missing worker observation cannot.
-#export_name("clientProgramIssueUnpublishedRunState")
 pub fn client_program_issue_unpublished_run_state(
   run_id : String,
   observed_at : String,
@@ -757,7 +756,6 @@ pub(all) suberror ClientProgramRunStateIssue {
 }
 
 ///|
-#export_name("clientProgramIssueControlledUnpublishedRunState")
 pub fn client_program_issue_controlled_unpublished_run_state(
   run_id : String,
   observed_at : String,
@@ -1275,7 +1273,6 @@ pub fn client_program_admit_publication_bytes_binding(
 ///|
 /// Admit every checked Unit Result row and byte binding as one complete set.
 /// This is private Plan material, not a standalone Run authorization.
-#export_name("clientProgramAdmitPublicationBindingSet")
 pub fn client_program_admit_publication_binding_set(
   prepared : @publication_host.PreparedClientProgram,
   bodies : Array[String],
@@ -1287,7 +1284,6 @@ pub fn client_program_admit_publication_binding_set(
 
 ///|
 /// Admit the complete checked Result publication limits and their consumers.
-#export_name("clientProgramAdmitPublicationPlanFacts")
 pub fn client_program_admit_publication_plan_facts(
   prepared : @publication_host.PreparedClientProgram,
   limits : Array[String],
@@ -1313,7 +1309,6 @@ pub fn client_program_issue_publication_plan_facts(
 }
 
 ///|
-#export_name("clientProgramPublicationPlanFactLimits")
 pub fn client_program_publication_plan_fact_limits(
   facts : @publication_host.ClientPublicationPlanFacts,
 ) -> Array[String] {
@@ -1321,7 +1316,6 @@ pub fn client_program_publication_plan_fact_limits(
 }
 
 ///|
-#export_name("clientProgramPublicationPlanFactBindings")
 pub fn client_program_publication_plan_fact_bindings(
   facts : @publication_host.ClientPublicationPlanFacts,
 ) -> Array[String] {
@@ -1330,7 +1324,6 @@ pub fn client_program_publication_plan_fact_bindings(
 
 ///|
 /// Return the checked Result-publication entries for Plan fact assembly.
-#export_name("clientProgramPublicationPlanFactEntries")
 pub fn client_program_publication_plan_fact_entries(
   facts : @publication_host.ClientPublicationPlanFacts,
 ) -> Array[String] {
@@ -1352,7 +1345,6 @@ pub fn client_program_issue_publication_witnesses(
 }
 
 ///|
-#export_name("clientProgramPublicationWitnessBodies")
 pub fn client_program_publication_witness_bodies(
   value : @publication_host.ClientPublicationWitnesses,
 ) -> Array[String] {
@@ -1360,7 +1352,6 @@ pub fn client_program_publication_witness_bodies(
 }
 
 ///|
-#export_name("clientProgramPublicationWitnessCids")
 pub fn client_program_publication_witness_cids(
   value : @publication_host.ClientPublicationWitnesses,
 ) -> Array[String] {
@@ -1368,7 +1359,6 @@ pub fn client_program_publication_witness_cids(
 }
 
 ///|
-#export_name("clientProgramAdmitPublicationWitnesses")
 pub fn client_program_admit_publication_witnesses(
   prepared : @publication_host.PreparedClientProgram,
   saved : Array[String],
@@ -1383,7 +1373,6 @@ pub fn client_program_admit_publication_witnesses(
 
 ///|
 /// Check saved Result-publication entries against the prepared Program.
-#export_name("clientProgramAdmitPublicationFactEntries")
 pub fn client_program_admit_publication_fact_entries(
   prepared : @publication_host.PreparedClientProgram,
   entries : Array[String],
@@ -2224,7 +2213,6 @@ pub fn client_program_keyed_acquisition_source_evidence_facts(
 }
 
 ///|
-#export_name("clientProgramKeyedAcquisitionCoordinates")
 pub fn client_program_keyed_acquisition_coordinates(
   acquisition : @publication_host.ClientKeyedAcquisition,
 ) -> Array[Int32] {
@@ -2423,7 +2411,6 @@ pub fn client_program_prepare_duckdb_broad_acquisition(
 }
 
 ///|
-#export_name("clientProgramDuckDBAcquisitionEstimate")
 pub fn client_program_duckdb_acquisition_estimate(
   work_slots : Array[Array[Int32]],
   milliseconds : Array[Int64?],
@@ -2438,7 +2425,6 @@ pub fn client_program_duckdb_acquisition_estimate(
 }
 
 ///|
-#export_name("clientProgramSelectDuckDBAcquisition")
 pub fn client_program_select_duckdb_acquisition(
   requirement : @planning.QueryRequirement,
   database_schema : String,
@@ -3174,7 +3160,6 @@ pub fn client_program_open_source_free_local_retained_host(
 ///|
 /// Observe managed accounting on the same live nominal Run. This does not
 /// admit work, report/stop the child or acknowledge physical cleanup.
-#export_name("clientProgramInstalledManagedRunAccounting")
 pub fn client_program_installed_managed_run_accounting(
   value : @client_local_host.ClientInstalledManagedRun,
 ) -> Result[Array[Int64], @client_local_host.ClientInstalledManagedRunIssue] {
@@ -3315,7 +3300,6 @@ fn client_program_effect_limits() -> @publication_host.ClientEffectComputationLi
 }
 
 ///|
-#export_name("clientProgramPrepareEffectComputationWithParameters")
 pub fn client_program_prepare_effect_computation_with_parameters(
   document : String,
   format : String,
@@ -3345,7 +3329,6 @@ pub fn client_program_prepare_effect_computation_with_parameters(
 /// JSON Effect preparation uses the same installed publication reader as
 /// text lowering. The retained selection belongs to the checked Effect owner;
 /// neither publication DATA nor a prepared handle authorizes a Run.
-#export_name("clientProgramPreparePublishedEffectComputationWithParameters")
 pub fn client_program_prepare_published_effect_computation_with_parameters(
   document : String,
   format : String,
@@ -3764,7 +3747,6 @@ pub fn client_program_issue_acquired_effect_evidence_at(
 }
 
 ///|
-#export_name("clientProgramAcquiredEffectDependencyBodies")
 pub fn client_program_acquired_effect_dependency_bodies(
   value : @publication_host.ClientEffectAcquiredEvidence,
 ) -> Array[(String, String)] {
@@ -3780,7 +3762,6 @@ pub fn client_program_acquired_effect_invocation(
 }
 
 ///|
-#export_name("clientProgramAcquiredEffectCatalogBodies")
 pub fn client_program_acquired_effect_catalog_bodies(
   value : @publication_host.ClientEffectAcquiredEvidence,
   max_bytes : Int32,
@@ -4377,7 +4358,6 @@ pub fn client_program_bind_table_preview(
 ///|
 /// Project review DATA from the same nominal Preview retained by the installed
 /// Call. Policy/claim DATA and the output identity confer no dispatch authority.
-#export_name("clientProgramProjectEffectReview")
 pub fn client_program_project_effect_review(
   original : @publication.EffectPreviewIdentity,
   preview_wire : String,
@@ -4793,7 +4773,6 @@ fn client_effect_dependency_kind(
 }
 
 ///|
-#export_name("clientProgramEffectLocalStaticBodies")
 pub fn client_program_effect_local_static_bodies(
   owner : @publication_host.PreparedClientEffectComputation,
   unit : Int32,
@@ -4840,7 +4819,6 @@ pub fn client_program_effect_dependency_body_cid(
 }
 
 ///|
-#export_name("clientProgramIssueEffectDependencyInventory")
 pub fn client_program_issue_effect_dependency_inventory(
   bodies : Array[@publication.CapturedEffectDependencyBody],
   artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
@@ -4922,7 +4900,6 @@ pub fn client_program_effect_local_dependency_body_json(
 }
 
 ///|
-#export_name("clientProgramIssueImportedLocalEffectInvocation")
 pub fn client_program_issue_imported_local_effect_invocation(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
@@ -4949,7 +4926,6 @@ pub fn client_program_local_effect_result_artifact_json(
 }
 
 ///|
-#export_name("clientProgramIssueImportedEffectEvidence")
 pub fn client_program_issue_imported_effect_evidence(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
@@ -4984,7 +4960,6 @@ pub fn client_program_imported_effect_scope_json(
 }
 
 ///|
-#export_name("clientProgramImportedEffectRelationBodies")
 pub fn client_program_imported_effect_relation_bodies(
   value : @publication_host.ClientEffectImportedEvidence,
 ) -> Array[String] {
@@ -5049,7 +5024,6 @@ pub fn client_program_local_effect_result_ordering_json(
 }
 
 ///|
-#export_name("clientProgramIssueLocalEffectResultManifest")
 pub fn client_program_issue_local_effect_result_manifest(
   owner : @publication_host.PreparedClientEffectComputation,
   invocation : @publication_host.ClientEffectLocalInvocation,
@@ -5158,7 +5132,6 @@ pub fn client_program_local_effect_identity_json(
 }
 
 ///|
-#export_name("clientProgramCheckSourceFreeLocalEffectPreviewIdentities")
 pub fn client_program_check_source_free_local_effect_preview_identities(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
@@ -5798,7 +5771,6 @@ pub fn client_program_effect_preview_plan_terminal(
 ///|
 /// The Site supplies current authorized observations for every guarded row.
 /// This checks the captured Preview but never issues mutation authority.
-#export_name("clientProgramCheckEffectPreviewTargetGuards")
 pub fn client_program_check_effect_preview_target_guards(
   value : @strategy.CapturedEffectPreviewInputs,
   row_cids : Array[String],
@@ -5833,7 +5805,6 @@ pub fn client_program_check_effect_preview_target_guards(
 /// The Host supplies current, authorized source, Contract, registration, and
 /// grant observations for every member. Equality with the Preview is not
 /// permission to mutate or evidence that the observations are authentic.
-#export_name("clientProgramCheckEffectPreviewCurrentBindings")
 pub fn client_program_check_effect_preview_current_bindings(
   value : @strategy.CapturedEffectPreviewInputs,
   source_binding_cids : Array[String],
@@ -5891,7 +5862,6 @@ pub fn client_program_effect_apply_capability_reconciliation_mode(
 ///|
 /// Verify the selected execution route of every member against the captured
 /// Preview's capability evidence and authored row policy before any send.
-#export_name("clientProgramCheckEffectPreviewCapabilities")
 pub fn client_program_check_effect_preview_capabilities(
   value : @strategy.CapturedEffectPreviewInputs,
   observations : Array[@effect.EffectApplyCapabilityObservation],
@@ -5954,7 +5924,6 @@ pub fn client_program_check_effect_risk_acceptance_body(
 ///|
 /// Verify the complete derived key inventory using this captured Preview,
 /// not another reading of its transported body. No mutation is authorized.
-#export_name("clientProgramCheckEffectPreviewApplyKeys")
 pub fn client_program_check_effect_preview_apply_keys(
   value : @strategy.CapturedEffectPreviewInputs,
   scope : @effect.LogicalRequestScope,
@@ -6033,7 +6002,6 @@ pub fn client_program_effect_table_source_artifact_preview_binding(
 /// Seal row, member and set identities before deriving non-semantic dispatch
 /// keys. This only authors a private Preview wire; checked Run binding,
 /// current authority and apply permission remain separate obligations.
-#export_name("clientProgramAuthorEffectPreview")
 pub fn client_program_author_effect_preview(
   template_wire : String,
   expected_run_identity_cid : String,
@@ -6077,7 +6045,6 @@ pub(all) enum ClientInstalledEffectPreviewKeyIssue {
 /// Same semantic authoring, with the actual managed owner backing new command
 /// correlation Strings before their first construction. No callback or scalar
 /// allowance crosses this boundary.
-#export_name("clientProgramAuthorInstalledEffectPreview")
 pub fn client_program_author_installed_effect_preview(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -6126,7 +6093,6 @@ pub fn client_program_author_installed_effect_preview(
 }
 
 ///|
-#export_name("clientProgramInstalledEffectRecoveredPreviewKeys")
 pub fn client_program_installed_effect_recovered_preview_keys(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
@@ -6233,7 +6199,6 @@ fn finish_client_program_effect_preview_keys(
 ///|
 /// Return the common canonical create-row order and distinct correlation for
 /// every source row. This does not authorize a write or read a physical body.
-#export_name("clientProgramEffectCreateRowInventory")
 pub fn client_program_effect_create_row_inventory(
   after_wires : Array[String],
   max_rows : Int32,
@@ -6271,7 +6236,6 @@ pub fn client_program_effect_apply_member_count(
 /// physical send through its durable Effect ledger before any mutation.
 /// `risk` is absent (`undefined`) when the Host holds no risk-acceptance
 /// body; it is required only under `require_partial_application`.
-#export_name("clientProgramCheckEffectApplyPreflight")
 pub fn client_program_check_effect_apply_preflight(
   preview : @strategy.CapturedEffectPreviewInputs,
   proofs : Array[@strategy.CapturedEffectPlanProof],
@@ -6324,7 +6288,6 @@ pub fn client_program_check_effect_apply_preflight(
 /// Apply the same semantic checks to an admitted recovered Preview. The
 /// recovered capture, prior Plan proof, current Store holding, and Site
 /// authority must be established separately before any physical send.
-#export_name("clientProgramCheckRecoveredEffectApplySemantics")
 pub fn client_program_check_recovered_effect_apply_semantics(
   preview : @publication.EffectPreviewIdentity,
   recovered_guards : @effect.RecoveredEffectTargetGuards,
@@ -6393,7 +6356,6 @@ pub fn client_program_check_recovered_effect_apply_semantics(
 }
 
 ///|
-#export_name("clientProgramRecoverEffectTargetGuards")
 pub fn client_program_recover_effect_target_guards(
   preview : @publication.EffectPreviewIdentity,
   scopes : Array[Array[@effect.LogicalRequestScope]],
@@ -7185,7 +7147,6 @@ pub fn client_program_effect_input_export_logical_cid(
 }
 
 ///|
-#export_name("clientProgramEffectInputExportFields")
 pub fn client_program_effect_input_export_fields(
   receipt : @execution.CompletedRelationExportReceipt,
 ) -> Array[String] {
@@ -7675,7 +7636,6 @@ pub fn client_program_effect_plan_proof_matches(
 }
 
 ///|
-#export_name("clientProgramCheckEffectPlanProofs")
 pub fn client_program_check_effect_plan_proofs(
   preview : @strategy.CapturedEffectPreviewInputs,
   proofs : Array[@strategy.CapturedEffectPlanProof],
@@ -7818,7 +7778,6 @@ pub fn client_program_open_captured_local_effect_host(
 ///|
 /// Reuse the same captured Run opener and selected providers with the exact
 /// invocation context. This grants neither acquisition nor component capacity.
-#export_name("clientProgramOpenLocalEffectHostAtQueryTime")
 pub fn client_program_open_local_effect_host_at_query_time(
   prepared : @publication_host.PreparedClientEffectRun,
   original : @publication_host.ClientQueryTimePreparation,
@@ -8033,7 +7992,6 @@ pub fn client_program_open_captured_content_effect_host(
 ///|
 /// The original captured task installs every selected checked family on its
 /// pre-acquisition ledger. It does not prepare another Program or input owner.
-#export_name("clientProgramOpenCapturedFamilyEffectHost")
 pub fn client_program_open_captured_family_effect_host(
   prepared : @publication_host.PreparedClientEffectRun,
   source : @query.CapturedInputSource,
@@ -8539,7 +8497,6 @@ pub fn client_program_effect_run_start_current(
 }
 
 ///|
-#export_name("clientProgramEffectCompilationResultNames")
 pub fn client_program_effect_compilation_result_names(
   value : @publication_host.ClientEffectCompilation,
 ) -> Array[String] {
@@ -8614,7 +8571,6 @@ pub fn client_program_salesforce_site(
 }
 
 ///|
-#export_name("clientProgramSalesforceRecoverObservation")
 pub fn client_program_salesforce_recover_observation(
   site : @salesforce_host.InstalledSalesforceSite,
   observation_json : String,
@@ -8680,7 +8636,6 @@ pub fn client_program_salesforce_restore_declaration(
 ///|
 /// The declared Resource and fields the checked source reads, as
 /// `[resource, ...fields]`.
-#export_name("clientProgramSalesforceSourceTarget")
 pub fn client_program_salesforce_source_target(
   declaration : @salesforce_host.InstalledSalesforceDeclaration,
   requirement : @planning.QueryRequirement,
@@ -8742,7 +8697,6 @@ pub fn client_program_prepare_salesforce_row_acquisition(
 }
 
 ///|
-#export_name("clientProgramSalesforceQueryPageValues")
 pub fn client_program_salesforce_query_page_values(
   page : @salesforce_catalog.QueryPage,
 ) -> (Array[String], Array[Array[@admitted.CheckedValue]]) {
@@ -8807,7 +8761,6 @@ pub fn client_program_row_source_accept_charged_page(
 }
 
 ///|
-#export_name("clientProgramRowSourceAcceptChargedValues")
 pub fn client_program_row_source_accept_charged_values(
   run : @client_row_source_host.RowRun,
   charge : @client_row_source_host.RowPageCharge,
@@ -8820,7 +8773,6 @@ pub fn client_program_row_source_accept_charged_values(
 }
 
 ///|
-#export_name("clientProgramRowSourceAcceptValues")
 pub fn client_program_row_source_accept_values(
   run : @client_row_source_host.RowRun,
   columns : Array[String],
@@ -8962,7 +8914,6 @@ pub fn client_program_salesforce_read_projection_scope_matches(
 }
 
 ///|
-#export_name("clientProgramIssueEffectMultiCapturedInvocation")
 pub fn client_program_issue_effect_multi_captured_invocation(
   prepared : @publication_host.PreparedClientEffectComputation,
   compilation : @publication_host.ClientEffectCompilation,
@@ -9014,7 +8965,6 @@ pub fn client_program_effect_acquisition_count(
 }
 
 ///|
-#export_name("clientProgramEffectPublicationPolicyBodies")
 pub fn client_program_effect_publication_policy_bodies(
   value : @publication_host.PreparedClientEffectComputation,
   max_bytes : Int32,
@@ -9121,7 +9071,6 @@ pub fn client_program_row_source_declaration_json(
 }
 
 ///|
-#export_name("clientProgramRowSourceTarget")
 pub fn client_program_row_source_target(
   declaration : @client_row_source_host.RowDeclaration,
   requirement : @planning.QueryRequirement,
@@ -9204,7 +9153,6 @@ pub fn client_program_row_source_prepare_acquisition_with_contracts(
 }
 
 ///|
-#export_name("clientProgramRowSourceColumns")
 pub fn client_program_row_source_columns(
   acquisition : @client_row_source_host.RowAcquisition,
 ) -> Array[String] {
@@ -9655,7 +9603,6 @@ fn client_row_mapping_result_json(
 }
 
 ///|
-#export_name("clientProgramEffectInferOccurrences")
 pub fn client_program_effect_infer_occurrences(
   prepared : @publication_host.PreparedClientEffectComputation,
 ) -> Result[Array[@publication_host.ClientInferOccurrence], @infer_host.Issue] {
@@ -9666,7 +9613,6 @@ pub fn client_program_effect_infer_occurrences(
 }
 
 ///|
-#export_name("clientProgramCompileLocalEffectsWithInfers")
 pub fn client_program_compile_local_effects_with_infers(
   prepared : @publication_host.PreparedClientEffectComputation,
   graphs : Array[@publication_host.ClientInferPlanGraph],
@@ -9678,7 +9624,6 @@ pub fn client_program_compile_local_effects_with_infers(
 }
 
 ///|
-#export_name("clientProgramEffectCompilationInferOriginals")
 pub fn client_program_effect_compilation_infer_originals(
   value : @publication_host.ClientEffectCompilation,
 ) -> Array[
@@ -9702,7 +9647,6 @@ pub fn client_program_effect_compilation_infer_originals(
 ///|
 /// Borrow the already funded key cohort for this admitted Preview's claims.
 /// This returns locator DATA, never a physical dispatch permission.
-#export_name("clientProgramEffectRecoveryBindingsFromKeys")
 pub fn client_program_effect_recovery_bindings_from_keys(
   preview : @publication.EffectPreviewIdentity,
   scope : @effect.LogicalRequestScope,
@@ -9718,4 +9662,1346 @@ pub fn client_program_effect_recovery_bindings_from_keys(
   @effect.prepare_effect_recovery_bindings_from_keys(
     preview, scope, program_id, node_id, keys, max_rows, max_work,
   )
+}
+
+///|
+#export_name("clientProgramIssueUnpublishedRunState")
+pub fn client_program_issue_unpublished_run_state__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : Bool,
+  js_arg_4 : Bool,
+) -> String? {
+  let js_boundary_export_result = client_program_issue_unpublished_run_state(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramIssueControlledUnpublishedRunState")
+pub fn client_program_issue_controlled_unpublished_run_state__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : Bool,
+  js_arg_4 : Bool,
+  js_arg_5 : Bool,
+  js_arg_6 : String,
+  js_arg_7 : Bool,
+) -> String raise ClientProgramRunStateIssue {
+  let js_boundary_export_result = client_program_issue_controlled_unpublished_run_state(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramAdmitPublicationBindingSet")
+pub fn client_program_admit_publication_binding_set__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : FixedArray[String],
+) -> Result[Unit, @publication_host.ClientPublicationBindingSetIssue] {
+  let js_boundary_export_result = client_program_admit_publication_binding_set(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramAdmitPublicationPlanFacts")
+pub fn client_program_admit_publication_plan_facts__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : FixedArray[String],
+) -> Result[Unit, @publication_host.ClientPublicationPlanFactIssue] {
+  let js_boundary_export_result = client_program_admit_publication_plan_facts(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPublicationPlanFactLimits")
+pub fn client_program_publication_plan_fact_limits__js(
+  js_arg_0 : @publication_host.ClientPublicationPlanFacts,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_publication_plan_fact_limits(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramPublicationPlanFactBindings")
+pub fn client_program_publication_plan_fact_bindings__js(
+  js_arg_0 : @publication_host.ClientPublicationPlanFacts,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_publication_plan_fact_bindings(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramPublicationPlanFactEntries")
+pub fn client_program_publication_plan_fact_entries__js(
+  js_arg_0 : @publication_host.ClientPublicationPlanFacts,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_publication_plan_fact_entries(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramPublicationWitnessBodies")
+pub fn client_program_publication_witness_bodies__js(
+  js_arg_0 : @publication_host.ClientPublicationWitnesses,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_publication_witness_bodies(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramPublicationWitnessCids")
+pub fn client_program_publication_witness_cids__js(
+  js_arg_0 : @publication_host.ClientPublicationWitnesses,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_publication_witness_cids(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramAdmitPublicationWitnesses")
+pub fn client_program_admit_publication_witnesses__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : FixedArray[String],
+) -> Result[
+  @publication_host.ClientPublicationWitnesses,
+  @publication_host.ClientPublicationWitnessAdmissionIssue,
+] {
+  let js_boundary_export_result = client_program_admit_publication_witnesses(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramAdmitPublicationFactEntries")
+pub fn client_program_admit_publication_fact_entries__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : FixedArray[String],
+) -> Result[Unit, @publication_host.ClientPublicationFactEntryIssue] {
+  let js_boundary_export_result = client_program_admit_publication_fact_entries(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramKeyedAcquisitionCoordinates")
+pub fn client_program_keyed_acquisition_coordinates__js(
+  js_arg_0 : @publication_host.ClientKeyedAcquisition,
+) -> FixedArray[Int32] {
+  let js_boundary_export_result = client_program_keyed_acquisition_coordinates(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramDuckDBAcquisitionEstimate")
+pub fn client_program_duckdb_acquisition_estimate__js(
+  js_arg_0 : FixedArray[FixedArray[Int32]],
+  js_arg_1 : FixedArray[Int64?],
+  js_arg_2 : FixedArray[Int64?],
+) -> Result[
+  @client_local_host.ClientDuckDBAcquisitionEstimate,
+  @client_local_host.ClientDuckDBAcquisitionIssue,
+] {
+  let js_boundary_export_result = client_program_duckdb_acquisition_estimate(
+    {
+      let js_boundary_collection_0 = js_arg_0
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramSelectDuckDBAcquisition")
+pub fn client_program_select_duckdb_acquisition__js(
+  js_arg_0 : @planning.QueryRequirement,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : @client_local_host.ClientDuckDBAcquisitionEstimate,
+  js_arg_7 : @client_local_host.ClientDuckDBAcquisitionEstimate,
+  js_arg_8 : FixedArray[String],
+) -> Result[
+  @client_local_host.ClientDuckDBAcquisitionSelection,
+  @client_local_host.ClientDuckDBAcquisitionIssue,
+] {
+  let js_boundary_export_result = client_program_select_duckdb_acquisition(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    Array::from_fixed_array(js_arg_8),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramInstalledManagedRunAccounting")
+pub fn client_program_installed_managed_run_accounting__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+) -> Result[
+  FixedArray[Int64],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_managed_run_accounting(
+    js_arg_0,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramPrepareEffectComputationWithParameters")
+pub fn client_program_prepare_effect_computation_with_parameters__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : @program_check.CheckEnvironment,
+  js_arg_3 : String?,
+  js_arg_4 : FixedArray[@context.StageCapacityInput],
+) -> ClientEffectProgramBridgeOutcome {
+  let js_boundary_export_result = client_program_prepare_effect_computation_with_parameters(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramPreparePublishedEffectComputationWithParameters")
+pub fn client_program_prepare_published_effect_computation_with_parameters__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : @program_check.CheckEnvironment,
+  js_arg_3 : String,
+  js_arg_4 : String?,
+  js_arg_5 : FixedArray[@context.StageCapacityInput],
+) -> ClientEffectProgramBridgeOutcome {
+  let js_boundary_export_result = client_program_prepare_published_effect_computation_with_parameters(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramAcquiredEffectDependencyBodies")
+pub fn client_program_acquired_effect_dependency_bodies__js(
+  js_arg_0 : @publication_host.ClientEffectAcquiredEvidence,
+) -> FixedArray[(String, String)] {
+  let js_boundary_export_result = client_program_acquired_effect_dependency_bodies(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramAcquiredEffectCatalogBodies")
+pub fn client_program_acquired_effect_catalog_bodies__js(
+  js_arg_0 : @publication_host.ClientEffectAcquiredEvidence,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+) -> Result[
+  FixedArray[(String, String, String)],
+  @publication_host.ClientEffectAcquiredEvidenceIssue,
+] {
+  let js_boundary_export_result = client_program_acquired_effect_catalog_bodies(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramProjectEffectReview")
+pub fn client_program_project_effect_review__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : String,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32?,
+  js_arg_9 : Int32?,
+  js_arg_10 : Int32?,
+) -> Result[
+  @publication.RunEvidenceValue,
+  @publication.EffectReviewProjectionIssue,
+] {
+  let js_boundary_export_result = client_program_project_effect_review(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramEffectLocalStaticBodies")
+pub fn client_program_effect_local_static_bodies__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+) -> Result[
+  FixedArray[(String, @program_check.CheckedLocalDependencyBody)],
+  @program_check.LocalDependencyBodyIssue,
+] {
+  let js_boundary_export_result = client_program_effect_local_static_bodies(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramIssueEffectDependencyInventory")
+pub fn client_program_issue_effect_dependency_inventory__js(
+  js_arg_0 : FixedArray[@publication.CapturedEffectDependencyBody],
+  js_arg_1 : FixedArray[@publication_host.ClientEffectLocalResultArtifact],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> Result[String, @publication.CapturedEffectDependencyIssue] {
+  let js_boundary_export_result = client_program_issue_effect_dependency_inventory(
+    Array::from_fixed_array(js_arg_0),
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramIssueImportedLocalEffectInvocation")
+pub fn client_program_issue_imported_local_effect_invocation__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+  js_arg_1 : @strategy.CapturedEffectInputs,
+  js_arg_2 : Int32,
+  js_arg_3 : FixedArray[@publication_host.ClientEffectResultImportObservation],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[
+  @publication_host.ClientEffectLocalInvocation,
+  @publication_host.ClientEffectLocalInvocationIssue,
+] {
+  let js_boundary_export_result = client_program_issue_imported_local_effect_invocation(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramIssueImportedEffectEvidence")
+pub fn client_program_issue_imported_effect_evidence__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+  js_arg_1 : @strategy.CapturedEffectInputs,
+  js_arg_2 : Int32,
+  js_arg_3 : FixedArray[@publication_host.ClientEffectResultImportObservation],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[
+  @publication_host.ClientEffectImportedEvidence,
+  @publication_host.ClientEffectImportedEvidenceIssue,
+] {
+  let js_boundary_export_result = client_program_issue_imported_effect_evidence(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramImportedEffectRelationBodies")
+pub fn client_program_imported_effect_relation_bodies__js(
+  js_arg_0 : @publication_host.ClientEffectImportedEvidence,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_imported_effect_relation_bodies(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramIssueLocalEffectResultManifest")
+pub fn client_program_issue_local_effect_result_manifest__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+  js_arg_1 : @publication_host.ClientEffectLocalInvocation,
+  js_arg_2 : FixedArray[@publication_host.ClientEffectLocalResultArtifact],
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+) -> Result[
+  @publication_host.ClientEffectLocalManifest,
+  @publication_host.ClientEffectLocalManifestIssue,
+] {
+  let js_boundary_export_result = client_program_issue_local_effect_result_manifest(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramCheckSourceFreeLocalEffectPreviewIdentities")
+pub fn client_program_check_source_free_local_effect_preview_identities__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+  js_arg_1 : @strategy.CapturedEffectInputs,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : FixedArray[@publication_host.ClientEffectLocalIdentity],
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+) -> Result[Unit, @publication_host.ClientEffectLocalIdentityIssue] {
+  let js_boundary_export_result = client_program_check_source_free_local_effect_preview_identities(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramCheckEffectPreviewTargetGuards")
+pub fn client_program_check_effect_preview_target_guards__js(
+  js_arg_0 : @strategy.CapturedEffectPreviewInputs,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> Result[Unit, @strategy.CapturedEffectGuardIssue] {
+  let js_boundary_export_result = client_program_check_effect_preview_target_guards(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramCheckEffectPreviewCurrentBindings")
+pub fn client_program_check_effect_preview_current_bindings__js(
+  js_arg_0 : @strategy.CapturedEffectPreviewInputs,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : FixedArray[String],
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[Unit, @strategy.CapturedEffectCurrentBindingIssue] {
+  let js_boundary_export_result = client_program_check_effect_preview_current_bindings(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    js_arg_5,
+    js_arg_6,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramCheckEffectPreviewCapabilities")
+pub fn client_program_check_effect_preview_capabilities__js(
+  js_arg_0 : @strategy.CapturedEffectPreviewInputs,
+  js_arg_1 : FixedArray[@effect.EffectApplyCapabilityObservation],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+) -> Result[Unit, @strategy.CapturedEffectCapabilityIssue] {
+  let js_boundary_export_result = client_program_check_effect_preview_capabilities(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramCheckEffectPreviewApplyKeys")
+pub fn client_program_check_effect_preview_apply_keys__js(
+  js_arg_0 : @strategy.CapturedEffectPreviewInputs,
+  js_arg_1 : @effect.LogicalRequestScope,
+  js_arg_2 : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> Result[Unit, @strategy.CapturedEffectApplyKeyIssue] {
+  let js_boundary_export_result = client_program_check_effect_preview_apply_keys(
+    js_arg_0,
+    js_arg_1,
+    {
+      let js_boundary_collection_0 = js_arg_2
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    js_arg_3,
+    js_arg_4,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramAuthorEffectPreview")
+pub fn client_program_author_effect_preview__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : @effect.LogicalRequestScope,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+) -> Result[
+  (String, FixedArray[FixedArray[@effect.EffectDispatchKey]]),
+  ClientEffectPreviewAuthorIssue,
+] {
+  let js_boundary_export_result = client_program_author_effect_preview(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7,
+    js_arg_8, js_arg_9, js_arg_10, js_arg_11,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let (js_boundary_field_2, js_boundary_field_3) = js_boundary_success_0
+          (
+            js_boundary_field_2,
+            {
+              let js_boundary_collection_4 = js_boundary_field_3
+              FixedArray::makei(js_boundary_collection_4.length(), js_boundary_index_5 => {
+                FixedArray::from_array(
+                  js_boundary_collection_4[js_boundary_index_5][:],
+                )
+              })
+            },
+          )
+        },
+      )
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramAuthorInstalledEffectPreview")
+pub fn client_program_author_installed_effect_preview__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientEffectComputation,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @client_local_host.ClientInstalledEffectManagedPlan,
+  js_arg_4 : @publication_host.ClientEffectAllowedRun,
+  js_arg_5 : @publication.PublicationContract,
+  js_arg_6 : @publication.PublicationContract,
+  js_arg_7 : String,
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : @effect.LogicalRequestScope,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+  js_arg_17 : Int32,
+  js_arg_18 : Int32,
+) -> Result[
+  (String, FixedArray[FixedArray[@effect.EffectDispatchKey]]),
+  ClientInstalledEffectPreviewKeyIssue,
+] {
+  let js_boundary_export_result = client_program_author_installed_effect_preview(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7,
+    js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15,
+    js_arg_16, js_arg_17, js_arg_18,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let (js_boundary_field_2, js_boundary_field_3) = js_boundary_success_0
+          (
+            js_boundary_field_2,
+            {
+              let js_boundary_collection_4 = js_boundary_field_3
+              FixedArray::makei(js_boundary_collection_4.length(), js_boundary_index_5 => {
+                FixedArray::from_array(
+                  js_boundary_collection_4[js_boundary_index_5][:],
+                )
+              })
+            },
+          )
+        },
+      )
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramInstalledEffectRecoveredPreviewKeys")
+pub fn client_program_installed_effect_recovered_preview_keys__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientEffectComputation,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @client_local_host.ClientInstalledEffectManagedPlan,
+  js_arg_4 : @publication_host.ClientEffectAllowedRun,
+  js_arg_5 : @publication.PublicationContract,
+  js_arg_6 : @publication.PublicationContract,
+  js_arg_7 : @publication.EffectPreviewIdentity,
+  js_arg_8 : @effect.LogicalRequestScope,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+) -> Result[
+  FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  ClientInstalledEffectPreviewKeyIssue,
+] {
+  let js_boundary_export_result = client_program_installed_effect_recovered_preview_keys(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7,
+    js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let js_boundary_collection_2 = js_boundary_success_0
+          FixedArray::makei(js_boundary_collection_2.length(), js_boundary_index_3 => {
+            FixedArray::from_array(
+              js_boundary_collection_2[js_boundary_index_3][:],
+            )
+          })
+        },
+      )
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramEffectCreateRowInventory")
+pub fn client_program_effect_create_row_inventory__js(
+  js_arg_0 : FixedArray[String],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> Result[
+  FixedArray[(Int32, String)],
+  @publication.EffectPreviewIdentityIssue,
+] {
+  let js_boundary_export_result = client_program_effect_create_row_inventory(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramCheckEffectApplyPreflight")
+pub fn client_program_check_effect_apply_preflight__js(
+  js_arg_0 : @strategy.CapturedEffectPreviewInputs,
+  js_arg_1 : FixedArray[@strategy.CapturedEffectPlanProof],
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : FixedArray[String],
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : FixedArray[String],
+  js_arg_7 : FixedArray[String],
+  js_arg_8 : FixedArray[@effect.EffectApplyCapabilityObservation],
+  js_arg_9 : @effect.EffectRiskAcceptanceBody?,
+  js_arg_10 : Bool,
+  js_arg_11 : String,
+  js_arg_12 : String,
+  js_arg_13 : String,
+  js_arg_14 : String,
+  js_arg_15 : String,
+  js_arg_16 : String,
+  js_arg_17 : String,
+  js_arg_18 : String,
+  js_arg_19 : @effect.LogicalRequestScope,
+  js_arg_20 : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  js_arg_21 : Int32,
+  js_arg_22 : Int32,
+  js_arg_23 : Int32,
+  js_arg_24 : Int32,
+) -> Result[Unit, @strategy.CapturedEffectApplyPreflightIssue] {
+  let js_boundary_export_result = client_program_check_effect_apply_preflight(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+    js_arg_18,
+    js_arg_19,
+    {
+      let js_boundary_collection_0 = js_arg_20
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    js_arg_21,
+    js_arg_22,
+    js_arg_23,
+    js_arg_24,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramCheckRecoveredEffectApplySemantics")
+pub fn client_program_check_recovered_effect_apply_semantics__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : @effect.RecoveredEffectTargetGuards,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : FixedArray[String],
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : FixedArray[String],
+  js_arg_7 : FixedArray[String],
+  js_arg_8 : FixedArray[@effect.EffectApplyCapabilityObservation],
+  js_arg_9 : @effect.EffectRiskAcceptanceBody?,
+  js_arg_10 : Bool,
+  js_arg_11 : String,
+  js_arg_12 : String,
+  js_arg_13 : String,
+  js_arg_14 : String,
+  js_arg_15 : String,
+  js_arg_16 : String,
+  js_arg_17 : String,
+  js_arg_18 : String,
+  js_arg_19 : @effect.LogicalRequestScope,
+  js_arg_20 : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  js_arg_21 : Int32,
+  js_arg_22 : Int32,
+  js_arg_23 : Int32,
+  js_arg_24 : Int32,
+) -> Result[Unit, @strategy.CapturedEffectApplyPreflightIssue] {
+  let js_boundary_export_result = client_program_check_recovered_effect_apply_semantics(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+    js_arg_18,
+    js_arg_19,
+    {
+      let js_boundary_collection_0 = js_arg_20
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    js_arg_21,
+    js_arg_22,
+    js_arg_23,
+    js_arg_24,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRecoverEffectTargetGuards")
+pub fn client_program_recover_effect_target_guards__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : FixedArray[FixedArray[@effect.LogicalRequestScope]],
+  js_arg_2 : FixedArray[FixedArray[@effect.LogicalItemLocator]],
+  js_arg_3 : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  js_arg_4 : FixedArray[FixedArray[@effect.EffectLedgerBasis]],
+  js_arg_5 : FixedArray[FixedArray[@effect.EffectLedgerEntry?]],
+  js_arg_6 : FixedArray[FixedArray[Bool]],
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> Result[@effect.RecoveredEffectTargetGuards, @effect.EffectSetProgressIssue] {
+  let js_boundary_export_result = client_program_recover_effect_target_guards(
+    js_arg_0,
+    {
+      let js_boundary_collection_0 = js_arg_1
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    {
+      let js_boundary_collection_2 = js_arg_2
+      Array::makei(js_boundary_collection_2.length(), js_boundary_index_3 => {
+        Array::from_fixed_array(js_boundary_collection_2[js_boundary_index_3])
+      })
+    },
+    {
+      let js_boundary_collection_4 = js_arg_3
+      Array::makei(js_boundary_collection_4.length(), js_boundary_index_5 => {
+        Array::from_fixed_array(js_boundary_collection_4[js_boundary_index_5])
+      })
+    },
+    {
+      let js_boundary_collection_6 = js_arg_4
+      Array::makei(js_boundary_collection_6.length(), js_boundary_index_7 => {
+        Array::from_fixed_array(js_boundary_collection_6[js_boundary_index_7])
+      })
+    },
+    {
+      let js_boundary_collection_8 = js_arg_5
+      Array::makei(js_boundary_collection_8.length(), js_boundary_index_9 => {
+        Array::from_fixed_array(js_boundary_collection_8[js_boundary_index_9])
+      })
+    },
+    {
+      let js_boundary_collection_10 = js_arg_6
+      Array::makei(js_boundary_collection_10.length(), js_boundary_index_11 => {
+        Array::from_fixed_array(js_boundary_collection_10[js_boundary_index_11])
+      })
+    },
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramEffectInputExportFields")
+pub fn client_program_effect_input_export_fields__js(
+  js_arg_0 : @execution.CompletedRelationExportReceipt,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_effect_input_export_fields(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramCheckEffectPlanProofs")
+pub fn client_program_check_effect_plan_proofs__js(
+  js_arg_0 : @strategy.CapturedEffectPreviewInputs,
+  js_arg_1 : FixedArray[@strategy.CapturedEffectPlanProof],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+) -> Result[Unit, @strategy.CapturedEffectPlanInventoryIssue] {
+  let js_boundary_export_result = client_program_check_effect_plan_proofs(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOpenLocalEffectHostAtQueryTime")
+pub fn client_program_open_local_effect_host_at_query_time__js(
+  js_arg_0 : @publication_host.PreparedClientEffectRun,
+  js_arg_1 : @publication_host.ClientQueryTimePreparation,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : FixedArray[@query.CapturedInputSource],
+  js_arg_4 : @resources.Ledger?,
+  js_arg_5 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_6 : String,
+  js_arg_7 : String?,
+  js_arg_8 : String?,
+  js_arg_9 : FixedArray[@local.ManagedProvider],
+) -> ClientLocalEffectHost? {
+  let js_boundary_export_result = client_program_open_local_effect_host_at_query_time(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    Array::from_fixed_array(js_arg_9),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramOpenCapturedFamilyEffectHost")
+pub fn client_program_open_captured_family_effect_host__js(
+  js_arg_0 : @publication_host.PreparedClientEffectRun,
+  js_arg_1 : @query.CapturedInputSource,
+  js_arg_2 : @resources.Ledger,
+  js_arg_3 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_4 : String,
+  js_arg_5 : String?,
+  js_arg_6 : String?,
+  js_arg_7 : FixedArray[@local.ManagedProvider],
+) -> ClientLocalEffectHost? {
+  let js_boundary_export_result = client_program_open_captured_family_effect_host(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    Array::from_fixed_array(js_arg_7),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramEffectCompilationResultNames")
+pub fn client_program_effect_compilation_result_names__js(
+  js_arg_0 : @publication_host.ClientEffectCompilation,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_effect_compilation_result_names(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramSalesforceRecoverObservation")
+pub fn client_program_salesforce_recover_observation__js(
+  js_arg_0 : @salesforce_host.InstalledSalesforceSite,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : FixedArray[Bytes?],
+  js_arg_7 : FixedArray[Int32],
+  js_arg_8 : FixedArray[String?],
+  js_arg_9 : FixedArray[String?],
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+  js_arg_16 : String?,
+) -> Result[
+  @salesforce_catalog.CatalogObservation,
+  @salesforce_host.InstalledSalesforceIssue,
+] {
+  let js_boundary_export_result = client_program_salesforce_recover_observation(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    Array::from_fixed_array(js_arg_9),
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramSalesforceSourceTarget")
+pub fn client_program_salesforce_source_target__js(
+  js_arg_0 : @salesforce_host.InstalledSalesforceDeclaration,
+  js_arg_1 : @planning.QueryRequirement,
+) -> Result[FixedArray[String], @salesforce_host.InstalledSalesforceIssue] {
+  let js_boundary_export_result = client_program_salesforce_source_target(
+    js_arg_0, js_arg_1,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramSalesforceQueryPageValues")
+pub fn client_program_salesforce_query_page_values__js(
+  js_arg_0 : @salesforce_catalog.QueryPage,
+) -> (FixedArray[String], FixedArray[FixedArray[@admitted.CheckedValue]]) {
+  let js_boundary_export_result = client_program_salesforce_query_page_values(
+    js_arg_0,
+  )
+  let (js_boundary_field_0, js_boundary_field_1) = js_boundary_export_result
+  (
+    FixedArray::from_array(js_boundary_field_0[:]),
+    {
+      let js_boundary_collection_2 = js_boundary_field_1
+      FixedArray::makei(js_boundary_collection_2.length(), js_boundary_index_3 => {
+        FixedArray::from_array(js_boundary_collection_2[js_boundary_index_3][:])
+      })
+    },
+  )
+}
+
+///|
+#export_name("clientProgramRowSourceAcceptChargedValues")
+pub fn client_program_row_source_accept_charged_values__js(
+  js_arg_0 : @client_row_source_host.RowRun,
+  js_arg_1 : @client_row_source_host.RowPageCharge,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : FixedArray[FixedArray[@admitted.CheckedValue]],
+) -> Result[Int32, @client_row_source_host.RowHostIssue] {
+  let js_boundary_export_result = client_program_row_source_accept_charged_values(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    {
+      let js_boundary_collection_0 = js_arg_3
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramRowSourceAcceptValues")
+pub fn client_program_row_source_accept_values__js(
+  js_arg_0 : @client_row_source_host.RowRun,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : FixedArray[FixedArray[@admitted.CheckedValue]],
+) -> Result[Int32, @client_row_source_host.RowHostIssue] {
+  let js_boundary_export_result = client_program_row_source_accept_values(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    {
+      let js_boundary_collection_0 = js_arg_2
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramIssueEffectMultiCapturedInvocation")
+pub fn client_program_issue_effect_multi_captured_invocation__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+  js_arg_1 : @publication_host.ClientEffectCompilation,
+  js_arg_2 : @publication.RunPublicationAdmission,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : FixedArray[@query.CapturedInputSource],
+  js_arg_5 : FixedArray[@query.CapturedSourceRelationIdentity],
+  js_arg_6 : FixedArray[@planning.QueryRequirement],
+  js_arg_7 : FixedArray[String],
+  js_arg_8 : FixedArray[String],
+  js_arg_9 : String,
+  js_arg_10 : String,
+  js_arg_11 : String,
+  js_arg_12 : String,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.PublicationContract),
+  @publication.RunEvidenceValueIssue,
+] {
+  let js_boundary_export_result = client_program_issue_effect_multi_captured_invocation(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramEffectPublicationPolicyBodies")
+pub fn client_program_effect_publication_policy_bodies__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+) -> Result[
+  FixedArray[(String, String, String)],
+  @program_check.LocalDependencyBodyIssue,
+] {
+  let js_boundary_export_result = client_program_effect_publication_policy_bodies(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramRowSourceTarget")
+pub fn client_program_row_source_target__js(
+  js_arg_0 : @client_row_source_host.RowDeclaration,
+  js_arg_1 : @planning.QueryRequirement,
+) -> Result[FixedArray[String], @client_row_source_host.RowHostIssue] {
+  let js_boundary_export_result = client_program_row_source_target(
+    js_arg_0, js_arg_1,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramRowSourceColumns")
+pub fn client_program_row_source_columns__js(
+  js_arg_0 : @client_row_source_host.RowAcquisition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_row_source_columns(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramEffectInferOccurrences")
+pub fn client_program_effect_infer_occurrences__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+) -> Result[
+  FixedArray[@publication_host.ClientInferOccurrence],
+  @infer_host.Issue,
+] {
+  let js_boundary_export_result = client_program_effect_infer_occurrences(
+    js_arg_0,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramCompileLocalEffectsWithInfers")
+pub fn client_program_compile_local_effects_with_infers__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+  js_arg_1 : FixedArray[@publication_host.ClientInferPlanGraph],
+) -> Result[
+  @publication_host.ClientEffectCompilation,
+  ClientProgramEffectCompilationBridgeIssue,
+] {
+  let js_boundary_export_result = client_program_compile_local_effects_with_infers(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramEffectCompilationInferOriginals")
+pub fn client_program_effect_compilation_infer_originals__js(
+  js_arg_0 : @publication_host.ClientEffectCompilation,
+) -> FixedArray[
+  (
+    @publication_host.ClientInferPlanGraph,
+    @publication_host.ClientInferOccurrence,
+    @check_environment.ModelExecutionContract,
+  ),
+]? {
+  let js_boundary_export_result = client_program_effect_compilation_infer_originals(
+    js_arg_0,
+  )
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
+}
+
+///|
+#export_name("clientProgramEffectRecoveryBindingsFromKeys")
+pub fn client_program_effect_recovery_bindings_from_keys__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : @effect.LogicalRequestScope,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[
+  FixedArray[FixedArray[@effect.EffectRecoveryBinding]],
+  @effect.EffectRecoveredClaimIssue,
+] {
+  let js_boundary_export_result = client_program_effect_recovery_bindings_from_keys(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    {
+      let js_boundary_collection_0 = js_arg_4
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    js_arg_5,
+    js_arg_6,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_2) =>
+      Ok(
+        {
+          let js_boundary_collection_4 = js_boundary_success_2
+          FixedArray::makei(js_boundary_collection_4.length(), js_boundary_index_5 => {
+            FixedArray::from_array(
+              js_boundary_collection_4[js_boundary_index_5][:],
+            )
+          })
+        },
+      )
+    Err(js_boundary_error_3) => Err(js_boundary_error_3)
+  }
 }

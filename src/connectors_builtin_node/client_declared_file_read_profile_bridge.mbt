@@ -24,7 +24,6 @@ fn declared_file_read_fields(
 ///|
 /// The original Source initialization funds this exact borrowed metadata before
 /// the descriptor/binding constructor. Policy read/file limits are not inputs.
-
 pub fn client_program_row_source_file_read_profile_construction_capacity(
   declaration : @client_row_source_host.RowDeclaration,
   physical : @client_row_source_host.RowDeclaration,
@@ -69,7 +68,6 @@ pub fn client_program_row_source_file_read_profile_construction_capacity(
 ///|
 /// Finish this SAME initialization's actual logical/physical View binding.
 /// Resource and field names are implementation DATA, never read permission.
-
 pub fn client_program_row_source_bind_file_read_profile(
   declaration : @client_row_source_host.RowDeclaration,
   resource : String,
@@ -116,7 +114,6 @@ pub fn client_program_row_source_file_read_profile(
 ///|
 /// Before constructing the actual file supplier, preserve original physical
 /// View correspondence separately from matching descriptor identities.
-
 pub fn client_program_row_source_file_read_profile_matches(
   declaration : @client_row_source_host.RowDeclaration,
   source_ref : String,
@@ -195,21 +192,100 @@ pub fn client_program_keyed_source_response_encoding(
 
 ///|
 #export_name("clientProgramRowSourceFileReadProfileConstructionCapacity")
-pub fn client_program_row_source_file_read_profile_construction_capacity__js(js_arg_0 : @client_row_source_host.RowDeclaration, js_arg_1 : @client_row_source_host.RowDeclaration, js_arg_2 : String, js_arg_3 : String, js_arg_4 : String, js_arg_5 : String, js_arg_6 : String, js_arg_7 : String?, js_arg_8 : FixedArray[String], js_arg_9 : FixedArray[String], js_arg_10 : Int32) -> @execution.ExecutionCapacity? {
-  let js_boundary_export_result = client_program_row_source_file_read_profile_construction_capacity(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, Array::from_fixed_array(js_arg_8), Array::from_fixed_array(js_arg_9), js_arg_10)
+pub fn client_program_row_source_file_read_profile_construction_capacity__js(
+  js_arg_0 : @client_row_source_host.RowDeclaration,
+  js_arg_1 : @client_row_source_host.RowDeclaration,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : String?,
+  js_arg_8 : FixedArray[String],
+  js_arg_9 : FixedArray[String],
+  js_arg_10 : Int32,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_row_source_file_read_profile_construction_capacity(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    Array::from_fixed_array(js_arg_8),
+    Array::from_fixed_array(js_arg_9),
+    js_arg_10,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramRowSourceBindFileReadProfile")
-pub fn client_program_row_source_bind_file_read_profile__js(js_arg_0 : @client_row_source_host.RowDeclaration, js_arg_1 : String, js_arg_2 : @client_row_source_host.RowDeclaration, js_arg_3 : String, js_arg_4 : String, js_arg_5 : String, js_arg_6 : String, js_arg_7 : String, js_arg_8 : String, js_arg_9 : String?, js_arg_10 : FixedArray[String], js_arg_11 : FixedArray[String]) -> Result[@client_row_source_host.RowDeclaration, @client_row_source_host.RowMappingIssue] {
-  let js_boundary_export_result = client_program_row_source_bind_file_read_profile(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, Array::from_fixed_array(js_arg_10), Array::from_fixed_array(js_arg_11))
+pub fn client_program_row_source_bind_file_read_profile__js(
+  js_arg_0 : @client_row_source_host.RowDeclaration,
+  js_arg_1 : String,
+  js_arg_2 : @client_row_source_host.RowDeclaration,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : String,
+  js_arg_8 : String,
+  js_arg_9 : String?,
+  js_arg_10 : FixedArray[String],
+  js_arg_11 : FixedArray[String],
+) -> Result[
+  @client_row_source_host.RowDeclaration,
+  @client_row_source_host.RowMappingIssue,
+] {
+  let js_boundary_export_result = client_program_row_source_bind_file_read_profile(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    Array::from_fixed_array(js_arg_10),
+    Array::from_fixed_array(js_arg_11),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramRowSourceFileReadProfileMatches")
-pub fn client_program_row_source_file_read_profile_matches__js(js_arg_0 : @client_row_source_host.RowDeclaration, js_arg_1 : String, js_arg_2 : @client_row_source_host.RowDeclaration, js_arg_3 : String, js_arg_4 : String, js_arg_5 : String, js_arg_6 : String, js_arg_7 : String, js_arg_8 : String, js_arg_9 : String?, js_arg_10 : FixedArray[String], js_arg_11 : FixedArray[String]) -> Bool {
-  let js_boundary_export_result = client_program_row_source_file_read_profile_matches(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, Array::from_fixed_array(js_arg_10), Array::from_fixed_array(js_arg_11))
+pub fn client_program_row_source_file_read_profile_matches__js(
+  js_arg_0 : @client_row_source_host.RowDeclaration,
+  js_arg_1 : String,
+  js_arg_2 : @client_row_source_host.RowDeclaration,
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : String,
+  js_arg_8 : String,
+  js_arg_9 : String?,
+  js_arg_10 : FixedArray[String],
+  js_arg_11 : FixedArray[String],
+) -> Bool {
+  let js_boundary_export_result = client_program_row_source_file_read_profile_matches(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    Array::from_fixed_array(js_arg_10),
+    Array::from_fixed_array(js_arg_11),
+  )
   js_boundary_export_result
 }

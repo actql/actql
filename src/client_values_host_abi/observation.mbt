@@ -30,7 +30,6 @@ pub fn client_values_host_observation_scope_key(
 }
 
 ///|
-
 pub fn client_values_host_observation_budget(
   scope : @observation.ObservationScope,
   request_key : String,
@@ -74,7 +73,6 @@ pub fn client_values_host_charge_observation(
 }
 
 ///|
-
 pub fn client_values_host_observation_budget_snapshot(
   budget : @observation.ObservationBudget,
 ) -> (String, String, Int32, Int32, Int32, Int32, Array[String]) {
@@ -92,17 +90,61 @@ pub fn client_values_host_observation_budget_snapshot(
 
 ///|
 #export_name("clientValuesHostObservationBudget")
-pub fn client_values_host_observation_budget__js(js_arg_0 : @observation.ObservationScope, js_arg_1 : String, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Bool, js_arg_5 : String?, js_arg_6 : String, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : FixedArray[String]) -> Result[@observation.ObservationBudget, @observation.ObservationIssue] {
-  let js_boundary_export_result = client_values_host_observation_budget(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, Array::from_fixed_array(js_arg_11))
+pub fn client_values_host_observation_budget__js(
+  js_arg_0 : @observation.ObservationScope,
+  js_arg_1 : String,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Bool,
+  js_arg_5 : String?,
+  js_arg_6 : String,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : FixedArray[String],
+) -> Result[@observation.ObservationBudget, @observation.ObservationIssue] {
+  let js_boundary_export_result = client_values_host_observation_budget(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    Array::from_fixed_array(js_arg_11),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientValuesHostObservationBudgetSnapshot")
-pub fn client_values_host_observation_budget_snapshot__js(js_arg_0 : @observation.ObservationBudget) -> (String, String, Int32, Int32, Int32, Int32, FixedArray[String]) {
-  let js_boundary_export_result = client_values_host_observation_budget_snapshot(js_arg_0)
-  {
-    let (js_boundary_field_0, js_boundary_field_1, js_boundary_field_2, js_boundary_field_3, js_boundary_field_4, js_boundary_field_5, js_boundary_field_6) = js_boundary_export_result
-    (js_boundary_field_0, js_boundary_field_1, js_boundary_field_2, js_boundary_field_3, js_boundary_field_4, js_boundary_field_5, FixedArray::from_array(js_boundary_field_6[:]))
-  }
+pub fn client_values_host_observation_budget_snapshot__js(
+  js_arg_0 : @observation.ObservationBudget,
+) -> (String, String, Int32, Int32, Int32, Int32, FixedArray[String]) {
+  let js_boundary_export_result = client_values_host_observation_budget_snapshot(
+    js_arg_0,
+  )
+  let (
+    js_boundary_field_0,
+    js_boundary_field_1,
+    js_boundary_field_2,
+    js_boundary_field_3,
+    js_boundary_field_4,
+    js_boundary_field_5,
+    js_boundary_field_6,
+  ) = js_boundary_export_result
+  (
+    js_boundary_field_0,
+    js_boundary_field_1,
+    js_boundary_field_2,
+    js_boundary_field_3,
+    js_boundary_field_4,
+    js_boundary_field_5,
+    FixedArray::from_array(js_boundary_field_6[:]),
+  )
 }

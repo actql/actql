@@ -117,7 +117,6 @@ let github_comment_page_limits : @catalog.PageLimits = {
 }
 
 ///|
-
 pub fn installed_standard_create_http_limits() -> Array[Int32] {
   [
     github_comment_http_request_bytes,
@@ -151,7 +150,6 @@ fn github_comment_response_export_geometry() -> @source.ParseLimits {
 /// Each entry retains native capacity, optional native byte-JSON input shape,
 /// and exact upper geometry of the returned JSON String. These are neither a
 /// whole Host recipe nor a transfer/grant/cleanup observation.
-
 pub fn installed_standard_create_construction_profile() -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
@@ -225,10 +223,13 @@ pub fn installed_standard_create_http_limits__js() -> FixedArray[Int32] {
 
 ///|
 #export_name("installedStandardCreateConstructionProfile")
-pub fn installed_standard_create_construction_profile__js() -> FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]? {
+pub fn installed_standard_create_construction_profile__js() -> FixedArray[
+  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+]? {
   let js_boundary_export_result = installed_standard_create_construction_profile()
   match js_boundary_export_result {
-    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
     None => None
   }
 }

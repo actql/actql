@@ -171,7 +171,6 @@ pub fn client_installation_preparation_use_cid(
 }
 
 ///|
-
 pub fn client_installation_preparation_use_projection(
   value : @credential.InstallationPreparationCredentialUse,
 ) -> Array[String] {
@@ -236,7 +235,6 @@ pub fn client_installation_preparation_signature_admit(
 }
 
 ///|
-
 pub fn client_installation_preparation_signature_projection(
   value : @credential.InstallationPreparationCredentialSignatureEnvelope,
 ) -> Array[String] {
@@ -254,14 +252,22 @@ pub fn client_installation_preparation_signature_grant(
 
 ///|
 #export_name("clientInstallationPreparationUseProjection")
-pub fn client_installation_preparation_use_projection__js(js_arg_0 : @credential.InstallationPreparationCredentialUse) -> FixedArray[String] {
-  let js_boundary_export_result = client_installation_preparation_use_projection(js_arg_0)
+pub fn client_installation_preparation_use_projection__js(
+  js_arg_0 : @credential.InstallationPreparationCredentialUse,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_installation_preparation_use_projection(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("clientInstallationPreparationSignatureProjection")
-pub fn client_installation_preparation_signature_projection__js(js_arg_0 : @credential.InstallationPreparationCredentialSignatureEnvelope) -> FixedArray[String] {
-  let js_boundary_export_result = client_installation_preparation_signature_projection(js_arg_0)
+pub fn client_installation_preparation_signature_projection__js(
+  js_arg_0 : @credential.InstallationPreparationCredentialSignatureEnvelope,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_installation_preparation_signature_projection(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }

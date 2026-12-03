@@ -22,7 +22,6 @@ pub fn calendar_project_calendar_list(
 }
 
 ///|
-
 pub fn calendar_list_rows_wire(
   page : @catalog.CalendarListPage,
   names : Array[String],
@@ -65,15 +64,26 @@ pub fn calendar_list_relation_facts_wire() -> String {
 }
 
 ///|
-
 pub fn calendar_list_column_names() -> Array[String] {
   @catalog.calendar_list_column_names()
 }
 
 ///|
 #export_name("calendarListRowsWire")
-pub fn calendar_list_rows_wire__js(js_arg_0 : @catalog.CalendarListPage, js_arg_1 : FixedArray[String], js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32) -> Result[String, @catalog.CalendarListIssue] {
-  let js_boundary_export_result = calendar_list_rows_wire(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4)
+pub fn calendar_list_rows_wire__js(
+  js_arg_0 : @catalog.CalendarListPage,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> Result[String, @catalog.CalendarListIssue] {
+  let js_boundary_export_result = calendar_list_rows_wire(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+  )
   js_boundary_export_result
 }
 

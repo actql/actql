@@ -28,7 +28,6 @@ pub fn client_program_serialization_occurrences(
 }
 
 ///|
-
 pub fn client_program_effect_serialization_occurrences(
   owner : @publication_host.PreparedClientEffectComputation,
 ) -> Array[(Int32, Int32)] {
@@ -499,7 +498,6 @@ pub fn client_program_prepare_request_model_serialization_plan(
 }
 
 ///|
-
 pub fn client_program_prepare_request_keyed_content_plan(
   parent : @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -582,7 +580,10 @@ pub fn client_program_prepared_installed_serialization_prefix_requirements(
 #export_name("clientProgramPreparedInstalledKeyedPrefixRequirements")
 pub fn client_program_prepared_installed_keyed_prefix_requirements(
   selected : @client_local_host.ClientInstalledManagedKeyedPreparation,
-) -> Result[FixedArray[Int64], @client_local_host.ClientInstalledManagedRunIssue] {
+) -> Result[
+  FixedArray[Int64],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
   @client_local_host.prepared_installed_managed_keyed_prefix_requirements_fixed(
     selected,
   )
@@ -659,7 +660,6 @@ pub fn client_program_installed_managed_acquired_serialization_prefix_start(
 }
 
 ///|
-
 pub fn client_program_installed_managed_whole_serialization_prefix_start(
   run : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -1626,7 +1626,6 @@ pub fn client_program_admit_managed_serialization_query_captured_input(
 ///|
 /// Bind all physically admitted Whole reads to this Run, in checked input
 /// order. Neither an equal data packet nor a caller-supplied Ledger is enough.
-
 pub fn client_program_admit_managed_serialization_whole_captured_inputs(
   run : @client_local_host.ClientInstalledManagedRun,
   owner : @publication_host.PreparedClientProgram,
@@ -1836,7 +1835,6 @@ pub fn client_program_prepare_whole_serialization_source_capacity(
 ///|
 /// The caller forwards the SAME opaque Option from the existing pre-module
 /// invocation getter. Core checks all originals; no JS tuple is constructed.
-
 pub fn client_program_prepare_installed_managed_whole_serialization_sources_plan(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -1876,35 +1874,157 @@ pub fn client_program_prepare_installed_managed_query_serialization_source_plan(
 
 ///|
 #export_name("clientProgramEffectSerializationOccurrences")
-pub fn client_program_effect_serialization_occurrences__js(js_arg_0 : @publication_host.PreparedClientEffectComputation) -> FixedArray[(Int32, Int32)] {
-  let js_boundary_export_result = client_program_effect_serialization_occurrences(js_arg_0)
+pub fn client_program_effect_serialization_occurrences__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+) -> FixedArray[(Int32, Int32)] {
+  let js_boundary_export_result = client_program_effect_serialization_occurrences(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("clientProgramPrepareRequestKeyedContentPlan")
-pub fn client_program_prepare_request_keyed_content_plan__js(js_arg_0 : @client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], js_arg_1 : ClientLocalPreparationInputOriginal, js_arg_2 : @publication_host.ClientRequestIdentity, js_arg_3 : @publication_host.ClientKeyedAcquisition, js_arg_4 : @client_row_source_host.RowDeclaration, js_arg_5 : @client_row_source_host.RowDeclaration, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : String, js_arg_10 : String, js_arg_11 : FixedArray[Int64], js_arg_12 : FixedArray[Int64], js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : @client_local_host.ClientInstalledSequenceContracts, js_arg_16 : Int32, js_arg_17 : Int32, js_arg_18 : Int32, js_arg_19 : Int32, js_arg_20 : Int32, js_arg_21 : Int32, js_arg_22 : Int32, js_arg_23 : Int32, js_arg_24 : Int32, js_arg_25 : @execution.ExecutionCapacity?) -> ClientNodeReply[@client_local_host.ClientInstalledManagedKeyedPreparation, ClientRequestProgramModuleBridgeIssue] {
-  let js_boundary_export_result = client_program_prepare_request_keyed_content_plan(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, Array::from_fixed_array(js_arg_11), Array::from_fixed_array(js_arg_12), js_arg_13, js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19, js_arg_20, js_arg_21, js_arg_22, js_arg_23, js_arg_24, js_arg_25)
+pub fn client_program_prepare_request_keyed_content_plan__js(
+  js_arg_0 : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  js_arg_1 : ClientLocalPreparationInputOriginal,
+  js_arg_2 : @publication_host.ClientRequestIdentity,
+  js_arg_3 : @publication_host.ClientKeyedAcquisition,
+  js_arg_4 : @client_row_source_host.RowDeclaration,
+  js_arg_5 : @client_row_source_host.RowDeclaration,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : String,
+  js_arg_10 : String,
+  js_arg_11 : FixedArray[Int64],
+  js_arg_12 : FixedArray[Int64],
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : @client_local_host.ClientInstalledSequenceContracts,
+  js_arg_16 : Int32,
+  js_arg_17 : Int32,
+  js_arg_18 : Int32,
+  js_arg_19 : Int32,
+  js_arg_20 : Int32,
+  js_arg_21 : Int32,
+  js_arg_22 : Int32,
+  js_arg_23 : Int32,
+  js_arg_24 : Int32,
+  js_arg_25 : @execution.ExecutionCapacity?,
+) -> ClientNodeReply[
+  @client_local_host.ClientInstalledManagedKeyedPreparation,
+  ClientRequestProgramModuleBridgeIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_request_keyed_content_plan(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    Array::from_fixed_array(js_arg_11),
+    Array::from_fixed_array(js_arg_12),
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+    js_arg_18,
+    js_arg_19,
+    js_arg_20,
+    js_arg_21,
+    js_arg_22,
+    js_arg_23,
+    js_arg_24,
+    js_arg_25,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramInstalledManagedWholeSerializationPrefixStart")
-pub fn client_program_installed_managed_whole_serialization_prefix_start__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientProgram, js_arg_2 : @client_local_host.ClientInstalledManagedSerializationPreparation, js_arg_3 : FixedArray[@client_row_source_host.RowSourceCapture]) -> Result[@client_local_host.ClientSerializationPrefix, @client_local_host.ClientInstalledManagedRunIssue] {
-  let js_boundary_export_result = client_program_installed_managed_whole_serialization_prefix_start(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3))
+pub fn client_program_installed_managed_whole_serialization_prefix_start__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientProgram,
+  js_arg_2 : @client_local_host.ClientInstalledManagedSerializationPreparation,
+  js_arg_3 : FixedArray[@client_row_source_host.RowSourceCapture],
+) -> Result[
+  @client_local_host.ClientSerializationPrefix,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_installed_managed_whole_serialization_prefix_start(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramAdmitManagedSerializationWholeCapturedInputs")
-pub fn client_program_admit_managed_serialization_whole_captured_inputs__js(js_arg_0 : @client_local_host.ClientInstalledManagedRun, js_arg_1 : @publication_host.PreparedClientProgram, js_arg_2 : @client_local_host.ClientInstalledManagedSerializationPreparation, js_arg_3 : @publication_host.ClientSerializationPlanGraph, js_arg_4 : FixedArray[@client_row_source_host.RowSourceCapture], js_arg_5 : FixedArray[@query.CapturedSourceRelationIdentity], js_arg_6 : FixedArray[@publication.RunEvidenceValue], js_arg_7 : FixedArray[String], js_arg_8 : String, js_arg_9 : String, js_arg_10 : String) -> Result[@publication_host.ClientSerializationCapturedInput, @publication.RunEvidenceValueIssue] {
-  let js_boundary_export_result = client_program_admit_managed_serialization_whole_captured_inputs(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), Array::from_fixed_array(js_arg_6), Array::from_fixed_array(js_arg_7), js_arg_8, js_arg_9, js_arg_10)
+pub fn client_program_admit_managed_serialization_whole_captured_inputs__js(
+  js_arg_0 : @client_local_host.ClientInstalledManagedRun,
+  js_arg_1 : @publication_host.PreparedClientProgram,
+  js_arg_2 : @client_local_host.ClientInstalledManagedSerializationPreparation,
+  js_arg_3 : @publication_host.ClientSerializationPlanGraph,
+  js_arg_4 : FixedArray[@client_row_source_host.RowSourceCapture],
+  js_arg_5 : FixedArray[@query.CapturedSourceRelationIdentity],
+  js_arg_6 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_7 : FixedArray[String],
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : String,
+) -> Result[
+  @publication_host.ClientSerializationCapturedInput,
+  @publication.RunEvidenceValueIssue,
+] {
+  let js_boundary_export_result = client_program_admit_managed_serialization_whole_captured_inputs(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramPrepareInstalledManagedWholeSerializationSourcesPlan")
-pub fn client_program_prepare_installed_managed_whole_serialization_sources_plan__js(js_arg_0 : @publication_host.PreparedClientProgram, js_arg_1 : @publication_host.ClientRequestIdentity, js_arg_2 : @publication_host.ClientSerializationPlanGraph, js_arg_3 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity], js_arg_4 : FixedArray[Int64], js_arg_5 : FixedArray[Int64], js_arg_6 : @client_local_host.ClientInstalledSequenceContracts) -> Result[@client_local_host.ClientInstalledManagedCapturePlan, @client_local_host.ClientInstalledManagedRunIssue] {
-  let js_boundary_export_result = client_program_prepare_installed_managed_whole_serialization_sources_plan(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), Array::from_fixed_array(js_arg_4), Array::from_fixed_array(js_arg_5), js_arg_6)
+pub fn client_program_prepare_installed_managed_whole_serialization_sources_plan__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+  js_arg_1 : @publication_host.ClientRequestIdentity,
+  js_arg_2 : @publication_host.ClientSerializationPlanGraph,
+  js_arg_3 : FixedArray[@client_local_host.ClientInstalledWholeSourceCapacity],
+  js_arg_4 : FixedArray[Int64],
+  js_arg_5 : FixedArray[Int64],
+  js_arg_6 : @client_local_host.ClientInstalledSequenceContracts,
+) -> Result[
+  @client_local_host.ClientInstalledManagedCapturePlan,
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_prepare_installed_managed_whole_serialization_sources_plan(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+  )
   js_boundary_export_result
 }

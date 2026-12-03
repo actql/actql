@@ -24,7 +24,6 @@ pub fn notion_project_user_list(
 }
 
 ///|
-
 pub fn notion_user_list_rows_wire(
   page : @catalog.NotionUserListPage,
   names : Array[String],
@@ -70,7 +69,6 @@ pub fn notion_user_list_metadata(
 }
 
 ///|
-
 pub fn notion_user_list_column_names() -> Array[String] {
   @catalog.notion_user_list_column_names()
 }
@@ -86,7 +84,6 @@ pub fn notion_user_list_schema_wire(
 }
 
 ///|
-
 pub fn notion_user_list_ids(
   page : @catalog.NotionUserListPage,
 ) -> Array[String] {
@@ -127,8 +124,20 @@ pub fn notion_user_list_relation_facts_wire() -> String {
 
 ///|
 #export_name("notionUserListRowsWire")
-pub fn notion_user_list_rows_wire__js(js_arg_0 : @catalog.NotionUserListPage, js_arg_1 : FixedArray[String], js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32) -> Result[String, @catalog.NotionUserListIssue] {
-  let js_boundary_export_result = notion_user_list_rows_wire(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4)
+pub fn notion_user_list_rows_wire__js(
+  js_arg_0 : @catalog.NotionUserListPage,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> Result[String, @catalog.NotionUserListIssue] {
+  let js_boundary_export_result = notion_user_list_rows_wire(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+  )
   js_boundary_export_result
 }
 
@@ -141,7 +150,9 @@ pub fn notion_user_list_column_names__js() -> FixedArray[String] {
 
 ///|
 #export_name("notionUserListIds")
-pub fn notion_user_list_ids__js(js_arg_0 : @catalog.NotionUserListPage) -> FixedArray[String] {
+pub fn notion_user_list_ids__js(
+  js_arg_0 : @catalog.NotionUserListPage,
+) -> FixedArray[String] {
   let js_boundary_export_result = notion_user_list_ids(js_arg_0)
   FixedArray::from_array(js_boundary_export_result[:])
 }

@@ -168,7 +168,6 @@ pub fn client_values_host_validate_retained_task_input(
 
 ///|
 /// Historical binding wire is not authorization or a borrow/start claim.
-
 pub fn client_values_host_retained_task_input_facts(
   value : ClientValuesHostRetainedTaskInput,
 ) -> Array[String] {
@@ -306,7 +305,11 @@ pub fn client_values_host_prepare_retained_task_dispatch_with_source(
 
 ///|
 #export_name("clientValuesHostRetainedTaskInputFacts")
-pub fn client_values_host_retained_task_input_facts__js(js_arg_0 : ClientValuesHostRetainedTaskInput) -> FixedArray[String] {
-  let js_boundary_export_result = client_values_host_retained_task_input_facts(js_arg_0)
+pub fn client_values_host_retained_task_input_facts__js(
+  js_arg_0 : ClientValuesHostRetainedTaskInput,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_values_host_retained_task_input_facts(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }

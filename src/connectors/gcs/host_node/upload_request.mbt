@@ -17,7 +17,6 @@ pub fn gcs_upload_failure_code(issue : @catalog.ObjectUploadIssue) -> String {
 }
 
 ///|
-
 pub fn gcs_upload_binding(
   collection : @catalog.ObjectCollectionBinding,
   command_cid : String,
@@ -74,7 +73,6 @@ pub fn gcs_upload_observation(
 }
 
 ///|
-
 pub fn gcs_upload_target_observation(
   binding : @catalog.ObjectUploadBinding,
   name : String,
@@ -168,14 +166,50 @@ pub fn gcs_upload_response_projection(
 
 ///|
 #export_name("gcsUploadBinding")
-pub fn gcs_upload_binding__js(js_arg_0 : @catalog.ObjectCollectionBinding, js_arg_1 : String, js_arg_2 : FixedArray[String], js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32) -> Result[@catalog.ObjectUploadBinding, @catalog.ObjectUploadIssue] {
-  let js_boundary_export_result = gcs_upload_binding(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10)
+pub fn gcs_upload_binding__js(
+  js_arg_0 : @catalog.ObjectCollectionBinding,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+) -> Result[@catalog.ObjectUploadBinding, @catalog.ObjectUploadIssue] {
+  let js_boundary_export_result = gcs_upload_binding(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("gcsUploadTargetObservation")
-pub fn gcs_upload_target_observation__js(js_arg_0 : @catalog.ObjectUploadBinding, js_arg_1 : String, js_arg_2 : Int32, js_arg_3 : Bytes, js_arg_4 : FixedArray[(String, String)]) -> Result[@catalog.ObjectUploadObservation, @catalog.ObjectUploadIssue] {
-  let js_boundary_export_result = gcs_upload_target_observation(js_arg_0, js_arg_1, js_arg_2, js_arg_3, Array::from_fixed_array(js_arg_4))
+pub fn gcs_upload_target_observation__js(
+  js_arg_0 : @catalog.ObjectUploadBinding,
+  js_arg_1 : String,
+  js_arg_2 : Int32,
+  js_arg_3 : Bytes,
+  js_arg_4 : FixedArray[(String, String)],
+) -> Result[@catalog.ObjectUploadObservation, @catalog.ObjectUploadIssue] {
+  let js_boundary_export_result = gcs_upload_target_observation(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+  )
   js_boundary_export_result
 }

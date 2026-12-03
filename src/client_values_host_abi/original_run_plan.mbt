@@ -28,7 +28,6 @@ fn original_plan_fields(
 ///|
 /// First capture requires the original checked compilation and admitted Run.
 /// These immutable metadata fields confer no execution or read authority.
-
 pub fn client_values_host_capture_original_values_run_plan(
   prepared : @host.PreparedClientProgram,
   compilation : @host.ClientValuesCompilation,
@@ -63,7 +62,6 @@ pub fn client_values_host_capture_original_values_run_plan(
 }
 
 ///|
-
 pub fn client_values_host_capture_original_task_run_plan(
   prepared : @host.PreparedClientProgram,
   compilation : @host.ClientTaskCompilation,
@@ -124,20 +122,42 @@ pub fn client_values_host_check_logical_map_binding(
 
 ///|
 #export_name("clientValuesHostCaptureOriginalValuesRunPlan")
-pub fn client_values_host_capture_original_values_run_plan__js(js_arg_0 : @host.PreparedClientProgram, js_arg_1 : @host.ClientValuesCompilation, js_arg_2 : @publication.RunPublicationAdmission, js_arg_3 : @publication.PublicationContract, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32) -> Result[FixedArray[String], ClientValuesHostOriginalPlanIssue] {
-  let js_boundary_export_result = client_values_host_capture_original_values_run_plan(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6)
+pub fn client_values_host_capture_original_values_run_plan__js(
+  js_arg_0 : @host.PreparedClientProgram,
+  js_arg_1 : @host.ClientValuesCompilation,
+  js_arg_2 : @publication.RunPublicationAdmission,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[FixedArray[String], ClientValuesHostOriginalPlanIssue] {
+  let js_boundary_export_result = client_values_host_capture_original_values_run_plan(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }
 
 ///|
 #export_name("clientValuesHostCaptureOriginalTaskRunPlan")
-pub fn client_values_host_capture_original_task_run_plan__js(js_arg_0 : @host.PreparedClientProgram, js_arg_1 : @host.ClientTaskCompilation, js_arg_2 : @publication.RunPublicationAdmission, js_arg_3 : @publication.PublicationContract, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32) -> Result[FixedArray[String], ClientValuesHostOriginalPlanIssue] {
-  let js_boundary_export_result = client_values_host_capture_original_task_run_plan(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6)
+pub fn client_values_host_capture_original_task_run_plan__js(
+  js_arg_0 : @host.PreparedClientProgram,
+  js_arg_1 : @host.ClientTaskCompilation,
+  js_arg_2 : @publication.RunPublicationAdmission,
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[FixedArray[String], ClientValuesHostOriginalPlanIssue] {
+  let js_boundary_export_result = client_values_host_capture_original_task_run_plan(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }

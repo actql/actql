@@ -103,7 +103,6 @@ pub fn client_program_installed_source_json_construction_capacity(
 }
 
 ///|
-
 pub fn client_program_installed_profile_construction_capacities(
   nodes : Int64,
   units : Int64,
@@ -134,7 +133,6 @@ pub fn client_program_installed_source_inspection_construction_capacity(
 }
 
 ///|
-
 pub fn client_program_installed_table_construction_inventory(
   nodes : Int64,
   wire : Int64,
@@ -365,20 +363,37 @@ pub fn client_program_finish_installed_source_io_after_cleanup(
 
 ///|
 #export_name("clientProgramInstalledProfileConstructionCapacities")
-pub fn client_program_installed_profile_construction_capacities__js(js_arg_0 : Int64, js_arg_1 : Int64) -> Result[FixedArray[@execution.ExecutionCapacity?], @resources.PreparationCapacityIssue] {
-  let js_boundary_export_result = client_program_installed_profile_construction_capacities(js_arg_0, js_arg_1)
+pub fn client_program_installed_profile_construction_capacities__js(
+  js_arg_0 : Int64,
+  js_arg_1 : Int64,
+) -> Result[
+  FixedArray[@execution.ExecutionCapacity?],
+  @resources.PreparationCapacityIssue,
+] {
+  let js_boundary_export_result = client_program_installed_profile_construction_capacities(
+    js_arg_0, js_arg_1,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }
 
 ///|
 #export_name("clientProgramInstalledTableConstructionInventory")
-pub fn client_program_installed_table_construction_inventory__js(js_arg_0 : Int64, js_arg_1 : Int64, js_arg_2 : Int64, js_arg_3 : Int64) -> Result[FixedArray[Int64], @resources.PreparationCapacityIssue] {
-  let js_boundary_export_result = client_program_installed_table_construction_inventory(js_arg_0, js_arg_1, js_arg_2, js_arg_3)
+pub fn client_program_installed_table_construction_inventory__js(
+  js_arg_0 : Int64,
+  js_arg_1 : Int64,
+  js_arg_2 : Int64,
+  js_arg_3 : Int64,
+) -> Result[FixedArray[Int64], @resources.PreparationCapacityIssue] {
+  let js_boundary_export_result = client_program_installed_table_construction_inventory(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }

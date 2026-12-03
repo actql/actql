@@ -185,7 +185,6 @@ pub fn client_program_compiled_infer_original(
 ///|
 /// Read the complete DATA inventory retained by this admitted materials owner.
 /// Copy the outer array; component originals stay owned by its compilation.
-#export_name("clientProgramInferRunMaterialsGraphs")
 pub fn client_program_infer_run_materials_graphs(
   materials : @publication_host.ClientTaskRunMaterials,
 ) -> Array[@publication_host.ClientInferPlanGraph] {
@@ -193,7 +192,6 @@ pub fn client_program_infer_run_materials_graphs(
 }
 
 ///|
-#export_name("clientProgramCompiledInferOriginals")
 pub fn client_program_compiled_infer_originals(
   compiled : @publication_host.ClientCompiledRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -245,4 +243,36 @@ pub fn client_program_issue_request_infer_run_materials(
     material,
   )
   ClientNodeReply(Ok((material, wire)))
+}
+
+///|
+#export_name("clientProgramInferRunMaterialsGraphs")
+pub fn client_program_infer_run_materials_graphs__js(
+  js_arg_0 : @publication_host.ClientTaskRunMaterials,
+) -> FixedArray[@publication_host.ClientInferPlanGraph] {
+  let js_boundary_export_result = client_program_infer_run_materials_graphs(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramCompiledInferOriginals")
+pub fn client_program_compiled_infer_originals__js(
+  js_arg_0 : @publication_host.ClientCompiledRun,
+  js_arg_1 : @publication_host.PreparedClientProgram,
+) -> FixedArray[
+  (
+    @publication_host.ClientInferPlanGraph,
+    @check_environment.ModelExecutionContract,
+  ),
+]? {
+  let js_boundary_export_result = client_program_compiled_infer_originals(
+    js_arg_0, js_arg_1,
+  )
+  match js_boundary_export_result {
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
+    None => None
+  }
 }

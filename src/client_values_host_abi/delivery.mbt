@@ -435,7 +435,6 @@ pub fn client_values_host_issue_result_delivery_receipt(
 }
 
 ///|
-
 pub fn client_values_host_issue_delivery_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
@@ -597,7 +596,37 @@ pub fn client_values_host_cancel_durable_result_row_frames(
 
 ///|
 #export_name("clientValuesHostIssueDeliveryRecord")
-pub fn client_values_host_issue_delivery_record__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract?, js_arg_2 : String, js_arg_3 : Int32, js_arg_4 : String, js_arg_5 : Int32?, js_arg_6 : String?, js_arg_7 : @publication.PublicationContract?, js_arg_8 : String?, js_arg_9 : String, js_arg_10 : FixedArray[String], js_arg_11 : Int32, js_arg_12 : Int32, js_arg_13 : Int32) -> @publication.PublicationContract raise ClientValuesHostDeliveryIssue {
-  let js_boundary_export_result = client_values_host_issue_delivery_record(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, Array::from_fixed_array(js_arg_10), js_arg_11, js_arg_12, js_arg_13)
+pub fn client_values_host_issue_delivery_record__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract?,
+  js_arg_2 : String,
+  js_arg_3 : Int32,
+  js_arg_4 : String,
+  js_arg_5 : Int32?,
+  js_arg_6 : String?,
+  js_arg_7 : @publication.PublicationContract?,
+  js_arg_8 : String?,
+  js_arg_9 : String,
+  js_arg_10 : FixedArray[String],
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+) -> @publication.PublicationContract raise ClientValuesHostDeliveryIssue {
+  let js_boundary_export_result = client_values_host_issue_delivery_record(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    Array::from_fixed_array(js_arg_10),
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+  )
   js_boundary_export_result
 }

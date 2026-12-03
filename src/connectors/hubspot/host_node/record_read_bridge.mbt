@@ -1,5 +1,4 @@
 ///|
-
 pub fn hubspot_prepare_record_read(
   catalog : @catalog.PropertyCatalog,
   targets : Array[@catalog.RecordTarget],
@@ -104,7 +103,27 @@ pub fn hubspot_recheck_record_read(
 
 ///|
 #export_name("hubspotPrepareRecordRead")
-pub fn hubspot_prepare_record_read__js(js_arg_0 : @catalog.PropertyCatalog, js_arg_1 : FixedArray[@catalog.RecordTarget], js_arg_2 : FixedArray[String], js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32) -> Result[@catalog.RecordReadRequest, @catalog.RecordReadIssue] {
-  let js_boundary_export_result = hubspot_prepare_record_read(js_arg_0, Array::from_fixed_array(js_arg_1), Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8)
+pub fn hubspot_prepare_record_read__js(
+  js_arg_0 : @catalog.PropertyCatalog,
+  js_arg_1 : FixedArray[@catalog.RecordTarget],
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+) -> Result[@catalog.RecordReadRequest, @catalog.RecordReadIssue] {
+  let js_boundary_export_result = hubspot_prepare_record_read(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
   js_boundary_export_result
 }

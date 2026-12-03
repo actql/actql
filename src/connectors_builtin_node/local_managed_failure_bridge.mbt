@@ -53,7 +53,6 @@ pub fn local_managed_advance_control_work_limit(
 
 ///|
 /// Project only this SAME original failed advance's typed Capture work cause.
-
 pub fn local_managed_advance_capture_work(
   result : Result[
     @local_driver.LocalManagedAdvance,
@@ -112,10 +111,16 @@ pub fn local_managed_advance_logical_work_policy(
 
 ///|
 #export_name("strategyModule_local_ManagedAdvanceCaptureWork")
-pub fn local_managed_advance_capture_work__js(js_arg_0 : Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue]) -> FixedArray[Int32]? {
+pub fn local_managed_advance_capture_work__js(
+  js_arg_0 : Result[
+    @local_driver.LocalManagedAdvance,
+    @local_driver.LocalDispatchIssue,
+  ],
+) -> FixedArray[Int32]? {
   let js_boundary_export_result = local_managed_advance_capture_work(js_arg_0)
   match js_boundary_export_result {
-    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
     None => None
   }
 }

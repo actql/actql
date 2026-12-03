@@ -831,7 +831,6 @@ pub fn strategy_admit_captured_effect_source_from_result(
 }
 
 ///|
-#export_name("strategyCapturedEffectSourceInventoryFromResultsValid")
 pub fn strategy_captured_effect_source_inventory_from_results_valid(
   preview : @publication.EffectPreviewIdentity,
   member_indices : Array[Int32],
@@ -863,7 +862,6 @@ pub fn strategy_admit_captured_effect_source_from_table_input(
 }
 
 ///|
-#export_name("strategyCapturedEffectSourceInventoryFromArtifactsValid")
 pub fn strategy_captured_effect_source_inventory_from_artifacts_valid(
   preview : @publication.EffectPreviewIdentity,
   member_indices : Array[Int32],
@@ -937,7 +935,6 @@ pub fn strategy_admit_pending_source_state_advance(
 }
 
 ///|
-#export_name("strategyIssueEffectFreeCapturedRun")
 pub fn strategy_issue_effect_free_captured_run(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -1052,7 +1049,6 @@ pub fn strategy_issue_effectful_captured_run(
 }
 
 ///|
-#export_name("strategyBeginEffectFreeCapturedRun")
 pub fn strategy_begin_effect_free_captured_run(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -1090,7 +1086,6 @@ pub fn strategy_begin_effect_free_captured_run(
 }
 
 ///|
-#export_name("strategyBeginEffectfulCapturedRun")
 pub fn strategy_begin_effectful_captured_run(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -1227,7 +1222,6 @@ pub type StrategyHostStartEffectfulFinalReceipt = (
 /// Issue the final Effectful Receipt only from an admitted computation chain
 /// and the exact private Preview and Effect Set receipts. This is not apply
 /// authority or a durable publication commit.
-#export_name("strategyIssueEffectfulFinalRunReceipt")
 pub fn strategy_issue_effectful_final_run_receipt(
   prepare : (
     StrategyHostStartEffectfulFinalReceipt,
@@ -1346,7 +1340,6 @@ pub fn strategy_effect_set_receipt_run_disposition(
 }
 
 ///|
-#export_name("strategyEffectReconciliationRunState")
 pub fn strategy_effect_reconciliation_run_state(
   preview : @publication.EffectPreviewIdentity,
   set_wire : String,
@@ -1894,7 +1887,6 @@ pub fn strategy_public_index_same_committed_content(
 }
 
 ///|
-#export_name("strategyIssuePublicationRecord")
 pub fn strategy_issue_publication_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
@@ -1919,7 +1911,6 @@ pub fn strategy_issue_publication_record(
 }
 
 ///|
-#export_name("strategyEffectFreeRunEvidenceChainValid")
 pub fn strategy_effect_free_run_evidence_chain_valid(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -1967,7 +1958,6 @@ pub type StrategyHostStartEffectFreeChainCheck = (
 ) -> @publication.ComputationEvidenceCheck
 
 ///|
-#export_name("strategyBeginEffectFreeChainCheck")
 pub fn strategy_begin_effect_free_chain_check(
   prepare : (
     StrategyHostStartEffectFreeChainCheck,
@@ -1978,7 +1968,6 @@ pub fn strategy_begin_effect_free_chain_check(
 }
 
 ///|
-#export_name("strategyBeginEffectFreeChainCheckRetained")
 pub fn strategy_begin_effect_free_chain_check_retained(
   original : @publication.CapturedRunIssuancePreparation,
   prepare : (
@@ -2047,7 +2036,6 @@ pub fn strategy_effect_free_chain_check_fixture_phase(
 }
 
 ///|
-#export_name("strategyEffectfulComputationEvidenceChainValid")
 pub fn strategy_effectful_computation_evidence_chain_valid(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -2069,7 +2057,6 @@ pub fn strategy_effectful_computation_evidence_chain_valid(
 }
 
 ///|
-#export_name("strategyCapturedEffectSourceRecoveryInventoryValid")
 pub fn strategy_captured_effect_source_recovery_inventory_valid(
   preview : @publication.EffectPreviewIdentity,
   member_indices : Array[Int32],
@@ -2127,7 +2114,6 @@ pub fn strategy_admit_captured_effect_source_from_capture(
 }
 
 ///|
-#export_name("strategyCapturedEffectSourceInventoryFromCaptureValid")
 pub fn strategy_captured_effect_source_inventory_from_capture_valid(
   preview : @publication.EffectPreviewIdentity,
   member_indices : Array[Int32],
@@ -2146,7 +2132,6 @@ pub fn strategy_captured_effect_source_inventory_from_capture_valid(
 }
 
 ///|
-#export_name("strategyEffectFreePublicationCommitValid")
 pub fn strategy_effect_free_publication_commit_valid(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -2197,7 +2182,6 @@ pub type StrategyHostStartEffectFreeCommitCheck = (
 ) -> @publication.PublicationCommitPreparation
 
 ///|
-#export_name("strategyBeginEffectFreeCommitCheck")
 pub fn strategy_begin_effect_free_commit_check(
   prepare : (
     StrategyHostStartEffectFreeCommitCheck,
@@ -2208,7 +2192,6 @@ pub fn strategy_begin_effect_free_commit_check(
 }
 
 ///|
-#export_name("strategyBeginEffectFreeCommitCheckRetained")
 pub fn strategy_begin_effect_free_commit_check_retained(
   original : @publication.CapturedRunIssuancePreparation,
   prepare : (
@@ -2312,7 +2295,6 @@ pub type StrategyHostStartEffectfulCommitCheck = (
 ///|
 /// The final Effectful Receipt, not its computation Receipt, is indexed.
 /// The Host must separately prove checked kind and current apply authority.
-#export_name("strategyEffectfulPublicationCommitValid")
 pub fn strategy_effectful_publication_commit_valid(
   prepare : (
     StrategyHostStartEffectfulCommitCheck,
@@ -2416,7 +2398,6 @@ pub fn client_publication_capacity_fits(values : FixedArray[Int64]) -> Bool {
 }
 
 ///|
-#export_name("strategyDescribeCommittedResult")
 pub fn strategy_describe_committed_result(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
@@ -2789,7 +2770,6 @@ pub fn strategy_issue_result_delivery_receipt(
 }
 
 ///|
-#export_name("strategyIssueDeliveryRecord")
 pub fn strategy_issue_delivery_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
@@ -3789,7 +3769,6 @@ pub fn strategy_host_output_export_codec_contract_cid(
 /// Issue occurrence-order evidence from the same finished export that
 /// established the logical Relation and schema identities. Only a Named
 /// Result export carries a checked Result Definition.
-#export_name("strategyHostOutputExportIssueResultEvidence")
 pub fn strategy_host_output_export_issue_result_evidence(
   value : StrategyHostOutputExport,
   computation_contract_cid : String,
@@ -5334,7 +5313,6 @@ pub fn strategy_remote_output_report_reply_admit(
 }
 
 ///|
-#export_name("strategyRemoteOutputResultProjection")
 pub fn strategy_remote_output_result_projection(
   result : @remote.RemoteOutputResult,
   transfer_request : @transfer.RemoteTransferRequest,
@@ -5528,7 +5506,6 @@ pub fn strategy_remote_dispatch_response_admit_json(
 }
 
 ///|
-#export_name("strategyRemoteDispatchResponseProjection")
 pub fn strategy_remote_dispatch_response_projection(
   response : @remote.RemoteDispatchResponse,
 ) -> Array[Int32] {
@@ -5560,7 +5537,6 @@ pub fn strategy_remote_dispatch_response_measurement(
 }
 
 ///|
-#export_name("strategyRemoteDispatchJournalKey")
 pub fn strategy_remote_dispatch_journal_key(
   request : @remote.DispatchRequest,
 ) -> Array[String] {
@@ -5568,7 +5544,6 @@ pub fn strategy_remote_dispatch_journal_key(
 }
 
 ///|
-#export_name("strategyRemoteDispatchExecutionScope")
 pub fn strategy_remote_dispatch_execution_scope(
   request : @remote.DispatchRequest,
 ) -> Array[String] {
@@ -5576,7 +5551,6 @@ pub fn strategy_remote_dispatch_execution_scope(
 }
 
 ///|
-#export_name("strategyRemoteManagedRuntimeRegistrationScope")
 pub fn strategy_remote_managed_runtime_registration_scope(
   capability : @remote.RemoteExecutionCapability,
   issuer : @remote.RemoteEvidenceIssuer,
@@ -5848,7 +5822,6 @@ pub fn strategy_remote_coordinator_prepare_managed_output_observation(
 }
 
 ///|
-#export_name("strategyRemoteCoordinatorTransitionProjection")
 pub fn strategy_remote_coordinator_transition_projection(
   transition : @remote.CoordinatorDispatchTransition,
 ) -> Array[String] {
@@ -5856,7 +5829,6 @@ pub fn strategy_remote_coordinator_transition_projection(
 }
 
 ///|
-#export_name("strategyRemoteCoordinatorTransitionKey")
 pub fn strategy_remote_coordinator_transition_key(
   transition : @remote.CoordinatorDispatchTransition,
 ) -> Array[String] {
@@ -5954,7 +5926,6 @@ pub fn strategy_remote_coordinator_transition_commit(
 }
 
 ///|
-#export_name("strategyRemoteCoordinatorRecordStatus")
 pub fn strategy_remote_coordinator_record_status(
   record : @remote.CoordinatorDispatchIntentRecord,
 ) -> Array[String] {
@@ -6021,7 +5992,6 @@ pub fn strategy_remote_coordinator_output_is_new(
 }
 
 ///|
-#export_name("strategyRemoteCoordinatorOutputAdmissionKey")
 pub fn strategy_remote_coordinator_output_admission_key(
   admission : @remote.CoordinatorOutputAdmission,
 ) -> Array[String] {
@@ -6075,7 +6045,6 @@ pub fn strategy_remote_coordinator_output_prepare_success(
 }
 
 ///|
-#export_name("strategyRemoteCoordinatorOutputTransitionKey")
 pub fn strategy_remote_coordinator_output_transition_key(
   transition : @remote.CoordinatorOutputTransition,
 ) -> Array[String] {
@@ -6083,7 +6052,6 @@ pub fn strategy_remote_coordinator_output_transition_key(
 }
 
 ///|
-#export_name("strategyRemoteCoordinatorOutputTransitionProjection")
 pub fn strategy_remote_coordinator_output_transition_projection(
   transition : @remote.CoordinatorOutputTransition,
 ) -> Array[String] {
@@ -6103,7 +6071,6 @@ pub fn strategy_remote_coordinator_output_transition_commit(
 }
 
 ///|
-#export_name("strategyRemoteCoordinatorOutputRecordKey")
 pub fn strategy_remote_coordinator_output_record_key(
   record : @remote.CoordinatorOutputRecord,
 ) -> Array[String] {
@@ -6111,7 +6078,6 @@ pub fn strategy_remote_coordinator_output_record_key(
 }
 
 ///|
-#export_name("strategyRemoteCoordinatorOutputRecordStatus")
 pub fn strategy_remote_coordinator_output_record_status(
   record : @remote.CoordinatorOutputRecord,
 ) -> Array[String] {
@@ -6138,7 +6104,6 @@ pub fn strategy_remote_coordinator_output_record_result_json(
 }
 
 ///|
-#export_name("strategyRemoteCoordinatorOutputRecordResultProjection")
 pub fn strategy_remote_coordinator_output_record_result_projection(
   record : @remote.CoordinatorOutputRecord,
 ) -> Array[String] raise NodeHostFailure {
@@ -6376,7 +6341,6 @@ pub fn strategy_remote_register_execution_capability(
 }
 
 ///|
-#export_name("strategyRemoteExecutionCapabilityScope")
 pub fn strategy_remote_execution_capability_scope(
   capability : @remote.RemoteExecutionCapability,
 ) -> Array[String] {
@@ -6510,7 +6474,6 @@ pub fn strategy_remote_managed_output_subject_json(
 }
 
 ///|
-#export_name("strategyRemoteManagedOutputSubjectProjection")
 pub fn strategy_remote_managed_output_subject_projection(
   subject : @remote.RemoteManagedOutputSubject,
 ) -> Array[String] {
@@ -6518,7 +6481,6 @@ pub fn strategy_remote_managed_output_subject_projection(
 }
 
 ///|
-#export_name("strategyRemoteManagedOutputMeasurementPrepare")
 pub fn strategy_remote_managed_output_measurement_prepare(
   row_count : Int32,
   admission_nodes : Int32,
@@ -6542,7 +6504,6 @@ pub fn strategy_remote_managed_output_measurement_prepare(
 }
 
 ///|
-#export_name("strategyRemoteManagedOutputMeasurementAdmit")
 pub fn strategy_remote_managed_output_measurement_admit(
   row_count : Int32,
   admission_nodes : Int32,
@@ -6602,7 +6563,6 @@ pub fn strategy_remote_managed_output_measurement_json(
 }
 
 ///|
-#export_name("strategyRemoteManagedOutputMeasurementProjection")
 pub fn strategy_remote_managed_output_measurement_projection(
   measurement : @remote.RemoteManagedOutputMeasurement,
 ) -> Array[Array[Int32]] {
@@ -7141,7 +7101,6 @@ pub fn strategy_remote_prepare_force_loss(
 }
 
 ///|
-#export_name("strategyRemoteForceLossProjection")
 pub fn strategy_remote_force_loss_projection(
   transition : @remote.ForceLossTransition,
 ) -> Array[String] {
@@ -7149,7 +7108,6 @@ pub fn strategy_remote_force_loss_projection(
 }
 
 ///|
-#export_name("strategyRemoteForceLossKey")
 pub fn strategy_remote_force_loss_key(
   transition : @remote.ForceLossTransition,
 ) -> Array[String] {
@@ -7201,7 +7159,6 @@ pub fn strategy_remote_restart_at(
 }
 
 ///|
-#export_name("strategyRemoteRestartMetadata")
 pub fn strategy_remote_restart_metadata(
   restart : @remote.SiteRestartTransition,
 ) -> Array[String] {
@@ -7221,7 +7178,6 @@ pub fn strategy_remote_restart_commit(
 }
 
 ///|
-#export_name("strategyRemoteTransitionProjection")
 pub fn strategy_remote_transition_projection(
   transition : @remote.DispatchTransition,
 ) -> Array[String] {
@@ -7229,7 +7185,6 @@ pub fn strategy_remote_transition_projection(
 }
 
 ///|
-#export_name("strategyRemoteTransitionKey")
 pub fn strategy_remote_transition_key(
   transition : @remote.DispatchTransition,
 ) -> Array[String] {
@@ -7249,7 +7204,6 @@ pub fn strategy_remote_transition_commit(
 }
 
 ///|
-#export_name("strategyRemoteRecordStatus")
 pub fn strategy_remote_record_status(
   record : @remote.DispatchRecord,
 ) -> Array[Int32] {
@@ -7381,7 +7335,6 @@ pub fn strategy_remote_durable_record_revision(
 }
 
 ///|
-#export_name("strategyRemoteDurableRecordKey")
 pub fn strategy_remote_durable_record_key(
   record : @remote.DurableDispatchRecord,
 ) -> Array[String] {
@@ -7460,7 +7413,6 @@ pub fn strategy_remote_credential_grant_admit_json(
 }
 
 ///|
-#export_name("strategyRemoteCredentialGrantProjection")
 pub fn strategy_remote_credential_grant_projection(
   grant : @credential.RemoteCredentialGrant,
 ) -> Array[String] {
@@ -7611,7 +7563,6 @@ pub fn strategy_remote_credential_use_authorize(
 }
 
 ///|
-#export_name("strategyRemoteCredentialUseProjection")
 pub fn strategy_remote_credential_use_projection(
   credential_use : @credential.RemoteCredentialUse,
 ) -> Array[String] {
@@ -8543,7 +8494,6 @@ pub fn strategy_remote_bundle_custody_response_admit_json(
 /// Portable physical-manifest admission. The string projection keeps the JS
 /// adapter independent from MoonBit object layout while retaining MoonBit as
 /// the only product authority for canonical identity and aggregate limits.
-#export_name("physicalManifestAdmit")
 pub fn physical_manifest_admit(
   version : String,
   schema_contract_cid : String,
@@ -8573,7 +8523,6 @@ pub fn physical_manifest_admit(
 
 ///|
 /// Portable schema and view contract admission for one physical output.
-#export_name("physicalRepresentationContracts")
 pub fn physical_representation_contracts(
   fields_frame : String,
   storage_order : Array[Int32],
@@ -8593,7 +8542,6 @@ pub fn physical_representation_contracts(
 /// Admit one route-independent Remote Transfer request. Physical movement is
 /// performed by an environment adapter; this bridge owns only portable
 /// identity and lifecycle decisions.
-#export_name("strategyRemoteTransferPrepare")
 pub fn strategy_remote_transfer_prepare(
   coordinator_authority : String,
   transfer_attempt_id : String,
@@ -8802,7 +8750,6 @@ pub fn strategy_remote_transfer_store_upload_reply_admit_json(
 }
 
 ///|
-#export_name("strategyRemoteTransferStoreUploadReplyProjection")
 pub fn strategy_remote_transfer_store_upload_reply_projection(
   reply : @transfer.RemoteTransferStoreUploadReply,
 ) -> Array[String] {
@@ -8861,7 +8808,6 @@ pub fn strategy_remote_transfer_store_use_reply_admit_json(
 }
 
 ///|
-#export_name("strategyRemoteTransferStoreUseReplyProjection")
 pub fn strategy_remote_transfer_store_use_reply_projection(
   reply : @transfer.RemoteTransferStoreUseReply,
 ) -> Array[String] {
@@ -8898,7 +8844,6 @@ pub fn strategy_remote_transfer_store_use_cancellation_reply_admit_json(
 }
 
 ///|
-#export_name("strategyRemoteTransferStoreUseCancellationReplyProjection")
 pub fn strategy_remote_transfer_store_use_cancellation_reply_projection(
   reply : @transfer.RemoteTransferStoreUseCancellationReply,
 ) -> Array[String] {
@@ -8954,7 +8899,6 @@ pub fn strategy_remote_transfer_destination_receipt_admit_json(
 }
 
 ///|
-#export_name("strategyRemoteTransferDestinationReceiptProjection")
 pub fn strategy_remote_transfer_destination_receipt_projection(
   receipt : @transfer.RemoteTransferDestinationReceipt,
 ) -> Array[String] {
@@ -8982,7 +8926,6 @@ pub fn strategy_remote_transfer_store_use_identity(
 }
 
 ///|
-#export_name("strategyRemoteTransferStoreUseProjection")
 pub fn strategy_remote_transfer_store_use_projection(
   store_use : @transfer.RemoteTransferStoreUse,
 ) -> Array[String] {
@@ -9079,7 +9022,6 @@ pub fn strategy_remote_transfer_store_use_transition_projection(
 }
 
 ///|
-#export_name("strategyRemoteTransferStoreUseTransitionJournalKey")
 pub fn strategy_remote_transfer_store_use_transition_journal_key(
   transition : @transfer.RemoteTransferStoreUseTransition,
 ) -> Array[String] {
@@ -9099,7 +9041,6 @@ pub fn strategy_remote_transfer_store_use_transition_commit(
 }
 
 ///|
-#export_name("strategyRemoteTransferStoreUseRecordProjection")
 pub fn strategy_remote_transfer_store_use_record_projection(
   record : @transfer.RemoteTransferStoreUseRecord,
 ) -> Array[String] {
@@ -9129,7 +9070,6 @@ pub fn strategy_remote_transfer_store_use_record_restore(
 }
 
 ///|
-#export_name("strategyRemoteTransferProjection")
 pub fn strategy_remote_transfer_projection(
   request : @transfer.RemoteTransferRequest,
 ) -> Array[String] {
@@ -9137,7 +9077,6 @@ pub fn strategy_remote_transfer_projection(
 }
 
 ///|
-#export_name("strategyRemoteTransferJournalKey")
 pub fn strategy_remote_transfer_journal_key(
   request : @transfer.RemoteTransferRequest,
 ) -> Array[String] {
@@ -9145,7 +9084,6 @@ pub fn strategy_remote_transfer_journal_key(
 }
 
 ///|
-#export_name("strategyRemoteTransferChunkCids")
 pub fn strategy_remote_transfer_chunk_cids(
   request : @transfer.RemoteTransferRequest,
 ) -> Array[String] {
@@ -9153,7 +9091,6 @@ pub fn strategy_remote_transfer_chunk_cids(
 }
 
 ///|
-#export_name("strategyRemoteTransferChunkByteLengths")
 pub fn strategy_remote_transfer_chunk_byte_lengths(
   request : @transfer.RemoteTransferRequest,
 ) -> Array[Int64] {
@@ -9161,7 +9098,6 @@ pub fn strategy_remote_transfer_chunk_byte_lengths(
 }
 
 ///|
-#export_name("strategyRemoteTransferChunkRowCounts")
 pub fn strategy_remote_transfer_chunk_row_counts(
   request : @transfer.RemoteTransferRequest,
 ) -> Array[Int32] {
@@ -9273,7 +9209,6 @@ pub fn strategy_remote_transfer_transition_projection(
 }
 
 ///|
-#export_name("strategyRemoteTransferTransitionJournalKey")
 pub fn strategy_remote_transfer_transition_journal_key(
   transition : @transfer.RemoteTransferTransition,
 ) -> Array[String] {
@@ -9293,7 +9228,6 @@ pub fn strategy_remote_transfer_transition_commit(
 }
 
 ///|
-#export_name("strategyRemoteTransferRecordProjection")
 pub fn strategy_remote_transfer_record_projection(
   record : @transfer.RemoteTransferRecord,
 ) -> Array[Int32] {
@@ -9360,7 +9294,6 @@ pub fn strategy_remote_transfer_record_revision(
 }
 
 ///|
-#export_name("strategyRemoteTransferRecordRestore")
 pub fn strategy_remote_transfer_record_restore(
   request : @transfer.RemoteTransferRequest,
   state : Array[Int32],
@@ -9435,7 +9368,6 @@ pub fn strategy_effect_dispatch_key_cid(
 ///|
 /// Reconstruct the opaque key inventory from an admitted private Preview.
 /// This is not a write permit; current apply authority remains separate.
-#export_name("strategyEffectRecoveredPreviewKeys")
 pub fn strategy_effect_recovered_preview_keys(
   preview : @publication.EffectPreviewIdentity,
   scope : @effect.LogicalRequestScope,
@@ -9562,7 +9494,6 @@ pub fn strategy_effect_row_recovery_action_from_entry(
 }
 
 ///|
-#export_name("strategyEffectSetFrontier")
 pub fn strategy_effect_set_frontier(
   effect_ids : Array[String],
   policies : Array[Int32],
@@ -9581,7 +9512,6 @@ pub fn strategy_effect_set_frontier(
 }
 
 ///|
-#export_name("strategyEffectSetFrontierFromLedger")
 pub fn strategy_effect_set_frontier_from_ledger(
   preview : @publication.EffectPreviewIdentity,
   scopes : Array[Array[@effect.LogicalRequestScope]],
@@ -9605,7 +9535,6 @@ pub fn strategy_effect_set_frontier_from_ledger(
 }
 
 ///|
-#export_name("strategyEffectSetFootprintConflictsCheck")
 pub fn strategy_effect_set_footprint_conflicts_check(
   effect_ids : Array[String],
   kinds : Array[Int32],
@@ -9629,7 +9558,6 @@ pub fn strategy_effect_set_footprint_conflicts_check(
 }
 
 ///|
-#export_name("strategyEffectPreviewFootprintConflictsCheck")
 pub fn strategy_effect_preview_footprint_conflicts_check(
   preview_wire : String,
   declared_effect_ids : Array[String],
@@ -9677,7 +9605,6 @@ pub fn strategy_effect_preview_identities(
 }
 
 ///|
-#export_name("strategyEffectPreviewRowIdentities")
 pub fn strategy_effect_preview_row_identities(
   preview_wire : String,
   max_wire_bytes : Int32,
@@ -9694,7 +9621,6 @@ pub fn strategy_effect_preview_row_identities(
 }
 
 ///|
-#export_name("strategyEffectPreviewApplyIdentityAdmit")
 pub fn strategy_effect_preview_apply_identity_admit(
   preview_wire : String,
   expected_run_identity_cid : String,
@@ -9769,7 +9695,6 @@ pub fn strategy_effect_preview_semantic_cid(
 }
 
 ///|
-#export_name("strategyEffectPreviewApplyIdentity")
 pub fn strategy_effect_preview_apply_identity(
   preview_wire : String,
   expected_run_identity_cid : String,
@@ -9793,7 +9718,6 @@ pub fn strategy_effect_preview_apply_identity(
 ///|
 /// The Site supplies currently authorized target observations. This checks
 /// every Preview guard but does not create a whole-set apply permit.
-#export_name("strategyEffectPreviewTargetGuardsCheck")
 pub fn strategy_effect_preview_target_guards_check(
   preview : @publication.EffectPreviewIdentity,
   row_preview_cids : Array[String],
@@ -9823,7 +9747,6 @@ pub fn strategy_effect_preview_target_guards_check(
 }
 
 ///|
-#export_name("strategyEffectCollectionBatchAdmit")
 pub fn strategy_effect_collection_batch_admit(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
@@ -9891,7 +9814,6 @@ pub fn strategy_effect_preview_ordered_row_cid(
 ///|
 /// Rebuild read-only locator bindings from the admitted Preview. This does
 /// not recover an apply permit or authorize another physical send.
-#export_name("strategyEffectRecoveryBindings")
 pub fn strategy_effect_recovery_bindings(
   preview : @publication.EffectPreviewIdentity,
   scope : @effect.LogicalRequestScope,
@@ -9918,7 +9840,6 @@ pub fn strategy_effect_recovery_binding_locator_cid(
 }
 
 ///|
-#export_name("strategyEffectRecoverClaimsFromHeads")
 pub fn strategy_effect_recover_claims_from_heads(
   bindings : Array[Array[@effect.EffectRecoveryBinding]],
   heads : Array[Array[@effect.EffectLedgerEntry?]],
@@ -10006,7 +9927,6 @@ pub fn strategy_issue_effect_row_outcome_receipt(
 }
 
 ///|
-#export_name("strategyAdmitEffectSavedResponseEvidence")
 pub fn strategy_admit_effect_saved_response_evidence(
   dispatch_entry_cids : Array[String],
   credential_use_cid : String,
@@ -10106,7 +10026,6 @@ pub fn strategy_effect_row_outcome_receipt_terminal_state(
 }
 
 ///|
-#export_name("strategyIssueEffectRowReceiptTerminalEntry")
 pub fn strategy_issue_effect_row_receipt_terminal_entry(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
@@ -10139,7 +10058,6 @@ pub fn strategy_issue_effect_row_receipt_terminal_entry(
 }
 
 ///|
-#export_name("strategyIssueEffectRowReceiptTerminalEntryFromResponse")
 pub fn strategy_issue_effect_row_receipt_terminal_entry_from_response(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
@@ -10169,7 +10087,6 @@ pub fn strategy_issue_effect_row_receipt_terminal_entry_from_response(
 }
 
 ///|
-#export_name("strategyCheckEffectMemberReceiptRowPartitionEvidence")
 pub fn strategy_check_effect_member_receipt_row_partition_evidence(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
@@ -10212,7 +10129,6 @@ pub fn strategy_check_effect_member_receipt_row_partition_evidence(
 }
 
 ///|
-#export_name("strategyIssueEffectMemberReceiptFromRowPartition")
 pub fn strategy_issue_effect_member_receipt_from_row_partition(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
@@ -10256,7 +10172,6 @@ pub fn strategy_issue_effect_member_receipt_from_row_partition(
 // the aggregate receipt uses its independently quoted closed grammar limits.
 
 ///|
-#export_name("strategyCheckEffectMemberReceiptRowPartitionEvidenceFunded")
 pub fn strategy_check_effect_member_receipt_row_partition_evidence_funded(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
@@ -10302,7 +10217,6 @@ pub fn strategy_check_effect_member_receipt_row_partition_evidence_funded(
 }
 
 ///|
-#export_name("strategyIssueEffectMemberReceiptFromRowPartitionFunded")
 pub fn strategy_issue_effect_member_receipt_from_row_partition_funded(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
@@ -10552,6 +10466,2414 @@ pub fn strategy_remote_coordinator_can_retire_cancellation_delivery(
 }
 
 ///|
+#export_name("strategyCapturedEffectSourceInventoryFromResultsValid")
+pub fn strategy_captured_effect_source_inventory_from_results_valid__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+  js_arg_3 : FixedArray[@publication.PublicationContract],
+) -> Bool {
+  let js_boundary_export_result = strategy_captured_effect_source_inventory_from_results_valid(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyCapturedEffectSourceInventoryFromArtifactsValid")
+pub fn strategy_captured_effect_source_inventory_from_artifacts_valid__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+  js_arg_3 : FixedArray[@publication.PublicationContract],
+) -> Bool {
+  let js_boundary_export_result = strategy_captured_effect_source_inventory_from_artifacts_valid(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyIssueEffectFreeCapturedRun")
+pub fn strategy_issue_effect_free_captured_run__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract,
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+  js_arg_3 : FixedArray[@publication.PublicationContract],
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : @publication.PublicationContract,
+  js_arg_6 : FixedArray[@publication.CapturedResultSnapshot],
+  js_arg_7 : FixedArray[@publication.PendingSourceStateAdvance],
+  js_arg_8 : @publication.RunEvidenceValue,
+  js_arg_9 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+) -> @publication.PublicationContract raise NodeHostFailure {
+  let js_boundary_export_result = strategy_issue_effect_free_captured_run(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    js_arg_8,
+    Array::from_fixed_array(js_arg_9),
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyBeginEffectFreeCapturedRun")
+pub fn strategy_begin_effect_free_captured_run__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract,
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+  js_arg_3 : FixedArray[@publication.PublicationContract],
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : @publication.PublicationContract,
+  js_arg_6 : FixedArray[@publication.CapturedResultSnapshot],
+  js_arg_7 : FixedArray[@publication.PendingSourceStateAdvance],
+  js_arg_8 : @publication.RunEvidenceValue,
+  js_arg_9 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : FixedArray[@publication.BoundContentGeneration],
+) -> @publication.CapturedRunIssuancePreparation {
+  let js_boundary_export_result = strategy_begin_effect_free_captured_run(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    js_arg_8,
+    Array::from_fixed_array(js_arg_9),
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    Array::from_fixed_array(js_arg_14),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyBeginEffectfulCapturedRun")
+pub fn strategy_begin_effectful_captured_run__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract,
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+  js_arg_3 : FixedArray[@publication.PublicationContract],
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : @publication.PublicationContract,
+  js_arg_6 : FixedArray[@publication.CapturedResultSnapshot],
+  js_arg_7 : FixedArray[@publication.CapturedEffectSourceArtifact],
+  js_arg_8 : FixedArray[@publication.CapturedLocalEffectSourceEvidence],
+  js_arg_9 : FixedArray[@publication.PendingSourceStateAdvance],
+  js_arg_10 : @publication.RunEvidenceValue,
+  js_arg_11 : FixedArray[@publication.RunEvidenceValue],
+  js_arg_12 : @publication.EffectPreviewIdentity,
+  js_arg_13 : FixedArray[String],
+  js_arg_14 : FixedArray[String],
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+  js_arg_17 : Int32,
+  js_arg_18 : String?,
+  js_arg_19 : Int32,
+  js_arg_20 : FixedArray[@publication.BoundContentGeneration],
+) -> @publication.CapturedRunIssuancePreparation raise NodeHostFailure {
+  let js_boundary_export_result = strategy_begin_effectful_captured_run(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    Array::from_fixed_array(js_arg_9),
+    js_arg_10,
+    Array::from_fixed_array(js_arg_11),
+    js_arg_12,
+    Array::from_fixed_array(js_arg_13),
+    Array::from_fixed_array(js_arg_14),
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+    js_arg_18,
+    js_arg_19,
+    Array::from_fixed_array(js_arg_20),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyIssueEffectfulFinalRunReceipt")
+pub fn strategy_issue_effectful_final_run_receipt__js(
+  js_arg_0 : (
+    (
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.EffectPreviewIdentity,
+      String,
+      FixedArray[String],
+      Int32,
+      Int32,
+      Int32,
+    ) -> @publication.PublicationContract?,
+    (Int32, (Int32) -> @publication.PublicationContract) -> FixedArray[
+      @publication.PublicationContract,
+    ],
+  ) -> @publication.PublicationContract?,
+) -> @publication.PublicationContract raise NodeHostFailure {
+  let js_boundary_export_result = strategy_issue_effectful_final_run_receipt(
+    {
+      let js_boundary_callback_0 = js_arg_0
+      let js_boundary_callback_wrapper_1 = fn(
+        js_boundary_argument_2 : (
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.EffectPreviewIdentity,
+          String,
+          FixedArray[String],
+          Int32,
+          Int32,
+          Int32,
+        ) -> @publication.PublicationContract?,
+        js_boundary_argument_3 : (
+          Int32,
+          (Int32) -> @publication.PublicationContract,
+        ) -> Array[@publication.PublicationContract],
+      ) -> @publication.PublicationContract? {
+        let js_boundary_returned_4 = js_boundary_callback_0(
+          {
+            let js_boundary_callback_5 = js_boundary_argument_2
+            let js_boundary_callback_wrapper_6 = fn(
+              js_boundary_argument_7 : @publication.PublicationContract,
+              js_boundary_argument_8 : @publication.PublicationContract,
+              js_boundary_argument_9 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_10 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_11 : @publication.PublicationContract,
+              js_boundary_argument_12 : @publication.PublicationContract,
+              js_boundary_argument_13 : @publication.PublicationContract,
+              js_boundary_argument_14 : @publication.EffectPreviewIdentity,
+              js_boundary_argument_15 : String,
+              js_boundary_argument_16 : FixedArray[String],
+              js_boundary_argument_17 : Int32,
+              js_boundary_argument_18 : Int32,
+              js_boundary_argument_19 : Int32,
+            ) -> @publication.PublicationContract? {
+              let js_boundary_returned_20 = js_boundary_callback_5(
+                js_boundary_argument_7,
+                js_boundary_argument_8,
+                Array::from_fixed_array(js_boundary_argument_9),
+                Array::from_fixed_array(js_boundary_argument_10),
+                js_boundary_argument_11,
+                js_boundary_argument_12,
+                js_boundary_argument_13,
+                js_boundary_argument_14,
+                js_boundary_argument_15,
+                js_boundary_argument_16,
+                js_boundary_argument_17,
+                js_boundary_argument_18,
+                js_boundary_argument_19,
+              )
+              js_boundary_returned_20
+            }
+            js_boundary_callback_wrapper_6
+          },
+          {
+            let js_boundary_callback_21 = js_boundary_argument_3
+            let js_boundary_callback_wrapper_22 = fn(
+              js_boundary_argument_23 : Int32,
+              js_boundary_argument_24 : (Int32) -> @publication.PublicationContract,
+            ) -> FixedArray[@publication.PublicationContract] {
+              let js_boundary_returned_25 = js_boundary_callback_21(
+                js_boundary_argument_23, js_boundary_argument_24,
+              )
+              FixedArray::from_array(js_boundary_returned_25[:])
+            }
+            js_boundary_callback_wrapper_22
+          },
+        )
+        js_boundary_returned_4
+      }
+      js_boundary_callback_wrapper_1
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectReconciliationRunState")
+pub fn strategy_effect_reconciliation_run_state__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+) -> String raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_reconciliation_run_state(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyIssuePublicationRecord")
+pub fn strategy_issue_publication_record__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract?,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : @publication.PublicationContract?,
+  js_arg_5 : String?,
+  js_arg_6 : FixedArray[String],
+  js_arg_7 : Bool,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+) -> @publication.PublicationContract raise NodeHostFailure {
+  let js_boundary_export_result = strategy_issue_publication_record(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    Array::from_fixed_array(js_arg_6),
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectFreeRunEvidenceChainValid")
+pub fn strategy_effect_free_run_evidence_chain_valid__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract,
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+  js_arg_3 : FixedArray[@publication.PublicationContract],
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : @publication.PublicationContract,
+  js_arg_6 : @publication.PublicationContract,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> Bool {
+  let js_boundary_export_result = strategy_effect_free_run_evidence_chain_valid(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyBeginEffectFreeChainCheck")
+pub fn strategy_begin_effect_free_chain_check__js(
+  js_arg_0 : (
+    (
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+    ) -> @publication.ComputationEvidenceCheck,
+    (Int32, (Int32) -> @publication.PublicationContract) -> FixedArray[
+      @publication.PublicationContract,
+    ],
+  ) -> @publication.ComputationEvidenceCheck,
+) -> @publication.ComputationEvidenceCheck {
+  let js_boundary_export_result = strategy_begin_effect_free_chain_check(
+    {
+      let js_boundary_callback_0 = js_arg_0
+      let js_boundary_callback_wrapper_1 = fn(
+        js_boundary_argument_2 : (
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Int32,
+          Int32,
+          Int32,
+          Int32,
+        ) -> @publication.ComputationEvidenceCheck,
+        js_boundary_argument_3 : (
+          Int32,
+          (Int32) -> @publication.PublicationContract,
+        ) -> Array[@publication.PublicationContract],
+      ) -> @publication.ComputationEvidenceCheck {
+        let js_boundary_returned_4 = js_boundary_callback_0(
+          {
+            let js_boundary_callback_5 = js_boundary_argument_2
+            let js_boundary_callback_wrapper_6 = fn(
+              js_boundary_argument_7 : @publication.PublicationContract,
+              js_boundary_argument_8 : @publication.PublicationContract,
+              js_boundary_argument_9 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_10 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_11 : @publication.PublicationContract,
+              js_boundary_argument_12 : @publication.PublicationContract,
+              js_boundary_argument_13 : @publication.PublicationContract,
+              js_boundary_argument_14 : Int32,
+              js_boundary_argument_15 : Int32,
+              js_boundary_argument_16 : Int32,
+              js_boundary_argument_17 : Int32,
+            ) -> @publication.ComputationEvidenceCheck {
+              let js_boundary_returned_18 = js_boundary_callback_5(
+                js_boundary_argument_7,
+                js_boundary_argument_8,
+                Array::from_fixed_array(js_boundary_argument_9),
+                Array::from_fixed_array(js_boundary_argument_10),
+                js_boundary_argument_11,
+                js_boundary_argument_12,
+                js_boundary_argument_13,
+                js_boundary_argument_14,
+                js_boundary_argument_15,
+                js_boundary_argument_16,
+                js_boundary_argument_17,
+              )
+              js_boundary_returned_18
+            }
+            js_boundary_callback_wrapper_6
+          },
+          {
+            let js_boundary_callback_19 = js_boundary_argument_3
+            let js_boundary_callback_wrapper_20 = fn(
+              js_boundary_argument_21 : Int32,
+              js_boundary_argument_22 : (Int32) -> @publication.PublicationContract,
+            ) -> FixedArray[@publication.PublicationContract] {
+              let js_boundary_returned_23 = js_boundary_callback_19(
+                js_boundary_argument_21, js_boundary_argument_22,
+              )
+              FixedArray::from_array(js_boundary_returned_23[:])
+            }
+            js_boundary_callback_wrapper_20
+          },
+        )
+        js_boundary_returned_4
+      }
+      js_boundary_callback_wrapper_1
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyBeginEffectFreeChainCheckRetained")
+pub fn strategy_begin_effect_free_chain_check_retained__js(
+  js_arg_0 : @publication.CapturedRunIssuancePreparation,
+  js_arg_1 : (
+    (
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+    ) -> @publication.ComputationEvidenceCheck,
+    (Int32, (Int32) -> @publication.PublicationContract) -> FixedArray[
+      @publication.PublicationContract,
+    ],
+  ) -> @publication.ComputationEvidenceCheck,
+) -> @publication.ComputationEvidenceCheck {
+  let js_boundary_export_result = strategy_begin_effect_free_chain_check_retained(
+    js_arg_0,
+    {
+      let js_boundary_callback_0 = js_arg_1
+      let js_boundary_callback_wrapper_1 = fn(
+        js_boundary_argument_2 : (
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Int32,
+          Int32,
+          Int32,
+          Int32,
+        ) -> @publication.ComputationEvidenceCheck,
+        js_boundary_argument_3 : (
+          Int32,
+          (Int32) -> @publication.PublicationContract,
+        ) -> Array[@publication.PublicationContract],
+      ) -> @publication.ComputationEvidenceCheck {
+        let js_boundary_returned_4 = js_boundary_callback_0(
+          {
+            let js_boundary_callback_5 = js_boundary_argument_2
+            let js_boundary_callback_wrapper_6 = fn(
+              js_boundary_argument_7 : @publication.PublicationContract,
+              js_boundary_argument_8 : @publication.PublicationContract,
+              js_boundary_argument_9 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_10 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_11 : @publication.PublicationContract,
+              js_boundary_argument_12 : @publication.PublicationContract,
+              js_boundary_argument_13 : @publication.PublicationContract,
+              js_boundary_argument_14 : Int32,
+              js_boundary_argument_15 : Int32,
+              js_boundary_argument_16 : Int32,
+              js_boundary_argument_17 : Int32,
+            ) -> @publication.ComputationEvidenceCheck {
+              let js_boundary_returned_18 = js_boundary_callback_5(
+                js_boundary_argument_7,
+                js_boundary_argument_8,
+                Array::from_fixed_array(js_boundary_argument_9),
+                Array::from_fixed_array(js_boundary_argument_10),
+                js_boundary_argument_11,
+                js_boundary_argument_12,
+                js_boundary_argument_13,
+                js_boundary_argument_14,
+                js_boundary_argument_15,
+                js_boundary_argument_16,
+                js_boundary_argument_17,
+              )
+              js_boundary_returned_18
+            }
+            js_boundary_callback_wrapper_6
+          },
+          {
+            let js_boundary_callback_19 = js_boundary_argument_3
+            let js_boundary_callback_wrapper_20 = fn(
+              js_boundary_argument_21 : Int32,
+              js_boundary_argument_22 : (Int32) -> @publication.PublicationContract,
+            ) -> FixedArray[@publication.PublicationContract] {
+              let js_boundary_returned_23 = js_boundary_callback_19(
+                js_boundary_argument_21, js_boundary_argument_22,
+              )
+              FixedArray::from_array(js_boundary_returned_23[:])
+            }
+            js_boundary_callback_wrapper_20
+          },
+        )
+        js_boundary_returned_4
+      }
+      js_boundary_callback_wrapper_1
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectfulComputationEvidenceChainValid")
+pub fn strategy_effectful_computation_evidence_chain_valid__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract,
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+  js_arg_3 : FixedArray[@publication.PublicationContract],
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : @publication.PublicationContract,
+  js_arg_6 : @publication.PublicationContract,
+  js_arg_7 : @publication.EffectPreviewIdentity,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+) -> Bool {
+  let js_boundary_export_result = strategy_effectful_computation_evidence_chain_valid(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyCapturedEffectSourceRecoveryInventoryValid")
+pub fn strategy_captured_effect_source_recovery_inventory_valid__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+) -> Bool {
+  let js_boundary_export_result = strategy_captured_effect_source_recovery_inventory_valid(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyCapturedEffectSourceInventoryFromCaptureValid")
+pub fn strategy_captured_effect_source_inventory_from_capture_valid__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+  js_arg_3 : @publication.PublicationContract,
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : String,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+) -> Bool {
+  let js_boundary_export_result = strategy_captured_effect_source_inventory_from_capture_valid(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectFreePublicationCommitValid")
+pub fn strategy_effect_free_publication_commit_valid__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract,
+  js_arg_2 : FixedArray[@publication.PublicationContract],
+  js_arg_3 : FixedArray[@publication.PublicationContract],
+  js_arg_4 : FixedArray[@publication.PublicationContract],
+  js_arg_5 : FixedArray[@publication.PublicationContract],
+  js_arg_6 : FixedArray[@publication.PublicationContract],
+  js_arg_7 : FixedArray[@publication.PublicationContract],
+  js_arg_8 : @publication.PublicationContract,
+  js_arg_9 : @publication.PublicationContract,
+  js_arg_10 : @publication.PublicationContract,
+  js_arg_11 : @publication.PublicationContract,
+  js_arg_12 : @publication.PublicationContract,
+  js_arg_13 : @publication.PublicationContract,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+) -> Bool {
+  let js_boundary_export_result = strategy_effect_free_publication_commit_valid(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyBeginEffectFreeCommitCheck")
+pub fn strategy_begin_effect_free_commit_check__js(
+  js_arg_0 : (
+    (
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+    ) -> @publication.PublicationCommitPreparation,
+    (Int32, (Int32) -> @publication.PublicationContract) -> FixedArray[
+      @publication.PublicationContract,
+    ],
+  ) -> @publication.PublicationCommitPreparation,
+) -> @publication.PublicationCommitPreparation {
+  let js_boundary_export_result = strategy_begin_effect_free_commit_check(
+    {
+      let js_boundary_callback_0 = js_arg_0
+      let js_boundary_callback_wrapper_1 = fn(
+        js_boundary_argument_2 : (
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Int32,
+          Int32,
+          Int32,
+          Int32,
+        ) -> @publication.PublicationCommitPreparation,
+        js_boundary_argument_3 : (
+          Int32,
+          (Int32) -> @publication.PublicationContract,
+        ) -> Array[@publication.PublicationContract],
+      ) -> @publication.PublicationCommitPreparation {
+        let js_boundary_returned_4 = js_boundary_callback_0(
+          {
+            let js_boundary_callback_5 = js_boundary_argument_2
+            let js_boundary_callback_wrapper_6 = fn(
+              js_boundary_argument_7 : @publication.PublicationContract,
+              js_boundary_argument_8 : @publication.PublicationContract,
+              js_boundary_argument_9 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_10 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_11 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_12 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_13 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_14 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_15 : @publication.PublicationContract,
+              js_boundary_argument_16 : @publication.PublicationContract,
+              js_boundary_argument_17 : @publication.PublicationContract,
+              js_boundary_argument_18 : @publication.PublicationContract,
+              js_boundary_argument_19 : @publication.PublicationContract,
+              js_boundary_argument_20 : @publication.PublicationContract,
+              js_boundary_argument_21 : Int32,
+              js_boundary_argument_22 : Int32,
+              js_boundary_argument_23 : Int32,
+              js_boundary_argument_24 : Int32,
+            ) -> @publication.PublicationCommitPreparation {
+              let js_boundary_returned_25 = js_boundary_callback_5(
+                js_boundary_argument_7,
+                js_boundary_argument_8,
+                Array::from_fixed_array(js_boundary_argument_9),
+                Array::from_fixed_array(js_boundary_argument_10),
+                Array::from_fixed_array(js_boundary_argument_11),
+                Array::from_fixed_array(js_boundary_argument_12),
+                Array::from_fixed_array(js_boundary_argument_13),
+                Array::from_fixed_array(js_boundary_argument_14),
+                js_boundary_argument_15,
+                js_boundary_argument_16,
+                js_boundary_argument_17,
+                js_boundary_argument_18,
+                js_boundary_argument_19,
+                js_boundary_argument_20,
+                js_boundary_argument_21,
+                js_boundary_argument_22,
+                js_boundary_argument_23,
+                js_boundary_argument_24,
+              )
+              js_boundary_returned_25
+            }
+            js_boundary_callback_wrapper_6
+          },
+          {
+            let js_boundary_callback_26 = js_boundary_argument_3
+            let js_boundary_callback_wrapper_27 = fn(
+              js_boundary_argument_28 : Int32,
+              js_boundary_argument_29 : (Int32) -> @publication.PublicationContract,
+            ) -> FixedArray[@publication.PublicationContract] {
+              let js_boundary_returned_30 = js_boundary_callback_26(
+                js_boundary_argument_28, js_boundary_argument_29,
+              )
+              FixedArray::from_array(js_boundary_returned_30[:])
+            }
+            js_boundary_callback_wrapper_27
+          },
+        )
+        js_boundary_returned_4
+      }
+      js_boundary_callback_wrapper_1
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyBeginEffectFreeCommitCheckRetained")
+pub fn strategy_begin_effect_free_commit_check_retained__js(
+  js_arg_0 : @publication.CapturedRunIssuancePreparation,
+  js_arg_1 : (
+    (
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+    ) -> @publication.PublicationCommitPreparation,
+    (Int32, (Int32) -> @publication.PublicationContract) -> FixedArray[
+      @publication.PublicationContract,
+    ],
+  ) -> @publication.PublicationCommitPreparation,
+) -> @publication.PublicationCommitPreparation {
+  let js_boundary_export_result = strategy_begin_effect_free_commit_check_retained(
+    js_arg_0,
+    {
+      let js_boundary_callback_0 = js_arg_1
+      let js_boundary_callback_wrapper_1 = fn(
+        js_boundary_argument_2 : (
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Int32,
+          Int32,
+          Int32,
+          Int32,
+        ) -> @publication.PublicationCommitPreparation,
+        js_boundary_argument_3 : (
+          Int32,
+          (Int32) -> @publication.PublicationContract,
+        ) -> Array[@publication.PublicationContract],
+      ) -> @publication.PublicationCommitPreparation {
+        let js_boundary_returned_4 = js_boundary_callback_0(
+          {
+            let js_boundary_callback_5 = js_boundary_argument_2
+            let js_boundary_callback_wrapper_6 = fn(
+              js_boundary_argument_7 : @publication.PublicationContract,
+              js_boundary_argument_8 : @publication.PublicationContract,
+              js_boundary_argument_9 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_10 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_11 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_12 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_13 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_14 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_15 : @publication.PublicationContract,
+              js_boundary_argument_16 : @publication.PublicationContract,
+              js_boundary_argument_17 : @publication.PublicationContract,
+              js_boundary_argument_18 : @publication.PublicationContract,
+              js_boundary_argument_19 : @publication.PublicationContract,
+              js_boundary_argument_20 : @publication.PublicationContract,
+              js_boundary_argument_21 : Int32,
+              js_boundary_argument_22 : Int32,
+              js_boundary_argument_23 : Int32,
+              js_boundary_argument_24 : Int32,
+            ) -> @publication.PublicationCommitPreparation {
+              let js_boundary_returned_25 = js_boundary_callback_5(
+                js_boundary_argument_7,
+                js_boundary_argument_8,
+                Array::from_fixed_array(js_boundary_argument_9),
+                Array::from_fixed_array(js_boundary_argument_10),
+                Array::from_fixed_array(js_boundary_argument_11),
+                Array::from_fixed_array(js_boundary_argument_12),
+                Array::from_fixed_array(js_boundary_argument_13),
+                Array::from_fixed_array(js_boundary_argument_14),
+                js_boundary_argument_15,
+                js_boundary_argument_16,
+                js_boundary_argument_17,
+                js_boundary_argument_18,
+                js_boundary_argument_19,
+                js_boundary_argument_20,
+                js_boundary_argument_21,
+                js_boundary_argument_22,
+                js_boundary_argument_23,
+                js_boundary_argument_24,
+              )
+              js_boundary_returned_25
+            }
+            js_boundary_callback_wrapper_6
+          },
+          {
+            let js_boundary_callback_26 = js_boundary_argument_3
+            let js_boundary_callback_wrapper_27 = fn(
+              js_boundary_argument_28 : Int32,
+              js_boundary_argument_29 : (Int32) -> @publication.PublicationContract,
+            ) -> FixedArray[@publication.PublicationContract] {
+              let js_boundary_returned_30 = js_boundary_callback_26(
+                js_boundary_argument_28, js_boundary_argument_29,
+              )
+              FixedArray::from_array(js_boundary_returned_30[:])
+            }
+            js_boundary_callback_wrapper_27
+          },
+        )
+        js_boundary_returned_4
+      }
+      js_boundary_callback_wrapper_1
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectfulPublicationCommitValid")
+pub fn strategy_effectful_publication_commit_valid__js(
+  js_arg_0 : (
+    (
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      FixedArray[@publication.PublicationContract],
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.EffectPreviewIdentity,
+      String,
+      FixedArray[String],
+      String,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      @publication.PublicationContract,
+      Int32,
+      Int32,
+      Int32,
+    ) -> Bool,
+    (Int32, (Int32) -> @publication.PublicationContract) -> FixedArray[
+      @publication.PublicationContract,
+    ],
+  ) -> Bool,
+) -> Bool {
+  let js_boundary_export_result = strategy_effectful_publication_commit_valid(
+    {
+      let js_boundary_callback_0 = js_arg_0
+      let js_boundary_callback_wrapper_1 = fn(
+        js_boundary_argument_2 : (
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          Array[@publication.PublicationContract],
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.EffectPreviewIdentity,
+          String,
+          FixedArray[String],
+          String,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          @publication.PublicationContract,
+          Int32,
+          Int32,
+          Int32,
+        ) -> Bool,
+        js_boundary_argument_3 : (
+          Int32,
+          (Int32) -> @publication.PublicationContract,
+        ) -> Array[@publication.PublicationContract],
+      ) -> Bool {
+        let js_boundary_returned_4 = js_boundary_callback_0(
+          {
+            let js_boundary_callback_5 = js_boundary_argument_2
+            let js_boundary_callback_wrapper_6 = fn(
+              js_boundary_argument_7 : @publication.PublicationContract,
+              js_boundary_argument_8 : @publication.PublicationContract,
+              js_boundary_argument_9 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_10 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_11 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_12 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_13 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_14 : FixedArray[
+                @publication.PublicationContract,
+              ],
+              js_boundary_argument_15 : @publication.PublicationContract,
+              js_boundary_argument_16 : @publication.PublicationContract,
+              js_boundary_argument_17 : @publication.PublicationContract,
+              js_boundary_argument_18 : @publication.EffectPreviewIdentity,
+              js_boundary_argument_19 : String,
+              js_boundary_argument_20 : FixedArray[String],
+              js_boundary_argument_21 : String,
+              js_boundary_argument_22 : @publication.PublicationContract,
+              js_boundary_argument_23 : @publication.PublicationContract,
+              js_boundary_argument_24 : @publication.PublicationContract,
+              js_boundary_argument_25 : Int32,
+              js_boundary_argument_26 : Int32,
+              js_boundary_argument_27 : Int32,
+            ) -> Bool {
+              let js_boundary_returned_28 = js_boundary_callback_5(
+                js_boundary_argument_7,
+                js_boundary_argument_8,
+                Array::from_fixed_array(js_boundary_argument_9),
+                Array::from_fixed_array(js_boundary_argument_10),
+                Array::from_fixed_array(js_boundary_argument_11),
+                Array::from_fixed_array(js_boundary_argument_12),
+                Array::from_fixed_array(js_boundary_argument_13),
+                Array::from_fixed_array(js_boundary_argument_14),
+                js_boundary_argument_15,
+                js_boundary_argument_16,
+                js_boundary_argument_17,
+                js_boundary_argument_18,
+                js_boundary_argument_19,
+                js_boundary_argument_20,
+                js_boundary_argument_21,
+                js_boundary_argument_22,
+                js_boundary_argument_23,
+                js_boundary_argument_24,
+                js_boundary_argument_25,
+                js_boundary_argument_26,
+                js_boundary_argument_27,
+              )
+              js_boundary_returned_28
+            }
+            js_boundary_callback_wrapper_6
+          },
+          {
+            let js_boundary_callback_29 = js_boundary_argument_3
+            let js_boundary_callback_wrapper_30 = fn(
+              js_boundary_argument_31 : Int32,
+              js_boundary_argument_32 : (Int32) -> @publication.PublicationContract,
+            ) -> FixedArray[@publication.PublicationContract] {
+              let js_boundary_returned_33 = js_boundary_callback_29(
+                js_boundary_argument_31, js_boundary_argument_32,
+              )
+              FixedArray::from_array(js_boundary_returned_33[:])
+            }
+            js_boundary_callback_wrapper_30
+          },
+        )
+        js_boundary_returned_4
+      }
+      js_boundary_callback_wrapper_1
+    },
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyDescribeCommittedResult")
+pub fn strategy_describe_committed_result__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[@publication.PublicationContract],
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> String raise NodeHostFailure {
+  let js_boundary_export_result = strategy_describe_committed_result(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyIssueDeliveryRecord")
+pub fn strategy_issue_delivery_record__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract?,
+  js_arg_2 : String,
+  js_arg_3 : Int32,
+  js_arg_4 : String,
+  js_arg_5 : Int32?,
+  js_arg_6 : String?,
+  js_arg_7 : @publication.PublicationContract?,
+  js_arg_8 : String?,
+  js_arg_9 : String,
+  js_arg_10 : FixedArray[String],
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+) -> @publication.PublicationContract raise NodeHostFailure {
+  let js_boundary_export_result = strategy_issue_delivery_record(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    Array::from_fixed_array(js_arg_10),
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyHostOutputExportIssueResultEvidence")
+pub fn strategy_host_output_export_issue_result_evidence__js(
+  js_arg_0 : StrategyHostOutputExport,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+) -> Unit raise NodeHostFailure {
+  let js_boundary_export_result = strategy_host_output_export_issue_result_evidence(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyRemoteOutputResultProjection")
+pub fn strategy_remote_output_result_projection__js(
+  js_arg_0 : @remote.RemoteOutputResult,
+  js_arg_1 : @transfer.RemoteTransferRequest,
+) -> FixedArray[String] raise NodeHostFailure {
+  let js_boundary_export_result = strategy_remote_output_result_projection(
+    js_arg_0, js_arg_1,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteDispatchResponseProjection")
+pub fn strategy_remote_dispatch_response_projection__js(
+  js_arg_0 : @remote.RemoteDispatchResponse,
+) -> FixedArray[Int32] {
+  let js_boundary_export_result = strategy_remote_dispatch_response_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteDispatchJournalKey")
+pub fn strategy_remote_dispatch_journal_key__js(
+  js_arg_0 : @remote.DispatchRequest,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_dispatch_journal_key(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteDispatchExecutionScope")
+pub fn strategy_remote_dispatch_execution_scope__js(
+  js_arg_0 : @remote.DispatchRequest,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_dispatch_execution_scope(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteManagedRuntimeRegistrationScope")
+pub fn strategy_remote_managed_runtime_registration_scope__js(
+  js_arg_0 : @remote.RemoteExecutionCapability,
+  js_arg_1 : @remote.RemoteEvidenceIssuer,
+) -> FixedArray[String] raise NodeHostFailure {
+  let js_boundary_export_result = strategy_remote_managed_runtime_registration_scope(
+    js_arg_0, js_arg_1,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCoordinatorTransitionProjection")
+pub fn strategy_remote_coordinator_transition_projection__js(
+  js_arg_0 : @remote.CoordinatorDispatchTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_coordinator_transition_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCoordinatorTransitionKey")
+pub fn strategy_remote_coordinator_transition_key__js(
+  js_arg_0 : @remote.CoordinatorDispatchTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_coordinator_transition_key(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCoordinatorRecordStatus")
+pub fn strategy_remote_coordinator_record_status__js(
+  js_arg_0 : @remote.CoordinatorDispatchIntentRecord,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_coordinator_record_status(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCoordinatorOutputAdmissionKey")
+pub fn strategy_remote_coordinator_output_admission_key__js(
+  js_arg_0 : @remote.CoordinatorOutputAdmission,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_coordinator_output_admission_key(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCoordinatorOutputTransitionKey")
+pub fn strategy_remote_coordinator_output_transition_key__js(
+  js_arg_0 : @remote.CoordinatorOutputTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_coordinator_output_transition_key(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCoordinatorOutputTransitionProjection")
+pub fn strategy_remote_coordinator_output_transition_projection__js(
+  js_arg_0 : @remote.CoordinatorOutputTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_coordinator_output_transition_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCoordinatorOutputRecordKey")
+pub fn strategy_remote_coordinator_output_record_key__js(
+  js_arg_0 : @remote.CoordinatorOutputRecord,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_coordinator_output_record_key(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCoordinatorOutputRecordStatus")
+pub fn strategy_remote_coordinator_output_record_status__js(
+  js_arg_0 : @remote.CoordinatorOutputRecord,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_coordinator_output_record_status(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCoordinatorOutputRecordResultProjection")
+pub fn strategy_remote_coordinator_output_record_result_projection__js(
+  js_arg_0 : @remote.CoordinatorOutputRecord,
+) -> FixedArray[String] raise NodeHostFailure {
+  let js_boundary_export_result = strategy_remote_coordinator_output_record_result_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteExecutionCapabilityScope")
+pub fn strategy_remote_execution_capability_scope__js(
+  js_arg_0 : @remote.RemoteExecutionCapability,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_execution_capability_scope(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteManagedOutputSubjectProjection")
+pub fn strategy_remote_managed_output_subject_projection__js(
+  js_arg_0 : @remote.RemoteManagedOutputSubject,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_managed_output_subject_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteManagedOutputMeasurementPrepare")
+pub fn strategy_remote_managed_output_measurement_prepare__js(
+  js_arg_0 : Int32,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : FixedArray[Int32],
+  js_arg_5 : FixedArray[Int32],
+  js_arg_6 : FixedArray[Int32],
+  js_arg_7 : FixedArray[Int32],
+  js_arg_8 : FixedArray[Int32],
+  js_arg_9 : FixedArray[Int32],
+) -> @remote.RemoteManagedOutputMeasurement raise NodeHostFailure {
+  let js_boundary_export_result = strategy_remote_managed_output_measurement_prepare(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    Array::from_fixed_array(js_arg_9),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyRemoteManagedOutputMeasurementAdmit")
+pub fn strategy_remote_managed_output_measurement_admit__js(
+  js_arg_0 : Int32,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : FixedArray[Int32],
+  js_arg_5 : FixedArray[Int32],
+  js_arg_6 : FixedArray[Int32],
+  js_arg_7 : FixedArray[Int32],
+  js_arg_8 : FixedArray[Int32],
+  js_arg_9 : FixedArray[Int32],
+  js_arg_10 : String,
+) -> @remote.RemoteManagedOutputMeasurement raise NodeHostFailure {
+  let js_boundary_export_result = strategy_remote_managed_output_measurement_admit(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    Array::from_fixed_array(js_arg_9),
+    js_arg_10,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyRemoteManagedOutputMeasurementProjection")
+pub fn strategy_remote_managed_output_measurement_projection__js(
+  js_arg_0 : @remote.RemoteManagedOutputMeasurement,
+) -> FixedArray[FixedArray[Int32]] {
+  let js_boundary_export_result = strategy_remote_managed_output_measurement_projection(
+    js_arg_0,
+  )
+  let js_boundary_collection_0 = js_boundary_export_result
+  FixedArray::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+    FixedArray::from_array(js_boundary_collection_0[js_boundary_index_1][:])
+  })
+}
+
+///|
+#export_name("strategyRemoteForceLossProjection")
+pub fn strategy_remote_force_loss_projection__js(
+  js_arg_0 : @remote.ForceLossTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_force_loss_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteForceLossKey")
+pub fn strategy_remote_force_loss_key__js(
+  js_arg_0 : @remote.ForceLossTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_force_loss_key(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteRestartMetadata")
+pub fn strategy_remote_restart_metadata__js(
+  js_arg_0 : @remote.SiteRestartTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_restart_metadata(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransitionProjection")
+pub fn strategy_remote_transition_projection__js(
+  js_arg_0 : @remote.DispatchTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transition_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransitionKey")
+pub fn strategy_remote_transition_key__js(
+  js_arg_0 : @remote.DispatchTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transition_key(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteRecordStatus")
+pub fn strategy_remote_record_status__js(
+  js_arg_0 : @remote.DispatchRecord,
+) -> FixedArray[Int32] {
+  let js_boundary_export_result = strategy_remote_record_status(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteDurableRecordKey")
+pub fn strategy_remote_durable_record_key__js(
+  js_arg_0 : @remote.DurableDispatchRecord,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_durable_record_key(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCredentialGrantProjection")
+pub fn strategy_remote_credential_grant_projection__js(
+  js_arg_0 : @credential.RemoteCredentialGrant,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_credential_grant_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteCredentialUseProjection")
+pub fn strategy_remote_credential_use_projection__js(
+  js_arg_0 : @credential.RemoteCredentialUse,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_credential_use_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("physicalManifestAdmit")
+pub fn physical_manifest_admit__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : Int32,
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : FixedArray[Int64],
+  js_arg_7 : FixedArray[Int32],
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int64,
+) -> FixedArray[String] {
+  let js_boundary_export_result = physical_manifest_admit(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("physicalRepresentationContracts")
+pub fn physical_representation_contracts__js(
+  js_arg_0 : String,
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : Int32,
+) -> FixedArray[String] {
+  let js_boundary_export_result = physical_representation_contracts(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferPrepare")
+pub fn strategy_remote_transfer_prepare__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : Int32,
+  js_arg_3 : String,
+  js_arg_4 : Int32,
+  js_arg_5 : String,
+  js_arg_6 : Int32,
+  js_arg_7 : String,
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : String,
+  js_arg_11 : String,
+  js_arg_12 : Int32,
+  js_arg_13 : FixedArray[String],
+  js_arg_14 : FixedArray[Int64],
+  js_arg_15 : FixedArray[Int32],
+  js_arg_16 : Int32,
+  js_arg_17 : Int32,
+  js_arg_18 : Int64,
+  js_arg_19 : Int64,
+  js_arg_20 : Int64,
+  js_arg_21 : String,
+  js_arg_22 : String,
+  js_arg_23 : String,
+) -> @transfer.RemoteTransferRequest raise NodeHostFailure {
+  let js_boundary_export_result = strategy_remote_transfer_prepare(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    Array::from_fixed_array(js_arg_13),
+    Array::from_fixed_array(js_arg_14),
+    Array::from_fixed_array(js_arg_15),
+    js_arg_16,
+    js_arg_17,
+    js_arg_18,
+    js_arg_19,
+    js_arg_20,
+    js_arg_21,
+    js_arg_22,
+    js_arg_23,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyRemoteTransferStoreUploadReplyProjection")
+pub fn strategy_remote_transfer_store_upload_reply_projection__js(
+  js_arg_0 : @transfer.RemoteTransferStoreUploadReply,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_store_upload_reply_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferStoreUseReplyProjection")
+pub fn strategy_remote_transfer_store_use_reply_projection__js(
+  js_arg_0 : @transfer.RemoteTransferStoreUseReply,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_store_use_reply_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferStoreUseCancellationReplyProjection")
+pub fn strategy_remote_transfer_store_use_cancellation_reply_projection__js(
+  js_arg_0 : @transfer.RemoteTransferStoreUseCancellationReply,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_store_use_cancellation_reply_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferDestinationReceiptProjection")
+pub fn strategy_remote_transfer_destination_receipt_projection__js(
+  js_arg_0 : @transfer.RemoteTransferDestinationReceipt,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_destination_receipt_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferStoreUseProjection")
+pub fn strategy_remote_transfer_store_use_projection__js(
+  js_arg_0 : @transfer.RemoteTransferStoreUse,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_store_use_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferStoreUseTransitionJournalKey")
+pub fn strategy_remote_transfer_store_use_transition_journal_key__js(
+  js_arg_0 : @transfer.RemoteTransferStoreUseTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_store_use_transition_journal_key(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferStoreUseRecordProjection")
+pub fn strategy_remote_transfer_store_use_record_projection__js(
+  js_arg_0 : @transfer.RemoteTransferStoreUseRecord,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_store_use_record_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferProjection")
+pub fn strategy_remote_transfer_projection__js(
+  js_arg_0 : @transfer.RemoteTransferRequest,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_projection(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferJournalKey")
+pub fn strategy_remote_transfer_journal_key__js(
+  js_arg_0 : @transfer.RemoteTransferRequest,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_journal_key(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferChunkCids")
+pub fn strategy_remote_transfer_chunk_cids__js(
+  js_arg_0 : @transfer.RemoteTransferRequest,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_chunk_cids(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferChunkByteLengths")
+pub fn strategy_remote_transfer_chunk_byte_lengths__js(
+  js_arg_0 : @transfer.RemoteTransferRequest,
+) -> FixedArray[Int64] {
+  let js_boundary_export_result = strategy_remote_transfer_chunk_byte_lengths(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferChunkRowCounts")
+pub fn strategy_remote_transfer_chunk_row_counts__js(
+  js_arg_0 : @transfer.RemoteTransferRequest,
+) -> FixedArray[Int32] {
+  let js_boundary_export_result = strategy_remote_transfer_chunk_row_counts(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferTransitionJournalKey")
+pub fn strategy_remote_transfer_transition_journal_key__js(
+  js_arg_0 : @transfer.RemoteTransferTransition,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_remote_transfer_transition_journal_key(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferRecordProjection")
+pub fn strategy_remote_transfer_record_projection__js(
+  js_arg_0 : @transfer.RemoteTransferRecord,
+) -> FixedArray[Int32] {
+  let js_boundary_export_result = strategy_remote_transfer_record_projection(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("strategyRemoteTransferRecordRestore")
+pub fn strategy_remote_transfer_record_restore__js(
+  js_arg_0 : @transfer.RemoteTransferRequest,
+  js_arg_1 : FixedArray[Int32],
+) -> @transfer.RemoteTransferRecord raise NodeHostFailure {
+  let js_boundary_export_result = strategy_remote_transfer_record_restore(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectRecoveredPreviewKeys")
+pub fn strategy_effect_recovered_preview_keys__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : @effect.LogicalRequestScope,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+) -> FixedArray[FixedArray[@effect.EffectDispatchKey]] raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_recovered_preview_keys(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7,
+  )
+  let js_boundary_collection_0 = js_boundary_export_result
+  FixedArray::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+    FixedArray::from_array(js_boundary_collection_0[js_boundary_index_1][:])
+  })
+}
+
+///|
+#export_name("strategyEffectSetFrontier")
+pub fn strategy_effect_set_frontier__js(
+  js_arg_0 : FixedArray[String],
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : FixedArray[FixedArray[Int32]],
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+) -> @effect.EffectSetFrontier raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_set_frontier(
+    Array::from_fixed_array(js_arg_0),
+    Array::from_fixed_array(js_arg_1),
+    {
+      let js_boundary_collection_0 = js_arg_2
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectSetFrontierFromLedger")
+pub fn strategy_effect_set_frontier_from_ledger__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : FixedArray[FixedArray[@effect.LogicalRequestScope]],
+  js_arg_2 : FixedArray[FixedArray[@effect.LogicalItemLocator]],
+  js_arg_3 : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  js_arg_4 : FixedArray[FixedArray[@effect.EffectLedgerBasis]],
+  js_arg_5 : FixedArray[FixedArray[@effect.EffectLedgerEntry?]],
+  js_arg_6 : FixedArray[FixedArray[Bool]],
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> @effect.EffectSetFrontier raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_set_frontier_from_ledger(
+    js_arg_0,
+    {
+      let js_boundary_collection_0 = js_arg_1
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    {
+      let js_boundary_collection_2 = js_arg_2
+      Array::makei(js_boundary_collection_2.length(), js_boundary_index_3 => {
+        Array::from_fixed_array(js_boundary_collection_2[js_boundary_index_3])
+      })
+    },
+    {
+      let js_boundary_collection_4 = js_arg_3
+      Array::makei(js_boundary_collection_4.length(), js_boundary_index_5 => {
+        Array::from_fixed_array(js_boundary_collection_4[js_boundary_index_5])
+      })
+    },
+    {
+      let js_boundary_collection_6 = js_arg_4
+      Array::makei(js_boundary_collection_6.length(), js_boundary_index_7 => {
+        Array::from_fixed_array(js_boundary_collection_6[js_boundary_index_7])
+      })
+    },
+    {
+      let js_boundary_collection_8 = js_arg_5
+      Array::makei(js_boundary_collection_8.length(), js_boundary_index_9 => {
+        Array::from_fixed_array(js_boundary_collection_8[js_boundary_index_9])
+      })
+    },
+    {
+      let js_boundary_collection_10 = js_arg_6
+      Array::makei(js_boundary_collection_10.length(), js_boundary_index_11 => {
+        Array::from_fixed_array(js_boundary_collection_10[js_boundary_index_11])
+      })
+    },
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectSetFootprintConflictsCheck")
+pub fn strategy_effect_set_footprint_conflicts_check__js(
+  js_arg_0 : FixedArray[String],
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : FixedArray[String],
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : FixedArray[FixedArray[String]],
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> Bool raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_set_footprint_conflicts_check(
+    Array::from_fixed_array(js_arg_0),
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    {
+      let js_boundary_collection_0 = js_arg_6
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectPreviewFootprintConflictsCheck")
+pub fn strategy_effect_preview_footprint_conflicts_check__js(
+  js_arg_0 : String,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : FixedArray[Int32],
+  js_arg_3 : FixedArray[String],
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> Bool raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_preview_footprint_conflicts_check(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectPreviewRowIdentities")
+pub fn strategy_effect_preview_row_identities__js(
+  js_arg_0 : String,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+) -> FixedArray[FixedArray[String]] raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_preview_row_identities(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3,
+  )
+  let js_boundary_collection_0 = js_boundary_export_result
+  FixedArray::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+    FixedArray::from_array(js_boundary_collection_0[js_boundary_index_1][:])
+  })
+}
+
+///|
+#export_name("strategyEffectPreviewApplyIdentityAdmit")
+pub fn strategy_effect_preview_apply_identity_admit__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : @effect.LogicalRequestScope,
+  js_arg_4 : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+) -> String raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_preview_apply_identity_admit(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    {
+      let js_boundary_collection_0 = js_arg_4
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectPreviewApplyIdentity")
+pub fn strategy_effect_preview_apply_identity__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : @effect.LogicalRequestScope,
+  js_arg_4 : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+) -> @publication.EffectPreviewIdentity raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_preview_apply_identity(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    {
+      let js_boundary_collection_0 = js_arg_4
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectPreviewTargetGuardsCheck")
+pub fn strategy_effect_preview_target_guards_check__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> Bool raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_preview_target_guards_check(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectCollectionBatchAdmit")
+pub fn strategy_effect_collection_batch_admit__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : String,
+  js_arg_4 : @effect.LogicalRequestScope,
+  js_arg_5 : FixedArray[String],
+  js_arg_6 : FixedArray[@effect.LogicalItemLocator],
+  js_arg_7 : FixedArray[@effect.EffectDispatchKey],
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> Bool raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_collection_batch_admit(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    js_arg_8,
+    js_arg_9,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyEffectRecoveryBindings")
+pub fn strategy_effect_recovery_bindings__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : @effect.LogicalRequestScope,
+  js_arg_2 : String,
+  js_arg_3 : String,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+) -> FixedArray[FixedArray[@effect.EffectRecoveryBinding]] raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_recovery_bindings(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5,
+  )
+  let js_boundary_collection_0 = js_boundary_export_result
+  FixedArray::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+    FixedArray::from_array(js_boundary_collection_0[js_boundary_index_1][:])
+  })
+}
+
+///|
+#export_name("strategyEffectRecoverClaimsFromHeads")
+pub fn strategy_effect_recover_claims_from_heads__js(
+  js_arg_0 : FixedArray[FixedArray[@effect.EffectRecoveryBinding]],
+  js_arg_1 : FixedArray[FixedArray[@effect.EffectLedgerEntry?]],
+  js_arg_2 : Int32,
+) -> FixedArray[FixedArray[@effect.EffectRecoveredClaim]] raise NodeHostFailure {
+  let js_boundary_export_result = strategy_effect_recover_claims_from_heads(
+    {
+      let js_boundary_collection_0 = js_arg_0
+      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
+        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
+      })
+    },
+    {
+      let js_boundary_collection_2 = js_arg_1
+      Array::makei(js_boundary_collection_2.length(), js_boundary_index_3 => {
+        Array::from_fixed_array(js_boundary_collection_2[js_boundary_index_3])
+      })
+    },
+    js_arg_2,
+  )
+  let js_boundary_collection_4 = js_boundary_export_result
+  FixedArray::makei(js_boundary_collection_4.length(), js_boundary_index_5 => {
+    FixedArray::from_array(js_boundary_collection_4[js_boundary_index_5][:])
+  })
+}
+
+///|
+#export_name("strategyAdmitEffectSavedResponseEvidence")
+pub fn strategy_admit_effect_saved_response_evidence__js(
+  js_arg_0 : FixedArray[String],
+  js_arg_1 : String,
+  js_arg_2 : Bytes,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> @publication.EffectSavedResponseEvidence raise NodeHostFailure {
+  let js_boundary_export_result = strategy_admit_effect_saved_response_evidence(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyIssueEffectRowReceiptTerminalEntry")
+pub fn strategy_issue_effect_row_receipt_terminal_entry__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : @effect.LogicalRequestScope,
+  js_arg_4 : @effect.LogicalItemLocator,
+  js_arg_5 : @effect.EffectDispatchKey,
+  js_arg_6 : String,
+  js_arg_7 : @effect.EffectLedgerEntry,
+  js_arg_8 : FixedArray[@effect.EffectLedgerEntry],
+  js_arg_9 : String,
+  js_arg_10 : String,
+  js_arg_11 : Bytes,
+  js_arg_12 : Int32,
+  js_arg_13 : String,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+  js_arg_17 : Int32,
+) -> @effect.EffectLedgerEntry raise NodeHostFailure {
+  let js_boundary_export_result = strategy_issue_effect_row_receipt_terminal_entry(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    Array::from_fixed_array(js_arg_8),
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyIssueEffectRowReceiptTerminalEntryFromResponse")
+pub fn strategy_issue_effect_row_receipt_terminal_entry_from_response__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : @effect.LogicalRequestScope,
+  js_arg_4 : @effect.LogicalItemLocator,
+  js_arg_5 : @effect.EffectDispatchKey,
+  js_arg_6 : String,
+  js_arg_7 : @effect.EffectLedgerEntry,
+  js_arg_8 : FixedArray[@effect.EffectLedgerEntry],
+  js_arg_9 : String,
+  js_arg_10 : @publication.EffectSavedResponseEvidence,
+  js_arg_11 : String,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+) -> @effect.EffectLedgerEntry raise NodeHostFailure {
+  let js_boundary_export_result = strategy_issue_effect_row_receipt_terminal_entry_from_response(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    Array::from_fixed_array(js_arg_8),
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyCheckEffectMemberReceiptRowPartitionEvidence")
+pub fn strategy_check_effect_member_receipt_row_partition_evidence__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : Int32,
+  js_arg_2 : FixedArray[@effect.LogicalRequestScope],
+  js_arg_3 : FixedArray[@effect.LogicalItemLocator],
+  js_arg_4 : FixedArray[@effect.EffectDispatchKey],
+  js_arg_5 : FixedArray[@effect.EffectLedgerBasis],
+  js_arg_6 : FixedArray[@effect.EffectLedgerEntry?],
+  js_arg_7 : FixedArray[Bool],
+  js_arg_8 : FixedArray[String?],
+  js_arg_9 : String,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+) -> Bool raise NodeHostFailure {
+  let js_boundary_export_result = strategy_check_effect_member_receipt_row_partition_evidence(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyIssueEffectMemberReceiptFromRowPartition")
+pub fn strategy_issue_effect_member_receipt_from_row_partition__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : Int32,
+  js_arg_2 : FixedArray[@effect.LogicalRequestScope],
+  js_arg_3 : FixedArray[@effect.LogicalItemLocator],
+  js_arg_4 : FixedArray[@effect.EffectDispatchKey],
+  js_arg_5 : FixedArray[@effect.EffectLedgerBasis],
+  js_arg_6 : FixedArray[@effect.EffectLedgerEntry?],
+  js_arg_7 : FixedArray[Bool],
+  js_arg_8 : FixedArray[String?],
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+) -> @publication.PublicationContract raise NodeHostFailure {
+  let js_boundary_export_result = strategy_issue_effect_member_receipt_from_row_partition(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyCheckEffectMemberReceiptRowPartitionEvidenceFunded")
+pub fn strategy_check_effect_member_receipt_row_partition_evidence_funded__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : Int32,
+  js_arg_2 : FixedArray[@effect.LogicalRequestScope],
+  js_arg_3 : FixedArray[@effect.LogicalItemLocator],
+  js_arg_4 : FixedArray[@effect.EffectDispatchKey],
+  js_arg_5 : FixedArray[@effect.EffectLedgerBasis],
+  js_arg_6 : FixedArray[@effect.EffectLedgerEntry?],
+  js_arg_7 : FixedArray[Bool],
+  js_arg_8 : FixedArray[String?],
+  js_arg_9 : String,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+) -> Bool raise NodeHostFailure {
+  let js_boundary_export_result = strategy_check_effect_member_receipt_row_partition_evidence_funded(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("strategyIssueEffectMemberReceiptFromRowPartitionFunded")
+pub fn strategy_issue_effect_member_receipt_from_row_partition_funded__js(
+  js_arg_0 : @publication.EffectPreviewIdentity,
+  js_arg_1 : Int32,
+  js_arg_2 : FixedArray[@effect.LogicalRequestScope],
+  js_arg_3 : FixedArray[@effect.LogicalItemLocator],
+  js_arg_4 : FixedArray[@effect.EffectDispatchKey],
+  js_arg_5 : FixedArray[@effect.EffectLedgerBasis],
+  js_arg_6 : FixedArray[@effect.EffectLedgerEntry?],
+  js_arg_7 : FixedArray[Bool],
+  js_arg_8 : FixedArray[String?],
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+) -> @publication.PublicationContract raise NodeHostFailure {
+  let js_boundary_export_result = strategy_issue_effect_member_receipt_from_row_partition_funded(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    Array::from_fixed_array(js_arg_3),
+    Array::from_fixed_array(js_arg_4),
+    Array::from_fixed_array(js_arg_5),
+    Array::from_fixed_array(js_arg_6),
+    Array::from_fixed_array(js_arg_7),
+    Array::from_fixed_array(js_arg_8),
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+  )
+  js_boundary_export_result
+}
+
+///|
 #export_name("strategyModule_local_Registration")
 pub fn local_registration(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
@@ -10582,7 +12904,6 @@ pub fn local_dispatch(
 }
 
 ///|
-#export_name("strategyModule_local_ManagedDispatch")
 pub fn local_managed_dispatch(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   completed : Array[@execution.ManagedCompletedOutput[Int32]],
@@ -10609,6 +12930,20 @@ pub fn local_managed_dispatch(
     Err(MissingImplementation) => raise InvalidCommand
     Err(Implementation(issue)) => raise Execution(issue)
   }
+}
+
+///|
+#export_name("strategyModule_local_ManagedDispatch")
+pub fn local_managed_dispatch__js(
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  completed : FixedArray[@execution.ManagedCompletedOutput[Int32]],
+  output_file_bytes : Int64,
+) -> @binding15.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure {
+  local_managed_dispatch(
+    setup,
+    Array::from_fixed_array(completed),
+    output_file_bytes,
+  )
 }
 
 ///|

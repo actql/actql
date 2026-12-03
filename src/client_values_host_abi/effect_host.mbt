@@ -368,7 +368,6 @@ pub fn client_values_host_restored_effect_definition(
 }
 
 ///|
-
 pub fn client_values_host_restored_effect_request(
   restored : @host.ClientEffectRunMaterials,
 ) -> Array[@host.ClientRequestIdentity] {
@@ -392,7 +391,11 @@ pub fn client_values_host_effect_start_current(
 
 ///|
 #export_name("clientValuesHostRestoredEffectRequest")
-pub fn client_values_host_restored_effect_request__js(js_arg_0 : @host.ClientEffectRunMaterials) -> FixedArray[@host.ClientRequestIdentity] {
-  let js_boundary_export_result = client_values_host_restored_effect_request(js_arg_0)
+pub fn client_values_host_restored_effect_request__js(
+  js_arg_0 : @host.ClientEffectRunMaterials,
+) -> FixedArray[@host.ClientRequestIdentity] {
+  let js_boundary_export_result = client_values_host_restored_effect_request(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }

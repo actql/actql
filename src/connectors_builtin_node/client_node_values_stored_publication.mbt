@@ -419,7 +419,6 @@ fn observe_node_values_stored_publication(
 ///|
 /// Select metadata for the existing Manifest grant path inside the same
 /// committed AQLP read. No payload is opened and no grant is issued here.
-
 pub fn client_read_node_values_result_description_originals(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
@@ -534,13 +533,49 @@ pub fn client_authorize_node_values_installed_result(
 
 ///|
 #export_name("clientReadNodeValuesResultDescriptionOriginals")
-pub fn client_read_node_values_result_description_originals__js(js_arg_0 : @publication.PublicationCommitPreparation, js_arg_1 : @publication.PublicationCommitReadView, js_arg_2 : String, js_arg_3 : Int32, js_arg_4 : ClientNodeSubmissionPhysicalRead, js_arg_5 : () -> Bool) -> Result[(@publication.PublicationContract, @publication.PublicationContract, @publication.PublicationContract, FixedArray[@publication.PublicationContract], @publication.PublicationContract, String), ClientNodeValuesStoredPublicationIssue] {
-  let js_boundary_export_result = client_read_node_values_result_description_originals(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5)
+pub fn client_read_node_values_result_description_originals__js(
+  js_arg_0 : @publication.PublicationCommitPreparation,
+  js_arg_1 : @publication.PublicationCommitReadView,
+  js_arg_2 : String,
+  js_arg_3 : Int32,
+  js_arg_4 : ClientNodeSubmissionPhysicalRead,
+  js_arg_5 : () -> Bool,
+) -> Result[
+  (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    FixedArray[@publication.PublicationContract],
+    @publication.PublicationContract,
+    String,
+  ),
+  ClientNodeValuesStoredPublicationIssue,
+] {
+  let js_boundary_export_result = client_read_node_values_result_description_originals(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok({
-      let (js_boundary_field_2, js_boundary_field_3, js_boundary_field_4, js_boundary_field_5, js_boundary_field_6, js_boundary_field_7) = js_boundary_success_0
-      (js_boundary_field_2, js_boundary_field_3, js_boundary_field_4, FixedArray::from_array(js_boundary_field_5[:]), js_boundary_field_6, js_boundary_field_7)
-    })
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let (
+            js_boundary_field_2,
+            js_boundary_field_3,
+            js_boundary_field_4,
+            js_boundary_field_5,
+            js_boundary_field_6,
+            js_boundary_field_7,
+          ) = js_boundary_success_0
+          (
+            js_boundary_field_2,
+            js_boundary_field_3,
+            js_boundary_field_4,
+            FixedArray::from_array(js_boundary_field_5[:]),
+            js_boundary_field_6,
+            js_boundary_field_7,
+          )
+        },
+      )
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }

@@ -15,7 +15,6 @@ pub fn notion_database_read_snapshot_relation_specification(
 }
 
 ///|
-
 pub fn notion_database_read_snapshots_relation_specification(
   resources : Array[String],
   snapshots : Array[@catalog.NotionDatabaseReadSnapshot],
@@ -50,7 +49,23 @@ pub fn notion_database_read_snapshots_relation_specification(
 
 ///|
 #export_name("notionDatabaseReadSnapshotsRelationSpecification")
-pub fn notion_database_read_snapshots_relation_specification__js(js_arg_0 : FixedArray[String], js_arg_1 : FixedArray[@catalog.NotionDatabaseReadSnapshot], js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32) -> Result[String, @catalog.NotionReadSnapshotIssue] {
-  let js_boundary_export_result = notion_database_read_snapshots_relation_specification(Array::from_fixed_array(js_arg_0), Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6)
+pub fn notion_database_read_snapshots_relation_specification__js(
+  js_arg_0 : FixedArray[String],
+  js_arg_1 : FixedArray[@catalog.NotionDatabaseReadSnapshot],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> Result[String, @catalog.NotionReadSnapshotIssue] {
+  let js_boundary_export_result = notion_database_read_snapshots_relation_specification(
+    Array::from_fixed_array(js_arg_0),
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+  )
   js_boundary_export_result
 }

@@ -122,7 +122,6 @@ pub fn client_program_effect_bind_host_verified_request_value_policy(
 }
 
 ///|
-
 pub fn client_program_check_environment_with_request_value_policies(
   value : @program_check.CheckEnvironment,
   evidence : Array[@program_check.HostRequestValuePolicyEvidence],
@@ -134,21 +133,35 @@ pub fn client_program_check_environment_with_request_value_policies(
 
 ///|
 #export_name("clientProgramRequestValuePolicySubjects")
-pub fn client_program_request_value_policy_subjects__js(js_arg_0 : @publication_host.PreparedClientProgram) -> FixedArray[String] raise @program_check.UnitBuildFailure {
-  let js_boundary_export_result = client_program_request_value_policy_subjects(js_arg_0)
+pub fn client_program_request_value_policy_subjects__js(
+  js_arg_0 : @publication_host.PreparedClientProgram,
+) -> FixedArray[String] raise @program_check.UnitBuildFailure {
+  let js_boundary_export_result = client_program_request_value_policy_subjects(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("clientProgramEffectRequestValuePolicySubjects")
-pub fn client_program_effect_request_value_policy_subjects__js(js_arg_0 : @publication_host.PreparedClientEffectComputation) -> FixedArray[String] raise @program_check.UnitBuildFailure {
-  let js_boundary_export_result = client_program_effect_request_value_policy_subjects(js_arg_0)
+pub fn client_program_effect_request_value_policy_subjects__js(
+  js_arg_0 : @publication_host.PreparedClientEffectComputation,
+) -> FixedArray[String] raise @program_check.UnitBuildFailure {
+  let js_boundary_export_result = client_program_effect_request_value_policy_subjects(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("clientProgramCheckEnvironmentWithRequestValuePolicies")
-pub fn client_program_check_environment_with_request_value_policies__js(js_arg_0 : @program_check.CheckEnvironment, js_arg_1 : FixedArray[@program_check.HostRequestValuePolicyEvidence]) -> @program_check.CheckEnvironment {
-  let js_boundary_export_result = client_program_check_environment_with_request_value_policies(js_arg_0, Array::from_fixed_array(js_arg_1))
+pub fn client_program_check_environment_with_request_value_policies__js(
+  js_arg_0 : @program_check.CheckEnvironment,
+  js_arg_1 : FixedArray[@program_check.HostRequestValuePolicyEvidence],
+) -> @program_check.CheckEnvironment {
+  let js_boundary_export_result = client_program_check_environment_with_request_value_policies(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
   js_boundary_export_result
 }

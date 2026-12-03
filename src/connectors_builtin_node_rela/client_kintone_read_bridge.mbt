@@ -72,7 +72,6 @@ pub fn client_program_kintone_project_form(
 }
 
 ///|
-#export_name("clientProgramKintoneDeclareRecords")
 pub fn client_program_kintone_declare_records(
   catalog : @kintone_catalog.FormFieldCatalog,
   settings : @kintone_catalog.AppNumberSettings?,
@@ -124,7 +123,6 @@ pub fn client_program_kintone_read_app(
 }
 
 ///|
-#export_name("clientProgramKintoneReadFields")
 pub fn client_program_kintone_read_fields(
   read : @kintone_host.PreparedRecordRead,
 ) -> Array[String] {
@@ -172,7 +170,6 @@ pub fn client_program_kintone_accept_read_page(
 }
 
 ///|
-#export_name("clientProgramKintoneReadPageIds")
 pub fn client_program_kintone_read_page_ids(
   read : @kintone_host.RecordRead,
 ) -> Result[Array[String], @kintone_host.RecordReadIssue] {
@@ -197,7 +194,6 @@ pub fn client_program_kintone_form_request_body(
 }
 
 ///|
-#export_name("clientProgramKintonePageRequestBody")
 pub fn client_program_kintone_page_request_body(
   prepared : @kintone_host.PreparedRecordRead,
   cursor : Array[String],
@@ -214,7 +210,6 @@ pub fn client_program_kintone_page_request_body(
 }
 
 ///|
-#export_name("clientProgramKintonePageNextCursor")
 pub fn client_program_kintone_page_next_cursor(
   read : @kintone_host.RecordRead,
   prior : Array[String],
@@ -312,7 +307,6 @@ pub fn client_program_kintone_managed_recheck_form(
 }
 
 ///|
-#export_name("clientProgramKintoneManagedProjectPage")
 pub fn client_program_kintone_managed_project_page(
   read : @kintone_host.ManagedRecordRead,
   body : Bytes,
@@ -321,7 +315,6 @@ pub fn client_program_kintone_managed_project_page(
 }
 
 ///|
-#export_name("clientProgramKintoneManagedColumns")
 pub fn client_program_kintone_managed_columns(
   read : @kintone_host.ManagedRecordRead,
 ) -> Array[String] {
@@ -380,7 +373,6 @@ pub fn client_program_kintone_adopt_managed_borrow(
 ///|
 /// Complete selected native reader base. No body parser is admitted here:
 /// each actual charged response adds its original native producer inventory.
-#export_name("clientProgramKintoneManagedSourceReaderCapacity")
 pub fn client_program_kintone_managed_source_reader_capacity(
   limits : Array[Int32],
   secret_bytes : Int32,
@@ -599,4 +591,157 @@ pub fn client_program_kintone_metadata_identity_capacity(
   // Conservative constructor overlap stays with the initializer until its
   // original retirement; no intermediate JS collection earns cleanup credit.
   @execution.add_execution_capacity(base, identity)
+}
+
+///|
+#export_name("clientProgramKintoneDeclareRecords")
+pub fn client_program_kintone_declare_records__js(
+  js_arg_0 : @kintone_catalog.FormFieldCatalog,
+  js_arg_1 : @kintone_catalog.AppNumberSettings?,
+  js_arg_2 : FixedArray[String],
+  js_arg_3 : String,
+  js_arg_4 : String,
+  js_arg_5 : String,
+  js_arg_6 : @kintone_catalog.RecordValueLimits,
+  js_arg_7 : @client_row_source_host.RowDeclarationLimits,
+) -> Result[@kintone_host.RecordDeclaration, @kintone_host.RecordReadIssue] {
+  let js_boundary_export_result = client_program_kintone_declare_records(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramKintoneReadFields")
+pub fn client_program_kintone_read_fields__js(
+  js_arg_0 : @kintone_host.PreparedRecordRead,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_kintone_read_fields(js_arg_0)
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramKintoneReadPageIds")
+pub fn client_program_kintone_read_page_ids__js(
+  js_arg_0 : @kintone_host.RecordRead,
+) -> Result[FixedArray[String], @kintone_host.RecordReadIssue] {
+  let js_boundary_export_result = client_program_kintone_read_page_ids(js_arg_0)
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramKintonePageRequestBody")
+pub fn client_program_kintone_page_request_body__js(
+  js_arg_0 : @kintone_host.PreparedRecordRead,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+) -> Result[String, @kintone_host.RecordReadIssue] {
+  let js_boundary_export_result = client_program_kintone_page_request_body(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramKintonePageNextCursor")
+pub fn client_program_kintone_page_next_cursor__js(
+  js_arg_0 : @kintone_host.RecordRead,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : Int32,
+) -> Result[FixedArray[String], @kintone_host.RecordReadIssue] {
+  let js_boundary_export_result = client_program_kintone_page_next_cursor(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramKintoneManagedProjectPage")
+pub fn client_program_kintone_managed_project_page__js(
+  js_arg_0 : @kintone_host.ManagedRecordRead,
+  js_arg_1 : Bytes,
+) -> Result[
+  FixedArray[FixedArray[@admitted.CheckedValue]],
+  @kintone_host.RecordReadIssue,
+] {
+  let js_boundary_export_result = client_program_kintone_managed_project_page(
+    js_arg_0, js_arg_1,
+  )
+  match js_boundary_export_result {
+    Ok(js_boundary_success_0) =>
+      Ok(
+        {
+          let js_boundary_collection_2 = js_boundary_success_0
+          FixedArray::makei(js_boundary_collection_2.length(), js_boundary_index_3 => {
+            FixedArray::from_array(
+              js_boundary_collection_2[js_boundary_index_3][:],
+            )
+          })
+        },
+      )
+    Err(js_boundary_error_1) => Err(js_boundary_error_1)
+  }
+}
+
+///|
+#export_name("clientProgramKintoneManagedColumns")
+pub fn client_program_kintone_managed_columns__js(
+  js_arg_0 : @kintone_host.ManagedRecordRead,
+) -> FixedArray[String] {
+  let js_boundary_export_result = client_program_kintone_managed_columns(
+    js_arg_0,
+  )
+  FixedArray::from_array(js_boundary_export_result[:])
+}
+
+///|
+#export_name("clientProgramKintoneManagedSourceReaderCapacity")
+pub fn client_program_kintone_managed_source_reader_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : @kintone_host.RecordDeclaration,
+  js_arg_3 : @kintone_catalog.RecordPageLimits,
+  js_arg_4 : @kintone_catalog.RecordValueLimits,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : String,
+  js_arg_9 : String,
+  js_arg_10 : String,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_kintone_managed_source_reader_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
+  js_boundary_export_result
 }

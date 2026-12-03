@@ -9,7 +9,6 @@ pub type ClientCheckSourceSelectorRange = @local_preparation.ClientCheckSourceSe
 pub type ClientCheckSourceSelectorNamespace = @local_preparation.ClientCheckSourceSelectorNamespace
 
 ///|
-
 pub fn client_program_check_source_selector_range(
   environment : @program_check.CheckEnvironment,
   registrations : Array[@program_check.CheckEnvironment],
@@ -34,7 +33,6 @@ pub fn client_program_check_source_selector_namespace(
 }
 
 ///|
-
 pub fn client_program_check_prepared_source_selector_range(
   environment : @program_check.CheckEnvironment,
   prepared : @source_publication.PreparedPublishedQueryEnvironment,
@@ -47,14 +45,28 @@ pub fn client_program_check_prepared_source_selector_range(
 
 ///|
 #export_name("clientProgramCheckSourceSelectorRange")
-pub fn client_program_check_source_selector_range__js(js_arg_0 : @program_check.CheckEnvironment, js_arg_1 : FixedArray[@program_check.CheckEnvironment]) -> ClientCheckSourceSelectorRange? {
-  let js_boundary_export_result = client_program_check_source_selector_range(js_arg_0, Array::from_fixed_array(js_arg_1))
+pub fn client_program_check_source_selector_range__js(
+  js_arg_0 : @program_check.CheckEnvironment,
+  js_arg_1 : FixedArray[@program_check.CheckEnvironment],
+) -> ClientCheckSourceSelectorRange? {
+  let js_boundary_export_result = client_program_check_source_selector_range(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("clientProgramCheckPreparedSourceSelectorRange")
-pub fn client_program_check_prepared_source_selector_range__js(js_arg_0 : @program_check.CheckEnvironment, js_arg_1 : @source_publication.PreparedPublishedQueryEnvironment, js_arg_2 : FixedArray[@program_check.CheckEnvironment]) -> ClientCheckSourceSelectorRange? {
-  let js_boundary_export_result = client_program_check_prepared_source_selector_range(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2))
+pub fn client_program_check_prepared_source_selector_range__js(
+  js_arg_0 : @program_check.CheckEnvironment,
+  js_arg_1 : @source_publication.PreparedPublishedQueryEnvironment,
+  js_arg_2 : FixedArray[@program_check.CheckEnvironment],
+) -> ClientCheckSourceSelectorRange? {
+  let js_boundary_export_result = client_program_check_prepared_source_selector_range(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+  )
   js_boundary_export_result
 }

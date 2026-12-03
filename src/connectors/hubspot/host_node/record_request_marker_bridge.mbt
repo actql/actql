@@ -32,7 +32,6 @@ pub fn hubspot_prepare_record_request_marker(
 }
 
 ///|
-
 pub fn hubspot_prepare_marked_record_batch(
   catalog : @catalog.PropertyCatalog,
   kind : Int32,
@@ -69,7 +68,6 @@ pub fn hubspot_prepare_marked_record_batch(
 }
 
 ///|
-
 pub fn hubspot_record_batch_marker_fields(
   request : @catalog.RecordBatchRequest,
 ) -> Array[String]? {
@@ -105,17 +103,44 @@ pub fn hubspot_record_batch_input_target_json(
 
 ///|
 #export_name("hubspotPrepareMarkedRecordBatch")
-pub fn hubspot_prepare_marked_record_batch__js(js_arg_0 : @catalog.PropertyCatalog, js_arg_1 : Int32, js_arg_2 : String, js_arg_3 : FixedArray[@catalog.RecordWriteInput], js_arg_4 : @catalog.RecordRequestMarker, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32) -> Result[@catalog.RecordBatchRequest, @catalog.RecordRequestIssue] {
-  let js_boundary_export_result = hubspot_prepare_marked_record_batch(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10)
+pub fn hubspot_prepare_marked_record_batch__js(
+  js_arg_0 : @catalog.PropertyCatalog,
+  js_arg_1 : Int32,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[@catalog.RecordWriteInput],
+  js_arg_4 : @catalog.RecordRequestMarker,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+) -> Result[@catalog.RecordBatchRequest, @catalog.RecordRequestIssue] {
+  let js_boundary_export_result = hubspot_prepare_marked_record_batch(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("hubspotRecordBatchMarkerFields")
-pub fn hubspot_record_batch_marker_fields__js(js_arg_0 : @catalog.RecordBatchRequest) -> FixedArray[String]? {
+pub fn hubspot_record_batch_marker_fields__js(
+  js_arg_0 : @catalog.RecordBatchRequest,
+) -> FixedArray[String]? {
   let js_boundary_export_result = hubspot_record_batch_marker_fields(js_arg_0)
   match js_boundary_export_result {
-    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
     None => None
   }
 }

@@ -314,9 +314,13 @@ pub fn client_serialization_generation_recovery_bindings(
   store_authority_cid : String,
 ) -> Array[(String, String, String, String)]? {
   client_serialization_generation_recovery_bindings_with(
-    generation, run, store_authority_cid,
+    generation,
+    run,
+    store_authority_cid,
     (input, evidence, generation) => {
-      let bindings : Array[(String, String, String, String)] = [input, evidence, generation]
+      let bindings : Array[(String, String, String, String)] = [
+        input, evidence, generation,
+      ]
       bindings
     },
   )
@@ -329,9 +333,13 @@ pub fn client_serialization_generation_recovery_bindings_fixed(
   store_authority_cid : String,
 ) -> FixedArray[(String, String, String, String)]? {
   client_serialization_generation_recovery_bindings_with(
-    generation, run, store_authority_cid,
+    generation,
+    run,
+    store_authority_cid,
     (input, evidence, generation) => {
-      let bindings : FixedArray[(String, String, String, String)] = [input, evidence, generation]
+      let bindings : FixedArray[(String, String, String, String)] = [
+        input, evidence, generation,
+      ]
       bindings
     },
   )
@@ -361,14 +369,29 @@ fn[Bindings] client_serialization_generation_recovery_bindings_with(
     return None
   }
   guard client_serialization_recovery_binding(
-      generation.definition, store_authority_cid, node_id, "content_input_artifact", input,
-    ) is Some(input_binding) &&
+      generation.definition,
+      store_authority_cid,
+      node_id,
+      "content_input_artifact",
+      input,
+    )
+    is Some(input_binding) &&
     client_serialization_recovery_binding(
-      generation.definition, store_authority_cid, node_id, "content_evidence", derivation,
-    ) is Some(evidence_binding) &&
+      generation.definition,
+      store_authority_cid,
+      node_id,
+      "content_evidence",
+      derivation,
+    )
+    is Some(evidence_binding) &&
     client_serialization_recovery_binding(
-      generation.definition, store_authority_cid, node_id, "content_generation", evidence,
-    ) is Some(generation_binding) else {
+      generation.definition,
+      store_authority_cid,
+      node_id,
+      "content_generation",
+      evidence,
+    )
+    is Some(generation_binding) else {
     return None
   }
   Some(select(input_binding, evidence_binding, generation_binding))
@@ -384,13 +407,16 @@ fn client_serialization_recovery_binding(
 ) -> (String, String, String, String)? {
   guard @publication.content_generation_private_holding_cid(
       definition, store_authority_cid, node_id, name,
-    ) is Some(holding_cid) else {
+    )
+    is Some(holding_cid) else {
     return None
   }
-  Some((
-    name,
-    @publication.run_evidence_value_identity(value),
-    @publication.run_evidence_value_json(value),
-    holding_cid,
-  ))
+  Some(
+    (
+      name,
+      @publication.run_evidence_value_identity(value),
+      @publication.run_evidence_value_json(value),
+      holding_cid,
+    ),
+  )
 }

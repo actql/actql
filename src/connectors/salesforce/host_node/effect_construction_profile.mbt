@@ -1,7 +1,6 @@
 ///|
 /// Closed installing-code arguments. The returned original Option and tuples
 /// go unchanged to Core's existing described-record recipe composer.
-
 pub fn salesforce_effect_construction_profile(
   body_bytes : Int32,
   body_nodes : Int32,
@@ -66,7 +65,6 @@ pub fn salesforce_effect_construction_profile(
 }
 
 ///|
-
 pub fn salesforce_effect_capture_construction_profile(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -128,7 +126,6 @@ pub fn salesforce_effect_capture_construction_profile(
 }
 
 ///|
-
 pub fn salesforce_effect_input_capture_construction_profile(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -192,7 +189,6 @@ pub fn salesforce_effect_input_capture_construction_profile(
 }
 
 ///|
-
 pub fn salesforce_effect_recovery_input_construction_profile(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -276,7 +272,6 @@ pub fn salesforce_effect_recovery_input_construction_profile(
 }
 
 ///|
-
 pub fn salesforce_effect_metadata_input_construction_profile(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -310,7 +305,6 @@ pub fn salesforce_effect_metadata_input_construction_profile(
 }
 
 ///|
-
 pub fn salesforce_effect_target_input_construction_profile(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -336,7 +330,6 @@ pub fn salesforce_effect_target_input_construction_profile(
 /// The same already-owned response supplies only next-constructor geometry.
 /// The original staged metadata extent backs this decode/preflight beforehand;
 /// unchanged parser, field and policy limits remain the later consumer's job.
-
 pub fn salesforce_effect_current_metadata_construction_profile(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
@@ -376,88 +369,363 @@ pub fn salesforce_effect_current_metadata_construction_profile(
 
 ///|
 #export_name("salesforceEffectConstructionProfile")
-pub fn salesforce_effect_construction_profile__js(js_arg_0 : Int32, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32, js_arg_17 : Int32, js_arg_18 : Int32, js_arg_19 : Int32, js_arg_20 : Int32, js_arg_21 : Int32, js_arg_22 : Int32, js_arg_23 : Int32) -> FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]? {
-  let js_boundary_export_result = salesforce_effect_construction_profile(js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19, js_arg_20, js_arg_21, js_arg_22, js_arg_23)
+pub fn salesforce_effect_construction_profile__js(
+  js_arg_0 : Int32,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+  js_arg_17 : Int32,
+  js_arg_18 : Int32,
+  js_arg_19 : Int32,
+  js_arg_20 : Int32,
+  js_arg_21 : Int32,
+  js_arg_22 : Int32,
+  js_arg_23 : Int32,
+) -> FixedArray[
+  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+]? {
+  let js_boundary_export_result = salesforce_effect_construction_profile(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7,
+    js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15,
+    js_arg_16, js_arg_17, js_arg_18, js_arg_19, js_arg_20, js_arg_21, js_arg_22,
+    js_arg_23,
+  )
   match js_boundary_export_result {
-    Some(js_boundary_present_0) => Some(FixedArray::from_array(js_boundary_present_0[:]))
+    Some(js_boundary_present_0) =>
+      Some(FixedArray::from_array(js_boundary_present_0[:]))
     None => None
   }
 }
 
 ///|
 #export_name("salesforceEffectCaptureConstructionProfile")
-pub fn salesforce_effect_capture_construction_profile__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32, js_arg_17 : Int32, js_arg_18 : Int32, js_arg_19 : Int32, js_arg_20 : Int32, js_arg_21 : Int32, js_arg_22 : Int32) -> FixedArray[@execution.ExecutionCapacity]? {
-  let js_boundary_export_result = salesforce_effect_capture_construction_profile(match js_arg_0 {
-    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
-    None => None
-  }, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19, js_arg_20, js_arg_21, js_arg_22)
+pub fn salesforce_effect_capture_construction_profile__js(
+  js_arg_0 : FixedArray[
+    (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  ]?,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+  js_arg_17 : Int32,
+  js_arg_18 : Int32,
+  js_arg_19 : Int32,
+  js_arg_20 : Int32,
+  js_arg_21 : Int32,
+  js_arg_22 : Int32,
+) -> FixedArray[@execution.ExecutionCapacity]? {
+  let js_boundary_export_result = salesforce_effect_capture_construction_profile(
+    match js_arg_0 {
+      Some(js_boundary_present_0) =>
+        Some(Array::from_fixed_array(js_boundary_present_0))
+      None => None
+    },
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+    js_arg_18,
+    js_arg_19,
+    js_arg_20,
+    js_arg_21,
+    js_arg_22,
+  )
   match js_boundary_export_result {
-    Some(js_boundary_present_1) => Some(FixedArray::from_array(js_boundary_present_1[:]))
+    Some(js_boundary_present_1) =>
+      Some(FixedArray::from_array(js_boundary_present_1[:]))
     None => None
   }
 }
 
 ///|
 #export_name("salesforceEffectInputCaptureConstructionProfile")
-pub fn salesforce_effect_input_capture_construction_profile__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32, js_arg_17 : Int32, js_arg_18 : Int32, js_arg_19 : Int32, js_arg_20 : Int32, js_arg_21 : Int32, js_arg_22 : Int32, js_arg_23 : Int32) -> FixedArray[@execution.ExecutionCapacity]? {
-  let js_boundary_export_result = salesforce_effect_input_capture_construction_profile(match js_arg_0 {
-    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
-    None => None
-  }, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19, js_arg_20, js_arg_21, js_arg_22, js_arg_23)
+pub fn salesforce_effect_input_capture_construction_profile__js(
+  js_arg_0 : FixedArray[
+    (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  ]?,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+  js_arg_17 : Int32,
+  js_arg_18 : Int32,
+  js_arg_19 : Int32,
+  js_arg_20 : Int32,
+  js_arg_21 : Int32,
+  js_arg_22 : Int32,
+  js_arg_23 : Int32,
+) -> FixedArray[@execution.ExecutionCapacity]? {
+  let js_boundary_export_result = salesforce_effect_input_capture_construction_profile(
+    match js_arg_0 {
+      Some(js_boundary_present_0) =>
+        Some(Array::from_fixed_array(js_boundary_present_0))
+      None => None
+    },
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+    js_arg_18,
+    js_arg_19,
+    js_arg_20,
+    js_arg_21,
+    js_arg_22,
+    js_arg_23,
+  )
   match js_boundary_export_result {
-    Some(js_boundary_present_1) => Some(FixedArray::from_array(js_boundary_present_1[:]))
+    Some(js_boundary_present_1) =>
+      Some(FixedArray::from_array(js_boundary_present_1[:]))
     None => None
   }
 }
 
 ///|
 #export_name("salesforceEffectRecoveryInputConstructionProfile")
-pub fn salesforce_effect_recovery_input_construction_profile__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32, js_arg_11 : Int32, js_arg_12 : Int32, js_arg_13 : Int32, js_arg_14 : Int32, js_arg_15 : Int32, js_arg_16 : Int32, js_arg_17 : Int32, js_arg_18 : Int32, js_arg_19 : Int32, js_arg_20 : Int32, js_arg_21 : Int32, js_arg_22 : Int32, js_arg_23 : Int32, js_arg_24 : Int32, js_arg_25 : Bytes) -> FixedArray[@execution.ExecutionCapacity]? {
-  let js_boundary_export_result = salesforce_effect_recovery_input_construction_profile(match js_arg_0 {
-    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
-    None => None
-  }, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10, js_arg_11, js_arg_12, js_arg_13, js_arg_14, js_arg_15, js_arg_16, js_arg_17, js_arg_18, js_arg_19, js_arg_20, js_arg_21, js_arg_22, js_arg_23, js_arg_24, js_arg_25)
+pub fn salesforce_effect_recovery_input_construction_profile__js(
+  js_arg_0 : FixedArray[
+    (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  ]?,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+  js_arg_11 : Int32,
+  js_arg_12 : Int32,
+  js_arg_13 : Int32,
+  js_arg_14 : Int32,
+  js_arg_15 : Int32,
+  js_arg_16 : Int32,
+  js_arg_17 : Int32,
+  js_arg_18 : Int32,
+  js_arg_19 : Int32,
+  js_arg_20 : Int32,
+  js_arg_21 : Int32,
+  js_arg_22 : Int32,
+  js_arg_23 : Int32,
+  js_arg_24 : Int32,
+  js_arg_25 : Bytes,
+) -> FixedArray[@execution.ExecutionCapacity]? {
+  let js_boundary_export_result = salesforce_effect_recovery_input_construction_profile(
+    match js_arg_0 {
+      Some(js_boundary_present_0) =>
+        Some(Array::from_fixed_array(js_boundary_present_0))
+      None => None
+    },
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+    js_arg_11,
+    js_arg_12,
+    js_arg_13,
+    js_arg_14,
+    js_arg_15,
+    js_arg_16,
+    js_arg_17,
+    js_arg_18,
+    js_arg_19,
+    js_arg_20,
+    js_arg_21,
+    js_arg_22,
+    js_arg_23,
+    js_arg_24,
+    js_arg_25,
+  )
   match js_boundary_export_result {
-    Some(js_boundary_present_1) => Some(FixedArray::from_array(js_boundary_present_1[:]))
+    Some(js_boundary_present_1) =>
+      Some(FixedArray::from_array(js_boundary_present_1[:]))
     None => None
   }
 }
 
 ///|
 #export_name("salesforceEffectMetadataInputConstructionProfile")
-pub fn salesforce_effect_metadata_input_construction_profile__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32) -> FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]? {
-  let js_boundary_export_result = salesforce_effect_metadata_input_construction_profile(match js_arg_0 {
-    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
-    None => None
-  }, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+pub fn salesforce_effect_metadata_input_construction_profile__js(
+  js_arg_0 : FixedArray[
+    (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  ]?,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> FixedArray[
+  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+]? {
+  let js_boundary_export_result = salesforce_effect_metadata_input_construction_profile(
+    match js_arg_0 {
+      Some(js_boundary_present_0) =>
+        Some(Array::from_fixed_array(js_boundary_present_0))
+      None => None
+    },
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
   match js_boundary_export_result {
-    Some(js_boundary_present_1) => Some(FixedArray::from_array(js_boundary_present_1[:]))
+    Some(js_boundary_present_1) =>
+      Some(FixedArray::from_array(js_boundary_present_1[:]))
     None => None
   }
 }
 
 ///|
 #export_name("salesforceEffectTargetInputConstructionProfile")
-pub fn salesforce_effect_target_input_construction_profile__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32) -> FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]? {
-  let js_boundary_export_result = salesforce_effect_target_input_construction_profile(match js_arg_0 {
-    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
-    None => None
-  }, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6)
+pub fn salesforce_effect_target_input_construction_profile__js(
+  js_arg_0 : FixedArray[
+    (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  ]?,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> FixedArray[
+  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+]? {
+  let js_boundary_export_result = salesforce_effect_target_input_construction_profile(
+    match js_arg_0 {
+      Some(js_boundary_present_0) =>
+        Some(Array::from_fixed_array(js_boundary_present_0))
+      None => None
+    },
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+  )
   match js_boundary_export_result {
-    Some(js_boundary_present_1) => Some(FixedArray::from_array(js_boundary_present_1[:]))
+    Some(js_boundary_present_1) =>
+      Some(FixedArray::from_array(js_boundary_present_1[:]))
     None => None
   }
 }
 
 ///|
 #export_name("salesforceEffectCurrentMetadataConstructionProfile")
-pub fn salesforce_effect_current_metadata_construction_profile__js(js_arg_0 : FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]?, js_arg_1 : Int32, js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Bytes) -> FixedArray[(@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?)]? {
-  let js_boundary_export_result = salesforce_effect_current_metadata_construction_profile(match js_arg_0 {
-    Some(js_boundary_present_0) => Some(Array::from_fixed_array(js_boundary_present_0))
-    None => None
-  }, js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+pub fn salesforce_effect_current_metadata_construction_profile__js(
+  js_arg_0 : FixedArray[
+    (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  ]?,
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Bytes,
+) -> FixedArray[
+  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+]? {
+  let js_boundary_export_result = salesforce_effect_current_metadata_construction_profile(
+    match js_arg_0 {
+      Some(js_boundary_present_0) =>
+        Some(Array::from_fixed_array(js_boundary_present_0))
+      None => None
+    },
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
   match js_boundary_export_result {
-    Some(js_boundary_present_1) => Some(FixedArray::from_array(js_boundary_present_1[:]))
+    Some(js_boundary_present_1) =>
+      Some(FixedArray::from_array(js_boundary_present_1[:]))
     None => None
   }
 }

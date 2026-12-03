@@ -7,7 +7,6 @@ struct ManagedNodeSelection {
 }
 
 ///|
-
 pub fn managed_query_selection_begin(
   query : @duckdb.ManagedFixedQuery[Int32],
   rows : Array[Int32],
@@ -61,7 +60,6 @@ pub fn managed_selection_cancel(selection : ManagedNodeSelection) -> Bool {
 }
 
 ///|
-
 pub fn managed_strategy_selection_begin(
   run : ManagedComputeNodeRun,
   rows : Array[Int32],
@@ -80,14 +78,30 @@ pub fn managed_strategy_selection_begin(
 
 ///|
 #export_name("managedQuerySelectionBegin")
-pub fn managed_query_selection_begin__js(js_arg_0 : @duckdb.ManagedFixedQuery[Int32], js_arg_1 : FixedArray[Int32], js_arg_2 : Int32, js_arg_3 : Int32) -> ManagedNodeSelection raise NodeHostFailure {
-  let js_boundary_export_result = managed_query_selection_begin(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3)
+pub fn managed_query_selection_begin__js(
+  js_arg_0 : @duckdb.ManagedFixedQuery[Int32],
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+) -> ManagedNodeSelection raise NodeHostFailure {
+  let js_boundary_export_result = managed_query_selection_begin(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("managedStrategySelectionBegin")
-pub fn managed_strategy_selection_begin__js(js_arg_0 : ManagedComputeNodeRun, js_arg_1 : FixedArray[Int32]) -> ManagedNodeSelection raise NodeHostFailure {
-  let js_boundary_export_result = managed_strategy_selection_begin(js_arg_0, Array::from_fixed_array(js_arg_1))
+pub fn managed_strategy_selection_begin__js(
+  js_arg_0 : ManagedComputeNodeRun,
+  js_arg_1 : FixedArray[Int32],
+) -> ManagedNodeSelection raise NodeHostFailure {
+  let js_boundary_export_result = managed_strategy_selection_begin(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
   js_boundary_export_result
 }

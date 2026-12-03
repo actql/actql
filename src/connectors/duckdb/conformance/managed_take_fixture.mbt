@@ -226,7 +226,6 @@ pub fn managed_take_sql(value : ManagedTakeFixture) -> String {
 }
 
 ///|
-
 pub fn managed_take_stage_ranges(value : ManagedTakeFixture) -> Array[String] {
   let result = []
   let steps = @lower.node_count(@lower.bound_preparation(value.owner))
@@ -360,7 +359,6 @@ fn managed_take_next_input_base(
 }
 
 ///|
-
 pub fn managed_take_next_index_facts(
   input : @execution.ManagedProducerRead[Int32],
 ) -> Array[Int32] {
@@ -394,14 +392,18 @@ pub fn managed_take_next_index_facts(
 
 ///|
 #export_name("managedTakeStageRanges")
-pub fn managed_take_stage_ranges__js(js_arg_0 : ManagedTakeFixture) -> FixedArray[String] {
+pub fn managed_take_stage_ranges__js(
+  js_arg_0 : ManagedTakeFixture,
+) -> FixedArray[String] {
   let js_boundary_export_result = managed_take_stage_ranges(js_arg_0)
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("managedTakeNextIndexFacts")
-pub fn managed_take_next_index_facts__js(js_arg_0 : @execution.ManagedProducerRead[Int32]) -> FixedArray[Int32] {
+pub fn managed_take_next_index_facts__js(
+  js_arg_0 : @execution.ManagedProducerRead[Int32],
+) -> FixedArray[Int32] {
   let js_boundary_export_result = managed_take_next_index_facts(js_arg_0)
   FixedArray::from_array(js_boundary_export_result[:])
 }

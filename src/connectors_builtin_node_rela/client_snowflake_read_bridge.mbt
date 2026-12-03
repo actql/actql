@@ -54,7 +54,6 @@ pub fn client_program_snowflake_declaration_limits(
 }
 
 ///|
-#export_name("clientProgramSnowflakeDescribeTable")
 pub fn client_program_snowflake_describe_table(
   database : String,
   schema : String,
@@ -162,7 +161,6 @@ pub fn client_program_snowflake_adopt_managed_response(
 }
 
 ///|
-#export_name("clientProgramSnowflakeManagedReadCapacity")
 pub fn client_program_snowflake_managed_read_capacity(
   reader_limits : Array[Int32],
   columns : Int32,
@@ -290,7 +288,6 @@ pub fn client_program_snowflake_record_response_loss(
 }
 
 ///|
-#export_name("clientProgramSnowflakeReadDeclarationConstructionCapacity")
 pub fn client_program_snowflake_read_declaration_construction_capacity(
   body_lengths : Array[Int32],
   encoded_units : Int32,
@@ -306,4 +303,75 @@ pub fn client_program_snowflake_read_declaration_construction_capacity(
     body_lengths, encoded_units, target_units, resource_units, connector_units, revision_units,
     response, description, declaration,
   )
+}
+
+///|
+#export_name("clientProgramSnowflakeDescribeTable")
+pub fn client_program_snowflake_describe_table__js(
+  js_arg_0 : String,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[Bytes],
+  js_arg_4 : @snowflake_response.ResponseLimits,
+  js_arg_5 : @snowflake_description.DescriptionLimits,
+) -> Result[@snowflake_description.TableDescription, @snowflake_read.ReadIssue] {
+  let js_boundary_export_result = client_program_snowflake_describe_table(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramSnowflakeManagedReadCapacity")
+pub fn client_program_snowflake_managed_read_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : @snowflake_response.ResponseLimits,
+  js_arg_4 : @snowflake_description.DescriptionLimits,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_snowflake_managed_read_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+  )
+  js_boundary_export_result
+}
+
+///|
+#export_name("clientProgramSnowflakeReadDeclarationConstructionCapacity")
+pub fn client_program_snowflake_read_declaration_construction_capacity__js(
+  js_arg_0 : FixedArray[Int32],
+  js_arg_1 : Int32,
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : @snowflake_response.ResponseLimits,
+  js_arg_7 : @snowflake_description.DescriptionLimits,
+  js_arg_8 : @client_row_source_host.RowDeclarationLimits,
+) -> @execution.ExecutionCapacity? {
+  let js_boundary_export_result = client_program_snowflake_read_declaration_construction_capacity(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+  )
+  js_boundary_export_result
 }

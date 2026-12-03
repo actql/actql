@@ -1,5 +1,4 @@
 ///|
-
 pub fn calendar_prepare_free_busy_query(
   calendars : Array[String],
   start : String,
@@ -69,7 +68,6 @@ pub fn calendar_free_busy_matches_query(
 }
 
 ///|
-
 pub fn calendar_free_busy_rows_wire(
   page : @catalog.CalendarFreeBusyPage,
   names : Array[String],
@@ -105,7 +103,6 @@ pub fn calendar_free_busy_schema_wire(
 }
 
 ///|
-
 pub fn calendar_free_busy_column_names() -> Array[String] {
   @catalog.calendar_free_busy_column_names()
 }
@@ -155,15 +152,51 @@ pub fn calendar_free_busy_request_schema_wire(
 
 ///|
 #export_name("calendarPrepareFreeBusyQuery")
-pub fn calendar_prepare_free_busy_query__js(js_arg_0 : FixedArray[String], js_arg_1 : String, js_arg_2 : String, js_arg_3 : Int32, js_arg_4 : Int32, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32, js_arg_10 : Int32) -> Result[@catalog.CalendarFreeBusyQuery, @catalog.CalendarFreeBusyIssue] {
-  let js_boundary_export_result = calendar_prepare_free_busy_query(Array::from_fixed_array(js_arg_0), js_arg_1, js_arg_2, js_arg_3, js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9, js_arg_10)
+pub fn calendar_prepare_free_busy_query__js(
+  js_arg_0 : FixedArray[String],
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+  js_arg_10 : Int32,
+) -> Result[@catalog.CalendarFreeBusyQuery, @catalog.CalendarFreeBusyIssue] {
+  let js_boundary_export_result = calendar_prepare_free_busy_query(
+    Array::from_fixed_array(js_arg_0),
+    js_arg_1,
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+    js_arg_10,
+  )
   js_boundary_export_result
 }
 
 ///|
 #export_name("calendarFreeBusyRowsWire")
-pub fn calendar_free_busy_rows_wire__js(js_arg_0 : @catalog.CalendarFreeBusyPage, js_arg_1 : FixedArray[String], js_arg_2 : Int32, js_arg_3 : Int32, js_arg_4 : Int32) -> Result[String, @catalog.CalendarFreeBusyIssue] {
-  let js_boundary_export_result = calendar_free_busy_rows_wire(js_arg_0, Array::from_fixed_array(js_arg_1), js_arg_2, js_arg_3, js_arg_4)
+pub fn calendar_free_busy_rows_wire__js(
+  js_arg_0 : @catalog.CalendarFreeBusyPage,
+  js_arg_1 : FixedArray[String],
+  js_arg_2 : Int32,
+  js_arg_3 : Int32,
+  js_arg_4 : Int32,
+) -> Result[String, @catalog.CalendarFreeBusyIssue] {
+  let js_boundary_export_result = calendar_free_busy_rows_wire(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    js_arg_3,
+    js_arg_4,
+  )
   js_boundary_export_result
 }
 

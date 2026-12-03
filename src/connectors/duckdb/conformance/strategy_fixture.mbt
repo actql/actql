@@ -1110,7 +1110,6 @@ pub fn strategy_fixture_managed_request_input_count(
 ///|
 /// Independent expectation view for the Host-owned obligation derivation.
 /// This diagnostic is not an identity capability and cannot establish a CID.
-
 pub fn strategy_fixture_managed_obligation_labels(
   f : StrategyFixture,
   publication : Bool,
@@ -1451,7 +1450,6 @@ pub fn strategy_fixture_managed_execution_close(
 }
 
 ///|
-
 pub fn strategy_fixture_managed_request_query_sql(
   query : @duckdb.ManagedFixedQuery[Int32],
 ) -> Array[String] {
@@ -1464,7 +1462,6 @@ pub fn strategy_fixture_managed_request_query_sql(
 ///|
 /// Conformance probe for the product wrapper's exact native occurrence check.
 /// It neither executes SQL nor issues completion evidence.
-
 pub fn strategy_fixture_managed_selection_matches(
   query : @duckdb.ManagedFixedQuery[Int32],
   rows : Array[Int32],
@@ -1574,21 +1571,38 @@ pub fn strategy_fixture_dispatch(
 
 ///|
 #export_name("strategyFixtureManagedObligationLabels")
-pub fn strategy_fixture_managed_obligation_labels__js(js_arg_0 : StrategyFixture, js_arg_1 : Bool, js_arg_2 : Bool, js_arg_3 : Bool) -> FixedArray[String] {
-  let js_boundary_export_result = strategy_fixture_managed_obligation_labels(js_arg_0, js_arg_1, js_arg_2, js_arg_3)
+pub fn strategy_fixture_managed_obligation_labels__js(
+  js_arg_0 : StrategyFixture,
+  js_arg_1 : Bool,
+  js_arg_2 : Bool,
+  js_arg_3 : Bool,
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_fixture_managed_obligation_labels(
+    js_arg_0, js_arg_1, js_arg_2, js_arg_3,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("strategyFixtureManagedRequestQuerySql")
-pub fn strategy_fixture_managed_request_query_sql__js(js_arg_0 : @duckdb.ManagedFixedQuery[Int32]) -> FixedArray[String] {
-  let js_boundary_export_result = strategy_fixture_managed_request_query_sql(js_arg_0)
+pub fn strategy_fixture_managed_request_query_sql__js(
+  js_arg_0 : @duckdb.ManagedFixedQuery[Int32],
+) -> FixedArray[String] {
+  let js_boundary_export_result = strategy_fixture_managed_request_query_sql(
+    js_arg_0,
+  )
   FixedArray::from_array(js_boundary_export_result[:])
 }
 
 ///|
 #export_name("strategyFixtureManagedSelectionMatches")
-pub fn strategy_fixture_managed_selection_matches__js(js_arg_0 : @duckdb.ManagedFixedQuery[Int32], js_arg_1 : FixedArray[Int32]) -> Bool {
-  let js_boundary_export_result = strategy_fixture_managed_selection_matches(js_arg_0, Array::from_fixed_array(js_arg_1))
+pub fn strategy_fixture_managed_selection_matches__js(
+  js_arg_0 : @duckdb.ManagedFixedQuery[Int32],
+  js_arg_1 : FixedArray[Int32],
+) -> Bool {
+  let js_boundary_export_result = strategy_fixture_managed_selection_matches(
+    js_arg_0,
+    Array::from_fixed_array(js_arg_1),
+  )
   js_boundary_export_result
 }

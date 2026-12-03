@@ -84,7 +84,6 @@ pub fn client_program_kintone_key_upsert_recovery_construction_capacity(
 }
 
 ///|
-
 pub fn client_program_kintone_key_upsert_recipe_capacities(
   original : Array[@execution.ExecutionCapacity],
   output_limits : Array[Int32],
@@ -333,7 +332,6 @@ pub fn client_program_kintone_key_upsert_mapping_construction_capacity(
 }
 
 ///|
-
 pub fn client_program_kintone_prepare_key_upsert_mapping(
   original : @kintone_host.RecordDeclaration,
   resource : String,
@@ -524,17 +522,54 @@ pub fn client_program_kintone_restore_key_upsert_execution(
 
 ///|
 #export_name("clientProgramKintoneKeyUpsertRecipeCapacities")
-pub fn client_program_kintone_key_upsert_recipe_capacities__js(js_arg_0 : FixedArray[@execution.ExecutionCapacity], js_arg_1 : FixedArray[Int32], js_arg_2 : @execution.ExecutionCapacity?, js_arg_3 : FixedArray[Int32], js_arg_4 : Int64, js_arg_5 : Int32, js_arg_6 : Int32, js_arg_7 : Int32) -> Result[FixedArray[@execution.ExecutionCapacity], @client_local_host.ClientInstalledManagedRunIssue] {
-  let js_boundary_export_result = client_program_kintone_key_upsert_recipe_capacities(Array::from_fixed_array(js_arg_0), Array::from_fixed_array(js_arg_1), js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7)
+pub fn client_program_kintone_key_upsert_recipe_capacities__js(
+  js_arg_0 : FixedArray[@execution.ExecutionCapacity],
+  js_arg_1 : FixedArray[Int32],
+  js_arg_2 : @execution.ExecutionCapacity?,
+  js_arg_3 : FixedArray[Int32],
+  js_arg_4 : Int64,
+  js_arg_5 : Int32,
+  js_arg_6 : Int32,
+  js_arg_7 : Int32,
+) -> Result[
+  FixedArray[@execution.ExecutionCapacity],
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
+  let js_boundary_export_result = client_program_kintone_key_upsert_recipe_capacities(
+    Array::from_fixed_array(js_arg_0),
+    Array::from_fixed_array(js_arg_1),
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+  )
   match js_boundary_export_result {
-    Ok(js_boundary_success_0) => Ok(FixedArray::from_array(js_boundary_success_0[:]))
+    Ok(js_boundary_success_0) =>
+      Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
 }
 
 ///|
 #export_name("clientProgramKintonePrepareKeyUpsertMapping")
-pub fn client_program_kintone_prepare_key_upsert_mapping__js(js_arg_0 : @kintone_host.RecordDeclaration, js_arg_1 : String, js_arg_2 : String, js_arg_3 : FixedArray[@client_row_source_host.RowMappingSource], js_arg_4 : @client_row_source_host.RowDeclarationLimits) -> Result[@kintone_host.RecordKeyUpsertMapping, @client_row_source_host.RowMappingIssue] {
-  let js_boundary_export_result = client_program_kintone_prepare_key_upsert_mapping(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4)
+pub fn client_program_kintone_prepare_key_upsert_mapping__js(
+  js_arg_0 : @kintone_host.RecordDeclaration,
+  js_arg_1 : String,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[@client_row_source_host.RowMappingSource],
+  js_arg_4 : @client_row_source_host.RowDeclarationLimits,
+) -> Result[
+  @kintone_host.RecordKeyUpsertMapping,
+  @client_row_source_host.RowMappingIssue,
+] {
+  let js_boundary_export_result = client_program_kintone_prepare_key_upsert_mapping(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+  )
   js_boundary_export_result
 }

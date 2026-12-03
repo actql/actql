@@ -2,7 +2,6 @@
 // These DATA projections issue no provider use, Preview, claim or authority.
 
 ///|
-
 pub fn client_program_kintone_prepare_create_mapping(
   original : @kintone_host.RecordDeclaration,
   resource : String,
@@ -274,7 +273,22 @@ pub fn client_program_kintone_restore_create_execution_proposal(
 
 ///|
 #export_name("clientProgramKintonePrepareCreateMapping")
-pub fn client_program_kintone_prepare_create_mapping__js(js_arg_0 : @kintone_host.RecordDeclaration, js_arg_1 : String, js_arg_2 : FixedArray[@client_row_source_host.RowMappingSource], js_arg_3 : String, js_arg_4 : @client_row_source_host.RowDeclarationLimits) -> Result[@kintone_host.RecordCreateMapping, @client_row_source_host.RowMappingIssue] {
-  let js_boundary_export_result = client_program_kintone_prepare_create_mapping(js_arg_0, js_arg_1, Array::from_fixed_array(js_arg_2), js_arg_3, js_arg_4)
+pub fn client_program_kintone_prepare_create_mapping__js(
+  js_arg_0 : @kintone_host.RecordDeclaration,
+  js_arg_1 : String,
+  js_arg_2 : FixedArray[@client_row_source_host.RowMappingSource],
+  js_arg_3 : String,
+  js_arg_4 : @client_row_source_host.RowDeclarationLimits,
+) -> Result[
+  @kintone_host.RecordCreateMapping,
+  @client_row_source_host.RowMappingIssue,
+] {
+  let js_boundary_export_result = client_program_kintone_prepare_create_mapping(
+    js_arg_0,
+    js_arg_1,
+    Array::from_fixed_array(js_arg_2),
+    js_arg_3,
+    js_arg_4,
+  )
   js_boundary_export_result
 }

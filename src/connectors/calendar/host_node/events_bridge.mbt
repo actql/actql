@@ -12,7 +12,6 @@ pub fn calendar_events_request_schema_wire(
 }
 
 ///|
-
 pub fn calendar_events_column_names() -> Array[String] {
   @catalog.calendar_events_column_names()
 }

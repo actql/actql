@@ -1,5 +1,4 @@
 ///|
-
 pub fn client_values_host_describe_committed_result(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
@@ -80,7 +79,29 @@ pub fn client_values_host_manifest_read_grant_allows_bytes(
 
 ///|
 #export_name("clientValuesHostDescribeCommittedResult")
-pub fn client_values_host_describe_committed_result__js(js_arg_0 : @publication.PublicationContract, js_arg_1 : @publication.PublicationContract, js_arg_2 : String, js_arg_3 : FixedArray[@publication.PublicationContract], js_arg_4 : @publication.PublicationContract, js_arg_5 : String, js_arg_6 : String, js_arg_7 : Int32, js_arg_8 : Int32, js_arg_9 : Int32) -> String? {
-  let js_boundary_export_result = client_values_host_describe_committed_result(js_arg_0, js_arg_1, js_arg_2, Array::from_fixed_array(js_arg_3), js_arg_4, js_arg_5, js_arg_6, js_arg_7, js_arg_8, js_arg_9)
+pub fn client_values_host_describe_committed_result__js(
+  js_arg_0 : @publication.PublicationContract,
+  js_arg_1 : @publication.PublicationContract,
+  js_arg_2 : String,
+  js_arg_3 : FixedArray[@publication.PublicationContract],
+  js_arg_4 : @publication.PublicationContract,
+  js_arg_5 : String,
+  js_arg_6 : String,
+  js_arg_7 : Int32,
+  js_arg_8 : Int32,
+  js_arg_9 : Int32,
+) -> String? {
+  let js_boundary_export_result = client_values_host_describe_committed_result(
+    js_arg_0,
+    js_arg_1,
+    js_arg_2,
+    Array::from_fixed_array(js_arg_3),
+    js_arg_4,
+    js_arg_5,
+    js_arg_6,
+    js_arg_7,
+    js_arg_8,
+    js_arg_9,
+  )
   js_boundary_export_result
 }
