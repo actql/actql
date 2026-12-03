@@ -6,7 +6,7 @@ import {realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {nativeCoreLinuxCommonArguments} from './ci-core-partitions.mjs';
+import {nativeCoreReleaseArguments} from './ci-core-partitions.mjs';
 import {nativeCoreTestCaseInventory} from './native-core-test-selection.mjs';
 import {nativeCoreCCompiler} from './native-core-c-compiler.mjs';
 import {verifyNativeResidentPortablePreparation} from './native-resident-portable-preparation.mjs';
@@ -65,7 +65,7 @@ export function nativeCoreSourceReleaseSelection(inventory: Inventory) {
   }
   assert.equal(inventory.runnableCases, inventory.records.length,
     'Complete Source count must match its actual compiler inventory');
-  return {args: [...nativeCoreLinuxCommonArguments, sourcePackage],
+  return {args: [...nativeCoreReleaseArguments, sourcePackage],
     cases: inventory.runnableCases};
 }
 
@@ -76,7 +76,7 @@ export function nativeCoreSourceCompilerEnvironment(args: readonly string[], roo
   {platform = process.platform, compiler = nativeCoreCCompiler}:
   {platform?: string; compiler?: typeof nativeCoreCCompiler} = {}): NodeJS.ProcessEnv {
   if (platform !== 'linux' || !args.includes('--release')) return env;
-  assert.deepEqual(args, [...nativeCoreLinuxCommonArguments, sourcePackage],
+  assert.deepEqual(args, [...nativeCoreReleaseArguments, sourcePackage],
     'The Linux proof must retain the complete original Core Source recipe');
   return {...env, ...compiler(root, scratch, env)};
 }
@@ -103,7 +103,7 @@ export async function executeNativeCoreSourceRelease({root = repository, env = p
   verifyPreparation(root, env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION, {env});
   const owner = await scratch({parent: join(env.RUNNER_TEMP ?? tmpdir(), 'native-source-release'),
     prefix: 'source-', label: 'Linux Core Source release'});
-  const inventory = discover(root, [...nativeCoreLinuxCommonArguments, sourcePackage], {env});
+  const inventory = discover(root, [...nativeCoreReleaseArguments, sourcePackage], {env});
   const selection = nativeCoreSourceReleaseSelection(inventory);
   report('ACTQL_NATIVE_SOURCE_RELEASE_SELECTION ' + JSON.stringify({source: original,
     target: 'native', profile: 'release', ...selection, records: inventory.records,

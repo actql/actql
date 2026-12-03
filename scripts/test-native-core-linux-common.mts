@@ -44,15 +44,14 @@ export async function runNativeCoreLinuxCommon({root = repository, env = process
   root = realpathSync(root);
   // Dispatch only. The original entry is the sole owner of graph discovery,
   // nonempty selection, zero-physical admission and counted test execution.
-  const environment = {...env, MOONBIT_NEW_NATIVE: '0'};
   const status = await executeProfile(root, [...nativeCoreLinuxCommonArguments], {
-    env: {...environment, ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: 'linux-common-importers',
+    env: {...env, ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: 'linux-common-importers',
       ACTQL_TEST_NATIVE_CORE_PARTITION: partition!.slice('linux-common-'.length)},
   });
   if (status !== 0 || partition !== 'linux-common-1/8') return status;
   // Establish Linux execution first. Every original Darwin/profile obligation
   // remains selected; this fresh child is not a replacement OS qualification.
-  return await executeReviewedSuite({root, env: environment});
+  return await executeReviewedSuite({root, env});
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -786,7 +786,7 @@ test('Native Core matrix retains Darwin profiles and adds Linux common without m
     if (partition.startsWith('linux-common-')) {
       assert.equal(calls.length, 1);
       assert.equal(calls[0].entry, 'scripts/test-native-core-linux-common.mjs');
-      assert.equal(calls[0].args[0], partition); assert.equal(calls[0].backend, '0');
+      assert.equal(calls[0].args[0], partition);
       continue;
     }
     assert.equal(calls[0].phase, 'clock'); assert.equal(calls[0].partition, '');
@@ -795,8 +795,10 @@ test('Native Core matrix retains Darwin profiles and adds Linux common without m
     assert.deepEqual(profiles.map(call => call.partition), status ? [] :
       partition === '1/2' ? [partition, 'source'] : [partition]);
     for (const call of profiles) {
-      assert.equal(call.entry, 'scripts/test-native-core.mjs'); assert.equal(call.backend, '0');
-      for (const flag of ['--deny-warn', '--release', '--strip', '--no-parallelize']) assert(call.args.includes(flag));
+      assert.equal(call.entry, 'scripts/test-native-core.mjs');
+      for (const flag of ['--deny-warn', '--no-parallelize']) assert(call.args.includes(flag));
+      const release = call.partition === 'source' || call.partition.startsWith('scoped-');
+      for (const flag of ['--release', '--strip']) assert.equal(call.args.includes(flag), release);
       assert.equal(Number(call.args[call.args.indexOf('-j') + 1]), 2);
       assert(!call.args.some((arg: string) => /^(?:--filter|--index|--test-name-pattern)(?:=|$)/u.test(arg)));
     }
@@ -819,7 +821,7 @@ function nativeCoreCommandPort(t: TestContext, command: string) {
       const result=spawnSync(process.execPath,[entry,...args],{stdio:'inherit',env:process.env});
       process.exit(result.status??1);
     }
-    const phase=entry==='scripts/test-native-core-linux-common.mjs'?'linux':args.includes('--release')?'profile':'clock';
+    const phase=entry==='scripts/test-native-core-linux-common.mjs'?'linux':args.includes('platform_native/trusted_clock')?'clock':'profile';
     const partition=process.env.ACTQL_TEST_NATIVE_CORE_PARTITION??'';
     appendFileSync(${JSON.stringify(log)},JSON.stringify({entry,args,phase,partition,pid:process.pid,
       backend:process.env.MOONBIT_NEW_NATIVE,cache:process.env.ACTQL_TEST_NATIVE_CORE_CCACHE,

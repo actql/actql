@@ -8,7 +8,7 @@ import {prepareNativeHttpCompilerScope} from './native-http-compiler-scope.mjs';
 import * as httpScope from './native-http-compiler-scope.mjs';
 import {parse as parseYaml} from 'yaml';
 import {parse} from 'acorn';
-import {nativeCoreHostedPartitions, nativeCoreLinuxCommonArguments} from './ci-core-partitions.mjs';
+import {nativeCoreHostedPartitions, nativeCoreReleaseArguments} from './ci-core-partitions.mjs';
 import {executeNativeCoreSourceRelease, nativeCoreSourceCompilerEnvironment,
   nativeCoreSourceReleaseSelection, runNativeCoreSourceRelease} from './native-core-source-release.mjs';
 
@@ -59,7 +59,7 @@ test('Linux Source release retains the actual complete compiler count and refuse
 test('Linux Source release compiler is confined to the matching Native child', () => {
   const env: NodeJS.ProcessEnv & {PATH: string} = {ORIGINAL: 'retained', PATH: '/original/compiler/bin',
     ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION: '/original/portable.json'};
-  const args = [...nativeCoreLinuxCommonArguments, sourcePackage];
+  const args = [...nativeCoreReleaseArguments, sourcePackage];
   let calls = 0;
   const compiler: typeof import('./native-core-c-compiler.mjs').nativeCoreCCompiler = (root, scratch, original) => {
     assert.equal(root, '/repository'); assert.equal(scratch, '/fresh/source'); assert.equal(original, env);

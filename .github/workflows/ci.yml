@@ -613,21 +613,26 @@ jobs:
               ulimit -S -s 65536
             fi
             if [[ "${{ matrix.partition }}" == linux-common-* ]]; then
-              MOONBIT_NEW_NATIVE=0 node scripts/test-native-core-linux-common.mjs "${{ matrix.partition }}"
+              node scripts/test-native-core-linux-common.mjs "${{ matrix.partition }}"
               exit $?
             fi
             # Reopen remains within a run; the full run below starts fresh.
             ACTQL_TEST_NATIVE_CORE_PARTITION= node scripts/test-native-core.mjs --deny-warn -p platform_native/trusted_clock
-            # Optimize the test IR before emitting the large full-Core C input.
-            # Keep every test, strict warnings and the original generated-C
-            # backend; production and the focused debug prerequisite are unchanged.
-            # Compile two independent C units concurrently, while keeping
-            # physical test execution serial under the original fixture roots.
+            # Ordinary partitions run the debug profile: the compiler emits
+            # native object files directly, so no generated C is compiled.
+            # The Source and scoped profiles and the unpartitioned local run
+            # keep optimized generated C.
+            # Physical test execution stays serial under the original fixture roots.
             # Every invocation keeps its original Source/toolchain and fresh
             # scratch/peer processes. Source follows ordinary work sequentially,
             # without another delayed macOS runner acquisition or cache trust.
             run_core_profile() {
-              MOONBIT_NEW_NATIVE=0 node scripts/test-native-core.mjs --deny-warn --release --strip -j 2 --no-parallelize --verbose
+              case "${ACTQL_TEST_NATIVE_CORE_PARTITION:-}" in
+                ''|source|scoped-*)
+                  node scripts/test-native-core.mjs --deny-warn --release --strip -j 2 --no-parallelize --verbose ;;
+                *)
+                  node scripts/test-native-core.mjs --deny-warn -j 2 --no-parallelize --verbose ;;
+              esac
             }
             # The supported local runner clears both authenticated plan inputs
             # and keeps one complete, unpartitioned original Core invocation.

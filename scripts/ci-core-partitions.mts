@@ -1,6 +1,12 @@
 // Compiler-driver ownership, shared by the Native selector and checkpoint
 // inventory. The workflow's literal matrix is checked against this inventory.
+// The ordinary cohort runs the debug profile, for which the compiler emits
+// native object files directly and no generated C is compiled.
 export const nativeCoreLinuxCommonArguments = Object.freeze([
+  '--deny-warn', '-j', '2', '--no-parallelize', '--verbose',
+]);
+// The Source release profile and the reviewed suite stay on optimized generated C.
+export const nativeCoreReleaseArguments = Object.freeze([
   '--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize', '--verbose',
 ]);
 

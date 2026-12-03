@@ -1046,7 +1046,7 @@ function coreInvocationRoles(records: CommandRecord[], target: string) {
     if (args[0] === 'scripts/test-native-core.mjs') {
       assert.equal(target, 'native');
       assert(args.includes('--deny-warn'));
-      if (!args.includes('--release')) {
+      if (args.includes('-p')) {
         assert.equal(classifyMoon('test', args.slice(1)).classification, 'focused');
         assert.equal(args[args.indexOf('-p') + 1], 'platform_native/trusted_clock');
         assert(!args.some(value => /^--target(?:=|$)/u.test(value)));
@@ -1056,7 +1056,8 @@ function coreInvocationRoles(records: CommandRecord[], target: string) {
         assert(!args.includes('--strip'));
         return 'native-prerequisite';
       }
-      for (const flag of ['--strip', '--no-parallelize', '--verbose']) assert(args.includes(flag));
+      for (const flag of ['--no-parallelize', '--verbose']) assert(args.includes(flag));
+      assert.equal(args.includes('--strip'), args.includes('--release'));
       assert.equal(args[args.indexOf('-j') + 1], '2');
       requireFullSelection(args.slice(1));
       assert(!args.slice(1).some(value => /^(?:--(?:target|filter|index|doc-index)|-[fi])(?:=|$)/u.test(value)),
@@ -2059,8 +2060,6 @@ if(process.env.ACTQL_FIXTURE_FAIL_FULL==='1'&&process.argv.includes('--strip'))p
         ['-p','platform_native/trusted_clock']])
         refuses('native-prerequisite',args=>args.push(...suffix));
       refuses('native-prerequisite',args=>{args[args.indexOf('-p')+1]='platform_native/other';});
-      assert.equal(records[roles.indexOf('native-prerequisite')].native,'1');
-      assert.equal(records[roles.indexOf('native-full')].native,'0');
       const failed=spawnSync('bash',['-eo','pipefail','-c',command],{
         cwd:root,encoding:'utf8',timeout:5000,
         env:{...environment,ACTQL_FIXTURE_FAIL_FULL:'1'},
