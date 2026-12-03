@@ -25,16 +25,26 @@ test('the closed Darwin cache planner leaves the pinned Moon split compile comma
     // Capture the actual original argv at Moon's normal PATH-selected cc,
     // rather than parsing dry-run quoting or using the different MOON_CC plan.
     // Refuse before C compilation; this never produces or executes a test exe.
-    writeFileSync(join(tools, 'cc'), '#!' + process.execPath + '\n' +
-      '(async()=>{const {writeFileSync}=await import("node:fs");' +
-      `const {nativeCoreCObjectCommands}=await import(${JSON.stringify(module)});` +
-      'const args=process.argv.slice(2);' +
-      'if(!args.some(x=>/\\.(?:internal|whitebox|blackbox)_test\\.c$/u.test(x))){' +
-      'const {spawnSync}=await import("node:child_process");' +
-      'const r=spawnSync("/usr/bin/cc",args,{stdio:"inherit"});' +
-      'if(r.signal)process.kill(process.pid,r.signal);process.exit(r.status??1);}' +
-      `writeFileSync(${JSON.stringify(captured)},JSON.stringify({args,` +
-      'plan:nativeCoreCObjectCommands(process.cwd(),"/usr/bin/cc",args)}));process.exit(23);})();\n', {mode: 0o700});
+    writeFileSync(join(tools, 'capture.mjs'), `#!${process.execPath}
+import {writeFileSync} from 'node:fs';
+import {nativeCoreCObjectCommands} from ${JSON.stringify(module)};
+const args = process.argv.slice(2);
+writeFileSync(${JSON.stringify(captured)}, JSON.stringify({
+  args, plan: nativeCoreCObjectCommands(process.cwd(), '/usr/bin/cc', args),
+}));
+process.exit(23);
+`, {mode: 0o700});
+    // A cold RC1 plan also compiles the runtime C objects. Only start Node
+    // for the generated test C whose arguments the fixture observes.
+    writeFileSync(join(tools, 'cc'), `#!/bin/sh
+for arg do
+  case "$arg" in
+    *.internal_test.c|*.whitebox_test.c|*.blackbox_test.c)
+      exec "\${0%/*}/capture.mjs" "$@" ;;
+  esac
+done
+exec /usr/bin/cc "$@"
+`, {mode: 0o700});
     symlinkSync(realpathSync('/usr/bin/ar'), join(tools, 'ar'));
     const env: NodeJS.ProcessEnv = {...process.env, PATH: tools + delimiter + process.env.PATH, MOONBIT_NEW_NATIVE: '0'};
     delete env.MOON_CC;
