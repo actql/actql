@@ -13,13 +13,16 @@ runs:
       run: |
         if key="$(node --experimental-strip-types scripts/typescript-emit-cache.mts key)"; then
           echo "key=$key" >> "$GITHUB_OUTPUT"
-          echo "ACTQL_TYPESCRIPT_EMIT_ARCHIVE=$RUNNER_TEMP/actql-typescript-emit/emit.bin" >> "$GITHUB_ENV"
+          echo "ACTQL_TYPESCRIPT_EMIT_ARCHIVE=$GITHUB_WORKSPACE/.ci-cache/typescript-emit/emit.bin" >> "$GITHUB_ENV"
         fi
     # Exact key only: no prefix fallback can supply the emit of other inputs.
-    # The emit is compiler output for these inputs; the runner is part of the
-    # key so that each platform reuses only what it compiled itself.
+    # The emit depends only on the compiler inputs, so every platform shares
+    # one entry: a macOS job reuses what an earlier Linux job of the same
+    # commit compiled. The path is relative to the workspace because the
+    # cache entry is addressed by the path text, which must not differ
+    # between runners.
     - if: steps.inputs.outputs.key != ''
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
-        path: ${{ runner.temp }}/actql-typescript-emit
-        key: typescript-emit-1-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.key }}
+        path: .ci-cache/typescript-emit
+        key: typescript-emit-2-${{ steps.inputs.outputs.key }}

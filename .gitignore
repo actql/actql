@@ -8,6 +8,7 @@ packages/local-node/adapters/
 packages/local-node/spec/
 packages/local-node/src/connectors/
 .artifacts/
+.ci-cache/
 target/
 .toolchains/
 .moon/
