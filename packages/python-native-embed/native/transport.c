@@ -93,23 +93,29 @@ static EmbedReply copy_reply(int kind, const void *data, size_t length) {
     return (EmbedReply){kind, copy, length};
 }
 
+static void release_input_locked(EmbedRequest *request) {
+    if (!request->input) return;
+    free(request->input);
+    request->input = NULL;
+    state.held_input -= request->name_length + request->body_length;
+}
+
 static void release_request_locked(EmbedRequest *request) {
     if (--request->refs) return;
     close_pair(request->completion);
-    free(request->input);
-    embed_reply_release(&request->sql_reply);
-    embed_reply_release(&request->reply);
     free(request);
 }
 
 static void release_slot_locked(EmbedRequest *request) {
     state.active[request->slot - 1] = NULL;
-    state.held_input -= request->name_length + request->body_length;
     release_request_locked(request);
 }
 
 static void complete_locked(EmbedRequest *request, int kind, const void *data, size_t length) {
     request->done = 1;
+    // The worker still owns the input if the operation ended before its notification.
+    if (request->sql_writer < 0) release_input_locked(request);
+    embed_reply_release(&request->sql_reply);
     if (request->abandoned) {
         release_slot_locked(request);
         return;
@@ -159,8 +165,14 @@ static void *run_sqlite(void *unused) {
         int code = execute_sqlite(query, request, &reply);
 
         pthread_mutex_lock(&state.lock);
+        // execute_sqlite has cleared its SQLITE_STATIC input binding.
+        release_input_locked(request);
         request->sql_code = code;
-        request->sql_reply = reply;
+        if (request->done) {
+            embed_reply_release(&reply);
+        } else {
+            request->sql_reply = reply;
+        }
         notify(request->sql_writer);
         close(request->sql_writer);
         request->sql_writer = -1;
@@ -322,6 +334,7 @@ EmbedRequest *embed_submit(const char *name, size_t name_length, const char *bod
                 memcpy(request->input + name_length, body, body_length);
                 request->name_length = name_length;
                 request->body_length = body_length;
+                request->sql_writer = -1;
                 request->slot = (int)slot + 1;
                 request->refs = 2;
                 state.active[slot] = request;
@@ -373,7 +386,10 @@ void embed_request_release(EmbedRequest *request) {
     pthread_mutex_lock(&state.lock);
     if (!request->abandoned) {
         request->abandoned = 1;
-        if (request->done) release_slot_locked(request);
+        if (request->done) {
+            embed_reply_release(&request->reply);
+            release_slot_locked(request);
+        }
     }
     release_request_locked(request);
     pthread_mutex_unlock(&state.lock);
@@ -397,6 +413,7 @@ int32_t actql_embed_next(void) {
             slot = request->slot;
             break;
         }
+        release_input_locked(request);
         release_slot_locked(request);
     }
     pthread_mutex_unlock(&state.lock);
@@ -437,9 +454,10 @@ int32_t actql_embed_sqlite_code(int32_t slot) {
 
 moonbit_bytes_t actql_embed_sqlite_bytes(int32_t slot) {
     pthread_mutex_lock(&state.lock);
-    const EmbedReply *reply = &state.active[slot - 1]->sql_reply;
+    EmbedReply *reply = &state.active[slot - 1]->sql_reply;
     moonbit_bytes_t body = moonbit_make_bytes_raw((int)reply->length);
     if (reply->length) memcpy(body, reply->data, reply->length);
+    embed_reply_release(reply);
     pthread_mutex_unlock(&state.lock);
     return body;
 }
