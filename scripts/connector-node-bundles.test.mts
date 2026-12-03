@@ -87,10 +87,8 @@ test('Node installation touches only the configured module subset', async () => 
     },
     strategyModule_local_Dispatch: (owner: unknown, value: unknown) => {
       assert.equal(owner, setup); assert.equal(value, task); executions++;
-      const inputs = Object.freeze({});
-      return {inputs,
-        input_at(actual: unknown, index: number) {
-          assert.equal(actual, inputs);
+      return {
+        input_at(index: number) {
           assert.equal(index, 0);
           inputReads++;
           return undefined;

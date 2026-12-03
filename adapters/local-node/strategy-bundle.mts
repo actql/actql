@@ -58,8 +58,7 @@ type ManagedExecution = Execution & Partial<CarrierPorts & RelationPorts> & Read
   carrier_material?(): object | null | undefined;
 }>;
 type MaterializingExecution = Execution & Readonly<{
-  inputs: unknown;
-  input_at(inputs: unknown, index: number): RetainedRead[1] | null | undefined;
+  input_at(index: number): RetainedRead[1] | null | undefined;
   output?: RetainedOutputPort | null;
   complete(): SynchronousRuntimeData;
   guard_usage(): readonly number[];
@@ -731,7 +730,7 @@ export function localStrategyContribution(moon: LocalBindings, setup: unknown,
           operations.output, createLease, checked, signal, faultInjection,
         );
         for (let index = 0; ; index++) {
-          const input = operations.input_at(operations.inputs, index);
+          const input = operations.input_at(index);
           if (input == null) break;
           signal?.throwIfAborted();
           const usage = await readLocalRetainedInput(

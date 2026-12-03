@@ -91,7 +91,7 @@ function fixture({seal = async () => {}, cleanup = async () => {}, steps = 1,
     },
   };
   const operations = {
-    inputs: [], input_at: () => undefined, output,
+    input_at: () => undefined, output,
     // Bounded computation: `steps` advances, each yielding to the Host.
     advance: (quantum: number) => {
       if (stopRequested) {

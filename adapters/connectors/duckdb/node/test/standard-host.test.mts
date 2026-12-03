@@ -659,7 +659,6 @@ async function fusedGraphHostCancellation(operation = 'subgraph') {
   const constructorWork = BigInt(values.rows.length * (1 + 1 + 1) + 2 * 1 + 3);
   const abort = new AbortController();
   const operations = {
-    inputs:[],
     input_at: () => undefined,
     advance() {
       const [status, rows, work] = fixture.subgraphCancelAdvance(fused);

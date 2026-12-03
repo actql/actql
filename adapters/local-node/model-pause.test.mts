@@ -24,7 +24,6 @@ function fixture(first: unknown, handler?: PauseHandler, observeStopped?: () => 
   let advances = 0, completed = 0, stopped = false, cancelled = false;
   let reclaim = true, closed = 0;
   const operations = {
-    inputs: [],
     input_at: () => undefined,
     advance() {
       advances++;

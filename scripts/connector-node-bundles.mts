@@ -260,6 +260,9 @@ for (const {name, compute: c} of entries) {
   const pkg = moduleType.slice(0, moduleType.lastIndexOf('.'));
   const result = c.dispatch_result === 'Unit' ? 'Unit' : Array.isArray(c.dispatch_result)
     ? `(${c.dispatch_result.map(type).join(', ')})` : type(c.dispatch_result);
+  const projection = c.js_dispatch_projection;
+  const jsResult = projection === undefined ? result : `${pkg}.${projection.type}`;
+  const projectDispatch = projection === undefined ? 'value' : `${pkg}.${projection.project}(value)`;
   bridge += `
 ///|
 #export_name("strategyModule_${name}_Registration")
@@ -272,10 +275,10 @@ pub fn ${name}_registration(setup : ${host}) -> @connector.CapabilityRegistratio
 pub fn ${name}_dispatch(
   setup : ${host},
   task : @host_driver.PreparedTaskDispatch,${c.completion_dispatch ? '\n  completion_ready : () -> Bool,' : ''}
-) -> ${result} raise NodeHostFailure {
+) -> ${jsResult} raise NodeHostFailure {
   match @builtin.dispatch_${name}${c.completion_dispatch ? '_with_completion_admission' : ''}(@builtin.configured_host_modules(setup),
     @host_driver.compute_host_dispatch(@builtin.configured_host_runtime(setup)), task${c.completion_dispatch ? ', completion_ready' : ''}) {
-    Ok(value) => value
+    Ok(value) => ${projectDispatch}
     Err(MissingImplementation) => raise InvalidCommand
     Err(Implementation(issue)) => raise Execution(issue)
   }

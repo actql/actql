@@ -90,6 +90,52 @@ pub struct LocalDispatchOperations {
 }
 
 ///|
+/// A JS Host can borrow transfers by position with no access to their owner.
+pub struct LocalDispatchJsOperations {
+  input_at : (Int32) -> LocalInputTransfer?
+  output : LocalOutputTransfer?
+  execute : () -> Result[Unit, LocalDispatchIssue]
+  advance : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
+  request_cancel : () -> Bool
+  execution_stopped : () -> Bool
+  guard_usage : () -> FixedArray[Int32]
+  provider_work : () -> Int64?
+  cumulative_provider_work : () -> Result[
+    Int64,
+    @local.ManagedProviderWorkIssue,
+  ]
+  publication_output : () -> @execution.CompletedOutput?
+  settle : () -> Result[Unit, LocalDispatchIssue]
+  complete : () -> Result[Unit, LocalDispatchIssue]
+  close : () -> Unit
+  cleanup_refresh : () -> Bool
+}
+
+///|
+pub fn project_local_dispatch_js(
+  operations : LocalDispatchOperations,
+) -> LocalDispatchJsOperations {
+  let inputs = operations.inputs
+  let input_at = operations.input_at
+  {
+    input_at: index => input_at(inputs, index),
+    output: operations.output,
+    execute: operations.execute,
+    advance: operations.advance,
+    request_cancel: operations.request_cancel,
+    execution_stopped: operations.execution_stopped,
+    guard_usage: operations.guard_usage,
+    provider_work: operations.provider_work,
+    cumulative_provider_work: operations.cumulative_provider_work,
+    publication_output: operations.publication_output,
+    settle: operations.settle,
+    complete: operations.complete,
+    close: operations.close,
+    cleanup_refresh: operations.cleanup_refresh,
+  }
+}
+
+///|
 pub fn[C, E] start_local_dispatch(
   installed : LocalDispatchModule,
   host : @host.DispatchHost[C, E],

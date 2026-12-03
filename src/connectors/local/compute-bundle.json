@@ -6,6 +6,7 @@
   "dispatch": "start_local_dispatch",
   "synchronous_dispatch": "execute_local_dispatch",
   "dispatch_result": {"package":"actql/actql/connectors/local/driver","type":"LocalDispatchOperations"},
+  "js_dispatch_projection": {"project":"project_local_dispatch_js","type":"LocalDispatchJsOperations"},
   "managed_dispatch": "prepare_local_managed_dispatch",
   "managed_dispatch_optional": true,
   "managed_dispatch_result": {"package":"actql/actql/connectors/local/driver","type":"LocalManagedDispatchConfiguration"},
