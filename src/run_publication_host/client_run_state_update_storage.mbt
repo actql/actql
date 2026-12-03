@@ -24,70 +24,25 @@ pub fn prepare_client_run_state_storage_update(
   ])? = None,
   project_control~ : Bool = false,
 ) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue] {
-  prepare_client_run_state_storage_observation(
-    before,
-    current,
-    definition,
-    manifest,
-    () => Ok(state_wire),
-    fund,
-    settle,
-    project_control,
-  )
-}
-
-///|
-fn prepare_client_run_state_storage_observation(
-  before : ClientSavedSubmissionSnapshot,
-  current : ClientSavedSubmissionSnapshot,
-  definition : @publication.PublicationContract,
-  manifest : @publication.PublicationContract?,
-  observation_wire : () -> Result[String, ClientSavedRunStateUpdateIssue],
-  fund : (Int64, Int64) -> Bool,
-  settle : ((ClientSavedSubmissionSnapshot) -> Result[
-    ClientLocalNodeValuesSettledOwner,
-    ClientSavedRunStateUpdateIssue,
-  ])?,
-  project_control : Bool,
-) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue] {
-  guard before.run is Some(prior_run) &&
-    before.inspection is Some(_) &&
-    current.run is Some(run) &&
-    current.inspection is Some(original) &&
-    prior_run.key == run.key &&
-    before.submission.key == current.submission.key &&
-    prior_run.revision <= run.revision &&
-    before.submission.revision <= current.submission.revision else {
-    return Err(OriginalUnavailable)
+  match current_client_run_state_storage_original(before, current) {
+    Err(issue) => return Err(issue)
+    Ok(false) => return Ok(None)
+    Ok(true) => ()
   }
-  if (prior_run.revision == run.revision && prior_run.body != run.body) ||
-    (
-      before.submission.revision == current.submission.revision &&
-      before.submission.body != current.submission.body
-    ) {
+  guard current.run is Some(run) && current.inspection is Some(original) else {
     return Err(OriginalUnavailable)
-  }
-  if prior_run.revision < run.revision ||
-    before.submission.revision < current.submission.revision {
-    return Ok(None)
   }
   if settle is Some(observe_stop) {
     return observe_stop(current).bind(stopped => {
-      observation_wire().bind(state_wire => {
-        prepare_client_run_state_storage_stop(
-          current, stopped, manifest, state_wire, fund,
-        ).map(update => Some(update))
-      })
+      prepare_client_run_state_storage_stop(
+        current, stopped, manifest, state_wire, fund,
+      ).map(update => Some(update))
     })
   }
   guard client_saved_run_state_update_construction_capacity()
     is Some((retained, working)) &&
     fund(retained, working) else {
     return Err(Encoding(CapacityExceeded))
-  }
-  let state_wire = match observation_wire() {
-    Err(issue) => return Err(issue)
-    Ok(state_wire) => state_wire
   }
   let state_wire = if project_control {
     guard run.revision <= 2147483647L else { return Err(RevisionExhausted) }
@@ -125,6 +80,34 @@ fn prepare_client_run_state_storage_observation(
   ).map(update => {
     Some({ update, run, run_revision: run.revision, owner: None, })
   })
+}
+
+///|
+fn current_client_run_state_storage_original(
+  before : ClientSavedSubmissionSnapshot,
+  current : ClientSavedSubmissionSnapshot,
+) -> Result[Bool, ClientSavedRunStateUpdateIssue] {
+  guard before.run is Some(prior_run) &&
+    before.inspection is Some(_) &&
+    current.run is Some(run) &&
+    current.inspection is Some(_) &&
+    prior_run.key == run.key &&
+    before.submission.key == current.submission.key &&
+    prior_run.revision <= run.revision &&
+    before.submission.revision <= current.submission.revision else {
+    return Err(OriginalUnavailable)
+  }
+  if (prior_run.revision == run.revision && prior_run.body != run.body) ||
+    (
+      before.submission.revision == current.submission.revision &&
+      before.submission.body != current.submission.body
+    ) {
+    return Err(OriginalUnavailable)
+  }
+  Ok(
+    prior_run.revision == run.revision &&
+    before.submission.revision == current.submission.revision,
+  )
 }
 
 ///|

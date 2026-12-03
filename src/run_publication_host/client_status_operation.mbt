@@ -1,11 +1,7 @@
 ///|
-priv enum ClientStatusTransition[Update] {
+priv enum ClientStatusTransition[Update, Change] {
   RetainStatus(String)
-  WriteStatus(
-    Update,
-    FixedArray[ClientJournalPhysicalExactRow],
-    FixedArray[ClientJournalPhysicalMutation],
-  )
+  WriteStatus(Update, Change)
 }
 
 ///|
@@ -17,12 +13,12 @@ priv enum ClientStatusCompletion[Cause] {
 ///|
 /// The caller supplies the existing storage law for its retained layout. The
 /// Host only runs physical requests and supplies evidence for that layout.
-priv struct ClientStatusStorage[Original, Evidence, Update, Cause] {
+priv struct ClientStatusStorage[Original, Evidence, Update, Change, Cause] {
   prepare : (
     ClientStatusJournalRead[Original],
     ClientStatusJournalRead[Original],
     ClientStatusObservation[Evidence],
-  ) -> Result[ClientStatusTransition[Update], ClientStatusIssue[Cause]]
+  ) -> Result[ClientStatusTransition[Update, Change], ClientStatusIssue[Cause]]
   confirm : (
     Update,
     ClientStatusJournalRead[Original],
@@ -31,17 +27,18 @@ priv struct ClientStatusStorage[Original, Evidence, Update, Cause] {
 }
 
 ///|
-async fn[Selection, Original, Evidence, Attempt, Update, Cause] complete_client_status_observation(
+async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] complete_client_status_observation(
   selection : Selection,
   journal : ClientStatusJournalPort[
     Selection,
     Original,
     Evidence,
+    Change,
     Attempt,
     Cause,
   ],
   observer : ClientStatusObservationPort[Selection, Original, Evidence, Cause],
-  storage : ClientStatusStorage[Original, Evidence, Update, Cause],
+  storage : ClientStatusStorage[Original, Evidence, Update, Change, Cause],
   before : ClientStatusJournalRead[Original],
   observed : ClientStatusObservation[Evidence],
   read_only : Bool,
@@ -67,11 +64,13 @@ async fn[Selection, Original, Evidence, Attempt, Update, Cause] complete_client_
   }
   match transition {
     RetainStatus(wire) =>
-      CompletedStatus(
-        (observer.current)(selection, observed.evidence).map(_ => wire),
-      )
-    WriteStatus(_, _, _) if read_only => RetryStatus
-    WriteStatus(update, guards, mutations) => {
+      match (observer.current)(selection, observed.evidence) {
+        Ok(_) => CompletedStatus(Ok(wire))
+        Err(StatusObservationChanged) => RetryStatus
+        Err(issue) => CompletedStatus(Err(issue))
+      }
+    WriteStatus(_, _) if read_only => RetryStatus
+    WriteStatus(update, change) => {
       if @async.is_being_cancelled() {
         return CompletedStatus(Err(StatusCancelled))
       }
@@ -80,8 +79,7 @@ async fn[Selection, Original, Evidence, Attempt, Update, Cause] complete_client_
           (journal.compare_exchange)(selection, {
             read: current,
             evidence: observed.evidence,
-            guards,
-            mutations,
+            change,
           }) {
           Err(StatusObservationChanged) => return RetryStatus
           Err(issue) => return CompletedStatus(Err(issue))
@@ -106,17 +104,18 @@ async fn[Selection, Original, Evidence, Attempt, Update, Cause] complete_client_
 }
 
 ///|
-async fn[Selection, Original, Evidence, Attempt, Update, Cause] confirm_client_status_commit(
+async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] confirm_client_status_commit(
   selection : Selection,
   journal : ClientStatusJournalPort[
     Selection,
     Original,
     Evidence,
+    Change,
     Attempt,
     Cause,
   ],
   observer : ClientStatusObservationPort[Selection, Original, Evidence, Cause],
-  storage : ClientStatusStorage[Original, Evidence, Update, Cause],
+  storage : ClientStatusStorage[Original, Evidence, Update, Change, Cause],
   evidence : Evidence,
   update : Update,
   committed : ClientStatusCommitObservation[Attempt, Cause],
@@ -158,18 +157,19 @@ async fn[Selection, Original, Evidence, Attempt, Update, Cause] confirm_client_s
 }
 
 ///|
-async fn[Selection, Original, Evidence, Attempt, Update, Cause] run_client_status_operation(
+async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] run_client_status_operation(
   selection : Selection,
   journal : ClientStatusJournalPort[
     Selection,
     Original,
     Evidence,
+    Change,
     Attempt,
     Cause,
   ],
   observer : ClientStatusObservationPort[Selection, Original, Evidence, Cause],
   clock : ClientStatusClock[Cause],
-  storage : ClientStatusStorage[Original, Evidence, Update, Cause],
+  storage : ClientStatusStorage[Original, Evidence, Update, Change, Cause],
   read_only : Bool,
   reobservations : Int32,
 ) -> Result[String, ClientStatusIssue[Cause]] {
@@ -187,6 +187,13 @@ async fn[Selection, Original, Evidence, Attempt, Update, Cause] run_client_statu
       Ok(at) => at
     }
     let observed = match (observer.observe)(selection, before.original, at) {
+      Err(StatusObservationChanged) if !read_only && reobservations > 0 => {
+        if retries == 0 {
+          return Err(StatusObservationUnstable)
+        }
+        retries -= 1
+        continue
+      }
       Err(issue) => return Err(issue)
       Ok(observed) => observed
     }
@@ -214,6 +221,8 @@ async fn[Selection, Original, Evidence, Attempt, Update, Cause] run_client_statu
     match completed {
       None => return Err(StatusCancelled)
       Some(RetryStatus) if !read_only && retries > 0 => retries -= 1
+      Some(RetryStatus) if !read_only && reobservations > 0 =>
+        return Err(StatusObservationUnstable)
       Some(RetryStatus) => return Err(StatusObservationChanged)
       Some(CompletedStatus(result)) => return result
     }
@@ -230,6 +239,7 @@ pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(
     Selection,
     ClientSavedSubmissionSnapshot,
     Evidence,
+    ClientStatusRowWrite,
     Attempt,
     Cause,
   ],
@@ -243,28 +253,40 @@ pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(
   fund : (Int64, Int64) -> Bool,
   read_only~ : Bool = false,
   project_control~ : Bool = false,
+  retain_unpublished~ : Bool = false,
 ) -> Result[String, ClientStatusIssue[Cause]] {
   let storage : ClientStatusStorage[
     ClientSavedSubmissionSnapshot,
     Evidence,
     ClientRunStateStorageUpdate,
+    ClientStatusRowWrite,
     Cause,
   ] = {
     prepare: (before, current, observation) => {
+      if observation.manifest is None && retain_unpublished {
+        return match
+          current_client_run_state_storage_original(
+            before.original,
+            current.original,
+          ) {
+          Err(issue) => Err(StatusStateFailure(issue))
+          Ok(false) => Err(StatusObservationChanged)
+          Ok(true) => Ok(RetainStatus(observation.value))
+        }
+      }
       guard client_saved_submission_run_identity(current.original)
         is Some((_, definition)) else {
         return Err(StatusOriginalUnavailable)
       }
       match
-        prepare_client_run_state_storage_observation(
+        prepare_client_run_state_storage_update(
           before.original,
           current.original,
           definition,
           observation.manifest,
-          () => observation.value.wire(0L).map_err(issue => Observation(issue)),
+          observation.value,
           fund,
-          None,
-          project_control,
+          project_control~,
         ) {
         Err(issue) => Err(StatusStateFailure(issue))
         Ok(None) => Err(StatusObservationChanged)
@@ -276,11 +298,10 @@ pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(
                 update,
               )
               Ok(
-                WriteStatus(
-                  update,
-                  FixedArray::from_array(guards),
-                  FixedArray::from_array(mutations),
-                ),
+                WriteStatus(update, {
+                  guards: FixedArray::from_array(guards),
+                  mutations: FixedArray::from_array(mutations),
+                }),
               )
             }
           }
