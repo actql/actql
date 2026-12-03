@@ -207,9 +207,12 @@ async function failedPreparationFixture({pendingRetirement = false, validFacts =
     // original read has been opened, before any provider/RowRun/send exists.
     clientProgramWholeSourceFacts: () => validFacts ? ['source', 'contract', 'carrier', 'policy', 'class', 'view'] : [],
     clientProgramWholeSourceTarget: () => ['resource', 'field'],
-    clientProgramWholeSourceInputIdentity: () => identity,
-    clientProgramEffectWholeSourceInputIdentity: () => identity,
+    clientProgramWholeSourceInputIdentity() {assert.equal(effectful, false); return identity;},
+    clientProgramEffectWholeSourceInputIdentity() {assert.equal(effectful, true); return identity;},
     clientProgramInstalledSourceReadBindProgram(actual, owner) {
+      assert.equal(actual, read); assert.equal(owner, preparedProgram); return ok();
+    },
+    clientProgramInstalledSourceReadBindEffectProgram(actual, owner) {
       assert.equal(actual, read); assert.equal(owner, preparedProgram); return ok();
     },
     clientProgramInstalledSourceReadRetire(actual) {
@@ -287,20 +290,22 @@ test('whole Source failed read retirement remains with the same Source close ret
 });
 
 
-test('whole Source identity keeps boxed payload and refuses None or malformed original CID pairs', async () => {
+test('whole Source and Effect identity accept an original CID pair and refuse absence or malformed data', async () => {
   const pair = ['sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64)];
-  const some = value => Object.assign(Object.create({$tag: 1}), {_0: value});
-  const f = await failedPreparationFixture({validFacts: true, identity: some(pair)});
-  const prepared = await f.fixture.prepare(f.input);
-  assert.deepEqual(prepared.checkedSource.sourceInput, pair);
-  assert(Object.isFrozen(prepared.checkedSource.sourceInput));
-  f.retireOriginal();
-  f.fixture.close();
-  for (const identity of [{$tag: 0}, pair, some([pair[0]]), some([pair[0], 'foreign'])]) {
-    const refused = await failedPreparationFixture({validFacts: true, identity});
-    await assert.rejects(refused.fixture.prepare(refused.input), {code: 'InstalledSourceProgramMismatch'});
-    assert.equal(refused.retireCalls(), 1);
-    refused.fixture.close();
+  for (const effectful of [false, true]) {
+    const f = await failedPreparationFixture({validFacts: true, identity: pair, effectful});
+    const prepared = await f.fixture.prepare(f.input);
+    assert.deepEqual(prepared.checkedSource.sourceInput, pair);
+    assert(Object.isFrozen(prepared.checkedSource.sourceInput));
+    f.fixture.close();
+    assert.equal(f.retireCalls(), 1);
+    for (const identity of [undefined, {$tag: 0}, {$tag: 1, _0: pair}, [pair[0]],
+      [pair[0], 'foreign'], Array(2)]) {
+      const refused = await failedPreparationFixture({validFacts: true, identity, effectful});
+      await assert.rejects(refused.fixture.prepare(refused.input), {code: 'InstalledSourceProgramMismatch'});
+      assert.equal(refused.retireCalls(), 1);
+      refused.fixture.close();
+    }
   }
 });
 
@@ -309,7 +314,7 @@ test('whole Source close cannot return a constructor read retired during authori
   let resume;
   const authorization = new Promise(resolve => {resume = resolve;});
   const pair = ['sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64)];
-  const f = await failedPreparationFixture({validFacts: true, identity: {$tag: 1, _0: pair}, authorization});
+  const f = await failedPreparationFixture({validFacts: true, identity: pair, authorization});
   const preparing = f.fixture.prepare(f.input);
   f.fixture.close();
   assert.equal(f.retireCalls(), 1);
@@ -321,7 +326,7 @@ test('whole Source close cannot return a constructor read retired during authori
 test('whole Source keeps its unstarted read when the actual managed wrapper rejects after prepare', async () => {
   const {bindInstalledManagedSources} = await import('./installed-managed-source.mjs');
   const pair = ['sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64)];
-  const f = await failedPreparationFixture({validFacts: true, identity: {$tag: 1, _0: pair}});
+  const f = await failedPreparationFixture({validFacts: true, identity: pair});
   const parent = f.input.managedRun, currentLoss = new Error('OriginalParentNoLongerCurrent');
   const source = {prepare: f.fixture.prepare, close: f.fixture.close,
     managedCaptureCapacity() {}, ledgerCapacity() {assert.fail('No association after lost current');}};
@@ -340,7 +345,7 @@ test('whole Source keeps its unstarted read when the actual managed wrapper reje
 
 test('whole Source closes an original prepared read which was never given to a RowRun', async () => {
   const pair = ['sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64)];
-  const f = await failedPreparationFixture({validFacts: true, identity: {$tag: 1, _0: pair}});
+  const f = await failedPreparationFixture({validFacts: true, identity: pair});
   const prepared = await f.fixture.prepare(f.input);
   assert.deepEqual(prepared.checkedSource.sourceInput, pair);
   assert.equal(f.retireCalls(), 0);
@@ -353,7 +358,7 @@ test('whole Source closes an original prepared read which was never given to a R
 test('whole Source transfers its original reference only after the RowRun constructor returns', async () => {
   const pair = ['sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64)];
   for (const fails of [true, false]) {
-    const f = await failedPreparationFixture({validFacts: true, identity: {$tag: 1, _0: pair}});
+    const f = await failedPreparationFixture({validFacts: true, identity: pair});
     const preparedSource = await f.fixture.prepare(f.input);
     assert(f.pendingReads.has(f.originalRead));
     const originalFailure = new Error('OriginalRowConstructorFailure');

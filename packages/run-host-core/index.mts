@@ -1,4 +1,4 @@
-import {runtimeField, runtimeIsError, runtimeIsBoxedNone, runtimeIsOk, runtimeIsBoxedSome} from './compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsError, runtimeIsOk} from './compiler-binding.generated.mjs';
 import * as owner from './dist/client_values_host_abi.js';
 
 declare const retainedInputCurrentQueryBrand: unique symbol;
@@ -1018,6 +1018,19 @@ export function effectResultSchema(prepared: PreparedEffectProgram, compilation:
   return Object.freeze({cid: facts[0], wire: facts[1], fields});
 }
 
+function projectSourceEvidenceFacts(facts: unknown) {
+  if (facts === undefined) return undefined;
+  if (!Array.isArray(facts) || facts.length !== 6) {
+    throw new Error('InvalidRunHostSourceEvidenceProjection');
+  }
+  for (const field of facts) {
+    if (typeof field !== 'string') throw new Error('InvalidRunHostSourceEvidenceProjection');
+  }
+  return Object.freeze({sourceRef: facts[0], sourceContractCid: facts[1],
+    carrierSchemaContractCid: facts[2], sourceDataPolicyCid: facts[3],
+    dataClassification: facts[4], sourceViewContractCid: facts[5]});
+}
+
 /** Exact original Catalog evidence, never a read grant or Effect approval. */
 export function effectSourceEvidenceFacts(prepared: PreparedEffectProgram, compilation: EffectCompilation, stage: number, sourceIndex: number): Readonly<{
     sourceRef: string; sourceContractCid: string; carrierSchemaContractCid: string;
@@ -1028,17 +1041,8 @@ export function effectSourceEvidenceFacts(prepared: PreparedEffectProgram, compi
       index >= 0 && index <= 2147483647)) {
     throw new TypeError('InvalidRunHostSourceSelection');
   }
-  const option = owner.clientValuesHostEffectSourceEvidenceFacts(value, stage, sourceIndex);
-  if (runtimeIsBoxedNone(option)) return undefined;
-  if (!runtimeIsBoxedSome(option)) throw new Error('InvalidRunHostSourceEvidenceProjection');
-  const facts = runtimeField(option, 0);
-  if (!Array.isArray(facts) || facts.length !== 6 ||
-      facts.some(field => typeof field !== 'string')) {
-    throw new Error('InvalidRunHostSourceEvidenceProjection');
-  }
-  return Object.freeze({sourceRef: facts[0], sourceContractCid: facts[1],
-    carrierSchemaContractCid: facts[2], sourceDataPolicyCid: facts[3],
-    dataClassification: facts[4], sourceViewContractCid: facts[5]});
+  return projectSourceEvidenceFacts(
+    owner.clientValuesHostEffectSourceEvidenceFacts(value, stage, sourceIndex));
 }
 
 export function privateEffectCompilationWires(compilation: EffectCompilation): Readonly<{boundTemplate: string; compiledPlan: string}> {
@@ -1621,18 +1625,8 @@ export function sourceEvidenceFacts(prepared: PreparedProgram, stage: number, so
       value >= 0 && value <= 2147483647)) {
     throw new TypeError('InvalidRunHostSourceSelection');
   }
-  const option = owner.clientValuesHostSourceEvidenceFacts(
-    requireHandle(preparations, prepared), stage, sourceIndex);
-  if (runtimeIsBoxedNone(option)) return undefined;
-  if (!runtimeIsBoxedSome(option)) throw new Error('InvalidRunHostSourceEvidenceProjection');
-  const facts = runtimeField(option, 0);
-  if (!Array.isArray(facts) || facts.length !== 6 ||
-      facts.some(value => typeof value !== 'string')) {
-    throw new Error('InvalidRunHostSourceEvidenceProjection');
-  }
-  return Object.freeze({sourceRef: facts[0], sourceContractCid: facts[1],
-    carrierSchemaContractCid: facts[2], sourceDataPolicyCid: facts[3],
-    dataClassification: facts[4], sourceViewContractCid: facts[5]});
+  return projectSourceEvidenceFacts(owner.clientValuesHostSourceEvidenceFacts(
+    requireHandle(preparations, prepared), stage, sourceIndex));
 }
 
 export function taskInputBinding(prepared: PreparedProgram, task: number): string {

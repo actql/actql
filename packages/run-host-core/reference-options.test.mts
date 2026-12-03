@@ -21,7 +21,7 @@ function emptyDurable() {
   return admitDurableJson(admissionDurableJson(prepareIntent(createJournal('coordinator-a'),request)));
 }
 
-test('actual Run Host boxed Option preserves Source fields and absence',async()=>{
+test('actual Run Host FixedArray Option preserves Source fields and absence',async()=>{
   const fixture=await residentSourceEnvironment(root);
   const environment=admitEnvironment(fixture.wire,fixture.cid,{rela:true});
   const prepared=prepare(sourceProgram,'json',environment);
@@ -34,7 +34,7 @@ test('actual Run Host boxed Option preserves Source fields and absence',async()=
   assert.throws(()=>sourceEvidenceFacts({...prepared},0,0),/ForeignRunHostHandle/u);
 });
 
-test('actual Effect boxed Option keeps its original compilation binding',()=>{
+test('actual Effect FixedArray Option keeps its original compilation binding',()=>{
   const read=(name: string)=>readFileSync(new URL('./fixtures/'+name,import.meta.url),'utf8').trimEnd();
   const wire=read('source-compute-effect.environment.json');
   const environment=admitEnvironment(wire,JSON.parse(wire).evidence_bundle_cid,{rela:true});

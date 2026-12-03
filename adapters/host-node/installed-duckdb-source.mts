@@ -3,7 +3,7 @@
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeField, runtimeIsBoxedSome} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {startInstalledRowRun} from './installed-row-run.mjs';
 import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
 import {AcquisitionOpenError, acquisitionFailure} from '../host-common/acquisition-outcome.mjs';
@@ -122,6 +122,8 @@ type OpenInput = Pick<CaptureOpen, 'preparedProgram' | 'preparedEffect' | 'regis
   'retainedRelationOutput'> & Readonly<{sourceAccess: SourceAccess; preparedSource?: Prepared}>;
 type CleanupHandle = Readonly<{retry(): unknown; status(): Readonly<{pending: boolean}>}>;
 
+const cidPattern = /^sha256:[0-9a-f]{64}$/u;
+
 // The known builtin constructor, selected only by the bound Host factory.
 // Its Query/native-acquisition behavior remains the original implementation.
 export async function createInstalledDuckDBSource(profile: Profile, moon: Runtime,
@@ -236,13 +238,16 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
     try {
       const data = moon.clientProgramWholeSourceFacts(original.acquisition);
       const identity = moon.clientProgramWholeSourceInputIdentity(preparedProgram, original.source);
-      if (!Array.isArray(data) || data.length !== 6 || data[0] !== profile.sourceRef || !runtimeIsBoxedSome(identity)) {
+      if (!Array.isArray(data) || data.length !== 6 || data[0] !== profile.sourceRef ||
+          !Array.isArray(identity) || identity.length !== 2 ||
+          typeof identity[0] !== 'string' || !cidPattern.test(identity[0]) ||
+          typeof identity[1] !== 'string' || !cidPattern.test(identity[1])) {
         throw new TypeError('InstalledSourcePreparationMismatch');
       }
       const [sourceRef, sourceContractCid, carrierSchemaContractCid,
         sourceDataPolicyCid, dataClassification, sourceViewContractCid] = data;
       const prepared = Object.freeze({checkedSource: Object.freeze({
-        sourceInput: Object.freeze([...runtimeField(identity, 0) as readonly unknown[]]), sourceRef, sourceContractCid,
+        sourceInput: Object.freeze([...identity]), sourceRef, sourceContractCid,
         carrierSchemaContractCid, sourceDataPolicyCid, dataClassification, sourceViewContractCid}),
       occurrence: original.occurrence, physicalBinding,
       readTuple: Object.freeze({connection: sourceAccess.connection ?? 'local-database',
