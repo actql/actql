@@ -2052,6 +2052,10 @@ pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanatio
 
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
 
+pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_run(Selection, ClientStatusJournalPort[Selection, ClientStatusRequestOriginal[Frame], Evidence, ClientStatusRequestStateWrite, Attempt, Cause], ClientStatusObservationPort[Selection, ClientStatusRequestOriginal[Frame], Evidence, Cause], ClientStatusClock[Cause], (Frame, Frame, ClientStatusRequestStateWrite?) -> Result[Bool, ClientStatusIssue[Cause]]) -> Result[String, ClientStatusIssue[Cause]]
+
+pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(Selection, ClientStatusJournalPort[Selection, ClientSavedSubmissionSnapshot, Evidence, ClientStatusRowWrite, Attempt, Cause], ClientStatusObservationPort[Selection, ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]]
+
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
 
 pub fn client_submission_epoch_custody_body_limit() -> Int32
@@ -7768,6 +7772,84 @@ pub(all) struct ClientStaticPlanViewConstruction {
 }
 
 type ClientStaticPureExplanationOriginal
+
+pub(all) enum ClientStatusAttemptRead[Original] {
+  StatusAttemptUnproven
+  StatusAttemptObserved(ClientStatusJournalRead[Original])
+}
+
+pub(all) struct ClientStatusClock[Cause] {
+  read : (ClientJournalPhysicalClock) -> Result[Int64, ClientStatusIssue[Cause]]
+}
+
+pub(all) struct ClientStatusCommitObservation[Attempt, Cause] {
+  reply : ClientJournalTransactionScopeResult
+  state : ClientJournalPhysicalTransactionState?
+  stamp : ClientJournalOriginalDataStamp?
+  attempt : Attempt?
+  cause : Cause?
+}
+
+pub(all) enum ClientStatusIssue[Cause] {
+  StatusAccessDenied
+  StatusCancelled
+  StatusOriginalUnavailable
+  StatusForeignOriginal
+  StatusObservationChanged
+  StatusObservationUnstable
+  StatusStateFailure(ClientSavedRunStateUpdateIssue)
+  StatusJournalFailure(Cause)
+  StatusObservationFailure(Cause)
+  StatusClockFailure(Cause)
+  StatusCommitUnknown(Cause?)
+}
+
+pub(all) struct ClientStatusJournalPort[Selection, Original, Evidence, Change, Attempt, Cause] {
+  read_original : async (Selection) -> Result[ClientStatusJournalRead[Original], ClientStatusIssue[Cause]]
+  compare_exchange : async (Selection, ClientStatusWritePlan[Original, Evidence, Change]) -> Result[ClientStatusCommitObservation[Attempt, Cause], ClientStatusIssue[Cause]]
+  read_attempt : async (Attempt, (ClientStatusJournalRead[Original]) -> Bool) -> Result[ClientStatusAttemptRead[Original], ClientStatusIssue[Cause]]
+}
+
+pub(all) struct ClientStatusJournalRead[Original] {
+  original : Original
+  stamp : ClientJournalOriginalDataStamp?
+}
+
+pub(all) struct ClientStatusObservation[Evidence] {
+  value : String
+  manifest : @run_publication.PublicationContract?
+  evidence : Evidence
+}
+
+pub(all) struct ClientStatusObservationPort[Selection, Original, Evidence, Cause] {
+  authorize : async (Selection) -> Result[Unit, ClientStatusIssue[Cause]]
+  observe : async (Selection, Original, Int64) -> Result[ClientStatusObservation[Evidence], ClientStatusIssue[Cause]]
+  current : (Selection, Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
+  release : async (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
+}
+
+pub(all) struct ClientStatusRequestOriginal[Frame] {
+  frame : Frame
+  run_id : String
+  revision : Int64
+  key : String?
+}
+
+pub(all) struct ClientStatusRequestStateWrite {
+  revision : Int64
+  key : String
+}
+
+pub(all) struct ClientStatusRowWrite {
+  guards : FixedArray[ClientJournalPhysicalExactRow]
+  mutations : FixedArray[ClientJournalPhysicalMutation]
+}
+
+pub(all) struct ClientStatusWritePlan[Original, Evidence, Change] {
+  read : ClientStatusJournalRead[Original]
+  evidence : Evidence
+  change : Change
+}
 
 pub struct ClientStructuralExplanationOriginal {
   compiled : ClientCompiledRun
