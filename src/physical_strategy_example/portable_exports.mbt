@@ -90,6 +90,37 @@ pub fn application_task_manifest_default(
 
 ///|
 #cfg(not(target="js"))
+pub fn application_task_manifest__js(
+  program_json : String,
+  environment_json : String,
+  environment_cid : String,
+  parameter_json : String,
+  data : DataProfile,
+) -> FixedArray[@strategy.CheckedTaskIdentity] raise {
+  FixedArray::from_array(
+    application_task_manifest(
+      program_json, environment_json, environment_cid, parameter_json, data,
+    ),
+  )
+}
+
+///|
+#cfg(not(target="js"))
+pub fn application_task_manifest_default__js(
+  program_json : String,
+  environment_json : String,
+  environment_cid : String,
+  parameter_json : String,
+) -> FixedArray[@strategy.CheckedTaskIdentity] raise {
+  FixedArray::from_array(
+    application_task_manifest_default(
+      program_json, environment_json, environment_cid, parameter_json,
+    ),
+  )
+}
+
+///|
+#cfg(not(target="js"))
 pub fn application_acquisition(
   app : Application,
 ) -> @acquisition_host.NativeHostConfiguration {
@@ -107,6 +138,24 @@ pub fn application_select_acquisition(
 ) -> ApplicationAcquisitionSelection raise {
   core_application_select_acquisition(
     app, query_json, evidence_json, two_receipt_json, priority,
+  )
+}
+
+///|
+#cfg(not(target="js"))
+pub fn application_select_acquisition__js(
+  app : Application,
+  query_json : String,
+  evidence_json : String,
+  two_receipt_json : String,
+  priority : FixedArray[Int32],
+) -> ApplicationAcquisitionSelection raise {
+  application_select_acquisition(
+    app,
+    query_json,
+    evidence_json,
+    two_receipt_json,
+    Array::from_fixed_array(priority),
   )
 }
 

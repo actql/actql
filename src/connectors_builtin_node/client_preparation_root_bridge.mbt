@@ -1322,6 +1322,18 @@ pub fn strategy_captured_run_preparation_limits(
 pub type ClientCaptureInputArray[T] = (Int32, (Int32) -> T) -> Array[T]
 
 ///|
+pub type ClientCaptureFixedInputArray[T] = (Int32, (Int32) -> T) -> FixedArray[
+  T,
+]
+
+///|
+fn[T] fixed_capture_input_builder(
+  build : ClientCaptureInputArray[T],
+) -> ClientCaptureFixedInputArray[T] {
+  (count, at) => FixedArray::from_array(build(count, at))
+}
+
+///|
 pub type ClientStartEffectFreeCapture = (
   @publication.PublicationContract,
   @publication.PublicationContract,
@@ -4069,11 +4081,11 @@ pub fn strategy_begin_original_effect_free_captured_run__js(
       Int32,
       FixedArray[@publication.BoundContentGeneration],
     ) -> @publication.CapturedRunIssuancePreparation,
-    ClientCaptureInputArray[@publication.PublicationContract],
-    ClientCaptureInputArray[@publication.CapturedResultSnapshot],
-    ClientCaptureInputArray[@publication.PendingSourceStateAdvance],
-    ClientCaptureInputArray[@publication.RunEvidenceValue],
-    ClientCaptureInputArray[@publication.BoundContentGeneration],
+    ClientCaptureFixedInputArray[@publication.PublicationContract],
+    ClientCaptureFixedInputArray[@publication.CapturedResultSnapshot],
+    ClientCaptureFixedInputArray[@publication.PendingSourceStateAdvance],
+    ClientCaptureFixedInputArray[@publication.RunEvidenceValue],
+    ClientCaptureFixedInputArray[@publication.BoundContentGeneration],
   ) -> @publication.CapturedRunIssuancePreparation,
 ) -> @publication.CapturedRunIssuancePreparation {
   let js_boundary_export_result = strategy_begin_original_effect_free_captured_run(
@@ -4166,11 +4178,11 @@ pub fn strategy_begin_original_effect_free_captured_run__js(
             }
             js_boundary_callback_wrapper_10
           },
-          js_boundary_argument_3,
-          js_boundary_argument_4,
-          js_boundary_argument_5,
-          js_boundary_argument_6,
-          js_boundary_argument_7,
+          fixed_capture_input_builder(js_boundary_argument_3),
+          fixed_capture_input_builder(js_boundary_argument_4),
+          fixed_capture_input_builder(js_boundary_argument_5),
+          fixed_capture_input_builder(js_boundary_argument_6),
+          fixed_capture_input_builder(js_boundary_argument_7),
         )
         js_boundary_returned_8
       }
