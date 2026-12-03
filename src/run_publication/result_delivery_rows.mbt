@@ -67,7 +67,7 @@ pub async fn drive_result_delivery_rows(
         if bytes == 0 {
           return
         }
-        let chunk = @publication.join_result_delivery_chunks(parts[:], bytes)
+        let chunk = join_result_delivery_chunks(parts[:], bytes)
         parts = []
         bytes = 0
         (io.write)(chunk)

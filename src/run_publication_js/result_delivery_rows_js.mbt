@@ -99,7 +99,8 @@ fn delivery_failure_value(
 ) -> JsDeliveryValue {
   match cause {
     JsDeliveryRefusal(value) => value
-    @host.InvalidDeliveryWorkspace => failure("InvalidResultDeliveryWorkspace")
+    @publication.InvalidDeliveryWorkspace =>
+      failure("InvalidResultDeliveryWorkspace")
     @publication.DeliveryAuthorizationDenied => failure("ResultDeliveryDenied")
     @publication.DeliveryGrantExpired => failure("ResultDeliveryGrantExpired")
     @publication.DeliveryByteLimit => failure("ResultDeliveryByteLimit")
@@ -142,7 +143,7 @@ extern "js" fn with_delivery_row_port(
 ///|
 fn delivery_row_admission(
   values : FixedArray[Double],
-) -> @host.ResultDeliveryRowAdmission {
+) -> @publication.ResultDeliveryRowAdmission {
   { units: values[0], window: values[1], }
 }
 
@@ -165,7 +166,7 @@ fn drive_result_delivery_rows_js(
     @js_async.Promise::from_async(() => {
       delivery_reply_from_async(
         () => {
-          let workspace : @host.ResultDeliveryRowWorkspace? = if funded {
+          let workspace : @publication.ResultDeliveryRowWorkspace? = if funded {
             Some({
               window: delivery_sync(window),
               grow: units => {
@@ -178,7 +179,7 @@ fn drive_result_delivery_rows_js(
           } else {
             None
           }
-          @host.drive_result_delivery_rows(
+          @publication.drive_result_delivery_rows(
             {
               begin: () => delivery_sync(() => encode(0, "")),
               row: row => delivery_sync(() => encode(1, row)),

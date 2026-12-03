@@ -457,6 +457,8 @@ pub fn[T, E] drive_publication_publisher_request(PublicationContract, String, ()
 
 pub async fn drive_result_delivery_publication(ResultDeliveryPublicationIO) -> Unit
 
+pub async fn drive_result_delivery_rows(ResultDeliveryRowIO, ResultDeliveryRowWorkspace?, Double) -> Unit
+
 pub fn durable_payload_failure_action_code(DurablePayloadFailureAction) -> Int32
 
 pub fn durable_result_row_frame_growth(DurableResultRowFrames, Int32) -> Result[Int32, DurableResultRowFrameIssue]
@@ -1605,6 +1607,10 @@ pub suberror ResultDeliveryPublicationIssue {
   DeliveryInvalidDigest
   DeliveryUnresolvedAttempt
   DeliveryTerminalAttempt
+}
+
+pub suberror ResultDeliveryRowsIssue {
+  InvalidDeliveryWorkspace
 }
 
 // Types and methods
@@ -2902,6 +2908,26 @@ pub(all) enum ResultDeliveryPublicationStage {
   WriteDeliveryBytes
   FinishDeliverySink
   PublishDeliveryReceipt
+}
+
+pub(all) struct ResultDeliveryRowAdmission {
+  units : Double
+  window : Double
+}
+
+pub(all) struct ResultDeliveryRowIO {
+  read : async (async (String) -> Unit, (async (Int32) -> Double)?) -> Unit
+  write : async (Bytes) -> Unit
+  begin : () -> Bytes raise
+  row : (String) -> Bytes raise
+  end : () -> Bytes raise
+  current : () -> Unit raise
+}
+
+pub(all) struct ResultDeliveryRowWorkspace {
+  window : Double
+  grow : (Int32) -> ResultDeliveryRowAdmission raise
+  retain : async (String) -> ResultDeliveryRowAdmission
 }
 
 type ResultDeliverySerializer
