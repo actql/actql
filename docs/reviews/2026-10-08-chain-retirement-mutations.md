@@ -33,7 +33,7 @@ The runner restores each exact source byte sequence in `finally` and verifies th
 
 The three changed protected files have a source/parent/blob/mode foundation declaration. Original recipes, immutable evidence and validator conditions are retained. Production source, runtime expectations, limits, workflow and models are unchanged at publication; only isolated mutation execution temporarily changes the source and restores it.
 
-Original evidence archive: [`2026-10-08-chain-retirement-mutations-491166a17.json.gz`](evidence/2026-10-08-chain-retirement-mutations-491166a17.json.gz), SHA-256 `4cc2103e4787d90d3783e6760b36e696cf7fa3450289c2608d5fb8779256df61`; 467,027 compressed bytes, 30 exact text members and 15 retained binary references. The gzip round-trip, every text member's byte count/digest and its correspondence to the original local record were checked. Referenced binaries remain in the execution worktree's `.artifacts/relation-chain/retirement-artifacts/`; this text archive is not a binary distribution. Original revision and receipt identities remain unchanged.
+Original evidence archive: `2026-10-08-chain-retirement-mutations-491166a17.json.gz`, SHA-256 `4cc2103e4787d90d3783e6760b36e696cf7fa3450289c2608d5fb8779256df61`; 467,027 compressed bytes, 30 exact text members and 15 retained binary references. The gzip round-trip, every text member's byte count/digest and its correspondence to the original local record were checked. Referenced binaries remain in the execution worktree's `.artifacts/relation-chain/retirement-artifacts/`; this text archive is not a binary distribution. Original revision and receipt identities remain unchanged.
 
 ## Scope and remaining obligations
 

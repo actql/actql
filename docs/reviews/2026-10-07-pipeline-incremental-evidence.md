@@ -79,7 +79,7 @@ reuse, narrower history validation, or a claim about hosted net CI savings.
 
 ## Local acceptance and residuals
 
-[The immutable local summaries and logs](evidence/2026-10-07-pipeline-action-local-acceptance.json)
+The immutable local summaries and logs
 retain each executed revision separately. At `d243563e6ed8458dfe56b71516fbe5e7403dc533`,
 the new action/real Lean regressions passed 22/22 and producer/final-consumer
 workflow regressions passed 4/4. At `452c636fd260453c69d2b049d9d9a5e5c6af17bc`,

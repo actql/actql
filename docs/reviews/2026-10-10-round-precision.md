@@ -144,7 +144,7 @@ Moon build plan. Other architectures and compiler contraction settings remain
 unverified.
 
 See the [reproduction instructions](repro/round-precision-native/README.md) and
-[hash-bound evidence](evidence/round-precision-native-release.json). This is
+hash-bound evidence. This is
 isolated arithmetic evidence, not expression-owner/accounting or full-product
 Native acceptance. It does not turn the full-package release compilation timeout
 into a pass, and its corpus counts are not additional independent coverage.
@@ -177,7 +177,7 @@ node scripts/local-checks.mjs test moon --timeout-seconds 180 -- --target "$TARG
 ```
 
 The exact commands, receipt hashes, reference identities, and fixture hashes are
-in [`evidence/round-trunc-provenance.manifest.json`](evidence/round-trunc-provenance.manifest.json). It also records the clean logical integration
+in `evidence/round-trunc-provenance.manifest.json`. It also records the clean logical integration
 `2781ca39d0b010142de009e7ce550e201d9b6fc1`, tree
 `5d8015032eff01046d7a13cae1730530fe551984`, with 1,062 selected JS tests
 (`run-Ev6loE`, `focused-test-rTaT7c`) and an unchanged source tree. Additional frontend/caller and
@@ -219,4 +219,4 @@ then checks cancellation acknowledgement, confirmed physical stop, unavailable
 results, retained cancelled reread, and no redispatch. Both focused cases passed
 against the already freshly built runtime. Exact in-cursor phase cancellation
 remains covered by the core owner tests. Diagnostic instrumentation was restored
-byte-for-byte. See the [failure and correction record](evidence/round-precision-public-cancellation.json).
+byte-for-byte. See the failure and correction record.

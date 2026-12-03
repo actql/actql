@@ -4,8 +4,8 @@ Executed clean source: `c73c7fc900be865d94395e01eb69c4a61195e5e6`. Adopted main:
 `556e5c37630284449f390f2fce41438bf2ec90ac`. Final publication adds preserved
 local evidence/documentation without retagging those observations. Binary:
 `sha256:74371f10e6eed0c6b38363127731f3f52b72ec20d18897d16807422258bcbbc7`. P1 originals remain unchanged; no old-revision
-measurements were reused. The [summary](evidence/2026-10-08-native-operational-estimates-c73c7fc90.json) and
-[byte-verified original archive](evidence/2026-10-08-native-operational-estimates-c73c7fc90.tar.gz) preserve the six records,
+measurements were reused. The summary and
+byte-verified original archive preserve the six records,
 actual metadata capture, Source database and invocations, two receive stdout
 records/templates/clock stores, build witness and guard receipts (including
 the initial timeout and the successful receive-only continuation).

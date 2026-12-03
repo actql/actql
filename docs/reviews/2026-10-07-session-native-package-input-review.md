@@ -46,7 +46,7 @@ container/image were closed; the external supplied builder remains available.
 The unmodified 4,035,155-byte original has SHA-256
 `48db50ef669ce6ff8b92ad6d80f30b094a82619068a3791ac25e1e19448d21d7`.
 It is retained losslessly in
-[the original archive](evidence/2026-10-07-local-isolated-session-9a083b1d3.json.gz),
+the original archive,
 including logs, Git source inventory, loader/runtime observations and custody.
 Its authority is `local-physical-acceptance`, `reuseAuthorized` is false, and
 the local kernel/CPU/environment residuals remain. This is not authenticated
