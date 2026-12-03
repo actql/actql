@@ -1,0 +1,2 @@
+# Preserve the pinned unified diff's empty context lines byte for byte.
+moonbit-rc1-embed-posix.patch whitespace=-blank-at-eol
