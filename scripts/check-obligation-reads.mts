@@ -18,8 +18,8 @@ export function validateObligationReads(api: string, owner: string) {
     if (!/pending|obligations/.test(name) || !/Obligation|PendingValidation/.test(item)) continue;
     const base = /validations$|obligations$/.test(name) ? name.slice(0, -1) : name;
     for (const signature of [
-      `pub fn ${base}_count(${args}) -> Int`,
-      `pub fn ${base}_at(${args}${args ? ', ' : ''}Int) -> ${item}?`,
+      `pub fn ${base}_count(${args}) -> Int32`,
+      `pub fn ${base}_at(${args}${args ? ', ' : ''}Int32) -> ${item}?`,
     ]) assert.ok(api.split('\n').includes(signature), `${owner}.${name}: missing indexed signature ${signature}`);
     count++;
   }
