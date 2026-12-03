@@ -13,7 +13,7 @@ pub fn grow_unborrowed_shared_allocation(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match check_original_resources_mutable(owner.ledger) {
+  match check_original_resources_mutable_current(owner.ledger) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }

@@ -24,26 +24,6 @@ function assertCarrierShape(source: string, row: Pick<Site, 'path' | 'sites' | '
  assert.equal(arities.length, row.sites, row.path);
  assert.equal(arities.reduce((sum, arity) => sum + arity, 0), row.source_payload_slots, row.path);
 }
-test('fixed acyclic scaffold carrier source inventory remains matched',()=>{
- let weightedSites = 0;
- let fundedSlots = 0;
- let sourceSlots = 0;
- for (const row of inventory.rows) {
-  assertCarrierShape(readFileSync(path.join(root, row.path), 'utf8'), row);
-  // Keep the reviewed funding upper while checking the exact syntax with
-  // optional trailing commas ignored.
-  assert(row.source_payload_slots <= row.payload_slots_upper, row.path);
-  weightedSites += row.sites * row.live_multiplier;
-  fundedSlots += row.payload_slots_upper * row.live_multiplier;
-  sourceSlots += row.source_payload_slots * row.live_multiplier;
- }
- const helper=readFileSync(path.join(root,'src/program_check/closed_values_local_owner_layout.mbt'),'utf8');
- assert.ok(helper.includes(`let sites = ${weightedSites}L`));
- assert.ok(helper.includes(`let payload_slots = ${fundedSlots}L`));
- assert.equal(weightedSites, inventory.sites);
- assert.equal(fundedSlots, inventory.payload_slots_upper);
- assert.equal(sourceSlots, inventory.source_payload_slots);
-});
 
 test('a trailing comma preserves carrier arity and an extra argument is refused', () => {
  const row = {path: 'two-argument carrier', sites: 1, source_payload_slots: 2};

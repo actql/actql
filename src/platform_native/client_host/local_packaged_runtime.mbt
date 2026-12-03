@@ -72,6 +72,13 @@ priv suberror LocalRuntimeStop {
 extern "C" fn local_runtime_command_original_available() -> Bool = "actql_native_command_platform_available"
 
 ///|
+#borrow(runtime, sqlite)
+extern "C" fn local_runtime_member_read_current(
+  runtime : NativeLocalPackagedRuntime,
+  sqlite : @filesystem.NativeObservedComponentMember,
+) -> Bool = "actql_native_filesystem_component_runtime_read_current"
+
+///|
 fn[T] local_runtime_stop(
   issue : NativeLocalPackagedRuntimeIssue,
 ) -> T raise LocalRuntimeStop {
@@ -96,14 +103,33 @@ fn local_runtime_read_begin(
   if !cleanup && runtime.closed {
     return Err(Changed)
   }
-  if !cleanup &&
-    runtime.command_preparation &&
-    !local_runtime_command_original_available() {
-    return Err(OriginalReadUnavailable)
-  }
   if runtime.read_scope_entered {
     return Err(CleanupPending)
   }
+  match local_runtime_enter_read(runtime, cleanup) {
+    Err(issue) => Err(issue)
+    Ok(_) => {
+      // The retained SQLite witness belongs to this Runtime and the physical
+      // Read entered above, whether this is the consumer or the Journal's loan.
+      if !cleanup && runtime.original_read is Some(_) {
+        guard runtime.command_sqlite_member is Some(sqlite) &&
+          local_runtime_member_read_current(runtime, sqlite) else {
+          return local_runtime_read_finish(
+            runtime,
+            Err(OriginalReadUnavailable),
+          )
+        }
+      }
+      Ok(())
+    }
+  }
+}
+
+///|
+fn local_runtime_enter_read(
+  runtime : NativeLocalPackagedRuntime,
+  cleanup : Bool,
+) -> Result[Unit, NativeLocalPackagedRuntimeIssue] {
   if runtime.original_resources is Some(resources) {
     guard runtime.original_read is Some((host, original)) else {
       return Err(OriginalReadUnavailable)

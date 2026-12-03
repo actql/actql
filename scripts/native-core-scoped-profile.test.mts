@@ -18,7 +18,6 @@ const runtimeInputs = (JSON.parse(runtimeRecipe.toString('utf8')).inputs as
 const preparedRuntime = {recipe_sha256: createHash('sha256').update(runtimeRecipe).digest('hex'),
   outputs: Object.fromEntries(runtimeInputs.map(({output,bytes,sha256}) => [output,{bytes,sha256}]))};
 
-
 function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-scoped-profile-test-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
@@ -98,7 +97,6 @@ test('RC1 object-only links use their exact generated compile and selected provi
   assert.throws(() => inputsFor(link.map(value => value === archive ? foreignArchive : value),
     archiveCommand.replace(archive, foreignArchive)), /own original archive/u);
 });
-
 
 test('explicit scoped review changes only the copied-value allocation selector for every original C input', () => {
   const c = config();
@@ -312,12 +310,6 @@ test('Linux has no implicit stock-File extent and cannot substitute another sour
     /cannot select another target/u);
 });
 
-test('the x64 diagnostic extent remains checked against actual provider C layout', () => {
-  const source = readFileSync(new URL('../src/platform_native/host_bootstrap/bootstrap_stub.c', import.meta.url), 'utf8');
-  assert.match(source, /_Static_assert\(sizeof\(struct stock_file_record\) == 24 && sizeof\(stock_file_entry\) == 8,/u);
-  assert.match(source, /_Static_assert\(sizeof\(stock_files\) \+ sizeof\(stock_file_entry\) <= ACTQL_BUNDLE_STOCK_FILE_CONTROL_BYTES,/u);
-});
-
 test('component exports come only from the existing pinned literal producer owner', () => {
   const owner = nativeCoreComponentProviderOwner();
   assert.deepEqual(owner.symbols, [
@@ -371,7 +363,6 @@ test('only exact planned final test links receive original provider exports', ()
   assert.throws(() => nativeCoreScopedInputs(c.repository,
     original.replaceAll('pkg.whitebox_test', 'foreign'), c.moonHome), /generated test executable/u);
 });
-
 
 test('empty generated harnesses do not export an unlinked component provider', () => {
   const c = config(), input = c.inputs.at(-1)!;

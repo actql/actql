@@ -6,6 +6,7 @@ fn imported_child_fixture(
   host_bytes~ : Int64 = 4L,
   execution_bytes~ : Int64 = 32L,
   report_code~ : Int32 = 0,
+  observe_current~ : () -> Unit = () => (),
 ) -> (
   ImportedChildLedger,
   Ref[Int32],
@@ -30,6 +31,7 @@ fn imported_child_fixture(
       if nonce != 7L {
         return -1
       }
+      observe_current()
       current.val
     },
     (nonce, ordinal) => {
@@ -209,10 +211,92 @@ test "imported child ledger rejects missing Host overlarge capacities and foreig
 }
 
 ///|
+test "shared allocation observes the imported owner once before each mutation" {
+  let calls = Ref(0)
+  let (value, current, _, _, _) = imported_child_fixture(observe_current=() => {
+    calls.val += 1
+  })
+  start_imported_child_ledger(value).unwrap()
+  let (_, capacity, _) = take_imported_child_ledger(value).unwrap()
+  calls.val = 0
+  let allocation = allocate_shared_capacity(capacity, 2L).unwrap()
+  assert_eq(calls.val, 1)
+  grow_unborrowed_shared_allocation(capacity, allocation, 2L, 3L).unwrap()
+  assert_eq(calls.val, 2)
+  let borrow = borrow_shared_capacity(capacity, allocation).unwrap()
+  assert_eq(calls.val, 3)
+  assert_eq(shared_capacity_usage(capacity).allocated, 3L)
+  assert_eq(shared_allocation_usage(allocation).bytes, 3L)
+  assert_eq(shared_allocation_usage(allocation).readers, 1)
+  return_shared_capacity(borrow).unwrap()
+
+  current.val = -41
+  assert_true(
+    allocate_shared_capacity(capacity, 1L) is Err(ChildFundingUnavailable),
+  )
+  current.val = 0
+  assert_true(
+    borrow_shared_capacity(capacity, allocation) is Err(ChildFundingUnavailable),
+  )
+  assert_eq(
+    grow_unborrowed_shared_allocation(capacity, allocation, 3L, 4L),
+    Err(ChildFundingUnavailable),
+  )
+  assert_eq(shared_capacity_usage(capacity).allocated, 3L)
+  assert_eq(shared_allocation_usage(allocation).bytes, 3L)
+  assert_eq(shared_allocation_usage(allocation).readers, 0)
+}
+
+///|
+test "shared allocation refuses mutation after current closes the original owner" {
+  for operation in ["allocate", "borrow", "grow"] {
+    let close : Ref[SharedCapacity?] = Ref(None)
+    let (value, _, _, _, _) = imported_child_fixture(observe_current=() => {
+      if close.val is Some(capacity) {
+        close.val = None
+        close_shared_capacity(capacity).unwrap()
+      }
+    })
+    start_imported_child_ledger(value).unwrap()
+    let (_, capacity, _) = take_imported_child_ledger(value).unwrap()
+    let allocation = allocate_shared_capacity(capacity, 2L).unwrap()
+    close.val = Some(capacity)
+    match operation {
+      "allocate" =>
+        assert_true(
+          allocate_shared_capacity(capacity, 1L) is Err(ClosedReservation),
+        )
+      "borrow" =>
+        assert_true(
+          borrow_shared_capacity(capacity, allocation) is Err(ClosedHolding),
+        )
+      _ =>
+        assert_eq(
+          grow_unborrowed_shared_allocation(capacity, allocation, 2L, 3L),
+          Err(ClosedHolding),
+        )
+    }
+    assert_true(shared_capacity_usage(capacity).closing)
+    assert_true(reservation_pending(capacity.reservation))
+    assert_eq(shared_capacity_usage(capacity).allocated, 2L)
+    assert_eq(shared_allocation_usage(allocation).bytes, 2L)
+    assert_eq(shared_allocation_usage(allocation).readers, 0)
+    retire_shared_capacity(allocation).unwrap()
+    release_shared_capacity(allocation).unwrap()
+    assert_eq(shared_capacity_usage(capacity).allocated, 0L)
+  }
+}
+
+///|
 test "imported child ledger closing keeps cleanup and fixed physical capacity responsibility" {
   let (value, current, _, _, _) = imported_child_fixture()
   start_imported_child_ledger(value).unwrap()
   let (ledger, wasm, host) = take_imported_child_ledger(value).unwrap()
+  charge_planning(ledger, 2).unwrap()
+  let sent = reserve_attempt(ledger, 4L, 0L, 0L).unwrap()
+  consume_reserved_attempt(ledger, sent).unwrap()
+  charge_transfer(ledger, sent, 3L).unwrap()
+  settle_reservation(ledger, sent).unwrap()
   let allocation = allocate_shared_capacity(wasm, 2L).unwrap()
   let borrow = borrow_shared_capacity(wasm, allocation).unwrap()
   let before = ledger_usage(ledger)
@@ -224,6 +308,13 @@ test "imported child ledger closing keeps cleanup and fixed physical capacity re
   assert_true(
     borrow_shared_capacity(wasm, allocation) is Err(ClosedReservation),
   )
+  assert_eq(
+    grow_unborrowed_shared_allocation(wasm, allocation, 2L, 3L),
+    Err(ClosedReservation),
+  )
+  assert_eq(shared_capacity_usage(wasm).allocated, 2L)
+  assert_eq(shared_allocation_usage(allocation).bytes, 2L)
+  assert_eq(shared_allocation_usage(allocation).readers, 1)
   retire_shared_capacity(allocation).unwrap()
   return_shared_capacity(borrow).unwrap()
   release_shared_capacity(allocation).unwrap()
@@ -240,6 +331,9 @@ test "imported child ledger closing keeps cleanup and fixed physical capacity re
   )
   report_imported_child_ledger(value).unwrap()
   assert_eq(ledger_usage(ledger), before)
+  assert_eq(ledger_usage(ledger).planning_work, 2)
+  assert_eq(ledger_usage(ledger).attempts, 1)
+  assert_eq(ledger_usage(ledger).transferred_bytes, 3L)
   assert_eq(ledger_usage(ledger).reserved_execution_bytes, 12L)
 }
 

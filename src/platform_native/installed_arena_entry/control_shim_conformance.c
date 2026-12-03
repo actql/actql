@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
     moonbit_decref(alias);
     ++passed;
 
-    begin_case("foreign original cannot discard a retained reply");
+    begin_case("two acquired Hosts keep reply and close ownership independent");
     reply = prepare(bytes, 1);
     actql_control_host *second = actql_control_original(reply);
     REQUIRE(second != NULL && second != first);
@@ -91,7 +91,18 @@ int main(int argc, char **argv) {
     REQUIRE(actql_control_drop_reply(&reply, first) == ACTQL_CONTROL_INVALID_SLOT);
     REQUIRE(reply == unchanged);
     expect_reply(&reply, second, 1, 0);
+    reply = actql_control_acquire(second);
+    expect_reply(&reply, second, 2, 0);
+    reply = actql_control_current(second);
+    expect_reply(&reply, second, 3, 0);
+    actql_control_host *closed_second = second;
+    moonbit_incref(closed_second);
     close_host(&second);
+    reply = actql_control_current(closed_second);
+    expect_reply(&reply, closed_second, 3, 4);
+    close_host(&closed_second);
+    reply = actql_control_current(first);
+    expect_reply(&reply, first, 3, 0);
     ++passed;
 
     begin_case("nonempty cleanup out-slot preserves the original and reply");
