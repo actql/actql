@@ -44,7 +44,7 @@ pub fn prepare_client_run_state_storage_update(
     fund(retained, working) else {
     return Err(Encoding(CapacityExceeded))
   }
-  let state_wire = if project_control {
+  let control : @publication.RunControlFacts? = if project_control {
     guard run.revision <= 2147483647L else { return Err(RevisionExhausted) }
     let confirmed = match client_run_state_storage_retained_control(current) {
       Ok(Some((revision, stopped))) if revision <= run.revision => stopped
@@ -52,23 +52,15 @@ pub fn prepare_client_run_state_storage_update(
       Ok(Some(_)) => return Err(OriginalUnavailable)
       Err(issue) => return Err(issue)
     }
-    match
-      @publication.run_state_wire_with_control(
-        state_wire,
-        run.revision.to_int(),
-        original.cancellation_head is Some(_),
-        false,
-        false,
-        confirmed,
-        65536,
-        8192,
-        64,
-      ) {
-      Ok(wire) => wire
-      Err(issue) => return Err(Observation(issue))
-    }
+    Some({
+      revision: run.revision.to_int(),
+      cancellation_requested: original.cancellation_head is Some(_),
+      physically_unstarted: false,
+      pre_dispatch_failure_confirmed: false,
+      physical_close_confirmed: confirmed,
+    })
   } else {
-    state_wire
+    None
   }
   prepare_client_run_state_update_body(
     current,
@@ -77,6 +69,7 @@ pub fn prepare_client_run_state_storage_update(
     manifest,
     state_wire,
     row_construction_funded=true,
+    control~,
   ).map(update => {
     Some({ update, run, run_revision: run.revision, owner: None, })
   })
@@ -161,28 +154,21 @@ pub fn prepare_client_run_state_storage_stop(
     return Err(RevisionExhausted)
   }
   let revision = if stopped.advance { run.revision + 1L } else { run.revision }
-  let wire = match
-    @publication.run_state_wire_with_control(
-      state_wire,
-      revision.to_int(),
-      original.cancellation_head is Some(_),
-      false,
-      false,
-      true,
-      65536,
-      8192,
-      64,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Observation(issue))
+  let control : @publication.RunControlFacts = {
+    revision: revision.to_int(),
+    cancellation_requested: original.cancellation_head is Some(_),
+    physically_unstarted: false,
+    pre_dispatch_failure_confirmed: false,
+    physical_close_confirmed: true,
   }
   prepare_client_run_state_update_body(
     current,
     original.request,
     original.definition,
     manifest,
-    wire,
+    state_wire,
     row_construction_funded=true,
+    control=Some(control),
   ).bind(update => {
     if stopped.advance && update.revision == update.prior_revision {
       return Err(OriginalUnavailable)
@@ -194,43 +180,56 @@ pub fn prepare_client_run_state_storage_stop(
 ///|
 /// A regular state observation guards the Run. A first confirmed local
 /// stop advances the Run and state together and leaves the owner immutable.
-pub fn client_run_state_storage_update_rows(
+pub fn client_run_state_storage_update_plan(
   value : ClientRunStateStorageUpdate,
-) -> (
-  Array[ClientJournalPhysicalExactRow],
-  Array[ClientJournalPhysicalMutation],
-) {
+) -> ClientJournalPhysicalWritePlan {
   let update = value.update
-  let guards : Array[ClientJournalPhysicalExactRow] = [
-    { namespace_name: "client_runs", row: value.run, },
-    {
-      namespace_name: "client_submitted_intents",
-      row: {
-        key: update.key,
-        revision: update.prior_revision,
-        body: update.prior_body,
-      },
+  let run : ClientJournalPhysicalExactRow = {
+    namespace_name: "client_runs",
+    row: value.run,
+  }
+  let submitted : ClientJournalPhysicalExactRow = {
+    namespace_name: "client_submitted_intents",
+    row: {
+      key: update.key,
+      revision: update.prior_revision,
+      body: update.prior_body,
     },
-  ]
-  if value.owner is Some(row) {
-    guards.push(row)
   }
-  let writes : Array[ClientJournalPhysicalMutation] = []
-  if value.run_revision > value.run.revision {
-    writes.push({
-      target: { namespace_name: "client_runs", key: value.run.key, },
-      expected_revision: Some(value.run.revision),
-      body: value.run.body,
+  let guards : FixedArray[ClientJournalPhysicalExactRow] = match value.owner {
+    Some(owner) => [run, submitted, owner]
+    None => [run, submitted]
+  }
+  let advance_run : ClientJournalPhysicalMutation? = if value.run_revision >
+    value.run.revision {
+    Some({
+      target: { namespace_name: run.namespace_name, key: run.row.key, },
+      expected_revision: Some(run.row.revision),
+      body: run.row.body,
     })
+  } else {
+    None
   }
-  if update.revision != update.prior_revision {
-    writes.push({
-      target: { namespace_name: "client_submitted_intents", key: update.key, },
-      expected_revision: Some(update.prior_revision),
+  let advance_state : ClientJournalPhysicalMutation? = if update.revision !=
+    update.prior_revision {
+    Some({
+      target: {
+        namespace_name: submitted.namespace_name,
+        key: submitted.row.key,
+      },
+      expected_revision: Some(submitted.row.revision),
       body: update.body,
     })
+  } else {
+    None
   }
-  (guards, writes)
+  let mutations : FixedArray[ClientJournalPhysicalMutation] = match
+    (advance_run, advance_state) {
+    (Some(run), Some(state)) => [run, state]
+    (Some(change), None) | (None, Some(change)) => [change]
+    (None, None) => []
+  }
+  { guards, mutations, }
 }
 
 ///|

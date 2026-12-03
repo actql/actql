@@ -5,7 +5,7 @@ test "selected configuration groups fund every original before comparing and sto
     let calls : Array[String] = []
     let compare = fn(
       _store : Unit,
-      guards : Array[ClientJournalPhysicalExactRow],
+      guards : FixedArray[ClientJournalPhysicalExactRow],
     ) {
       for guard_row in guards {
         if guard_row.namespace_name != "client_local_settings" ||

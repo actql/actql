@@ -20,6 +20,7 @@ type RuntimeInput = {package: string; moduleRoot: string; namespace: string;
 const hostRuntimes = [
   'connectors_builtin_node', 'connectors/duckdb/host_node',
   'retained_host_bridge', 'process_host_bridge', 'checkpoint_runtime_node',
+  'platform_node/sqlite_scope',
 ];
 const hostAdapters = [
   'adapters/host-node/infer-trusted-node-preload.cjs',

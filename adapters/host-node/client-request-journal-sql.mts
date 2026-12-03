@@ -235,7 +235,8 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
   let prepared = 0, retainedSqlBytes = 0;
   const statements: StatementSync[] = [], cursors: CursorWork[] = [];
   const statementsBySql = executionLimits === undefined ? undefined : new Map<string, BoundedStatement>();
-  let operationActive = false, retired = false;
+  let operationActive = false, retired = false, transactionCurrent = false;
+  const checkCurrent = () => { if (!transactionCurrent) assertCurrent?.(); };
   const beginOperation = () => {
     if (retired) fail('ClientRequestJournalSqlUnavailable');
     if (executionLimits === undefined) return;
@@ -249,7 +250,7 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
   };
   const endOperation = () => { if (operationActive) walFrames?.leave(); operationActive = false; };
   const consume = (sql: string, isPrepare: boolean) => {
-    assertCurrent?.();
+    checkCurrent();
     if (cursors.length !== 0) fail('ClientRequestJournalSqlCleanupPending');
     if (typeof sql !== 'string' || sql.length > limits.maxSqlBytes ||
         isPrepare && prepared >= limits.maxPreparedStatements) {
@@ -264,7 +265,7 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
     return size;
   };
   const operands = (values: readonly LocalSqliteOperand[], blobSlot?: number) => {
-    assertCurrent?.();
+    checkCurrent();
     if (cursors.length !== 0) fail('ClientRequestJournalSqlCleanupPending');
     if (values.length > executionLimits!.maxParameters) fail('ClientRequestJournalSqlUnavailable');
     let total = 0;
@@ -411,17 +412,32 @@ export function boundedPrimarySql(connection: OriginalConnection, limits: SqlLim
       if (checkpoint === undefined) fail('ClientRequestJournalWalUnavailable');
       operands([]);
       const result = applyOriginal(checkpoint.get, checkpoint.statement, []);
-      assertCurrent?.();
+      checkCurrent();
       return result;
     },
   }));
-  return Object.freeze({database: Object.freeze({
+  return Object.freeze({
+    // The existing Store still acquires/releases its actual transaction and
+    // validates the physical original. Only per-statement checks are elided.
+    withTransactionCurrent<Data extends SynchronousRuntimeData>(run: () => Data): Data {
+      const previous = transactionCurrent;
+      transactionCurrent = true;
+      try { return run(); }
+      finally { transactionCurrent = previous; }
+    },
+    assertTransactionCurrent(): undefined {
+      if (!transactionCurrent || retired || applyOriginal(isTransaction, connection, []) !== true) {
+        fail('LocalSqliteStoreScopeUnavailable');
+      }
+      return undefined;
+    },
+    database: Object.freeze({
     prepare(sql: string) {
       beginOperation();
       try {
         const retained = statementsBySql?.get(sql);
         if (retained !== undefined) {
-          assertCurrent?.();
+          checkCurrent();
           if (cursors.length !== 0) fail('ClientRequestJournalSqlCleanupPending');
           // Exact immutable SQL selects this same connection's original
           // bounded wrapper. No compilation/allocation or allowance refill
@@ -711,7 +727,9 @@ export function createJournalPrimaryConnection(path: string, primaryCurrent?: Cu
       // live mode preserves the selected original and cannot convert it.
       const journal = selection.kind === 'fresh' ? `PRAGMA main.journal_mode = ${journalMode}` : 'PRAGMA main.journal_mode';
       if (selected.prepare(journal).get()?.journal_mode !== journalMode) fail(formatError);
-      return Object.freeze({...bind(), isRunDefinitionConflict: selectedSql!.isRunDefinitionConflict});
+      return Object.freeze({...bind(), isRunDefinitionConflict: selectedSql!.isRunDefinitionConflict,
+        withTransactionCurrent: selectedSql!.withTransactionCurrent,
+        assertTransactionCurrent: selectedSql!.assertTransactionCurrent});
     },
     get physicalOriginal() { return physicalOriginal; },
     get selectedSql() { return selectedSql; },

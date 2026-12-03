@@ -1,43 +1,19 @@
-// Use the same Common status operation with the accepted client_requests
-// layout. This adapter only joins the Journal's nominal frame to its Store.
+// Observe the legacy client_requests layout through its original Journal CAS.
 import {authorizeRunStateRequest, inspectAuthorizedRunState} from
   '../host-common/run-state-access.mjs';
 import {observeOriginalClientRequestJournalCustody, type openClientRequestJournal} from './client-request-journal.mjs';
-
 import type {WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
 import type {RunStateRequest, RunStateService} from '../host-common/run-state-access.mjs';
 
-type Journal = Pick<ReturnType<typeof openClientRequestJournal>, 'lookupRunDefinition' |
-  'statusOriginal' | 'statusProjection' | 'sameStatusFrame' | 'commitStatusFrame'>;
+type Journal = Pick<ReturnType<typeof openClientRequestJournal>, 'lookupRunDefinition' | 'publishRunState'>;
 type Frame = NonNullable<ReturnType<Journal['lookupRunDefinition']>>;
-type State = Parameters<Journal['statusProjection']>[1];
+type State = Parameters<Journal['publishRunState']>[1];
 type Selection = Readonly<{
   journal: Journal;
-  requestControl: Parameters<Journal['statusOriginal']>[1];
-  publicationControl: Parameters<Journal['statusOriginal']>[2];
+  requestControl: Parameters<Journal['publishRunState']>[2];
+  publicationControl: Parameters<Journal['publishRunState']>[3];
 }>;
 type Evidence = Readonly<{state: State; current(): boolean}>;
-type RuntimeData = object & Readonly<{then?: never}>;
-type Outcome = Readonly<{ok: boolean; wireOrCode: string; cause: unknown}>;
-type Runtime = Readonly<{
-  clientNodeRequestStatusRead(frame: Frame, runId: string, revision: bigint, priorKey: string | undefined): RuntimeData;
-  clientNodeStatusObservation(wire: string, manifest: undefined, evidence: Evidence): RuntimeData;
-  clientNodeStatusUnit(): RuntimeData;
-  clientNodeStatusMatch(same: boolean): RuntimeData;
-  clientNodeStatusClock(sample: bigint): RuntimeData;
-  clientNodeStatusProblem(kind: string, cause: unknown): RuntimeData;
-  clientNodeStatusCommit(acknowledged: boolean, stamp: undefined, hasAttempt: false, attempt: undefined, cause: unknown): RuntimeData;
-  clientNodeRequestStatusRun(
-    authorize: () => Promise<RuntimeData>,
-    read: () => RuntimeData,
-    observe: (frame: Frame, sample: bigint) => Promise<RuntimeData>,
-    current: (evidence: Evidence) => RuntimeData,
-    commit: (frame: Frame, evidence: Evidence, revision: bigint, key: string) => RuntimeData,
-    sameFrame: (before: Frame, after: Frame, changed: boolean, revision: bigint, key: string) => RuntimeData,
-    clock: (monotonic: boolean) => RuntimeData,
-    finish: (ok: boolean, wireOrCode: string, cause: unknown) => Outcome,
-  ): Promise<Outcome>;
-}>;
 type Operation = Readonly<{
   ref: WireRunRef;
   original?: Frame;
@@ -46,75 +22,26 @@ type Operation = Readonly<{
   retain?(frame: Frame): void;
 }>;
 
-const codeOf = (cause: unknown) => (cause as {code?: unknown} | null)?.code;
 const failure = (code: string, cause?: unknown) => Object.assign(new Error(code, {cause}), {code});
 
 export function bindNodeRequestRunStatus({journal, requestControl, publicationControl}: Selection) {
-  const runtime = requestControl as unknown as Runtime;
   return async ({ref, original, authorize, observe, retain}: Operation): Promise<WireRunState> => {
-    if (typeof runtime.clientNodeRequestStatusRun !== 'function') {
+    for (let attempt = 0; attempt < 8; attempt++) {
       await authorize();
-      throw failure('RunStateObservationUnavailable');
-    }
-    let latestFrame = original;
-    const problem = (cause: unknown, context: 'journal' | 'observation') =>
-      runtime.clientNodeStatusProblem(codeOf(cause) === 'RunStateObservationChanged' ? 'changed' : context, cause);
-    const current = (evidence: Evidence) => {
+      const frame = journal.lookupRunDefinition(ref, requestControl, publicationControl, original);
+      if (frame === undefined) throw failure('RunStateAccessDenied');
       try {
-        return evidence.current() === true ? runtime.clientNodeStatusUnit() :
-          runtime.clientNodeStatusProblem('changed', undefined);
-      } catch (cause) {return problem(cause, 'observation');}
-    };
-    const result = await runtime.clientNodeRequestStatusRun(
-      async () => {
-        try {await authorize(); return runtime.clientNodeStatusUnit();}
-        catch (cause) {return problem(cause, 'observation');}
-      },
-      () => {
-        try {
-          const saved = journal.lookupRunDefinition(ref, requestControl, publicationControl, latestFrame);
-          if (saved === undefined) throw failure('RunStateAccessDenied');
-          latestFrame = saved;
-          const retained = journal.statusOriginal(saved, requestControl, publicationControl);
-          return runtime.clientNodeRequestStatusRead(saved, retained.runId,
-            BigInt(retained.revision), retained.priorKey ?? undefined);
-        } catch (cause) {return problem(cause, 'journal');}
-      },
-      async (frame, sample) => {
-        try {
-          const observed = await observe(frame, new Date(Number(sample)).toISOString());
-          const projected = journal.statusProjection(frame, observed.state, requestControl, publicationControl);
-          return runtime.clientNodeStatusObservation(JSON.stringify(projected), undefined, observed);
-        } catch (cause) {return problem(cause, 'observation');}
-      },
-      current,
-      (frame, evidence, revision, key) => {
-        try {
-          if (!evidence.current()) return runtime.clientNodeStatusProblem('changed', undefined);
-          journal.commitStatusFrame(frame, requestControl, publicationControl, Number(revision), key);
-          return runtime.clientNodeStatusCommit(true, undefined, false, undefined, undefined);
-        } catch (cause) {
-          if (codeOf(cause) === 'ClientRunStateObservationUnknown')
-            return runtime.clientNodeStatusCommit(false, undefined, false, undefined, cause);
-          return problem(cause, 'journal');
-        }
-      },
-      (before, after, changed, revision, key) => {
-        try {
-          return runtime.clientNodeStatusMatch(journal.sameStatusFrame(before, after,
-            requestControl, publicationControl, changed ? {revision: Number(revision), key} : undefined));
-        } catch (cause) {return problem(cause, 'journal');}
-      },
-      monotonic => runtime.clientNodeStatusClock(monotonic ? process.hrtime.bigint() / 1_000_000n : BigInt(Date.now())),
-      (ok, wireOrCode, cause) => Object.freeze({ok, wireOrCode, cause}),
-    );
-    if (!result.ok) {
-      if (result.wireOrCode === 'MoonBitHostFailure') throw failure(result.wireOrCode, result.cause);
-      if (result.cause !== undefined) throw result.cause;
-      throw failure(result.wireOrCode);
+        const evidence = await observe(frame, new Date().toISOString());
+        await authorize();
+        if (!evidence.current()) continue;
+        const wire = journal.publishRunState(frame, evidence.state, requestControl, publicationControl);
+        retain?.(frame);
+        return Object.freeze(JSON.parse(wire) as WireRunState);
+      } catch (cause) {
+        if ((cause as {code?: unknown} | undefined)?.code !== 'RunStateObservationChanged') throw cause;
+      }
     }
-    if (latestFrame !== undefined) retain?.(latestFrame);
-    return Object.freeze(JSON.parse(result.wireOrCode) as WireRunState);
+    throw failure('RunStateObservationUnstable');
   };
 }
 

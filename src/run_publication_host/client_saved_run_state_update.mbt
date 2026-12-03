@@ -73,6 +73,7 @@ fn prepare_client_run_state_update_body(
   state_wire : String,
   original_read~ : (ClientJournalOriginalDataStamp, Int64)? = None,
   row_construction_funded~ : Bool = false,
+  control~ : @publication.RunControlFacts? = None,
 ) -> Result[ClientSavedRunStateUpdate, ClientSavedRunStateUpdateIssue] {
   let original_read = match original_read {
     Some((stamp, reader)) if reader > 0L && stamp.is_current() => original_read
@@ -128,7 +129,13 @@ fn prepare_client_run_state_update_body(
   }
   let observation = match
     @publication.prepare_run_state_observation(
-      state_wire, run_id, revision, 65536, 8192, 64,
+      state_wire,
+      run_id,
+      revision,
+      65536,
+      8192,
+      64,
+      control~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Observation(issue))

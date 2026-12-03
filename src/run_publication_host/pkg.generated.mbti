@@ -434,7 +434,7 @@ pub fn check_client_infer_saved_observation_scope(ClientInferCallScope, @run_pub
 
 pub fn[Owner, Route, Configuration, ResultValue, E] check_client_journal_current(Owner, Route, (Owner, Route) -> Result[Unit, E], (Owner, Route) -> Result[Unit, E], (Owner, Route) -> Result[Configuration, E], (Owner, Route, Configuration) -> Result[ResultValue, E]) -> Result[ResultValue, E]
 
-pub fn[Store, Config, E] check_client_journal_retained_configuration(((Store, Array[ClientJournalPhysicalExactRow]) -> Result[Bool, E])?, Store, Config, Bytes?, Int32, Int32, (Config, Int32) -> (String, Bytes), (Store, Int32) -> Result[Unit, E], E) -> Result[Unit, E]
+pub fn[Store, Config, E] check_client_journal_retained_configuration(((Store, FixedArray[ClientJournalPhysicalExactRow]) -> Result[Bool, E])?, Store, Config, Bytes?, Int32, Int32, (Config, Int32) -> (String, Bytes), (Store, Int32) -> Result[Unit, E], E) -> Result[Unit, E]
 
 pub fn check_client_model_original_checked_origin(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, @run_publication.ModelOriginalResourceDocument, ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?) -> Result[Unit, ClientModelOriginalOriginIssue]
 
@@ -1928,9 +1928,9 @@ pub fn client_run_observation_plan_source_span(String) -> Int32?
 
 pub fn[E] client_run_observation_plan_view_payload(String, Int32, Int32, Int32, E) -> Result[ClientRunObservationPlanViewInput[E], E]
 
-pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
+pub fn client_run_state_storage_update_plan(ClientRunStateStorageUpdate) -> ClientJournalPhysicalWritePlan
 
-pub fn client_run_state_storage_update_rows(ClientRunStateStorageUpdate) -> (Array[ClientJournalPhysicalExactRow], Array[ClientJournalPhysicalMutation])
+pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
 
 pub fn client_saved_run_id_locator_matches_candidate(ClientSavedRunIdLocatorPlan, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Bool
 
@@ -2052,9 +2052,7 @@ pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanatio
 
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
 
-pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_run(Selection, ClientStatusJournalPort[Selection, ClientStatusRequestOriginal[Frame], Evidence, ClientStatusRequestStateWrite, Attempt, Cause], ClientStatusObservationPort[Selection, ClientStatusRequestOriginal[Frame], Evidence, Cause], ClientStatusClock[Cause], (Frame, Frame, ClientStatusRequestStateWrite?) -> Result[Bool, ClientStatusIssue[Cause]]) -> Result[String, ClientStatusIssue[Cause]]
-
-pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(Selection, ClientStatusJournalPort[Selection, ClientSavedSubmissionSnapshot, Evidence, ClientStatusRowWrite, Attempt, Cause], ClientStatusObservationPort[Selection, ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]]
+pub async fn[Evidence, Attempt, Cause] client_status_saved_run(ClientStatusJournalPort[ClientSavedStatusOriginal, Evidence, ClientJournalPhysicalWritePlan, Attempt, Cause], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, read_only? : Bool, project_control? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]]
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
 
@@ -5417,13 +5415,13 @@ pub fn ClientJournalOriginalDataStamp::same_original_data(Self, Self) -> Bool
 pub fn ClientJournalOriginalDataStamp::same_physical_database(Self, Self) -> Bool
 
 pub(all) struct ClientJournalPhysicalBodyBatch {
-  exact : Array[ClientJournalPhysicalExactRow]
-  targets : Array[ClientJournalPhysicalBodyTarget]
+  exact : FixedArray[ClientJournalPhysicalExactRow]
+  targets : FixedArray[ClientJournalPhysicalBodyTarget]
   max_response_bytes : Int64
 }
 
 pub(all) enum ClientJournalPhysicalBodyBatchResult[E] {
-  BodyRows(Array[Result[ClientJournalPhysicalRow?, E]])
+  BodyRows(FixedArray[Result[ClientJournalPhysicalRow?, E]])
   ResponseTooSmall(Int64)
   ExactRowsChanged
   BodyWindowUnfunded
@@ -5500,7 +5498,7 @@ pub(all) struct ClientJournalPhysicalPort[Store, E] {
   observe_header : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalHeader?, E]
   read_exact_body : (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader) -> Result[ClientJournalPhysicalRow, E]
   read_body_batch : ((Store, ClientJournalPhysicalBodyBatch) -> Result[ClientJournalPhysicalBodyBatchResult[E], E])?
-  match_exact_rows : ((Store, Array[ClientJournalPhysicalExactRow]) -> Result[Bool, E])?
+  match_exact_rows : ((Store, FixedArray[ClientJournalPhysicalExactRow]) -> Result[Bool, E])?
   insert : (Store, ClientJournalPhysicalKey, Bytes) -> Result[Int64, E]
   compare_exchange : (Store, ClientJournalPhysicalKey, Int64, Bytes) -> Result[Int64, E]
   remove_exact : (Store, ClientJournalPhysicalKey, Int64, Bytes) -> Result[Unit, E]
@@ -5582,6 +5580,11 @@ pub(all) enum ClientJournalPhysicalTransactionStep {
 pub(all) struct ClientJournalPhysicalWord64 {
   low : UInt32
   high : UInt32
+}
+
+pub(all) struct ClientJournalPhysicalWritePlan {
+  guards : FixedArray[ClientJournalPhysicalExactRow]
+  mutations : FixedArray[ClientJournalPhysicalMutation]
 }
 
 type ClientJournalPointFact
@@ -7531,6 +7534,12 @@ pub(all) enum ClientSavedRunStateUpdateIssue {
   Encoding(ClientJournalEncodingIssue)
 }
 
+pub(all) struct ClientSavedStatusOriginal {
+  snapshot : ClientSavedSubmissionSnapshot
+  stopped : Result[ClientLocalNodeValuesSettledOwner, ClientSavedRunStateUpdateIssue]?
+  matched_owner : Bool
+}
+
 type ClientSavedSubmissionPointFacts
 pub fn ClientSavedSubmissionPointFacts::submission_revision(Self, ClientJournalOriginalDataStamp, String, Int64, String, String?) -> Int64?
 
@@ -7773,11 +7782,6 @@ pub(all) struct ClientStaticPlanViewConstruction {
 
 type ClientStaticPureExplanationOriginal
 
-pub(all) enum ClientStatusAttemptRead[Original] {
-  StatusAttemptUnproven
-  StatusAttemptObserved(ClientStatusJournalRead[Original])
-}
-
 pub(all) struct ClientStatusClock[Cause] {
   read : (ClientJournalPhysicalClock) -> Result[Int64, ClientStatusIssue[Cause]]
 }
@@ -7796,7 +7800,6 @@ pub(all) enum ClientStatusIssue[Cause] {
   StatusOriginalUnavailable
   StatusForeignOriginal
   StatusObservationChanged
-  StatusObservationUnstable
   StatusStateFailure(ClientSavedRunStateUpdateIssue)
   StatusJournalFailure(Cause)
   StatusObservationFailure(Cause)
@@ -7804,10 +7807,10 @@ pub(all) enum ClientStatusIssue[Cause] {
   StatusCommitUnknown(Cause?)
 }
 
-pub(all) struct ClientStatusJournalPort[Selection, Original, Evidence, Change, Attempt, Cause] {
-  read_original : async (Selection) -> Result[ClientStatusJournalRead[Original], ClientStatusIssue[Cause]]
-  compare_exchange : async (Selection, ClientStatusWritePlan[Original, Evidence, Change]) -> Result[ClientStatusCommitObservation[Attempt, Cause], ClientStatusIssue[Cause]]
-  read_attempt : async (Attempt, (ClientStatusJournalRead[Original]) -> Bool) -> Result[ClientStatusAttemptRead[Original], ClientStatusIssue[Cause]]
+pub(all) struct ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause] {
+  read_original : async (ClientStatusReadPurpose) -> Result[ClientStatusJournalRead[Original], ClientStatusIssue[Cause]]
+  compare_exchange : async (Change, Evidence) -> Result[ClientStatusCommitObservation[Attempt, Cause], ClientStatusIssue[Cause]]
+  read_attempt : async (Attempt, ClientStatusReadPurpose, (ClientStatusJournalRead[Original]) -> Bool) -> Result[Bool, ClientStatusIssue[Cause]]
 }
 
 pub(all) struct ClientStatusJournalRead[Original] {
@@ -7821,34 +7824,17 @@ pub(all) struct ClientStatusObservation[Evidence] {
   evidence : Evidence
 }
 
-pub(all) struct ClientStatusObservationPort[Selection, Original, Evidence, Cause] {
-  authorize : async (Selection) -> Result[Unit, ClientStatusIssue[Cause]]
-  observe : async (Selection, Original, Int64) -> Result[ClientStatusObservation[Evidence], ClientStatusIssue[Cause]]
-  current : (Selection, Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
+pub(all) struct ClientStatusObservationPort[Original, Evidence, Cause] {
+  authorize : async () -> Result[Unit, ClientStatusIssue[Cause]]
+  observe : async (Original, Int64) -> Result[ClientStatusObservation[Evidence], ClientStatusIssue[Cause]]
+  current : (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
   release : async (Evidence) -> Result[Unit, ClientStatusIssue[Cause]]
 }
 
-pub(all) struct ClientStatusRequestOriginal[Frame] {
-  frame : Frame
-  run_id : String
-  revision : Int64
-  key : String?
-}
-
-pub(all) struct ClientStatusRequestStateWrite {
-  revision : Int64
-  key : String
-}
-
-pub(all) struct ClientStatusRowWrite {
-  guards : FixedArray[ClientJournalPhysicalExactRow]
-  mutations : FixedArray[ClientJournalPhysicalMutation]
-}
-
-pub(all) struct ClientStatusWritePlan[Original, Evidence, Change] {
-  read : ClientStatusJournalRead[Original]
-  evidence : Evidence
-  change : Change
+pub(all) enum ClientStatusReadPurpose {
+  ReadStatusOriginal
+  ReadStatusUpdate
+  ReadStatusSuccessor(ClientJournalPhysicalExactRow?, ClientJournalOriginalDataStamp?)
 }
 
 pub struct ClientStructuralExplanationOriginal {

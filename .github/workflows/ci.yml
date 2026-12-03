@@ -288,6 +288,9 @@ jobs:
       - name: Test collection budget and required packed README selection
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test adapters/host-node/local-result-read-policy.test.mjs adapters/host-node/client-result-collection-policy.test.mjs adapters/host-node/request-memory-policy.test.mjs adapters/local-node/managed-advance-diagnostic.test.mjs scripts/packed-readme-ci.test.mjs scripts/packed-project-dependency-boundary.test.mjs scripts/packed-model-controls.test.mjs scripts/project-file-store-ledger-observation.test.mjs
+      - name: Prepare the small Node SQLite scope for original transaction tests
+        if: needs.select-targets.outputs.profile != 'documentation'
+        run: npm run prepare:node-sqlite-scope
       - name: Test original Model failure and workflow observation
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test adapters/host-node/infer-model-effect-control.test.mjs adapters/host-node/acquired-effect-unknown-primary.test.mjs adapters/host-node/mock-project-effect-public.test.mjs adapters/host-common/observation.test.mjs adapters/host-node/logical-task-observation.test.mjs adapters/host-common/sqlite-transaction.test.mjs scripts/owner-fault-mutations.test.mjs
@@ -917,7 +920,7 @@ jobs:
       - name: Prepare the shared Host runtime
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
-        run: moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node
+        run: moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope
       - name: Test funded Model registry, Account and REST Common boundaries
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         env:

@@ -444,7 +444,7 @@ test('a stamped WAL Read binds the original connection to the same snapshot as i
   assert.equal(cold.close(), undefined);
 });
 
-test('a replaced file refuses the original stamped Read and the old loan cannot disclose a row', t => {
+test('a stamped Read uses the opened file and refuses its return after path replacement', t => {
   const {path, database} = fixture(t);
   const current = () => undefined;
   bindLocalSqliteStore(database, current, {kind: 'fresh', profile, seed(rows) {
@@ -456,6 +456,13 @@ test('a replaced file refuses the original stamped Read and the old loan cannot 
   const replacement = path + '.replacement';
   const retained = path + '.retained';
   copyFileSync(path, replacement);
+  const substitute = new DatabaseSync(replacement);
+  try {
+    const store = bindLocalSqliteStore(substitute, current, {kind: 'existing', profile});
+    assert.equal(store.write(rows => rows.compareExchange(target, 0n, Uint8Array.of(43))), 1n);
+  } finally {
+    substitute.close();
+  }
   const expectedReplacement = readFileSync(replacement);
   const opener = createJournalPrimaryConnection(path, current);
   const refused = createJournalPrimaryConnection(path, current);
@@ -464,14 +471,17 @@ test('a replaced file refuses the original stamped Read and the old loan cannot 
   const store = bindLocalSqliteStore(opened, current, {kind: 'existing', profile,
     physicalOriginal: opener.physicalOriginal!});
   let callbacks = 0;
+  let matchOpened: () => boolean = () => assert.fail('Read must lend its opened file');
   assert.throws(() => store.readStamped(rows => {
     callbacks++;
     renameSync(path, retained);
     renameSync(replacement, path);
     assert.notEqual(lstatSync(path, {bigint: true}).ino, inode);
-    return rows.observe({kind: 'key', key: target});
+    matchOpened = () => rows.matchExact([{key: target, revision: 0n, body: wire}]);
+    assert(matchOpened());
   }), {code: 'LocalSqliteOriginalFileChanged'});
   assert.equal(opened.isTransaction, false);
+  assert.throws(matchOpened, {code: 'LocalSqliteStoreScopeUnavailable'});
   assert.throws(() => store.readStamped(() => {callbacks++;}), {code: 'LocalSqliteOriginalFileChanged'});
   assert.equal(callbacks, 1);
   assert.throws(() => refused.open(undefined, undefined, undefined, {device, inode}),

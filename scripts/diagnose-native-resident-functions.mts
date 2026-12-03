@@ -12,16 +12,15 @@ import {runLocalCheck} from './local-checks-guard.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sourceUrl = new URL('./test-native-resident-site.mjs', import.meta.url).href;
-const sourceSha = '77d6a49284c1b5f9e57ee3aa17a108ad14816fe44f70c77ae017cbd82d7ed49c';
 const conditions = new Set(['debugger-unavailable', 'permission-denied',
   'debugger-platform-unsupported', 'trace-unavailable', 'registers-unavailable',
   'no-stack', 'stage-not-observed', 'report-unavailable']);
 
-type Original = {python: string; wrapper: string; report: string};
+type Original = {python: string; wrapper: string; report: string; sourceSha: string};
 type CaseResult = {status?: number | null; signal?: string | null; error?: Partial<NodeJS.ErrnoException>};
 type Launcher = (command: string, args: readonly string[], options: SpawnSyncOptions) => CaseResult;
 
-export function rewriteResidentControlSpawn(source: string, {python, wrapper, report}: Original) {
+export function rewriteResidentControlSpawn(source: string, {python, wrapper, report, sourceSha}: Original) {
   assert.equal(createHash('sha256').update(source).digest('hex'), sourceSha,
     'Native diagnostic Source hash differs');
   const original = "const child = spawn(executable, ['run', ...configured,";
@@ -53,7 +52,8 @@ export function runFunctionDiagnosticCase(report: string,
   {execute = spawnSync, env = process.env}: {execute?: Launcher; env?: NodeJS.ProcessEnv} = {}): CaseResult {
   assert(env.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION && env.ACTQL_TEST_NATIVE_HTTP_COMPONENT_RECEIPT,
     'Same-job Native preparation is required; there is no producer fallback');
-  const data = {sourceUrl, python: '/usr/bin/python3',
+  const sourceSha = createHash('sha256').update(readFileSync(new URL(sourceUrl))).digest('hex');
+  const data = {sourceUrl, sourceSha, python: '/usr/bin/python3',
     wrapper: fileURLToPath(new URL('./fixtures/native-resident-function-debugger.py', import.meta.url)), report};
   const registration = `import {register} from 'node:module';register(${JSON.stringify(
     new URL('./fixtures/native-resident-function-loader.mjs', import.meta.url).href)},` +

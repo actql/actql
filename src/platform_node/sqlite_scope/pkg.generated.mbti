@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/platform_node/sqlite_scope"
+
+// Values
+pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Bool) -> (Bool, Bool, (() -> NodeSqliteLoanIdentity, Int32) -> Unit, () -> Unit) -> Unit
+
+pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransaction
+
+// Errors
+
+// Types and methods
+#external
+pub type NodeSqliteLoanIdentity
+
+#external
+pub type SqliteDatabase
+
+#external
+pub type SqliteTransaction
+
+// Type aliases
+
+// Traits

@@ -10,7 +10,7 @@ pub(all) enum LocalSavedReadWindowIssue[E] {
 /// The first window may be smaller than the paid limit. Retry only an
 /// exact geometry response, which contained no original body.
 pub fn[E] read_local_sdk_saved_points(
-  targets : Array[@host.ClientJournalPhysicalBodyTarget],
+  targets : FixedArray[@host.ClientJournalPhysicalBodyTarget],
   initial_capacity : Int64,
   maximum_capacity : Int64,
   read : (@host.ClientJournalPhysicalBodyBatch) -> Result[
@@ -18,7 +18,7 @@ pub fn[E] read_local_sdk_saved_points(
     E,
   ],
 ) -> Result[
-  Array[Result[@host.ClientJournalPhysicalRow?, E]],
+  FixedArray[Result[@host.ClientJournalPhysicalRow?, E]],
   LocalSavedReadWindowIssue[E],
 ] {
   let first : @host.ClientJournalPhysicalBodyBatch = {
@@ -54,7 +54,7 @@ pub fn[E] read_local_sdk_saved_publication_window(
     E,
   ],
 ) -> Result[
-  Array[Result[@host.ClientJournalPhysicalRow?, E]],
+  FixedArray[Result[@host.ClientJournalPhysicalRow?, E]],
   LocalSavedReadWindowIssue[E],
 ] {
   guard !keys.is_empty() && keys.length() <= 8 else {
@@ -65,17 +65,18 @@ pub fn[E] read_local_sdk_saved_publication_window(
   let mut count = keys.length()
   let mut capacity = initial_window
   while count > 0 {
-    let targets : Array[@host.ClientJournalPhysicalBodyTarget] = []
     for index in 0..<count {
-      let key = keys[index]
-      if @utf8.encode(key).length() != 71 {
+      if @utf8.encode(keys[index]).length() != 71 {
         return Err(InvalidSavedReadTarget)
       }
-      targets.push({
-        key: { namespace_name: "publication_contract", key, },
-        max_body_bytes: 262144L,
-      })
     }
+    let targets : FixedArray[@host.ClientJournalPhysicalBodyTarget] = FixedArray::makei(
+      count,
+      index => {
+        key: { namespace_name: "publication_contract", key: keys[index], },
+        max_body_bytes: 262144L,
+      },
+    )
     match read({ targets, exact: [], max_response_bytes: capacity, }) {
       Err(issue) => return Err(SavedReadPhysicalIssue(issue))
       Ok(BodyRows(rows)) => return Ok(rows)
@@ -106,8 +107,7 @@ pub fn[E] read_local_sdk_saved_publication_window(
 /// response geometry. The adapter still funds its own transport buffers.
 pub fn local_sdk_ordered_body_window(
   coordinates : Array[(String, String, Int32)],
-) -> (Array[@host.ClientJournalPhysicalBodyTarget], Int32, Int32)? {
-  let targets : Array[@host.ClientJournalPhysicalBodyTarget] = []
+) -> (FixedArray[@host.ClientJournalPhysicalBodyTarget], Int32, Int32)? {
   let mut request_bytes = 0
   let mut key_bytes = 0L
   let mut body_bytes = 0L
@@ -122,13 +122,9 @@ pub fn local_sdk_ordered_body_window(
     request_bytes += request_extent.to_int()
     key_bytes += key_size.to_int64()
     body_bytes += extent.to_int64()
-    targets.push({
-      key: { namespace_name, key, },
-      max_body_bytes: extent.to_int64(),
-    })
   }
   guard @host.client_journal_physical_body_response_extent(
-      targets.length(),
+      coordinates.length(),
       key_bytes,
       body_bytes,
     )
@@ -136,6 +132,13 @@ pub fn local_sdk_ordered_body_window(
     response_bytes <= 524288L else {
     return None
   }
+  let targets : FixedArray[@host.ClientJournalPhysicalBodyTarget] = FixedArray::makei(
+    coordinates.length(),
+    index => {
+      let (namespace_name, key, extent) = coordinates[index]
+      { key: { namespace_name, key, }, max_body_bytes: extent.to_int64(), }
+    },
+  )
   Some((targets, request_bytes, response_bytes.to_int()))
 }
 
@@ -145,8 +148,8 @@ pub fn local_sdk_ordered_body_window(
 /// first load outcome even after a refusal. The leading namespace, when
 /// selected, has its own physical reader and does not advance the body cursor.
 pub fn[E] local_sdk_ordered_body_reader(
-  targets : Array[@host.ClientJournalPhysicalBodyTarget],
-  load : () -> Result[Array[Result[@host.ClientJournalPhysicalRow?, E]], E],
+  targets : FixedArray[@host.ClientJournalPhysicalBodyTarget],
+  load : () -> Result[FixedArray[Result[@host.ClientJournalPhysicalRow?, E]], E],
   unavailable : E,
   leading~ : (String, (String) -> Result[@host.ClientJournalPhysicalRow?, E])? = None,
 ) -> (String, String) -> Result[@host.ClientJournalPhysicalRow?, E] {

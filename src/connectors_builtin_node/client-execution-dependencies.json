@@ -7,6 +7,10 @@
     {
       "path": "actql/actql/capacity_arithmetic",
       "alias": "capacity_arithmetic"
+    },
+    {
+      "path": "actql/actql/platform_node/journal",
+      "alias": "node_journal"
     }
   ]
 }

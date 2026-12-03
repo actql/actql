@@ -104,6 +104,9 @@ export function prepareNodeValuesPublicationDatabase(root: string, kind: 'fresh'
       return Object.freeze({store, observePhysical() {
         physical.assertCurrent();
         return observation;
+      }, observeTransactionPhysical() {
+        store.assertTransactionCurrent();
+        return observation;
       }, close: closePhysical});
     } catch (failure) {
       try {

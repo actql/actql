@@ -1,4 +1,39 @@
 ///|
+/// The five admitted inputs to the public control observation.
+pub(all) struct RunControlFacts {
+  revision : Int32
+  cancellation_requested : Bool
+  physically_unstarted : Bool
+  pre_dispatch_failure_confirmed : Bool
+  physical_close_confirmed : Bool
+}
+
+///|
+fn RunControlFacts::value(
+  self : Self,
+) -> Result[@json.CanonicalValue, RunStateIssue] {
+  if self.revision < 0 {
+    return Err(ActionStatusMismatch)
+  }
+  let stopped = self.physical_close_confirmed ||
+    self.pre_dispatch_failure_confirmed ||
+    (self.cancellation_requested && self.physically_unstarted)
+  let value = Json::object(
+    Map([
+      ("cancellation_requested", Json(self.cancellation_requested)),
+      (
+        "physical_stop",
+        Json::string(if stopped { "confirmed" } else { "unknown" }),
+      ),
+      ("revision", Json(self.revision)),
+    ]),
+  )
+  Ok(@json.from_json(value, 16, 4, 1024, data_keys=true)) catch {
+    _ => Err(Encoding)
+  }
+}
+
+///|
 /// Control data in an already validated RunState observation.
 pub fn RunStateObservation::control_revision_and_stop(
   self : RunStateObservation,
@@ -34,42 +69,21 @@ pub fn run_state_wire_with_control(
       max_depth,
       data_keys=true,
     )
-    is Ok(state) &&
-    @json.object_fields(state) is Some(fields) else {
+    is Ok(state) else {
     return Err(InvalidObservation)
   }
-  guard issue_run_control_observation_wire(
-      control_revision, cancellation_requested, physically_unstarted, pre_dispatch_failure_confirmed,
-      physical_close_confirmed,
-    )
-    is Ok(control_wire) &&
-    parse_contract_wire(control_wire, 1024, 16, 4, data_keys=true)
-    is Ok(control) else {
+  let facts : RunControlFacts = {
+    revision: control_revision,
+    cancellation_requested,
+    physically_unstarted,
+    pre_dispatch_failure_confirmed,
+    physical_close_confirmed,
+  }
+  guard facts.value() is Ok(control) &&
+    @json.object_set_field(state, "control", control) is Some(candidate) else {
     return Err(InvalidObservation)
   }
-  try {
-    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
-    @encode.begin_object(writer)
-    let mut inserted = false
-    for (name, value) in fields {
-      if name == "control" {
-        continue
-      }
-      if !inserted && @canonical.compare_utf16("control", name) < 0 {
-        @encode.key(writer, "control")
-        @json.emit_value(control, writer)
-        inserted = true
-      }
-      @encode.key(writer, name)
-      @json.emit_value(value, writer)
-    }
-    if !inserted {
-      @encode.key(writer, "control")
-      @json.emit_value(control, writer)
-    }
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
-  } catch {
+  Ok(@json.stringify_value(candidate, max_bytes, max_nodes, max_depth)) catch {
     _ => Err(ObservationEncoding)
   }
 }

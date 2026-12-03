@@ -1174,30 +1174,32 @@ fn LocalCommandPreparationOriginal::close_checked(
 }
 
 ///|
-// Publish the caller's original outcome before the Native Owner attempts its
-// scope leave. A failed exchange keeps both that outcome and the original
-// capture; neither presentation success nor an application error releases it.
-fn LocalCommandPreparationOriginal::read_command(
-  self : LocalCommandPreparationOriginal,
-  operation : (
-    @local_host.NativeLocalHostConnection,
-    @local_host.NativeLocalJournalCapture,
-  ) -> Result[String, String],
-) -> Result[String, LocalCommandPreparationIssue] {
-  native_timing_begin(27)
-  defer native_timing_end(27)
+fn LocalCommandPreparationOriginal::command_journal(
+  self : Self,
+) -> @local_host.NativeLocalJournalCapture? {
   if self.closing ||
     self.closed ||
     self.phase_open ||
     self.journal_read_open ||
     self.primary is Some(_) ||
     self.reply_outcome is Some(_) {
-    return Err(CommandUnavailable)
+    return None
   }
-  guard self.journal is Some(journal) else { return Err(CommandUnavailable) }
-  let executed = journal.with_original_read(fn(host) {
+  self.journal
+}
+
+///|
+fn[T] LocalCommandPreparationOriginal::with_command_journal_read(
+  self : Self,
+  journal : @local_host.NativeLocalJournalCapture,
+  operation : (
+    @local_host.NativeLocalHostConnection,
+    @local_host.NativeLocalJournalCapture,
+  ) -> T,
+) -> Result[T, @local_host.NativeLocalAdoptionIssue] {
+  journal.with_original_read(host => {
     self.journal_read_open = true
-    self.reply_outcome = Some(operation(host, journal))
+    let value = operation(host, journal)
     // The normal observer requires a live joined pair, not its later stopped
     // cleanup route. Use this existing returned Read frame without reentry.
     if self.host is Some(physical) &&
@@ -1208,6 +1210,27 @@ fn LocalCommandPreparationOriginal::read_command(
       )
     }
     self.journal_read_open = false
+    value
+  })
+}
+
+///|
+// Publish the caller's original outcome before the Native Owner attempts its
+// scope leave. A failed exchange keeps both that outcome and the original.
+fn LocalCommandPreparationOriginal::read_command(
+  self : LocalCommandPreparationOriginal,
+  operation : (
+    @local_host.NativeLocalHostConnection,
+    @local_host.NativeLocalJournalCapture,
+  ) -> Result[String, String],
+) -> Result[String, LocalCommandPreparationIssue] {
+  native_timing_begin(27)
+  defer native_timing_end(27)
+  guard self.command_journal() is Some(journal) else {
+    return Err(CommandUnavailable)
+  }
+  let executed = self.with_command_journal_read(journal, (host, capture) => {
+    self.reply_outcome = Some(operation(host, capture))
   })
   match executed {
     Err(issue) => {
