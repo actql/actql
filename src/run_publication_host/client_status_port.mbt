@@ -67,7 +67,10 @@ pub(all) struct ClientStatusJournalPort[Selection, Original, Evidence, Attempt, 
     ClientStatusCommitObservation[Attempt, Cause],
     ClientStatusIssue[Cause],
   ]
-  read_attempt : async (Attempt) -> Result[
+  // A fenced store can reopen its generation only after Common accepts the
+  // observed successor in the original attempt's scope. The return still
+  // has to confirm that the scope was returned.
+  read_attempt : async (Attempt, (ClientStatusJournalRead[Original]) -> Bool) -> Result[
     ClientStatusAttemptRead[Original],
     ClientStatusIssue[Cause],
   ]
