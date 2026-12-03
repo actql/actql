@@ -55,6 +55,23 @@ pub struct NumericManagedDispatchOperations[T] {
 }
 
 ///|
+pub struct NumericManagedJsDispatchOperations[T] {
+  inputs : FixedArray[NumericManagedInputTransfer[T]]
+  execute : () -> Result[Unit, @numeric.PlanIssue]
+  settle : () -> Result[Unit, @numeric.PlanIssue]
+  complete : (T, Int64, () -> Bool) -> Result[
+    @execution.ManagedCompletedOutput[T],
+    @numeric.PlanIssue,
+  ]
+  output_rows : () -> Int32
+  output_row : (Int32) -> Result[String, @numeric.PlanIssue]
+  material : () -> @execution.ManagedRetainedOutput[T]?
+  storage_bytes : Int64
+  close : () -> Unit
+  cleanup_refresh : () -> Bool
+}
+
+///|
 priv enum NumericManagedPreparationIssue {
   Inapplicable
   Fatal(@strategy.RunIssue)
@@ -280,6 +297,22 @@ pub fn[T] numeric_managed_dispatch_site_capacity(
 pub fn[T] start_numeric_managed_dispatch(
   setup : NumericManagedDispatchConfiguration[T],
 ) -> Result[NumericManagedDispatchOperations[T], @numeric.PlanIssue] {
+  start_numeric_managed_dispatch_projected(setup, (
+    operations,
+    guard_transfer,
+    execute,
+  ) => { ..operations, inputs: operations.inputs.map(guard_transfer), execute, })
+}
+
+///|
+fn[T, Operations] start_numeric_managed_dispatch_projected(
+  setup : NumericManagedDispatchConfiguration[T],
+  project : (
+    NumericManagedDispatchOperations[T],
+    (NumericManagedInputTransfer[T]) -> NumericManagedInputTransfer[T],
+    () -> Result[Unit, @numeric.PlanIssue],
+  ) -> Operations,
+) -> Result[Operations, @numeric.PlanIssue] {
   let live = Ref(true)
   let output_live = Ref(true)
   let settled = Ref(false)
@@ -700,9 +733,8 @@ pub fn[T] start_numeric_managed_dispatch(
       )
     },
   }
-  Ok({
-    ..operations,
-    inputs: operations.inputs.map(transfer => {
+  let guard_transfer = fn(transfer : NumericManagedInputTransfer[T]) {
+    {
       ..transfer,
       append: row => {
         with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
@@ -716,15 +748,16 @@ pub fn[T] start_numeric_managed_dispatch(
           transfer.finish,
         )
       },
-    }),
-    execute: () => {
-      with_managed_scratch_use(
-        scratch_uses,
-        release_owned_scratch,
-        operations.execute,
-      )
-    },
-  })
+    }
+  }
+  let execute = fn() {
+    with_managed_scratch_use(
+      scratch_uses,
+      release_owned_scratch,
+      operations.execute,
+    )
+  }
+  Ok(project(operations, guard_transfer, execute))
 }
 
 ///|
@@ -732,4 +765,29 @@ pub fn start_numeric_managed_dispatch_node(
   setup : NumericManagedDispatchConfiguration[Int32],
 ) -> Result[NumericManagedDispatchOperations[Int32], @numeric.PlanIssue] {
   start_numeric_managed_dispatch(setup)
+}
+
+///|
+/// Construct the JS Host's input list in the original guarded projection.
+pub fn start_numeric_managed_dispatch_js(
+  setup : NumericManagedDispatchConfiguration[Int32],
+) -> Result[NumericManagedJsDispatchOperations[Int32], @numeric.PlanIssue] {
+  start_numeric_managed_dispatch_projected(setup, (
+    operations,
+    guard_transfer,
+    execute,
+  ) => {
+    inputs: FixedArray::makei(operations.inputs.length(), index => {
+      guard_transfer(operations.inputs[index])
+    }),
+    execute,
+    settle: operations.settle,
+    complete: operations.complete,
+    output_rows: operations.output_rows,
+    output_row: operations.output_row,
+    material: operations.material,
+    storage_bytes: operations.storage_bytes,
+    close: operations.close,
+    cleanup_refresh: operations.cleanup_refresh,
+  })
 }
