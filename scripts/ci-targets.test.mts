@@ -797,8 +797,7 @@ test('Native Core matrix retains Darwin profiles and adds Linux common without m
     for (const call of profiles) {
       assert.equal(call.entry, 'scripts/test-native-core.mjs');
       for (const flag of ['--deny-warn', '--no-parallelize']) assert(call.args.includes(flag));
-      const release = call.partition === 'source' || call.partition.startsWith('scoped-');
-      for (const flag of ['--release', '--strip']) assert.equal(call.args.includes(flag), release);
+      for (const flag of ['--release', '--strip']) assert(call.args.includes(flag));
       assert.equal(Number(call.args[call.args.indexOf('-j') + 1]), 2);
       assert(!call.args.some((arg: string) => /^(?:--filter|--index|--test-name-pattern)(?:=|$)/u.test(arg)));
     }
