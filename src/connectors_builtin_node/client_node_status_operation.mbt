@@ -27,11 +27,6 @@ type ClientNodeStatusCommit = @publication_host.ClientStatusCommitObservation[
 ]
 
 ///|
-type ClientNodeStatusAttempt = @publication_host.ClientStatusAttemptRead[
-  @publication_host.ClientSavedSubmissionSnapshot,
-]
-
-///|
 #export_name("clientNodeStatusRead")
 pub fn client_node_status_read(
   original : @publication_host.ClientSavedSubmissionSnapshot,
@@ -102,19 +97,6 @@ pub fn client_node_status_commit(
 }
 
 ///|
-#export_name("clientNodeStatusOpenAttempt")
-pub fn client_node_status_open_attempt(
-  value : ClientNodeStatusRead?,
-) -> Result[ClientNodeStatusAttempt, ClientNodeStatusIssue] {
-  Ok(
-    match value {
-      None => @publication_host.StatusAttemptUnproven
-      Some(original) => @publication_host.StatusAttemptObserved(original)
-    },
-  )
-}
-
-///|
 #export_name("clientNodeStatusUnit")
 pub fn client_node_status_unit() -> Result[Unit, ClientNodeStatusIssue] {
   Ok(())
@@ -171,7 +153,7 @@ pub fn client_node_status_run(
     ClientNodeStatusIssue,
   ],
   read_attempt : (ClientNodeStatusHandle, (ClientNodeStatusRead) -> Bool) -> Result[
-    ClientNodeStatusAttempt,
+    Bool,
     ClientNodeStatusIssue,
   ],
   sample_clock : (Bool) -> Result[Int64, ClientNodeStatusIssue],
@@ -181,15 +163,14 @@ pub fn client_node_status_run(
 ) -> @js_async.Promise[ClientNodeStatusHandle] {
   @js_async.Promise::from_async(() => {
     let journal : @publication_host.ClientStatusJournalPort[
-      Unit,
       @publication_host.ClientSavedSubmissionSnapshot,
       ClientNodeStatusHandle,
       @publication_host.ClientJournalPhysicalWritePlan,
       ClientNodeStatusHandle,
       ClientNodeStatusHandle,
     ] = {
-      read_original: _ => read_original(),
-      compare_exchange: (_, plan, evidence) => publish(plan, evidence),
+      read_original: () => read_original(),
+      compare_exchange: (plan, evidence) => publish(plan, evidence),
       read_attempt: (attempt, confirm) => read_attempt(attempt, confirm),
     }
     let observer : @publication_host.ClientStatusObservationPort[
@@ -348,19 +329,18 @@ pub fn client_node_request_status_run(
 ) -> @js_async.Promise[ClientNodeStatusHandle] {
   @js_async.Promise::from_async(() => {
     let journal : @publication_host.ClientStatusJournalPort[
-      Unit,
       ClientNodeRequestStatusOriginal,
       ClientNodeStatusHandle,
       (ClientNodeStatusHandle, @publication_host.ClientStatusRequestStateWrite),
       ClientNodeStatusHandle,
       ClientNodeStatusHandle,
     ] = {
-      read_original: _ => read_original(),
-      compare_exchange: (_, write, evidence) => {
+      read_original: () => read_original(),
+      compare_exchange: (write, evidence) => {
         let (frame, change) = write
         publish(frame, evidence, change.revision, change.key)
       },
-      read_attempt: (_, _) => Ok(@publication_host.StatusAttemptUnproven),
+      read_attempt: (_, _) => Ok(false),
     }
     let observer : @publication_host.ClientStatusObservationPort[
       Unit,

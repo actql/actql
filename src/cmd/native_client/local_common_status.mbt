@@ -234,14 +234,13 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     Ok(())
   }
   let journal : @run_host.ClientStatusJournalPort[
-    LocalCommonStatusSelection,
     @run_host.ClientSavedSubmissionSnapshot,
     @local_host.NativeClientStatusEvidence,
     @run_host.ClientJournalPhysicalWritePlan,
     Unit,
     @local_host.NativeClientStatusCause,
   ] = {
-    read_original: selected => {
+    read_original: () => {
       self.status_read_scope((_, capture) => {
         capture
         .read_status_original_in_original_read(
@@ -257,7 +256,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
         })
       })
     },
-    compare_exchange: (selected, plan, evidence) => {
+    compare_exchange: (plan, evidence) => {
       let issued : Ref[
         @run_host.ClientStatusCommitObservation[
           Unit,
@@ -292,7 +291,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
         _ => result
       }
     },
-    read_attempt: (_, _) => Ok(@run_host.StatusAttemptUnproven),
+    read_attempt: (_, _) => Ok(false),
   }
   let observer : @run_host.ClientStatusObservationPort[
     LocalCommonStatusSelection,

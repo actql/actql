@@ -99,18 +99,17 @@ async fn StatusContractFixture::status(
 ) -> Result[String, ClientStatusIssue[String]] {
   let read = () => { original: self.original(), stamp: None, }
   let journal : ClientStatusJournalPort[
-    Unit,
     ClientSavedSubmissionSnapshot,
     Unit,
     ClientJournalPhysicalWritePlan,
     Int32,
     String,
   ] = {
-    read_original: _ => {
+    read_original: () => {
       self.reads += 1
       Ok(read())
     },
-    compare_exchange: (_, plan, _) => {
+    compare_exchange: (plan, _) => {
       self.writes += 1
       for guard_row in plan.guards {
         guard inventory_read(
@@ -158,16 +157,16 @@ async fn StatusContractFixture::status(
     read_attempt: (attempt, confirm) => {
       self.readbacks += 1
       if attempt != 1 || commit is LostReplyUnproven {
-        return Ok(StatusAttemptUnproven)
+        return Ok(false)
       }
       let successor = read()
       if !confirm(successor) {
-        return Ok(StatusAttemptUnproven)
+        return Ok(false)
       }
       if commit is LostReplyReadFailed {
         return Err(StatusJournalFailure("Read return failed"))
       }
-      Ok(StatusAttemptObserved(successor))
+      Ok(true)
     },
   }
   let observer : ClientStatusObservationPort[
@@ -356,16 +355,15 @@ async test "status exhausts eight stale observations without issuing a write" {
   let journal : ClientStatusJournalPort[
     Unit,
     Unit,
-    Unit,
     ClientStatusRequestStateWrite,
     Unit,
     String,
   ] = {
-    read_original: _ => {
+    read_original: () => {
       reads.val += 1
       Ok({ original: (), stamp: None, })
     },
-    compare_exchange: (_, _, _) => Err(StatusJournalFailure("unexpected write")),
+    compare_exchange: (_, _) => Err(StatusJournalFailure("unexpected write")),
     read_attempt: (_, _) => {
       Err(StatusJournalFailure("unexpected attempt lookup"))
     },

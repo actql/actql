@@ -29,14 +29,7 @@ priv struct ClientStatusStorage[Original, Evidence, Update, Change, Cause] {
 ///|
 async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] complete_client_status_observation(
   selection : Selection,
-  journal : ClientStatusJournalPort[
-    Selection,
-    Original,
-    Evidence,
-    Change,
-    Attempt,
-    Cause,
-  ],
+  journal : ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause],
   observer : ClientStatusObservationPort[Selection, Original, Evidence, Cause],
   storage : ClientStatusStorage[Original, Evidence, Update, Change, Cause],
   before : ClientStatusJournalRead[Original],
@@ -46,7 +39,7 @@ async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] complete
   if (observer.authorize)(selection) is Err(issue) {
     return CompletedStatus(Err(issue))
   }
-  let current = match (journal.read_original)(selection) {
+  let current = match (journal.read_original)() {
     Err(StatusObservationChanged) => return RetryStatus
     Err(issue) => return CompletedStatus(Err(issue))
     Ok(current) => current
@@ -76,7 +69,7 @@ async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] complete
       }
       @async.protect_from_cancel(() => {
         let committed = match
-          (journal.compare_exchange)(selection, change, observed.evidence) {
+          (journal.compare_exchange)(change, observed.evidence) {
           Err(StatusObservationChanged) => return RetryStatus
           Err(issue) => return CompletedStatus(Err(issue))
           Ok(committed) => committed
@@ -102,14 +95,7 @@ async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] complete
 ///|
 async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] confirm_client_status_commit(
   selection : Selection,
-  journal : ClientStatusJournalPort[
-    Selection,
-    Original,
-    Evidence,
-    Change,
-    Attempt,
-    Cause,
-  ],
+  journal : ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause],
   observer : ClientStatusObservationPort[Selection, Original, Evidence, Cause],
   storage : ClientStatusStorage[Original, Evidence, Update, Change, Cause],
   evidence : Evidence,
@@ -122,7 +108,7 @@ async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] confirm_
     committed.state,
   )
   if commit_outcome is TransactionAcknowledged {
-    let successor = match (journal.read_original)(selection) {
+    let successor = match (journal.read_original)() {
       Err(issue) => return Err(issue)
       Ok(successor) => successor
     }
@@ -145,7 +131,7 @@ async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] confirm_
         false
       }
     })
-    is Ok(StatusAttemptObserved(_)) &&
+    is Ok(true) &&
     confirmed.val is Some(wire) else {
     return Err(unknown)
   }
@@ -155,14 +141,7 @@ async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] confirm_
 ///|
 async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] run_client_status_operation(
   selection : Selection,
-  journal : ClientStatusJournalPort[
-    Selection,
-    Original,
-    Evidence,
-    Change,
-    Attempt,
-    Cause,
-  ],
+  journal : ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause],
   observer : ClientStatusObservationPort[Selection, Original, Evidence, Cause],
   clock : ClientStatusClock[Cause],
   storage : ClientStatusStorage[Original, Evidence, Update, Change, Cause],
@@ -174,7 +153,7 @@ async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] run_clie
     if (observer.authorize)(selection) is Err(issue) {
       return Err(issue)
     }
-    let before = match (journal.read_original)(selection) {
+    let before = match (journal.read_original)() {
       Err(issue) => return Err(issue)
       Ok(before) => before
     }
@@ -232,7 +211,6 @@ async fn[Selection, Original, Evidence, Change, Attempt, Update, Cause] run_clie
 pub async fn[Selection, Evidence, Attempt, Cause] client_status_saved_run(
   selection : Selection,
   journal : ClientStatusJournalPort[
-    Selection,
     ClientSavedSubmissionSnapshot,
     Evidence,
     ClientJournalPhysicalWritePlan,

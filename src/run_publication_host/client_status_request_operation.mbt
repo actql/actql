@@ -21,7 +21,6 @@ priv struct ClientStatusRequestUpdate[Frame] {
 pub async fn[Selection, Frame, Evidence, Attempt, Cause] client_status_request_run(
   selection : Selection,
   journal : ClientStatusJournalPort[
-    Selection,
     ClientStatusRequestOriginal[Frame],
     Evidence,
     (Frame, ClientStatusRequestStateWrite),

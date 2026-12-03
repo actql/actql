@@ -39,7 +39,7 @@ type Runtime = Readonly<{
   clientNodeStatusStage(plan: RuntimeObject,
     ...visit: Parameters<Parameters<typeof stageSdkDeliveryStoragePlan>[1]>): boolean;
   clientNodeStatusCommit(acknowledged: boolean, stamp: DataStamp | undefined, hasAttempt: boolean, attempt: StatusAttempt | undefined, cause: unknown): RuntimeObject;
-  clientNodeStatusOpenAttempt(read: RuntimeObject | undefined): RuntimeObject;
+  clientNodeStatusMatch(confirmed: boolean): RuntimeObject;
   clientNodeStatusUnit(): RuntimeObject;
   clientNodeStatusClock(sample: bigint): RuntimeObject;
   clientNodeStatusProblem(kind: string, cause: unknown): RuntimeObject;
@@ -192,15 +192,12 @@ export function bindNodeValuesRunState(moon: unknown,
           }
         },
         ({primary}, confirm) => {
-          let confirmed: RuntimeObject | undefined;
           try {
             const recovered = journal.facts.recoverConfirmedWrite(primary, rows => {
               const original = checked(readOriginal(rows, undefined)) as RuntimeObject;
-              if (!confirm(original)) return false;
-              confirmed = original;
-              return true;
+              return confirm(original);
             });
-            return runtime.clientNodeStatusOpenAttempt(recovered ? confirmed : undefined);
+            return runtime.clientNodeStatusMatch(recovered);
           } catch (cause) {return resultProblem(cause, 'journal');}
         },
         monotonic => runtime.clientNodeStatusClock(monotonic ? process.hrtime.bigint() / 1_000_000n : BigInt(Date.now())),

@@ -42,32 +42,24 @@ pub(all) struct ClientStatusCommitObservation[Attempt, Cause] {
 }
 
 ///|
-/// A returned read bound to the original attempt by the physical owner.
-/// Matching successor bytes alone do not establish this relationship.
-pub(all) enum ClientStatusAttemptRead[Original] {
-  StatusAttemptUnproven
-  StatusAttemptObserved(ClientStatusJournalRead[Original])
-}
-
-///|
 /// One bounded Journal request per async call. Implementations can use the
 /// synchronous physical port inside that request or dispatch it to a worker.
 /// Before-COMMIT failures can refuse a request; an uncertain COMMIT must
 /// return its original observation and cause.
-pub(all) struct ClientStatusJournalPort[Selection, Original, Evidence, Change, Attempt, Cause] {
-  read_original : async (Selection) -> Result[
+pub(all) struct ClientStatusJournalPort[Original, Evidence, Change, Attempt, Cause] {
+  read_original : async () -> Result[
     ClientStatusJournalRead[Original],
     ClientStatusIssue[Cause],
   ]
-  compare_exchange : async (Selection, Change, Evidence) -> Result[
+  compare_exchange : async (Change, Evidence) -> Result[
     ClientStatusCommitObservation[Attempt, Cause],
     ClientStatusIssue[Cause],
   ]
   // A fenced store can reopen its generation only after Common accepts the
-  // observed successor in the original attempt's scope. The return still
-  // has to confirm that the scope was returned.
+  // observed successor in the original attempt's scope. True confirms that
+  // this scope also returned. Matching successor bytes alone do not suffice.
   read_attempt : async (Attempt, (ClientStatusJournalRead[Original]) -> Bool) -> Result[
-    ClientStatusAttemptRead[Original],
+    Bool,
     ClientStatusIssue[Cause],
   ]
 }
