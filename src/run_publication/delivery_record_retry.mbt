@@ -21,6 +21,12 @@ pub struct DeliveryRecordRetry[Record] {
 }
 
 ///|
+pub struct DeliveryRecordRetryStatus {
+  pending : Bool
+  errors : FixedArray[Error]
+}
+
+///|
 pub fn[Record] DeliveryRecordRetry::new(
   records : FixedArray[Record],
   append : async (Record) -> Unit,
@@ -41,12 +47,12 @@ pub fn[Record] DeliveryRecordRetry::new(
 ///|
 pub fn[Record] DeliveryRecordRetry::status(
   self : Self[Record],
-) -> (Bool, FixedArray[Error]) {
+) -> DeliveryRecordRetryStatus {
   let errors : FixedArray[Error] = match self.latest {
     None => [self.first]
     Some(latest) => [self.first, latest]
   }
-  (self.next < self.records.length(), errors)
+  { pending: self.next < self.records.length(), errors, }
 }
 
 ///|

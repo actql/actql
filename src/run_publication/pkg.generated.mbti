@@ -1947,13 +1947,18 @@ pub struct DeliveryRecordRetry[Record] {
 }
 pub fn[Record] DeliveryRecordRetry::new(FixedArray[Record], async (Record) -> Unit, Error, (Error) -> DeliveryRecordCleanup? raise) -> Self[Record] raise
 pub async fn[Record] DeliveryRecordRetry::retry(Self[Record]) -> Unit
-pub fn[Record] DeliveryRecordRetry::status(Self[Record]) -> (Bool, FixedArray[Error])
+pub fn[Record] DeliveryRecordRetry::status(Self[Record]) -> DeliveryRecordRetryStatus
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DeliveryRecordRetryAction {
   DeliveryAppendNextRecord
   DeliveryRecordRetryFinished
   DeliveryRecordRetryInvalid
+}
+
+pub struct DeliveryRecordRetryStatus {
+  pending : Bool
+  errors : FixedArray[Error]
 }
 
 #derive(Eq, @debug.Debug)

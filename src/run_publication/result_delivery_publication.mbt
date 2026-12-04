@@ -102,16 +102,18 @@ pub(all) struct ResultDeliveryPublicationIO[Contract] {
 fn[Contract] select_delivery_attempt(
   store : ResultDeliveryStoreIO[Contract],
   issued : Contract,
-  original : DeliveryAttemptOriginal[Contract],
-  new_claim : Bool,
+  claim : DeliveryAttemptClaim[Contract],
 ) -> Contract raise {
+  let original = match claim {
+    NewAttempt(original, _) | RetainedAttempt(original) => original
+  }
   match original {
     IssuedAttempt => issued
     StoredAttempt(selected, requested_at) =>
       try {
         let expected = (store.issue_attempt)(requested_at)
         if !(store.same_contract)(selected, expected) ||
-          (new_claim && !(store.same_wire)(selected, issued)) {
+          (claim is NewAttempt(_, _) && !(store.same_wire)(selected, issued)) {
           raise DeliveryInvalidAttempt
         }
         selected
@@ -254,14 +256,13 @@ pub async fn[Contract] drive_result_delivery_publication(
     raise DeliveryAuthorizationDenied
   }
   let issued = (store.issue_attempt)(requested_at)
-  let (attempt, initial) = match
-    (store.claim)(issued, () => (store.issue_streaming)(issued, requested_at)) {
-    RetainedAttempt(original) => {
-      let attempt = select_delivery_attempt(store, issued, original, false)
-      return confirm_existing_delivery(io, store, attempt)
-    }
-    NewAttempt(original, initial) =>
-      (select_delivery_attempt(store, issued, original, true), initial)
+  let claim = (store.claim)(issued, () => {
+    (store.issue_streaming)(issued, requested_at)
+  })
+  let attempt = select_delivery_attempt(store, issued, claim)
+  let initial = match claim {
+    RetainedAttempt(_) => return confirm_existing_delivery(io, store, attempt)
+    NewAttempt(_, initial) => initial
   }
   let streaming = open_delivery_stream(io, store, attempt, initial)
   let mut confirmed = 0.0

@@ -260,10 +260,10 @@ fn bind_result_delivery_store(
           },
         )
         let status = () => {
-          let (pending, errors) = owner.status()
+          let snapshot = owner.status()
           delivery_cleanup_status(
-            pending,
-            errors.map(error => delivery_failure_value(error, failure)),
+            snapshot.pending,
+            snapshot.errors.map(error => delivery_failure_value(error, failure)),
           )
         }
         let handle = delivery_cleanup_handle(status, () => {
