@@ -714,24 +714,36 @@ fn NativeLocalJournalReadQueries::write_journal_row(
 }
 
 ///|
+priv enum NativeJournalStageIssue {
+  JournalStageConflict(NativeClientRunJournalIssue)
+  JournalStageFailed(NativeClientRunJournalIssue)
+}
+
+///|
+priv enum NativeJournalWriteProgress {
+  BeforeJournalWrite
+  EnteredJournalWrite
+  JournalRowsChanged
+  JournalCommitAcknowledged
+  JournalCommitUncertain(NativeClientRunJournalIssue)
+}
+
+///|
 // Consume the Common plan in the original write transaction. SQLite compares
 // the retained guards without copying their bodies back from the Journal.
 fn NativeLocalJournalReadQueries::stage_journal_write_plan(
   self : Self,
   plan : @host.ClientJournalPhysicalWritePlan,
-  observe_conflict : () -> Unit,
-) -> Result[Unit, NativeClientRunJournalIssue] {
+) -> Result[Unit, NativeJournalStageIssue] {
   if !plan.guards.is_empty() {
     match
       self
       .fund_journal_guards(plan.guards.length())
       .bind(_ => self.physical_match_exact_rows(plan.guards)) {
       Ok(true) => ()
-      Ok(false) => {
-        observe_conflict()
-        return Err(CustodyLost)
-      }
-      Err(issue) => return Err(Physical(issue.sqlite_issue()))
+      Ok(false) => return Err(JournalStageConflict(CustodyLost))
+      Err(issue) =>
+        return Err(JournalStageFailed(Physical(issue.sqlite_issue())))
     }
   }
   for mutation in plan.mutations {
@@ -742,48 +754,76 @@ fn NativeLocalJournalReadQueries::stage_journal_write_plan(
       )
       is Err(issue) {
       if issue is @sqlite.Collision {
-        observe_conflict()
+        return Err(JournalStageConflict(Physical(issue)))
       }
-      return Err(Physical(issue))
+      return Err(JournalStageFailed(Physical(issue)))
     }
   }
   Ok(())
 }
 
 ///|
-/// Run the Common plan in the existing Journal transaction. Record the
-/// original COMMIT result before returning the enclosing Read.
-pub fn NativeLocalJournalCapture::write_journal_plan_in_original_read(
-  self : Self,
+/// Resolve the original transaction after returning its enclosing Read.
+pub fn[Issue, Cause] compare_exchange_native_journal_plan(
+  with_read : (
+    (NativeLocalJournalCapture) -> Result[Unit, NativeLocalAdoptionIssue],
+  ) -> Result[Unit, Issue],
   plan : @host.ClientJournalPhysicalWritePlan,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
-  observe_conflict : () -> Unit,
-  observe_commit : (Result[Unit, NativeClientRunJournalIssue]) -> Unit,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  self.with_original_journal_queries((host, queries) => {
-    let result = host.journal.transaction_with_reads(
-      () => {
-        current()
-        .bind(_ => queries.stage_journal_write_plan(plan, observe_conflict))
-        .bind(_ => current())
-      },
-      reads=Some(queries.access()),
-    )
-    match result {
-      Ok(_)
-      | Err(
-        JournalStepFailed(
-          SqlStep(@sqlite.Commit, _)
-          | ScopeStep(@sqlite.Commit, _, _),
-          _,
-        ),
-      ) => {
-        observe_commit(result)
-        Ok(())
+  commit_cause : (NativeClientRunJournalIssue) -> Cause,
+  return_cause : (Issue) -> Cause?,
+  unavailable : Issue,
+) -> @host.ClientJournalCommitObservation[Unit, Unit, Cause, Issue] {
+  let mut progress = BeforeJournalWrite
+  let returned = with_read(capture => {
+    capture.with_original_journal_queries((host, queries) => {
+      let result = host.journal.transaction_with_reads(
+        () => {
+          progress = EnteredJournalWrite
+          current().bind(_ => {
+            match queries.stage_journal_write_plan(plan) {
+              Ok(_) => current()
+              Err(JournalStageConflict(issue)) => {
+                progress = JournalRowsChanged
+                Err(issue)
+              }
+              Err(JournalStageFailed(issue)) => Err(issue)
+            }
+          })
+        },
+        reads=Some(queries.access()),
+      )
+      match result {
+        Ok(_) => {
+          progress = JournalCommitAcknowledged
+          Ok(())
+        }
+        Err(
+          JournalStepFailed(
+            SqlStep(@sqlite.Commit, _)
+            | ScopeStep(@sqlite.Commit, _, _),
+            _,
+          ) as issue,
+        ) => {
+          progress = JournalCommitUncertain(issue)
+          Ok(())
+        }
+        Err(issue) => Err(Journal(issue))
       }
-      Err(issue) => Err(Journal(issue))
-    }
+    })
   })
+  match (progress, returned) {
+    (JournalCommitUncertain(issue), _) =>
+      OutcomeUnknown(None, Some(commit_cause(issue)))
+    (JournalCommitAcknowledged, Err(issue)) =>
+      OutcomeUnknown(None, return_cause(issue))
+    (JournalCommitAcknowledged, Ok(_)) => Committed(None)
+    (JournalRowsChanged, Err(issue)) => Conflict(issue)
+    (EnteredJournalWrite, Err(issue)) => DefinitelyNotCommitted(issue)
+    (BeforeJournalWrite, Err(issue)) => Unavailable(issue)
+    (BeforeJournalWrite | EnteredJournalWrite | JournalRowsChanged, Ok(_)) =>
+      Unavailable(unavailable)
+  }
 }
 
 ///|

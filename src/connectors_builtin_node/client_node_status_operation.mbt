@@ -58,10 +58,9 @@ extern "js" fn NodeStatusServices::current(
 ///|
 extern "js" fn NodeStatusServices::stage(
   self : Self,
-  rows : @node_journal.WriteRows,
   evidence : NodeStatusEvidence,
-  visit : @node_journal.WriteVisitor,
-) -> Unit = "(services, rows, evidence, visit) => services.stage(rows, evidence, visit)"
+  write : () -> Unit,
+) -> Unit = "(services, evidence, write) => services.stage(evidence, write)"
 
 ///|
 extern "js" fn NodeStatusServices::rollback(self : Self) -> Unit = "(services) => services.rollback()"
@@ -98,26 +97,16 @@ pub fn client_node_status_run(
 ) -> @js_async.Promise[NodeStatusOutcome] {
   @js_async.Promise::from_async(() => {
     let observation_issue = cause => services.issue(cause)
-    let guard_conflict = Ref(false)
     let journal = facts.bind(
       (rows, stamp, purpose) => {
         read_node_saved_status_original(services, rows, stamp, purpose)
       },
-      (rows, plan, evidence) => {
-        services.stage(rows, evidence, (guard_row, change) => {
-          client_visit_node_journal_write_plan(plan, guard_row, change, () => {
-            guard_conflict.val = true
-          })
-        })
-      },
+      (evidence, write) => services.stage(evidence, write),
       () => services.rollback(),
-      cause => services.issue(cause, journal=true),
-      issue => {
-        if guard_conflict.val || issue is StatusObservationChanged {
-          Conflict(issue)
-        } else {
-          DefinitelyNotCommitted(issue)
-        }
+      cause => {
+        @node_journal.status_journal_failure(
+          services.issue(cause, journal=true),
+        )
       },
     )
     let observer : @publication_host.ClientStatusObservationPort[

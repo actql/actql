@@ -49,9 +49,9 @@ fn SqliteRecordPoints::read(
   let observed_key = sqlite_header_key(header)
   let revision = sqlite_header_revision(header)
   let extent = sqlite_header_extent(header)
-  guard sqlite_value_kind(observed_key) == "string" &&
-    sqlite_value_kind(revision) == "bigint" &&
-    sqlite_value_kind(extent) == "bigint" else {
+  guard sqlite_value_is_text(observed_key) &&
+    sqlite_value_is_integer(revision) &&
+    sqlite_value_is_integer(extent) else {
     return Err(PointChanged)
   }
   let revision = sqlite_integer_value(revision)
@@ -167,7 +167,10 @@ extern "js" fn sqlite_header_extent(row : SqliteRow) -> SqliteValue = "(row) => 
 extern "js" fn sqlite_body_value(row : SqliteRow) -> SqliteValue = "(row) => row.body"
 
 ///|
-extern "js" fn sqlite_value_kind(value : SqliteValue) -> String = "(value) => typeof value"
+extern "js" fn sqlite_value_is_text(value : SqliteValue) -> Bool = "(value) => typeof value === 'string'"
+
+///|
+extern "js" fn sqlite_value_is_integer(value : SqliteValue) -> Bool = "(value) => typeof value === 'bigint'"
 
 ///|
 extern "js" fn sqlite_value_is_bytes(value : SqliteValue) -> Bool = "(value) => value instanceof Uint8Array"

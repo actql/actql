@@ -282,81 +282,34 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
       })
     },
     compare_exchange: (plan, evidence) => {
-      let committed = Ref(None)
-      let entered = Ref(false)
-      let conflict = Ref(false)
-      let returned = self.status_read_scope((_, capture) => {
-        guard selected.authority.belongs_to_original_run_read(capture) else {
-          return Err(@run_host.StatusForeignOriginal)
-        }
-        capture
-        .write_journal_plan_in_original_read(
-          plan,
-          () => {
-            entered.val = true
-            match store.val {
-              Some(actual) =>
-                evidence.check_store(actual, selected.namespace_id)
-              None => Err(@local_host.CustodyLost)
+      @local_host.compare_exchange_native_journal_plan(
+        write => {
+          self.status_read_scope((_, capture) => {
+            guard selected.authority.belongs_to_original_run_read(capture) else {
+              return Err(@run_host.StatusForeignOriginal)
             }
-          },
-          () => conflict.val = true,
-          result => committed.val = Some(result),
-        )
-        .map_err(issue => {
-          match issue {
-            @local_host.Journal(original) if !original.requires_transaction_reconciliation() =>
-              @local_host.native_status_journal_issue(original)
-            Journal(_)
-            | InvalidInput
-            | ConfigurationLimit
-            | Configuration(_)
-            | ForeignAccount
-            | UninstalledBootstrapProfile
-            | CustodyLost
-            | SourceChanged
-            | AmbiguousInitialization
-            | InterruptedInitialization
-            | Closed
-            | Encoding
-            | Crypto(_)
-            | Filesystem(_)
-            | ReadAcquisitionFailure(_)
-            | ReadPending(_, _)
-            | WritePending(_, _)
-            | Physical(_)
-            | PublicationBootstrap(_)
-            | Epoch(_)
-            | Fenced
-            | TransactionUnknown
-            | JournalStepFailed(_, _)
-            | DatabasePending(_, _)
-            | Inspection(_)
-            | InstallationReadTransactionFailure(_, _)
-            | OriginalResources(_)
-            | OriginalResourceScopePending
-            | OriginalResourceLeave(_, _)
-            | InspectionCleanup(_)
-            | InspectionPending(_, _, _) =>
-              @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue))
+            write(capture).map_err(
+              @local_host.native_status_journal_write_issue,
+            )
+          })
+        },
+        plan,
+        () => {
+          match store.val {
+            Some(actual) => evidence.check_store(actual, selected.namespace_id)
+            None => Err(@local_host.CustodyLost)
           }
-        })
-      })
-      match (committed.val, returned) {
-        (Some(Err(issue)), _) =>
-          OutcomeUnknown(
-            None,
-            Some(@local_host.StatusSavedState(@local_host.Journal(issue))),
-          )
-        (Some(Ok(_)), Err(StatusJournalFailure(cause))) =>
-          OutcomeUnknown(None, Some(cause))
-        (Some(Ok(_)), Err(_)) => OutcomeUnknown(None, None)
-        (Some(Ok(_)), Ok(_)) => Committed(None)
-        (None, Err(issue)) if conflict.val => Conflict(issue)
-        (None, Err(issue)) if entered.val => DefinitelyNotCommitted(issue)
-        (None, Err(issue)) => Unavailable(issue)
-        (None, Ok(_)) => Unavailable(StatusOriginalUnavailable)
-      }
+        },
+        issue => @local_host.StatusSavedState(@local_host.Journal(issue)),
+        issue => {
+          if issue is StatusJournalFailure(cause) {
+            Some(cause)
+          } else {
+            None
+          }
+        },
+        StatusOriginalUnavailable,
+      )
     },
     read_attempt: (_, _, _) => Ok(false),
   }

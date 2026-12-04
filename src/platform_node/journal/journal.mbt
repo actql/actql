@@ -29,10 +29,106 @@ pub fn same_stamp(before : Stamp, current : Stamp) -> Bool {
 }
 
 ///|
-pub type WriteVisitor = (
-  (String, String, Double, Double, Bytes) -> Bool,
-  (String, String, Bool, Double, Double, Bytes) -> Bool,
-) -> Bool
+pub enum JournalFailure[Issue] {
+  OriginalChanged(Issue)
+  JournalFailed(Issue)
+}
+
+///|
+fn[Issue] JournalFailure::issue(self : Self[Issue]) -> Issue {
+  match self {
+    OriginalChanged(issue) | JournalFailed(issue) => issue
+  }
+}
+
+///|
+pub fn[Cause] status_journal_failure(
+  issue : @publication_host.ClientStatusIssue[Cause],
+) -> JournalFailure[@publication_host.ClientStatusIssue[Cause]] {
+  if issue is @publication_host.StatusObservationChanged {
+    OriginalChanged(issue)
+  } else {
+    JournalFailed(issue)
+  }
+}
+
+///|
+priv enum WriteStageIssue {
+  GuardsChanged
+  EmptyPlan
+  PhysicalWriteFailed(HostError)
+}
+
+///|
+priv enum WriteProgress {
+  BeforeWrite
+  EnteredWrite
+  RejectedWrite(WriteStageIssue)
+  StagedWrite
+}
+
+///|
+extern "js" fn WriteRows::matches_exact(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Bool = "(rows, namespace, key, revision, body) => rows.matchExact([{key: {namespace, key}, revision, body}])"
+
+///|
+extern "js" fn WriteRows::insert(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  body : Bytes,
+) -> Unit = "(rows, namespace, key, body) => { rows.insert({namespace, key}, body); }"
+
+///|
+extern "js" fn WriteRows::replace(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Unit = "(rows, namespace, key, revision, body) => { rows.compareExchange({namespace, key}, revision, body); }"
+
+///|
+extern "js" fn refused_write_plan() -> HostError = "() => new Error('SdkDeliveryStoragePlanRefused')"
+
+///|
+extern "js" fn abort_write(cause : HostError) -> Unit = "(cause) => { throw cause; }"
+
+///|
+fn WriteRows::stage(
+  self : Self,
+  plan : @publication_host.ClientJournalPhysicalWritePlan,
+) -> Result[Unit, WriteStageIssue] {
+  attempt(() => {
+    for exact in plan.guards {
+      if !self.matches_exact(
+          exact.namespace_name,
+          exact.row.key,
+          exact.row.revision,
+          exact.row.body,
+        ) {
+        return Err(GuardsChanged)
+      }
+    }
+    guard !plan.mutations.is_empty() else { return Err(EmptyPlan) }
+    for mutation in plan.mutations {
+      let { namespace_name, key, } = mutation.target
+      match mutation.expected_revision {
+        None => self.insert(namespace_name, key, mutation.body)
+        Some(revision) =>
+          self.replace(namespace_name, key, revision, mutation.body)
+      }
+    }
+    Ok(())
+  })
+  .map_err(cause => PhysicalWriteFailed(cause))
+  .bind(result => result)
+}
 
 ///|
 extern "js" fn Journal::borrow_read(
@@ -89,19 +185,9 @@ fn Journal::recover(
 pub fn[Plan, Original, Evidence, Issue] Journal::bind(
   self : Self,
   read : (ReadRows, Stamp?, Plan) -> Original,
-  write : (
-    WriteRows,
-    @publication_host.ClientJournalPhysicalWritePlan,
-    Evidence,
-  ) -> Unit,
+  with_write : (Evidence, () -> Unit) -> Unit,
   rollback : () -> Unit,
-  issue : (HostError) -> Issue,
-  not_committed : (Issue) -> @publication_host.ClientJournalCommitObservation[
-    Stamp,
-    HostError,
-    HostError,
-    Issue,
-  ],
+  issue : (HostError) -> JournalFailure[Issue],
 ) -> @publication_host.ClientOperationJournal[
   Plan,
   Original,
@@ -123,33 +209,54 @@ pub fn[Plan, Original, Evidence, Issue] Journal::bind(
     read_original: purpose => {
       self
       .read((rows, stamp) => decode(rows, Some(stamp), purpose))
-      .map_err(issue)
+      .map_err(cause => issue(cause).issue())
     },
     compare_exchange: (change, evidence) => {
-      let entered = Ref(false)
-      let issued = Ref(false)
+      let mut progress = BeforeWrite
       let reply = self.write(
         rows => {
-          entered.val = true
-          write(rows, change, evidence)
-          issued.val = true
+          progress = EnteredWrite
+          with_write(evidence, () => {
+            if rows.stage(change) is Err(refusal) {
+              progress = RejectedWrite(refusal)
+              abort_write(
+                match refusal {
+                  GuardsChanged | EmptyPlan => refused_write_plan()
+                  PhysicalWriteFailed(cause) => cause
+                },
+              )
+            }
+          })
+          progress = StagedWrite
         },
         () => {
-          issued.val = false
+          if progress is StagedWrite {
+            progress = EnteredWrite
+          }
           rollback()
         },
       )
-      match reply {
-        Ok(stamp) => Committed(Some(stamp))
-        Err(cause) if issued.val => OutcomeUnknown(Some(cause), Some(cause))
-        Err(cause) if entered.val => not_committed(issue(cause))
-        Err(cause) => Unavailable(issue(cause))
+      match (reply, progress) {
+        (Ok(stamp), _) => Committed(Some(stamp))
+        (Err(cause), StagedWrite) => OutcomeUnknown(Some(cause), Some(cause))
+        (Err(cause), BeforeWrite) => Unavailable(issue(cause).issue())
+        (Err(cause), RejectedWrite(GuardsChanged)) =>
+          Conflict(issue(cause).issue())
+        (
+          Err(cause),
+          EnteredWrite
+          | RejectedWrite(EmptyPlan | PhysicalWriteFailed(_)),
+        ) =>
+          match issue(cause) {
+            OriginalChanged(issue) => Conflict(issue)
+            JournalFailed(issue) => DefinitelyNotCommitted(issue)
+          }
       }
     },
     read_attempt: (attempt, purpose, confirm) => {
       self
       .recover(attempt, rows => confirm(decode(rows, None, purpose)))
-      .map_err(issue)
+      .map_err(cause => issue(cause).issue())
     },
   }
 }

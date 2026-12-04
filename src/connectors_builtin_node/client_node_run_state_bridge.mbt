@@ -141,31 +141,6 @@ pub fn client_observe_node_unpublished_run_state(
 }
 
 ///|
-fn client_visit_node_journal_write_plan(
-  plan : @publication_host.ClientJournalPhysicalWritePlan,
-  guard_row : (String, String, Double, Double, Bytes) -> Bool,
-  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
-  observe_conflict : () -> Unit,
-) -> Bool {
-  if !plan.guards.all(exact => {
-      client_visit_node_journal_exact_row(exact, guard_row)
-    }) {
-    observe_conflict()
-    return false
-  }
-  !plan.mutations.is_empty() &&
-  plan.mutations.all(write => {
-    client_visit_node_submission_mutation(
-      write.target.namespace_name,
-      write.target.key,
-      write.expected_revision,
-      write.body,
-      mutation,
-    )
-  })
-}
-
-///|
 #export_name("clientObserveNodePublishedRunState")
 pub fn client_observe_node_published_run_state(
   owner : @publication.PublicationCommitPreparation,
