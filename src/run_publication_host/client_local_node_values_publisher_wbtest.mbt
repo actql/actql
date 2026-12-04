@@ -1,6 +1,7 @@
 ///|
 fn verify_node_values_publisher(
   first : ClientLocalNodeValuesFirstWrite,
+  installed : ClientLocalNodeValuesInstalledPolicy,
   namespace_name : String,
   store_authority : String,
 ) -> Unit raise {
@@ -50,6 +51,49 @@ fn verify_node_values_publisher(
     ).unwrap()
   }
   let request = issue_request(policy)
+  let saved = inspect_client_saved_run_original(
+    first.original.reference,
+    { key: first.run.key, body: first.run.body, revision: 0L, },
+    "foreign original",
+  ).unwrap()
+  let (profile, adoption, read_selection) = installed.saved_policy()
+  let accepted = admit_client_saved_run_original_policy(
+    saved.policy_evidence(),
+    profile,
+    adoption,
+    read_selection,
+  ).unwrap()
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 4096,
+    depth: 32,
+  }
+  assert_true(
+    bind_client_committed_read_context(
+      selected, saved, accepted, request, limits,
+    )
+    is Ok(_),
+  )
+  let foreign = select_client_local_publication_store(
+    installation,
+    namespace_name,
+    store_authority,
+    store_authority,
+    { ..location, database: (4UL, 6UL), },
+  ).unwrap()
+  assert_true(
+    bind_client_committed_read_context(
+      foreign, saved, accepted, request, limits,
+    )
+    is Err(CommittedPublicationOriginal),
+  )
+  assert_true(
+    bind_client_committed_read_context(selected, saved, accepted, request, {
+      ..limits,
+      wire_bytes: 8,
+    })
+    is Err(CommittedPublicationBounds),
+  )
   let attempt = @publication.issue_publication_attempt(
     request,
     definition,

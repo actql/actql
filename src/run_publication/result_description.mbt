@@ -34,25 +34,52 @@ pub fn describe_committed_result(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
+  describe_selected_result(
+    selected,
+    contract_string(definition, "program_definition_cid").unwrap(),
+    schema_wire,
+    format,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn CommittedResultSelection::describe(
+  self : CommittedResultSelection,
+  format : String,
+  limits : CommittedPublicationLimits,
+) -> Result[String, DeliveryIssuanceIssue] {
+  describe_selected_result(
+    self.record.result,
+    self.record.program_definition_cid,
+    self.schema,
+    format,
+    limits.wire_bytes,
+    limits.nodes,
+    limits.depth,
+  )
+}
+
+///|
+fn describe_selected_result(
+  selected : CommittedResultRead,
+  program_definition_cid : String,
+  schema_wire : String,
+  format : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, DeliveryIssuanceIssue] {
   let schema = match
     parse_contract_wire(schema_wire, max_wire_bytes, max_nodes, max_depth) {
     Ok(value) => value
     Err(_) => return Err(DeliveryIssuanceEncoding)
   }
-  // Reuse the delivery owner's field and format admission. No serializer is
-  // started, and no delivery attempt or payload read is created here.
-  match
-    prepare_result_delivery_serializer(
-      format,
-      schema_wire,
-      selected.result_fields,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(_) => ()
-    Err(_) =>
-      return Err(DeliveryIssuanceReferenceMismatch("description.delivery"))
+  if delivery_format_rank(format) is None ||
+    !validate_delivery_fields(schema, selected.result_fields.exact_view()) {
+    return Err(DeliveryIssuanceReferenceMismatch("description.delivery"))
   }
   let serialization_cid = match
     result_serialization_contract_cid(
@@ -81,16 +108,13 @@ pub fn describe_committed_result(
     }
     @encode.end_array(writer)
     @encode.key(writer, "programDefinitionCid")
-    @encode.string_value(
-      writer,
-      contract_string(definition, "program_definition_cid").unwrap(),
-    )
+    @encode.string_value(writer, program_definition_cid)
     @encode.key(writer, "resultArtifactCid")
     @encode.string_value(writer, selected.result_artifact_cid)
     @encode.key(writer, "resultDefinitionCid")
     @encode.string_value(writer, selected.result_definition_cid)
     @encode.key(writer, "resultName")
-    @encode.string_value(writer, result_name)
+    @encode.string_value(writer, selected.result_name)
     @encode.key(writer, "resultSchemaCid")
     @encode.string_value(writer, selected.result_schema_cid)
     @encode.key(writer, "serialization")
