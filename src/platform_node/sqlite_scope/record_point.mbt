@@ -30,54 +30,41 @@ priv struct SqliteRecordPoints {
 fn SqliteRecordPoints::read(
   self : Self,
   loan : () -> NodeSqliteLoanIdentity,
-  target : @host.ClientJournalPhysicalBodyTarget,
+  namespace_name : String,
+  key : String,
+  max_body_bytes : Int64,
   fund : (Double, Double) -> Bool,
-) -> Result[@host.ClientJournalPhysicalRow?, SqlitePointIssue] {
+) -> Result[(Int64, Bytes)?, SqlitePointIssue] {
   ignore(loan())
-  let target_key = target.key
-  let header = sqlite_point_header(
-    self.header,
-    target_key.namespace_name,
-    target_key.key,
-  )
+  let header = sqlite_point_header(self.header, namespace_name, key)
   if sqlite_row_missing(header) {
     return Ok(None)
   }
-  let key = sqlite_header_key(header)
+  let observed_key = sqlite_header_key(header)
   let revision = sqlite_header_revision(header)
   let extent = sqlite_header_extent(header)
-  guard sqlite_value_kind(key) == "string" &&
+  guard sqlite_value_kind(observed_key) == "string" &&
     sqlite_value_kind(revision) == "bigint" &&
     sqlite_value_kind(extent) == "bigint" else {
     return Err(PointChanged)
   }
-  let key = sqlite_text_value(key)
   let revision = sqlite_integer_value(revision)
   let extent = sqlite_integer_value(extent)
-  guard key == target_key.key &&
+  guard sqlite_text_value(observed_key) == key &&
     revision >= 0L &&
     extent >= 0L &&
-    extent <= target.max_body_bytes else {
+    extent <= max_body_bytes else {
     return Err(PointChanged)
   }
-  let words = @host.client_journal_physical_split_word64(
-    extent.reinterpret_as_uint64(),
-  )
-  guard fund(words.low.to_double(), words.high.to_double()) else {
+  guard fund(extent.to_uint().to_double(), (extent >> 32).to_uint().to_double()) else {
     return Err(PointUnfunded)
   }
   ignore(loan())
-  let row = sqlite_point_body(
-    self.body,
-    target_key.namespace_name,
-    key,
-    revision,
-    extent,
-  )
+  let row = sqlite_point_body(self.body, namespace_name, key, revision, extent)
   guard !sqlite_row_missing(row) else { return Err(PointChanged) }
   let body = sqlite_body_value(row)
   guard sqlite_value_is_bytes(body) else { return Err(PointChanged) }
-  Ok(Some({ key, revision, body: sqlite_bytes_value(body), }))
+  Ok(Some((revision, sqlite_bytes_value(body))))
 }
 
 ///|
@@ -107,40 +94,24 @@ pub fn client_bind_node_sqlite_publication_points(
   sqlite_point_bindings(header, body, (loan, fund, observer) => {
     let retain = !sqlite_point_observer_missing(observer)
     (namespace_name, key, low, high, present, missing, failed) => {
-      let max_body_bytes = @host.client_journal_physical_join_word64({
-        low: low.to_uint(),
-        high: high.to_uint(),
-      }).reinterpret_as_int64()
-      match
-        points.read(
-          loan,
-          { key: { namespace_name, key, }, max_body_bytes, },
-          fund,
-        ) {
+      let max_body_bytes = low.to_uint().to_int64() |
+        (high.to_uint().to_int64() << 32)
+      match points.read(loan, namespace_name, key, max_body_bytes, fund) {
         Ok(None) => {
           if retain {
             sqlite_retain_missing_point(observer, namespace_name, key)
           }
           missing
         }
-        Ok(Some(row)) => {
+        Ok(Some((revision, body))) => {
           if retain {
-            sqlite_retain_record(
-              observer,
-              namespace_name,
-              row.key,
-              row.revision,
-              row.body,
-            )
+            sqlite_retain_record(observer, namespace_name, key, revision, body)
           }
-          let words = @host.client_journal_physical_split_word64(
-            row.revision.reinterpret_as_uint64(),
-          )
           present(
-            row.key,
-            words.low.to_double(),
-            words.high.to_double(),
-            row.body,
+            key,
+            revision.to_uint().to_double(),
+            (revision >> 32).to_uint().to_double(),
+            body,
           )
         }
         Err(PointChanged | PointUnfunded) => failed
