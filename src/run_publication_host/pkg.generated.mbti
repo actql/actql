@@ -272,6 +272,8 @@ pub fn bind_captured_client_effect_preview(ClientEffectRunMaterials, @physical_s
 
 pub fn bind_client_acquired_serialization_input_identity(ClientCompiledRun, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, ClientSerializationCapturedInput, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
 
+pub fn bind_client_committed_read_context(ClientLocalPublicationStoreOriginal, ClientSavedRunOriginal, ClientLocalRunPolicyOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
+
 pub fn bind_client_effect_compiled_run(PreparedClientEffectComputation, ClientEffectAllowedRun, @run_publication.PublicationContract) -> Result[PreparedClientEffectRun, ClientEffectCompiledRunIssue]
 
 pub fn bind_client_effect_keyed_original(PreparedClientEffectComputation, ClientEffectCompilation, ClientCompiledRun, @run_publication.PublicationContract, ClientRequestIdentity, ClientEffectKeyedPlanGraph, ClientKeyedAcquisition, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity) -> Result[ClientEffectKeyedOriginal, ClientKeyedRequestIssue]
@@ -3860,6 +3862,12 @@ pub(all) suberror ClientExplanationNarrativeIssue {
 }
 
 // Types and methods
+type AdmittedCommittedResult
+pub fn AdmittedCommittedResult::describe(Self, String, @run_publication.CommittedPublicationLimits) -> Result[String, @run_publication.DeliveryIssuanceIssue]
+pub fn AdmittedCommittedResult::issue_attempt(Self, @run_publication.PublicationContract, String, String, String, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.PublicationContract, @run_publication.DeliveryIssuanceIssue]
+pub fn AdmittedCommittedResult::issue_manifest_grant(Self, @run_publication.PublicationReadGrantTerms, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.PublicationContract, @run_publication.DeliveryIssuanceIssue]
+pub fn AdmittedCommittedResult::issue_result_grant(Self, FixedArray[String], @run_publication.PublicationReadGrantTerms, String, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.PublicationContract, @run_publication.DeliveryIssuanceIssue]
+
 pub struct CapturedClientResultTransformation {
   preparation : ClientResultTransformationPreparation
   mut borrow : PublicationResultRetention?
@@ -8406,6 +8414,10 @@ type ClientWholeModelEgressOriginal
 type ClientWholeModelOutcomeRecorder
 
 type ClientWholeModelTerminalRecorder
+
+type CommittedReadContext
+pub fn CommittedReadContext::admit_selected_result(Self, ClientLocalPublicationStoreOriginal, @run_publication.CommittedPublicationPlan, String, Bytes, Bytes, Bytes) -> Result[AdmittedCommittedResult, @run_publication.CommittedPublicationIssue]
+pub fn CommittedReadContext::prepare_publication(Self, @run_publication.PublicationCommitStoreRows, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.CommittedPublicationPlan, @run_publication.CommittedPublicationIssue]
 
 type LocalSDKDeliveryDeletionFence
 pub fn LocalSDKDeliveryDeletionFence::body(Self, Bool) -> Bytes

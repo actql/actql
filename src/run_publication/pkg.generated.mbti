@@ -397,6 +397,8 @@ pub fn checked_publication_inventory_task(CheckedPublicationInventory, Int32) ->
 
 pub fn cold_static_plan_validation_construction(String, Bool, Int32, Int64, Int32, Int32, Int32) -> StaticPlanValidationConstruction?
 
+pub fn committed_result_record_key(String, String, CommittedPublicationLimits) -> Result[String, CommittedPublicationIssue]
+
 pub fn complete_effect_preview_dispatch_keys(String, Array[Array[String]], String, String, Int32, Int32, Int32) -> Result[String, EffectPreviewIdentityIssue]
 
 pub fn complete_effect_preview_dispatch_keys_with_identity(String, Array[Array[String]], String, String, Int32, Int32, Int32) -> Result[(String, EffectPreviewIdentity), EffectPreviewIdentityIssue]
@@ -420,6 +422,10 @@ pub fn content_serialization_media_type(ContentSerializationProfile) -> String
 pub fn content_serialization_name(ContentSerializationProfile) -> String
 
 pub fn content_serialization_profile_work(ContentSerializationProfile) -> Int32
+
+pub fn decode_committed_publication_head(Bytes, CommittedPublicationLimits) -> Result[CommittedPublicationHead, CommittedPublicationIssue]
+
+pub fn decode_committed_result_record(Bytes, CommittedPublicationLimits) -> Result[CommittedResultRecord, CommittedPublicationIssue]
 
 pub fn decode_private_evidence_envelope(Bytes) -> Bytes?
 
@@ -1748,6 +1754,34 @@ pub fn CapturedSnapshotPayload::next(Self) -> Result[String?, CapturedRunIssuanc
 
 type CheckedPublicationInventory
 
+type CommittedPublicationHead
+pub fn CommittedPublicationHead::encode(Self, CommittedPublicationLimits) -> Result[Bytes, CommittedPublicationIssue]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CommittedPublicationIssue {
+  CommittedPublicationBounds
+  CommittedPublicationWire
+  CommittedPublicationOriginal
+  CommittedPublicationRetention
+  CommittedPublicationValidation(PublicationCommitIssue)
+  CommittedPublicationDelivery(DeliveryIssuanceIssue)
+}
+
+pub(all) struct CommittedPublicationLimits {
+  wire_bytes : Int32
+  nodes : Int32
+  depth : Int32
+}
+
+type CommittedPublicationPlan
+pub fn CommittedPublicationPlan::confirm_selected(Self, PublicationRequestContext, String, String, Bytes, Bytes, Bytes) -> Result[CommittedResultSelection, CommittedPublicationIssue]
+pub fn CommittedPublicationPlan::visit(Self, (CommittedPublicationRow) -> Result[Unit, CommittedPublicationIssue]) -> Result[Unit, CommittedPublicationIssue]
+
+pub(all) enum CommittedPublicationRow {
+  ResultRecord(String, Bytes)
+  PublicationHead(String, Bytes)
+}
+
 pub(all) struct CommittedResultRead {
   result_name : String
   result_artifact_cid : String
@@ -1766,6 +1800,15 @@ pub(all) struct CommittedResultRead {
   byte_count : Int64
   physical_sha256 : String
 }
+
+type CommittedResultRecord
+pub fn CommittedResultRecord::encode(Self, CommittedPublicationLimits) -> Result[Bytes, CommittedPublicationIssue]
+
+type CommittedResultSelection
+pub fn CommittedResultSelection::describe(Self, String, CommittedPublicationLimits) -> Result[String, DeliveryIssuanceIssue]
+pub fn CommittedResultSelection::issue_attempt(Self, PublicationContract, String, String, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
+pub fn CommittedResultSelection::issue_manifest_grant(Self, PublicationReadGrantTerms, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
+pub fn CommittedResultSelection::issue_result_grant(Self, FixedArray[String], PublicationReadGrantTerms, String, CommittedPublicationLimits) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
 pub(all) struct CompletedFileListingReportRow {
   row_ordinal : Int32
@@ -2642,6 +2685,7 @@ pub fn PublicationCommitPreparation::view_store_contract_window(Self, Publicatio
 type PublicationCommitReadView
 
 type PublicationCommitStoreRows
+pub fn PublicationCommitStoreRows::prepare_committed_publication(Self, PublicationRequestContext, String, CommittedPublicationLimits) -> Result[CommittedPublicationPlan, CommittedPublicationIssue]
 pub fn PublicationCommitStoreRows::visit(Self, (String, String, Bytes, Bool) -> Bool) -> Result[Unit, PublicationCommitIssue]
 
 type PublicationContract
@@ -2734,6 +2778,16 @@ pub(all) enum PublicationPublisherStage {
   Request
   Commit
   ReturnCommitted
+}
+
+pub(all) struct PublicationReadGrantTerms {
+  principal_id : String
+  purpose : String
+  data_ceiling_cid : String
+  max_bytes : Int32
+  max_uses : Int32
+  expires_at : String
+  authorization_context_cid : String
 }
 
 #derive(Eq, @debug.Debug)

@@ -543,51 +543,78 @@ fn validate_public_read_root(
 }
 
 ///|
+priv struct DeliveryGrantRoot {
+  namespace_id : String
+  authority_scope_cid : String
+  run_definition_cid : String
+  manifest_cid : String
+}
+
+///|
+fn delivery_grant_root(index : PublicationContract) -> DeliveryGrantRoot {
+  {
+    namespace_id: contract_string(index, "namespace_id").unwrap_or(""),
+    authority_scope_cid: contract_string(index, "authority_scope_cid").unwrap_or(
+      "",
+    ),
+    run_definition_cid: contract_string(index, "run_definition_cid").unwrap_or(
+      "",
+    ),
+    manifest_cid: contract_string(index, "result_manifest_cid").unwrap_or(""),
+  }
+}
+
+///|
+fn CommittedPublicationRoot::delivery_grant_root(
+  self : CommittedPublicationRoot,
+) -> DeliveryGrantRoot {
+  {
+    namespace_id: self.namespace_id,
+    authority_scope_cid: self.authority_scope_cid,
+    run_definition_cid: self.run_definition_cid,
+    manifest_cid: self.manifest_cid,
+  }
+}
+
+///|
+pub(all) struct PublicationReadGrantTerms {
+  principal_id : String
+  purpose : String
+  data_ceiling_cid : String
+  max_bytes : Int32
+  max_uses : Int32
+  expires_at : String
+  authorization_context_cid : String
+}
+
+///|
 fn emit_common_grant_fields(
   writer : @encode.Writer,
-  index : PublicationContract,
-  principal_id : String,
-  purpose : String,
-  data_ceiling_cid : String,
-  max_bytes : Int32,
-  max_uses : Int32,
-  expires_at : String,
-  authorization_context_cid : String,
+  root : DeliveryGrantRoot,
+  terms : PublicationReadGrantTerms,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.key(writer, "authority_scope_cid")
-  @encode.string_value(
-    writer,
-    contract_string(index, "authority_scope_cid").unwrap_or(""),
-  )
+  @encode.string_value(writer, root.authority_scope_cid)
   @encode.key(writer, "authorization_context_cid")
-  @encode.string_value(writer, authorization_context_cid)
+  @encode.string_value(writer, terms.authorization_context_cid)
   @encode.key(writer, "data_ceiling_cid")
-  @encode.string_value(writer, data_ceiling_cid)
+  @encode.string_value(writer, terms.data_ceiling_cid)
   @encode.key(writer, "expires_at")
-  @encode.string_value(writer, expires_at)
+  @encode.string_value(writer, terms.expires_at)
   @encode.key(writer, "max_bytes")
-  @encode.number_value(writer, max_bytes.to_double())
+  @encode.number_value(writer, terms.max_bytes.to_double())
   @encode.key(writer, "max_uses")
-  @encode.number_value(writer, max_uses.to_double())
+  @encode.number_value(writer, terms.max_uses.to_double())
   @encode.key(writer, "namespace_id")
-  @encode.string_value(
-    writer,
-    contract_string(index, "namespace_id").unwrap_or(""),
-  )
+  @encode.string_value(writer, root.namespace_id)
   @encode.key(writer, "principal_id")
-  @encode.string_value(writer, principal_id)
+  @encode.string_value(writer, terms.principal_id)
   @encode.key(writer, "purpose")
-  @encode.string_value(writer, purpose)
+  @encode.string_value(writer, terms.purpose)
   @encode.key(writer, "result_manifest_cid")
-  @encode.string_value(
-    writer,
-    contract_string(index, "result_manifest_cid").unwrap_or(""),
-  )
+  @encode.string_value(writer, root.manifest_cid)
   @encode.key(writer, "run_definition_cid")
-  @encode.string_value(
-    writer,
-    contract_string(index, "run_definition_cid").unwrap_or(""),
-  )
+  @encode.string_value(writer, root.run_definition_cid)
 }
 
 ///|
@@ -609,7 +636,29 @@ pub fn issue_manifest_read_grant(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  if max_bytes < 0 || max_uses < 1 {
+  issue_manifest_grant_to(
+    delivery_grant_root(index),
+    {
+      principal_id,
+      purpose,
+      data_ceiling_cid,
+      max_bytes,
+      max_uses,
+      expires_at,
+      authorization_context_cid,
+    },
+    { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, },
+  )
+}
+
+///|
+fn issue_manifest_grant_to(
+  root : DeliveryGrantRoot,
+  terms : PublicationReadGrantTerms,
+  limits : CommittedPublicationLimits,
+) -> Result[PublicationContract, DeliveryIssuanceIssue] {
+  let { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, } = limits
+  if terms.max_bytes < 0 || terms.max_uses < 1 {
     return Err(DeliveryIssuanceInvalidLimit)
   }
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
@@ -617,10 +666,7 @@ pub fn issue_manifest_read_grant(
   }
   try {
     @encode.begin_object(writer)
-    emit_common_grant_fields(
-      writer, index, principal_id, purpose, data_ceiling_cid, max_bytes, max_uses,
-      expires_at, authorization_context_cid,
-    )
+    emit_common_grant_fields(writer, root, terms)
     @encode.key(writer, "version")
     @encode.string_value(writer, "actql-manifest-read-grant/0.1")
     @encode.end_object(writer)
@@ -711,7 +757,34 @@ pub fn issue_result_read_grant_from_views(
   results.sort_by((left, right) => {
     @canonical.compare_utf16(left.name, right.name)
   })
-  let ordered_formats = formats.to_owned()
+  issue_result_grant_to(
+    delivery_grant_root(index),
+    results,
+    formats.to_owned(),
+    {
+      principal_id,
+      purpose,
+      data_ceiling_cid,
+      max_bytes,
+      max_uses,
+      expires_at,
+      authorization_context_cid,
+    },
+    egress_admission_cid,
+    { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, },
+  )
+}
+
+///|
+fn issue_result_grant_to(
+  root : DeliveryGrantRoot,
+  results : Array[GrantedResult],
+  ordered_formats : Array[String],
+  terms : PublicationReadGrantTerms,
+  egress_admission_cid : String,
+  limits : CommittedPublicationLimits,
+) -> Result[PublicationContract, DeliveryIssuanceIssue] {
+  let { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, } = limits
   let seen_formats : Array[String] = []
   for format in ordered_formats {
     if seen_formats.contains(format) {
@@ -732,10 +805,7 @@ pub fn issue_result_read_grant_from_views(
   }
   try {
     @encode.begin_object(writer)
-    emit_common_grant_fields(
-      writer, index, principal_id, purpose, data_ceiling_cid, max_bytes, max_uses,
-      expires_at, authorization_context_cid,
-    )
+    emit_common_grant_fields(writer, root, terms)
     @encode.key(writer, "egress_admission_cid")
     @encode.string_value(writer, egress_admission_cid)
     @encode.key(writer, "formats")
@@ -811,6 +881,30 @@ pub fn issue_delivery_attempt(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
+  issue_delivery_attempt_to(
+    delivery_grant_root(index),
+    grant,
+    result_name,
+    manifest_result_artifact_cid(manifest, result_name),
+    format,
+    attempt_id,
+    requested_at,
+    { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, },
+  )
+}
+
+///|
+fn issue_delivery_attempt_to(
+  root : DeliveryGrantRoot,
+  grant : PublicationContract,
+  result_name : String,
+  artifact : String?,
+  format : String,
+  attempt_id : String,
+  requested_at : String,
+  limits : CommittedPublicationLimits,
+) -> Result[PublicationContract, DeliveryIssuanceIssue] {
+  let { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, } = limits
   if grant.name != "result_read_grant" {
     return Err(DeliveryIssuanceWrongContract("result_read_grant"))
   }
@@ -818,22 +912,22 @@ pub fn issue_delivery_attempt(
     (actual, expected, field) in [
       (
         contract_string(grant, "run_definition_cid"),
-        contract_string(index, "run_definition_cid").unwrap_or(""),
+        root.run_definition_cid,
         "grant.run_definition_cid",
       ),
       (
         contract_string(grant, "result_manifest_cid"),
-        manifest.identity,
+        root.manifest_cid,
         "grant.result_manifest_cid",
       ),
       (
         contract_string(grant, "namespace_id"),
-        contract_string(index, "namespace_id").unwrap_or(""),
+        root.namespace_id,
         "grant.namespace_id",
       ),
       (
         contract_string(grant, "authority_scope_cid"),
-        contract_string(index, "authority_scope_cid").unwrap_or(""),
+        root.authority_scope_cid,
         "grant.authority_scope_cid",
       ),
     ] {
@@ -841,8 +935,7 @@ pub fn issue_delivery_attempt(
       return Err(DeliveryIssuanceReferenceMismatch(field))
     }
   }
-  guard manifest_result_artifact_cid(manifest, result_name)
-    is Some(artifact_cid) else {
+  guard artifact is Some(artifact_cid) else {
     return Err(DeliveryIssuanceUnknownResult(result_name))
   }
   if !grant_has_result(grant, result_name, artifact_cid) {
@@ -876,16 +969,13 @@ pub fn issue_delivery_attempt(
     @encode.key(writer, "result_artifact_cid")
     @encode.string_value(writer, artifact_cid)
     @encode.key(writer, "result_manifest_cid")
-    @encode.string_value(writer, manifest.identity)
+    @encode.string_value(writer, root.manifest_cid)
     @encode.key(writer, "result_name")
     @encode.string_value(writer, result_name)
     @encode.key(writer, "result_read_grant_cid")
     @encode.string_value(writer, grant.identity)
     @encode.key(writer, "run_definition_cid")
-    @encode.string_value(
-      writer,
-      contract_string(index, "run_definition_cid").unwrap_or(""),
-    )
+    @encode.string_value(writer, root.run_definition_cid)
     @encode.key(writer, "serialization_contract_cid")
     @encode.string_value(writer, serialization_cid)
     @encode.key(writer, "version")
@@ -1005,7 +1095,63 @@ pub fn project_committed_result_read(
   }
   guard @json.object_field(manifest.value, "results") is Some(results) &&
     @json.object_field(results, result_name) is Some(artifact) &&
-    optional_string(@json.object_field(artifact, "result_artifact_cid"))
+    committed_result_artifact(artifact) is Some(result) else {
+    return Err(DeliveryIssuanceUnknownResult(result_name))
+  }
+  if bindings.length() != index_read.durable_result_binding_cids.length() {
+    return Err(DeliveryIssuanceReferenceMismatch("index.bindings"))
+  }
+  let supplied : Array[String] = []
+  let mut selected : PublicationContract? = None
+  for binding in bindings {
+    if binding.name != "durable_result_binding" ||
+      supplied.contains(binding.identity) ||
+      !index_read.durable_result_binding_cids.contains(binding.identity) {
+      return Err(DeliveryIssuanceReferenceMismatch("index.bindings"))
+    }
+    supplied.push(binding.identity)
+    if contract_string(binding, "result_definition_cid") ==
+      Some(result.result_definition_cid) {
+      if selected is Some(_) {
+        return Err(DeliveryIssuanceDuplicateResult(result_name))
+      }
+      selected = Some(binding)
+    }
+  }
+  if index_read.durable_result_binding_cids.any(identity => {
+      !supplied.contains(identity)
+    }) {
+    return Err(DeliveryIssuanceReferenceMismatch("index.bindings"))
+  }
+  guard selected is Some(binding) else {
+    return Err(DeliveryIssuanceReferenceMismatch("binding.result"))
+  }
+  project_committed_result_binding(
+    index_read.run_definition_cid,
+    index_read.invocation_cid,
+    result_name,
+    result,
+    binding,
+  )
+}
+
+///|
+priv struct CommittedResultArtifact {
+  result_artifact_cid : String
+  result_definition_cid : String
+  logical_result_cid : String
+  result_schema_cid : String
+  ordering_evidence_cid : String
+  effective_data_policy_cid : String
+  effective_retention_policy_cid : String
+  actual_row_count : Int64
+}
+
+///|
+fn committed_result_artifact(
+  artifact : @json.CanonicalValue,
+) -> CommittedResultArtifact? {
+  guard optional_string(@json.object_field(artifact, "result_artifact_cid"))
     is Some(result_artifact_cid) &&
     optional_string(@json.object_field(artifact, "result_definition_cid"))
     is Some(result_definition_cid) &&
@@ -1023,38 +1169,41 @@ pub fn project_committed_result_read(
     is Some(effective_retention_policy_cid) &&
     delivery_optional_count(@json.object_field(artifact, "actual_row_count"))
     is Some(actual_row_count) else {
-    return Err(DeliveryIssuanceUnknownResult(result_name))
+    return None
   }
-  if bindings.length() != index_read.durable_result_binding_cids.length() {
-    return Err(DeliveryIssuanceReferenceMismatch("index.bindings"))
-  }
-  let supplied : Array[String] = []
-  let mut selected : PublicationContract? = None
-  for binding in bindings {
-    if binding.name != "durable_result_binding" ||
-      supplied.contains(binding.identity) ||
-      !index_read.durable_result_binding_cids.contains(binding.identity) {
-      return Err(DeliveryIssuanceReferenceMismatch("index.bindings"))
-    }
-    supplied.push(binding.identity)
-    if contract_string(binding, "result_definition_cid") ==
-      Some(result_definition_cid) {
-      if selected is Some(_) {
-        return Err(DeliveryIssuanceDuplicateResult(result_name))
-      }
-      selected = Some(binding)
-    }
-  }
-  if index_read.durable_result_binding_cids.any(identity => {
-      !supplied.contains(identity)
-    }) {
-    return Err(DeliveryIssuanceReferenceMismatch("index.bindings"))
-  }
-  guard selected is Some(binding) &&
-    contract_string(binding, "run_definition_cid") ==
-    Some(index_read.run_definition_cid) &&
-    contract_string(binding, "invocation_cid") ==
-    Some(index_read.invocation_cid) &&
+  Some({
+    result_artifact_cid,
+    result_definition_cid,
+    logical_result_cid,
+    result_schema_cid,
+    ordering_evidence_cid,
+    effective_data_policy_cid,
+    effective_retention_policy_cid,
+    actual_row_count,
+  })
+}
+
+///|
+fn project_committed_result_binding(
+  run_definition_cid : String,
+  invocation_cid : String,
+  result_name : String,
+  result : CommittedResultArtifact,
+  binding : PublicationContract,
+) -> Result[CommittedResultRead, DeliveryIssuanceIssue] {
+  let {
+    result_artifact_cid,
+    result_definition_cid,
+    logical_result_cid,
+    result_schema_cid,
+    ordering_evidence_cid,
+    effective_data_policy_cid,
+    effective_retention_policy_cid,
+    actual_row_count,
+  } = result
+  guard contract_string(binding, "run_definition_cid") ==
+    Some(run_definition_cid) &&
+    contract_string(binding, "invocation_cid") == Some(invocation_cid) &&
     contract_string(binding, "logical_result_cid") == Some(logical_result_cid) &&
     contract_string(binding, "result_schema_cid") == Some(result_schema_cid) &&
     contract_string(binding, "ordering_evidence_cid") ==

@@ -348,3 +348,270 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
   assert_true(rows.visit(accept) is Err(_))
   assert_eq(entries.length(), expected)
 }
+
+///|
+fn committed_model_test_limits() -> @run_publication.CommittedPublicationLimits {
+  { wire_bytes: 65536, nodes: 4096, depth: 32, }
+}
+
+///|
+test "private result keys preserve the exact selected tuple" {
+  let index_cid = ordering_test_cid("a")
+  let limits = committed_model_test_limits()
+  assert_eq(
+    @run_publication.committed_result_record_key(index_cid, "answer", limits).unwrap(),
+    "ec22c23897f9d1fab469b48822423353f3f9ece03620bad2aff4ac6c69df8e81",
+  )
+  assert_eq(
+    @run_publication.committed_result_record_key(index_cid, "e\u{0301}", limits).unwrap(),
+    "e84ded4b84c74ef5302c237fb7c2a7eaedacab6b80e5080982701be3b0710313",
+  )
+  assert_eq(
+    @run_publication.committed_result_record_key(index_cid, "é", limits).unwrap(),
+    "39ddc2219383d89a2ff67d1936faff4f708505a6440b21e02822e63eb93a30f4",
+  )
+  assert_true(
+    @run_publication.committed_result_record_key(index_cid, "answer", {
+      ..limits,
+      wire_bytes: 8,
+    })
+    is Err(CommittedPublicationBounds),
+  )
+}
+
+///|
+test "private head and selected Result match the live commit and preserve issued wires" {
+  let fixture = commit_read_fixture()
+  let original = fixture.preparation
+  commit_read_complete(original, 32) |> ignore
+  let view = original.finish_view().unwrap()
+  let schema = "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}"
+  let schema_bytes = @utf8.encode(schema)
+  let limits = committed_model_test_limits()
+  let request = @run_publication.project_publication_request_context(
+    fixture.originals[5],
+  ).unwrap()
+  let context = ordering_test_cid("f")
+  let plan = original
+    .prepare_store_commit_rows_from_fixed_schemas(
+      view,
+      [schema],
+      65536,
+      4096,
+      32,
+    )
+    .unwrap()
+    .prepare_committed_publication(request, context, limits)
+    .unwrap()
+  let heads : Array[(String, Bytes)] = []
+  let records : Array[(String, Bytes)] = []
+  plan
+  .visit(row => {
+    match row {
+      ResultRecord(key, data) => {
+        records.push((key, data))
+        Ok(())
+      }
+      PublicationHead(key, data) => {
+        if records.length() != 1 {
+          return Err(CommittedPublicationOriginal)
+        }
+        heads.push((key, data))
+        Ok(())
+      }
+    }
+  })
+  .unwrap()
+  let index = fixture.originals[7]
+  let manifest = fixture.originals[2]
+  let index_cid = @run_publication.publication_contract_identity(index)
+  let (written_key, record) = records[0]
+  let (head_key, head) = heads[0]
+  assert_eq(
+    head_key,
+    @run_publication.publication_index_storage_key(index, 65536, 4096, 32).unwrap(),
+  )
+  assert_eq(
+    written_key,
+    @run_publication.committed_result_record_key(index_cid, "answer", limits).unwrap(),
+  )
+  assert_eq(
+    @run_publication.decode_committed_publication_head(head, limits)
+    .unwrap()
+    .encode(limits)
+    .unwrap(),
+    head,
+  )
+  assert_eq(
+    @run_publication.decode_committed_result_record(record, limits)
+    .unwrap()
+    .encode(limits)
+    .unwrap(),
+    record,
+  )
+  assert_true(
+    @run_publication.decode_committed_publication_head(
+      @utf8.encode(" " + @utf8.decode(head)),
+      limits,
+    )
+    is Err(CommittedPublicationWire),
+  )
+  assert_true(
+    @run_publication.decode_committed_result_record(record, {
+      ..limits,
+      wire_bytes: record.length() - 1,
+    })
+    is Err(CommittedPublicationBounds),
+  )
+  assert_true(
+    @run_publication.decode_committed_result_record(record, {
+      ..limits,
+      nodes: 2,
+    })
+    is Err(CommittedPublicationBounds),
+  )
+  assert_true(
+    @run_publication.decode_committed_result_record(
+      @utf8.encode(
+        @utf8.decode(record).replace(
+          old="effective_retention_policy_cid",
+          new="unrecognized_retention_policy_cid",
+        ),
+      ),
+      limits,
+    )
+    is Err(CommittedPublicationRetention),
+  )
+  assert_true(
+    plan.confirm_selected(
+      { ..request, authority_scope_cid: ordering_test_cid("9"), },
+      context,
+      "answer",
+      head,
+      record,
+      schema_bytes,
+    )
+    is Err(CommittedPublicationOriginal),
+  )
+  assert_true(
+    plan.confirm_selected(
+      request,
+      ordering_test_cid("1"),
+      "answer",
+      head,
+      record,
+      schema_bytes,
+    )
+    is Err(CommittedPublicationOriginal),
+  )
+  assert_true(
+    plan.confirm_selected(request, context, "other", head, record, schema_bytes)
+    is Err(CommittedPublicationOriginal),
+  )
+  assert_true(
+    plan.confirm_selected(request, context, "answer", head, record, b"{}")
+    is Err(
+      CommittedPublicationDelivery(
+        DeliveryIssuanceReferenceMismatch("binding.result_schema"),
+      ),
+    ),
+  )
+  assert_true(
+    plan.confirm_selected(request, context, "answer", head, b"[]", schema_bytes)
+    is Err(CommittedPublicationOriginal),
+  )
+  let selected = plan
+    .confirm_selected(request, context, "answer", head, record, schema_bytes)
+    .unwrap()
+  assert_eq(
+    selected.describe("json", limits).unwrap(),
+    @run_publication.describe_committed_result(
+      index,
+      manifest,
+      "answer",
+      [fixture.originals[13]],
+      fixture.originals[8],
+      schema,
+      "json",
+      65536,
+      4096,
+      32,
+    ).unwrap(),
+  )
+  let terms : @run_publication.PublicationReadGrantTerms = {
+    principal_id: "reader",
+    purpose: "read",
+    data_ceiling_cid: ordering_test_cid("1"),
+    max_bytes: 4096,
+    max_uses: 1,
+    expires_at: "2026-09-18T02:00:00.000Z",
+    authorization_context_cid: ordering_test_cid("2"),
+  }
+  let egress = ordering_test_cid("3")
+  let grant = selected
+    .issue_result_grant(["jsonl", "json"], terms, egress, limits)
+    .unwrap()
+  let legacy_grant = @run_publication.issue_result_read_grant(
+    index,
+    manifest,
+    ["answer"],
+    ["jsonl", "json"],
+    terms.principal_id,
+    terms.purpose,
+    terms.data_ceiling_cid,
+    terms.max_bytes,
+    terms.max_uses,
+    terms.expires_at,
+    terms.authorization_context_cid,
+    egress,
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  assert_eq(
+    @run_publication.publication_contract_json(grant),
+    @run_publication.publication_contract_json(legacy_grant),
+  )
+  let manifest_grant = selected.issue_manifest_grant(terms, limits).unwrap()
+  let legacy_manifest_grant = @run_publication.issue_manifest_read_grant(
+    index,
+    manifest,
+    terms.principal_id,
+    terms.purpose,
+    terms.data_ceiling_cid,
+    terms.max_bytes,
+    terms.max_uses,
+    terms.expires_at,
+    terms.authorization_context_cid,
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  assert_eq(
+    @run_publication.publication_contract_json(manifest_grant),
+    @run_publication.publication_contract_json(legacy_manifest_grant),
+  )
+  let at = "2026-09-18T01:00:00.000Z"
+  let attempt = selected
+    .issue_attempt(grant, "json", "attempt-1", at, limits)
+    .unwrap()
+  let legacy_attempt = @run_publication.issue_delivery_attempt(
+    index, manifest, legacy_grant, "answer", "json", "attempt-1", at, 65536, 4096,
+    32,
+  ).unwrap()
+  assert_eq(
+    @run_publication.publication_contract_json(attempt),
+    @run_publication.publication_contract_json(legacy_attempt),
+  )
+  assert_true(
+    selected.issue_attempt(grant, "csv", "attempt-1", at, limits)
+    is Err(DeliveryIssuanceUnsupportedFormat("csv")),
+  )
+  original.release_view(view).unwrap()
+  assert_true(
+    plan.confirm_selected(
+      request, context, "answer", head, record, schema_bytes,
+    )
+    is Err(CommittedPublicationValidation(CommitEncoding)),
+  )
+}
