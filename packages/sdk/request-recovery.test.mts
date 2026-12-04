@@ -5,7 +5,7 @@ import test, {type TestContext} from 'node:test';
 import {ClientError, RequestHeld, connectInProcess, connect, type RequestLookupTarget,
   type RequestRecovery, type RunReference} from './index.mjs';
 import {submissionEpoch, originalSubmission, submissionAttempt} from './submission-fixture.mjs';
-import {validRunState, validRunWaitContract, type ClientHostOperation, type WireClientBodyByOperation} from '@actql/client-wire';
+import {type ClientHostOperation, type WireClientBodyByOperation} from '@actql/client-wire';
 
 import type {InProcessHostRequest} from './host-port.mjs';
 
@@ -63,7 +63,7 @@ function succeeded() {
       answer: {state: 'available', observed_at: '2026-10-07T00:00:00.000Z', reason: 'confirmed_present'}}};
 }
 
-async function fixture(t: TestContext, submit: Reply = held) {
+async function fixture(t: TestContext, submit: Reply = held, waitReply: () => unknown = succeeded) {
   const calls: Call[] = [];
   let reply: Reply = held;
   let denial: ClientError | undefined;
@@ -77,7 +77,7 @@ async function fixture(t: TestContext, submit: Reply = held) {
       if (operation === 'lookup-request') return reply;
       if (operation === 'lookup-submission') return submissionReply(reply, body as Lookup);
       if (operation === 'attach') return admission;
-      if (operation === 'wait') return succeeded();
+      if (operation === 'wait') return waitReply();
       assert.fail(`Unexpected operation: ${operation}`);
     },
   });
@@ -143,13 +143,14 @@ test('a genuine short-query Result retains its original request lookup target', 
   assert.deepEqual(operations(f), ['connect', 'submit-intent', 'wait']);
 });
 
-test('request recovery Result fixture requires its original state revision', () => {
+test('request recovery cannot create a Result without the original state revision', async t => {
   const state: Partial<ReturnType<typeof succeeded>> = succeeded();
-  assert.equal(validRunState(state), true);
-  assert.equal(validRunWaitContract(state, null), true);
   delete state.revision;
-  assert.equal(validRunState(state), false);
-  assert.equal(validRunWaitContract(state, null), false);
+  const f = await fixture(t, admission, () => state);
+  await assert.rejects(f.client.sql('SELECT 1 AS id', undefined, {submissionRef: originalSubmission('saved')}),
+    error => error instanceof ClientError && error.code === 'QueryObservationUnknown' &&
+      (error.cause as ClientError | undefined)?.code === 'InvalidHostRunState');
+  assert.deepEqual(operations(f), ['connect', 'submit-intent', 'wait']);
 });
 
 test('original lookup observations retain their target but do not seed attachment custody', async t => {

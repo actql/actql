@@ -1,6 +1,6 @@
 // Client-Host HTTP ingress. Authentication and connection consent are installed
 // by the Host; Run meaning and read admission stay with the existing services.
-import {observeClientRunState} from './client-run-state.mjs';
+import {observeClientRunState, validateInjectedRunState} from './client-run-state.mjs';
 import {performClientSubmit} from './client-submit.mjs';
 import {projectClientCheckUnavailable} from './client-check.mjs';
 import {isLoopbackHttpRequest} from './loopback-http.mjs';
@@ -11,7 +11,7 @@ import {clientHostOperations, clientWorkspaceMatches, validCheckpointPage, valid
   validClientAdmission, prepareClientHostRequest, validClientProfile, validCancellationAttempt, validCancellationLookup,
   validDeliveryAttemptLookup, validRequestLookup, validResolveResults,
   validRequestCancellation, validResourceInspection, validResourceListing,
-  validResourcePeek, validRunState, validResultDescription, validOwnerObservations,
+  validResourcePeek, validResultDescription, validOwnerObservations,
   validCheckOutcome,
   validSubmissionAttempt, validNamedSubmissionAttempt, validSubmissionLookup} from
   '../../packages/client-wire/index.mjs';
@@ -21,7 +21,7 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validWire
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {ClientHostOperation, WireClientBodyByOperation, WireConnection, WireRunRef} from '../../packages/client-wire/index.js';
-import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, ReplyConsumer, RoutedBody}
+import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, IssuedRunState, ReplyConsumer, RoutedBody}
   from './in-process-client.mjs';
 
 type Delivery = Parameters<typeof deliverAuthorizedResult>;
@@ -281,13 +281,17 @@ function observationAttempt(response: ServerResponse) {
 
 export function createClientHttpHandler({
   authenticate, authorizeConnection, workspaceForPrincipal, stateService, runStateObservation, describeResult, deliverResult,
-  negotiate, submit, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun, observeOwners, wait, cancel, lookupCancellation,
-  reconcile, deliveryAttempt, prepareSubmit, checkpoints, checkpointReview,
+  negotiate, submit, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun: injectedStatus, observeOwners,
+  wait: injectedWait, cancel, lookupCancellation,
+  reconcile: injectedReconcile, deliveryAttempt, prepareSubmit, checkpoints, checkpointReview,
   resolve, cancelRequest, resources, inspectResource, peekResource,
   check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun,
   maxRequestBytes = 65536, observe, loopbackHttp = false,
   prepareRequest,
-}: HttpInstallation) {
+}: HttpInstallation, issued: IssuedRunState = {}) {
+  const observeRun = issued.observeRun ?? validateInjectedRunState(injectedStatus);
+  const wait = issued.wait ?? validateInjectedRunState(injectedWait);
+  const reconcile = issued.reconcile ?? validateInjectedRunState(injectedReconcile);
   if (typeof authenticate !== 'function' ||
       typeof authorizeConnection !== 'function' ||
       typeof loopbackHttp !== 'boolean' ||
@@ -472,9 +476,6 @@ export function createClientHttpHandler({
           requestLifetime.bindRequest(stateRequest);
           state = await observeClientRunState(runStateObservation, stateService!, stateRequest);
         } else state = await invoke(observeRun);
-        if (!validRunState(state)) {
-          invalid('InvalidClientHostRunState');
-        }
         sendJson(state);
       } else if (operation === 'plan') {
         const observer = observationAttempt(response);
@@ -579,7 +580,6 @@ export function createClientHttpHandler({
         const observer = observationAttempt(response);
         try {
           const state = await invoke(wait, observer.signal);
-          if (!validRunState(state)) invalid('InvalidClientHostRunState');
           sendJson(state);
         }
         finally { observer.release(); }
@@ -658,7 +658,6 @@ export function createClientHttpHandler({
         // The reply is the Run's current state after the Host's
         // reconciliation attempt; an unknown outcome stays unknown.
         const state = await invoke(reconcile);
-        if (!validRunState(state)) invalid('InvalidClientHostRunState');
         sendJson(state);
       } else if (operation === 'delivery-attempt') {
         const lookup = await invoke(deliveryAttempt);

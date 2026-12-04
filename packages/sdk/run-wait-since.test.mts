@@ -3,7 +3,7 @@ import type {TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {connectInProcess} from './internal/client.mjs';
-import {validClientBody, validRunWaitContract} from '@actql/client-wire';
+import {validClientBody} from '@actql/client-wire';
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const ref = {namespaceId:'wait-original', authorityScopeCid:cid('a'), runDefinitionCid:cid('b')};
@@ -80,15 +80,16 @@ test('wait timeout and cancellation do not dispatch a Run control operation', as
   assert.deepEqual(calls.map(call => call.operation), ['connect','attach']);
 });
 
-test('generated wait correlation preserves checkpoint and Unknown waiting observations', () => {
+test('SDK wait correlation preserves checkpoint and Unknown waiting observations', async t => {
   const checkpoint = {...state(8, 'waiting_checkpoint'), checkpoint:{checkpoint_id:'checkpoint',
     checkpoint_cid:cid('c'), kind:'run_scope'},
   next_action:{kind:'resolve_checkpoint', checkpoint_id:'checkpoint'}};
   const unknown = {...state(8, 'needs_reconciliation'),
     next_action:{kind:'reconcile_run', reason:'execution_unknown'}};
   for (const original of [checkpoint, unknown, state(8,'failed'), state(8,'cancelled')]) {
-    assert.equal(validRunWaitContract(original, 7), true);
-    assert.equal(validRunWaitContract(original, 8), false);
-    assert.equal(validRunWaitContract(original, null), true);
+    const {run} = await fixture(t, () => original);
+    assert.equal((await run.wait({since: 7})).status, original.status);
+    await assert.rejects(run.wait({since: 8}), {code: 'InvalidHostRunState'});
+    assert.equal((await run.wait()).status, original.status);
   }
 });

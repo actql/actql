@@ -2327,7 +2327,6 @@ export declare function validRunStateShape(value: unknown): value is WireRunStat
 export declare function validCheckOutcomeShape(value: unknown): value is WireCheckOutcomeShape;
 export declare function validProfileContract(value: unknown, selected: WireConnectionShape): value is WireProfileShape;
 export declare function validAdmissionContract(value: unknown, selected: WireConnectionShape): value is WireAdmissionShape;
-export declare function validRunWaitContract(value: unknown, since: number | null): value is WireRunStateShape;
 export declare function validHeldContract(value: unknown, expected: string): value is WireHeldShape;
 export declare function validRequestLookupContract(value: unknown, expected: string): value is WireLookupFoundShape | WireLookupNotFoundShape | WireLookupUnknownShape | WireHeldShape;
 export declare function validCheckOutcomeContract(value: unknown): value is WireCheckOutcomeShape;

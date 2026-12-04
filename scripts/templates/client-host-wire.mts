@@ -50,14 +50,6 @@ export function validAdmissionContract(value: unknown, selected: WireConnectionS
     matchesConnection(value, selected, responseRules.admission);
 }
 
-export function validRunWaitContract(value: unknown, since: number | null): value is WireRunStateShape {
-  const rule = requestRules.run_wait;
-  return valid(value, schemas[rule.schema]) && wireObject(value) &&
-    (since === null || valid(since, schemas[rule.schema].properties![rule.revisionField])) &&
-    (rule.stableStatuses as readonly unknown[]).includes(value.status) &&
-    (since === null || (value[rule.revisionField] as number) > since);
-}
-
 function matchesRequest(value: unknown, expected: string, rule: typeof requestRules.held): boolean {
   const field = rule.matchRequest;
   return valid(expected, schemas[rule.expectedSchema].properties![field]) &&

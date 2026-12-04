@@ -504,6 +504,7 @@ type HttpTransportOptions = Pick<HttpOperations, 'authenticate' | 'loopbackHttp'
 type HttpRequestHandler = ReturnType<typeof createClientHttpHandler>;
 type HttpHost = Readonly<{
   hostOperations: Omit<HttpOperations, keyof HttpTransportOptions | 'prepareRequest'>;
+  issuedRunState: NonNullable<Parameters<typeof createClientHttpHandler>[1]>;
   observation?: ReturnType<typeof installHostObservation>;
   inspectAcquisition: unknown; diagnostic: DiagnosticDelivery;
 }>;
@@ -3823,6 +3824,35 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
+    async function waitForRun(request: HostRequest<'wait'>) {
+      if (request.until !== null && request.until !== 'terminal') throw clientOperationError('InvalidWaitCondition');
+      if (request.since !== null && (!Number.isSafeInteger(request.since) || request.since < 0)) {
+        throw clientOperationError('InvalidWaitRevision');
+      }
+      const {signal, ref} = request;
+      const interrupted = () => clientOperationError(signal?.reason?.name === 'TimeoutError' ? 'WaitTimeout' : 'WaitAborted');
+      const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
+      if (signal?.aborted) throw interrupted();
+      if (!hostConnection(request) || await readAuthorization.run(facts, facts) !== true) {
+        throw clientOperationError('RunStateAccessDenied');
+      }
+      const active = dispatch.waitForPublication(ref);
+      if (active !== undefined) {
+        let abort!: () => void;
+        const cancellation = new Promise<never>((_, reject) => {
+          abort = () => reject(interrupted());
+          signal?.addEventListener('abort', abort, {once:true});
+          if (signal?.aborted) abort();
+        });
+        try {await Promise.race([active, cancellation]);}
+        finally {signal?.removeEventListener('abort', abort);}
+      }
+      const state = await observeRun(request);
+      if (signal?.aborted) throw interrupted();
+      const decision = installedRunWaitDecision(moon, state, request.since);
+      if (decision !== 'ready') throw clientOperationError(decision === 'pending' ? 'RunStateObservationUnavailable' : decision);
+      return state;
+    }
     const ingress = createNodeInProcessClientHost({
       authenticate: () => { current(); return local.principal; },
       bindOwnedRequest: preparation.bindSourceRequest,
@@ -3884,7 +3914,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         } catch (cause) { failure = cause; throw cause; }
         finally { workspace.close(request, failure); }
       },
-      observeRun: request => observeRun(request),
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {
@@ -3898,35 +3927,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const evidence = owner.read();
           return {runDefinition: control.admit('run_definition', evidence.definitionWire, request), runAdmissionEvidence: evidence};
         }})(request, consume)),
-      async wait(request) {
-        if (request.until !== null && request.until !== 'terminal') throw clientOperationError('InvalidWaitCondition');
-        if (request.since !== null && (!Number.isSafeInteger(request.since) || request.since < 0)) {
-          throw clientOperationError('InvalidWaitRevision');
-        }
-        const {signal, ref} = request;
-        const interrupted = () => clientOperationError(signal?.reason?.name === 'TimeoutError' ? 'WaitTimeout' : 'WaitAborted');
-        const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
-        if (signal?.aborted) throw interrupted();
-        if (!hostConnection(request) || await readAuthorization.run(facts, facts) !== true) {
-          throw clientOperationError('RunStateAccessDenied');
-        }
-        const active = dispatch.waitForPublication(ref);
-        if (active !== undefined) {
-          let abort!: () => void;
-          const cancellation = new Promise<never>((_, reject) => {
-            abort = () => reject(interrupted());
-            signal?.addEventListener('abort', abort, {once:true});
-            if (signal?.aborted) abort();
-          });
-          try {await Promise.race([active, cancellation]);}
-          finally {signal?.removeEventListener('abort', abort);}
-        }
-        const state = await observeRun(request);
-        if (signal?.aborted) throw interrupted();
-        const decision = installedRunWaitDecision(moon, state, request.since);
-        if (decision !== 'ready') throw clientOperationError(decision === 'pending' ? 'RunStateObservationUnavailable' : decision);
-        return state;
-      },
       describeResult: installNodeValuesResultDescription({
         read: publication.readResultDescriptionOriginals, control, authority: readAuthority,
         authorization: selectedAuthorization, now, limits, maxResults, workspace,
@@ -3942,7 +3942,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           windowBytes: Math.min(physicalContentReadWindowBytes, limits.maxWireBytes)},
       }),
       maxRowBytes: resultReadLimits.maxRowWireBytes,
-    });
+    }, {observeRun, wait: waitForRun});
     return Object.assign(host, {
       port: Object.freeze({[sourcePreparationPort]: requestPreparation, perform: ingress.perform}),
       initialControl: preparation.initialControl, retireModelRuntime,
@@ -8224,6 +8224,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       readWorkspace: preparation.resultReadWorkspace(moon),
     }),
   });
+  const issuedRunState = {observeRun, wait, reconcile};
   const hostOperations = {
     observe: observed,
     // A service Workspace is an installed network target label. It does not
@@ -8243,7 +8244,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     lookupSubmission: submissionService.lookupSubmission,
     lookupRequest: lookupHeld,
     stateService, ...bindNodeResultAccess(resultService),
-    observeRun, observeOwners, wait, reconcile, cancel, lookupCancellation, cancelRequest,
+    observeOwners, cancel, lookupCancellation, cancelRequest,
     ...checkpointOperations,
     // Discovery of the installed source, when its adapter serves it.
     ...(sourceProfile?.discovery ?? {}),
@@ -8276,7 +8277,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     captureResultOperation: observation === undefined ? undefined
       : () => observation!.captureCurrentOperation(),
     ...hostOperations, maxRowBytes: resultReadLimits.maxRowWireBytes,
-  });
+  }, issuedRunState);
   const requestPreparation = preparation?.requestPreparation();
   if (requestPreparation !== selectedRequestPreparation) {
     throw clientOperationError('InstalledSourcePreparationChanged');
@@ -8289,7 +8290,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       ? ingress.perform(operation, request, signal)
       : observation.run(operation, undefined, () => ingress.perform(operation, request, signal)),
   });
-  return Object.assign(host, {port, store: store!, journal: journal!, hostOperations, checkpoints, runAcceptance, diagnostic,
+  return Object.assign(host, {port, store: store!, journal: journal!, hostOperations, issuedRunState, checkpoints, runAcceptance, diagnostic,
     closeRequestJournal: closeHostRequestJournal,
     observation, ownerViews,
     ...(preparation === undefined ? {} : {initialControl: preparation.initialControl}),
@@ -8477,7 +8478,7 @@ function installedRemoteHttpTransport(host: HttpHost, {authenticate, loopbackHtt
     shutdown: ReturnType<typeof installedHostShutdown>, prepareRequest: HttpOperations['prepareRequest']) {
   const handle = createClientHttpHandler({
     ...host.hostOperations, authenticate, maxRequestBytes, loopbackHttp, prepareRequest,
-  });
+  }, host.issuedRunState);
   // A request's handling can outlive its response: a Result read records
   // its delivery attempt after the last bytes are sent. Close waits for
   // every request still being handled; once closing, new requests are
