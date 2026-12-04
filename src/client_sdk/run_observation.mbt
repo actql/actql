@@ -1,69 +1,101 @@
 ///|
-#derive(Eq)
-pub(all) struct RunId(String)
-
-///|
-#derive(Eq, Compare)
-pub(all) struct RunRevision(Int64)
-
-///|
-#derive(Eq, Compare)
-pub(all) struct ControlRevision(Int64)
-
-///|
-#derive(Eq)
-pub(all) enum ObservedPhysicalStop {
-  Unknown
-  Confirmed
+pub(all) struct RunReference {
+  namespace_id : String
+  authority_scope_cid : String
+  run_definition_cid : String
 }
 
 ///|
-#derive(Eq)
-pub(all) struct ObservedControl {
-  revision : ControlRevision
-  cancellation_requested : Bool
-  physical_stop : ObservedPhysicalStop
+pub struct RunWaitRequest {
+  until : String?
+  since : Double?
 }
 
 ///|
-pub(all) struct ObservedRun {
-  id : RunId
-  revision : RunRevision
-  control : ObservedControl?
+pub(all) enum RunObservationRequest {
+  Status(RunReference)
+  Wait(RunReference, RunWaitRequest)
+  Reconcile(RunReference)
 }
 
 ///|
-pub(all) struct RunStateDiscriminants {
-  version : String
-  status : String
+pub(all) enum WaitRequestIssue {
+  InvalidWaitInput
 }
 
 ///|
-pub(all) struct RunStateProtocol {
-  version : String
-  statuses : FixedArray[String]
+pub fn make_wait_request(
+  reference : RunReference,
+  until : Json,
+  since : Json,
+) -> Result[RunObservationRequest, WaitRequestIssue] {
+  let until = match until {
+    Null => None
+    String(value) if value.length() > 0 && value.length() <= 128 => {
+      for index = 0; index < value.length(); index = index + 1 {
+        let unit = value[index].to_int()
+        if unit < 32 || unit == 127 {
+          return Err(InvalidWaitInput)
+        }
+      }
+      Some(value)
+    }
+    _ => return Err(InvalidWaitInput)
+  }
+  let since = match since {
+    Null => None
+    Number(value, ..) if value >= 0.0 &&
+      value <= 9007199254740991.0 &&
+      value.to_int64().to_double() == value => Some(value)
+    _ => return Err(InvalidWaitInput)
+  }
+  Ok(Wait(reference, { until, since, }))
 }
 
 ///|
-pub(all) enum RunObservationReply {
-  Decoded(ObservedRun)
-  Rejected(RunStateDiscriminants?)
+pub fn RunWaitRequest::until(self : RunWaitRequest) -> String? {
+  self.until
 }
 
 ///|
-#derive(Eq)
-pub(all) enum RunObservationIssue {
-  MalformedResponse
-  ContractMismatch
-  UnknownState
+pub fn RunWaitRequest::since(self : RunWaitRequest) -> Double? {
+  self.since
+}
+
+///|
+/// A single reply distinguishes physical delivery, wire decoding and capture
+/// of the transport's DATA. The operation's decoder supplies its own issue.
+pub(all) enum ClientReplyIssue[Cause] {
+  TransportFailure(Cause)
+  UnreadableWire
+  UncapturableData
+}
+
+///|
+pub(all) struct ClientReply[Data] {
+  json : Json
+  presentation : Data
+}
+
+///|
+pub(all) enum ClientAbort {
+  Aborted
+  TimedOut
+}
+
+///|
+pub(all) enum RunObservationIssue[Cause] {
+  InvalidRunState(@publication.RunStateWireIssue)
   StaleObservation
+  ReplyFailure(ClientReplyIssue[Cause])
+  WaitInterrupted(ClientAbort)
 }
 
 ///|
 /// The last accepted observation belongs to one SDK handle. It carries no
 /// authority for a later exchange and never replaces a Host's observation.
 pub struct RunObservation {
-  mut latest : ObservedRun?
+  mut latest : @publication.RunStateOrder?
 }
 
 ///|
@@ -72,50 +104,71 @@ pub fn RunObservation::new() -> RunObservation {
 }
 
 ///|
-fn RunStateProtocol::reject(
-  self : RunStateProtocol,
-  header : RunStateDiscriminants?,
-) -> RunObservationIssue {
-  match header {
-    None => MalformedResponse
-    Some(header) =>
-      if header.version.is_empty() || header.status.is_empty() {
-        MalformedResponse
-      } else if header.version != self.version {
-        ContractMismatch
-      } else if !self.statuses.contains(header.status) {
-        UnknownState
-      } else {
-        MalformedResponse
-      }
-  }
-}
-
-///|
-pub fn RunObservation::admit(
+fn RunObservation::admit(
   self : RunObservation,
-  protocol : RunStateProtocol,
-  reply : RunObservationReply,
-) -> Result[Unit, RunObservationIssue] {
-  let run = match reply {
-    Decoded(run) => run
-    Rejected(header) => return Err(protocol.reject(header))
-  }
+  run : @publication.RunStateOrder,
+) -> Bool {
   let mut control = run.control
   if self.latest is Some(previous) {
     if run.id != previous.id || run.revision < previous.revision {
-      return Err(StaleObservation)
+      return false
     }
     match (previous.control, run.control) {
       (Some(before), Some(after)) =>
         if after.revision < before.revision ||
           (after.revision == before.revision && after != before) {
-          return Err(StaleObservation)
+          return false
         }
       (Some(before), None) => control = Some(before)
-      (None, Some(_)) | (None, None) => ()
+      (None, _) => ()
     }
   }
   self.latest = Some({ ..run, control, })
-  Ok(())
+  true
+}
+
+///|
+/// One exchange per observation. Wait retains its request guard and stable
+/// reply correlation. Failed admission never changes the last accepted facts.
+pub async fn[Data, Cause] RunObservation::observe(
+  self : RunObservation,
+  request : RunObservationRequest,
+  exchange : async (RunObservationRequest) -> Result[
+    ClientReply[Data],
+    ClientReplyIssue[Cause],
+  ],
+  abort : () -> ClientAbort?,
+  public_error_code : (Cause) -> String,
+) -> Result[Data, RunObservationIssue[Cause]] {
+  if request is Wait(_, _) && abort() is Some(interrupted) {
+    return Err(WaitInterrupted(interrupted))
+  }
+  let reply = match exchange(request) {
+    Ok(reply) => reply
+    Err(issue) => {
+      if request is Wait(_, _) && issue is TransportFailure(cause) {
+        let code = public_error_code(cause)
+        if (code == "ClientTransportUnknown" || code == "WaitAborted") &&
+          abort() is Some(interrupted) {
+          return Err(WaitInterrupted(interrupted))
+        }
+      }
+      return Err(ReplyFailure(issue))
+    }
+  }
+  let state = match @publication.decode_run_state_wire(reply.json) {
+    Ok(state) => state
+    Err(issue) => return Err(InvalidRunState(issue))
+  }
+  if request is Wait(_, waiting) {
+    guard state.wait_ready(
+        waiting.since.map(revision => revision.to_int64()),
+        Stable,
+      )
+      is Ok(true) else {
+      return Err(InvalidRunState(MalformedRunState))
+    }
+  }
+  guard self.admit(state.order()) else { return Err(StaleObservation) }
+  Ok(reply.presentation)
 }

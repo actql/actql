@@ -5,12 +5,12 @@ import {projectCancellationAttemptExplanation, projectCancellationExplanation,
   projectUnavailableRunObservation, localizeOperation} from '../operation-presentation.mjs';
 import {bytesCid, canonicalJson, contentCid} from '../checkpoints.mjs';
 import {captureResponse, freezeInput, structuralKey} from './data.mjs';
-import {ClientError, fail, requestCancellationCause} from './errors.mjs';
+import {ClientError, fail, ownedClientFailure, requestCancellationCause} from './errors.mjs';
 import {createResultFactory} from './result-read.mjs';
 import {createRunObservation} from './client-observation.generated.mjs';
-import {ownerObservationLimits, resumeControlOperationRef, runStateProtocol, snapshotClientRequest, validCancellationAttempt,
+import {ownerObservationLimits, resumeControlOperationRef, snapshotClientRequest, validCancellationAttempt,
   validCancellationLookup, validCancellationRef, validClientBody,
-  validOperationAttemptRef, validOwnerObservations, validRunState, validRunWaitContract, validWireRunPlanViewShape,
+  validOperationAttemptRef, validOwnerObservations, validWireRunPlanViewShape,
   validWireRunViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape,
   validWireRunSampleShape, validControlOperationLookup, withinResultDescriptionLimits} from '@actql/client-wire';
 
@@ -31,25 +31,16 @@ import type {CancellationExplanation, ConfirmedProfile, EffectUncertaintyExplana
   CancellationReference, RunReference, RunState} from '../index.mjs';
 import type {SelectedConnection} from './connection-options.mjs';
 import type {createClientLifecycle} from './client-lifecycle.mjs';
+import type {createTransport} from './transport.mjs';
 
 type CancellationContext = Parameters<typeof projectCancellationExplanation>[1];
 type CancellationInvocation = Parameters<typeof projectCancellationAttemptExplanation>[1];
 type RunOperation = RunObservationFailureExplanation['operation'];
 type RunProblem = Parameters<typeof projectRejectedRunObservation>[2];
-type RunBody = {until?: string | null; since?: number | null};
 type SnapshotReadInput<Operation extends 'run-sample' | 'resume-run' | 'lookup-control-operation'> =
   Omit<WireClientBodyByOperation[Operation], 'connection'>;
 type ControlReadLimits = Pick<SnapshotReadInput<'resume-run'>, 'maxWireBytes' | 'maxNodes' | 'maxDepth'>;
 type SampleReadInput = SnapshotReadInput<'run-sample'> & Readonly<{nextRevision?: number}>;
-type ResultContext = Parameters<typeof createResultFactory>[0];
-interface RunTransport {
-  exchange(operation: ClientHostOperation, body: Record<string, unknown>, signal?: AbortSignal,
-    submitContext?: object, cancellationContext?: CancellationContext): Promise<unknown>;
-  responseValue(response: unknown, maxWireBytes?: number): unknown | Promise<unknown>;
-  wasCancellationDispatched(context: CancellationContext): boolean;
-  typedRows?: boolean;
-  sourcePreparation?: Pick<ResultContext, 'beforeResultRead' | 'assertResultReadCurrent'>;
-}
 type OwnerInput = {ref: RunReference; cursors: readonly WireOwnerCursor[]; maxEntries: number; maxWireBytes: number};
 
 const runObservationFailures = new WeakMap<object, ReturnType<typeof projectRejectedRunObservation> | ReturnType<typeof projectUnavailableRunObservation>>();
@@ -75,20 +66,6 @@ const retainOwnerObservations = <T extends WireOwnerObservations,>(answer: T, in
   lookupContext: Parameters<typeof projectOwnerObservations>[2]): T => {
   ownerObservationExplanations.set(answer, projectOwnerObservations(answer, input, lookupContext));
   return answer;
-};
-
-const rejectedRunObservation = (ref: RunReference, operation: RunOperation, problem: RunProblem, code = 'InvalidHostRunState') => {
-  const error = new ClientError(code);
-  runObservationFailures.set(error, projectRejectedRunObservation(ref, operation, problem));
-  return error;
-};
-
-const unavailableRunObservation = (failure: unknown, ref: RunReference, operation: RunOperation) => {
-  let error;
-  try { error = requestCancellationCause(failure); }
-  catch { error = new ClientError('ClientTransportUnknown'); }
-  runObservationFailures.set(error, projectUnavailableRunObservation(ref, operation));
-  return error;
 };
 
 export function explainEffectUncertainty(state: unknown, options?: OperationExplanationOptions): EffectUncertaintyExplanation | undefined {
@@ -118,7 +95,7 @@ export const retainCancellationExplanation = <T,>(result: T, context: Cancellati
 };
 
 export function createExecutionFactory(selected: SelectedConnection & {redactCredentialErrors?: boolean},
-  confirmed: ConfirmedProfile, transport: RunTransport, lifecycle: ReturnType<typeof createClientLifecycle>) {
+  confirmed: ConfirmedProfile, transport: ReturnType<typeof createTransport>, lifecycle: ReturnType<typeof createClientLifecycle>) {
   const {exchange, responseValue, wasCancellationDispatched} = transport;
   return (admission: WireClientAdmission): Execution => {
     // Both callers supply their captured, validated admission: the submit
@@ -139,43 +116,47 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
       }
     };
 
-    const admitRun = createRunObservation(runStateProtocol.version, runStateProtocol.statuses);
-    const readRunObservation = async (operation: RunOperation, body: RunBody, signal?: AbortSignal): Promise<RunState> => {
-      // Failure to obtain an observation admits no Run facts, including when
-      // credentials or a closed connection prevent dispatch entirely.
-      let response;
-      try { response = await runRequest(operation, body, signal); }
-      catch (failure) { throw unavailableRunObservation(failure, ref, operation); }
-      let state;
-      try { state = await responseValue(response); }
-      catch { throw rejectedRunObservation(ref, operation, 'malformed_response', 'InvalidHostResponse'); }
-      try { state = captureResponse(state); }
-      catch { throw rejectedRunObservation(ref, operation, 'malformed_response'); }
-      try {
-        admitRun(state, operation === 'wait' ? value => validRunWaitContract(value, body.since as number | null)
-          : validRunState, problem => { throw rejectedRunObservation(ref, operation, problem); });
-        const observation = state as RunState;
-        if (observation.checkpoint !== undefined) {
-          // SDK presentation only: preserve the exact closed wire and JSON
-          // bytes. No checkpoint is manufactured for a nonwaiting state.
-          Object.defineProperty(observation.checkpoint, 'id', {
-            value: observation.checkpoint.checkpoint_id,
-            enumerable: false, writable: false, configurable: false,
-          });
-          Object.freeze(observation.checkpoint);
-        }
-        return retainEffectUncertainty(observation, ref);
-      } catch (cause) {
-        if (runObservationFailures.has(cause as object)) throw cause;
-        throw rejectedRunObservation(ref, operation, 'malformed_response');
+    const rejected = (operation: RunOperation, problem: RunProblem, code = 'InvalidHostRunState') => {
+      const error = new ClientError(code);
+      runObservationFailures.set(error, projectRejectedRunObservation(ref, operation, problem));
+      return {error};
+    };
+    const projectObservation: Parameters<typeof createRunObservation>[2] = {
+      accept: state => ({state}),
+      unavailable: (operation, error) => {
+        runObservationFailures.set(error, projectUnavailableRunObservation(ref, operation));
+        return {error};
+      },
+      unreadable: operation => rejected(operation, 'malformed_response', 'InvalidHostResponse'),
+      malformed: operation => rejected(operation, 'malformed_response'),
+      contract: operation => rejected(operation, 'contract_mismatch'),
+      unknownState: operation => rejected(operation, 'unknown_state'),
+      stale: operation => rejected(operation, 'stale_observation'),
+      invalidWait: () => ({error: ownedClientFailure('InvalidWaitRevision')}),
+      waitAborted: () => ({error: ownedClientFailure('WaitAborted')}),
+      waitTimedOut: () => ({error: ownedClientFailure('WaitTimeout')}),
+    };
+    const observation = createRunObservation(ref, transport.observeRun, projectObservation);
+    const presentObservation = async (reply: ReturnType<typeof observation.status>): Promise<RunState> => {
+      const outcome = await reply;
+      if ('error' in outcome) throw outcome.error;
+      const state = outcome.state;
+      if (state.checkpoint !== undefined) {
+        // This alias leaves the exact wire member and JSON bytes intact.
+        Object.defineProperty(state.checkpoint, 'id', {
+          value: state.checkpoint.checkpoint_id,
+          enumerable: false, writable: false, configurable: false,
+        });
+        Object.freeze(state.checkpoint);
       }
+      return retainEffectUncertainty(state, ref);
     };
 
     const {typedRows, sourcePreparation} = transport;
     const result = createResultFactory({ref, limits: confirmed.limits,
       lookupContext: {endpoint: selected.endpoint, scopeRef: confirmed.scopeRef},
       redactErrors: selected.redactCredentialErrors === true,
-      ...(typedRows === undefined ? {} : {typedRows}),
+      typedRows,
       beforeResultRead: sourcePreparation?.beforeResultRead,
       assertResultReadCurrent: sourcePreparation?.assertResultReadCurrent},
     {runRequest, responseValue}, lifecycle, () => handle);
@@ -353,24 +334,8 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         }
         return freezeInput(view);
       },
-      status: async ({signal} = {}) => {
-        return readRunObservation('status', {}, signal);
-      },
-      wait: async ({until, since, signal} = {}) => {
-        const body = {until:until ?? null, since:since ?? null};
-        if (!validClientBody('wait', {connection:selected.wire, ref, ...body})) {
-          fail('InvalidWaitRevision');
-        }
-        if (signal?.aborted) fail(signal.reason?.name === 'TimeoutError' ? 'WaitTimeout' : 'WaitAborted');
-        try { return await readRunObservation('wait', body, signal); }
-        catch (failure) {
-          if (signal?.aborted && ((failure as {code?: unknown} | null | undefined)?.code === 'ClientTransportUnknown' ||
-              (failure as {code?: unknown} | null | undefined)?.code === 'WaitAborted')) {
-            fail(signal.reason?.name === 'TimeoutError' ? 'WaitTimeout' : 'WaitAborted');
-          }
-          throw failure;
-        }
-      },
+      status: async ({signal} = {}) => presentObservation(observation.status(signal)),
+      wait: async ({until, since, signal} = {}) => presentObservation(observation.wait(until, since, signal)),
       cancel: async ({signal, cancelId = crypto.randomUUID(), expectedRevision,
         attemptId = crypto.randomUUID()} = {}) => {
         const attemptRef = freezeInput({operation: 'cancel', attemptId});
@@ -382,7 +347,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         // A fresh operation may first observe the current control revision.
         // Replay/lookup must use the revision retained in the original ref.
         if (expectedRevision === undefined) {
-          const state = await readRunObservation('status', {}, signal);
+          const state = await presentObservation(observation.status(signal));
           if (state.control === undefined) fail('CancellationRevisionUnavailable');
           expectedRevision = state.control.revision;
         }
@@ -451,9 +416,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
       // The Run's current state after the Host's reconciliation attempt. An
       // unknown Effect outcome stays `needs_reconciliation` until the Host
       // has provider evidence; nothing is resent to find out.
-      reconcile: async ({signal} = {}) => {
-        return readRunObservation('reconcile', {}, signal);
-      },
+      reconcile: async ({signal} = {}) => presentObservation(observation.reconcile(signal)),
     });
     return handle;
   };

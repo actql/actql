@@ -1,81 +1,140 @@
 ///|
-let protocol : @client_sdk.RunStateProtocol = {
-  version: "actql-run-state/0.1",
-  statuses: ["running", "succeeded"],
+let reference : @client_sdk.RunReference = {
+  namespace_id: "scope",
+  authority_scope_cid: "authority",
+  run_definition_cid: "definition",
 }
 
 ///|
-fn reply(
-  id : String,
-  revision : Int64,
-  control : @client_sdk.ObservedControl?,
-) -> @client_sdk.RunObservationReply {
-  Decoded({ id: RunId(id), revision: RunRevision(revision), control, })
-}
-
-///|
-test "decoded observations retain one run and independent revision order" {
-  let view = @client_sdk.RunObservation::new()
-  let control : @client_sdk.ObservedControl = {
-    revision: ControlRevision(8L),
-    cancellation_requested: true,
-    physical_stop: Unknown,
+fn body(revision : Int64, id~ : String = "original") -> Json {
+  {
+    "version": "actql-run-state/0.1",
+    "run_id": Json(id),
+    "revision": Json(revision.to_double()),
+    "status": "succeeded",
+    "updated_at": "2026-10-16T00:00:00.000Z",
+    "next_action": { "kind": "none" },
+    "result_available": false,
+    "result_availability": {},
   }
-  assert_true(view.admit(protocol, reply("run", 42L, Some(control))) is Ok(_))
-  assert_true(view.admit(protocol, reply("run", 43L, None)) is Ok(_))
-  assert_true(
-    view.admit(protocol, reply("other", 44L, None)) is Err(StaleObservation),
+}
+
+///|
+async fn observe(
+  view : @client_sdk.RunObservation,
+  request : @client_sdk.RunObservationRequest,
+  json : Json,
+) -> Result[Json, @client_sdk.RunObservationIssue[String]] {
+  view.observe(request, _ => Ok({ json, presentation: json, }), () => None, code =>
+    code)
+}
+
+///|
+test "wait request admits only a bounded selector and an exact safe revision" {
+  let request = @client_sdk.make_wait_request(
+    reference, "until", 9007199254740991.0,
   )
+  guard request is Ok(Wait(original, options)) else {
+    fail("missing wait body")
+  }
+  assert_eq(original.namespace_id, reference.namespace_id)
+  assert_eq(options.until(), Some("until"))
+  assert_eq(options.since(), Some(9007199254740991.0))
+  let bad_revisions : Array[Json] = ["7", -1, 7.5, 9007199254740992.0, true]
+  for bad in bad_revisions {
+    assert_true(
+      @client_sdk.make_wait_request(reference, null, bad)
+      is Err(InvalidWaitInput),
+    )
+  }
+  let bad_selectors : Array[Json] = ["", "\u007f", 7, true]
+  for bad in bad_selectors {
+    assert_true(
+      @client_sdk.make_wait_request(reference, bad, null)
+      is Err(InvalidWaitInput),
+    )
+  }
+}
+
+///|
+async test "the common single reply controls readiness and keeps one admitted Run" {
+  let view = @client_sdk.RunObservation::new()
+  assert_true(observe(view, Status(reference), body(7L)) is Ok(_))
   assert_true(
-    view.admit(protocol, reply("run", 42L, None)) is Err(StaleObservation),
-  )
-  let conflict = { ..control, physical_stop: Confirmed, }
-  assert_true(
-    view.admit(protocol, reply("run", 44L, Some(conflict)))
+    observe(view, Reconcile(reference), body(8L, id="foreign"))
     is Err(StaleObservation),
   )
-  let older = { ..control, revision: ControlRevision(7L), }
+  let wait = @client_sdk.make_wait_request(reference, null, 7).unwrap()
   assert_true(
-    view.admit(protocol, reply("run", 44L, Some(older)))
-    is Err(StaleObservation),
+    observe(view, wait, body(7L)) is Err(InvalidRunState(MalformedRunState)),
   )
-  assert_true(view.admit(protocol, reply("run", 43L, Some(control))) is Ok(_))
-  let next = { ..conflict, revision: ControlRevision(9007199254740991L), }
-  assert_true(view.admit(protocol, reply("run", 44L, Some(next))) is Ok(_))
+  assert_true(observe(view, wait, body(8L)) is Ok(_))
   assert_true(
-    view.admit(protocol, reply("run", 45L, Some(control)))
-    is Err(StaleObservation),
+    observe(view, Reconcile(reference), body(7L)) is Err(StaleObservation),
   )
 }
 
 ///|
-test "rejected wire keeps the registered protocol classification order" {
+async test "the shared Host schema decides received Run rejection precedence" {
   let view = @client_sdk.RunObservation::new()
-  assert_true(view.admit(protocol, Rejected(None)) is Err(MalformedResponse))
+  let request = @client_sdk.Status(reference)
   assert_true(
-    view.admit(protocol, Rejected(Some({ version: "", status: "future", })))
-    is Err(MalformedResponse),
+    observe(view, request, null) is Err(InvalidRunState(MalformedRunState)),
   )
   assert_true(
-    view.admit(
-      protocol,
-      Rejected(Some({ version: "future", status: "future", })),
-    )
-    is Err(ContractMismatch),
+    observe(view, request, { "version": "", "status": "future" })
+    is Err(InvalidRunState(MalformedRunState)),
   )
   assert_true(
-    view.admit(
-      protocol,
-      Rejected(Some({ version: protocol.version, status: "future", })),
-    )
-    is Err(UnknownState),
+    observe(view, request, { "version": "future", "status": "future" })
+    is Err(InvalidRunState(RunStateContractMismatch)),
   )
   assert_true(
-    view.admit(
-      protocol,
-      Rejected(Some({ version: protocol.version, status: "running", })),
-    )
-    is Err(MalformedResponse),
+    observe(view, request, {
+      "version": "actql-run-state/0.1",
+      "status": "future",
+    })
+    is Err(InvalidRunState(UnknownRunState)),
   )
-  assert_true(view.admit(protocol, reply("original", 1L, None)) is Ok(_))
+  assert_true(
+    observe(view, request, {
+      "version": "actql-run-state/0.1",
+      "status": "running",
+    })
+    is Err(InvalidRunState(MalformedRunState)),
+  )
+  assert_true(observe(view, request, body(7L)) is Ok(_))
+}
+
+///|
+async test "a cancelled wait cannot dispatch and only its existing interrupted codes are remapped" {
+  let view = @client_sdk.RunObservation::new()
+  let wait = @client_sdk.make_wait_request(reference, null, null).unwrap()
+  let mut exchanges = 0
+  let mut interruption : @client_sdk.ClientAbort? = Some(TimedOut)
+  fn exchange() -> Result[
+    @client_sdk.ClientReply[Json],
+    @client_sdk.ClientReplyIssue[String],
+  ] {
+    exchanges += 1
+    interruption = Some(Aborted)
+    Err(@client_sdk.TransportFailure("ClientTransportUnknown"))
+  }
+  assert_true(
+    view.observe(wait, _ => exchange(), () => interruption, code => code)
+    is Err(WaitInterrupted(TimedOut)),
+  )
+  assert_eq(exchanges, 0)
+  interruption = None
+  assert_true(
+    view.observe(wait, _ => exchange(), () => interruption, code => code)
+    is Err(WaitInterrupted(Aborted)),
+  )
+  assert_eq(exchanges, 1)
+  assert_true(
+    view.observe(Status(reference), _ => exchange(), () => interruption, code =>
+      code)
+    is Err(ReplyFailure(TransportFailure("ClientTransportUnknown"))),
+  )
+  assert_eq(exchanges, 2)
 }

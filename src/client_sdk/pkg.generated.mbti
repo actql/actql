@@ -1,66 +1,67 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "actql/actql/client_sdk"
 
+import {
+  "actql/actql/run_publication",
+  "moonbitlang/core/json",
+}
+
 // Values
+pub fn make_wait_request(RunReference, @json.Json, @json.Json) -> Result[RunObservationRequest, WaitRequestIssue]
 
 // Errors
 
 // Types and methods
-#derive(Compare, Eq)
-pub(all) struct ControlRevision(Int64)
-
-#derive(Eq)
-pub(all) struct ObservedControl {
-  revision : ControlRevision
-  cancellation_requested : Bool
-  physical_stop : ObservedPhysicalStop
+pub(all) enum ClientAbort {
+  Aborted
+  TimedOut
 }
 
-#derive(Eq)
-pub(all) enum ObservedPhysicalStop {
-  Unknown
-  Confirmed
+pub(all) struct ClientReply[Data] {
+  json : @json.Json
+  presentation : Data
 }
 
-pub(all) struct ObservedRun {
-  id : RunId
-  revision : RunRevision
-  control : ObservedControl?
+pub(all) enum ClientReplyIssue[Cause] {
+  TransportFailure(Cause)
+  UnreadableWire
+  UncapturableData
 }
-
-#derive(Eq)
-pub(all) struct RunId(String)
 
 pub struct RunObservation {
-  mut latest : ObservedRun?
+  mut latest : @run_publication.RunStateOrder?
 }
-pub fn RunObservation::admit(Self, RunStateProtocol, RunObservationReply) -> Result[Unit, RunObservationIssue]
 pub fn RunObservation::new() -> Self
+pub async fn[Data, Cause] RunObservation::observe(Self, RunObservationRequest, async (RunObservationRequest) -> Result[ClientReply[Data], ClientReplyIssue[Cause]], () -> ClientAbort?, (Cause) -> String) -> Result[Data, RunObservationIssue[Cause]]
 
-#derive(Eq)
-pub(all) enum RunObservationIssue {
-  MalformedResponse
-  ContractMismatch
-  UnknownState
+pub(all) enum RunObservationIssue[Cause] {
+  InvalidRunState(@run_publication.RunStateWireIssue)
   StaleObservation
+  ReplyFailure(ClientReplyIssue[Cause])
+  WaitInterrupted(ClientAbort)
 }
 
-pub(all) enum RunObservationReply {
-  Decoded(ObservedRun)
-  Rejected(RunStateDiscriminants?)
+pub(all) enum RunObservationRequest {
+  Status(RunReference)
+  Wait(RunReference, RunWaitRequest)
+  Reconcile(RunReference)
 }
 
-#derive(Compare, Eq)
-pub(all) struct RunRevision(Int64)
-
-pub(all) struct RunStateDiscriminants {
-  version : String
-  status : String
+pub(all) struct RunReference {
+  namespace_id : String
+  authority_scope_cid : String
+  run_definition_cid : String
 }
 
-pub(all) struct RunStateProtocol {
-  version : String
-  statuses : FixedArray[String]
+pub struct RunWaitRequest {
+  until : String?
+  since : Double?
+}
+pub fn RunWaitRequest::since(Self) -> Double?
+pub fn RunWaitRequest::until(Self) -> String?
+
+pub(all) enum WaitRequestIssue {
+  InvalidWaitInput
 }
 
 // Type aliases

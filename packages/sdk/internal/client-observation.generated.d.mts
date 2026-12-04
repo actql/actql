@@ -1,8 +1,29 @@
-// Authored SDK view of the compiled Client ABI. The backend cannot infer the
-// detached JS data type or the public rejection vocabulary from the ABI.
-import type {projectRejectedRunObservation} from '../operation-presentation.mjs';
-import type {ResponseData} from './data.mjs';
+// Authored types for the private linked MoonBit ABI.
+import type {RunObservationFailureExplanation, RunReference, RunState} from '../index.mjs';
+import type {ClientError} from './errors.mjs';
 
-export function createRunObservation(version: string, statuses: readonly string[]):
-  (reply: ResponseData, decode: (reply: ResponseData) => boolean,
-   rejected: (problem: Parameters<typeof projectRejectedRunObservation>[2]) => never) => void;
+type Operation = RunObservationFailureExplanation['operation'];
+type Body = {ref: RunReference; until?: string | null; since?: number | null};
+type Outcome = {state: RunState} | {error: ClientError};
+type Completion<Reply> = Record<'unreadable' | 'uncapturable', () => Reply> & {
+  received(value: unknown): Reply;
+  unavailable(failure: ClientError): Reply;
+};
+
+export type RunObservationTransport = <Reply>(operation: Operation, body: Body,
+  signal: AbortSignal | undefined, complete: Completion<Reply>) => Promise<Reply>;
+
+type ObservedFailure = 'unreadable' | 'malformed' | 'contract' | 'unknownState' | 'stale';
+type WaitFailure = 'invalidWait' | 'waitAborted' | 'waitTimedOut';
+type Projection = Record<ObservedFailure, (operation: Operation) => Outcome> &
+  Record<WaitFailure, () => Outcome> & {
+    accept(state: RunState): Outcome;
+    unavailable(operation: Operation, error: ClientError): Outcome;
+  };
+
+type RunObservation = Record<'status' | 'reconcile', (signal?: AbortSignal) => Promise<Outcome>> & {
+  wait(until?: string | null, since?: number | null, signal?: AbortSignal): Promise<Outcome>;
+};
+
+export function createRunObservation(ref: RunReference, transport: RunObservationTransport,
+  projection: Projection): RunObservation;

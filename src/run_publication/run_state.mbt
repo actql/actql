@@ -444,7 +444,7 @@ fn issue_succeeded_run_state_view(
     @encode.key(writer, "updated_at")
     @encode.string_value(writer, updated_at)
     @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-run-state/0.1")
+    @encode.string_value(writer, run_state_wire_version)
     @encode.end_object(writer)
     Ok(@encode.finish(writer))
   } catch {
@@ -828,7 +828,7 @@ fn issue_determined_unpublished_run_state_wire(
     @encode.key(writer, "updated_at")
     @encode.string_value(writer, updated_at)
     @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-run-state/0.1")
+    @encode.string_value(writer, run_state_wire_version)
     @encode.end_object(writer)
     Ok(@encode.finish(writer))
   } catch {

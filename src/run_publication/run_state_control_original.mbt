@@ -38,13 +38,11 @@ fn RunControlFacts::value(
 pub fn RunStateObservation::control_revision_and_stop(
   self : RunStateObservation,
 ) -> (Int64, Bool)? {
-  guard @json.object_field(self.value, "control") is Some(control) &&
-    @json.object_field(control, "revision") is Some(@json.Number(number)) &&
-    @scalar.read_safe_integer(number) is Some(revision) &&
-    contract_string_from_value(control, "physical_stop") is Some(stop) else {
-    return None
+  match self.state.order.control {
+    Some({ revision: ControlRevision(revision), physical_stop, .. }) =>
+      Some((revision, physical_stop == Confirmed))
+    None => None
   }
-  Some((revision, stop == "confirmed"))
 }
 
 ///|
