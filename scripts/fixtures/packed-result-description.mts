@@ -6,6 +6,7 @@ import {mkdir, readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {userInfo} from 'node:os';
 import type {AddressInfo} from 'node:net';
+import {DatabaseSync} from 'node:sqlite';
 import type {Client, NodeConnectionOptions} from '@actql/node';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from
@@ -158,6 +159,41 @@ for (const mode of ['local', 'remote'] as const) {
           resultDefinitionCid: description.resultDefinitionCid,
           resultSchemaCid: description.resultSchemaCid,
           serialization: description.serialization}});
+    }
+    if (mode === 'local') {
+      const {execution, result, description} = completed[0]!;
+      const database = new DatabaseSync(resolve(directory, 'results', '.actql-publication.sqlite3'));
+      const clock = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'trusted_clock'");
+      const write = database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'trusted_clock' AND record_key = ?");
+      const original = clock.get();
+      assert(original?.body instanceof Uint8Array && typeof original.record_key === 'string');
+      let lastGood = original.body;
+      try {
+        for (const [body, usable] of [
+          [original.body, true],
+          [Buffer.concat([Buffer.from('\uFEFF'), original.body]), false],
+          [Uint8Array.of(0xff), false],
+        ] as const) {
+          assert.equal(write.run(body, original.record_key).changes, 1);
+          const saved = clock.get();
+          const availability = (await execution.status()).result_availability[description.resultName];
+          assert.equal(availability?.state, usable ? 'available' : 'unknown');
+          assert.equal(availability?.reason, usable ? 'confirmed_present' : 'clock_uncertain');
+          assert.deepEqual(clock.get(), saved);
+          if (usable) {
+            assert.deepEqual(await result.describe(), description);
+            const advanced = clock.get();
+            assert(advanced?.body instanceof Uint8Array);
+            lastGood = advanced.body;
+          } else {
+            await assert.rejects(result.describe(), code('ClientHostFailure'));
+            assert.deepEqual(clock.get(), saved);
+          }
+        }
+      } finally {
+        write.run(lastGood, original.record_key);
+        database.close();
+      }
     }
     // Installed Local Result payloads are retained for a day. Remote retains them for an hour.
     offset = (mode === 'local' ? 25 * 60 : 70) * 60 * 1000;
