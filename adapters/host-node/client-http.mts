@@ -1,6 +1,6 @@
 // Client-Host HTTP ingress. Authentication and connection consent are installed
 // by the Host; Run meaning and read admission stay with the existing services.
-import {observeClientRunState, validateInjectedRunState} from './client-run-state.mjs';
+import {observeClientRunState} from './client-run-state.mjs';
 import {performClientSubmit} from './client-submit.mjs';
 import {projectClientCheckUnavailable} from './client-check.mjs';
 import {isLoopbackHttpRequest} from './loopback-http.mjs';
@@ -21,7 +21,7 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validWire
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {ClientHostOperation, WireClientBodyByOperation, WireConnection, WireRunRef} from '../../packages/client-wire/index.js';
-import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, IssuedRunState, ReplyConsumer, RoutedBody}
+import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, ReplyConsumer, RoutedBody}
   from './in-process-client.mjs';
 
 type Delivery = Parameters<typeof deliverAuthorizedResult>;
@@ -281,17 +281,13 @@ function observationAttempt(response: ServerResponse) {
 
 export function createClientHttpHandler({
   authenticate, authorizeConnection, workspaceForPrincipal, stateService, runStateObservation, describeResult, deliverResult,
-  negotiate, submit, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun: injectedStatus, observeOwners,
-  wait: injectedWait, cancel, lookupCancellation,
-  reconcile: injectedReconcile, deliveryAttempt, prepareSubmit, checkpoints, checkpointReview,
+  negotiate, submit, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun, observeOwners, wait, cancel, lookupCancellation,
+  reconcile, deliveryAttempt, prepareSubmit, checkpoints, checkpointReview,
   resolve, cancelRequest, resources, inspectResource, peekResource,
   check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun,
   maxRequestBytes = 65536, observe, loopbackHttp = false,
   prepareRequest,
-}: HttpInstallation, issued: IssuedRunState = {}) {
-  const observeRun = issued.observeRun ?? validateInjectedRunState(injectedStatus);
-  const wait = issued.wait ?? validateInjectedRunState(injectedWait);
-  const reconcile = issued.reconcile ?? validateInjectedRunState(injectedReconcile);
+}: HttpInstallation) {
   if (typeof authenticate !== 'function' ||
       typeof authorizeConnection !== 'function' ||
       typeof loopbackHttp !== 'boolean' ||

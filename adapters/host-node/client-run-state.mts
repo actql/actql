@@ -2,7 +2,6 @@
 import {authorizeRunStateRequest, inspectAuthorizedRunState} from
   '../host-common/run-state-access.mjs';
 import {observeOriginalClientRequestJournalCustody, type openClientRequestJournal} from './client-request-journal.mjs';
-import {validRunState} from '../../packages/client-wire/index.mjs';
 import type {WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
 import type {RunStateRequest, RunStateService} from '../host-common/run-state-access.mjs';
 
@@ -24,17 +23,6 @@ type Operation = Readonly<{
 }>;
 
 const failure = (code: string, cause?: unknown) => Object.assign(new Error(code, {cause}), {code});
-
-// An injected handler returns an unadmitted value. Installed handlers already
-// return the MoonBit issuer's reply.
-export function validateInjectedRunState<Request>(observe?: (request: Request) => unknown) {
-  if (typeof observe !== 'function') return observe;
-  return async (request: Request) => {
-    const state = await observe(request);
-    if (!validRunState(state)) throw failure('InvalidClientHostRunState');
-    return state;
-  };
-}
 
 export function bindNodeRequestRunStatus({journal, requestControl, publicationControl}: Selection) {
   return async ({ref, original, authorize, observe, retain}: Operation): Promise<WireRunState> => {

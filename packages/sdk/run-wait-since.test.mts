@@ -93,3 +93,78 @@ test('SDK wait correlation preserves checkpoint and Unknown waiting observations
     assert.equal((await run.wait()).status, original.status);
   }
 });
+
+async function expectRunObservation(t: TestContext, value: unknown, accepted: boolean) {
+  const {run} = await fixture(t, () => value);
+  if (accepted) assert.deepEqual(await run.status(), value);
+  else await assert.rejects(run.status());
+}
+
+test('Run reconciliation is distinct from the unchanged Effect action', async t => {
+  const state = {version: 'actql-run-state/0.1', run_id: 'run-a', revision: 4,
+    status: 'needs_reconciliation', updated_at: '2026-09-27T00:00:00.000Z',
+    result_available: false, result_availability: {answer: {
+      state: 'unavailable', reason: 'not_published',
+      observed_at: '2026-09-27T00:00:00.000Z'}},
+    next_action: {kind: 'reconcile_run', reason: 'execution_unknown'}};
+  await expectRunObservation(t, state, true);
+  await expectRunObservation(t, {...state,
+    next_action: {kind: 'reconcile', effects: ['write']}}, true);
+  for (const action of [
+    {kind: 'reconcile', effects: []},
+    {kind: 'reconcile_run'},
+    {kind: 'reconcile_run', reason: 'execution_unknown', effects: []},
+    {kind: 'reconcile_run', reason: 'failed'},
+  ]) await expectRunObservation(t, {...state, next_action: action}, false);
+  for (const status of ['succeeded', 'failed', 'cancelled', 'running']) {
+    await expectRunObservation(t, {...state, status}, false);
+  }
+});
+
+test('Effect-only Run state wire keeps approval and reconciliation without public Results', async t => {
+  const state = {version: 'actql-run-state/0.1', run_id: 'run-effect', revision: 9,
+    status: 'succeeded', updated_at: '2026-09-24T00:30:00.000Z',
+    next_action: {kind: 'none'}, result_available: false, result_availability: {}};
+  await expectRunObservation(t, state, true);
+  await expectRunObservation(t, {...state, result_available: true}, false);
+  await expectRunObservation(t, {...state, next_action: {kind: 'read_result', results: ['hidden']}}, false);
+  const checkpoint = {checkpoint_id: 'paused', checkpoint_cid: `sha256:${'c'.repeat(64)}`,
+    kind: 'effect_set'};
+  const waiting = {...state, status: 'waiting_checkpoint', checkpoint,
+    next_action: {kind: 'resolve_checkpoint', checkpoint_id: 'paused'}};
+  await expectRunObservation(t, waiting, true);
+  await expectRunObservation(t, {...waiting, next_action: {kind: 'none'}}, false);
+  await expectRunObservation(t, {...state, status: 'needs_reconciliation',
+    next_action: {kind: 'reconcile_run', reason: 'execution_unknown'}}, true);
+  await expectRunObservation(t, {...state, status: 'needs_reconciliation'}, false);
+});
+
+test('SDK observations check nested availability and action wire',
+  async t => {
+    const at = '2026-09-24T00:30:00.000Z';
+    const state = {version: 'actql-run-state/0.1', run_id: 'run-a', revision: 12,
+      status: 'succeeded', updated_at: at,
+      next_action: {kind: 'read_result', results: ['answer']},
+      result_available: true,
+      result_availability: {answer: {state: 'available',
+        reason: 'confirmed_present', observed_at: at}}};
+    await expectRunObservation(t, state, true);
+    await expectRunObservation(t, {...state, revision: 0}, true);
+    await expectRunObservation(t, {...state, revision: Number.MAX_SAFE_INTEGER}, true);
+    const missingRevision = {...state};
+    delete (missingRevision as Partial<typeof missingRevision>).revision;
+    for (const changed of [
+      missingRevision,
+      {...state, status: 'other'},
+      {...state, result_available: 'true'},
+      {...state, next_action: {kind: 'read_result', results: []}},
+      {...state, next_action: {kind: 'none', results: ['answer']}},
+      {...state, result_availability: {}},
+      {...state, result_availability: {answer: {...state.result_availability.answer,
+        reason: 'store_query_failed'}}},
+      {...state, checkpoint: {checkpoint_id: 'paused',
+        checkpoint_cid: `sha256:${'c'.repeat(64)}`, kind: 'run_scope'}},
+      {...state, result_availability: {'': state.result_availability.answer}},
+      ...[undefined, null, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '12'].map(revision => ({...state, revision})),
+    ]) await expectRunObservation(t, changed, false);
+  });

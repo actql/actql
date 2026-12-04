@@ -10,7 +10,7 @@ import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {CLIENT_PACKAGES, packedClientPackage, packedNpmCache} from '../../scripts/packed-client-packages.mjs';
 import {connect, getSubmissionInput, getSubmissionOutcome, explainSubmission, RequestHeld,
   ClientError, type Client, type StandardSchemaV1} from './index.mjs';
-import {validRunState, type ClientHostOperation,
+import {type ClientHostOperation,
   type WireClientBodyByOperation} from '@actql/client-wire';
 import {performClientSubmit} from '../../adapters/host-node/client-submit.mjs';
 
@@ -279,7 +279,6 @@ for (const status of ['preparing', 'running', 'resuming', 'failed', 'cancelled',
         // This is a valid status projection, but wait must return a stable
         // waiting or terminal projection. A malformed reply is not pending
         // execution evidence and cannot issue a Result or a retry.
-        assert.equal(validRunState(state), true);
         assert.equal(error.code, 'QueryObservationUnknown');
         assert.equal(errorCode(error.cause), 'InvalidHostRunState');
         assert.equal(error.observation, undefined);

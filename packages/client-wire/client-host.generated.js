@@ -22475,9 +22475,6 @@ export function validOwnerCursorShape(value) {
 export function validOwnerObservationsShape(value) {
     return valid(value, schemas["owner_observations"]);
 }
-export function validRunStateShape(value) {
-    return valid(value, schemas.run_state);
-}
 export function validCheckOutcomeShape(value) {
     return valid(value, schemas.check_outcome) && wireObject(value) &&
         value.outcome_schema_cid === checkOutcomeSchemaCid;

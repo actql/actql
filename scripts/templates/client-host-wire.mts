@@ -19,10 +19,6 @@ export function validClientRequestOptionalFields(operation: unknown, body: unkno
 
 /* @wire-predicates */
 
-export function validRunStateShape(value: unknown): value is WireRunStateShape {
-  return valid(value, schemas.run_state);
-}
-
 export function validCheckOutcomeShape(value: unknown): value is WireCheckOutcomeShape {
   return valid(value, schemas.check_outcome) && wireObject(value) &&
     value.outcome_schema_cid === checkOutcomeSchemaCid;

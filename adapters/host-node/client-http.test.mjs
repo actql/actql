@@ -518,15 +518,14 @@ test('Client Host rejects foreign admissions and invalid attempt evidence',
     });
   });
 
-test('Client Host validates custom status and wait replies', async t => {
+test('Client Host returns the issued status and wait replies', async t => {
   const connection = {mode: 'remote', owner: 'remote',
     runners: [], consentRefs: []};
-  let reply = state;
   const handler = await createFundedHttpHandler(t, {
     authenticate: () => 'principal-a',
     authorizeConnection: () => true,
-    observeRun: () => reply,
-    wait: () => reply,
+    observeRun: () => state,
+    wait: () => state,
   });
   await withServer(handler, async base => {
     const send = operation => fetch(
@@ -537,12 +536,6 @@ test('Client Host validates custom status and wait replies', async t => {
       });
     for (const operation of ['status', 'wait']) {
       assert.deepEqual(await (await send(operation)).json(), state);
-    }
-    reply = {...state, status: 'not_an_engine_state'};
-    for (const operation of ['status', 'wait']) {
-      const response = await send(operation);
-      assert.equal(response.status, 500);
-      assert.deepEqual(await response.json(), {code: 'ClientHostFailure'});
     }
   });
 });
@@ -674,7 +667,7 @@ test('cancel and reconcile classify synchronous and asynchronous Host faults',
     });
   });
 
-test('reconcile validates the same Run state over HTTP and in-process', async t => {
+test('reconcile returns the same Host reply over HTTP and in-process', async t => {
   const connection = {mode: 'local', owner: 'local', runners: [], consentRefs: []};
   let reply;
   let calls = 0;
@@ -697,15 +690,7 @@ test('reconcile validates the same Run state over HTTP and in-process', async t 
       assert.deepEqual(await response.json(), reply);
       assert.deepEqual(await port.perform('reconcile', {connection, ref}), reply);
     }
-    for (reply of [undefined, {...state, status: 'not_an_engine_state'},
-      {...state, status: 'needs_reconciliation', next_action: {kind: 'reconcile_run'}}]) {
-      const response = await request();
-      assert.equal(response.status, 500);
-      assert.deepEqual(await response.json(), {code: 'ClientHostFailure'});
-      await assert.rejects(port.perform('reconcile', {connection, ref}),
-        {code: 'InvalidClientHostRunState', status: 500});
-    }
-    assert.equal(calls, 12);
+    assert.equal(calls, 6);
   });
 });
 

@@ -5,7 +5,6 @@ import test from 'node:test';
 import {buildControlRegistry, controlRegistryPath, logicalOperators} from './interactive-run-control-contract.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 import * as wire from '../packages/client-wire/interactive-control.generated.js';
-import {validRunStateShape} from '../packages/client-wire/client-host.generated.js';
 import {identityVectors, shapeVectors, negativeVectors, legacyState, profile,
   command, confirmWrite, cid, bindingVectors, running, breakpointResume} from './fixtures/interactive-run-control-vectors.mjs';
 import {explanationBody, explanationCid, explanationFacts, explanationLeakageVectors,
@@ -247,9 +246,11 @@ test('legacy RunState identity and consumer remain unchanged as registries expan
   // may change them while the independent original RunState pin stays exact.
   assert.equal(registry.registry_cid, hash(registry.schemas));
   assert.equal(registry.artifact_registry_cid, hash(registry.artifact_schemas));
-  assert.ok(validRunStateShape(legacyState));
-  assert.equal(validRunStateShape({...legacyState, status: 'paused'}), false);
-  assert.equal(validRunStateShape({...legacyState, previous_stop_reason: 'entry'}), false);
+  assert.ok(wire.validWireControlledRunStateShape({...running, legacy_state: legacyState}));
+  assert.equal(wire.validWireControlledRunStateShape({...running,
+    legacy_state: {...legacyState, status: 'paused'}}), false);
+  assert.equal(wire.validWireControlledRunStateShape({...running,
+    legacy_state: {...legacyState, previous_stop_reason: 'entry'}}), false);
   assert.equal(wire.validWireControlCommandShape({...command, self_cid: cid('1'),
     operation: 'pause'}), false);
 });
@@ -263,10 +264,8 @@ test('state observation revision is independently required and preserves legal z
     legacy_state: {...legacyState, revision: 1}}), true);
   const missing = Object.fromEntries(Object.entries(legacyState)
     .filter(([key]) => key !== 'revision'));
-  assert.equal(validRunStateShape(missing), false);
   assert.equal(wire.validWireControlledRunStateShape({...running, legacy_state: missing}), false);
   for (const revision of [null, -1, 0.5, 9007199254740992]) {
-    assert.equal(validRunStateShape({...legacyState, revision}), false);
     assert.equal(wire.validWireControlledRunStateShape({...running,
       legacy_state: {...legacyState, revision}}), false);
   }

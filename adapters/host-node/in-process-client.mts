@@ -15,12 +15,12 @@ import {clientWorkspaceMatches, validCheckpointPage, validCheckpointReview, vali
 import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validWireRunViewShape,
   validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireRunSampleShape, validWireStaticExplanationViewShape,
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
-import {observeClientRunState, validateInjectedRunState} from './client-run-state.mjs';
+import {observeClientRunState} from './client-run-state.mjs';
 import type {describeAuthorizedResult} from './result-access.mjs';
 import {authorizedLocalResultFrames, type NodeResultDelivery} from './in-process-result.mjs';
 import {publicClientErrorCode, publicClientErrorStatus} from './client-http.mjs';
 
-import type {ClientHostOperation, WireClientBody, WireClientBodyByOperation, WireRunRef, WireRunState,
+import type {ClientHostOperation, WireClientBody, WireClientBodyByOperation, WireRunRef,
   WireConnection, WireOperationAttemptRef} from '../../packages/client-wire/index.js';
 import type {installHostObservation} from '../host-common/observation.mjs';
 
@@ -79,12 +79,6 @@ type HandlerPorts = Readonly<{
   runExplanation?: (request: HostBody<'run-explanation'>, consume: ExplanationConsumer) => unknown;
   runExplanationContext?: (request: HostBody<'run-explanation-context'>, consume: ExplanationConsumer) => unknown;
   staticEffectExplanation?: (request: HostBody<'static-explanation'>, consume: ExplanationConsumer) => unknown;
-}>;
-// The installer supplies functions whose replies are issued by MoonBit.
-export type IssuedRunState = Readonly<{
-  [Name in 'observeRun' | 'wait' | 'reconcile']?: (
-    request: Parameters<NonNullable<HandlerPorts[Name]>>[0],
-  ) => WireRunState | PromiseLike<WireRunState>;
 }>;
 type DispatchedHandler = (request: Readonly<Record<string, unknown>>, consume?: ReplyConsumer) => unknown;
 type RunState = Parameters<typeof observeClientRunState>;
@@ -208,17 +202,14 @@ function publicResultRows(response: ResultRows, observeConsumed: ObserveConsumed
 export function createNodeInProcessClientHost({
   authenticate, authorizeConnection, workspaceForPrincipal, negotiate, prepareSubmit, submit, submitIntent, submitNamedIntent, lookupSubmission,
   bindOwnedRequest,
-  attach, lookupRequest, stateService, runStateObservation, describeResult, deliverResult, observeRun: injectedStatus, observeOwners, wait: injectedWait, deliveryAttempt,
-  cancel, lookupCancellation, cancelRequest, reconcile: injectedReconcile, checkpoints, checkpointReview, resolve,
+  attach, lookupRequest, stateService, runStateObservation, describeResult, deliverResult, observeRun, observeOwners, wait, deliveryAttempt,
+  cancel, lookupCancellation, cancelRequest, reconcile, checkpoints, checkpointReview, resolve,
   resources, inspectResource, peekResource, check, plan, staticEffectExplanation,
   inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun, maxRowBytes, observe,
   performInstalledRequest,
   captureResultObservation,
   captureResultOperation,
-}: HostInstallation, issued: IssuedRunState = {}) {
-  const observeRun = issued.observeRun ?? validateInjectedRunState(injectedStatus);
-  const wait = issued.wait ?? validateInjectedRunState(injectedWait);
-  const reconcile = issued.reconcile ?? validateInjectedRunState(injectedReconcile);
+}: HostInstallation) {
   if (typeof authenticate !== 'function' ||
       typeof authorizeConnection !== 'function' ||
       typeof negotiate !== 'function' ||

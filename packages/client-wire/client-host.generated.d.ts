@@ -2323,7 +2323,6 @@ export declare function validResultDescriptionShape(value: unknown): value is Wi
 export declare function validOwnerRefShape(value: unknown): value is WireOwnerRefShape;
 export declare function validOwnerCursorShape(value: unknown): value is WireOwnerCursorShape;
 export declare function validOwnerObservationsShape(value: unknown): value is WireOwnerObservationsShape;
-export declare function validRunStateShape(value: unknown): value is WireRunStateShape;
 export declare function validCheckOutcomeShape(value: unknown): value is WireCheckOutcomeShape;
 export declare function validProfileContract(value: unknown, selected: WireConnectionShape): value is WireProfileShape;
 export declare function validAdmissionContract(value: unknown, selected: WireConnectionShape): value is WireAdmissionShape;

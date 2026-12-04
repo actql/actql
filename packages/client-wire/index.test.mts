@@ -10,7 +10,7 @@ import {snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
   validHeldRequest, validRequestCancellation, validRequestLookup, validResolveResults, validRunRef,
   resourceLimits, validResourceInspection, validResourceListing,
   validResourcePeek,
-  validRunState, validSubmitPreparationError,
+  validSubmitPreparationError,
   validSubmitReply, validWireRunExplanationViewShape} from './index.mjs';
 import type {
   ClientHostOperation, WireConnection, WireDeliveryAttempt, WireDeliveryRecord, WireHostReleaseReceipt,
@@ -441,75 +441,6 @@ test('request lookup retains found, absent and observation-unknown replies',
       'request-a'), false);
     assert.equal(validRequestLookup({kind: 'unknown', reason: ''},
       'request-a'), false);
-  });
-
-test('Run reconciliation is distinct from the unchanged Effect action', () => {
-  const state = {version: 'actql-run-state/0.1', run_id: 'run-a', revision: 4,
-    status: 'needs_reconciliation', updated_at: '2026-09-27T00:00:00.000Z',
-    result_available: false, result_availability: {answer: {
-      state: 'unavailable', reason: 'not_published',
-      observed_at: '2026-09-27T00:00:00.000Z'}},
-    next_action: {kind: 'reconcile_run', reason: 'execution_unknown'}};
-  assert.equal(validRunState(state), true);
-  assert.equal(validRunState({...state,
-    next_action: {kind: 'reconcile', effects: ['write']}}), true);
-  for (const action of [
-    {kind: 'reconcile', effects: []},
-    {kind: 'reconcile_run'},
-    {kind: 'reconcile_run', reason: 'execution_unknown', effects: []},
-    {kind: 'reconcile_run', reason: 'failed'},
-  ]) assert.equal(validRunState({...state, next_action: action}), false);
-  for (const status of ['succeeded', 'failed', 'cancelled', 'running']) {
-    assert.equal(validRunState({...state, status}), false);
-  }
-});
-
-test('Effect-only Run state wire keeps approval and reconciliation without public Results', () => {
-  const state = {version: 'actql-run-state/0.1', run_id: 'run-effect', revision: 9,
-    status: 'succeeded', updated_at: '2026-09-24T00:30:00.000Z',
-    next_action: {kind: 'none'}, result_available: false, result_availability: {}};
-  assert.equal(validRunState(state), true);
-  assert.equal(validRunState({...state, result_available: true}), false);
-  assert.equal(validRunState({...state, next_action: {kind: 'read_result', results: ['hidden']}}), false);
-  const checkpoint = {checkpoint_id: 'paused', checkpoint_cid: `sha256:${'c'.repeat(64)}`,
-    kind: 'effect_set'};
-  const waiting = {...state, status: 'waiting_checkpoint', checkpoint,
-    next_action: {kind: 'resolve_checkpoint', checkpoint_id: 'paused'}};
-  assert.equal(validRunState(waiting), true);
-  assert.equal(validRunState({...waiting, next_action: {kind: 'none'}}), false);
-  assert.equal(validRunState({...state, status: 'needs_reconciliation',
-    next_action: {kind: 'reconcile_run', reason: 'execution_unknown'}}), true);
-  assert.equal(validRunState({...state, status: 'needs_reconciliation'}), false);
-});
-
-test('registered Run state guard checks nested availability and action wire',
-  () => {
-    const at = '2026-09-24T00:30:00.000Z';
-    const state = {version: 'actql-run-state/0.1', run_id: 'run-a', revision: 12,
-      status: 'succeeded', updated_at: at,
-      next_action: {kind: 'read_result', results: ['answer']},
-      result_available: true,
-      result_availability: {answer: {state: 'available',
-        reason: 'confirmed_present', observed_at: at}}};
-    assert.equal(validRunState(state), true);
-    assert.equal(validRunState({...state, revision: 0}), true);
-    assert.equal(validRunState({...state, revision: Number.MAX_SAFE_INTEGER}), true);
-    const missingRevision = {...state};
-    delete (missingRevision as Partial<typeof missingRevision>).revision;
-    for (const changed of [
-      missingRevision,
-      {...state, status: 'other'},
-      {...state, result_available: 'true'},
-      {...state, next_action: {kind: 'read_result', results: []}},
-      {...state, next_action: {kind: 'none', results: ['answer']}},
-      {...state, result_availability: {}},
-      {...state, result_availability: {answer: {...state.result_availability.answer,
-        reason: 'store_query_failed'}}},
-      {...state, checkpoint: {checkpoint_id: 'paused',
-        checkpoint_cid: `sha256:${'c'.repeat(64)}`, kind: 'run_scope'}},
-      {...state, result_availability: {'': state.result_availability.answer}},
-      ...[undefined, null, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '12'].map(revision => ({...state, revision})),
-    ]) assert.equal(validRunState(changed), false);
   });
 
 const delivery = JSON.parse(readFileSync(new URL(

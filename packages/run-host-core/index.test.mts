@@ -19,7 +19,6 @@ import {residentSourceEnvironment, sourceProgram, sourceRef, sourceContractCid}
   from '../../scripts/fixtures/resident-source.mjs';
 import {fileURLToPath} from 'node:url';
 import {valuesDependencyOracle} from '../../scripts/client-values-dependency-oracle.mjs';
-import {validRunState} from '../client-wire/index.mjs';
 import {originalRunStateObservations} from './run-state-observation.fixture.mjs';
 import {admitDispatchJson, dispatchCid, createJournal, prepareIntent,
   admissionDurableJson, admitDurableJson, commitIntent, admitResponseJson,
@@ -430,12 +429,12 @@ test('resident Source dispatch preserves checked task and logical input identity
   const observations = await originalRunStateObservations(t, request, definition);
   const unpublished = issueUnpublishedRunStateWire(prepared, compilation, allowed.admission,
     definition, '2026-10-03T00:00:01.000Z', {dispatchReserved: false, preDispatchFailureConfirmed: false});
-  assert(validRunState(observations.publish(unpublished)));
+  assert.equal(observations.publish(unpublished).status, 'preparing');
   assert.equal(JSON.parse(unpublished).status, 'preparing');
   const succeeded = issueSucceededRunStateWire(prepared, compilation, allowed.admission,
     definition, '2026-10-03T00:00:02.000Z', [{name: 'answer', state: 'available', reason: 'confirmed_present',
       observedAt: '2026-10-03T00:00:02.000Z'}]);
-  assert(validRunState(observations.publish(succeeded)));
+  assert.equal(observations.publish(succeeded).status, 'succeeded');
   assert.equal(JSON.parse(succeeded).status, 'succeeded');
   const selected = {taskAttempt: 1, dispatchId: 'Source-dispatch', siteKey: 'Source-site', siteGeneration: 1,
     runtimeBundleCid: cid({bundle: 'Source'}), connectorRegistration: 'local', connectorRevision: 'local/1',
@@ -469,7 +468,7 @@ test('resident Source dispatch preserves checked task and logical input identity
       assert.equal(projection.cleanup, cleanup === 2 ? 'complete' : 'pending');
       assert.equal(JSON.parse(projection.stateWire).status, 'running');
     }
-    assert(validRunState(observations.publish(projection.stateWire)));
+    assert.equal(observations.publish(projection.stateWire).status, JSON.parse(projection.stateWire).status);
     assert.deepEqual(projectSiteRun(prepared, compilation, allowed.admission, definition,
       scope, saved, '2026-10-03T00:00:01.000Z'), projection);
     assert.throws(() => projectSiteRun(prepared, compilation, allowed.admission, definition,
@@ -1405,7 +1404,7 @@ test('checked Run issues one source-free Site dispatch identity', async t => {
       assert.equal(result.cleanup, cleanup === 2 ? 'complete' : 'pending');
     }
     assert.equal(JSON.parse(result.stateWire).status, outcome);
-    assert(validRunState(observations.publish(result.stateWire)));
+    assert.equal(observations.publish(result.stateWire).status, outcome);
     if (execution === 6) assert.deepEqual(JSON.parse(result.stateWire).next_action,
       {kind: 'reconcile_run', reason: 'execution_unknown'});
     const cancelled = projectSiteRun(prepared, compilation, admission,
@@ -1517,7 +1516,7 @@ test('accepted unpublished Run state uses the common owner', async t => {
       definition, at, {dispatchReserved: reserved,
         preDispatchFailureConfirmed: failed}));
   const preparing = projection(false, false);
-  assert(validRunState(observations.publish(JSON.stringify(preparing))));
+  assert.equal(observations.publish(JSON.stringify(preparing)).status, 'preparing');
   assert.equal(preparing.run_id, 'state-run');
   assert.equal(preparing.status, 'preparing');
   assert.equal(preparing.result_availability.answer.reason, 'not_published');
@@ -1537,7 +1536,7 @@ test('accepted unpublished Run state uses the common owner', async t => {
   const succeeded = JSON.parse(issueSucceededRunStateWire(prepared,
     compilation, admission, definition, at, [{name: 'answer',
       state: 'unknown', reason: 'verification_pending', observedAt: at}]));
-  assert(validRunState(observations.publish(JSON.stringify(succeeded))));
+  assert.equal(observations.publish(JSON.stringify(succeeded)).status, 'succeeded');
   assert.equal(succeeded.status, 'succeeded');
   assert.equal(succeeded.result_availability.answer.state, 'unknown');
   assert.throws(() => issueSucceededRunStateWire(prepared, compilation,

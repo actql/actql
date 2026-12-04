@@ -26,7 +26,7 @@ import {clientHostOperations, clientHostRequestKeys, validClientRequestOptionalF
   validRequestCancellationShape, validResultDescriptionShape, validResolveItemShape,
   validResolveResultShape, validResourceInspectionShape,
   validResourceListingShape, validResourcePeekShape,
-  validRunRefShape, validRunStateShape, validCheckOutcomeContract,
+  validRunRefShape, validCheckOutcomeContract,
   validSubmitPreparationErrorShape} from './client-host.generated.js';
 import {validSubmissionEpochShape, validSubmissionRefShape,
   validSubmissionOutcomeShape, validSubmissionLookupShape, validSubmissionRestartShape} from './client-host.generated.js';
@@ -237,10 +237,6 @@ export function validNamedSubmissionAttempt(value: unknown, selected: Public.Wir
 
 // This is one existing Engine-owned Run-state component. The public Client
 // snapshot must also carry publication, cancellation and physical stop facts.
-export function validRunState(value: unknown): value is Public.WireRunState {
-  return validRunStateShape(value);
-}
-
 export const ownerObservationLimits: typeof Public.ownerObservationLimits = Object.freeze({maxEntries:1000,maxWireBytes:65536});
 export const validOwnerRef: typeof Public.validOwnerRef = validOwnerRefShape;
 export const validOwnerCursor: typeof Public.validOwnerCursor = validOwnerCursorShape;

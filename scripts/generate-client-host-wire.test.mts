@@ -703,7 +703,7 @@ test('wait correlation and Common projection follow the same registered rule', a
   changed.request_response_rules!.run_wait!.stableStatuses.pop();
   const projected = buildClientHostWire(changed, protocol);
   assert.notEqual(projected.runWait, original.runWait);
-  assert.notEqual(projected.module, original.module);
+  assert.equal(projected.module, original.module);
   assert.equal(projected.native, original.native,
     'the remote CLI does not issue the physical wait observation');
   for (const mutate of [
