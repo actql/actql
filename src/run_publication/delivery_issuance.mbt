@@ -1085,6 +1085,19 @@ pub fn project_committed_result_read(
   result_name : String,
   bindings : Array[PublicationContract],
 ) -> Result[CommittedResultRead, DeliveryIssuanceIssue] {
+  select_committed_result_read(index, manifest, result_name, bindings).map(selected => {
+    selected.0
+  })
+}
+
+///|
+/// Return the selected original binding together with its projection.
+pub fn select_committed_result_read(
+  index : PublicationContract,
+  manifest : PublicationContract,
+  result_name : String,
+  bindings : Array[PublicationContract],
+) -> Result[(CommittedResultRead, PublicationContract), DeliveryIssuanceIssue] {
   match validate_public_read_root(index, manifest) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -1132,7 +1145,7 @@ pub fn project_committed_result_read(
     result_name,
     result,
     binding,
-  )
+  ).map(read => (read, binding))
 }
 
 ///|

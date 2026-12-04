@@ -78,6 +78,7 @@ import {
   "actql/actql/connectors/duckdb/acquisition" @duckdb_query,
   "actql/actql/capacity_arithmetic",
   "actql/actql/platform_node/journal" @node_journal,
+  "actql/actql/platform_node/sqlite_scope" @node_sqlite,
   "actql/actql/execution_authorization" @authorization,
   "moonbitlang/core/debug",
   "actql/actql/stage_results" @effect_results,

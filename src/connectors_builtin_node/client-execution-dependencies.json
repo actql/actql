@@ -11,6 +11,10 @@
     {
       "path": "actql/actql/platform_node/journal",
       "alias": "node_journal"
+    },
+    {
+      "path": "actql/actql/platform_node/sqlite_scope",
+      "alias": "node_sqlite"
     }
   ]
 }

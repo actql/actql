@@ -6,7 +6,10 @@ pub type ClientNodeDeliveryEvidenceUsage = (
     @publication_host.ClientJournalPhysicalInventory,
     Int32,
   ],
-) -> Result[@publication_host.ClientJournalPhysicalInventory, Int32]
+) -> Result[
+  @publication_host.ClientJournalPhysicalInventory,
+  ClientNodePublicationIssue,
+]
 
 ///|
 pub type ClientNodeDeliveryEvidenceReserve = (
@@ -101,7 +104,10 @@ fn client_node_delivery_observe_evidence(
   observe : ClientNodeDeliveryEvidenceUsage,
   scope : String,
   limits : @publication_host.ClientJournalPhysicalInventory,
-) -> Result[@publication_host.ClientJournalPhysicalInventory, Int32] {
+) -> Result[
+  @publication_host.ClientJournalPhysicalInventory,
+  ClientNodePublicationIssue,
+] {
   observe(
     scope,
     client_node_delivery_capacity_pair(limits.rows, limits.body_bytes),
@@ -122,7 +128,7 @@ fn client_node_delivery_observe_evidence(
 fn client_node_delivery_stage_rows(
   offer : ClientNodeDeliveryStageRows,
   mutations : Array[@publication_host.ClientJournalPhysicalMutation],
-) -> Result[Array[Int64], Int32] {
+) -> Result[Array[Int64], ClientNodePublicationIssue] {
   let applied = offer(put => {
     for mutation in mutations {
       let expected = mutation.expected_revision
@@ -141,7 +147,7 @@ fn client_node_delivery_stage_rows(
     true
   })
   if applied.length() != mutations.length() * 2 {
-    return Err(2)
+    return Err(WriteRefused)
   }
   let revisions : Array[Int64] = []
   for ordinal in 0..<mutations.length() {
@@ -150,7 +156,7 @@ fn client_node_delivery_stage_rows(
         applied[ordinal * 2 + 1],
       )
       is Some(revision) else {
-      return Err(2)
+      return Err(WriteRefused)
     }
     revisions.push(revision)
   }
@@ -176,14 +182,14 @@ pub fn client_stage_node_values_sdk_first_delivery(
   max_bytes : Int32,
   max_results : Int32,
   max_reservations : Int32,
-  read : ClientNodeSubmissionPhysicalRead,
+  read : ClientNodePublicationRead,
   observe_usage : ClientNodeDeliveryEvidenceUsage,
   reserve : ClientNodeDeliveryEvidenceReserve,
   stage_rows : ClientNodeDeliveryStageRows,
   current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalNodeValuesSDKDelivery?,
-  @client_local_run.LocalSDKReadDeliveryIssue[Int32],
+  @client_local_run.LocalSDKReadDeliveryIssue[ClientNodePublicationIssue],
 ] {
   let maximum = max_reservations.to_int64()
   let prepared = @client_local_run.prepare_local_node_values_sdk_first_delivery(
@@ -202,15 +208,13 @@ pub fn client_stage_node_values_sdk_first_delivery(
     max_results,
     maximum,
     (namespace_name, key, bound) => {
-      client_node_submission_read_point(
-        read,
-        namespace_name,
-        key,
-        bound.to_int64(),
-      )
+      read.point(namespace_name, key, bound.to_int64())
     },
     (scope, limits) => {
-      client_node_delivery_observe_evidence(observe_usage, scope, limits)
+      client_node_delivery_observe_evidence(observe_usage, scope, limits).map_err(_ => {
+          WriteRefused
+        },
+      )
     },
     (reservation, mutations) => {
       let key = reservation.key
@@ -228,12 +232,12 @@ pub fn client_stage_node_values_sdk_first_delivery(
             )
           },
         ) {
-        return Err(2)
+        return Err(WriteRefused)
       }
       client_node_delivery_stage_rows(stage_rows, mutations)
     },
-    () => if current() { Ok(()) } else { Err(1) },
-    2,
+    () => if current() { Ok(()) } else { Err(PublisherChanged) },
+    WriteRefused,
   )
   match prepared {
     Ok(delivery) => Ok(Some(delivery))

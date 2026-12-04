@@ -4,44 +4,39 @@ priv type SqliteValue
 
 ///|
 #external
-priv type SqlitePointReply
-
-///|
-#external
-priv type SqlitePointObserver
-
-///|
-#external
 pub type SqlitePointBindings
 
 ///|
-priv enum SqlitePointIssue {
+pub(all) enum SqlitePointIssue {
+  PointHeaderInvalid
   PointChanged
   PointUnfunded
 }
 
 ///|
-priv struct SqliteRecordPoints {
+struct SqliteRecordLoan {
+  database : SqliteDatabase
   header : SqliteStatement
   body : SqliteStatement
+  exact : SqliteStatement
+  current : () -> NodeSqliteLoanIdentity
 }
 
 ///|
-priv struct SqliteRecordPoint {
+pub(all) struct SqliteRecordPoint {
   revision : Int64
   body : Bytes
 }
 
 ///|
-fn SqliteRecordPoints::read(
+pub fn SqliteRecordLoan::read(
   self : Self,
-  loan : () -> NodeSqliteLoanIdentity,
   namespace_name : String,
   key : String,
   max_body_bytes : Int64,
-  fund : (Double, Double) -> Bool,
+  fund : (Int64) -> Bool,
 ) -> Result[SqliteRecordPoint?, SqlitePointIssue] {
-  ignore(loan())
+  self.require_current()
   let header = sqlite_point_header(self.header, namespace_name, key)
   if sqlite_row_missing(header) {
     return Ok(None)
@@ -52,20 +47,17 @@ fn SqliteRecordPoints::read(
   guard sqlite_value_is_text(observed_key) &&
     sqlite_value_is_integer(revision) &&
     sqlite_value_is_integer(extent) else {
-    return Err(PointChanged)
+    return Err(PointHeaderInvalid)
   }
   let revision = sqlite_integer_value(revision)
   let extent = sqlite_integer_value(extent)
-  guard sqlite_text_value(observed_key) == key &&
-    revision >= 0L &&
-    extent >= 0L &&
-    extent <= max_body_bytes else {
-    return Err(PointChanged)
+  guard sqlite_text_value(observed_key) == key && revision >= 0L && extent >= 0L else {
+    return Err(PointHeaderInvalid)
   }
-  guard fund(extent.to_uint().to_double(), (extent >> 32).to_uint().to_double()) else {
+  guard extent <= max_body_bytes && fund(extent) else {
     return Err(PointUnfunded)
   }
-  ignore(loan())
+  self.require_current()
   let row = sqlite_point_body(self.body, namespace_name, key, revision, extent)
   guard !sqlite_row_missing(row) else { return Err(PointChanged) }
   let body = sqlite_body_value(row)
@@ -74,55 +66,55 @@ fn SqliteRecordPoints::read(
 }
 
 ///|
-type SqlitePointRead = (
-  String,
-  String,
-  Double,
-  Double,
-  (String, Double, Double, Bytes) -> SqlitePointReply,
-  SqlitePointReply,
-  SqlitePointReply,
-) -> SqlitePointReply
+pub fn SqliteRecordLoan::matches(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  original : SqliteRecordPoint?,
+) -> Bool {
+  self.require_current()
+  match original {
+    None =>
+      sqlite_row_missing(sqlite_point_header(self.header, namespace_name, key))
+    Some(point) =>
+      !sqlite_row_missing(
+        sqlite_point_exact(
+          self.exact,
+          namespace_name,
+          key,
+          point.revision,
+          point.body,
+        ),
+      )
+  }
+}
 
 ///|
-/// Bind the same bounded statements to the current loan. Other record
-/// operations may use the bare statements without allocating a second pair.
-#export_name("clientBindNodeSqlitePublicationPoints")
-pub fn client_bind_node_sqlite_publication_points(
+fn SqliteRecordLoan::require_current(self : Self) -> Unit {
+  ignore((self.current)())
+  if !sqlite_active(self.database) {
+    sqlite_scope_refusal("LocalSqliteRecordTransactionRequired")
+  }
+}
+
+///|
+#export_name("clientBindNodeSqliteRecordPoints")
+pub fn client_bind_node_sqlite_record_points(
   database : SqliteDatabase,
   header_sql : String,
   body_sql : String,
+  exact_sql : String,
 ) -> SqlitePointBindings {
   let header = sqlite_prepare_record(database, header_sql)
   sqlite_read_integer_columns(header)
   let body = sqlite_prepare_record(database, body_sql)
-  let points : SqliteRecordPoints = { header, body, }
-  sqlite_point_bindings(header, body, (loan, fund, observer) => {
-    let retain = !sqlite_point_observer_missing(observer)
-    (namespace_name, key, low, high, present, missing, failed) => {
-      let max_body_bytes = low.to_uint().to_int64() |
-        (high.to_uint().to_int64() << 32)
-      match points.read(loan, namespace_name, key, max_body_bytes, fund) {
-        Ok(None) => {
-          if retain {
-            sqlite_retain_missing_point(observer, namespace_name, key)
-          }
-          missing
-        }
-        Ok(Some({ revision, body, })) => {
-          if retain {
-            sqlite_retain_record(observer, namespace_name, key, revision, body)
-          }
-          present(
-            key,
-            revision.to_uint().to_double(),
-            (revision >> 32).to_uint().to_double(),
-            body,
-          )
-        }
-        Err(PointChanged | PointUnfunded) => failed
-      }
-    }
+  let exact = sqlite_prepare_record(database, exact_sql)
+  sqlite_point_bindings(header, body, exact, current => {
+    database,
+    header,
+    body,
+    exact,
+    current,
   })
 }
 
@@ -150,6 +142,15 @@ extern "js" fn sqlite_point_body(
   revision : Int64,
   body_bytes : Int64,
 ) -> SqliteRow = "(statement, namespaceName, key, revision, bodyBytes) => statement.get(namespaceName, key, revision, bodyBytes)"
+
+///|
+extern "js" fn sqlite_point_exact(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> SqliteRow = "(statement, namespaceName, key, revision, body) => statement.get(namespaceName, key, revision, body)"
 
 ///|
 extern "js" fn sqlite_row_missing(row : SqliteRow) -> Bool = "(row) => row === undefined"
@@ -188,30 +189,6 @@ extern "js" fn sqlite_bytes_value(value : SqliteValue) -> Bytes = "(value) => va
 extern "js" fn sqlite_point_bindings(
   header : SqliteStatement,
   body : SqliteStatement,
-  read : (
-    () -> NodeSqliteLoanIdentity,
-    (Double, Double) -> Bool,
-    SqlitePointObserver,
-  ) -> SqlitePointRead,
-) -> SqlitePointBindings = "(header, body, read) => ({header, body, read})"
-
-///|
-extern "js" fn sqlite_point_observer_missing(
-  observer : SqlitePointObserver,
-) -> Bool = "(observer) => observer === undefined"
-
-///|
-extern "js" fn sqlite_retain_missing_point(
-  observer : SqlitePointObserver,
-  namespace_name : String,
-  key : String,
-) -> Unit = "(observer, namespace, key) => { observer({kind: 'absent', key: {namespace, key}}); }"
-
-///|
-extern "js" fn sqlite_retain_record(
-  observer : SqlitePointObserver,
-  namespace_name : String,
-  key : String,
-  revision : Int64,
-  body : Bytes,
-) -> Unit = "(observer, namespace, key, revision, body) => { observer({kind: 'present', key: {namespace, key}, revision, body}); }"
+  exact : SqliteStatement,
+  bind : (() -> NodeSqliteLoanIdentity) -> SqliteRecordLoan,
+) -> SqlitePointBindings = "(header, body, exact, bind) => ({header, body, exact, bind})"

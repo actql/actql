@@ -1,7 +1,7 @@
-import type {NodeSqlitePointObservation as SavedReadPoint} from '../host-common/sqlite-transaction.mjs';
+import type {NodeSqliteRecordLoan} from '../host-common/sqlite-transaction.mjs';
+import type {NodeJournalFactStamp} from '../host-common/runtime-result-delivery-control.mjs';
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
-import {bindDeliveryStorageRead, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
-import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {checked} from '../host-common/runtime-result.mjs';
 import type {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
 import type {NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
@@ -12,44 +12,41 @@ type Reference = Readonly<{namespaceId: string; authorityScopeCid: string; runDe
 type FundDecode = (stage: string, sourceBytes: number, retainedLow: number, retainedHigh: number,
   nodes: number, depth: number) => boolean;
 type Funding = Readonly<{
-  body: Parameters<typeof bindDeliveryStorageRead>[1];
+  body(bytes: bigint): boolean;
   submission: FundDecode;
   run: FundDecode;
   construction(growth: bigint): boolean;
   nested(bytes: number, nodes: number, depth: number): boolean;
 }>;
-export type {SavedReadPoint};
-type RetainPoint = (point: SavedReadPoint) => void;
+declare const readSelection: unique symbol;
+export type SavedReadSelection = Readonly<{[readSelection]: true}>;
+declare const publicationRead: unique symbol;
+export type PublicationRead = Readonly<{[publicationRead]: true}>;
+
 type ReadOriginal = (namespace: string, scope: string, definition: string, policy: object,
-    read: (namespace: string, key: string, low: number, high: number,
-      found: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
-      missing: SynchronousRuntimeData) => SynchronousRuntimeData,
-    fundSubmission: FundDecode, fundRun: FundDecode,
-    fundTaskMaterials: (low: number, high: number) => boolean,
+    read: PublicationRead, fundSubmission: FundDecode, fundRun: FundDecode, fundTaskMaterials: (bytes: bigint) => boolean,
     fundNested: Funding['nested'], current: () => boolean) => unknown;
+export type JournalPointRuntime = Readonly<{
+  clientNewNodeJournalPointSelection(stamp?: NodeJournalFactStamp): SavedReadSelection;
+  clientBindNodePublicationRead(loan: NodeSqliteRecordLoan, fund: Funding['body'],
+    selection: SavedReadSelection | undefined): PublicationRead;
+  clientNodeJournalPointsMatch(loan: NodeSqliteRecordLoan, selection: SavedReadSelection,
+    stamp?: NodeJournalFactStamp): boolean;
+}>;
 type Runtime = Readonly<{
   clientReadJournalSavedRunOriginal: ReadOriginal;
   clientJournalSavedRunSupported(saved: object): boolean;
-}>;
+}> & JournalPointRuntime;
 
-function readOriginal(select: ReadOriginal, ref: Reference, rows: ReadRows,
-  current: () => boolean, fund: Funding, installedPolicy: NodeValuesInstalledPolicy, retainPoint?: RetainPoint) {
-  const read = bindDeliveryStorageRead(rows, fund.body);
+function readOriginal(runtime: Runtime, ref: Reference, rows: ReadRows,
+  current: () => boolean, fund: Funding, installedPolicy: NodeValuesInstalledPolicy, evidence?: SavedReadSelection) {
   let taskMaterialsPeak = 0n;
-  return select(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, installedPolicy.original,
-    (namespace, key, low, high, found, missing) => {
-      const value = read(namespace, key, [low, high]);
-      if (retainPoint !== undefined) {
-        retainPoint(value === undefined ? {kind: 'absent', key: {namespace, key}} : {
-          kind: 'present', key: {namespace, key}, revision: journalNonnegativeI64(value.revision), body: value.body,
-        });
-      }
-      return value === undefined ? missing : found(value.key, ...value.revision, value.body);
-    }, fund.submission, fund.run, (low, high) => {
-      // Common's quotes include the work and material already live in this
-      // read. The existing workspace adds each charge, so reserve its growth.
-      const peak = journalNonnegativeI64([low, high]);
-      if (peak <= taskMaterialsPeak) return true;
+  return runtime.clientReadJournalSavedRunOriginal(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
+    installedPolicy.original, runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, evidence),
+    fund.submission, fund.run, peak => {
+    // Common quotes include the work and material already live in this Read.
+    // The workspace adds each charge, so reserve its growth.
+    if (peak <= taskMaterialsPeak) return true;
       if (!fund.construction(peak - taskMaterialsPeak)) return false;
       taskMaterialsPeak = peak;
       return true;
@@ -71,9 +68,8 @@ function journalRuntime(moon: unknown) {
 export function bindJournalSavedRunRead(moon: unknown) {
   const runtime = journalRuntime(moon);
   return (ref: Reference, rows: ReadRows, current: () => boolean, fund: Funding,
-    installedPolicy: NodeValuesInstalledPolicy, retainPoint?: RetainPoint) => {
-    const answer = checked(readOriginal(runtime.clientReadJournalSavedRunOriginal, ref, rows, current, fund,
-      installedPolicy, retainPoint));
+    installedPolicy: NodeValuesInstalledPolicy, evidence?: SavedReadSelection) => {
+    const answer = checked(readOriginal(runtime, ref, rows, current, fund, installedPolicy, evidence));
     const original = runtimeField(answer, 0) as object;
     return Object.freeze({original, snapshot: runtimeField(answer, 1) as object,
       supported: runtime.clientJournalSavedRunSupported(original)});
@@ -91,7 +87,7 @@ export function installJournalSavedRunAttach(moon: unknown,
       return journal.withPublisherInstallation(moon, (_, policy) => {
         if (policy === undefined) throw new TypeError('ClientJournalSavedOriginalUnavailable');
         return journal.store.readStamped(rows => {
-          const raw = readOriginal(runtime.clientReadJournalSavedRunOriginal, ref, rows, current, fund, policy);
+          const raw = readOriginal(runtime, ref, rows, current, fund, policy);
           if (runtimeIsError(raw)) {
             const reason = runtimeField(raw, 0);
             if (reason === 1 || reason === 3) return undefined;
@@ -99,7 +95,7 @@ export function installJournalSavedRunAttach(moon: unknown,
           }
           const answer = checked(raw);
           const runDefinition = runtimeField(answer, 2) as object;
-          const revision = Number(journalNonnegativeI64([runtimeField(answer, 3) as number, runtimeField(answer, 4) as number]));
+          const revision = Number(runtimeField(answer, 3) as bigint);
           if (!Number.isSafeInteger(revision)) throw attachLookupFailure('ClientRequestJournalCorrupt');
           const supported = runtime.clientJournalSavedRunSupported(runtimeField(answer, 0) as object);
           return Object.freeze({ref, durability: 'durable' as const, revision, runDefinition,

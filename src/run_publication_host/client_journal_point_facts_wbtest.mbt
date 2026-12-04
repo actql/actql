@@ -531,3 +531,41 @@ test "Read points survive intervening confirmed reads of the same data" {
   )
   assert_true(owner.admit_read_with_return(peer, 12L, 10L) is None)
 }
+
+///|
+test "retained selections only skip exact reads under their original mark" {
+  let database : ClientJournalPhysicalDatabaseIdentity = {
+    device: 3UL,
+    inode: 5UL,
+  }
+  let physical = bind_client_journal_physical_connection(database)
+  let facts = bind_client_journal_fact_generation(physical)
+  let mark = physical.observe_read_stamp(database, 17U).unwrap()
+  let before = facts.admit_read(mark).unwrap()
+  let retained = retain_client_journal_selection("result", before, "value")
+  let points = new_client_journal_point_selection(Some(before))
+  let key = { namespace_name: "runs", key: "run", }
+  points.retain(key, None)
+  assert_eq(retained.read("result", before), Some("value"))
+  assert_eq(retained.read("other", before), None)
+  assert_true(points.matches((_, _) => false, stamp=Some(before)))
+  let same_raw = bind_client_journal_fact_generation(physical)
+    .admit_read(mark)
+    .unwrap()
+  assert_eq(retained.read("result", same_raw), None)
+  assert_false(points.matches((_, _) => false, stamp=Some(same_raw)))
+
+  let write = facts.begin_write(mark).unwrap()
+  let after = facts
+    .finish_write(write, Commit, TransactionAcknowledged)
+    .unwrap()
+  assert_false(retained.is_current())
+  assert_eq(retained.read("result", after), None)
+  assert_true(
+    points.matches(
+      (actual, row) => actual == key && row is None,
+      stamp=Some(after),
+    ),
+  )
+  assert_false(points.matches((_, _) => false, stamp=Some(after)))
+}

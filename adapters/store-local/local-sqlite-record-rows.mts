@@ -1,4 +1,5 @@
 import type {SQLOutputValue} from 'node:sqlite';
+import type {NodeSqliteRecordBindings, NodeSqliteRecordLoan} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat as format, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 import type {LocalSqliteStoreRole} from './local-sqlite-format-inspection.mjs';
 
@@ -87,7 +88,7 @@ export function prepareLocalSqliteStoreUsage(database: LocalSqlitePointConnectio
 // Every operation requires that same connection and a live admitted scope.
 export function prepareLocalSqliteRecordRows(
   database: LocalSqliteConnection, role?: LocalSqliteStoreRole,
-  points?: Readonly<{header: LocalSqliteStatement; body: LocalSqliteStatement}>,
+  points?: NodeSqliteRecordBindings,
 ) {
   const observed = new WeakMap<RecordHeader,
     Readonly<{scope: object; kind: ReadTarget['kind']; namespace: string; key: string}>>();
@@ -113,7 +114,7 @@ export function prepareLocalSqliteRecordRows(
   let copyExactSingletonRecord: LocalSqliteStatement | undefined;
   const copyExactRecord = points?.body ?? database.prepare(format.copyExactRecord);
   const copyExactNextRecord = database.prepare(format.copyExactNextRecord);
-  const matchExactRecord = database.prepare(format.matchExactRecord);
+  const matchExactRecord = points?.exact ?? database.prepare(format.matchExactRecord);
   const insertRecord = database.prepare(format.insertRecord);
   const replaceRecord = database.prepare(format.replaceRecord);
   const removeExactRecord = database.prepare(format.removeExactRecord);
@@ -143,6 +144,11 @@ export function prepareLocalSqliteRecordRows(
     return header;
   };
   const methods = Object.freeze({
+    recordLoan(): NodeSqliteRecordLoan {
+      const loan = loans.get(this);
+      if (points === undefined || loan === undefined) throw new Error('LocalSqliteStoreScopeUnavailable');
+      return points.bind(loan.currentScope);
+    },
     observe(target: ReadTarget): RecordHeader | undefined {
       const scope = current(this);
       if (target.kind === 'singleton') {
@@ -293,7 +299,7 @@ export function prepareLocalSqliteRecordRows(
     },
   });
   const readMethods = Object.freeze({
-    observe: methods.observe, observeRunDefinitionOwner: methods.observeRunDefinitionOwner,
+    recordLoan: methods.recordLoan, observe: methods.observe, observeRunDefinitionOwner: methods.observeRunDefinitionOwner,
     copyExact: methods.copyExact, matchExact: methods.matchExact,
     reservation: methods.reservation, namespaceUsage: methods.namespaceUsage, storeUsage: methods.storeUsage,
     claimOrdinal: methods.claimOrdinal, lastClaimOrdinal: methods.lastClaimOrdinal,

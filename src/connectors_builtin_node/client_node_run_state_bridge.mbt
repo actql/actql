@@ -4,10 +4,12 @@ extern "js" fn NodeStatusServices::claim(
 ) -> ClientNodeValuesPhysicalClaim? = "(services) => services.claim()"
 
 ///|
-extern "js" fn NodeStatusServices::point_reader(
-  self : Self,
+extern "js" fn node_status_record_loan(
   rows : @node_journal.ReadRows,
-) -> ClientNodeSubmissionPhysicalRead = "(services, rows) => services.pointReader(rows)"
+) -> @node_sqlite.SqliteRecordLoan = "(rows) => rows.recordLoan()"
+
+///|
+extern "js" fn NodeStatusServices::fund_body(self : Self) -> (Int64) -> Bool = "(services) => services.fundBody"
 
 ///|
 extern "js" fn NodeStatusServices::fund_decode(
@@ -34,7 +36,11 @@ fn read_node_saved_status_original(
       services
       .claim()
       .map(claim => {
-        let read = services.point_reader(rows)
+        let read = client_bind_node_publication_read(
+          node_status_record_loan(rows),
+          services.fund_body(),
+          None,
+        )
         let decode = services.fund_decode()
         let encode = services.fund_encode()
         let lost : @publication_host.ClientSavedRunStateUpdateIssue = OriginalUnavailable
@@ -43,9 +49,7 @@ fn read_node_saved_status_original(
           claim.receipt,
           snapshot,
           (namespace_name, key, extent) => {
-            client_node_submission_read_point(read, namespace_name, key, extent).map_err(_ =>
-                lost,
-            )
+            read.point(namespace_name, key, extent).map_err(_ => lost)
           },
           lost,
           fund_run=Some(stage => {
@@ -166,16 +170,18 @@ pub fn client_observe_node_values_run_availability(
   view : @publication.PublicationCommitReadView,
   at : String,
   max_results : Int32,
-  read : ClientNodeSubmissionPhysicalRead,
+  read : ClientNodePublicationRead,
   fund_policy : (FixedArray[Double]) -> Bool,
-  trusted_clock : (String) -> Bool,
+  trusted_clock : (Bytes?) -> Bool,
   generation_current : (String, String, FixedArray[Double]) -> Bool,
   current : () -> Bool,
 ) -> Result[
   (String, @publication.PublicationContract),
-  @client_local_run.LocalSDKReadPayloadCodecIssue[Int32],
+  @client_local_run.LocalSDKReadPayloadCodecIssue[ClientNodePublicationIssue],
 ] {
-  guard current() else { return Err(@client_local_run.Observation(1)) }
+  guard current() else {
+    return Err(@client_local_run.Observation(PublisherChanged))
+  }
   let observed = @client_local_run.observe_local_node_values_run_availability(
     saved,
     owner,
@@ -183,12 +189,7 @@ pub fn client_observe_node_values_run_availability(
     at,
     max_results,
     (namespace_name, key, extent) => {
-      client_node_submission_read_point(
-        read,
-        namespace_name,
-        key,
-        extent.to_int64(),
-      )
+      read.point(namespace_name, key, extent.to_int64())
     },
     stage => {
       match @publication_host.client_task_policy_construction_capacity(stage) {
@@ -209,7 +210,14 @@ pub fn client_observe_node_values_run_availability(
         None => false
       }
     },
-    trusted_clock,
+    key => {
+      trusted_clock(
+        match read.point("trusted_clock", key, 64L) {
+          Ok(Some(row)) => Some(row.body)
+          Ok(None) | Err(_) => None
+        },
+      )
+    },
     (directory_name, directory, name, file) => {
       let directory_device = @publication_host.client_journal_physical_split_word64(
         directory.device,
@@ -241,7 +249,7 @@ pub fn client_observe_node_values_run_availability(
     },
   )
   if !current() {
-    return Err(@client_local_run.Observation(1))
+    return Err(@client_local_run.Observation(PublisherChanged))
   }
   observed
 }

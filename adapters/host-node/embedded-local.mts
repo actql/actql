@@ -62,7 +62,7 @@ import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
 import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-run-attach.mjs';
 import {bindNodeValuesPublicationInstallation, RunObservationRefusal} from './client-values-publication-installation.mjs';
 import {bindNodeValuesRunState} from './client-values-run-state.mjs';
-import {bindJournalSavedRunRead, type SavedReadPoint} from './client-saved-run-original.mjs';
+import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
 import {installNodeValuesCancellation} from './client-values-cancellation.mjs';
 import {installOrdinaryValuesRunSubmission} from './ordinary-values-run-submission.mjs';
 import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
@@ -3599,7 +3599,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const fund = bindNodeJournalReadFunding(workspace, original);
         return {namespaceId: selected.namespaceId, authorityScopeCid: selected.authorityScopeCid,
           ...local.journal.submissionLimits, observedAt: BigInt(Date.now()), current: () => currentSubmission(request),
-          fundBody: fund.body, fundSubmission: fund.submission, fundRun: fund.run,
+          fundBody: words => fund.body(journalNonnegativeI64(words)), fundSubmission: fund.submission, fundRun: fund.run,
           fundEncode: (bytes, nodes, depth) => workspace.journalConstruction(original, bytes, nodes, depth)};
       }},
     });
@@ -3668,12 +3668,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 const value = checked(moon.clientObserveNodeValuesRunAvailability(saved, owner, view,
                   at, maxResults, read,
                   (words: readonly number[]) => constructionWords(words[2], words[3]),
-                  (key: string) => {
-                    const prior = read('trusted_clock', key, 64, 0,
-                      (_key, _low, _high, body) => new TextDecoder('utf-8', {fatal: true}).decode(body), undefined);
-                    if (prior !== undefined && typeof prior !== 'string') return false;
-                    return control.trustedClockNotBefore(typeof prior === 'string' ? prior : undefined, at);
-                  },
+                  (body?: Uint8Array) => control.trustedClockNotBefore(
+                    body === undefined ? undefined : new TextDecoder('utf-8', {fatal: true}).decode(body), at),
                   (directory: string, name: string, words: readonly number[]) => {
                     if (words.length !== 10 || current() !== true) return false;
                     const child = local.publisher.preparePayloadReader(() => {
@@ -3747,11 +3743,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }>) => PromiseLike<Value>): Promise<Value> {
       const {ref, principalId, connection, signal} = request;
       const facts = Object.freeze({principalId, indexKey: ref, purpose: 'inspect'});
-      const points: SavedReadPoint[] = [];
+      const evidence = moon.clientNewNodeJournalPointSelection();
       const load = () => local.journal.facts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
         if (policy === undefined || !authorizedCurrent()) throw clientOperationError('RunObservationAccessDenied');
         const saved = readSaved(ref, rows, authorizedCurrent, bindNodeJournalReadFunding(workspace, request), policy,
-          point => points.push(point));
+          evidence);
         if (!saved.supported) throw clientOperationError('ClientOperationUnavailable');
         const raw = moon.clientJournalSavedRunMetadata(saved.original);
         const definitionWire = runtimeField(raw, 0), programDefinitionCid = runtimeField(raw, 1);
@@ -3776,8 +3772,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return hostConnection(request) && readAuthorization.runCurrent(facts, facts) === true;
       }
       function current() {
-        return authorizedCurrent() && (points.length === 0 || local.journal.facts.read(rows => points.every(point =>
-          point.kind === 'present' ? rows.matchExact([point]) : rows.observe({kind: 'key', key: point.key}) === undefined)));
+        return authorizedCurrent() && (original === undefined || local.journal.facts.read(rows =>
+          moon.clientNodeJournalPointsMatch(rows.recordLoan(), evidence)));
       }
       const authorize = async () => hostConnection(request) && await readAuthorization.run(facts, facts) === true && current();
       const observe = installClientOwnerObservations({authorizeRun: authorize, maxEntries: 1000, maxWireBytes: 65536,

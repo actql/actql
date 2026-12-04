@@ -2884,6 +2884,8 @@ pub fn mock_project_check_update_alias_inventory(String, String, String, String,
 
 pub fn mock_project_check_wire_read_inventory(String) -> @execution_relation.PreparationRepresentationUnits?
 
+pub fn new_client_journal_point_selection(ClientJournalOriginalDataStamp?) -> ClientJournalPointSelection
+
 pub fn normalize_client_project_model_task(ClientProjectModelTaskSelection, ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, ClientModelProviderDefaults, @check_environment.ModelTaskLimits) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
 
 pub fn[E] observe_client_accepted_cancellation_head(ClientAcceptedCancellationHead, String, ClientCancellationRunOperationFacts, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientCancellationJournalEncoding, E]
@@ -3637,6 +3639,8 @@ pub fn retain_client_composed_keyed_producer(ClientModelReadScope, ClientCompile
 pub fn[E] retain_client_journal_point_fact(ClientJournalOriginalDataStamp, ClientJournalPhysicalReadTarget, Result[ClientJournalPhysicalRow?, E]) -> ClientJournalPointFact?
 
 pub fn[E] retain_client_journal_read_point(ClientJournalOriginalDataStamp, Int64, ClientJournalPhysicalReadTarget, Result[ClientJournalPhysicalRow?, E]) -> ClientJournalReadPoint?
+
+pub fn[Key, Value] retain_client_journal_selection(Key, ClientJournalOriginalDataStamp, Value) -> ClientJournalSelectedFact[Key, Value]
 
 pub fn retain_client_keyed_lookup_planned_request(ClientKeyedLookupInput, ClientKeyedRequest) -> Result[Unit, ClientKeyedRequestIssue]
 
@@ -5500,7 +5504,7 @@ pub(all) struct ClientJournalPhysicalInventory {
   body_bytes : Int64
 }
 
-#derive(Eq)
+#derive(Eq, Hash)
 pub(all) struct ClientJournalPhysicalKey {
   namespace_name : String
   key : String
@@ -5615,6 +5619,10 @@ pub(all) enum ClientJournalPointFactLookup {
   PointObserved(ClientJournalPhysicalRow?)
 }
 
+type ClientJournalPointSelection
+pub fn ClientJournalPointSelection::matches(Self, (ClientJournalPhysicalKey, ClientJournalPhysicalRow?) -> Bool, stamp? : ClientJournalOriginalDataStamp?) -> Bool
+pub fn ClientJournalPointSelection::retain(Self, ClientJournalPhysicalKey, ClientJournalPhysicalRow?) -> Unit
+
 pub enum ClientJournalReadOperation {
   Idle
   Entered
@@ -5647,6 +5655,10 @@ pub(all) enum ClientJournalRunRowPolicyValidation {
   ValidatePublication
   DeferPublicationWire
 }
+
+type ClientJournalSelectedFact[Key, Value]
+pub fn[Key, Value] ClientJournalSelectedFact::is_current(Self[Key, Value]) -> Bool
+pub fn[Key : Eq, Value] ClientJournalSelectedFact::read(Self[Key, Value], Key, ClientJournalOriginalDataStamp) -> Value?
 
 pub(all) enum ClientJournalSnapshotInvalidation {
   ReadFence

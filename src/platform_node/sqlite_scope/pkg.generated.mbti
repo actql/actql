@@ -2,7 +2,7 @@
 package "actql/actql/platform_node/sqlite_scope"
 
 // Values
-pub fn client_bind_node_sqlite_publication_points(SqliteDatabase, String, String) -> SqlitePointBindings
+pub fn client_bind_node_sqlite_record_points(SqliteDatabase, String, String, String) -> SqlitePointBindings
 
 pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Bool) -> (Bool, Bool, (() -> NodeSqliteLoanIdentity, Int32) -> Unit, () -> Unit) -> Unit
 
@@ -19,6 +19,21 @@ pub type SqliteDatabase
 
 #external
 pub type SqlitePointBindings
+
+pub(all) enum SqlitePointIssue {
+  PointHeaderInvalid
+  PointChanged
+  PointUnfunded
+}
+
+type SqliteRecordLoan
+pub fn SqliteRecordLoan::matches(Self, String, String, SqliteRecordPoint?) -> Bool
+pub fn SqliteRecordLoan::read(Self, String, String, Int64, (Int64) -> Bool) -> Result[SqliteRecordPoint?, SqlitePointIssue]
+
+pub(all) struct SqliteRecordPoint {
+  revision : Int64
+  body : Bytes
+}
 
 #external
 pub type SqliteTransaction

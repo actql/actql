@@ -12,7 +12,7 @@ pub fn client_prepare_node_values_sdk_payload(
   max_results : Int32,
   max_row_bytes : Int32,
   input_chunk_bytes : Int32,
-  read : ClientNodeSubmissionPhysicalRead,
+  read : ClientNodePublicationRead,
   current : () -> Bool,
   reserve : ((Int32, Int32, String, Array[String]) -> Int32?)?,
   retain_serializer : ((@publication.ResultDeliverySerializer) -> Bool)?,
@@ -26,7 +26,7 @@ pub fn client_prepare_node_values_sdk_payload(
     String,
     Array[Double],
   ),
-  @client_local_run.LocalSDKPayloadPreparationIssue[Int32],
+  @client_local_run.LocalSDKPayloadPreparationIssue[ClientNodePublicationIssue],
 ] {
   @client_local_run.prepare_local_node_values_sdk_payload_encoding(
     delivery,
@@ -40,15 +40,10 @@ pub fn client_prepare_node_values_sdk_payload(
     max_row_bytes,
     input_chunk_bytes,
     (namespace_name, key, extent) => {
-      client_node_submission_read_point(
-        read,
-        namespace_name,
-        key,
-        extent.to_int64(),
-      )
+      read.point(namespace_name, key, extent.to_int64())
     },
-    () => if current() { Ok(()) } else { Err(1) },
-    2,
+    () => if current() { Ok(()) } else { Err(PublisherChanged) },
+    PublisherChanged,
     reserve~,
     retain_serializer~,
   ).map(result => {
@@ -82,9 +77,12 @@ pub fn client_observe_node_values_sdk_payload_current(
   attempt_id : String,
   observed_at : String,
   max_results : Int32,
-  read : ClientNodeSubmissionPhysicalRead,
+  read : ClientNodePublicationRead,
   current : () -> Bool,
-) -> Result[Unit, @client_local_run.LocalSDKReadPayloadCodecIssue[Int32]] {
+) -> Result[
+  Unit,
+  @client_local_run.LocalSDKReadPayloadCodecIssue[ClientNodePublicationIssue],
+] {
   @client_local_run.validate_local_node_values_sdk_payload_current(
     delivery,
     payload,
@@ -96,15 +94,10 @@ pub fn client_observe_node_values_sdk_payload_current(
     observed_at,
     max_results,
     (namespace_name, key, extent) => {
-      client_node_submission_read_point(
-        read,
-        namespace_name,
-        key,
-        extent.to_int64(),
-      )
+      read.point(namespace_name, key, extent.to_int64())
     },
-    () => if current() { Ok(()) } else { Err(1) },
-    2,
+    () => if current() { Ok(()) } else { Err(PublisherChanged) },
+    PublisherChanged,
   )
 }
 
@@ -121,7 +114,7 @@ pub fn client_prepare_node_values_sdk_payload__js(
   js_arg_7 : Int32,
   js_arg_8 : Int32,
   js_arg_9 : Int32,
-  js_arg_10 : ClientNodeSubmissionPhysicalRead,
+  js_arg_10 : ClientNodePublicationRead,
   js_arg_11 : () -> Bool,
   js_arg_12 : ((Int32, Int32, String, FixedArray[String]) -> Int32?)?,
   js_arg_13 : ((@publication.ResultDeliverySerializer) -> Bool)?,
@@ -135,7 +128,7 @@ pub fn client_prepare_node_values_sdk_payload__js(
     String,
     FixedArray[Double],
   ),
-  @client_local_run.LocalSDKPayloadPreparationIssue[Int32],
+  @client_local_run.LocalSDKPayloadPreparationIssue[ClientNodePublicationIssue],
 ] {
   let js_boundary_export_result = client_prepare_node_values_sdk_payload(
     js_arg_0,

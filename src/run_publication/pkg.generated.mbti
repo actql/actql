@@ -1493,6 +1493,8 @@ pub fn seal_run_evidence_value(String, String, Int32, Int32, Int32) -> Result[Ru
 
 pub fn seal_typed_run_evidence_value(String, @canonical_json.CanonicalValue, Int32, Int32, Int32, (Int32) -> Bool) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
+pub fn select_committed_result_read(PublicationContract, PublicationContract, String, Array[PublicationContract]) -> Result[(CommittedResultRead, PublicationContract), DeliveryIssuanceIssue]
+
 pub fn source_effect_catalog_dependencies(RunEvidenceValue) -> Result[Array[(String, String)], CapturedEffectDependencyIssue]
 
 pub fn source_unit_metadata_construction_geometry(Array[RunEvidenceValue], Array[RunEvidenceValue], Array[Int32], PublicationContract, Int32, Int32, Int32, include_union? : Bool) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], AcquisitionRelationIssue]

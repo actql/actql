@@ -7,10 +7,10 @@ pub fn client_read_journal_saved_run_original(
   authority_scope_cid : String,
   definition_cid : String,
   selected_policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
-  physical_read : ClientNodeSubmissionPhysicalRead,
+  physical_read : ClientNodePublicationRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
-  fund_task_materials : (Double, Double) -> Bool,
+  fund_task_materials : (Int64) -> Bool,
   fund_nested : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Result[
@@ -18,8 +18,7 @@ pub fn client_read_journal_saved_run_original(
     @publication_host.ClientLocalSavedRunOriginal,
     @publication_host.ClientSavedSubmissionSnapshot,
     @publication.PublicationContract,
-    Double,
-    Double,
+    Int64,
   ),
   Int32,
 ] {
@@ -33,12 +32,15 @@ pub fn client_read_journal_saved_run_original(
       is Some(extent) else {
       return Err(2)
     }
-    match
-      client_node_submission_read_point(
-        physical_read, namespace_name, key, extent,
-      ) {
+    match physical_read.point(namespace_name, key, extent) {
       Ok(None) if namespace_name == "client_run_reference_index" => Err(3)
-      result => result
+      Ok(row) => Ok(row)
+      Err(ReadRefused(PointHeaderInvalid)) =>
+        node_saved_read_error("LocalSqliteRecordHeaderUnavailable")
+      Err(ReadRefused(PointChanged)) =>
+        node_saved_read_error("LocalSqliteRecordChanged")
+      Err(ReadRefused(PointUnfunded)) => node_saved_capacity_error()
+      Err(PublisherChanged | WriteRefused) => Err(2)
     }
   }
   let original = @publication_host.read_client_saved_run_reference_for_original(
@@ -69,10 +71,7 @@ pub fn client_read_journal_saved_run_original(
       client_fund_node_submitted_journal_decode(stage, fund_submission)
     }),
     fund_task_read=Some(peak => {
-      let extent = @publication_host.client_journal_physical_split_word64(
-        peak.reinterpret_as_uint64(),
-      )
-      if fund_task_materials(extent.low.to_double(), extent.high.to_double()) {
+      if fund_task_materials(peak) {
         Ok(())
       } else {
         Err(2)
@@ -83,18 +82,17 @@ pub fn client_read_journal_saved_run_original(
   original.map(saved => {
     let (snapshot, _, _) = saved.originals()
     let (row, run) = saved.run()
-    let revision = @publication_host.client_journal_physical_split_word64(
-      row.revision.reinterpret_as_uint64(),
-    )
-    (
-      saved,
-      snapshot,
-      run.definition,
-      revision.low.to_double(),
-      revision.high.to_double(),
-    )
+    (saved, snapshot, run.definition, row.revision)
   })
 }
+
+///|
+extern "js" fn node_saved_read_error(
+  code : String,
+) -> ClientNodeSubmissionPhysicalRowReply = "(code) => { throw new Error(code); }"
+
+///|
+extern "js" fn node_saved_capacity_error() -> ClientNodeSubmissionPhysicalRowReply = "() => { throw new RangeError('DeliveryStorageReadCapacityExceeded'); }"
 
 ///|
 /// The Common selector classified this admitted original in the same Read.

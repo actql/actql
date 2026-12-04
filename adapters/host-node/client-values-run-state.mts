@@ -1,5 +1,4 @@
 import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
-import {bindDeliveryStorageRead} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
 import {borrowNodeValuesSettledStop, type NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
@@ -20,13 +19,11 @@ type SavedStatusSource = Readonly<{
   refusal<T>(cause: unknown, cancelled: () => T, denied: () => T, changed: () => T, failed: () => T): T;
   claim(): ReturnType<typeof borrowNodeValuesSettledStop> | undefined;
   read(rows: Rows, stamp: DataStamp | undefined, sameStamp: (before: DataStamp, after: DataStamp) => boolean): object;
-  pointReader(rows: Rows): (namespace: string, key: string, low: number, high: number,
-    present: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
-    missing: SynchronousRuntimeData) => SynchronousRuntimeData;
   observe(snapshot: object, at: bigint): Promise<AvailableObservation>;
   current(evidence: RunStateObservation): void;
   stage(evidence: RunStateObservation, write: () => void): void;
   rollback(): void;
+  fundBody: Funding['body'];
   fundDecode: Funding['run'];
   fundEncode: Funding['nested'];
 }>;
@@ -98,13 +95,6 @@ export function bindNodeValuesRunState(moon: unknown,
         savedStamp = stamp;
         return selected.snapshot;
       },
-      pointReader: rows => {
-        const read = bindDeliveryStorageRead(rows, fund.body);
-        return (namespace, key, low, high, present, missing) => {
-          const row = read(namespace, key, [low, high]);
-          return row === undefined ? missing : present(row.key, ...row.revision, row.body);
-        };
-      },
       observe: async (snapshot, at) => {
         if (saved?.snapshot !== snapshot) throw fail('RunStateObservationUnavailable');
         const {original} = saved;
@@ -133,6 +123,7 @@ export function bindNodeValuesRunState(moon: unknown,
         issued = false;
         settle(false);
       },
+      fundBody: fund.body,
       fundDecode: fund.run,
       fundEncode: fund.nested,
     }, fundStatus, release, readOnly === true);

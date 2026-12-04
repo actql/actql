@@ -19,9 +19,10 @@ priv struct NativeCommittedResultSelection {
 
 ///|
 struct NativeCommittedResultFact {
-  selection : NativeCommittedResultSelection
-  stamp : @run_host.ClientJournalOriginalDataStamp
-  result : NativeCommittedResult
+  original : @run_host.ClientJournalSelectedFact[
+    NativeCommittedResultSelection,
+    NativeCommittedResult,
+  ]
 }
 
 ///|
@@ -40,7 +41,7 @@ pub fn Store::uses_stamped_publication_reads(self : Store) -> Bool {
 pub fn NativeCommittedResultFact::retained_generation_current(
   self : NativeCommittedResultFact,
 ) -> Bool {
-  self.stamp.same_original_data(self.stamp)
+  self.original.is_current()
 }
 
 ///|
@@ -126,9 +127,8 @@ fn Store::observe_committed_result_on_snapshot(
   }
   if stamp is Some(stamp) &&
     prior is Some(fact) &&
-    selection == fact.selection &&
-    fact.stamp.same_original_data(stamp) {
-    return Ok((Some(fact.result), prior))
+    fact.original.read(selection, stamp) is Some(result) {
+    return Ok((Some(result), prior))
   }
   // The counter represents the real body path, including a physical refusal.
   native_publication_result_timing_count(43)
@@ -143,7 +143,12 @@ fn Store::observe_committed_result_on_snapshot(
   )
   observed.map(result => {
     let fact = match (stamp, result) {
-      (Some(stamp), Some(result)) => Some({ selection, stamp, result, })
+      (Some(stamp), Some(result)) =>
+        Some({
+          original: @run_host.retain_client_journal_selection(
+            selection, stamp, result,
+          ),
+        })
       _ => None
     }
     (result, fact)
