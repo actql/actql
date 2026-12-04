@@ -106,26 +106,11 @@ struct NativeCredentialResourceService {
 }
 
 ///|
-fn valid_origin(value : String) -> Bool {
-  if !value.has_prefix("https://") ||
-    value.length() <= 8 ||
-    value.length() > 2048 ||
-    value.contains("\u{0}") ||
-    value.contains("?") ||
-    value.contains("#") ||
-    value.contains("@") {
-    return false
-  }
-  let authority = value.unsafe_substring(start=8, end=value.length())
-  !authority.is_empty() && !authority.contains("/") && !authority.contains(" ")
-}
-
-///|
 fn valid_operation(value : NativeCredentialOperation) -> Bool {
   value.max_request_bytes >= 0 &&
   value.max_request_bytes <= 65536 &&
   (value.verb != @http.Get || value.max_request_bytes == 0) &&
-  valid_origin(value.resource_origin) &&
+  @credential.valid_origin(value.resource_origin) &&
   !value.operation.is_empty() &&
   value.operation.length() <= 512 &&
   value.path.has_prefix("/") &&

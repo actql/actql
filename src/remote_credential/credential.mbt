@@ -137,11 +137,22 @@ fn bounded_text(value : String, maximum : Int32) -> Bool {
 }
 
 ///|
-fn valid_origin(value : String) -> Bool {
-  bounded_text(value, 2048) &&
+/// A credential targets an HTTPS authority. The operation supplies its path.
+pub fn valid_origin(value : String) -> Bool {
+  value.length() > 8 &&
+  value.length() <= 2048 &&
   value.has_prefix("https://") &&
-  !value.contains("#") &&
-  !value.contains("?")
+  value
+  .clamped_view(start=8)
+  .iter()
+  .all(character => {
+    character != '/' &&
+    character != '@' &&
+    character != '#' &&
+    character != '?' &&
+    character != '\u{0}' &&
+    !character.is_whitespace()
+  })
 }
 
 ///|
