@@ -2,7 +2,8 @@
 import {authorizeRunStateRequest, inspectAuthorizedRunState} from
   '../host-common/run-state-access.mjs';
 import {observeOriginalClientRequestJournalCustody, type openClientRequestJournal} from './client-request-journal.mjs';
-import {validRunState, type WireRunRef, type WireRunState} from '../../packages/client-wire/index.mjs';
+import {validRunState} from '../../packages/client-wire/index.mjs';
+import type {WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
 import type {RunStateRequest, RunStateService} from '../host-common/run-state-access.mjs';
 
 type Journal = Pick<ReturnType<typeof openClientRequestJournal>, 'lookupRunDefinition' | 'publishRunState'>;
