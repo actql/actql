@@ -27,6 +27,12 @@ priv struct SqliteRecordPoints {
 }
 
 ///|
+priv struct SqliteRecordPoint {
+  revision : Int64
+  body : Bytes
+}
+
+///|
 fn SqliteRecordPoints::read(
   self : Self,
   loan : () -> NodeSqliteLoanIdentity,
@@ -34,7 +40,7 @@ fn SqliteRecordPoints::read(
   key : String,
   max_body_bytes : Int64,
   fund : (Double, Double) -> Bool,
-) -> Result[(Int64, Bytes)?, SqlitePointIssue] {
+) -> Result[SqliteRecordPoint?, SqlitePointIssue] {
   ignore(loan())
   let header = sqlite_point_header(self.header, namespace_name, key)
   if sqlite_row_missing(header) {
@@ -64,7 +70,7 @@ fn SqliteRecordPoints::read(
   guard !sqlite_row_missing(row) else { return Err(PointChanged) }
   let body = sqlite_body_value(row)
   guard sqlite_value_is_bytes(body) else { return Err(PointChanged) }
-  Ok(Some((revision, sqlite_bytes_value(body))))
+  Ok(Some({ revision, body: sqlite_bytes_value(body), }))
 }
 
 ///|
@@ -103,7 +109,7 @@ pub fn client_bind_node_sqlite_publication_points(
           }
           missing
         }
-        Ok(Some((revision, body))) => {
+        Ok(Some({ revision, body, })) => {
           if retain {
             sqlite_retain_record(observer, namespace_name, key, revision, body)
           }
