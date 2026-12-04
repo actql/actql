@@ -101,6 +101,8 @@ type SelectedPublication = Readonly<{publication: SavedReadSelection; journal?: 
 declare const retainedPublication: unique symbol;
 type RetainedPublication = Readonly<{[retainedPublication]: true}>;
 type ReadConfirmedManifest = (visit: (rows: ReadRows) => boolean) => boolean;
+type ObserveManifestWrite = (visit: (rows: WriteRows) => void,
+  observe: (outcome: NodeSqliteWriteOutcome, returnOriginal: () => void) => void) => void;
 type PublisherFacts = Readonly<{
   stage: string; namespaceId: string; authorityScopeCid: string; runDefinitionCid: string;
   requestCid: string; indexCid?: string;
@@ -147,13 +149,13 @@ function capturedContract(value: unknown): ReturnType<FullPublicationControl['in
 type Runtime = Readonly<{
   clientNodePublicationWriteError(issue: unknown): unknown;
   clientSelectNodeStoredPublicationObservation(journal: ReturnType<typeof bindScopedNodeValuesJournal>,
-    result: string | undefined, unscoped: boolean, current: () => boolean,
+    result: string | undefined, unscoped: boolean, saved: boolean, current: () => boolean,
     denied: () => RunObservationRefusal, changed: () => RunObservationRefusal): unknown;
   clientWithNodeStoredPublicationCurrent(selected: RetainedPublication,
     borrow: (visit: (loan: NodeSqliteRecordLoan, use: (current: () => void) => void) => void) => void): unknown;
   clientConsumeNodeManifestRead(selected: RetainedPublication, name: string, grantCid: string, wire: string,
     attemptId: string, maximumUses: number, fund: SavedFunding['body'],
-    write: (visit: (rows: WriteRows) => void) => void, read: ReadConfirmedManifest): unknown;
+    write: ObserveManifestWrite, read: ReadConfirmedManifest): unknown;
   clientConfirmNodeManifestRead(selected: RetainedPublication, read: ReadConfirmedManifest): unknown;
   clientWriteNodePublicationClock(loan: NodeSqliteRecordLoan, writer: NodeSqliteRecordWriteLoan,
     clock: string, now: () => string, fund: (bytes: bigint) => boolean, current: () => void): unknown;
@@ -389,7 +391,7 @@ export function bindNodeValuesPublicationInstallation(
     const authorityInScope = purpose.kind === 'saved' ? savedAuthorityInScope : purpose.authorityInScope;
     const physical = authorityInScope === undefined ? database.observePhysical() : undefined;
     const original = runtime.clientSelectNodeStoredPublicationObservation(scopedJournal, requiredResult,
-      authorityInScope === undefined, () => authorizedCurrent() === true && (authorityInScope === undefined
+      authorityInScope === undefined, purpose.kind === 'saved', () => authorizedCurrent() === true && (authorityInScope === undefined
         ? database.observePhysical() === physical && observeAuthority() === authority
         : authorityInScope() === authority),
       () => new RunObservationRefusal('denied'), () => new RunObservationRefusal('changed'));
@@ -429,6 +431,12 @@ export function bindNodeValuesPublicationInstallation(
       writeCurrent<Result extends SynchronousRuntimeData>(use: (rows: WriteRows, assert: () => void) => Result): Result {
         return withLoan<WriteRows, Result>(body => withScopedPublication(() => database.store.write(body)), use);
       },
+      observeWrite: ((visit, observe) => {
+        withLoan<WriteRows, void>(body => {
+          const outcome = database.store.withTransactionCurrent(() => database.store.writeObserved(body));
+          observe(outcome, () => { database.observePhysical(); });
+        }, visit);
+      }) satisfies ObserveManifestWrite,
     };
   }
   const liveDeliveries = new WeakSet<OriginalDelivery>();
@@ -731,7 +739,7 @@ export function bindNodeValuesPublicationInstallation(
     },
     readResultDescriptionOriginals(ref: RunReference, authorizedCurrent: () => boolean, fund: SavedFunding,
       operation: Readonly<{resultName: string; maxResults: number; control: PublicationControl}>) {
-      const {stored, selected, withCurrent, readCurrent, writeCurrent} = observeStoredPublication(ref, authorizedCurrent, fund,
+      const {stored, selected, withCurrent, readCurrent, writeCurrent, observeWrite} = observeStoredPublication(ref, authorizedCurrent, fund,
         (owner, view, _index, read, current) => operation.control.inspectNodeValuesResultDescriptionOriginals(checked(
           runtime.clientReadNodeValuesResultDescriptionOriginals(owner, view, operation.resultName, operation.maxResults,
             read, current))), operation.resultName);
@@ -746,7 +754,7 @@ export function bindNodeValuesPublicationInstallation(
             throw Object.assign(new Error('ResultDescriptionUnavailable'), {code: 'ResultDescriptionUnavailable'});
           }
           const result = runtime.clientConsumeNodeManifestRead(selected, grant.name, grant.identity, grant.wire,
-            attemptId, maximumUses, fund.body, writeCurrent, readCurrent);
+            attemptId, maximumUses, fund.body, observeWrite, readCurrent);
           if (runtimeIsError(result)) throw runtimeField(result, 0);
           return undefined;
         },

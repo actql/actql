@@ -326,19 +326,6 @@ function emptyDeliveryRecord(state: RecordData['state'], observedAt: string): Re
     possibleUnconfirmedMaxBytes: undefined, deliveredSha256: undefined, receipt: undefined, failureCid: undefined};
 }
 
-function resultDeliveryRuntime() {
-  return import(new URL(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-    import.meta.url).href);
-}
-
-export async function resultAccessClock() {
-  const runtime = await resultDeliveryRuntime();
-  return runtime.clientBindResultAccessClock as
-    (initial: string, notBefore: (first: string, second: string) => boolean) =>
-      (at: string, offeredAt?: string) => boolean;
-}
-
 export async function deliverPublishedResult(
   options: DeliveryOptions, resolvedPublication?: SelectedPublication, workspace?: Workspace,
 ) {
@@ -387,7 +374,9 @@ export async function deliverPublishedResult(
   const authorizationFacts = () => ({index, manifest, grant, resultName, format, attemptId});
   const authorizeAt = async (observedAt: string, stage: AuthorityStage) =>
     await authorize(Object.freeze({...authorizationFacts(), observedAt, sinkCallbackCount, ...stage})) === true;
-  const drive = (await resultDeliveryRuntime()).clientDriveResultDelivery as ResultDeliveryDriver;
+  const drive = (await import(new URL(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+    import.meta.url).href)).clientDriveResultDelivery as ResultDeliveryDriver;
   return physicalRowReply(drive({
     async resolve() {
       signal?.throwIfAborted();

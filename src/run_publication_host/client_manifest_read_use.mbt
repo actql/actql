@@ -16,6 +16,44 @@ struct ClientManifestReadUse {
 }
 
 ///|
+// The existing wire escapes isolated UTF-16 units, while its attempt key
+// hashes the UTF-8 replacement scalar. A valid pair is copied intact.
+fn manifest_unpaired_attempt(value : String) -> (String, String) {
+  let quoted = StringBuilder()
+  let digest_input = StringBuilder()
+  quoted.write_char('"')
+  fn append_piece(piece : StringView) {
+    if !piece.is_empty() {
+      let escaped = Json::string(piece.to_owned()).stringify()
+      quoted.write_view(escaped.exact_view(start=1, end=escaped.length() - 1))
+      digest_input.write_view(piece)
+    }
+  }
+  let mut start = 0
+  for index = 0; index < value.length(); {
+    let unit = value.code_unit_at(index)
+    if unit.is_leading_surrogate() &&
+      index + 1 < value.length() &&
+      value.code_unit_at(index + 1).is_trailing_surrogate() {
+      continue index + 2
+    }
+    if unit.is_leading_surrogate() || unit.is_trailing_surrogate() {
+      append_piece(value.clamped_view(start~, end=index))
+      let code = unit.to_int()
+      quoted.write_string(
+        "\\u" + (code >> 8).to_byte().to_hex() + code.to_byte().to_hex(),
+      )
+      digest_input.write_char('\u{fffd}')
+      start = index + 1
+    }
+    continue index + 1
+  }
+  append_piece(value.clamped_view(start~))
+  quoted.write_char('"')
+  (quoted.to_string(), @sha.hex(@utf8.encode(digest_input.to_string())))
+}
+
+///|
 /// Select the existing use record and fund both bodies before encoding them.
 pub fn prepare_client_manifest_read_use(
   name : String,
@@ -23,8 +61,6 @@ pub fn prepare_client_manifest_read_use(
   grant_wire : String,
   attempt_id : String,
   maximum_uses : Int64,
-  quote : (String) -> String,
-  utf8_extent : (String) -> Int64,
   fund : (Int64) -> Bool,
 ) -> Result[ClientManifestReadUse, ClientManifestReadIssue] {
   guard name == "manifest_read_grant" &&
@@ -36,15 +72,27 @@ pub fn prepare_client_manifest_read_use(
     return Err(InvalidManifestReadAttempt)
   }
   let prefix = cid + "/"
-  let digest = @sha.hex(@utf8.encode(attempt_id))
+  let (quoted, digest) = match @sha.text_hex(attempt_id) {
+    Ok(digest) => (Json::string(attempt_id).stringify(), digest)
+    Err(_) => manifest_unpaired_attempt(attempt_id)
+  }
   let wire = "{\"manifestReadGrantCid\":\"" +
     cid +
     "\",\"attemptId\":" +
-    quote(attempt_id) +
+    quoted +
     "}"
-  guard fund(utf8_extent(wire) + utf8_extent(grant_wire)) else {
-    return Err(ManifestReadUnfunded)
+  guard @scalar.admit_utf8_length64(wire, 3L * wire.length().to_int64())
+    is Ok(wire_bytes) else {
+    return Err(InvalidManifestReadAttempt)
   }
+  guard @scalar.admit_utf8_length64(
+      grant_wire,
+      3L * grant_wire.length().to_int64(),
+    )
+    is Ok(grant_bytes) else {
+    return Err(InvalidManifestReadGrant)
+  }
+  guard fund(wire_bytes + grant_bytes) else { return Err(ManifestReadUnfunded) }
   let exact : FixedArray[ClientJournalPhysicalExactRow] = [
     {
       namespace_name: "publication_contract",

@@ -148,13 +148,6 @@ function emptyDeliveryRecord(state, observedAt) {
     return { state, confirmedByteCount: 0, exposure: 'exact', observedAt, cleanupOwnerCids: [],
         possibleUnconfirmedMaxBytes: undefined, deliveredSha256: undefined, receipt: undefined, failureCid: undefined };
 }
-function resultDeliveryRuntime() {
-    return import(new URL('./dist/client_values_host_abi.js', import.meta.url).href);
-}
-export async function resultAccessClock() {
-    const runtime = await resultDeliveryRuntime();
-    return runtime.clientBindResultAccessClock;
-}
 export async function deliverPublishedResult(options, resolvedPublication, workspace) {
     validateRequest(options);
     validateStore(options.store);
@@ -198,7 +191,7 @@ export async function deliverPublishedResult(options, resolvedPublication, works
     let digest;
     const authorizationFacts = () => ({ index, manifest, grant, resultName, format, attemptId });
     const authorizeAt = async (observedAt, stage) => await authorize(Object.freeze({ ...authorizationFacts(), observedAt, sinkCallbackCount, ...stage })) === true;
-    const drive = (await resultDeliveryRuntime()).clientDriveResultDelivery;
+    const drive = (await import(new URL('./dist/client_values_host_abi.js', import.meta.url).href)).clientDriveResultDelivery;
     return physicalRowReply(drive({
         async resolve() {
             signal?.throwIfAborted();

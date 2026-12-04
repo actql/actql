@@ -110,3 +110,55 @@ test "delivery lookup reads the same revision-zero attempt pointer once" {
     )
   }
 }
+
+///|
+test "Manifest use retains the original JSON and UTF-8 attempt key" {
+  let cid = "sha256:" + "c".repeat(64)
+  let grant = "{\"purpose\":\"é\"}"
+  let regular = "a\"\\\n\u{b}/é🙂"
+  let unpaired = String::from_array([
+    '\\',
+    (0xD800).unsafe_to_char(),
+    '"',
+    'x',
+    (0xDC00).unsafe_to_char(),
+    '🙂',
+  ])
+  let regular_quote =
+    #|"a\"\\\n\u000b/é🙂"
+  let unpaired_quote =
+    #|"\\\ud800\"x\udc00🙂"
+  for
+    (attempt, quote, key_source) in [
+      (regular, regular_quote, regular),
+      (unpaired, unpaired_quote, "\\\u{fffd}\"x\u{fffd}🙂"),
+    ] {
+    let expected = "{\"manifestReadGrantCid\":\"" +
+      cid +
+      "\",\"attemptId\":" +
+      quote +
+      "}"
+    let mut funded = 0L
+    let plan = prepare_client_manifest_read_use(
+      "manifest_read_grant",
+      cid,
+      grant,
+      attempt,
+      1L,
+      bytes => {
+        funded = bytes
+        true
+      },
+    ).unwrap()
+    assert_eq(
+      funded,
+      (@utf8.encode(expected).length() + @utf8.encode(grant).length()).to_int64(),
+    )
+    assert_eq(plan.exact[0].row.body, @utf8.encode(grant))
+    assert_eq(plan.exact[1].row.body, @utf8.encode(expected))
+    assert_eq(
+      plan.exact[1].row.key,
+      cid + "/" + @sha.hex(@utf8.encode(key_source)),
+    )
+  }
+}

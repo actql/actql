@@ -1844,8 +1844,6 @@ pub fn client_requested_effect_stop_intent_cid(ClientRequestedEffectStop) -> Str
 
 pub fn client_requested_effect_stop_lifetime(ClientRequestedEffectStop) -> Result[(String, String), ClientRequestedEffectStopIssue]
 
-pub fn client_result_access_clock(String, (String, String) -> Bool) -> (String, String?) -> Bool
-
 pub fn client_result_delivery_receipt_file(Array[String], Int32) -> Result[String, ClientResultDeliveryReceiptIssue]
 
 pub fn client_result_plan_cid(ClientResultPlanIdentity) -> String
@@ -3128,7 +3126,7 @@ pub fn prepare_client_local_node_values_ready_write(ClientLocalNodeValuesSubmiss
 
 pub fn[E] prepare_client_local_node_values_start_step(ClientLocalNodeValuesPendingStart, ClientRequestIdentity, Bool, ClientLocalNodeValuesPublicationBinding, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, dispatch? : ClientLocalNodeValuesObservedStartStep?) -> Result[ClientLocalNodeValuesStartStep, ClientLocalNodeValuesStartIssue[E]]
 
-pub fn prepare_client_manifest_read_use(String, String, String, String, Int64, (String) -> String, (String) -> Int64, (Int64) -> Bool) -> Result[ClientManifestReadUse, ClientManifestReadIssue]
+pub fn prepare_client_manifest_read_use(String, String, String, String, Int64, (Int64) -> Bool) -> Result[ClientManifestReadUse, ClientManifestReadIssue]
 
 pub fn prepare_client_model_provider_originals(String, String, String, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String, String), @check_environment.ModelTaskIssue]
 

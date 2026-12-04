@@ -51,7 +51,7 @@ struct ClientNodeStoredPublicationObservation {
   journal_points : @publication_host.ClientJournalPointSelection?
   publication_points : @publication_host.ClientJournalPointSelection
   recheck_unscoped : Bool
-  disclose_result : Bool
+  recheck_on_return : Bool
   current : () -> Bool
   denied : () -> @node_journal.HostError
   changed : () -> @node_journal.HostError
@@ -64,6 +64,7 @@ pub fn client_select_node_stored_publication_observation(
   journal : @node_journal.Journal,
   required_result : String?,
   unscoped : Bool,
+  saved : Bool,
   current : () -> Bool,
   denied : () -> @node_journal.HostError,
   changed : () -> @node_journal.HostError,
@@ -81,7 +82,7 @@ pub fn client_select_node_stored_publication_observation(
     journal_points,
     publication_points,
     recheck_unscoped: unscoped,
-    disclose_result: required_result is Some(_),
+    recheck_on_return: saved || unscoped,
     current,
     denied,
     changed,
@@ -117,7 +118,7 @@ pub fn client_with_node_stored_publication_current(
         @node_journal.abort_write((selected.changed)())
       }
       consume(() => selected.assert_current())
-      if selected.disclose_result || selected.recheck_unscoped {
+      if selected.recheck_on_return {
         selected.assert_current()
       }
     })
