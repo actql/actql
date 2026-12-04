@@ -83,6 +83,12 @@ extern "js" fn delivery_reply(
 extern "js" fn delivery_internal_error(message : String) -> JsDeliveryValue = "(message) => new Error(message)"
 
 ///|
+extern "js" fn delivery_attempt_error(
+  failure : (String) -> JsDeliveryValue,
+  cause : JsDeliveryValue,
+) -> JsDeliveryValue = "(failure, cause) => failure('InvalidResultDeliveryAttemptState', cause)"
+
+///|
 async fn[T] delivery_reply_from_async(
   action : async () -> T,
   failure : (String) -> JsDeliveryValue,
@@ -105,6 +111,12 @@ fn delivery_failure_value(
     @publication.DeliveryGrantExpired => failure("ResultDeliveryGrantExpired")
     @publication.DeliveryByteLimit => failure("ResultDeliveryByteLimit")
     @publication.DeliveryInvalidDigest => failure("InvalidResultDeliveryDigest")
+    @publication.DeliveryInvalidAttempt =>
+      failure("InvalidResultDeliveryAttemptState")
+    @publication.DeliveryAttemptReissueFailed(error) =>
+      delivery_attempt_error(failure, delivery_failure_value(error, failure))
+    @publication.DeliveryRecordChildPending =>
+      failure("ResultDeliveryDurabilityPending")
     @publication.DeliveryUnresolvedAttempt =>
       failure("ResultDeliveryAttemptUnresolved")
     @publication.DeliveryTerminalAttempt =>

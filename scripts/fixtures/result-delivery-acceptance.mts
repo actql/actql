@@ -393,26 +393,28 @@ export const deliveryAcceptanceCases: {
   },
   async 'a rejected cleanup flight releases its guard for a later retry'(api, control) {
     const original = new Error('initial streaming append failed');
-    let appends = 0, rejectAction = true;
-    const f = fixture(api, {...control,
-      deliveryRecordRetryAction(...arguments_) {
-        if (rejectAction) return 'invalid_action' as ReturnType<ResultDeliveryControl['deliveryRecordRetryAction']>;
-        return control.deliveryRecordRetryAction(...arguments_);
-      },
-    }, {beforeAppend() { if (++appends === 1) throw original; }});
+    const observeFailure = new Error('cleanup handle could not be observed');
+    const interruptedAppend = Object.defineProperty(new Error('retry append failed'), 'cleanupHandle', {
+      get() { throw observeFailure; },
+    });
+    let appends = 0;
+    const f = fixture(api, control, {beforeAppend() {
+      appends++;
+      if (appends === 1) throw original;
+      if (appends === 2) throw interruptedAppend;
+    }});
     let failure!: DeliveryFailure;
     await assert.rejects(f.deliver(), error => { failure = deliveryFailure(error); return true; });
     const first = failure.cleanupHandle.retry();
     assert.equal(failure.cleanupHandle.retry(), first);
-    await assert.rejects(first, {code: 'InvalidResultDeliveryRecordRetry'});
+    await assert.rejects(first, error => error === observeFailure);
     assert.equal(failure.cleanupPending, true);
     assert.deepEqual(failure.cleanupErrors, [original]);
-    assert.equal(appends, 1);
-    rejectAction = false;
+    assert.equal(appends, 2);
     const resumed = failure.cleanupHandle.retry();
     assert.notEqual(resumed, first);
     assert.equal((await resumed).pending, false);
-    assert.equal(appends, 3);
+    assert.equal(appends, 4);
     assert.equal(failure.cause, original);
     assert.equal(f.state.readers, 0);
     assert.deepEqual(f.state.chunks, []);
