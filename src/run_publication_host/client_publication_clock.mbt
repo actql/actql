@@ -5,6 +5,7 @@ struct ClientPublicationClockSample {
 
 ///|
 pub(all) enum ClientPublicationClockChange {
+  MalformedClock
   ClockRegression
   RetainClock
   WriteClock(ClientJournalPhysicalMutation)
@@ -25,9 +26,10 @@ pub fn admit_client_publication_clock_sample(
 pub fn ClientPublicationClockSample::change(
   self : Self,
   key : String,
-  prior : (Int64, String)?,
+  prior : (Int64, Bytes)?,
 ) -> ClientPublicationClockChange {
-  if prior is Some((_, earlier)) {
+  if prior is Some((_, body)) {
+    let earlier = @utf8.decode(body) catch { _ => return MalformedClock }
     if !@publication.trusted_clock_not_before(Some(earlier), self.observed_at) {
       return ClockRegression
     }

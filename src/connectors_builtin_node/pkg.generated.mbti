@@ -8143,6 +8143,7 @@ type ClientNodePublicationRead
 pub enum ClientNodePublicationWriteIssue {
   OriginalChanged
   IndexConflict
+  MalformedClock
   ClockRegression
   ClockReadRefused(@sqlite_scope.SqlitePointIssue)
   RecordWriteRefused

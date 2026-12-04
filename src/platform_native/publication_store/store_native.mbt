@@ -2899,18 +2899,14 @@ fn Store::observe_trusted_clock_in_scope(
   for retry = 0; retry < 16; retry = retry + 1 {
     let current = match
       self.database.read("trusted_clock", clock_contract_cid) {
-      Ok(value) => {
-        let previous = @utf8.decode(value.body) catch {
-          _ => return Err(StateCollision)
-        }
-        Some((value.revision, previous))
-      }
+      Ok(value) => Some((value.revision, value.body))
       Err(@sqlite.NotFound) => None
       Err(issue) => return Err(Database(issue))
     }
     let change = match sample.change(clock_contract_cid, current) {
       @run_host.RetainClock => return Ok(observed_at)
       @run_host.WriteClock(change) => change
+      @run_host.MalformedClock => return Err(StateCollision)
       @run_host.ClockRegression => return Err(ClockRegression)
     }
     let written = match change.expected_revision {

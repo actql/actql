@@ -230,9 +230,17 @@ test('non-synchronous current and body returns refuse COMMIT without invoking th
     rows.compareExchange(target, 0n, successor);
     return thenable as {then?: never};
   }), /LocalSqliteStoreBodyMustBeSynchronous/);
+  const staged = {...target, key: 'observed-thenable'};
+  let stagedRevision: bigint | undefined;
+  store.writeObserved(rows => {
+    stagedRevision = rows.insert(staged, wire);
+    return thenable as undefined;
+  });
+  assert.equal(stagedRevision, 0n);
   assert.equal(thenReads, 0);
   assert.equal(database.isTransaction, false);
   assert(store.read(rows => rows.matchExact([{key: target, revision: 0n, body: wire}])));
+  assert.equal(store.read(rows => rows.observe({kind: 'key', key: staged})), undefined);
 });
 
 test('a lost COMMIT reply leaves one committed write for a fresh exact observation', t => {

@@ -14,6 +14,7 @@ pub type NodePublicationCommitReply
 pub enum ClientNodePublicationWriteIssue {
   OriginalChanged
   IndexConflict
+  MalformedClock
   ClockRegression
   ClockReadRefused(@node_sqlite.SqlitePointIssue)
   RecordWriteRefused
@@ -30,6 +31,12 @@ struct NodeCommittedPublication {
   identity : String
   contract : Bytes
   payloads : FixedArray[NodePublicationSeal]
+}
+
+///|
+priv struct NodePublicationReservation {
+  bytes : Int64
+  objects : Int64
 }
 
 ///|
@@ -60,10 +67,16 @@ fn NodeCommittedPublication::verify_payloads(
   }
   for payload in self.payloads {
     if !payload.with_point((namespace_name, key, revision, body, size) => {
-        node_observe_publication_reservation(rows, namespace_name, key, (
-          bytes,
-          objects,
-        ) => bytes == size && objects == 1L) &&
+        let reservation = node_read_publication_reservation(
+          rows,
+          namespace_name,
+          key,
+          None,
+          (bytes, objects) => Some({ bytes, objects, }),
+        )
+        reservation is Some({ bytes, objects, }) &&
+        bytes == size &&
+        objects == 1L &&
         loan.matches(namespace_name, key, Some({ revision, body, }))
       }) {
       return Err(OriginalChanged)
@@ -318,15 +331,16 @@ extern "js" fn NodePublicationSeal::with_point(
 extern "js" fn NodePublicationSeal::require_current(self : Self) -> Unit = "(payload) => { payload.physical.assertCurrent(); }"
 
 ///|
-extern "js" fn node_observe_publication_reservation(
+extern "js" fn node_read_publication_reservation(
   rows : @node_journal.ReadRows,
   namespace_name : String,
   key : String,
-  accept : (Int64, Int64) -> Bool,
-) -> Bool =
-  #|(rows, namespace, key, accept) => {
+  absent : NodePublicationReservation?,
+  present : (Int64, Int64) -> NodePublicationReservation?,
+) -> NodePublicationReservation? =
+  #|(rows, namespace, key, absent, present) => {
   #|  const reservation = rows.reservation({namespace, key});
-  #|  return reservation === undefined ? false : accept(reservation.bytes, reservation.objects);
+  #|  return reservation === undefined ? absent : present(reservation.bytes, reservation.objects);
   #|}
 
 ///|
@@ -347,6 +361,8 @@ pub fn client_node_publication_write_error(
     OriginalChanged =>
       node_publication_coded_error("PublicationStoreOriginalChanged")
     IndexConflict => node_publication_coded_error("PublicationIndexConflict")
+    MalformedClock =>
+      node_publication_coded_error("ERR_ENCODING_INVALID_ENCODED_DATA")
     ClockRegression => node_publication_coded_error("InvalidResultAccessClock")
     ClockReadRefused(@node_sqlite.PointHeaderInvalid) =>
       node_publication_plain_error("LocalSqliteRecordHeaderUnavailable")

@@ -58,9 +58,7 @@ pub fn client_write_node_publication_clock(
     Err(issue) => return Err(ClockReadRefused(issue))
   }
   let observed = now()
-  let prior = row.map(row => {
-    (row.revision, node_decode_publication_clock(row.body))
-  })
+  let prior = row.map(row => (row.revision, row.body))
   guard @publication_host.admit_client_publication_clock_sample(observed)
     is Some(sample) else {
     return Err(ClockRegression)
@@ -68,6 +66,7 @@ pub fn client_write_node_publication_clock(
   let change = match sample.change(clock, prior) {
     @publication_host.RetainClock => None
     @publication_host.WriteClock(change) => Some(change)
+    @publication_host.MalformedClock => return Err(MalformedClock)
     @publication_host.ClockRegression => return Err(ClockRegression)
   }
   current()
@@ -82,9 +81,6 @@ pub fn client_write_node_publication_clock(
   }
   Ok(observed)
 }
-
-///|
-extern "js" fn node_decode_publication_clock(body : Bytes) -> String = "(body) => new TextDecoder('utf-8', {fatal: true}).decode(body)"
 
 ///|
 fn ClientNodePublicationRead::point(

@@ -6794,13 +6794,14 @@ pub(all) enum ClientPublicationBindingSetIssue {
 }
 
 pub(all) enum ClientPublicationClockChange {
+  MalformedClock
   ClockRegression
   RetainClock
   WriteClock(ClientJournalPhysicalMutation)
 }
 
 type ClientPublicationClockSample
-pub fn ClientPublicationClockSample::change(Self, String, (Int64, String)?) -> ClientPublicationClockChange
+pub fn ClientPublicationClockSample::change(Self, String, (Int64, Bytes)?) -> ClientPublicationClockChange
 
 pub(all) enum ClientPublicationDeliveryRecordIssue[E] {
   Read(E)
