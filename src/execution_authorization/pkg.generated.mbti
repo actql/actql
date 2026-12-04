@@ -168,6 +168,13 @@ pub(all) enum AccountConfigurationState {
   Admitted(AdmittedAccountConfiguration)
 }
 
+type AccountDecisionMemo
+pub fn AccountDecisionMemo::belongs_to(Self, AdmittedAccountConfiguration) -> Bool
+pub fn AccountDecisionMemo::evaluate(Self, AccessTuple) -> AccountOutcome
+pub fn AccountDecisionMemo::evaluation_count(Self) -> Int32
+pub fn AccountDecisionMemo::local_result_read_authority_resource(Self, AccessTuple, Bool) -> String?
+pub fn AccountDecisionMemo::new(AdmittedAccountConfiguration) -> Self
+
 #derive(Eq, @debug.Debug)
 pub enum AccountOutcome {
   Allow(String)

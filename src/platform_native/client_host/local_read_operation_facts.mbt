@@ -12,6 +12,7 @@ fn NativeLocalJournalCapture::clear_read_operation_facts(
     host.journal.invalidate_operation_record()
   }
   self.read_material = None
+  self.read_accounts = None
   // Native Array.clear keeps removed elements in its backing buffer. Drop
   // those slots too: a read binding retains this capture and its original DB.
   // This cuts our references, never acknowledges any child or Library close.
@@ -49,6 +50,7 @@ fn NativeLocalJournalCapture::require_current_authority_material(
   if self.read_operation.may_reuse() &&
     self.read_material is Some(original) &&
     !physical_equal(original, material) {
+    self.clear_read_operation_facts()
     return Err(CustodyLost)
   }
   Ok(())
@@ -91,11 +93,113 @@ fn NativeLocalJournalCapture::operation_account(
   self
   .require_current_authority_material(host, material)
   .bind(_ => {
+    if self.read_operation.may_reuse() && self.read_material is Some(_) {
+      return Ok(self.evaluate_read_account(host.session.configuration, tuple))
+    }
     native_timing_count(35)
     @host.client_local_adopted_account_outcome(material, host.database, tuple).map_err(
       local_current_material_issue,
     )
   })
+}
+
+///|
+fn NativeLocalJournalCapture::read_account_memo(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+) -> @authorization.AccountDecisionMemo {
+  match self.read_accounts {
+    Some(memo) if memo.belongs_to(account) => memo
+    _ => {
+      let memo = @authorization.AccountDecisionMemo::new(account)
+      self.read_accounts = Some(memo)
+      memo
+    }
+  }
+}
+
+///|
+fn[T] observe_read_account_evaluations(
+  memo : @authorization.AccountDecisionMemo,
+  decide : () -> T,
+) -> T {
+  let before = memo.evaluation_count()
+  let value = decide()
+  let count = memo.evaluation_count() - before
+  if count > 0 {
+    native_timing_amount(35, count.to_int64())
+  }
+  value
+}
+
+///|
+fn NativeLocalJournalCapture::evaluate_read_account(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+) -> @authorization.AccountOutcome {
+  let memo = self.read_account_memo(account)
+  observe_read_account_evaluations(memo, () => memo.evaluate(tuple))
+}
+
+///|
+fn NativeLocalJournalCapture::installed_result_read_resource(
+  self : Self,
+  host : NativeLocalHostConnection,
+  material : @host.ClientLocalAdoptedHostMaterial[
+    @sqlite.Database,
+    NativeLocalAdoptionIssue,
+  ],
+  tuple : @authorization.AccessTuple,
+) -> Result[String?, NativeLocalAdoptionIssue] {
+  self
+  .require_current_authority_material(host, material)
+  .bind(_ => {
+    if self.read_operation.may_reuse() && self.read_material is Some(_) {
+      let memo = self.read_account_memo(host.session.configuration)
+      return Ok(
+        observe_read_account_evaluations(memo, () => {
+          memo.local_result_read_authority_resource(tuple, true)
+        }),
+      )
+    }
+    @host.client_local_adopted_result_read_resource(
+      material,
+      host.database,
+      tuple,
+      true,
+    ).map_err(local_current_material_issue)
+  })
+}
+
+///|
+// The next delivery authorization follows physical input or egress. Compare
+// the Account originals once here before any retained decision is consulted.
+fn NativeLocalJournalCapture::check_account_after_delivery_io(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  match self.check_original_read_lifetime() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  guard self.original_resources is Some(original) else {
+    return Err(OriginalResourceScopePending)
+  }
+  let session = self.session
+  let construction = Some(value => original.prepare_account_construction(value))
+  let current = if session.source_root.private_ownership() is Ok(owner) &&
+    owner == session.source_ownership {
+    session
+    .check_account_source_original(construction)
+    .bind(_ => session.check_saved_account_original(construction))
+  } else {
+    Err(CustodyLost)
+  }
+  if current is Err(issue) {
+    self.read_operation_issue = Some(issue)
+    self.clear_read_operation_facts()
+  }
+  current
 }
 
 ///|

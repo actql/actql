@@ -327,11 +327,34 @@ fn NativeLocalAdoptionSession::check_original_after_read_custody(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if intent != self.intent_body ||
-    !self.source_root.verify_generation(
-      self.source_name,
-      self.source_generation,
-    ) {
+  if intent != self.intent_body {
+    return Err(SourceChanged)
+  }
+  match self.check_account_source_original(construction) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  match self.settings.check_source(self.source_root) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  guard self.source_root.private_ownership() is Ok(current_source) &&
+    current_source == self.source_ownership &&
+    self.source_root.verify_generation(self.source_name, self.source_generation) else {
+    return Err(SourceChanged)
+  }
+  self.check_saved_account_original(construction)
+}
+
+///|
+fn NativeLocalAdoptionSession::check_account_source_original(
+  self : Self,
+  construction : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.source_root.verify_generation(
+    self.source_name,
+    self.source_generation,
+  ) else {
     return Err(SourceChanged)
   }
   let (source, observed) = match
@@ -347,15 +370,14 @@ fn NativeLocalAdoptionSession::check_original_after_read_custody(
   if source != self.source_body || observed != self.source_generation {
     return Err(SourceChanged)
   }
-  match self.settings.check_source(self.source_root) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  guard self.source_root.private_ownership() is Ok(current_source) &&
-    current_source == self.source_ownership &&
-    self.source_root.verify_generation(self.source_name, self.source_generation) else {
-    return Err(SourceChanged)
-  }
+  Ok(())
+}
+
+///|
+fn NativeLocalAdoptionSession::check_saved_account_original(
+  self : Self,
+  construction : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   match self.saved_account {
     Some(account) =>
       account.check_current(self.parent, self.source_name, construction)

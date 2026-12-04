@@ -30,6 +30,16 @@ test "operation retirement releases native binding cache references" {
   ).unwrap()
   assert_true(outcome is Allow(_))
   capture.read_material = Some(material)
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
+  let account = host.session.configuration
+  let named = { ..tuple, resource: "result/answer", }
+  let foreign = { ..tuple, resource: "result/foreign", }
+  assert_true(capture.evaluate_read_account(account, tuple) is Allow(_))
+  assert_true(capture.evaluate_read_account(account, named) is Allow(_))
+  assert_true(capture.evaluate_read_account(account, foreign) is Deny(_))
+  assert_true(capture.evaluate_read_account(account, tuple) is Allow(_))
+  assert_true(capture.evaluate_read_account(account, named) is Allow(_))
+  assert_eq(capture.read_accounts.unwrap().evaluation_count(), 3)
   // This is the same back-reference retained by a selected operation.
   {
     let selected = { ..binding, capture: Some(capture), }
@@ -39,6 +49,7 @@ test "operation retirement releases native binding cache references" {
   capture.clear_read_operation_facts()
   assert_true(capture.read_material is None)
   assert_eq(capture.read_bindings.capacity(), 0)
+  assert_true(capture.read_accounts is None)
   // Cache retirement is not physical cleanup. The actual original remains
   // live until its separate close, even though no cache retains a binding.
   assert_false(capture.cleanup_acknowledged)

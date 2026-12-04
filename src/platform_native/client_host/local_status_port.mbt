@@ -103,8 +103,7 @@ pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(
     return Err(RunReadUnavailable)
   }
   let account = host.session.configuration
-  native_timing_count(35)
-  if !(@authorization.evaluate_account(account, {
+  if !(self.evaluate_read_account(account, {
       principal,
       connection,
       resource: "run",
