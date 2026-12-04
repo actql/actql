@@ -99,6 +99,32 @@ pub(all) struct ResultDeliveryPublicationIO[Contract] {
 }
 
 ///|
+pub fn issue_delivery_start_record(
+  attempt : PublicationContract,
+  observed_at : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PublicationContract, DeliveryIssuanceIssue] {
+  issue_delivery_record(
+    attempt,
+    None,
+    "streaming",
+    0,
+    "exact",
+    None,
+    None,
+    None,
+    None,
+    observed_at,
+    [],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
 fn[Contract] select_delivery_attempt(
   store : ResultDeliveryStoreIO[Contract],
   issued : Contract,

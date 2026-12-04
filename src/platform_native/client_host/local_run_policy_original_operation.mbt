@@ -85,7 +85,7 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
     Ok(_) => ()
   }
   guard self.opening is JournalAcquired(host) else { return Err(CustodyLost) }
-  let read = match self.selected_configuration_in_original_read(read_file) {
+  let read = match host.session.selected_configuration(read_file) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -100,16 +100,10 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
     selection.connection == connection else {
     return Err(CustodyLost)
   }
-  let profile = match
-    self.selected_configuration_in_original_read(profile_file) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   if !(host.session.settings.files
     .iter()
     .find_first(file => file.name == profile_file)
     is Some(original) &&
-    original.body == profile &&
     original.content_cid == roles.profile_cid) {
     return Err(CustodyLost)
   }

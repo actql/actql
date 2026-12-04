@@ -291,21 +291,8 @@ fn[E] prepare_sdk_read_delivery_with_grant(
     64,
   )
   let streaming_candidate = attempt_candidate.bind(attempt => {
-    @publication.issue_delivery_record(
-      attempt,
-      None,
-      "streaming",
-      0,
-      "exact",
-      None,
-      None,
-      None,
-      None,
-      observed_at,
-      [],
-      65536,
-      8192,
-      64,
+    @publication.issue_delivery_start_record(
+      attempt, observed_at, 65536, 8192, 64,
     )
   })
   let usage_key = @publication.publication_contract_identity(grant)
@@ -371,32 +358,25 @@ fn[E] prepare_sdk_read_delivery_with_grant(
     Ok(row) => row
     Err(issue) => return Err(issue)
   }
-  let (usage_revision, existing_wire) = match saved_usage {
-    None => (None, None)
+  let previous = match saved_usage {
+    None => None
     Some(row) => {
-      if row.key != usage_key ||
-        row.revision < 0L ||
-        row.revision == 9223372036854775807L ||
-        row.body.length() > 65536 {
+      if row.key != usage_key || row.body.length() > 65536 {
         return Err(ChangedObservation)
       }
-      let wire = @utf8.decode(row.body) catch {
-        _ => return Err(Usage(DeliveryGrantUsageInvalidWire))
-      }
-      (Some(row.revision), Some(wire))
+      Some((row.revision, row.body))
     }
   }
-  let usage = match
-    @publication.prepare_delivery_grant_usage_claim(
-      grant, existing_wire, attempt, 65536, 8192, 64,
+  let (usage_revision, usage) = match
+    @publication.prepare_first_delivery_grant_use(
+      grant, attempt, previous, 65536, 8192, 64,
     ) {
     Ok(usage) => usage
-    Err(issue) => return Err(Usage(issue))
-  }
-  // A claimed original use without its durable attempt mapping is not a
-  // fresh delivery. Preserve the partial/unknown installation for lookup.
-  if !@publication.delivery_grant_usage_claim_is_new(usage) {
-    return Err(UnresolvedUsage)
+    Err(@publication.InvalidGrantUseRevision) => return Err(ChangedObservation)
+    Err(@publication.InvalidGrantUseEncoding) =>
+      return Err(Usage(DeliveryGrantUsageInvalidWire))
+    Err(@publication.PreviouslyClaimedGrantUse) => return Err(UnresolvedUsage)
+    Err(@publication.GrantUseRefused(issue)) => return Err(Usage(issue))
   }
   let streaming = match streaming_candidate {
     Ok(streaming) => streaming

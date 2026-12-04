@@ -1,5 +1,6 @@
 import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import type {NodeSqliteRecordWriteLoan} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {encodeJournalWord64, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
 import type {PublicationRead} from './client-saved-run-original.mjs';
@@ -9,10 +10,9 @@ type Word64 = ReturnType<typeof encodeJournalWord64>;
 type Rows = ReturnType<typeof bindLocalSqliteRecordRows>;
 type WriteRows = Pick<Rows, 'readPublicationEvidenceUsage' |
   'reservation' | 'namespaceUsage' | 'storeUsage' | 'insertReservation' | 'insertNamespaceUsage' |
-  'replaceNamespaceUsage' | 'replaceStoreUsage' | 'insert' | 'compareExchange'>;
+  'replaceNamespaceUsage' | 'replaceStoreUsage' | 'recordWriteLoan'>;
 type CapacityWords = Readonly<{bytes: Word64; objects: Word64; reservations: Word64; storeReservations: Word64}>;
 type Capacity = Readonly<{namespace: string; key: string; bytes: Word64; objects: Word64; insert: boolean}>;
-type Mutation = Readonly<{namespace: string; key: string; expected: Word64 | undefined; body: Uint8Array}>;
 
 function fail(): never {
   throw Object.assign(new Error('ClientNodeDeliveryStorageOriginalChanged'), {code: 'ClientNodeDeliveryStorageOriginalChanged'});
@@ -24,8 +24,6 @@ function fail(): never {
 function bindNodeValuesDeliveryWrite(rows: WriteRows) {
   let observedScope: string | undefined;
   let reservationStarted = false;
-  let reserved = false;
-  let mutationEntered = false;
 
   function observeEvidenceUsage(scope: string, maximumRows: Word64, maximumBodyBytes: Word64) {
     if (observedScope !== undefined) return fail();
@@ -65,20 +63,9 @@ function bindNodeValuesDeliveryWrite(rows: WriteRows) {
       else rows.replaceNamespaceUsage(namespace, usage, next);
       rows.replaceStoreUsage(1n, total, nextTotal);
     }
-    reserved = true;
     return undefined;
   }
-  function stageMutations(mutations: readonly Mutation[]): Word64[] {
-    if (!reserved || mutationEntered) return fail();
-    mutationEntered = true;
-    return mutations.map(({namespace, key, expected, body}) => {
-      const revision = expected === undefined
-        ? rows.insert({namespace, key}, body)
-        : rows.compareExchange({namespace, key}, journalNonnegativeI64(expected), body);
-      return encodeJournalWord64(revision, 'i64');
-    });
-  }
-  return Object.freeze({observeEvidenceUsage, reserveEvidenceScope, stageMutations});
+  return Object.freeze({observeEvidenceUsage, reserveEvidenceScope});
 }
 
 type NodeDeliveryOperation = Readonly<{
@@ -86,8 +73,6 @@ type NodeDeliveryOperation = Readonly<{
   attemptId: string; maxBytes: number; maxResults: number;
 }>;
 type OriginalDeliveryPreparation = object & Readonly<{then?: never}>;
-type OfferDeliveryRows = (visit: (namespace: string, key: string, compare: boolean, low: number,
-  high: number, body: Uint8Array) => boolean) => boolean;
 type Runtime = Readonly<{
   clientStageNodeValuesSdkFirstDelivery(saved: object, account: unknown, owner: object, view: object,
     clock: object, requestedAt: string, resultName: string, format: string, principal: string,
@@ -96,7 +81,7 @@ type Runtime = Readonly<{
     observeUsage: (scope: string, limits: readonly number[], accept: (words: readonly number[]) => unknown) => unknown,
     reserve: (namespace: string, key: string, amount: readonly number[], insert: boolean,
       selectSuccessor: (words: readonly number[]) => readonly number[]) => boolean,
-    apply: (offer: OfferDeliveryRows) => readonly number[],
+    write: NodeSqliteRecordWriteLoan,
     current: () => boolean): unknown;
   clientAcknowledgeNodeValuesSdkFirstDelivery(original: OriginalDeliveryPreparation, confirmed: boolean): boolean;
 }>;
@@ -135,14 +120,7 @@ export function bindNodeValuesDeliveryRuntime(moon: unknown) {
           });
           return true;
         },
-        offer => {
-          const mutations: Mutation[] = [];
-          if (!offer((namespace, key, compare, low, high, body) => {
-            mutations.push({namespace, key, expected: compare ? [low, high] : undefined, body});
-            return true;
-          })) return fail();
-          return port.stageMutations(mutations).flat();
-        },
+        rows.recordWriteLoan(),
         current));
       const result = runtimeUnboxedReferenceOption(staged);
       if (result === undefined) {

@@ -1,30 +1,4 @@
 ///|
-fn stage_node_values_terminal_rows(
-  stage : ClientNodeDeliveryStageRows,
-  rows : Array[@publication_host.ClientJournalPhysicalMutation],
-) -> Result[
-  Unit,
-  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
-] {
-  let observed = match client_node_delivery_stage_rows(stage, rows) {
-    Ok(value) => value
-    Err(issue) =>
-      return Err(@client_local_run.LocalSDKDeliveryTerminalIssue::Query(issue))
-  }
-  for i in 0..<rows.length() {
-    let expected = rows[i].expected_revision
-      .map(revision => revision + 1L)
-      .unwrap_or(0L)
-    if observed[i] != expected {
-      return Err(
-        @client_local_run.LocalSDKDeliveryTerminalIssue::ChangedOriginal,
-      )
-    }
-  }
-  Ok(())
-}
-
-///|
 #export_name("clientStageNodeValuesSdkSuccess")
 pub fn client_stage_node_values_sdk_success(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
@@ -37,7 +11,8 @@ pub fn client_stage_node_values_sdk_success(
   observed_at : String,
   max_results : Int32,
   read : ClientNodePublicationRead,
-  stage : ClientNodeDeliveryStageRows,
+  write : @node_sqlite.SqliteRecordWriteLoan,
+  hold : (Double) -> Unit,
   current : () -> Bool,
 ) -> Result[
   (@client_local_run.LocalSDKDeliveryTerminal, String, String),
@@ -67,10 +42,13 @@ pub fn client_stage_node_values_sdk_success(
     is Some(receipt) else {
     return Err(@client_local_run.LocalSDKDeliveryTerminalIssue::ChangedOriginal)
   }
-  match stage_node_values_terminal_rows(stage, rows) {
-    Err(issue) => return Err(issue)
+  match client_node_delivery_stage_rows(write, rows) {
+    Err(issue) => return Err(Query(issue))
     Ok(_) => ()
   }
+  hold(
+    rows.fold(init=0.0, (total, row) => total + row.body.length().to_double()),
+  )
   Ok(
     (
       terminal,
@@ -127,7 +105,7 @@ pub fn client_stage_node_values_sdk_failure(
   possible_tail : Int32?,
   observed_at : String,
   read : ClientNodePublicationRead,
-  stage : ClientNodeDeliveryStageRows,
+  write : @node_sqlite.SqliteRecordWriteLoan,
   current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalSDKDeliveryTerminal,
@@ -156,7 +134,9 @@ pub fn client_stage_node_values_sdk_failure(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  stage_node_values_terminal_rows(stage, rows).map(_ => terminal)
+  client_node_delivery_stage_rows(write, rows)
+  .map(_ => terminal)
+  .map_err(issue => Query(issue))
 }
 
 ///|

@@ -129,31 +129,29 @@ fn Store::apply_first_delivery_metadata(
     Err(issue) => return Err(Database(issue))
   }
   let usage_key = @publication.publication_contract_identity(grant)
-  let (previous_revision, previous_wire) = match
+  let previous = match
     db.read_with_body_limit(
       @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
       usage_key,
       limits.body_bytes,
     ) {
-    Ok(row) if row.revision >= 0L && row.revision < 9223372036854775807L => {
-      let wire = @utf8.decode(row.body) catch {
-        _ => return Err(StateCollision)
-      }
-      (Some(row.revision), Some(wire))
-    }
-    Ok(_) => return Err(StateCollision)
-    Err(@sqlite.NotFound) => (None, None)
+    Ok(row) => Some((row.revision, row.body))
+    Err(@sqlite.NotFound) => None
     Err(issue) => return Err(Database(issue))
   }
-  let usage = match
-    @publication.prepare_delivery_grant_usage_claim(
-      grant, previous_wire, attempt, max_wire_bytes, max_nodes, max_depth,
+  let (previous_revision, usage) = match
+    @publication.prepare_first_delivery_grant_use(
+      grant, attempt, previous, max_wire_bytes, max_nodes, max_depth,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(DeliveryGrantUsage(issue))
-  }
-  if !@publication.delivery_grant_usage_claim_is_new(usage) {
-    return Err(DeliveryAttemptUnresolved)
+    Err(
+      @publication.InvalidGrantUseRevision
+      | @publication.InvalidGrantUseEncoding,
+    ) => return Err(StateCollision)
+    Err(@publication.PreviouslyClaimedGrantUse) =>
+      return Err(DeliveryAttemptUnresolved)
+    Err(@publication.GrantUseRefused(issue)) =>
+      return Err(DeliveryGrantUsage(issue))
   }
   for
     ordinal, (namespace_name, key, preceding, body) in @publication.publication_store_first_delivery_mutations(

@@ -208,6 +208,12 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     names.push(roles.retention_policy)
     names.push(roles.result_policy)
   }
+  // All these names select immutable files from one entered command Read.
+  if capture is Some(original) &&
+    original.read_operation.may_reuse() &&
+    original.check_current_in_original_read() is Err(_) {
+    return Err(CustodyLost)
+  }
   let files : Array[NativeLocalSelectedFile] = []
   for name in names {
     if files.any(file => file.name == name) {
@@ -216,9 +222,9 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     let selected : Result[NativeLocalSelectedFile, NativeClientRunJournalIssue] = match
       capture {
       Some(original) => {
-        match original.selected_configuration_in_original_read(name) {
-          Err(_) => return Err(CustodyLost)
-          Ok(_) => ()
+        if !original.read_operation.may_reuse() &&
+          original.selected_configuration_in_original_read(name) is Err(_) {
+          return Err(CustodyLost)
         }
         match
           self.session.settings.files

@@ -21,21 +21,6 @@ pub type ClientNodeDeliveryEvidenceReserve = (
 ) -> Bool
 
 ///|
-pub type ClientNodeDeliveryWriteVote = (
-  String,
-  String,
-  Bool,
-  Double,
-  Double,
-  Bytes,
-) -> Bool
-
-///|
-pub type ClientNodeDeliveryStageRows = ((ClientNodeDeliveryWriteVote) -> Bool) -> FixedArray[
-  Double,
-]
-
-///|
 fn client_node_delivery_words(values : Array[Int64]) -> Array[Double] {
   let words : Array[Double] = []
   for value in values {
@@ -126,39 +111,17 @@ fn client_node_delivery_observe_evidence(
 
 ///|
 fn client_node_delivery_stage_rows(
-  offer : ClientNodeDeliveryStageRows,
+  write : @node_sqlite.SqliteRecordWriteLoan,
   mutations : Array[@publication_host.ClientJournalPhysicalMutation],
 ) -> Result[Array[Int64], ClientNodePublicationIssue] {
-  let applied = offer(put => {
-    for mutation in mutations {
-      let expected = mutation.expected_revision
-      let words = client_node_delivery_words([expected.unwrap_or(0L)])
-      if !put(
-          mutation.target.namespace_name,
-          mutation.target.key,
-          expected is Some(_),
-          words[0],
-          words[1],
-          mutation.body,
-        ) {
-        return false
-      }
-    }
-    true
-  })
-  if applied.length() != mutations.length() * 2 {
-    return Err(WriteRefused)
-  }
   let revisions : Array[Int64] = []
-  for ordinal in 0..<mutations.length() {
-    guard client_node_submission_nonnegative_word64(
-        applied[ordinal * 2],
-        applied[ordinal * 2 + 1],
-      )
-      is Some(revision) else {
+  for mutation in mutations {
+    let { namespace_name, key, } = mutation.target
+    let expected = mutation.expected_revision
+    if !write.stage(namespace_name, key, expected, mutation.body) {
       return Err(WriteRefused)
     }
-    revisions.push(revision)
+    revisions.push(expected.map(revision => revision + 1L).unwrap_or(0L))
   }
   Ok(revisions)
 }
@@ -185,7 +148,7 @@ pub fn client_stage_node_values_sdk_first_delivery(
   read : ClientNodePublicationRead,
   observe_usage : ClientNodeDeliveryEvidenceUsage,
   reserve : ClientNodeDeliveryEvidenceReserve,
-  stage_rows : ClientNodeDeliveryStageRows,
+  write : @node_sqlite.SqliteRecordWriteLoan,
   current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalNodeValuesSDKDelivery?,
@@ -234,7 +197,7 @@ pub fn client_stage_node_values_sdk_first_delivery(
         ) {
         return Err(WriteRefused)
       }
-      client_node_delivery_stage_rows(stage_rows, mutations)
+      client_node_delivery_stage_rows(write, mutations)
     },
     () => if current() { Ok(()) } else { Err(PublisherChanged) },
     WriteRefused,

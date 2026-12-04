@@ -98,8 +98,6 @@ type SavedFunding = Parameters<SavedRunRead>[3] & Readonly<{
   withCaptureScratch?<Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value): Value;
 }>;
 type SelectedPublication = {publication: SavedReadSelection; journal?: SavedReadSelection};
-type StagePhysical = (visit: (put: (namespace: string, key: string, compare: boolean,
-  low: number, high: number, body: Uint8Array) => boolean) => boolean) => readonly number[];
 type PublisherFacts = Readonly<{
   stage: string; namespaceId: string; authorityScopeCid: string; runDefinitionCid: string;
   requestCid: string; indexCid?: string;
@@ -185,10 +183,10 @@ type Runtime = Readonly<{
     current: () => boolean): unknown;
   clientStageNodeValuesSdkSuccess(delivery: OriginalDelivery, payload: object, saved: object, account: unknown,
     owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, read: PublicationRead,
-    stage: StagePhysical, current: () => boolean): unknown;
+    write: NodeSqliteRecordWriteLoan, hold: (bytes: number) => void, current: () => boolean): unknown;
   clientStageNodeValuesSdkFailure(delivery: OriginalDelivery, payload: object | undefined, cancelled: boolean,
     disposition: number, confirmed: number, possibleTail: number | undefined, observedAt: string,
-    read: PublicationRead, stage: StagePhysical, current: () => boolean): unknown;
+    read: PublicationRead, write: NodeSqliteRecordWriteLoan, current: () => boolean): unknown;
   clientObserveNodeValuesSdkFailure(delivery: OriginalDelivery, terminal: object, read: PublicationRead,
     current: () => boolean): unknown;
   clientObserveNodeValuesSdkTerminal(delivery: OriginalDelivery, payload: object, terminal: object, saved: object,
@@ -200,25 +198,6 @@ type Runtime = Readonly<{
     principal: string, purpose: string, attemptId: string, maxResults: number, read: PublicationRead,
     current: () => boolean): unknown;
 }> & JournalPointRuntime;
-
-function physicalTerminalWrite(rows: WriteRows, hold?: (bytes: number) => void): StagePhysical {
-  return visit => {
-    const revisions: number[] = [];
-    let bodyBytes = 0;
-    if (!rows.matchExact([]) || !visit((namespace, key, compare, low, high, body) => {
-      bodyBytes += body.byteLength;
-      const revision = compare
-        ? rows.compareExchange({namespace, key}, journalNonnegativeI64([low, high]), body)
-        : rows.insert({namespace, key}, body);
-      revisions.push(...encodeJournalWord64(revision, 'i64'));
-      return true;
-    })) {
-      throw new TypeError('InvalidClientNodeValuesTerminalPlan');
-    }
-    hold?.(bodyBytes);
-    return revisions;
-  };
-}
 
 function selectedTerminal(raw: unknown): PhysicalTerminal {
   const original = runtimeField(raw, 0), receiptCid = runtimeField(raw, 1), receiptWire = runtimeField(raw, 2);
@@ -478,7 +457,7 @@ export function bindNodeValuesPublicationInstallation(
         }, (saved, owner, view, _, rows, current, read) => {
           original = selectedTerminal(checked(runtime.clientStageNodeValuesSdkSuccess(delivery, payload.original,
             saved, operation.account(), owner, view, operation.attemptId, operation.observedAt, operation.maxResults,
-            read, physicalTerminalWrite(rows, hold), current)));
+            read, rows.recordWriteLoan(), hold, current)));
           return original;
         });
       if (stored.kind === 'found') {
@@ -526,7 +505,7 @@ export function bindNodeValuesPublicationInstallation(
         const original = checked(runtime.clientStageNodeValuesSdkFailure(delivery, payload?.original, cancelled,
           disposition, offer.kind === 'invoked' ? offer.confirmed : 0,
           offer.kind === 'invoked' ? offer.possibleTail : undefined, observedAt,
-          runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), physicalTerminalWrite(rows), current));
+          runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), rows.recordWriteLoan(), current));
         if (original === null || typeof original !== 'object' || Reflect.has(original, 'then') || !current()) {
           throw new TypeError('InvalidClientNodeValuesTerminal');
         }

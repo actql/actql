@@ -4509,21 +4509,8 @@ fn Store::begin_result_delivery_in_scope(
   }
   let streaming = match
     delivery_issuance(
-      @publication.issue_delivery_record(
-        attempt,
-        None,
-        "streaming",
-        0,
-        "exact",
-        None,
-        None,
-        None,
-        None,
-        requested_at,
-        [],
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
+      @publication.issue_delivery_start_record(
+        attempt, requested_at, max_wire_bytes, max_nodes, max_depth,
       ),
     ) {
     Ok(value) => value
