@@ -238,15 +238,8 @@ pub fn client_run_state_storage_update_plan(
 pub fn confirm_client_run_state_storage_update(
   value : ClientRunStateStorageUpdate,
   read_current : () -> ClientSavedSubmissionSnapshot,
-  acknowledged~ : ClientJournalOriginalDataStamp? = None,
-  observed~ : ClientJournalOriginalDataStamp? = None,
   confirm_owner~ : ((ClientJournalPhysicalExactRow) -> Bool)? = None,
 ) -> Result[String, ClientSavedRunStateUpdateIssue] {
-  if acknowledged is Some(written) &&
-    observed is Some(current) &&
-    written.same_original_data(current) {
-    return Ok(client_saved_run_state_update_candidate_wire(value.update))
-  }
   let current = read_current()
   guard current.run is Some(run) &&
     run.key == value.run.key &&

@@ -13,26 +13,27 @@ fn node_values_stored_publication_row(
   key : String,
   max_contract_bytes~ : Int32 = 262144,
 ) -> Result[Bytes?, Int32] {
-  let limit = if namespace_name ==
-    @publication.PUBLICATION_STORE_INDEX_NAMESPACE {
-    @publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES
+  let plan = if namespace_name == @publication.PUBLICATION_STORE_INDEX_NAMESPACE {
+    @publication_host.ReadPublicationIndex(key)
   } else {
-    max_contract_bytes
+    @publication_host.ReadPublicationContract(
+      key,
+      max_contract_bytes.to_int64(),
+      Some(0L),
+    )
   }
-  client_node_submission_read_point(
-    physical_read,
-    namespace_name,
-    key,
-    limit.to_int64(),
-  ).bind(row => {
-    match row {
-      Some(original) if original.key == key &&
-        original.revision == 0L &&
-        original.body.length() <= limit => Ok(Some(original.body))
-      None => Ok(None)
-      _ => Err(2)
-    }
-  })
+  @publication_host.read_client_publication_store_body(
+    target => {
+      client_node_submission_read_point(
+        physical_read,
+        target.key.namespace_name,
+        target.key.key,
+        target.max_body_bytes,
+      )
+    },
+    plan,
+    2,
+  )
 }
 
 ///|
@@ -451,19 +452,22 @@ pub fn client_read_node_values_result_description_originals(
     }
   }
   let schema_cid = original.read.result_schema_cid
-  let schema_namespace = @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE
   let schema = match
-    client_node_submission_read_point(
-      read, schema_namespace, schema_cid, 65536L,
+    @publication_host.read_client_publication_store_wire(
+      target => {
+        client_node_submission_read_point(
+          read,
+          target.key.namespace_name,
+          target.key.key,
+          target.max_body_bytes,
+        ).map_err(issue => Storage(issue))
+      },
+      @publication_host.ReadPublicationSchema(schema_cid, 65536L, Some(0L)),
+      OriginalChanged,
     ) {
-    Err(issue) => return Err(Storage(issue))
-    Ok(Some(row)) if row.key == schema_cid &&
-      row.revision == 0L &&
-      row.body.length() <= 65536 =>
-      @utf8.decode(row.body) catch {
-        _ => return Err(OriginalChanged)
-      }
-    _ => return Err(OriginalChanged)
+    Err(issue) => return Err(issue)
+    Ok(Some(wire)) => wire
+    Ok(None) => return Err(OriginalChanged)
   }
   guard current() else { return Err(OriginalChanged) }
   Ok(

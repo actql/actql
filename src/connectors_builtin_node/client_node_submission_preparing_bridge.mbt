@@ -12,6 +12,7 @@ pub type ClientNodeSubmissionPhysicalRead = (
   Double,
   (String, Double, Double, Bytes) -> ClientNodeSubmissionPhysicalRowReply,
   ClientNodeSubmissionPhysicalRowReply,
+  ClientNodeSubmissionPhysicalRowReply,
 ) -> ClientNodeSubmissionPhysicalRowReply
 
 ///|
@@ -58,6 +59,7 @@ fn client_node_submission_read_point(
       Ok(Some({ key: actual, revision, body, }))
     },
     Ok(None),
+    Err(2),
   )
 }
 

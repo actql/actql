@@ -59,6 +59,7 @@ fn node_values_cancellation_read(
         Ok(Some({ key: actual, revision, body, }))
       },
       Ok(None),
+      Err(2),
     )
   }
 }

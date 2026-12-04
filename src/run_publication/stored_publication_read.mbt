@@ -8,6 +8,26 @@ pub(all) enum StoredPublicationReadIssue[E] {
 }
 
 ///|
+/// Admit the original wire and retain it only at its canonical address.
+pub fn admit_stored_publication_contract(
+  name : String,
+  identity : String,
+  wire : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PublicationContract?, PublicationContractIssue] {
+  admit_publication_contract(name, wire, max_wire_bytes, max_nodes, max_depth).map(contract => {
+      if contract.identity == identity {
+        Some(contract)
+      } else {
+        None
+      }
+    },
+  )
+}
+
+///|
 /// Read the complete dependency graph of one stored index into the existing
 /// incremental commit validator. These admitted bodies are metadata, not a
 /// grant, durability ACK or executable Run. The trusted Store caller keeps one
@@ -123,12 +143,12 @@ fn[E] load_stored_publication(
         }
     }
     let original = match
-      admit_publication_contract(name, wire, wire_bound, node_bound, max_depth) {
-      Ok(value) => value
+      admit_stored_publication_contract(
+        name, cid, wire, wire_bound, node_bound, max_depth,
+      ) {
+      Ok(Some(value)) => value
+      Ok(None) => return Err(References)
       Err(issue) => return Err(Contract(issue))
-    }
-    if original.identity != cid {
-      return Err(References)
     }
     if funded_capture {
       guard publication_contract_wire_usage(original) is Some((bytes, nodes, _)) else {

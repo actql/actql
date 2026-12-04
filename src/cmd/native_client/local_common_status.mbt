@@ -247,8 +247,9 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     Ok(())
   }
   let journal : @run_host.ClientOperationJournal[
-    @run_host.ClientStatusReadPurpose,
+    @run_host.ClientStatusReadPurpose[Unit],
     @run_host.ClientSavedStatusOriginal,
+    Unit,
     @local_host.NativeClientStatusEvidence,
     Unit,
     @local_host.NativeClientStatusCause,
@@ -281,85 +282,33 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
       })
     },
     compare_exchange: (plan, evidence) => {
-      let committed = Ref(None)
-      let returned = self.status_read_scope((_, capture) => {
-        guard selected.authority.belongs_to_original_run_read(capture) else {
-          return Err(@run_host.StatusForeignOriginal)
-        }
-        capture
-        .write_journal_plan_in_original_read(
-          plan,
-          () => {
-            match store.val {
-              Some(actual) =>
-                evidence.check_store(actual, selected.namespace_id)
-              None => Err(@local_host.CustodyLost)
+      @local_host.compare_exchange_native_journal_plan(
+        write => {
+          self.status_read_scope((_, capture) => {
+            guard selected.authority.belongs_to_original_run_read(capture) else {
+              return Err(@run_host.StatusForeignOriginal)
             }
-          },
-          result => committed.val = Some(result),
-        )
-        .map_err(issue => {
-          match issue {
-            @local_host.Journal(original) if !original.requires_transaction_reconciliation() =>
-              @local_host.native_status_journal_issue(original)
-            Journal(_)
-            | InvalidInput
-            | ConfigurationLimit
-            | Configuration(_)
-            | ForeignAccount
-            | UninstalledBootstrapProfile
-            | CustodyLost
-            | SourceChanged
-            | AmbiguousInitialization
-            | InterruptedInitialization
-            | Closed
-            | Encoding
-            | Crypto(_)
-            | Filesystem(_)
-            | ReadAcquisitionFailure(_)
-            | ReadPending(_, _)
-            | WritePending(_, _)
-            | Physical(_)
-            | PublicationBootstrap(_)
-            | Epoch(_)
-            | Fenced
-            | TransactionUnknown
-            | JournalStepFailed(_, _)
-            | DatabasePending(_, _)
-            | Inspection(_)
-            | InstallationReadTransactionFailure(_, _)
-            | OriginalResources(_)
-            | OriginalResourceScopePending
-            | OriginalResourceLeave(_, _)
-            | InspectionCleanup(_)
-            | InspectionPending(_, _, _) =>
-              @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue))
+            write(capture).map_err(
+              @local_host.native_status_journal_write_issue,
+            )
+          })
+        },
+        plan,
+        () => {
+          match store.val {
+            Some(actual) => evidence.check_store(actual, selected.namespace_id)
+            None => Err(@local_host.CustodyLost)
           }
-        })
-      })
-      let cause = match (committed.val, returned) {
-        (Some(Err(issue)), _) =>
-          Some(@local_host.StatusSavedState(@local_host.Journal(issue)))
-        (Some(Ok(_)), Err(StatusJournalFailure(cause))) => Some(cause)
-        (Some(Ok(_)), Ok(_)) => None
-        (_, Err(issue)) => return Err(issue)
-        (None, Ok(_)) => return Err(@run_host.StatusOriginalUnavailable)
-      }
-      Ok({
-        reply: if cause is None {
-          @run_host.ReturnedSuccess
-        } else {
-          @run_host.ScopeUnavailable
         },
-        state: if cause is None {
-          Some(@run_host.NoActiveTransaction)
-        } else {
-          None
+        issue => @local_host.StatusSavedState(@local_host.Journal(issue)),
+        issue => {
+          if issue is StatusJournalFailure(cause) {
+            Some(cause)
+          } else {
+            None
+          }
         },
-        stamp: None,
-        attempt: None,
-        cause,
-      })
+      )
     },
     read_attempt: (_, _, _) => Ok(false),
   }
@@ -468,6 +417,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
       })
       .unwrap_or(false)
     },
+    (_, _) => false,
     retain_unpublished=true,
   )
   let wire = match completed {
