@@ -278,7 +278,7 @@ test('CI pinned component downloader keeps bounded reset and gateway retries and
   assert.equal(result.error, undefined);
   assert.equal(result.signal, null);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^Pinned component archive controls: 13\/13$/mu);
+  assert.match(result.stdout, /^Pinned component archive controls: 15\/15$/mu);
 });
 
 test('mandatory Local installation retains ingress controls on its actual installed runtime',()=>{
