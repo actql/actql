@@ -2065,7 +2065,7 @@ static int actql_step_journal_write(actql_native_sqlite_database *database, sqli
 }
 
 /* Whitebox-only fault on the next insert of the selected namespace. */
-enum { ACTQL_TEST_INSERT_BEFORE = 1, ACTQL_TEST_INSERT_AFTER = 2 };
+enum { ACTQL_INSERT_REPLY_LOSS_BEFORE = 1, ACTQL_INSERT_REPLY_LOSS_AFTER = 2 };
 static _Thread_local struct {
   unsigned char name[32];
   int32_t length;
@@ -2078,7 +2078,7 @@ void actql_native_sqlite_test_lose_insert_reply(
   if (length <= 0 || length > (int32_t)sizeof(actql_test_insert_reply.name)) return;
   memcpy(actql_test_insert_reply.name, namespace_bytes, (size_t)length);
   actql_test_insert_reply.length = length;
-  actql_test_insert_reply.phase = after ? ACTQL_TEST_INSERT_AFTER : ACTQL_TEST_INSERT_BEFORE;
+  actql_test_insert_reply.phase = after ? ACTQL_INSERT_REPLY_LOSS_AFTER : ACTQL_INSERT_REPLY_LOSS_BEFORE;
 }
 
 static int32_t actql_database_insert(
@@ -2141,7 +2141,7 @@ static int32_t actql_database_insert(
     fault = actql_test_insert_reply.phase;
     actql_test_insert_reply.phase = 0;
   }
-  if (result == 0 && fault != ACTQL_TEST_INSERT_BEFORE) {
+  if (result == 0 && fault != ACTQL_INSERT_REPLY_LOSS_BEFORE) {
     code = actql_step_journal_write(database, statement);
     if ((code & 0xff) == SQLITE_CONSTRAINT) {
       result = 2;
