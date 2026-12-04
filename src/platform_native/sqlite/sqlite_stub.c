@@ -151,6 +151,7 @@ typedef struct {
   int test_close_failures;
   int test_commit_failures;
   int test_commit_reply_failures;
+  int test_index_insert_reply;
   int test_commit_skip;
   int test_rollback_failures;
   int test_transaction_state_failures;
@@ -606,6 +607,14 @@ void actql_native_sqlite_test_fail_commit(
 void actql_native_sqlite_test_fail_commit_reply(
   actql_native_sqlite_database *database, int32_t failures
 ) { database->test_commit_reply_failures = failures; database->test_commit_skip = 0; }
+
+enum { ACTQL_INDEX_REPLY_BEFORE = 1, ACTQL_INDEX_REPLY_AFTER = 2 };
+
+void actql_native_sqlite_test_lose_index_insert_reply(
+  actql_native_sqlite_database *database, int32_t after
+) {
+  database->test_index_insert_reply = after ? ACTQL_INDEX_REPLY_AFTER : ACTQL_INDEX_REPLY_BEFORE;
+}
 
 void actql_native_sqlite_test_fail_rollback(
   actql_native_sqlite_database *database, int32_t failures
@@ -2117,7 +2126,14 @@ static int32_t actql_database_insert(
       result = actql_operation_code(code);
     }
   }
-  if (result == 0) {
+  int fault = 0;
+  if (result == 0 && database->test_index_insert_reply != 0 &&
+      namespace_length == sizeof("public_index") - 1 &&
+      memcmp(namespace_bytes, "public_index", sizeof("public_index") - 1) == 0) {
+    fault = database->test_index_insert_reply;
+    database->test_index_insert_reply = 0;
+  }
+  if (result == 0 && fault != ACTQL_INDEX_REPLY_BEFORE) {
     code = actql_step_journal_write(database, statement);
     if ((code & 0xff) == SQLITE_CONSTRAINT) {
       result = 2;
@@ -2136,6 +2152,11 @@ static int32_t actql_database_insert(
   if (result == 0 && finalize_code != SQLITE_OK) {
     actql_database_error(database, "finalize journal insert failed");
     return actql_operation_code(finalize_code);
+  }
+  if (result == 0 && fault != 0) {
+    actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling,
+      "injected lost journal insert reply");
+    return -1;
   }
   return result;
 }
