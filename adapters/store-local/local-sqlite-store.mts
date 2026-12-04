@@ -1,5 +1,7 @@
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {bindNodeSqliteScope} from '../host-common/sqlite-transaction.mjs';
+import {bindNodeSqliteScope,
+  type BindNodeSqlitePointRead, type SqliteLoan} from '../host-common/sqlite-transaction.mjs';
+import {localSqliteFormat} from './local-sqlite-format.generated.mjs';
 import {assertLocalSqliteCatalog, assertLocalSqliteStoreProfile, captureLocalSqliteStoreFormat,
   localSqliteFormatErrorCode, type LocalSqliteStoreFormatSelection} from './local-sqlite-format-inspection.mjs';
 import {prepareLocalSqliteRecordRows, type LocalSqliteConnection} from './local-sqlite-record-rows.mjs';
@@ -22,7 +24,6 @@ type OpenSelection = LocalSqliteStoreFormatSelection & Readonly<{physicalOrigina
   | Readonly<{kind: 'fresh'; seed(rows: WriteRows): undefined}>
 );
 
-type SqliteLoan = () => object;
 const unchanged = () => undefined;
 
 // The caller retains the admitted original connection and its close duty.
@@ -36,7 +37,7 @@ export function bindLocalSqliteStore(
   const {catalog: format, profile} = captureLocalSqliteStoreFormat(role, selection.profile, formatMismatch);
   const original = selection.physicalOriginal;
   if (original !== undefined && original.database !== database) throw new Error('ForeignLocalSqlitePhysicalOriginal');
-  const scope = bindNodeSqliteScope(database, assertCurrent, original === undefined ? unchanged :
+  const {scope, preparePublicationPoints} = bindNodeSqliteScope(database, assertCurrent, original === undefined ? unchanged :
     () => original.assertCurrent(), original !== undefined);
   function run<Result extends SynchronousRuntimeData>(
     write: boolean, sample: boolean, use: (loan: SqliteLoan, stamp: number) => Result,
@@ -52,13 +53,18 @@ export function bindLocalSqliteStore(
     }, onRollback);
     return result;
   }
+  let points: ReturnType<typeof preparePublicationPoints> | undefined;
+  const prepare = () => {
+    if (role === 'publication') points = preparePublicationPoints(localSqliteFormat.observeRecord, localSqliteFormat.copyExactRecord);
+    return prepareLocalSqliteRecordRows(database, role, points);
+  };
   const borrow = selection.kind === 'fresh'
     ? run<BorrowRows>(true, false, loan => {
       if (database.prepare('PRAGMA main.application_id').get()?.application_id !== 0 ||
           database.prepare(format.readCatalog).get() !== undefined) formatMismatch();
       database.exec('PRAGMA main.application_id = ' + format.applicationId);
       for (const entry of format.catalog) database.exec(entry.ddl);
-      const prepareRows = prepareLocalSqliteRecordRows(database, role);
+      const prepareRows = prepare();
       if (selection.seed(prepareRows.write(loan)) !== undefined) {
         throw new TypeError('LocalSqliteStoreSeedMustBeSynchronous');
       }
@@ -68,8 +74,12 @@ export function bindLocalSqliteStore(
     : run<BorrowRows>(false, false, () => {
       assertLocalSqliteCatalog(database, formatMismatch, format);
       assertLocalSqliteStoreProfile(database, profile, formatMismatch);
-      return prepareLocalSqliteRecordRows(database, role);
+      return prepare();
     });
+  const publication = points;
+  const missingPoints = (): never => {throw new Error('PublicationPointReaderUnavailable');};
+  const pointRead = publication === undefined ? () => missingPoints :
+    (loan: SqliteLoan): BindNodeSqlitePointRead => (fund, observe) => publication.read(loan, fund, observe);
   const mark = (raw: number): LocalSqliteReadStamp => Object.freeze({...original!.identity, dataVersionRaw: raw});
   return Object.freeze({
     physicalIdentity: original?.identity,
@@ -83,9 +93,9 @@ export function bindLocalSqliteStore(
       observeRollback === undefined ? undefined : () => {
         if (original!.assertCurrent() === undefined) observeRollback();
       }),
-    read: <Result extends SynchronousRuntimeData>(body: (rows: ReadRows) => Result): Result =>
-      run(false, false, loan => body(borrow.read(loan))),
-    write: <Result extends SynchronousRuntimeData>(body: (rows: WriteRows) => Result): Result =>
-      run(true, false, loan => body(borrow.write(loan))),
+    read: <Result extends SynchronousRuntimeData>(body: (rows: ReadRows, readPoint: BindNodeSqlitePointRead) => Result): Result =>
+      run(false, false, loan => body(borrow.read(loan), pointRead(loan))),
+    write: <Result extends SynchronousRuntimeData>(body: (rows: WriteRows, readPoint: BindNodeSqlitePointRead) => Result): Result =>
+      run(true, false, loan => body(borrow.write(loan), pointRead(loan))),
   });
 }
