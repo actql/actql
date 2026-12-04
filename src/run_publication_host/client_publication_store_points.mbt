@@ -5,6 +5,7 @@ pub(all) enum ClientPublicationReadPlan {
   ReadPublicationIndex(String)
   ReadPublicationContract(String, Int64, Int64?)
   ReadPublicationSchema(String, Int64, Int64?)
+  ReadPublicationAttemptPointer(String)
 }
 
 ///|
@@ -30,6 +31,13 @@ pub fn[E] read_client_publication_store_body(
       (@publication.PUBLICATION_STORE_CONTRACT_NAMESPACE, key, limit, revision)
     ReadPublicationSchema(key, limit, revision) =>
       (@publication.PUBLICATION_STORE_SCHEMA_NAMESPACE, key, limit, revision)
+    ReadPublicationAttemptPointer(attempt_id) =>
+      (
+        @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
+        @publication.delivery_attempt_storage_key(attempt_id),
+        @publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES.to_int64(),
+        Some(0L),
+      )
   }
   read({ key: { namespace_name, key, }, max_body_bytes, }).bind(row => {
     match row {
@@ -39,6 +47,33 @@ pub fn[E] read_client_publication_store_body(
         (revision is None || revision == Some(row.revision)) =>
         Ok(Some(row.body))
       Some(_) => Err(changed)
+    }
+  })
+}
+
+///|
+/// Historical lookup follows the original attempt pointer, without issuing
+/// a grant or assuming that a missing pointer can start a new attempt.
+pub fn[E] read_client_publication_attempt_pointer(
+  read : (ClientJournalPhysicalBodyTarget) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
+  attempt_id : String,
+  changed : E,
+) -> Result[String?, E] {
+  read_client_publication_store_body(
+    read,
+    ReadPublicationAttemptPointer(attempt_id),
+    changed,
+  ).bind(body => {
+    match body {
+      None => Ok(None)
+      Some(bytes) =>
+        match @publication.admit_publication_store_contract_pointer(bytes) {
+          Some(cid) => Ok(Some(cid))
+          None => Err(changed)
+        }
     }
   })
 }

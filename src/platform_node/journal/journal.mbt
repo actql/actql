@@ -77,7 +77,7 @@ extern "js" fn WriteRows::matches_exact(
 ) -> Bool = "(rows, namespace, key, revision, body) => rows.matchExact([{key: {namespace, key}, revision, body}])"
 
 ///|
-extern "js" fn WriteRows::insert(
+pub extern "js" fn WriteRows::insert(
   self : Self,
   namespace_name : String,
   key : String,

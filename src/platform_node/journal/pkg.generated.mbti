@@ -43,6 +43,7 @@ pub fn ReadRows::matches_exact(Self, String, String, Int64, Bytes) -> Bool
 
 #external
 pub type WriteRows
+pub fn WriteRows::insert(Self, String, String, Bytes) -> Unit
 
 // Type aliases
 

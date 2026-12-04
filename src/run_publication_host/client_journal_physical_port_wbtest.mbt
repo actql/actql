@@ -78,3 +78,35 @@ test "Publication reads one bounded point and retains the original outcome" {
     Err("store failed"),
   )
 }
+
+///|
+test "delivery lookup reads the same revision-zero attempt pointer once" {
+  let cid = "sha256:" + "a".repeat(64)
+  let key = @publication.delivery_attempt_storage_key("attempt")
+  for revision in [0L, 1L] {
+    let reads : Array[ClientJournalPhysicalBodyTarget] = []
+    let found = read_client_publication_attempt_pointer(
+      point => {
+        reads.push(point)
+        Ok(Some({ key, revision, body: @utf8.encode(cid), }))
+      },
+      "attempt",
+      "changed",
+    )
+    assert_eq(reads.length(), 1)
+    assert_eq(
+      reads[0].key.namespace_name,
+      @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
+    )
+    assert_eq(reads[0].key.key, key)
+    assert_eq(reads[0].max_body_bytes, 71L)
+    assert_eq(
+      found,
+      if revision == 0L {
+        Ok(Some(cid))
+      } else {
+        Err("changed")
+      },
+    )
+  }
+}

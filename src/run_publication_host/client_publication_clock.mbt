@@ -44,6 +44,23 @@ pub fn client_publication_clock_not_before(
 }
 
 ///|
+/// Keep the accepted floor of a configured Result read across external waits.
+pub fn client_result_access_clock(
+  initial : String,
+  not_before : (String, String) -> Bool,
+) -> (String, String?) -> Bool {
+  let mut accepted = initial
+  fn(observed_at, offered_at) {
+    guard not_before(accepted, observed_at) else { return false }
+    if offered_at is Some(floor) && !not_before(floor, observed_at) {
+      return false
+    }
+    accepted = observed_at
+    true
+  }
+}
+
+///|
 pub fn admit_client_publication_clock_sample(
   observed_at : String,
 ) -> ClientPublicationClockSample? {

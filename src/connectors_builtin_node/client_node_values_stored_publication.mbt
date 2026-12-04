@@ -46,6 +46,106 @@ pub fn client_node_journal_points_match(
 }
 
 ///|
+struct ClientNodeStoredPublicationObservation {
+  journal : @node_journal.Journal
+  journal_points : @publication_host.ClientJournalPointSelection?
+  publication_points : @publication_host.ClientJournalPointSelection
+  recheck_unscoped : Bool
+  disclose_result : Bool
+  current : () -> Bool
+  denied : () -> @node_journal.HostError
+  changed : () -> @node_journal.HostError
+  mut manifest_use : @publication_host.ClientManifestReadUse?
+}
+
+///|
+#export_name("clientSelectNodeStoredPublicationObservation")
+pub fn client_select_node_stored_publication_observation(
+  journal : @node_journal.Journal,
+  required_result : String?,
+  unscoped : Bool,
+  current : () -> Bool,
+  denied : () -> @node_journal.HostError,
+  changed : () -> @node_journal.HostError,
+) -> (
+  ClientNodeStoredPublicationObservation,
+  @publication_host.ClientJournalPointSelection,
+  @publication_host.ClientJournalPointSelection?,
+) {
+  let publication_points = @publication_host.new_client_journal_point_selection()
+  let journal_points = required_result.map(_ => {
+    @publication_host.new_client_journal_point_selection()
+  })
+  let selected = {
+    journal,
+    journal_points,
+    publication_points,
+    recheck_unscoped: unscoped,
+    disclose_result: required_result is Some(_),
+    current,
+    denied,
+    changed,
+    manifest_use: None,
+  }
+  (selected, publication_points, journal_points)
+}
+
+///|
+extern "js" fn node_publication_journal_loan(
+  rows : @node_journal.ReadRows,
+) -> @node_sqlite.SqliteRecordLoan = "(rows) => rows.recordLoan()"
+
+///|
+fn ClientNodeStoredPublicationObservation::assert_current(self : Self) -> Unit {
+  if !(self.current)() {
+    @node_journal.abort_write((self.denied)())
+  }
+}
+
+///|
+#export_name("clientWithNodeStoredPublicationCurrent")
+pub fn client_with_node_stored_publication_current(
+  selected : ClientNodeStoredPublicationObservation,
+  borrow : ((@node_sqlite.SqliteRecordLoan, (() -> Unit) -> Unit) -> Unit) -> Unit,
+) -> Result[Unit, @node_journal.HostError] {
+  fn confirm() {
+    borrow((loan, consume) => {
+      if selected.recheck_unscoped {
+        selected.assert_current()
+      }
+      if !client_node_journal_points_match(loan, selected.publication_points) {
+        @node_journal.abort_write((selected.changed)())
+      }
+      consume(() => selected.assert_current())
+      if selected.disclose_result || selected.recheck_unscoped {
+        selected.assert_current()
+      }
+    })
+  }
+  @node_journal.attempt(() => {
+    selected.assert_current()
+    if selected.journal_points is Some(points) {
+      // A failed Publisher loan must still return the read-only Journal loan.
+      selected.journal
+      .read((rows, _) => {
+        if client_node_journal_points_match(
+            node_publication_journal_loan(rows),
+            points,
+          ) {
+          @node_journal.attempt(confirm)
+        } else {
+          Err((selected.changed)())
+        }
+      })
+      .bind(outcome => outcome)
+    } else {
+      confirm()
+      Ok(())
+    }
+  }).bind(outcome => outcome)
+}
+
+///|
 #export_name("clientWriteNodePublicationClock")
 pub fn client_write_node_publication_clock(
   loan : @node_sqlite.SqliteRecordLoan,

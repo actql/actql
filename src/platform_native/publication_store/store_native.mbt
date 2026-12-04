@@ -4934,33 +4934,32 @@ fn read_result_delivery_attempt(
   attempt_id : String,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
   let observed = if store.canonical_publication {
-    store.database.read_with_body_limit(
-      @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
-      @publication.delivery_attempt_storage_key(attempt_id),
-      71L,
+    @run_host.read_client_publication_attempt_pointer(
+      target => store.read_publication_point(target),
+      attempt_id,
+      StateCollision,
     )
   } else {
-    store.database.read("delivery_attempt", delivery_attempt_key(attempt_id))
-  }
-  let mapped = match observed {
-    Ok(value) => value
-    Err(@sqlite.NotFound) => return Ok(None)
-    Err(issue) => return Err(Database(issue))
-  }
-  let attempt_cid = if store.canonical_publication {
-    guard mapped.revision == 0L &&
-      @publication.admit_publication_store_contract_pointer(mapped.body)
-      is Some(cid) else {
-      return Err(StateCollision)
-    }
-    cid
-  } else {
-    @utf8.decode(mapped.body) catch {
-      _ => return Err(StateCollision)
+    match
+      store.database.read("delivery_attempt", delivery_attempt_key(attempt_id)) {
+      Ok(row) =>
+        try @utf8.decode(row.body) catch {
+          _ => Err(StateCollision)
+        } noraise {
+          cid => Ok(Some(cid))
+        }
+      Err(@sqlite.NotFound) => Ok(None)
+      Err(issue) => Err(Database(issue))
     }
   }
-  load_publication_contract(store, "delivery_attempt", attempt_cid).map(value => {
-    Some(value)
+  observed.bind(cid => {
+    match cid {
+      None => Ok(None)
+      Some(cid) =>
+        load_publication_contract(store, "delivery_attempt", cid).map(value => {
+          Some(value)
+        })
+    }
   })
 }
 

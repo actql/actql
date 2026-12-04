@@ -645,12 +645,12 @@ fn valid_hex(value : String, start : Int32, end : Int32) -> Bool {
 }
 
 ///|
-fn valid_contract_cid(value : String) -> Bool {
+pub fn valid_contract_cid(value : String) -> Bool {
   value.length() == 71 && value.has_prefix("sha256:") && valid_hex(value, 7, 71)
 }
 
 ///|
-fn valid_digest(value : String) -> Bool {
+pub fn valid_digest(value : String) -> Bool {
   value.length() == 64 && valid_hex(value, 0, 64)
 }
 

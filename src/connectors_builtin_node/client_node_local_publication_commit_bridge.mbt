@@ -371,12 +371,7 @@ pub fn client_node_publication_write_error(
     MalformedClock =>
       node_publication_coded_error("ERR_ENCODING_INVALID_ENCODED_DATA")
     ClockRegression => node_publication_coded_error("InvalidResultAccessClock")
-    ClockReadRefused(@node_sqlite.PointHeaderInvalid) =>
-      node_publication_plain_error("LocalSqliteRecordHeaderUnavailable")
-    ClockReadRefused(@node_sqlite.PointChanged) =>
-      node_publication_plain_error("LocalSqliteRecordChanged")
-    ClockReadRefused(@node_sqlite.PointUnfunded) =>
-      node_publication_capacity_error()
+    ClockReadRefused(cause) => node_publication_point_error(cause)
     RecordWriteRefused =>
       node_publication_plain_error("LocalSqliteRecordWriteNotApplied")
     DeliveryReservationRefused =>
@@ -386,6 +381,18 @@ pub fn client_node_publication_write_error(
     CommitPlanFailure(cause) => node_publication_plan_error(cause)
     HostFailure(cause) => cause
     SqliteFailure(cause) => node_publication_sqlite_cause(cause)
+  }
+}
+
+///|
+fn node_publication_point_error(
+  issue : @node_sqlite.SqlitePointIssue,
+) -> @node_journal.HostError {
+  match issue {
+    PointHeaderInvalid =>
+      node_publication_plain_error("LocalSqliteRecordHeaderUnavailable")
+    PointChanged => node_publication_plain_error("LocalSqliteRecordChanged")
+    PointUnfunded => node_publication_capacity_error()
   }
 }
 

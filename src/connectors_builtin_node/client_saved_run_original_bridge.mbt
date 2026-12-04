@@ -104,11 +104,7 @@ pub fn client_node_saved_run_read_error(
   issue : ClientNodeSavedRunIssue,
 ) -> @node_journal.HostError {
   match issue {
-    SavedRunPointReadFailed(PointHeaderInvalid) =>
-      node_publication_plain_error("LocalSqliteRecordHeaderUnavailable")
-    SavedRunPointReadFailed(PointChanged) =>
-      node_publication_plain_error("LocalSqliteRecordChanged")
-    SavedRunPointReadFailed(PointUnfunded) => node_publication_capacity_error()
+    SavedRunPointReadFailed(cause) => node_publication_point_error(cause)
     SavedRunNotCurrent | SavedRunMissing | SavedRunCustodyLost =>
       node_saved_run_host_error(issue)
   }
