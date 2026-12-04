@@ -1506,7 +1506,7 @@ pub fn seal_typed_run_evidence_value(String, @canonical_json.CanonicalValue, Int
 
 pub fn select_committed_result_read(PublicationContract, PublicationContract, String, Array[PublicationContract]) -> Result[(CommittedResultRead, PublicationContract), DeliveryIssuanceIssue]
 
-pub fn[Original] select_delivery_start(Original?, (Original) -> Bool raise?) -> DeliveryStartSelection raise?
+pub fn[Original] select_delivery_start(DeliveryStartObservation[Original], (Original) -> Bool raise?) -> DeliveryStartSelection raise?
 
 pub fn source_effect_catalog_dependencies(RunEvidenceValue) -> Result[Array[(String, String)], CapturedEffectDependencyIssue]
 
@@ -2076,8 +2076,13 @@ pub(all) struct DeliverySinkSummary {
   delivered_sha256 : String
 }
 
+pub(all) enum DeliveryStartObservation[Original] {
+  ReadStart(Original?)
+  ClaimedFirstStart(Original)
+}
+
 pub(all) enum DeliveryStartSelection {
-  UnclaimedStart
+  FreshStart
   ExistingStart
   ConflictingStart
 }

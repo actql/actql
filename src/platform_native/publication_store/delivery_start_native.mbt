@@ -84,10 +84,10 @@ fn Store::apply_first_delivery_metadata(
     Err(issue) => return Err(Database(issue))
   }
   match
-    @publication.select_delivery_start(retained, row => {
+    @publication.select_delivery_start(@publication.ReadStart(retained), row => {
       row.revision == 0L && row.body == pointer
     }) {
-    @publication.UnclaimedStart => ()
+    @publication.FreshStart => ()
     @publication.ExistingStart => return Err(ExistingDeliveryAttempt)
     @publication.ConflictingStart => return Err(StateCollision)
   }

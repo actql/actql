@@ -259,10 +259,10 @@ fn[E] require_unclaimed_sdk_delivery_attempt(
   retained : @host.ClientJournalPhysicalRow?,
 ) -> Result[Unit, LocalSDKReadDeliveryIssue[E]] {
   match
-    @publication.select_delivery_start(retained, row => {
+    @publication.select_delivery_start(@publication.ReadStart(retained), row => {
       row.key == attempt_key && row.revision >= 0L
     }) {
-    @publication.UnclaimedStart => Ok(())
+    @publication.FreshStart => Ok(())
     @publication.ExistingStart => Err(ExistingAttempt)
     @publication.ConflictingStart => Err(ChangedObservation)
   }

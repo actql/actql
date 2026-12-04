@@ -125,24 +125,37 @@ pub fn issue_delivery_start_record(
 }
 
 ///|
-/// The attempted Start may proceed only when its slot is unclaimed.
-/// An accepted existing original is available for lookup, never for a new write.
+/// A fresh slot may still need its atomic write. A first claim returned by the
+/// configured Store already has that Store's original selection.
+pub(all) enum DeliveryStartObservation[Original] {
+  ReadStart(Original?)
+  ClaimedFirstStart(Original)
+}
+
+///|
 pub(all) enum DeliveryStartSelection {
-  UnclaimedStart
+  FreshStart
   ExistingStart
   ConflictingStart
 }
 
 ///|
 pub fn[Original] select_delivery_start(
-  original : Original?,
+  observed : DeliveryStartObservation[Original],
   matches_start : (Original) -> Bool raise?,
 ) -> DeliveryStartSelection raise? {
-  match original {
-    None => UnclaimedStart
-    Some(value) if matches_start(value) => ExistingStart
-    Some(_) => ConflictingStart
+  match observed {
+    ReadStart(None) => FreshStart
+    ReadStart(Some(value)) if matches_start(value) => ExistingStart
+    ClaimedFirstStart(value) if matches_start(value) => FreshStart
+    ReadStart(Some(_)) | ClaimedFirstStart(_) => ConflictingStart
   }
+}
+
+///|
+priv enum SelectedResultDeliveryStart[Contract] {
+  BeginSelectedDelivery(Contract, Contract?)
+  ConfirmSelectedDelivery(Contract)
 }
 
 ///|
@@ -150,27 +163,34 @@ fn[Contract] select_delivery_attempt(
   store : ResultDeliveryStoreIO[Contract],
   issued : Contract,
   claim : DeliveryAttemptClaim[Contract],
-) -> Contract raise {
-  let original = match claim {
-    NewAttempt(original, _) | RetainedAttempt(original) => original
+) -> SelectedResultDeliveryStart[Contract] raise {
+  let (original, observed, initial) = match claim {
+    NewAttempt(original, initial) =>
+      (original, ClaimedFirstStart(original), initial)
+    RetainedAttempt(original) => (original, ReadStart(Some(original)), None)
   }
-  match original {
+  let selected = match original {
     IssuedAttempt => issued
-    StoredAttempt(selected, requested_at) =>
-      try {
-        let expected = (store.issue_attempt)(requested_at)
-        match
-          select_delivery_start(Some(selected), original => {
-            (store.same_contract)(original, expected) &&
-            (claim is RetainedAttempt(_) || (store.same_wire)(original, issued))
-          }) {
-          ExistingStart => selected
-          UnclaimedStart | ConflictingStart => raise DeliveryInvalidAttempt
+    StoredAttempt(contract, _) => contract
+  }
+  let selection = select_delivery_start(observed, evidence => {
+    match evidence {
+      IssuedAttempt => true
+      StoredAttempt(contract, requested_at) =>
+        try {
+          let expected = (store.issue_attempt)(requested_at)
+          (store.same_contract)(contract, expected) &&
+          (claim is RetainedAttempt(_) || (store.same_wire)(contract, issued))
+        } catch {
+          DeliveryInvalidAttempt => raise DeliveryInvalidAttempt
+          cause => raise DeliveryAttemptReissueFailed(cause)
         }
-      } catch {
-        DeliveryInvalidAttempt => raise DeliveryInvalidAttempt
-        cause => raise DeliveryAttemptReissueFailed(cause)
-      }
+    }
+  })
+  match selection {
+    FreshStart => BeginSelectedDelivery(selected, initial)
+    ExistingStart => ConfirmSelectedDelivery(selected)
+    ConflictingStart => raise DeliveryInvalidAttempt
   }
 }
 
@@ -309,10 +329,10 @@ pub async fn[Contract] drive_result_delivery_publication(
   let claim = (store.claim)(issued, () => {
     (store.issue_streaming)(issued, requested_at)
   })
-  let attempt = select_delivery_attempt(store, issued, claim)
-  let initial = match claim {
-    RetainedAttempt(_) => return confirm_existing_delivery(io, store, attempt)
-    NewAttempt(_, initial) => initial
+  let (attempt, initial) = match select_delivery_attempt(store, issued, claim) {
+    ConfirmSelectedDelivery(attempt) =>
+      return confirm_existing_delivery(io, store, attempt)
+    BeginSelectedDelivery(attempt, initial) => (attempt, initial)
   }
   let streaming = open_delivery_stream(io, store, attempt, initial)
   let mut confirmed = 0.0
