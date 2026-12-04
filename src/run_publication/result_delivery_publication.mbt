@@ -125,6 +125,27 @@ pub fn issue_delivery_start_record(
 }
 
 ///|
+/// The attempted Start may proceed only when its slot is unclaimed.
+/// An accepted existing original is available for lookup, never for a new write.
+pub(all) enum DeliveryStartSelection {
+  UnclaimedStart
+  ExistingStart
+  ConflictingStart
+}
+
+///|
+pub fn[Original] select_delivery_start(
+  original : Original?,
+  matches_start : (Original) -> Bool raise?,
+) -> DeliveryStartSelection raise? {
+  match original {
+    None => UnclaimedStart
+    Some(value) if matches_start(value) => ExistingStart
+    Some(_) => ConflictingStart
+  }
+}
+
+///|
 fn[Contract] select_delivery_attempt(
   store : ResultDeliveryStoreIO[Contract],
   issued : Contract,
@@ -138,11 +159,14 @@ fn[Contract] select_delivery_attempt(
     StoredAttempt(selected, requested_at) =>
       try {
         let expected = (store.issue_attempt)(requested_at)
-        if !(store.same_contract)(selected, expected) ||
-          (claim is NewAttempt(_, _) && !(store.same_wire)(selected, issued)) {
-          raise DeliveryInvalidAttempt
+        match
+          select_delivery_start(Some(selected), original => {
+            (store.same_contract)(original, expected) &&
+            (claim is RetainedAttempt(_) || (store.same_wire)(original, issued))
+          }) {
+          ExistingStart => selected
+          UnclaimedStart | ConflictingStart => raise DeliveryInvalidAttempt
         }
-        selected
       } catch {
         DeliveryInvalidAttempt => raise DeliveryInvalidAttempt
         cause => raise DeliveryAttemptReissueFailed(cause)

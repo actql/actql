@@ -254,6 +254,21 @@ pub fn[E] prepare_local_sdk_read_delivery_for_source(
 }
 
 ///|
+fn[E] require_unclaimed_sdk_delivery_attempt(
+  attempt_key : String,
+  retained : @host.ClientJournalPhysicalRow?,
+) -> Result[Unit, LocalSDKReadDeliveryIssue[E]] {
+  match
+    @publication.select_delivery_start(retained, row => {
+      row.key == attempt_key && row.revision >= 0L
+    }) {
+    @publication.UnclaimedStart => Ok(())
+    @publication.ExistingStart => Err(ExistingAttempt)
+    @publication.ConflictingStart => Err(ChangedObservation)
+  }
+}
+
+///|
 fn[E] prepare_sdk_read_delivery_with_grant(
   original : LocalSDKReadOriginals,
   grant : @publication.PublicationContract,
@@ -338,16 +353,14 @@ fn[E] prepare_sdk_read_delivery_with_grant(
     next += 1
     row.map_err(issue => Observation(issue))
   }
-  match
+  let retained = match
     take(@publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE, attempt_key) {
     Err(issue) => return Err(issue)
-    Ok(Some(row)) => {
-      if row.key != attempt_key || row.revision < 0L {
-        return Err(ChangedObservation)
-      }
-      return Err(ExistingAttempt)
-    }
-    Ok(None) => ()
+    Ok(row) => row
+  }
+  match require_unclaimed_sdk_delivery_attempt(attempt_key, retained) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
   }
   let attempt = match attempt_candidate {
     Ok(attempt) => attempt

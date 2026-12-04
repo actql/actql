@@ -73,17 +73,23 @@ fn Store::apply_first_delivery_metadata(
   let db = self.database
   let attempt_key = evidence.attempt_key
   let pointer = @publication.publication_store_contract_pointer(attempt)
-  match
+  let retained = match
     db.read_with_body_limit(
       @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
       attempt_key,
       71L,
     ) {
-    Ok(row) if row.revision == 0L && row.body == pointer =>
-      return Err(ExistingDeliveryAttempt)
-    Ok(_) => return Err(StateCollision)
-    Err(@sqlite.NotFound) => ()
+    Ok(row) => Some(row)
+    Err(@sqlite.NotFound) => None
     Err(issue) => return Err(Database(issue))
+  }
+  match
+    @publication.select_delivery_start(retained, row => {
+      row.revision == 0L && row.body == pointer
+    }) {
+    @publication.UnclaimedStart => ()
+    @publication.ExistingStart => return Err(ExistingDeliveryAttempt)
+    @publication.ConflictingStart => return Err(StateCollision)
   }
   let evidence_namespace = @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
   match db.read_header(evidence_namespace, attempt_key) {

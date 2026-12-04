@@ -175,12 +175,13 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
   }
   let attempt_key = @publication.delivery_attempt_storage_key(attempt_id)
   let attempt_namespace = @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE
-  match read(attempt_namespace, attempt_key, 262144) {
+  let retained = match read(attempt_namespace, attempt_key, 262144) {
     Err(issue) => return Err(Observation(issue))
-    Ok(Some(row)) if row.key == attempt_key && row.revision >= 0L =>
-      return Err(ExistingAttempt)
-    Ok(Some(_)) => return Err(ChangedObservation)
-    Ok(None) => ()
+    Ok(row) => row
+  }
+  match require_unclaimed_sdk_delivery_attempt(attempt_key, retained) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
   }
   let original = match
     prepare_node_values_sdk_read_original(

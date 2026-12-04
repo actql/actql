@@ -1506,6 +1506,8 @@ pub fn seal_typed_run_evidence_value(String, @canonical_json.CanonicalValue, Int
 
 pub fn select_committed_result_read(PublicationContract, PublicationContract, String, Array[PublicationContract]) -> Result[(CommittedResultRead, PublicationContract), DeliveryIssuanceIssue]
 
+pub fn[Original] select_delivery_start(Original?, (Original) -> Bool raise?) -> DeliveryStartSelection raise?
+
 pub fn source_effect_catalog_dependencies(RunEvidenceValue) -> Result[Array[(String, String)], CapturedEffectDependencyIssue]
 
 pub fn source_unit_metadata_construction_geometry(Array[RunEvidenceValue], Array[RunEvidenceValue], Array[Int32], PublicationContract, Int32, Int32, Int32, include_union? : Bool) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], AcquisitionRelationIssue]
@@ -2072,6 +2074,12 @@ pub(all) enum DeliverySinkProgressIssue {
 pub(all) struct DeliverySinkSummary {
   confirmed_bytes : Int64
   delivered_sha256 : String
+}
+
+pub(all) enum DeliveryStartSelection {
+  UnclaimedStart
+  ExistingStart
+  ConflictingStart
 }
 
 #derive(Eq, @debug.Debug)
