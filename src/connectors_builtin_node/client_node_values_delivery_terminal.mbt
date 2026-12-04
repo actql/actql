@@ -2,7 +2,10 @@
 fn stage_node_values_terminal_rows(
   stage : ClientNodeDeliveryStageRows,
   rows : Array[@publication_host.ClientJournalPhysicalMutation],
-) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[Int32]] {
+) -> Result[
+  Unit,
+  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
+] {
   let observed = match client_node_delivery_stage_rows(stage, rows) {
     Ok(value) => value
     Err(issue) =>
@@ -33,12 +36,12 @@ pub fn client_stage_node_values_sdk_success(
   attempt_id : String,
   observed_at : String,
   max_results : Int32,
-  read : ClientNodeSubmissionPhysicalRead,
+  read : ClientNodePublicationRead,
   stage : ClientNodeDeliveryStageRows,
   current : () -> Bool,
 ) -> Result[
   (@client_local_run.LocalSDKDeliveryTerminal, String, String),
-  @client_local_run.LocalSDKDeliveryTerminalIssue[Int32],
+  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
 ] {
   let (terminal, rows) = match
     @client_local_run.prepare_local_node_values_sdk_success(
@@ -52,15 +55,10 @@ pub fn client_stage_node_values_sdk_success(
       observed_at,
       max_results,
       (namespace_name, key, extent) => {
-        client_node_submission_read_point(
-          read,
-          namespace_name,
-          key,
-          extent.to_int64(),
-        )
+        read.point(namespace_name, key, extent.to_int64())
       },
-      () => if current() { Ok(()) } else { Err(1) },
-      2,
+      () => if current() { Ok(()) } else { Err(PublisherChanged) },
+      PublisherChanged,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -94,9 +92,12 @@ pub fn client_observe_node_values_sdk_terminal(
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
   max_results : Int32,
-  read : ClientNodeSubmissionPhysicalRead,
+  read : ClientNodePublicationRead,
   current : () -> Bool,
-) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[Int32]] {
+) -> Result[
+  Unit,
+  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
+] {
   @client_local_run.observe_local_node_values_sdk_terminal(
     delivery,
     payload,
@@ -108,15 +109,10 @@ pub fn client_observe_node_values_sdk_terminal(
     attempt_id,
     max_results,
     (namespace_name, key, extent) => {
-      client_node_submission_read_point(
-        read,
-        namespace_name,
-        key,
-        extent.to_int64(),
-      )
+      read.point(namespace_name, key, extent.to_int64())
     },
-    () => if current() { Ok(()) } else { Err(1) },
-    2,
+    () => if current() { Ok(()) } else { Err(PublisherChanged) },
+    PublisherChanged,
   )
 }
 
@@ -130,12 +126,12 @@ pub fn client_stage_node_values_sdk_failure(
   confirmed : Int32,
   possible_tail : Int32?,
   observed_at : String,
-  read : ClientNodeSubmissionPhysicalRead,
+  read : ClientNodePublicationRead,
   stage : ClientNodeDeliveryStageRows,
   current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalSDKDeliveryTerminal,
-  @client_local_run.LocalSDKDeliveryTerminalIssue[Int32],
+  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
 ] {
   let observation : @publication.DeliverySinkFailureObservation = match
     disposition {
@@ -152,15 +148,10 @@ pub fn client_stage_node_values_sdk_failure(
       observation,
       observed_at,
       (namespace_name, key, extent) => {
-        client_node_submission_read_point(
-          read,
-          namespace_name,
-          key,
-          extent.to_int64(),
-        )
+        read.point(namespace_name, key, extent.to_int64())
       },
-      () => if current() { Ok(()) } else { Err(1) },
-      2,
+      () => if current() { Ok(()) } else { Err(PublisherChanged) },
+      PublisherChanged,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -173,21 +164,19 @@ pub fn client_stage_node_values_sdk_failure(
 pub fn client_observe_node_values_sdk_failure(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   terminal : @client_local_run.LocalSDKDeliveryTerminal,
-  read : ClientNodeSubmissionPhysicalRead,
+  read : ClientNodePublicationRead,
   current : () -> Bool,
-) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[Int32]] {
+) -> Result[
+  Unit,
+  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
+] {
   @client_local_run.observe_local_node_values_sdk_failure(
     delivery,
     terminal,
     (namespace_name, key, extent) => {
-      client_node_submission_read_point(
-        read,
-        namespace_name,
-        key,
-        extent.to_int64(),
-      )
+      read.point(namespace_name, key, extent.to_int64())
     },
-    () => if current() { Ok(()) } else { Err(1) },
-    2,
+    () => if current() { Ok(()) } else { Err(PublisherChanged) },
+    PublisherChanged,
   )
 }

@@ -12,13 +12,16 @@ type StampedDatabase = TransactionDatabase & Readonly<{
 }>;
 type NodeSqliteScope = (write: boolean, stamped: boolean,
   use: (checkLoan: SqliteLoan, rawStamp: number) => undefined, rolledBack: () => void) => void;
-export type NodeSqlitePointObservation = Readonly<{key: Readonly<{namespace: string; key: string}>}> &
-  (Readonly<{kind: 'absent'}> | Readonly<{kind: 'present'; revision: bigint; body: Uint8Array}>);
-export type NodeSqlitePointRead = (namespace: string, key: string, low: number, high: number,
-  present: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
-  missing: SynchronousRuntimeData, failed: SynchronousRuntimeData) => SynchronousRuntimeData;
-export type BindNodeSqlitePointRead = (fund: (low: number, high: number) => boolean,
-  observe?: (point: NodeSqlitePointObservation) => void) => NodeSqlitePointRead;
+declare const nodeSqliteRecordLoan: unique symbol;
+export interface NodeSqliteRecordLoan {
+  readonly [nodeSqliteRecordLoan]: true;
+}
+
+type RecordStatement = ReturnType<LocalSqliteConnection['prepare']>;
+export type NodeSqliteRecordBindings = Readonly<{
+  header: RecordStatement; body: RecordStatement; exact: RecordStatement;
+  bind(loan: SqliteLoan): NodeSqliteRecordLoan;
+}>;
 type NodeSqliteRuntime = Readonly<{
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{
     run(write: boolean, action: () => void, observeRollback: () => void): void;
@@ -27,9 +30,8 @@ type NodeSqliteRuntime = Readonly<{
   }>;
   clientBindNodeSqliteScope(database: StampedDatabase, current: () => undefined,
     physical: () => undefined, stamped: boolean): NodeSqliteScope;
-  clientBindNodeSqlitePublicationPoints(database: StampedDatabase, headerSql: string, bodySql: string):
-    Readonly<{header: ReturnType<LocalSqliteConnection['prepare']>; body: ReturnType<LocalSqliteConnection['prepare']>;
-      read(loan: SqliteLoan, ...args: Parameters<BindNodeSqlitePointRead>): NodeSqlitePointRead}>;
+  clientBindNodeSqliteRecordPoints(database: StampedDatabase, header: string, body: string,
+    exact: string): NodeSqliteRecordBindings;
 }>;
 type Close = () => unknown;
 type CleanupIssue = Readonly<{owner: string; error: unknown}>;
@@ -50,8 +52,8 @@ export function bindNodeSqliteScope(database: StampedDatabase, current: () => un
   const runtime = requireRuntime(runtimePath) as NodeSqliteRuntime;
   return {
     scope: runtime.clientBindNodeSqliteScope(database, current, physical, stamped),
-    preparePublicationPoints: (header: string, body: string) =>
-      runtime.clientBindNodeSqlitePublicationPoints(database, header, body),
+    prepareRecordPoints: (header: string, body: string, exact: string) =>
+      runtime.clientBindNodeSqliteRecordPoints(database, header, body, exact),
   };
 }
 

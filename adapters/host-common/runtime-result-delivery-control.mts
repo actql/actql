@@ -124,7 +124,7 @@ type NodeJournalWriteStampedStore<ReadRows, WriteRows> = NodeJournalStampedStore
   ): Result;
 }>;
 declare const nodeJournalFactStamp: unique symbol;
-type NodeJournalFactStamp = Readonly<{[nodeJournalFactStamp]: true}>;
+export type NodeJournalFactStamp = Readonly<{[nodeJournalFactStamp]: true}>;
 const readOriginalAfterUncertainWrite = Symbol('readOriginalAfterUncertainWrite');
 export type NodeJournalFactStore<ReadRows, WriteRows> = Readonly<{
   read<Result extends SynchronousRuntimeData>(body: (rows: ReadRows, stamp: NodeJournalFactStamp) => Result): Result;

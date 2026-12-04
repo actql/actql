@@ -2,7 +2,7 @@ import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.gen
 import {checked} from '../host-common/runtime-result.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {encodeJournalWord64, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
-import type {NodeSqlitePointRead} from '../host-common/sqlite-transaction.mjs';
+import type {PublicationRead} from './client-saved-run-original.mjs';
 import type {bindLocalSqliteRecordRows} from '../store-local/local-sqlite-record-rows.mjs';
 
 type Word64 = ReturnType<typeof encodeJournalWord64>;
@@ -92,7 +92,7 @@ type Runtime = Readonly<{
   clientStageNodeValuesSdkFirstDelivery(saved: object, account: unknown, owner: object, view: object,
     clock: object, requestedAt: string, resultName: string, format: string, principal: string,
     purpose: string, attemptId: string, maxBytes: number, maxResults: number, maxReservations: number,
-    read: NodeSqlitePointRead,
+    read: PublicationRead,
     observeUsage: (scope: string, limits: readonly number[], accept: (words: readonly number[]) => unknown) => unknown,
     reserve: (namespace: string, key: string, amount: readonly number[], insert: boolean,
       selectSuccessor: (words: readonly number[]) => readonly number[]) => boolean,
@@ -112,7 +112,7 @@ export function bindNodeValuesDeliveryRuntime(moon: unknown) {
       typeof runtime.clientAcknowledgeNodeValuesSdkFirstDelivery !== 'function') fail();
   return Object.freeze({
     stage(logical: Readonly<{saved: object; account: unknown; owner: object; view: object}>,
-      operation: NodeDeliveryOperation, rows: WriteRows, read: NodeSqlitePointRead,
+      operation: NodeDeliveryOperation, rows: WriteRows, read: PublicationRead,
       current: () => boolean): OriginalDeliveryPreparation {
       const port = bindNodeValuesDeliveryWrite(rows);
       const {saved, account, owner, view} = logical;

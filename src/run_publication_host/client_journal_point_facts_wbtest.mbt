@@ -531,3 +531,53 @@ test "Read points survive intervening confirmed reads of the same data" {
   )
   assert_true(owner.admit_read_with_return(peer, 12L, 10L) is None)
 }
+
+///|
+test "retained selections belong to their original mark" {
+  let database : ClientJournalPhysicalDatabaseIdentity = {
+    device: 3UL,
+    inode: 5UL,
+  }
+  let physical = bind_client_journal_physical_connection(database)
+  let facts = bind_client_journal_fact_generation(physical)
+  let mark = physical.observe_read_stamp(database, 17U).unwrap()
+  let before = facts.admit_read(mark).unwrap()
+  let retained = retain_client_journal_selection("result", before, "value")
+  assert_eq(retained.read("result", before), Some("value"))
+  assert_eq(retained.read("other", before), None)
+  let same_raw = bind_client_journal_fact_generation(physical)
+    .admit_read(mark)
+    .unwrap()
+  assert_eq(retained.read("result", same_raw), None)
+
+  let write = facts.begin_write(mark).unwrap()
+  let after = facts
+    .finish_write(write, Commit, TransactionAcknowledged)
+    .unwrap()
+  assert_false(retained.is_current())
+  assert_eq(retained.read("result", after), None)
+}
+
+///|
+test "point selection checks retained rows and absences on every return" {
+  let points = new_client_journal_point_selection()
+  let present = { namespace_name: "runs", key: "run", }
+  let absent = { namespace_name: "runs", key: "unpublished", }
+  let original = { key: "run", revision: 2L, body: b"original", }
+  points.retain(present, Some(original))
+  points.retain(absent, None)
+  let mut matches = 0
+  assert_true(
+    points.matches((key, row) => {
+      matches += 1
+      match row {
+        Some(row) =>
+          key == present && row.revision == 2L && row.body == b"original"
+        None => key == absent
+      }
+    }),
+  )
+  assert_eq(matches, 2)
+  // A same-connection write does not need to change SQLite's physical mark.
+  assert_false(points.matches((key, _) => key != absent))
+}

@@ -8,11 +8,10 @@ import {captureCompletedEffectFreePublicationEvidence} from '../host-common/comp
 import type {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {bindDeliveryStorageRead, decodeJournalWord64, encodeJournalWord64, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
-import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
+import {bindJournalSavedRunRead, type JournalPointRuntime, type PublicationRead,
+  type SavedReadSelection} from './client-saved-run-original.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {finishResultDeliverySink, ResultDeliveryError, SinkWriteFailure, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
-import type {BindNodeSqlitePointRead, NodeSqlitePointObservation as SavedReadPoint,
-  NodeSqlitePointRead as ReadPhysical} from '../host-common/sqlite-transaction.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
@@ -97,6 +96,7 @@ type SavedFunding = Parameters<SavedRunRead>[3] & Readonly<{
     select: () => ReturnType<SavedRunRead>): ReturnType<SavedRunRead>;
   withCaptureScratch?<Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value): Value;
 }>;
+type SelectedPublication = {publication: SavedReadSelection; journal?: SavedReadSelection};
 type StagePhysical = (visit: (put: (namespace: string, key: string, compare: boolean,
   low: number, high: number, body: Uint8Array) => boolean) => boolean) => readonly number[];
 type PublisherFacts = Readonly<{
@@ -161,53 +161,41 @@ type Runtime = Readonly<{
       fileName: string, digest: string, namespace: string) => boolean): unknown;
   clientWithNodeValuesStoredPublication(saved: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
-    read: ReadPhysical, current: () => boolean, maxResults: number, maxCaptureBytes: number,
+    read: PublicationRead, current: () => boolean, maxResults: number, maxCaptureBytes: number,
     reserve: (cost: number) => boolean, reserveCapture: (cost: number) => boolean,
-    makeCaptureRead: (reserveBody: (low: number, high: number) => boolean) => ReadPhysical,
     consume: (owner: object, view: object, index: object) => boolean): unknown;
   clientObserveNodeValuesRequestCancellationPublication(run: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
-    read: ReadPhysical, current: () => boolean): unknown;
+    read: PublicationRead, current: () => boolean): unknown;
   clientAuthorizeNodeValuesInstalledResult(policy: object, saved: object, owner: object, view: object,
     account: unknown, resultName: string): boolean;
   clientReadNodeValuesResultDescriptionOriginals(owner: object, view: object, resultName: string, maxResults: number,
-    read: ReadPhysical, current: () => boolean): unknown;
+    read: PublicationRead, current: () => boolean): unknown;
   clientJournalSameDataStamp(first: JournalStamp, next: JournalStamp): boolean;
   clientPrepareNodeValuesSdkPayload(delivery: OriginalDelivery, saved: object, account: unknown,
     owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, maxRowBytes: number,
-    inputChunkBytes: number, read: ReadPhysical, current: () => boolean,
+    inputChunkBytes: number, read: PublicationRead, current: () => boolean,
     prepare?: PrepareReadCodecs, serializer?: (original: unknown) => boolean): unknown;
   clientObserveNodeValuesSdkPayloadCurrent(delivery: OriginalDelivery, payload: object, saved: object, account: unknown,
-    owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, read: ReadPhysical,
+    owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, read: PublicationRead,
     current: () => boolean): unknown;
   clientStageNodeValuesSdkSuccess(delivery: OriginalDelivery, payload: object, saved: object, account: unknown,
-    owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, read: ReadPhysical,
+    owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, read: PublicationRead,
     stage: StagePhysical, current: () => boolean): unknown;
   clientStageNodeValuesSdkFailure(delivery: OriginalDelivery, payload: object | undefined, cancelled: boolean,
     disposition: number, confirmed: number, possibleTail: number | undefined, observedAt: string,
-    read: ReadPhysical, stage: StagePhysical, current: () => boolean): unknown;
-  clientObserveNodeValuesSdkFailure(delivery: OriginalDelivery, terminal: object, read: ReadPhysical,
+    read: PublicationRead, stage: StagePhysical, current: () => boolean): unknown;
+  clientObserveNodeValuesSdkFailure(delivery: OriginalDelivery, terminal: object, read: PublicationRead,
     current: () => boolean): unknown;
   clientObserveNodeValuesSdkTerminal(delivery: OriginalDelivery, payload: object, terminal: object, saved: object,
-    account: unknown, owner: object, view: object, attemptId: string, maxResults: number, read: ReadPhysical,
+    account: unknown, owner: object, view: object, attemptId: string, maxResults: number, read: PublicationRead,
     current: () => boolean): unknown;
   clientDriveNodeSavedPayload(payload: object, port: SavedPayloadTransfer):
     Promise<Readonly<{confirmed: bigint}> | Readonly<{cause: unknown}>>;
   clientReadNodeValuesSdkDeliveryAttempt(saved: object, owner: object, view: object, resultName: string,
-    principal: string, purpose: string, attemptId: string, maxResults: number, read: ReadPhysical,
+    principal: string, purpose: string, attemptId: string, maxResults: number, read: PublicationRead,
     current: () => boolean): unknown;
-}>;
-
-type ObservedRows = Pick<ReadRows, 'matchExact' | 'observe'>;
-
-function originalPointsMatch(rows: ObservedRows, points: Iterable<SavedReadPoint>): boolean {
-  for (const point of points) {
-    const matches = point.kind === 'present' ? rows.matchExact([point]) :
-      rows.observe({kind: 'key', key: point.key}) === undefined;
-    if (!matches) return false;
-  }
-  return true;
-}
+}> & JournalPointRuntime;
 
 function physicalTerminalWrite(rows: WriteRows, hold?: (bytes: number) => void): StagePhysical {
   return visit => {
@@ -297,12 +285,11 @@ export function bindNodeValuesPublicationInstallation(
   }
   function withPublicationScope<Rows extends ReadRows, Value extends SynchronousRuntimeData>(ref: RunReference,
     authorizedCurrent: () => boolean, fund: SavedFunding,
-    useScope: (use: (rows: Rows, points: BindNodeSqlitePointRead) => StoredPublication<Value>) => StoredPublication<Value>,
+    useScope: (use: (rows: Rows) => StoredPublication<Value>) => StoredPublication<Value>,
     consume: (saved: object, owner: object, view: object, index: object, rows: Rows, current: () => boolean,
-      read: ReadPhysical) => Value,
-    retainPoint?: (point: SavedReadPoint) => void,
+      read: PublicationRead) => Value,
+    selection?: SelectedPublication,
     requiredResult?: string,
-    retainJournalPoint?: (point: SavedReadPoint) => void,
     purpose: PublicationReadPurpose = {kind: 'saved'},
   ): StoredPublication<Value> {
     if (typeof runtime.clientWithNodeValuesStoredPublication !== 'function') {
@@ -324,11 +311,15 @@ export function bindNodeValuesPublicationInstallation(
     const readScope = (reserveCapture: (cost: number) => boolean) => scopedJournal.read((journalRows, stamp) => {
       const useInstallation = (installation: typeof journalInstallation.installation, policy: typeof journalInstallation.policy) => {
         if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
-        const select = () => readSaved(ref, journalRows, loanCurrent, fund, policy, retainJournalPoint);
+        const select = () => {
+          if (selection !== undefined && requiredResult !== undefined)
+            selection.journal = runtime.clientNewNodeJournalPointSelection();
+          return readSaved(ref, journalRows, loanCurrent, fund, policy, selection?.journal);
+        };
         const saved = fund.journalOriginal === undefined ? select() :
           fund.journalOriginal(stamp, runtime.clientJournalSameDataStamp, select);
-        const borrowPublication = () => useScope((rows, points) => {
-          const read = points((...words) => fund.body(words), retainPoint);
+        const borrowPublication = () => useScope(rows => {
+          const read = runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, selection?.publication);
           const scopedCurrent = () => {
             if (authorityInScope === undefined) {
               journalRows.matchExact([]);
@@ -343,7 +334,6 @@ export function bindNodeValuesPublicationInstallation(
             authorityInScope === undefined ? physicalWords(database) : originalPhysicalWords,
             read, scopedCurrent, maxResults, maxCaptureBytes,
             cost => fund.construction(BigInt(cost)), reserveCapture,
-            reserveBody => points(reserveBody, retainPoint),
             (owner, view, index) => {
               try {
                 if (usesInstalledResultAuthority && requiredResult !== undefined) {
@@ -383,7 +373,7 @@ export function bindNodeValuesPublicationInstallation(
     });
     // Snapshot observers may keep the raw Capture row for their next Read.
     // Delivery keeps projected metadata only, after both scopes have returned.
-    if (retainPoint !== undefined || fund.withCaptureScratch === undefined) {
+    if (selection !== undefined || fund.withCaptureScratch === undefined) {
       return readScope(cost => fund.construction(BigInt(cost)));
     }
     const observed = fund.withCaptureScratch(reserveCapture => {
@@ -402,22 +392,19 @@ export function bindNodeValuesPublicationInstallation(
   }
   function observeStoredPublication<Value extends SynchronousRuntimeData>(ref: RunReference,
     authorizedCurrent: () => boolean, fund: SavedFunding,
-    consume: (owner: object, view: object, index: object, read: ReadPhysical,
+    consume: (owner: object, view: object, index: object, read: PublicationRead,
       current: () => boolean, saved: object) => Value,
     requiredResult?: string, purpose: PublicationReadPurpose = {kind: 'saved'}) {
     const authorityInScope = purpose.kind === 'saved' ? savedAuthorityInScope : purpose.authorityInScope;
     const physical = authorityInScope === undefined ? database.observePhysical() : undefined;
-    const publicationPoints = new Map<string, SavedReadPoint>();
-    const journalPoints = new Map<string, SavedReadPoint>();
-    const pointKey = (point: SavedReadPoint) => point.key.namespace + '\0' + point.key.key;
+    const selection: SelectedPublication = {publication: runtime.clientNewNodeJournalPointSelection()};
     const readPublication: Database['store']['read'] = use => authorityInScope === undefined ?
       database.store.read(use) : withScopedPublication(() => database.store.read(use));
     const stored = withPublicationScope<ReadRows, Value>(ref, authorizedCurrent, fund,
       purpose.kind === 'saved' ? database.store.read : readPublication,
       (saved, owner, view, index, _rows, current, read) =>
         consume(owner, view, index, read, current, saved),
-      point => {publicationPoints.set(pointKey(point), point);}, requiredResult,
-      requiredResult === undefined ? undefined : point => {journalPoints.set(pointKey(point), point);}, purpose);
+      selection, requiredResult, purpose);
     const assertCurrent = () => {
       if (authorizedCurrent() !== true || (authorityInScope === undefined
           ? database.observePhysical() !== physical || observeAuthority() !== authority
@@ -428,7 +415,7 @@ export function bindNodeValuesPublicationInstallation(
     const changed = () => new RunObservationRefusal('changed');
     function confirm<Result extends SynchronousRuntimeData>(rows: ReadRows, use: () => Result): Result {
       if (purpose.kind === 'observe' && authorityInScope === undefined) assertCurrent();
-      if (!originalPointsMatch(rows, publicationPoints.values())) throw changed();
+      if (!runtime.clientNodeJournalPointsMatch(rows.recordLoan(), selection.publication)) throw changed();
       const result = use();
       if (purpose.kind === 'saved' || authorityInScope === undefined) assertCurrent();
       return result;
@@ -437,9 +424,10 @@ export function bindNodeValuesPublicationInstallation(
       assertCurrent();
       // Run status supplies its exact Journal guard through its own Write.
       // Description reacquires the Journal after each authorization await.
-      if (requiredResult === undefined) return use();
+      const journalSelection = selection.journal;
+      if (journalSelection === undefined) return use();
       const outcome = scopedJournal.read(rows => {
-        if (!originalPointsMatch(rows, journalPoints.values())) return {kind: 'changed' as const};
+        if (!runtime.clientNodeJournalPointsMatch(rows.recordLoan(), journalSelection)) return {kind: 'changed' as const};
         try { return {kind: 'current' as const, value: use()}; }
         catch (cause) { return {kind: 'publisher_failure' as const, cause}; }
       });
@@ -519,22 +507,22 @@ export function bindNodeValuesPublicationInstallation(
     const custody = (rows: ReadRows) => () =>
       rows.matchExact([]) && observeAuthority() === authority && database.observePhysical() === selected;
     const reconcile = () => journal.withPublisherInstallation(moon, () =>
-      database.store.read((rows, points) => {
+      database.store.read(rows => {
         const current = custody(rows);
         if (!current() || checked(runtime.clientObserveNodeValuesSdkFailure(delivery, terminal!,
-            points((...words) => fund.body(words)), current)) !== undefined || !current()) {
+            runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), current)) !== undefined || !current()) {
           throw new TypeError('ClientNodeValuesTerminalObservationUnavailable');
         }
         return undefined;
       }));
     try {
-      journal.withPublisherInstallation(moon, () => database.store.write((rows, points) => {
+      journal.withPublisherInstallation(moon, () => database.store.write(rows => {
         const current = custody(rows);
         if (!current()) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
         const original = checked(runtime.clientStageNodeValuesSdkFailure(delivery, payload?.original, cancelled,
           disposition, offer.kind === 'invoked' ? offer.confirmed : 0,
           offer.kind === 'invoked' ? offer.possibleTail : undefined, observedAt,
-          points((...words) => fund.body(words)), physicalTerminalWrite(rows), current));
+          runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), physicalTerminalWrite(rows), current));
         if (original === null || typeof original !== 'object' || Reflect.has(original, 'then') || !current()) {
           throw new TypeError('InvalidClientNodeValuesTerminal');
         }
@@ -751,7 +739,7 @@ export function bindNodeValuesPublicationInstallation(
     },
     withStoredPublicationObservation<Value extends SynchronousRuntimeData>(ref: RunReference,
       authorizedCurrent: () => boolean, fund: SavedFunding,
-      consume: (owner: object, view: object, index: object, read: ReadPhysical,
+      consume: (owner: object, view: object, index: object, read: PublicationRead,
         current: () => boolean, saved: object) => Value,
       authorityInScope?: () => string) {
       const {stored, withCurrent} = observeStoredPublication(ref, authorizedCurrent, fund, consume, undefined,
@@ -774,7 +762,7 @@ export function bindNodeValuesPublicationInstallation(
             throw Object.assign(new Error('ResultDescriptionUnavailable'), {code: 'ResultDescriptionUnavailable'});
           }
           const consumption = selectManifestReadConsumption(grant, attemptId, maximumUses, bytes => {
-            if (fund.body(encodeJournalWord64(bytes, 'i64')) !== true) {
+            if (fund.body(bytes) !== true) {
               throw new RangeError('DeliveryStorageReadCapacityExceeded');
             }
           });
@@ -799,7 +787,7 @@ export function bindNodeValuesPublicationInstallation(
           return writeCurrent((rows, assertCurrent) => {
             const namespace = 'trusted_clock';
             const key = {namespace, key: clockCid};
-            const prior = bindDeliveryStorageRead(rows, fund.body)(namespace, clockCid, [64, 0]);
+            const prior = bindDeliveryStorageRead(rows, words => fund.body(journalNonnegativeI64(words)))(namespace, clockCid, [64, 0]);
             const observedAt = now();
             const previous = prior === undefined ? undefined :
               new TextDecoder('utf-8', {fatal: true}).decode(prior.body);
@@ -1020,12 +1008,12 @@ export function bindNodeValuesPublicationInstallation(
         throw new TypeError('ClientNodeValuesRequestCancellationPublicationUnavailable');
       }
       const physical = database.observePhysical();
-      return journal.withPublisherInstallation(moon, installation => database.store.read((rows, points) => {
+      return journal.withPublisherInstallation(moon, installation => database.store.read(rows => {
         const current = () => journalCurrent() === true && rows.matchExact([]) &&
           database.observePhysical() === physical && observeAuthority() === authority;
         const observed = checked(runtime.clientObserveNodeValuesRequestCancellationPublication(
           run, installation, original, namespace, observeAuthority(), physicalWords(database),
-          points((...words) => fund.body(words)), current));
+          runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), current));
         if (typeof observed !== 'boolean' || !current()) {
           throw new TypeError('InvalidClientNodeValuesRequestCancellationPublication');
         }

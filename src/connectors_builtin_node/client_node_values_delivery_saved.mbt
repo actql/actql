@@ -9,11 +9,13 @@ pub fn client_read_node_values_sdk_delivery_attempt(
   purpose : String,
   attempt_id : String,
   max_results : Int32,
-  read : ClientNodeSubmissionPhysicalRead,
+  read : ClientNodePublicationRead,
   current : () -> Bool,
 ) -> Result[
   String,
-  @client_local_run.LocalSDKReadDeliveryObservationIssue[Int32],
+  @client_local_run.LocalSDKReadDeliveryObservationIssue[
+    ClientNodePublicationIssue,
+  ],
 ] {
   @client_local_run.read_local_node_values_sdk_delivery_attempt(
     saved,
@@ -25,13 +27,8 @@ pub fn client_read_node_values_sdk_delivery_attempt(
     attempt_id,
     max_results,
     (namespace_name, key, extent) => {
-      client_node_submission_read_point(
-        read,
-        namespace_name,
-        key,
-        extent.to_int64(),
-      )
+      read.point(namespace_name, key, extent.to_int64())
     },
-    () => if current() { Ok(()) } else { Err(1) },
+    () => if current() { Ok(()) } else { Err(PublisherChanged) },
   )
 }

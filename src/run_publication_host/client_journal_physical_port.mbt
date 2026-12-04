@@ -1,6 +1,6 @@
 ///|
 /// Namespace and exact key selected by the Common Journal.
-#derive(Eq)
+#derive(Eq, Hash)
 pub(all) struct ClientJournalPhysicalKey {
   namespace_name : String
   key : String

@@ -1,18 +1,89 @@
 ///|
+pub(all) enum ClientNodePublicationIssue {
+  PublisherChanged
+  ReadRefused(@node_sqlite.SqlitePointIssue)
+  WriteRefused
+}
+
+///|
+struct ClientNodePublicationRead {
+  loan : @node_sqlite.SqliteRecordLoan
+  fund : (Int64) -> Bool
+  selected : @publication_host.ClientJournalPointSelection?
+}
+
+///|
+#export_name("clientNewNodeJournalPointSelection")
+pub fn client_new_node_journal_point_selection() -> @publication_host.ClientJournalPointSelection {
+  @publication_host.new_client_journal_point_selection()
+}
+
+///|
+#export_name("clientBindNodePublicationRead")
+pub fn client_bind_node_publication_read(
+  loan : @node_sqlite.SqliteRecordLoan,
+  fund : (Int64) -> Bool,
+  selected : @publication_host.ClientJournalPointSelection?,
+) -> ClientNodePublicationRead {
+  { loan, fund, selected, }
+}
+
+///|
+#export_name("clientNodeJournalPointsMatch")
+pub fn client_node_journal_points_match(
+  loan : @node_sqlite.SqliteRecordLoan,
+  selection : @publication_host.ClientJournalPointSelection,
+) -> Bool {
+  selection.matches((key, original) => {
+    loan.matches(
+      key.namespace_name,
+      key.key,
+      original.map(row => { revision: row.revision, body: row.body, }),
+    )
+  })
+}
+
+///|
+fn ClientNodePublicationRead::point(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  limit : Int64,
+) -> Result[
+  @publication_host.ClientJournalPhysicalRow?,
+  ClientNodePublicationIssue,
+] {
+  self.loan
+  .read(namespace_name, key, limit, self.fund)
+  .map(point => {
+    let row : @publication_host.ClientJournalPhysicalRow? = point.map(point => {
+      key,
+      revision: point.revision,
+      body: point.body,
+    })
+    if self.selected is Some(selection) {
+      selection.retain({ namespace_name, key, }, row)
+    }
+    row
+  })
+  .map_err(issue => ReadRefused(issue))
+}
+
+///|
 pub(all) enum ClientNodeValuesStoredPublicationIssue {
   OriginalChanged
-  Storage(Int32)
-  Stored(@publication.StoredPublicationReadIssue[Int32])
+  Storage(ClientNodePublicationIssue)
+  Stored(@publication.StoredPublicationReadIssue[ClientNodePublicationIssue])
   Commit(@publication.PublicationCommitIssue)
 }
 
 ///|
 fn node_values_stored_publication_row(
-  physical_read : ClientNodeSubmissionPhysicalRead,
+  physical_read : ClientNodePublicationRead,
   namespace_name : String,
   key : String,
   max_contract_bytes~ : Int32 = 262144,
-) -> Result[Bytes?, Int32] {
+) -> Result[Bytes?, ClientNodePublicationIssue] {
   let plan = if namespace_name == @publication.PUBLICATION_STORE_INDEX_NAMESPACE {
     @publication_host.ReadPublicationIndex(key)
   } else {
@@ -24,15 +95,14 @@ fn node_values_stored_publication_row(
   }
   @publication_host.read_client_publication_store_body(
     target => {
-      client_node_submission_read_point(
-        physical_read,
+      physical_read.point(
         target.key.namespace_name,
         target.key.key,
         target.max_body_bytes,
       )
     },
     plan,
-    2,
+    ReadRefused(PointChanged),
   )
 }
 
@@ -47,13 +117,12 @@ pub fn client_with_node_values_stored_publication(
   namespace_id : String,
   observed_authority_cid : String,
   coordinates : FixedArray[Double],
-  physical_read : ClientNodeSubmissionPhysicalRead,
+  physical_read : ClientNodePublicationRead,
   current : () -> Bool,
   max_results : Int32,
   max_capture_bytes : Int32,
   reserve : (Int32) -> Bool,
   reserve_capture : (Int32) -> Bool,
-  make_capture_read : ((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead,
   consume : (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
@@ -91,11 +160,7 @@ pub fn client_with_node_values_stored_publication(
     coordinates,
     physical_read,
     current,
-    Some(
-      (
-        max_results, max_capture_bytes, reserve, reserve_capture, make_capture_read,
-      ),
-    ),
+    Some((max_results, max_capture_bytes, reserve, reserve_capture)),
     consume,
   )
 }
@@ -111,7 +176,7 @@ pub fn client_observe_node_values_request_cancellation_publication(
   namespace_id : String,
   observed_authority_cid : String,
   coordinates : FixedArray[Double],
-  physical_read : ClientNodeSubmissionPhysicalRead,
+  physical_read : ClientNodePublicationRead,
   current : () -> Bool,
 ) -> Result[Bool, ClientNodeValuesStoredPublicationIssue] {
   let (request, definition, retained_binding) = @publication_host.client_request_cancellation_run_publication_originals(
@@ -156,15 +221,9 @@ fn with_node_values_stored_publication_original(
   namespace_id : String,
   observed_authority_cid : String,
   coordinates : FixedArray[Double],
-  physical_read : ClientNodeSubmissionPhysicalRead,
+  physical_read : ClientNodePublicationRead,
   current : () -> Bool,
-  funding : (
-    Int32,
-    Int32,
-    (Int32) -> Bool,
-    (Int32) -> Bool,
-    ((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead,
-  )?,
+  funding : (Int32, Int32, (Int32) -> Bool, (Int32) -> Bool)?,
   consume : (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
@@ -173,16 +232,11 @@ fn with_node_values_stored_publication_original(
 ) -> Result[Int32, ClientNodeValuesStoredPublicationIssue] {
   let scope = @publication_host.client_request_authority_scope_cid(request)
   let definition_cid = @publication.publication_contract_identity(definition)
-  let check = () => if current() { Ok(()) } else { Err(1) }
+  let check = () => if current() { Ok(()) } else { Err(PublisherChanged) }
   match
     fence.observe(
       (key, limit) => {
-        client_node_submission_read_point(
-          physical_read,
-          key.namespace_name,
-          key.key,
-          limit.to_int64(),
-        )
+        physical_read.point(key.namespace_name, key.key, limit.to_int64())
       },
       check,
     ) {
@@ -193,11 +247,11 @@ fn with_node_values_stored_publication_original(
     Err(_) => return Err(OriginalChanged)
   }
   let fund_inventory = funding.map(original_funding => {
-    let (default_results, _, reserve, _, _) = original_funding
+    let (default_results, _, reserve, _) = original_funding
     let lend = fn(
       original : @publication.PublicationContract,
       extent : (Int64, Int64, Int64),
-    ) -> Result[Bool, Int32] {
+    ) -> Result[Bool, ClientNodePublicationIssue] {
       guard current() &&
         client_node_local_publication_store_matches_run(
           store,
@@ -208,7 +262,7 @@ fn with_node_values_stored_publication_original(
           observed_authority_cid,
           coordinates,
         ) else {
-        return Err(1)
+        return Err(PublisherChanged)
       }
       guard @execution.preparation_representation_cost({
           record_headers: extent.0,
@@ -228,22 +282,24 @@ fn with_node_values_stored_publication_original(
   })
   let capture_read = match funding {
     None => physical_read
-    Some((_, maximum, _, reserve_capture, make_read)) =>
-      make_read((low, high) => {
-        guard current() &&
-          client_node_submission_nonnegative_word64(low, high) is Some(bytes) &&
-          bytes <= maximum.to_int64() &&
-          @execution.json_source_preflight_capacity(bytes.to_int())
-          is Some(preflight) else {
-          return false
-        }
-        let peak = @execution.execution_capacity_execution_bytes(preflight) +
-          bytes
-        peak > 0L && peak <= 2147483647L && reserve_capture(peak.to_int())
-      })
+    Some((_, maximum, _, reserve_capture)) =>
+      {
+        ..physical_read,
+        fund: bytes => {
+          guard current() &&
+            bytes <= maximum.to_int64() &&
+            @execution.json_source_preflight_capacity(bytes.to_int())
+            is Some(preflight) else {
+            return false
+          }
+          let peak = @execution.execution_capacity_execution_bytes(preflight) +
+            bytes
+          peak > 0L && peak <= 2147483647L && reserve_capture(peak.to_int())
+        },
+      }
   }
   let fund_capture = funding.map(original_funding => {
-    let (_, maximum, _, reserve_capture, _) = original_funding
+    let (_, maximum, _, reserve_capture) = original_funding
     let lend = (
       extent : @publication.EffectPreviewIdentityConstructionInventory,
     ) => {
@@ -425,7 +481,7 @@ pub fn client_read_node_values_result_description_originals(
   view : @publication.PublicationCommitReadView,
   result_name : String,
   max_results : Int32,
-  read : ClientNodeSubmissionPhysicalRead,
+  read : ClientNodePublicationRead,
   current : () -> Bool,
 ) -> Result[
   (
@@ -455,12 +511,9 @@ pub fn client_read_node_values_result_description_originals(
   let schema = match
     @publication_host.read_client_publication_store_wire(
       target => {
-        client_node_submission_read_point(
-          read,
-          target.key.namespace_name,
-          target.key.key,
-          target.max_body_bytes,
-        ).map_err(issue => Storage(issue))
+        read
+        .point(target.key.namespace_name, target.key.key, target.max_body_bytes)
+        .map_err(issue => Storage(issue))
       },
       @publication_host.ReadPublicationSchema(schema_cid, 65536L, Some(0L)),
       OriginalChanged,
@@ -542,7 +595,7 @@ pub fn client_read_node_values_result_description_originals__js(
   js_arg_1 : @publication.PublicationCommitReadView,
   js_arg_2 : String,
   js_arg_3 : Int32,
-  js_arg_4 : ClientNodeSubmissionPhysicalRead,
+  js_arg_4 : ClientNodePublicationRead,
   js_arg_5 : () -> Bool,
 ) -> Result[
   (

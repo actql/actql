@@ -3471,9 +3471,9 @@ fn Store::resolve_committed_result_in_scope(
     }
     bindings.push(binding)
   }
-  let read = match
+  let (read, binding) = match
     delivery_issuance(
-      @publication.project_committed_result_read(
+      @publication.select_committed_result_read(
         index, manifest, result_name, bindings,
       ),
     ) {
@@ -3489,14 +3489,6 @@ fn Store::resolve_committed_result_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let mut selected_binding : @publication.PublicationContract? = None
-  for candidate in bindings {
-    if @publication.publication_contract_identity(candidate) ==
-      read.durable_result_binding_cid {
-      selected_binding = Some(candidate)
-    }
-  }
-  guard selected_binding is Some(binding) else { return Err(StateCollision) }
   Ok(
     Some({
       public_index_entry: index,

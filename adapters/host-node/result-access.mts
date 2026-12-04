@@ -104,8 +104,7 @@ export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
     nested(bytes, nodes, depth) {
       return workspace.journalConstruction(request, bytes, nodes, depth);
     },
-    body(extent) {
-      const bytes = journalNonnegativeI64(extent);
+    body(bytes) {
       if (bytes > 2147483647n) return false;
       workspace.metadata(request, Number(bytes));
       return true;

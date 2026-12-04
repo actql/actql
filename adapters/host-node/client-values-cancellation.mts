@@ -43,7 +43,7 @@ type Runtime = Readonly<{
 const unavailable = () => Object.assign(new Error('ClientCancellationUnavailable'), {code: 'ClientCancellationUnavailable'});
 
 function physicalReads(rows: Rows, fund: Funding): readonly [ReadRows, ReadRows] {
-  const read = bindDeliveryStorageRead(rows, fund.body);
+  const read = bindDeliveryStorageRead(rows, words => fund.body(journalNonnegativeI64(words)));
   return [(namespace, key, low, high, found, absent) => {
     const row = read(namespace, key, [low, high]);
     return row === undefined ? absent : found(row.key, ...row.revision, row.body);
@@ -52,7 +52,7 @@ function physicalReads(rows: Rows, fund: Funding): readonly [ReadRows, ReadRows]
     const header = rows.observe(target);
     if (header === undefined) return absent;
     if (header.bodyBytes > journalNonnegativeI64([low, high]) ||
-        fund.body(encodeJournalWord64(header.bodyBytes, 'i64')) !== true) throw unavailable();
+        fund.body(header.bodyBytes) !== true) throw unavailable();
     return found(header.key, ...encodeJournalWord64(header.revision, 'i64'), rows.copyExact(target, header));
   }];
 }
@@ -94,7 +94,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
         ({result: response} = journal.facts.write(rows => {
           const live = scoped(rows);
           if (!live()) throw unavailable();
-          return journal.epoch.withOriginal(rows, fund.body, authority => {
+          return journal.epoch.withOriginal(rows, words => fund.body(journalNonnegativeI64(words)), authority => {
             const [point] = physicalReads(rows, fund);
             const raw = runtime.clientPrepareNodeRequestCancellation(namespaceId, authorityScopeCid, requestId,
               point, authority.authenticate, run => terminal(run, live), fund.submission, fund.run, fund.encode, live);
@@ -131,7 +131,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
             const confirmed = journal.facts.recoverConfirmedWrite(primary, rows => {
               const live = scoped(rows);
               if (!live()) return false;
-              return journal.epoch.withOriginal(rows, fund.body, authority =>
+              return journal.epoch.withOriginal(rows, words => fund.body(journalNonnegativeI64(words)), authority =>
                 runtime.clientConfirmNodeRequestCancellation(pending.plan, namespaceId, authorityScopeCid, requestId,
                   physicalReads(rows, fund)[0], authority.authenticate, fund.submission, fund.encode, live));
             });

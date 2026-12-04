@@ -408,3 +408,73 @@ pub fn[E] ClientJournalReadPoint::lookup(
   }
   self.fact.lookup(stamp, key, accept_body_extent)
 }
+
+///|
+/// A selected immutable result retained under its original Store mark.
+struct ClientJournalSelectedFact[Key, Value] {
+  selection : Key
+  stamp : ClientJournalOriginalDataStamp
+  value : Value
+}
+
+///|
+pub fn[Key, Value] retain_client_journal_selection(
+  selection : Key,
+  stamp : ClientJournalOriginalDataStamp,
+  value : Value,
+) -> ClientJournalSelectedFact[Key, Value] {
+  { selection, stamp, value, }
+}
+
+///|
+pub fn[Key : Eq, Value] ClientJournalSelectedFact::read(
+  self : Self[Key, Value],
+  selection : Key,
+  stamp : ClientJournalOriginalDataStamp,
+) -> Value? {
+  if self.selection == selection && self.stamp.same_original_data(stamp) {
+    Some(self.value)
+  } else {
+    None
+  }
+}
+
+///|
+pub fn[Key, Value] ClientJournalSelectedFact::is_current(
+  self : Self[Key, Value],
+) -> Bool {
+  self.stamp.is_current()
+}
+
+///|
+/// The exact rows (including absences) consumed by a selected original.
+struct ClientJournalPointSelection {
+  points : Map[ClientJournalPhysicalKey, ClientJournalPhysicalRow?]
+}
+
+///|
+pub fn new_client_journal_point_selection() -> ClientJournalPointSelection {
+  { points: {}, }
+}
+
+///|
+pub fn ClientJournalPointSelection::retain(
+  self : Self,
+  key : ClientJournalPhysicalKey,
+  row : ClientJournalPhysicalRow?,
+) -> Unit {
+  self.points.set(key, row)
+}
+
+///|
+pub fn ClientJournalPointSelection::matches(
+  self : Self,
+  match_exact : (ClientJournalPhysicalKey, ClientJournalPhysicalRow?) -> Bool,
+) -> Bool {
+  for key, row in self.points {
+    if !match_exact(key, row) {
+      return false
+    }
+  }
+  true
+}
