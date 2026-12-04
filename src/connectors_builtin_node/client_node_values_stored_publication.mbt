@@ -14,10 +14,8 @@ struct ClientNodePublicationRead {
 
 ///|
 #export_name("clientNewNodeJournalPointSelection")
-pub fn client_new_node_journal_point_selection(
-  stamp : @publication_host.ClientJournalOriginalDataStamp?,
-) -> @publication_host.ClientJournalPointSelection {
-  @publication_host.new_client_journal_point_selection(stamp)
+pub fn client_new_node_journal_point_selection() -> @publication_host.ClientJournalPointSelection {
+  @publication_host.new_client_journal_point_selection()
 }
 
 ///|
@@ -35,18 +33,14 @@ pub fn client_bind_node_publication_read(
 pub fn client_node_journal_points_match(
   loan : @node_sqlite.SqliteRecordLoan,
   selection : @publication_host.ClientJournalPointSelection,
-  stamp : @publication_host.ClientJournalOriginalDataStamp?,
 ) -> Bool {
-  selection.matches(
-    (key, original) => {
-      loan.matches(
-        key.namespace_name,
-        key.key,
-        original.map(row => { revision: row.revision, body: row.body, }),
-      )
-    },
-    stamp~,
-  )
+  selection.matches((key, original) => {
+    loan.matches(
+      key.namespace_name,
+      key.key,
+      original.map(row => { revision: row.revision, body: row.body, }),
+    )
+  })
 }
 
 ///|

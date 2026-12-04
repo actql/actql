@@ -2884,7 +2884,7 @@ pub fn mock_project_check_update_alias_inventory(String, String, String, String,
 
 pub fn mock_project_check_wire_read_inventory(String) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn new_client_journal_point_selection(ClientJournalOriginalDataStamp?) -> ClientJournalPointSelection
+pub fn new_client_journal_point_selection() -> ClientJournalPointSelection
 
 pub fn normalize_client_project_model_task(ClientProjectModelTaskSelection, ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, ClientModelProviderDefaults, @check_environment.ModelTaskLimits) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
 
@@ -5620,7 +5620,7 @@ pub(all) enum ClientJournalPointFactLookup {
 }
 
 type ClientJournalPointSelection
-pub fn ClientJournalPointSelection::matches(Self, (ClientJournalPhysicalKey, ClientJournalPhysicalRow?) -> Bool, stamp? : ClientJournalOriginalDataStamp?) -> Bool
+pub fn ClientJournalPointSelection::matches(Self, (ClientJournalPhysicalKey, ClientJournalPhysicalRow?) -> Bool) -> Bool
 pub fn ClientJournalPointSelection::retain(Self, ClientJournalPhysicalKey, ClientJournalPhysicalRow?) -> Unit
 
 pub enum ClientJournalReadOperation {

@@ -313,7 +313,7 @@ export function bindNodeValuesPublicationInstallation(
         if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
         const select = () => {
           if (selection !== undefined && requiredResult !== undefined)
-            selection.journal = runtime.clientNewNodeJournalPointSelection(stamp);
+            selection.journal = runtime.clientNewNodeJournalPointSelection();
           return readSaved(ref, journalRows, loanCurrent, fund, policy, selection?.journal);
         };
         const saved = fund.journalOriginal === undefined ? select() :
@@ -426,8 +426,8 @@ export function bindNodeValuesPublicationInstallation(
       // Description reacquires the Journal after each authorization await.
       const journalSelection = selection.journal;
       if (journalSelection === undefined) return use();
-      const outcome = scopedJournal.read((rows, stamp) => {
-        if (!runtime.clientNodeJournalPointsMatch(rows.recordLoan(), journalSelection, stamp)) return {kind: 'changed' as const};
+      const outcome = scopedJournal.read(rows => {
+        if (!runtime.clientNodeJournalPointsMatch(rows.recordLoan(), journalSelection)) return {kind: 'changed' as const};
         try { return {kind: 'current' as const, value: use()}; }
         catch (cause) { return {kind: 'publisher_failure' as const, cause}; }
       });

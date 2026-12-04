@@ -449,15 +449,12 @@ pub fn[Key, Value] ClientJournalSelectedFact::is_current(
 ///|
 /// The exact rows (including absences) consumed by a selected original.
 struct ClientJournalPointSelection {
-  stamp : ClientJournalOriginalDataStamp?
   points : Map[ClientJournalPhysicalKey, ClientJournalPhysicalRow?]
 }
 
 ///|
-pub fn new_client_journal_point_selection(
-  stamp : ClientJournalOriginalDataStamp?,
-) -> ClientJournalPointSelection {
-  { stamp, points: {}, }
+pub fn new_client_journal_point_selection() -> ClientJournalPointSelection {
+  { points: {}, }
 }
 
 ///|
@@ -473,13 +470,7 @@ pub fn ClientJournalPointSelection::retain(
 pub fn ClientJournalPointSelection::matches(
   self : Self,
   match_exact : (ClientJournalPhysicalKey, ClientJournalPhysicalRow?) -> Bool,
-  stamp~ : ClientJournalOriginalDataStamp? = None,
 ) -> Bool {
-  if stamp is Some(current) &&
-    self.stamp is Some(previous) &&
-    previous.same_original_data(current) {
-    return true
-  }
   for key, row in self.points {
     if !match_exact(key, row) {
       return false

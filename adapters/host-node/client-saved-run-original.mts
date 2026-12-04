@@ -1,5 +1,4 @@
 import type {NodeSqliteRecordLoan} from '../host-common/sqlite-transaction.mjs';
-import type {NodeJournalFactStamp} from '../host-common/runtime-result-delivery-control.mjs';
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import type {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
@@ -27,11 +26,10 @@ type ReadOriginal = (namespace: string, scope: string, definition: string, polic
     read: PublicationRead, fundSubmission: FundDecode, fundRun: FundDecode, fundTaskMaterials: (bytes: bigint) => boolean,
     fundNested: Funding['nested'], current: () => boolean) => unknown;
 export type JournalPointRuntime = Readonly<{
-  clientNewNodeJournalPointSelection(stamp?: NodeJournalFactStamp): SavedReadSelection;
+  clientNewNodeJournalPointSelection(): SavedReadSelection;
   clientBindNodePublicationRead(loan: NodeSqliteRecordLoan, fund: Funding['body'],
     selection: SavedReadSelection | undefined): PublicationRead;
-  clientNodeJournalPointsMatch(loan: NodeSqliteRecordLoan, selection: SavedReadSelection,
-    stamp?: NodeJournalFactStamp): boolean;
+  clientNodeJournalPointsMatch(loan: NodeSqliteRecordLoan, selection: SavedReadSelection): boolean;
 }>;
 type Runtime = Readonly<{
   clientReadJournalSavedRunOriginal: ReadOriginal;
