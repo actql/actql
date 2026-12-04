@@ -165,3 +165,44 @@ pub fn delivery_grant_usage_claim_is_new(
 ) -> Bool {
   claim.newly_claimed
 }
+
+///|
+pub(all) enum FirstDeliveryGrantUseIssue {
+  InvalidGrantUseRevision
+  InvalidGrantUseEncoding
+  PreviouslyClaimedGrantUse
+  GrantUseRefused(DeliveryGrantUsageIssue)
+}
+
+///|
+/// Choose the original usage CAS before installing a fresh delivery. A
+/// retained claim belongs to its prior attempt and cannot open a reader.
+pub fn prepare_first_delivery_grant_use(
+  grant : PublicationContract,
+  attempt : PublicationContract,
+  previous : (Int64, Bytes)?,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int64?, DeliveryGrantUsageClaim), FirstDeliveryGrantUseIssue] {
+  let (revision, wire) = match previous {
+    None => (None, None)
+    Some((revision, body)) => {
+      if revision < 0L || revision == 9223372036854775807L {
+        return Err(InvalidGrantUseRevision)
+      }
+      let wire = @utf8.decode(body) catch {
+        _ => return Err(InvalidGrantUseEncoding)
+      }
+      (Some(revision), Some(wire))
+    }
+  }
+  match
+    prepare_delivery_grant_usage_claim(
+      grant, wire, attempt, max_wire_bytes, max_nodes, max_depth,
+    ) {
+    Ok(claim) if claim.newly_claimed => Ok((revision, claim))
+    Ok(_) => Err(PreviouslyClaimedGrantUse)
+    Err(issue) => Err(GrantUseRefused(issue))
+  }
+}

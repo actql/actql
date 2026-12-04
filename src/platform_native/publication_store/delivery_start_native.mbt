@@ -73,17 +73,23 @@ fn Store::apply_first_delivery_metadata(
   let db = self.database
   let attempt_key = evidence.attempt_key
   let pointer = @publication.publication_store_contract_pointer(attempt)
-  match
+  let retained = match
     db.read_with_body_limit(
       @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
       attempt_key,
       71L,
     ) {
-    Ok(row) if row.revision == 0L && row.body == pointer =>
-      return Err(ExistingDeliveryAttempt)
-    Ok(_) => return Err(StateCollision)
-    Err(@sqlite.NotFound) => ()
+    Ok(row) => Some(row)
+    Err(@sqlite.NotFound) => None
     Err(issue) => return Err(Database(issue))
+  }
+  match
+    @publication.select_delivery_start(@publication.ReadStart(retained), row => {
+      row.revision == 0L && row.body == pointer
+    }) {
+    @publication.FreshStart => ()
+    @publication.ExistingStart => return Err(ExistingDeliveryAttempt)
+    @publication.ConflictingStart => return Err(StateCollision)
   }
   let evidence_namespace = @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
   match db.read_header(evidence_namespace, attempt_key) {
@@ -129,55 +135,50 @@ fn Store::apply_first_delivery_metadata(
     Err(issue) => return Err(Database(issue))
   }
   let usage_key = @publication.publication_contract_identity(grant)
-  let (previous_revision, previous_wire) = match
+  let previous = match
     db.read_with_body_limit(
       @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
       usage_key,
       limits.body_bytes,
     ) {
-    Ok(row) if row.revision >= 0L && row.revision < 9223372036854775807L => {
-      let wire = @utf8.decode(row.body) catch {
-        _ => return Err(StateCollision)
-      }
-      (Some(row.revision), Some(wire))
-    }
-    Ok(_) => return Err(StateCollision)
-    Err(@sqlite.NotFound) => (None, None)
+    Ok(row) => Some((row.revision, row.body))
+    Err(@sqlite.NotFound) => None
     Err(issue) => return Err(Database(issue))
   }
-  let usage = match
-    @publication.prepare_delivery_grant_usage_claim(
-      grant, previous_wire, attempt, max_wire_bytes, max_nodes, max_depth,
+  let (previous_revision, usage) = match
+    @publication.prepare_first_delivery_grant_use(
+      grant, attempt, previous, max_wire_bytes, max_nodes, max_depth,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(DeliveryGrantUsage(issue))
+    Err(
+      @publication.InvalidGrantUseRevision
+      | @publication.InvalidGrantUseEncoding,
+    ) => return Err(StateCollision)
+    Err(@publication.PreviouslyClaimedGrantUse) =>
+      return Err(DeliveryAttemptUnresolved)
+    Err(@publication.GrantUseRefused(issue)) =>
+      return Err(DeliveryGrantUsage(issue))
   }
-  if !@publication.delivery_grant_usage_claim_is_new(usage) {
-    return Err(DeliveryAttemptUnresolved)
-  }
-  for
-    ordinal, (namespace_name, key, preceding, body) in @publication.publication_store_first_delivery_mutations(
-      (attempt_key, evidence.body),
-      grant,
-      attempt,
-      streaming,
-      previous_revision,
-      usage,
-    ) {
-    let written = match preceding {
-      Some(previous) => db.compare_exchange(namespace_name, key, previous, body)
-      None => db.insert(namespace_name, key, body)
-    }
-    let revision = @publication.publication_store_first_delivery_revision(
-      ordinal, 0L, previous_revision,
-    )
-    match written {
-      Ok(actual) if actual == revision => ()
-      Ok(_) | Err(@sqlite.Collision) => return Err(StateCollision)
-      Err(issue) => return Err(Database(issue))
-    }
-  }
-  Ok(0L)
+  @publication.stage_publication_store_first_delivery(
+    (attempt_key, evidence.body),
+    grant,
+    attempt,
+    streaming,
+    (previous_revision, usage),
+    (table, key, preceding, body) => {
+      let written = match preceding {
+        Some(previous) => db.compare_exchange(table, key, previous, body)
+        None => db.insert(table, key, body)
+      }
+      written.map_err(issue => {
+        match issue {
+          @sqlite.Collision => StateCollision
+          _ => Database(issue)
+        }
+      })
+    },
+    StateCollision,
+  ).map(_ => 0L)
 }
 
 ///|

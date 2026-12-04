@@ -161,10 +161,8 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
     @host.ClientJournalPhysicalInventory,
     E,
   ],
-  install : (
-    @host.ClientPublicationReadEvidenceReservation,
-    Array[@host.ClientJournalPhysicalMutation],
-  ) -> Result[Array[Int64], E],
+  reserve : (@host.ClientPublicationReadEvidenceReservation) -> Result[Unit, E],
+  write : (String, String, Int64?, Bytes) -> Result[Int64, E],
   current : () -> Result[Unit, E],
   custody_lost : E,
 ) -> Result[LocalNodeValuesSDKDelivery, LocalSDKReadDeliveryIssue[E]] {
@@ -177,12 +175,13 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
   }
   let attempt_key = @publication.delivery_attempt_storage_key(attempt_id)
   let attempt_namespace = @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE
-  match read(attempt_namespace, attempt_key, 262144) {
+  let retained = match read(attempt_namespace, attempt_key, 262144) {
     Err(issue) => return Err(Observation(issue))
-    Ok(Some(row)) if row.key == attempt_key && row.revision >= 0L =>
-      return Err(ExistingAttempt)
-    Ok(Some(_)) => return Err(ChangedObservation)
-    Ok(None) => ()
+    Ok(row) => row
+  }
+  match require_unclaimed_sdk_delivery_attempt(attempt_key, retained) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
   }
   let original = match
     prepare_node_values_sdk_read_original(
@@ -288,13 +287,24 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
     Err(issue) => Err(Observation(issue))
     Ok(_) =>
       prepared
-      .validate_first_applied_commit_from(
+      .validate_first_staged(
         () => {
-          install(
-            reservation,
-            sdk_read_delivery_installation_mutations(prepared),
-          ).map(revisions => {
-            revisions.map(revision => @host.AppliedMutation(revision))
+          reserve(reservation)
+          .map_err(issue => LocalSDKReadDeliveryIssue::Observation(issue))
+          .bind(_ => {
+            @publication.stage_publication_store_first_delivery(
+              (prepared.evidence.key, prepared.evidence.body),
+              prepared.grant,
+              prepared.attempt,
+              prepared.streaming,
+              (prepared.usage_revision, prepared.usage),
+              (table, key, revision, body) => {
+                write(table, key, revision, body).map_err(issue => {
+                  LocalSDKReadDeliveryIssue::Observation(issue)
+                })
+              },
+              ChangedObservation,
+            )
           })
         },
         current,

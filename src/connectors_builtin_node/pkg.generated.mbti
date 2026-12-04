@@ -67,7 +67,7 @@ pub fn client_acknowledge_journal_fact_rollback(@run_publication_host.ClientJour
 
 pub fn client_acknowledge_journal_fact_write(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalStampedWrite) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, Unit]
 
-pub fn client_acknowledge_node_values_sdk_first_delivery(@client_local_run.LocalNodeValuesSDKDelivery, Bool) -> Bool
+pub fn client_acknowledge_node_values_sdk_first_delivery(@client_local_run.LocalNodeValuesSDKDelivery, @sqlite_scope.NodeSqliteWriteOutcome, Bool) -> Bool
 
 pub fn client_admit_node_values_original(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientRunCompilation, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientSubmittedIntent, String, String, String, Double, Double, ((@run_publication_host.ClientSubmissionEpochCustody, (String, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalNodeValuesAdmission, String]) -> Result[@run_publication_host.ClientLocalNodeValuesAdmission, String], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool, @run_publication_host.ClientCapturedInferRunMaterials?, String?) -> Result[@run_publication_host.ClientLocalNodeValuesAdmission, String]
 
@@ -328,6 +328,8 @@ pub fn client_node_values_ready_admission_wire(@run_publication_host.ClientSaved
 pub fn client_node_values_ready_matches_reference(@run_publication_host.ClientLocalNodeValuesReadyWrite, String) -> Bool
 
 pub fn client_node_values_ready_successor(@run_publication_host.ClientLocalNodeValuesReadyWrite) -> @run_publication_host.ClientSavedSubmissionSnapshot
+
+pub fn client_node_values_sdk_first_write_result(@sqlite_scope.NodeSqliteWriteOutcome) -> Result[Unit, ClientNodePublicationWriteIssue]
 
 pub fn client_node_values_submission_originals(@run_publication_host.ClientLocalNodeValuesSubmission) -> (@run_publication_host.ClientSavedSubmissionSnapshot, Double, Double, (String, Double, Double)?, String, String, (String, String)?)
 
@@ -6061,11 +6063,11 @@ pub fn client_select_node_values_installed_policy(ClientNodeLocalJournalInstalla
 
 pub fn client_select_node_values_publication_binding(@run_publication.PublicationContract, String, String, Double, Double, Double, Double) -> Result[@run_publication_host.ClientLocalNodeValuesPublicationBinding, Unit]
 
-pub fn client_stage_node_values_sdk_failure(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalNodeValuesSDKPayload?, Bool, Int32, Int32, Int32?, String, ClientNodePublicationRead, (((String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool) -> FixedArray[Double], () -> Bool) -> Result[@client_local_run.LocalSDKDeliveryTerminal, @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue]]
+pub fn client_stage_node_values_sdk_failure(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalNodeValuesSDKPayload?, Bool, Int32, Int32, Int32?, String, ClientNodePublicationRead, @sqlite_scope.SqliteRecordWriteLoan, () -> Bool) -> Result[@client_local_run.LocalSDKDeliveryTerminal, ClientNodePublicationWriteIssue]
 
-pub fn client_stage_node_values_sdk_first_delivery(@run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, @run_publication_host.ClientLocalNodeReadClock, String, String, String, String, String, String, Int32, Int32, Int32, ClientNodePublicationRead, (String, FixedArray[Double], (FixedArray[Double]) -> Result[@run_publication_host.ClientJournalPhysicalInventory, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalInventory, ClientNodePublicationIssue], (String, String, FixedArray[Double], Bool, (FixedArray[Double]) -> FixedArray[Double]) -> Bool, (((String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool) -> FixedArray[Double], () -> Bool) -> Result[@client_local_run.LocalNodeValuesSDKDelivery?, @client_local_run.LocalSDKReadDeliveryIssue[ClientNodePublicationIssue]]
+pub fn client_stage_node_values_sdk_first_delivery(@run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, @run_publication_host.ClientLocalNodeReadClock, String, String, String, String, String, String, Int32, Int32, Int32, ClientNodePublicationRead, @journal.WriteRows, @sqlite_scope.SqliteRecordWriteLoan, () -> Bool) -> Result[@client_local_run.LocalNodeValuesSDKDelivery?, ClientNodePublicationWriteIssue]
 
-pub fn client_stage_node_values_sdk_success(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalNodeValuesSDKPayload, @run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, Int32, ClientNodePublicationRead, (((String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool) -> FixedArray[Double], () -> Bool) -> Result[(@client_local_run.LocalSDKDeliveryTerminal, String, String), @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue]]
+pub fn client_stage_node_values_sdk_success(@client_local_run.LocalNodeValuesSDKDelivery, @client_local_run.LocalNodeValuesSDKPayload, @run_publication_host.ClientLocalSavedRunOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, Int32, ClientNodePublicationRead, @sqlite_scope.SqliteRecordWriteLoan, (Double) -> Unit, () -> Bool) -> Result[(@client_local_run.LocalSDKDeliveryTerminal, String, String), ClientNodePublicationWriteIssue]
 
 pub fn client_store_advance_original_validation(ClientStorePublicationValidation, Int32) -> Result[(Bool, Int32), ClientStorePublicationValidationIssue]
 
@@ -8136,6 +8138,8 @@ pub(all) enum ClientNodePublicationIssue {
   PublisherChanged
   ReadRefused(@sqlite_scope.SqlitePointIssue)
   WriteRefused
+  DeliveryRecordWriteRefused
+  EvidenceReservationRefused
 }
 
 type ClientNodePublicationRead
@@ -8147,6 +8151,9 @@ pub enum ClientNodePublicationWriteIssue {
   ClockRegression
   ClockReadRefused(@sqlite_scope.SqlitePointIssue)
   RecordWriteRefused
+  DeliveryReservationRefused
+  DeliveryStartFailure(@client_local_run.LocalSDKReadDeliveryIssue[ClientNodePublicationIssue])
+  DeliveryTerminalFailure(@client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue])
   CommitPlanFailure(@run_publication.PublicationCommitIssue)
   HostFailure(@journal.HostError)
   SqliteFailure(@sqlite_scope.SqliteError)
@@ -8310,14 +8317,6 @@ pub using @client_local_preparation {type ClientCheckSourceNamespace}
 pub using @client_local_preparation {type ClientCheckSourceSelectorNamespace}
 
 pub using @client_local_preparation {type ClientCheckSourceSelectorRange}
-
-pub type ClientNodeDeliveryEvidenceReserve = (String, String, FixedArray[Double], Bool, (FixedArray[Double]) -> FixedArray[Double]) -> Bool
-
-pub type ClientNodeDeliveryEvidenceUsage = (String, FixedArray[Double], (FixedArray[Double]) -> Result[@run_publication_host.ClientJournalPhysicalInventory, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalInventory, ClientNodePublicationIssue]
-
-pub type ClientNodeDeliveryStageRows = (((String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool) -> FixedArray[Double]
-
-pub type ClientNodeDeliveryWriteVote = (String, String, Bool, Double, Double, Bytes) -> Bool
 
 pub type ClientNodeJournalDecodeFunding = (String, Int32, Double, Double, Int32, Int32) -> Bool
 

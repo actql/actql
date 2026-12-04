@@ -62,19 +62,21 @@ fn NativeLocalReadPolicyBinding::resolve_submitted_result_binding_original(
       material_generation_cid: "",
       observed_at,
     }
-    let authorize = () => {
-      if lookup_only {
+    let admission : Ref[Result[Unit, NativeLocalReadBindingIssue]?] = Ref(None)
+    let current = () => {
+      let allowed = if lookup_only {
         self.require_lookup_request(selected.request, facts)
       } else {
         self.require_request(selected.request, facts)
       }
+      if admission.val is None {
+        admission.val = Some(allowed)
+      }
+      allowed is Ok(_)
     }
-    match authorize() {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    let current = () => authorize() is Ok(_)
-    let admission = match
+    // The Journal checks this original at entry and across its physical
+    // boundaries. The caller's comparisons before and after it are pure.
+    let resolved = match
       host.journal.resolve_submitted_result_binding(
         host.epoch,
         selected.reference,
@@ -86,20 +88,21 @@ fn NativeLocalReadPolicyBinding::resolve_submitted_result_binding_original(
         operations=Some(operations),
       ) {
       Ok(value) => value
-      Err(issue) => return Err(SubmittedResult(issue))
+      Err(issue) =>
+        return match admission.val {
+          Some(Err(primary)) => Err(primary)
+          _ => Err(SubmittedResult(issue))
+        }
     }
     if @host.client_request_identity_relation(
-        admission.request,
+        resolved.request,
         selected.request,
       ) !=
       @host.SameRequest ||
-      admission.run_definition_cid != request.run_definition_cid {
+      resolved.run_definition_cid != request.run_definition_cid {
       return Err(SelectionMismatch)
     }
-    match authorize() {
-      Err(issue) => Err(issue)
-      Ok(_) => Ok(admission)
-    }
+    Ok(resolved)
   })
 }
 

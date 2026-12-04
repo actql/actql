@@ -768,6 +768,8 @@ pub fn issue_delivery_attempt(PublicationContract, PublicationContract, Publicat
 
 pub fn issue_delivery_record(PublicationContract, PublicationContract?, String, Int32, String, Int32?, String?, PublicationContract?, String?, String, Array[String], Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
+pub fn issue_delivery_start_record(PublicationContract, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
+
 pub fn issue_derived_input_relation(PublicationContract, ResultOrderingEvidence, PublicationContract, PublicationContract, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_durable_result_binding(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, String, Array[String], String, String, String, Int32, Int32, String, Int32, Int32, Int32, schema_original? : CapturedEffectDependencyBody?) -> Result[PublicationContract, DurableResultBindingIssue]
@@ -1093,6 +1095,8 @@ pub fn prepare_effect_local_operation_receipt(EffectLocalOperation, EffectLocalO
 pub fn prepare_effect_preview_dispatch_completion(AuthoredEffectPreview, Array[Array[String]]) -> Result[PreparedEffectPreviewDispatch, EffectPreviewIdentityIssue]
 
 pub fn prepare_existing_delivery_attempt(PublicationContract?) -> ExistingDeliveryAttemptAction
+
+pub fn prepare_first_delivery_grant_use(PublicationContract, PublicationContract, (Int64, Bytes)?, Int32, Int32, Int32) -> Result[(Int64?, DeliveryGrantUsageClaim), FirstDeliveryGrantUseIssue]
 
 pub fn prepare_fixed_original_effect_free_commit_validation(PublicationContract, PublicationContract, FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, retained? : CapturedRunIssuancePreparation?) -> PublicationValidationPlan?
 
@@ -1502,9 +1506,13 @@ pub fn seal_typed_run_evidence_value(String, @canonical_json.CanonicalValue, Int
 
 pub fn select_committed_result_read(PublicationContract, PublicationContract, String, Array[PublicationContract]) -> Result[(CommittedResultRead, PublicationContract), DeliveryIssuanceIssue]
 
+pub fn[Original] select_delivery_start(DeliveryStartObservation[Original], (Original) -> Bool raise?) -> DeliveryStartSelection raise?
+
 pub fn source_effect_catalog_dependencies(RunEvidenceValue) -> Result[Array[(String, String)], CapturedEffectDependencyIssue]
 
 pub fn source_unit_metadata_construction_geometry(Array[RunEvidenceValue], Array[RunEvidenceValue], Array[Int32], PublicationContract, Int32, Int32, Int32, include_union? : Bool) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], AcquisitionRelationIssue]
+
+pub fn[E] stage_publication_store_first_delivery((String, Bytes), PublicationContract, PublicationContract, PublicationContract, (Int64?, DeliveryGrantUsageClaim), (String, String, Int64?, Bytes) -> Result[Int64, E], E) -> Result[Unit, E]
 
 pub fn start_captured_result_snapshot(PublicationContract, PublicationContract, String, Array[String], Int32, Int32, Int32, Int32) -> Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue]
 
@@ -2068,6 +2076,17 @@ pub(all) struct DeliverySinkSummary {
   delivered_sha256 : String
 }
 
+pub(all) enum DeliveryStartObservation[Original] {
+  ReadStart(Original?)
+  ClaimedFirstStart(Original)
+}
+
+pub(all) enum DeliveryStartSelection {
+  FreshStart
+  ExistingStart
+  ConflictingStart
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum DeliveryTransitionIssue {
   DeliveryWrongContract
@@ -2434,6 +2453,13 @@ pub(all) enum ExistingDeliveryAttemptAction {
   DeliveryRejectUnresolvedAttempt
   DeliveryRejectTerminalAttempt
   ExistingDeliveryAttemptInvalid
+}
+
+pub(all) enum FirstDeliveryGrantUseIssue {
+  InvalidGrantUseRevision
+  InvalidGrantUseEncoding
+  PreviouslyClaimedGrantUse
+  GrantUseRefused(DeliveryGrantUsageIssue)
 }
 
 pub(all) struct GeneratedContentBinding {

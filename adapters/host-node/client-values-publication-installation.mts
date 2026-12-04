@@ -8,7 +8,8 @@ import {captureCompletedEffectFreePublicationEvidence} from '../host-common/comp
 import type {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {decodeJournalWord64, encodeJournalWord64, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
-import type {NodeSqliteRecordLoan, NodeSqliteRecordWriteLoan} from '../host-common/sqlite-transaction.mjs';
+import type {NodeSqliteRecordLoan, NodeSqliteRecordWriteLoan, NodeSqliteWriteOutcome}
+  from '../host-common/sqlite-transaction.mjs';
 import {bindJournalSavedRunRead, type JournalPointRuntime, type PublicationRead,
   type SavedReadSelection} from './client-saved-run-original.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -98,8 +99,6 @@ type SavedFunding = Parameters<SavedRunRead>[3] & Readonly<{
   withCaptureScratch?<Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value): Value;
 }>;
 type SelectedPublication = {publication: SavedReadSelection; journal?: SavedReadSelection};
-type StagePhysical = (visit: (put: (namespace: string, key: string, compare: boolean,
-  low: number, high: number, body: Uint8Array) => boolean) => boolean) => readonly number[];
 type PublisherFacts = Readonly<{
   stage: string; namespaceId: string; authorityScopeCid: string; runDefinitionCid: string;
   requestCid: string; indexCid?: string;
@@ -185,10 +184,10 @@ type Runtime = Readonly<{
     current: () => boolean): unknown;
   clientStageNodeValuesSdkSuccess(delivery: OriginalDelivery, payload: object, saved: object, account: unknown,
     owner: object, view: object, attemptId: string, observedAt: string, maxResults: number, read: PublicationRead,
-    stage: StagePhysical, current: () => boolean): unknown;
+    write: NodeSqliteRecordWriteLoan, hold: (bytes: number) => void, current: () => boolean): unknown;
   clientStageNodeValuesSdkFailure(delivery: OriginalDelivery, payload: object | undefined, cancelled: boolean,
     disposition: number, confirmed: number, possibleTail: number | undefined, observedAt: string,
-    read: PublicationRead, stage: StagePhysical, current: () => boolean): unknown;
+    read: PublicationRead, write: NodeSqliteRecordWriteLoan, current: () => boolean): unknown;
   clientObserveNodeValuesSdkFailure(delivery: OriginalDelivery, terminal: object, read: PublicationRead,
     current: () => boolean): unknown;
   clientObserveNodeValuesSdkTerminal(delivery: OriginalDelivery, payload: object, terminal: object, saved: object,
@@ -200,25 +199,6 @@ type Runtime = Readonly<{
     principal: string, purpose: string, attemptId: string, maxResults: number, read: PublicationRead,
     current: () => boolean): unknown;
 }> & JournalPointRuntime;
-
-function physicalTerminalWrite(rows: WriteRows, hold?: (bytes: number) => void): StagePhysical {
-  return visit => {
-    const revisions: number[] = [];
-    let bodyBytes = 0;
-    if (!rows.matchExact([]) || !visit((namespace, key, compare, low, high, body) => {
-      bodyBytes += body.byteLength;
-      const revision = compare
-        ? rows.compareExchange({namespace, key}, journalNonnegativeI64([low, high]), body)
-        : rows.insert({namespace, key}, body);
-      revisions.push(...encodeJournalWord64(revision, 'i64'));
-      return true;
-    })) {
-      throw new TypeError('InvalidClientNodeValuesTerminalPlan');
-    }
-    hold?.(bodyBytes);
-    return revisions;
-  };
-}
 
 function selectedTerminal(raw: unknown): PhysicalTerminal {
   const original = runtimeField(raw, 0), receiptCid = runtimeField(raw, 1), receiptWire = runtimeField(raw, 2);
@@ -476,9 +456,10 @@ export function bindNodeValuesPublicationInstallation(
             throw cause;
           }
         }, (saved, owner, view, _, rows, current, read) => {
-          original = selectedTerminal(checked(runtime.clientStageNodeValuesSdkSuccess(delivery, payload.original,
-            saved, operation.account(), owner, view, operation.attemptId, operation.observedAt, operation.maxResults,
-            read, physicalTerminalWrite(rows, hold), current)));
+          original = selectedTerminal(checkedNodePublicationWrite(runtime,
+            runtime.clientStageNodeValuesSdkSuccess(delivery, payload.original, saved, operation.account(),
+              owner, view, operation.attemptId, operation.observedAt, operation.maxResults,
+              read, rows.recordWriteLoan(), hold, current)));
           return original;
         });
       if (stored.kind === 'found') {
@@ -523,10 +504,11 @@ export function bindNodeValuesPublicationInstallation(
       journal.withPublisherInstallation(moon, () => database.store.write(rows => {
         const current = custody(rows);
         if (!current()) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
-        const original = checked(runtime.clientStageNodeValuesSdkFailure(delivery, payload?.original, cancelled,
-          disposition, offer.kind === 'invoked' ? offer.confirmed : 0,
-          offer.kind === 'invoked' ? offer.possibleTail : undefined, observedAt,
-          runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), physicalTerminalWrite(rows), current));
+        const original = checkedNodePublicationWrite(runtime,
+          runtime.clientStageNodeValuesSdkFailure(delivery, payload?.original, cancelled,
+            disposition, offer.kind === 'invoked' ? offer.confirmed : 0,
+            offer.kind === 'invoked' ? offer.possibleTail : undefined, observedAt,
+            runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), rows.recordWriteLoan(), current));
         if (original === null || typeof original !== 'object' || Reflect.has(original, 'then') || !current()) {
           throw new TypeError('InvalidClientNodeValuesTerminal');
         }
@@ -815,34 +797,32 @@ export function bindNodeValuesPublicationInstallation(
     },
     stageFirstDelivery(ref: RunReference, authorizedCurrent: () => boolean, fund: SavedFunding, operation: FirstDelivery) {
       const driver = bindNodeValuesDeliveryRuntime(moon);
-      let original: ReturnType<DeliveryRuntime['stage']> | undefined;
-      let physicalCommitted = false;
-      let physicalReplyLost = false;
+      let original: OriginalDelivery | undefined;
+      let physical: NodeSqliteWriteOutcome | undefined;
       try {
-        const stored = withPublicationScope<WriteRows, ReturnType<DeliveryRuntime['stage']>>(
+        const stored = withPublicationScope<WriteRows, OriginalDelivery>(
           ref, authorizedCurrent, fund,
           use => {
-            try {
-              const value = database.store.write(use);
-              physicalCommitted = value.kind === 'found';
-              return value;
-            } catch (cause) {
-              physicalReplyLost = (cause as {code?: unknown} | undefined)?.code === 'LocalSqliteStoreCommitOutcomeUnknown';
-              throw cause;
-            }
+            let value!: StoredPublication<OriginalDelivery>;
+            physical = database.store.writeObserved(rows => {
+              value = use(rows);
+              return undefined;
+            });
+            driver.requireWrite(physical);
+            return value;
           },
           (saved, owner, view, _, rows, current, read) => {
             original = driver.stage({saved, owner, view, account: operation.account()}, operation, rows, read, current);
             return original;
           }, undefined, operation.resultName);
         if (stored.kind === 'found') {
-          driver.acknowledge(stored.value, true);
+          driver.acknowledge(stored.value, physical!, true);
           liveDeliveries.add(stored.value);
         }
         return stored;
       } catch (cause) {
-        if (original !== undefined && (physicalCommitted || physicalReplyLost)) {
-          try { driver.acknowledge(original, false); }
+        if (original !== undefined && physical !== undefined) {
+          try { driver.acknowledge(original, physical, false); }
           catch { /* Preserve the first return failure from the owned scope. */ }
         }
         throw cause;

@@ -3,6 +3,8 @@ pub(all) enum ClientNodePublicationIssue {
   PublisherChanged
   ReadRefused(@node_sqlite.SqlitePointIssue)
   WriteRefused
+  DeliveryRecordWriteRefused
+  EvidenceReservationRefused
 }
 
 ///|

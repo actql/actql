@@ -1,24 +1,19 @@
 ///|
 fn stage_node_values_terminal_rows(
-  stage : ClientNodeDeliveryStageRows,
+  write : @node_sqlite.SqliteRecordWriteLoan,
   rows : Array[@publication_host.ClientJournalPhysicalMutation],
-) -> Result[
-  Unit,
-  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
-] {
-  let observed = match client_node_delivery_stage_rows(stage, rows) {
-    Ok(value) => value
-    Err(issue) =>
-      return Err(@client_local_run.LocalSDKDeliveryTerminalIssue::Query(issue))
-  }
-  for i in 0..<rows.length() {
-    let expected = rows[i].expected_revision
-      .map(revision => revision + 1L)
-      .unwrap_or(0L)
-    if observed[i] != expected {
-      return Err(
-        @client_local_run.LocalSDKDeliveryTerminalIssue::ChangedOriginal,
+) -> Result[Unit, ClientNodePublicationWriteIssue] {
+  for row in rows {
+    let { namespace_name, key, } = row.target
+    if client_node_delivery_stage_row(
+        write,
+        namespace_name,
+        key,
+        row.expected_revision,
+        row.body,
       )
+      is Err(_) {
+      return Err(RecordWriteRefused)
     }
   }
   Ok(())
@@ -37,11 +32,12 @@ pub fn client_stage_node_values_sdk_success(
   observed_at : String,
   max_results : Int32,
   read : ClientNodePublicationRead,
-  stage : ClientNodeDeliveryStageRows,
+  write : @node_sqlite.SqliteRecordWriteLoan,
+  hold : (Double) -> Unit,
   current : () -> Bool,
 ) -> Result[
   (@client_local_run.LocalSDKDeliveryTerminal, String, String),
-  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
+  ClientNodePublicationWriteIssue,
 ] {
   let (terminal, rows) = match
     @client_local_run.prepare_local_node_values_sdk_success(
@@ -61,16 +57,19 @@ pub fn client_stage_node_values_sdk_success(
       PublisherChanged,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(DeliveryTerminalFailure(issue))
   }
   guard @client_local_run.local_node_values_sdk_success_receipt(terminal)
     is Some(receipt) else {
-    return Err(@client_local_run.LocalSDKDeliveryTerminalIssue::ChangedOriginal)
+    return Err(DeliveryTerminalFailure(ChangedOriginal))
   }
-  match stage_node_values_terminal_rows(stage, rows) {
+  match stage_node_values_terminal_rows(write, rows) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  hold(
+    rows.fold(init=0.0, (total, row) => total + row.body.length().to_double()),
+  )
   Ok(
     (
       terminal,
@@ -127,18 +126,18 @@ pub fn client_stage_node_values_sdk_failure(
   possible_tail : Int32?,
   observed_at : String,
   read : ClientNodePublicationRead,
-  stage : ClientNodeDeliveryStageRows,
+  write : @node_sqlite.SqliteRecordWriteLoan,
   current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalSDKDeliveryTerminal,
-  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
+  ClientNodePublicationWriteIssue,
 ] {
   let observation : @publication.DeliverySinkFailureObservation = match
     disposition {
     0 if confirmed == 0 && possible_tail is None => NoOffer
     1 if confirmed == 0 && possible_tail is None => OfferNotInvoked
     2 => InvokedOfferFailed(confirmed, possible_tail)
-    _ => return Err(ChangedOriginal)
+    _ => return Err(DeliveryTerminalFailure(ChangedOriginal))
   }
   let (terminal, rows) = match
     @client_local_run.prepare_local_node_values_sdk_failure(
@@ -154,9 +153,9 @@ pub fn client_stage_node_values_sdk_failure(
       PublisherChanged,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(DeliveryTerminalFailure(issue))
   }
-  stage_node_values_terminal_rows(stage, rows).map(_ => terminal)
+  stage_node_values_terminal_rows(write, rows).map(_ => terminal)
 }
 
 ///|
