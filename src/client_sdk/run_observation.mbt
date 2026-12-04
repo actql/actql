@@ -66,9 +66,15 @@ pub fn RunWaitRequest::since(self : RunWaitRequest) -> Double? {
 /// A single reply distinguishes physical delivery, wire decoding and capture
 /// of the transport's DATA. The operation's decoder supplies its own issue.
 pub(all) enum ClientReplyIssue[Cause] {
-  TransportFailure(Cause)
+  TransportFailure(ClientTransportIssue[Cause])
   UnreadableWire
   UncapturableData
+}
+
+///|
+pub(all) enum ClientTransportIssue[Cause] {
+  InterruptedOrUnconfirmed(Cause)
+  TransportFailed(Cause)
 }
 
 ///|
@@ -138,7 +144,6 @@ pub async fn[Data, Cause] RunObservation::observe(
     ClientReplyIssue[Cause],
   ],
   abort : () -> ClientAbort?,
-  public_error_code : (Cause) -> String,
 ) -> Result[Data, RunObservationIssue[Cause]] {
   if request is Wait(_, _) && abort() is Some(interrupted) {
     return Err(WaitInterrupted(interrupted))
@@ -146,12 +151,10 @@ pub async fn[Data, Cause] RunObservation::observe(
   let reply = match exchange(request) {
     Ok(reply) => reply
     Err(issue) => {
-      if request is Wait(_, _) && issue is TransportFailure(cause) {
-        let code = public_error_code(cause)
-        if (code == "ClientTransportUnknown" || code == "WaitAborted") &&
-          abort() is Some(interrupted) {
-          return Err(WaitInterrupted(interrupted))
-        }
+      if request is Wait(_, _) &&
+        issue is TransportFailure(InterruptedOrUnconfirmed(_)) &&
+        abort() is Some(interrupted) {
+        return Err(WaitInterrupted(interrupted))
       }
       return Err(ReplyFailure(issue))
     }

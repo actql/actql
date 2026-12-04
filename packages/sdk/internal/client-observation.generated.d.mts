@@ -7,7 +7,8 @@ type Body = {ref: RunReference; until?: string | null; since?: number | null};
 type Outcome = {state: RunState} | {error: ClientError};
 type Completion<Reply> = Record<'unreadable' | 'uncapturable', () => Reply> & {
   received(value: unknown): Reply;
-  unavailable(failure: ClientError): Reply;
+  interrupted(failure: ClientError): Reply;
+  refused(wireCode: string, failure: ClientError): Reply;
 };
 
 export type RunObservationTransport = <Reply>(operation: Operation, body: Body,

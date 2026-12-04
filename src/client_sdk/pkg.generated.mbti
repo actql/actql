@@ -23,16 +23,21 @@ pub(all) struct ClientReply[Data] {
 }
 
 pub(all) enum ClientReplyIssue[Cause] {
-  TransportFailure(Cause)
+  TransportFailure(ClientTransportIssue[Cause])
   UnreadableWire
   UncapturableData
+}
+
+pub(all) enum ClientTransportIssue[Cause] {
+  InterruptedOrUnconfirmed(Cause)
+  TransportFailed(Cause)
 }
 
 pub struct RunObservation {
   mut latest : @run_publication.RunStateOrder?
 }
 pub fn RunObservation::new() -> Self
-pub async fn[Data, Cause] RunObservation::observe(Self, RunObservationRequest, async (RunObservationRequest) -> Result[ClientReply[Data], ClientReplyIssue[Cause]], () -> ClientAbort?, (Cause) -> String) -> Result[Data, RunObservationIssue[Cause]]
+pub async fn[Data, Cause] RunObservation::observe(Self, RunObservationRequest, async (RunObservationRequest) -> Result[ClientReply[Data], ClientReplyIssue[Cause]], () -> ClientAbort?) -> Result[Data, RunObservationIssue[Cause]]
 
 pub(all) enum RunObservationIssue[Cause] {
   InvalidRunState(@run_publication.RunStateWireIssue)

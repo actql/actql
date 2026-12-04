@@ -1902,8 +1902,9 @@ pub(all) enum ContentSerializationIssue {
 
 type ContentSerializationProfile
 
-#derive(Compare, Eq)
+#derive(Eq)
 pub(all) struct ControlRevision(Int64)
+pub impl Compare for ControlRevision
 
 pub(all) enum DeliveryAttemptClaim[Contract] {
   NewAttempt(DeliveryAttemptOriginal[Contract], Contract?)
@@ -3294,8 +3295,9 @@ pub(all) enum RunReceiptIssuanceIssue {
   ReceiptIssuanceChain(RunPublicationChainIssue)
 }
 
-#derive(Compare, Eq)
+#derive(Eq)
 pub(all) struct RunRevision(Int64)
+pub impl Compare for RunRevision
 
 #derive(Eq)
 pub(all) struct RunStateControl {

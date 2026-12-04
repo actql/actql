@@ -99,14 +99,14 @@ const mutations: Mutation[] = [
       'run-unavailable-custody', 'deepStrictEqual')]},
   {name: 'unavailable Run observation exposes a private transport cause', path: 'packages/sdk/internal/transport.mjs',
     file: 'packages/sdk/run-observation-unavailable.test.mjs',
-    from: 'return complete.unavailable(requestCancellationCause(cause));',
-    to: 'return complete.unavailable(Object.assign(requestCancellationCause(cause), {cause}));',
+    from: 'return reject(requestCancellationCause(cause));',
+    to: 'return reject(Object.assign(requestCancellationCause(cause), {cause}));',
     targets: ['status', 'wait', 'reconcile'].map(operation => target(
       `${operation}: unavailable Run observation retains only the original read-only target`,
       'run-unavailable-disclosure', 'doesNotMatch'))},
   {name: 'unreadable transport metadata loses unavailable Run custody', path: 'packages/sdk/internal/transport.mjs',
     file: 'packages/sdk/run-observation-unavailable.test.mjs',
-    from: "return complete.unavailable(new ClientError('ClientTransportUnknown'));",
+    from: "return complete.interrupted(new ClientError('ClientTransportUnknown'));",
     to: 'return complete.unreadable();',
     targets: ['code', 'status'].map(field => target(
       `unreadable ${field} metadata cannot replace an unavailable Run observation`,

@@ -6,12 +6,26 @@ let run_state_wire_version = "actql-run-state/0.1"
 pub(all) struct RunId(String)
 
 ///|
-#derive(Eq, Compare)
+#derive(Eq)
 pub(all) struct RunRevision(Int64)
 
 ///|
-#derive(Eq, Compare)
+#derive(Eq)
 pub(all) struct ControlRevision(Int64)
+
+///|
+pub impl Compare for RunRevision with fn compare(self, other) {
+  let RunRevision(left) = self
+  let RunRevision(right) = other
+  left.compare(right)
+}
+
+///|
+pub impl Compare for ControlRevision with fn compare(self, other) {
+  let ControlRevision(left) = self
+  let ControlRevision(right) = other
+  left.compare(right)
+}
 
 ///|
 #derive(Eq)

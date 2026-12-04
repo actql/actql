@@ -5,13 +5,22 @@
 type JsonData
 
 ///|
-extern "js" fn JsonData::kind(self : JsonData) -> String = "value => typeof value"
+extern "js" fn JsonData::is_number(self : JsonData) -> Bool = "value => typeof value === 'number'"
+
+///|
+extern "js" fn JsonData::is_string(self : JsonData) -> Bool = "value => typeof value === 'string'"
+
+///|
+extern "js" fn JsonData::is_boolean(self : JsonData) -> Bool = "value => typeof value === 'boolean'"
+
+///|
+extern "js" fn JsonData::is_object(self : JsonData) -> Bool = "value => typeof value === 'object' && value !== null"
 
 ///|
 extern "js" fn JsonData::is_array(self : JsonData) -> Bool = "value => Array.isArray(value)"
 
 ///|
-extern "js" fn JsonData::same(self : JsonData, other : JsonData) -> Bool = "(value, other) => Object.is(value, other)"
+extern "js" fn JsonData::absent(self : JsonData) -> Bool = "value => value === undefined || value === null"
 
 ///|
 extern "js" fn json_null() -> JsonData = "() => null"
@@ -44,36 +53,34 @@ fn json_text(value : String) -> JsonData = "%identity"
 fn json_number(value : Double) -> JsonData = "%identity"
 
 ///|
-fn JsonData::absent(self : JsonData) -> Bool {
-  self.kind() == "undefined" || self.same(json_null())
-}
-
-///|
 fn JsonData::read(self : JsonData, depth : Int32) -> Json {
-  match self.kind() {
-    "number" => Json::number(self.as_number())
-    "string" => Json::string(self.as_text())
-    "boolean" => Json(self.as_bool())
-    "object" if depth > 0 && !self.same(json_null()) =>
-      if self.is_array() {
-        // A sparse or over-wide foreign array has no JSON representation.
-        let length = self.length()
-        if length > self.keys().length().to_double() || length > 2147483647.0 {
-          return Json::null()
-        }
-        Json::array(
-          Array::makei(length.to_int(), index => {
-            self.element(index).read(depth - 1)
-          }),
-        )
-      } else {
-        let fields : Map[String, Json] = Map([])
-        for key in self.keys() {
-          fields[key] = self.field(key).read(depth - 1)
-        }
-        Json::object(fields)
+  if self.is_number() {
+    Json::number(self.as_number())
+  } else if self.is_string() {
+    Json::string(self.as_text())
+  } else if self.is_boolean() {
+    Json(self.as_bool())
+  } else if depth > 0 && self.is_object() {
+    if self.is_array() {
+      // A sparse or over-wide foreign array has no JSON representation.
+      let length = self.length()
+      if length > self.keys().length().to_double() || length > 2147483647.0 {
+        return Json::null()
       }
-    _ => Json::null()
+      Json::array(
+        Array::makei(length.to_int(), index => {
+          self.element(index).read(depth - 1)
+        }),
+      )
+    } else {
+      let fields : Map[String, Json] = Map([])
+      for key in self.keys() {
+        fields[key] = self.field(key).read(depth - 1)
+      }
+      Json::object(fields)
+    }
+  } else {
+    Json::null()
   }
 }
 
@@ -81,11 +88,12 @@ fn JsonData::read(self : JsonData, depth : Int32) -> Json {
 // Only omitted or null public wait options default to JSON null.
 fn JsonData::wait_option(self : JsonData) -> Json {
   if self.absent() {
-    return Json::null()
-  }
-  match self.kind() {
-    "number" => Json::number(self.as_number())
-    "string" => Json::string(self.as_text())
-    _ => Json(false)
+    Json::null()
+  } else if self.is_number() {
+    Json::number(self.as_number())
+  } else if self.is_string() {
+    Json::string(self.as_text())
+  } else {
+    Json(false)
   }
 }

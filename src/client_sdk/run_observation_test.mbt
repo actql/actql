@@ -25,8 +25,7 @@ async fn observe(
   request : @client_sdk.RunObservationRequest,
   json : Json,
 ) -> Result[Json, @client_sdk.RunObservationIssue[String]] {
-  view.observe(request, _ => Ok({ json, presentation: json, }), () => None, code =>
-    code)
+  view.observe(request, _ => Ok({ json, presentation: json, }), () => None)
 }
 
 ///|
@@ -107,7 +106,7 @@ async test "the shared Host schema decides received Run rejection precedence" {
 }
 
 ///|
-async test "a cancelled wait cannot dispatch and only its existing interrupted codes are remapped" {
+async test "a cancelled wait cannot dispatch and only interruptible transport failure is remapped" {
   let view = @client_sdk.RunObservation::new()
   let wait = @client_sdk.make_wait_request(reference, null, null).unwrap()
   let mut exchanges = 0
@@ -118,23 +117,40 @@ async test "a cancelled wait cannot dispatch and only its existing interrupted c
   ] {
     exchanges += 1
     interruption = Some(Aborted)
-    Err(@client_sdk.TransportFailure("ClientTransportUnknown"))
+    Err(@client_sdk.TransportFailure(InterruptedOrUnconfirmed("cause")))
   }
   assert_true(
-    view.observe(wait, _ => exchange(), () => interruption, code => code)
+    view.observe(wait, _ => exchange(), () => interruption)
     is Err(WaitInterrupted(TimedOut)),
   )
   assert_eq(exchanges, 0)
   interruption = None
   assert_true(
-    view.observe(wait, _ => exchange(), () => interruption, code => code)
+    view.observe(wait, _ => exchange(), () => interruption)
     is Err(WaitInterrupted(Aborted)),
   )
   assert_eq(exchanges, 1)
   assert_true(
-    view.observe(Status(reference), _ => exchange(), () => interruption, code =>
-      code)
-    is Err(ReplyFailure(TransportFailure("ClientTransportUnknown"))),
+    view.observe(Status(reference), _ => exchange(), () => interruption)
+    is Err(ReplyFailure(TransportFailure(InterruptedOrUnconfirmed("cause")))),
   )
   assert_eq(exchanges, 2)
+  interruption = None
+  assert_true(
+    view.observe(
+      wait,
+      _ => {
+        interruption = Some(Aborted)
+        let result : Result[
+          @client_sdk.ClientReply[Json],
+          @client_sdk.ClientReplyIssue[String],
+        ] = Err(TransportFailure(TransportFailed("ClientTransportUnknown")))
+        result
+      },
+      () => interruption,
+    )
+    is Err(
+      ReplyFailure(TransportFailure(TransportFailed("ClientTransportUnknown"))),
+    ),
+  )
 }

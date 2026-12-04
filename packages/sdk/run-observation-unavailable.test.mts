@@ -100,6 +100,25 @@ test('a closed Client supplies unavailable observation without claiming dispatch
   assert.deepEqual(f.operations, before);
 });
 
+test('a wait remaps a transport interruption and preserves a Host denial after abort', async t => {
+  let abort = new AbortController();
+  let cause: Error = new Error('transport interruption');
+  const f = await fixture(t, () => { abort.abort(); throw cause; });
+  for (const failure of [cause, new sdk.ClientError('WaitAborted')]) {
+    abort = new AbortController();
+    cause = failure;
+    const error = await capture(f.run.wait({signal: abort.signal}));
+    assert.equal((error as SdkFailure).code, 'WaitAborted');
+    assert.equal(sdk.explainRunObservationFailure(error), undefined);
+  }
+  abort = new AbortController();
+  cause = new sdk.ClientError('ClientConnectionDenied', {status: 403});
+  const denied = await capture(f.run.wait({signal: abort.signal}));
+  assert.equal((denied as SdkFailure).code, 'ClientConnectionDenied');
+  assert.equal((denied as SdkFailure).status, 403);
+  assert.deepEqual(sdk.explainRunObservationFailure(denied), expected('wait'));
+});
+
 test('typed Run observation failures separate unavailable from protocol rejection', () => {
   execFileSync(process.execPath, [fileURLToPath(new URL('../../node_modules/typescript/bin/tsc', import.meta.url)),
     '--noEmit', '--strict', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2022', '--lib', 'ES2022,DOM,DOM.Iterable,DOM.AsyncIterable,ES2024.String',

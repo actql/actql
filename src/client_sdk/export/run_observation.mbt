@@ -61,10 +61,11 @@ extern "js" fn wait_body(
 ///|
 extern "js" fn reply_completion(
   received : (JsonData) -> NodeReply,
-  unavailable : (NodePublicFailure) -> NodeReply,
+  interrupted : (NodePublicFailure) -> NodeReply,
+  refused : (String, NodePublicFailure) -> NodeReply,
   unreadable : () -> NodeReply,
   uncapturable : () -> NodeReply,
-) -> NodeObservationCompletion = "(received, unavailable, unreadable, uncapturable) => ({received, unavailable, unreadable, uncapturable})"
+) -> NodeObservationCompletion = "(received, interrupted, refused, unreadable, uncapturable) => ({received, interrupted, refused, unreadable, uncapturable})"
 
 ///|
 extern "js" fn NodeObservationTransport::send(
@@ -74,9 +75,6 @@ extern "js" fn NodeObservationTransport::send(
   signal : JsonData,
   complete : NodeObservationCompletion,
 ) -> @js_async.Promise[NodeReply] = "(transport, operation, body, signal, complete) => transport(operation, body, signal, complete)"
-
-///|
-extern "js" fn NodePublicFailure::code(self : Self) -> String = "error => error.code"
 
 ///|
 extern "js" fn NodeObservationProjection::accept(
@@ -144,7 +142,7 @@ fn read_abort(signal : JsonData) -> @client.ClientAbort? {
   let reason = signal.field("reason")
   if !reason.absent() {
     let name = reason.field("name")
-    if name.kind() == "string" && name.as_text() == "TimeoutError" {
+    if name.is_string() && name.as_text() == "TimeoutError" {
       return Some(TimedOut)
     }
   }
@@ -166,8 +164,14 @@ fn project_reply(
     Err(InvalidRunState(UnknownRunState)) => projection.unknown_state(operation)
     Err(StaleObservation) => projection.stale(operation)
     Err(ReplyFailure(UnreadableWire)) => projection.unreadable(operation)
-    Err(ReplyFailure(TransportFailure(failure))) =>
-      projection.unavailable(operation, failure)
+    Err(
+      ReplyFailure(
+        TransportFailure(
+          InterruptedOrUnconfirmed(failure)
+          | TransportFailed(failure),
+        ),
+      ),
+    ) => projection.unavailable(operation, failure)
     Err(WaitInterrupted(Aborted)) => projection.wait_aborted()
     Err(WaitInterrupted(TimedOut)) => projection.wait_timed_out()
   }
@@ -176,7 +180,17 @@ fn project_reply(
 ///|
 let complete_reply : NodeObservationCompletion = reply_completion(
   value => Ok({ json: value.read(8), presentation: value, }),
-  failure => Err(TransportFailure(failure)),
+  failure => Err(TransportFailure(InterruptedOrUnconfirmed(failure))),
+  (wire_code, failure) => {
+    // Original Host replies still serialize an interruption using these codes.
+    let kind : @client.ClientTransportIssue[NodePublicFailure] = match
+      wire_code {
+      "WaitAborted" | "ClientTransportUnknown" =>
+        InterruptedOrUnconfirmed(failure)
+      _ => TransportFailed(failure)
+    }
+    Err(TransportFailure(kind))
+  },
   () => Err(UnreadableWire),
   () => Err(UncapturableData),
 )
@@ -225,7 +239,6 @@ pub fn bind_run_observation(
         transport.send(operation, body, signal, complete_reply).wait()
       },
       () => read_abort(signal),
-      NodePublicFailure::code,
     )
     project_reply(projection, operation, result)
   }
