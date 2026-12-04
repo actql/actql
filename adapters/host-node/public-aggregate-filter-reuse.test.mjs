@@ -32,6 +32,7 @@ const cases = [
   {name: 'order-alias-filter', text: 'SELECT x AS k FROM UNNEST(@items) AS x GROUP BY x ORDER BY COUNT(* WHERE k = 1) DESC, k DESC',
     ...arrayInput, expected: [{k: 1}, {k: 2}]},
 ];
+let httpsCredentials;
 
 async function fixture(t, mode) {
   const parent = new URL('../../_build/aggregate-filter-reuse/', import.meta.url);
@@ -59,14 +60,17 @@ async function fixture(t, mode) {
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
       installation: {directory: join(directory, 'host'), authorization}});
   } else {
-    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
-      '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
-      '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, stdio: 'ignore'});
-    const cert = await readFile(join(directory, 'host.crt'));
-    setDefaultCACertificates([...getCACertificates('default'), cert.toString('utf8')]);
+    if (httpsCredentials === undefined) {
+      execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+        '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
+        '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, stdio: 'ignore'});
+      const cert = await readFile(join(directory, 'host.crt'));
+      httpsCredentials = {key: await readFile(join(directory, 'host.key')), cert};
+      setDefaultCACertificates([...getCACertificates('default'), cert.toString('utf8')]);
+    }
     host = await openInstalledRemoteHttpHost({directory: join(directory, 'host'), authorization,
       authenticate: header => header === 'Bearer aggregate-filter-fixture' ? userInfo().username : undefined});
-    server = createServer({key: await readFile(join(directory, 'host.key')), cert}, host.handler);
+    server = createServer(httpsCredentials, host.handler);
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', token: 'aggregate-filter-fixture',
       endpoint: `https://127.0.0.1:${server.address().port}/`});
