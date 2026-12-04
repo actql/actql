@@ -28,8 +28,7 @@ pub fn ClientPublicationClockSample::change(
   prior : (Int64, String)?,
 ) -> ClientPublicationClockChange {
   if prior is Some((_, earlier)) {
-    if !@publication.trusted_clock_not_before(None, earlier) ||
-      self.observed_at < earlier {
+    if !@publication.trusted_clock_not_before(Some(earlier), self.observed_at) {
       return ClockRegression
     }
     if self.observed_at == earlier {

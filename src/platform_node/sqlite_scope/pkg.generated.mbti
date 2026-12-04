@@ -4,7 +4,7 @@ package "actql/actql/platform_node/sqlite_scope"
 // Values
 pub fn client_bind_node_sqlite_record_points(SqliteDatabase, String, String, String) -> SqlitePointBindings
 
-pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Bool) -> (Bool, Bool, (() -> NodeSqliteLoanIdentity, Int32) -> Unit, () -> Unit) -> Unit
+pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Bool) -> NodeSqliteScope
 
 pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransaction
 
@@ -15,7 +15,19 @@ pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransacti
 pub type NodeSqliteLoanIdentity
 
 #external
+pub type NodeSqliteScope
+
+pub(all) enum NodeSqliteWriteOutcome {
+  ScopeCommitted
+  ScopeWriteRefused(SqliteError)
+  ScopeCommitUnknown(SqliteError)
+}
+
+#external
 pub type SqliteDatabase
+
+#external
+pub type SqliteError
 
 #external
 pub type SqlitePointBindings
@@ -36,7 +48,7 @@ pub(all) struct SqliteRecordPoint {
 }
 
 type SqliteRecordWriteLoan
-pub fn SqliteRecordWriteLoan::stage(Self, String, String, Int64?, Bytes) -> Unit
+pub fn SqliteRecordWriteLoan::stage(Self, String, String, Int64?, Bytes) -> Bool
 
 #external
 pub type SqliteTransaction

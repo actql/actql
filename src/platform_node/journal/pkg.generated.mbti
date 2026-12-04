@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn abort_write(HostError) -> Unit
+
 pub fn[T] attempt(() -> T) -> Result[T, HostError]
 
 pub async fn[Issue] await_action(() -> @js_async.Promise[Unit], (HostError) -> Issue, Issue) -> Result[Unit, Issue]

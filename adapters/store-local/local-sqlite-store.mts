@@ -44,7 +44,7 @@ export function bindLocalSqliteStore(
     onRollback: () => void = unchanged,
   ): Result {
     let result!: Result;
-    scope(write, sample, (loan, stamp) => {
+    scope.run(write, sample, (loan, stamp) => {
       const value = use(loan, stamp);
       if (value !== null && (typeof value === 'object' || typeof value === 'function') &&
           Reflect.has(value, 'then')) throw new TypeError('LocalSqliteStoreBodyMustBeSynchronous');
@@ -90,5 +90,7 @@ export function bindLocalSqliteStore(
       run(false, false, loan => body(borrow.read(loan))),
     write: <Result extends SynchronousRuntimeData>(body: (rows: WriteRows) => Result): Result =>
       run(true, false, loan => body(borrow.write(loan))),
+    writeObserved: (body: (rows: WriteRows) => undefined) =>
+      scope.observeWrite(loan => body(borrow.write(loan))),
   });
 }

@@ -3170,8 +3170,8 @@ fn Store::commit_publication_in_scope(
           Ok((cid, @utf8.encode(wire)))
         })
       },
-      (namespace_name, cid, bytes) => {
-        self.retain_exact_publication_body(namespace_name, cid, bytes)
+      (kind, cid, bytes) => {
+        self.retain_exact_publication_body(kind.namespace_name(), cid, bytes)
       },
     )
     is Err(issue) {

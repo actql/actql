@@ -1,6 +1,6 @@
 import {createHash, randomBytes} from 'node:crypto';
 import {bindNodeValuesDeliveryRuntime} from './client-values-delivery-write.mjs';
-import {bindNodeValuesPublicationCommit} from './client-values-publication-commit.mjs';
+import {bindNodeValuesPublicationCommit, checkedNodePublicationWrite} from './client-values-publication-commit.mjs';
 import {selectManifestReadConsumption} from './client-values-manifest-read.mjs';
 import type {SealedNodeValuesPayload} from './client-values-payload-storage.mjs';
 import type {NodeValuesPublicationEvidence} from '../host-common/runtime-publication-validation-control.mjs';
@@ -144,8 +144,9 @@ function capturedContract(value: unknown): ReturnType<FullPublicationControl['in
   return contract;
 }
 type Runtime = Readonly<{
+  clientNodePublicationWriteError(issue: unknown): unknown;
   clientWriteNodePublicationClock(loan: NodeSqliteRecordLoan, writer: NodeSqliteRecordWriteLoan,
-    clock: string, now: () => string, fund: (bytes: bigint) => boolean, current: () => void): string;
+    clock: string, now: () => string, fund: (bytes: bigint) => boolean, current: () => void): unknown;
   clientSelectNodeLocalPublicationStore(installation: SelectedNodeJournalInstallation,
     namespace: string, authority: string, observedAuthority: string, words: readonly number[]): unknown;
   clientNodeLocalPublicationStoreMatchesRun(original: object, installation: SelectedNodeJournalInstallation,
@@ -787,8 +788,10 @@ export function bindNodeValuesPublicationInstallation(
             throw Object.assign(new Error('ResultDescriptionUnavailable'), {code: 'ResultDescriptionUnavailable'});
           }
           const clockCid = operation.control.resultRetentionClockContractCid(stored.value.retention);
-          return writeCurrent((rows, assertCurrent) => runtime.clientWriteNodePublicationClock(
-            rows.recordLoan(), rows.recordWriteLoan(), clockCid, now, fund.body, assertCurrent));
+          return writeCurrent((rows, assertCurrent) => checkedNodePublicationWrite(runtime,
+            runtime.clientWriteNodePublicationClock(
+              rows.recordLoan(), rows.recordWriteLoan(), clockCid, now, fund.body, assertCurrent),
+          ) as string);
         },
       });
     },

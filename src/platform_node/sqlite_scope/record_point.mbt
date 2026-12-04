@@ -111,15 +111,12 @@ pub fn SqliteRecordWriteLoan::stage(
   key : String,
   expected_revision : Int64?,
   body : Bytes,
-) -> Unit {
+) -> Bool {
   self.records.require_current()
-  let changed = match expected_revision {
+  match expected_revision {
     None => sqlite_insert_record(self.insert, namespace_name, key, body)
     Some(revision) =>
       sqlite_replace_record(self.replace, namespace_name, key, revision, body)
-  }
-  if !changed {
-    sqlite_record_write_not_applied()
   }
 }
 
@@ -193,9 +190,6 @@ extern "js" fn sqlite_replace_record(
   revision : Int64,
   body : Bytes,
 ) -> Bool = "(statement, namespaceName, key, revision, body) => statement.run(namespaceName, key, revision, body).changes === 1"
-
-///|
-extern "js" fn sqlite_record_write_not_applied() -> Unit = "() => { throw new Error('LocalSqliteRecordWriteNotApplied'); }"
 
 ///|
 extern "js" fn sqlite_row_missing(row : SqliteRow) -> Bool = "(row) => row === undefined"

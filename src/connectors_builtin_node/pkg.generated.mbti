@@ -137,7 +137,7 @@ pub fn client_captured_content_generation_storage(@run_publication.PublicationCo
 
 pub fn client_check_node_values_publication(@run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, @run_publication.PublicationContract?) -> Result[Unit, @run_publication.PublicationPublisherIssue]
 
-pub fn client_confirm_node_local_publication(NodeCommittedPublication, String, String, String, NodePublicationStore, () -> Unit, () -> Unit) -> String
+pub fn client_confirm_node_local_publication(NodeCommittedPublication, String, String, String, NodePublicationStore, () -> Unit, () -> Unit) -> Result[String, ClientNodePublicationWriteIssue]
 
 pub fn client_confirm_node_request_cancellation(@run_publication_host.ClientRequestCancellationJournalWrite, String, String, String, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Bytes) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool) -> Bool
 
@@ -318,6 +318,8 @@ pub fn client_new_node_journal_point_selection() -> @run_publication_host.Client
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool
 
 pub fn client_node_local_publication_store_matches_run(@run_publication_host.ClientLocalPublicationStoreOriginal, ClientNodeLocalJournalInstallation, @run_publication.PublicationContract, String, String, String, FixedArray[Double]) -> Bool
+
+pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
 pub fn client_node_status_run(@journal.Journal, NodeStatusServices, (Int64, Int64) -> Bool, () -> @js_async.Promise[Unit], Bool) -> @js_async.Promise[NodeStatusOutcome]
 
@@ -6137,11 +6139,11 @@ pub fn client_visit_sdk_delivery_storage_plan(@client_local_run.LocalSDKDelivery
 
 pub fn client_visit_submission_epoch_custody(Bytes, ((@run_publication_host.ClientSubmissionEpochCustody, Bytes, Double, Double) -> Bool)?) -> Bool
 
-pub fn client_with_node_local_publication_commit(@client_local_host.ClientProgramValidation, FixedArray[String], FixedArray[NodePublicationSeal], Int32, Int32, Int32, NodePublicationStore, () -> Unit, () -> Unit, () -> Unit) -> Result[NodePublicationCommitReply, @client_local_host.ClientProgramValidationIssue]
+pub fn client_with_node_local_publication_commit(@client_local_host.ClientProgramValidation, FixedArray[String], FixedArray[NodePublicationSeal], Int32, Int32, Int32, NodePublicationStore, () -> Unit, () -> Unit, () -> Unit) -> Result[Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue], @client_local_host.ClientProgramValidationIssue]
 
 pub fn client_with_node_values_stored_publication(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalPublicationStoreOriginal, String, String, FixedArray[Double], ClientNodePublicationRead, () -> Bool, Int32, Int32, (Int32) -> Bool, (Int32) -> Bool, (@run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, @run_publication.PublicationContract) -> Bool) -> Result[Int32, ClientNodeValuesStoredPublicationIssue]
 
-pub fn client_write_node_publication_clock(@sqlite_scope.SqliteRecordLoan, @sqlite_scope.SqliteRecordWriteLoan, String, () -> String, (Int64) -> Bool, () -> Unit) -> String
+pub fn client_write_node_publication_clock(@sqlite_scope.SqliteRecordLoan, @sqlite_scope.SqliteRecordWriteLoan, String, () -> String, (Int64) -> Bool, () -> Unit) -> Result[String, ClientNodePublicationWriteIssue]
 
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
@@ -8137,6 +8139,17 @@ pub(all) enum ClientNodePublicationIssue {
 }
 
 type ClientNodePublicationRead
+
+pub enum ClientNodePublicationWriteIssue {
+  OriginalChanged
+  IndexConflict
+  ClockRegression
+  ClockReadRefused(@sqlite_scope.SqlitePointIssue)
+  RecordWriteRefused
+  CommitPlanFailure(@run_publication.PublicationCommitIssue)
+  HostFailure(@journal.HostError)
+  SqliteFailure(@sqlite_scope.SqliteError)
+}
 
 pub struct ClientNodeReply[T, E](Result[T, E])
 

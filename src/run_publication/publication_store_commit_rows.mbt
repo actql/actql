@@ -13,26 +13,24 @@ pub fn[E] retain_publication_store_materials(
   contract_at : (Int32) -> Result[PublicationContract, E],
   schemas : Int32,
   schema_at : (Int32) -> Result[(String, Bytes), E],
-  retain : (String, String, Bytes) -> Result[Unit, E],
+  retain : (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E],
 ) -> Result[Unit, E] {
   for ordinal in 0..<contracts {
-    if contract_at(ordinal).bind(contract => {
-        retain(
-          PUBLICATION_STORE_CONTRACT_NAMESPACE,
-          contract.identity,
-          @utf8.encode(contract.wire),
-        )
-      })
+    let contract = match contract_at(ordinal) {
+      Ok(contract) => contract
+      Err(issue) => return Err(issue)
+    }
+    if retain(ContractWire, contract.identity, @utf8.encode(contract.wire))
       is Err(issue) {
       return Err(issue)
     }
   }
   for ordinal in 0..<schemas {
-    if schema_at(ordinal).bind(row => {
-        let (cid, body) = row
-        retain(PUBLICATION_STORE_SCHEMA_NAMESPACE, cid, body)
-      })
-      is Err(issue) {
+    let (cid, body) = match schema_at(ordinal) {
+      Ok(row) => row
+      Err(issue) => return Err(issue)
+    }
+    if retain(ResultSchemaWire, cid, body) is Err(issue) {
       return Err(issue)
     }
   }
@@ -120,15 +118,16 @@ fn[S] PublicationCommitPreparation::prepare_store_commit_rows_observing(
 ///|
 /// The trusted Store visits material and schemas before the sole no-overwrite
 /// visibility point, after checking payload, deletion, capacity and publisher.
-pub fn PublicationCommitStoreRows::visit(
+pub fn[E] PublicationCommitStoreRows::visit(
   self : PublicationCommitStoreRows,
-  visit : (String, String, Bytes, Bool) -> Bool,
-) -> Result[Unit, PublicationCommitIssue] {
+  invalid : (PublicationCommitIssue) -> E,
+  visit : (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E],
+) -> Result[Unit, E] {
   let preparation = self.preparation
   let view = self.view
   let inputs = match preparation.read_view_inputs(view) {
     Ok(inputs) => inputs
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(invalid(issue))
   }
   let chain = inputs.computation
   let (key, pointer) = match
@@ -139,38 +138,24 @@ pub fn PublicationCommitStoreRows::visit(
       chain.max_depth,
     ) {
     Ok(value) => value
-    Err(_) => return Err(CommitEncoding)
+    Err(_) => return Err(invalid(CommitEncoding))
   }
   let count = match preparation.view_count(view) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(invalid(issue))
   }
   if retain_publication_store_materials(
       count,
-      ordinal => preparation.view_contract(view, ordinal),
+      ordinal => preparation.view_contract(view, ordinal).map_err(invalid),
       self.schemas.length(),
       ordinal => Ok(self.schemas[ordinal]),
-      (namespace_name, cid, body) => {
-        if visit(namespace_name, cid, body, false) {
-          Ok(())
-        } else {
-          let target = if namespace_name == PUBLICATION_STORE_CONTRACT_NAMESPACE {
-            "store.contract"
-          } else {
-            "store.schema"
-          }
-          Err(CommitReferenceMismatch(target))
-        }
-      },
+      visit,
     )
     is Err(issue) {
     return Err(issue)
   }
   if preparation.read_view_inputs(view) is Err(issue) {
-    return Err(issue)
+    return Err(invalid(issue))
   }
-  if !visit(PUBLICATION_STORE_INDEX_NAMESPACE, key, pointer, true) {
-    return Err(CommitReferenceMismatch("store.index"))
-  }
-  Ok(())
+  visit(ScopeIndexPointer, key, pointer)
 }

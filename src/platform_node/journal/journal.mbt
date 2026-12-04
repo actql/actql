@@ -98,7 +98,7 @@ extern "js" fn WriteRows::replace(
 extern "js" fn refused_write_plan() -> HostError = "() => new Error('SdkDeliveryStoragePlanRefused')"
 
 ///|
-extern "js" fn abort_write(cause : HostError) -> Unit = "(cause) => { throw cause; }"
+pub extern "js" fn abort_write(cause : HostError) -> Unit = "(cause) => { throw cause; }"
 
 ///|
 fn WriteRows::stage(

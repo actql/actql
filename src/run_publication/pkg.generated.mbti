@@ -1424,7 +1424,7 @@ pub fn result_serialization_contract_cid(String, Int32, Int32, Int32) -> Result[
 
 pub fn retain_model_capture_bundle_read(ModelCaptureBundleRead) -> ModelCaptureBundleRead?
 
-pub fn[E] retain_publication_store_materials(Int32, (Int32) -> Result[PublicationContract, E], Int32, (Int32) -> Result[(String, Bytes), E], (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
+pub fn[E] retain_publication_store_materials(Int32, (Int32) -> Result[PublicationContract, E], Int32, (Int32) -> Result[(String, Bytes), E], (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
 
 pub fn retained_effectful_computation_result_at(RetainedEffectfulComputation, Int32) -> CapturedResultSnapshot?
 
@@ -2701,7 +2701,7 @@ type PublicationCommitReadView
 
 type PublicationCommitStoreRows
 pub fn PublicationCommitStoreRows::prepare_committed_publication(Self, PublicationRequestContext, String, CommittedPublicationLimits) -> Result[CommittedPublicationPlan, CommittedPublicationIssue]
-pub fn PublicationCommitStoreRows::visit(Self, (String, String, Bytes, Bool) -> Bool) -> Result[Unit, PublicationCommitIssue]
+pub fn[E] PublicationCommitStoreRows::visit(Self, (PublicationCommitIssue) -> E, (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
 
 type PublicationContract
 
@@ -2880,6 +2880,7 @@ pub(all) enum PublicationStoreWindowKind {
   ResultSchemaWire
   ScopeIndexPointer
 }
+pub fn PublicationStoreWindowKind::namespace_name(Self) -> String
 
 pub(all) struct PublicationStoreWindowRow {
   kind : PublicationStoreWindowKind

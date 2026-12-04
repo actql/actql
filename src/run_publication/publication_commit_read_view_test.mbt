@@ -277,9 +277,20 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
   let schema = "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}"
   let expected = original.view_count(view).unwrap()
   let entries : Array[(String, String, Bytes, Bool)] = []
-  fn accept(namespace_name, key, body, exclusive) {
-    entries.push((namespace_name, key, body, exclusive))
-    true
+  fn accept(
+    kind : @run_publication.PublicationStoreWindowKind,
+    key : String,
+    body : Bytes,
+  ) -> Result[Unit, @run_publication.PublicationCommitIssue] {
+    entries.push(
+      (
+        kind.namespace_name(),
+        key,
+        body,
+        kind is @run_publication.ScopeIndexPointer,
+      ),
+    )
+    Ok(())
   }
   assert_true(
     original.prepare_store_commit_rows(view, [], 65536, 4096, 32)
@@ -298,7 +309,7 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
     .prepare_store_commit_rows(view, schema_input, 65536, 4096, 32)
     .unwrap()
   schema_input[0] = "{}"
-  rows.visit(accept).unwrap()
+  rows.visit(issue => issue, accept).unwrap()
   assert_eq(entries.length(), expected + 2)
   for ordinal in 0..<expected {
     let contract = original.view_contract(view, ordinal).unwrap()
@@ -330,22 +341,22 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
   )
   let written = entries.copy()
   entries.clear()
-  rows.visit(accept).unwrap()
+  rows.visit(issue => issue, accept).unwrap()
   assert_eq(entries, written)
   entries.clear()
   assert_true(
-    rows.visit((namespace_name, key, body, fresh) => {
-      if namespace_name == @run_publication.PUBLICATION_STORE_SCHEMA_NAMESPACE {
-        false
+    rows.visit(issue => issue, (kind, key, body) => {
+      if kind is @run_publication.ResultSchemaWire {
+        Err(CommitReferenceMismatch("store.schema"))
       } else {
-        accept(namespace_name, key, body, fresh)
+        accept(kind, key, body)
       }
     })
     is Err(_),
   )
   assert_eq(entries.length(), expected)
   original.release_view(view).unwrap()
-  assert_true(rows.visit(accept) is Err(_))
+  assert_true(rows.visit(issue => issue, accept) is Err(_))
   assert_eq(entries.length(), expected)
 }
 

@@ -11,6 +11,18 @@ pub type NodePublicationSeal
 pub type NodePublicationCommitReply
 
 ///|
+pub enum ClientNodePublicationWriteIssue {
+  OriginalChanged
+  IndexConflict
+  ClockRegression
+  ClockReadRefused(@node_sqlite.SqlitePointIssue)
+  RecordWriteRefused
+  CommitPlanFailure(@publication.PublicationCommitIssue)
+  HostFailure(@node_journal.HostError)
+  SqliteFailure(@node_sqlite.SqliteError)
+}
+
+///|
 struct NodeCommittedPublication {
   scope : @publication.PublicIndexRead
   key : String
@@ -41,19 +53,88 @@ fn NodeCommittedPublication::verify_payloads(
   rows : @node_journal.ReadRows,
   loan : @node_sqlite.SqliteRecordLoan,
   current : () -> Unit,
-) -> Unit {
+) -> Result[Unit, ClientNodePublicationWriteIssue] {
   current()
   if !loan.matches("metadata_deletion_fences", self.key, None) {
-    node_publication_commit_error("PublicationStoreOriginalChanged")
+    return Err(OriginalChanged)
   }
   for payload in self.payloads {
-    payload.with_point((namespace_name, key, revision, body, size) => {
-      if !node_publication_reservation_matches(rows, namespace_name, key, size) ||
-        !loan.matches(namespace_name, key, Some({ revision, body, })) {
-        node_publication_commit_error("PublicationStoreOriginalChanged")
-      }
-    })
+    if !payload.with_point((namespace_name, key, revision, body, size) => {
+        node_observe_publication_reservation(rows, namespace_name, key, (
+          bytes,
+          objects,
+        ) => bytes == size && objects == 1L) &&
+        loan.matches(namespace_name, key, Some({ revision, body, }))
+      }) {
+      return Err(OriginalChanged)
+    }
     payload.require_current()
+  }
+  Ok(())
+}
+
+///|
+fn NodeCommittedPublication::inspect(
+  self : Self,
+  store : NodePublicationStore,
+  current : () -> Unit,
+  confirm : (@node_sqlite.SqliteRecordLoan) -> Result[
+    Unit,
+    ClientNodePublicationWriteIssue,
+  ],
+) -> Result[Unit, ClientNodePublicationWriteIssue] {
+  @node_journal.attempt(() => {
+    store.read((original, loan) => {
+      if self.verify_payloads(original, loan, current).bind(_ => confirm(loan))
+        is Err(issue) {
+        @node_journal.abort_write(client_node_publication_write_error(issue))
+        return
+      }
+      current()
+    })
+  }).map_err(cause => HostFailure(cause))
+}
+
+///|
+fn NodeCommittedPublication::stage(
+  self : Self,
+  rows : @publication.PublicationCommitStoreRows,
+  read : @node_sqlite.SqliteRecordLoan,
+  write : @node_sqlite.SqliteRecordWriteLoan,
+) -> Result[Unit, ClientNodePublicationWriteIssue] {
+  if !read.matches(
+      @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+      self.key,
+      None,
+    ) {
+    return Err(IndexConflict)
+  }
+  rows.visit(issue => CommitPlanFailure(issue), (kind, key, body) => {
+    let namespace_name = kind.namespace_name()
+    if kind is @publication.ScopeIndexPointer ||
+      read.matches(namespace_name, key, None) {
+      if write.stage(namespace_name, key, None, body) {
+        Ok(())
+      } else {
+        Err(RecordWriteRefused)
+      }
+    } else {
+      exact_publication_row(read, namespace_name, key, body)
+    }
+  })
+}
+
+///|
+fn exact_publication_row(
+  read : @node_sqlite.SqliteRecordLoan,
+  namespace_name : String,
+  key : String,
+  body : Bytes,
+) -> Result[Unit, ClientNodePublicationWriteIssue] {
+  if read.matches(namespace_name, key, Some({ revision: 0L, body, })) {
+    Ok(())
+  } else {
+    Err(OriginalChanged)
   }
 }
 
@@ -63,69 +144,37 @@ fn NodeCommittedPublication::apply(
   rows : @publication.PublicationCommitStoreRows,
   store : NodePublicationStore,
   current : () -> Unit,
-) -> Result[Bool, @node_journal.HostError] {
-  let written = @node_journal.attempt(() => {
-    store.write((original, read, write) => {
-      self.verify_payloads(original, read, current)
-      if !read.matches(
-          @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
-          self.key,
-          None,
-        ) {
-        node_publication_commit_error("PublicationIndexConflict")
-      }
-      if rows.visit((namespace_name, key, body, exclusive) => {
-          if exclusive || read.matches(namespace_name, key, None) {
-            write.stage(namespace_name, key, None, body)
-          } else if !read.matches(
-              namespace_name,
-              key,
-              Some({ revision: 0L, body, }),
-            ) {
-            node_publication_commit_error("PublicationStoreOriginalChanged")
-          }
-          true
-        })
-        is Err(issue) {
-        node_publication_commit_issue(issue)
-      }
-      for payload in self.payloads {
-        payload.require_current()
-      }
-      current()
-    })
+) -> Result[Bool, ClientNodePublicationWriteIssue] {
+  let written = store.write((original, read, write) => {
+    if self
+      .verify_payloads(original, read, current)
+      .bind(_ => self.stage(rows, read, write))
+      is Err(issue) {
+      @node_journal.abort_write(client_node_publication_write_error(issue))
+      return
+    }
+    for payload in self.payloads {
+      payload.require_current()
+    }
+    current()
   })
-  let outcome : @publication.PublicationPublisherPhysicalCommit[
-    Bool,
-    @node_journal.HostError,
-  ] = match written {
-    Ok(_) => Committed(false)
-    Err(cause) if node_publication_commit_unknown(cause) => Unknown(cause)
-    Err(cause) => Refused(cause)
+  let outcome = match written {
+    @node_sqlite.ScopeCommitted => @publication.Committed(false)
+    @node_sqlite.ScopeCommitUnknown(cause) =>
+      @publication.Unknown(SqliteFailure(cause))
+    @node_sqlite.ScopeWriteRefused(cause) =>
+      @publication.Refused(SqliteFailure(cause))
   }
   @publication.confirm_publication_store_commit(
     outcome,
     confirm_attempt=Some(() => {
-      @node_journal.attempt(() => {
-        store.read((original, loan) => {
-          self.verify_payloads(original, loan, current)
-          if rows.visit((namespace_name, key, body, _) => {
-              if !loan.matches(
-                  namespace_name,
-                  key,
-                  Some({ revision: 0L, body, }),
-                ) {
-                node_publication_commit_error("PublicationStoreOriginalChanged")
-              }
-              true
-            })
-            is Err(issue) {
-            node_publication_commit_issue(issue)
-          }
-          current()
+      self
+      .inspect(store, current, loan => {
+        rows.visit(issue => CommitPlanFailure(issue), (kind, key, body) => {
+          exact_publication_row(loan, kind.namespace_name(), key, body)
         })
-        true
       })
+      .map(_ => true)
     }),
   )
 }
@@ -146,12 +195,12 @@ pub fn client_with_node_local_publication_commit(
   authorize_commit : () -> Unit,
   authorize_return : () -> Unit,
 ) -> Result[
-  NodePublicationCommitReply,
+  Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue],
   @client_local_host.ClientProgramValidationIssue,
 ] {
   current()
   authorize_commit()
-  let result = @client_local_host.with_program_commit_checker(validation, preparation => {
+  @client_local_host.with_program_commit_checker(validation, preparation => {
     let view = match preparation.finish_view() {
       Ok(view) => view
       Err(issue) => return Err(issue)
@@ -185,7 +234,7 @@ pub fn client_with_node_local_publication_commit(
             current()
             authorize_return()
             node_publication_commit_reply(original, key, recovered)
-          })
+          }).map_err(cause => HostFailure(cause))
         })
       })
     } else {
@@ -198,11 +247,6 @@ pub fn client_with_node_local_publication_commit(
       Err(issue) => Err(issue)
     }
   })
-  match result {
-    Ok(Ok(reply)) => Ok(reply)
-    Ok(Err(cause)) => node_rethrow_publication_commit(cause)
-    Err(issue) => Err(issue)
-  }
 }
 
 ///|
@@ -215,32 +259,32 @@ pub fn client_confirm_node_local_publication(
   store : NodePublicationStore,
   current : () -> Unit,
   authorize_return : () -> Unit,
-) -> String {
+) -> Result[String, ClientNodePublicationWriteIssue] {
   let scope = original.scope
   if namespace_id != scope.namespace_id ||
     authority_scope_cid != scope.authority_scope_cid ||
     run_definition_cid != scope.run_definition_cid {
-    node_publication_commit_error("PublicationStoreOriginalChanged")
+    return Err(OriginalChanged)
   }
   current()
   authorize_return()
-  store.read((rows, loan) => {
-    original.verify_payloads(rows, loan, current)
-    if !loan.matches(
-        @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
-        original.key,
-        Some({ revision: 0L, body: original.pointer, }),
-      ) ||
-      !loan.matches(
+  original
+  .inspect(store, current, loan => {
+    exact_publication_row(
+      loan,
+      @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+      original.key,
+      original.pointer,
+    ).bind(_ => {
+      exact_publication_row(
+        loan,
         @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
         original.identity,
-        Some({ revision: 0L, body: original.contract, }),
-      ) {
-      node_publication_commit_error("PublicationStoreOriginalChanged")
-    }
-    current()
+        original.contract,
+      )
+    })
   })
-  original.identity
+  .map(_ => original.identity)
 }
 
 ///|
@@ -257,7 +301,7 @@ extern "js" fn NodePublicationStore::write(
     @node_sqlite.SqliteRecordLoan,
     @node_sqlite.SqliteRecordWriteLoan,
   ) -> Unit,
-) -> Unit = "(store, consume) => { store.write(rows => { consume(rows, rows.recordLoan(), rows.recordWriteLoan()); }); }"
+) -> @node_sqlite.NodeSqliteWriteOutcome = "(store, consume) => store.writeObserved(rows => { consume(rows, rows.recordLoan(), rows.recordWriteLoan()); })"
 
 ///|
 extern "js" fn NodePublicationSeal::binding(
@@ -267,22 +311,22 @@ extern "js" fn NodePublicationSeal::binding(
 ///|
 extern "js" fn NodePublicationSeal::with_point(
   self : Self,
-  observe : (String, String, Int64, Bytes, Int64) -> Unit,
-) -> Unit = "(payload, observe) => { observe(payload.point.namespace, payload.point.key, payload.row.revision, payload.row.body, payload.physical.size); }"
+  observe : (String, String, Int64, Bytes, Int64) -> Bool,
+) -> Bool = "(payload, observe) => observe(payload.point.namespace, payload.point.key, payload.row.revision, payload.row.body, payload.physical.size)"
 
 ///|
 extern "js" fn NodePublicationSeal::require_current(self : Self) -> Unit = "(payload) => { payload.physical.assertCurrent(); }"
 
 ///|
-extern "js" fn node_publication_reservation_matches(
+extern "js" fn node_observe_publication_reservation(
   rows : @node_journal.ReadRows,
   namespace_name : String,
   key : String,
-  bytes : Int64,
+  accept : (Int64, Int64) -> Bool,
 ) -> Bool =
-  #|(rows, namespace, key, bytes) => {
+  #|(rows, namespace, key, accept) => {
   #|  const reservation = rows.reservation({namespace, key});
-  #|  return reservation?.bytes === bytes && reservation.objects === 1n;
+  #|  return reservation === undefined ? false : accept(reservation.bytes, reservation.objects);
   #|}
 
 ///|
@@ -293,22 +337,50 @@ extern "js" fn node_publication_commit_reply(
 ) -> NodePublicationCommitReply = "(original, key, recovered) => ({original, key, recovered})"
 
 ///|
-extern "js" fn node_publication_commit_unknown(
-  cause : @node_journal.HostError,
-) -> Bool = "(cause) => cause?.code === 'LocalSqliteStoreCommitOutcomeUnknown'"
+/// Project an operation failure once at the Node boundary. A physical
+/// rollback carries the same original exception as a returned failure.
+#export_name("clientNodePublicationWriteError")
+pub fn client_node_publication_write_error(
+  issue : ClientNodePublicationWriteIssue,
+) -> @node_journal.HostError {
+  match issue {
+    OriginalChanged =>
+      node_publication_coded_error("PublicationStoreOriginalChanged")
+    IndexConflict => node_publication_coded_error("PublicationIndexConflict")
+    ClockRegression => node_publication_coded_error("InvalidResultAccessClock")
+    ClockReadRefused(@node_sqlite.PointHeaderInvalid) =>
+      node_publication_plain_error("LocalSqliteRecordHeaderUnavailable")
+    ClockReadRefused(@node_sqlite.PointChanged) =>
+      node_publication_plain_error("LocalSqliteRecordChanged")
+    ClockReadRefused(@node_sqlite.PointUnfunded) =>
+      node_publication_capacity_error()
+    RecordWriteRefused =>
+      node_publication_plain_error("LocalSqliteRecordWriteNotApplied")
+    CommitPlanFailure(cause) => node_publication_plan_error(cause)
+    HostFailure(cause) => cause
+    SqliteFailure(cause) => node_publication_sqlite_cause(cause)
+  }
+}
 
 ///|
-extern "js" fn node_publication_commit_error(code : String) -> Unit = "(code) => { throw Object.assign(new Error(code), {code}); }"
+extern "js" fn node_publication_plain_error(
+  message : String,
+) -> @node_journal.HostError = "(message) => new Error(message)"
 
 ///|
-extern "js" fn node_publication_commit_issue(
+extern "js" fn node_publication_coded_error(
+  code : String,
+) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), {code})"
+
+///|
+extern "js" fn node_publication_capacity_error() -> @node_journal.HostError = "() => new RangeError('DeliveryStorageReadCapacityExceeded')"
+
+///|
+extern "js" fn node_publication_plan_error(
   cause : @publication.PublicationCommitIssue,
-) -> Unit = "(cause) => { throw Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'}); }"
+) -> @node_journal.HostError = "(cause) => Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'})"
 
 ///|
-extern "js" fn node_rethrow_publication_commit(
-  cause : @node_journal.HostError,
-) -> Result[
-  NodePublicationCommitReply,
-  @client_local_host.ClientProgramValidationIssue,
-] = "(cause) => { throw cause; }"
+extern "js" fn node_publication_sqlite_cause(
+  cause : @node_sqlite.SqliteError,
+) -> @node_journal.HostError = "(failure) => failure.cause"
