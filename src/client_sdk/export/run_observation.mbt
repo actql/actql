@@ -61,11 +61,10 @@ extern "js" fn wait_body(
 ///|
 extern "js" fn reply_completion(
   received : (JsonData) -> NodeReply,
-  interrupted : (NodePublicFailure) -> NodeReply,
   refused : (String, NodePublicFailure) -> NodeReply,
   unreadable : () -> NodeReply,
   uncapturable : () -> NodeReply,
-) -> NodeObservationCompletion = "(received, interrupted, refused, unreadable, uncapturable) => ({received, interrupted, refused, unreadable, uncapturable})"
+) -> NodeObservationCompletion = "(received, refused, unreadable, uncapturable) => ({received, refused, unreadable, uncapturable})"
 
 ///|
 extern "js" fn NodeObservationTransport::send(
@@ -180,9 +179,8 @@ fn project_reply(
 ///|
 let complete_reply : NodeObservationCompletion = reply_completion(
   value => Ok({ json: value.read(8), presentation: value, }),
-  failure => Err(TransportFailure(InterruptedOrUnconfirmed(failure))),
   (wire_code, failure) => {
-    // Original Host replies still serialize an interruption using these codes.
+    // The existing transport uses these codes for interruption or a lost reply.
     let kind : @client.ClientTransportIssue[NodePublicFailure] = match
       wire_code {
       "WaitAborted" | "ClientTransportUnknown" =>

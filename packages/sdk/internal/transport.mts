@@ -62,8 +62,7 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
   const dispatchedCancellations = new WeakSet<object>();
   const dispatchedSubmissions = new WeakSet<object>();
   const exchange = async (operation: ClientHostOperation, body: Record<string, unknown> = {}, signal?: AbortSignal,
-    submitContext?: object, cancellationContext?: CancellationContext, sourceProducer?: SourceProducer,
-    unconfirmed?: () => void): Promise<unknown> => {
+    submitContext?: object, cancellationContext?: CancellationContext, sourceProducer?: SourceProducer): Promise<unknown> => {
     if (isClosed()) fail('ClientClosed');
     if (port !== undefined) {
       let request: InProcessHostRequest;
@@ -99,7 +98,6 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
         if (cause instanceof ClientError) {
           throw cause;
         }
-        unconfirmed?.();
         throw retainCancellationExplanation(ownedClientFailure('ClientTransportUnknown', {cause}),
           cancellationContext, 'outcome_unknown');
       }
@@ -162,7 +160,6 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
         throw submissionUnknown(submitContext,
           selected.redactCredentialErrors ? undefined : cause);
       }
-      unconfirmed?.();
       throw retainCancellationExplanation(ownedClientFailure('ClientTransportUnknown',
         selected.redactCredentialErrors || operation === 'connect' ? {} : {cause}),
           cancellationContext, 'outcome_unknown');
@@ -192,14 +189,12 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
   };
   const observeRun: RunObservationTransport = async (operation, body, signal, complete) => {
     let response;
-    let reject = (failure: ClientError) => complete.refused(failure.code, failure);
-    try {
-      response = await exchange(operation, body, signal, undefined, undefined, undefined,
-        () => { reject = complete.interrupted; });
-    }
+    try { response = await exchange(operation, body, signal); }
     catch (cause) {
-      try { return reject(requestCancellationCause(cause)); }
-      catch { return complete.interrupted(new ClientError('ClientTransportUnknown')); }
+      let failure;
+      try { failure = requestCancellationCause(cause); }
+      catch { failure = new ClientError('ClientTransportUnknown'); }
+      return complete.refused(failure.code, failure);
     }
     if (response instanceof Response) {
       try { return complete.received(await boundedHostJson(response)); }
