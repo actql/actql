@@ -202,6 +202,8 @@ type AttemptView = DeliveryContractView<'delivery_attempt'>;
 type ReceiptView = DeliveryContractView<'result_delivery_receipt'>;
 
 type RecordView = DeliveryContractView<'delivery_record'>;
+declare const deliveryRecordOriginalBrand: unique symbol;
+type DeliveryRecordOriginal = {readonly [deliveryRecordOriginalBrand]: true};
 
 declare const resultAccessBrand: unique symbol;
 
@@ -331,6 +333,7 @@ export interface ResultDeliveryControl {
   existingDeliveryAttemptAction(record?: RecordView):
     'confirm_succeeded_record' | 'reject_unresolved_attempt' |
     'reject_terminal_attempt' | 'invalid';
+  deliveryRecordOriginal(record: RecordView): DeliveryRecordOriginal;
   deliveryFailureTerminalAction(observed: boolean): 'failed' | 'cancelled';
   deliveryRecordRetryAction(next: number, count: number):
     'append_next_record' | 'finished' | 'invalid';
@@ -3953,6 +3956,9 @@ export function openResultDeliveryControl(): ResultDeliveryControl {
       return publicationAction('existingDelivery',
         owner.clientValuesHostExistingDeliveryAttemptAction(
           record === undefined ? undefined : deliveryToken(record)));
+    },
+    deliveryRecordOriginal(record) {
+      return deliveryToken(record) as unknown as DeliveryRecordOriginal;
     },
     deliveryFailureTerminalAction(observed) {
       return publicationAction('failureTerminal',

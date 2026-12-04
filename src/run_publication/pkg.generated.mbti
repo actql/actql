@@ -455,7 +455,7 @@ pub fn describe_committed_result(PublicationContract, PublicationContract, Strin
 
 pub fn[T, E] drive_publication_publisher_request(PublicationContract, String, () -> Bool, (PublicationPublisherAuthorization) -> Bool, (PublicationPublisherIssue) -> E, () -> Result[(PublicationContract, PublicationContract, T)?, E], () -> Result[PublicationContract, E], (PublicationPublisherPort, PublicationContract) -> Result[T, E]) -> Result[T, E]
 
-pub async fn drive_result_delivery_publication(ResultDeliveryPublicationIO) -> Unit
+pub async fn[Contract] drive_result_delivery_publication(ResultDeliveryPublicationIO[Contract], ResultDeliveryStoreIO[Contract]) -> ResultDeliveryCompletion[Contract]
 
 pub async fn drive_result_delivery_rows(ResultDeliveryRowIO, ResultDeliveryRowWorkspace?, Double) -> Unit
 
@@ -1600,13 +1600,20 @@ pub fn verify_model_slot_success_observation(BoundModelSlotCapture, RunEvidenceV
 pub fn verify_retained_model_http_success(PublicationContract, String, String, BoundModelSlotCapture, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
 
 // Errors
+pub suberror DeliveryRecordCleanupIssue {
+  DeliveryRecordChildPending
+}
+
 pub suberror ResultDeliveryPublicationIssue {
   DeliveryAuthorizationDenied
   DeliveryGrantExpired
   DeliveryByteLimit
   DeliveryInvalidDigest
+  DeliveryInvalidAttempt
+  DeliveryAttemptReissueFailed(Error)
   DeliveryUnresolvedAttempt
   DeliveryTerminalAttempt
+  DeliveryRecordWritePending(Error)
 }
 
 pub suberror ResultDeliveryRowsIssue {
@@ -1849,6 +1856,11 @@ pub(all) enum ContentSerializationIssue {
 
 type ContentSerializationProfile
 
+pub(all) enum DeliveryAttemptClaim[Contract] {
+  NewAttempt(DeliveryAttemptOriginal[Contract], Contract?)
+  RetainedAttempt(DeliveryAttemptOriginal[Contract])
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DeliveryAttemptLookupScope {
   namespace_id : String
@@ -1858,6 +1870,11 @@ pub(all) struct DeliveryAttemptLookupScope {
   purpose : String
   result_name : String
   attempt_id : String
+}
+
+pub(all) enum DeliveryAttemptOriginal[Contract] {
+  IssuedAttempt
+  StoredAttempt(Contract, String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -1906,6 +1923,11 @@ pub(all) struct DeliveryPayloadFacts {
   physical_sha256 : String
 }
 
+pub(all) struct DeliveryRecordCleanup {
+  stopped : async () -> Bool
+  retry : async () -> Unit
+}
+
 pub(all) struct DeliveryRecordProjection {
   delivery_attempt_cid : String
   state : String
@@ -1914,11 +1936,29 @@ pub(all) struct DeliveryRecordProjection {
   result_delivery_receipt_cid : String?
 }
 
+pub struct DeliveryRecordRetry[Record] {
+  records : FixedArray[Record]
+  append : async (Record) -> Unit
+  child_of : (Error) -> DeliveryRecordCleanup? raise
+  first : Error
+  mut latest : Error?
+  mut child : DeliveryRecordCleanup?
+  mut next : Int32
+}
+pub fn[Record] DeliveryRecordRetry::new(FixedArray[Record], async (Record) -> Unit, Error, (Error) -> DeliveryRecordCleanup? raise) -> Self[Record] raise
+pub async fn[Record] DeliveryRecordRetry::retry(Self[Record]) -> Unit
+pub fn[Record] DeliveryRecordRetry::status(Self[Record]) -> DeliveryRecordRetryStatus
+
 #derive(Eq, @debug.Debug)
 pub(all) enum DeliveryRecordRetryAction {
   DeliveryAppendNextRecord
   DeliveryRecordRetryFinished
   DeliveryRecordRetryInvalid
+}
+
+pub struct DeliveryRecordRetryStatus {
+  pending : Bool
+  errors : FixedArray[Error]
 }
 
 #derive(Eq, @debug.Debug)
@@ -1978,6 +2018,11 @@ pub(all) enum DeliveryTransitionIssue {
   DeliveryPriorRecordMismatch
   DeliveryStateMismatch
   ConfirmedBytesDecreased
+}
+
+pub(all) enum DeliveryWriteFailure {
+  DeliveryUnconfirmed
+  DeliveryInterrupted
 }
 
 #derive(Eq, @debug.Debug)
@@ -2884,26 +2929,35 @@ pub(all) enum ResultDefinitionIssue {
   Encoding
 }
 
-pub(all) struct ResultDeliveryPublicationIO {
+pub(all) struct ResultDeliveryCompletion[Contract] {
+  attempt : Contract
+  record : Contract
+  receipt : Contract
+  origin : ResultDeliveryCompletionOrigin
+  confirmed : Double
+  sha256 : String
+}
+
+pub(all) enum ResultDeliveryCompletionOrigin {
+  FirstDelivery
+  ConfirmedDelivery
+}
+
+pub(all) struct ResultDeliveryPublicationIO[Contract] {
   resolve : async () -> Bool
   clock : () -> String raise
   authorize_attempt : async (String) -> Bool
-  authorize_write : async (String, Double, Double) -> Bool
-  authorize_finish : async (String, Double) -> Bool
-  authorize_receipt : async (String, Double) -> Bool
-  start : async (String) -> ResultDeliveryStart
-  confirm_existing : async () -> Unit
-  read_receipt : async () -> Unit
-  open_stream : async () -> Unit
-  transfer : async (async (Bytes) -> Unit) -> Unit
+  authorize_write : async (String, Contract, Double, Double) -> Bool
+  authorize_finish : async (String, Contract, Double) -> Bool
+  authorize_receipt : async (String, Contract, Double?) -> Bool
+  transfer : async (Contract, async (Bytes) -> Unit) -> Unit
   write : async (Bytes) -> Unit
   finish : async () -> Unit
   grant_valid_at : (String) -> Bool raise
   grant_allows_bytes : (Double) -> Bool raise
   hash : (Bytes) -> Unit raise
   digest : async () -> String
-  publish : async (String, String, Double) -> Unit
-  fail : async (Error, Double) -> Unit
+  cancellation_observed : () -> Bool raise
 }
 
 pub(all) struct ResultDeliveryRowAdmission {
@@ -2935,11 +2989,21 @@ pub(all) struct ResultDeliverySerializerExtent {
   field_text_utf16_units : Int64
 }
 
-pub(all) enum ResultDeliveryStart {
-  OpenDeliveryStream
-  ConfirmExistingDelivery
-  UnresolvedDelivery
-  ClosedDelivery
+pub(all) struct ResultDeliveryStoreIO[Contract] {
+  issue_attempt : (String) -> Contract raise
+  claim : async (Contract, () -> Contract raise) -> DeliveryAttemptClaim[Contract]
+  same_contract : (Contract, Contract) -> Bool raise
+  same_wire : (Contract, Contract) -> Bool raise
+  latest : async (Contract) -> (Contract, PublicationContract)?
+  confirm : async (Contract) -> Unit
+  read_receipt : async (String) -> Contract
+  issue_streaming : (Contract, String) -> Contract raise
+  issue_failure : (Contract, Contract, DeliveryFailureTerminalAction, Double, String) -> Contract raise
+  issue_success : (Contract, Contract, String, String, Double) -> (Contract, Contract) raise
+  put_receipt : async (Contract) -> Unit
+  append : async (Contract) -> Unit
+  append_completion : (async (Contract, Contract, Contract) -> Unit)?
+  retain_failure : (DeliveryWriteFailure, Error, FixedArray[Contract], Error, async (Contract) -> Unit) -> Error raise
 }
 
 #derive(Eq, @debug.Debug)

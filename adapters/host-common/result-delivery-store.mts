@@ -1,10 +1,8 @@
 import {finishResultDeliverySink, ResultDeliveryError, SinkWriteFailure, writeResultDeliverySink,
   type ResultDeliverySink} from './result-delivery.mjs';
-import {retainFirstAndLatestCleanupError} from './managed-failure.mjs';
 import type {WireRunRef} from '../../packages/client-wire/index.js';
 import type {PublicationContract} from '../store-local/publication-contract-store.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import type {publicationAction} from './publication-action.mjs';
 
 type Awaitable<T> = T | PromiseLike<T>;
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
@@ -22,9 +20,13 @@ type ReadDemand = NonNullable<Parameters<Store['confirmCommittedIndex']>[1]>;
 type FrameLimits = Parameters<Store['withCommittedResultRows']>[3];
 type FrameControl = Parameters<Store['withCommittedResultRows']>[5];
 type ResultMetadata = Parameters<Parameters<Store['withCommittedResultRows']>[4]>[0];
-type AppendRecord = (record: PublicationContract) => Awaitable<unknown>;
 type AttemptRequest = Readonly<{resultName: string; format: Format; attemptId: string}>;
 type AttemptSelection = Readonly<{created: boolean; original?: unknown; attempt?: unknown}>;
+type AttemptOriginal = Readonly<{kind: 'issued'}> | Readonly<{
+  kind: 'stored'; contract: PublicationContract; requestedAt: string;
+}>;
+type AttemptClaim = Readonly<{kind: 'new'; original: AttemptOriginal; streaming: PublicationContract | undefined}> |
+  Readonly<{kind: 'retained'; original: AttemptOriginal}>;
 type RecordData = Readonly<{
   state: 'streaming' | 'succeeded' | 'failed' | 'cancelled';
   confirmedByteCount: number;
@@ -55,9 +57,7 @@ type Control = FrameControl & Readonly<{
   beginResultDelivery(serializer: unknown): Uint8Array | string;
   nextResultDeliveryRow(serializer: unknown, row: string): Uint8Array | string;
   finishResultDelivery(serializer: unknown): Uint8Array | string;
-  existingDeliveryAttemptAction(record: PublicationContract): ReturnType<typeof publicationAction<'existingDelivery'>>;
-  deliveryFailureTerminalAction(cancelled: boolean): ReturnType<typeof publicationAction<'failureTerminal'>>;
-  deliveryRecordRetryAction(nextRecord: number, recordCount: number): ReturnType<typeof publicationAction<'recordRetry'>>;
+  deliveryRecordOriginal(record: PublicationContract): unknown;
 }>;
 type SelectedPublication = Readonly<{
   store: Store; control: Control; index: PublicationContract; manifest: PublicationContract;
@@ -110,40 +110,56 @@ type ResultDeliveryRowsDriver = (port: Readonly<{
   failure(code: string): Error;
 }>, funded: boolean, limit: number) => Promise<RowReply<void>>;
 
+type DeliveryStorePort = Readonly<{
+  issueAttempt(at: string): PublicationContract;
+  claim(attempt: PublicationContract, initial: () => RowReply<PublicationContract>): Promise<AttemptClaim>;
+  latest(attempt: PublicationContract): Promise<Readonly<{record: PublicationContract; original: unknown}> | undefined>;
+  confirm(record: PublicationContract): Promise<void>;
+  readReceipt(cid: string): Promise<PublicationContract>;
+  issueStreaming(attempt: PublicationContract, at: string): PublicationContract;
+  issueFailure(attempt: PublicationContract, streaming: PublicationContract, state: 'failed' | 'cancelled',
+    confirmed: number, at: string): PublicationContract;
+  issueSuccess(attempt: PublicationContract, streaming: PublicationContract, sha256: string,
+    at: string, confirmed: number): Readonly<{receipt: PublicationContract; record: PublicationContract}>;
+  putReceipt(receipt: PublicationContract): Promise<void>;
+  append(record: PublicationContract): Promise<void>;
+  appendCompletion?: ((attempt: PublicationContract, receipt: PublicationContract, record: PublicationContract) =>
+    Promise<void>) | undefined;
+  child(cause: unknown, use: (stopped: () => Promise<boolean>, retry: () => Promise<void>) => void): void;
+  retainFailure(code: PendingDeliveryCode, cause: unknown, cleanup: DeliveryCleanup): Error;
+}>;
+
 type ResultDeliveryDriver = (port: Readonly<{
   resolve(): Promise<boolean>;
   clock(): string;
   authorizeAttempt(at: string): Promise<boolean>;
-  authorizeWrite(at: string, confirmed: number, next: number): Promise<boolean>;
-  authorizeFinish(at: string, confirmed: number): Promise<boolean>;
-  authorizeReceipt(at: string, confirmed: number): Promise<boolean>;
-  start(requestedAt: string): Promise<0 | 1 | 2 | 3>;
-  confirmExisting(): Promise<void>;
-  readReceipt(): Promise<void>;
-  openStream(): Promise<void>;
-  transfer(rows: ResultDeliveryRowsDriver, offer: (bytes: Uint8Array) => Promise<RowReply<void>>): Promise<void>;
+  authorizeWrite(at: string, attempt: PublicationContract, confirmed: number, next: number): Promise<boolean>;
+  authorizeFinish(at: string, attempt: PublicationContract, confirmed: number): Promise<boolean>;
+  authorizeReceipt(at: string, attempt: PublicationContract, confirmed?: number): Promise<boolean>;
+  transfer(attempt: PublicationContract, rows: ResultDeliveryRowsDriver,
+    offer: (bytes: Uint8Array) => Promise<RowReply<void>>): Promise<void>;
   write(bytes: Uint8Array): Promise<void>;
   finish(): Promise<void>;
   grantValidAt(at: string): boolean;
   grantAllowsBytes(bytes: number): boolean;
   hash(bytes: Uint8Array): void;
   digest(): Promise<string>;
-  publish(sha256: string, at: string, confirmed: number): Promise<void>;
-  fail(cause: unknown, confirmed: number): Promise<void>;
-  failure(code: string): Error;
-}>) => Promise<RowReply<void>>;
+  cancellationObserved(): boolean;
+  store: DeliveryStorePort;
+  failure(code: string, cause?: unknown): Error;
+}>) => Promise<RowReply<DeliveryReply>>;
 
 type DeliveryReply = Readonly<{attempt: PublicationContract; record: PublicationContract;
   receipt: PublicationContract; idempotent: boolean; byteCount: number; sha256: string}>;
 
-type RecordedReceipt = Readonly<{
-  result_delivery_receipt_cid: string;
-  confirmed_byte_count: number;
-  delivered_sha256: string;
-}>;
 type ChildCleanup = Readonly<{status?: unknown; retry?: unknown}>;
 type CleanupCause = Readonly<{cleanupHandle?: ChildCleanup}> | null | undefined;
 type CleanupStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
+type PendingDeliveryCode = 'ResultDeliveryDurabilityPending' | 'ResultDeliveryFailed';
+type DeliveryCleanup = Readonly<{
+  status(): CleanupStatus;
+  retry(): Promise<RowReply<CleanupStatus>>;
+}>;
 
 const fail: (code: string, cause?: unknown) => never = (code, cause) => { throw new ResultDeliveryError(code, cause); };
 const cidPattern = /^sha256:[0-9a-f]{64}$/u;
@@ -174,45 +190,30 @@ function validateControl(control: Control) {
         'resultReadGrantAllowsBytes', 'resultReadGrantValidAt',
         'issueDeliveryRecord', 'prepareResultDeliverySuccess',
         'prepareResultDeliverySerializer', 'beginResultDelivery',
-        'nextResultDeliveryRow', 'finishResultDelivery',
-        'existingDeliveryAttemptAction', 'deliveryFailureTerminalAction',
-        'deliveryRecordRetryAction']
+        'nextResultDeliveryRow', 'finishResultDelivery', 'deliveryRecordOriginal']
         .every(name => typeof control[name as keyof Control] === 'function')) {
     fail('InvalidResultDeliveryControl');
   }
 }
 
-function selectDeliveryAttempt(
-  control: Control, admitted: AttemptSelection, proposed: PublicationContract,
-  index: PublicationContract, manifest: PublicationContract, grant: PublicationContract,
-  request: AttemptRequest, limits: Limits, original: unknown,
-) {
+function captureDeliveryClaim(control: Control, admitted: AttemptSelection,
+  issued: unknown, limits: Limits, streaming: PublicationContract | undefined): AttemptClaim {
   try {
     if (typeof admitted?.created !== 'boolean') fail('InvalidResultDeliveryAttemptState');
+    let original: AttemptOriginal;
     if (admitted.original !== undefined) {
-      if (original === undefined || admitted.original !== original) {
+      if (admitted.original !== issued) fail('InvalidResultDeliveryAttemptState');
+      original = {kind: 'issued'};
+    } else {
+      if (admitted.attempt === null ||
+          typeof admitted.attempt !== 'object' || Array.isArray(admitted.attempt)) {
         fail('InvalidResultDeliveryAttemptState');
       }
-      // The physical owner selected this exact issued immutable attempt.
-      // The opaque echo is not a claim, durability ACK or read permission.
-      return proposed;
+      const contract = control.admit('delivery_attempt', JSON.stringify(admitted.attempt), limits);
+      original = {kind: 'stored', contract,
+        requestedAt: (JSON.parse(contract.wire) as Readonly<{requested_at: string}>).requested_at};
     }
-    if (admitted.attempt === null ||
-        typeof admitted.attempt !== 'object' || Array.isArray(admitted.attempt)) {
-      fail('InvalidResultDeliveryAttemptState');
-    }
-    // Store selects the canonical birth time for a logical attempt. Admit its
-    // complete contract, then check every binding through the existing issuer.
-    const selected = control.admit('delivery_attempt',
-      JSON.stringify(admitted.attempt), limits);
-    const expected = control.issueDeliveryAttempt(index, manifest, grant, {
-      ...request, requestedAt: (JSON.parse(selected.wire) as Readonly<{requested_at: string}>).requested_at,
-    }, limits);
-    if (selected.identity !== expected.identity || selected.wire !== expected.wire ||
-        admitted.created && selected.wire !== proposed.wire) {
-      fail('InvalidResultDeliveryAttemptState');
-    }
-    return selected;
+    return admitted.created ? {kind: 'new', original, streaming} : {kind: 'retained', original};
   } catch (cause) {
     if (cause instanceof ResultDeliveryError) throw cause;
     fail('InvalidResultDeliveryAttemptState', cause);
@@ -270,10 +271,6 @@ function trustedNow(now: DeliveryOptions['now']) {
   return value;
 }
 
-async function appendExactRecord(store: Store, record: PublicationContract) {
-  return store.appendDeliveryRecord(record.wire);
-}
-
 class DeliveryRecordDurabilityFailure extends ResultDeliveryError {
   declare cleanupErrors: readonly unknown[];
   declare cleanupPending: boolean;
@@ -283,102 +280,45 @@ class DeliveryRecordDurabilityFailure extends ResultDeliveryError {
   }>;
 }
 
-function pendingRecordFailure(
-  code: string,
-  reason: unknown,
-  store: Store,
-  control: Control,
-  records: readonly PublicationContract[],
-  recordFailure: unknown,
-  appendRecord: AppendRecord = record => appendExactRecord(store, record),
-) {
-  const failure = new DeliveryRecordDurabilityFailure(code, reason);
-  const errors = [recordFailure];
-  let pending = true;
-  let nextRecord = 0;
-  let retrying: Promise<CleanupStatus> | undefined;
-  let pendingChild: (ChildCleanup & Readonly<{child: ChildCleanup}>) | undefined;
-  const retainChild = (error: unknown) => {
-    const child = (error as CleanupCause)?.cleanupHandle;
-    if (child !== undefined) {
-      pendingChild = {child, status: child.status, retry: child.retry};
+function deliveryChild(error: unknown, use: Parameters<DeliveryStorePort['child']>[1]) {
+  const child = (error as CleanupCause)?.cleanupHandle;
+  if (child === undefined) return;
+  const {status, retry} = child;
+  const stopped = typeof status === 'function' && typeof retry === 'function'
+    ? async () => {
+      const observation: unknown = await Reflect.apply(status, child, []);
+      return Object.getOwnPropertyDescriptor(observation ?? {}, 'pending')?.value === false;
     }
-  };
-  retainChild(recordFailure);
-  const status = () => Object.freeze({
-    pending,
-    errors: Object.freeze([...errors]),
-  });
-  const update = () => {
-    const current = status();
+    : async () => fail('ResultDeliveryDurabilityPending');
+  use(stopped, async () => { await Reflect.apply(retry as () => unknown, child, []); });
+}
+
+function pendingRecordFailure(code: PendingDeliveryCode, reason: unknown, cleanup: DeliveryCleanup) {
+  const failure = new DeliveryRecordDurabilityFailure(code, reason);
+  let retrying: Promise<CleanupStatus> | undefined;
+  const update = (current: CleanupStatus) => {
     failure.cleanupPending = current.pending;
     failure.cleanupErrors = current.errors;
     return current;
   };
   failure.cleanupHandle = Object.freeze({
-    status,
+    status: cleanup.status,
     retry() {
-      if (retrying !== undefined) return retrying;
-      // Install the shared flight before invoking either port. Only this loop
-      // may advance the retained cursor; a later flight resumes after failure.
-      retrying = Promise.resolve().then(async () => {
-        while (true) {
-          const action = control.deliveryRecordRetryAction(
-            nextRecord, records.length,
-          );
-          if (action === 'finished') {
-            pending = false;
-            break;
-          }
-          if (action !== 'append_next_record') {
-            fail('InvalidResultDeliveryRecordRetry');
-          }
-          try {
-            if (pendingChild !== undefined) {
-              const {child, status, retry} = pendingChild;
-              if (typeof status !== 'function' || typeof retry !== 'function') {
-                fail('ResultDeliveryDurabilityPending');
-              }
-              let observation: unknown = await Reflect.apply(status, child, []);
-              if (Object.getOwnPropertyDescriptor(observation ?? {}, 'pending')?.value !== false) {
-                await Reflect.apply(retry, child, []);
-                observation = await Reflect.apply(status, child, []);
-              }
-              if (Object.getOwnPropertyDescriptor(observation ?? {}, 'pending')?.value !== false) {
-                fail('ResultDeliveryDurabilityPending');
-              }
-              pendingChild = undefined;
-            }
-            await appendRecord(records[nextRecord]);
-            nextRecord++;
-          } catch (error) {
-            if (pendingChild === undefined) retainChild(error);
-            retainFirstAndLatestCleanupError(errors, error);
-            break;
-          }
-        }
-        pending = nextRecord < records.length;
-        return update();
-      }).finally(() => { retrying = undefined; });
-      return retrying;
+      return retrying ??= Promise.resolve().then(() => physicalRowReply(cleanup.retry()))
+        .then(update).finally(() => { retrying = undefined; });
     },
   });
-  update();
+  update(cleanup.status());
   return failure;
 }
 
-function pendingTerminalFailure(
-  reason: unknown, store: Store, control: Control, terminal: PublicationContract, recordFailure: unknown,
-) {
-  return pendingRecordFailure(
-    'ResultDeliveryFailed', reason, store, control, [terminal], recordFailure,
-  );
+function unwrapReply<Value>(result: RowReply<Value>): Value {
+  if (result.failed) throw result.value;
+  return result.value;
 }
 
 async function physicalRowReply<Value>(reply: Promise<RowReply<Value>>): Promise<Value> {
-  const result = await reply;
-  if (result.failed) throw result.value;
-  return result.value;
+  return unwrapReply(await reply);
 }
 
 function emptyDeliveryRecord(state: RecordData['state'], observedAt: string): RecordData {
@@ -429,12 +369,7 @@ export async function deliverPublishedResult(
   const manifestCid = retainedManifest?.identity;
 
   let index!: PublicationContract, manifest!: PublicationContract;
-  let attempt!: PublicationContract, streaming!: PublicationContract;
-  let initialStreaming: PublicationContract | undefined;
-  let existing: PublicationContract | undefined;
-  let existingReceipt!: RecordedReceipt;
   let writeFailure: SinkWriteFailure | undefined;
-  let completion!: DeliveryReply;
   let digest!: Digest;
   const authorizationFacts = () => ({index, manifest, grant, resultName, format, attemptId});
   const authorizeAt = async (observedAt: string, stage: AuthorityStage) =>
@@ -442,7 +377,7 @@ export async function deliverPublishedResult(
   const drive = (await import(new URL(
     '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     import.meta.url).href)).clientDriveResultDelivery as ResultDeliveryDriver;
-  await physicalRowReply(drive({
+  return physicalRowReply(drive({
     async resolve() {
       signal?.throwIfAborted();
       const entry = await store.confirmCommittedIndex(indexKey, ...demandArgument);
@@ -456,65 +391,14 @@ export async function deliverPublishedResult(
     },
     clock: () => trustedNow(now),
     authorizeAttempt: at => authorizeAt(at, {stage: 'attempt'}),
-    authorizeWrite: (at, confirmedByteCount, nextByteCount) =>
+    authorizeWrite: (at, attempt, confirmedByteCount, nextByteCount) =>
       authorizeAt(at, {stage: 'write', attempt, confirmedByteCount, nextByteCount}),
-    authorizeFinish: (at, confirmedByteCount) =>
+    authorizeFinish: (at, attempt, confirmedByteCount) =>
       authorizeAt(at, {stage: 'finish', attempt, confirmedByteCount}),
-    authorizeReceipt: (at, confirmedByteCount) =>
+    authorizeReceipt: (at, attempt, confirmedByteCount) =>
       authorizeAt(at, {stage: 'receipt', attempt,
-        ...(existing === undefined ? {confirmedByteCount} : {})}),
-    async start(requestedAt) {
-      const proposed = control.issueDeliveryAttempt(index, manifest, grant,
-        {resultName, format, attemptId, requestedAt}, limits);
-      const original = typeof control.captureIssuedDeliveryAttempt === 'function'
-        ? control.captureIssuedDeliveryAttempt(proposed, index, manifest, grant, limits) : undefined;
-      initialStreaming = beginAttempt === undefined || original === undefined ? undefined :
-        control.issueDeliveryRecord(proposed, undefined, emptyDeliveryRecord('streaming', requestedAt), limits);
-      const admitted = initialStreaming === undefined
-        ? await store.createDeliveryAttempt(proposed.wire, grant.wire, original)
-        : await Reflect.apply(beginAttempt!, store, [original, initialStreaming]);
-      attempt = selectDeliveryAttempt(control, admitted, proposed, index,
-        manifest, grant, {resultName, format, attemptId}, limits, original);
-      if (admitted.created) return 0;
-      const record = await store.latestDeliveryRecordContract(attempt.identity);
-      if (record === undefined) return 2;
-      const action = control.existingDeliveryAttemptAction(record);
-      existing = record;
-      existingReceipt = JSON.parse(record.wire) as RecordedReceipt;
-      switch (action) {
-        case 'confirm_succeeded_record': return 1;
-        case 'reject_unresolved_attempt': return 2;
-        case 'reject_terminal_attempt': return 3;
-        default: return fail('InvalidResultDeliveryAttemptState');
-      }
-    },
-    async confirmExisting() {
-      const record = existing!;
-      try { await store.confirmDeliveryRecord(record.wire); }
-      catch (recordFailure) {
-        throw pendingRecordFailure('ResultDeliveryDurabilityPending', recordFailure, store,
-          control, [record], recordFailure);
-      }
-    },
-    async readReceipt() {
-      const receipt = await store.readPublicationContract(
-        existingReceipt.result_delivery_receipt_cid, 'result_delivery_receipt');
-      completion = Object.freeze({attempt, record: existing!, receipt, idempotent: true,
-        byteCount: existingReceipt.confirmed_byte_count, sha256: existingReceipt.delivered_sha256});
-    },
-    async openStream() {
-      streaming = initialStreaming ?? control.issueDeliveryRecord(attempt, undefined,
-        emptyDeliveryRecord('streaming', trustedNow(now)), limits);
-      if (initialStreaming !== undefined) return;
-      try { await store.appendDeliveryRecord(streaming.wire); }
-      catch (recordFailure) {
-        const terminal = control.issueDeliveryRecord(attempt, streaming,
-          emptyDeliveryRecord('failed', trustedNow(now)), limits);
-        throw pendingRecordFailure('ResultDeliveryFailed', recordFailure, store,
-          control, [streaming, terminal], recordFailure);
-      }
-    },
-    async transfer(sendRows, offer) {
+        ...(confirmedByteCount === undefined ? {} : {confirmedByteCount})}),
+    async transfer(attempt, sendRows, offer) {
       const resultDefinitionCid = control.deliveryResultDefinitionCid(manifest, attempt);
       digest = createDigest();
       if (digest === null || typeof digest !== 'object' ||
@@ -590,38 +474,46 @@ export async function deliverPublishedResult(
       const delivered = await digest.finish();
       return typeof delivered === 'string' ? delivered : '';
     },
-    async publish(deliveredSha256, committedAt, confirmedByteCount) {
-      const {receipt, record} = control.prepareResultDeliverySuccess(index, manifest, grant, attempt,
-        streaming, {byteCount: confirmedByteCount, sha256: deliveredSha256}, committedAt, limits);
-      if (appendCompletion === undefined) await store.putPublicationContract(receipt.name, receipt.wire);
-      const appendSucceeded = appendCompletion === undefined ? undefined : (value: PublicationContract) =>
-        Reflect.apply(appendCompletion, store, [attempt, receipt, value]);
-      try {
-        if (appendSucceeded === undefined) await appendExactRecord(store, record);
-        else await appendSucceeded(record);
-      } catch (recordFailure) {
-        throw pendingRecordFailure('ResultDeliveryDurabilityPending', recordFailure, store,
-          control, [record], recordFailure, appendSucceeded);
-      }
-      completion = Object.freeze({attempt, record, receipt, idempotent: false,
-        byteCount: confirmedByteCount, sha256: deliveredSha256});
+    cancellationObserved: () => signal?.aborted === true,
+    store: {
+      issueAttempt: requestedAt => control.issueDeliveryAttempt(index, manifest, grant,
+        {resultName, format, attemptId, requestedAt}, limits),
+      async claim(attempt, initial) {
+        const original = typeof control.captureIssuedDeliveryAttempt === 'function'
+          ? control.captureIssuedDeliveryAttempt(attempt, index, manifest, grant, limits) : undefined;
+        if (beginAttempt === undefined || original === undefined) {
+          const admitted = await store.createDeliveryAttempt(attempt.wire, grant.wire, original);
+          return captureDeliveryClaim(control, admitted, original, limits, undefined);
+        }
+        const streaming = unwrapReply(initial());
+        const admitted = await Reflect.apply(beginAttempt, store, [original, streaming]);
+        return captureDeliveryClaim(control, admitted, original, limits, streaming);
+      },
+      async latest(attempt) {
+        const record = await store.latestDeliveryRecordContract(attempt.identity);
+        return record === undefined ? undefined : {record, original: control.deliveryRecordOriginal(record)};
+      },
+      async confirm(record) { await store.confirmDeliveryRecord(record.wire); },
+      readReceipt: cid => store.readPublicationContract(cid, 'result_delivery_receipt'),
+      issueStreaming: (attempt, at) => control.issueDeliveryRecord(attempt, undefined,
+        emptyDeliveryRecord('streaming', at), limits),
+      issueFailure: (attempt, streaming, state, confirmedByteCount, at) =>
+        control.issueDeliveryRecord(attempt, streaming, {
+          ...emptyDeliveryRecord(state, at),
+          confirmedByteCount: confirmedByteCount + (writeFailure?.confirmedBytes ?? 0),
+          exposure: writeFailure?.exposure ?? 'exact',
+          possibleUnconfirmedMaxBytes: writeFailure?.possibleUnconfirmedMaxBytes,
+        }, limits),
+      issueSuccess: (attempt, streaming, sha256, at, byteCount) =>
+        control.prepareResultDeliverySuccess(index, manifest, grant, attempt, streaming, {byteCount, sha256}, at, limits),
+      async putReceipt(receipt) { await store.putPublicationContract(receipt.name, receipt.wire); },
+      async append(record) { await store.appendDeliveryRecord(record.wire); },
+      appendCompletion: appendCompletion === undefined ? undefined : async (attempt, receipt, record) => {
+        await Reflect.apply(appendCompletion, store, [attempt, receipt, record]);
+      },
+      child: deliveryChild,
+      retainFailure: pendingRecordFailure,
     },
-    async fail(reason, confirmedByteCount) {
-      if (reason instanceof DeliveryRecordDurabilityFailure) return;
-      const state = control.deliveryFailureTerminalAction(signal?.aborted === true);
-      if (state !== 'failed' && state !== 'cancelled') fail('InvalidResultDeliveryTerminalAction');
-      const terminal = control.issueDeliveryRecord(attempt, streaming, {
-        ...emptyDeliveryRecord(state, trustedNow(now)),
-        confirmedByteCount: confirmedByteCount + (writeFailure?.confirmedBytes ?? 0),
-        exposure: writeFailure?.exposure ?? 'exact',
-        possibleUnconfirmedMaxBytes: writeFailure?.possibleUnconfirmedMaxBytes,
-      }, limits);
-      try { await appendExactRecord(store, terminal); }
-      catch (recordFailure) {
-        throw pendingTerminalFailure(reason, store, control, terminal, recordFailure);
-      }
-    },
-    failure: code => new ResultDeliveryError(code),
+    failure: (code, cause) => cause instanceof ResultDeliveryError ? cause : new ResultDeliveryError(code, cause),
   }));
-  return completion;
 }

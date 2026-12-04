@@ -9,6 +9,7 @@ type JsResultDeliveryRows = (JsResultDeliveryRowIO, Bool, Double) -> @js_async.P
 
 ///|
 type JsResultDeliveryTransfer = (
+  JsDeliveryContract,
   JsResultDeliveryRows,
   (Bytes) -> @js_async.Promise[JsResultDeliveryRowReply],
 ) -> @js_async.Promise[Unit]
@@ -18,13 +19,10 @@ type JsResultDeliveryPublication = (
   () -> @js_async.Promise[Bool],
   () -> String,
   (String) -> @js_async.Promise[Bool],
-  (String, Double, Double) -> @js_async.Promise[Bool],
-  (String, Double) -> @js_async.Promise[Bool],
-  (String, Double) -> @js_async.Promise[Bool],
-  (String) -> @js_async.Promise[Int32],
-  () -> @js_async.Promise[Unit],
-  () -> @js_async.Promise[Unit],
-  () -> @js_async.Promise[Unit],
+  (String, JsDeliveryContract, Double, Double) -> @js_async.Promise[Bool],
+  (String, JsDeliveryContract, Double) -> @js_async.Promise[Bool],
+  (String, JsDeliveryContract, Double) -> @js_async.Promise[Bool],
+  (String, JsDeliveryContract) -> @js_async.Promise[Bool],
   JsResultDeliveryTransfer,
   (Bytes) -> @js_async.Promise[Unit],
   () -> @js_async.Promise[Unit],
@@ -32,8 +30,8 @@ type JsResultDeliveryPublication = (
   (Double) -> Bool,
   (Bytes) -> Unit,
   () -> @js_async.Promise[String],
-  (String, String, Double) -> @js_async.Promise[Unit],
-  (JsDeliveryValue, Double) -> @js_async.Promise[Unit],
+  () -> Bool,
+  JsResultDeliveryStore,
   (String) -> JsDeliveryValue,
 ) -> @js_async.Promise[JsResultDeliveryRowReply]
 
@@ -43,10 +41,22 @@ extern "js" fn with_delivery_publication_port(
   run : JsResultDeliveryPublication,
 ) -> @js_async.Promise[JsResultDeliveryRowReply] =
   #|(port, run) => run(port.resolve, port.clock, port.authorizeAttempt,
-  #|  port.authorizeWrite, port.authorizeFinish, port.authorizeReceipt, port.start,
-  #|  port.confirmExisting, port.readReceipt, port.openStream, port.transfer,
-  #|  port.write, port.finish, port.grantValidAt, port.grantAllowsBytes,
-  #|  port.hash, port.digest, port.publish, port.fail, port.failure)
+  #|  port.authorizeWrite, port.authorizeFinish, port.authorizeReceipt,
+  #|  (at, attempt) => port.authorizeReceipt(at, attempt), port.transfer,
+  #|  port.write, port.finish, port.grantValidAt, port.grantAllowsBytes, port.hash,
+  #|  port.digest, port.cancellationObserved, port.store, port.failure)
+
+///|
+extern "js" fn delivery_completion(
+  attempt : JsDeliveryContract,
+  record : JsDeliveryContract,
+  receipt : JsDeliveryContract,
+  idempotent : Bool,
+  byte_count : Double,
+  sha256 : String,
+) -> JsDeliveryValue =
+  #|(attempt, record, receipt, idempotent, byteCount, sha256) =>
+  #|  Object.freeze({attempt, record, receipt, idempotent, byteCount, sha256})
 
 ///|
 pub fn drive_result_delivery_js(
@@ -59,10 +69,7 @@ pub fn drive_result_delivery_js(
     authorize_write,
     authorize_finish,
     authorize_receipt,
-    start,
-    confirm_existing,
-    read_receipt,
-    open_stream,
+    authorize_replay_receipt,
     transfer,
     write,
     finish,
@@ -70,67 +77,65 @@ pub fn drive_result_delivery_js(
     grant_allows_bytes,
     hash,
     digest,
-    publish,
-    fail,
+    cancellation_observed,
+    store,
     failure,
   ) => {
     @js_async.Promise::from_async(() => {
       delivery_reply_from_async(
         () => {
-          @publication.drive_result_delivery_publication({
-            resolve: () => delivery_await(resolve),
-            clock: () => delivery_sync(clock),
-            authorize_attempt: at => delivery_await(() => authorize_attempt(at)),
-            authorize_write: (at, confirmed, next) => {
-              delivery_await(() => authorize_write(at, confirmed, next))
-            },
-            authorize_finish: (at, confirmed) => {
-              delivery_await(() => authorize_finish(at, confirmed))
-            },
-            authorize_receipt: (at, confirmed) => {
-              delivery_await(() => authorize_receipt(at, confirmed))
-            },
-            start: at => {
-              match delivery_await(() => start(at)) {
-                0 => @publication.OpenDeliveryStream
-                1 => @publication.ConfirmExistingDelivery
-                2 => @publication.UnresolvedDelivery
-                3 => @publication.ClosedDelivery
-                _ =>
-                  raise JsDeliveryRefusal(
-                    failure("InvalidResultDeliveryAttemptState"),
-                  )
-              }
-            },
-            confirm_existing: () => delivery_await(confirm_existing),
-            read_receipt: () => delivery_await(read_receipt),
-            open_stream: () => delivery_await(open_stream),
-            transfer: offer => {
-              delivery_await(() => {
-                transfer(drive_result_delivery_rows_js, bytes => {
-                  @js_async.Promise::from_async(() => {
-                    delivery_reply_from_async(() => offer(bytes), failure)
+          let completed = @publication.drive_result_delivery_publication(
+            {
+              resolve: () => delivery_await(resolve),
+              clock: () => delivery_sync(clock),
+              authorize_attempt: at => {
+                delivery_await(() => authorize_attempt(at))
+              },
+              authorize_write: (at, attempt, confirmed, next) => {
+                delivery_await(() => {
+                  authorize_write(at, attempt, confirmed, next)
+                })
+              },
+              authorize_finish: (at, attempt, confirmed) => {
+                delivery_await(() => authorize_finish(at, attempt, confirmed))
+              },
+              authorize_receipt: (at, attempt, confirmed) => {
+                match confirmed {
+                  Some(count) =>
+                    delivery_await(() => authorize_receipt(at, attempt, count))
+                  None =>
+                    delivery_await(() => authorize_replay_receipt(at, attempt))
+                }
+              },
+              transfer: (attempt, offer) => {
+                delivery_await(() => {
+                  transfer(attempt, drive_result_delivery_rows_js, bytes => {
+                    @js_async.Promise::from_async(() => {
+                      delivery_reply_from_async(() => offer(bytes), failure)
+                    })
                   })
                 })
-              })
+              },
+              write: bytes => delivery_await(() => write(bytes)),
+              finish: () => delivery_await(finish),
+              grant_valid_at: at => delivery_sync(() => grant_valid_at(at)),
+              grant_allows_bytes: bytes => {
+                delivery_sync(() => grant_allows_bytes(bytes))
+              },
+              hash: bytes => delivery_sync(() => hash(bytes)),
+              digest: () => delivery_await(digest),
+              cancellation_observed: () => delivery_sync(cancellation_observed),
             },
-            write: bytes => delivery_await(() => write(bytes)),
-            finish: () => delivery_await(finish),
-            grant_valid_at: at => delivery_sync(() => grant_valid_at(at)),
-            grant_allows_bytes: bytes => {
-              delivery_sync(() => grant_allows_bytes(bytes))
-            },
-            hash: bytes => delivery_sync(() => hash(bytes)),
-            digest: () => delivery_await(digest),
-            publish: (sha, at, confirmed) => {
-              delivery_await(() => publish(sha, at, confirmed))
-            },
-            fail: (cause, confirmed) => {
-              delivery_await(() => {
-                fail(delivery_failure_value(cause, failure), confirmed)
-              })
-            },
-          })
+            bind_result_delivery_store(store, failure),
+          )
+          delivery_completion(
+            completed.attempt,
+            completed.record,
+            completed.receipt,
+            completed.origin is @publication.ConfirmedDelivery,
+            completed.confirmed,
+            completed.sha256,
+          )
         },
         failure,
       )

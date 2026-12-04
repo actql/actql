@@ -7,9 +7,6 @@ type CommonObject = Extract<SynchronousRuntimeData, object>;
 type CommonPublicationProgressBindings = {
   strategyBeginResultAccessProgress(): CommonObject;
   strategyCommittedPublicationFinalizationAction(record: unknown): number;
-  strategyDeliveryFailureTerminalAction(cancellationObserved: boolean): number;
-  strategyDeliveryRecordRetryAction(nextRecord: number, recordCount: number): number;
-  strategyExistingDeliveryAttemptAction(record: unknown): number;
   strategyPublicationAttemptAction(record: unknown, activeChecked: boolean, indexIssued: boolean): number;
   strategyPublicationCancellationAction(record: unknown): number;
   strategyPublicationCleanupOwnerAction(
@@ -117,12 +114,7 @@ export function publicationProgressControl(
           upstreamRetryAttempted,
         ));
     },
-    existingDeliveryAttemptAction(record: unknown) {
-      return publicationAction('existingDelivery',
-        moon.strategyExistingDeliveryAttemptAction(
-          record === undefined ? undefined : token(record),
-        ));
-    },
+    deliveryRecordOriginal: token,
     beginResultAccessProgress() {
       return moon.strategyBeginResultAccessProgress();
     },
@@ -154,14 +146,6 @@ export function publicationProgressControl(
       if (!moon.strategyRecordResultAccessGrant(progress, issued)) {
         throw new TypeError('Invalid Result access progression');
       }
-    },
-    deliveryFailureTerminalAction(cancellationObserved: boolean) {
-      return publicationAction('failureTerminal',
-        moon.strategyDeliveryFailureTerminalAction(cancellationObserved));
-    },
-    deliveryRecordRetryAction(nextRecord: number, recordCount: number) {
-      return publicationAction('recordRetry',
-        moon.strategyDeliveryRecordRetryAction(nextRecord, recordCount));
     },
     publicationPreparedReleaseAction(
       currentIndex: number,
