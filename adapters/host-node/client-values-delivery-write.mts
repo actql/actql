@@ -1,5 +1,5 @@
 import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
+import {checkedNodePublicationWrite} from './client-values-publication-commit.mjs';
 import type {NodeSqliteRecordWriteLoan, NodeSqliteWriteOutcome} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {PublicationRead} from './client-saved-run-original.mjs';
@@ -25,7 +25,8 @@ type Runtime = Readonly<{
     purpose: string, attemptId: string, maxBytes: number, maxResults: number, maxReservations: number,
     read: PublicationRead, rows: WriteRows, write: NodeSqliteRecordWriteLoan,
     current: () => boolean): unknown;
-  clientRequireNodeValuesSdkFirstWrite(outcome: NodeSqliteWriteOutcome): void;
+  clientNodeValuesSdkFirstWriteResult(outcome: NodeSqliteWriteOutcome): unknown;
+  clientNodePublicationWriteError(issue: unknown): unknown;
   clientAcknowledgeNodeValuesSdkFirstDelivery(original: OriginalDeliveryPreparation,
     outcome: NodeSqliteWriteOutcome, returned: boolean): boolean;
 }>;
@@ -34,14 +35,14 @@ export function bindNodeValuesDeliveryRuntime(moon: unknown) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientStageNodeValuesSdkFirstDelivery !== 'function' ||
       typeof runtime.clientAcknowledgeNodeValuesSdkFirstDelivery !== 'function' ||
-      typeof runtime.clientRequireNodeValuesSdkFirstWrite !== 'function') fail();
+      typeof runtime.clientNodeValuesSdkFirstWriteResult !== 'function') fail();
   return Object.freeze({
     stage(logical: Readonly<{saved: object; account: unknown; owner: object; view: object}>,
       operation: NodeDeliveryOperation, rows: WriteRows, read: PublicationRead,
       current: () => boolean): OriginalDeliveryPreparation {
       const {saved, account, owner, view} = logical;
       const {clock, requestedAt, resultName, format, principal, purpose, attemptId, maxBytes, maxResults} = operation;
-      const staged = checked(runtime.clientStageNodeValuesSdkFirstDelivery(saved, account, owner, view,
+      const staged = checkedNodePublicationWrite(runtime, runtime.clientStageNodeValuesSdkFirstDelivery(saved, account, owner, view,
         clock, requestedAt, resultName, format, principal, purpose, attemptId, maxBytes, maxResults,
         localSqliteFormat.ordinaryReservationLimit, read, rows, rows.recordWriteLoan(), current));
       const result = runtimeUnboxedReferenceOption(staged);
@@ -52,7 +53,7 @@ export function bindNodeValuesDeliveryRuntime(moon: unknown) {
       return result as OriginalDeliveryPreparation;
     },
     requireWrite(outcome: NodeSqliteWriteOutcome): void {
-      runtime.clientRequireNodeValuesSdkFirstWrite(outcome);
+      checkedNodePublicationWrite(runtime, runtime.clientNodeValuesSdkFirstWriteResult(outcome));
     },
     acknowledge(original: OriginalDeliveryPreparation, outcome: NodeSqliteWriteOutcome, returned: boolean): undefined {
       if (runtime.clientAcknowledgeNodeValuesSdkFirstDelivery(original, outcome, returned) !== true) return fail();

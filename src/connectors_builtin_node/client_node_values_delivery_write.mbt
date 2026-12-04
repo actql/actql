@@ -35,6 +35,8 @@ priv struct NodeDeliveryNamespaceUsage {
 priv struct NodeDeliveryCapacityUsage {
   in_namespace : NodeDeliveryNamespaceUsage?
   total : Int64
+  records_present : Bool
+  payload_bytes_present : Bool
 }
 
 ///|
@@ -47,15 +49,16 @@ extern "js" fn read_node_delivery_capacity(
   rows : @node_journal.WriteRows,
   namespace_name : String,
   absent : NodeDeliveryCapacityUsage?,
-  empty : (Int64) -> NodeDeliveryCapacityUsage?,
-  receive : (Int64, Int64, Int64, Int64) -> NodeDeliveryCapacityUsage?,
+  empty : (Int64, Bool, Bool) -> NodeDeliveryCapacityUsage?,
+  receive : (Int64, Int64, Int64, Int64, Bool, Bool) -> NodeDeliveryCapacityUsage?,
 ) -> NodeDeliveryCapacityUsage? =
   #|(rows, namespace, absent, empty, receive) => {
   #|  const usage = rows.namespaceUsage(namespace);
   #|  const total = rows.storeUsage(1n);
-  #|  if (total?.records !== null || total.payloadBytes !== null) return absent;
-  #|  return usage === undefined ? empty(total.reservations) :
-  #|    receive(usage.bytes, usage.objects, usage.reservations, total.reservations);
+  #|  if (total === undefined) return absent;
+  #|  const {reservations, records, payloadBytes} = total;
+  #|  return usage === undefined ? empty(reservations, records !== null, payloadBytes !== null) :
+  #|    receive(usage.bytes, usage.objects, usage.reservations, reservations, records !== null, payloadBytes !== null);
   #|}
 
 ///|
@@ -125,17 +128,24 @@ fn reserve_node_delivery_evidence(
       actual.bytes == amount.reserved_bytes &&
       actual.objects == amount.reserved_objects
   }
+  let usage = (in_namespace, total, records_present, payload_bytes_present) => {
+    Some({ in_namespace, total, records_present, payload_bytes_present, })
+  }
   guard prior is None &&
     read_node_delivery_capacity(
       rows,
       namespace_name,
       None,
-      total => Some({ in_namespace: None, total, }),
-      (bytes, objects, count, total) => {
-        Some({ in_namespace: Some({ bytes, objects, count, }), total, })
+      (total, records, payload_bytes) => {
+        usage(None, total, records, payload_bytes)
+      },
+      (bytes, objects, count, total, records, payload_bytes) => {
+        usage(Some({ bytes, objects, count, }), total, records, payload_bytes)
       },
     )
-    is Some(usage) else {
+    is Some(usage) &&
+    !usage.records_present &&
+    !usage.payload_bytes_present else {
     return false
   }
   let original = usage.in_namespace.unwrap_or({
@@ -197,13 +207,11 @@ fn client_node_delivery_stage_row(
   expected : Int64?,
   body : Bytes,
 ) -> Result[Int64, ClientNodePublicationIssue] {
-  if !write.stage(table, key, expected, body) {
-    @node_journal.abort_write(
-      node_publication_plain_error("LocalSqliteRecordWriteNotApplied"),
-    )
-    return Err(WriteRefused)
+  if write.stage(table, key, expected, body) {
+    Ok(expected.map(revision => revision + 1L).unwrap_or(0L))
+  } else {
+    Err(DeliveryRecordWriteRefused)
   }
-  Ok(expected.map(revision => revision + 1L).unwrap_or(0L))
 }
 
 ///|
@@ -231,7 +239,7 @@ pub fn client_stage_node_values_sdk_first_delivery(
   current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalNodeValuesSDKDelivery?,
-  @client_local_run.LocalSDKReadDeliveryIssue[ClientNodePublicationIssue],
+  ClientNodePublicationWriteIssue,
 ] {
   let maximum = max_reservations.to_int64()
   let prepared = @client_local_run.prepare_local_node_values_sdk_first_delivery(
@@ -264,15 +272,11 @@ pub fn client_stage_node_values_sdk_first_delivery(
       )
     },
     reservation => {
-      if !reserve_node_delivery_evidence(rows, reservation) {
-        @node_journal.abort_write(
-          node_publication_coded_error(
-            "ClientNodeDeliveryStorageOriginalChanged",
-          ),
-        )
-        return Err(WriteRefused)
+      if reserve_node_delivery_evidence(rows, reservation) {
+        Ok(())
+      } else {
+        Err(EvidenceReservationRefused)
       }
-      Ok(())
     },
     (table, key, preceding, body) => {
       client_node_delivery_stage_row(write, table, key, preceding, body)
@@ -283,20 +287,22 @@ pub fn client_stage_node_values_sdk_first_delivery(
   match prepared {
     Ok(delivery) => Ok(Some(delivery))
     Err(Store(Preparation(Expired))) => Ok(None)
-    Err(issue) => Err(issue)
+    Err(Observation(DeliveryRecordWriteRefused)) => Err(RecordWriteRefused)
+    Err(Observation(EvidenceReservationRefused)) =>
+      Err(DeliveryReservationRefused)
+    Err(issue) => Err(DeliveryStartFailure(issue))
   }
 }
 
 ///|
-#export_name("clientRequireNodeValuesSdkFirstWrite")
-pub fn client_require_node_values_sdk_first_write(
+#export_name("clientNodeValuesSdkFirstWriteResult")
+pub fn client_node_values_sdk_first_write_result(
   outcome : @node_sqlite.NodeSqliteWriteOutcome,
-) -> Unit {
+) -> Result[Unit, ClientNodePublicationWriteIssue] {
   match outcome {
-    @node_sqlite.ScopeCommitted => ()
+    @node_sqlite.ScopeCommitted => Ok(())
     @node_sqlite.ScopeWriteRefused(cause)
-    | @node_sqlite.ScopeCommitUnknown(cause) =>
-      @node_journal.abort_write(node_publication_sqlite_cause(cause))
+    | @node_sqlite.ScopeCommitUnknown(cause) => Err(SqliteFailure(cause))
   }
 }
 

@@ -40,7 +40,12 @@ pub fn client_read_journal_saved_run_original(
       Err(ReadRefused(PointChanged)) =>
         node_saved_read_error("LocalSqliteRecordChanged")
       Err(ReadRefused(PointUnfunded)) => node_saved_capacity_error()
-      Err(PublisherChanged | WriteRefused) => Err(2)
+      Err(
+        PublisherChanged
+        | WriteRefused
+        | DeliveryRecordWriteRefused
+        | EvidenceReservationRefused,
+      ) => Err(2)
     }
   }
   let original = @publication_host.read_client_saved_run_reference_for_original(

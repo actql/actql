@@ -134,15 +134,19 @@ for (const applied of [false, true]) {
   });
 }
 
-for (const applied of [false, true]) {
-  test(`ordinary Local preserves the original START when a COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
+for (const failure of ['before', 'after', 'stage']) {
+  const refused = failure === 'stage';
+  const applied = failure === 'after';
+  const name = refused ? 'ordinary Local rolls back the original START if the record head is refused'
+    : `ordinary Local preserves the original START when a COMMIT reply is lost ${failure} execution`;
+  test(name, async t => {
     const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-start-reply-'));
     const prepare = DatabaseSync.prototype.prepare;
     const execute = DatabaseSync.prototype.exec;
     const runStatement = StatementSync.prototype.run;
     const inserts = new WeakMap();
     const starts = new WeakSet();
-    let client, startWrites = 0, lostReplies = 0;
+    let client, startWrites = 0, faults = 0;
     t.after(async () => {
       try { await client?.close(); }
       finally { await rm(stateDir, {recursive: true, force: true}); }
@@ -153,20 +157,25 @@ for (const applied of [false, true]) {
       return statement;
     });
     t.mock.method(StatementSync.prototype, 'run', function (...args) {
+      const namespace = args[0]?.['?1'] ?? args[0];
+      const database = inserts.get(this);
+      if (refused && namespace === 'delivery_record_head' && starts.has(database)) {
+        faults++;
+        return {changes: 0, lastInsertRowid: 0};
+      }
       const result = Reflect.apply(runStatement, this, args);
-      const database = (args[0]?.['?1'] ?? args[0]) === 'delivery_attempt' ? inserts.get(this) : undefined;
-      if (database !== undefined && Number(result.changes) === 1) {
+      if (database !== undefined && namespace === 'delivery_attempt' && Number(result.changes) === 1) {
         startWrites++;
         starts.add(database);
       }
       return result;
     });
     t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
-      if (sql !== 'COMMIT' || !starts.delete(this) || lostReplies !== 0) {
+      if (sql !== 'COMMIT' || !starts.delete(this) || refused || faults !== 0) {
         return Reflect.apply(execute, this, [sql]);
       }
       if (applied) Reflect.apply(execute, this, [sql]);
-      lostReplies++;
+      faults++;
       throw new Error('test lost the original delivery START COMMIT reply');
     });
 
@@ -182,7 +191,7 @@ for (const applied of [false, true]) {
     assert.equal(reader.state(), 'open_unknown');
     assert.equal(reader.rowsYielded(), 0);
     await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});
-    assert.deepEqual({startWrites, lostReplies}, {startWrites: 1, lostReplies: 1});
+    assert.deepEqual({startWrites, faults}, {startWrites: 1, faults: 1});
 
     const publication = new DatabaseSync(join(stateDir, 'results', '.actql-publication.sqlite3'), {readOnly: true});
     try {
@@ -195,6 +204,8 @@ for (const applied of [false, true]) {
         ['delivery_record_head', 0],
         ['result_read_grant_usage', 0],
       ] : []);
+      const evidence = publication.prepare("SELECT count(*) AS count FROM actql_capacity WHERE namespace = 'client_local_read_evidence'").get();
+      assert.equal(evidence.count, applied ? 1 : 0);
     } finally {
       publication.close();
     }

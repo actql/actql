@@ -18,6 +18,13 @@ pub enum ClientNodePublicationWriteIssue {
   ClockRegression
   ClockReadRefused(@node_sqlite.SqlitePointIssue)
   RecordWriteRefused
+  DeliveryReservationRefused
+  DeliveryStartFailure(
+    @client_local_run.LocalSDKReadDeliveryIssue[ClientNodePublicationIssue],
+  )
+  DeliveryTerminalFailure(
+    @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
+  )
   CommitPlanFailure(@publication.PublicationCommitIssue)
   HostFailure(@node_journal.HostError)
   SqliteFailure(@node_sqlite.SqliteError)
@@ -372,6 +379,10 @@ pub fn client_node_publication_write_error(
       node_publication_capacity_error()
     RecordWriteRefused =>
       node_publication_plain_error("LocalSqliteRecordWriteNotApplied")
+    DeliveryReservationRefused =>
+      node_publication_coded_error("ClientNodeDeliveryStorageOriginalChanged")
+    DeliveryStartFailure(cause) => node_delivery_start_error(cause)
+    DeliveryTerminalFailure(cause) => node_delivery_terminal_error(cause)
     CommitPlanFailure(cause) => node_publication_plan_error(cause)
     HostFailure(cause) => cause
     SqliteFailure(cause) => node_publication_sqlite_cause(cause)
@@ -394,6 +405,20 @@ extern "js" fn node_publication_capacity_error() -> @node_journal.HostError = "(
 ///|
 extern "js" fn node_publication_plan_error(
   cause : @publication.PublicationCommitIssue,
+) -> @node_journal.HostError = "(cause) => Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'})"
+
+///|
+extern "js" fn node_delivery_start_error(
+  cause : @client_local_run.LocalSDKReadDeliveryIssue[
+    ClientNodePublicationIssue,
+  ],
+) -> @node_journal.HostError = "(cause) => Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'})"
+
+///|
+extern "js" fn node_delivery_terminal_error(
+  cause : @client_local_run.LocalSDKDeliveryTerminalIssue[
+    ClientNodePublicationIssue,
+  ],
 ) -> @node_journal.HostError = "(cause) => Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'})"
 
 ///|

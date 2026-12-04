@@ -456,9 +456,10 @@ export function bindNodeValuesPublicationInstallation(
             throw cause;
           }
         }, (saved, owner, view, _, rows, current, read) => {
-          original = selectedTerminal(checked(runtime.clientStageNodeValuesSdkSuccess(delivery, payload.original,
-            saved, operation.account(), owner, view, operation.attemptId, operation.observedAt, operation.maxResults,
-            read, rows.recordWriteLoan(), hold, current)));
+          original = selectedTerminal(checkedNodePublicationWrite(runtime,
+            runtime.clientStageNodeValuesSdkSuccess(delivery, payload.original, saved, operation.account(),
+              owner, view, operation.attemptId, operation.observedAt, operation.maxResults,
+              read, rows.recordWriteLoan(), hold, current)));
           return original;
         });
       if (stored.kind === 'found') {
@@ -503,10 +504,11 @@ export function bindNodeValuesPublicationInstallation(
       journal.withPublisherInstallation(moon, () => database.store.write(rows => {
         const current = custody(rows);
         if (!current()) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
-        const original = checked(runtime.clientStageNodeValuesSdkFailure(delivery, payload?.original, cancelled,
-          disposition, offer.kind === 'invoked' ? offer.confirmed : 0,
-          offer.kind === 'invoked' ? offer.possibleTail : undefined, observedAt,
-          runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), rows.recordWriteLoan(), current));
+        const original = checkedNodePublicationWrite(runtime,
+          runtime.clientStageNodeValuesSdkFailure(delivery, payload?.original, cancelled,
+            disposition, offer.kind === 'invoked' ? offer.confirmed : 0,
+            offer.kind === 'invoked' ? offer.possibleTail : undefined, observedAt,
+            runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), rows.recordWriteLoan(), current));
         if (original === null || typeof original !== 'object' || Reflect.has(original, 'then') || !current()) {
           throw new TypeError('InvalidClientNodeValuesTerminal');
         }

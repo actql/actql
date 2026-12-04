@@ -2,10 +2,7 @@
 fn stage_node_values_terminal_rows(
   write : @node_sqlite.SqliteRecordWriteLoan,
   rows : Array[@publication_host.ClientJournalPhysicalMutation],
-) -> Result[
-  Unit,
-  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
-] {
+) -> Result[Unit, ClientNodePublicationWriteIssue] {
   for row in rows {
     let { namespace_name, key, } = row.target
     if client_node_delivery_stage_row(
@@ -15,8 +12,8 @@ fn stage_node_values_terminal_rows(
         row.expected_revision,
         row.body,
       )
-      is Err(issue) {
-      return Err(Query(issue))
+      is Err(_) {
+      return Err(RecordWriteRefused)
     }
   }
   Ok(())
@@ -40,7 +37,7 @@ pub fn client_stage_node_values_sdk_success(
   current : () -> Bool,
 ) -> Result[
   (@client_local_run.LocalSDKDeliveryTerminal, String, String),
-  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
+  ClientNodePublicationWriteIssue,
 ] {
   let (terminal, rows) = match
     @client_local_run.prepare_local_node_values_sdk_success(
@@ -60,11 +57,11 @@ pub fn client_stage_node_values_sdk_success(
       PublisherChanged,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(DeliveryTerminalFailure(issue))
   }
   guard @client_local_run.local_node_values_sdk_success_receipt(terminal)
     is Some(receipt) else {
-    return Err(@client_local_run.LocalSDKDeliveryTerminalIssue::ChangedOriginal)
+    return Err(DeliveryTerminalFailure(ChangedOriginal))
   }
   match stage_node_values_terminal_rows(write, rows) {
     Err(issue) => return Err(issue)
@@ -133,14 +130,14 @@ pub fn client_stage_node_values_sdk_failure(
   current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalSDKDeliveryTerminal,
-  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
+  ClientNodePublicationWriteIssue,
 ] {
   let observation : @publication.DeliverySinkFailureObservation = match
     disposition {
     0 if confirmed == 0 && possible_tail is None => NoOffer
     1 if confirmed == 0 && possible_tail is None => OfferNotInvoked
     2 => InvokedOfferFailed(confirmed, possible_tail)
-    _ => return Err(ChangedOriginal)
+    _ => return Err(DeliveryTerminalFailure(ChangedOriginal))
   }
   let (terminal, rows) = match
     @client_local_run.prepare_local_node_values_sdk_failure(
@@ -156,7 +153,7 @@ pub fn client_stage_node_values_sdk_failure(
       PublisherChanged,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(DeliveryTerminalFailure(issue))
   }
   stage_node_values_terminal_rows(write, rows).map(_ => terminal)
 }

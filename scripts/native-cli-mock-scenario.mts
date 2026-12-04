@@ -331,7 +331,7 @@ function nativeMockScenarioCommands<Command extends CommandRecord>({project, run
   const commands: (ObservedCommand & Command)[] = [];
   const processIds = requireFirstClose ? new Set<number>() : undefined;
   async function invoke(workflowPhase: string, args: readonly string[], cwd = project,
-    resultRefusal?: 'LocalResultPublicationUnavailable') {
+    resultRefusal?: string) {
     const record = await run(args, cwd);
     commands.push({args, cwd, ...record, workflowPhase});
     assert.equal(record.signal, null, `${args[0]} terminated by signal`);
@@ -524,13 +524,13 @@ export async function runNativeFileNamedResults<Command extends CommandRecord>(
       ['lookup-submission', '--submission-ref-file', submissionFile])).stdout);
     assert.equal(original.requestId, runId);
     await writeFile(join(project, runFile), JSON.stringify(original.ref), {flag: 'wx', mode: 0o600});
-    const selection = ['--submission-ref-file', submissionFile, '--ref-file', runFile,
-      '--result-name', 'selected', '--purpose', 'cli-read', '--attempt-id', 'saved-file-wide'];
-    const lookup = async (phase: string) => JSON.parse((await invoke(phase,
-      ['--mode', 'local', 'delivery-attempt', ...selection])).stdout);
+    const selection = (attemptId: string) => ['--submission-ref-file', submissionFile, '--ref-file', runFile,
+      '--result-name', 'selected', '--purpose', 'cli-read', '--attempt-id', attemptId];
+    const lookup = async (phase: string, attemptId = 'saved-file-wide') => JSON.parse((await invoke(phase,
+      ['--mode', 'local', 'delivery-attempt', ...selection(attemptId)])).stdout);
     assert.equal((await lookup('file-results-attempt-before')).history, 'unresolved');
     const actual = await invoke('file-results-paired-read',
-      ['--mode', 'local', 'read', ...selection, '--format', 'jsonl', '--max-output-bytes', '65536']);
+      ['--mode', 'local', 'read', ...selection('saved-file-wide'), '--format', 'jsonl', '--max-output-bytes', '65536']);
     assertNoFreshRun(actual);
     assert.equal(actual.stdout, live.get('selected'));
     const observed = await lookup('file-results-attempt-after');
@@ -540,6 +540,21 @@ export async function runNativeFileNamedResults<Command extends CommandRecord>(
     assert.equal(observed.record.confirmed_byte_count, Buffer.byteLength(actual.stdout));
     assert.equal(observed.hostReleaseReceipt.delivered_sha256, createHash('sha256').update(actual.stdout).digest('hex'));
     assert.equal(observed.record.result_delivery_receipt_cid, observed.hostReleaseReceipt.result_delivery_receipt_cid);
+
+    // A one-byte output limit leaves START visible when the reader cannot open.
+    const attemptId = 'saved-file-reader-refused';
+    const refused = await invoke('file-results-reader-refused',
+      ['--mode', 'local', 'read', ...selection(attemptId), '--format', 'csv', '--max-output-bytes', '1'], project,
+      `LocalReadStartUnknown attempt-id=${attemptId} lookup=delivery-attempt`);
+    assertNoFreshRun(refused);
+    const retainedStart = await lookup('file-results-refused-reader-attempt', attemptId);
+    assert.equal(retainedStart.history, 'retained');
+    assert.equal(retainedStart.attempt.attempt_id, attemptId);
+    assert.deepEqual(retainedStart.ref, original.ref);
+    assert.equal(retainedStart.record.state, 'streaming');
+    assert.equal(retainedStart.record.sequence, 0);
+    assert.equal(retainedStart.record.confirmed_byte_count, 0);
+    assert.equal(retainedStart.hostReleaseReceipt, null);
   }
   const after = await targetSnapshot(file);
   assert.deepEqual(after, before, 'Read and cold Saved must retain the original physical file');
