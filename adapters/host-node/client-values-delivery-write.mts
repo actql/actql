@@ -1,6 +1,6 @@
 import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import type {NodeSqliteRecordWriteLoan} from '../host-common/sqlite-transaction.mjs';
+import type {NodeSqliteRecordWriteLoan, NodeSqliteWriteOutcome} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {PublicationRead} from './client-saved-run-original.mjs';
 import type {bindLocalSqliteRecordRows} from '../store-local/local-sqlite-record-rows.mjs';
@@ -25,13 +25,16 @@ type Runtime = Readonly<{
     purpose: string, attemptId: string, maxBytes: number, maxResults: number, maxReservations: number,
     read: PublicationRead, rows: WriteRows, write: NodeSqliteRecordWriteLoan,
     current: () => boolean): unknown;
-  clientAcknowledgeNodeValuesSdkFirstDelivery(original: OriginalDeliveryPreparation, confirmed: boolean): boolean;
+  clientRequireNodeValuesSdkFirstWrite(outcome: NodeSqliteWriteOutcome): void;
+  clientAcknowledgeNodeValuesSdkFirstDelivery(original: OriginalDeliveryPreparation,
+    outcome: NodeSqliteWriteOutcome, returned: boolean): boolean;
 }>;
 
 export function bindNodeValuesDeliveryRuntime(moon: unknown) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientStageNodeValuesSdkFirstDelivery !== 'function' ||
-      typeof runtime.clientAcknowledgeNodeValuesSdkFirstDelivery !== 'function') fail();
+      typeof runtime.clientAcknowledgeNodeValuesSdkFirstDelivery !== 'function' ||
+      typeof runtime.clientRequireNodeValuesSdkFirstWrite !== 'function') fail();
   return Object.freeze({
     stage(logical: Readonly<{saved: object; account: unknown; owner: object; view: object}>,
       operation: NodeDeliveryOperation, rows: WriteRows, read: PublicationRead,
@@ -48,8 +51,11 @@ export function bindNodeValuesDeliveryRuntime(moon: unknown) {
       if (typeof result !== 'object' || result === null || Reflect.has(result, 'then')) return fail();
       return result as OriginalDeliveryPreparation;
     },
-    acknowledge(original: OriginalDeliveryPreparation, confirmed: boolean): undefined {
-      if (runtime.clientAcknowledgeNodeValuesSdkFirstDelivery(original, confirmed) !== true) return fail();
+    requireWrite(outcome: NodeSqliteWriteOutcome): void {
+      runtime.clientRequireNodeValuesSdkFirstWrite(outcome);
+    },
+    acknowledge(original: OriginalDeliveryPreparation, outcome: NodeSqliteWriteOutcome, returned: boolean): undefined {
+      if (runtime.clientAcknowledgeNodeValuesSdkFirstDelivery(original, outcome, returned) !== true) return fail();
       return undefined;
     },
   });

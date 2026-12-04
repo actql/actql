@@ -288,16 +288,30 @@ pub fn client_stage_node_values_sdk_first_delivery(
 }
 
 ///|
+#export_name("clientRequireNodeValuesSdkFirstWrite")
+pub fn client_require_node_values_sdk_first_write(
+  outcome : @node_sqlite.NodeSqliteWriteOutcome,
+) -> Unit {
+  match outcome {
+    @node_sqlite.ScopeCommitted => ()
+    @node_sqlite.ScopeWriteRefused(cause)
+    | @node_sqlite.ScopeCommitUnknown(cause) =>
+      @node_journal.abort_write(node_publication_sqlite_cause(cause))
+  }
+}
+
+///|
 #export_name("clientAcknowledgeNodeValuesSdkFirstDelivery")
 pub fn client_acknowledge_node_values_sdk_first_delivery(
   original : @client_local_run.LocalNodeValuesSDKDelivery,
-  confirmed : Bool,
+  outcome : @node_sqlite.NodeSqliteWriteOutcome,
+  returned : Bool,
 ) -> Bool {
-  original.observe_first_commit(
-    if confirmed {
-      @client_local_run.FirstCommitConfirmed
-    } else {
-      @client_local_run.FirstCommitUnknown
-    },
-  )
+  match outcome {
+    @node_sqlite.ScopeCommitted if returned =>
+      original.observe_first_commit(@client_local_run.FirstCommitConfirmed)
+    @node_sqlite.ScopeCommitted | @node_sqlite.ScopeCommitUnknown(_) =>
+      original.observe_first_commit(@client_local_run.FirstCommitUnknown)
+    @node_sqlite.ScopeWriteRefused(_) => !returned
+  }
 }

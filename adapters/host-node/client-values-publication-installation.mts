@@ -8,7 +8,8 @@ import {captureCompletedEffectFreePublicationEvidence} from '../host-common/comp
 import type {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {decodeJournalWord64, encodeJournalWord64, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
-import type {NodeSqliteRecordLoan, NodeSqliteRecordWriteLoan} from '../host-common/sqlite-transaction.mjs';
+import type {NodeSqliteRecordLoan, NodeSqliteRecordWriteLoan, NodeSqliteWriteOutcome}
+  from '../host-common/sqlite-transaction.mjs';
 import {bindJournalSavedRunRead, type JournalPointRuntime, type PublicationRead,
   type SavedReadSelection} from './client-saved-run-original.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -794,34 +795,32 @@ export function bindNodeValuesPublicationInstallation(
     },
     stageFirstDelivery(ref: RunReference, authorizedCurrent: () => boolean, fund: SavedFunding, operation: FirstDelivery) {
       const driver = bindNodeValuesDeliveryRuntime(moon);
-      let original: ReturnType<DeliveryRuntime['stage']> | undefined;
-      let physicalCommitted = false;
-      let physicalReplyLost = false;
+      let original: OriginalDelivery | undefined;
+      let physical: NodeSqliteWriteOutcome | undefined;
       try {
-        const stored = withPublicationScope<WriteRows, ReturnType<DeliveryRuntime['stage']>>(
+        const stored = withPublicationScope<WriteRows, OriginalDelivery>(
           ref, authorizedCurrent, fund,
           use => {
-            try {
-              const value = database.store.write(use);
-              physicalCommitted = value.kind === 'found';
-              return value;
-            } catch (cause) {
-              physicalReplyLost = (cause as {code?: unknown} | undefined)?.code === 'LocalSqliteStoreCommitOutcomeUnknown';
-              throw cause;
-            }
+            let value!: StoredPublication<OriginalDelivery>;
+            physical = database.store.writeObserved(rows => {
+              value = use(rows);
+              return undefined;
+            });
+            driver.requireWrite(physical);
+            return value;
           },
           (saved, owner, view, _, rows, current, read) => {
             original = driver.stage({saved, owner, view, account: operation.account()}, operation, rows, read, current);
             return original;
           }, undefined, operation.resultName);
         if (stored.kind === 'found') {
-          driver.acknowledge(stored.value, true);
+          driver.acknowledge(stored.value, physical!, true);
           liveDeliveries.add(stored.value);
         }
         return stored;
       } catch (cause) {
-        if (original !== undefined && (physicalCommitted || physicalReplyLost)) {
-          try { driver.acknowledge(original, false); }
+        if (original !== undefined && physical !== undefined) {
+          try { driver.acknowledge(original, physical, false); }
           catch { /* Preserve the first return failure from the owned scope. */ }
         }
         throw cause;
