@@ -2064,6 +2064,23 @@ static int actql_step_journal_write(actql_native_sqlite_database *database, sqli
   return ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
 }
 
+/* Whitebox-only fault on the next insert of the selected namespace. */
+enum { ACTQL_TEST_INSERT_BEFORE = 1, ACTQL_TEST_INSERT_AFTER = 2 };
+static _Thread_local struct {
+  unsigned char name[32];
+  int32_t length;
+  int phase;
+} actql_test_insert_reply;
+
+void actql_native_sqlite_test_lose_insert_reply(
+  moonbit_bytes_t namespace_bytes, int32_t length, int32_t after
+) {
+  if (length <= 0 || length > (int32_t)sizeof(actql_test_insert_reply.name)) return;
+  memcpy(actql_test_insert_reply.name, namespace_bytes, (size_t)length);
+  actql_test_insert_reply.length = length;
+  actql_test_insert_reply.phase = after ? ACTQL_TEST_INSERT_AFTER : ACTQL_TEST_INSERT_BEFORE;
+}
+
 static int32_t actql_database_insert(
   actql_native_sqlite_database *database,
   moonbit_bytes_t namespace_bytes,
@@ -2117,7 +2134,14 @@ static int32_t actql_database_insert(
       result = actql_operation_code(code);
     }
   }
-  if (result == 0) {
+  int fault = 0;
+  if (result == 0 && actql_test_insert_reply.phase != 0 &&
+      actql_test_insert_reply.length == namespace_length &&
+      memcmp(actql_test_insert_reply.name, namespace_bytes, (size_t)namespace_length) == 0) {
+    fault = actql_test_insert_reply.phase;
+    actql_test_insert_reply.phase = 0;
+  }
+  if (result == 0 && fault != ACTQL_TEST_INSERT_BEFORE) {
     code = actql_step_journal_write(database, statement);
     if ((code & 0xff) == SQLITE_CONSTRAINT) {
       result = 2;
@@ -2136,6 +2160,11 @@ static int32_t actql_database_insert(
   if (result == 0 && finalize_code != SQLITE_OK) {
     actql_database_error(database, "finalize journal insert failed");
     return actql_operation_code(finalize_code);
+  }
+  if (result == 0 && fault != 0) {
+    actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling,
+      "injected lost journal insert reply");
+    return -1;
   }
   return result;
 }
