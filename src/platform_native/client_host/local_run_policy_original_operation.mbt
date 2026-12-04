@@ -63,7 +63,13 @@ fn NativeLocalRunPolicyBinding::current_in_original_read(
         Err(issue) => return Err(issue)
       }
     }
-    capture.check_current_in_original_read()
+    // Retained Account evaluation and file selection are synchronous. In
+    // other scopes they may observe physical originals, so check on return.
+    if capture.read_operation.may_reuse() {
+      Ok(())
+    } else {
+      capture.check_current_in_original_read()
+    }
   })
   is Ok(_)
 }
