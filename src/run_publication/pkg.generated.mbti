@@ -1510,6 +1510,8 @@ pub fn source_effect_catalog_dependencies(RunEvidenceValue) -> Result[Array[(Str
 
 pub fn source_unit_metadata_construction_geometry(Array[RunEvidenceValue], Array[RunEvidenceValue], Array[Int32], PublicationContract, Int32, Int32, Int32, include_union? : Bool) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], AcquisitionRelationIssue]
 
+pub fn[E] stage_publication_store_first_delivery((String, Bytes), PublicationContract, PublicationContract, PublicationContract, (Int64?, DeliveryGrantUsageClaim), (String, String, Int64?, Bytes) -> Result[Int64, E], E) -> Result[Unit, E]
+
 pub fn start_captured_result_snapshot(PublicationContract, PublicationContract, String, Array[String], Int32, Int32, Int32, Int32) -> Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue]
 
 pub fn start_captured_result_snapshot_payload(CapturedResultSnapshot, Int32) -> Result[CapturedSnapshotPayload, CapturedRunIssuanceIssue]

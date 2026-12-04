@@ -1,4 +1,28 @@
 ///|
+fn stage_node_values_terminal_rows(
+  write : @node_sqlite.SqliteRecordWriteLoan,
+  rows : Array[@publication_host.ClientJournalPhysicalMutation],
+) -> Result[
+  Unit,
+  @client_local_run.LocalSDKDeliveryTerminalIssue[ClientNodePublicationIssue],
+] {
+  for row in rows {
+    let { namespace_name, key, } = row.target
+    if client_node_delivery_stage_row(
+        write,
+        namespace_name,
+        key,
+        row.expected_revision,
+        row.body,
+      )
+      is Err(issue) {
+      return Err(Query(issue))
+    }
+  }
+  Ok(())
+}
+
+///|
 #export_name("clientStageNodeValuesSdkSuccess")
 pub fn client_stage_node_values_sdk_success(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
@@ -42,8 +66,8 @@ pub fn client_stage_node_values_sdk_success(
     is Some(receipt) else {
     return Err(@client_local_run.LocalSDKDeliveryTerminalIssue::ChangedOriginal)
   }
-  match client_node_delivery_stage_rows(write, rows) {
-    Err(issue) => return Err(Query(issue))
+  match stage_node_values_terminal_rows(write, rows) {
+    Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   hold(
@@ -134,9 +158,7 @@ pub fn client_stage_node_values_sdk_failure(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  client_node_delivery_stage_rows(write, rows)
-  .map(_ => terminal)
-  .map_err(issue => Query(issue))
+  stage_node_values_terminal_rows(write, rows).map(_ => terminal)
 }
 
 ///|

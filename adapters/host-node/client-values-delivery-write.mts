@@ -2,70 +2,16 @@ import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.gen
 import {checked} from '../host-common/runtime-result.mjs';
 import type {NodeSqliteRecordWriteLoan} from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import {encodeJournalWord64, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
 import type {PublicationRead} from './client-saved-run-original.mjs';
 import type {bindLocalSqliteRecordRows} from '../store-local/local-sqlite-record-rows.mjs';
 
-type Word64 = ReturnType<typeof encodeJournalWord64>;
 type Rows = ReturnType<typeof bindLocalSqliteRecordRows>;
 type WriteRows = Pick<Rows, 'readPublicationEvidenceUsage' |
   'reservation' | 'namespaceUsage' | 'storeUsage' | 'insertReservation' | 'insertNamespaceUsage' |
   'replaceNamespaceUsage' | 'replaceStoreUsage' | 'recordWriteLoan'>;
-type CapacityWords = Readonly<{bytes: Word64; objects: Word64; reservations: Word64; storeReservations: Word64}>;
-type Capacity = Readonly<{namespace: string; key: string; bytes: Word64; objects: Word64; insert: boolean}>;
 
 function fail(): never {
   throw Object.assign(new Error('ClientNodeDeliveryStorageOriginalChanged'), {code: 'ClientNodeDeliveryStorageOriginalChanged'});
-}
-
-// The caller supplies the rows loan of the same Publication Write that
-// selected the original index and evidence. All bounds and successors come
-// from Common. This adapter keeps BigInt values through the SQLite calls.
-function bindNodeValuesDeliveryWrite(rows: WriteRows) {
-  let observedScope: string | undefined;
-  let reservationStarted = false;
-
-  function observeEvidenceUsage(scope: string, maximumRows: Word64, maximumBodyBytes: Word64) {
-    if (observedScope !== undefined) return fail();
-    const {rows: records, bodyBytes} = rows.readPublicationEvidenceUsage(scope, {
-      rows: journalNonnegativeI64(maximumRows), bodyBytes: journalNonnegativeI64(maximumBodyBytes),
-    });
-    observedScope = scope;
-    return {rows: encodeJournalWord64(records, 'i64'), bodyBytes: encodeJournalWord64(bodyBytes, 'i64')};
-  }
-  function reserveEvidenceScope(
-    selection: Capacity, selectSuccessor: (observed: CapacityWords) => CapacityWords | undefined,
-  ): undefined {
-    if (selection.key !== observedScope || reservationStarted) return fail();
-    reservationStarted = true;
-    const {namespace, key} = selection;
-    const amount = {bytes: journalNonnegativeI64(selection.bytes), objects: journalNonnegativeI64(selection.objects)};
-    const prior = rows.reservation({namespace, key});
-    if (!selection.insert) {
-      if (prior === undefined || prior.bytes !== amount.bytes || prior.objects !== amount.objects) return fail();
-    } else {
-      if (prior !== undefined) return fail();
-      const usage = rows.namespaceUsage(namespace);
-      const total = rows.storeUsage(1n);
-      if (total?.records !== null || total.payloadBytes !== null) return fail();
-      const successor = selectSuccessor({
-        bytes: encodeJournalWord64(usage?.bytes ?? 0n, 'i64'),
-        objects: encodeJournalWord64(usage?.objects ?? 0n, 'i64'),
-        reservations: encodeJournalWord64(usage?.reservations ?? 0n, 'i64'),
-        storeReservations: encodeJournalWord64(total.reservations, 'i64'),
-      });
-      if (successor === undefined) return fail();
-      const next = {bytes: journalNonnegativeI64(successor.bytes), objects: journalNonnegativeI64(successor.objects),
-        reservations: journalNonnegativeI64(successor.reservations)};
-      const nextTotal = {...total, reservations: journalNonnegativeI64(successor.storeReservations)};
-      rows.insertReservation({namespace, key}, amount);
-      if (usage === undefined) rows.insertNamespaceUsage(namespace, next);
-      else rows.replaceNamespaceUsage(namespace, usage, next);
-      rows.replaceStoreUsage(1n, total, nextTotal);
-    }
-    return undefined;
-  }
-  return Object.freeze({observeEvidenceUsage, reserveEvidenceScope});
 }
 
 type NodeDeliveryOperation = Readonly<{
@@ -77,19 +23,10 @@ type Runtime = Readonly<{
   clientStageNodeValuesSdkFirstDelivery(saved: object, account: unknown, owner: object, view: object,
     clock: object, requestedAt: string, resultName: string, format: string, principal: string,
     purpose: string, attemptId: string, maxBytes: number, maxResults: number, maxReservations: number,
-    read: PublicationRead,
-    observeUsage: (scope: string, limits: readonly number[], accept: (words: readonly number[]) => unknown) => unknown,
-    reserve: (namespace: string, key: string, amount: readonly number[], insert: boolean,
-      selectSuccessor: (words: readonly number[]) => readonly number[]) => boolean,
-    write: NodeSqliteRecordWriteLoan,
+    read: PublicationRead, rows: WriteRows, write: NodeSqliteRecordWriteLoan,
     current: () => boolean): unknown;
   clientAcknowledgeNodeValuesSdkFirstDelivery(original: OriginalDeliveryPreparation, confirmed: boolean): boolean;
 }>;
-
-function deliveryWords(words: readonly number[], offset: number, extent: number): Word64 {
-  if (words.length !== extent) return fail();
-  return [words[offset], words[offset + 1]];
-}
 
 export function bindNodeValuesDeliveryRuntime(moon: unknown) {
   const runtime = moon as Runtime;
@@ -99,29 +36,11 @@ export function bindNodeValuesDeliveryRuntime(moon: unknown) {
     stage(logical: Readonly<{saved: object; account: unknown; owner: object; view: object}>,
       operation: NodeDeliveryOperation, rows: WriteRows, read: PublicationRead,
       current: () => boolean): OriginalDeliveryPreparation {
-      const port = bindNodeValuesDeliveryWrite(rows);
       const {saved, account, owner, view} = logical;
       const {clock, requestedAt, resultName, format, principal, purpose, attemptId, maxBytes, maxResults} = operation;
       const staged = checked(runtime.clientStageNodeValuesSdkFirstDelivery(saved, account, owner, view,
         clock, requestedAt, resultName, format, principal, purpose, attemptId, maxBytes, maxResults,
-        localSqliteFormat.ordinaryReservationLimit,
-        read,
-        (scope, limits, accept) => {
-          const observed = port.observeEvidenceUsage(scope, deliveryWords(limits, 0, 4), deliveryWords(limits, 2, 4));
-          return accept([...observed.rows, ...observed.bodyBytes]);
-        },
-        (namespace, key, amount, insert, selectSuccessor) => {
-          port.reserveEvidenceScope({namespace, key, insert,
-            bytes: deliveryWords(amount, 0, 4), objects: deliveryWords(amount, 2, 4)}, prior => {
-            const next = selectSuccessor([...prior.bytes, ...prior.objects, ...prior.reservations, ...prior.storeReservations]);
-            if (next.length === 0) return undefined;
-            return {bytes: deliveryWords(next, 0, 8), objects: deliveryWords(next, 2, 8),
-              reservations: deliveryWords(next, 4, 8), storeReservations: deliveryWords(next, 6, 8)};
-          });
-          return true;
-        },
-        rows.recordWriteLoan(),
-        current));
+        localSqliteFormat.ordinaryReservationLimit, read, rows, rows.recordWriteLoan(), current));
       const result = runtimeUnboxedReferenceOption(staged);
       if (result === undefined) {
         throw Object.assign(new Error('ResultUnavailable'), {code: 'ResultUnavailable'});

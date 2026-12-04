@@ -153,29 +153,26 @@ fn Store::apply_first_delivery_metadata(
     Err(@publication.GrantUseRefused(issue)) =>
       return Err(DeliveryGrantUsage(issue))
   }
-  for
-    ordinal, (namespace_name, key, preceding, body) in @publication.publication_store_first_delivery_mutations(
-      (attempt_key, evidence.body),
-      grant,
-      attempt,
-      streaming,
-      previous_revision,
-      usage,
-    ) {
-    let written = match preceding {
-      Some(previous) => db.compare_exchange(namespace_name, key, previous, body)
-      None => db.insert(namespace_name, key, body)
-    }
-    let revision = @publication.publication_store_first_delivery_revision(
-      ordinal, 0L, previous_revision,
-    )
-    match written {
-      Ok(actual) if actual == revision => ()
-      Ok(_) | Err(@sqlite.Collision) => return Err(StateCollision)
-      Err(issue) => return Err(Database(issue))
-    }
-  }
-  Ok(0L)
+  @publication.stage_publication_store_first_delivery(
+    (attempt_key, evidence.body),
+    grant,
+    attempt,
+    streaming,
+    (previous_revision, usage),
+    (table, key, preceding, body) => {
+      let written = match preceding {
+        Some(previous) => db.compare_exchange(table, key, previous, body)
+        None => db.insert(table, key, body)
+      }
+      written.map_err(issue => {
+        match issue {
+          @sqlite.Collision => StateCollision
+          _ => Database(issue)
+        }
+      })
+    },
+    StateCollision,
+  ).map(_ => 0L)
 }
 
 ///|

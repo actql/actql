@@ -437,6 +437,21 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
   ]
   assert_eq(sdk_read_delivery_staged_rows(first), expected)
   assert_eq(sdk_read_delivery_staged_rows(original), expected)
+  let staged = []
+  let refused = @publication.stage_publication_store_first_delivery(
+    (key, packet),
+    first.grant,
+    first.attempt,
+    first.streaming,
+    (None, first.usage),
+    (table, key, revision, body) => {
+      staged.push((table, key, revision, body))
+      Ok(if table == "result_read_grant_usage" { 1L } else { 0L })
+    },
+    "unexpected revision",
+  )
+  assert_eq(refused, Err("unexpected revision"))
+  assert_eq(staged, expected[:6].to_owned())
   let expected_keys = [
     ("delivery_attempt", first.attempt_key, 262144),
     ("result_read_grant_usage", first.usage_key, 65536),

@@ -161,10 +161,8 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
     @host.ClientJournalPhysicalInventory,
     E,
   ],
-  install : (
-    @host.ClientPublicationReadEvidenceReservation,
-    Array[@host.ClientJournalPhysicalMutation],
-  ) -> Result[Array[Int64], E],
+  reserve : (@host.ClientPublicationReadEvidenceReservation) -> Result[Unit, E],
+  write : (String, String, Int64?, Bytes) -> Result[Int64, E],
   current : () -> Result[Unit, E],
   custody_lost : E,
 ) -> Result[LocalNodeValuesSDKDelivery, LocalSDKReadDeliveryIssue[E]] {
@@ -288,13 +286,24 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
     Err(issue) => Err(Observation(issue))
     Ok(_) =>
       prepared
-      .validate_first_applied_commit_from(
+      .validate_first_staged(
         () => {
-          install(
-            reservation,
-            sdk_read_delivery_installation_mutations(prepared),
-          ).map(revisions => {
-            revisions.map(revision => @host.AppliedMutation(revision))
+          reserve(reservation)
+          .map_err(issue => LocalSDKReadDeliveryIssue::Observation(issue))
+          .bind(_ => {
+            @publication.stage_publication_store_first_delivery(
+              (prepared.evidence.key, prepared.evidence.body),
+              prepared.grant,
+              prepared.attempt,
+              prepared.streaming,
+              (prepared.usage_revision, prepared.usage),
+              (table, key, revision, body) => {
+                write(table, key, revision, body).map_err(issue => {
+                  LocalSDKReadDeliveryIssue::Observation(issue)
+                })
+              },
+              ChangedObservation,
+            )
           })
         },
         current,

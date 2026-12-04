@@ -137,6 +137,33 @@ pub fn publication_store_first_delivery_revision(
 }
 
 ///|
+/// Stage one fresh delivery on the already-entered Write. Only the physical
+/// outcome after this offer can acknowledge the delivery.
+pub fn[E] stage_publication_store_first_delivery(
+  evidence : (String, Bytes),
+  grant : PublicationContract,
+  attempt : PublicationContract,
+  streaming : PublicationContract,
+  usage : (Int64?, DeliveryGrantUsageClaim),
+  write : (String, String, Int64?, Bytes) -> Result[Int64, E],
+  changed : E,
+) -> Result[Unit, E] {
+  let (preceding, claim) = usage
+  for
+    ordinal, (table, key, revision, body) in publication_store_first_delivery_mutations(
+      evidence, grant, attempt, streaming, preceding, claim,
+    ) {
+    match write(table, key, revision, body) {
+      Ok(actual) if actual ==
+        publication_store_first_delivery_revision(ordinal, 0L, preceding) => ()
+      Ok(_) => return Err(changed)
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
 /// Exact terminal offer for one original streaming Attempt. The handles are
 /// retained across a lost response. Only a physical commit or an independent
 /// observation can establish that the offer reached durable storage.
