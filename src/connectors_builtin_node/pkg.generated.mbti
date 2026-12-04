@@ -6141,6 +6141,8 @@ pub fn client_with_node_local_publication_commit(@client_local_host.ClientProgra
 
 pub fn client_with_node_values_stored_publication(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalPublicationStoreOriginal, String, String, FixedArray[Double], ClientNodePublicationRead, () -> Bool, Int32, Int32, (Int32) -> Bool, (Int32) -> Bool, (@run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, @run_publication.PublicationContract) -> Bool) -> Result[Int32, ClientNodeValuesStoredPublicationIssue]
 
+pub fn client_write_node_publication_clock(@sqlite_scope.SqliteRecordLoan, @sqlite_scope.SqliteRecordWriteLoan, String, () -> String, (Int64) -> Bool, () -> Unit) -> String
+
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
 pub fn duckdb_managed_capacity(@actql/actql/connectors/duckdb/driver.ManagedStrategyComputeHostConfiguration[Int32]) -> (Int64, Int64)?

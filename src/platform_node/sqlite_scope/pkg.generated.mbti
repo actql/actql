@@ -35,6 +35,9 @@ pub(all) struct SqliteRecordPoint {
   body : Bytes
 }
 
+type SqliteRecordWriteLoan
+pub fn SqliteRecordWriteLoan::stage(Self, String, String, Int64?, Bytes) -> Unit
+
 #external
 pub type SqliteTransaction
 

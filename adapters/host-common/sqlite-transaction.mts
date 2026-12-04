@@ -16,11 +16,16 @@ declare const nodeSqliteRecordLoan: unique symbol;
 export interface NodeSqliteRecordLoan {
   readonly [nodeSqliteRecordLoan]: true;
 }
+declare const nodeSqliteRecordWriteLoan: unique symbol;
+export interface NodeSqliteRecordWriteLoan {
+  readonly [nodeSqliteRecordWriteLoan]: true;
+}
 
 type RecordStatement = ReturnType<LocalSqliteConnection['prepare']>;
 export type NodeSqliteRecordBindings = Readonly<{
   header: RecordStatement; body: RecordStatement; exact: RecordStatement;
   bind(loan: SqliteLoan): NodeSqliteRecordLoan;
+  bindWrite(loan: SqliteLoan, insert: RecordStatement, replace: RecordStatement): NodeSqliteRecordWriteLoan;
 }>;
 type NodeSqliteRuntime = Readonly<{
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{

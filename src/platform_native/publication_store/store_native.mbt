@@ -2914,46 +2914,46 @@ fn Store::observe_trusted_clock_in_scope(
   if self.retiring {
     return Err(CleanupPending)
   }
-  if !@publication.trusted_clock_not_before(None, observed_at) {
+  guard @run_host.admit_client_publication_clock_sample(observed_at)
+    is Some(sample) else {
     return Err(ClockRegression)
   }
-  let body = @utf8.encode(observed_at)
   for retry = 0; retry < 16; retry = retry + 1 {
     let current = match
       self.database.read("trusted_clock", clock_contract_cid) {
-      Ok(value) => Some(value)
-      Err(@sqlite.NotFound) => None
-      Err(issue) => return Err(Database(issue))
-    }
-    match current {
-      None =>
-        match self.database.insert("trusted_clock", clock_contract_cid, body) {
-          Ok(_) => return Ok(observed_at)
-          Err(@sqlite.Collision) => continue
-          Err(issue) => return Err(Database(issue))
-        }
-      Some(value) => {
+      Ok(value) => {
         let previous = @utf8.decode(value.body) catch {
           _ => return Err(StateCollision)
         }
-        if !@publication.trusted_clock_not_before(Some(previous), observed_at) {
-          return Err(ClockRegression)
-        }
-        if previous == observed_at {
-          return Ok(observed_at)
-        }
-        match
-          self.database.compare_exchange(
-            "trusted_clock",
-            clock_contract_cid,
-            value.revision,
-            body,
-          ) {
-          Ok(_) => return Ok(observed_at)
-          Err(@sqlite.Collision) => continue
-          Err(issue) => return Err(Database(issue))
-        }
+        Some((value.revision, previous))
       }
+      Err(@sqlite.NotFound) => None
+      Err(issue) => return Err(Database(issue))
+    }
+    let change = match sample.change(clock_contract_cid, current) {
+      @run_host.RetainClock => return Ok(observed_at)
+      @run_host.WriteClock(change) => change
+      @run_host.ClockRegression => return Err(ClockRegression)
+    }
+    let written = match change.expected_revision {
+      None =>
+        self.database.insert(
+          change.target.namespace_name,
+          change.target.key,
+          change.body,
+        )
+      Some(revision) =>
+        self.database.compare_exchange(
+          change.target.namespace_name,
+          change.target.key,
+          revision,
+          change.body,
+        )
+    }
+    match written {
+      Ok(_) => return Ok(observed_at)
+      Err(@sqlite.Collision) => continue
+      Err(issue) => return Err(Database(issue))
     }
   }
   Err(Database(@sqlite.Busy))

@@ -44,6 +44,63 @@ pub fn client_node_journal_points_match(
 }
 
 ///|
+#export_name("clientWriteNodePublicationClock")
+pub fn client_write_node_publication_clock(
+  loan : @node_sqlite.SqliteRecordLoan,
+  writer : @node_sqlite.SqliteRecordWriteLoan,
+  clock : String,
+  now : () -> String,
+  fund : (Int64) -> Bool,
+  current : () -> Unit,
+) -> String {
+  let row = match loan.read("trusted_clock", clock, 64L, fund) {
+    Ok(row) => row
+    Err(@node_sqlite.PointHeaderInvalid) =>
+      return node_publication_clock_point_failure(
+        "LocalSqliteRecordHeaderUnavailable",
+      )
+    Err(@node_sqlite.PointChanged) =>
+      return node_publication_clock_point_failure("LocalSqliteRecordChanged")
+    Err(@node_sqlite.PointUnfunded) => return node_publication_clock_unfunded()
+  }
+  let observed = now()
+  let prior = row.map(row => {
+    (row.revision, node_decode_publication_clock(row.body))
+  })
+  guard @publication_host.admit_client_publication_clock_sample(observed)
+    is Some(sample) else {
+    return node_invalid_publication_clock()
+  }
+  let change = match sample.change(clock, prior) {
+    @publication_host.RetainClock => None
+    @publication_host.WriteClock(change) => Some(change)
+    @publication_host.ClockRegression => return node_invalid_publication_clock()
+  }
+  current()
+  if change is Some(change) {
+    writer.stage(
+      change.target.namespace_name,
+      change.target.key,
+      change.expected_revision,
+      change.body,
+    )
+  }
+  observed
+}
+
+///|
+extern "js" fn node_publication_clock_point_failure(message : String) -> String = "(message) => { throw new Error(message); }"
+
+///|
+extern "js" fn node_publication_clock_unfunded() -> String = "() => { throw new RangeError('DeliveryStorageReadCapacityExceeded'); }"
+
+///|
+extern "js" fn node_invalid_publication_clock() -> String = "() => { throw Object.assign(new Error('InvalidResultAccessClock'), {code: 'InvalidResultAccessClock'}); }"
+
+///|
+extern "js" fn node_decode_publication_clock(body : Bytes) -> String = "(body) => new TextDecoder('utf-8', {fatal: true}).decode(body)"
+
+///|
 fn ClientNodePublicationRead::point(
   self : Self,
   namespace_name : String,

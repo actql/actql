@@ -23,6 +23,13 @@ struct SqliteRecordLoan {
 }
 
 ///|
+struct SqliteRecordWriteLoan {
+  records : SqliteRecordLoan
+  insert : SqliteStatement
+  replace : SqliteStatement
+}
+
+///|
 pub(all) struct SqliteRecordPoint {
   revision : Int64
   body : Bytes
@@ -98,6 +105,25 @@ fn SqliteRecordLoan::require_current(self : Self) -> Unit {
 }
 
 ///|
+pub fn SqliteRecordWriteLoan::stage(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  expected_revision : Int64?,
+  body : Bytes,
+) -> Unit {
+  self.records.require_current()
+  let changed = match expected_revision {
+    None => sqlite_insert_record(self.insert, namespace_name, key, body)
+    Some(revision) =>
+      sqlite_replace_record(self.replace, namespace_name, key, revision, body)
+  }
+  if !changed {
+    sqlite_record_write_not_applied()
+  }
+}
+
+///|
 #export_name("clientBindNodeSqliteRecordPoints")
 pub fn client_bind_node_sqlite_record_points(
   database : SqliteDatabase,
@@ -109,12 +135,11 @@ pub fn client_bind_node_sqlite_record_points(
   sqlite_read_integer_columns(header)
   let body = sqlite_prepare_record(database, body_sql)
   let exact = sqlite_prepare_record(database, exact_sql)
-  sqlite_point_bindings(header, body, exact, current => {
-    database,
-    header,
-    body,
-    exact,
-    current,
+  let bind = current => { database, header, body, exact, current, }
+  sqlite_point_bindings(header, body, exact, bind, (current, insert, replace) => {
+    records: bind(current),
+    insert,
+    replace,
   })
 }
 
@@ -151,6 +176,26 @@ extern "js" fn sqlite_point_exact(
   revision : Int64,
   body : Bytes,
 ) -> SqliteRow = "(statement, namespaceName, key, revision, body) => statement.get(namespaceName, key, revision, body)"
+
+///|
+extern "js" fn sqlite_insert_record(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  body : Bytes,
+) -> Bool = "(statement, namespaceName, key, body) => statement.run(namespaceName, key, body).changes === 1"
+
+///|
+extern "js" fn sqlite_replace_record(
+  statement : SqliteStatement,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Bool = "(statement, namespaceName, key, revision, body) => statement.run(namespaceName, key, revision, body).changes === 1"
+
+///|
+extern "js" fn sqlite_record_write_not_applied() -> Unit = "() => { throw new Error('LocalSqliteRecordWriteNotApplied'); }"
 
 ///|
 extern "js" fn sqlite_row_missing(row : SqliteRow) -> Bool = "(row) => row === undefined"
@@ -191,4 +236,5 @@ extern "js" fn sqlite_point_bindings(
   body : SqliteStatement,
   exact : SqliteStatement,
   bind : (() -> NodeSqliteLoanIdentity) -> SqliteRecordLoan,
-) -> SqlitePointBindings = "(header, body, exact, bind) => ({header, body, exact, bind})"
+  bind_write : (() -> NodeSqliteLoanIdentity, SqliteStatement, SqliteStatement) -> SqliteRecordWriteLoan,
+) -> SqlitePointBindings = "(header, body, exact, bind, bindWrite) => ({header, body, exact, bind, bindWrite})"
