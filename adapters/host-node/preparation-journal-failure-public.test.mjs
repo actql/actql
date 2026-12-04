@@ -68,6 +68,72 @@ test('ordinary Local confirms the original physical stop after a lost COMMIT rep
   assert.deepEqual({stopWrites, lost}, {stopWrites: 1, lost: 1});
   assertSourceRuntimeReceiptCurrent(coherence);
 });
+
+for (const applied of [false, true]) {
+  test(`ordinary Local observes its publication when a COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
+    const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-reply-'));
+    const prepare = DatabaseSync.prototype.prepare;
+    const runStatement = StatementSync.prototype.run;
+    const exec = DatabaseSync.prototype.exec;
+    const inserts = new WeakMap();
+    const staged = new WeakSet();
+    let indexWrites = 0, lostReplies = 0, client;
+    t.after(async () => {
+      try {
+        if (applied || client === undefined) await client?.close();
+        else await assert.rejects(client.close(), {code: 'ClientCleanupPending'});
+      } finally {
+        await rm(stateDir, {recursive: true, force: true});
+      }
+    });
+    t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+      const statement = Reflect.apply(prepare, this, [sql]);
+      if (sql === localSqliteFormat.insertRecord) inserts.set(statement, this);
+      return statement;
+    });
+    t.mock.method(StatementSync.prototype, 'run', function (...args) {
+      const result = Reflect.apply(runStatement, this, args);
+      const database = (args[0]?.['?1'] ?? args[0]) === 'public_index' ? inserts.get(this) : undefined;
+      if (database !== undefined && Number(result.changes) === 1) {
+        indexWrites++;
+        staged.add(database);
+      }
+      return result;
+    });
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      if (sql !== 'COMMIT' || !staged.delete(this) || lostReplies !== 0) {
+        return Reflect.apply(exec, this, [sql]);
+      }
+      if (applied) Reflect.apply(exec, this, [sql]);
+      lostReplies++;
+      throw new Error('test lost the original publication COMMIT reply');
+    });
+
+    client = await open({stateDir});
+    const original = await client.startSource('SELECT 9 AS answer', {
+      format: 'sql', submissionRef: client.newSubmission({nonce: 'publication-reply'}),
+    });
+    const completed = await original.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(completed.status, applied ? 'succeeded' : 'needs_reconciliation');
+    const publication = new DatabaseSync(join(stateDir, 'results', '.actql-publication.sqlite3'), {readOnly: true});
+    try {
+      const indexes = publication.prepare("SELECT revision FROM actql_records WHERE namespace = 'public_index'").all();
+      assert.deepEqual(indexes.map(row => row.revision), applied ? [0] : []);
+    } finally {
+      publication.close();
+    }
+    if (applied) {
+      await client.close();
+      client = await open({stateDir});
+      const retained = await client.attach(original.ref);
+      const [name] = Object.keys(completed.result_availability);
+      assert.deepEqual(await retained.result(name).all(), [{answer: 9}]);
+    }
+    assert.deepEqual({indexWrites, lostReplies}, {indexWrites: 1, lostReplies: 1});
+    assertSourceRuntimeReceiptCurrent(coherence);
+  });
+}
+
 const program = n => ({version:'actql/0.1',id:'prepared-journal-failure',stages:[{id:'main',inputs:{},steps:[{as:'v',values:{schema:{x:{type:'number',nullable:false}},rows:[{x:n}]}}],results:{rows:{from:'v',fields:['x']}}}],results:{answer:{from:{stage:'main',result:'rows'}}}});
 
 // The ordinary submission owner prepares the Run before inserting its

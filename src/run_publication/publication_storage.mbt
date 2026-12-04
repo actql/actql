@@ -248,6 +248,15 @@ pub(all) enum PublicationStoreWindowKind {
 }
 
 ///|
+pub fn PublicationStoreWindowKind::namespace_name(self : Self) -> String {
+  match self {
+    ContractWire => PUBLICATION_STORE_CONTRACT_NAMESPACE
+    ResultSchemaWire => PUBLICATION_STORE_SCHEMA_NAMESPACE
+    ScopeIndexPointer => PUBLICATION_STORE_INDEX_NAMESPACE
+  }
+}
+
+///|
 pub(all) struct PublicationStoreWindowRow {
   kind : PublicationStoreWindowKind
   key : String

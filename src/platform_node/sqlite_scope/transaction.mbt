@@ -4,7 +4,7 @@ pub type SqliteDatabase
 
 ///|
 #external
-priv type SqliteError
+pub type SqliteError
 
 ///|
 #external
@@ -102,6 +102,7 @@ fn TransactionOwner::run(
   write : Bool,
   action : () -> Unit,
   ack_rollback : () -> Unit,
+  commit_unknown~ : () -> Unit = () => (),
 ) -> Unit {
   self.assert_usable()
   self.begin(write)
@@ -110,6 +111,7 @@ fn TransactionOwner::run(
     return
   }
   if sqlite_attempt(() => sqlite_exec(self.database, "COMMIT")) is Err(primary) {
+    commit_unknown()
     self.abandon(primary, true, ack_rollback)
   }
 }

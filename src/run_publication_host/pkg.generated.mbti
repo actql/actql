@@ -138,6 +138,8 @@ pub fn admit_client_project_connections(String) -> Result[ClientProjectConnectio
 
 pub fn admit_client_project_model_registry(String) -> Result[ClientProjectModelRegistry, ClientProjectBindingsIssue]
 
+pub fn admit_client_publication_clock_sample(String) -> ClientPublicationClockSample?
+
 pub fn admit_client_request_identity_record(String, String, String, String, String, String, String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
 pub fn admit_client_request_identity_record_wire(String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
@@ -6790,6 +6792,16 @@ pub(all) enum ClientPublicationBindingSetIssue {
   DuplicateBinding
   MissingBinding
 }
+
+pub(all) enum ClientPublicationClockChange {
+  MalformedClock
+  ClockRegression
+  RetainClock
+  WriteClock(ClientJournalPhysicalMutation)
+}
+
+type ClientPublicationClockSample
+pub fn ClientPublicationClockSample::change(Self, String, (Int64, Bytes)?) -> ClientPublicationClockChange
 
 pub(all) enum ClientPublicationDeliveryRecordIssue[E] {
   Read(E)

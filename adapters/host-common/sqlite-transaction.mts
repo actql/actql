@@ -10,17 +10,29 @@ export type SqliteLoan = () => object;
 type StampedDatabase = TransactionDatabase & Readonly<{
   prepare(sql: string): Readonly<{get(): object | undefined}>;
 }>;
-type NodeSqliteScope = (write: boolean, stamped: boolean,
-  use: (checkLoan: SqliteLoan, rawStamp: number) => undefined, rolledBack: () => void) => void;
+type SqliteScopeBody = (checkLoan: SqliteLoan, rawStamp: number) => undefined;
+declare const sqliteWriteOutcome: unique symbol;
+export interface NodeSqliteWriteOutcome {
+  readonly [sqliteWriteOutcome]: true;
+}
+type NodeSqliteScope = Readonly<{
+  run(write: boolean, stamped: boolean, use: SqliteScopeBody, rolledBack: () => void): void;
+  observeWrite(use: SqliteScopeBody): NodeSqliteWriteOutcome;
+}>;
 declare const nodeSqliteRecordLoan: unique symbol;
 export interface NodeSqliteRecordLoan {
   readonly [nodeSqliteRecordLoan]: true;
+}
+declare const nodeSqliteRecordWriteLoan: unique symbol;
+export interface NodeSqliteRecordWriteLoan {
+  readonly [nodeSqliteRecordWriteLoan]: true;
 }
 
 type RecordStatement = ReturnType<LocalSqliteConnection['prepare']>;
 export type NodeSqliteRecordBindings = Readonly<{
   header: RecordStatement; body: RecordStatement; exact: RecordStatement;
   bind(loan: SqliteLoan): NodeSqliteRecordLoan;
+  bindWrite(loan: SqliteLoan, insert: RecordStatement, replace: RecordStatement): NodeSqliteRecordWriteLoan;
 }>;
 type NodeSqliteRuntime = Readonly<{
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{

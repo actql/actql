@@ -26,6 +26,12 @@ type OpenSelection = LocalSqliteStoreFormatSelection & Readonly<{physicalOrigina
 
 const unchanged = () => undefined;
 
+function requireSynchronousBody<Result extends SynchronousRuntimeData>(value: Result): Result {
+  if (value !== null && (typeof value === 'object' || typeof value === 'function') &&
+      Reflect.has(value, 'then')) throw new TypeError('LocalSqliteStoreBodyMustBeSynchronous');
+  return value;
+}
+
 // The caller retains the admitted original connection and its close duty.
 // Only an original fresh creation can install the catalog and selected seeds.
 export function bindLocalSqliteStore(
@@ -44,11 +50,8 @@ export function bindLocalSqliteStore(
     onRollback: () => void = unchanged,
   ): Result {
     let result!: Result;
-    scope(write, sample, (loan, stamp) => {
-      const value = use(loan, stamp);
-      if (value !== null && (typeof value === 'object' || typeof value === 'function') &&
-          Reflect.has(value, 'then')) throw new TypeError('LocalSqliteStoreBodyMustBeSynchronous');
-      result = value;
+    scope.run(write, sample, (loan, stamp) => {
+      result = requireSynchronousBody(use(loan, stamp));
       return undefined;
     }, onRollback);
     return result;
@@ -90,5 +93,7 @@ export function bindLocalSqliteStore(
       run(false, false, loan => body(borrow.read(loan))),
     write: <Result extends SynchronousRuntimeData>(body: (rows: WriteRows) => Result): Result =>
       run(true, false, loan => body(borrow.write(loan))),
+    writeObserved: (body: (rows: WriteRows) => undefined) =>
+      scope.observeWrite(loan => requireSynchronousBody(body(borrow.write(loan)))),
   });
 }

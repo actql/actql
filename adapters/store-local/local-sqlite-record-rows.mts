@@ -1,5 +1,6 @@
 import type {SQLOutputValue} from 'node:sqlite';
-import type {NodeSqliteRecordBindings, NodeSqliteRecordLoan} from '../host-common/sqlite-transaction.mjs';
+import type {NodeSqliteRecordBindings, NodeSqliteRecordLoan, NodeSqliteRecordWriteLoan}
+  from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat as format, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 import type {LocalSqliteStoreRole} from './local-sqlite-format-inspection.mjs';
 
@@ -148,6 +149,11 @@ export function prepareLocalSqliteRecordRows(
       const loan = loans.get(this);
       if (points === undefined || loan === undefined) throw new Error('LocalSqliteStoreScopeUnavailable');
       return points.bind(loan.currentScope);
+    },
+    recordWriteLoan(): NodeSqliteRecordWriteLoan {
+      const loan = loans.get(this);
+      if (points === undefined || loan?.write !== true) throw new Error('LocalSqliteStoreWriteScopeRequired');
+      return points.bindWrite(loan.currentScope, insertRecord, replaceRecord);
     },
     observe(target: ReadTarget): RecordHeader | undefined {
       const scope = current(this);

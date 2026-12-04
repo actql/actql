@@ -14,7 +14,15 @@ priv type SqliteRow
 type NodeSqliteBody = (() -> NodeSqliteLoanIdentity, Int32) -> Unit
 
 ///|
-type NodeSqliteScope = (Bool, Bool, NodeSqliteBody, () -> Unit) -> Unit
+#external
+pub type NodeSqliteScope
+
+///|
+pub(all) enum NodeSqliteWriteOutcome {
+  ScopeCommitted
+  ScopeWriteRefused(SqliteError)
+  ScopeCommitUnknown(SqliteError)
+}
 
 ///|
 #export_name("clientBindNodeSqliteScope")
@@ -32,7 +40,13 @@ pub fn client_bind_node_sqlite_scope(
   }
   let owner = { database, prefix: "LocalSqliteStore", usable: true, }
   let busy = Ref(false)
-  (write, sample, consume, acknowledge_rollback) => {
+  let run = fn(
+    write : Bool,
+    sample : Bool,
+    consume : NodeSqliteBody,
+    acknowledge_rollback : () -> Unit,
+    commit_unknown : () -> Unit,
+  ) {
     if busy.val {
       sqlite_scope_refusal("LocalSqliteStoreScopeActive")
       return
@@ -75,6 +89,7 @@ pub fn client_bind_node_sqlite_scope(
             release()
             acknowledge_rollback()
           },
+          commit_unknown~,
         )
         if sample {
           sqlite_check_current(physical)
@@ -83,7 +98,30 @@ pub fn client_bind_node_sqlite_scope(
       release,
     )
   }
+  let unchanged = () => ()
+  sqlite_scope_facade(
+    (write, sample, consume, acknowledge_rollback) => {
+      run(write, sample, consume, acknowledge_rollback, unchanged)
+    },
+    consume => {
+      let unknown = Ref(false)
+      match
+        sqlite_attempt(() => {
+          run(true, false, consume, unchanged, () => unknown.val = true)
+        }) {
+        Ok(_) => ScopeCommitted
+        Err(cause) if unknown.val => ScopeCommitUnknown(cause)
+        Err(cause) => ScopeWriteRefused(cause)
+      }
+    },
+  )
 }
+
+///|
+extern "js" fn sqlite_scope_facade(
+  run : (Bool, Bool, NodeSqliteBody, () -> Unit) -> Unit,
+  observe_write : (NodeSqliteBody) -> NodeSqliteWriteOutcome,
+) -> NodeSqliteScope = "(run, observeWrite) => ({run, observeWrite})"
 
 ///|
 extern "js" fn sqlite_check_current(current : () -> Unit) -> Unit =

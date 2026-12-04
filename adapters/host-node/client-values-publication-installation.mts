@@ -1,13 +1,14 @@
 import {createHash, randomBytes} from 'node:crypto';
 import {bindNodeValuesDeliveryRuntime} from './client-values-delivery-write.mjs';
-import {bindNodeValuesPublicationCommit} from './client-values-publication-commit.mjs';
+import {bindNodeValuesPublicationCommit, checkedNodePublicationWrite} from './client-values-publication-commit.mjs';
 import {selectManifestReadConsumption} from './client-values-manifest-read.mjs';
 import type {SealedNodeValuesPayload} from './client-values-payload-storage.mjs';
 import type {NodeValuesPublicationEvidence} from '../host-common/runtime-publication-validation-control.mjs';
 import {captureCompletedEffectFreePublicationEvidence} from '../host-common/completed-run-publication.mjs';
 import type {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
-import {bindDeliveryStorageRead, decodeJournalWord64, encodeJournalWord64, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
+import {decodeJournalWord64, encodeJournalWord64, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
+import type {NodeSqliteRecordLoan, NodeSqliteRecordWriteLoan} from '../host-common/sqlite-transaction.mjs';
 import {bindJournalSavedRunRead, type JournalPointRuntime, type PublicationRead,
   type SavedReadSelection} from './client-saved-run-original.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -85,7 +86,7 @@ type StoredPublication<Value> = Readonly<{kind: 'found'; value: Value}> | Readon
 type Journal = Pick<ReturnType<typeof openNodeValuesJournal>, 'withPublisherInstallation' | 'publisherInstallation' | 'facts' | 'store'>;
 type PublicationControl = Pick<ReturnType<typeof runtimeCore>['publicationControl'],
   'withNodeValuesPublisherOriginals' | 'withNodeValuesCommitValidation' | 'withNodeResultPayloadOriginals' |
-  'inspectNodeValuesResultDescriptionOriginals' | 'resultRetentionClockContractCid' | 'trustedClockNotBefore'>;
+  'inspectNodeValuesResultDescriptionOriginals' | 'resultRetentionClockContractCid'>;
 type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Stage = 'request' | 'commit' | 'return_committed';
 type RunReference = Parameters<ReturnType<typeof bindNodeValuesPublicationCommit>['confirmCommittedOriginal']>[0];
@@ -143,6 +144,9 @@ function capturedContract(value: unknown): ReturnType<FullPublicationControl['in
   return contract;
 }
 type Runtime = Readonly<{
+  clientNodePublicationWriteError(issue: unknown): unknown;
+  clientWriteNodePublicationClock(loan: NodeSqliteRecordLoan, writer: NodeSqliteRecordWriteLoan,
+    clock: string, now: () => string, fund: (bytes: bigint) => boolean, current: () => void): unknown;
   clientSelectNodeLocalPublicationStore(installation: SelectedNodeJournalInstallation,
     namespace: string, authority: string, observedAuthority: string, words: readonly number[]): unknown;
   clientNodeLocalPublicationStoreMatchesRun(original: object, installation: SelectedNodeJournalInstallation,
@@ -784,23 +788,10 @@ export function bindNodeValuesPublicationInstallation(
             throw Object.assign(new Error('ResultDescriptionUnavailable'), {code: 'ResultDescriptionUnavailable'});
           }
           const clockCid = operation.control.resultRetentionClockContractCid(stored.value.retention);
-          return writeCurrent((rows, assertCurrent) => {
-            const namespace = 'trusted_clock';
-            const key = {namespace, key: clockCid};
-            const prior = bindDeliveryStorageRead(rows, words => fund.body(journalNonnegativeI64(words)))(namespace, clockCid, [64, 0]);
-            const observedAt = now();
-            const previous = prior === undefined ? undefined :
-              new TextDecoder('utf-8', {fatal: true}).decode(prior.body);
-            if (!operation.control.trustedClockNotBefore(previous, observedAt)) {
-              throw Object.assign(new Error('InvalidResultAccessClock'), {code: 'InvalidResultAccessClock'});
-            }
-            assertCurrent();
-            if (previous === observedAt) return observedAt;
-            const body = Buffer.from(observedAt, 'utf8');
-            if (prior === undefined) rows.insert(key, body);
-            else rows.compareExchange(key, journalNonnegativeI64(prior.revision), body);
-            return observedAt;
-          });
+          return writeCurrent((rows, assertCurrent) => checkedNodePublicationWrite(runtime,
+            runtime.clientWriteNodePublicationClock(
+              rows.recordLoan(), rows.recordWriteLoan(), clockCid, now, fund.body, assertCurrent),
+          ) as string);
         },
       });
     },
