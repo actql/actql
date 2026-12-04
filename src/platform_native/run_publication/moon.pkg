@@ -23,7 +23,3 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
 } for "wbtest"
-
-options(
-  targets: { "publication_reply_loss_native_wbtest.mbt": [ "native" ] },
-)

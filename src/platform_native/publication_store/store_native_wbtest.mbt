@@ -1113,6 +1113,73 @@ fn commit_native_fixture(
 }
 
 ///|
+#borrow(database)
+extern "C" fn lose_index_insert_reply(
+  database : @sqlite.Database,
+  after : Int32,
+) -> Unit = "actql_native_sqlite_test_lose_index_insert_reply"
+
+///|
+test "native visibility insert reconciles a reply lost before or after the write" {
+  for after in [false, true] {
+    let label = if after { "after-index-insert" } else { "before-index-insert" }
+    guard native_payload_fixture(label, 512L)
+      is Some((store, authority, library, root)) else {
+      return
+    }
+    let fixture = native_commit_fixture(store, authority, label)
+    let index = @publication.project_public_index_read(fixture.index).unwrap()
+    let read = (original : Store) => {
+      original
+      .inspect_committed_publication(
+        index.namespace_id,
+        index.authority_scope_cid,
+        index.run_definition_cid,
+        65536,
+        4096,
+        32,
+      )
+      .unwrap()
+    }
+    assert_true(read(store) is None)
+    lose_index_insert_reply(store.database, if after { 1 } else { 0 })
+    assert_true(
+      commit_native_fixture(store, fixture)
+      is Err(Database(@sqlite.Physical("injected lost journal insert reply"))),
+    )
+    assert_true(
+      store.database.transaction_state().unwrap()
+      is @sqlite.NoActiveSqliteTransaction,
+    )
+    assert_true(store.close().unwrap())
+    let reopened = open_existing_store(
+      library, root, authority, 512L, 8L, 65536L,
+    ).unwrap()
+    assert_eq(read(reopened) is Some(_), after)
+    let recovered = commit_native_fixture(reopened, fixture).unwrap()
+    assert_eq(recovered.committed, !after)
+    assert_eq(recovered.idempotent, after)
+    let visible = read(reopened).unwrap()
+    assert_eq(
+      @publication.publication_contract_identity(visible),
+      @publication.publication_contract_identity(fixture.index),
+    )
+    assert_eq(
+      @publication.project_public_index_read(visible).unwrap().publication_attempt_cid,
+      @publication.publication_contract_identity(fixture.attempt),
+    )
+    let namespace_name = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
+    let row = reopened.database.scan_after(namespace_name, "").unwrap()
+    assert_eq(row.revision, 0L)
+    assert_true(
+      reopened.database.scan_after(namespace_name, row.key)
+      is Err(@sqlite.NotFound),
+    )
+    assert_true(reopened.close().unwrap())
+  }
+}
+
+///|
 test "native File publication preparation retains the original occurrence and stays private" {
   let (store, authority, library, root) = native_payload_fixture(
     "prepared-publication-locator", 512L,
