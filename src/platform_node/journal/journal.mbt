@@ -94,6 +94,7 @@ extern "js" fn WriteRows::replace(
 ) -> Unit = "(rows, namespace, key, revision, body) => { rows.compareExchange({namespace, key}, revision, body); }"
 
 ///|
+// The existing write loan rolls back when its synchronous body throws.
 extern "js" fn refused_write_plan() -> HostError = "() => new Error('SdkDeliveryStoragePlanRefused')"
 
 ///|

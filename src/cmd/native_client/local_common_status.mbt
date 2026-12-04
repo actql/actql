@@ -308,7 +308,6 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
             None
           }
         },
-        StatusOriginalUnavailable,
       )
     },
     read_attempt: (_, _, _) => Ok(false),
