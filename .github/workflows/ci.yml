@@ -1434,7 +1434,7 @@ jobs:
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-runtime-packages.mjs local-node run-host-core
+        run: node scripts/build-runtime-packages.mjs local-node run-host-core sdk
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
@@ -1493,7 +1493,7 @@ jobs:
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-runtime-packages.mjs local-node run-host-core
+        run: node scripts/build-runtime-packages.mjs local-node run-host-core sdk
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
@@ -1721,7 +1721,7 @@ jobs:
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-runtime-packages.mjs local-node run-host-core
+        run: node scripts/build-runtime-packages.mjs local-node run-host-core sdk
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
