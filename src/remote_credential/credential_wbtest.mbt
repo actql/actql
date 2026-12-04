@@ -4,7 +4,9 @@ fn credential_cid(unit : String) -> String {
 }
 
 ///|
-fn credential_grant() -> RemoteCredentialGrant {
+fn prepare_test_credential_grant(
+  origin : String,
+) -> Result[RemoteCredentialGrant, RemoteCredentialIssue] {
   prepare_grant(
     "credential-authority-a",
     "principal-a",
@@ -15,14 +17,44 @@ fn credential_grant() -> RemoteCredentialGrant {
     credential_cid("a"),
     "http-source",
     "http-source/1",
-    "https://resource.example",
+    origin,
     "records:read",
     credential_cid("b"),
     2,
     credential_cid("c"),
     2000000000000L,
     2,
-  ).unwrap()
+  )
+}
+
+///|
+fn credential_grant() -> RemoteCredentialGrant {
+  prepare_test_credential_grant("https://resource.example").unwrap()
+}
+
+///|
+test "credential grant issuance and admission require an HTTPS authority" {
+  let accepted = prepare_test_credential_grant("https://resource.example:8443").unwrap()
+  let body = credential_grant_json(accepted).unwrap()
+  let cid = credential_grant_cid(accepted)
+  assert_true(admit_grant_json(body, cid) is Ok(_))
+  for
+    invalid in [
+      "https://", "http://resource.example", "https://user@resource.example", "https://resource.example/records",
+      "https://resource .example", "https://resource\t.example", "https://resource\u{a0}.example",
+      "https://resource.example?query", "https://resource.example#fragment",
+    ] {
+    assert_true(
+      prepare_test_credential_grant(invalid) is Err(InvalidCredentialGrant),
+    )
+    let invalid_body = body.replace(
+      old="https://resource.example:8443",
+      new=invalid.replace(old="\t", new="\\t"),
+    )
+    assert_true(
+      admit_grant_json(invalid_body, cid) is Err(InvalidCredentialGrant),
+    )
+  }
 }
 
 ///|
