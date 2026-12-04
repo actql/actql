@@ -45,43 +45,39 @@ pub fn run_wait_ready_until(
     Ok(value) => value
     Err(_) => return Err(InvalidState)
   }
-  if !validate_generated_protocol_shape(
-      "run_state", value, true, max_bytes, max_nodes, max_depth,
-    ) {
+  guard admit_run_state_wire(value, max_bytes, max_nodes, max_depth)
+    is Some(state) else {
     return Err(InvalidState)
   }
-  let revision = match @json.object_field(value, "revision") {
-    Some(@json.Number(number)) =>
-      match @scalar.read_safe_integer(number) {
-        Some(revision) => revision
-        None => return Err(InvalidState)
-      }
-    _ => return Err(InvalidState)
-  }
+  state.wait_ready(since, until)
+}
+
+///|
+/// Correlate a returned observation against the same readiness rule as its
+/// Host. The Client uses Stable for the public wait contract.
+pub fn RunStateWire::wait_ready(
+  self : RunStateWire,
+  since : Int64?,
+  until : RunWaitUntil,
+) -> Result[Bool, RunWaitIssue] {
+  let RunRevision(revision) = self.order.revision
   if since is Some(prior) && prior > revision {
     return Err(InvalidSince)
-  }
-  let status = match contract_string_from_value(value, "status") {
-    Some(status) => status
-    None => return Err(InvalidState)
   }
   let newer = match since {
     None => true
     Some(prior) => revision > prior
   }
   let reached = match until {
-    Stable => generated_run_wait_stable(status)
+    Stable => generated_run_wait_stable(self.status_text)
     Final =>
-      match read_run_outcome_status(status) {
-        Some(Succeeded | Failed | Cancelled) => true
-        Some(
-          Preparing
-          | Running
-          | WaitingCheckpoint
-          | Resuming
-          | NeedsReconciliation,
-        ) => false
-        None => return Err(InvalidState)
+      match self.status {
+        Succeeded | Failed | Cancelled => true
+        Preparing
+        | Running
+        | WaitingCheckpoint
+        | Resuming
+        | NeedsReconciliation => false
       }
   }
   Ok(reached && newer)

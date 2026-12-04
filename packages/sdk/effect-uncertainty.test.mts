@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {ClientError, connect, connectInProcess, explainEffectUncertainty, explainRunObservationFailure} from './index.mjs';
 import type {EmbeddedLocalOptions} from './host-port.mjs';
 import type {RuntimeHostPort} from './internal/transport.mjs';
-import {validRunState, type ClientHostOperation, type WireClientBodyByOperation} from '@actql/client-wire';
+import {type ClientHostOperation, type WireClientBodyByOperation} from '@actql/client-wire';
 
 // These fixtures supply synchronous Host values through the runtime port.
 const connectSynchronous: (options: EmbeddedLocalOptions, port: RuntimeHostPort) =>
@@ -149,7 +149,6 @@ for (const operation of ['status', 'wait', 'reconcile'] as const) {
         : kind === 'date' ? Object.assign(new Date(0), value)
           : {...value, [kind === 'control-date' ? 'control' : 'next_action']:
             Object.assign(new Date(0), value[kind === 'control-date' ? 'control' : 'next_action'])};
-      assert.equal(validRunState(reply), true);
       const nativeClone = globalThis.structuredClone;
       let conversions = 0;
       t.mock.method(globalThis, 'structuredClone', (received: unknown) => {

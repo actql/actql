@@ -208,8 +208,6 @@ export type WireClientBody =
   WireClientBodyByOperation[ClientHostOperation];
 
 export declare function validRunRef(value: unknown): value is WireRunRef;
-export declare function validRunState(value: unknown): value is WireRunState;
-export declare function validRunWaitContract(value: unknown, since: number | null): value is WireRunState;
 export declare function validCheckOutcome(value: unknown):
   value is WireCheckOutcome;
 export declare function validSubmitPreparationError(value: unknown):

@@ -252,6 +252,9 @@ jobs:
       - name: Test document validation contracts
         if: needs.select-targets.outputs.profile == 'documentation'
         run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- scripts/document-validation.test.mjs
+      - name: Prepare the SDK runtime for source consumers
+        if: needs.select-targets.outputs.profile != 'documentation'
+        run: node scripts/build-sdk-package.mjs --prepare
       - name: Test source-only Client wire contracts
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (needs.select-targets.outputs.profile == 'full') }}
         run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- packages/client-wire/cancel-identity.test.mjs packages/client-wire/submission-check-semantics.test.mjs
@@ -587,6 +590,9 @@ jobs:
           node scripts/local-checks.mjs test node --timeout-seconds 300 --
           --test-name-pattern '^Reader custody callbacks preserve'
           scripts/test-native-core.test.mjs
+      - name: Prepare SDK runtime for Core JS host fixtures
+        if: ${{ matrix.target == 'js' }}
+        run: node scripts/build-sdk-package.mjs --prepare
       # Portable tests use the runner CPU count. Native serializes the large
       # generated C compilations to limit concurrent compiler memory pressure.
       - name: Test common core
@@ -920,7 +926,9 @@ jobs:
       - name: Prepare the shared Host runtime
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
-        run: moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope
+        run: |
+          moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope
+          node scripts/build-sdk-package.mjs --prepare
       - name: Test funded Model registry, Account and REST Common boundaries
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         env:
@@ -1429,7 +1437,7 @@ jobs:
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-runtime-packages.mjs local-node run-host-core
+        run: node scripts/build-runtime-packages.mjs local-node run-host-core sdk
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
@@ -1488,7 +1496,7 @@ jobs:
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-runtime-packages.mjs local-node run-host-core
+        run: node scripts/build-runtime-packages.mjs local-node run-host-core sdk
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
@@ -1716,7 +1724,7 @@ jobs:
         id: distribution-runtime
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/build-runtime-packages.mjs local-node run-host-core
+        run: node scripts/build-runtime-packages.mjs local-node run-host-core sdk
       - name: Build source-backed distribution adapters
         id: distribution-adapters
         env:
@@ -1757,13 +1765,17 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
-      - name: Test distribution test-packed-read-opening
+      - name: Prepare SDK runtime for packed fixture sources
+        id: packed-sdk-source
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        run: node scripts/build-sdk-package.mjs --prepare
+      - name: Test distribution test-packed-read-opening
+        if: ${{ !cancelled() && steps.packed-sdk-source.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/test-packed-read-opening.mjs
       - name: Test distribution test-packed-local-without-duckdb
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.packed-sdk-source.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/test-packed-local-without-duckdb.mjs

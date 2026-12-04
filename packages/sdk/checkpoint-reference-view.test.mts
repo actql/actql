@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {connectInProcess} from './index.mjs';
-import {validRunState} from '@actql/client-wire';
 
 const cid = (digit: string): `sha256:${string}` => `sha256:${digit.repeat(64)}`;
 const ref = {namespaceId: 'checkpoint-view', authorityScopeCid: cid('a'), runDefinitionCid: cid('b')};
@@ -31,7 +30,6 @@ async function fixture(t: TestContext, response: () => unknown) {
 for (const operation of ['status', 'wait', 'reconcile'] as const) {
   test(`${operation} projects only the original captured Checkpoint ID without changing wire bytes`, async t => {
     const original = state(), wire = JSON.stringify(original);
-    assert.equal(validRunState(original), true);
     const {execution, requests} = await fixture(t, () => original);
     const observed = await execution[operation]();
     const checkpoint = observed.checkpoint;
@@ -41,7 +39,6 @@ for (const operation of ['status', 'wait', 'reconcile'] as const) {
     assert.equal(Object.hasOwn(original.checkpoint, 'id'), false);
     assert.deepEqual(Object.keys(checkpoint), Object.keys(original.checkpoint));
     assert.equal(JSON.stringify(observed), wire);
-    assert.equal(validRunState(observed), true);
     assert.throws(() => {(checkpoint as {id: string}).id = 'foreign';}, TypeError);
     assert.throws(() => {(checkpoint as {checkpoint_id: string}).checkpoint_id = 'foreign';}, TypeError);
     original.checkpoint.checkpoint_id = 'later-host-mutation';
@@ -54,7 +51,6 @@ for (const operation of ['status', 'wait', 'reconcile'] as const) {
 test('a legitimate terminal outcome has no invented Checkpoint or throwing accessor', async t => {
   const {checkpoint: _checkpoint, ...captured} = state();
   const original = {...captured, status: 'succeeded', next_action: {kind: 'none'}};
-  assert.equal(validRunState(original), true);
   const {execution} = await fixture(t, () => original);
   const observed = await execution.wait();
   assert.equal(observed.checkpoint, undefined); assert.equal(Object.hasOwn(observed, 'checkpoint'), false);

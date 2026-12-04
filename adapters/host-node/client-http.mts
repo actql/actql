@@ -11,7 +11,7 @@ import {clientHostOperations, clientWorkspaceMatches, validCheckpointPage, valid
   validClientAdmission, prepareClientHostRequest, validClientProfile, validCancellationAttempt, validCancellationLookup,
   validDeliveryAttemptLookup, validRequestLookup, validResolveResults,
   validRequestCancellation, validResourceInspection, validResourceListing,
-  validResourcePeek, validRunState, validResultDescription, validOwnerObservations,
+  validResourcePeek, validResultDescription, validOwnerObservations,
   validCheckOutcome,
   validSubmissionAttempt, validNamedSubmissionAttempt, validSubmissionLookup} from
   '../../packages/client-wire/index.mjs';
@@ -472,9 +472,6 @@ export function createClientHttpHandler({
           requestLifetime.bindRequest(stateRequest);
           state = await observeClientRunState(runStateObservation, stateService!, stateRequest);
         } else state = await invoke(observeRun);
-        if (!validRunState(state)) {
-          invalid('InvalidClientHostRunState');
-        }
         sendJson(state);
       } else if (operation === 'plan') {
         const observer = observationAttempt(response);
@@ -579,7 +576,6 @@ export function createClientHttpHandler({
         const observer = observationAttempt(response);
         try {
           const state = await invoke(wait, observer.signal);
-          if (!validRunState(state)) invalid('InvalidClientHostRunState');
           sendJson(state);
         }
         finally { observer.release(); }
@@ -658,7 +654,6 @@ export function createClientHttpHandler({
         // The reply is the Run's current state after the Host's
         // reconciliation attempt; an unknown outcome stays unknown.
         const state = await invoke(reconcile);
-        if (!validRunState(state)) invalid('InvalidClientHostRunState');
         sendJson(state);
       } else if (operation === 'delivery-attempt') {
         const lookup = await invoke(deliveryAttempt);

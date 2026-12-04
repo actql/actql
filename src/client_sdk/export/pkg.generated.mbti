@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/client_sdk/export"
+
+// Values
+pub fn bind_run_observation(JsonData, NodeObservationTransport, NodeObservationProjection) -> NodeRunObservationMethods
+
+// Errors
+
+// Types and methods
+type JsonData
+
+type NodeObservationProjection
+
+type NodeObservationTransport
+
+type NodeRunObservationMethods
+
+// Type aliases
+
+// Traits

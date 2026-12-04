@@ -52,7 +52,6 @@ import {createInstalledDuckDBSource} from './installed-duckdb-source.mjs';
 import {bindInstalledManagedSources} from './installed-managed-source.mjs';
 import {prepareInstalledEffectManagedPlan, captureInstalledEffectPlanRecipe} from './installed-effect-plan.mjs';
 import {prepareInstalledEffectManagedPlanRun, readInstalledEffectManagedPlanRun} from './installed-effect-managed-run.mjs';
-import {validRunState} from '../../packages/client-wire/index.mjs';
 import {installStrategyContributions} from '../connectors-builtin/strategy.generated.mjs';
 import {openCapturedDuckDBSource, prepareCapturedDuckDBSource} from
   './captured-duckdb-source.mjs';
@@ -2528,7 +2527,6 @@ test('public Values submit computes and reads its real Local Result',
         assert.equal(found.durability, 'durable');
         assert.equal(execution.profile.durability, 'durable');
         const state = await execution.status();
-        assert.equal(validRunState(state), true);
         assert.equal(state.status, 'succeeded');
         assert.equal(Number.isSafeInteger(state.revision), true);
         assert.deepEqual(await execution.result('answer').all(), expected);

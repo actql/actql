@@ -8,7 +8,6 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../../adapters/host-common/runtime-core.mjs';
 import {openClientRequestJournal} from '../../adapters/host-node/client-request-journal.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {validRunState} from '../client-wire/index.mjs';
 import {privateRunDefinition, requestFields} from './index.mjs';
 
 export async function originalRunStateObservations(
@@ -46,7 +45,6 @@ export async function originalRunStateObservations(
   return Object.freeze({publish(candidateWire: string) {
     const candidate = JSON.parse(candidateWire);
     assert.equal(Object.hasOwn(candidate, 'revision'), false);
-    assert.equal(validRunState(candidate), false, 'An unpublished candidate is not a public observation');
     const frame = journal.lookupRunDefinition(ref, requestControl, control)!;
     const completed = JSON.parse(journal.publishRunState(frame, candidate, requestControl, control));
     const saved = reader.prepare(`SELECT state_revision, state_observation_key FROM client_requests

@@ -388,8 +388,44 @@ fn validate_protocol_node(
 let retained_protocol_schema_nodes : Array[ProtocolSchemaRule] = generated_protocol_schema_nodes()
 
 ///|
+let run_state_schema_nodes : Array[ProtocolSchemaRule] = generated_run_state_schema_nodes()
+
+///|
 fn protocol_schema_nodes() -> Array[ProtocolSchemaRule] {
   retained_protocol_schema_nodes
+}
+
+///|
+fn protocol_validation_budget(
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> ProtocolValidationBudget {
+  {
+    remaining: if max_nodes > 268435455 {
+      2147483647
+    } else {
+      max_nodes * 8
+    },
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  }
+}
+
+///|
+fn validate_run_state_shape(
+  value : @json.CanonicalValue,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Bool {
+  validate_protocol_node(
+    value,
+    generated_run_state_schema_root,
+    run_state_schema_nodes,
+    protocol_validation_budget(max_wire_bytes, max_nodes, max_depth),
+  )
 }
 
 ///|
@@ -401,21 +437,19 @@ fn validate_generated_protocol_shape(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Bool {
+  if name == "run_state" {
+    return complete &&
+      validate_run_state_shape(value, max_wire_bytes, max_nodes, max_depth)
+  }
   guard generated_protocol_schema_root(name, complete) is Some(root) else {
     return false
   }
-  let nodes = protocol_schema_nodes()
-  let validation_work = if max_nodes > 268435455 {
-    2147483647
-  } else {
-    max_nodes * 8
-  }
-  validate_protocol_node(value, root, nodes, {
-    remaining: validation_work,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  }) &&
+  validate_protocol_node(
+    value,
+    root,
+    protocol_schema_nodes(),
+    protocol_validation_budget(max_wire_bytes, max_nodes, max_depth),
+  ) &&
   (
     name != "model_original_storage_binding" ||
     model_original_storage_binding_shape(value)
@@ -556,23 +590,11 @@ fn validate_historical_run_state_shape(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Bool {
-  guard generated_protocol_schema_root("run_state", true) is Some(root) else {
-    return false
-  }
   let cursor = start_protocol_validation(
     value,
-    root,
-    protocol_schema_nodes(),
-    {
-      remaining: if max_nodes > 268435455 {
-        2147483647
-      } else {
-        max_nodes * 8
-      },
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-    },
+    generated_run_state_schema_root,
+    run_state_schema_nodes,
+    protocol_validation_budget(max_wire_bytes, max_nodes, max_depth),
     historical_run_state=true,
   )
   while !cursor.advance(256).0 {

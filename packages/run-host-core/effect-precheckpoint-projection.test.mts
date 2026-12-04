@@ -3,7 +3,6 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {validRunState} from '@actql/client-wire';
 import {admitEnvironment, prepareEffect, compileEffect, prepareEffectRequest,
   issueAllowedEffectRun, issueEffectRunDefinition, inspectEffectTaskProgress,
   projectEffectSiteRun, issueEffectSourceDispatch} from './index.mjs';
@@ -38,7 +37,7 @@ test('original pre-checkpoint candidate is unpublished and cancellation request 
   for (const cancelled of [false, true]) {
     const projected = f.project([], cancelled), state = JSON.parse(projected.stateWire);
     assert.equal(state.status, 'preparing'); assert.equal(state.run_id, 'original-effect');
-    assert.equal(state.revision, undefined); assert.equal(validRunState(state), false);
+    assert.equal(state.revision, undefined);
     assert.equal(state.result_available, false);
     assert.equal(projected.publicationReady, false);
     assert.equal(Object.hasOwn(projected, 'cleanupComplete'), false);

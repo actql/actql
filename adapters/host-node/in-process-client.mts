@@ -9,7 +9,7 @@ import {clientWorkspaceMatches, validCheckpointPage, validCheckpointReview, vali
   prepareClientHostRequest, validClientProfile, validDeliveryAttemptLookup, validCancellationAttempt, validCancellationLookup,
   validRequestCancellation, validRequestLookup, validResolveResults,
   validResourceInspection, validResourceListing, validResourcePeek,
-  validRunState, validResultDescription, validCheckOutcome, validOwnerObservations,
+  validResultDescription, validCheckOutcome, validOwnerObservations,
   validSubmissionAttempt, validNamedSubmissionAttempt, validSubmissionLookup} from
   '../../packages/client-wire/index.mjs';
 import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validWireRunViewShape,
@@ -358,7 +358,6 @@ export function createNodeInProcessClientHost({
           ? await observeClientRunState(runStateObservation, stateService!, {
             indexKey: ref!, principalId, purpose: 'inspect',
           }) : await invoke(operation === 'status' ? observeRun : wait);
-        if (!validRunState(state)) fail('InvalidClientHostRunState');
         return state;
       }
       if (operation === 'plan') {
@@ -498,11 +497,7 @@ export function createNodeInProcessClientHost({
         }
         return answer;
       }
-      if (operation === 'reconcile') {
-        const state = await invoke(reconcile);
-        if (!validRunState(state)) fail('InvalidClientHostRunState');
-        return state;
-      }
+      if (operation === 'reconcile') return await invoke(reconcile);
       if (operation === 'delivery-attempt') {
         const found = await invoke(deliveryAttempt);
         if (!validDeliveryAttemptLookup(found, {

@@ -182,7 +182,7 @@ export function buildClientHostWire(registry: Registry, protocol: Protocol) {
     `const operationKeys: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(registry.operations, null, 2)};\n` +
     `const optionalRequestFields: Readonly<Record<string, Readonly<Record<string, WireSchema>>>> = ${JSON.stringify(optionalSchemas, null, 2)};\n` +
     `const responseRules = ${JSON.stringify(rules, null, 2)};\n` +
-    `const requestRules = ${JSON.stringify(requestRules, null, 2)};\n` +
+    `const requestRules = ${JSON.stringify({held: requestRules.held, request_lookup: requestRules.request_lookup}, null, 2)};\n` +
     `const reportRules = ${JSON.stringify(reportRules)} as const;\n` +
     `export const checkReasonSchemaCid: string = ${JSON.stringify(protocol.artifact_schema_cids.check_reason)};\n` +
     `export const checkOutcomeSchemaCid: string = ${JSON.stringify(protocol.artifact_schema_cids.check_outcome)};\n` +

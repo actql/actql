@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readdirSync} from 'node:fs';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
-import {join} from 'node:path';
+import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {sdkRuntimePackage} from './build-sdk-package.mjs';
 import {machineCid} from './actql-spec-family.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -310,6 +311,11 @@ run(process.execPath, ['smoke.mjs'], root);
 console.log('packed Local Host source-free and acquired computation passed');
 // Use the normal installation's public runtime entry and its original assets.
 // The declaration tests pass this one namespace to every nominal consumer.
+// These tests also import SDK source. Lend it the runtime from this same pack.
+for (const file of sdkRuntimePackage.files) {
+  await copyFile(join(root, 'node_modules/@actql/sdk', relative('packages/sdk', file)),
+    join(repository, file));
+}
 const installedCommon = createRequire(join(root, 'package.json'))
   .resolve('@actql/local-node/runtime');
 assert.equal(runFocusedTests('node', [

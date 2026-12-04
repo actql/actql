@@ -24,11 +24,6 @@ const custodyCases = [{
   assertions: [{id: 'effect-custody', operator: 'deepStrictEqual'},
     {id: 'effect-custody', operator: 'strictEqual'}],
 }];
-const copiedShapeCases = (kinds: readonly string[]) => ['status', 'wait', 'reconcile'].flatMap(operation =>
-  kinds.map(kind => ({
-    name: `Local ${operation}: Effect custody refuses ${kind} clone failure or shape loss`,
-    assertions: [{id: 'effect-copied-shape', operator: 'strictEqual'}],
-  })));
 const ownerCases = ['local', 'https'].map(entrance => ({
   name: `${entrance}: unresolved Effect keeps its identity after computation stops`,
   assertions: [{id: 'effect-no-resend', operator: 'strictEqual'}],
@@ -93,14 +88,6 @@ const mutations: readonly Mutation[] = [
     'export const captureResponse = (value, captured = new Map()) => {',
     'export const captureResponse = (value, captured = new Map()) => { return value;',
     unit, custodyCases, false, 'packages/sdk/internal/data.mjs'],
-  ['a Local Effect reply clone failure loses the SDK refusal',
-    "try {\n                state = captureResponse(state);\n            }\n            catch {\n                throw rejectedRunObservation(ref, operation, 'malformed_response');\n            }",
-    "try {\n                state = captureResponse(state);\n            }\n            catch (cause) {\n                throw cause;\n            }",
-    unit, copiedShapeCases(['proxy']), false, 'packages/sdk/internal/run-observation.mjs'],
-  ['a Local Effect reply bypasses native shape-loss admission',
-    "if (!(operation === 'wait' ? validRunWaitContract(state, body.since)\n                    : validRunState(state)))\n                    throw rejectedRunObservation(ref, operation, problem);",
-    '', unit, copiedShapeCases(['date', 'control-date', 'action-date']), false,
-    'packages/sdk/internal/run-observation.mjs'],
 ];
 
 const accepted = (file: string, expected: readonly MutationCase[]) => {

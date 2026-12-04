@@ -1,0 +1,9 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/run_publication" @publication,
+}
+
+import {
+  "moonbitlang/core/async",
+} for "test"

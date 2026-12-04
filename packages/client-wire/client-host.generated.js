@@ -22339,17 +22339,6 @@ const responseRules = {
     }
 };
 const requestRules = {
-    "run_wait": {
-        "schema": "run_state",
-        "revisionField": "revision",
-        "stableStatuses": [
-            "waiting_checkpoint",
-            "needs_reconciliation",
-            "succeeded",
-            "failed",
-            "cancelled"
-        ]
-    },
     "held": {
         "schemas": [
             "held"
@@ -22486,9 +22475,6 @@ export function validOwnerCursorShape(value) {
 export function validOwnerObservationsShape(value) {
     return valid(value, schemas["owner_observations"]);
 }
-export function validRunStateShape(value) {
-    return valid(value, schemas.run_state);
-}
 export function validCheckOutcomeShape(value) {
     return valid(value, schemas.check_outcome) && wireObject(value) &&
         value.outcome_schema_cid === checkOutcomeSchemaCid;
@@ -22507,13 +22493,6 @@ export function validProfileContract(value, selected) {
 export function validAdmissionContract(value, selected) {
     return validConnectionShape(selected) && validAdmissionShape(value) &&
         matchesConnection(value, selected, responseRules.admission);
-}
-export function validRunWaitContract(value, since) {
-    const rule = requestRules.run_wait;
-    return valid(value, schemas[rule.schema]) && wireObject(value) &&
-        (since === null || valid(since, schemas[rule.schema].properties[rule.revisionField])) &&
-        rule.stableStatuses.includes(value.status) &&
-        (since === null || value[rule.revisionField] > since);
 }
 function matchesRequest(value, expected, rule) {
     const field = rule.matchRequest;

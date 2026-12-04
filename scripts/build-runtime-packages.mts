@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {linkedSdkSource, sdkRuntimePackage} from './build-sdk-package.mjs';
 import {occurrences, repositoryOccurrences, violations} from './check-owned-contract-versions.mjs';
 import {assertGeneratedOwnedContracts} from './generated-owned-contracts.mjs';
 import {runtimePackageInputs} from './runtime-package-inputs.mjs';
@@ -116,16 +117,20 @@ for (const name of requested) {
 const selected = new Set(requested.length ? requested : Object.keys(packages));
 const entries = [...selected].map(name => packages[name]);
 await checkInterfaces(root, {manifests: [...selected].map(name => `packages/${name}/package.json`)});
-execFileSync('moon', ['build', '--target', 'js', '--release',
+const linksSdk = selected.has('sdk');
+const buildOutput = execFileSync('moon', ['build', '--target', 'js', '--release',
   ...(jobs === undefined ? [] : ['-j', String(jobs)]),
+  ...(linksSdk ? ['--output-json'] : []),
   ...new Set(entries.flatMap(item => item.sources.map(path => `src/${path}`)))],
-{cwd: root, stdio: 'inherit'});
+{cwd: root, encoding: 'utf8', stdio: linksSdk ? ['ignore', 'pipe', 'inherit'] : 'inherit'});
+const sdkSource = linksSdk ? linkedSdkSource(buildOutput) : undefined;
 for (const item of entries) {
-  execFileSync(process.execPath, [`scripts/${item.script}.mjs`, ...(item.args ?? [])],
+  const linked = item.script === sdkRuntimePackage.script ? sdkSource : undefined;
+  execFileSync(process.execPath, [`scripts/${item.script}.mjs`, ...(linked ? ['--stage', linked] : item.args ?? [])],
     {cwd: root, stdio: 'inherit'});
   // Tracked wrapper copies still have to match their source; preparation must
   // not repair them silently and hide a source/wrapper mismatch from CI.
-  execFileSync(process.execPath, [`scripts/${item.script}.mjs`, '--check'],
+  execFileSync(process.execPath, [`scripts/${item.script}.mjs`, '--check', ...(linked ? [linked] : [])],
     {cwd: root, stdio: 'inherit'});
 }
 const generated = entries.flatMap(item => item.files.flatMap(path =>

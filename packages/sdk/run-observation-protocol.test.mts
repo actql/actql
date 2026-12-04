@@ -6,7 +6,6 @@ import {isDeepStrictEqual} from 'node:util';
 import * as sdk from './index.mjs';
 import {connectInProcess} from './host-port.mjs';
 import {ClientError, explainRunObservationFailure, explainEffectUncertainty} from './index.mjs';
-import {validRunState} from '../client-wire/index.mjs';
 import type {ClientHostOperation} from '@actql/client-wire';
 
 type Counts = Record<string, number>;
@@ -169,7 +168,6 @@ for (const operation of runOperations) {
     test(`${operation}: later Host getter values cannot replace captured ${name}`, async t => {
       const original = unresolved();
       const changed = structuredClone(original); alter(changed);
-      assert.equal(validRunState(changed), true, 'Replacement retains the known wire shape');
       const reads: Counts = {}, reply = {};
       for (const key of Object.keys(original) as (keyof RunReply)[]) Object.defineProperty(reply, key, {
         enumerable: true, get() {

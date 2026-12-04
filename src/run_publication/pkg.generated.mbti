@@ -10,6 +10,7 @@ import {
   "actql/actql/value_admission",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -430,6 +431,8 @@ pub fn decode_committed_publication_head(Bytes, CommittedPublicationLimits) -> R
 pub fn decode_committed_result_record(Bytes, CommittedPublicationLimits) -> Result[CommittedResultRecord, CommittedPublicationIssue]
 
 pub fn decode_private_evidence_envelope(Bytes) -> Bytes?
+
+pub fn decode_run_state_wire(@json.Json) -> Result[RunStateWire, RunStateWireIssue]
 
 pub fn delivery_attempt_lookup_matches_evidence(PublicationContract, PublicationContract, PublicationContract, DeliveryAttemptLookupScope, String, String, String) -> Result[Bool, DeliveryIssuanceIssue]
 
@@ -1903,6 +1906,10 @@ pub(all) enum ContentSerializationIssue {
 
 type ContentSerializationProfile
 
+#derive(Eq)
+pub(all) struct ControlRevision(Int64)
+pub impl Compare for ControlRevision
+
 pub(all) enum DeliveryAttemptClaim[Contract] {
   NewAttempt(DeliveryAttemptOriginal[Contract], Contract?)
   RetainedAttempt(DeliveryAttemptOriginal[Contract])
@@ -3199,6 +3206,9 @@ pub(all) enum RunEvidenceValueIssue {
   RunEvidenceContract(PublicationContractIssue)
 }
 
+#derive(Eq)
+pub(all) struct RunId(String)
+
 #derive(Eq, @debug.Debug)
 pub(all) enum RunLocalResultEvidenceIssue {
   ForeignRun
@@ -3228,6 +3238,12 @@ pub(all) enum RunOutcomeStatus {
   Succeeded
   Failed
   Cancelled
+}
+
+#derive(Eq)
+pub(all) enum RunPhysicalStop {
+  Unknown
+  Confirmed
 }
 
 #derive(Eq, @debug.Debug)
@@ -3283,6 +3299,17 @@ pub(all) enum RunReceiptIssuanceIssue {
   ReceiptIssuanceChain(RunPublicationChainIssue)
 }
 
+#derive(Eq)
+pub(all) struct RunRevision(Int64)
+pub impl Compare for RunRevision
+
+#derive(Eq)
+pub(all) struct RunStateControl {
+  revision : ControlRevision
+  cancellation_requested : Bool
+  physical_stop : RunPhysicalStop
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum RunStateIssue {
   InvalidResultName(String)
@@ -3319,6 +3346,28 @@ pub(all) enum RunStateObservationIssue {
   RevisionExhausted
   InvalidPriorObservation
   ObservationEncoding
+}
+
+pub(all) struct RunStateOrder {
+  id : RunId
+  revision : RunRevision
+  control : RunStateControl?
+}
+
+pub struct RunStateWire {
+  value : @canonical_json.CanonicalValue
+  order : RunStateOrder
+  status : RunOutcomeStatus
+  status_text : String
+}
+pub fn RunStateWire::order(Self) -> RunStateOrder
+pub fn RunStateWire::wait_ready(Self, Int64?, RunWaitUntil) -> Result[Bool, RunWaitIssue]
+
+#derive(Eq)
+pub(all) enum RunStateWireIssue {
+  MalformedRunState
+  RunStateContractMismatch
+  UnknownRunState
 }
 
 #derive(Eq, @debug.Debug)

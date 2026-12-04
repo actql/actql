@@ -3,7 +3,8 @@
 import {boundedHostJson, controlValue} from './transport-response.mjs';
 import {validConnectionStringCredential} from '../connection-string.mjs';
 import {connectionFailure} from './connection-options.mjs';
-import {ClientError, fail, ownedClientFailure, readRefusalCodes} from './errors.mjs';
+import {ClientError, fail, ownedClientFailure, readRefusalCodes, requestCancellationCause} from './errors.mjs';
+import {captureResponse} from './data.mjs';
 import {retainCancellationExplanation} from './run-observation.mjs';
 import {submissionNotSent, submissionUnknown} from './submission-observation.mjs';
 import {captureSourcePreparation, sourcePreparationPort} from './private-source-preparation.mjs';
@@ -12,6 +13,7 @@ import type {ClientHostOperation} from '@actql/client-wire';
 import type {InProcessHostPort, InProcessHostRequest} from '../host-port.mjs';
 import type {LifecyclePort} from './client-lifecycle.mjs';
 import type {SelectedConnection} from './connection-options.mjs';
+import type {RunObservationTransport} from './client-observation.generated.mjs';
 
 type CancellationContext = NonNullable<Parameters<typeof retainCancellationExplanation>[1]>;
 type Selected = SelectedConnection & {redactCredentialErrors?: boolean};
@@ -185,7 +187,23 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
       throw cause;
     }
   };
-  return {exchange, responseValue,
+  const observeRun: RunObservationTransport = async (operation, body, signal, complete) => {
+    let response;
+    try { response = await exchange(operation, body, signal); }
+    catch (cause) {
+      let failure;
+      try { failure = requestCancellationCause(cause); }
+      catch { failure = new ClientError('ClientTransportUnknown'); }
+      return complete.refused(failure.code, failure);
+    }
+    if (response instanceof Response) {
+      try { return complete.received(await boundedHostJson(response)); }
+      catch { return complete.unreadable(); }
+    }
+    try { return complete.received(captureResponse(response)); }
+    catch { return complete.uncapturable(); }
+  };
+  return {exchange, responseValue, observeRun,
     ...(sourcePreparation === undefined ? {} : {sourcePreparation}), typedRows: port !== undefined,
     wasSubmissionDispatched: (context: object) => dispatchedSubmissions.has(context),
     wasCancellationDispatched: (context: CancellationContext) => dispatchedCancellations.has(context)};

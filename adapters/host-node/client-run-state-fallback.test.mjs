@@ -12,7 +12,6 @@ import {installRunStateAuthority, installRunStateService} from
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {installNodeClientRunStateObservation, observeClientRunState} from
   './client-run-state.mjs';
-import {validRunState} from '../../packages/client-wire/index.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {openInstalledClientHostFixture} from './fixtures/installed-client-host.fixture.mjs';
@@ -86,7 +85,6 @@ async function fixture(t) {
 test('fallback uses the original durable observation across reread and reopen', async t => {
   const f = await fixture(t);
   const first = await f.observe();
-  assert.equal(validRunState(first), true);
   assert.equal(first.status, 'succeeded');
   assert.deepEqual(await f.observe(), first);
   const original = f.journal.lookupRunDefinition(f.ref, moon, control);
@@ -106,7 +104,6 @@ async function currentInstalledState(run) {
   const before = Date.now();
   const state = await run.status();
   const after = Date.now();
-  assert.equal(validRunState(state), true);
   // The real Store samples its current clock on each read. These two fields
   // are observations, not another durable state revision or a frozen clock.
   const observed = Date.parse(state.result_availability.answer.observed_at);
@@ -150,7 +147,6 @@ for (const transport of ['HTTP', 'in-process']) {
     const ref = run.ref;
     assert.equal((await run.wait()).status, 'succeeded');
     const first = await currentInstalledState(run);
-    assert.equal(validRunState(first), true);
     assert.equal(first.status, 'succeeded');
     sameInstalledState(await currentInstalledState(run), first);
     assert.equal(physicalStarts, 1);
@@ -191,7 +187,6 @@ test('fallback reobserves a genuinely stale original frame but preserves current
     }
   });
   const state = await f.observe();
-  assert.equal(validRunState(state), true);
   assert.equal(f.inspections(), 2);
   assert.equal(state.control.cancellation_requested, true);
   f.beforeManifest(() => f.setAllowed(false));
@@ -240,7 +235,6 @@ test('fallback propagates uncertain observation COMMIT without retrying or issui
     assert.equal(f.inspections(), 1);
   } finally { injected.mock.restore(); }
   const saved = await f.observe();
-  assert.equal(validRunState(saved), true);
   assert.deepEqual(await f.observe(), saved);
   f.scratch.passed();
 });

@@ -1,0 +1,74 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/client_sdk"
+
+import {
+  "actql/actql/run_publication",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn make_wait_request(RunReference, @json.Json, @json.Json) -> Result[RunObservationRequest, WaitRequestIssue]
+
+// Errors
+
+// Types and methods
+pub(all) enum ClientAbort {
+  Aborted
+  TimedOut
+}
+
+pub(all) struct ClientReply[Data] {
+  json : @json.Json
+  presentation : Data
+}
+
+pub(all) enum ClientReplyIssue[Cause] {
+  TransportFailure(ClientTransportIssue[Cause])
+  UnreadableWire
+  UncapturableData
+}
+
+pub(all) enum ClientTransportIssue[Cause] {
+  InterruptedOrUnconfirmed(Cause)
+  TransportFailed(Cause)
+}
+
+pub struct RunObservation {
+  mut latest : @run_publication.RunStateOrder?
+}
+pub fn RunObservation::new() -> Self
+pub async fn[Data, Cause] RunObservation::observe(Self, RunObservationRequest, async (RunObservationRequest) -> Result[ClientReply[Data], ClientReplyIssue[Cause]], () -> ClientAbort?) -> Result[Data, RunObservationIssue[Cause]]
+
+pub(all) enum RunObservationIssue[Cause] {
+  InvalidRunState(@run_publication.RunStateWireIssue)
+  StaleObservation
+  ReplyFailure(ClientReplyIssue[Cause])
+  WaitInterrupted(ClientAbort)
+}
+
+pub(all) enum RunObservationRequest {
+  Status(RunReference)
+  Wait(RunReference, RunWaitRequest)
+  Reconcile(RunReference)
+}
+
+pub(all) struct RunReference {
+  namespace_id : String
+  authority_scope_cid : String
+  run_definition_cid : String
+}
+
+pub struct RunWaitRequest {
+  until : String?
+  since : Double?
+}
+pub fn RunWaitRequest::since(Self) -> Double?
+pub fn RunWaitRequest::until(Self) -> String?
+
+pub(all) enum WaitRequestIssue {
+  InvalidWaitInput
+}
+
+// Type aliases
+
+// Traits

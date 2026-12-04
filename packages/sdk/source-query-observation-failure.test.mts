@@ -2,7 +2,6 @@ import {submissionEpoch, readySubmissionAttempt} from './submission-fixture.mjs'
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {inspect} from 'node:util';
-import {validRunState} from '@actql/client-wire';
 import * as sdk from './index.mjs';
 import {connectInProcess, type InProcessHostPort} from './host-port.mjs';
 
@@ -101,9 +100,7 @@ test('short query valid failed state retains input without claiming failed obser
   // This authored Host reply represents its original revision1 observation;
   // the SDK must neither infer a missing revision nor accept a malformed reply.
   const failed = {...running, status: 'failed', revision: 1};
-  assert.equal(validRunState(failed), true);
   const {revision, ...missingRevision} = failed;
-  assert.equal(validRunState(missingRevision), false);
   const f = await fixture(t, () => failed);
   let error: unknown;
   try {await f.client.sql('SELECT 1 AS id', undefined, {submissionRef: f.client.newSubmission({nonce: 'failed-query'})});}
@@ -152,7 +149,6 @@ test('short query exposes original public memory and runtime-work diagnostics th
     const message = `Budget exceeded: phase=local_managed_advance; dimension=${dimension}; requested_delta=${demand}; remaining=7; policy=100; unit=${unit}; setting=${setting}. ${explanation}`;
     const failed = {...running, status: 'failed', revision: 1,
       terminal_error: {code: 'ACTQL_E_UNPUBLISHED_RUN', message}};
-    assert.equal(validRunState(failed), true);
     const f = await fixture(t, () => failed);
     let error: unknown;
     try {await f.client.sql('SELECT 1 AS id', undefined,

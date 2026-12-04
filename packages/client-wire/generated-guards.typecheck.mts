@@ -2,7 +2,7 @@
 // a current authorization, nominal receipt or physical cleanup acknowledgement.
 import {clientHostOperations, clientHostRequestKeys, validClientRequestOptionalFields,
   validRunRefShape, validSubmissionRefShape, validOwnerObservationsShape,
-  validProfileContract, validAdmissionContract, validRunWaitContract,
+  validProfileContract, validAdmissionContract,
   validHeldContract, validRequestLookupContract, validCheckOutcomeContract} from './client-host.generated.js';
 import type {WireRunRefShape, WireSubmissionRefShape, WireOwnerObservationsShape,
   WireConnectionShape, WireProfileShape, WireAdmissionShape, WireRunStateShape,
@@ -25,7 +25,6 @@ if (validSubmissionRefShape(input)) {const value: WireSubmissionRefShape = input
 if (validOwnerObservationsShape(input)) {const value: WireOwnerObservationsShape = input; void value;}
 if (validProfileContract(input, connection)) {const value: WireProfileShape = input; void value;}
 if (validAdmissionContract(input, connection)) {const value: WireAdmissionShape = input; void value;}
-if (validRunWaitContract(input, null)) {const value: WireRunStateShape = input; void value;}
 if (validHeldContract(input, 'request')) {const value: WireHeldShape = input; void value;}
 if (validRequestLookupContract(input, 'request')) {
   const value: WireLookupFoundShape | WireLookupNotFoundShape | WireLookupUnknownShape | WireHeldShape = input;

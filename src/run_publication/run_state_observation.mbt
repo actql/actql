@@ -2,7 +2,7 @@
 /// A bounded observation projection of the existing Run owner, not a Run,
 /// permission, cancellation acknowledgement or physical-stop certificate.
 struct RunStateObservation {
-  value : @json.CanonicalValue
+  state : RunStateWire
   key : String
   max_bytes : Int32
   max_nodes : Int32
@@ -140,20 +140,13 @@ pub fn prepare_run_state_observation(
     let complete = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
     @json.emit_value(candidate, complete)
     ignore(@encode.finish_measurement_usage(complete))
-    if !validate_generated_protocol_shape(
-        "run_state", candidate, true, max_bytes, max_nodes, max_depth,
-      ) {
+    guard admit_run_state_wire(candidate, max_bytes, max_nodes, max_depth)
+      is Some(state) else {
       return Err(InvalidObservation)
     }
     let key = @encode.writer(max_bytes, max_nodes, max_depth)
     emit_run_state_observation_key(key, candidate)
-    Ok({
-      value: candidate,
-      key: @encode.finish(key),
-      max_bytes,
-      max_nodes,
-      max_depth,
-    })
+    Ok({ state, key: @encode.finish(key), max_bytes, max_nodes, max_depth, })
   } catch {
     _ => Err(ObservationEncoding)
   }
@@ -209,7 +202,7 @@ pub fn RunStateObservation::wire(
   }
   try {
     let writer = @encode.writer(self.max_bytes, self.max_nodes, self.max_depth)
-    emit_run_state_revision(writer, self.value, revision)
+    emit_run_state_revision(writer, self.state.value, revision)
     Ok(@encode.finish(writer))
   } catch {
     _ => Err(ObservationEncoding)
