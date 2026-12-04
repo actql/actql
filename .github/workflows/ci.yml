@@ -590,6 +590,9 @@ jobs:
           node scripts/local-checks.mjs test node --timeout-seconds 300 --
           --test-name-pattern '^Reader custody callbacks preserve'
           scripts/test-native-core.test.mjs
+      - name: Prepare SDK runtime for Core JS host fixtures
+        if: ${{ matrix.target == 'js' }}
+        run: node scripts/build-sdk-package.mjs --prepare
       # Portable tests use the runner CPU count. Native serializes the large
       # generated C compilations to limit concurrent compiler memory pressure.
       - name: Test common core
@@ -1762,13 +1765,17 @@ jobs:
         with:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
-      - name: Test distribution test-packed-read-opening
+      - name: Prepare SDK runtime for packed fixture sources
+        id: packed-sdk-source
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        run: node scripts/build-sdk-package.mjs --prepare
+      - name: Test distribution test-packed-read-opening
+        if: ${{ !cancelled() && steps.packed-sdk-source.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/test-packed-read-opening.mjs
       - name: Test distribution test-packed-local-without-duckdb
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.packed-sdk-source.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/test-packed-local-without-duckdb.mjs

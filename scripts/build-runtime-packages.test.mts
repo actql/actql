@@ -20,7 +20,7 @@ type WorkflowStep = {name?: string; id?: string; run?: string; if?: string; 'con
 type Workflow = {jobs: {host: {steps: WorkflowStep[]}}};
 type PackageManifest = {scripts: Record<string, string>; files: string[]; exports: Record<string, unknown>};
 type FixturePackage = {builder: string; args: string[]; sources: string[]; destination: string; stale: string};
-type Call = {command?: string; args?: string[]; cwd?: string; stdio?: string; root?: string;
+type Call = {command?: string; args?: string[]; cwd?: string; stdio?: string | string[]; root?: string;
   manifests?: string[]; fixtureInterfacesAdmitted?: boolean; originalInterfaceRefusal?: boolean;
   done?: boolean; normalCli?: boolean};
 type RunOptions = {fail?: string; stalePayload?: string; wrapper?: string; version?: string;
@@ -28,6 +28,7 @@ type RunOptions = {fail?: string; stalePayload?: string; wrapper?: string; versi
   missingInterfaceOwner?: boolean; jobs?: number; commandEntry?: boolean; temporaryParent?: string};
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const workspaceSdkSource = '_build/linked-workspace/js/release/build/actql/actql/client_sdk/export/export.js';
 
 test('metadata child regressions use the existing prepared Site gate with a bounded nonzero named selection', () => {
   const pkg = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as PackageManifest);
@@ -206,7 +207,8 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   for (const [name, item] of Object.entries(packages)) {
     for (const source of item.sources) {
       if (source === 'connectors_workers_bridge') continue;
-      put(directory, `_build/js/release/build/${source}/${source.split('/').at(-1)}.js`,
+      const path = name === 'sdk' ? workspaceSdkSource : `_build/js/release/build/${source}/${source.split('/').at(-1)}.js`;
+      put(directory, path,
         `export function payload() { return ${JSON.stringify(version === name
           ? 'actql-fixture/' + ['0', '2'].join('.') : `fixture-${source}`)}; }\n`);
     }
@@ -254,7 +256,11 @@ childProcess.execFileSync = (command, args, options) => {
   if (command === 'git') return original(command, args, options);
   record({command: command === process.execPath ? 'node' : command, args,
     cwd: options.cwd, stdio: options.stdio});
-  if (command === 'moon') return Buffer.alloc(0);
+  if (command === 'moon') {
+    if (!args.includes('--output-json')) return '';
+    return JSON.stringify({$message_type: 'artifact', package: 'actql/actql/client_sdk/export',
+      target_backend: 'js', path: options.cwd + ${JSON.stringify(workspaceSdkSource)}});
+  }
   if (command === 'python3' && ${JSON.stringify(missingInterfaceOwner)}) return original(command, args, options);
   if (command !== process.execPath) throw new Error('Unexpected subprocess');
   if (args[0] === ${JSON.stringify(fail ? `scripts/${packages[fail].builder}.mjs` : null)} &&
@@ -300,14 +306,18 @@ record({done: true});
 }
 
 function expectedCalls(names: readonly string[], directory: string): Call[] {
+  const sdkSource = join(directory, workspaceSdkSource);
+  const linksSdk = names.includes('sdk');
   return [{command: 'fixture-interface-admission', root: directory + '/',
     manifests: names.map(name => `packages/${name}/package.json`)},
   {fixtureInterfacesAdmitted: true},
   {command: 'moon', args: ['build', '--target', 'js', '--release',
+    ...(linksSdk ? ['--output-json'] : []),
     ...new Set(names.flatMap(name => packages[name].sources.map(source => `src/${source}`)))],
-  cwd: directory + '/', stdio: 'inherit'}, ...names.flatMap(name => {
+  cwd: directory + '/', stdio: linksSdk ? ['ignore', 'pipe', 'inherit'] : 'inherit'}, ...names.flatMap(name => {
     const item = packages[name];
-    return [item.args, ['--check']].map(args => ({command: 'node',
+    const commands = name === 'sdk' ? [['--stage', sdkSource], ['--check', sdkSource]] : [item.args, ['--check']];
+    return commands.map(args => ({command: 'node',
       args: [`scripts/${item.builder}.mjs`, ...args], cwd: directory + '/', stdio: 'inherit'}));
   }), {done: true}];
 }
