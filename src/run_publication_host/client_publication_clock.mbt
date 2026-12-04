@@ -12,6 +12,38 @@ pub(all) enum ClientPublicationClockChange {
 }
 
 ///|
+priv enum ClientPublicationClockObservation {
+  ClockBodyMalformed
+  ClockTimeRegressed
+  ClockPermitted(String?)
+}
+
+///|
+fn observe_client_publication_clock(
+  prior : Bytes?,
+  observed_at : String,
+) -> ClientPublicationClockObservation {
+  let earlier = match prior {
+    Some(body) =>
+      Some(@utf8.decode(body) catch { _ => return ClockBodyMalformed })
+    None => None
+  }
+  if @publication.trusted_clock_not_before(earlier, observed_at) {
+    ClockPermitted(earlier)
+  } else {
+    ClockTimeRegressed
+  }
+}
+
+///|
+pub fn client_publication_clock_not_before(
+  prior : Bytes?,
+  observed_at : String,
+) -> Bool {
+  observe_client_publication_clock(prior, observed_at) is ClockPermitted(_)
+}
+
+///|
 pub fn admit_client_publication_clock_sample(
   observed_at : String,
 ) -> ClientPublicationClockSample? {
@@ -29,12 +61,12 @@ pub fn ClientPublicationClockSample::change(
   prior : (Int64, Bytes)?,
 ) -> ClientPublicationClockChange {
   if prior is Some((_, body)) {
-    let earlier = @utf8.decode(body) catch { _ => return MalformedClock }
-    if !@publication.trusted_clock_not_before(Some(earlier), self.observed_at) {
-      return ClockRegression
-    }
-    if self.observed_at == earlier {
-      return RetainClock
+    match observe_client_publication_clock(Some(body), self.observed_at) {
+      ClockBodyMalformed => return MalformedClock
+      ClockTimeRegressed => return ClockRegression
+      ClockPermitted(Some(earlier)) if self.observed_at == earlier =>
+        return RetainClock
+      ClockPermitted(_) => ()
     }
   }
   WriteClock({

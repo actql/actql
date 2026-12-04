@@ -172,7 +172,6 @@ pub fn client_observe_node_values_run_availability(
   max_results : Int32,
   read : ClientNodePublicationRead,
   fund_policy : (FixedArray[Double]) -> Bool,
-  trusted_clock : (Bytes?) -> Bool,
   generation_current : (String, String, FixedArray[Double]) -> Bool,
   current : () -> Bool,
 ) -> Result[
@@ -212,8 +211,11 @@ pub fn client_observe_node_values_run_availability(
     },
     key => {
       match read.point("trusted_clock", key, 64L) {
-        Ok(Some(row)) => trusted_clock(Some(row.body))
-        Ok(None) => trusted_clock(None)
+        Ok(row) =>
+          @publication_host.client_publication_clock_not_before(
+            row.map(value => value.body),
+            at,
+          )
         Err(_) => false
       }
     },

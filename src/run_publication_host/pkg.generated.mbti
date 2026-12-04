@@ -1740,6 +1740,8 @@ pub fn client_project_profile_matches(ClientProjectProfileSelection, ClientProje
 
 pub fn client_protocol_metadata_construction_bytes(Int32, Int64, extra_controls? : Int64, copies? : Int32) -> (Int64, Int64)?
 
+pub fn client_publication_clock_not_before(Bytes?, String) -> Bool
+
 pub fn client_publication_plan_fact_bindings(ClientPublicationPlanFacts) -> Array[String]
 
 pub fn client_publication_plan_fact_entries(ClientPublicationPlanFacts) -> Array[String]

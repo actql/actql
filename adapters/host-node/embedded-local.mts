@@ -3668,8 +3668,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 const value = checked(moon.clientObserveNodeValuesRunAvailability(saved, owner, view,
                   at, maxResults, read,
                   (words: readonly number[]) => constructionWords(words[2], words[3]),
-                  (body?: Uint8Array) => control.trustedClockNotBefore(
-                    body === undefined ? undefined : new TextDecoder('utf-8', {fatal: true}).decode(body), at),
                   (directory: string, name: string, words: readonly number[]) => {
                     if (words.length !== 10 || current() !== true) return false;
                     const child = local.publisher.preparePayloadReader(() => {
