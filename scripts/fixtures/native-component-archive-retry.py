@@ -24,6 +24,7 @@ class DownloadControls(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.output = self.root / 'runner/native-cli-linux-local/inputs'
+        self.cache = self.root / 'runner/actql-linux-component-archives'
         self.originals = [dict(url=url, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
                           for url, raw in zip(URLS, PAYLOADS)]
         base = self.root / 'packages/python-local-runtime/native'
@@ -63,12 +64,35 @@ class DownloadControls(unittest.TestCase):
         for name, raw in zip(('sqlite.zip', 'libssl-dev.deb', 'libssl3t64.deb'), PAYLOADS):
             self.assertEqual((self.output / name).read_bytes(), raw)
 
+    def seed_cache(self, archives):
+        self.cache.mkdir(parents=True)
+        for name, raw in archives.items():
+            (self.cache / name).write_bytes(raw)
+
     def test_success_keeps_same_three_urls_pins_and_exclusive_outputs(self):
         self.run_command(self.response)
         self.assert_originals()
+        self.assertEqual({path.name: path.read_bytes() for path in self.cache.iterdir()},
+                         {path.name: path.read_bytes() for path in self.output.iterdir()})
         self.assertEqual([call.args[0].full_url for call in self.opened.call_args_list], URLS)
         self.assertTrue(all(0 < call.kwargs['timeout'] <= 60 for call in self.opened.call_args_list))
         self.slept.assert_not_called()
+
+    def test_complete_cache_is_reverified_and_skips_requests(self):
+        self.seed_cache(dict(zip(('sqlite.zip', 'libssl-dev.deb', 'libssl3t64.deb'), PAYLOADS)))
+        self.run_command(self.response)
+        self.assert_originals()
+        self.opened.assert_not_called()
+
+    def test_damaged_cache_fetches_only_invalid_archives_and_retains_originals(self):
+        self.seed_cache({'sqlite.zip': PAYLOADS[0],
+                         'libssl-dev.deb': b'?' * len(PAYLOADS[1]),
+                         'libssl3t64.deb': PAYLOADS[2][:-1]})
+        self.run_command(self.response)
+        self.assertEqual([call.args[0].full_url for call in self.opened.call_args_list], URLS[1:])
+        self.assert_originals()
+        self.assertEqual({path.name: path.read_bytes() for path in self.cache.iterdir()},
+                         {path.name: path.read_bytes() for path in self.output.iterdir()})
 
     def test_wrapped_tls_reset_retries_only_same_original_get(self):
         failure = urllib.error.URLError(ConnectionResetError(104, 'reset during TLS handshake'))
@@ -219,8 +243,8 @@ class DownloadControls(unittest.TestCase):
 
 
 suite = unittest.defaultTestLoader.loadTestsFromTestCase(DownloadControls)
-assert suite.countTestCases() == 13
+assert suite.countTestCases() == 15
 result = unittest.TextTestRunner(verbosity=2).run(suite)
-if not result.wasSuccessful() or result.testsRun != 13 or result.skipped:
+if not result.wasSuccessful() or result.testsRun != 15 or result.skipped:
     raise SystemExit(1)
-print('Pinned component archive controls: 13/13')
+print('Pinned component archive controls: 15/15')

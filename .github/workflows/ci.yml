@@ -2233,13 +2233,23 @@ jobs:
         run: bash scripts/ci-install-linux-clang.sh
       - name: Install existing component producer Python dependencies
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
+      - name: Restore pinned Linux component archives
+        id: original-archive-cache
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ${{ runner.temp }}/actql-linux-component-archives/sqlite.zip
+            ${{ runner.temp }}/actql-linux-component-archives/libssl-dev.deb
+            ${{ runner.temp }}/actql-linux-component-archives/libssl3t64.deb
+          key: native-linux-component-archives-v1-${{ runner.arch }}-${{ hashFiles('packages/python-local-runtime/native/sqlite-component/source.json', 'packages/python-local-runtime/native/crypto-component/source.json') }}
       - name: Retain exact official component archives
+        id: original-archives
         run: |
           python3 - <<'PY'
           import hashlib, json, os, pathlib, time, urllib.error, urllib.request
-          def retain_original(original, destination):
+          def download_original(original, name):
               # Retry the same immutable GET within its original input budget.
-              assert 0 < original['bytes'] <= 5 * 1024 * 1024
               request = urllib.request.Request(original['url'], headers={
                   'User-Agent': 'ActQL-component-input/0.1 (+https://github.com/actql/actql)',
               })
@@ -2253,31 +2263,64 @@ jobs:
                       raise TimeoutError('Original component download budget exhausted')
                   try:
                       with urllib.request.urlopen(request, timeout=remaining) as response:
-                          data = response.read(original['bytes'] + 1)
-                      break
+                          return response.read(original['bytes'] + 1)
                   except (urllib.error.URLError, ConnectionResetError, TimeoutError) as error:
                       http_error = isinstance(error, urllib.error.HTTPError)
                       reason = error.reason if isinstance(error, urllib.error.URLError) else error
                       transient = error.code in (502, 503) if http_error else isinstance(reason, (ConnectionResetError, TimeoutError))
                       delay = attempt + 1
                       if not transient or attempt == 2 or delay >= deadline - time.monotonic():
-                          error.add_note(f"Original component archive: {destination.name} ({original['url']})")
+                          error.add_note(f"Original component archive: {name} ({original['url']})")
                           raise
                       if http_error:
                           error.close()
                       last_failure = error
                       time.sleep(delay)
-              assert len(data) == original['bytes'] and hashlib.sha256(data).hexdigest() == original['sha256']
+
+          def matches(data, original):
+              return len(data) == original['bytes'] and hashlib.sha256(data).hexdigest() == original['sha256']
+
+          def retain_original(original, destination, cached):
+              if not 0 < original['bytes'] <= 5 * 1024 * 1024:
+                  raise AssertionError(f"Invalid size for {destination.name}")
+              data = b''
+              if cached.is_file() and not cached.is_symlink():
+                  with cached.open('rb') as archive:
+                      data = archive.read(original['bytes'] + 1)
+              cache_match = matches(data, original)
+              if not cache_match:
+                  data = download_original(original, destination.name)
+                  if not matches(data, original):
+                      raise AssertionError(f"Original component archive mismatch: {destination.name}")
               with destination.open('xb') as output:
                   output.write(data)
-          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'native-cli-linux-local'
-          inputs = root / 'inputs'
+              if not cache_match:
+                  incoming = cached.with_suffix(cached.suffix + '.incoming')
+                  with incoming.open('xb') as archive:
+                      archive.write(data)
+                  incoming.replace(cached)
+              print(f"Verified {destination.name} ({'cache' if cache_match else 'upstream'})")
+
+          runner_temp = pathlib.Path(os.environ['RUNNER_TEMP'])
+          inputs = runner_temp / 'native-cli-linux-local' / 'inputs'
+          cache = runner_temp / 'actql-linux-component-archives'
           inputs.mkdir(parents=True, exist_ok=False)
+          cache.mkdir(exist_ok=True)
           sqlite = json.loads(pathlib.Path('packages/python-local-runtime/native/sqlite-component/source.json').read_text())['upstream']
           crypto = json.loads(pathlib.Path('packages/python-local-runtime/native/crypto-component/source.json').read_text())['source_targets']['x86_64-unknown-linux-gnu']
           for name, original in [('sqlite.zip', sqlite), ('libssl-dev.deb', crypto['package']), ('libssl3t64.deb', crypto['license']['package'])]:
-              retain_original(original, inputs / name)
+              retain_original(original, inputs / name, cache / name)
           PY
+      - name: Save verified Linux component archives from main
+        if: ${{ github.ref == 'refs/heads/main' && steps.original-archives.outcome == 'success' && steps.original-archive-cache.outcome == 'success' && steps.original-archive-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ${{ runner.temp }}/actql-linux-component-archives/sqlite.zip
+            ${{ runner.temp }}/actql-linux-component-archives/libssl-dev.deb
+            ${{ runner.temp }}/actql-linux-component-archives/libssl3t64.deb
+          key: ${{ steps.original-archive-cache.outputs.cache-primary-key }}
       - name: Prepare the verified Local HTTPS member
         timeout-minutes: 25
         env:
