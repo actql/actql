@@ -134,6 +134,87 @@ for (const applied of [false, true]) {
   });
 }
 
+for (const applied of [false, true]) {
+  test(`ordinary Local preserves the original START when a COMMIT reply is lost ${applied ? 'after' : 'before'} execution`, async t => {
+    const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-delivery-start-reply-'));
+    const prepare = DatabaseSync.prototype.prepare;
+    const execute = DatabaseSync.prototype.exec;
+    const runStatement = StatementSync.prototype.run;
+    const inserts = new WeakMap();
+    const starts = new WeakSet();
+    let client, startWrites = 0, lostReplies = 0;
+    t.after(async () => {
+      try { await client?.close(); }
+      finally { await rm(stateDir, {recursive: true, force: true}); }
+    });
+    t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
+      const statement = Reflect.apply(prepare, this, [sql]);
+      if (sql === localSqliteFormat.insertRecord) inserts.set(statement, this);
+      return statement;
+    });
+    t.mock.method(StatementSync.prototype, 'run', function (...args) {
+      const result = Reflect.apply(runStatement, this, args);
+      const database = (args[0]?.['?1'] ?? args[0]) === 'delivery_attempt' ? inserts.get(this) : undefined;
+      if (database !== undefined && Number(result.changes) === 1) {
+        startWrites++;
+        starts.add(database);
+      }
+      return result;
+    });
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      if (sql !== 'COMMIT' || !starts.delete(this) || lostReplies !== 0) {
+        return Reflect.apply(execute, this, [sql]);
+      }
+      if (applied) Reflect.apply(execute, this, [sql]);
+      lostReplies++;
+      throw new Error('test lost the original delivery START COMMIT reply');
+    });
+
+    client = await open({stateDir});
+    const run = await client.start(program(9));
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    const reader = run.result('answer').rows();
+    const rows = [];
+    await assert.rejects(async () => {
+      for await (const row of reader) rows.push(row);
+    }, {attemptId: reader.attemptId, rowsYielded: 0});
+    assert.deepEqual(rows, []);
+    assert.equal(reader.state(), 'open_unknown');
+    assert.equal(reader.rowsYielded(), 0);
+    await assert.rejects(Array.fromAsync(reader), {code: 'ReadAttemptAlreadyStarted'});
+    assert.deepEqual({startWrites, lostReplies}, {startWrites: 1, lostReplies: 1});
+
+    const publication = new DatabaseSync(join(stateDir, 'results', '.actql-publication.sqlite3'), {readOnly: true});
+    try {
+      const names = publication.prepare(`SELECT namespace, revision FROM actql_records
+        WHERE namespace IN ('client_local_read_evidence', 'delivery_attempt', 'delivery_record_head',
+          'result_read_grant_usage') ORDER BY namespace`).all();
+      assert.deepEqual(names.map(row => [row.namespace, row.revision]), applied ? [
+        ['client_local_read_evidence', 0],
+        ['delivery_attempt', 0],
+        ['delivery_record_head', 0],
+        ['result_read_grant_usage', 0],
+      ] : []);
+    } finally {
+      publication.close();
+    }
+    await client.close();
+    client = await open({stateDir});
+    const retained = await client.attach(run.ref);
+    const observed = await retained.result('answer').deliveryAttempt(reader.attemptId);
+    if (applied) {
+      assert.equal(observed.kind, 'found');
+      assert.equal(observed.attempt.attempt_id, reader.attemptId);
+      assert.equal(observed.record.state, 'streaming');
+      assert.equal(observed.record.sequence, 0);
+      assert.equal(observed.hostReleaseReceipt, null);
+    } else {
+      assert.deepEqual(observed, {kind: 'not_found'});
+    }
+    assertSourceRuntimeReceiptCurrent(coherence);
+  });
+}
+
 const program = n => ({version:'actql/0.1',id:'prepared-journal-failure',stages:[{id:'main',inputs:{},steps:[{as:'v',values:{schema:{x:{type:'number',nullable:false}},rows:[{x:n}]}}],results:{rows:{from:'v',fields:['x']}}}],results:{answer:{from:{stage:'main',result:'rows'}}}});
 
 // The ordinary submission owner prepares the Run before inserting its
