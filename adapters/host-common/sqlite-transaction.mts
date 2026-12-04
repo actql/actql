@@ -11,6 +11,7 @@ type StampedDatabase = TransactionDatabase & Readonly<{
 }>;
 type NodeSqliteScope = (write: boolean, stamped: boolean,
   use: (checkLoan: SqliteLoan, rawStamp: number) => undefined, rolledBack: () => void) => void;
+type SqlitePointHeader = Readonly<{key: string; revision: bigint; bodyBytes: bigint}>;
 type NodeSqliteRuntime = Readonly<{
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{
     run(write: boolean, action: () => void, observeRollback: () => void): void;
@@ -19,6 +20,10 @@ type NodeSqliteRuntime = Readonly<{
   }>;
   clientBindNodeSqliteScope(database: StampedDatabase, current: () => undefined,
     physical: () => undefined, stamped: boolean): NodeSqliteScope;
+  clientBindNodeSqlitePointHeader(database: StampedDatabase, sql: string):
+    (namespace: string, key: string) => SqlitePointHeader | undefined;
+  clientBindNodeSqlitePointBody(database: StampedDatabase, sql: string):
+    (namespace: string, key: string, revision: bigint, bodyBytes: bigint) => Uint8Array;
 }>;
 type Close = () => unknown;
 type CleanupIssue = Readonly<{owner: string; error: unknown}>;
@@ -38,6 +43,16 @@ export function bindNodeSqliteScope(database: StampedDatabase, current: () => un
   physical: () => undefined, stamped: boolean): NodeSqliteScope {
   const {clientBindNodeSqliteScope} = requireRuntime(runtimePath) as NodeSqliteRuntime;
   return clientBindNodeSqliteScope(database, current, physical, stamped);
+}
+
+export function bindNodeSqlitePointHeader(database: StampedDatabase, sql: string) {
+  const {clientBindNodeSqlitePointHeader} = requireRuntime(runtimePath) as NodeSqliteRuntime;
+  return clientBindNodeSqlitePointHeader(database, sql);
+}
+
+export function bindNodeSqlitePointBody(database: StampedDatabase, sql: string) {
+  const {clientBindNodeSqlitePointBody} = requireRuntime(runtimePath) as NodeSqliteRuntime;
+  return clientBindNodeSqlitePointBody(database, sql);
 }
 
 export function createSqliteTransaction(database: TransactionDatabase, prefix: string) {

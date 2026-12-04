@@ -24,7 +24,9 @@ fn read_node_saved_status_original(
   services : NodeStatusServices,
   rows : @node_journal.ReadRows,
   stamp : @publication_host.ClientJournalOriginalDataStamp?,
-  purpose : @publication_host.ClientStatusReadPurpose,
+  purpose : @publication_host.ClientStatusReadPurpose[
+    @publication_host.ClientJournalOriginalDataStamp,
+  ],
 ) -> @publication_host.ClientSavedStatusOriginal {
   let snapshot = services.read(rows, stamp, @node_journal.same_stamp)
   let stopped = match purpose {
@@ -143,8 +145,14 @@ fn client_visit_node_journal_write_plan(
   plan : @publication_host.ClientJournalPhysicalWritePlan,
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
   mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+  observe_conflict : () -> Unit,
 ) -> Bool {
-  plan.guards.all(exact => client_visit_node_journal_exact_row(exact, guard_row)) &&
+  if !plan.guards.all(exact => {
+      client_visit_node_journal_exact_row(exact, guard_row)
+    }) {
+    observe_conflict()
+    return false
+  }
   !plan.mutations.is_empty() &&
   plan.mutations.all(write => {
     client_visit_node_submission_mutation(

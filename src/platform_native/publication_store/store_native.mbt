@@ -2710,26 +2710,65 @@ fn load_publication_contract(
   name : String,
   identity : String,
 ) -> Result[@publication.PublicationContract, NativePublicationStoreIssue] {
-  let stored = match store.database.read("publication_contract", identity) {
-    Ok(value) => value
-    Err(issue) => return Err(Database(issue))
+  let wire = match
+    store.read_publication_wire_point(
+      @run_host.ReadPublicationContract(
+        identity,
+        store.max_record_bytes.to_int64(),
+        None,
+      ),
+    ) {
+    Ok(wire) => wire
+    Err(issue) => return Err(issue)
   }
-  let wire = @utf8.decode(stored.body) catch { _ => return Err(StateCollision) }
-  let contract = match
-    @publication.admit_publication_contract(
+  match
+    @publication.admit_stored_publication_contract(
       name,
+      identity,
       wire,
       store.max_record_bytes,
       store.max_record_bytes,
       64,
     ) {
-    Ok(value) => value
-    Err(_) => return Err(StateCollision)
+    Ok(Some(value)) => Ok(value)
+    _ => Err(StateCollision)
   }
-  if @publication.publication_contract_identity(contract) != identity {
-    return Err(StateCollision)
+}
+
+///|
+fn Store::read_publication_point(
+  self : Store,
+  target : @run_host.ClientJournalPhysicalBodyTarget,
+) -> Result[@run_host.ClientJournalPhysicalRow?, NativePublicationStoreIssue] {
+  let key = target.key
+  match
+    self.database.read_with_body_limit(
+      key.namespace_name,
+      key.key,
+      target.max_body_bytes,
+    ) {
+    Ok(row) =>
+      Ok(Some({ key: key.key, revision: row.revision, body: row.body, }))
+    Err(@sqlite.NotFound) => Ok(None)
+    Err(issue) => Err(Database(issue))
   }
-  Ok(contract)
+}
+
+///|
+fn Store::read_publication_wire_point(
+  self : Store,
+  plan : @run_host.ClientPublicationReadPlan,
+) -> Result[String, NativePublicationStoreIssue] {
+  @run_host.read_client_publication_store_wire(
+    target => self.read_publication_point(target),
+    plan,
+    StateCollision,
+  ).bind(wire => {
+    match wire {
+      Some(wire) => Ok(wire)
+      None => Err(Database(@sqlite.NotFound))
+    }
+  })
 }
 
 ///|
@@ -2804,11 +2843,17 @@ fn Store::read_result_schema_in_scope(
   if self.retiring {
     return Err(CleanupPending)
   }
-  let stored = match self.database.read("result_schema", result_schema_cid) {
-    Ok(value) => value
-    Err(issue) => return Err(Database(issue))
+  let wire = match
+    self.read_publication_wire_point(
+      @run_host.ReadPublicationSchema(
+        result_schema_cid,
+        self.max_record_bytes.to_int64(),
+        None,
+      ),
+    ) {
+    Ok(wire) => wire
+    Err(issue) => return Err(issue)
   }
-  let wire = @utf8.decode(stored.body) catch { _ => return Err(StateCollision) }
   match
     delivery_issuance(
       @publication.validate_result_schema_wire(
@@ -3319,17 +3364,7 @@ fn Store::require_publication_delivery_available(
   }
   fence.require_available(
     (key, limit) => {
-      match
-        self.database.read_with_body_limit(
-          key.namespace_name,
-          key.key,
-          limit.to_int64(),
-        ) {
-        Ok(row) =>
-          Ok(Some({ key: key.key, revision: row.revision, body: row.body, }))
-        Err(@sqlite.NotFound) => Ok(None)
-        Err(issue) => Err(Database(issue))
-      }
+      self.read_publication_point({ key, max_body_bytes: limit.to_int64(), })
     },
     () => require_store_open(self),
     DeliveryAttemptUnresolved,

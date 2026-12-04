@@ -2,6 +2,10 @@
 package "actql/actql/platform_node/sqlite_scope"
 
 // Values
+pub fn client_bind_node_sqlite_point_body(SqliteDatabase, String) -> (String, String, Int64, Int64) -> Bytes
+
+pub fn client_bind_node_sqlite_point_header(SqliteDatabase, String) -> (String, String) -> SqlitePointHeader
+
 pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Bool) -> (Bool, Bool, (() -> NodeSqliteLoanIdentity, Int32) -> Unit, () -> Unit) -> Unit
 
 pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransaction
@@ -14,6 +18,9 @@ pub type NodeSqliteLoanIdentity
 
 #external
 pub type SqliteDatabase
+
+#external
+pub type SqlitePointHeader
 
 #external
 pub type SqliteTransaction

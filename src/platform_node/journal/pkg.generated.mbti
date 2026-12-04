@@ -25,7 +25,7 @@ pub type HostError
 
 #external
 pub type Journal
-pub fn[Plan, Original, Evidence, Issue] Journal::bind(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp?, Plan) -> Original, (WriteRows, @run_publication_host.ClientJournalPhysicalWritePlan, Evidence) -> Unit, () -> Unit, (HostError) -> Issue) -> @run_publication_host.ClientOperationJournal[Plan, Original, Evidence, HostError, HostError, Issue]
+pub fn[Plan, Original, Evidence, Issue] Journal::bind(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp?, Plan) -> Original, (WriteRows, @run_publication_host.ClientJournalPhysicalWritePlan, Evidence) -> Unit, () -> Unit, (HostError) -> Issue, (Issue) -> @run_publication_host.ClientJournalCommitObservation[@run_publication_host.ClientJournalOriginalDataStamp, HostError, HostError, Issue]) -> @run_publication_host.ClientOperationJournal[Plan, Original, @run_publication_host.ClientJournalOriginalDataStamp, Evidence, HostError, HostError, Issue]
 pub fn[T] Journal::read(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp) -> T) -> Result[T, HostError]
 
 #external

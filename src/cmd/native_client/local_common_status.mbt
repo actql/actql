@@ -247,8 +247,9 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     Ok(())
   }
   let journal : @run_host.ClientOperationJournal[
-    @run_host.ClientStatusReadPurpose,
+    @run_host.ClientStatusReadPurpose[Unit],
     @run_host.ClientSavedStatusOriginal,
+    Unit,
     @local_host.NativeClientStatusEvidence,
     Unit,
     @local_host.NativeClientStatusCause,
@@ -282,6 +283,8 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
     },
     compare_exchange: (plan, evidence) => {
       let committed = Ref(None)
+      let entered = Ref(false)
+      let conflict = Ref(false)
       let returned = self.status_read_scope((_, capture) => {
         guard selected.authority.belongs_to_original_run_read(capture) else {
           return Err(@run_host.StatusForeignOriginal)
@@ -290,12 +293,14 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
         .write_journal_plan_in_original_read(
           plan,
           () => {
+            entered.val = true
             match store.val {
               Some(actual) =>
                 evidence.check_store(actual, selected.namespace_id)
               None => Err(@local_host.CustodyLost)
             }
           },
+          () => conflict.val = true,
           result => committed.val = Some(result),
         )
         .map_err(issue => {
@@ -337,29 +342,21 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
           }
         })
       })
-      let cause = match (committed.val, returned) {
+      match (committed.val, returned) {
         (Some(Err(issue)), _) =>
-          Some(@local_host.StatusSavedState(@local_host.Journal(issue)))
-        (Some(Ok(_)), Err(StatusJournalFailure(cause))) => Some(cause)
-        (Some(Ok(_)), Ok(_)) => None
-        (_, Err(issue)) => return Err(issue)
-        (None, Ok(_)) => return Err(@run_host.StatusOriginalUnavailable)
+          OutcomeUnknown(
+            None,
+            Some(@local_host.StatusSavedState(@local_host.Journal(issue))),
+          )
+        (Some(Ok(_)), Err(StatusJournalFailure(cause))) =>
+          OutcomeUnknown(None, Some(cause))
+        (Some(Ok(_)), Err(_)) => OutcomeUnknown(None, None)
+        (Some(Ok(_)), Ok(_)) => Committed(None)
+        (None, Err(issue)) if conflict.val => Conflict(issue)
+        (None, Err(issue)) if entered.val => DefinitelyNotCommitted(issue)
+        (None, Err(issue)) => Unavailable(issue)
+        (None, Ok(_)) => Unavailable(StatusOriginalUnavailable)
       }
-      Ok({
-        reply: if cause is None {
-          @run_host.ReturnedSuccess
-        } else {
-          @run_host.ScopeUnavailable
-        },
-        state: if cause is None {
-          Some(@run_host.NoActiveTransaction)
-        } else {
-          None
-        },
-        stamp: None,
-        attempt: None,
-        cause,
-      })
     },
     read_attempt: (_, _, _) => Ok(false),
   }
@@ -468,6 +465,7 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
       })
       .unwrap_or(false)
     },
+    (_, _) => false,
     retain_unpublished=true,
   )
   let wire = match completed {

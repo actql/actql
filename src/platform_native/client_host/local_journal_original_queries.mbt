@@ -719,6 +719,7 @@ fn NativeLocalJournalReadQueries::write_journal_row(
 fn NativeLocalJournalReadQueries::stage_journal_write_plan(
   self : Self,
   plan : @host.ClientJournalPhysicalWritePlan,
+  observe_conflict : () -> Unit,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !plan.guards.is_empty() {
     match
@@ -726,7 +727,10 @@ fn NativeLocalJournalReadQueries::stage_journal_write_plan(
       .fund_journal_guards(plan.guards.length())
       .bind(_ => self.physical_match_exact_rows(plan.guards)) {
       Ok(true) => ()
-      Ok(false) => return Err(CustodyLost)
+      Ok(false) => {
+        observe_conflict()
+        return Err(CustodyLost)
+      }
       Err(issue) => return Err(Physical(issue.sqlite_issue()))
     }
   }
@@ -737,6 +741,9 @@ fn NativeLocalJournalReadQueries::stage_journal_write_plan(
         mutation.body,
       )
       is Err(issue) {
+      if issue is @sqlite.Collision {
+        observe_conflict()
+      }
       return Err(Physical(issue))
     }
   }
@@ -750,13 +757,14 @@ pub fn NativeLocalJournalCapture::write_journal_plan_in_original_read(
   self : Self,
   plan : @host.ClientJournalPhysicalWritePlan,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
+  observe_conflict : () -> Unit,
   observe_commit : (Result[Unit, NativeClientRunJournalIssue]) -> Unit,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.with_original_journal_queries((host, queries) => {
     let result = host.journal.transaction_with_reads(
       () => {
         current()
-        .bind(_ => queries.stage_journal_write_plan(plan))
+        .bind(_ => queries.stage_journal_write_plan(plan, observe_conflict))
         .bind(_ => current())
       },
       reads=Some(queries.access()),

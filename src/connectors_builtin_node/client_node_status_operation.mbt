@@ -98,17 +98,27 @@ pub fn client_node_status_run(
 ) -> @js_async.Promise[NodeStatusOutcome] {
   @js_async.Promise::from_async(() => {
     let observation_issue = cause => services.issue(cause)
+    let guard_conflict = Ref(false)
     let journal = facts.bind(
       (rows, stamp, purpose) => {
         read_node_saved_status_original(services, rows, stamp, purpose)
       },
       (rows, plan, evidence) => {
         services.stage(rows, evidence, (guard_row, change) => {
-          client_visit_node_journal_write_plan(plan, guard_row, change)
+          client_visit_node_journal_write_plan(plan, guard_row, change, () => {
+            guard_conflict.val = true
+          })
         })
       },
       () => services.rollback(),
       cause => services.issue(cause, journal=true),
+      issue => {
+        if guard_conflict.val || issue is StatusObservationChanged {
+          Conflict(issue)
+        } else {
+          DefinitelyNotCommitted(issue)
+        }
+      },
     )
     let observer : @publication_host.ClientStatusObservationPort[
       @publication_host.ClientSavedSubmissionSnapshot,
@@ -156,6 +166,7 @@ pub fn client_node_status_run(
       observer,
       @node_journal.host_clock(),
       fund,
+      @node_journal.same_stamp,
       read_only~,
       project_control=true,
     )

@@ -106,8 +106,9 @@ async fn StatusContractFixture::status(
     stamp: None,
   }
   let journal : ClientOperationJournal[
-    ClientStatusReadPurpose,
+    ClientStatusReadPurpose[Unit],
     ClientSavedStatusOriginal,
+    Unit,
     Unit,
     Int32,
     String,
@@ -128,19 +129,21 @@ async fn StatusContractFixture::status(
           is Ok(Some(current)) &&
           current.revision == guard_row.row.revision &&
           current.body == guard_row.row.body else {
-          return Err(StatusObservationChanged)
+          return Conflict(StatusObservationChanged)
         }
       }
       guard plan.mutations is [mutation] &&
         mutation.target.namespace_name == "client_submitted_intents" else {
-        return Err(StatusJournalFailure("unexpected mutation"))
+        return DefinitelyNotCommitted(
+          StatusJournalFailure("unexpected mutation"),
+        )
       }
       for index, entry in self.rows {
         let (table, row) = entry
         if table == mutation.target.namespace_name &&
           row.key == mutation.target.key {
           guard mutation.expected_revision == Some(row.revision) else {
-            return Err(StatusObservationChanged)
+            return Conflict(StatusObservationChanged)
           }
           self.rows[index] = (
             table,
@@ -149,18 +152,10 @@ async fn StatusContractFixture::status(
         }
       }
       before_commit_reply()
-      let (reply, attempt, cause) = match commit {
-        CommitReturned => (ReturnedSuccess, None, None)
-        _ =>
-          (ReturnedFailure(StepReplyLost), Some(1), Some("COMMIT reply lost"))
+      match commit {
+        CommitReturned => Committed(None)
+        _ => OutcomeUnknown(Some(1), Some("COMMIT reply lost"))
       }
-      Ok({
-        reply,
-        attempt,
-        cause,
-        state: Some(NoActiveTransaction),
-        stamp: None,
-      })
     },
     read_attempt: (attempt, _, confirm) => {
       self.readbacks += 1
@@ -221,6 +216,7 @@ async fn StatusContractFixture::status(
     observer,
     { read: _ => Ok(1792540802000L), },
     (_, _) => true,
+    (_, _) => false,
     read_only~,
     project_control=true,
   )

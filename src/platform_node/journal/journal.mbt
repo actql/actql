@@ -96,9 +96,16 @@ pub fn[Plan, Original, Evidence, Issue] Journal::bind(
   ) -> Unit,
   rollback : () -> Unit,
   issue : (HostError) -> Issue,
+  not_committed : (Issue) -> @publication_host.ClientJournalCommitObservation[
+    Stamp,
+    HostError,
+    HostError,
+    Issue,
+  ],
 ) -> @publication_host.ClientOperationJournal[
   Plan,
   Original,
+  Stamp,
   Evidence,
   HostError,
   HostError,
@@ -106,7 +113,7 @@ pub fn[Plan, Original, Evidence, Issue] Journal::bind(
 ] {
   let decode = (rows, stamp, purpose) => {
     let original = read(rows, stamp, purpose)
-    let decoded : @publication_host.ClientJournalReadReply[Original] = {
+    let decoded : @publication_host.ClientJournalReadReply[Original, Stamp] = {
       original,
       stamp,
     }
@@ -119,9 +126,11 @@ pub fn[Plan, Original, Evidence, Issue] Journal::bind(
       .map_err(issue)
     },
     compare_exchange: (change, evidence) => {
+      let entered = Ref(false)
       let issued = Ref(false)
       let reply = self.write(
         rows => {
+          entered.val = true
           write(rows, change, evidence)
           issued.val = true
         },
@@ -131,23 +140,10 @@ pub fn[Plan, Original, Evidence, Issue] Journal::bind(
         },
       )
       match reply {
-        Ok(stamp) =>
-          Ok({
-            reply: ReturnedSuccess,
-            state: Some(NoActiveTransaction),
-            stamp: Some(stamp),
-            attempt: None,
-            cause: None,
-          })
-        Err(cause) if issued.val =>
-          Ok({
-            reply: ReturnedFailure(StepReplyLost),
-            state: None,
-            stamp: None,
-            attempt: Some(cause),
-            cause: Some(cause),
-          })
-        Err(cause) => Err(issue(cause))
+        Ok(stamp) => Committed(Some(stamp))
+        Err(cause) if issued.val => OutcomeUnknown(Some(cause), Some(cause))
+        Err(cause) if entered.val => not_committed(issue(cause))
+        Err(cause) => Unavailable(issue(cause))
       }
     },
     read_attempt: (attempt, purpose, confirm) => {

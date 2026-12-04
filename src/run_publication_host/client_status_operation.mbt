@@ -1,7 +1,8 @@
 ///|
-type ClientSavedStatusJournal[Evidence, Attempt, Cause] = ClientOperationJournal[
-  ClientStatusReadPurpose,
+type ClientSavedStatusJournal[Mark, Evidence, Attempt, Cause] = ClientOperationJournal[
+  ClientStatusReadPurpose[Mark],
   ClientSavedStatusOriginal,
+  Mark,
   Evidence,
   Attempt,
   Cause,
@@ -18,11 +19,12 @@ type ClientSavedStatusObserver[Evidence, Cause] = ClientStatusObservationPort[
 ///|
 /// Observe a saved Run through the existing Submitted and Run storage law.
 /// The read-only profile may return an unchanged state without publishing.
-pub async fn[Evidence, Attempt, Cause] client_status_saved_run(
-  journal : ClientSavedStatusJournal[Evidence, Attempt, Cause],
+pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
+  journal : ClientSavedStatusJournal[Mark, Evidence, Attempt, Cause],
   observer : ClientSavedStatusObserver[Evidence, Cause],
   clock : ClientStatusClock[Cause],
   fund : (Int64, Int64) -> Bool,
+  same_mark : (Mark, Mark) -> Bool,
   read_only~ : Bool = false,
   project_control~ : Bool = false,
   retain_unpublished~ : Bool = false,
@@ -53,7 +55,7 @@ pub async fn[Evidence, Attempt, Cause] client_status_saved_run(
       @async.handle_cancellation(() => {
         complete_saved_status(
           journal, observer, before, observed, fund, read_only, project_control,
-          retain_unpublished,
+          retain_unpublished, same_mark,
         )
       }).unwrap_or(Err(StatusCancelled))
     }
@@ -69,8 +71,8 @@ pub async fn[Evidence, Attempt, Cause] client_status_saved_run(
 }
 
 ///|
-async fn[Evidence, Attempt, Cause] complete_saved_status(
-  journal : ClientSavedStatusJournal[Evidence, Attempt, Cause],
+async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
+  journal : ClientSavedStatusJournal[Mark, Evidence, Attempt, Cause],
   observer : ClientSavedStatusObserver[Evidence, Cause],
   before : ClientSavedSubmissionSnapshot,
   observed : ClientStatusObservation[Evidence],
@@ -78,6 +80,7 @@ async fn[Evidence, Attempt, Cause] complete_saved_status(
   read_only : Bool,
   project_control : Bool,
   retain_unpublished : Bool,
+  same_mark : (Mark, Mark) -> Bool,
 ) -> Result[String, ClientStatusIssue[Cause]] {
   if (observer.authorize)() is Err(issue) {
     return Err(issue)
@@ -127,69 +130,69 @@ async fn[Evidence, Attempt, Cause] complete_saved_status(
   }
   @async.protect_from_cancel(() => {
     let plan = client_run_state_storage_update_plan(update)
-    let committed = match (journal.compare_exchange)(plan, observed.evidence) {
-      Err(issue) => return Err(issue)
-      Ok(committed) => committed
-    }
-    confirm_saved_status_commit(journal, check, update, committed)
+    let committed = (journal.compare_exchange)(plan, observed.evidence)
+    confirm_saved_status_commit(journal, check, update, committed, same_mark)
   })
 }
 
 ///|
-async fn[Evidence, Attempt, Cause] confirm_saved_status_commit(
-  journal : ClientSavedStatusJournal[Evidence, Attempt, Cause],
+async fn[Mark, Evidence, Attempt, Cause] confirm_saved_status_commit(
+  journal : ClientSavedStatusJournal[Mark, Evidence, Attempt, Cause],
   check : () -> Result[Unit, ClientStatusIssue[Cause]],
   update : ClientRunStateStorageUpdate,
-  committed : ClientJournalCommitObservation[Attempt, Cause],
+  committed : ClientJournalCommitObservation[
+    Mark,
+    Attempt,
+    Cause,
+    ClientStatusIssue[Cause],
+  ],
+  same_mark : (Mark, Mark) -> Bool,
 ) -> Result[String, ClientStatusIssue[Cause]] {
   let confirm = (
-    successor : ClientJournalReadReply[ClientSavedStatusOriginal],
-    stamp,
+    successor : ClientJournalReadReply[ClientSavedStatusOriginal, Mark],
+    acknowledged : Mark?,
   ) => {
     check().bind(_ => {
+      if acknowledged is Some(written) &&
+        successor.stamp is Some(current) &&
+        same_mark(written, current) {
+        return Ok(client_saved_run_state_update_candidate_wire(update.update))
+      }
       confirm_client_run_state_storage_update(
         update,
         () => successor.original.snapshot,
-        acknowledged=stamp,
-        observed=successor.stamp,
         confirm_owner=Some(_ => successor.original.matched_owner),
       ).map_err(issue => StatusStateFailure(issue))
     })
   }
-  if client_journal_transaction_disposition(
-      Commit,
-      committed.reply,
-      committed.state,
-    )
-    is TransactionAcknowledged {
-    let successor = match
-      (journal.read_original)(
-        ReadStatusSuccessor(update.owner, committed.stamp),
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(successor) => successor
+  match committed {
+    Committed(stamp) =>
+      (journal.read_original)(ReadStatusSuccessor(update.owner, stamp)).bind(successor => {
+        confirm(successor, stamp)
+      })
+    Conflict(issue) | DefinitelyNotCommitted(issue) | Unavailable(issue) =>
+      Err(issue)
+    OutcomeUnknown(attempt, cause) => {
+      let unknown = StatusCommitUnknown(cause)
+      guard attempt is Some(attempt) else { return Err(unknown) }
+      let confirmed : Ref[String?] = Ref(None)
+      guard (journal.read_attempt)(
+          attempt,
+          ReadStatusSuccessor(update.owner, None),
+          successor => {
+            if confirm(successor, None) is Ok(wire) {
+              confirmed.val = Some(wire)
+              true
+            } else {
+              false
+            }
+          },
+        )
+        is Ok(true) &&
+        confirmed.val is Some(wire) else {
+        return Err(unknown)
+      }
+      Ok(wire)
     }
-    return confirm(successor, committed.stamp)
   }
-  // Reconcile the issued attempt without submitting another mutation.
-  let unknown = StatusCommitUnknown(committed.cause)
-  guard committed.attempt is Some(attempt) else { return Err(unknown) }
-  let confirmed : Ref[String?] = Ref(None)
-  guard (journal.read_attempt)(
-      attempt,
-      ReadStatusSuccessor(update.owner, None),
-      successor => {
-        if confirm(successor, None) is Ok(wire) {
-          confirmed.val = Some(wire)
-          true
-        } else {
-          false
-        }
-      },
-    )
-    is Ok(true) &&
-    confirmed.val is Some(wire) else {
-    return Err(unknown)
-  }
-  Ok(wire)
 }
