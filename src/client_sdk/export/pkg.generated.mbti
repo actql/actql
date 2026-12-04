@@ -1,0 +1,14 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/client_sdk/export"
+
+// Values
+pub fn bind_run_observation(String, FixedArray[String]) -> (CapturedRunReply, (CapturedRunReply) -> Bool, (String) -> Unit) -> Unit
+
+// Errors
+
+// Types and methods
+type CapturedRunReply
+
+// Type aliases
+
+// Traits

@@ -67,40 +67,28 @@ const originalSnapshotFaults: readonly SnapshotFault[] = [
     'try { answer = captureResponse(answer); }\n      catch { throw uninterpretableRequestCancellation(context); }',
     'try { answer = structuredClone(captureResponse(answer)); }\n      catch { throw uninterpretableRequestCancellation(context); }'],
 ];
+const boundRunObservation = 'const admitRun = createRunObservation(runStateProtocol.version, runStateProtocol.statuses);';
+const freshRunObservation = 'const admitRun = (...args) => createRunObservation(runStateProtocol.version, runStateProtocol.statuses)(...args);';
+const admitRunReply = "admitRun(state, operation === 'wait' ? value => validRunWaitContract(value, body.since)\n" +
+  '                    : validRunState, problem => { throw rejectedRunObservation(ref, operation, problem); });';
 const mutations: Mutation[] = [
   {name: 'control public observation accepts a previous real Owner reply', path: 'packages/sdk/internal/run-observation.mjs',
     file: 'adapters/host-node/client-run-control-revisions.test.mjs',
-    from: 'control.revision < latestControl.revision', to: 'false',
+    from: boundRunObservation, to: freshRunObservation,
     targets: [target('https: real publication and physical-stop revisions retain private SDK control custody',
       'run-control-public-revision')]},
-  {name: 'control public observation borrows a mutable returned value', path: 'packages/sdk/internal/run-observation.mjs',
-    file: 'adapters/host-node/client-run-control-revisions.test.mjs',
-    from: 'latestControl = freezeInput({...control});', to: 'latestControl = control;',
-    targets: ['local', 'https'].map(entrance => target(
-      `${entrance}: real publication and physical-stop revisions retain private SDK control custody`,
-      'run-control-public-custody'))},
-  {name: 'control observation accepts an older revision', path: 'packages/sdk/internal/run-observation.mjs',
+  {name: 'control observation forgets the original handle state', path: 'packages/sdk/internal/run-observation.mjs',
     file: 'packages/sdk/run-control-revisions.test.mjs',
-    from: 'control.revision < latestControl.revision', to: 'false',
-    targets: ['status', 'wait', 'reconcile'].map(operation => target(
-      `${operation}: an older Run control revision cannot replace a newer observation`,
-      'run-control-revision', 'strictEqual'))},
-  {name: 'control observation accepts contradictory facts at the same revision', path: 'packages/sdk/internal/run-observation.mjs',
-    file: 'packages/sdk/run-control-revisions.test.mjs',
-    from: 'structuralKey(control) !== structuralKey(latestControl)', to: 'false',
-    targets: ['cancellation_requested', 'physical_stop'].map(field => target(
-      `same revision cannot change the original ${field} fact`, 'run-control-conflict', 'strictEqual'))},
-  {name: 'control observation does not retain the latest completed revision', path: 'packages/sdk/internal/run-observation.mjs',
-    file: 'packages/sdk/run-control-revisions.test.mjs',
-    from: 'latestControl = freezeInput({...control});', to: '',
-    targets: ['status', 'wait', 'reconcile'].map(operation => target(
-      `${operation}: a delayed older reply is rejected after a newer concurrent observation`,
-      'run-control-completion-order', 'strictEqual'))},
-  {name: 'control observation borrows a mutable returned value', path: 'packages/sdk/internal/run-observation.mjs',
-    file: 'packages/sdk/run-control-revisions.test.mjs',
-    from: 'latestControl = freezeInput({...control});', to: 'latestControl = control;',
-    targets: [target('mutating a previously returned observation cannot replace the private control revision',
-      'run-control-custody', 'strictEqual')]},
+    from: boundRunObservation, to: freshRunObservation,
+    targets: [
+      ...['status', 'wait', 'reconcile'].flatMap(operation => [
+        target(`${operation}: an older Run control revision cannot replace a newer observation`, 'run-control-revision'),
+        target(`${operation}: a delayed older reply is rejected after a newer concurrent observation`, 'run-control-completion-order'),
+      ]),
+      ...['cancellation_requested', 'physical_stop'].map(field => target(
+        `same revision cannot change the original ${field} fact`, 'run-control-conflict')),
+      target('mutating a previously returned observation cannot replace the private control revision', 'run-control-custody'),
+    ]},
   {name: 'unavailable Run observation loses original SDK custody', path: 'packages/sdk/internal/run-observation.mjs',
     file: 'adapters/host-node/client-run-observation-unavailable.test.mjs',
     from: '  runObservationFailures.set(error, projectUnavailableRunObservation(ref, operation));',
@@ -248,12 +236,11 @@ const mutations: Mutation[] = [
     from: "return localizeOperation(runObservationFailures.get(error), 'observation', options);",
     to: "const view = localizeOperation(runObservationFailures.get(error), 'observation', options); return view && {...view, kind: error.kind ?? view.kind};",
     targets: unitTargets('run-protocol-presentation')},
-  {name: 'unknown state admission bypass', path: 'packages/sdk/internal/run-observation.mjs', file: publicTests, occurrences: 1,
-    from: "if (!(operation === 'wait' ? validRunWaitContract(state, body.since)\n          : validRunState(state))) throw rejectedRunObservation(ref, operation, problem);",
-    to: '', targets: publicTargets},
-  {name: 'malformed known state admission bypass', path: 'packages/sdk/internal/run-observation.mjs', file: publicTests, occurrences: 1,
-    from: "if (!(operation === 'wait' ? validRunWaitContract(state, body.since)\n          : validRunState(state))) throw rejectedRunObservation(ref, operation, problem);",
-    to: "if (state.status !== 'running' && !(operation === 'wait' ? validRunWaitContract(state, body.since)\n          : validRunState(state))) throw rejectedRunObservation(ref, operation, problem);", targets: publicTargets},
+  {name: 'unknown state admission bypass', path: 'packages/sdk/internal/run-observation.mjs', file: publicTests,
+    from: admitRunReply, to: '', targets: publicTargets},
+  {name: 'malformed known state admission bypass', path: 'packages/sdk/internal/run-observation.mjs', file: publicTests,
+    from: ': validRunState, problem =>', to: ": value => value?.status === 'running' || validRunState(value), problem =>",
+    targets: publicTargets},
   {name: 'valid copied Run facts replace the received observation',
     path: 'packages/sdk/internal/run-observation.mjs', file: unit,
     from: 'try { state = captureResponse(state); }', to: 'try { state = state; }',
@@ -272,8 +259,7 @@ const mutations: Mutation[] = [
       `${operation}: later Effect projection cannot replace admitted Run facts`,
       'run-effect-projection-copy', 'deepStrictEqual'))},
   {name: 'public copied Run facts replace their original owner facts', path: 'packages/sdk/internal/run-observation.mjs', file: publicTests,
-    from: 'state.run_id !== latestState.runId ||',
-    to: 'false ||', targets: ['local', 'https'].map(entrance => target(
+    from: boundRunObservation, to: freshRunObservation, targets: ['local', 'https'].map(entrance => target(
       `${entrance}: copied Run observations retain original owner facts`, 'run-copy-public'))},
 ];
 const args = process.argv.slice(2);

@@ -1,6 +1,7 @@
 // The ordinary runtime builder and interface inventory read the same inputs.
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {finiteRuntimeEntry} from '../adapters/workers/artifact.mjs';
+import {sdkRuntimePackage} from './build-sdk-package.mjs';
 
 export function runtimePackageInputs(root: string) {
 return {
@@ -23,5 +24,6 @@ return {
     return {sources: local.runtimePackages, script: 'build-local-node-assets',
       files: local.runtimeFiles.map(path => `packages/local-node/_build/js/release/build/${path}`)};
   },
+  sdk: sdkRuntimePackage,
 };
 }

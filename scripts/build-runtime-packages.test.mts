@@ -93,6 +93,8 @@ const packages: Record<string, FixturePackage> = {
       'connectors/slack/host_node'],
     destination: 'packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     stale: 'StaleLocalNodeAsset'},
+  sdk: {builder: 'build-sdk-package', args: [], sources: ['client_sdk/export'],
+    destination: 'packages/sdk/internal/client-observation.generated.mjs', stale: 'StaleClientSdkPackage'},
 };
 
 function put(directory: string, path: string, contents: string | Uint8Array) {

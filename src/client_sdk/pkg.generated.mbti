@@ -1,0 +1,68 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/client_sdk"
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq)
+pub(all) struct ControlRevision(Int64)
+
+#derive(Eq)
+pub(all) struct ObservedControl {
+  revision : ControlRevision
+  cancellation_requested : Bool
+  physical_stop : ObservedPhysicalStop
+}
+
+#derive(Eq)
+pub(all) enum ObservedPhysicalStop {
+  Unknown
+  Confirmed
+}
+
+pub(all) struct ObservedRun {
+  id : RunId
+  revision : RunRevision
+  control : ObservedControl?
+}
+
+#derive(Eq)
+pub(all) struct RunId(String)
+
+pub struct RunObservation {
+  mut latest : ObservedRun?
+}
+pub fn RunObservation::admit(Self, RunStateProtocol, RunObservationReply) -> Result[Unit, RunObservationIssue]
+pub fn RunObservation::new() -> Self
+
+#derive(Eq)
+pub(all) enum RunObservationIssue {
+  MalformedResponse
+  ContractMismatch
+  UnknownState
+  StaleObservation
+}
+
+pub(all) enum RunObservationReply {
+  Decoded(ObservedRun)
+  Rejected(RunStateDiscriminants?)
+}
+
+#derive(Compare, Eq)
+pub(all) struct RunRevision(Int64)
+
+pub(all) struct RunStateDiscriminants {
+  version : String
+  status : String
+}
+
+pub(all) struct RunStateProtocol {
+  version : String
+  statuses : FixedArray[String]
+}
+
+// Type aliases
+
+// Traits

@@ -3,7 +3,7 @@
   "version": "0.0.0-development",
   "private": true,
   "type": "module",
-  "scripts": {"prepack": "node ../../scripts/check-interface-owners.mjs --manifest packages/sdk/package.json"},
+  "scripts": {"prepack": "node ../../scripts/build-runtime-packages.mjs sdk"},
   "engines": { "node": ">=22" },
   "dependencies": {"@actql/client-wire": "0.0.0-development"},
   "imports": {
@@ -22,6 +22,7 @@
     "internal/checkpoint-answer-contract.generated.d.mts", "internal/checkpoint-answer-contract.generated.mjs",
     "internal/checkpoint-operations.d.mts", "internal/checkpoint-operations.mjs",
     "internal/client-errors.d.mts", "internal/client-errors.mjs",
+    "internal/client-observation.generated.d.mts", "internal/client-observation.generated.mjs",
     "internal/client-lifecycle.d.mts", "internal/client-lifecycle.mjs",
     "internal/client.d.mts", "internal/client.mjs",
     "internal/connection-options.d.mts", "internal/connection-options.mjs",

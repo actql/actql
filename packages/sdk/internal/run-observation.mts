@@ -7,6 +7,7 @@ import {bytesCid, canonicalJson, contentCid} from '../checkpoints.mjs';
 import {captureResponse, freezeInput, structuralKey} from './data.mjs';
 import {ClientError, fail, requestCancellationCause} from './errors.mjs';
 import {createResultFactory} from './result-read.mjs';
+import {createRunObservation} from './client-observation.generated.mjs';
 import {ownerObservationLimits, resumeControlOperationRef, runStateProtocol, snapshotClientRequest, validCancellationAttempt,
   validCancellationLookup, validCancellationRef, validClientBody,
   validOperationAttemptRef, validOwnerObservations, validRunState, validRunWaitContract, validWireRunPlanViewShape,
@@ -24,7 +25,7 @@ async function validateExplanationFacts(facts: WireExplanationFacts) {
 }
 
 import type {ClientHostOperation, WireClientAdmission, WireClientBodyByOperation, WireControlOperationRef,
-  WireExplanationFacts, WireOwnerObservations, WireOwnerCursor, WireRunState} from '@actql/client-wire';
+  WireExplanationFacts, WireOwnerObservations, WireOwnerCursor} from '@actql/client-wire';
 import type {CancellationExplanation, ConfirmedProfile, EffectUncertaintyExplanation,
   Execution, OperationExplanationOptions, OwnerObservationsExplanation, RunObservationFailureExplanation,
   CancellationReference, RunReference, RunState} from '../index.mjs';
@@ -90,17 +91,6 @@ const unavailableRunObservation = (failure: unknown, ref: RunReference, operatio
   return error;
 };
 
-const rejectedRunProblem = (value: unknown): RunProblem => {
-  try {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) return 'malformed_response';
-    const version = Object.getOwnPropertyDescriptor(value, 'version')?.value;
-    const status = Object.getOwnPropertyDescriptor(value, 'status')?.value;
-    if (typeof version !== 'string' || !version || typeof status !== 'string' || !status) return 'malformed_response';
-    if (version !== runStateProtocol.version) return 'contract_mismatch';
-    return runStateProtocol.statuses.includes(status as WireRunState['status']) ? 'malformed_response' : 'unknown_state';
-  } catch { return 'malformed_response'; }
-};
-
 export function explainEffectUncertainty(state: unknown, options?: OperationExplanationOptions): EffectUncertaintyExplanation | undefined {
   return localizeOperation(effectUncertainties.get(state as object), 'effect', options);
 }
@@ -149,10 +139,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
       }
     };
 
-    // Compare only this Owner's control component. Its revision is not an
-    // Effect, publication or whole-Run revision, and carries no retry authority.
-    let latestControl: WireRunState['control'];
-    let latestState: {runId: string; revision: number} | undefined;
+    const admitRun = createRunObservation(runStateProtocol.version, runStateProtocol.statuses);
     const readRunObservation = async (operation: RunOperation, body: RunBody, signal?: AbortSignal): Promise<RunState> => {
       // Failure to obtain an observation admits no Run facts, including when
       // credentials or a closed connection prevent dispatch entirely.
@@ -164,29 +151,10 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
       catch { throw rejectedRunObservation(ref, operation, 'malformed_response', 'InvalidHostResponse'); }
       try { state = captureResponse(state); }
       catch { throw rejectedRunObservation(ref, operation, 'malformed_response'); }
-      const problem = rejectedRunProblem(state);
       try {
-        // The wait contract includes the Run shape. Admit the captured reply
-        // once; every later operation still obtains its own Host observation.
-        if (!(operation === 'wait' ? validRunWaitContract(state, body.since as number | null)
-          : validRunState(state))) throw rejectedRunObservation(ref, operation, problem);
-        if (latestState !== undefined && ((state as WireRunState).run_id !== latestState.runId ||
-            (state as WireRunState).revision < latestState.revision)) {
-          throw rejectedRunObservation(ref, operation, 'stale_observation');
-        }
-        // Each observation already owns its data even if a Local port reuses
-        // a reply. No application callback runs between capture and admission.
+        admitRun(state, operation === 'wait' ? value => validRunWaitContract(value, body.since as number | null)
+          : validRunState, problem => { throw rejectedRunObservation(ref, operation, problem); });
         const observation = state as RunState;
-        if (observation.control !== undefined) {
-          const control = observation.control;
-          if (latestControl !== undefined && (control.revision < latestControl.revision ||
-              control.revision === latestControl.revision &&
-              structuralKey(control) !== structuralKey(latestControl))) {
-            throw rejectedRunObservation(ref, operation, 'stale_observation');
-          }
-          latestControl = freezeInput({...control});
-        }
-        latestState = Object.freeze({runId:observation.run_id, revision:observation.revision});
         if (observation.checkpoint !== undefined) {
           // SDK presentation only: preserve the exact closed wire and JSON
           // bytes. No checkpoint is manufactured for a nonwaiting state.
