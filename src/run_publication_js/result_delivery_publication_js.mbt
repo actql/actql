@@ -17,7 +17,10 @@ type JsResultDeliveryTransfer = (
 type JsResultDeliveryPublication = (
   () -> @js_async.Promise[Bool],
   () -> String,
-  (Int32, String, Double, Double) -> @js_async.Promise[Bool],
+  (String) -> @js_async.Promise[Bool],
+  (String, Double, Double) -> @js_async.Promise[Bool],
+  (String, Double) -> @js_async.Promise[Bool],
+  (String, Double) -> @js_async.Promise[Bool],
   (String) -> @js_async.Promise[Int32],
   () -> @js_async.Promise[Unit],
   () -> @js_async.Promise[Unit],
@@ -39,7 +42,8 @@ extern "js" fn with_delivery_publication_port(
   port : JsResultDeliveryIO,
   run : JsResultDeliveryPublication,
 ) -> @js_async.Promise[JsResultDeliveryRowReply] =
-  #|(port, run) => run(port.resolve, port.clock, port.authorize, port.start,
+  #|(port, run) => run(port.resolve, port.clock, port.authorizeAttempt,
+  #|  port.authorizeWrite, port.authorizeFinish, port.authorizeReceipt, port.start,
   #|  port.confirmExisting, port.readReceipt, port.openStream, port.transfer,
   #|  port.write, port.finish, port.grantValidAt, port.grantAllowsBytes,
   #|  port.hash, port.digest, port.publish, port.fail, port.failure)
@@ -51,7 +55,10 @@ pub fn drive_result_delivery_js(
   with_delivery_publication_port(port, (
     resolve,
     clock,
-    authorize,
+    authorize_attempt,
+    authorize_write,
+    authorize_finish,
+    authorize_receipt,
     start,
     confirm_existing,
     read_receipt,
@@ -73,14 +80,15 @@ pub fn drive_result_delivery_js(
           @publication.drive_result_delivery_publication({
             resolve: () => delivery_await(resolve),
             clock: () => delivery_sync(clock),
-            authorize: (stage, at, confirmed, next) => {
-              let phase = match stage {
-                @publication.StartDeliveryAttempt => 0
-                @publication.WriteDeliveryBytes => 1
-                @publication.FinishDeliverySink => 2
-                @publication.PublishDeliveryReceipt => 3
-              }
-              delivery_await(() => authorize(phase, at, confirmed, next))
+            authorize_attempt: at => delivery_await(() => authorize_attempt(at)),
+            authorize_write: (at, confirmed, next) => {
+              delivery_await(() => authorize_write(at, confirmed, next))
+            },
+            authorize_finish: (at, confirmed) => {
+              delivery_await(() => authorize_finish(at, confirmed))
+            },
+            authorize_receipt: (at, confirmed) => {
+              delivery_await(() => authorize_receipt(at, confirmed))
             },
             start: at => {
               match delivery_await(() => start(at)) {

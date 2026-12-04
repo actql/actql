@@ -66,15 +66,15 @@ type Digest = Readonly<{
   update(bytes: Uint8Array): unknown;
   finish(): Awaitable<string>;
 }>;
-type AuthorityFacts = AttemptRequest & Readonly<{
-  index: PublicationContract; manifest: PublicationContract; grant: PublicationContract; observedAt: string;
-}> & (
+type AuthorityStage =
   Readonly<{stage: 'attempt'}> |
   Readonly<{stage: 'read'; attempt: PublicationContract}> & Omit<ResultMetadata, 'resultFields' | 'resultSchemaWire'> |
   Readonly<{stage: 'write'; attempt: PublicationContract; confirmedByteCount: number; nextByteCount: number}> |
   Readonly<{stage: 'finish'; attempt: PublicationContract; confirmedByteCount: number}> |
-  Readonly<{stage: 'receipt'; attempt: PublicationContract; confirmedByteCount?: number}>
-);
+  Readonly<{stage: 'receipt'; attempt: PublicationContract; confirmedByteCount?: number}>;
+type AuthorityFacts = AttemptRequest & Readonly<{
+  index: PublicationContract; manifest: PublicationContract; grant: PublicationContract; observedAt: string;
+}> & AuthorityStage;
 type Authorize = (facts: AuthorityFacts & Readonly<{sinkCallbackCount: number}>) => Awaitable<boolean>;
 type DeliveryOptions = AttemptRequest & Readonly<{
   store: Store;
@@ -113,7 +113,10 @@ type ResultDeliveryRowsDriver = (port: Readonly<{
 type ResultDeliveryDriver = (port: Readonly<{
   resolve(): Promise<boolean>;
   clock(): string;
-  authorize(stage: 0 | 1 | 2 | 3, at: string, confirmed: number, next: number): Promise<boolean>;
+  authorizeAttempt(at: string): Promise<boolean>;
+  authorizeWrite(at: string, confirmed: number, next: number): Promise<boolean>;
+  authorizeFinish(at: string, confirmed: number): Promise<boolean>;
+  authorizeReceipt(at: string, confirmed: number): Promise<boolean>;
   start(requestedAt: string): Promise<0 | 1 | 2 | 3>;
   confirmExisting(): Promise<void>;
   readReceipt(): Promise<void>;
@@ -434,6 +437,8 @@ export async function deliverPublishedResult(
   let completion!: DeliveryReply;
   let digest!: Digest;
   const authorizationFacts = () => ({index, manifest, grant, resultName, format, attemptId});
+  const authorizeAt = async (observedAt: string, stage: AuthorityStage) =>
+    await authorize(Object.freeze({...authorizationFacts(), observedAt, sinkCallbackCount, ...stage})) === true;
   const drive = (await import(new URL(
     '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
     import.meta.url).href)).clientDriveResultDelivery as ResultDeliveryDriver;
@@ -450,18 +455,14 @@ export async function deliverPublishedResult(
       return true;
     },
     clock: () => trustedNow(now),
-    async authorize(stage, observedAt, confirmedByteCount, nextByteCount) {
-      const common = {...authorizationFacts(), observedAt, sinkCallbackCount};
-      switch (stage) {
-        case 0: return await authorize(Object.freeze({...common, stage: 'attempt'})) === true;
-        case 1: return await authorize(Object.freeze({...common, stage: 'write', attempt,
-          confirmedByteCount, nextByteCount})) === true;
-        case 2: return await authorize(Object.freeze({...common, stage: 'finish', attempt,
-          confirmedByteCount})) === true;
-        case 3: return await authorize(Object.freeze({...common, stage: 'receipt', attempt,
-          ...(existing === undefined ? {confirmedByteCount} : {})})) === true;
-      }
-    },
+    authorizeAttempt: at => authorizeAt(at, {stage: 'attempt'}),
+    authorizeWrite: (at, confirmedByteCount, nextByteCount) =>
+      authorizeAt(at, {stage: 'write', attempt, confirmedByteCount, nextByteCount}),
+    authorizeFinish: (at, confirmedByteCount) =>
+      authorizeAt(at, {stage: 'finish', attempt, confirmedByteCount}),
+    authorizeReceipt: (at, confirmedByteCount) =>
+      authorizeAt(at, {stage: 'receipt', attempt,
+        ...(existing === undefined ? {confirmedByteCount} : {})}),
     async start(requestedAt) {
       const proposed = control.issueDeliveryAttempt(index, manifest, grant,
         {resultName, format, attemptId, requestedAt}, limits);

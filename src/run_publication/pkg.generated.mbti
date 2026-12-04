@@ -2887,7 +2887,10 @@ pub(all) enum ResultDefinitionIssue {
 pub(all) struct ResultDeliveryPublicationIO {
   resolve : async () -> Bool
   clock : () -> String raise
-  authorize : async (ResultDeliveryPublicationStage, String, Double, Double) -> Bool
+  authorize_attempt : async (String) -> Bool
+  authorize_write : async (String, Double, Double) -> Bool
+  authorize_finish : async (String, Double) -> Bool
+  authorize_receipt : async (String, Double) -> Bool
   start : async (String) -> ResultDeliveryStart
   confirm_existing : async () -> Unit
   read_receipt : async () -> Unit
@@ -2901,13 +2904,6 @@ pub(all) struct ResultDeliveryPublicationIO {
   digest : async () -> String
   publish : async (String, String, Double) -> Unit
   fail : async (Error, Double) -> Unit
-}
-
-pub(all) enum ResultDeliveryPublicationStage {
-  StartDeliveryAttempt
-  WriteDeliveryBytes
-  FinishDeliverySink
-  PublishDeliveryReceipt
 }
 
 pub(all) struct ResultDeliveryRowAdmission {

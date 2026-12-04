@@ -254,6 +254,7 @@ export async function deliverPublishedResult(options, resolvedPublication, works
     let completion;
     let digest;
     const authorizationFacts = () => ({ index, manifest, grant, resultName, format, attemptId });
+    const authorizeAt = async (observedAt, stage) => await authorize(Object.freeze({ ...authorizationFacts(), observedAt, sinkCallbackCount, ...stage })) === true;
     const drive = (await import(new URL('./dist/client_values_host_abi.js', import.meta.url).href)).clientDriveResultDelivery;
     await physicalRowReply(drive({
         async resolve() {
@@ -267,18 +268,11 @@ export async function deliverPublishedResult(options, resolvedPublication, works
             return true;
         },
         clock: () => trustedNow(now),
-        async authorize(stage, observedAt, confirmedByteCount, nextByteCount) {
-            const common = { ...authorizationFacts(), observedAt, sinkCallbackCount };
-            switch (stage) {
-                case 0: return await authorize(Object.freeze({ ...common, stage: 'attempt' })) === true;
-                case 1: return await authorize(Object.freeze({ ...common, stage: 'write', attempt,
-                    confirmedByteCount, nextByteCount })) === true;
-                case 2: return await authorize(Object.freeze({ ...common, stage: 'finish', attempt,
-                    confirmedByteCount })) === true;
-                case 3: return await authorize(Object.freeze({ ...common, stage: 'receipt', attempt,
-                    ...(existing === undefined ? { confirmedByteCount } : {}) })) === true;
-            }
-        },
+        authorizeAttempt: at => authorizeAt(at, { stage: 'attempt' }),
+        authorizeWrite: (at, confirmedByteCount, nextByteCount) => authorizeAt(at, { stage: 'write', attempt, confirmedByteCount, nextByteCount }),
+        authorizeFinish: (at, confirmedByteCount) => authorizeAt(at, { stage: 'finish', attempt, confirmedByteCount }),
+        authorizeReceipt: (at, confirmedByteCount) => authorizeAt(at, { stage: 'receipt', attempt,
+            ...(existing === undefined ? { confirmedByteCount } : {}) }),
         async start(requestedAt) {
             const proposed = control.issueDeliveryAttempt(index, manifest, grant, { resultName, format, attemptId, requestedAt }, limits);
             const original = typeof control.captureIssuedDeliveryAttempt === 'function'

@@ -9,14 +9,6 @@ pub suberror ResultDeliveryPublicationIssue {
 }
 
 ///|
-pub(all) enum ResultDeliveryPublicationStage {
-  StartDeliveryAttempt
-  WriteDeliveryBytes
-  FinishDeliverySink
-  PublishDeliveryReceipt
-}
-
-///|
 pub(all) enum ResultDeliveryStart {
   OpenDeliveryStream
   ConfirmExistingDelivery
@@ -28,7 +20,10 @@ pub(all) enum ResultDeliveryStart {
 pub(all) struct ResultDeliveryPublicationIO {
   resolve : async () -> Bool
   clock : () -> String raise
-  authorize : async (ResultDeliveryPublicationStage, String, Double, Double) -> Bool
+  authorize_attempt : async (String) -> Bool
+  authorize_write : async (String, Double, Double) -> Bool
+  authorize_finish : async (String, Double) -> Bool
+  authorize_receipt : async (String, Double) -> Bool
   start : async (String) -> ResultDeliveryStart
   confirm_existing : async () -> Unit
   read_receipt : async () -> Unit
@@ -54,7 +49,7 @@ pub async fn drive_result_delivery_publication(
     raise DeliveryAuthorizationDenied
   }
   let requested_at = (io.clock)()
-  if !(io.authorize)(StartDeliveryAttempt, requested_at, 0.0, 0.0) {
+  if !(io.authorize_attempt)(requested_at) {
     raise DeliveryAuthorizationDenied
   }
   match (io.start)(requested_at) {
@@ -62,7 +57,7 @@ pub async fn drive_result_delivery_publication(
     ClosedDelivery => raise DeliveryTerminalAttempt
     ConfirmExistingDelivery => {
       (io.confirm_existing)()
-      if !(io.authorize)(PublishDeliveryReceipt, (io.clock)(), 0.0, 0.0) {
+      if !(io.authorize_receipt)((io.clock)(), 0.0) {
         raise DeliveryAuthorizationDenied
       }
       (io.read_receipt)()
@@ -85,7 +80,7 @@ pub async fn drive_result_delivery_publication(
       if !(io.grant_allows_bytes)(next) {
         raise DeliveryByteLimit
       }
-      if !(io.authorize)(WriteDeliveryBytes, at, confirmed, next) {
+      if !(io.authorize_write)(at, confirmed, next) {
         raise DeliveryAuthorizationDenied
       }
       if !(io.grant_valid_at)((io.clock)()) {
@@ -95,7 +90,7 @@ pub async fn drive_result_delivery_publication(
       (io.hash)(bytes)
       confirmed = next
     })
-    if !(io.authorize)(FinishDeliverySink, (io.clock)(), confirmed, confirmed) {
+    if !(io.authorize_finish)((io.clock)(), confirmed) {
       raise DeliveryAuthorizationDenied
     }
     (io.finish)()
@@ -103,7 +98,7 @@ pub async fn drive_result_delivery_publication(
     if !(io.grant_valid_at)(committed) {
       raise DeliveryGrantExpired
     }
-    if !(io.authorize)(PublishDeliveryReceipt, committed, confirmed, confirmed) {
+    if !(io.authorize_receipt)(committed, confirmed) {
       raise DeliveryAuthorizationDenied
     }
     let digest = (io.digest)()
