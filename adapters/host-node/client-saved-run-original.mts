@@ -1,5 +1,5 @@
 import type {NodeSqliteRecordLoan} from '../host-common/sqlite-transaction.mjs';
-import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import type {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
 import type {NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
@@ -33,6 +33,9 @@ export type JournalPointRuntime = Readonly<{
 }>;
 type Runtime = Readonly<{
   clientReadJournalSavedRunOriginal: ReadOriginal;
+  clientNodeSavedRunReadError(issue: unknown): unknown;
+  clientProjectNodeSavedRunAttachment(result: unknown): unknown;
+  clientNodeSavedRunLookupUnknown(cause: unknown): unknown;
   clientJournalSavedRunSupported(saved: object): boolean;
 }> & JournalPointRuntime;
 
@@ -67,43 +70,41 @@ export function bindJournalSavedRunRead(moon: unknown) {
   const runtime = journalRuntime(moon);
   return (ref: Reference, rows: ReadRows, current: () => boolean, fund: Funding,
     installedPolicy: NodeValuesInstalledPolicy, evidence?: SavedReadSelection) => {
-    const answer = checked(readOriginal(runtime, ref, rows, current, fund, installedPolicy, evidence));
+    const read = readOriginal(runtime, ref, rows, current, fund, installedPolicy, evidence);
+    if (runtimeIsError(read)) throw runtime.clientNodeSavedRunReadError(runtimeField(read, 0));
+    const answer = checked(read);
     const original = runtimeField(answer, 0) as object;
     return Object.freeze({original, snapshot: runtimeField(answer, 1) as object,
       supported: runtime.clientJournalSavedRunSupported(original)});
   };
 }
 
-const attachLookupFailure = (code: string, cause?: unknown) => Object.assign(
-  new Error(code, {cause}), {code});
-
 export function installJournalSavedRunAttach(moon: unknown,
   journal: Pick<NodeValuesJournal, 'store' | 'withPublisherInstallation'>) {
   const runtime = journalRuntime(moon);
   return (ref: Reference, current: () => boolean, fund: Funding) => {
+    let refused: {cause: unknown} | undefined;
     try {
       return journal.withPublisherInstallation(moon, (_, policy) => {
         if (policy === undefined) throw new TypeError('ClientJournalSavedOriginalUnavailable');
         return journal.store.readStamped(rows => {
-          const raw = readOriginal(runtime, ref, rows, current, fund, policy);
-          if (runtimeIsError(raw)) {
-            const reason = runtimeField(raw, 0);
-            if (reason === 1 || reason === 3) return undefined;
-            if (reason === 2) throw attachLookupFailure('ClientRequestJournalCorrupt');
+          const attachment = runtime.clientProjectNodeSavedRunAttachment(readOriginal(runtime, ref, rows, current, fund, policy));
+          if (runtimeIsError(attachment)) {
+            refused = {cause: runtimeField(attachment, 0)};
+            throw refused.cause;
           }
-          const answer = checked(raw);
-          const runDefinition = runtimeField(answer, 2) as object;
-          const revision = Number(runtimeField(answer, 3) as bigint);
-          if (!Number.isSafeInteger(revision)) throw attachLookupFailure('ClientRequestJournalCorrupt');
-          const supported = runtime.clientJournalSavedRunSupported(runtimeField(answer, 0) as object);
+          const found = runtimeUnboxedReferenceOption(checked(attachment));
+          if (found === undefined) return undefined;
+          const runDefinition = runtimeField(found, 0) as object;
+          const revision = runtimeField(found, 1) as number;
+          const supported = runtimeField(found, 2) as boolean;
           return Object.freeze({ref, durability: 'durable' as const, revision, runDefinition,
             ...(supported ? {} : {operationUnavailable: true as const})});
         });
       });
     } catch (error) {
-      const code = (error as {code?: unknown} | undefined)?.code;
-      if (code === 'ClientRequestJournalCorrupt') throw error;
-      throw attachLookupFailure('ClientRequestLookupUnknown', error);
+      if (refused !== undefined && error === refused.cause) throw error;
+      throw runtime.clientNodeSavedRunLookupUnknown(error);
     }
   };
 }

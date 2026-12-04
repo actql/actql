@@ -1,4 +1,20 @@
 ///|
+pub enum ClientNodeSavedRunIssue {
+  SavedRunNotCurrent
+  SavedRunMissing
+  SavedRunCustodyLost
+  SavedRunPointReadFailed(@node_sqlite.SqlitePointIssue)
+}
+
+///|
+type NodeSavedRunSelection = (
+  @publication_host.ClientLocalSavedRunOriginal,
+  @publication_host.ClientSavedSubmissionSnapshot,
+  @publication.PublicationContract,
+  Int64,
+)
+
+///|
 /// Borrow the selected original through one current and funded Journal Read.
 /// Common owns the identity, companion rows and retained policy.
 #export_name("clientReadJournalSavedRunOriginal")
@@ -13,16 +29,8 @@ pub fn client_read_journal_saved_run_original(
   fund_task_materials : (Int64) -> Bool,
   fund_nested : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
-) -> Result[
-  (
-    @publication_host.ClientLocalSavedRunOriginal,
-    @publication_host.ClientSavedSubmissionSnapshot,
-    @publication.PublicationContract,
-    Int64,
-  ),
-  Int32,
-] {
-  guard current() else { return Err(1) }
+) -> Result[NodeSavedRunSelection, ClientNodeSavedRunIssue] {
+  guard current() else { return Err(SavedRunNotCurrent) }
   let installed = selected_policy.saved_policy()
   fn read(namespace_name, key) {
     guard @publication_host.client_saved_run_reference_point_extent(
@@ -30,22 +38,17 @@ pub fn client_read_journal_saved_run_original(
         @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
       )
       is Some(extent) else {
-      return Err(2)
+      return Err(SavedRunCustodyLost)
     }
     match physical_read.point(namespace_name, key, extent) {
-      Ok(None) if namespace_name == "client_run_reference_index" => Err(3)
       Ok(row) => Ok(row)
-      Err(ReadRefused(PointHeaderInvalid)) =>
-        node_saved_read_error("LocalSqliteRecordHeaderUnavailable")
-      Err(ReadRefused(PointChanged)) =>
-        node_saved_read_error("LocalSqliteRecordChanged")
-      Err(ReadRefused(PointUnfunded)) => node_saved_capacity_error()
+      Err(ReadRefused(issue)) => Err(SavedRunPointReadFailed(issue))
       Err(
         PublisherChanged
         | WriteRefused
         | DeliveryRecordWriteRefused
         | EvidenceReservationRefused,
-      ) => Err(2)
+      ) => Err(SavedRunCustodyLost)
     }
   }
   let original = @publication_host.read_client_saved_run_reference_for_original(
@@ -61,17 +64,17 @@ pub fn client_read_journal_saved_run_original(
         installed,
         read,
         stage => client_fund_node_run_journal_decode(stage, fund_run),
-        2,
+        SavedRunCustodyLost,
         fund_nested=Some((bytes, nodes, depth) => {
           if fund_nested(bytes, nodes, depth) {
             Ok(())
           } else {
-            Err(2)
+            Err(SavedRunCustodyLost)
           }
         }),
       )
     },
-    2,
+    SavedRunCustodyLost,
     before_construction=Some(stage => {
       client_fund_node_submitted_journal_decode(stage, fund_submission)
     }),
@@ -79,11 +82,15 @@ pub fn client_read_journal_saved_run_original(
       if fund_task_materials(peak) {
         Ok(())
       } else {
-        Err(2)
+        Err(SavedRunCustodyLost)
       }
     }),
+    missing_locator=Some(SavedRunMissing),
   )
-  guard current() else { return Err(1) }
+  if original is Err(SavedRunPointReadFailed(_) as issue) {
+    return Err(issue)
+  }
+  guard current() else { return Err(SavedRunNotCurrent) }
   original.map(saved => {
     let (snapshot, _, _) = saved.originals()
     let (row, run) = saved.run()
@@ -92,12 +99,62 @@ pub fn client_read_journal_saved_run_original(
 }
 
 ///|
-extern "js" fn node_saved_read_error(
-  code : String,
-) -> ClientNodeSubmissionPhysicalRowReply = "(code) => { throw new Error(code); }"
+#export_name("clientNodeSavedRunReadError")
+pub fn client_node_saved_run_read_error(
+  issue : ClientNodeSavedRunIssue,
+) -> @node_journal.HostError {
+  match issue {
+    SavedRunPointReadFailed(PointHeaderInvalid) =>
+      node_publication_plain_error("LocalSqliteRecordHeaderUnavailable")
+    SavedRunPointReadFailed(PointChanged) =>
+      node_publication_plain_error("LocalSqliteRecordChanged")
+    SavedRunPointReadFailed(PointUnfunded) => node_publication_capacity_error()
+    SavedRunNotCurrent | SavedRunMissing | SavedRunCustodyLost =>
+      node_saved_run_host_error(issue)
+  }
+}
 
 ///|
-extern "js" fn node_saved_capacity_error() -> ClientNodeSubmissionPhysicalRowReply = "() => { throw new RangeError('DeliveryStorageReadCapacityExceeded'); }"
+extern "js" fn node_saved_run_host_error(
+  issue : ClientNodeSavedRunIssue,
+) -> @node_journal.HostError = "(cause) => Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'})"
+
+///|
+extern "js" fn node_saved_attach_lookup_unknown(
+  cause : @node_journal.HostError,
+) -> @node_journal.HostError = "(cause) => Object.assign(new Error('ClientRequestLookupUnknown', {cause}), {code: 'ClientRequestLookupUnknown'})"
+
+///|
+#export_name("clientNodeSavedRunLookupUnknown")
+pub fn client_node_saved_run_lookup_unknown(
+  cause : @node_journal.HostError,
+) -> @node_journal.HostError {
+  node_saved_attach_lookup_unknown(cause)
+}
+
+///|
+#export_name("clientProjectNodeSavedRunAttachment")
+pub fn client_project_node_saved_run_attachment(
+  observed : Result[NodeSavedRunSelection, ClientNodeSavedRunIssue],
+) -> Result[
+  (@publication.PublicationContract, Double, Bool)?,
+  @node_journal.HostError,
+] {
+  match observed {
+    Err(SavedRunNotCurrent | SavedRunMissing) => Ok(None)
+    Err(SavedRunCustodyLost) =>
+      Err(node_publication_coded_error("ClientRequestJournalCorrupt"))
+    Err(SavedRunPointReadFailed(_) as issue) =>
+      Err(
+        node_saved_attach_lookup_unknown(
+          client_node_saved_run_read_error(issue),
+        ),
+      )
+    Ok((saved, _, definition, revision)) if revision <= 9007199254740991L =>
+      Ok(Some((definition, revision.to_double(), saved.support() is None)))
+    Ok(_) => Err(node_publication_coded_error("ClientRequestJournalCorrupt"))
+  }
+}
 
 ///|
 /// The Common selector classified this admitted original in the same Read.
