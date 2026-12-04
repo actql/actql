@@ -150,6 +150,8 @@ pub fn client_confirm_node_values_ready_write(@run_publication_host.ClientLocalN
 
 pub fn client_drive_node_saved_payload(@client_local_run.LocalNodeValuesSDKPayload, NodeSavedPayloadIO) -> @js_async.Promise[NodeSavedPayloadReply]
 
+pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
+
 pub fn client_encode_submission_epoch_custody(Bytes, Double, Double) -> Result[Bytes, Unit]
 
 pub fn client_host_signer_allows_kind(@run_publication_host.ClientHostSignerSelection, String) -> Bool
@@ -245,6 +247,8 @@ pub fn client_installation_publication_storage_prepare(String, String, String, I
 pub fn client_installation_publication_storage_wire(@run_publication.InstallationPublicationStorageBinding) -> String
 
 pub fn client_invalidate_journal_facts(@run_publication_host.ClientJournalFactGeneration) -> Unit
+
+pub fn client_journal_same_data_stamp(@run_publication_host.ClientJournalOriginalDataStamp, @run_publication_host.ClientJournalOriginalDataStamp) -> Bool
 
 pub fn client_journal_saved_run_metadata(@run_publication_host.ClientLocalSavedRunOriginal) -> (String, String, String, String, (String, String)?)
 

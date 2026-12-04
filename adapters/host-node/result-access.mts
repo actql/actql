@@ -31,6 +31,8 @@ type DescriptionObservation = ReturnType<DescriptionRead>;
 type ResultReadWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'metadata' | 'journalDecode' | 'journalConstruction' | 'construction' | 'close'>;
 type PayloadIO = Parameters<Publication['deliverPayload']>[5];
+type DeliveryFunding = Parameters<Publication['stageFirstDelivery']>[2];
+type BorrowSavedJournal = NonNullable<DeliveryFunding['journalOriginal']>;
 type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'close' | 'journalDecode' | 'journalConstruction' | 'construction' | 'metadata' |
   'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'withCaptureScratch'>;
@@ -238,7 +240,21 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
 }>): NodeResultDelivery {
   return async (input, sink, signal) => {
     const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
-    const fund = Object.freeze({...bindNodeJournalReadFunding(workspace, request),
+    let retained: Readonly<{stamp: Parameters<BorrowSavedJournal>[0];
+      original: ReturnType<BorrowSavedJournal>}> | null | undefined;
+    const fund = Object.freeze<DeliveryFunding>({...bindNodeJournalReadFunding(workspace, request),
+      journalOriginal(stamp, same, select) {
+        if (retained !== undefined) {
+          if (retained !== null && same(retained.stamp, stamp)) return retained.original;
+          retained = null;
+          return select();
+        }
+        // Keep the first original while its admitted workspace hold is live.
+        // A changed stamp uses a fresh loan and retires the earlier original.
+        const original = select();
+        retained = {stamp, original};
+        return original;
+      },
       withCaptureScratch: <Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value) =>
         workspace.withCaptureScratch(request, use),
     });
@@ -280,8 +296,11 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
       let serializer: unknown;
       let payload;
       try {
+        // Authorize the physical read before preparing its original, so one
+        // scope can verify custody and select the input and output codecs.
+        const read = await authorize();
         payload = publication.preparePayload(request.indexKey, first.value, current, fund, {
-          ...operation, maxRowBytes: frameLimits.maxRowBytes, inputChunkBytes: windowBytes,
+          ...read, maxRowBytes: frameLimits.maxRowBytes, inputChunkBytes: windowBytes,
           prepareCodecs(payloadBytes, rowCount, resultSchemaWire, resultFields) {
             // The first delivery and the current codec's inputs are still
             // live. Transfer their paid hold to the same READ before framing.

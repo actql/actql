@@ -34,6 +34,7 @@ const allowedPaths = new Set([
   'packages/run-host-core/managed-failure.mjs',
   'packages/run-host-core/publication-action.mjs',
   'packages/run-host-core/result-access.mjs',
+  'packages/run-host-core/result-delivery-store.mjs',
   'packages/run-host-core/result-delivery.mjs',
   'packages/sdk/check-reason-catalog.generated.js',
   'packages/sdk/internal/checkpoint-answer-construction.generated.mjs',
