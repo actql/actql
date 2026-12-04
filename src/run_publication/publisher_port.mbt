@@ -63,6 +63,24 @@ pub(all) enum PublicationPublisherPhysicalCommit[T, E] {
 }
 
 ///|
+/// A lost response can be acknowledged only by inspecting the same attempt.
+/// Retain the original failure if that inspection cannot confirm it.
+pub fn[T, E] confirm_publication_store_commit(
+  result : PublicationPublisherPhysicalCommit[T, E],
+  confirm_attempt~ : (() -> Result[T, E])? = None,
+) -> Result[T, E] {
+  match result {
+    Committed(value) => Ok(value)
+    Unknown(issue) =>
+      match confirm_attempt {
+        Some(confirm) => confirm().map_err(_ => issue)
+        None => Err(issue)
+      }
+    Refused(issue) | DefiniteIndexConflict(issue) => Err(issue)
+  }
+}
+
+///|
 /// A trusted Host callback port, not a new authorization or publication Owner.
 /// Installation must use the Host's independent publisher authority; neither
 /// SDK booleans nor Run/Source access implement authorize.
@@ -429,20 +447,18 @@ pub fn[T, E] PublicationPublisherPort::drive_commit(
     Ok(result) => result
     Err(issue) => return Err(denied(issue))
   }
-  match result {
-    Committed(value) => Ok(value)
-    Refused(issue) | Unknown(issue) => Err(issue)
-    DefiniteIndexConflict(conflict) =>
-      match observe_committed() {
-        Err(issue) => Err(issue)
-        Ok(None) => Err(conflict)
-        Ok(Some((stored_attempt, confirmed, result))) =>
-          self
-          .check_observed_commit(
-            request, attempt, store_authority_cid, stored_attempt, confirmed,
-          )
-          .map(_ => result)
-          .map_err(denied)
-      }
+  guard result is DefiniteIndexConflict(conflict) else {
+    return confirm_publication_store_commit(result)
+  }
+  match observe_committed() {
+    Err(issue) => Err(issue)
+    Ok(None) => Err(conflict)
+    Ok(Some((stored_attempt, confirmed, result))) =>
+      self
+      .check_observed_commit(
+        request, attempt, store_authority_cid, stored_attempt, confirmed,
+      )
+      .map(_ => result)
+      .map_err(denied)
   }
 }

@@ -2800,28 +2800,6 @@ fn Store::read_publication_contract_in_scope(
 }
 
 ///|
-fn put_result_schema(
-  store : Store,
-  result_schema_cid : String,
-  result_schema_wire : String,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  match
-    delivery_issuance(
-      @publication.validate_result_schema_wire(
-        result_schema_cid, result_schema_wire, max_wire_bytes, max_nodes, max_depth,
-      ),
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let body = @utf8.encode(result_schema_wire)
-  store.retain_exact_publication_body("result_schema", result_schema_cid, body)
-}
-
-///|
 /// Load and revalidate the canonical schema retained for a committed Result.
 pub fn Store::read_result_schema(
   self : Store,
@@ -3117,17 +3095,14 @@ fn Store::commit_publication_in_scope(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let key = match
-    publication_commit_key(
-      @publication.publication_index_storage_key(
-        index, max_wire_bytes, max_nodes, max_depth,
-      ),
+  let (key, body) = match
+    @publication.publication_store_index_row(
+      index, max_wire_bytes, max_nodes, max_depth,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(PublicationCommitIssuance(issue))
   }
   let identity = @publication.publication_contract_identity(index)
-  let body = @utf8.encode(identity)
   if recovering {
     let material_generations = []
     for binding in bindings {
@@ -3170,32 +3145,37 @@ fn Store::commit_publication_in_scope(
     }
   }
   contracts.push(index)
-  for contract in contracts {
-    match put_publication_contract(self, contract) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  for binding_index, binding in bindings {
-    let projected = match
-      delivery_issuance(
-        @publication.project_durable_result_binding_read(binding),
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    match
-      put_result_schema(
-        self,
-        projected.result_schema_cid,
-        binding_schema_wires[binding_index],
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
+  if @publication.retain_publication_store_materials(
+      contracts.length(),
+      ordinal => Ok(contracts[ordinal]),
+      bindings.length(),
+      ordinal => {
+        delivery_issuance(
+          @publication.project_durable_result_binding_read(bindings[ordinal]),
+        ).bind(projected => {
+          let cid = projected.result_schema_cid
+          let wire = binding_schema_wires[ordinal]
+          // Recovery can invoke the saved claim's external current check.
+          // The ordinary path already admitted these exact wires above.
+          if recovering {
+            if delivery_issuance(
+                @publication.validate_result_schema_wire(
+                  cid, wire, max_wire_bytes, max_nodes, max_depth,
+                ),
+              )
+              is Err(issue) {
+              return Err(issue)
+            }
+          }
+          Ok((cid, @utf8.encode(wire)))
+        })
+      },
+      (namespace_name, cid, bytes) => {
+        self.retain_exact_publication_body(namespace_name, cid, bytes)
+      },
+    )
+    is Err(issue) {
+    return Err(issue)
   }
   if recover_prepared is Some(lease_current) {
     match self.read_publication_index_pointer_row(key) {

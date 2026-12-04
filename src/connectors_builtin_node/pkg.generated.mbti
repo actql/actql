@@ -137,6 +137,8 @@ pub fn client_captured_content_generation_storage(@run_publication.PublicationCo
 
 pub fn client_check_node_values_publication(@run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, @run_publication.PublicationContract?) -> Result[Unit, @run_publication.PublicationPublisherIssue]
 
+pub fn client_confirm_node_local_publication(NodeCommittedPublication, String, String, String, NodePublicationStore, () -> Unit, () -> Unit) -> String
+
 pub fn client_confirm_node_request_cancellation(@run_publication_host.ClientRequestCancellationJournalWrite, String, String, String, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Bytes) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool) -> Bool
 
 pub fn client_confirm_node_submission_preparing(@run_publication_host.ClientNodeSubmissionPreparing, String, String, ((Double, Double, Bytes, (String, Bytes) -> Bool) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], () -> Bool) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]
@@ -6107,8 +6109,6 @@ pub fn client_submitted_intent_wire(@run_publication_host.ClientSubmittedIntent)
 
 pub fn client_visit_node_local_journal_first_write(@run_publication_host.ClientLocalJournalFirstAdoption, Bytes, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
-pub fn client_visit_node_local_publication_commit_rows(ClientNodeLocalPublicationCommit, (String, String, Bytes, Bool) -> Bool) -> Result[Unit, @run_publication.PublicationCommitIssue]
-
 pub fn client_visit_node_local_standard_source(String, String, AuthorizationAccount, Bytes, String, String, (String, Bytes) -> Bool) -> Result[Unit, @run_publication_host.ClientLocalProductConfigurationIssue]
 
 pub fn client_visit_node_request_cancellation_storage(@run_publication_host.ClientRequestCancellationJournalWrite, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
@@ -6137,7 +6137,7 @@ pub fn client_visit_sdk_delivery_storage_plan(@client_local_run.LocalSDKDelivery
 
 pub fn client_visit_submission_epoch_custody(Bytes, ((@run_publication_host.ClientSubmissionEpochCustody, Bytes, Double, Double) -> Bool)?) -> Bool
 
-pub fn client_with_node_local_publication_commit(@client_local_host.ClientProgramValidation, FixedArray[String], FixedArray[@run_publication.PublicationContract], Int32, Int32, Int32, (ClientNodeLocalPublicationCommit, String, String, String, String, String, Bytes, String) -> Bool) -> Result[Unit, @client_local_host.ClientProgramValidationIssue]
+pub fn client_with_node_local_publication_commit(@client_local_host.ClientProgramValidation, FixedArray[String], FixedArray[NodePublicationSeal], Int32, Int32, Int32, NodePublicationStore, () -> Unit, () -> Unit, () -> Unit) -> Result[NodePublicationCommitReply, @client_local_host.ClientProgramValidationIssue]
 
 pub fn client_with_node_values_stored_publication(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalPublicationStoreOriginal, String, String, FixedArray[Double], ClientNodePublicationRead, () -> Bool, Int32, Int32, (Int32) -> Bool, (Int32) -> Bool, (@run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, @run_publication.PublicationContract) -> Bool) -> Result[Int32, ClientNodeValuesStoredPublicationIssue]
 
@@ -8130,8 +8130,6 @@ type ClientNodeGroupModelDemand
 
 type ClientNodeLocalJournalInstallation
 
-type ClientNodeLocalPublicationCommit
-
 pub(all) enum ClientNodePublicationIssue {
   PublisherChanged
   ReadRefused(@sqlite_scope.SqlitePointIssue)
@@ -8254,6 +8252,17 @@ type JsClientInferOccurrences
 type JsClientSerializationOccurrences
 
 type NativeJsonValue
+
+type NodeCommittedPublication
+
+#external
+pub type NodePublicationCommitReply
+
+#external
+pub type NodePublicationSeal
+
+#external
+pub type NodePublicationStore
 
 type NodeSavedPayloadIO
 

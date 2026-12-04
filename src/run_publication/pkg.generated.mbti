@@ -410,6 +410,8 @@ pub fn completed_effect_preview_retained_inventory(EffectPreviewIdentity, String
 
 pub fn computation_evidence_check_fixture_phase(ComputationEvidenceCheck) -> String
 
+pub fn[T, E] confirm_publication_store_commit(PublicationPublisherPhysicalCommit[T, E], confirm_attempt? : (() -> Result[T, E])?) -> Result[T, E]
+
 pub fn confirm_saved_effect_file_outcome(EffectFileOperationReceipt, String, String, Int32, Int32, Int32) -> Bool
 
 pub fn content_byte_completed_rows(ContentByteEncoder) -> Int32
@@ -1421,6 +1423,8 @@ pub fn result_retention_policy_construction_geometry(PublicationContract, String
 pub fn result_serialization_contract_cid(String, Int32, Int32, Int32) -> Result[String, DeliveryIssuanceIssue]
 
 pub fn retain_model_capture_bundle_read(ModelCaptureBundleRead) -> ModelCaptureBundleRead?
+
+pub fn[E] retain_publication_store_materials(Int32, (Int32) -> Result[PublicationContract, E], Int32, (Int32) -> Result[(String, Bytes), E], (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
 
 pub fn retained_effectful_computation_result_at(RetainedEffectfulComputation, Int32) -> CapturedResultSnapshot?
 

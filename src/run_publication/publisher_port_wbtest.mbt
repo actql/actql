@@ -1,4 +1,51 @@
 ///|
+test "publication commit consults the original attempt only after a lost response" {
+  let observations = Ref(0)
+  let confirm = () => {
+    observations.val += 1
+    Ok(42)
+  }
+  assert_eq(
+    confirm_publication_store_commit(
+      Committed(7),
+      confirm_attempt=Some(confirm),
+    ),
+    Ok(7),
+  )
+  assert_eq(
+    confirm_publication_store_commit(
+      Refused("refused"),
+      confirm_attempt=Some(confirm),
+    ),
+    Err("refused"),
+  )
+  assert_eq(
+    confirm_publication_store_commit(
+      DefiniteIndexConflict("different"),
+      confirm_attempt=Some(confirm),
+    ),
+    Err("different"),
+  )
+  assert_eq(observations.val, 0)
+  assert_eq(
+    confirm_publication_store_commit(
+      Unknown("lost"),
+      confirm_attempt=Some(confirm),
+    ),
+    Ok(42),
+  )
+  assert_eq(observations.val, 1)
+  assert_eq(
+    (
+      confirm_publication_store_commit(
+        Unknown("lost"),
+        confirm_attempt=Some(() => Err("unproven")),
+      ) : Result[Int32, String]),
+    Err("lost"),
+  )
+}
+
+///|
 // The existing cursor fixture isolates admitted contract references. Its
 // index is not a full completed Run chain or a physical Store acceptance.
 test "publisher port projects six original facts and reevaluates all stages" {

@@ -6,6 +6,40 @@ struct PublicationCommitStoreRows {
 }
 
 ///|
+/// Emit admitted contracts and schemas before the visibility point. The
+/// Store retains each immutable row using its own physical write scope.
+pub fn[E] retain_publication_store_materials(
+  contracts : Int32,
+  contract_at : (Int32) -> Result[PublicationContract, E],
+  schemas : Int32,
+  schema_at : (Int32) -> Result[(String, Bytes), E],
+  retain : (String, String, Bytes) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  for ordinal in 0..<contracts {
+    if contract_at(ordinal).bind(contract => {
+        retain(
+          PUBLICATION_STORE_CONTRACT_NAMESPACE,
+          contract.identity,
+          @utf8.encode(contract.wire),
+        )
+      })
+      is Err(issue) {
+      return Err(issue)
+    }
+  }
+  for ordinal in 0..<schemas {
+    if schema_at(ordinal).bind(row => {
+        let (cid, body) = row
+        retain(PUBLICATION_STORE_SCHEMA_NAMESPACE, cid, body)
+      })
+      is Err(issue) {
+      return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
 /// Check schema wires against the caller's admitted schema limits. Keep the
 /// authenticated rows with their live view for the Write and its read-back.
 pub fn PublicationCommitPreparation::prepare_store_commit_rows(
@@ -111,25 +145,26 @@ pub fn PublicationCommitStoreRows::visit(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  for ordinal in 0..<count {
-    let contract = match preparation.view_contract(view, ordinal) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    if !visit(
-        PUBLICATION_STORE_CONTRACT_NAMESPACE,
-        contract.identity,
-        @utf8.encode(contract.wire),
-        false,
-      ) {
-      return Err(CommitReferenceMismatch("store.contract"))
-    }
-  }
-  for row in self.schemas {
-    let (cid, body) = row
-    if !visit(PUBLICATION_STORE_SCHEMA_NAMESPACE, cid, body, false) {
-      return Err(CommitReferenceMismatch("store.schema"))
-    }
+  if retain_publication_store_materials(
+      count,
+      ordinal => preparation.view_contract(view, ordinal),
+      self.schemas.length(),
+      ordinal => Ok(self.schemas[ordinal]),
+      (namespace_name, cid, body) => {
+        if visit(namespace_name, cid, body, false) {
+          Ok(())
+        } else {
+          let target = if namespace_name == PUBLICATION_STORE_CONTRACT_NAMESPACE {
+            "store.contract"
+          } else {
+            "store.schema"
+          }
+          Err(CommitReferenceMismatch(target))
+        }
+      },
+    )
+    is Err(issue) {
+    return Err(issue)
   }
   if preparation.read_view_inputs(view) is Err(issue) {
     return Err(issue)
