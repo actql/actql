@@ -568,4 +568,20 @@ test "retained selections only skip exact reads under their original mark" {
     ),
   )
   assert_false(points.matches((_, _) => false, stamp=Some(after)))
+
+  let after_write = new_client_journal_point_selection(Some(after))
+  after_write.retain(key, None)
+  let peer = physical.observe_read_stamp(database, 18U).unwrap()
+  let changed = facts.admit_read(peer).unwrap()
+  let mut reads = 0
+  assert_false(
+    after_write.matches(
+      (_, _) => {
+        reads += 1
+        false
+      },
+      stamp=Some(changed),
+    ),
+  )
+  assert_eq(reads, 1)
 }

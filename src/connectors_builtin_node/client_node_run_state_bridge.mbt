@@ -211,12 +211,11 @@ pub fn client_observe_node_values_run_availability(
       }
     },
     key => {
-      trusted_clock(
-        match read.point("trusted_clock", key, 64L) {
-          Ok(Some(row)) => Some(row.body)
-          Ok(None) | Err(_) => None
-        },
-      )
+      match read.point("trusted_clock", key, 64L) {
+        Ok(Some(row)) => trusted_clock(Some(row.body))
+        Ok(None) => trusted_clock(None)
+        Err(_) => false
+      }
     },
     (directory_name, directory, name, file) => {
       let directory_device = @publication_host.client_journal_physical_split_word64(
