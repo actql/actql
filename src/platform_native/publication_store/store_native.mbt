@@ -4354,9 +4354,8 @@ pub fn Store::begin_result_delivery(
   max_delivery_bytes : Int64,
   evidence~ : NativePublicationFirstDeliveryEvidence? = None,
 ) -> Result[ResultDelivery, NativePublicationStoreIssue] {
-  self
-  .with_original_read(false, false, fn() {
-    let acquired = self.begin_result_delivery_in_scope(
+  let start = () => {
+    self.commit_result_delivery_start_in_scope(
       index,
       manifest,
       grant,
@@ -4369,22 +4368,56 @@ pub fn Store::begin_result_delivery(
       requested_at,
       schema_wire,
       fields,
-      input_chunk_bytes,
-      max_row_bytes,
       max_wire_bytes,
       max_nodes,
       max_depth,
       max_delivery_bytes,
       evidence~,
     )
-    if acquired is Ok(original) {
-      // Publish child custody before with_original_read invokes leave_store.
-      // A failed return must not drop the only owning Reader/Delivery handle.
-      self.pending_result_delivery = Some(original)
-    }
-    acquired
-  })
-  .map(original => {
+  }
+  let acquire = started => {
+    let (attempt, streaming, record_revision) = started
+    let source = self.open_confirmed_payload_delivery_in_scope(
+      material_generation_cid, format, schema_wire, fields, input_chunk_bytes, max_row_bytes,
+      max_nodes, max_depth, max_delivery_bytes,
+    )
+    source.map(source => {
+      let delivery : ResultDelivery = {
+        store: self,
+        source,
+        index,
+        manifest,
+        grant,
+        retention,
+        result_name,
+        attempt,
+        streaming,
+        record_revision,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
+        source_summary: None,
+        failure_confirmed: None,
+        terminal_observed_at: "",
+        terminal_original: None,
+        succeeded: None,
+        closed: false,
+      }
+      self.pending_result_delivery = Some(delivery)
+      delivery
+    })
+  }
+  let acquired = if self.canonical_publication {
+    // Wait for the physical return of the START before acquiring a reader.
+    self
+    .with_original_read(false, false, start)
+    .bind(started => {
+      self.with_original_read(false, false, () => acquire(started))
+    })
+  } else {
+    self.with_original_read(false, false, () => start().bind(acquire))
+  }
+  acquired.map(original => {
     // Only a confirmed original return exposes this same acquired child.
     self.pending_result_delivery = None
     original
@@ -4392,7 +4425,7 @@ pub fn Store::begin_result_delivery(
 }
 
 ///|
-fn Store::begin_result_delivery_in_scope(
+fn Store::commit_result_delivery_start_in_scope(
   self : Store,
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
@@ -4406,14 +4439,15 @@ fn Store::begin_result_delivery_in_scope(
   requested_at : String,
   schema_wire : String,
   fields : Array[String],
-  input_chunk_bytes : Int32,
-  max_row_bytes : Int32,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   max_delivery_bytes : Int64,
   evidence~ : NativePublicationFirstDeliveryEvidence? = None,
-) -> Result[ResultDelivery, NativePublicationStoreIssue] {
+) -> Result[
+  (@publication.PublicationContract, @publication.PublicationContract, Int64),
+  NativePublicationStoreIssue,
+] {
   match require_store_open(self) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -4524,39 +4558,7 @@ fn Store::begin_result_delivery_in_scope(
         max_depth,
       )
   }
-  let record_revision = match metadata {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let source = match
-    self.open_confirmed_payload_delivery_in_scope(
-      material_generation_cid, format, schema_wire, fields, input_chunk_bytes, max_row_bytes,
-      max_nodes, max_depth, max_delivery_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  Ok({
-    store: self,
-    source,
-    index,
-    manifest,
-    grant,
-    retention,
-    result_name,
-    attempt,
-    streaming,
-    record_revision,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    source_summary: None,
-    failure_confirmed: None,
-    terminal_observed_at: "",
-    terminal_original: None,
-    succeeded: None,
-    closed: false,
-  })
+  metadata.map(revision => (attempt, streaming, revision))
 }
 
 ///|
