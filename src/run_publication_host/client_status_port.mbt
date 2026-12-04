@@ -18,13 +18,10 @@ pub(all) enum ClientStatusIssue[Cause] {
 /// Stop preparation reads the original receipt inside the current Read. A
 /// successor Read matches its exact owner row when the COMMIT stamp is absent
 /// or changed.
-pub(all) enum ClientStatusReadPurpose {
+pub(all) enum ClientStatusReadPurpose[Mark] {
   ReadStatusOriginal
   ReadStatusUpdate
-  ReadStatusSuccessor(
-    ClientJournalPhysicalExactRow?,
-    ClientJournalOriginalDataStamp?,
-  )
+  ReadStatusSuccessor(ClientJournalPhysicalExactRow?, Mark?)
 }
 
 ///|

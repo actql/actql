@@ -1,3 +1,4 @@
+import type {NodeSqlitePointObservation as SavedReadPoint} from '../host-common/sqlite-transaction.mjs';
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {bindDeliveryStorageRead, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -17,8 +18,7 @@ type Funding = Readonly<{
   construction(growth: bigint): boolean;
   nested(bytes: number, nodes: number, depth: number): boolean;
 }>;
-export type SavedReadPoint = Readonly<{key: Readonly<{namespace: string; key: string}>}> &
-  (Readonly<{kind: 'absent'}> | Readonly<{kind: 'present'; revision: bigint; body: Uint8Array}>);
+export type {SavedReadPoint};
 type RetainPoint = (point: SavedReadPoint) => void;
 type ReadOriginal = (namespace: string, scope: string, definition: string, policy: object,
     read: (namespace: string, key: string, low: number, high: number,

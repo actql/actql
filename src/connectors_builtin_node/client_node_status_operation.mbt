@@ -58,10 +58,9 @@ extern "js" fn NodeStatusServices::current(
 ///|
 extern "js" fn NodeStatusServices::stage(
   self : Self,
-  rows : @node_journal.WriteRows,
   evidence : NodeStatusEvidence,
-  visit : @node_journal.WriteVisitor,
-) -> Unit = "(services, rows, evidence, visit) => services.stage(rows, evidence, visit)"
+  write : () -> Unit,
+) -> Unit = "(services, evidence, write) => services.stage(evidence, write)"
 
 ///|
 extern "js" fn NodeStatusServices::rollback(self : Self) -> Unit = "(services) => services.rollback()"
@@ -102,13 +101,13 @@ pub fn client_node_status_run(
       (rows, stamp, purpose) => {
         read_node_saved_status_original(services, rows, stamp, purpose)
       },
-      (rows, plan, evidence) => {
-        services.stage(rows, evidence, (guard_row, change) => {
-          client_visit_node_journal_write_plan(plan, guard_row, change)
-        })
-      },
+      (evidence, write) => services.stage(evidence, write),
       () => services.rollback(),
-      cause => services.issue(cause, journal=true),
+      cause => {
+        @node_journal.status_journal_failure(
+          services.issue(cause, journal=true),
+        )
+      },
     )
     let observer : @publication_host.ClientStatusObservationPort[
       @publication_host.ClientSavedSubmissionSnapshot,
@@ -156,6 +155,7 @@ pub fn client_node_status_run(
       observer,
       @node_journal.host_clock(),
       fund,
+      @node_journal.same_stamp,
       read_only~,
       project_control=true,
     )

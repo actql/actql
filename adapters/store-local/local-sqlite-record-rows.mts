@@ -85,7 +85,10 @@ export function prepareLocalSqliteStoreUsage(database: LocalSqlitePointConnectio
 
 // The caller owns the original connection and selects each physical transaction.
 // Every operation requires that same connection and a live admitted scope.
-export function prepareLocalSqliteRecordRows(database: LocalSqliteConnection, role?: LocalSqliteStoreRole) {
+export function prepareLocalSqliteRecordRows(
+  database: LocalSqliteConnection, role?: LocalSqliteStoreRole,
+  points?: Readonly<{header: LocalSqliteStatement; body: LocalSqliteStatement}>,
+) {
   const observed = new WeakMap<RecordHeader,
     Readonly<{scope: object; kind: ReadTarget['kind']; namespace: string; key: string}>>();
   const loans = new WeakMap<object, Readonly<{currentScope(): object; write: boolean}>>();
@@ -102,13 +105,13 @@ export function prepareLocalSqliteRecordRows(database: LocalSqliteConnection, ro
     statement.setReadBigInts(true);
     return statement;
   };
-  const observeRecord = numberRows(format.observeRecord);
+  const observeRecord = points?.header ?? numberRows(format.observeRecord);
   const observeNextRecord = numberRows(format.observeNextRecord);
   let locateRunDefinition: LocalSqliteStatement | undefined;
   let readPublicationEvidence: LocalSqliteStatement | undefined;
   let observeSingletonRecord: LocalSqliteStatement | undefined;
   let copyExactSingletonRecord: LocalSqliteStatement | undefined;
-  const copyExactRecord = database.prepare(format.copyExactRecord);
+  const copyExactRecord = points?.body ?? database.prepare(format.copyExactRecord);
   const copyExactNextRecord = database.prepare(format.copyExactNextRecord);
   const matchExactRecord = database.prepare(format.matchExactRecord);
   const insertRecord = database.prepare(format.insertRecord);

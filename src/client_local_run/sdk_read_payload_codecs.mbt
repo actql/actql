@@ -101,22 +101,18 @@ fn[E] prepare_sdk_payload_codecs_with_current(
     return Err(InvalidLimits)
   }
   let schema = match
-    read(
-      @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE,
-      original.result_schema_cid,
+    @host.read_client_publication_store_wire(
+      target => {
+        read(target.key.namespace_name, target.key.key).map_err(issue => {
+          LocalSDKReadPayloadCodecIssue::Observation(issue)
+        })
+      },
+      @host.ReadPublicationSchema(original.result_schema_cid, 65536L, Some(0L)),
+      LocalSDKReadPayloadCodecIssue::ChangedOriginal,
     ) {
-    Err(issue) => return Err(Observation(issue))
+    Err(issue) => return Err(issue)
+    Ok(Some(wire)) => wire
     Ok(None) => return Err(ChangedOriginal)
-    Ok(Some(row)) => {
-      if row.key != original.result_schema_cid ||
-        row.revision != 0L ||
-        row.body.length() > 65536 {
-        return Err(ChangedOriginal)
-      }
-      @utf8.decode(row.body) catch {
-        _ => return Err(ChangedOriginal)
-      }
-    }
   }
   match
     @publication.validate_result_schema_wire(

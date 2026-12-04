@@ -38,3 +38,43 @@ test "physical body reply bounds ordered prefixes and rejects extent overflow" {
   assert_eq(client_journal_physical_body_response_extent(-1, 0L, 0L), None)
   assert_eq(client_journal_physical_body_response_extent(0, 1L, 0L), None)
 }
+
+///|
+test "Publication reads one bounded point and retains the original outcome" {
+  let target : ClientJournalPhysicalBodyTarget = {
+    key: { namespace_name: "result_schema", key: "selected", },
+    max_body_bytes: 2L,
+  }
+  let requested : Array[ClientJournalPhysicalBodyTarget] = []
+  let read = (point : ClientJournalPhysicalBodyTarget) => {
+    requested.push(point)
+    Ok(Some({ key: "selected", revision: 0L, body: b"{}", }))
+  }
+  assert_eq(
+    read_client_publication_store_wire(
+      read,
+      ReadPublicationSchema("selected", 2L, Some(0L)),
+      "changed",
+    ),
+    Ok(Some("{}")),
+  )
+  assert_eq(requested.length(), 1)
+  assert_true(requested[0].key == target.key)
+  assert_eq(requested[0].max_body_bytes, 2L)
+  assert_eq(
+    read_client_publication_store_wire(
+      read,
+      ReadPublicationSchema("selected", 2L, Some(1L)),
+      "changed",
+    ),
+    Err("changed"),
+  )
+  assert_eq(
+    read_client_publication_store_wire(
+      _ => Err("store failed"),
+      ReadPublicationSchema("selected", 2L, None),
+      "changed",
+    ),
+    Err("store failed"),
+  )
+}

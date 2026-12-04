@@ -23,6 +23,53 @@ fn credential_test_scope(origin : String) -> NativeCredentialScope {
 }
 
 ///|
+test "native credential resource installation requires an HTTPS authority" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY") is Some(http_path) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(sqlite_path) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_CA") is Some(ca) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_CERT") is Some(cert) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_KEY") is Some(key) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_CREDENTIAL_JOURNAL")
+    is Some(journal_path) else {
+    return
+  }
+  let sqlite = @sqlite.load_library(sqlite_path).unwrap()
+  let database = sqlite
+    .open_database(journal_path + ".origins", 65536L)
+    .unwrap()
+  let http = @http.load_library(http_path).unwrap()
+  let client = http.create_client(ca, cert, key, 1024L, 2000, 5000).unwrap()
+  let install = origin => {
+    install_native_credential_resource_service(
+      database,
+      client,
+      [
+        {
+          resource_origin: origin,
+          operation: "records:read",
+          path: "/records",
+          verb: @http.Get,
+          max_request_bytes: 0,
+          secret_path: "/unused",
+        },
+      ],
+      _ => true,
+    )
+  }
+  assert_true(install("https://resource.example:8443") is Ok(_))
+  for
+    invalid in [
+      "https://", "http://resource.example", "https://user@resource.example", "https://resource.example/records",
+      "https://resource .example", "https://resource\t.example", "https://resource\u{a0}.example",
+      "https://resource.example?query", "https://resource.example#fragment",
+    ] {
+    assert_true(install(invalid) is Err(InvalidConfiguration))
+  }
+  client.close_checked().unwrap()
+  database.close_checked().unwrap()
+}
+
+///|
 test "native credential resource consumes one durable scoped use" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY") is Some(http_path) &&
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(sqlite_path) &&

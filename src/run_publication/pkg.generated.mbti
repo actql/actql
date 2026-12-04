@@ -148,6 +148,8 @@ pub fn admit_saved_effect_file_operation_receipt(String, Bytes, Int32, Int32, In
 
 pub fn admit_source_effect_dependency_body(String, String, Int32, Int32, Int32) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
+pub fn admit_stored_publication_contract(String, String, String, Int32, Int32, Int32) -> Result[PublicationContract?, PublicationContractIssue]
+
 pub fn advance_content_bytes(ContentByteEncoder, Int32) -> ContentBytePoll
 
 pub fn append_unique_result_retention_evidence(Array[PublicationContract], PublicationContract) -> Bool

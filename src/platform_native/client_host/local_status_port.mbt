@@ -85,6 +85,18 @@ pub fn native_status_journal_issue(
 }
 
 ///|
+pub fn native_status_journal_write_issue(
+  issue : NativeLocalAdoptionIssue,
+) -> @host.ClientStatusIssue[NativeClientStatusCause] {
+  if issue is Journal(original) &&
+    !original.requires_transaction_reconciliation() {
+    native_status_journal_issue(original)
+  } else {
+    StatusJournalFailure(StatusAdoption(issue))
+  }
+}
+
+///|
 pub(all) enum NativeLocalRunReadAdmissionIssue {
   RunReadUnavailable
   RunReadDenied

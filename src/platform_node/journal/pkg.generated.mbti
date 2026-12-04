@@ -17,6 +17,8 @@ pub fn host_clock() -> @run_publication_host.ClientStatusClock[HostError]
 
 pub fn same_stamp(@run_publication_host.ClientJournalOriginalDataStamp, @run_publication_host.ClientJournalOriginalDataStamp) -> Bool
 
+pub fn[Cause] status_journal_failure(@run_publication_host.ClientStatusIssue[Cause]) -> JournalFailure[@run_publication_host.ClientStatusIssue[Cause]]
+
 // Errors
 
 // Types and methods
@@ -25,8 +27,13 @@ pub type HostError
 
 #external
 pub type Journal
-pub fn[Plan, Original, Evidence, Issue] Journal::bind(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp?, Plan) -> Original, (WriteRows, @run_publication_host.ClientJournalPhysicalWritePlan, Evidence) -> Unit, () -> Unit, (HostError) -> Issue) -> @run_publication_host.ClientOperationJournal[Plan, Original, Evidence, HostError, HostError, Issue]
+pub fn[Plan, Original, Evidence, Issue] Journal::bind(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp?, Plan) -> Original, (Evidence, () -> Unit) -> Unit, () -> Unit, (HostError) -> JournalFailure[Issue]) -> @run_publication_host.ClientOperationJournal[Plan, Original, @run_publication_host.ClientJournalOriginalDataStamp, Evidence, HostError, HostError, Issue]
 pub fn[T] Journal::read(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp) -> T) -> Result[T, HostError]
+
+pub enum JournalFailure[Issue] {
+  OriginalChanged(Issue)
+  JournalFailed(Issue)
+}
 
 #external
 pub type ReadRows
@@ -36,6 +43,5 @@ pub fn ReadRows::matches_exact(Self, String, String, Int64, Bytes) -> Bool
 pub type WriteRows
 
 // Type aliases
-pub type WriteVisitor = ((String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
 // Traits

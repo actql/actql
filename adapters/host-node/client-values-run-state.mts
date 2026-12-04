@@ -1,5 +1,5 @@
 import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
-import {bindDeliveryStorageRead, stageSdkDeliveryStoragePlan} from '../host-common/runtime-result-delivery-control.mjs';
+import {bindDeliveryStorageRead} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
 import {borrowNodeValuesSettledStop, type NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
@@ -25,8 +25,7 @@ type SavedStatusSource = Readonly<{
     missing: SynchronousRuntimeData) => SynchronousRuntimeData;
   observe(snapshot: object, at: bigint): Promise<AvailableObservation>;
   current(evidence: RunStateObservation): void;
-  stage(rows: Parameters<Parameters<NodeValuesJournal['facts']['write']>[0]>[0],
-    evidence: RunStateObservation, visit: Parameters<typeof stageSdkDeliveryStoragePlan>[1]): void;
+  stage(evidence: RunStateObservation, write: () => void): void;
   rollback(): void;
   fundDecode: Funding['run'];
   fundEncode: Funding['nested'];
@@ -123,9 +122,9 @@ export function bindNodeValuesRunState(moon: unknown,
         }
         evidence.withCurrent(() => undefined);
       },
-      stage: (rows, evidence, visit) => evidence.withCurrent(() => {
+      stage: (evidence, write) => evidence.withCurrent(() => {
         claim();
-        stageSdkDeliveryStoragePlan(rows, visit);
+        write();
         settle(true);
         issued = true;
         return undefined;

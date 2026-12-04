@@ -24,7 +24,9 @@ fn read_node_saved_status_original(
   services : NodeStatusServices,
   rows : @node_journal.ReadRows,
   stamp : @publication_host.ClientJournalOriginalDataStamp?,
-  purpose : @publication_host.ClientStatusReadPurpose,
+  purpose : @publication_host.ClientStatusReadPurpose[
+    @publication_host.ClientJournalOriginalDataStamp,
+  ],
 ) -> @publication_host.ClientSavedStatusOriginal {
   let snapshot = services.read(rows, stamp, @node_journal.same_stamp)
   let stopped = match purpose {
@@ -136,25 +138,6 @@ pub fn client_observe_node_unpublished_run_state(
     observed_terminal_outcome=outcome,
     execution_unknown=record.physical_start_claimed && !live && outcome is None,
   ).map_err(_ => 2)
-}
-
-///|
-fn client_visit_node_journal_write_plan(
-  plan : @publication_host.ClientJournalPhysicalWritePlan,
-  guard_row : (String, String, Double, Double, Bytes) -> Bool,
-  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
-) -> Bool {
-  plan.guards.all(exact => client_visit_node_journal_exact_row(exact, guard_row)) &&
-  !plan.mutations.is_empty() &&
-  plan.mutations.all(write => {
-    client_visit_node_submission_mutation(
-      write.target.namespace_name,
-      write.target.key,
-      write.expected_revision,
-      write.body,
-      mutation,
-    )
-  })
 }
 
 ///|
