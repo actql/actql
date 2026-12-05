@@ -63,22 +63,6 @@ pub fn slack_channel_list_rows_wire(
 }
 
 ///|
-#export_name("slackChannelListMetadataJson")
-pub fn slack_channel_list_metadata_json(
-  page : @catalog.SlackChannelListPage,
-) -> String {
-  let next : Json = match page.next_cursor {
-    Some(cursor) => Json(cursor)
-    None => Json::null()
-  }
-  (
-    {
-      "rowCount": Json(@catalog.slack_channel_list_row_count(page)),
-      "nextCursor": next,
-    } : Json).stringify()
-}
-
-///|
 #export_name("slackChannelListColumnNames")
 pub fn slack_channel_list_column_names() -> FixedArray[String] {
   FixedArray::from_array(@catalog.slack_channel_list_column_names())
@@ -98,12 +82,4 @@ pub fn slack_channel_list_schema_wire(
 #export_name("slackChannelListRelationFactsWire")
 pub fn slack_channel_list_relation_facts_wire() -> String {
   @catalog.slack_channel_list_facts_wire()
-}
-
-///|
-#export_name("slackChannelListIds")
-pub fn slack_channel_list_ids(
-  page : @catalog.SlackChannelListPage,
-) -> FixedArray[String] {
-  FixedArray::from_array(@catalog.slack_channel_list_ids(page))
 }

@@ -62,7 +62,7 @@ const retainedWitnesses=new Set();
 const repo=new URL('../../../../',import.meta.url);
 export async function installedSlackChannelsFixture(t: TestContext,{account='allow',resource='channels'}={}){
   const lifetime=installedSourceFixtureLifetime(t);
-  const f=await channelListFixture(lifetime.transportContext,{accounted:false});
+  const f=await channelListFixture(lifetime.transportContext);
   const site={version:'actql-installed-slack-site/0.1',apiOrigin:f.scope.resourceOrigin,
     credentialAuthorityId:'installed-slack',credentialKeyId:'key',
     credentialPrivateKeyPath:join(f.root,'credential-authority.key'),environment:'test',
@@ -75,7 +75,7 @@ export async function installedSlackChannelsFixture(t: TestContext,{account='all
     resource:{any_of:[resource]},operation:{any_of:['read']},exclusions:[]}]});
   const profile:{version: string; connectorId: string; workspaceId: string; siteProfilePath: string;
     accountConfigurationWire: string; limits: Record<keyof typeof channelListReadLimits | 'maxDeclarationBytes' |
-      'maxDeclarationNodes' | 'maxSecretBytes' | 'maxCaBytes', number>}={version:'actql-installed-slack-source/0.1',connectorId:'workspace',workspaceId:f.options.workspaceId,
+      'maxDeclarationNodes' | 'maxSecretBytes' | 'maxCaBytes', number>}={version:'actql-installed-slack-source/0.1',connectorId:'workspace',workspaceId:f.workspaceId,
     siteProfilePath,accountConfigurationWire:policy,limits:{...channelListReadLimits,
       maxDeclarationBytes:4096,maxDeclarationNodes:1000,maxSecretBytes:128,maxCaBytes:16384}};
   const sources=lifetime.sources;

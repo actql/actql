@@ -366,12 +366,12 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
 }
 
 declare module '*_build/js/release/build/connectors/slack/host_node/host_node.js' {
-  type Provider = Parameters<typeof import('../../adapters/connectors/slack/site/user-list-read.mjs').createSlackUserListReader>[0]['moon'];
-  export const slackProjectUserList: Provider['slackProjectUserList'];
-  export const slackUserListIds: Provider['slackUserListIds'];
-  export const slackUserListRowsWire: Provider['slackUserListRowsWire'];
-  export const slackUserListMetadataJson: Provider['slackUserListMetadataJson'];
-  export const slackUserListColumnNames: Provider['slackUserListColumnNames'];
+  export const slackProjectUserList: import('../../adapters/connectors/slack/site/user-list-read.mjs').ListPageProjection;
+  export function slackUserListIds(page: unknown): string[];
+  export function slackUserListRowsWire(page: unknown, names: readonly string[], maxBytes: number,
+    maxNodes: number, maxDepth: number): unknown;
+  export function slackUserListMetadataJson(page: unknown): string;
+  export function slackUserListColumnNames(): string[];
   export function slackUserListRelationFactsWire(): string;
   export function slackUserListSchemaWire(maxBytes: number, maxNodes: number, maxDepth: number): unknown;
 }
