@@ -2,6 +2,7 @@
 package "actql/actql/connectors/salesforce/catalog"
 
 import {
+  "actql/actql/connector_sdk",
   "actql/actql/encode_core",
   "actql/actql/source_value",
   "actql/actql/value_admission",
@@ -155,6 +156,8 @@ pub fn project_write_collection_rejection(Int32, Bytes, WriteCollectionRequest, 
 pub fn project_write_collection_response(Bytes, WriteCollectionKind, Int32, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
 
 pub fn project_write_collection_response_for_request(Int32, Bytes, WriteCollectionRequest, WriteCollectionResponseLimits) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue]
+
+pub fn[T] project_write_effect_declaration(@connector_sdk.CapabilityImplementations[T], @connector_sdk.CapabilityRegistration, String, WriteCapabilityEvidence) -> Result[@connector_sdk.EffectDeclaration[T], @connector_sdk.EffectDeclarationIssue]
 
 pub fn project_write_single_rejection(Int32, Bytes, SingleWriteRequest, WriteCollectionResponseLimits) -> Result[WriteSingleResponse, WriteSingleResponseIssue]
 

@@ -2,6 +2,8 @@
 package "actql/actql/connectors/github/catalog"
 
 import {
+  "actql/actql/client_row_source_host",
+  "actql/actql/connector_sdk",
   "moonbitlang/core/debug",
 }
 
@@ -68,6 +70,8 @@ pub let max_comment_subject_units : Int32
 
 pub fn project_comment_confirmation_response(Bytes, PageLimits, Int64, String, String, GraphqlRepository, String, String) -> Result[Unit, GraphqlResponseIssue]
 
+pub fn[T] project_comment_effect_declaration(@connector_sdk.CapabilityImplementations[T], @connector_sdk.CapabilityRegistration, String, String, String) -> Result[@connector_sdk.EffectDeclaration[T], CommentEffectDeclarationIssue]
+
 pub fn project_comment_subject_response(Bytes, PageLimits, String, String, Int64, String) -> Result[CommentSubject, GraphqlResponseIssue]
 
 pub fn project_issue_comment_subjects_response(Bytes, PageLimits, GraphqlRepository, String) -> Result[GraphqlIssueCommentSubjectsPage, GraphqlResponseIssue]
@@ -111,6 +115,12 @@ pub let user_agent : String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CommentEffectDeclarationIssue {
+  WriteSpec(@client_row_source_host.RowMappingIssue)
+  Installation(@connector_sdk.EffectDeclarationIssue)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CommentOutcome {
   Created(id~ : Int64, node_id~ : String)

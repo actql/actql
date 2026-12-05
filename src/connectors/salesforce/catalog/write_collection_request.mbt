@@ -135,11 +135,7 @@ pub fn write_collection_request_matches_preview_row_target(
 pub fn write_collection_request_grant_operation(
   value : WriteCollectionRequest,
 ) -> String {
-  match value.kind {
-    CollectionCreate => "salesforce:record:create"
-    CollectionUpdate => "salesforce:record:update"
-    CollectionUpsert => "salesforce:record:upsert"
-  }
+  write_grant_operation(value.projection.operation)
 }
 
 ///|
