@@ -200,19 +200,26 @@ test('a missing, repeated or non-advancing cursor stops the read', async t => {
   const repeated = await setup(t, {...world(), answer: page('same')});
   const cycle = await stopOf(repeated.read());
   assert.equal(cycle.code, 'GitHubCursorCycle');
-  assert.deepEqual(cycle.acceptedPages.map(entry => entry.rows), [1, 1]);
+  assert.deepEqual(cycle.acceptedPages.map(entry => entry.rows), [1]);
+  assert.deepEqual(cycle.unfetched, {after: 'same', page: 2});
   assert.equal(issueReads(repeated.fixture).length, 2);
 
   const cursors = ['é', 'e\u0301', 'é'];
   let sent = 0;
   const older = await setup(t, {...world(), answer: () => page(cursors[sent++])()});
   const consumed: number[] = [];
-  const longerCycle = await stopOf(older.read({consumePage: (_, page) => consumed.push(page)}));
+  const charges: object[] = [];
+  const longerCycle = await stopOf(older.read({
+    chargePage: body => {const charge = {body}; charges.push(charge); return charge;},
+    consumePage: (_, page, {charge}) => {assert.equal(charge, charges[page - 1]); consumed.push(page);},
+  }));
   assert.equal(longerCycle.code, 'GitHubCursorCycle');
-  assert.deepEqual(consumed, [1, 2, 3]);
-  assert.deepEqual(longerCycle.acceptedPages.map(entry => entry.rows), [1, 1, 1]);
-  assert.equal(longerCycle.unfetched.after, 'e\u0301');
+  assert.deepEqual(consumed, [1, 2]);
+  assert.deepEqual(longerCycle.acceptedPages.map(entry => entry.rows), [1, 1]);
+  assert.deepEqual(longerCycle.unfetched, {after: 'e\u0301', page: 3});
+  assert.equal(charges.length, 3);
   assert.equal(issueReads(older.fixture).length, 3);
+  assert.equal(older.journal.recover().length, 3);
 });
 
 test('page and row ceilings, revocation and a lost reply keep the stop', async t => {
@@ -221,7 +228,9 @@ test('page and row ceilings, revocation and a lost reply keep the stop', async t
     maxRows: 100, maxBytes: 100_000, maxNodes: 10_000, maxDepth: 32,
     perPage: 100, maxRequestBytes: 16_384}}));
   assert.equal(ceiling.code, 'GitHubReadPageLimit');
-  assert.equal(ceiling.unfetched.page, 2);
+  assert.deepEqual(ceiling.acceptedPages.map(entry => entry.rows), [2]);
+  assert.deepEqual(ceiling.unfetched, {after: Buffer.from('cursor:1').toString('base64'), page: 2});
+  assert.equal(issueReads(pages.fixture).length, 1);
   const rows = await setup(t, world());
   assert.equal((await stopOf(rows.read({limits: {maxPages: 5, maxRows: 3,
     maxBytes: 100_000, maxNodes: 10_000, maxDepth: 32, perPage: 100,

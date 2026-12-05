@@ -114,18 +114,19 @@ fn pull_request_row_json(row : @catalog.PullRequestRow) -> Json {
 }
 
 ///|
-#export_name("githubPullRequestPageReadFinishJson")
-pub fn github_pull_request_page_read_finish_json(
+#export_name("githubPullRequestPageReadFinish")
+pub fn github_pull_request_page_read_finish(
   read : @catalog.PullRequestPageRead,
-) -> Result[String, @catalog.GraphqlResponseIssue] {
+  sequence : @read_sequence.ReadSequence,
+) -> Result[Result[(String, String?), String], @catalog.GraphqlResponseIssue] {
   @catalog.pull_request_page_read_finish(read).map(page => {
-    (
-      {
-        "rows": Json(page.rows.map(pull_request_row_json)),
-        "hasNextPage": Json(page.has_next_page),
-        "endCursor": optional_text(page.end_cursor),
-        "repository": graphql_repository_json(page.repository),
-      } : Json).stringify()
+    let next_cursor = if page.has_next_page { page.end_cursor } else { None }
+    github_accept_outer_page(
+      sequence,
+      page.rows,
+      next_cursor,
+      pull_request_row_json,
+    )
   })
 }
 

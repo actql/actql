@@ -4,4 +4,6 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/connectors/slack/catalog",
+  "actql/actql/connectors/read_sequence",
+  "moonbitlang/core/cmp",
 }
