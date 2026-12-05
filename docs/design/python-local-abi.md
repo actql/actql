@@ -3726,7 +3726,7 @@ pause, snapshot and carrier callbacks remain distinct physical integration point
 the Wasm entry is not a replacement Node scheduler or a requirement to execute
 Native through Wasm. The private signature/version change requires matching
 generated Python/C declarations and an actual matching Core. Package versions,
-Client wire fields and the frozen excluded Rust projection are unchanged.
+Client wire fields are unchanged.
 
 The ordinary installed factory uses a finite 1,000,000,000-instruction fuel
 allowance for initialization and bootstrap together. Each subsequent admitted
