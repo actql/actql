@@ -204,15 +204,17 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
     }
   };
   const readReplies=async(context: ReadContext, page: unknown, index: number, channel: string)=>{
-    let control=context.project(()=>{
+    const control=context.project(()=>{
       const selected=checked(provider!.slackPrepareMessageReplies(page,index,bound.maxResponseBytes,
         bound.maxNodes,bound.maxDepth,Math.min(bound.maxRows,bound.pageSize),bound.maxCursorBytes,
         bound.maxValueNodes,bound.maxValueTextBytes,bound.maxNodes,bound.maxDepth,
         bound.maxValueTextBytes,bound.maxPages,bound.maxTotalRows,bound.maxTotalResponseBytes,bound.maxNodes));
+      if(selected===undefined)return undefined;
       replies!.push(selected);
       if(!provider!.slackMessageRepliesMatchesOriginal(selected,page,index))fail('ForeignSlackMessageRepliesSelection');
       return selected;
     },undefined,[]);
+    if(control===undefined)return undefined;
     let original=context.project(()=>checked(provider!.slackBeginMessageReplies(control)),undefined,[]),target: string | undefined;
     for(let ordinal=0;ordinal<bound.maxPages;ordinal++){
       const fields=context.project(()=>{
@@ -273,7 +275,8 @@ export function prepareSlackSourceReadSequence({moon,workspaceId,resource,names,
       if(ordinal+1===bound.maxPages)fail('SlackMessageHistoryPageLimit');
     }
     for(const page of pages)for(let row=0;row<page.count;row++){
-      selectedReplies.push(await readReplies(context,page.original,row,channel));
+      const selected=await readReplies(context,page.original,row,channel);
+      if(selected!==undefined)selectedReplies.push(selected);
     }
     const rows=context.project(()=>{
       const projection=checked(provider!.slackCoalesceMessageOriginals(history,selectedReplies,

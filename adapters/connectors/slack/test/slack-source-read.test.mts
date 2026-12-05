@@ -14,7 +14,7 @@ type Context = Parameters<ReturnType<typeof prepareSlackSourceReadSequence>['rea
 type MutableContext = {-readonly [Key in keyof Context]: Context[Key]};
 type Request = ReturnType<Parameters<Context['readChild']>[0]['prepare']>['request'];
 type Row = Readonly<{id: string; name: string; channel?: string; ts?: string; text?: string;
-  kind?: string | null; user?: string | null}>;
+  kind?: string | null; user?: string | null; reply_count?: string | null}>;
 type Respond = (request: Request, index: number) => unknown;
 type ImplementationInput = Readonly<{
   limits: Readonly<Record<string, number>>;
@@ -136,16 +136,44 @@ test('managed Slack messages keeps original channel history reply and nanosecond
       ?[{type:'message',ts:'1.000001',text:'parent',reply_count:1}]
       :[{type:'message',ts:'3.000000001',text:'direct'}]);
     assert.equal(request.path,'/api/conversations.replies');
-    return page('messages',query.channel==='C1'
-      ?[{type:'message',ts:'1.000001',thread_ts:'1.000001',text:'parent',reply_count:1},
-        {type:'message',ts:'2.000001',thread_ts:'1.000001',text:'child'}]
-      :[{type:'message',ts:'3.000000001',text:'direct'}]);
+    assert.equal(query.channel,'C1');
+    return page('messages',[{type:'message',ts:'1.000001',thread_ts:'1.000001',text:'parent',reply_count:1},
+      {type:'message',ts:'2.000001',thread_ts:'1.000001',text:'child'}]);
   });
   await f.sequence.read(f.context);
   assert.deepEqual(f.rows.map(row=>[row.channel,row.ts,row.text]),[
     ['C1','1.000001','parent'],['C1','2.000001','child'],['D1','3.000000001','direct']]);
-  assert.equal(f.requests.length,8);assert.equal(f.consumed(),8);
+  assert.equal(f.requests.length,7);assert.equal(f.charges(),7);assert.equal(f.consumed(),7);
   assert.equal(f.requests[1].query[0][1],'public_channel,private_channel,mpim,im');
+  assert.equal(f.sequence.retire(),true);
+});
+
+test('managed Slack reads replies only for potential threads in mixed history',async()=>{
+  const joined={type:'message',subtype:'channel_join',ts:'1.000001',text:'joined'};
+  const left={type:'message',subtype:'channel_leave',ts:'2.000001',text:'left'};
+  const parent={type:'message',ts:'3.000001',text:'parent',reply_count:1};
+  const ordinary={type:'message',ts:'5.000001',text:'ordinary'};
+  const retained={type:'message',ts:'6.000001',thread_ts:'6.000001',text:'retained parent'};
+  const f=fixture('messages',request=>{
+    if(request.path==='/api/auth.test')return identity;
+    if(request.path==='/api/conversations.list')return page('channels',[{id:'C1',is_im:false,is_mpim:false}]);
+    if(request.path==='/api/conversations.history')return page('messages',[joined,left,parent,ordinary,retained]);
+    assert.equal(request.path,'/api/conversations.replies');
+    const {ts}=Object.fromEntries(request.query);
+    if(ts===retained.ts)return page('messages',[retained]);
+    if(ts!==parent.ts)return {ok:false,error:'thread_not_found'};
+    return page('messages',[{...parent,thread_ts:parent.ts},
+      {type:'message',ts:'4.000001',thread_ts:parent.ts,text:'child'}]);
+  },{maxNodes:1024});
+  await f.sequence.read(f.context);
+  assert.deepEqual(f.rows.map(row=>[row.ts,row.text,row.reply_count]),[
+    [joined.ts,'joined',null],[left.ts,'left',null],[parent.ts,'parent','1'],
+    [ordinary.ts,'ordinary','0'],[retained.ts,'retained parent',null],['4.000001','child',null]]);
+  const replies=f.requests.filter(request=>request.path==='/api/conversations.replies');
+  assert.deepEqual(replies.map(request=>Object.fromEntries(request.query).ts),[parent.ts,retained.ts]);
+  assert.equal(f.requests.length,6);
+  assert.equal(f.charges(),6);
+  assert.equal(f.consumed(),6);
   assert.equal(f.sequence.retire(),true);
 });
 

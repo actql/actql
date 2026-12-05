@@ -44,19 +44,26 @@ pub struct SlackMessagePage {
 priv struct SlackMessageFacts {
   established : Array[Bool]
   reaction_users : Array[Bool]
+  thread_read : SlackThreadRead
+}
+
+///|
+priv enum SlackThreadRead {
+  FetchReplies
+  HistoryOnly
 }
 
 ///|
 fn message_facts(
   row : @decode.ObjectView,
-  original_history : SlackMessageHistoryRequest?,
+  ordinary_unthreaded : Bool,
+  thread_read : SlackThreadRead,
 ) -> SlackMessageFacts {
   let established = slack_message_column_names().map(name => {
     match name {
       "id" | "channel" | "ts" | "posted_at" => true
       "reply_count" =>
-        !(@decode.field(row, name) is Missing) ||
-        (original_history is Some(_) && ordinary_history_without_thread(row))
+        !(@decode.field(row, name) is Missing) || ordinary_unthreaded
       _ => !(@decode.field(row, name) is Missing)
     }
   })
@@ -71,7 +78,7 @@ fn message_facts(
       reaction_users.push(!(@decode.field(item, "users") is Missing))
     }
   }
-  { established, reaction_users, }
+  { established, reaction_users, thread_read, }
 }
 
 ///|
@@ -253,7 +260,7 @@ fn message_runtime_cell(
   ts : String,
   max_bytes : Int32,
   max_text_bytes : Int32,
-  original_history : SlackMessageHistoryRequest?,
+  ordinary_unthreaded : Bool,
 ) -> Result[@admitted.Value, SlackMessagePageIssue] {
   match name {
     "id" => return message_runtime_text(channel + ":" + ts, max_text_bytes)
@@ -272,9 +279,7 @@ fn message_runtime_cell(
     }
     _ => ()
   }
-  if name == "reply_count" &&
-    original_history is Some(_) &&
-    ordinary_history_without_thread(row) {
+  if name == "reply_count" && ordinary_unthreaded {
     return Ok(@admitted.signed64_value(0L))
   }
   let cell = match @decode.field(row, name) {
@@ -485,15 +490,24 @@ fn project_message_page(
       @decode.boolean(hidden) != Ok(false) {
       return Err(InvalidCell("hidden"))
     }
-    if @decode.lookup(row, "subtype") is Some(subtype) {
-      guard @decode.text(subtype) is Ok(subtype) else {
-        return Err(InvalidCell("subtype"))
-      }
-      if ["message_changed", "message_deleted", "message_replied"].contains(
-          subtype,
-        ) {
-        return Err(InvalidCell("subtype"))
-      }
+    let unthreadable_subtype = match @decode.lookup(row, "subtype") {
+      None => false
+      Some(subtype) =>
+        match @decode.text(subtype) {
+          Ok("channel_join" | "channel_leave") => true
+          Ok("message_changed" | "message_deleted" | "message_replied")
+          | Err(_) => return Err(InvalidCell("subtype"))
+          Ok(_) => false
+        }
+    }
+    // Slack identifies threads with thread_ts. Reuse the original history
+    // check so partial rows and rows with any reply evidence still get read.
+    let ordinary_unthreaded = original_history is Some(_) &&
+      ordinary_history_without_thread(row)
+    let thread_read = if unthreadable_subtype || ordinary_unthreaded {
+      HistoryOnly
+    } else {
+      FetchReplies
     }
     let values = []
     for (name, contract) in columns {
@@ -506,7 +520,7 @@ fn project_message_page(
           ts,
           limits.max_bytes,
           limits.max_value_text_bytes,
-          original_history,
+          ordinary_unthreaded,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -531,7 +545,7 @@ fn project_message_page(
     }
     ids[id] = true
     rows.push(values)
-    facts.push(message_facts(row, original_history))
+    facts.push(message_facts(row, ordinary_unthreaded, thread_read))
   }
   Ok({
     response_sha256: @sha.hex(bytes),
@@ -557,6 +571,15 @@ pub fn slack_message_page_ids(page : SlackMessagePage) -> Array[String] {
 ///|
 pub fn slack_message_page_row_count(page : SlackMessagePage) -> Int32 {
   page.rows.length()
+}
+
+///|
+pub fn slack_message_history_row_is_history_only(
+  page : SlackMessagePage,
+  index : Int32,
+) -> Bool {
+  page.history_request is Some(_) &&
+  page.facts.get(index) is Some({ thread_read: HistoryOnly, .. })
 }
 
 ///|

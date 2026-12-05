@@ -2,16 +2,15 @@ import {installedSlackChannelsFixture} from './installed-slack-channels.fixture.
 
 export async function installedSlackMessagesFixture(t: Parameters<typeof installedSlackChannelsFixture>[0],{account='allow',resource='messages'}={}){
   const f=await installedSlackChannelsFixture(t,{account,resource});
-  // Eight actual exchanges: identity/list, then identity/history/replies for
-  // each selected conversation. This explicit component bound is not normal
+  // Seven actual exchanges: identity/list, identity/history for each selected
+  // conversation, and replies for one thread. This explicit bound is not normal
   // physical funding or proof of escaped raw/callback retirement.
-  f.profile.limits={...f.profile.limits,maxPages:8};
+  f.profile.limits={...f.profile.limits,maxPages:7};
   f.state.conversations=[{id:'C1',is_im:false,is_mpim:false},{id:'D1',is_im:true,is_mpim:false}];
   f.state.messages={C1:[{type:'message',ts:'1.000001',text:'parent',reply_count:1}],
     D1:[{type:'message',ts:'3.000000001',text:'direct'}]};
   f.state.replies={C1:[{type:'message',ts:'1.000001',thread_ts:'1.000001',text:'parent',reply_count:1},
-    {type:'message',ts:'2.000001',thread_ts:'1.000001',text:'child'}],
-  D1:[{type:'message',ts:'3.000000001',text:'direct'}]};
+    {type:'message',ts:'2.000001',thread_ts:'1.000001',text:'child'}]};
   f.state.beforeResponse=async(request,response)=>{
     const url=new URL(request.url!,f.scope.resourceOrigin);let body;
     if(url.pathname==='/api/conversations.list')body={ok:true,channels:f.state.conversations,response_metadata:{next_cursor:null}};
