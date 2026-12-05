@@ -225,19 +225,22 @@ def accept_installed_cancellation(run, consumer: Path, destination: Path,
                                   version: str, env: dict[str, str]) -> None:
     """Use this same normal install for public cancellation and saved reads.
 
-    Each active scenario owns one fresh public state directory, with the async
-    worker paused after binding. Terminal and stale revisions have separate Runs.
+    Each active scenario owns one fresh public state directory. The async
+    worker is paused on either side of binding in two separate active scenarios.
     """
-    for facade in ('sync', 'async'):
-        work = destination / (facade + '-cancellation')
+    for facade, scenario in (('sync', 'sync-cancellation'), ('async', 'async-cancellation'),
+                             ('async', 'async-cancellation-before-binding')):
+        work = destination / scenario
         work.mkdir()
         previous_pid = None
         for phase in ('initial', 'resume'):
-            observed = json.loads(run(f'{facade}-cancellation-{phase}',
+            order = (['--cancellation-order', 'before-binding']
+                     if scenario == 'async-cancellation-before-binding' and phase == 'initial' else [])
+            observed = json.loads(run(f'{scenario}-{phase}',
                 [consumer, '-I', '-B', destination / 'ci-python-installed-run.py',
                  destination / 'python-product-installed.py',
                  '--version', version, '--mode', 'local', '--facade', facade,
-                 '--phase', phase, '--case', 'cancellation', '--receipt', work / 'original.json'],
+                 '--phase', phase, '--case', 'cancellation', *order, '--receipt', work / 'original.json'],
                 cwd=work, env=env, timeout=180))
             if (observed.get('mode') != 'local' or observed.get('version') != version
                     or observed.get('case') != 'cancellation' or observed.get('facade') != facade
