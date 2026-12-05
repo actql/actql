@@ -17,7 +17,7 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(
       return Err(SavedResultCancelled)
     }
     if request.chunk_bytes <= 0 {
-      return Err(SavedResultOriginalMismatch)
+      return Err(SavedResultInvalidChunkBound)
     }
     let at = match (clock.read)() {
       Ok(at) => at
@@ -275,9 +275,6 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_result(
       })
     },
     primary => {
-      if primary is SavedResultMaterialReturnFailure(_, _) {
-        return primary
-      }
       let (confirmed, outstanding) = match progress.stop_unaccepted_offer() {
         Ok(value) => value
         Err(issue) =>
@@ -292,10 +289,12 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_result(
       } else {
         outstanding
       }
+      let was_cancelled = primary
+        is (SavedResultCancelled
+        | SavedResultMaterialReturnFailure(Some(SavedResultCancelled), _)) ||
+        cancelled()
       let state = @publication.delivery_failure_terminal_state(
-        @publication.prepare_delivery_failure_terminal(
-          primary is SavedResultCancelled || cancelled(),
-        ),
+        @publication.prepare_delivery_failure_terminal(was_cancelled),
       )
       let record = terminal_time().bind(at => {
         @publication.issue_delivery_record(

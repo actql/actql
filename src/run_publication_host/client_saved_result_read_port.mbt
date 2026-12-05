@@ -42,6 +42,7 @@ pub(all) enum ClientSavedResultWritePhase {
 
 ///|
 pub(all) enum ClientSavedResultReadIssue[Cause] {
+  SavedResultInvalidChunkBound
   SavedResultUnavailable
   SavedResultAccessDenied
   SavedResultCancelled

@@ -7582,6 +7582,7 @@ pub(all) enum ClientSavedResultOriginal[Evidence] {
 }
 
 pub(all) enum ClientSavedResultReadIssue[Cause] {
+  SavedResultInvalidChunkBound
   SavedResultUnavailable
   SavedResultAccessDenied
   SavedResultCancelled

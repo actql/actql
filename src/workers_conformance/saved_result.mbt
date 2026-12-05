@@ -10,7 +10,9 @@ priv enum WorkersResultCase {
   LoseTerminalReturn
   FailSink
   LoseMaterialReturn
+  RefuseMaterialFailureWrite
   LimitOutput
+  InvalidChunkBound
   RefuseFailureWrite
 }
 
@@ -194,7 +196,11 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
     result_name: "answer",
     attempt_id: "worker-original",
     format: "jsonl",
-    chunk_bytes: 9,
+    chunk_bytes: if mode is InvalidChunkBound {
+      0
+    } else {
+      9
+    },
     max_output_bytes: if mode is LimitOutput {
       Some(1L)
     } else {
@@ -279,7 +285,9 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
           @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE
         })
       store.trace.push(if start { "start" } else { "terminal" })
-      if !start && mode is RefuseFailureWrite && !refused.val {
+      if !start &&
+        mode is (RefuseFailureWrite | RefuseMaterialFailureWrite) &&
+        !refused.val {
         refused.val = true
         return Unavailable(SavedResultStorageFailure("write not issued"))
       }
@@ -341,7 +349,7 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
         },
         release: () => {
           store.trace.push("release")
-          if mode is LoseMaterialReturn {
+          if mode is (LoseMaterialReturn | RefuseMaterialFailureWrite) {
             Err("release lost")
           } else {
             Ok(())
@@ -357,7 +365,11 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
         _ => abort("Invalid sink fixture")
       }
       if output.length() == 1 &&
-        mode is (FailSink | LoseMaterialReturn | RefuseFailureWrite) {
+        mode
+        is (FailSink
+        | LoseMaterialReturn
+        | RefuseMaterialFailureWrite
+        | RefuseFailureWrite) {
         output.push(text[:1].to_owned())
         return Err(("sink failed", @publication.InvokedOfferFailed(1, Some(2))))
       }
@@ -405,6 +417,7 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
       }
     Err(SavedResultCancelled) => "cancelled"
     Err(SavedResultAccessDenied) => "denied"
+    Err(SavedResultInvalidChunkBound) => "invalid-chunk-bound"
     Err(
       SavedResultCommitUnknown(
         SavedResultStartWrite,
@@ -426,6 +439,21 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
         "release lost",
       ),
     ) => "material-return-unknown"
+    Err(
+      SavedResultFailureUnrecorded(
+        SavedResultMaterialReturnFailure(
+          Some(SavedResultSinkWriteFailure("sink failed")),
+          "release lost",
+        ),
+        SavedResultStorageFailure("write not issued"),
+        Some(cleanup),
+      ),
+    ) => {
+      guard cleanup.retry_write() is Ok(_) else {
+        abort("Material failure record did not resume")
+      }
+      "material-failure-recorded"
+    }
     Err(SavedResultProgressFailure(@publication.DeliverySinkLimitExceeded)) =>
       "output-limited"
     Err(
@@ -488,7 +516,9 @@ pub fn workers_saved_result_js(name : String) -> @js_async.Promise[String] {
     "terminal-read-return-lost" => LoseTerminalReturn
     "sink-failed" => FailSink
     "material-return-lost" => LoseMaterialReturn
+    "material-failure-write-refused" => RefuseMaterialFailureWrite
     "output-limited" => LimitOutput
+    "invalid-chunk-bound" => InvalidChunkBound
     "failure-write-refused" => RefuseFailureWrite
     _ => abort("Unknown saved Result test")
   }

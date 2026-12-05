@@ -73,10 +73,12 @@ test('shared saved Result read preserves acknowledged bytes and the original att
       ['terminal-lost', 'recovered', output, 'succeeded', [...opening, ...transfer, 'read-attempt']],
       ['terminal-read-return-lost', 'terminal-unknown', output, 'succeeded', [...opening, ...transfer, 'read-attempt']],
       ['sink-failed', 'sink-failed', '{"value":7', 'failed', [...opening, ...failed]],
-      ['material-return-lost', 'material-return-unknown', '{"value":7', 'streaming',
-        [...opening, 'open', 'chunk', 'write', 'chunk', 'write', 'release']],
+      ['material-return-lost', 'material-return-unknown', '{"value":7', 'failed', [...opening, ...failed]],
+      ['material-failure-write-refused', 'material-failure-recorded', '{"value":7', 'failed',
+        [...opening, ...failed, 'terminal']],
       ['output-limited', 'output-limited', '', 'failed',
         [...opening, 'open', 'chunk', 'release', 'clock', 'terminal']],
+      ['invalid-chunk-bound', 'invalid-chunk-bound', '', undefined, []],
       ['failure-write-refused', 'failure-recorded', '{"value":7', 'failed', [...opening, ...failed, 'terminal']],
     ] as const) {
       await t.test(mode, async () => {
@@ -94,7 +96,7 @@ test('shared saved Result read preserves acknowledged bytes and the original att
         assert.equal(actual.output, delivered);
         assert.deepEqual(actual.trace, trace);
         assert.equal(actual.record?.state, state);
-        assert.equal(actual.usage?.use_count ?? 0, mode === 'denied' ? 0 : mode === 'reused-grant' ? 2 : 1);
+        assert.equal(actual.usage?.use_count ?? 0, state === undefined ? 0 : mode === 'reused-grant' ? 2 : 1);
         if (actual.record !== null) {
           const recordedBytes = state === 'streaming' ? 0 : Buffer.byteLength(mode === 'reused-grant' ? output : delivered);
           assert.equal(actual.record.confirmed_byte_count, recordedBytes);
