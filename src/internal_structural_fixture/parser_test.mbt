@@ -337,32 +337,19 @@ test "Program IDs and Effect names retain their canonical identity significance"
 }
 
 ///|
-test "existing literal SELECT structure is preserved without a new SQL frontend" {
-  let compiled = @actsql.compile_literal_select(
-    "SELECT 1 AS id, -2 AS debt;",
-    "literal-query-1",
-    { max_source_bytes: 256, max_columns: 8, max_program_bytes: 4096, },
-  ).unwrap()
-  // Independent pre-existing golden from the literal SELECT regression.
+test "legacy literal SELECT Program structure survives the fixture round trip" {
+  // Keep the independent Program golden from the literal SELECT regression.
   let expected =
     #|{"version":"actql/0.1","id":"literal-query-1","stages":[{"id":"sql_source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"debt":{"type":"number","nullable":false}},"rows":[{"id":1,"debt":-2}]},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","debt"]}}}],"results":{"answer":{"from":{"stage":"sql_source","result":"rows"}}}}
+  let original = ordinary_program(expected)
   let actual = @internal_structural_fixture.program(
     @internal_structural_fixture.parse_fixture(
-      @internal_structural_fixture.format_fixture(
-        ordinary_program(compiled.document),
-        100000,
-      ),
+      @internal_structural_fixture.format_fixture(original, 100000),
       limits(),
     ).unwrap(),
   )
-  same_values(
-    @syntax.program_body(actual),
-    @syntax.program_body(ordinary_program(expected)),
-  )
-  assert_eq(
-    identity_projection(actual),
-    identity_projection(ordinary_program(expected)),
-  )
+  same_values(@syntax.program_body(actual), @syntax.program_body(original))
+  assert_eq(identity_projection(actual), identity_projection(original))
 }
 
 ///|

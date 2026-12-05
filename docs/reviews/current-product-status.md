@@ -136,10 +136,9 @@ Historical HTTPS guidance does not reject that identity direction. This
 statement does not claim that this OSS package implements an `actql://`
 resolver. [Execution namespace](../design/execution-namespace.md) remains an
 OSS isolation coordinate mapped by the Cloud adapter, not a provider tenant.
-Repository-splitting choices remain unresolved. The presence of the separate
-[`src/actsql` module](../../src/actsql/literal_select.mbt) and its
-[initial boundary](../design/actsql-frontend.md) does not authorize relocating
-ActSQL, creating repositories, or replacing the current public SQL frontend.
+Repository-splitting choices remain unresolved. Public SQL and Pipe input uses
+`src/source_frontend` to lower source text into the ordinary Program before
+checking. See the [SQL frontend boundary](../design/actsql-frontend.md).
 
 ## Historical 2026-09-28 integration evidence
 
