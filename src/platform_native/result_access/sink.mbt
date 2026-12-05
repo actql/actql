@@ -173,33 +173,38 @@ pub fn NativeResultSink::poll(
       )
       Ok(SinkProgress)
     }
-    Terminal(RecordDeliveryReceipt) =>
-      match self.session.confirm_sink_finished() {
-        Err(issue) => Err(Access(issue))
-        Ok(receipt) => {
-          self.phase = Complete(receipt)
-          Ok(SinkComplete(receipt))
-        }
-      }
-    Terminal(RecordInterruptedDelivery((issue, prefix, possible))) =>
-      match
-        self.session.terminate(
-          prefix,
-          false,
-          if possible is Some(_) {
-            "unknown_additional"
-          } else {
-            "exact"
-          },
-          possible,
-          None,
-        ) {
-        Err(failure) => Err(Access(failure))
-        Ok(record) => {
-          self.phase = Failed(issue, record)
-          Ok(SinkFailed(issue, record))
-        }
-      }
+    Terminal(ready) =>
+      ready.dispatch(
+        () => {
+          self.session
+          .confirm_sink_finished()
+          .map_err(issue => Access(issue))
+          .map(receipt => {
+            self.phase = Complete(receipt)
+            SinkComplete(receipt)
+          })
+        },
+        interrupted => {
+          let (issue, prefix, possible) = interrupted
+          self.session
+          .terminate(
+            prefix,
+            false,
+            if possible is Some(_) {
+              "unknown_additional"
+            } else {
+              "exact"
+            },
+            possible,
+            None,
+          )
+          .map_err(failure => Access(failure))
+          .map(record => {
+            self.phase = Failed(issue, record)
+            SinkFailed(issue, record)
+          })
+        },
+      )
   }
 }
 

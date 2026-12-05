@@ -287,6 +287,20 @@ pub fn[Issue] observe_result_delivery_sink_finish(
 }
 
 ///|
+/// Select the terminal operation for both a synchronous poll and an async
+/// sink. A failed receipt write leaves the selected action with its caller.
+pub fn[Issue, Action] ResultDeliveryTerminalReady::dispatch(
+  self : Self[Issue],
+  receipt : () -> Action,
+  interrupted : (Issue) -> Action,
+) -> Action {
+  match self {
+    RecordDeliveryReceipt => receipt()
+    RecordInterruptedDelivery(issue) => interrupted(issue)
+  }
+}
+
+///|
 /// Prepare one terminal after the transfer, then write it once. A failure
 /// preparing the receipt is an interruption. An uncertain terminal write is
 /// owned by that same attempt and must never become a second failure write.
@@ -301,14 +315,19 @@ pub async fn[Prepared, Receipt, Issue] drive_result_delivery_terminal(
     Ok(value) => value
     Err(issue) => return Err(record_failure(issue))
   }
-  let prepared = match observe_result_delivery_sink_finish(finish(confirmed)) {
-    RecordDeliveryReceipt => prepare_receipt(confirmed)
-    RecordInterruptedDelivery(issue) => Err(issue)
-  }
-  match prepared {
-    Ok(receipt) => record_receipt(receipt, confirmed)
-    Err(issue) => Err(record_failure(issue))
-  }
+  let ready = observe_result_delivery_sink_finish(finish(confirmed))
+  let complete : async () -> Result[Receipt, Issue] = ready.dispatch(
+    () => {
+      () => {
+        match prepare_receipt(confirmed) {
+          Ok(receipt) => record_receipt(receipt, confirmed)
+          Err(issue) => Err(record_failure(issue))
+        }
+      }
+    },
+    issue => () => Err(record_failure(issue)),
+  )
+  complete()
 }
 
 ///|

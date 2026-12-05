@@ -3125,6 +3125,7 @@ pub(all) enum ResultDeliveryTerminalReady[Issue] {
   RecordDeliveryReceipt
   RecordInterruptedDelivery(Issue)
 }
+pub fn[Issue, Action] ResultDeliveryTerminalReady::dispatch(Self[Issue], () -> Action, (Issue) -> Action) -> Action
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ResultEvidenceIssuanceIssue {
