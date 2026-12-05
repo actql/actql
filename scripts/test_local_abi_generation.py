@@ -392,7 +392,7 @@ pub fn host_abi_version() -> Int32 {
 
 class BindingCliTests(unittest.TestCase):
     def fixture(self):
-        temporary = tempfile.TemporaryDirectory(prefix='actql-neutral-abi-cli-')
+        temporary = tempfile.TemporaryDirectory(prefix='actql-wasm-abi-cli-')
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
         neutrals = [WASM.OUTPUT.relative_to(ROOT), WASM.COMPILER_OUTPUT.relative_to(ROOT),
@@ -403,35 +403,22 @@ class BindingCliTests(unittest.TestCase):
             target = root / path
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / path, target)
-        return root, [root / p for p in neutrals], root / WASM.RUST_OUTPUT.relative_to(ROOT)
+        return root, [root / p for p in neutrals]
 
     def cli(self, root, *args):
         return subprocess.run([sys.executable, '-B', root / 'scripts/generate-local-wasm-abi.py', *args],
             cwd=root, capture_output=True, text=True, timeout=20, check=False)
 
-    def test_neutral_modes_accept_missing_rust_without_creating_it(self):
-        root, neutrals, rust = self.fixture()
+    def test_checked_outputs_are_fresh_and_regenerate_identically(self):
+        root, neutrals = self.fixture()
         before = [p.read_bytes() for p in neutrals]
         for args in (('--check',), ()):
             result = self.cli(root, *args)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertFalse(rust.exists())
             self.assertEqual([p.read_bytes() for p in neutrals], before)
 
-    def test_neutral_modes_never_read_or_overwrite_excluded_rust_sentinel(self):
-        root, neutrals, rust = self.fixture()
-        rust.parent.mkdir(parents=True)
-        sentinel = b'\xffexcluded frozen mirror\n'
-        rust.write_bytes(sentinel)
-        before = [p.read_bytes() for p in neutrals]
-        for args in ((), ('--check',)):
-            result = self.cli(root, *args)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(rust.read_bytes(), sentinel)
-            self.assertEqual([p.read_bytes() for p in neutrals], before)
-
-    def test_neutral_check_refuses_each_stale_or_missing_neutral_output(self):
-        root, neutrals, rust = self.fixture()
+    def test_check_refuses_each_stale_or_missing_output(self):
+        root, neutrals = self.fixture()
         for path in neutrals:
             original = path.read_bytes()
             for missing in (False, True):
@@ -443,60 +430,18 @@ class BindingCliTests(unittest.TestCase):
                     result = self.cli(root, '--check')
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn('is stale', result.stderr)
-                    self.assertFalse(rust.exists())
                     self.assertEqual(path.exists(), not missing)
                     if not missing:
                         self.assertEqual(path.read_bytes(), original + b'\nstale\n')
                     path.write_bytes(original)
 
-    def test_explicit_rust_check_requires_exact_frozen_mirror(self):
-        root, neutrals, rust = self.fixture()
-        rust.parent.mkdir(parents=True)
-        frozen = WASM.RUST_OUTPUT.read_bytes()
-        rust.write_bytes(frozen)
-        result = self.cli(root, '--check', '--rust')
-        # The excluded Rust mirror deliberately stays at its earlier ABI.
-        # Advancing the neutral task ABI must not silently retag or regenerate
-        # that frozen product. Explicit checking honestly refuses the mismatch.
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('Rust Core Wasm ABI binding is stale', result.stderr)
-        self.assertEqual(rust.read_bytes(), frozen)
-        before = [p.read_bytes() for p in neutrals]
-        for missing in (False, True):
-            with self.subTest(missing=missing):
-                if missing:
-                    rust.unlink()
-                else:
-                    rust.write_bytes(b'stale explicit mirror\n')
-                result = self.cli(root, '--check', '--rust')
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn('Rust Core Wasm ABI binding is stale', result.stderr)
-                self.assertEqual([p.read_bytes() for p in neutrals], before)
-                self.assertEqual(rust.exists(), not missing)
-                if not missing:
-                    self.assertEqual(rust.read_bytes(), b'stale explicit mirror\n')
-
-    def test_explicit_rust_check_also_checks_neutral_outputs(self):
-        root, neutrals, rust = self.fixture()
-        rust.parent.mkdir(parents=True)
-        frozen = WASM.RUST_OUTPUT.read_bytes()
-        rust.write_bytes(frozen)
-        neutrals[0].write_bytes(b'stale neutral\n')
-        result = self.cli(root, '--check', '--rust')
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('Local Wasm ABI binding is stale', result.stderr)
-        self.assertEqual(neutrals[0].read_bytes(), b'stale neutral\n')
-        self.assertEqual(rust.read_bytes(), frozen)
-
     def test_unknown_flags_refuse_before_touching_any_output(self):
-        root, neutrals, rust = self.fixture()
-        rust.parent.mkdir(parents=True)
-        rust.write_bytes(b'untouched excluded mirror\n')
-        before = [p.read_bytes() for p in [*neutrals, rust]]
-        for arg in ('--unknown', '--rust=false'):
+        root, neutrals = self.fixture()
+        before = [p.read_bytes() for p in neutrals]
+        for arg in ('--unknown', '--check=false'):
             result = self.cli(root, arg)
             self.assertEqual(result.returncode, 2)
-            self.assertEqual([p.read_bytes() for p in [*neutrals, rust]], before)
+            self.assertEqual([p.read_bytes() for p in neutrals], before)
 
 
 if __name__ == '__main__':
