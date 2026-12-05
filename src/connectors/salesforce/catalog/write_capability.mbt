@@ -6,6 +6,15 @@ pub(all) enum WriteCapabilityRoute {
 }
 
 ///|
+/// Both existing routes report mutation atomicity per row in the evidence.
+pub(all) enum WriteCapabilityAtomicity {
+  WritePerItem
+}
+
+///|
+pub let write_capability_atomicity : WriteCapabilityAtomicity = WritePerItem
+
+///|
 #derive(Eq, Debug)
 pub(all) enum WriteCapabilityIssue {
   InvalidLimits
@@ -201,7 +210,13 @@ pub fn prepare_write_capability_evidence(
     }
     @encode.end_array(writer)
     observation_field(writer, "idempotency", "unavailable")
-    observation_field(writer, "mutation_atomicity", "per_item")
+    observation_field(
+      writer,
+      "mutation_atomicity",
+      match write_capability_atomicity {
+        WritePerItem => "per_item"
+      },
+    )
     observation_field(
       writer,
       "operation",

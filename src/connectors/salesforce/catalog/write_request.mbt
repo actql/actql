@@ -142,10 +142,16 @@ pub fn single_write_request_kind(value : SingleWriteRequest) -> WriteSingleKind 
 pub fn single_write_request_grant_operation(
   value : SingleWriteRequest,
 ) -> String {
-  match value.kind {
-    SingleCreate => "salesforce:record:create"
-    SingleUpdateById(_) => "salesforce:record:update"
-    SingleUpsert => "salesforce:record:upsert"
+  write_grant_operation(value.projection.operation)
+}
+
+///|
+/// Credential operation shared by write requests and installed declarations.
+pub fn write_grant_operation(operation : WriteOperation) -> String {
+  match operation {
+    WriteCreate => "salesforce:record:create"
+    WriteUpdateById => "salesforce:record:update"
+    WriteUpsertByExternalId(_) => "salesforce:record:upsert"
   }
 }
 

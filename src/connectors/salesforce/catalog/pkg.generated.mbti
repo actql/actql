@@ -314,6 +314,8 @@ pub fn write_body_value_json(WriteBody) -> String
 
 pub fn write_body_value_refusal_json(WriteBodyIssue, WriteProjection) -> String?
 
+pub let write_capability_atomicity : WriteCapabilityAtomicity
+
 pub fn write_capability_body(WriteCapabilityEvidence) -> String
 
 pub fn write_capability_construction_limits(Int32) -> @source_value.ParseLimits?
@@ -361,6 +363,8 @@ pub fn write_collection_response_sha256(WriteCollectionResponse) -> String
 pub fn write_collection_result_at(WriteCollectionResponse, Int32) -> WriteRowResult?
 
 pub fn write_collection_result_count(WriteCollectionResponse) -> Int32
+
+pub fn write_grant_operation(WriteOperation) -> String
 
 pub fn write_projection_boundary_cid(WriteProjection, Int32) -> Result[String, WriteCollectionRequestIssue]
 
@@ -937,6 +941,10 @@ pub(all) struct WriteBodyLimits {
   max_bytes : Int32
   max_nodes : Int32
   max_depth : Int32
+}
+
+pub(all) enum WriteCapabilityAtomicity {
+  WritePerItem
 }
 
 pub struct WriteCapabilityEvidence {

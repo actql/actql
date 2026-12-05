@@ -185,14 +185,11 @@ fn check_write_spec(spec : RowWriteSpec) -> Bool {
 }
 
 ///|
-/// The Mapping of one create from an Effect's source result into a declared
-/// writable Resource of `declaration`'s connector.
-pub fn prepare_row_mapping(
-  declaration : RowDeclaration,
+/// Select a writable Resource from the connector's admitted write sidecar.
+pub fn row_write_spec_from_writes(
   writes_json : String,
   resource : String,
-  sources : Array[RowMappingSource],
-) -> Result[RowMapping, RowMappingIssue] {
+) -> Result[RowWriteSpec, RowMappingIssue] {
   guard parse_row_writes(writes_json) is Some(specs) else {
     return Err(InvalidSpecification)
   }
@@ -202,7 +199,22 @@ pub fn prepare_row_mapping(
   guard specs.search_by(spec => spec.resource == resource) is Some(index) else {
     return Err(NotWritable(resource))
   }
-  let spec = specs[index]
+  Ok(specs[index])
+}
+
+///|
+/// The Mapping of one create from an Effect's source result into a declared
+/// writable Resource of `declaration`'s connector.
+pub fn prepare_row_mapping(
+  declaration : RowDeclaration,
+  writes_json : String,
+  resource : String,
+  sources : Array[RowMappingSource],
+) -> Result[RowMapping, RowMappingIssue] {
+  let spec = match row_write_spec_from_writes(writes_json, resource) {
+    Ok(spec) => spec
+    Err(issue) => return Err(issue)
+  }
   if sources.is_empty() {
     return Err(EmptyWrite)
   }

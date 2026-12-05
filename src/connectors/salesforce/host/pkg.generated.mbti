@@ -3,6 +3,7 @@ package "actql/actql/connectors/salesforce/host"
 
 import {
   "actql/actql/client_row_source_host",
+  "actql/actql/connector_sdk",
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/encode_core",
   "actql/actql/execution_relation",
@@ -71,6 +72,8 @@ pub fn prepare_installed_salesforce_row_acquisition(InstalledSalesforceDeclarati
 pub fn prepare_managed_query(@catalog.ReadProjection, String, @catalog.QueryPageLimits, Int32, Int64, @execution_relation.ManagedOutputValues) -> Result[ManagedQuery, ManagedQueryIssue]
 
 pub fn prepare_salesforce_row_projection(@query_planning.QueryRequirement, @catalog.ReadProjection, String, @catalog.StaticDeclaration) -> Result[SalesforceReadPreparation, SalesforceReadPreparationIssue]
+
+pub fn[T] project_write_effect_declaration(@connector_sdk.CapabilityImplementations[T], @connector_sdk.CapabilityRegistration, String, @catalog.WriteCapabilityEvidence) -> Result[@connector_sdk.EffectDeclaration[T], @connector_sdk.EffectDeclarationIssue]
 
 pub fn recheck_installed_salesforce_input_projection(InstalledSalesforceDeclaration, @client_row_source_host.RowInputAcquisition, @catalog.CatalogObservation, Int32) -> Result[@catalog.ReadProjection, InstalledSalesforceIssue]
 
