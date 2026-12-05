@@ -2,6 +2,7 @@
 package "actql/actql/connectors/notion/catalog"
 
 import {
+  "actql/actql/connectors/read_sequence/declared_list",
   "actql/actql/decode_core",
   "actql/actql/value_admission",
   "actql/actql/value_contract",
@@ -187,19 +188,13 @@ pub fn notion_read_source_selection_id(NotionReadSourceSelection) -> String
 
 pub fn notion_read_source_selection_matches(NotionReadSourceSelection, NotionDatabaseReadDeclaration, NotionDatabaseCatalog) -> Bool
 
-pub fn notion_user_list_checked_metadata(NotionUserListPage, Int32, Int32, Int32) -> Result[(Int32, String?), NotionUserListIssue]
+pub fn notion_user_list_checked_metadata(@declared_list.Page, Int32, Int32, Int32) -> Result[(Int32, String?), NotionUserListIssue]
 
 pub fn notion_user_list_column_names() -> Array[String]
 
 pub fn notion_user_list_facts_wire() -> String
 
-pub fn notion_user_list_ids(NotionUserListPage) -> Array[String]
-
-pub fn notion_user_list_metadata_wire(NotionUserListPage, Int32, Int32, Int32) -> Result[String, NotionUserListIssue]
-
-pub fn notion_user_list_row_count(NotionUserListPage) -> Int32
-
-pub fn notion_user_list_rows_wire(NotionUserListPage, Array[String], Int32, Int32, Int32) -> Result[String, NotionUserListIssue]
+pub fn notion_user_list_rows_wire(@declared_list.Page, Array[String], Int32, Int32, Int32) -> Result[String, NotionUserListIssue]
 
 pub fn notion_user_list_schema_wire(Int32, Int32, Int32) -> Result[String, NotionUserListIssue]
 
@@ -221,7 +216,7 @@ pub fn project_notion_query_page(NotionDataSourceCatalog, Bytes, NotionQueryLimi
 
 pub fn project_notion_selected_read_source(NotionReadSourceSelection, Bytes, NotionDatabaseLimits) -> Result[NotionDataSourceCatalog, NotionReadContractIssue]
 
-pub fn project_notion_user_list(Bytes, NotionUserListLimits) -> Result[NotionUserListPage, NotionUserListIssue]
+pub fn project_notion_user_list(Bytes, NotionUserListLimits) -> Result[@declared_list.Page, NotionUserListIssue]
 
 pub fn read_notion_database_read_declaration(Bytes, NotionReadContractLimits) -> Result[NotionDatabaseReadDeclaration, NotionReadContractIssue]
 
@@ -245,7 +240,7 @@ pub fn start_notion_read_row(NotionDataSourceReadContracts, OriginalNotionQueryP
 
 pub fn start_notion_read_row_property_item_request(NotionReadRow, Int32, NotionPropertyItemLimits) -> Result[NotionPropertyItemRequest, NotionPropertyItemIssue]
 
-pub fn track_notion_user_list_page_identities(NotionUserListIdentityProgress, NotionUserListPage) -> Result[Unit, NotionUserListIssue]
+pub fn track_notion_user_list_page_identities(NotionUserListIdentityProgress, @declared_list.Page) -> Result[Unit, NotionUserListIssue]
 
 pub fn with_notion_source_system_contracts(NotionDataSourceReadContracts, NotionReadContractLimits) -> Result[NotionDataSourceReadContracts, NotionReadContractIssue]
 
@@ -544,12 +539,6 @@ pub(all) struct NotionUserListLimits {
   max_identity_bytes : Int32
   max_value_nodes : Int32
   max_value_text_bytes : Int32
-}
-
-pub struct NotionUserListPage {
-  response_sha256 : String
-  next_cursor : String?
-  // private fields
 }
 
 pub struct OriginalNotionPage {

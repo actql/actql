@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
+import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 
 import type {NotionCatalogBindings,NotionUserBounds} from './catalog-bindings.fixture.mjs';
 
@@ -12,7 +13,10 @@ const project=(body:string|Uint8Array,bounds=limits)=>checked(provider.notionPro
   typeof body==='string'?Buffer.from(body):body,...bounds));
 const rows=(page:unknown,names=provider.notionUserListColumnNames())=>JSON.parse(checked(
   provider.notionUserListRowsWire(page,names,8192,100,8)) as string);
-const metadata=(page:unknown)=>JSON.parse(checked(provider.notionUserListMetadataJson(page,4096,20,8)) as string);
+const metadata=(page:unknown)=>{
+  const value=checked(provider.notionUserListMetadata(page,4096,20,8));
+  return {rowCount:runtimeField(value,0),nextCursor:runtimeField(value,1)?runtimeField(value,2):null};
+};
 
 test('Notion actual Catalog exports keep original person bot and nullable partial values',()=>{
   const page=project(wire([
@@ -25,8 +29,8 @@ test('Notion actual Catalog exports keep original person bot and nullable partia
   ]);
   assert.deepEqual(metadata(page),{rowCount:2,nextCursor:'original+/= é'});
   assert.deepEqual(provider.notionUserListColumnNames(),['id','name','type','email']);
-  const copy=provider.notionUserListIds(page);copy[0]='not original';
-  assert.equal(provider.notionUserListIds(page)[0],'3c90c3cc-0d44-4b50-8888-8dd25736052a');
+  const copy=rows(page,['id']);copy[0].id='not original';
+  assert.equal(rows(page,['id'])[0].id,'3c90c3cc-0d44-4b50-8888-8dd25736052a');
 });
 
 test('Notion actual absent permission-derived fields stay nullable without inferred person kind',()=>{
@@ -63,7 +67,7 @@ test('Notion actual raw cursor identity and selected-output limits reject withou
   assert.throws(()=>project(wire([],true,'é'),bound),{code:'MoonBitHostFailure'});
   assert.throws(()=>project(Buffer.from([0xff,0x80])),{code:'MoonBitHostFailure'});
   const page=project(body);
-  assert.throws(()=>checked(provider.notionUserListMetadataJson(page,1,20,8)),{code:'MoonBitHostFailure'});
+  assert.throws(()=>checked(provider.notionUserListMetadata(page,1,20,8)),{code:'MoonBitHostFailure'});
   assert.throws(()=>checked(provider.notionUserListRowsWire(page,['id'],1,100,8)),{code:'MoonBitHostFailure'});
   assert.throws(()=>checked(provider.notionUserListRowsWire(page,['id','id'],8192,100,8)),{code:'MoonBitHostFailure'});
   assert.throws(()=>checked(provider.notionUserListRowsWire(page,['grant'],8192,100,8)),{code:'MoonBitHostFailure'});

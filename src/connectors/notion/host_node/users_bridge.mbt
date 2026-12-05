@@ -10,7 +10,7 @@ pub fn notion_project_user_list(
   max_identity_bytes : Int32,
   max_value_nodes : Int32,
   max_value_text_bytes : Int32,
-) -> Result[@catalog.NotionUserListPage, @catalog.NotionUserListIssue] {
+) -> Result[@list.Page, @catalog.NotionUserListIssue] {
   @catalog.project_notion_user_list(body, {
     max_bytes,
     max_nodes,
@@ -25,7 +25,7 @@ pub fn notion_project_user_list(
 
 ///|
 pub fn notion_user_list_rows_wire(
-  page : @catalog.NotionUserListPage,
+  page : @list.Page,
   names : Array[String],
   max_bytes : Int32,
   max_nodes : Int32,
@@ -37,22 +37,11 @@ pub fn notion_user_list_rows_wire(
 }
 
 ///|
-#export_name("notionUserListMetadataJson")
-pub fn notion_user_list_metadata_json(
-  page : @catalog.NotionUserListPage,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, @catalog.NotionUserListIssue] {
-  @catalog.notion_user_list_metadata_wire(page, max_bytes, max_nodes, max_depth)
-}
-
-///|
 /// Project the checked tuple explicitly so the caller never interprets a
 /// compiler-specific Option layout.
 #export_name("notionUserListMetadata")
 pub fn notion_user_list_metadata(
-  page : @catalog.NotionUserListPage,
+  page : @list.Page,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -84,13 +73,6 @@ pub fn notion_user_list_schema_wire(
 }
 
 ///|
-pub fn notion_user_list_ids(
-  page : @catalog.NotionUserListPage,
-) -> Array[String] {
-  @catalog.notion_user_list_ids(page)
-}
-
-///|
 #export_name("notionUserListPrepareIdentityProgress")
 pub fn notion_user_list_prepare_identity_progress(
   max_rows : Int32,
@@ -105,7 +87,7 @@ pub fn notion_user_list_prepare_identity_progress(
 #export_name("notionUserListTrackPageIdentities")
 pub fn notion_user_list_track_page_identities(
   progress : @catalog.NotionUserListIdentityProgress,
-  page : @catalog.NotionUserListPage,
+  page : @list.Page,
 ) -> Result[Unit, String] {
   @catalog.track_notion_user_list_page_identities(progress, page).map_err(issue => {
     match issue {
@@ -125,7 +107,7 @@ pub fn notion_user_list_relation_facts_wire() -> String {
 ///|
 #export_name("notionUserListRowsWire")
 pub fn notion_user_list_rows_wire__js(
-  js_arg_0 : @catalog.NotionUserListPage,
+  js_arg_0 : @list.Page,
   js_arg_1 : FixedArray[String],
   js_arg_2 : Int32,
   js_arg_3 : Int32,
@@ -145,14 +127,5 @@ pub fn notion_user_list_rows_wire__js(
 #export_name("notionUserListColumnNames")
 pub fn notion_user_list_column_names__js() -> FixedArray[String] {
   let js_boundary_export_result = notion_user_list_column_names()
-  FixedArray::from_array(js_boundary_export_result[:])
-}
-
-///|
-#export_name("notionUserListIds")
-pub fn notion_user_list_ids__js(
-  js_arg_0 : @catalog.NotionUserListPage,
-) -> FixedArray[String] {
-  let js_boundary_export_result = notion_user_list_ids(js_arg_0)
   FixedArray::from_array(js_boundary_export_result[:])
 }

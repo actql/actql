@@ -75,8 +75,7 @@ export interface NotionCatalogBindings {
     contract_nodes: number, contract_depth: number, contract_text_bytes: number, max_columns: number,
     max_work: number): unknown;
   notionUserListColumnNames(): string[];
-  notionUserListIds(page: unknown): string[];
-  notionUserListMetadataJson(page: unknown, max_bytes: number, max_nodes: number, max_depth: number): unknown;
+  notionUserListMetadata(page: unknown, max_bytes: number, max_nodes: number, max_depth: number): unknown;
   notionUserListRowsWire(page: unknown, names: readonly string[], max_bytes: number, max_nodes: number,
     max_depth: number): unknown;
   notionUserListSchemaWire(max_bytes: number, max_nodes: number, max_depth: number): unknown;

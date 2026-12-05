@@ -21,11 +21,17 @@ pub(all) struct Column {
 }
 
 ///|
+pub(all) enum CursorSpec {
+  TokenAt(Array[String])
+  FlaggedToken(flag_at~ : Array[String], token_at~ : Array[String])
+}
+
+///|
 pub(all) struct ListSpec[B] {
   resource : String
   request : RequestSpec
   rows_at : Array[String]
-  cursor_at : Array[String]
+  cursor : CursorSpec
   columns : Array[Column]
   unique_key : String?
   errors : Map[String, String]
@@ -178,26 +184,49 @@ fn at_path(
 ///|
 fn read_cursor(
   root : @decode.ObjectView,
-  path : Array[String],
+  spec : CursorSpec,
   max_bytes : Int32,
 ) -> Result[String?, ListIssue] {
-  match at_path(root, path[:]) {
-    Ok(None) => Ok(None)
-    Err(_) => Err(InvalidCursor)
-    Ok(Some(cursor)) if @decode.is_null(cursor) => Ok(None)
-    Ok(Some(cursor)) => {
-      guard @decode.text(cursor) is Ok(text) else { return Err(InvalidCursor) }
-      match
-        @admitted.admit_usage(
-          @contract.primitive(StringType, nullable=false),
-          cursor,
-          { max_nodes: 1, max_depth: 1, max_text_bytes: max_bytes, },
-        ) {
-        Ok(_) => Ok(if text.is_empty() { None } else { Some(text) })
-        Err(_) => Err(BudgetExceeded)
+  let token = match spec {
+    TokenAt(path) =>
+      match at_path(root, path[:]) {
+        Ok(None) => return Ok(None)
+        Err(_) => return Err(InvalidCursor)
+        Ok(Some(token)) if @decode.is_null(token) => return Ok(None)
+        Ok(Some(token)) => token
       }
+    FlaggedToken(flag_at~, token_at~) => {
+      guard at_path(root, flag_at[:]) is Ok(Some(flag)) &&
+        @decode.boolean(flag) is Ok(has_more) else {
+        return Err(InvalidResponse)
+      }
+      guard at_path(root, token_at[:]) is Ok(Some(token)) else {
+        return Err(InvalidCursor)
+      }
+      if !has_more {
+        return if @decode.is_null(token) {
+          Ok(None)
+        } else {
+          Err(InvalidCursor)
+        }
+      }
+      token
     }
   }
+  guard @decode.text(token) is Ok(text) else { return Err(InvalidCursor) }
+  if text.is_empty() {
+    return match spec {
+      TokenAt(_) => Ok(None)
+      FlaggedToken(..) => Err(InvalidCursor)
+    }
+  }
+  @admitted.admit_usage(
+    @contract.primitive(StringType, nullable=false),
+    token,
+    { max_nodes: 1, max_depth: 1, max_text_bytes: max_bytes, },
+  )
+  .map(_ => Some(text))
+  .map_err(_ => BudgetExceeded)
 }
 
 ///|
@@ -276,7 +305,7 @@ pub fn[B] read_page(
     return Err(BudgetExceeded)
   }
   let next_cursor = match
-    read_cursor(input.root, spec.cursor_at, limits.max_cursor_bytes) {
+    read_cursor(input.root, spec.cursor, limits.max_cursor_bytes) {
     Ok(cursor) => cursor
     Err(issue) => return Err(issue)
   }

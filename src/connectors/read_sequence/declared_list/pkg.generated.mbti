@@ -48,6 +48,11 @@ pub(all) enum ColumnSource {
   Derived((RowInput) -> Result[@value_admission.CheckedValue, ListIssue])
 }
 
+pub(all) enum CursorSpec {
+  TokenAt(Array[String])
+  FlaggedToken(flag_at~ : Array[String], token_at~ : Array[String])
+}
+
 pub(all) struct DecodeLimits {
   max_bytes : Int32
   max_nodes : Int32
@@ -74,7 +79,7 @@ pub(all) struct ListSpec[B] {
   resource : String
   request : RequestSpec
   rows_at : Array[String]
-  cursor_at : Array[String]
+  cursor : CursorSpec
   columns : Array[Column]
   unique_key : String?
   errors : Map[String, String]
